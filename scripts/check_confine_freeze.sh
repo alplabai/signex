@@ -14,8 +14,9 @@
 #     slack cannot be spent later;
 #   - every line sits under a comment block with `what:`, `evidence:` and
 #     `principle:`;
-#   - with `--no-growth <ref>`, a line that is new against <ref>'s baseline,
-#     or higher than there, fails, so the baseline cannot grow with the code.
+#   - with `--no-growth <ref>`, a baseline total above <ref>'s fails, so the
+#     baseline cannot grow with the code; sites moved between files (a file
+#     renamed or split) keep the total and pass. An unknown <ref> fails.
 #
 # A site is an identifier (or type name) read as syntax by ast-grep, so
 # comments and strings do not count; test code counts too:
@@ -36,7 +37,10 @@
 #     existing wrapper's body may change to call another frozen item
 #     without a new site (moving a call between functions keeps the count);
 #   - a name is read, not a path: another function spelled like a wrapper
-#     (`write_bytes` of `SavedProject`) counts too, and its lines say so.
+#     (`write_bytes` of `SavedProject`) counts too, and its lines say so;
+#     only a name reached through `ptr::` (`std::ptr::write_bytes`) is not
+#     counted.
+# A FILE_WRAPPERS file that no longer exists fails, naming the line to fix.
 # When the last caller moves behind a port, this script, its controls, its CI
 # steps and the baseline go with the frozen files.
 #
@@ -53,6 +57,11 @@ cd "$ROOT"
 growth_ref=""
 if [[ "${1:-}" == "--no-growth" ]]; then
   growth_ref="${2:?--no-growth needs a git ref}"
+  # An unknown base would compare with nothing and pass.
+  if ! git rev-parse --verify --quiet "$growth_ref^{commit}" >/dev/null; then
+    echo "Confine freeze: FAIL — '$growth_ref' is not a commit; --no-growth needs a base to compare with."
+    exit 1
+  fi
 elif [[ $# -gt 0 ]]; then
   echo "usage: $0 [--no-growth <ref>]" >&2
   exit 2
@@ -86,10 +95,18 @@ FILE_WRAPPERS=(
 )
 
 # rule <names regex>: an ast-grep rule matching an identifier or a type
-# name spelled exactly as one of the names.
+# name spelled exactly as one of the names, except a name reached through
+# `ptr::` (the standard library's `std::ptr::write_bytes`).
 rule() {
   printf '%s\n' 'id: confine-freeze-site' 'language: rust' 'severity: info' 'message: site' \
-    'rule:' '  any:' "    - { kind: identifier, regex: \"^(r#)?($1)\$\" }" \
+    'rule:' '  any:' \
+    '    - all:' \
+    "        - { kind: identifier, regex: \"^(r#)?($1)\$\" }" \
+    '        - not:' \
+    '            inside:' \
+    '              kind: scoped_identifier' \
+    '              stopBy: neighbor' \
+    "              regex: \"(^|::)ptr::[A-Za-z_][A-Za-z0-9_]*\$\"" \
     "    - { kind: type_identifier, regex: \"^($1)\$\" }"
 }
 
@@ -111,6 +128,12 @@ found="$(
 
 fail=0
 [[ -f "$BASELINE_REL" ]] || { echo "Confine freeze: $BASELINE_REL is missing."; exit 1; }
+for entry in "${FILE_WRAPPERS[@]}"; do
+  if [[ ! -e "${entry#* }" ]]; then
+    echo "Confine freeze: FILE_WRAPPERS names '${entry#* }' (for ${entry%% *}), which no longer exists; fix that line in this script."
+    fail=1
+  fi
+done
 
 # baseline_lines <file>: `<count> <file>` per entry line; with a second
 # argument `check`, also the entries whose comment block lacks a field.
@@ -160,15 +183,12 @@ fi
 
 if [[ -n "$growth_ref" ]]; then
   if ref_baseline="$(git show "$growth_ref:$BASELINE_REL" 2>/dev/null)"; then
-    grown="$(awk '
-      FNR == 1 { part++ }
-      part == 1 && NF == 2 { had[$2] = $1; next }
-      part == 2 && NF == 2 && (!($2 in had) || $1 > had[$2]) {
-        print "    " $2 " (" (($2 in had) ? had[$2] : "no line") " on the base, " $1 " now)"
-      }' <(printf '\n'; baseline_lines /dev/stdin <<<"$ref_baseline") <(printf '\n%s\n' "$base"))"
-    if [[ -n "$grown" ]]; then
-      echo "Confine freeze: $BASELINE_REL grew against $growth_ref; the baseline only shrinks:"
-      printf '%s\n' "$grown"
+    # The total, not each line: sites moved to another file (a rename or a
+    # split) keep the total; only more sites in all fail.
+    had="$(baseline_lines /dev/stdin <<<"$ref_baseline" | awk '{ n += $1 } END { print n + 0 }')"
+    now="$(awk '{ n += $1 } END { print n + 0 }' <<<"$base")"
+    if (( now > had )); then
+      echo "Confine freeze: $BASELINE_REL grew against $growth_ref ($had sites there, $now now); the baseline only shrinks."
       fail=1
     fi
   else

@@ -35,6 +35,12 @@ new_tree() {
 fn f() { read_file_in(); }'
   put "$tree" scripts/confine-freeze-baseline.txt "$JUSTIFIED
 2 crates/signex-app/src/app/caller.rs"
+  # The files FILE_WRAPPERS names, which the gate requires to exist.
+  local file
+  for file in notebook_cells/results.rs notebook_generate/job.rs notebook_measurements/job.rs \
+    handlers/annotations/placed.rs handlers/menu/export/write.rs handlers/annotations/read.rs; do
+    put "$tree" "crates/signex-app/src/app/$file" ''
+  done
   echo "$tree"
 }
 
@@ -129,6 +135,27 @@ put "$t" scripts/confine-freeze-baseline.txt "$JUSTIFIED
 3 crates/signex-app/src/app/caller.rs"
 expect baseline_grows_count fail "$t" --no-growth HEAD
 
+# The baseline grows in total while a file is renamed: the move does not
+# hide the new site (review of PR #4041, item 4).
+t="$(new_tree baseline_grows_across_a_rename)"
+commit "$t"
+rm "$t/crates/signex-app/src/app/caller.rs"
+put "$t" crates/signex-app/src/app/renamed.rs 'use super::document_ids::read_file_in;
+fn f() { read_file_in(); write_file_in(); }'
+put "$t" scripts/confine-freeze-baseline.txt "$JUSTIFIED
+3 crates/signex-app/src/app/renamed.rs"
+expect baseline_grows_across_a_rename fail "$t" --no-growth HEAD
+
+# A base that is not a commit compares with nothing (item 12).
+t="$(new_tree no_growth_against_an_unknown_base)"
+commit "$t"
+expect no_growth_against_an_unknown_base fail "$t" --no-growth no-such-base
+
+# A private wrapper's file that no longer exists is a stale line here.
+t="$(new_tree file_wrapper_file_gone)"
+rm "$t/crates/signex-app/src/app/notebook_generate/job.rs"
+expect file_wrapper_file_gone fail "$t"
+
 # --- negative controls: the guard must leave these alone -----------------
 
 t="$(new_tree clean)"
@@ -163,6 +190,31 @@ commit "$t"
 rm "$t/crates/signex-app/src/app/caller.rs"
 put "$t" scripts/confine-freeze-baseline.txt '# The last caller moved behind a port.'
 expect baseline_shrinks pass "$t" --no-growth HEAD
+
+# A file renamed with its sites: the baseline line moves, the total stays
+# (item 4).
+t="$(new_tree file_renamed_keeps_the_total)"
+commit "$t"
+mv "$t/crates/signex-app/src/app/caller.rs" "$t/crates/signex-app/src/app/renamed.rs"
+put "$t" scripts/confine-freeze-baseline.txt "$JUSTIFIED
+2 crates/signex-app/src/app/renamed.rs"
+expect file_renamed_keeps_the_total pass "$t" --no-growth HEAD
+
+# A file split in two: each half gets a line, the total stays (item 4).
+t="$(new_tree file_split_keeps_the_total)"
+commit "$t"
+put "$t" crates/signex-app/src/app/caller.rs 'fn f() { read_file_in(); }'
+put "$t" crates/signex-app/src/app/caller_two.rs 'fn g() { read_file_in(); }'
+put "$t" scripts/confine-freeze-baseline.txt "$JUSTIFIED
+1 crates/signex-app/src/app/caller.rs
+$JUSTIFIED
+1 crates/signex-app/src/app/caller_two.rs"
+expect file_split_keeps_the_total pass "$t" --no-growth HEAD
+
+# The standard library's `ptr::write_bytes` is not the wrapper.
+t="$(new_tree std_ptr_write_bytes_not_counted)"
+put "$t" crates/signex-app/src/app/raw.rs 'fn z(p: *mut u8) { unsafe { std::ptr::write_bytes(p, 0, 1); core::ptr::write_bytes(p, 0, 1); ptr::write_bytes(p, 0, 1); } }'
+expect std_ptr_write_bytes_not_counted pass "$t"
 
 t="$(new_tree unchanged_against_base)"
 commit "$t"
