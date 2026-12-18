@@ -313,19 +313,24 @@ INC="$TMP/include-tree"
 include_case() {
   local name="$1" expect="$2" file="$3" source="$4" want="${5:-}"
   rm -rf "$INC"
-  mkdir -p "$INC/tests/shared" "$INC/crates/signex-io-shared/src" "$INC/crates/signex-io-fs/src" \
-    "$INC/crates/signex-io-native/src" "$INC/crates/signex-app/src"
+  mkdir -p "$INC/tests/shared" "$INC/tools" "$INC/crates/signex-io-shared/src" \
+    "$INC/crates/signex-io-fs/src" "$INC/crates/signex-io-native/src" \
+    "$INC/crates/signex-app/src" "$INC/crates/signex-app/tests"
   printf '// scenarios\n' > "$INC/tests/shared/scenarios.rs"
+  printf '// mechanism\n' > "$INC/tools/mechanism.rs"
   printf '// mechanism\n' > "$INC/crates/signex-io-shared/src/lib.rs"
   printf '// adapter\n' > "$INC/crates/signex-io-fs/src/lib.rs"
+  printf '// app\n' > "$INC/crates/signex-app/src/lib.rs"
   printf '%s\n' "$source" > "$INC/$file"
   local pkg packages=()
   for pkg in "signex-io-shared io-block" "signex-io-fs adapter" "signex-io-native adapter" "signex-app app"; do
     packages+=("$(printf '{"name": "%s", %s, "manifest_path": "%s/crates/%s/Cargo.toml", "dependencies": []}' \
       "${pkg% *}" "$(role "${pkg#* }")" "$INC" "${pkg% *}")")
   done
+  export ARCH_GUARD_SHARED="$INC/tests/shared"
   run_case "$name" "$expect" '# no workspace edges' \
     "[$(IFS=,; echo "${packages[*]}")]" "$want"
+  unset ARCH_GUARD_SHARED
 }
 
 include_case app_path_into_io_block fail crates/signex-app/src/lib.rs \
@@ -341,7 +346,45 @@ include_case adapter_include_from_adapter fail crates/signex-io-native/src/lib.r
   'include!("../../signex-io-fs/src/lib.rs");' \
   "'signex-io-native' (role 'adapter') includes"
 
-include_case app_path_into_tests_shared_passes pass crates/signex-app/src/lib.rs \
+include_case io_block_path_into_app_crate fail crates/signex-io-shared/src/lib.rs \
+  '#[path = "../../signex-app/src/lib.rs"]
+mod borrowed;' \
+  "crates/signex-app/src/lib.rs' from the app crate 'signex-app'"
+
+include_case app_cfg_attr_path_into_io_block fail crates/signex-app/src/lib.rs \
+  '#[cfg_attr(all(), path = "../../signex-io-shared/src/lib.rs")]
+mod borrowed;' \
+  "from the io-block crate 'signex-io-shared'"
+
+include_case app_prod_include_from_outside_every_crate fail crates/signex-app/src/lib.rs \
+  'include!("../../../tools/mechanism.rs");' \
+  "outside every crate and not in tests/shared/"
+
+include_case app_prod_path_into_tests_shared fail crates/signex-app/src/lib.rs \
+  '#[path = "../../../tests/shared/scenarios.rs"]
+mod scenarios;' \
+  "from tests/shared/ into production code"
+
+include_case app_absolute_include fail crates/signex-app/src/lib.rs \
+  'const TEXT: &str = include_str!("/etc/hosts");' \
+  "an absolute path, '/etc/hosts'"
+
+include_case app_prod_include_str_of_rust_from_outside fail crates/signex-app/src/lib.rs \
+  'const TEXT: &str = include_str!("../../../tools/mechanism.rs");' \
+  "outside every crate and not in tests/shared/"
+
+include_case app_data_file_outside_every_crate_passes pass crates/signex-app/src/lib.rs \
+  'const TABLE: &str = include_str!("../../../tools/table.txt");'
+
+include_case app_cfg_attr_doc_is_not_an_include pass crates/signex-app/src/lib.rs \
+  '#[cfg_attr(all(), doc = "../../signex-io-shared/src/lib.rs")]
+mod documented {}'
+
+include_case app_test_file_path_into_tests_shared_passes pass crates/signex-app/src/scenarios_tests.rs \
+  '#[path = "../../../tests/shared/scenarios.rs"]
+mod scenarios;'
+
+include_case app_integration_test_path_into_tests_shared_passes pass crates/signex-app/tests/scenarios.rs \
   '#[path = "../../../tests/shared/scenarios.rs"]
 mod scenarios;'
 

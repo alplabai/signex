@@ -43,16 +43,23 @@
 #      `io-block` crate depends on no workspace crate.
 #   9. No source include across a rule 8 boundary (decided by Hakan; the
 #      shared scenarios of docs/architecture/confine-freeze.md): a
-#      `#[path = "..."]` attribute or a static `include!` /
-#      `include_str!` / `include_bytes!` in a crate is refused when the file
-#      it names lies in the source tree of a crate it may not depend on under
-#      rule 8 (a non-adapter including from an io-block crate, an adapter
-#      from another adapter, an io-block from any other crate). An include
-#      within the same crate, or from outside every crate (the neutral
-#      `tests/shared/`), passes. Read with ast-grep, as syntax. Blind spots:
-#      a path built by a macro (`concat!`, `env!`) is not resolved, and a
-#      `#[path]` inside an inline `mod { }` block is resolved from its file's
-#      folder.
+#      `#[path = "..."]` attribute (also inside `#[cfg_attr(.., path = ..)]`)
+#      or a static `include!` / `include_str!` / `include_bytes!` in a crate
+#      is refused when the file it names lies in the source tree of a crate
+#      it may not depend on under rule 8: a non-adapter including from an
+#      io-block crate, an adapter from another adapter, an io-block from any
+#      other crate. Rust source outside every crate (a `#[path]` or
+#      `include!`, or any `.rs` file) may be included only from the neutral
+#      `tests/shared/` folder, and only by test code (a file under a crate's
+#      `tests/`, or named `tests.rs`, `*_tests.rs` or `tests_*.rs`); a data
+#      file outside every crate (an asset, a fixture, a table) read with
+#      `include_str!` / `include_bytes!` is not code and passes. An absolute
+#      path is refused. An include within the same crate passes. Read with
+#      ast-grep, as syntax. Blind spots: a path built by a macro (`concat!`,
+#      `env!`) is not resolved; a `#[path]` inside an inline `mod { }` block
+#      is resolved from its file's folder; test code in an inline
+#      `#[cfg(test)]` module of a production file is not told apart, so its
+#      include of Rust source from `tests/shared/` is refused.
 #   Vocabulary and plan: docs/architecture/crate-roles.md.
 #
 # jq.exe on Windows ends lines with CRLF; it is stripped so a local run
@@ -278,37 +285,94 @@ normal_path() {
   printf '/%s' "${out[@]}"
 }
 
-# The include sites, as `<file>\t<string literal>` per line.
+# The include sites, as `<file>\t<string literal>` per line: `#[path]`, the
+# `path = ..` of a `#[cfg_attr(..)]`, and the three include macros.
 include_rule() {
   printf '%s\n' 'id: arch-guard-include' 'language: rust' 'severity: info' 'message: include' \
     'rule:' '  any:' \
     '    - pattern: "#[path = $P]"' \
     '    - pattern: "include!($P)"' \
     '    - pattern: "include_str!($P)"' \
-    '    - pattern: "include_bytes!($P)"'
+    '    - pattern: "include_bytes!($P)"' \
+    '    - all:' \
+    '        - kind: attribute_item' \
+    '        - regex: "^#\\[cfg_attr"' \
+    '        - has:' \
+    '            stopBy: end' \
+    '            kind: string_literal' \
+    '            pattern: $P' \
+    '            follows:' \
+    '              stopBy: neighbor' \
+    '              pattern: "="' \
+    '              follows:' \
+    '                stopBy: neighbor' \
+    '                kind: identifier' \
+    '                regex: "^path$"'
 }
+
+# The neutral folder test code may include from (ARCH_GUARD_SHARED for the
+# controls' fixture tree).
+SHARED="${ARCH_GUARD_SHARED:-$ROOT/tests/shared}"
+
+# is_test_file <file> <its crate's folder>: test code by place or name.
+is_test_file() {
+  local name
+  name="$(basename "$1")"
+  [[ "$1" == "$2/tests/"* || "$name" == tests.rs || "$name" == *_tests.rs || "$name" == tests_*.rs ]]
+}
+
+# include_refusal <file> <code|data> <literal>: why the include is refused,
+# or nothing. `code` is a `#[path]` or `include!` (Rust source compiled into
+# the crate); `data` an `include_str!` / `include_bytes!`.
+include_refusal() {
+  local file="$1" kind="$2" literal="$3" from to target from_role to_role from_dir
+  # Only a plain or raw string literal names a file statically.
+  [[ "$literal" =~ ^r?#*\"(.*)\"#*$ ]] || return 0
+  local named="${BASH_REMATCH[1]}"
+  if [[ "$named" == /* || "$named" == \\* || "$named" =~ ^[A-Za-z]: ]]; then
+    echo "an absolute path, '$named'"
+    return 0
+  fi
+  target="$(normal_path "$(dirname "$file")/$named")"
+  from="$(owner_of "$file")"
+  to="$(owner_of "$target")"
+  [[ "$from" == "$to" ]] && return 0
+  from_role="$(role_of "$from")"
+  if [[ -z "$to" ]]; then
+    # A data file outside every crate (an asset, a fixture, a table) is
+    # data, not a mechanism; Rust source from there is code.
+    [[ "$kind" == data && "$target" != *.rs ]] && return 0
+    from_dir="$(awk -F'\t' -v c="$from" '$1 == c { print $2 }' <<<"$crate_dirs")"
+    if [[ "$(dirname "$target")" != "$SHARED" ]]; then
+      echo "'${target#"$ROOT"/}', outside every crate and not in tests/shared/"
+    elif ! is_test_file "$file" "$from_dir"; then
+      echo "'${target#"$ROOT"/}' from tests/shared/ into production code"
+    fi
+    return 0
+  fi
+  to_role="$(role_of "$to")"
+  if [[ "$from_role" == io-block \
+    || ("$to_role" == io-block && "$from_role" != adapter) \
+    || ("$from_role" == adapter && "$to_role" == adapter) ]]; then
+    echo "'${target#"$ROOT"/}' from the $to_role crate '$to'"
+  fi
+}
+
 if [[ -n "$crate_dirs" ]]; then
   command -v ast-grep >/dev/null || { echo "Arch guard: FAIL — rule 9 needs ast-grep."; exit 2; }
   dirs=()
   while IFS= read -r dir; do dirs+=("$dir"); done < <(cut -f2 <<<"$crate_dirs")
   includes="$(ast-grep scan --inline-rules "$(include_rule)" --json=stream "${dirs[@]}" \
-    | jq -r '[.file, .metaVariables.single.P.text] | @tsv' | tr -d '\r' | tr '\\' '/')"
-  while IFS=$'\t' read -r file literal; do
+    | jq -r '[.file, (if (.text | test("^include_(str|bytes)!")) then "data" else "code" end),
+        .metaVariables.single.P.text] | @tsv' | tr -d '\r' | tr '\\' '/')"
+  while IFS=$'\t' read -r file kind literal; do
     [[ -z "$file" ]] && continue
-    # Only a plain or raw string literal names a file statically.
-    [[ "$literal" =~ ^r?#*\"(.*)\"#*$ ]] || continue
-    target="$(normal_path "$(dirname "$file")/${BASH_REMATCH[1]}")"
+    why="$(include_refusal "$file" "$kind" "$literal")"
+    [[ -z "$why" ]] && continue
     from="$(owner_of "$file")"
-    to="$(owner_of "$target")"
-    [[ -z "$to" || "$from" == "$to" ]] && continue
-    from_role="$(role_of "$from")"
-    to_role="$(role_of "$to")"
-    if [[ ("$to_role" == io-block && "$from_role" != adapter) \
-      || ("$from_role" == adapter && "$to_role" == adapter) ]]; then
-      echo "Arch guard: '$from' (role '${from_role:-none}') includes '${target#"$ROOT"/}' from the $to_role crate '$to' (${file#"$ROOT"/})."
-      echo "  An include is a dependency in all but name (rule 8); share it from tests/shared/ or reach the code through its port."
-      fail=1
-    fi
+    echo "Arch guard: '$from' (role '$(role_of "$from")') includes $why (${file#"$ROOT"/})."
+    echo "  An include is a dependency in all but name (rule 8); share test contracts from tests/shared/ in test code, or reach the code through its port."
+    fail=1
   done <<<"$includes"
 fi
 
