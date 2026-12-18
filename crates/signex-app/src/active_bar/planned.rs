@@ -99,9 +99,14 @@ mod tests {
                 };
                 let lines: Vec<&str> = source[..arrow + 2].lines().collect();
                 let mut names = Vec::new();
-                for line in lines.iter().rev() {
+                for (above, line) in lines.iter().rev().enumerate() {
                     let t = line.trim_start();
                     if !(t.starts_with("ActiveBarAction::") || t.starts_with('|')) {
+                        break;
+                    }
+                    // A line above with its own `=>` is an earlier arm
+                    // written on one line, not a pattern of this one.
+                    if above > 0 && t.contains("=>") {
                         break;
                     }
                     for part in t.split("ActiveBarAction::").skip(1) {
@@ -166,6 +171,25 @@ mod tests {
         assert_eq!(dishonest(multi).len(), 2);
         let honest = "            ActiveBarAction::DrawRectangle => {\n                self.update(Message::Tool(ToolMessage::SelectTool(Tool::Rectangle)))";
         assert!(dishonest(honest).is_empty());
+    }
+
+    #[test]
+    fn the_scanner_keeps_one_line_arms_apart() {
+        let honest = "        ActiveBarAction::DrawLine => app.update(Message::Tool(ToolMessage::SelectTool(Tool::Line))),\n        ActiveBarAction::DrawRectangle => {\n            app.update(Message::Tool(ToolMessage::SelectTool(Tool::Rectangle)))\n        }";
+        let mut arms = shape_arms(honest);
+        arms.sort();
+        assert_eq!(
+            arms,
+            vec![
+                ("DrawLine".to_string(), "Line".to_string()),
+                ("DrawRectangle".to_string(), "Rectangle".to_string()),
+            ]
+        );
+        let fake = "        ActiveBarAction::DrawLine => app.update(Message::Tool(ToolMessage::SelectTool(Tool::Line))),\n        ActiveBarAction::PlaceDiffPair => app.update(Message::Tool(ToolMessage::SelectTool(Tool::Line))),";
+        assert_eq!(
+            dishonest(fake),
+            vec![("PlaceDiffPair".to_string(), "Line".to_string())]
+        );
     }
 
     #[test]
