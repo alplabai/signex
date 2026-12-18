@@ -1128,6 +1128,7 @@ base_run() {
 # (collect_facts.sh with IO_CENSUS_SHELL_OWN set to the other side's list).
 joined_io() {
   local joined base_own="" base_head="" this_base="" err base_taken this_taken
+  # Listed paths hold no whitespace; a base without shell-own.txt stops earlier, in the base run.
   joined="$(comm -13 <(git show "$growth_ref:$SHELL_OWN" 2>/dev/null | tr -d '\r' | grep -vE '^[[:space:]]*(#|$)' | awk '{ print $1 }' | sort -u) \
     <(printf '%s\n' "$own_paths" | grep -v '^$' | sort -u))"
   [[ -n "$joined" ]] || return 0
