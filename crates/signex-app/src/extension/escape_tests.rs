@@ -18,6 +18,10 @@ use crate::extension::{
 const SURFACE: &str = "ext.esc.surface";
 const PANEL: &str = "ext.esc.panel";
 const ITEM: &str = "ext.esc.item";
+/// A second panel in the same region, opened in front of `PANEL`.
+const FRONT: &str = "ext.esc.front";
+/// The other extension's panel, in the left region.
+const OTHER: &str = "ext.other.panel";
 const TITLE: signex_i18n::MessageId = signex_i18n::ids::PANELS_KIND_TODO;
 
 /// The message a surface's Esc answer carries.
@@ -89,7 +93,7 @@ impl Extension for Esc {
             takes: self.takes,
             log: Arc::clone(&self.log),
         };
-        let (surface, panel) = (answer(SURFACE), answer(PANEL));
+        let (surface, panel, front) = (answer(SURFACE), answer(PANEL), answer(FRONT));
         points
             .full_window
             .add(SURFACE, TITLE, surface)
@@ -98,6 +102,10 @@ impl Extension for Esc {
             .panels
             .add(PANEL, TITLE, PanelPosition::Right, panel)
             .expect("the panel");
+        points
+            .panels
+            .add(FRONT, TITLE, PanelPosition::Right, front)
+            .expect("the front panel");
         points.title_bar.add(ITEM, TITLE, Blank).expect("the item");
     }
 }
@@ -171,6 +179,15 @@ fn the_surface_on_screen_takes_esc_instead_of_leaving() {
     // Open, but docked under the surface: not on screen, not asked.
     open_panel(&mut app);
     enter_surface(&mut app);
+    let kind = app.extensions().panel(PANEL).expect("registered");
+    assert!(
+        app.is_panel_open(crate::panels::PanelKind::Extension(kind)),
+        "fixture: the panel is open in the dock"
+    );
+    assert!(
+        !app.extensions.shown.panels.contains(&PANEL),
+        "fixture: the surface hides it"
+    );
     esc(&mut app);
     assert!(app.full_window_surface().is_some(), "the surface stays");
     assert_eq!(app.interaction_state.current_tool, Tool::Wire);
@@ -254,4 +271,135 @@ fn a_panel_not_on_screen_is_not_asked() {
     assert_eq!(app.interaction_state.current_tool, Tool::Select, "reset");
     let seen = take(&log);
     assert!(seen.asked.is_empty(), "{seen:?}");
+}
+
+fn panel_kind(app: &Signex, key: &str) -> crate::panels::PanelKind {
+    crate::panels::PanelKind::Extension(app.extensions().panel(key).expect("registered"))
+}
+
+#[test]
+fn a_panel_docked_behind_another_tab_is_not_asked() {
+    let (mut app, log) = app(true);
+    open_panel(&mut app);
+    let front = app.extensions().panel(FRONT).expect("registered");
+    let _ = app.update(front.open_message());
+    assert!(
+        !app.document_view.dock.is_frontmost(panel_kind(&app, PANEL)),
+        "fixture: behind the front tab"
+    );
+    esc(&mut app);
+    let seen = take(&log);
+    assert_eq!(seen.asked, [FRONT], "only the tab in front was asked");
+    assert_eq!(seen.taken, [FRONT]);
+}
+
+#[test]
+fn a_panel_in_a_collapsed_region_is_not_asked() {
+    let (mut app, log) = app(true);
+    open_panel(&mut app);
+    app.document_view
+        .dock
+        .update(crate::dock::DockMessage::ToggleCollapse(
+            PanelPosition::Right,
+        ));
+    let _ = app.update(Message::noop());
+    assert!(
+        app.document_view.dock.is_collapsed(PanelPosition::Right),
+        "fixture: the region is collapsed"
+    );
+    esc(&mut app);
+    assert_eq!(app.interaction_state.current_tool, Tool::Select, "reset");
+    assert!(take(&log).asked.is_empty());
+}
+
+#[test]
+fn a_host_dialog_takes_esc_before_a_shown_panel() {
+    let (mut app, log) = app(true);
+    open_panel(&mut app);
+    app.ui_state.keyboard_shortcuts_open = true;
+    esc(&mut app);
+    assert!(!app.ui_state.keyboard_shortcuts_open, "the dialog closed");
+    assert!(take(&log).asked.is_empty(), "the panel was not asked");
+    assert_eq!(app.interaction_state.current_tool, Tool::Wire);
+
+    esc(&mut app);
+    assert_eq!(take(&log).taken, [PANEL], "then the panel");
+}
+
+#[test]
+fn a_host_panel_menu_takes_esc_before_a_shown_extension_panel() {
+    let (mut app, log) = app(true);
+    open_panel(&mut app);
+    let history = crate::panels::PanelKind::History;
+    app.document_view
+        .dock
+        .show_panel_at(PanelPosition::Left, history);
+    app.document_view.history.ui.switcher_open = true;
+    let _ = app.update(Message::noop());
+    assert!(
+        app.document_view.dock.is_frontmost(history)
+            && app.extensions.shown.panels.contains(&PANEL),
+        "fixture: both panels in front"
+    );
+    esc(&mut app);
+    assert!(
+        !app.document_view.history.ui.switcher_open,
+        "the menu closed"
+    );
+    assert!(take(&log).asked.is_empty(), "the panel was not asked");
+
+    esc(&mut app);
+    assert_eq!(take(&log).taken, [PANEL], "then the panel");
+}
+
+/// A second extension whose panel, in the left region, answers every Esc.
+struct Other(Shared);
+
+impl Extension for Other {
+    fn name(&self) -> &str {
+        "other"
+    }
+
+    fn register(&mut self, points: &mut ExtensionPoints) {
+        let view = Answer {
+            owner: points.owner().clone(),
+            key: OTHER,
+            takes: true,
+            log: Arc::clone(&self.0),
+        };
+        points
+            .panels
+            .add(OTHER, TITLE, PanelPosition::Left, view)
+            .expect("the panel");
+    }
+}
+
+#[test]
+fn of_two_answering_panels_only_the_first_installed_is_routed_once() {
+    let (first, second) = (Shared::default(), Shared::default());
+    let host = ExtensionHost::install(vec![
+        Box::new(Esc {
+            takes: true,
+            log: Arc::clone(&first),
+        }),
+        Box::new(Other(Arc::clone(&second))),
+    ])
+    .expect("installs");
+    let (app, _boot) = Signex::new();
+    let mut app = app.with_extensions(host);
+    app.ui_state.first_run_tour_open = false;
+    let other = app.extensions().panel(OTHER).expect("registered");
+    let _ = app.update(other.open_message());
+    open_panel(&mut app);
+    assert!(
+        app.extensions.shown.panels.contains(&PANEL)
+            && app.extensions.shown.panels.contains(&OTHER),
+        "fixture: both on screen"
+    );
+    esc(&mut app);
+    let seen = take(&first);
+    assert_eq!(seen.asked, [PANEL]);
+    assert_eq!(seen.taken, [PANEL], "routed once");
+    let seen = take(&second);
+    assert!(seen.asked.is_empty() && seen.taken.is_empty(), "{seen:?}");
 }
