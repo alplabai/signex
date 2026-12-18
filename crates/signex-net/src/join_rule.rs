@@ -6,6 +6,8 @@
 
 use std::collections::BTreeSet;
 
+use signex_types::schematic::{join_key_or_self, same_net_name};
+
 /// The names one net (or bus run) carries, split as the rule reads them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct NetNames {
@@ -25,9 +27,16 @@ impl NetNames {
         self.own.union(&self.aliases).cloned().collect()
     }
 
-    fn carries(&self, name: &String) -> bool {
-        self.own.contains(name) || self.aliases.contains(name)
+    /// Names compare by join key, as the netlist joins them (#3682).
+    fn carries(&self, name: &str) -> bool {
+        let has = |set: &BTreeSet<String>| set.iter().any(|n| same_net_name(n, name));
+        has(&self.own) || has(&self.aliases)
     }
+}
+
+/// The join keys of `names`.
+fn keys(names: &BTreeSet<String>) -> BTreeSet<&str> {
+    names.iter().map(|n| join_key_or_self(n)).collect()
 }
 
 /// Whether the edit that made `absorbed` (the named nets before it) one net
@@ -52,8 +61,8 @@ pub(crate) fn needs_allow_merge(absorbed: &[&NetNames], after_own: &BTreeSet<Str
 /// Whether two named nets joined are a short.
 fn short(a: &NetNames, b: &NetNames) -> bool {
     match (a.own.is_empty(), b.own.is_empty()) {
-        (false, false) => a.own != b.own,
-        (true, true) => a.aliases.is_disjoint(&b.aliases),
+        (false, false) => keys(&a.own) != keys(&b.own),
+        (true, true) => keys(&a.aliases).is_disjoint(&keys(&b.aliases)),
         _ => false,
     }
 }
@@ -84,6 +93,20 @@ mod tests {
         assert!(join(&net(&["I2C_SDA", "SDA"], &[]), &net(&["SDA"], &[])));
         assert!(join(&net(&["VCC"], &[]), &net(&["GND"], &[])));
         assert!(!join(&net(&["VCC"], &[]), &net(&["VCC"], &["X"])));
+    }
+
+    #[test]
+    fn names_differing_only_by_surrounding_spaces_are_one_name() {
+        // #3682: the netlist joins " VCC " and VCC, so joining them is no
+        // short and naming VCC's net " VCC " no rename; inner spaces count.
+        assert!(!join(&net(&[" VCC "], &[]), &net(&["VCC"], &[])));
+        assert!(!join(&net(&[], &[" CLK"]), &net(&[], &["CLK"])));
+        assert!(join(&net(&["TX _CH1"], &[]), &net(&["TX_CH1"], &[])));
+        let vcc = net(&["VCC"], &[]);
+        assert!(!needs_allow_merge(
+            &[&vcc],
+            &BTreeSet::from(["VCC".to_string(), " VCC ".to_string()])
+        ));
     }
 
     #[test]

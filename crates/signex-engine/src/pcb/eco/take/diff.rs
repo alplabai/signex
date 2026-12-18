@@ -10,7 +10,7 @@ use signex_types::part::FootprintSourceRef;
 use signex_types::pcb::{Footprint, Pad};
 use signex_types::schematic::{
     InstancePath, LabelType, LibPin, Point, SchematicSheet, Symbol, SymbolTransform, instance_pins,
-    pin_outward,
+    pin_outward, same_net_name,
 };
 use uuid::Uuid;
 
@@ -249,7 +249,7 @@ fn pad_row(input: &TakeInput, fp: &Footprint, pad: &Pad, on_pad: &[&PadPin]) -> 
     };
     let same = match on_pad {
         [] => board.is_none(),
-        pins => pins.iter().all(|p| schematic(p) == board),
+        pins => pins.iter().all(|p| same_pad_net(schematic(p), board)),
     };
     if same {
         return None;
@@ -299,6 +299,16 @@ fn pad_row(input: &TakeInput, fp: &Footprint, pad: &Pad, on_pad: &[&PadPin]) -> 
         change: TakeChange::PadNet(Box::new(mv)),
         blocked: None,
     })
+}
+
+/// Whether a pin's schematic net and its pad's board net are one net. Names
+/// compare by join key (#3682): a pin on the net shown as `" VCC "` is on
+/// the board's `VCC`.
+fn same_pad_net(schematic: Option<&str>, board: Option<&str>) -> bool {
+    match (schematic, board) {
+        (Some(a), Some(b)) => same_net_name(a, b),
+        (a, b) => a == b,
+    }
 }
 
 fn blank_move(fp: &Footprint, sheet: InstancePath) -> PinMove {
@@ -355,12 +365,12 @@ fn board_label(
         .sheet
         .labels
         .iter()
-        .filter(|l| sheet.label_nets.get(&l.uuid).is_some_and(|n| n == net))
+        .filter(|l| (sheet.label_nets.get(&l.uuid)).is_some_and(|n| same_net_name(n, net)))
         .min_by(|a, b| a.text.cmp(&b.text));
     if let Some(label) = found {
         return Ok((label.label_type, label.text.clone()));
     }
-    if input.net_names.contains(net) {
+    if input.net_names.iter().any(|n| same_net_name(n, net)) {
         return Err(TakeBlock::NetNotOnSheet(net.to_string()));
     }
     let kind = if sheet.placement.is_root() {

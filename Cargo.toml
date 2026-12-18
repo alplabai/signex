@@ -304,6 +304,13 @@ strip = "symbols"
 [profile.dev]
 debug = "line-tables-only"
 
+# signex-app splits into about 8,000 codegen units. At the default 256 rustc
+# merges them, and an edit in a handler's free function reshuffles ~180 merged
+# units; at 8192 an edit rewrites 2-3 objects (one-line edit 42.5 s -> 28 s on
+# 16 cores, clean build unchanged). See #3969 and CONTRIBUTING.md.
+[profile.dev.package.signex-app]
+codegen-units = 8192
+
 # The TOML parser runs optimised in debug and test builds too. A document's
 # extras are TOML; unoptimised, a sheet with thousands of child sheets takes
 # over a second to read, which slows every dev run and the sheet-reference

@@ -19,6 +19,7 @@ use signex_gfx::style::ColorSlot;
 use signex_notebook::{AnnotationKind, Badge, BadgeTarget, BadgeTone, KindFlag};
 use signex_renderer::schematic::annotation_flags::annotation_flag_snapshot;
 use signex_renderer::schematic::{AnnotationFlagInput, AnnotationFlagMetrics};
+use signex_types::schematic::same_net_name;
 use signex_widgets::theme_ext::{
     TypeScale, accent, annotation_glyph_colour, annotation_hazard_ink, annotation_kind_colour,
     error_color, to_color,
@@ -224,7 +225,7 @@ pub(crate) struct PlacedBadge {
 /// the designator the canvas draws for it (`designators`, else its own
 /// reference), so a sheet reused under several placements flags each
 /// placement's parts; power ports carry none. A net carries its row on
-/// each of its labels. Each row stands at the corner
+/// each of its labels, matched by `net_marks`. Each row stands at the corner
 /// [`place::choose_corners`] picks for the row as a whole (#3210).
 pub(crate) fn placed_badges(
     snapshot: &SchematicRenderSnapshot,
@@ -239,9 +240,7 @@ pub(crate) fn placed_badges(
     let mut found: Vec<(BadgeTarget, &[BadgeMark], usize)> = Vec::new();
     let mut boxes: Vec<Aabb> = Vec::new();
     for symbol in &snapshot.symbols {
-        let shown = designators
-            .get(&symbol.uuid)
-            .map_or(symbol.reference.as_str(), String::as_str);
+        let shown = shown_designator(designators, symbol);
         if let Some(marks) = badges.parts.get(shown).filter(|_| !symbol.is_power) {
             let target = BadgeTarget::Part(shown.to_string());
             found.push((target, marks.as_slice(), boxes.len()));
@@ -250,9 +249,9 @@ pub(crate) fn placed_badges(
     }
     let family = snapshot.font_family.as_deref();
     for label in &snapshot.labels {
-        if let Some(marks) = badges.nets.get(&label.text) {
-            let target = BadgeTarget::Net(label.text.clone());
-            found.push((target, marks.as_slice(), boxes.len()));
+        if let Some((net, marks)) = net_marks(badges, &label.text) {
+            let target = BadgeTarget::Net(net.to_string());
+            found.push((target, marks, boxes.len()));
         }
         boxes.push(label_aabb_with(
             Some(WidthSources::of(snapshot)),
@@ -292,6 +291,50 @@ pub(crate) fn placed_badges(
         }
     }
     placed
+}
+
+/// The designator `symbol` shows on this placement of its sheet: the
+/// annotated one, else its own reference.
+pub(crate) fn shown_designator<'a>(designators: &'a Designators, symbol: &'a Symbol) -> &'a str {
+    designators
+        .get(&symbol.uuid)
+        .map_or(symbol.reference.as_str(), String::as_str)
+}
+
+/// How many parts and nets of the sheet carry a badge, by the rule
+/// [`placed_badges`] flags them: the status bar's "12 parts and 3 nets"
+/// (#3470, mockup row 197). Nets are counted by badged notebook name: a
+/// name and its padded spellings count once, but two different badged
+/// names on one net count twice.
+pub(crate) fn badged_on_sheet(
+    snapshot: &SchematicRenderSnapshot,
+    badges: &NotebookBadges,
+    designators: &Designators,
+) -> (usize, usize) {
+    let marked = |marks: Option<&Vec<BadgeMark>>| marks.is_some_and(|marks| !marks.is_empty());
+    let parts: HashSet<&str> = (snapshot.symbols.iter())
+        .filter(|symbol| !symbol.is_power)
+        .map(|symbol| shown_designator(designators, symbol))
+        .filter(|name| marked(badges.parts.get(*name)))
+        .collect();
+    let nets: HashSet<&str> = (snapshot.labels.iter())
+        .filter_map(|label| net_marks(badges, &label.text))
+        .filter(|(_, marks)| !marks.is_empty())
+        .map(|(net, _)| net)
+        .collect();
+    (parts.len(), nets.len())
+}
+
+/// The badged net a label of `text` names, with its marks: the exact name
+/// first, else one of the same join key (#3682), so `" VCC"` and `VCC`
+/// labels both carry VCC's flags.
+fn net_marks<'a>(badges: &'a NotebookBadges, text: &str) -> Option<(&'a str, &'a [BadgeMark])> {
+    let (net, marks) = badges.nets.get_key_value(text).or_else(|| {
+        (badges.nets.iter())
+            .filter(|(net, _)| same_net_name(net, text))
+            .min_by_key(|(net, _)| *net)
+    })?;
+    Some((net.as_str(), marks.as_slice()))
 }
 
 /// The pennant-and-pole inputs of `placed`.

@@ -69,36 +69,7 @@ impl Signex {
         &mut self,
         tree_path: Vec<usize>,
     ) -> Task<Message> {
-        let Some(&project_idx) = tree_path.first() else {
-            return Task::none();
-        };
-        let Some(project) = self.document_state.projects.get(project_idx) else {
-            return Task::none();
-        };
-        let Some(project_dir) = project.path.parent().map(std::path::Path::to_path_buf) else {
-            return Task::none();
-        };
-        if !self.document_state.project_fs.facts.lacks_git(&project_dir) {
-            // Already version-controlled (or not probed yet) — nothing to enable.
-            return Task::none();
-        }
-        let items = collect_track_items(project, &project_dir);
-        let commit_message = self.first_commit_message(&project.data.name);
-        self.ui_state.enable_version_control = Some(crate::app::EnableVersionControlState {
-            scope: crate::app::VersionControlScope::Project,
-            project_path: project.path.clone(),
-            project_dir: project_dir.clone(),
-            project_name: project.data.name.clone(),
-            items,
-            use_lfs: false,
-            commit_message,
-            commit_every_save: true,
-            error: None,
-            working: false,
-            scanning: false,
-            author: CommitAuthor::Probing,
-        });
-        probe_commit_author(project_dir)
+        open_enable_version_control_dialog(self, tree_path)
     }
 
     /// Git answered whether it has a commit author. Without one the dialog
@@ -109,35 +80,14 @@ impl Signex {
         project_dir: &std::path::Path,
         has_identity: bool,
     ) {
-        let Some(state) = self
-            .ui_state
-            .enable_version_control
-            .as_mut()
-            .filter(|s| s.author == CommitAuthor::Probing && s.project_dir == project_dir)
-        else {
-            return;
-        };
-        state.author = if has_identity {
-            CommitAuthor::Resolved
-        } else {
-            CommitAuthor::Missing {
-                name: String::new(),
-                email: String::new(),
-            }
-        };
+        handle_enable_version_control_author_probed(self, project_dir, has_identity)
     }
 
     /// The first commit message the dialog offers for `name`, in the UI
     /// language. The isolation marks around the name are dropped: the text
     /// becomes a commit subject, not a label.
     fn first_commit_message(&self, name: &str) -> String {
-        signex_i18n::t!(
-            self.ui_state.i18n.as_ref(),
-            signex_i18n::ids::DIALOG_VERSION_CONTROL_COMMIT_MESSAGE_DEFAULT,
-            "name" => name
-        )
-        .into_string()
-        .replace(['\u{2068}', '\u{2069}'], "")
+        first_commit_message(self, name)
     }
 
     /// An edit in the dialog: a row, Select all, the LFS box, the first
@@ -147,39 +97,7 @@ impl Signex {
         &mut self,
         edit: crate::app::EnableVersionControlMsg,
     ) {
-        use crate::app::EnableVersionControlMsg as Msg;
-        let Some(s) = self.ui_state.enable_version_control.as_mut() else {
-            return;
-        };
-        if s.working || s.scanning {
-            return;
-        }
-        match edit {
-            Msg::ToggleLfs => s.use_lfs = !s.use_lfs,
-            Msg::ToggleItem(idx) => {
-                if let Some(item) = s.items.get_mut(idx) {
-                    item.tracked = !item.tracked;
-                }
-            }
-            Msg::AllTicked => s.items.iter_mut().for_each(|item| item.tracked = true),
-            Msg::CommitMessageChanged(text) => s.commit_message = text,
-            Msg::CommitEverySaveToggled => s.commit_every_save = !s.commit_every_save,
-            Msg::AuthorNameChanged(text) => {
-                if let CommitAuthor::Missing { name, .. } = &mut s.author {
-                    *name = text;
-                }
-            }
-            Msg::AuthorEmailChanged(text) => {
-                if let CommitAuthor::Missing { email, .. } = &mut s.author {
-                    *email = text;
-                }
-            }
-            Msg::Confirm
-            | Msg::Close
-            | Msg::ItemsScanned { .. }
-            | Msg::Finished { .. }
-            | Msg::AuthorProbed { .. } => {}
-        }
+        edit_enable_version_control(self, edit)
     }
 
     /// v0.11 library-node: open the same Enable Version Control modal
@@ -190,33 +108,7 @@ impl Signex {
         &mut self,
         row: crate::app::LibraryRowRef,
     ) -> Task<Message> {
-        // Resolved by identity, not row position (#742): a stale row
-        // is refused with a Messages-panel warning.
-        let Some(project_idx) = self.resolve_library_row(&row, "Enable Version Control") else {
-            return Task::none();
-        };
-        let library_file_path = row.root;
-        let Some(root_dir) = library_file_path.parent().map(|p| p.to_path_buf()) else {
-            return Task::none();
-        };
-        // A pending library is not on disk yet, so there is nothing to
-        // put under version control. Read from the Model, no stat call.
-        if self.document_state.projects[project_idx]
-            .pending_libraries
-            .values()
-            .any(|spec| spec.lib_path == library_file_path)
-        {
-            crate::diagnostics::log_warning(format!(
-                "Enable Version Control cancelled: library {} is not on disk yet.",
-                library_file_path.display()
-            ));
-            return Task::none();
-        }
-        if !self.document_state.project_fs.facts.lacks_git(&root_dir) {
-            // Already version-controlled (or not probed yet) — nothing to enable.
-            return Task::none();
-        }
-        self.open_library_vcs_dialog_at(library_file_path, root_dir)
+        open_library_enable_version_control_dialog(self, row)
     }
 
     /// Open the library-scope Enable Version Control dialog on the library
@@ -228,42 +120,7 @@ impl Signex {
         library_file_path: std::path::PathBuf,
         root_dir: std::path::PathBuf,
     ) -> Task<Message> {
-        // Neither entry offers this for a library-server library; a command
-        // that still arrives is told why instead of scanning a folder the
-        // library does not keep its content in.
-        if self.refuse_server_library(&library_file_path, ServerFeature::VersionControl) {
-            return Task::none();
-        }
-        let library_name = library_file_path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("library")
-            .to_string();
-        let commit_message = self.first_commit_message(&library_name);
-        let project_dir = root_dir.clone();
-        // `project_path` is purely informational; point it at a
-        // `library.toml` (whether it exists yet or not) inside the
-        // library so the modal can mirror the project-scope pattern.
-        self.ui_state.enable_version_control = Some(crate::app::EnableVersionControlState {
-            scope: crate::app::VersionControlScope::Library,
-            project_path: root_dir.join("library.toml"),
-            project_dir: root_dir,
-            project_name: library_name,
-            // Which entries exist is read on a worker; see `ItemsScanned`.
-            items: Vec::new(),
-            use_lfs: false,
-            commit_message,
-            // A project setting; the library dialog does not show it.
-            commit_every_save: true,
-            error: None,
-            working: false,
-            scanning: true,
-            author: CommitAuthor::Probing,
-        });
-        Task::batch([
-            scan_library_items(project_dir.clone()),
-            probe_commit_author(project_dir),
-        ])
+        open_library_vcs_dialog_at(self, library_file_path, root_dir)
     }
 
     /// The row list of a library-scope dialog arrived. Dropped when the dialog
@@ -273,27 +130,7 @@ impl Signex {
         project_dir: &std::path::Path,
         result: Result<Vec<crate::app::TrackItem>, String>,
     ) {
-        let Some(state) = self
-            .ui_state
-            .enable_version_control
-            .as_mut()
-            .filter(|s| s.scanning && s.project_dir == project_dir)
-        else {
-            return;
-        };
-        state.scanning = false;
-        match result {
-            Ok(items) => state.items = items,
-            Err(why) => {
-                // The dialog stays usable with no rows (everything tracked).
-                let detail = format!(
-                    "Could not read the library folder {}: {why}",
-                    project_dir.display()
-                );
-                crate::diagnostics::log_warning(detail.clone());
-                state.error = Some(detail);
-            }
-        }
+        handle_enable_version_control_items_scanned(self, project_dir, result)
     }
 
     /// Start the confirmed run on the blocking pool (#1122): `git init`,
@@ -302,86 +139,21 @@ impl Signex {
     /// dialog stays open, marked working, until
     /// [`Self::handle_enable_version_control_finished`].
     pub(crate) fn handle_enable_version_control_confirm(&mut self) -> Task<Message> {
-        let Some(state) = self.ui_state.enable_version_control.as_mut() else {
-            return Task::none();
-        };
-        if state.working || state.scanning {
-            return Task::none();
-        }
-        // A blank subject is refused: the dialog withholds Enable meanwhile.
-        let message = state.commit_message.trim().to_string();
-        // So is a run before git answered, or with an author field blank.
-        if message.is_empty() || !state.author.is_ready() {
-            return Task::none();
-        }
-        let author = state.author.typed();
-        state.working = true;
-        state.error = None;
-        // Build the `.gitignore` body from unticked rows. An empty
-        // body (every row ticked) is passed through as `None` so the
-        // library skips writing the file entirely — keeps the
-        // working tree clean for the all-tracked case. The library
-        // handles the actual write + rollback atomically alongside
-        // `git init`, so disk state never goes half-applied even on
-        // failure.
-        let gitignore = build_gitignore_body(&state.items);
-        let gitignore = (!gitignore.is_empty()).then_some(gitignore);
-        let (scope, project_dir, use_lfs) = (state.scope, state.project_dir.clone(), state.use_lfs);
-        let dir = project_dir.clone();
-        // The project's "Keep agent journals in git" (#2253) decides whether the
-        // block this writes lists them.
-        let project_path = state.project_path.clone();
-        let keep_journals = self
-            .document_state
-            .projects
-            .iter()
-            .find(|p| p.path == project_path)
-            .is_none_or(|p| p.data.agent_journal.keep_in_git);
-        // The only `.snxprj` the folder may hold (project scope).
-        let project_stem = matches!(scope, crate::app::VersionControlScope::Project)
-            .then(|| state.project_path.file_stem())
-            .flatten()
-            .map(|s| s.to_string_lossy().into_owned());
-        run_off_thread(scope, project_dir, move || {
-            enable_version_control_blocking(
-                scope,
-                &dir,
-                project_stem.as_deref(),
-                use_lfs,
-                gitignore.as_deref(),
-                keep_journals,
-                FirstCommit {
-                    message: &message,
-                    author: author.as_ref().map(|(n, e)| (n.as_str(), e.as_str())),
-                },
-            )
-        })
+        handle_enable_version_control_confirm(self)
     }
 
     /// `.git` now exists under `dir`: record it at once so the menu and the
     /// open guards stop offering Enable before the re-probe lands, then
     /// re-probe to confirm.
     pub(super) fn record_git_present(&mut self, dir: &std::path::Path) {
-        self.document_state
-            .project_fs
-            .facts
-            .set_exists(crate::app::state::project_fs::git_marker(dir), true);
-        self.document_state.project_fs.invalidate();
+        record_git_present(self, dir)
     }
 
     /// Dismiss the dialog (Close button / Esc). Refused while a run is in
     /// flight: the dialog is the only handle on that run, and closing it
     /// would let a second concurrent `git init` start on the same directory.
     pub(crate) fn close_enable_version_control_dialog(&mut self) {
-        if self
-            .ui_state
-            .enable_version_control
-            .as_ref()
-            .is_some_and(|s| s.working)
-        {
-            return;
-        }
-        self.ui_state.enable_version_control = None;
+        close_enable_version_control_dialog(self)
     }
 
     /// Apply a finished run. The repository and the project's `enable_git`
@@ -393,116 +165,402 @@ impl Signex {
         project_dir: std::path::PathBuf,
         outcome: crate::app::EnableVersionControlOutcome,
     ) {
-        use crate::app::EnableVersionControlOutcome as Outcome;
-        let dialog_is_this_run = self
-            .ui_state
-            .enable_version_control
-            .as_ref()
-            .is_some_and(|s| s.project_dir == project_dir);
-        // The dialog cannot change or close while its run is in flight, so
-        // its switch is the one the run started with; with no dialog for this
-        // run the switch is on, as it opens.
-        let commit_every_save = self
-            .ui_state
-            .enable_version_control
-            .as_ref()
-            .filter(|_| dialog_is_this_run)
-            .is_none_or(|s| s.commit_every_save);
-        let (adapter_error, commit_warning) = match outcome {
-            Outcome::InitFailed(error) => {
+        handle_enable_version_control_finished(self, scope, project_dir, outcome)
+    }
+}
+
+fn open_enable_version_control_dialog(app: &mut Signex, tree_path: Vec<usize>) -> Task<Message> {
+    let Some(&project_idx) = tree_path.first() else {
+        return Task::none();
+    };
+    let Some(project) = app.document_state.projects.get(project_idx) else {
+        return Task::none();
+    };
+    let Some(project_dir) = project.path.parent().map(std::path::Path::to_path_buf) else {
+        return Task::none();
+    };
+    if !app.document_state.project_fs.facts.lacks_git(&project_dir) {
+        // Already version-controlled (or not probed yet) — nothing to enable.
+        return Task::none();
+    }
+    let items = collect_track_items(project, &project_dir);
+    let commit_message = app.first_commit_message(&project.data.name);
+    app.ui_state.enable_version_control = Some(crate::app::EnableVersionControlState {
+        scope: crate::app::VersionControlScope::Project,
+        project_path: project.path.clone(),
+        project_dir: project_dir.clone(),
+        project_name: project.data.name.clone(),
+        items,
+        use_lfs: false,
+        commit_message,
+        commit_every_save: true,
+        error: None,
+        working: false,
+        scanning: false,
+        author: CommitAuthor::Probing,
+    });
+    probe_commit_author(project_dir)
+}
+
+fn handle_enable_version_control_author_probed(
+    app: &mut Signex,
+    project_dir: &std::path::Path,
+    has_identity: bool,
+) {
+    let Some(state) = app
+        .ui_state
+        .enable_version_control
+        .as_mut()
+        .filter(|s| s.author == CommitAuthor::Probing && s.project_dir == project_dir)
+    else {
+        return;
+    };
+    state.author = if has_identity {
+        CommitAuthor::Resolved
+    } else {
+        CommitAuthor::Missing {
+            name: String::new(),
+            email: String::new(),
+        }
+    };
+}
+
+fn first_commit_message(app: &Signex, name: &str) -> String {
+    signex_i18n::t!(
+        app.ui_state.i18n.as_ref(),
+        signex_i18n::ids::DIALOG_VERSION_CONTROL_COMMIT_MESSAGE_DEFAULT,
+        "name" => name
+    )
+    .into_string()
+    .replace(['\u{2068}', '\u{2069}'], "")
+}
+
+fn edit_enable_version_control(app: &mut Signex, edit: crate::app::EnableVersionControlMsg) {
+    use crate::app::EnableVersionControlMsg as Msg;
+    let Some(s) = app.ui_state.enable_version_control.as_mut() else {
+        return;
+    };
+    if s.working || s.scanning {
+        return;
+    }
+    match edit {
+        Msg::ToggleLfs => s.use_lfs = !s.use_lfs,
+        Msg::ToggleItem(idx) => {
+            if let Some(item) = s.items.get_mut(idx) {
+                item.tracked = !item.tracked;
+            }
+        }
+        Msg::AllTicked => s.items.iter_mut().for_each(|item| item.tracked = true),
+        Msg::CommitMessageChanged(text) => s.commit_message = text,
+        Msg::CommitEverySaveToggled => s.commit_every_save = !s.commit_every_save,
+        Msg::AuthorNameChanged(text) => {
+            if let CommitAuthor::Missing { name, .. } = &mut s.author {
+                *name = text;
+            }
+        }
+        Msg::AuthorEmailChanged(text) => {
+            if let CommitAuthor::Missing { email, .. } = &mut s.author {
+                *email = text;
+            }
+        }
+        Msg::Confirm
+        | Msg::Close
+        | Msg::ItemsScanned { .. }
+        | Msg::Finished { .. }
+        | Msg::AuthorProbed { .. } => {}
+    }
+}
+
+fn open_library_enable_version_control_dialog(
+    app: &mut Signex,
+    row: crate::app::LibraryRowRef,
+) -> Task<Message> {
+    // Resolved by identity, not row position (#742): a stale row
+    // is refused with a Messages-panel warning.
+    let Some(project_idx) = app.resolve_library_row(&row, "Enable Version Control") else {
+        return Task::none();
+    };
+    let library_file_path = row.root;
+    let Some(root_dir) = library_file_path.parent().map(|p| p.to_path_buf()) else {
+        return Task::none();
+    };
+    // A pending library is not on disk yet, so there is nothing to
+    // put under version control. Read from the Model, no stat call.
+    if app.document_state.projects[project_idx]
+        .pending_libraries
+        .values()
+        .any(|spec| spec.lib_path == library_file_path)
+    {
+        crate::diagnostics::log_warning(format!(
+            "Enable Version Control cancelled: library {} is not on disk yet.",
+            library_file_path.display()
+        ));
+        return Task::none();
+    }
+    if !app.document_state.project_fs.facts.lacks_git(&root_dir) {
+        // Already version-controlled (or not probed yet) — nothing to enable.
+        return Task::none();
+    }
+    app.open_library_vcs_dialog_at(library_file_path, root_dir)
+}
+
+fn open_library_vcs_dialog_at(
+    app: &mut Signex,
+    library_file_path: std::path::PathBuf,
+    root_dir: std::path::PathBuf,
+) -> Task<Message> {
+    // Neither entry offers this for a library-server library; a command
+    // that still arrives is told why instead of scanning a folder the
+    // library does not keep its content in.
+    if app.refuse_server_library(&library_file_path, ServerFeature::VersionControl) {
+        return Task::none();
+    }
+    let library_name = library_file_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("library")
+        .to_string();
+    let commit_message = app.first_commit_message(&library_name);
+    let project_dir = root_dir.clone();
+    // `project_path` is purely informational; point it at a
+    // `library.toml` (whether it exists yet or not) inside the
+    // library so the modal can mirror the project-scope pattern.
+    app.ui_state.enable_version_control = Some(crate::app::EnableVersionControlState {
+        scope: crate::app::VersionControlScope::Library,
+        project_path: root_dir.join("library.toml"),
+        project_dir: root_dir,
+        project_name: library_name,
+        // Which entries exist is read on a worker; see `ItemsScanned`.
+        items: Vec::new(),
+        use_lfs: false,
+        commit_message,
+        // A project setting; the library dialog does not show it.
+        commit_every_save: true,
+        error: None,
+        working: false,
+        scanning: true,
+        author: CommitAuthor::Probing,
+    });
+    Task::batch([
+        scan_library_items(project_dir.clone()),
+        probe_commit_author(project_dir),
+    ])
+}
+
+fn handle_enable_version_control_items_scanned(
+    app: &mut Signex,
+    project_dir: &std::path::Path,
+    result: Result<Vec<crate::app::TrackItem>, String>,
+) {
+    let Some(state) = app
+        .ui_state
+        .enable_version_control
+        .as_mut()
+        .filter(|s| s.scanning && s.project_dir == project_dir)
+    else {
+        return;
+    };
+    state.scanning = false;
+    match result {
+        Ok(items) => state.items = items,
+        Err(why) => {
+            // The dialog stays usable with no rows (everything tracked).
+            let detail = format!(
+                "Could not read the library folder {}: {why}",
+                project_dir.display()
+            );
+            crate::diagnostics::log_warning(detail.clone());
+            state.error = Some(detail);
+        }
+    }
+}
+
+fn handle_enable_version_control_confirm(app: &mut Signex) -> Task<Message> {
+    let Some(state) = app.ui_state.enable_version_control.as_mut() else {
+        return Task::none();
+    };
+    if state.working || state.scanning {
+        return Task::none();
+    }
+    // A blank subject is refused: the dialog withholds Enable meanwhile.
+    let message = state.commit_message.trim().to_string();
+    // So is a run before git answered, or with an author field blank.
+    if message.is_empty() || !state.author.is_ready() {
+        return Task::none();
+    }
+    let author = state.author.typed();
+    state.working = true;
+    state.error = None;
+    // Build the `.gitignore` body from unticked rows. An empty
+    // body (every row ticked) is passed through as `None` so the
+    // library skips writing the file entirely — keeps the
+    // working tree clean for the all-tracked case. The library
+    // handles the actual write + rollback atomically alongside
+    // `git init`, so disk state never goes half-applied even on
+    // failure.
+    let gitignore = build_gitignore_body(&state.items);
+    let gitignore = (!gitignore.is_empty()).then_some(gitignore);
+    let (scope, project_dir, use_lfs) = (state.scope, state.project_dir.clone(), state.use_lfs);
+    let dir = project_dir.clone();
+    // The project's "Keep agent journals in git" (#2253) decides whether the
+    // block this writes lists them.
+    let project_path = state.project_path.clone();
+    let keep_journals = app
+        .document_state
+        .projects
+        .iter()
+        .find(|p| p.path == project_path)
+        .is_none_or(|p| p.data.agent_journal.keep_in_git);
+    // The only `.snxprj` the folder may hold (project scope).
+    let project_stem = matches!(scope, crate::app::VersionControlScope::Project)
+        .then(|| state.project_path.file_stem())
+        .flatten()
+        .map(|s| s.to_string_lossy().into_owned());
+    run_off_thread(scope, project_dir, move || {
+        enable_version_control_blocking(
+            scope,
+            &dir,
+            project_stem.as_deref(),
+            use_lfs,
+            gitignore.as_deref(),
+            keep_journals,
+            FirstCommit {
+                message: &message,
+                author: author.as_ref().map(|(n, e)| (n.as_str(), e.as_str())),
+            },
+        )
+    })
+}
+
+fn record_git_present(app: &mut Signex, dir: &std::path::Path) {
+    app.document_state
+        .project_fs
+        .facts
+        .set_exists(crate::app::state::project_fs::git_marker(dir), true);
+    app.document_state.project_fs.invalidate();
+}
+
+fn close_enable_version_control_dialog(app: &mut Signex) {
+    if app
+        .ui_state
+        .enable_version_control
+        .as_ref()
+        .is_some_and(|s| s.working)
+    {
+        return;
+    }
+    app.ui_state.enable_version_control = None;
+}
+
+fn handle_enable_version_control_finished(
+    app: &mut Signex,
+    scope: crate::app::VersionControlScope,
+    project_dir: std::path::PathBuf,
+    outcome: crate::app::EnableVersionControlOutcome,
+) {
+    use crate::app::EnableVersionControlOutcome as Outcome;
+    let dialog_is_this_run = app
+        .ui_state
+        .enable_version_control
+        .as_ref()
+        .is_some_and(|s| s.project_dir == project_dir);
+    // The dialog cannot change or close while its run is in flight, so
+    // its switch is the one the run started with; with no dialog for this
+    // run the switch is on, as it opens.
+    let commit_every_save = app
+        .ui_state
+        .enable_version_control
+        .as_ref()
+        .filter(|_| dialog_is_this_run)
+        .is_none_or(|s| s.commit_every_save);
+    let (adapter_error, commit_warning) = match outcome {
+        Outcome::InitFailed(error) => {
+            crate::diagnostics::log_warning(format!(
+                "[git] enable version control failed at {}: {error}",
+                project_dir.display()
+            ));
+            if dialog_is_this_run && let Some(s) = app.ui_state.enable_version_control.as_mut() {
+                s.working = false;
+                s.error = Some(error);
+            }
+            return;
+        }
+        Outcome::Created {
+            adapter_error,
+            commit_warning,
+        } => (adapter_error, commit_warning),
+    };
+    if let Some(warning) = commit_warning {
+        crate::diagnostics::log_warning(format!("[git] commit .gitattributes failed: {warning}"));
+    }
+    let mut project_closed = false;
+    if let Some(reason) = &adapter_error {
+        crate::diagnostics::log_warning(format!(
+            "[git] {reason} at {} — enable_git left off; fix the cause, delete the \
+                 project's .git folder, then enable version control again",
+            project_dir.display()
+        ));
+        // The dialog closes below and `.git` now exists, so it cannot be
+        // reopened — without this the user sees a normal close with
+        // auto-commit still off.
+        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::version_control(
+            signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_VCS_AUTO_COMMIT_OFF)
+                .arg("path", project_dir.display().to_string())
+                .arg("reason", reason.to_string()),
+        ));
+    } else if matches!(scope, crate::app::VersionControlScope::Project) && commit_every_save {
+        // Turn `enable_git` on for the matching project as a step of its
+        // Project tab history (#1693), so the .snxprj save captures the
+        // flag and an undo of an older step cannot turn it off. Match by
+        // `data.dir`; only when the adapter setup succeeded (v0.23) and
+        // the dialog's "Commit every save" was left on.
+        let project_id = app
+            .document_state
+            .projects
+            .iter()
+            .find(|p| std::path::Path::new(&p.data.dir) == project_dir)
+            .map(|p| p.id);
+        match project_id {
+            Some(id) => {
+                let on = signex_engine::ProjectSectionCommand::SetVersionControl { on: true };
+                if let Err(problem) = app.apply_project_section(id, &on) {
+                    crate::diagnostics::log_warning(format!(
+                        "[git] commit on save was not turned on: {problem}"
+                    ));
+                }
+            }
+            None => {
+                // The project was closed while the run was in flight: the
+                // repository exists but no loaded project can record it.
                 crate::diagnostics::log_warning(format!(
-                    "[git] enable version control failed at {}: {error}",
+                    "[git] repository created at {} but its project is no longer \
+                         open — enable_git was not recorded",
                     project_dir.display()
                 ));
-                if dialog_is_this_run && let Some(s) = self.ui_state.enable_version_control.as_mut()
-                {
-                    s.working = false;
-                    s.error = Some(error);
-                }
-                return;
-            }
-            Outcome::Created {
-                adapter_error,
-                commit_warning,
-            } => (adapter_error, commit_warning),
-        };
-        if let Some(warning) = commit_warning {
-            crate::diagnostics::log_warning(format!(
-                "[git] commit .gitattributes failed: {warning}"
-            ));
-        }
-        let mut project_closed = false;
-        if let Some(reason) = &adapter_error {
-            crate::diagnostics::log_warning(format!(
-                "[git] {reason} at {} — enable_git left off; fix the cause, delete the \
-                 project's .git folder, then enable version control again",
-                project_dir.display()
-            ));
-            // The dialog closes below and `.git` now exists, so it cannot be
-            // reopened — without this the user sees a normal close with
-            // auto-commit still off.
-            self.document_view.error_notice =
-                Some(crate::app::state::ErrorNotice::version_control(
-                    signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_VCS_AUTO_COMMIT_OFF)
-                        .arg("path", project_dir.display().to_string())
-                        .arg("reason", reason.to_string()),
-                ));
-        } else if matches!(scope, crate::app::VersionControlScope::Project) && commit_every_save {
-            // Turn `enable_git` on for the matching project as a step of its
-            // Project tab history (#1693), so the .snxprj save captures the
-            // flag and an undo of an older step cannot turn it off. Match by
-            // `data.dir`; only when the adapter setup succeeded (v0.23) and
-            // the dialog's "Commit every save" was left on.
-            let project_id = self
-                .document_state
-                .projects
-                .iter()
-                .find(|p| std::path::Path::new(&p.data.dir) == project_dir)
-                .map(|p| p.id);
-            match project_id {
-                Some(id) => {
-                    let on = signex_engine::ProjectSectionCommand::SetVersionControl { on: true };
-                    if let Err(problem) = self.apply_project_section(id, &on) {
-                        crate::diagnostics::log_warning(format!(
-                            "[git] commit on save was not turned on: {problem}"
-                        ));
-                    }
-                }
-                None => {
-                    // The project was closed while the run was in flight: the
-                    // repository exists but no loaded project can record it.
-                    crate::diagnostics::log_warning(format!(
-                        "[git] repository created at {} but its project is no longer \
-                         open — enable_git was not recorded",
-                        project_dir.display()
-                    ));
-                    self.document_view.error_notice =
-                        Some(crate::app::state::ErrorNotice::version_control(
-                            signex_i18n::Translatable::new(
-                                signex_i18n::ids::NOTICE_VCS_PROJECT_CLOSED,
-                            )
+                app.document_view.error_notice =
+                    Some(crate::app::state::ErrorNotice::version_control(
+                        signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_VCS_PROJECT_CLOSED)
                             .arg("path", project_dir.display().to_string()),
-                        ));
-                    project_closed = true;
-                }
+                    ));
+                project_closed = true;
             }
         }
+    }
 
-        if dialog_is_this_run {
-            self.ui_state.enable_version_control = None;
-        }
-        self.record_git_present(&project_dir);
-        self.refresh_panel_ctx();
-        if adapter_error.is_none() && !project_closed {
-            let scope_label = match scope {
-                crate::app::VersionControlScope::Project => "repository",
-                crate::app::VersionControlScope::Library => "library repository",
-            };
-            crate::diagnostics::log_info(format!(
-                "[git] initialised {scope_label} at {}",
-                project_dir.display()
-            ));
-        }
+    if dialog_is_this_run {
+        app.ui_state.enable_version_control = None;
+    }
+    app.record_git_present(&project_dir);
+    app.refresh_panel_ctx();
+    if adapter_error.is_none() && !project_closed {
+        let scope_label = match scope {
+            crate::app::VersionControlScope::Project => "repository",
+            crate::app::VersionControlScope::Library => "library repository",
+        };
+        crate::diagnostics::log_info(format!(
+            "[git] initialised {scope_label} at {}",
+            project_dir.display()
+        ));
     }
 }
 

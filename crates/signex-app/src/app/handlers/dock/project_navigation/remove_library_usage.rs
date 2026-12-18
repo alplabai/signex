@@ -21,45 +21,7 @@ impl Signex {
         library: &Path,
         tree_path: &[usize],
     ) -> Option<LibraryUsage> {
-        let library_id = self.library.library_at(library)?.library_id;
-        // Only the owning project's sheets: that is the project being changed.
-        let owner = tree_path
-            .first()
-            .and_then(|i| self.document_state.projects.get(*i));
-        let placed_parts = owner.map_or(0, |p| {
-            p.data
-                .sheets
-                .iter()
-                .filter_map(|s| self.document_state.engines.get(&p.dir().join(&s.filename)))
-                .map(|engine| {
-                    engine
-                        .document()
-                        .symbols
-                        .iter()
-                        .filter(|s| s.library_id == Some(library_id))
-                        .count()
-                })
-                .sum()
-        });
-        let unchecked_sheets = tree_path
-            .first()
-            .and_then(|i| self.document_state.projects.get(*i))
-            .map_or(0, |p| {
-                p.data
-                    .sheets
-                    .iter()
-                    .filter(|s| {
-                        !self
-                            .document_state
-                            .engines
-                            .contains_key(&p.dir().join(&s.filename))
-                    })
-                    .count()
-            });
-        Some(LibraryUsage {
-            placed_parts,
-            unchecked_sheets,
-        })
+        library_usage(self, library, tree_path)
     }
 
     /// The caption line for a library target, empty for anything else.
@@ -67,9 +29,54 @@ impl Signex {
         &self,
         state: &crate::app::RemoveDialogState,
     ) -> Option<String> {
-        let usage = self.library_usage(&state.target_path, &state.tree_path)?;
-        Some(usage_text(&usage))
+        library_usage_line(self, state)
     }
+}
+
+fn library_usage(app: &Signex, library: &Path, tree_path: &[usize]) -> Option<LibraryUsage> {
+    let library_id = app.library.library_at(library)?.library_id;
+    // Only the owning project's sheets: that is the project being changed.
+    let owner = tree_path
+        .first()
+        .and_then(|i| app.document_state.projects.get(*i));
+    let placed_parts = owner.map_or(0, |p| {
+        p.data
+            .sheets
+            .iter()
+            .filter_map(|s| app.document_state.engines.get(&p.dir().join(&s.filename)))
+            .map(|engine| {
+                engine
+                    .document()
+                    .symbols
+                    .iter()
+                    .filter(|s| s.library_id == Some(library_id))
+                    .count()
+            })
+            .sum()
+    });
+    let unchecked_sheets = tree_path
+        .first()
+        .and_then(|i| app.document_state.projects.get(*i))
+        .map_or(0, |p| {
+            p.data
+                .sheets
+                .iter()
+                .filter(|s| {
+                    !app.document_state
+                        .engines
+                        .contains_key(&p.dir().join(&s.filename))
+                })
+                .count()
+        });
+    Some(LibraryUsage {
+        placed_parts,
+        unchecked_sheets,
+    })
+}
+
+fn library_usage_line(app: &Signex, state: &crate::app::RemoveDialogState) -> Option<String> {
+    let usage = app.library_usage(&state.target_path, &state.tree_path)?;
+    Some(usage_text(&usage))
 }
 
 pub(crate) fn usage_text(usage: &LibraryUsage) -> String {

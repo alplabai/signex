@@ -45,27 +45,35 @@ impl Signex {
     /// The switches a clicked route of `tool` lands with: the person's, read
     /// now (a switch turned off mid-route counts), or none for Track.
     pub(super) fn landing_loop_removal(&self, tool: BoardPlaceTool) -> LoopRemoval {
-        if !removes_loops(tool) {
-            return LoopRemoval::default();
-        }
-        self.interaction_state.route_page.toggles.loop_removal()
+        landing_loop_removal(self, tool)
     }
 
     /// Messages: the board at `path` lost `count` items of an old run.
     pub(super) fn say_loops_removed(&self, path: &Path, count: usize) {
-        if count == 0 {
-            return;
-        }
-        let board = path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| path.display().to_string());
-        let line = t!(
-            self.ui_state.i18n,
-            ids::ROUTE_PAGE_LOOPS_REMOVED,
-            "board" => board,
-            "count" => count
-        );
-        crate::diagnostics::log_info(line.into_string());
+        say_loops_removed(self, path, count)
     }
+}
+
+fn landing_loop_removal(app: &Signex, tool: BoardPlaceTool) -> LoopRemoval {
+    if !removes_loops(tool) {
+        return LoopRemoval::default();
+    }
+    app.interaction_state.route_page.toggles.loop_removal()
+}
+
+fn say_loops_removed(app: &Signex, path: &Path, count: usize) {
+    if count == 0 {
+        return;
+    }
+    let board = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string());
+    let line = t!(
+        app.ui_state.i18n,
+        ids::ROUTE_PAGE_LOOPS_REMOVED,
+        "board" => board,
+        "count" => count
+    );
+    crate::diagnostics::log_info(line.into_string());
 }

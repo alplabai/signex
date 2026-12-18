@@ -77,64 +77,12 @@ pub(crate) struct SheetUsers {
 impl Signex {
     /// The row at `tree_path` in the Source Documents branch.
     pub(super) fn sheet_info_at(&self, tree_path: &[usize]) -> Option<&SheetInfo> {
-        let (&project, rest) = tree_path.split_first()?;
-        let (&docs, rest) = rest.split_first()?;
-        let branch = signex_widgets::tree_view::get_node(
-            self.document_view.panel_ctx.project_tree.as_slice(),
-            &[project, docs],
-        )?;
-        if branch.label != "Source Documents" {
-            return None;
-        }
-        let (&page, nested) = rest.split_first()?;
-        let mut info = self
-            .document_view
-            .panel_ctx
-            .projects
-            .get(project)?
-            .sheets
-            .get(page)?;
-        for &index in nested {
-            info = info.children.get(index)?;
-        }
-        Some(info)
+        sheet_info_at(self, tree_path)
     }
 
     /// What stands in the way of removing the sheet a Remove dialog names.
     pub(crate) fn remove_blockers(&self, state: &RemoveDialogState) -> RemoveBlockers {
-        // Keyed by the file and the project's case rules, never by its
-        // extension: a symbol can name any file, and "nobody places it" must
-        // not depend on how the name is spelled.
-        let own_parent = (state.tree_path.len() >= 4)
-            .then(|| self.tree_path_to_file_path(&state.tree_path[..state.tree_path.len() - 1]))
-            .flatten();
-        let users = self.sheet_users(&state.target_path, None);
-        let fold = self.dialog_fold(state);
-        let is_own = |p: &Path| {
-            own_parent.as_deref().is_some_and(|own| {
-                path_key_with(&lexically_normalize(own), fold)
-                    == path_key_with(&lexically_normalize(p), fold)
-            })
-        };
-        let (own, other): (Vec<PathBuf>, Vec<PathBuf>) =
-            users.parents.iter().cloned().partition(|p| is_own(p));
-        // Delete is only offered when no other sheet places the file, so every
-        // symbol it would leave dangling sits on the row's own parent.
-        debug_assert!(
-            !other.is_empty() || users.symbols.iter().all(|s| is_own(&s.parent)),
-            "{:?}",
-            users.symbols
-        );
-        RemoveBlockers {
-            unlisted: self
-                .sheet_info_at(&state.tree_path)
-                .is_some_and(|row| row.is_child_reference && !row.in_project_list),
-            other_parents: other,
-            own_parent: own.into_iter().next(),
-            placed: !users.parents.is_empty(),
-            symbols: users.symbols,
-            unknown: users.unknown,
-        }
+        remove_blockers(self, state)
     }
 
     /// Every sheet whose symbols place `target`: in the walked hierarchy of
@@ -148,23 +96,7 @@ impl Signex {
         target: &Path,
         skip_project: Option<crate::app::state::ProjectId>,
     ) -> SheetUsers {
-        let target = lexically_normalize(target);
-        let mut users = SheetUsers::default();
-        self.collect_walked_users(&target, skip_project, &mut users);
-        self.collect_open_users(&target, skip_project, &mut users);
-        users.parents.sort();
-        users.parents.dedup();
-        // The hierarchy walk and the open-document scan can both list one
-        // symbol, spelling its parent differently; the symbol's uuid plus the
-        // case-folded parent key is its identity.
-        let fold = CaseFold::host_default();
-        users
-            .symbols
-            .sort_by_cached_key(|s| (path_key_with(&s.parent, fold), s.id, s.name.clone()));
-        users.symbols.dedup_by(|a, b| {
-            a.id == b.id && path_key_with(&a.parent, fold) == path_key_with(&b.parent, fold)
-        });
-        users
+        sheet_users(self, target, skip_project)
     }
 
     fn collect_walked_users(
@@ -173,41 +105,7 @@ impl Signex {
         skip_project: Option<crate::app::state::ProjectId>,
         users: &mut SheetUsers,
     ) {
-        let cache = &self.document_state.project_fs;
-        for project in &self.document_state.projects {
-            if skip_project == Some(project.id) {
-                continue;
-            }
-            let Some(current) = cache.hierarchy_current(project.id) else {
-                continue; // no sheets to walk
-            };
-            let hierarchy = cache.facts.hierarchy_of(project.id);
-            if hierarchy.is_none() || !current {
-                note_unknown(
-                    users,
-                    format!(
-                        "the sheets of project {} are still being read",
-                        project.data.name
-                    ),
-                );
-            }
-            let Some(hierarchy) = hierarchy else { continue };
-            // The sheet being deleted may itself be the broken one.
-            if let Some(bad) = incomplete_node(hierarchy, target) {
-                note_unknown(
-                    users,
-                    format!(
-                        "{} in project {} could not be read completely; fix or remove that \
-                         sheet first",
-                        bad.display(),
-                        project.data.name
-                    ),
-                );
-            }
-            for top in SheetHierarchy::top_level(hierarchy) {
-                collect_parents(top, target, hierarchy.fold, users);
-            }
-        }
+        collect_walked_users(self, target, skip_project, users)
     }
 
     fn collect_open_users(
@@ -216,31 +114,167 @@ impl Signex {
         skip_project: Option<crate::app::state::ProjectId>,
         users: &mut SheetUsers,
     ) {
-        for (path, engine) in &self.document_state.engines {
-            let owner = self.document_state.document_project(path);
-            if skip_project.is_some() && owner.map(|p| p.id) == skip_project {
-                continue;
+        collect_open_users(self, target, skip_project, users)
+    }
+}
+
+fn sheet_info_at<'app>(app: &'app Signex, tree_path: &[usize]) -> Option<&'app SheetInfo> {
+    let (&project, rest) = tree_path.split_first()?;
+    let (&docs, rest) = rest.split_first()?;
+    let branch = signex_widgets::tree_view::get_node(
+        app.document_view.panel_ctx.project_tree.as_slice(),
+        &[project, docs],
+    )?;
+    if branch.label != "Source Documents" {
+        return None;
+    }
+    let (&page, nested) = rest.split_first()?;
+    let mut info = app
+        .document_view
+        .panel_ctx
+        .projects
+        .get(project)?
+        .sheets
+        .get(page)?;
+    for &index in nested {
+        info = info.children.get(index)?;
+    }
+    Some(info)
+}
+
+fn remove_blockers(app: &Signex, state: &RemoveDialogState) -> RemoveBlockers {
+    // Keyed by the file and the project's case rules, never by its
+    // extension: a symbol can name any file, and "nobody places it" must
+    // not depend on how the name is spelled.
+    let own_parent = (state.tree_path.len() >= 4)
+        .then(|| app.tree_path_to_file_path(&state.tree_path[..state.tree_path.len() - 1]))
+        .flatten();
+    let users = app.sheet_users(&state.target_path, None);
+    let fold = app.dialog_fold(state);
+    let is_own = |p: &Path| {
+        own_parent.as_deref().is_some_and(|own| {
+            path_key_with(&lexically_normalize(own), fold)
+                == path_key_with(&lexically_normalize(p), fold)
+        })
+    };
+    let (own, other): (Vec<PathBuf>, Vec<PathBuf>) =
+        users.parents.iter().cloned().partition(|p| is_own(p));
+    // Delete is only offered when no other sheet places the file, so every
+    // symbol it would leave dangling sits on the row's own parent.
+    debug_assert!(
+        !other.is_empty() || users.symbols.iter().all(|s| is_own(&s.parent)),
+        "{:?}",
+        users.symbols
+    );
+    RemoveBlockers {
+        unlisted: app
+            .sheet_info_at(&state.tree_path)
+            .is_some_and(|row| row.is_child_reference && !row.in_project_list),
+        other_parents: other,
+        own_parent: own.into_iter().next(),
+        placed: !users.parents.is_empty(),
+        symbols: users.symbols,
+        unknown: users.unknown,
+    }
+}
+
+fn sheet_users(
+    app: &Signex,
+    target: &Path,
+    skip_project: Option<crate::app::state::ProjectId>,
+) -> SheetUsers {
+    let target = lexically_normalize(target);
+    let mut users = SheetUsers::default();
+    app.collect_walked_users(&target, skip_project, &mut users);
+    app.collect_open_users(&target, skip_project, &mut users);
+    users.parents.sort();
+    users.parents.dedup();
+    // The hierarchy walk and the open-document scan can both list one
+    // symbol, spelling its parent differently; the symbol's uuid plus the
+    // case-folded parent key is its identity.
+    let fold = CaseFold::host_default();
+    users
+        .symbols
+        .sort_by_cached_key(|s| (path_key_with(&s.parent, fold), s.id, s.name.clone()));
+    users.symbols.dedup_by(|a, b| {
+        a.id == b.id && path_key_with(&a.parent, fold) == path_key_with(&b.parent, fold)
+    });
+    users
+}
+
+fn collect_walked_users(
+    app: &Signex,
+    target: &Path,
+    skip_project: Option<crate::app::state::ProjectId>,
+    users: &mut SheetUsers,
+) {
+    let cache = &app.document_state.project_fs;
+    for project in &app.document_state.projects {
+        if skip_project == Some(project.id) {
+            continue;
+        }
+        let Some(current) = cache.hierarchy_current(project.id) else {
+            continue; // no sheets to walk
+        };
+        let hierarchy = cache.facts.hierarchy_of(project.id);
+        if hierarchy.is_none() || !current {
+            note_unknown(
+                users,
+                format!(
+                    "the sheets of project {} are still being read",
+                    project.data.name
+                ),
+            );
+        }
+        let Some(hierarchy) = hierarchy else { continue };
+        // The sheet being deleted may itself be the broken one.
+        if let Some(bad) = incomplete_node(hierarchy, target) {
+            note_unknown(
+                users,
+                format!(
+                    "{} in project {} could not be read completely; fix or remove that \
+                         sheet first",
+                    bad.display(),
+                    project.data.name
+                ),
+            );
+        }
+        for top in SheetHierarchy::top_level(hierarchy) {
+            collect_parents(top, target, hierarchy.fold, users);
+        }
+    }
+}
+
+fn collect_open_users(
+    app: &Signex,
+    target: &Path,
+    skip_project: Option<crate::app::state::ProjectId>,
+    users: &mut SheetUsers,
+) {
+    for (path, engine) in &app.document_state.engines {
+        let owner = app.document_state.document_project(path);
+        if skip_project.is_some() && owner.map(|p| p.id) == skip_project {
+            continue;
+        }
+        let fold = crate::app::state::project_case::fold_of(owner);
+        let dir = path.parent().unwrap_or_else(|| Path::new(""));
+        let wanted = path_key_with(target, fold);
+        let parent = lexically_normalize(path);
+        let mut places = false;
+        for c in &engine.document().child_sheets {
+            let hit = resolve_child_reference(dir, &c.filename)
+                .is_some_and(|p| path_key_with(&p, fold) == wanted);
+            if hit {
+                places = true;
+                users.symbols.push(PlacingSymbol {
+                    parent: parent.clone(),
+                    name: c.name.clone(),
+                    id: c.uuid,
+                });
             }
-            let fold = crate::app::state::project_case::fold_of(owner);
-            let dir = path.parent().unwrap_or_else(|| Path::new(""));
-            let wanted = path_key_with(target, fold);
-            let parent = lexically_normalize(path);
-            let mut places = false;
-            for c in &engine.document().child_sheets {
-                let hit = resolve_child_reference(dir, &c.filename)
-                    .is_some_and(|p| path_key_with(&p, fold) == wanted);
-                if hit {
-                    places = true;
-                    users.symbols.push(PlacingSymbol {
-                        parent: parent.clone(),
-                        name: c.name.clone(),
-                        id: c.uuid,
-                    });
-                }
-            }
-            if places {
-                users.parents.push(parent);
-            }
+        }
+        if places {
+            users.parents.push(parent);
         }
     }
 }

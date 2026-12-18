@@ -18,30 +18,7 @@ impl Signex {
         &mut self,
         msg: &DockMessage,
     ) -> Option<Task<Message>> {
-        match msg {
-            DockMessage::TitleMenuRequested(kind) => {
-                self.close_all_context_menus();
-                let (x, y) = self.interaction_state.last_mouse_pos;
-                self.document_view.dock.tab_menu = Some(DockTabMenu {
-                    kind: *kind,
-                    x,
-                    y,
-                    rows: DockMenuRows::Title,
-                    // An undocked window stamps itself once this has run
-                    // (`handle_dock_message_in_window`).
-                    window: None,
-                });
-                Some(Task::none())
-            }
-            DockMessage::TitleMenuRowPicked(row) => {
-                let menu = self.document_view.dock.tab_menu.take();
-                let Some(menu) = menu.filter(|menu| menu.rows == DockMenuRows::Title) else {
-                    return Some(Task::none());
-                };
-                Some(self.run_title_row(menu.kind, *row, menu.window))
-            }
-            _ => None,
-        }
+        handle_dock_title_menu_message(self, msg)
     }
 
     /// Run `row` of the ⋯ menu of `kind`, opened in `window` (`None`: the
@@ -54,31 +31,7 @@ impl Signex {
         row: PanelTitleRow,
         window: Option<iced::window::Id>,
     ) -> Task<Message> {
-        let unions = |msg| Message::Edit(EditMsg::Unions(msg));
-        let message = match (kind, row) {
-            (_, PanelTitleRow::CompileProject) => {
-                return self.run_title_command("compile_project", window);
-            }
-            (_, PanelTitleRow::CreateUnion) => {
-                return self.run_title_command("create_union", window);
-            }
-            (PanelKind::CompiledDesign, PanelTitleRow::ExpandAll) => {
-                Message::from(CompiledDesignMsg::AllRowsExpanded)
-            }
-            (PanelKind::CompiledDesign, PanelTitleRow::CollapseAll) => {
-                Message::from(CompiledDesignMsg::AllRowsCollapsed)
-            }
-            (PanelKind::Unions, PanelTitleRow::ExpandAll) => unions(UnionsMsg::AllGroupsExpanded),
-            (PanelKind::Unions, PanelTitleRow::CollapseAll) => {
-                unions(UnionsMsg::AllGroupsCollapsed)
-            }
-            // No other panel lists these rows.
-            _ => return Task::none(),
-        };
-        match window.filter(|w| self.is_document_window(*w)) {
-            Some(window) => self.run_in_window_document(window, |app| app.update(message)),
-            None => self.update(message),
-        }
+        run_title_row(self, kind, row, window)
     }
 
     fn run_title_command(
@@ -86,9 +39,75 @@ impl Signex {
         id: &'static str,
         window: Option<iced::window::Id>,
     ) -> Task<Message> {
-        match AppCommandId::new(id) {
-            Ok(id) => self.dispatch_command(&id, CommandArgs::default(), window),
-            Err(_) => Task::none(),
+        run_title_command(self, id, window)
+    }
+}
+
+fn handle_dock_title_menu_message(app: &mut Signex, msg: &DockMessage) -> Option<Task<Message>> {
+    match msg {
+        DockMessage::TitleMenuRequested(kind) => {
+            app.close_all_context_menus();
+            let (x, y) = app.interaction_state.last_mouse_pos;
+            app.document_view.dock.tab_menu = Some(DockTabMenu {
+                kind: *kind,
+                x,
+                y,
+                rows: DockMenuRows::Title,
+                // An undocked window stamps itself once this has run
+                // (`handle_dock_message_in_window`).
+                window: None,
+            });
+            Some(Task::none())
         }
+        DockMessage::TitleMenuRowPicked(row) => {
+            let menu = app.document_view.dock.tab_menu.take();
+            let Some(menu) = menu.filter(|menu| menu.rows == DockMenuRows::Title) else {
+                return Some(Task::none());
+            };
+            Some(app.run_title_row(menu.kind, *row, menu.window))
+        }
+        _ => None,
+    }
+}
+
+fn run_title_row(
+    app: &mut Signex,
+    kind: PanelKind,
+    row: PanelTitleRow,
+    window: Option<iced::window::Id>,
+) -> Task<Message> {
+    let unions = |msg| Message::Edit(EditMsg::Unions(msg));
+    let message = match (kind, row) {
+        (_, PanelTitleRow::CompileProject) => {
+            return app.run_title_command("compile_project", window);
+        }
+        (_, PanelTitleRow::CreateUnion) => {
+            return app.run_title_command("create_union", window);
+        }
+        (PanelKind::CompiledDesign, PanelTitleRow::ExpandAll) => {
+            Message::from(CompiledDesignMsg::AllRowsExpanded)
+        }
+        (PanelKind::CompiledDesign, PanelTitleRow::CollapseAll) => {
+            Message::from(CompiledDesignMsg::AllRowsCollapsed)
+        }
+        (PanelKind::Unions, PanelTitleRow::ExpandAll) => unions(UnionsMsg::AllGroupsExpanded),
+        (PanelKind::Unions, PanelTitleRow::CollapseAll) => unions(UnionsMsg::AllGroupsCollapsed),
+        // No other panel lists these rows.
+        _ => return Task::none(),
+    };
+    match window.filter(|w| app.is_document_window(*w)) {
+        Some(window) => app.run_in_window_document(window, |app| app.update(message)),
+        None => app.update(message),
+    }
+}
+
+fn run_title_command(
+    app: &mut Signex,
+    id: &'static str,
+    window: Option<iced::window::Id>,
+) -> Task<Message> {
+    match AppCommandId::new(id) {
+        Ok(id) => app.dispatch_command(&id, CommandArgs::default(), window),
+        Err(_) => Task::none(),
     }
 }

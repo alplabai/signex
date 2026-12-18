@@ -350,7 +350,28 @@ impl PanelContext {
         collapsed: &CollapsedSections,
         content: impl FnOnce() -> Column<Element<'a, PanelMsg>>,
     ) -> Column<Element<'a, PanelMsg>> {
-        self.kit_section(key, title.into(), collapsed, Vec::new(), content)
+        self.kit_section(key, title.into(), collapsed, None, Vec::new(), content)
+    }
+
+    /// [`Self::collapsible`] with the kit's count pill after the title
+    /// (Design notes 3).
+    pub(in crate::panels) fn collapsible_counted<'a>(
+        &self,
+        key: &str,
+        title: impl Into<signex_i18n::Translatable>,
+        collapsed: &CollapsedSections,
+        count: usize,
+        content: impl FnOnce() -> Column<Element<'a, PanelMsg>>,
+    ) -> Column<Element<'a, PanelMsg>> {
+        let count = u32::try_from(count).unwrap_or(u32::MAX);
+        self.kit_section(
+            key,
+            title.into(),
+            collapsed,
+            Some(count),
+            Vec::new(),
+            content,
+        )
     }
 
     /// [`Self::collapsible`] with `action`, a small header button, at the
@@ -363,7 +384,7 @@ impl PanelContext {
         action: Element<'a, PanelMsg>,
         content: impl FnOnce() -> Column<Element<'a, PanelMsg>>,
     ) -> Column<Element<'a, PanelMsg>> {
-        self.kit_section(key, title.into(), collapsed, vec![action], content)
+        self.kit_section(key, title.into(), collapsed, None, vec![action], content)
     }
 
     /// The section as `kit::section_in` draws it, its body flush: the pane
@@ -373,6 +394,7 @@ impl PanelContext {
         key: &str,
         title: signex_i18n::Translatable,
         collapsed: &CollapsedSections,
+        count: Option<u32>,
         trailing: Vec<Element<'a, PanelMsg>>,
         content: impl FnOnce() -> Column<Element<'a, PanelMsg>>,
     ) -> Column<Element<'a, PanelMsg>> {
@@ -386,7 +408,7 @@ impl PanelContext {
             id: "",
             title: signex_i18n::RenderTranslatable::localized(&title, &self.i18n).into(),
             collapsed: is_collapsed,
-            count: None,
+            count,
             trailing,
             body,
         };

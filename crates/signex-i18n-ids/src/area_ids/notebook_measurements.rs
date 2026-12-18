@@ -39,4 +39,5 @@ define_ids! {
     NOTEBOOK_FAILING_BELOW = "notebook-failing-below";
     NOTEBOOK_FAILING_OPENED = "notebook-failing-opened";
     NOTEBOOK_TIMELINE_QUANTITY_UNNAMED = "notebook-timeline-quantity-unnamed";
+    NOTEBOOK_TIMELINE_DATE = "notebook-timeline-date";
 }

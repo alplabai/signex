@@ -7,10 +7,12 @@
 //! keeps its own copy of what it shows, so it still shows the report once
 //! Save has written it. Behaviour: `docs/DESIGN_NOTEBOOK_GENERATE.md`.
 
+mod export;
 mod update;
 mod view;
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use signex_notebook::generate::GeneratedNotebook;
@@ -67,6 +69,24 @@ pub enum ReportTabMsg {
     CloseAnswered {
         project_id: ProjectId,
         answer: CloseAnswer,
+    },
+    /// Export PDF… on the toolbar: the save dialog opens.
+    ExportPdfPressed {
+        project_id: ProjectId,
+    },
+    /// The save dialog named `path`; a cancel sends nothing. `notebook` is
+    /// the compiled report as it was when Export PDF… was pressed, so a
+    /// Regenerate during the dialog does not change what is exported.
+    ExportPdfPathChosen {
+        project_id: ProjectId,
+        path: PathBuf,
+        notebook: Arc<CompiledNotebook>,
+    },
+    /// The PDF of the compiled report was made off the UI thread, or why
+    /// not.
+    ExportPdfBuilt {
+        path: PathBuf,
+        result: Arc<Result<Vec<u8>, String>>,
     },
 }
 

@@ -186,6 +186,96 @@ fn the_query_reads_its_filters() {
     assert_eq!(none, AnnotationQuery::default(), "no filter, none set");
 }
 
+/// The entry of the notebook file labelled `label` in a `list_annotations`
+/// answer.
+fn file_entry<'a>(value: &'a Value, label: &str) -> &'a Value {
+    let files = value["files"].as_array().expect("files");
+    let found = files.iter().find(|file| file["file"] == label);
+    found.unwrap_or_else(|| panic!("no {label}: {value}"))
+}
+
+/// #3080: an agent's `list_annotations` does not read a notebook file
+/// linked to a file out of the project: it is listed unread, saying why,
+/// and none of its blocks is answered. A person's list reads it. The
+/// command names the project's sheet, as an agent does.
+#[cfg(unix)]
+#[test]
+fn an_agents_list_does_not_read_a_notebook_file_linked_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    write_notebook(&dir);
+    let outside = tempfile::tempdir().unwrap();
+    let secret = outside.path().join("x.snxnbk");
+    std::fs::write(&secret, "#note(id: \"NOTE-009\")[outside]\n").unwrap();
+    std::os::unix::fs::symlink(&secret, dir.path().join("notebook/x.snxnbk")).unwrap();
+    let sheet = dir.path().join("top.snxsch");
+    let person = answer(&mut app, &sheet, &[]);
+    assert!(person.to_string().contains("NOTE-009"), "{person}");
+    app.agent.serving = true;
+    let agent = answer(&mut app, &sheet, &[]);
+    assert!(!agent.to_string().contains("NOTE-009"), "{agent}");
+    let why = &file_entry(&agent, "notebook/x.snxnbk")["read_error"]["io"];
+    assert!(
+        why.as_str()
+            .is_some_and(|why| why.contains("outside the project folder")),
+        "{agent}"
+    );
+    assert_eq!(agent["count"], 5, "the project's own files are read");
+}
+
+/// #3080: an agent's `list_annotations` does not read a notebook file
+/// larger than the headless cap (one linked to `/dev/zero` would run the
+/// process out of memory): it is listed unread, saying why. Pins existing
+/// behaviour.
+#[test]
+fn an_agents_list_does_not_read_an_oversized_notebook_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    write_notebook(&dir);
+    let file = std::fs::File::create(dir.path().join("notebook/x.snxnbk")).unwrap();
+    file.set_len(crate::headless::MAX_FILE_BYTES + 1).unwrap();
+    app.agent.serving = true;
+    let agent = answer(&mut app, &dir.path().join("top.snxsch"), &[]);
+    let why = &file_entry(&agent, "notebook/x.snxnbk")["read_error"]["io"];
+    assert!(
+        why.as_str().is_some_and(|why| why.contains("larger than")),
+        "{agent}"
+    );
+    assert_eq!(agent["count"], 5, "the project's own files are read");
+}
+
+/// #3080: an agent's `list_annotations` does not open a FIFO named like a
+/// notebook file (the read would wait for a writer for good, and the
+/// command line would never exit); the other files are answered. The run
+/// is on a thread of its own, so a read that hangs fails the test. Pins
+/// existing behaviour.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the test makes a FIFO with mkfifo"
+)]
+#[cfg(unix)]
+#[test]
+fn an_agents_list_does_not_read_a_fifo() {
+    let (sent, received) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = project_app(&dir);
+        write_notebook(&dir);
+        let made = std::process::Command::new("mkfifo")
+            .arg(dir.path().join("notebook/x.snxnbk"))
+            .status()
+            .expect("mkfifo runs");
+        assert!(made.success());
+        app.agent.serving = true;
+        let _gone = sent.send(answer(&mut app, &dir.path().join("top.snxsch"), &[]));
+    });
+    let agent = received
+        .recv_timeout(std::time::Duration::from_secs(60))
+        .expect("the list answers, not hangs");
+    assert_eq!(agent["count"], 5, "{agent}");
+    assert!(!agent.to_string().contains("x.snxnbk"), "{agent}");
+}
+
 #[test]
 fn a_file_that_could_not_be_read_says_why() {
     let scan = NotebookScan {

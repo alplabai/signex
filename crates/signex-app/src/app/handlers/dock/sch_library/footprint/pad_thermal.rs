@@ -18,28 +18,37 @@ impl Signex {
         which: PadThermalField,
         value: &str,
     ) -> bool {
-        let field = which.field();
-        let Some(typed) = which.typed(PadThermal::RULE, value) else {
-            self.pad_field_refused(idx, field, value);
-            return true;
-        };
-        self.pad_field_typed(idx, field, None);
-        match idx {
-            Some(idx) => {
-                self.with_selected_pad_field(idx, Some(field), move |pad| {
-                    which.copy(&typed, &mut pad.stack.thermal)
-                });
-            }
-            None => {
-                if let Some(editor) = self.active_footprint_editor_mut() {
-                    which.copy(
-                        &typed,
-                        &mut editor.gui.state.next_pad_defaults.stack.thermal,
-                    );
-                }
-                self.refresh_panel_ctx();
-            }
-        }
-        true
+        fp_pad_thermal_typed(self, idx, which, value)
     }
+}
+
+fn fp_pad_thermal_typed(
+    app: &mut Signex,
+    idx: Option<usize>,
+    which: PadThermalField,
+    value: &str,
+) -> bool {
+    let field = which.field();
+    let Some(typed) = which.typed(PadThermal::RULE, value) else {
+        app.pad_field_refused(idx, field, value);
+        return true;
+    };
+    app.pad_field_typed(idx, field, None);
+    match idx {
+        Some(idx) => {
+            app.with_selected_pad_field(idx, Some(field), move |pad| {
+                which.copy(&typed, &mut pad.stack.thermal)
+            });
+        }
+        None => {
+            if let Some(editor) = app.active_footprint_editor_mut() {
+                which.copy(
+                    &typed,
+                    &mut editor.gui.state.next_pad_defaults.stack.thermal,
+                );
+            }
+            app.refresh_panel_ctx();
+        }
+    }
+    true
 }

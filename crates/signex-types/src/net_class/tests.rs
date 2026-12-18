@@ -58,6 +58,16 @@ fn membership_is_exact_or_pattern() {
 }
 
 #[test]
+fn membership_ignores_surrounding_whitespace_only() {
+    // #3682: " VCC " joins VCC, so a class saved for VCC holds the net
+    // whichever spelling it shows; inner spaces still tell names apart.
+    let c = class("Power", &["VCC", "TX_CH1"], &["GND*"]);
+    assert!(c.contains_net(" VCC "));
+    assert!(c.contains_net(" GND_A "));
+    assert!(!c.contains_net("TX _CH1"));
+}
+
+#[test]
 fn first_matching_class_in_table_order_wins() {
     let table = vec![
         class("Specific", &["VCC_3V3"], &[]),

@@ -81,13 +81,7 @@ impl Signex {
         which: PadMm,
         value: &str,
     ) -> bool {
-        let field = which.field();
-        match idx {
-            Some(idx) => self.set_selected_pad_optional_mm(idx, (field, field), value, |pad, v| {
-                which.set_pad(pad, v)
-            }),
-            None => self.set_next_pad_optional_mm(field, value, |d, v| which.set_next(d, v)),
-        }
+        fp_pad_mm_edited(self, idx, which, value)
     }
 
     /// `which` of the sketch pad `id`, with the same three outcomes; the
@@ -98,27 +92,7 @@ impl Signex {
         which: PadMm,
         value: &str,
     ) -> bool {
-        let key = sketch_pad_field_buffer_key(id, which.field());
-        let edit = optional_mm_edit(value);
-        if let Some(editor) = self.active_footprint_editor_mut() {
-            match edit {
-                Some(_) => editor.gui.state.numeric_buffers.remove(&key),
-                None => editor
-                    .gui
-                    .state
-                    .numeric_buffers
-                    .insert(key, value.to_owned()),
-            };
-        }
-        match edit {
-            Some(v) => self.with_selected_sketch_pad_field(id, Some(which.field()), |attr| {
-                which.set_sketch_pad(attr, v)
-            }),
-            None => {
-                self.refresh_panel_ctx();
-                true
-            }
-        }
+        fp_sketch_pad_mm_edited(self, id, which, value)
     }
 
     /// Keeps `refused` as the typed text of `field` on the sketch pad `id`,
@@ -129,22 +103,7 @@ impl Signex {
         field: &str,
         refused: Option<&str>,
     ) {
-        let key = sketch_pad_field_buffer_key(id, field);
-        let Some(editor) = self.active_footprint_editor_mut() else {
-            return;
-        };
-        match refused {
-            Some(text) => {
-                editor
-                    .gui
-                    .state
-                    .numeric_buffers
-                    .insert(key, text.to_owned());
-            }
-            None => {
-                editor.gui.state.numeric_buffers.remove(&key);
-            }
-        }
+        sketch_pad_field_typed(self, id, field, refused)
     }
 
     /// Keeps `refused` as the typed text of `field` on the selected pad
@@ -156,30 +115,101 @@ impl Signex {
         field: &str,
         refused: Option<&str>,
     ) {
-        let Some(editor) = self.active_footprint_editor_mut() else {
-            return;
-        };
-        let key = pad_field_buffer_key(idx, field);
-        match refused {
-            Some(text) => {
-                editor
-                    .gui
-                    .state
-                    .numeric_buffers
-                    .insert(key, text.to_owned());
-            }
-            None => {
-                editor.gui.state.numeric_buffers.remove(&key);
-            }
-        }
+        pad_field_typed(self, idx, field, refused)
     }
 
     /// Refuses `value` for `field`: the text is kept for the panel and the
     /// stored value is left alone.
     pub(super) fn pad_field_refused(&mut self, idx: Option<usize>, field: &str, value: &str) {
-        self.pad_field_typed(idx, field, Some(value));
-        self.refresh_panel_ctx();
+        pad_field_refused(self, idx, field, value)
     }
+}
+
+fn fp_pad_mm_edited(app: &mut Signex, idx: Option<usize>, which: PadMm, value: &str) -> bool {
+    let field = which.field();
+    match idx {
+        Some(idx) => app.set_selected_pad_optional_mm(idx, (field, field), value, |pad, v| {
+            which.set_pad(pad, v)
+        }),
+        None => app.set_next_pad_optional_mm(field, value, |d, v| which.set_next(d, v)),
+    }
+}
+
+fn fp_sketch_pad_mm_edited(
+    app: &mut Signex,
+    id: SketchEntityId,
+    which: PadMm,
+    value: &str,
+) -> bool {
+    let key = sketch_pad_field_buffer_key(id, which.field());
+    let edit = optional_mm_edit(value);
+    if let Some(editor) = app.active_footprint_editor_mut() {
+        match edit {
+            Some(_) => editor.gui.state.numeric_buffers.remove(&key),
+            None => editor
+                .gui
+                .state
+                .numeric_buffers
+                .insert(key, value.to_owned()),
+        };
+    }
+    match edit {
+        Some(v) => app.with_selected_sketch_pad_field(id, Some(which.field()), |attr| {
+            which.set_sketch_pad(attr, v)
+        }),
+        None => {
+            app.refresh_panel_ctx();
+            true
+        }
+    }
+}
+
+fn sketch_pad_field_typed(
+    app: &mut Signex,
+    id: SketchEntityId,
+    field: &str,
+    refused: Option<&str>,
+) {
+    let key = sketch_pad_field_buffer_key(id, field);
+    let Some(editor) = app.active_footprint_editor_mut() else {
+        return;
+    };
+    match refused {
+        Some(text) => {
+            editor
+                .gui
+                .state
+                .numeric_buffers
+                .insert(key, text.to_owned());
+        }
+        None => {
+            editor.gui.state.numeric_buffers.remove(&key);
+        }
+    }
+}
+
+fn pad_field_typed(app: &mut Signex, idx: Option<usize>, field: &str, refused: Option<&str>) {
+    let Some(editor) = app.active_footprint_editor_mut() else {
+        return;
+    };
+    let key = pad_field_buffer_key(idx, field);
+    match refused {
+        Some(text) => {
+            editor
+                .gui
+                .state
+                .numeric_buffers
+                .insert(key, text.to_owned());
+        }
+        None => {
+            editor.gui.state.numeric_buffers.remove(&key);
+        }
+    }
+}
+
+fn pad_field_refused(app: &mut Signex, idx: Option<usize>, field: &str, value: &str) {
+    app.pad_field_typed(idx, field, Some(value));
+    app.refresh_panel_ctx();
 }
 
 #[cfg(test)]

@@ -10,6 +10,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use signex_types::schematic::same_net_name;
+
 use crate::Violation;
 
 pub mod violation;
@@ -71,17 +73,35 @@ pub fn partition_waived(
     if waivers.is_empty() {
         return (violations, Vec::new());
     }
+    // Net names some finding shows exactly: a waiver saved as one of them
+    // belongs to that net and never matches another by join key.
+    let shown: BTreeSet<String> = (violations.iter())
+        .filter_map(|v| Some(v.net.as_ref()?.name.clone()))
+        .collect();
     let mut kept = Vec::new();
     let mut waived = Vec::new();
     for v in violations {
-        match waiver_key(&v) {
-            Some((rule, net)) if waivers.get(&rule).is_some_and(|nets| nets.contains(&net)) => {
-                waived.push((v, (rule, net)));
-            }
-            _ => kept.push(v),
+        match waiver_key(&v).and_then(|(rule, net)| {
+            let saved = waived_as(waivers.get(&rule)?, &net, &shown)?;
+            Some((rule, saved))
+        }) {
+            Some(key) => waived.push((v, key)),
+            None => kept.push(v),
         }
     }
     (kept, waived)
+}
+
+/// The waived net name of `nets` that is `net` by join key (#3682), as
+/// saved: a net shown as `" VCC "` stays waived by a waiver saved for VCC.
+/// The key fallback skips names in `shown`, the exact names of other nets.
+fn waived_as(nets: &BTreeSet<String>, net: &str, shown: &BTreeSet<String>) -> Option<String> {
+    if nets.contains(net) {
+        return Some(net.to_string());
+    }
+    (nets.iter())
+        .find(|n| !shown.contains(*n) && same_net_name(n, net))
+        .cloned()
 }
 
 #[cfg(test)]
@@ -162,6 +182,42 @@ mod tests {
         let (kept, hidden) = split_waived(vec![net_violation("r", "NEW")], &w);
         assert_eq!(kept.len(), 1);
         assert!(hidden.is_empty());
+    }
+
+    /// #3682: a net whose labels are all padded shows as " VCC "; the waiver
+    /// saved for VCC still hides its finding and is counted under VCC.
+    #[test]
+    fn a_waiver_matches_by_join_key_and_reports_its_saved_name() {
+        let mut w = NetWaivers::new();
+        set_waived(&mut w, "user::r", "VCC", true);
+        set_waived(&mut w, "user::r", "TX_CH1", true);
+        let all = vec![net_violation("r", " VCC "), net_violation("r", "TX _CH1")];
+        let (kept, hidden) = split_waived(all, &w);
+        assert_eq!(kept.len(), 1, "inner spaces still tell names apart");
+        assert_eq!(hidden[&("user::r".into(), "VCC".into())], 1);
+    }
+
+    /// #3682: a waiver saved for the net shown as `" X"` stays with it and
+    /// never hides the same rule on the net named X.
+    #[test]
+    fn a_waiver_never_matches_by_key_when_its_exact_net_is_shown() {
+        let mut w = NetWaivers::new();
+        set_waived(&mut w, "user::r", " X", true);
+        let all = vec![net_violation("r", "X"), net_violation("r", " X")];
+        let (kept, waived) = partition_waived(all, &w);
+        let kept: Vec<_> = kept
+            .iter()
+            .map(|v| v.net.as_ref().unwrap().name.as_str())
+            .collect();
+        assert_eq!(kept, ["X"]);
+        let hidden: Vec<_> = (waived.iter())
+            .map(|(v, (_, saved))| (v.net.as_ref().unwrap().name.as_str(), saved.as_str()))
+            .collect();
+        assert_eq!(hidden, [(" X", " X")]);
+        // With only X in the run, the waiver saved as " X" still hides it.
+        let (kept, hidden) = split_waived(vec![net_violation("r", "X")], &w);
+        assert!(kept.is_empty());
+        assert_eq!(hidden[&("user::r".into(), " X".into())], 1);
     }
 
     #[test]

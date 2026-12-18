@@ -788,6 +788,11 @@ mod net_class_rendering;
 #[path = "regression/net_classes_panel.rs"]
 mod net_classes_panel;
 
+// #3682 — labels join by their name without surrounding whitespace; the
+// label text and the class's saved name stay as written.
+#[path = "regression/padded_net_names.rs"]
+mod padded_net_names;
+
 // #1079 — the canvas draws the sheet frame, zones and title block.
 #[path = "regression/sheet_frame_canvas.rs"]
 mod sheet_frame_canvas;

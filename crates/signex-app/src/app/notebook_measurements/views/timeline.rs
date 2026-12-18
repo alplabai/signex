@@ -8,9 +8,9 @@
 use iced::widget::{Column, Row, canvas, column, container, pick_list, row};
 use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, UserText, ids, t};
-use signex_notebook::Reference;
 use signex_notebook::measurement::{Timeline, TimelineEntry, Verdict, quantity_text};
 use signex_notebook::si;
+use signex_notebook::{IsoDate, Reference};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{button, text};
@@ -30,8 +30,8 @@ const CAPTION_GAP: f32 = GAP * 3.0;
 /// The gap between the lines of an entry.
 const LINE_GAP: f32 = GAP / 2.0;
 
-/// The chart's height, from the type scale.
-const CHART_HEIGHT: f32 = TS.body * 96.0 / 12.0;
+/// The chart's height with its dates, from the type scale.
+pub(crate) const CHART_HEIGHT: f32 = TS.body * 116.0 / 12.0;
 
 /// What the timeline shows and where it is drawn.
 pub(crate) struct TimelineView<'a> {
@@ -179,24 +179,16 @@ fn quantity_pick<'a, M: Clone + 'a>(
         .boxed()
 }
 
-/// The chart with its limit and computed captions; nothing while no
-/// dated reading has a value.
+/// The chart with its limit caption above it; the computed value is
+/// labelled on its line inside the chart (2026-12-17 ruling). Nothing
+/// while no dated reading has a value.
 fn chart_block<'a, M: Clone + 'a>(
     timeline: &'a Timeline,
     tokens: &'a ThemeTokens,
     i18n: &'a I18n,
 ) -> Element<'a, M> {
-    let r = resolve(tokens);
-    let Some(laid) = layout(timeline) else {
+    let Some(chart) = timeline_chart(timeline, tokens, i18n) else {
         return Column::<Element<'a, M>>::new().boxed();
-    };
-    let ink = ChartInk {
-        line: r.ink3,
-        point: ti(tokens.accent),
-        fail: ti(tokens.error),
-        stale: ti(tokens.warning),
-        limit: ti(tokens.error),
-        computed: r.info,
     };
     let mut captions = Row::new().spacing(CAPTION_GAP);
     if let Some(limit) = timeline.limit {
@@ -207,22 +199,61 @@ fn chart_block<'a, M: Clone + 'a>(
                 .color(ti(tokens.error)),
         );
     }
-    if let Some(computed) = timeline.computed {
-        let value = si::number(computed, 3);
-        captions = captions.push(
-            text(t!(i18n, ids::NOTEBOOK_TIMELINE_COMPUTED, "value" => value))
-                .size(TS.caption)
-                .color(r.info),
-        );
-    }
     column![
         captions,
-        canvas(TimelineChart { layout: laid, ink })
+        canvas(chart)
             .width(Length::Fill)
             .height(Length::Fixed(CHART_HEIGHT)),
     ]
     .spacing(GAP)
     .boxed()
+}
+
+/// The chart of `timeline` as drawn: its layout, inks, dates and the
+/// computed line's label; `None` while no dated reading has a value.
+pub(crate) fn timeline_chart(
+    timeline: &Timeline,
+    tokens: &ThemeTokens,
+    i18n: &I18n,
+) -> Option<TimelineChart> {
+    let r = resolve(tokens);
+    let laid = layout(timeline)?;
+    let ink = ChartInk {
+        line: r.ink3,
+        point: ti(tokens.accent),
+        fail: ti(tokens.error),
+        stale: ti(tokens.warning),
+        limit: ti(tokens.error),
+        computed: r.info,
+        axis: r.ink3,
+        grid: r.line_strong,
+        label: r.ink3,
+    };
+    let dates = laid
+        .dates
+        .iter()
+        .map(|(x, date)| (*x, date_text(i18n, *date)))
+        .collect();
+    let computed_label = timeline.computed.map(|computed| {
+        let value = si::number(computed, 3);
+        t!(i18n, ids::NOTEBOOK_TIMELINE_COMPUTED, "value" => value).into_string()
+    });
+    Some(TimelineChart {
+        layout: laid,
+        ink,
+        dates,
+        computed_label,
+    })
+}
+
+/// A date on the time axis: `Oct 2`.
+pub(crate) fn date_text(i18n: &I18n, date: IsoDate) -> String {
+    t!(
+        i18n, ids::NOTEBOOK_TIMELINE_DATE,
+        "month" => u32::from(date.month()),
+        "day" => u32::from(date.day())
+    )
+    .into_string()
 }
 
 /// One reading: id, revision and board; conditions and operator; a fail

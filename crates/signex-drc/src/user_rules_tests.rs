@@ -92,6 +92,22 @@ fn a_pair_needs_the_stricter_side_so_a_net_rule_below_the_setup_does_not_loosen_
     assert_eq!(verdict_of(&b, vec![gnd]), Some((200_000, None)));
 }
 
+/// #3682: a board net saved as " GND " (a padded label's spelling) is the
+/// net a rule written for GND covers; inner spaces still tell names apart.
+/// The rule asks more than the other side's `HV` class (0.5 mm), so only
+/// a covered net reads it.
+#[test]
+fn a_net_rule_covers_a_padded_spelling_of_its_net() {
+    let mut b = pair(0.4);
+    b.nets[0].name = " GND ".into();
+    let gnd = clearance("gnd", NetScope::Net("GND".into()), 700_000);
+    let want = Some((700_000, Some("user::gnd".to_string())));
+    assert_eq!(verdict_of(&b, vec![gnd]), want);
+    b.nets[0].name = "G ND".into();
+    let missed = clearance("gnd", NetScope::Net("GND".into()), 700_000);
+    assert_eq!(verdict_of(&b, vec![missed]), Some((500_000, None)));
+}
+
 #[test]
 fn on_equal_values_the_more_severe_side_wins_then_the_written_rule_is_named() {
     // GND's side falls back to the 0.2 mm setup (an error); HV_A's side is
