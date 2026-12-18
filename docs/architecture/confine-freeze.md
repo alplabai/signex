@@ -135,7 +135,14 @@ io-block crate, no adapter on another adapter) is refused by
   file only named like a test is not test code.
 
 An include from `tests/shared/` in test code, or any other include within
-the same crate, is not.
+the same crate, is not. An include macro is matched whatever its delimiter
+(`include!(..)`, `include![..]`, `include!{..}`, qualified or not).
+
+Shapes rule 9 deliberately does not catch, since rule 8 (the dependency
+graph) is the boundary and rule 9 only narrows the side doors: a raw
+identifier `r#include!(..)`; `include /* comment */ !(..)` inside a macro's
+arguments; a file declared twice, once by an ungated plain `mod` and once by
+a gated `#[path]`; text inside the value string of a `cfg(all(..))`.
 
 On both: a read inside; a missing file; a file outside; the read cap; a
 replace inside leaving no temp file; a write into a missing folder (no folder

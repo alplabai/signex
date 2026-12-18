@@ -73,11 +73,17 @@
 #      fragment attribute right on a `mod` (`#[$a] mod`) is refused. No
 #      exception list.
 #      An absolute path is refused. Any other include within the same crate
-#      passes. Read with ast-grep, as syntax. Blind spots: a `#[path]` inside
-#      an inline `mod { }` block is resolved from its file's folder; test
-#      code in an inline `#[cfg(test)]` module of a production file is not
-#      told apart, so its include of Rust source from `tests/shared/` is
-#      refused.
+#      passes. Read with ast-grep, as syntax; an include macro is matched
+#      whatever its delimiter. Blind spots: a `#[path]` inside an inline
+#      `mod { }` block is resolved from its file's folder; test code in an
+#      inline `#[cfg(test)]` module of a production file is not told apart,
+#      so its include of Rust source from `tests/shared/` is refused.
+#      Shapes rule 9 deliberately does not catch (rule 8, the dependency
+#      graph, is the boundary; rule 9 narrows the side doors): a raw
+#      identifier `r#include!(..)`; `include /* comment */ !(..)` inside a
+#      macro's arguments; a file declared twice, once by an ungated plain
+#      `mod` and once by a gated `#[path]`; text inside the value string of
+#      a `cfg(all(..))`.
 #   Vocabulary and plan: docs/architecture/crate-roles.md.
 #
 # jq.exe on Windows ends lines with CRLF; it is stripped so a local run
@@ -304,17 +310,17 @@ normal_path() {
 }
 
 # The include sites: `#[path]`, the `path = ..` of a `#[cfg_attr(..)]`, and
-# the three include macros, bare or path-qualified (`std::include!`).
+# every call of the three include macros, bare or path-qualified
+# (`std::include!`), whatever its delimiter (`()`, `[]`, `{}`).
 include_rule() {
   printf '%s\n' 'id: arch-guard-include' 'language: rust' 'severity: info' 'message: include' \
     'rule:' '  any:' \
     '    - pattern: "#[path = $P]"' \
-    '    - pattern: "include!($$$P)"' \
-    '    - pattern: "include_str!($$$P)"' \
-    '    - pattern: "include_bytes!($$$P)"' \
-    '    - pattern: "$Q::include!($$$P)"' \
-    '    - pattern: "$Q::include_str!($$$P)"' \
-    '    - pattern: "$Q::include_bytes!($$$P)"' \
+    '    - all:' \
+    '        - kind: macro_invocation' \
+    '        - has:' \
+    '            field: macro' \
+    '            regex: "^(::)?([A-Za-z_][A-Za-z0-9_]*::)*include(_str|_bytes)?$"' \
     '    - all:' \
     '        - kind: attribute_item' \
     '        - regex: "^#\\[cfg_attr"' \
@@ -496,7 +502,10 @@ if [[ -n "$crate_dirs" ]]; then
     | jq -r '[.file,
         (if (.text | test("^(::)?([A-Za-z_][A-Za-z0-9_]*::)*include_(str|bytes)\\s*!")) then "data"
          elif (.text | startswith("#")) then "attr" else "code" end),
-        (.metaVariables.single.P.text // ([.metaVariables.multi.P[]?.text] | join(""))),
+        # The argument: `$P` of an attribute; for a macro call, the text
+        # between its delimiters, whichever they are.
+        (.metaVariables.single.P.text
+          // (.text | sub("^[^!]*!\\s*"; "") | .[1:-1] | gsub("^\\s+|\\s+$"; ""))),
         .range.start.line] | @tsv' | tr -d '\r' | tr '\\' '/')"
   test_mods="$(ast-grep scan --inline-rules "$(test_mod_rule)" --json=stream "${dirs[@]}" \
     | jq -r '[.file, (.text | capture("mod\\s+(?<n>[A-Za-z0-9_]+)").n)] | @tsv' \

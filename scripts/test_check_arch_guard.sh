@@ -480,6 +480,18 @@ include_case doc_fragment_on_items_passes pass crates/signex-app/src/lib.rs \
   'macro_rules! rows { ($($doc:meta, $name:ident),*) => { pub enum Row { $(#[$doc] $name),* } $(#[$doc] pub fn $name() {})* } }
 macro_rules! gate { ($p:expr) => { if $p != 0 { 1 } else { 0 } } }'
 
+include_case brace_include fail crates/signex-app/src/lib.rs \
+  'include!{"../../signex-io-shared/src/lib.rs"}' \
+  "from the io-block crate 'signex-io-shared'"
+
+include_case bracket_include fail crates/signex-app/src/lib.rs \
+  'include!["../../signex-io-shared/src/lib.rs"];' \
+  "from the io-block crate 'signex-io-shared'"
+
+include_case std_brace_include fail crates/signex-app/src/lib.rs \
+  'std::include!{"../../signex-io-shared/src/lib.rs"}' \
+  "from the io-block crate 'signex-io-shared'"
+
 include_case std_scoped_include fail crates/signex-app/src/lib.rs \
   'std::include!("../../../tools/mechanism.rs");' \
   "outside every crate and not in tests/shared/"
