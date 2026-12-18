@@ -89,22 +89,26 @@ pub(super) fn user(text_: impl Into<String>) -> UserText {
 impl Signex {
     /// The notebook tab of project `id`.
     pub(crate) fn view_notebook_tab(&self, id: ProjectId) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let Some((doc, tab)) = self.notebook_parts(id) else {
-            return notice(tokens, t!(self.ui_state.i18n, ids::NOTEBOOK_TAB_READING));
-        };
-        let look = Look {
-            id,
-            tokens,
-            i18n: &self.ui_state.i18n,
-            doc,
-            references: self.notebook_references_report(id),
-            design: self.notebook_references_design(id),
-            cells: &self.ui_state.notebook_tabs.cells,
-        };
-        let with_lane = doc.load == Load::Open && tab.view.shows_preview();
-        tab_view(look, tab, with_lane)
+        view_notebook_tab(self, id)
     }
+}
+
+fn view_notebook_tab(app: &Signex, id: ProjectId) -> Element<'_, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let Some((doc, tab)) = app.notebook_parts(id) else {
+        return notice(tokens, t!(app.ui_state.i18n, ids::NOTEBOOK_TAB_READING));
+    };
+    let look = Look {
+        id,
+        tokens,
+        i18n: &app.ui_state.i18n,
+        doc,
+        references: app.notebook_references_report(id),
+        design: app.notebook_references_design(id),
+        cells: &app.ui_state.notebook_tabs.cells,
+    };
+    let with_lane = doc.load == Load::Open && tab.view.shows_preview();
+    tab_view(look, tab, with_lane)
 }
 
 /// The whole tab; with `with_lane`, the margin lane beside the preview

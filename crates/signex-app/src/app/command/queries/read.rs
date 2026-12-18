@@ -204,66 +204,70 @@ fn narrow(mut data: Value, arrays: &[(&str, &str)], narrowing: &Narrowing) -> Va
 
 impl Signex {
     pub(super) fn read_document(&self, args: &CommandArgs) -> Answer {
-        let entry = self.document_operand(args)?;
-        let narrowing = Narrowing::from_args(args)?;
-        let docs = &self.document_state;
-        let (data, arrays, revision): (Value, &[(&str, &str)], Value) = match &entry.key {
-            // The data an extension view reads too (#3891); the revision is
-            // `null` for every kind but a sheet and a board.
-            Some(key) => {
-                let content = self.held_document_content(key)?;
-                let arrays: &[(&str, &str)] = match content {
-                    DocumentContent::Sheet(_) => SHEET_ARRAYS,
-                    DocumentContent::Board(_) => BOARD_ARRAYS,
-                    _ => &[],
-                };
-                (
-                    content.to_json().map_err(|e| e.to_string())?,
-                    arrays,
-                    json!(self.document_revision(&entry)),
-                )
-            }
-            // A board a project names that is not open: read from its file,
-            // no tab made and nothing kept; it has no revision.
-            None if entry.kind == DocumentKind::Pcb => {
-                let path = entry.path.as_deref().ok_or("the board has no file")?;
-                if let Some(project) = entry
-                    .project
-                    .as_ref()
-                    .and_then(|named| docs.projects.iter().find(|p| p.path == named.path))
-                    && !self.may_read_referenced(project, path)
-                {
-                    return Err(format!(
-                        "{} is outside the project folder; a headless run does not read it",
-                        path.display()
-                    ));
-                }
-                let text = std::fs::read_to_string(path)
-                    .map_err(|e| format!("{} could not be read: {e}", path.display()))?;
-                let board = signex_types::format::SnxPcb::parse(&text)
-                    .map_err(|e| format!("{} could not be read: {e}", path.display()))?
-                    .board;
-                (
-                    serde_json::to_value(board).map_err(|e| e.to_string())?,
-                    BOARD_ARRAYS,
-                    Value::Null,
-                )
-            }
-            None => {
+        read_document(self, args)
+    }
+}
+
+fn read_document(app: &Signex, args: &CommandArgs) -> Answer {
+    let entry = app.document_operand(args)?;
+    let narrowing = Narrowing::from_args(args)?;
+    let docs = &app.document_state;
+    let (data, arrays, revision): (Value, &[(&str, &str)], Value) = match &entry.key {
+        // The data an extension view reads too (#3891); the revision is
+        // `null` for every kind but a sheet and a board.
+        Some(key) => {
+            let content = app.held_document_content(key)?;
+            let arrays: &[(&str, &str)] = match content {
+                DocumentContent::Sheet(_) => SHEET_ARRAYS,
+                DocumentContent::Board(_) => BOARD_ARRAYS,
+                _ => &[],
+            };
+            (
+                content.to_json().map_err(|e| e.to_string())?,
+                arrays,
+                json!(app.document_revision(&entry)),
+            )
+        }
+        // A board a project names that is not open: read from its file,
+        // no tab made and nothing kept; it has no revision.
+        None if entry.kind == DocumentKind::Pcb => {
+            let path = entry.path.as_deref().ok_or("the board has no file")?;
+            if let Some(project) = entry
+                .project
+                .as_ref()
+                .and_then(|named| docs.projects.iter().find(|p| p.path == named.path))
+                && !app.may_read_referenced(project, path)
+            {
                 return Err(format!(
-                    "{} is referenced by a project but could not be read",
-                    entry
-                        .path
-                        .as_ref()
-                        .map_or_else(String::new, |p| p.display().to_string())
+                    "{} is outside the project folder; a headless run does not read it",
+                    path.display()
                 ));
             }
-        };
-        let mut answer = narrow(data, arrays, &narrowing);
-        if let Value::Object(map) = &mut answer {
-            map.insert("document".into(), entry.to_json());
-            map.insert("revision".into(), revision);
+            let text = std::fs::read_to_string(path)
+                .map_err(|e| format!("{} could not be read: {e}", path.display()))?;
+            let board = signex_types::format::SnxPcb::parse(&text)
+                .map_err(|e| format!("{} could not be read: {e}", path.display()))?
+                .board;
+            (
+                serde_json::to_value(board).map_err(|e| e.to_string())?,
+                BOARD_ARRAYS,
+                Value::Null,
+            )
         }
-        Ok(answer)
+        None => {
+            return Err(format!(
+                "{} is referenced by a project but could not be read",
+                entry
+                    .path
+                    .as_ref()
+                    .map_or_else(String::new, |p| p.display().to_string())
+            ));
+        }
+    };
+    let mut answer = narrow(data, arrays, &narrowing);
+    if let Value::Object(map) = &mut answer {
+        map.insert("document".into(), entry.to_json());
+        map.insert("revision".into(), revision);
     }
+    Ok(answer)
 }

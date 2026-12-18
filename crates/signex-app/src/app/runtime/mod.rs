@@ -64,29 +64,7 @@ impl Signex {
     /// context. Runs on the idle-cursor DragMove path, so the recent list is
     /// compared first and cloned only when it changed.
     pub(in crate::app) fn sync_panel_ctx_mirrors(&mut self) {
-        self.document_view.panel_ctx.selection_filter.rename = self.filter_preset_rename();
-        self.document_view.panel_ctx.selection_filter.editing = self.edited_custom_filter();
-        let recent = crate::start_screen::visible_recent(self.ui_state.recent_projects.entries());
-        if self.document_view.panel_ctx.recent_projects.as_slice() != recent {
-            self.document_view.panel_ctx.recent_projects = recent.to_vec();
-        }
-        self.document_view.panel_ctx.unit = self.ui_state.unit;
-        self.document_view.panel_ctx.grid_visible = self.ui_state.grid_visible;
-        self.document_view.panel_ctx.snap_enabled = self.ui_state.snap_enabled;
-        self.document_view.panel_ctx.grid_size_mm = self.ui_state.grid_size_mm;
-        self.document_view.panel_ctx.visible_grid_mm = self.ui_state.visible_grid_mm;
-        self.document_view.panel_ctx.snap_hotspots = self.ui_state.snap_hotspots;
-        let (visible, visible_grid_mm) = (
-            self.ui_state.grid_visible,
-            self.ui_state.visible_grid_mm as f64,
-        );
-        for canvas in self.interaction_state.all_pcb_canvases_mut() {
-            canvas.set_grid(visible, visible_grid_mm);
-        }
-        self.sync_zoom_step();
-        self.sync_unions_panel();
-        self.sync_todo_panel();
-        self.sync_sketch_canvas_text();
+        sync_panel_ctx_mirrors(self)
     }
 
     /// Push the effective "Zoom speed" into the canvases that hold their
@@ -95,114 +73,17 @@ impl Signex {
     /// called from the Preferences draft / discard paths, which do not run
     /// `finish_update`.
     pub(in crate::app) fn sync_zoom_step(&mut self) {
-        let zoom_step = self.ui_state.effective_zoom_step();
-        let trackpad_pan = self.ui_state.trackpad_pan;
-        let wheel_mode = self.ui_state.wheel_mode;
-        self.library.components_panel.wheel_mode = wheel_mode;
-        for canvas in self.interaction_state.all_pcb_canvases_mut() {
-            canvas.zoom_step = zoom_step;
-            canvas.trackpad_pan = trackpad_pan;
-            canvas.wheel_mode = wheel_mode;
-        }
-        for editor in self.document_state.symbol_editors.values_mut() {
-            editor.gui.zoom_step = zoom_step;
-            editor.gui.trackpad_pan = trackpad_pan;
-            editor.gui.wheel_mode = wheel_mode;
-        }
-        for editor in self.document_state.footprint_editors.values_mut() {
-            editor.gui.zoom_step = zoom_step;
-            editor.gui.trackpad_pan = trackpad_pan;
-            editor.gui.wheel_mode = wheel_mode;
-        }
+        sync_zoom_step(self)
     }
 
     /// Start the display solve of every footprint editor that owes one: a
     /// freshly opened file or a footprint switch (#2468, #3343).
     pub(in crate::app) fn start_open_solves(&mut self) -> Task<Message> {
-        crate::library::editor::footprint::sketch_solve_task::dispatch_open_solves(
-            &mut self.document_state.footprint_editors,
-        )
-        .map(Message::Library)
+        start_open_solves(self)
     }
 
     pub(crate) fn finish_update(&mut self) -> Task<Message> {
-        #[cfg(test)]
-        FINISH_UPDATES.with(|n| n.set(n.get() + 1));
-        self.refresh_placement_reference();
-        self.refresh_off_sheet_cues();
-        self.drop_start_row_menu_off_screen();
-        self.sync_panel_ctx_mirrors();
-        let shown_browser = match self.document_state.tabs.get(self.document_state.active_tab) {
-            Some(tab) => match &tab.kind {
-                crate::app::TabKind::LibraryBrowser(path) => Some(path.clone()),
-                _ => None,
-            },
-            None => None,
-        };
-        self.library.note_shown_browser(shown_browser.as_deref());
-        self.library.sync_view_caches_in(&self.ui_state.i18n);
-        self.sync_placed_references();
-        let library_tabs = self.close_tabs_of_unmounted_libraries();
-        self.sync_component_tab_titles();
-        let class_styles = self.refresh_net_class_styles();
-        let net_nav = self.refresh_net_nav();
-        let object_list = self.sync_object_list();
-        let variants_panel = self.sync_variants_panel();
-        let board_parts = self.read_variant_parts_for_board();
-        let bom_studio = self.sync_bom_studio();
-        let font_uses = self.read_font_uses_in_view();
-        let footprint_card = self.refresh_footprint_card();
-        self.sync_label_class_pick();
-        self.sync_diagnostics_panel_ctx();
-        self.sync_window_panel_ctx_shared();
-        self.refresh_command_palette_if_stale();
-
-        // Re-resolve the History panel's active path; on change, bump
-        // the generation counter and kick off an async load. Stale
-        // results check `generation == history.generation` and drop
-        // themselves on mismatch.
-        let history = Task::batch([
-            self.refresh_history_panel(),
-            self.refresh_window_histories(),
-        ]);
-        let dir_probes = self.warm_document_dir_probes();
-        // v0.23 — Drain any queued git commits onto the iced task
-        // pool so they run off the update thread. The "Saving…" pill
-        // in the status bar reads from `inflight_git_commits` until
-        // each Task::perform completion fires `ProjectGitCommitDone`.
-        let commits = self.drain_pending_git_commits();
-        let drift = self.drain_pending_drift_check();
-        // Reload the Annotate preview if the documents changed under an open
-        // dialog (a no-op while it is closed or already current).
-        let annotate_preview = self.refresh_annotate_preview();
-        let reprefix_window = self.drain_reprefix_window_close();
-        let instance_note = if std::mem::take(&mut self.document_state.instance_note_due) {
-            self.begin_instance_note()
-        } else {
-            Task::none()
-        };
-        let open_solves = self.start_open_solves();
-        let images = self.request_image_loads();
-        Task::batch([
-            images,
-            open_solves,
-            history,
-            dir_probes,
-            commits,
-            drift,
-            annotate_preview,
-            reprefix_window,
-            instance_note,
-            library_tabs,
-            class_styles,
-            net_nav,
-            object_list,
-            variants_panel,
-            board_parts,
-            bom_studio,
-            font_uses,
-            footprint_card,
-        ])
+        finish_update(self)
     }
 
     /// Republish the diagnostics ring buffer into the Messages panel.
@@ -215,384 +96,18 @@ impl Signex {
     /// emit is on screen in the same frame rather than whenever some
     /// unrelated later message happens to run `finish_update`.
     pub(in crate::app) fn sync_diagnostics_panel_ctx(&mut self) {
-        self.document_view.panel_ctx.diagnostics_level =
-            crate::diagnostics::configured_level_label().to_string();
-        // Ids are monotonic and eviction only happens on push, so an
-        // unchanged newest id means the ring is unchanged: skip the clone.
-        let held = self
-            .document_view
-            .panel_ctx
-            .diagnostics
-            .last()
-            .map(|e| e.id);
-        if held.is_some() && held == crate::diagnostics::newest_entry_id() {
-            return;
-        }
-        self.document_view.panel_ctx.diagnostics = crate::diagnostics::recent_entries();
+        sync_diagnostics_panel_ctx(self)
     }
 
     pub(crate) fn sync_active_tab(&mut self) {
-        // A tab switch ends every Project tab's typing run: what is typed
-        // after coming back is its own undo step.
-        for history in self.document_state.general_history.values_mut() {
-            history.close_run();
-        }
-        // Follow the focused tab into its project: the Projects-panel
-        // accent and active_project-scoped handlers (ERC / annotate /
-        // save-all) should track the user's tab focus, not the most
-        // recently opened project. Tabs with no `project_id` (loose
-        // schematics opened without a `.snxprj`) leave the pointer
-        // alone so the panel keeps showing whichever project was last
-        // active. (#54 phase 2.4)
-        if let Some(pid) = self
-            .document_state
-            .tabs
-            .get(self.document_state.active_tab)
-            .and_then(|t| t.project_id)
-        {
-            if self.document_state.active_project != Some(pid) {
-                // A Re-prefix request is for one project (#1315).
-                self.invalidate_reprefix();
-            }
-            self.document_state.active_project = Some(pid);
-            self.drop_pending_profile_update_for_other_project();
-        }
-
-        self.sync_visible_document_from_active_tab();
-        self.settle_unit_for_active_document();
-        // The sheet now in view is the history's current one, and the net
-        // highlight follows the tab (#1271, #1272).
-        self.note_sheet_focused();
-        // A move armed or floating on the previous tab must not drop here.
-        self.cancel_move_pick();
-        // A half-placed two-click shape belongs to the tab it was started in.
-        self.clear_shape_anchors();
-        // The zoom presets opened over the previous tab's pill.
-        self.interaction_state.zoom_presets_open = false;
-        // ERC results are cached per-sheet. On tab switch, repoint the visible
-        // list/markers at the newly active sheet instead of dropping results.
-        let active_path = self
-            .document_state
-            .tabs
-            .get(self.document_state.active_tab)
-            .map(|t| t.path.clone());
-        self.refresh_active_erc_from_cache(active_path.as_ref());
-        self.interaction_state
-            .active_canvas_mut()
-            .clear_overlay_cache();
-        // Always rebuild the panel context so the active-row highlight
-        // and active-project accent track the focused tab even when
-        // sync_visible_document_from_active_tab took the empty-doc
-        // branch (which suppresses the implicit refresh).
-        self.refresh_panel_ctx();
-        // The pane left behind draws on its own canvas now (#2249).
-        self.settle_document_tiling();
+        sync_active_tab(self)
     }
 
     /// Refresh `panel_ctx` selection fields from the active canvas. While an
     /// undocked window's action runs, both are that window's (see
     /// `run_in_window`), so its Properties panel follows its own selection.
     pub(crate) fn update_selection_info(&mut self) {
-        // AutoFocus dims every item not in the current selection, so any
-        // selection change must invalidate the cached content layer to
-        // reflect the new focus set.
-        if self.ui_state.auto_focus {
-            self.interaction_state
-                .active_canvas_mut()
-                .clear_content_cache();
-        }
-        // The clicked pin stays focused through refreshes (an edit, the net
-        // index landing) for as long as its part is the one selected part; any
-        // other selection drops it.
-        let keeps_focus = self
-            .interaction_state
-            .clicked_pin
-            .as_ref()
-            .is_some_and(|c| {
-                let same_sheet = self.document_state.active_path.as_deref()
-                    == Some(c.sheet.as_path())
-                    && placements_agree(self.shown_placement(&c.sheet), &c.placement);
-                same_sheet
-                    && crate::canvas::pin_focus::is_sole_selected_symbol(
-                        &self.interaction_state.active_canvas().selected,
-                        c.symbol,
-                    )
-            });
-        if !keeps_focus {
-            self.interaction_state.clicked_pin = None;
-        }
-        let clicked_pin = self
-            .interaction_state
-            .clicked_pin
-            .as_ref()
-            .map(|c| (c.symbol, c.pin.clone()));
-        self.sync_focused_pin(clicked_pin.clone());
-        let folds = self.pin_focus_folds(clicked_pin.as_ref().map(|(symbol, _)| *symbol));
-        self.sync_pin_focus_sections(folds);
-        (self.document_view.panel_ctx.part_panel)
-            .follow_selection(&self.interaction_state.active_canvas().selected);
-        self.sync_placed_panel();
-        self.refresh_directive_panel();
-        self.refresh_port_net_params();
-        self.sync_sheet_symbol_repeat_view();
-        self.document_view.panel_ctx.selection_form.kinds =
-            crate::panels::SelectionKinds::of(&self.interaction_state.active_canvas().selected);
-        let selected = &self.interaction_state.active_canvas().selected;
-        self.document_view.panel_ctx.selection_count = selected.len();
-        self.document_view.panel_ctx.selection_info.clear();
-        self.document_view.panel_ctx.symbol_choices.clear();
-        self.document_view.panel_ctx.footprint_choices.clear();
-        self.document_view.panel_ctx.part_supply = None;
-        self.document_view.panel_ctx.footprint_card = None;
-        self.document_view.panel_ctx.selected_uuid = None;
-        self.document_view.panel_ctx.selected_kind = None;
-        self.document_view.panel_ctx.selected_drawing = None;
-        self.document_view.panel_ctx.selected_drawing_placement = Default::default();
-        self.document_view.panel_ctx.selected_child_sheet = None;
-        self.document_view.panel_ctx.selected_child_sheet_file = None;
-        self.document_view.panel_ctx.selected_device_sheet = None;
-        self.document_view.panel_ctx.selected_wire_style = None;
-        self.document_view.panel_ctx.multi_draft = None;
-        self.document_view.panel_ctx.multi_groups = match self.document_state.active_engine() {
-            Some(engine) if selected.len() > 1 => {
-                signex_engine::selection_groups(engine.document(), selected)
-            }
-            _ => Default::default(),
-        };
-        self.document_view.panel_ctx.multi_footprint_choices =
-            self.common_footprint_choices(selected);
-
-        if selected.len() != 1 {
-            if !selected.is_empty() {
-                self.document_view
-                    .panel_ctx
-                    .selection_info
-                    .push(("Selected".into(), format!("{} items", selected.len())));
-            }
-            return;
-        }
-
-        // Borrow `engines` + `panel_ctx` as disjoint fields so the
-        // compiler can split the mutation below. Going through
-        // `active_engine()` would keep the whole `DocumentState`
-        // borrowed for the duration of the block.
-        let active_path = self.document_state.active_path.clone();
-        if let Some(path) = active_path
-            && let Some(engine) = self.document_state.engines.get(&path)
-            && let Some(details) = engine.describe_single_selection(selected)
-        {
-            self.document_view.panel_ctx.selected_uuid = Some(details.selected_uuid);
-            self.document_view.panel_ctx.selected_kind = Some(details.selected_kind);
-            self.document_view.panel_ctx.selection_info = details.info;
-            // An `=` value's result or error, under its row (#1986).
-            let project = self
-                .document_state
-                .document_project(&path)
-                .map(|project| project.data.parameters.clone())
-                .unwrap_or_default();
-            let rows = value_evaluation::value_evaluation_rows(
-                engine.document(),
-                details.selected_uuid,
-                &project,
-                self.document_state.designator_standard_for(&path),
-            );
-            self.document_view.panel_ctx.selection_info.extend(rows);
-            self.document_view.panel_ctx.selected_wire_style = run_style::of_selected(
-                engine.document(),
-                details.selected_kind,
-                details.selected_uuid,
-            );
-            let pins = pin_focus::pin_keys(&self.document_view.panel_ctx.selection_info);
-            let nets = self.pin_net_names(&path, details.selected_uuid, &pins);
-            pin_focus::add_pin_rows(
-                &mut self.document_view.panel_ctx.selection_info,
-                details.selected_uuid,
-                clicked_pin,
-                nets,
-            );
-            // A tab opened through a placement shows, and edits, that
-            // placement's designator (#1151).
-            if let Some(designator) = self
-                .interaction_state
-                .active_canvas()
-                .designators
-                .get(&details.selected_uuid)
-            {
-                let is_ref_field =
-                    details.selected_kind == signex_types::schematic::SelectedKind::SymbolRefField;
-                for (key, value) in &mut self.document_view.panel_ctx.selection_info {
-                    use signex_engine::info_keys;
-                    if key == info_keys::REFERENCE || (is_ref_field && key == info_keys::TEXT) {
-                        value.clone_from(designator);
-                    }
-                }
-            }
-            // The drawings a placed symbol's row offers (#1230).
-            let choices = engine
-                .document()
-                .symbols
-                .iter()
-                .find(|s| s.uuid == details.selected_uuid)
-                .map(|s| self.symbol_choices_for(s))
-                .unwrap_or_default();
-            self.document_view.panel_ctx.symbol_choices = choices;
-            // The footprints it can be built with (#1234).
-            let footprints = engine
-                .document()
-                .symbols
-                .iter()
-                .find(|s| s.uuid == details.selected_uuid)
-                .map(|s| self.footprint_choices_for(s))
-                .unwrap_or_default();
-            self.document_view.panel_ctx.footprint_choices = footprints;
-            // The row's lifecycle and best cached stock (#1297).
-            self.document_view.panel_ctx.part_supply = engine
-                .document()
-                .symbols
-                .iter()
-                .find(|s| s.uuid == details.selected_uuid)
-                .map(|s| {
-                    // A part placed without its row link is matched by its
-                    // MPN field, as the BOM matches it.
-                    let mpn = signex_types::schematic::MPN_FIELDS
-                        .iter()
-                        .find_map(|wanted| {
-                            s.fields
-                                .iter()
-                                .find(|(key, value)| {
-                                    key.eq_ignore_ascii_case(wanted) && !value.trim().is_empty()
-                                })
-                                .map(|(_, value)| value.as_str())
-                        });
-                    crate::library::placed_part::part_supply(
-                        &self.library,
-                        s.library_id,
-                        s.row_id,
-                        mpn,
-                    )
-                });
-            // Library name + drift for a placed library symbol (#912).
-            if let Some(lib_id) = self
-                .document_view
-                .panel_ctx
-                .selection_info
-                .iter()
-                .find(|(k, _)| k == "Library ID")
-                .map(|(_, v)| v.clone())
-            {
-                let drift = &self.library.drift;
-                if let Some(name) = drift.names.get(&lib_id) {
-                    self.document_view
-                        .panel_ctx
-                        .selection_info
-                        .push(("Library".into(), name.clone()));
-                }
-                if drift.is_drifted(&path, &lib_id) {
-                    self.document_view
-                        .panel_ctx
-                        .selection_info
-                        .push(("Library Drift".into(), "Yes".into()));
-                    // Instances of this part on the older version (#2209): the
-                    // passive note beside the Update action.
-                    let doc = engine.document();
-                    let older = doc
-                        .symbols
-                        .iter()
-                        .filter(|s| s.lib_id == lib_id && drift.is_stale_body(&path, s.body_key()))
-                        .count();
-                    if older > 0 {
-                        self.document_view
-                            .panel_ctx
-                            .selection_info
-                            .push(("Library Older Version".into(), older.to_string()));
-                        // "Only this one" has nothing to do for a part whose
-                        // every unit already draws with the current version.
-                        // This sits inside the drift report (`older > 0`), so
-                        // nothing is called current before a drift pass ran.
-                        let part = signex_engine::placed_unit_ids(doc, details.selected_uuid);
-                        let this_current = !part.is_empty()
-                            && doc
-                                .symbols
-                                .iter()
-                                .filter(|s| part.contains(&s.uuid))
-                                .all(|s| !drift.is_stale_body(&path, s.body_key()));
-                        if this_current {
-                            self.document_view
-                                .panel_ctx
-                                .selection_info
-                                .push(("Library This One Current".into(), "Yes".into()));
-                        }
-                    }
-                }
-                if drift.is_missing(&path, &lib_id) {
-                    self.document_view
-                        .panel_ctx
-                        .selection_info
-                        .push(("Library Status".into(), "Symbol missing".into()));
-                }
-            }
-            self.document_view
-                .panel_ctx
-                .selection_info
-                .extend(body_style_info::body_style_info(
-                    engine.document(),
-                    details.selected_uuid,
-                ));
-            // The library row's documents for a placed symbol (#1231).
-            if details.selected_kind == signex_types::schematic::SelectedKind::Symbol
-                && let Some(symbol) = engine
-                    .document()
-                    .symbols
-                    .iter()
-                    .find(|s| s.uuid == details.selected_uuid)
-            {
-                // One equal to the symbol's own Datasheet field is already
-                // shown as that field.
-                let own = symbol.datasheet.trim();
-                let rows = crate::library::row_documents::document_rows(
-                    &self.library.open_libraries,
-                    symbol.library_id,
-                    symbol.row_id,
-                )
-                .into_iter()
-                .filter(|(_, value)| value != own);
-                self.document_view.panel_ctx.selection_info.extend(rows);
-            }
-            // Cache the live SchDrawing for the Properties preview
-            // widget — only when the single selection is a drawing.
-            if matches!(
-                details.selected_kind,
-                signex_types::schematic::SelectedKind::Drawing
-            ) {
-                self.document_view.panel_ctx.selected_drawing_placement =
-                    engine.document().drawing_placement(details.selected_uuid);
-                self.document_view.panel_ctx.selected_drawing = engine
-                    .document()
-                    .drawings
-                    .iter()
-                    .find(|d| d.uuid() == details.selected_uuid)
-                    .cloned();
-            }
-            if matches!(
-                details.selected_kind,
-                signex_types::schematic::SelectedKind::ChildSheet
-            ) {
-                let sheet = engine
-                    .document()
-                    .child_sheets
-                    .iter()
-                    .find(|cs| cs.uuid == details.selected_uuid)
-                    .cloned();
-                self.document_view.panel_ctx.selected_child_sheet_file = sheet
-                    .as_ref()
-                    .and_then(|sheet| Self::child_sheet_file(&path, &sheet.filename));
-                self.document_view.panel_ctx.selected_child_sheet = sheet;
-                self.document_view.panel_ctx.selected_device_sheet =
-                    self.device_sheet_facts(&path, details.selected_uuid);
-            }
-        }
-        self.document_view.panel_ctx.footprint_card = self.resolve_footprint_card();
-        self.refresh_harness_panel();
+        update_selection_info(self)
     }
 
     /// Canvas colours for a given theme id — the one derivation shared by
@@ -601,34 +116,26 @@ impl Signex {
     /// each frame), the symbol previews and the print / export palette. The
     /// saved "Fill symbol bodies" preference sets the body tint.
     pub(crate) fn canvas_colors_for(&self, id: ThemeId) -> signex_types::theme::CanvasColors {
-        self.ui_state
-            .symbol_body_fill
-            .apply(signex_types::theme::canvas_colors(id))
+        canvas_colors_for(self, id)
     }
 
     /// UI chrome tokens for a given theme id — the token twin of
     /// [`Self::canvas_colors_for`]. The saved "Selected option" preference
     /// sets the `selected` and selected-segment tokens (#3245).
     pub(crate) fn tokens_for(&self, id: ThemeId) -> signex_types::theme::ThemeTokens {
-        self.ui_state
-            .selected_segment
-            .apply(id, signex_types::theme::theme_tokens(id))
+        tokens_for(self, id)
     }
 
     /// Panel tokens and icon-tint theme for the effective theme: the
     /// Preferences draft while the dialog is open, the saved theme after.
     pub(crate) fn panel_theme(&self) -> (signex_types::theme::ThemeTokens, ThemeId) {
-        let id = self.ui_state.effective_theme_id();
-        (self.tokens_for(id), id)
+        panel_theme(self)
     }
 
     /// Point the panel context at the effective theme. The one place that
     /// writes both fields, so tokens and icon tint cannot drift apart.
     pub(crate) fn sync_panel_theme(&mut self) {
-        let (tokens, theme_id) = self.panel_theme();
-        self.document_view.panel_ctx.tokens = tokens;
-        self.document_view.panel_ctx.theme_id = theme_id;
-        self.document_view.panel_ctx.canvas_colors = self.canvas_colors_for(theme_id);
+        sync_panel_theme(self)
     }
 
     /// The schematic's visible grid, for the symbol previews. Read from the
@@ -637,11 +144,7 @@ impl Signex {
     pub(crate) fn sheet_grid(
         &self,
     ) -> crate::panels::components_panel::details::symbol_canvas::SheetGrid {
-        crate::panels::components_panel::details::symbol_canvas::SheetGrid {
-            visible: self.ui_state.grid_visible,
-            pitch_mm: self.ui_state.visible_grid_mm,
-            style: self.ui_state.preferences_draft_grid_style,
-        }
+        sheet_grid(self)
     }
 
     /// The net colours of the sheet `window` shows: its engine document's own
@@ -650,13 +153,7 @@ impl Signex {
         &self,
         window: iced::window::Id,
     ) -> &std::collections::HashMap<uuid::Uuid, signex_types::theme::Color> {
-        static NONE: std::sync::LazyLock<
-            std::collections::HashMap<uuid::Uuid, signex_types::theme::Color>,
-        > = std::sync::LazyLock::new(Default::default);
-        self.document_state
-            .sheet_path_for_window(window, &self.ui_state)
-            .and_then(|path| self.document_state.engines.get(path))
-            .map_or(&NONE, |engine| &engine.document().net_colors)
+        net_colors_shown_in(self, window)
     }
 
     /// Settings the schematic canvas renders with, read fresh from app
@@ -675,88 +172,7 @@ impl Signex {
         &self,
         window: iced::window::Id,
     ) -> crate::canvas::CanvasViewPrefs<'_> {
-        // The DRAFT theme, not the committed one: picking a theme in
-        // Preferences previews it on the canvas immediately, which is
-        // what the `PrefMsg::DraftTheme` arm used to push by hand.
-        let colors = self.canvas_colors_for(self.ui_state.preferences_draft_theme);
-        let placement = self
-            .document_state
-            .sheet_path_for_window(window, &self.ui_state)
-            .and_then(|path| self.shown_placement(path));
-        crate::canvas::CanvasViewPrefs {
-            grid_visible: self.ui_state.grid_visible,
-            theme_bg: crate::render_config::to_iced(&colors.background),
-            theme_grid: crate::render_config::to_iced(&colors.grid),
-            theme_paper: crate::render_config::to_iced(&colors.paper),
-            canvas_colors: colors,
-            graphite: crate::canvas::GraphiteCanvasInk::from_tokens(
-                &self.tokens_for(self.ui_state.preferences_draft_theme),
-            ),
-            canvas_ink: crate::kit::canvas_ink::CanvasInk::from_tokens(
-                &self.tokens_for(self.ui_state.preferences_draft_theme),
-            ),
-            snap_enabled: self.ui_state.snap_enabled,
-            snap_grid_mm: crate::canvas::grid::pitch_mm_exact(self.ui_state.grid_size_mm),
-            snap_hotspots: self.ui_state.snap_hotspots,
-            unit: self.ui_state.unit,
-            wire_tool_active: self.interaction_state.current_tool == crate::app::Tool::Wire,
-            visible_grid_mm: self.ui_state.visible_grid_mm as f64,
-            grid_style: self.ui_state.preferences_draft_grid_style,
-            auto_focus: self.ui_state.auto_focus,
-            zoom_step: self.ui_state.effective_zoom_step(),
-            trackpad_pan: self.ui_state.trackpad_pan,
-            wheel_mode: self.ui_state.wheel_mode,
-            move_keeps_wires: self.ui_state.move_keeps_wires,
-            corner_rule: self.interaction_state.corner_rule,
-            drag_wiring: self.interaction_state.drag_wiring,
-            current_tool: self.interaction_state.current_tool,
-            active_bar_span: self.active_bar_span(window),
-            active_bar_size: self.ui_state.active_bar_size,
-            swallow_right_release: self.interaction_state.swallow_right_release,
-            wire_color_overrides: self.net_colors_shown_in(window),
-            wire_class_styles: self.ui_state.net_class_styles.styles_in(placement.as_ref()),
-            wire_class_revision: self
-                .ui_state
-                .net_class_styles
-                .revision_in(placement.as_ref()),
-            schematic_defaults: self
-                .document_state
-                .sheet_path_for_window(window, &self.ui_state)
-                .map(|path| self.document_state.schematic_defaults_for(path))
-                .unwrap_or_default(),
-            designator_standard: self
-                .document_state
-                .sheet_path_for_window(window, &self.ui_state)
-                .and_then(|path| self.document_state.designator_standard_for(path)),
-            selection_filters: &self.interaction_state.selection_filters,
-            placement: None,
-            off_sheet: self.off_sheet_view(
-                self.document_state
-                    .sheet_path_for_window(window, &self.ui_state)
-                    .map(std::path::PathBuf::as_path),
-            ),
-            power_port_pending: self.interaction_state.pending_power.is_some(),
-            unions: self.union_view(
-                self.document_state
-                    .sheet_path_for_window(window, &self.ui_state)
-                    .map(std::path::PathBuf::as_path),
-            ),
-            notebook_badges: self.notebook_badge_view(
-                self.document_state
-                    .sheet_path_for_window(window, &self.ui_state)
-                    .map(std::path::PathBuf::as_path),
-            ),
-            rich_notes: Some(&self.ui_state.rich_notes.renders),
-            device_px_per_logical_px: self.ui_state.device_px_per_logical_px(window),
-            antialiasing: self.ui_state.antialiasing,
-            pipeline_check: Some(self.ui_state.schematic_gpu.pipeline_check()),
-            image_cache: Some(&self.ui_state.image_cache),
-            // The window's own sheet: a copy holds the same diagram ids.
-            timing: self
-                .document_state
-                .sheet_path_for_window(window, &self.ui_state)
-                .map(|path| self.ui_state.timing.renders.of_sheet(path)),
-        }
+        canvas_view_prefs(self, window)
     }
 
     /// The one theme-change path: point the panel context, every PCB and
@@ -767,27 +183,655 @@ impl Signex {
     /// they repaint from the refreshed panel context. Startup, the title-bar
     /// toggle and every Preferences path call this and nothing else.
     pub(crate) fn sync_theme(&mut self) {
-        self.sync_panel_theme();
-        // Board views stay dark in both Graphite themes; only the schematic
-        // canvas (read from the panel context and `canvas_view_prefs`) and
-        // the chrome follow the theme.
-        let colors = crate::styles::board_canvas_colors();
-        for canvas in self.interaction_state.all_pcb_canvases_mut() {
-            canvas.set_theme_colors(colors);
-            canvas.clear_content_cache();
+        sync_theme(self)
+    }
+}
+
+fn sync_panel_ctx_mirrors(app: &mut Signex) {
+    app.document_view.panel_ctx.selection_filter.rename = app.filter_preset_rename();
+    app.document_view.panel_ctx.selection_filter.editing = app.edited_custom_filter();
+    let recent = crate::start_screen::visible_recent(app.ui_state.recent_projects.entries());
+    if app.document_view.panel_ctx.recent_projects.as_slice() != recent {
+        app.document_view.panel_ctx.recent_projects = recent.to_vec();
+    }
+    app.document_view.panel_ctx.unit = app.ui_state.unit;
+    app.document_view.panel_ctx.grid_visible = app.ui_state.grid_visible;
+    app.document_view.panel_ctx.snap_enabled = app.ui_state.snap_enabled;
+    app.document_view.panel_ctx.grid_size_mm = app.ui_state.grid_size_mm;
+    app.document_view.panel_ctx.visible_grid_mm = app.ui_state.visible_grid_mm;
+    app.document_view.panel_ctx.snap_hotspots = app.ui_state.snap_hotspots;
+    let (visible, visible_grid_mm) = (
+        app.ui_state.grid_visible,
+        app.ui_state.visible_grid_mm as f64,
+    );
+    for canvas in app.interaction_state.all_pcb_canvases_mut() {
+        canvas.set_grid(visible, visible_grid_mm);
+    }
+    app.sync_zoom_step();
+    app.sync_unions_panel();
+    app.sync_todo_panel();
+    app.sync_sketch_canvas_text();
+}
+
+fn sync_zoom_step(app: &mut Signex) {
+    let zoom_step = app.ui_state.effective_zoom_step();
+    let trackpad_pan = app.ui_state.trackpad_pan;
+    let wheel_mode = app.ui_state.wheel_mode;
+    app.library.components_panel.wheel_mode = wheel_mode;
+    for canvas in app.interaction_state.all_pcb_canvases_mut() {
+        canvas.zoom_step = zoom_step;
+        canvas.trackpad_pan = trackpad_pan;
+        canvas.wheel_mode = wheel_mode;
+    }
+    for editor in app.document_state.symbol_editors.values_mut() {
+        editor.gui.zoom_step = zoom_step;
+        editor.gui.trackpad_pan = trackpad_pan;
+        editor.gui.wheel_mode = wheel_mode;
+    }
+    for editor in app.document_state.footprint_editors.values_mut() {
+        editor.gui.zoom_step = zoom_step;
+        editor.gui.trackpad_pan = trackpad_pan;
+        editor.gui.wheel_mode = wheel_mode;
+    }
+}
+
+fn start_open_solves(app: &mut Signex) -> Task<Message> {
+    crate::library::editor::footprint::sketch_solve_task::dispatch_open_solves(
+        &mut app.document_state.footprint_editors,
+    )
+    .map(Message::Library)
+}
+
+fn finish_update(app: &mut Signex) -> Task<Message> {
+    #[cfg(test)]
+    FINISH_UPDATES.with(|n| n.set(n.get() + 1));
+    app.refresh_placement_reference();
+    app.refresh_off_sheet_cues();
+    app.drop_start_row_menu_off_screen();
+    app.sync_panel_ctx_mirrors();
+    let shown_browser = match app.document_state.tabs.get(app.document_state.active_tab) {
+        Some(tab) => match &tab.kind {
+            crate::app::TabKind::LibraryBrowser(path) => Some(path.clone()),
+            _ => None,
+        },
+        None => None,
+    };
+    app.library.note_shown_browser(shown_browser.as_deref());
+    app.library.sync_view_caches_in(&app.ui_state.i18n);
+    app.sync_placed_references();
+    let library_tabs = app.close_tabs_of_unmounted_libraries();
+    app.sync_component_tab_titles();
+    let class_styles = app.refresh_net_class_styles();
+    let net_nav = app.refresh_net_nav();
+    let object_list = app.sync_object_list();
+    let variants_panel = app.sync_variants_panel();
+    let board_parts = app.read_variant_parts_for_board();
+    let bom_studio = app.sync_bom_studio();
+    let font_uses = app.read_font_uses_in_view();
+    let footprint_card = app.refresh_footprint_card();
+    app.sync_label_class_pick();
+    app.sync_diagnostics_panel_ctx();
+    app.sync_window_panel_ctx_shared();
+    app.refresh_command_palette_if_stale();
+
+    // Re-resolve the History panel's active path; on change, bump
+    // the generation counter and kick off an async load. Stale
+    // results check `generation == history.generation` and drop
+    // themselves on mismatch.
+    let history = Task::batch([app.refresh_history_panel(), app.refresh_window_histories()]);
+    let dir_probes = app.warm_document_dir_probes();
+    // v0.23 — Drain any queued git commits onto the iced task
+    // pool so they run off the update thread. The "Saving…" pill
+    // in the status bar reads from `inflight_git_commits` until
+    // each Task::perform completion fires `ProjectGitCommitDone`.
+    let commits = app.drain_pending_git_commits();
+    let drift = app.drain_pending_drift_check();
+    // Reload the Annotate preview if the documents changed under an open
+    // dialog (a no-op while it is closed or already current).
+    let annotate_preview = app.refresh_annotate_preview();
+    let reprefix_window = app.drain_reprefix_window_close();
+    let instance_note = if std::mem::take(&mut app.document_state.instance_note_due) {
+        app.begin_instance_note()
+    } else {
+        Task::none()
+    };
+    let open_solves = app.start_open_solves();
+    let images = app.request_image_loads();
+    Task::batch([
+        images,
+        open_solves,
+        history,
+        dir_probes,
+        commits,
+        drift,
+        annotate_preview,
+        reprefix_window,
+        instance_note,
+        library_tabs,
+        class_styles,
+        net_nav,
+        object_list,
+        variants_panel,
+        board_parts,
+        bom_studio,
+        font_uses,
+        footprint_card,
+    ])
+}
+
+fn sync_diagnostics_panel_ctx(app: &mut Signex) {
+    app.document_view.panel_ctx.diagnostics_level =
+        crate::diagnostics::configured_level_label().to_string();
+    // Ids are monotonic and eviction only happens on push, so an
+    // unchanged newest id means the ring is unchanged: skip the clone.
+    let held = app.document_view.panel_ctx.diagnostics.last().map(|e| e.id);
+    if held.is_some() && held == crate::diagnostics::newest_entry_id() {
+        return;
+    }
+    app.document_view.panel_ctx.diagnostics = crate::diagnostics::recent_entries();
+}
+
+fn sync_active_tab(app: &mut Signex) {
+    // A tab switch ends every Project tab's typing run: what is typed
+    // after coming back is its own undo step.
+    for history in app.document_state.general_history.values_mut() {
+        history.close_run();
+    }
+    // Follow the focused tab into its project: the Projects-panel
+    // accent and active_project-scoped handlers (ERC / annotate /
+    // save-all) should track the user's tab focus, not the most
+    // recently opened project. Tabs with no `project_id` (loose
+    // schematics opened without a `.snxprj`) leave the pointer
+    // alone so the panel keeps showing whichever project was last
+    // active. (#54 phase 2.4)
+    if let Some(pid) = app
+        .document_state
+        .tabs
+        .get(app.document_state.active_tab)
+        .and_then(|t| t.project_id)
+    {
+        if app.document_state.active_project != Some(pid) {
+            // A Re-prefix request is for one project (#1315).
+            app.invalidate_reprefix();
         }
-        for editor in self.document_state.symbol_editors.values_mut() {
-            editor.gui.canvas_cache.clear();
+        app.document_state.active_project = Some(pid);
+        app.drop_pending_profile_update_for_other_project();
+    }
+
+    app.sync_visible_document_from_active_tab();
+    app.settle_unit_for_active_document();
+    // The sheet now in view is the history's current one, and the net
+    // highlight follows the tab (#1271, #1272).
+    app.note_sheet_focused();
+    // A move armed or floating on the previous tab must not drop here.
+    app.cancel_move_pick();
+    // A half-placed two-click shape belongs to the tab it was started in.
+    app.clear_shape_anchors();
+    // The zoom presets opened over the previous tab's pill.
+    app.interaction_state.zoom_presets_open = false;
+    // ERC results are cached per-sheet. On tab switch, repoint the visible
+    // list/markers at the newly active sheet instead of dropping results.
+    let active_path = app
+        .document_state
+        .tabs
+        .get(app.document_state.active_tab)
+        .map(|t| t.path.clone());
+    app.refresh_active_erc_from_cache(active_path.as_ref());
+    app.interaction_state
+        .active_canvas_mut()
+        .clear_overlay_cache();
+    // Always rebuild the panel context so the active-row highlight
+    // and active-project accent track the focused tab even when
+    // sync_visible_document_from_active_tab took the empty-doc
+    // branch (which suppresses the implicit refresh).
+    app.refresh_panel_ctx();
+    // The pane left behind draws on its own canvas now (#2249).
+    app.settle_document_tiling();
+}
+
+fn update_selection_info(app: &mut Signex) {
+    // AutoFocus dims every item not in the current selection, so any
+    // selection change must invalidate the cached content layer to
+    // reflect the new focus set.
+    if app.ui_state.auto_focus {
+        app.interaction_state
+            .active_canvas_mut()
+            .clear_content_cache();
+    }
+    // The clicked pin stays focused through refreshes (an edit, the net
+    // index landing) for as long as its part is the one selected part; any
+    // other selection drops it.
+    let keeps_focus = app.interaction_state.clicked_pin.as_ref().is_some_and(|c| {
+        let same_sheet = app.document_state.active_path.as_deref() == Some(c.sheet.as_path())
+            && placements_agree(app.shown_placement(&c.sheet), &c.placement);
+        same_sheet
+            && crate::canvas::pin_focus::is_sole_selected_symbol(
+                &app.interaction_state.active_canvas().selected,
+                c.symbol,
+            )
+    });
+    if !keeps_focus {
+        app.interaction_state.clicked_pin = None;
+    }
+    let clicked_pin = app
+        .interaction_state
+        .clicked_pin
+        .as_ref()
+        .map(|c| (c.symbol, c.pin.clone()));
+    app.sync_focused_pin(clicked_pin.clone());
+    let folds = app.pin_focus_folds(clicked_pin.as_ref().map(|(symbol, _)| *symbol));
+    app.sync_pin_focus_sections(folds);
+    (app.document_view.panel_ctx.part_panel)
+        .follow_selection(&app.interaction_state.active_canvas().selected);
+    app.sync_placed_panel();
+    app.refresh_directive_panel();
+    app.refresh_port_net_params();
+    app.sync_sheet_symbol_repeat_view();
+    app.document_view.panel_ctx.selection_form.kinds =
+        crate::panels::SelectionKinds::of(&app.interaction_state.active_canvas().selected);
+    let selected = &app.interaction_state.active_canvas().selected;
+    app.document_view.panel_ctx.selection_count = selected.len();
+    app.document_view.panel_ctx.selection_info.clear();
+    app.document_view.panel_ctx.symbol_choices.clear();
+    app.document_view.panel_ctx.footprint_choices.clear();
+    app.document_view.panel_ctx.part_supply = None;
+    app.document_view.panel_ctx.footprint_card = None;
+    app.document_view.panel_ctx.selected_uuid = None;
+    app.document_view.panel_ctx.selected_kind = None;
+    app.document_view.panel_ctx.selected_drawing = None;
+    app.document_view.panel_ctx.selected_drawing_placement = Default::default();
+    app.document_view.panel_ctx.selected_child_sheet = None;
+    app.document_view.panel_ctx.selected_child_sheet_file = None;
+    app.document_view.panel_ctx.selected_device_sheet = None;
+    app.document_view.panel_ctx.selected_wire_style = None;
+    app.document_view.panel_ctx.multi_draft = None;
+    app.document_view.panel_ctx.multi_groups = match app.document_state.active_engine() {
+        Some(engine) if selected.len() > 1 => {
+            signex_engine::selection_groups(engine.document(), selected)
         }
-        for editor in self.document_state.footprint_editors.values_mut() {
-            editor.gui.canvas_cache.clear();
+        _ => Default::default(),
+    };
+    app.document_view.panel_ctx.multi_footprint_choices = app.common_footprint_choices(selected);
+
+    if selected.len() != 1 {
+        if !selected.is_empty() {
+            app.document_view
+                .panel_ctx
+                .selection_info
+                .push(("Selected".into(), format!("{} items", selected.len())));
         }
-        for canvas in self.interaction_state.all_schematic_canvases_mut() {
-            // The paper and grid live in the background layer, so a new
-            // theme repaints them only if that cache is dropped too.
-            canvas.clear_bg_cache();
-            canvas.clear_content_cache();
+        return;
+    }
+
+    // Borrow `engines` + `panel_ctx` as disjoint fields so the
+    // compiler can split the mutation below. Going through
+    // `active_engine()` would keep the whole `DocumentState`
+    // borrowed for the duration of the block.
+    let active_path = app.document_state.active_path.clone();
+    if let Some(path) = active_path
+        && let Some(engine) = app.document_state.engines.get(&path)
+        && let Some(details) = engine.describe_single_selection(selected)
+    {
+        app.document_view.panel_ctx.selected_uuid = Some(details.selected_uuid);
+        app.document_view.panel_ctx.selected_kind = Some(details.selected_kind);
+        app.document_view.panel_ctx.selection_info = details.info;
+        // An `=` value's result or error, under its row (#1986).
+        let project = app
+            .document_state
+            .document_project(&path)
+            .map(|project| project.data.parameters.clone())
+            .unwrap_or_default();
+        let rows = value_evaluation::value_evaluation_rows(
+            engine.document(),
+            details.selected_uuid,
+            &project,
+            app.document_state.designator_standard_for(&path),
+        );
+        app.document_view.panel_ctx.selection_info.extend(rows);
+        app.document_view.panel_ctx.selected_wire_style = run_style::of_selected(
+            engine.document(),
+            details.selected_kind,
+            details.selected_uuid,
+        );
+        let pins = pin_focus::pin_keys(&app.document_view.panel_ctx.selection_info);
+        let nets = app.pin_net_names(&path, details.selected_uuid, &pins);
+        pin_focus::add_pin_rows(
+            &mut app.document_view.panel_ctx.selection_info,
+            details.selected_uuid,
+            clicked_pin,
+            nets,
+        );
+        // A tab opened through a placement shows, and edits, that
+        // placement's designator (#1151).
+        if let Some(designator) = app
+            .interaction_state
+            .active_canvas()
+            .designators
+            .get(&details.selected_uuid)
+        {
+            let is_ref_field =
+                details.selected_kind == signex_types::schematic::SelectedKind::SymbolRefField;
+            for (key, value) in &mut app.document_view.panel_ctx.selection_info {
+                use signex_engine::info_keys;
+                if key == info_keys::REFERENCE || (is_ref_field && key == info_keys::TEXT) {
+                    value.clone_from(designator);
+                }
+            }
         }
+        // The drawings a placed symbol's row offers (#1230).
+        let choices = engine
+            .document()
+            .symbols
+            .iter()
+            .find(|s| s.uuid == details.selected_uuid)
+            .map(|s| app.symbol_choices_for(s))
+            .unwrap_or_default();
+        app.document_view.panel_ctx.symbol_choices = choices;
+        // The footprints it can be built with (#1234).
+        let footprints = engine
+            .document()
+            .symbols
+            .iter()
+            .find(|s| s.uuid == details.selected_uuid)
+            .map(|s| app.footprint_choices_for(s))
+            .unwrap_or_default();
+        app.document_view.panel_ctx.footprint_choices = footprints;
+        // The row's lifecycle and best cached stock (#1297).
+        app.document_view.panel_ctx.part_supply = engine
+            .document()
+            .symbols
+            .iter()
+            .find(|s| s.uuid == details.selected_uuid)
+            .map(|s| {
+                // A part placed without its row link is matched by its
+                // MPN field, as the BOM matches it.
+                let mpn = signex_types::schematic::MPN_FIELDS
+                    .iter()
+                    .find_map(|wanted| {
+                        s.fields
+                            .iter()
+                            .find(|(key, value)| {
+                                key.eq_ignore_ascii_case(wanted) && !value.trim().is_empty()
+                            })
+                            .map(|(_, value)| value.as_str())
+                    });
+                crate::library::placed_part::part_supply(&app.library, s.library_id, s.row_id, mpn)
+            });
+        // Library name + drift for a placed library symbol (#912).
+        if let Some(lib_id) = app
+            .document_view
+            .panel_ctx
+            .selection_info
+            .iter()
+            .find(|(k, _)| k == "Library ID")
+            .map(|(_, v)| v.clone())
+        {
+            let drift = &app.library.drift;
+            if let Some(name) = drift.names.get(&lib_id) {
+                app.document_view
+                    .panel_ctx
+                    .selection_info
+                    .push(("Library".into(), name.clone()));
+            }
+            if drift.is_drifted(&path, &lib_id) {
+                app.document_view
+                    .panel_ctx
+                    .selection_info
+                    .push(("Library Drift".into(), "Yes".into()));
+                // Instances of this part on the older version (#2209): the
+                // passive note beside the Update action.
+                let doc = engine.document();
+                let older = doc
+                    .symbols
+                    .iter()
+                    .filter(|s| s.lib_id == lib_id && drift.is_stale_body(&path, s.body_key()))
+                    .count();
+                if older > 0 {
+                    app.document_view
+                        .panel_ctx
+                        .selection_info
+                        .push(("Library Older Version".into(), older.to_string()));
+                    // "Only this one" has nothing to do for a part whose
+                    // every unit already draws with the current version.
+                    // This sits inside the drift report (`older > 0`), so
+                    // nothing is called current before a drift pass ran.
+                    let part = signex_engine::placed_unit_ids(doc, details.selected_uuid);
+                    let this_current = !part.is_empty()
+                        && doc
+                            .symbols
+                            .iter()
+                            .filter(|s| part.contains(&s.uuid))
+                            .all(|s| !drift.is_stale_body(&path, s.body_key()));
+                    if this_current {
+                        app.document_view
+                            .panel_ctx
+                            .selection_info
+                            .push(("Library This One Current".into(), "Yes".into()));
+                    }
+                }
+            }
+            if drift.is_missing(&path, &lib_id) {
+                app.document_view
+                    .panel_ctx
+                    .selection_info
+                    .push(("Library Status".into(), "Symbol missing".into()));
+            }
+        }
+        app.document_view
+            .panel_ctx
+            .selection_info
+            .extend(body_style_info::body_style_info(
+                engine.document(),
+                details.selected_uuid,
+            ));
+        // The library row's documents for a placed symbol (#1231).
+        if details.selected_kind == signex_types::schematic::SelectedKind::Symbol
+            && let Some(symbol) = engine
+                .document()
+                .symbols
+                .iter()
+                .find(|s| s.uuid == details.selected_uuid)
+        {
+            // One equal to the symbol's own Datasheet field is already
+            // shown as that field.
+            let own = symbol.datasheet.trim();
+            let rows = crate::library::row_documents::document_rows(
+                &app.library.open_libraries,
+                symbol.library_id,
+                symbol.row_id,
+            )
+            .into_iter()
+            .filter(|(_, value)| value != own);
+            app.document_view.panel_ctx.selection_info.extend(rows);
+        }
+        // Cache the live SchDrawing for the Properties preview
+        // widget — only when the single selection is a drawing.
+        if matches!(
+            details.selected_kind,
+            signex_types::schematic::SelectedKind::Drawing
+        ) {
+            app.document_view.panel_ctx.selected_drawing_placement =
+                engine.document().drawing_placement(details.selected_uuid);
+            app.document_view.panel_ctx.selected_drawing = engine
+                .document()
+                .drawings
+                .iter()
+                .find(|d| d.uuid() == details.selected_uuid)
+                .cloned();
+        }
+        if matches!(
+            details.selected_kind,
+            signex_types::schematic::SelectedKind::ChildSheet
+        ) {
+            let sheet = engine
+                .document()
+                .child_sheets
+                .iter()
+                .find(|cs| cs.uuid == details.selected_uuid)
+                .cloned();
+            app.document_view.panel_ctx.selected_child_sheet_file = sheet
+                .as_ref()
+                .and_then(|sheet| Signex::child_sheet_file(&path, &sheet.filename));
+            app.document_view.panel_ctx.selected_child_sheet = sheet;
+            app.document_view.panel_ctx.selected_device_sheet =
+                app.device_sheet_facts(&path, details.selected_uuid);
+        }
+    }
+    app.document_view.panel_ctx.footprint_card = app.resolve_footprint_card();
+    app.refresh_harness_panel();
+}
+
+fn canvas_colors_for(app: &Signex, id: ThemeId) -> signex_types::theme::CanvasColors {
+    app.ui_state
+        .symbol_body_fill
+        .apply(signex_types::theme::canvas_colors(id))
+}
+
+fn tokens_for(app: &Signex, id: ThemeId) -> signex_types::theme::ThemeTokens {
+    app.ui_state
+        .selected_segment
+        .apply(id, signex_types::theme::theme_tokens(id))
+}
+
+fn panel_theme(app: &Signex) -> (signex_types::theme::ThemeTokens, ThemeId) {
+    let id = app.ui_state.effective_theme_id();
+    (app.tokens_for(id), id)
+}
+
+fn sync_panel_theme(app: &mut Signex) {
+    let (tokens, theme_id) = app.panel_theme();
+    app.document_view.panel_ctx.tokens = tokens;
+    app.document_view.panel_ctx.theme_id = theme_id;
+    app.document_view.panel_ctx.canvas_colors = app.canvas_colors_for(theme_id);
+}
+
+fn sheet_grid(app: &Signex) -> crate::panels::components_panel::details::symbol_canvas::SheetGrid {
+    crate::panels::components_panel::details::symbol_canvas::SheetGrid {
+        visible: app.ui_state.grid_visible,
+        pitch_mm: app.ui_state.visible_grid_mm,
+        style: app.ui_state.preferences_draft_grid_style,
+    }
+}
+
+fn net_colors_shown_in(
+    app: &Signex,
+    window: iced::window::Id,
+) -> &std::collections::HashMap<uuid::Uuid, signex_types::theme::Color> {
+    static NONE: std::sync::LazyLock<
+        std::collections::HashMap<uuid::Uuid, signex_types::theme::Color>,
+    > = std::sync::LazyLock::new(Default::default);
+    app.document_state
+        .sheet_path_for_window(window, &app.ui_state)
+        .and_then(|path| app.document_state.engines.get(path))
+        .map_or(&NONE, |engine| &engine.document().net_colors)
+}
+
+fn canvas_view_prefs(app: &Signex, window: iced::window::Id) -> crate::canvas::CanvasViewPrefs<'_> {
+    // The DRAFT theme, not the committed one: picking a theme in
+    // Preferences previews it on the canvas immediately, which is
+    // what the `PrefMsg::DraftTheme` arm used to push by hand.
+    let colors = app.canvas_colors_for(app.ui_state.preferences_draft_theme);
+    let placement = app
+        .document_state
+        .sheet_path_for_window(window, &app.ui_state)
+        .and_then(|path| app.shown_placement(path));
+    crate::canvas::CanvasViewPrefs {
+        grid_visible: app.ui_state.grid_visible,
+        theme_bg: crate::render_config::to_iced(&colors.background),
+        theme_grid: crate::render_config::to_iced(&colors.grid),
+        theme_paper: crate::render_config::to_iced(&colors.paper),
+        canvas_colors: colors,
+        graphite: crate::canvas::GraphiteCanvasInk::from_tokens(
+            &app.tokens_for(app.ui_state.preferences_draft_theme),
+        ),
+        canvas_ink: crate::kit::canvas_ink::CanvasInk::from_tokens(
+            &app.tokens_for(app.ui_state.preferences_draft_theme),
+        ),
+        snap_enabled: app.ui_state.snap_enabled,
+        snap_grid_mm: crate::canvas::grid::pitch_mm_exact(app.ui_state.grid_size_mm),
+        snap_hotspots: app.ui_state.snap_hotspots,
+        unit: app.ui_state.unit,
+        wire_tool_active: app.interaction_state.current_tool == crate::app::Tool::Wire,
+        visible_grid_mm: app.ui_state.visible_grid_mm as f64,
+        grid_style: app.ui_state.preferences_draft_grid_style,
+        auto_focus: app.ui_state.auto_focus,
+        zoom_step: app.ui_state.effective_zoom_step(),
+        trackpad_pan: app.ui_state.trackpad_pan,
+        wheel_mode: app.ui_state.wheel_mode,
+        move_keeps_wires: app.ui_state.move_keeps_wires,
+        corner_rule: app.interaction_state.corner_rule,
+        drag_wiring: app.interaction_state.drag_wiring,
+        current_tool: app.interaction_state.current_tool,
+        active_bar_span: app.active_bar_span(window),
+        active_bar_size: app.ui_state.active_bar_size,
+        swallow_right_release: app.interaction_state.swallow_right_release,
+        wire_color_overrides: app.net_colors_shown_in(window),
+        wire_class_styles: app.ui_state.net_class_styles.styles_in(placement.as_ref()),
+        wire_class_revision: app
+            .ui_state
+            .net_class_styles
+            .revision_in(placement.as_ref()),
+        schematic_defaults: app
+            .document_state
+            .sheet_path_for_window(window, &app.ui_state)
+            .map(|path| app.document_state.schematic_defaults_for(path))
+            .unwrap_or_default(),
+        designator_standard: app
+            .document_state
+            .sheet_path_for_window(window, &app.ui_state)
+            .and_then(|path| app.document_state.designator_standard_for(path)),
+        selection_filters: &app.interaction_state.selection_filters,
+        placement: None,
+        off_sheet: app.off_sheet_view(
+            app.document_state
+                .sheet_path_for_window(window, &app.ui_state)
+                .map(std::path::PathBuf::as_path),
+        ),
+        power_port_pending: app.interaction_state.pending_power.is_some(),
+        unions: app.union_view(
+            app.document_state
+                .sheet_path_for_window(window, &app.ui_state)
+                .map(std::path::PathBuf::as_path),
+        ),
+        notebook_badges: app.notebook_badge_view(
+            app.document_state
+                .sheet_path_for_window(window, &app.ui_state)
+                .map(std::path::PathBuf::as_path),
+        ),
+        rich_notes: Some(&app.ui_state.rich_notes.renders),
+        device_px_per_logical_px: app.ui_state.device_px_per_logical_px(window),
+        antialiasing: app.ui_state.antialiasing,
+        pipeline_check: Some(app.ui_state.schematic_gpu.pipeline_check()),
+        image_cache: Some(&app.ui_state.image_cache),
+        // The window's own sheet: a copy holds the same diagram ids.
+        timing: app
+            .document_state
+            .sheet_path_for_window(window, &app.ui_state)
+            .map(|path| app.ui_state.timing.renders.of_sheet(path)),
+    }
+}
+
+fn sync_theme(app: &mut Signex) {
+    app.sync_panel_theme();
+    // Board views stay dark in both Graphite themes; only the schematic
+    // canvas (read from the panel context and `canvas_view_prefs`) and
+    // the chrome follow the theme.
+    let colors = crate::styles::board_canvas_colors();
+    for canvas in app.interaction_state.all_pcb_canvases_mut() {
+        canvas.set_theme_colors(colors);
+        canvas.clear_content_cache();
+    }
+    for editor in app.document_state.symbol_editors.values_mut() {
+        editor.gui.canvas_cache.clear();
+    }
+    for editor in app.document_state.footprint_editors.values_mut() {
+        editor.gui.canvas_cache.clear();
+    }
+    for canvas in app.interaction_state.all_schematic_canvases_mut() {
+        // The paper and grid live in the background layer, so a new
+        // theme repaints them only if that cache is dropped too.
+        canvas.clear_bg_cache();
+        canvas.clear_content_cache();
     }
 }
 

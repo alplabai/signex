@@ -156,30 +156,7 @@ impl Signex {
         project_id: ProjectId,
         message: DimensionLabelMessage,
     ) -> Task<Message> {
-        use DimensionLabelMessage as M;
-        self.ui_state.project_preview.adopt(project_id);
-        // Lengths read `.` in every locale, so the fallback bundle parses
-        // exactly what the view shows.
-        let en = I18n::en_us();
-        if !self.commit_open_default(project_id, &message, &en) {
-            return Task::none();
-        }
-        let Some(project) = self.document_state.project_by_id(project_id) else {
-            return Task::none();
-        };
-        let zoom = self.ui_state.project_preview.zoom();
-        let shown = preview_labels(&project.data.schematic_defaults, zoom, &en);
-        let open = self.ui_state.project_preview.labels.editing_index();
-        let event = match message {
-            M::DraftBlurred(index) if open == Some(index) => M::DraftSubmitted,
-            other => other,
-        };
-        let is_focused = self.update_default_labels(project_id, event, &shown);
-        if is_focused {
-            self.ui_state.project_preview.labels.focus_input()
-        } else {
-            Task::none()
-        }
+        act_on_default_labels(self, project_id, message)
     }
 
     /// Hand `event` to the labels and apply what a drag did. Returns whether
@@ -190,31 +167,7 @@ impl Signex {
         event: DimensionLabelMessage,
         shown: &[DimensionLabel<'_>],
     ) -> bool {
-        use DimensionLabelMessage as M;
-        let labels = &self.ui_state.project_preview.labels;
-        let was_held = labels.dragging_index().is_some();
-        let is_escape = matches!(event, M::EscapePressed);
-        let is_move = matches!(event, M::PointerMoved(_));
-        let is_release = matches!(event, M::PointerReleased);
-        if is_escape {
-            self.drop_label_draft(project_id);
-        }
-        if matches!(event, M::HandlePressed(_)) {
-            self.close_general_run(project_id);
-        }
-        let outcome = self.ui_state.project_preview.labels.update(event, shown);
-        if is_move {
-            self.write_dragged_default(project_id, outcome.committed);
-        }
-        if is_escape && was_held && outcome.committed.is_some() {
-            // The whole drag is one step, so one undo restores the value
-            // it started from, an unset default included.
-            self.step_project_tab_history(project_id, true);
-        }
-        if is_release {
-            self.close_general_run(project_id);
-        }
-        outcome.focus_input
+        update_default_labels(self, project_id, event, shown)
     }
 
     /// Write the open field's typed text before `message` closes it, as one
@@ -226,29 +179,7 @@ impl Signex {
         message: &DimensionLabelMessage,
         en: &I18n,
     ) -> bool {
-        let ui = &self.ui_state.project_preview;
-        if !leaves_open_field(&ui.labels, message) {
-            return true;
-        }
-        let Some(project) = self.document_state.project_by_id(project_id) else {
-            return false;
-        };
-        let shown = preview_labels(&project.data.schematic_defaults, ui.zoom(), en);
-        let Some((field, text)) = typed_draft(&ui.labels, &shown) else {
-            return true;
-        };
-        let is_accepted = parse_override(field, &text) != DefaultInput::Keep;
-        self.close_general_run(project_id);
-        self.apply_project_tab_message(ProjectTabMsg::SchematicDefaultEdited {
-            project_id,
-            field,
-            text,
-        });
-        self.close_general_run(project_id);
-        if is_accepted && let Some(tab) = self.document_view.project_tabs.get_mut(&project_id) {
-            tab.default_drafts.remove(&field);
-        }
-        is_accepted
+        commit_open_default(self, project_id, message, en)
     }
 
     /// A drag reached a new value: it joins the drag's undo step.
@@ -257,33 +188,140 @@ impl Signex {
         project_id: ProjectId,
         committed: Option<signex_widgets::dimension_label::DimensionCommitted>,
     ) {
-        let Some(done) = committed else { return };
-        let Some(field) = SchematicDefaultField::ALL.get(done.index).copied() else {
-            return;
-        };
-        self.apply_project_general(
-            project_id,
-            ProjectGeneralCommand::SetSchematicDefault {
-                field,
-                value: Some(done.value),
-            },
-        );
+        write_dragged_default(self, project_id, committed)
     }
 
     /// Esc on a refused label takes its text back out of the form box; text
     /// typed in the box itself stays.
     fn drop_label_draft(&mut self, project_id: ProjectId) {
-        let labels = &self.ui_state.project_preview.labels;
-        let (Some(index), Some(text)) = (labels.editing_index(), labels.draft()) else {
-            return;
-        };
-        let Some(field) = SchematicDefaultField::ALL.get(index).copied() else {
-            return;
-        };
-        if let Some(tab) = self.document_view.project_tabs.get_mut(&project_id)
-            && tab.default_drafts.get(&field).map(String::as_str) == Some(text)
-        {
-            tab.default_drafts.remove(&field);
-        }
+        drop_label_draft(self, project_id)
+    }
+}
+
+fn act_on_default_labels(
+    app: &mut Signex,
+    project_id: ProjectId,
+    message: DimensionLabelMessage,
+) -> Task<Message> {
+    use DimensionLabelMessage as M;
+    app.ui_state.project_preview.adopt(project_id);
+    // Lengths read `.` in every locale, so the fallback bundle parses
+    // exactly what the view shows.
+    let en = I18n::en_us();
+    if !app.commit_open_default(project_id, &message, &en) {
+        return Task::none();
+    }
+    let Some(project) = app.document_state.project_by_id(project_id) else {
+        return Task::none();
+    };
+    let zoom = app.ui_state.project_preview.zoom();
+    let shown = preview_labels(&project.data.schematic_defaults, zoom, &en);
+    let open = app.ui_state.project_preview.labels.editing_index();
+    let event = match message {
+        M::DraftBlurred(index) if open == Some(index) => M::DraftSubmitted,
+        other => other,
+    };
+    let is_focused = app.update_default_labels(project_id, event, &shown);
+    if is_focused {
+        app.ui_state.project_preview.labels.focus_input()
+    } else {
+        Task::none()
+    }
+}
+
+fn update_default_labels(
+    app: &mut Signex,
+    project_id: ProjectId,
+    event: DimensionLabelMessage,
+    shown: &[DimensionLabel<'_>],
+) -> bool {
+    use DimensionLabelMessage as M;
+    let labels = &app.ui_state.project_preview.labels;
+    let was_held = labels.dragging_index().is_some();
+    let is_escape = matches!(event, M::EscapePressed);
+    let is_move = matches!(event, M::PointerMoved(_));
+    let is_release = matches!(event, M::PointerReleased);
+    if is_escape {
+        app.drop_label_draft(project_id);
+    }
+    if matches!(event, M::HandlePressed(_)) {
+        app.close_general_run(project_id);
+    }
+    let outcome = app.ui_state.project_preview.labels.update(event, shown);
+    if is_move {
+        app.write_dragged_default(project_id, outcome.committed);
+    }
+    if is_escape && was_held && outcome.committed.is_some() {
+        // The whole drag is one step, so one undo restores the value
+        // it started from, an unset default included.
+        app.step_project_tab_history(project_id, true);
+    }
+    if is_release {
+        app.close_general_run(project_id);
+    }
+    outcome.focus_input
+}
+
+fn commit_open_default(
+    app: &mut Signex,
+    project_id: ProjectId,
+    message: &DimensionLabelMessage,
+    en: &I18n,
+) -> bool {
+    let ui = &app.ui_state.project_preview;
+    if !leaves_open_field(&ui.labels, message) {
+        return true;
+    }
+    let Some(project) = app.document_state.project_by_id(project_id) else {
+        return false;
+    };
+    let shown = preview_labels(&project.data.schematic_defaults, ui.zoom(), en);
+    let Some((field, text)) = typed_draft(&ui.labels, &shown) else {
+        return true;
+    };
+    let is_accepted = parse_override(field, &text) != DefaultInput::Keep;
+    app.close_general_run(project_id);
+    app.apply_project_tab_message(ProjectTabMsg::SchematicDefaultEdited {
+        project_id,
+        field,
+        text,
+    });
+    app.close_general_run(project_id);
+    if is_accepted && let Some(tab) = app.document_view.project_tabs.get_mut(&project_id) {
+        tab.default_drafts.remove(&field);
+    }
+    is_accepted
+}
+
+fn write_dragged_default(
+    app: &mut Signex,
+    project_id: ProjectId,
+    committed: Option<signex_widgets::dimension_label::DimensionCommitted>,
+) {
+    let Some(done) = committed else { return };
+    let Some(field) = SchematicDefaultField::ALL.get(done.index).copied() else {
+        return;
+    };
+    app.apply_project_general(
+        project_id,
+        ProjectGeneralCommand::SetSchematicDefault {
+            field,
+            value: Some(done.value),
+        },
+    );
+}
+
+fn drop_label_draft(app: &mut Signex, project_id: ProjectId) {
+    let labels = &app.ui_state.project_preview.labels;
+    let (Some(index), Some(text)) = (labels.editing_index(), labels.draft()) else {
+        return;
+    };
+    let Some(field) = SchematicDefaultField::ALL.get(index).copied() else {
+        return;
+    };
+    if let Some(tab) = app.document_view.project_tabs.get_mut(&project_id)
+        && tab.default_drafts.get(&field).map(String::as_str) == Some(text)
+    {
+        tab.default_drafts.remove(&field);
     }
 }

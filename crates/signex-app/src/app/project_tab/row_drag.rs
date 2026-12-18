@@ -83,25 +83,29 @@ impl ProjectTabState {
 
 impl Signex {
     pub(super) fn act_on_row_drag(&mut self, project_id: ProjectId, msg: RowDragMsg) {
-        let Some(tab) = self.document_view.project_tabs.get_mut(&project_id) else {
-            return;
-        };
-        match msg {
-            RowDragMsg::Started(key) => tab.row_drag = Some(RowDrag { key, over: None }),
-            RowDragMsg::Entered(index) => {
-                if let Some(drag) = tab.row_drag.as_mut() {
-                    drag.over = Some(index);
-                }
+        act_on_row_drag(self, project_id, msg)
+    }
+}
+
+fn act_on_row_drag(app: &mut Signex, project_id: ProjectId, msg: RowDragMsg) {
+    let Some(tab) = app.document_view.project_tabs.get_mut(&project_id) else {
+        return;
+    };
+    match msg {
+        RowDragMsg::Started(key) => tab.row_drag = Some(RowDrag { key, over: None }),
+        RowDragMsg::Entered(index) => {
+            if let Some(drag) = tab.row_drag.as_mut() {
+                drag.over = Some(index);
             }
-            RowDragMsg::Cancelled => tab.row_drag = None,
-            RowDragMsg::Released => {
-                let Some(command) = tab.row_drag.take().and_then(drop_command) else {
-                    return;
-                };
-                // A drop never refuses; on its own place it changes nothing.
-                if let Err(problem) = self.apply_project_section(project_id, &command) {
-                    crate::diagnostics::log_warning(format!("Project tab: {problem}"));
-                }
+        }
+        RowDragMsg::Cancelled => tab.row_drag = None,
+        RowDragMsg::Released => {
+            let Some(command) = tab.row_drag.take().and_then(drop_command) else {
+                return;
+            };
+            // A drop never refuses; on its own place it changes nothing.
+            if let Err(problem) = app.apply_project_section(project_id, &command) {
+                crate::diagnostics::log_warning(format!("Project tab: {problem}"));
             }
         }
     }

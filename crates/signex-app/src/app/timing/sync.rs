@@ -28,82 +28,14 @@ use crate::app::{Message, Signex};
 impl Signex {
     /// The palette the canvas draws diagrams in now.
     fn live_timing_palette(&self) -> TimingPalette {
-        let theme = self.ui_state.preferences_draft_theme;
-        live_palette(&self.canvas_colors_for(theme), &self.tokens_for(theme))
+        live_timing_palette(self)
     }
 
     /// Show the drawn diagrams of the open sheets, caption them and draw
     /// the missing ones in a task. Run after every update; nothing is
     /// drawn here.
     pub(crate) fn sync_timing_diagrams(&mut self) -> Task<Message> {
-        // The stored frames first, so this update's boxes are the new ones.
-        self.sync_timing_frames();
-        let palette = self.live_timing_palette();
-        // A Source draft is drawn in place of the stored source (Q-S8).
-        let drafts = self.timing_draft_texts();
-        let i18n = &self.ui_state.i18n;
-        let timing = &mut *self.ui_state.timing;
-        let mut changed = timing.renders.set_palette(palette);
-        let mut jobs: Vec<TimingJob> = Vec::new();
-        let mut in_use: HashSet<TimingKey> = HashSet::new();
-        let mut live: HashMap<&Path, HashSet<uuid::Uuid>> = HashMap::new();
-        let locale = i18n.locale();
-        for (path, engine) in &self.document_state.engines {
-            let text_mm = (self.document_state.schematic_defaults_for(path)).placed_text_mm();
-            // The engine revision stands for every stored source on the sheet.
-            let revision = engine.revision();
-            for (index, diagram) in engine.document().timing_diagrams().enumerate() {
-                let draft = draft_source(&drafts, path, diagram);
-                let source = draft.unwrap_or(diagram.source.as_str());
-                let inputs = draft.is_none().then_some(KeyInputs {
-                    revision,
-                    palette,
-                    text_mm_bits: text_mm.to_bits(),
-                });
-                let key = timing.memo.key(path, diagram.uuid, inputs, || {
-                    timing_key(source, &palette, text_mm)
-                });
-                in_use.insert(key);
-                live.entry(path.as_path()).or_default().insert(diagram.uuid);
-                match timing.drawn.get(&key) {
-                    Some(outcome) => {
-                        let renders = &mut timing.renders;
-                        changed |= show_outcome(renders, path, diagram.uuid, source, key, outcome);
-                    }
-                    None if !timing.pending.contains(&key) && jobs.iter().all(|j| j.key != key) => {
-                        jobs.push(TimingJob::new(source, palette, text_mm));
-                    }
-                    None => {}
-                }
-                let head = (timing.renders.get(path, diagram.uuid)).and_then(ShownTiming::head);
-                let captioned = timing.renders.caption(path, diagram.uuid).is_some();
-                let at = (revision, index, locale);
-                if !captioned || timing.memo.caption_moved(path, diagram.uuid, at, head) {
-                    let caption = caption_text(i18n, diagram, index, head);
-                    timing.memo.caption_rendered(path, diagram.uuid, at, head);
-                    changed |= timing.renders.set_caption(path, diagram.uuid, caption);
-                }
-            }
-        }
-        timing.drawn.retain(|key, _| in_use.contains(key));
-        let before = timing.renders.revision();
-        let is_live = |sheet: &Path, id| live.get(sheet).is_some_and(|ids| ids.contains(&id));
-        timing.renders.retain(is_live);
-        timing.memo.retain(is_live);
-        changed |= timing.renders.revision() != before;
-        timing.pending.extend(jobs.iter().map(|job| job.key));
-        timing.drawings += jobs.len() as u64;
-        self.sync_lane_net_cache();
-        let closed_reads = self.sync_closed_lane_nets();
-        changed |= self.sync_timing_lane_marks();
-        if changed {
-            self.repaint_timing();
-        }
-        if jobs.is_empty() {
-            closed_reads
-        } else {
-            Task::batch([draw_task(jobs), closed_reads])
-        }
+        sync_timing_diagrams(self)
     }
 
     /// Drawings landed: keep them and show the diagrams they are for.
@@ -111,19 +43,103 @@ impl Signex {
         &mut self,
         outcomes: &[(TimingKey, Arc<TimingOutcome>)],
     ) -> Task<Message> {
-        let timing = &mut self.ui_state.timing;
-        for (key, outcome) in outcomes {
-            timing.pending.remove(key);
-            timing.drawn.insert(*key, Arc::clone(outcome));
-        }
-        self.sync_timing_diagrams()
+        timing_drawn(self, outcomes)
     }
 
     /// The canvases draw the diagrams again.
     pub(super) fn repaint_timing(&mut self) {
-        for canvas in self.interaction_state.all_schematic_canvases_mut() {
-            canvas.clear_overlay_cache();
+        repaint_timing(self)
+    }
+}
+
+fn live_timing_palette(app: &Signex) -> TimingPalette {
+    let theme = app.ui_state.preferences_draft_theme;
+    live_palette(&app.canvas_colors_for(theme), &app.tokens_for(theme))
+}
+
+fn sync_timing_diagrams(app: &mut Signex) -> Task<Message> {
+    // The stored frames first, so this update's boxes are the new ones.
+    app.sync_timing_frames();
+    let palette = app.live_timing_palette();
+    // A Source draft is drawn in place of the stored source (Q-S8).
+    let drafts = app.timing_draft_texts();
+    let i18n = &app.ui_state.i18n;
+    let timing = &mut *app.ui_state.timing;
+    let mut changed = timing.renders.set_palette(palette);
+    let mut jobs: Vec<TimingJob> = Vec::new();
+    let mut in_use: HashSet<TimingKey> = HashSet::new();
+    let mut live: HashMap<&Path, HashSet<uuid::Uuid>> = HashMap::new();
+    let locale = i18n.locale();
+    for (path, engine) in &app.document_state.engines {
+        let text_mm = (app.document_state.schematic_defaults_for(path)).placed_text_mm();
+        // The engine revision stands for every stored source on the sheet.
+        let revision = engine.revision();
+        for (index, diagram) in engine.document().timing_diagrams().enumerate() {
+            let draft = draft_source(&drafts, path, diagram);
+            let source = draft.unwrap_or(diagram.source.as_str());
+            let inputs = draft.is_none().then_some(KeyInputs {
+                revision,
+                palette,
+                text_mm_bits: text_mm.to_bits(),
+            });
+            let key = timing.memo.key(path, diagram.uuid, inputs, || {
+                timing_key(source, &palette, text_mm)
+            });
+            in_use.insert(key);
+            live.entry(path.as_path()).or_default().insert(diagram.uuid);
+            match timing.drawn.get(&key) {
+                Some(outcome) => {
+                    let renders = &mut timing.renders;
+                    changed |= show_outcome(renders, path, diagram.uuid, source, key, outcome);
+                }
+                None if !timing.pending.contains(&key) && jobs.iter().all(|j| j.key != key) => {
+                    jobs.push(TimingJob::new(source, palette, text_mm));
+                }
+                None => {}
+            }
+            let head = (timing.renders.get(path, diagram.uuid)).and_then(ShownTiming::head);
+            let captioned = timing.renders.caption(path, diagram.uuid).is_some();
+            let at = (revision, index, locale);
+            if !captioned || timing.memo.caption_moved(path, diagram.uuid, at, head) {
+                let caption = caption_text(i18n, diagram, index, head);
+                timing.memo.caption_rendered(path, diagram.uuid, at, head);
+                changed |= timing.renders.set_caption(path, diagram.uuid, caption);
+            }
         }
+    }
+    timing.drawn.retain(|key, _| in_use.contains(key));
+    let before = timing.renders.revision();
+    let is_live = |sheet: &Path, id| live.get(sheet).is_some_and(|ids| ids.contains(&id));
+    timing.renders.retain(is_live);
+    timing.memo.retain(is_live);
+    changed |= timing.renders.revision() != before;
+    timing.pending.extend(jobs.iter().map(|job| job.key));
+    timing.drawings += jobs.len() as u64;
+    app.sync_lane_net_cache();
+    let closed_reads = app.sync_closed_lane_nets();
+    changed |= app.sync_timing_lane_marks();
+    if changed {
+        app.repaint_timing();
+    }
+    if jobs.is_empty() {
+        closed_reads
+    } else {
+        Task::batch([draw_task(jobs), closed_reads])
+    }
+}
+
+fn timing_drawn(app: &mut Signex, outcomes: &[(TimingKey, Arc<TimingOutcome>)]) -> Task<Message> {
+    let timing = &mut app.ui_state.timing;
+    for (key, outcome) in outcomes {
+        timing.pending.remove(key);
+        timing.drawn.insert(*key, Arc::clone(outcome));
+    }
+    app.sync_timing_diagrams()
+}
+
+fn repaint_timing(app: &mut Signex) {
+    for canvas in app.interaction_state.all_schematic_canvases_mut() {
+        canvas.clear_overlay_cache();
     }
 }
 
@@ -193,12 +209,16 @@ fn draft_source<'a>(
 impl Signex {
     /// Every typed Source draft: its sheet, its diagram and its text.
     fn timing_draft_texts(&self) -> Vec<(PathBuf, uuid::Uuid, String)> {
-        let docs = &self.document_view;
-        std::iter::once(&docs.panel_ctx)
-            .chain(docs.window_panel_ctx.values())
-            .flat_map(|ctx| ctx.annotation.timing.drafts())
-            .filter(|draft| draft.edited)
-            .map(|draft| (draft.sheet.clone(), draft.diagram, draft.text()))
-            .collect()
+        timing_draft_texts(self)
     }
+}
+
+fn timing_draft_texts(app: &Signex) -> Vec<(PathBuf, uuid::Uuid, String)> {
+    let docs = &app.document_view;
+    std::iter::once(&docs.panel_ctx)
+        .chain(docs.window_panel_ctx.values())
+        .flat_map(|ctx| ctx.annotation.timing.drafts())
+        .filter(|draft| draft.edited)
+        .map(|draft| (draft.sheet.clone(), draft.diagram, draft.text()))
+        .collect()
 }

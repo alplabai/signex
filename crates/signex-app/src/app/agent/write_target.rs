@@ -39,23 +39,27 @@ impl Signex {
     /// that holds `document` (the board an export names), or an empty path
     /// when none does, which `confined_write` refuses for every target.
     pub(crate) fn agent_write_root(&self, document: &Path) -> Option<PathBuf> {
-        if !self.agent.serving {
-            return None;
-        }
-        // The project the document's tab belongs to, else the one whose
-        // folder holds it.
-        let state = &self.document_state;
-        let by_tab = state
-            .tabs
-            .iter()
-            .find(|tab| tab.path == document)
-            .and_then(|tab| tab.project_id)
-            .and_then(|id| state.project_by_id(id));
-        let folder = by_tab
-            .or_else(|| state.project_for_path(document))
-            .map(|project| project.dir().to_path_buf());
-        Some(folder.unwrap_or_default())
+        agent_write_root(self, document)
     }
+}
+
+fn agent_write_root(app: &Signex, document: &Path) -> Option<PathBuf> {
+    if !app.agent.serving {
+        return None;
+    }
+    // The project the document's tab belongs to, else the one whose
+    // folder holds it.
+    let state = &app.document_state;
+    let by_tab = state
+        .tabs
+        .iter()
+        .find(|tab| tab.path == document)
+        .and_then(|tab| tab.project_id)
+        .and_then(|id| state.project_by_id(id));
+    let folder = by_tab
+        .or_else(|| state.project_for_path(document))
+        .map(|project| project.dir().to_path_buf());
+    Some(folder.unwrap_or_default())
 }
 
 // The test paths are unix paths, so the module builds on unix only.

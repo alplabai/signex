@@ -38,80 +38,88 @@ impl Signex {
     /// Lanes and nets of the one selected timing diagram on the sheet in
     /// view; `None` when the selection is anything else.
     pub(crate) fn timing_lanes_view(&self) -> Option<Arc<TimingLanesView>> {
-        let id = self.document_view.panel_ctx.selected_uuid?;
-        let path = self.document_state.active_path.as_deref()?;
-        let sheet = self.document_state.engines.get(path)?.document();
-        let diagram = sheet.timing_diagrams().find(|d| d.uuid == id)?;
-        let nets = self.lane_net_names(path);
-        let lanes = lanes_of(diagram, self.shown_timing_drawing(path, id));
-        let links = links_of(diagram, &lanes, &nets);
-        let refs: Vec<(u32, &str)> = lanes.iter().map(|(i, n)| (*i, n.as_str())).collect();
-        let auto: BTreeMap<u32, Option<String>> = link_lanes(&refs, &[], &nets)
-            .into_iter()
-            .map(|link| (link.lane, link.net))
-            .collect();
-        let sheets = if links.iter().any(|l| l.how == LaneHow::Ambiguous) {
-            self.lane_net_sheets(path)
-        } else {
-            BTreeMap::new()
-        };
-        let rows = links
-            .into_iter()
-            .map(|link| LaneRowView {
-                auto_net: auto.get(&link.lane).cloned().flatten(),
-                candidates: (link.candidates.iter())
-                    .map(|net| (net.clone(), sheets.get(net).cloned()))
-                    .collect(),
-                link,
-            })
-            .collect();
-        let (sheet_nets, buses) = sheet_offers(sheet);
-        let project_nets = project_offers(&nets, &sheet_nets, &buses);
-        let open = (self.ui_state.timing.lane_pick.as_ref())
-            .filter(|(at, d, _)| at.as_path() == path && *d == id)
-            .map(|(_, _, lane)| *lane);
-        Some(Arc::new(TimingLanesView {
-            diagram: id,
-            rows,
-            sheet_nets,
-            buses,
-            project_nets,
-            open,
-            editable: !diagram.locked && !sheet.is_read_only(),
-            closed_sheets: nets.closed_sheets,
-        }))
+        timing_lanes_view(self)
     }
 
     /// The first sheet of `path`'s project, by file name, open ones first,
     /// then the closed ones read (#3626), that names each net: an
     /// ambiguous lane's line says where its nets are.
     fn lane_net_sheets(&self, path: &Path) -> BTreeMap<String, String> {
-        let docs = &self.document_state;
-        let project = docs.document_project(path).map(|p| p.id);
-        let mut paths: Vec<&std::path::PathBuf> = docs
-            .engines
-            .keys()
-            .filter(|p| p.as_path() == path || docs.document_project(p).map(|q| q.id) == project)
-            .collect();
-        paths.sort();
-        let mut out = BTreeMap::new();
-        for p in paths {
-            let stem = stem_of(p);
-            for net in sheet_lane_nets(docs.engines[p].document()) {
-                out.entry(net).or_insert_with(|| stem.clone());
-            }
-        }
-        if let Some(project) = docs.document_project(path) {
-            let walk = self.project_walk(project);
-            for (p, nets) in &walk.closed.sheets {
-                let stem = stem_of(p);
-                for net in nets.iter() {
-                    out.entry(net.clone()).or_insert_with(|| stem.clone());
-                }
-            }
-        }
-        out
+        lane_net_sheets(self, path)
     }
+}
+
+fn timing_lanes_view(app: &Signex) -> Option<Arc<TimingLanesView>> {
+    let id = app.document_view.panel_ctx.selected_uuid?;
+    let path = app.document_state.active_path.as_deref()?;
+    let sheet = app.document_state.engines.get(path)?.document();
+    let diagram = sheet.timing_diagrams().find(|d| d.uuid == id)?;
+    let nets = app.lane_net_names(path);
+    let lanes = lanes_of(diagram, app.shown_timing_drawing(path, id));
+    let links = links_of(diagram, &lanes, &nets);
+    let refs: Vec<(u32, &str)> = lanes.iter().map(|(i, n)| (*i, n.as_str())).collect();
+    let auto: BTreeMap<u32, Option<String>> = link_lanes(&refs, &[], &nets)
+        .into_iter()
+        .map(|link| (link.lane, link.net))
+        .collect();
+    let sheets = if links.iter().any(|l| l.how == LaneHow::Ambiguous) {
+        app.lane_net_sheets(path)
+    } else {
+        BTreeMap::new()
+    };
+    let rows = links
+        .into_iter()
+        .map(|link| LaneRowView {
+            auto_net: auto.get(&link.lane).cloned().flatten(),
+            candidates: (link.candidates.iter())
+                .map(|net| (net.clone(), sheets.get(net).cloned()))
+                .collect(),
+            link,
+        })
+        .collect();
+    let (sheet_nets, buses) = sheet_offers(sheet);
+    let project_nets = project_offers(&nets, &sheet_nets, &buses);
+    let open = (app.ui_state.timing.lane_pick.as_ref())
+        .filter(|(at, d, _)| at.as_path() == path && *d == id)
+        .map(|(_, _, lane)| *lane);
+    Some(Arc::new(TimingLanesView {
+        diagram: id,
+        rows,
+        sheet_nets,
+        buses,
+        project_nets,
+        open,
+        editable: !diagram.locked && !sheet.is_read_only(),
+        closed_sheets: nets.closed_sheets,
+    }))
+}
+
+fn lane_net_sheets(app: &Signex, path: &Path) -> BTreeMap<String, String> {
+    let docs = &app.document_state;
+    let project = docs.document_project(path).map(|p| p.id);
+    let mut paths: Vec<&std::path::PathBuf> = docs
+        .engines
+        .keys()
+        .filter(|p| p.as_path() == path || docs.document_project(p).map(|q| q.id) == project)
+        .collect();
+    paths.sort();
+    let mut out = BTreeMap::new();
+    for p in paths {
+        let stem = stem_of(p);
+        for net in sheet_lane_nets(docs.engines[p].document()) {
+            out.entry(net).or_insert_with(|| stem.clone());
+        }
+    }
+    if let Some(project) = docs.document_project(path) {
+        let walk = app.project_walk(project);
+        for (p, nets) in &walk.closed.sheets {
+            let stem = stem_of(p);
+            for net in nets.iter() {
+                out.entry(net.clone()).or_insert_with(|| stem.clone());
+            }
+        }
+    }
+    out
 }
 
 /// The file name of `path` without its extension.

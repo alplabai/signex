@@ -72,24 +72,14 @@ impl Signex {
     /// The placements of a sheet document within its project, as instance
     /// paths from the top-level page; empty for anything else.
     pub(super) fn placements_of(&self, entry: &DocumentEntry) -> Vec<String> {
-        self.instance_paths_of(entry)
-            .unwrap_or_default()
-            .iter()
-            .map(ToString::to_string)
-            .collect()
+        placements_of(self, entry)
     }
 
     /// [`Self::placements_of`] as instance paths.
     /// `None` when the sheet belongs to a project whose hierarchy has not
     /// been walked; empty for a sheet no project names.
     pub(super) fn instance_paths_of(&self, entry: &DocumentEntry) -> Option<Vec<InstancePath>> {
-        let docs = &self.document_state;
-        let (Some(path), Some(named)) = (entry.path.as_deref(), entry.project.as_ref()) else {
-            return Some(Vec::new());
-        };
-        let project = docs.projects.iter().find(|p| p.path == named.path)?;
-        let hierarchy = docs.project_fs.facts.hierarchy_of(project.id)?;
-        Some(hierarchy.placements_of(path))
+        instance_paths_of(self, entry)
     }
 
     /// Every element of every loaded sheet and board in `scope`, with its
@@ -99,29 +89,54 @@ impl Signex {
         &self,
         scope: impl Fn(&DocumentEntry) -> bool,
     ) -> (Vec<Located>, Vec<DocumentEntry>) {
-        let docs = &self.document_state;
-        let mut found = Vec::new();
-        let mut unloaded = Vec::new();
-        for entry in self.document_entries().into_iter().filter(|e| scope(e)) {
-            let elements = match (&entry.key, entry.kind) {
-                (Some(DocumentKey::Schematic(path)), _) => docs
-                    .engines
-                    .get(path)
-                    .map(|engine| sheet_elements(engine.document())),
-                (Some(DocumentKey::Pcb(path)), _) => docs.pcb_board(path).map(pcb_elements),
-                (None, DocumentKind::Schematic | DocumentKind::Pcb) => {
-                    unloaded.push(entry);
-                    continue;
-                }
-                _ => continue,
-            };
-            for element in elements.unwrap_or_default() {
-                found.push(Located {
-                    element,
-                    document: entry.clone(),
-                });
-            }
-        }
-        (found, unloaded)
+        located_elements(self, scope)
     }
+}
+
+fn placements_of(app: &Signex, entry: &DocumentEntry) -> Vec<String> {
+    app.instance_paths_of(entry)
+        .unwrap_or_default()
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+fn instance_paths_of(app: &Signex, entry: &DocumentEntry) -> Option<Vec<InstancePath>> {
+    let docs = &app.document_state;
+    let (Some(path), Some(named)) = (entry.path.as_deref(), entry.project.as_ref()) else {
+        return Some(Vec::new());
+    };
+    let project = docs.projects.iter().find(|p| p.path == named.path)?;
+    let hierarchy = docs.project_fs.facts.hierarchy_of(project.id)?;
+    Some(hierarchy.placements_of(path))
+}
+
+fn located_elements(
+    app: &Signex,
+    scope: impl Fn(&DocumentEntry) -> bool,
+) -> (Vec<Located>, Vec<DocumentEntry>) {
+    let docs = &app.document_state;
+    let mut found = Vec::new();
+    let mut unloaded = Vec::new();
+    for entry in app.document_entries().into_iter().filter(|e| scope(e)) {
+        let elements = match (&entry.key, entry.kind) {
+            (Some(DocumentKey::Schematic(path)), _) => docs
+                .engines
+                .get(path)
+                .map(|engine| sheet_elements(engine.document())),
+            (Some(DocumentKey::Pcb(path)), _) => docs.pcb_board(path).map(pcb_elements),
+            (None, DocumentKind::Schematic | DocumentKind::Pcb) => {
+                unloaded.push(entry);
+                continue;
+            }
+            _ => continue,
+        };
+        for element in elements.unwrap_or_default() {
+            found.push(Located {
+                element,
+                document: entry.clone(),
+            });
+        }
+    }
+    (found, unloaded)
 }

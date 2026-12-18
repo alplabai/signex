@@ -107,110 +107,122 @@ impl Signex {
     /// Poll tick: re-read the open documents' files, unless the last pass is
     /// still running, and the open Design Notebooks' files (#3082).
     pub(crate) fn start_document_disk_poll(&mut self) -> Task<Message> {
-        let notebooks = self.start_notebook_disk_poll();
-        Task::batch([notebooks, self.start_sheet_and_board_disk_poll()])
+        start_document_disk_poll(self)
     }
 
     /// The poll of the open sheets' and boards' files.
     fn start_sheet_and_board_disk_poll(&mut self) -> Task<Message> {
-        let d = &self.document_state;
-        // A running branch switch is not an outside change.
-        if d.disk_poll.in_flight || d.branch_switch.is_some() {
-            return Task::none();
-        }
-        // A parked sheet has no tab but is an open document all the same.
-        let mut paths: Vec<PathBuf> = d
-            .tabs
-            .iter()
-            .filter(|tab| matches!(tab.kind, TabKind::Schematic | TabKind::Pcb))
-            .map(|tab| &tab.path)
-            .chain(d.engines.keys())
-            .filter(|path| d.document_saves.baseline(path).is_some())
-            .filter(|path| !d.document_saves.is_saving(path))
-            .filter(|path| !d.disk_poll.reloading.contains(*path))
-            .filter(|path| !d.pending_restores.contains(path))
-            .cloned()
-            .collect();
-        paths.sort();
-        paths.dedup();
-        if paths.is_empty() {
-            return Task::none();
-        }
-        let d = &mut self.document_state;
-        let work: Vec<_> = paths
-            .iter()
-            .map(|p| (p.clone(), d.disk_poll.stamps.get(p).copied()))
-            .collect();
-        d.disk_poll.started_with = paths
-            .iter()
-            .filter_map(|p| Some((p.clone(), d.document_saves.baseline(p)?)))
-            .collect();
-        d.disk_poll.in_flight = true;
-        Task::perform(
-            async move {
-                // ast-grep-ignore: no-raw-blocking-spawn (read_all does file IO itself; census edit rule)
-                tokio::task::spawn_blocking(move || read_all(work))
-                    .await
-                    .unwrap_or_default()
-            },
-            |seen| Message::File(FileMsg::DocumentDiskPolled(seen)),
-        )
+        start_sheet_and_board_disk_poll(self)
     }
 
     pub(crate) fn handle_document_disk_polled(&mut self, seen: Vec<DiskRead>) -> Task<Message> {
-        self.document_state.disk_poll.in_flight = false;
-        let started_with = std::mem::take(&mut self.document_state.disk_poll.started_with);
-        for (path, observed, stamp) in seen {
-            let d = &mut self.document_state;
-            let document_view = &mut self.document_view;
-            match (stamp, observed) {
-                (Some(stamp), Ok(hash)) => d.disk_poll.stamps.insert(path.clone(), (stamp, hash)),
-                _ => d.disk_poll.stamps.remove(&path),
-            };
-            let open = d.engines.contains_key(&path) || d.tabs.iter().any(|tab| tab.path == path);
-            // A write begun since the read owns the file's state now.
-            let in_switch = d
-                .branch_switch
-                .as_ref()
-                .is_some_and(|root| path.starts_with(root));
-            if !open
-                || in_switch
-                || d.document_saves.is_saving(&path)
-                || d.disk_poll.reloading.contains(&path)
-                || d.pending_restores.contains(&path)
-                || started_with.get(&path).copied() != d.document_saves.baseline(&path)
-            {
-                continue;
-            }
-            let known = match observed {
-                Ok(hash) => d.document_saves.knows(&path, hash),
-                Err(_) => false,
-            };
-            // A card already up keeps the slot; leave the change unreported so
-            // a later tick raises it once the slot is free.
-            if !known && document_view.error_notice.is_some() {
-                continue;
-            }
-            if !d.disk_poll.observe(path.clone(), observed, known) {
-                continue;
-            }
-            let drift = observed.err().unwrap_or(DiskDrift::Changed);
-            let name = file_label(&path);
-            crate::diagnostics::log_warning(format!(
-                "[disk] {name} {}; nothing was changed in the open document",
-                drift.describe()
-            ));
-            self.document_view.error_notice = Some(ErrorNotice::disk_changed(path, drift));
-        }
-        // A closed document's bookkeeping goes with it.
-        let d = &mut self.document_state;
-        let open: HashSet<&PathBuf> = (d.tabs.iter().map(|tab| &tab.path))
-            .chain(d.engines.keys())
-            .collect();
-        d.disk_poll.stamps.retain(|p, _| open.contains(p));
-        d.disk_poll.reported.retain(|p, _| open.contains(p));
-        Task::none()
+        handle_document_disk_polled(self, seen)
     }
+}
+
+fn start_document_disk_poll(app: &mut Signex) -> Task<Message> {
+    let notebooks = app.start_notebook_disk_poll();
+    Task::batch([notebooks, app.start_sheet_and_board_disk_poll()])
+}
+
+fn start_sheet_and_board_disk_poll(app: &mut Signex) -> Task<Message> {
+    let d = &app.document_state;
+    // A running branch switch is not an outside change.
+    if d.disk_poll.in_flight || d.branch_switch.is_some() {
+        return Task::none();
+    }
+    // A parked sheet has no tab but is an open document all the same.
+    let mut paths: Vec<PathBuf> = d
+        .tabs
+        .iter()
+        .filter(|tab| matches!(tab.kind, TabKind::Schematic | TabKind::Pcb))
+        .map(|tab| &tab.path)
+        .chain(d.engines.keys())
+        .filter(|path| d.document_saves.baseline(path).is_some())
+        .filter(|path| !d.document_saves.is_saving(path))
+        .filter(|path| !d.disk_poll.reloading.contains(*path))
+        .filter(|path| !d.pending_restores.contains(path))
+        .cloned()
+        .collect();
+    paths.sort();
+    paths.dedup();
+    if paths.is_empty() {
+        return Task::none();
+    }
+    let d = &mut app.document_state;
+    let work: Vec<_> = paths
+        .iter()
+        .map(|p| (p.clone(), d.disk_poll.stamps.get(p).copied()))
+        .collect();
+    d.disk_poll.started_with = paths
+        .iter()
+        .filter_map(|p| Some((p.clone(), d.document_saves.baseline(p)?)))
+        .collect();
+    d.disk_poll.in_flight = true;
+    Task::perform(
+        async move {
+            // ast-grep-ignore: no-raw-blocking-spawn (read_all does file IO itself; census edit rule)
+            tokio::task::spawn_blocking(move || read_all(work))
+                .await
+                .unwrap_or_default()
+        },
+        |seen| Message::File(FileMsg::DocumentDiskPolled(seen)),
+    )
+}
+
+fn handle_document_disk_polled(app: &mut Signex, seen: Vec<DiskRead>) -> Task<Message> {
+    app.document_state.disk_poll.in_flight = false;
+    let started_with = std::mem::take(&mut app.document_state.disk_poll.started_with);
+    for (path, observed, stamp) in seen {
+        let d = &mut app.document_state;
+        let document_view = &mut app.document_view;
+        match (stamp, observed) {
+            (Some(stamp), Ok(hash)) => d.disk_poll.stamps.insert(path.clone(), (stamp, hash)),
+            _ => d.disk_poll.stamps.remove(&path),
+        };
+        let open = d.engines.contains_key(&path) || d.tabs.iter().any(|tab| tab.path == path);
+        // A write begun since the read owns the file's state now.
+        let in_switch = d
+            .branch_switch
+            .as_ref()
+            .is_some_and(|root| path.starts_with(root));
+        if !open
+            || in_switch
+            || d.document_saves.is_saving(&path)
+            || d.disk_poll.reloading.contains(&path)
+            || d.pending_restores.contains(&path)
+            || started_with.get(&path).copied() != d.document_saves.baseline(&path)
+        {
+            continue;
+        }
+        let known = match observed {
+            Ok(hash) => d.document_saves.knows(&path, hash),
+            Err(_) => false,
+        };
+        // A card already up keeps the slot; leave the change unreported so
+        // a later tick raises it once the slot is free.
+        if !known && document_view.error_notice.is_some() {
+            continue;
+        }
+        if !d.disk_poll.observe(path.clone(), observed, known) {
+            continue;
+        }
+        let drift = observed.err().unwrap_or(DiskDrift::Changed);
+        let name = file_label(&path);
+        crate::diagnostics::log_warning(format!(
+            "[disk] {name} {}; nothing was changed in the open document",
+            drift.describe()
+        ));
+        app.document_view.error_notice = Some(ErrorNotice::disk_changed(path, drift));
+    }
+    // A closed document's bookkeeping goes with it.
+    let d = &mut app.document_state;
+    let open: HashSet<&PathBuf> = (d.tabs.iter().map(|tab| &tab.path))
+        .chain(d.engines.keys())
+        .collect();
+    d.disk_poll.stamps.retain(|p, _| open.contains(p));
+    d.disk_poll.reported.retain(|p, _| open.contains(p));
+    Task::none()
 }
 
 #[cfg(test)]

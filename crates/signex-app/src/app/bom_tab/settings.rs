@@ -66,17 +66,7 @@ impl Signex {
     /// Give `id`'s tab the settings the project stores now. `true` when the
     /// tab's moved (an undo, a redo, a refused edit); never for a snapshot.
     pub(super) fn follow_project_bom_settings(&mut self, id: ProjectId) -> bool {
-        let Some(stored) = self
-            .document_state
-            .project_by_id(id)
-            .map(|project| StoredSettings::of(&project.data))
-        else {
-            return false;
-        };
-        match self.document_view.bom_studio_tabs.get_mut(&id) {
-            Some(tab) if tab.snapshot.is_none() => stored.apply_to(tab),
-            _ => false,
-        }
+        follow_project_bom_settings(self, id)
     }
 
     /// Apply one BOM edit (a setting, a pick, an alternate) to project `id`
@@ -89,15 +79,7 @@ impl Signex {
         command: &ProjectBomCommand,
         refused: MessageId,
     ) -> Option<bool> {
-        match self.apply_bom_alternate(id, command) {
-            Ok(changed) => Some(changed),
-            Err(problem) => {
-                let words = t!(self.ui_state.i18n, refused, "why" => problem.to_string());
-                crate::diagnostics::log_error_line(words.into_string());
-                self.sync_diagnostics_panel_ctx();
-                None
-            }
-        }
+        bom_project_edit(self, id, command, refused)
     }
 
     /// End the typing run of project `id`'s General history, so the next
@@ -106,7 +88,7 @@ impl Signex {
     /// Enter in the box and opening the BOM dialog end the run, as do a
     /// save, an undo and any other project edit.
     pub(crate) fn close_bom_typing(&mut self, id: ProjectId) {
-        self.document_state.end_project_typing_run(id);
+        close_bom_typing(self, id)
     }
 
     /// The Build qty box was edited: the text is kept as typed, and a whole
@@ -117,23 +99,7 @@ impl Signex {
         id: ProjectId,
         text: String,
     ) -> Task<Message> {
-        let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
-            return Task::none();
-        };
-        // Enter sends the box's text again unchanged: the typing ends.
-        if text == tab.boards_text {
-            self.close_bom_typing(id);
-            return Task::none();
-        }
-        let boards = text.trim().parse::<u32>().ok().filter(|&n| n >= 1);
-        tab.boards_text = text;
-        let Some(boards) = boards.filter(|&n| n != tab.boards) else {
-            return Task::none();
-        };
-        tab.boards = boards;
-        let edit = ProjectBomCommand::SetBuildQuantity(boards);
-        self.bom_project_edit(id, &edit, ids::BOM_STUDIO_SETTING_REFUSED);
-        self.request_bom_studio_build(id)
+        bom_studio_boards_edited(self, id, text)
     }
 
     /// The Overage box was edited: the text is kept as typed, and a
@@ -144,21 +110,80 @@ impl Signex {
         id: ProjectId,
         text: String,
     ) -> Task<Message> {
-        let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
-            return Task::none();
-        };
-        if text == tab.overage_text {
-            self.close_bom_typing(id);
-            return Task::none();
-        }
-        let overage = crate::bom_overage::parse_percent(&text);
-        tab.overage_text = text;
-        let Some(overage) = overage.filter(|&o| o != tab.overage) else {
-            return Task::none();
-        };
-        tab.overage = overage;
-        let edit = ProjectBomCommand::SetOverage(overage.basis_points());
-        self.bom_project_edit(id, &edit, ids::BOM_STUDIO_SETTING_REFUSED);
-        self.request_bom_studio_build(id)
+        bom_studio_overage_edited(self, id, text)
     }
+}
+
+fn follow_project_bom_settings(app: &mut Signex, id: ProjectId) -> bool {
+    let Some(stored) = app
+        .document_state
+        .project_by_id(id)
+        .map(|project| StoredSettings::of(&project.data))
+    else {
+        return false;
+    };
+    match app.document_view.bom_studio_tabs.get_mut(&id) {
+        Some(tab) if tab.snapshot.is_none() => stored.apply_to(tab),
+        _ => false,
+    }
+}
+
+fn bom_project_edit(
+    app: &mut Signex,
+    id: ProjectId,
+    command: &ProjectBomCommand,
+    refused: MessageId,
+) -> Option<bool> {
+    match app.apply_bom_alternate(id, command) {
+        Ok(changed) => Some(changed),
+        Err(problem) => {
+            let words = t!(app.ui_state.i18n, refused, "why" => problem.to_string());
+            crate::diagnostics::log_error_line(words.into_string());
+            app.sync_diagnostics_panel_ctx();
+            None
+        }
+    }
+}
+
+fn close_bom_typing(app: &mut Signex, id: ProjectId) {
+    app.document_state.end_project_typing_run(id);
+}
+
+fn bom_studio_boards_edited(app: &mut Signex, id: ProjectId, text: String) -> Task<Message> {
+    let Some(tab) = app.document_view.bom_studio_tabs.get_mut(&id) else {
+        return Task::none();
+    };
+    // Enter sends the box's text again unchanged: the typing ends.
+    if text == tab.boards_text {
+        app.close_bom_typing(id);
+        return Task::none();
+    }
+    let boards = text.trim().parse::<u32>().ok().filter(|&n| n >= 1);
+    tab.boards_text = text;
+    let Some(boards) = boards.filter(|&n| n != tab.boards) else {
+        return Task::none();
+    };
+    tab.boards = boards;
+    let edit = ProjectBomCommand::SetBuildQuantity(boards);
+    app.bom_project_edit(id, &edit, ids::BOM_STUDIO_SETTING_REFUSED);
+    app.request_bom_studio_build(id)
+}
+
+fn bom_studio_overage_edited(app: &mut Signex, id: ProjectId, text: String) -> Task<Message> {
+    let Some(tab) = app.document_view.bom_studio_tabs.get_mut(&id) else {
+        return Task::none();
+    };
+    if text == tab.overage_text {
+        app.close_bom_typing(id);
+        return Task::none();
+    }
+    let overage = crate::bom_overage::parse_percent(&text);
+    tab.overage_text = text;
+    let Some(overage) = overage.filter(|&o| o != tab.overage) else {
+        return Task::none();
+    };
+    tab.overage = overage;
+    let edit = ProjectBomCommand::SetOverage(overage.basis_points());
+    app.bom_project_edit(id, &edit, ids::BOM_STUDIO_SETTING_REFUSED);
+    app.request_bom_studio_build(id)
 }

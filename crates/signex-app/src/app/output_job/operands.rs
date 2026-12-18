@@ -149,38 +149,46 @@ pub(crate) fn export_sheet_png(app: &mut Signex, args: &CommandArgs) -> Ran {
 impl Signex {
     /// The open schematic `document` names.
     fn named_png_sheet(&self, args: &CommandArgs) -> Result<PathBuf, String> {
-        let Some(OperandValue::Document(named)) = args.operand("document") else {
-            return Err("needs the operand `document`".to_string());
-        };
-        let entry = self.resolve_document_target(named)?;
-        if entry.kind != DocumentKind::Schematic {
-            return Err(format!(
-                "{} is a {}, not a schematic",
-                entry.name,
-                entry.kind.as_str()
-            ));
-        }
-        let path = entry
-            .path
-            .ok_or_else(|| format!("{} has no file", entry.name))?;
-        if !self.document_state.engines.contains_key(&path) {
-            return Err(format!("{} is not open: open it first", entry.name));
-        }
-        Ok(path)
+        named_png_sheet(self, args)
     }
 
     /// Why a run of `job` cannot start now: not an Export Job file, not in
     /// an open project's folder with an open schematic, or in a project
     /// whose folder is being renamed.
     pub(super) fn check_output_job_start(&self, job: &Path) -> Result<(), String> {
-        if !is_job_file(job) {
-            return Err(format!(
-                "{} is not an Export Job (.snxout) file",
-                job.display()
-            ));
-        }
-        self.output_job_scope(job)?;
-        self.refuse_while_project_moves(job, "run the Export Job")
-            .map_err(|e| e.to_string())
+        check_output_job_start(self, job)
     }
+}
+
+fn named_png_sheet(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String> {
+    let Some(OperandValue::Document(named)) = args.operand("document") else {
+        return Err("needs the operand `document`".to_string());
+    };
+    let entry = app.resolve_document_target(named)?;
+    if entry.kind != DocumentKind::Schematic {
+        return Err(format!(
+            "{} is a {}, not a schematic",
+            entry.name,
+            entry.kind.as_str()
+        ));
+    }
+    let path = entry
+        .path
+        .ok_or_else(|| format!("{} has no file", entry.name))?;
+    if !app.document_state.engines.contains_key(&path) {
+        return Err(format!("{} is not open: open it first", entry.name));
+    }
+    Ok(path)
+}
+
+fn check_output_job_start(app: &Signex, job: &Path) -> Result<(), String> {
+    if !is_job_file(job) {
+        return Err(format!(
+            "{} is not an Export Job (.snxout) file",
+            job.display()
+        ));
+    }
+    app.output_job_scope(job)?;
+    app.refuse_while_project_moves(job, "run the Export Job")
+        .map_err(|e| e.to_string())
 }

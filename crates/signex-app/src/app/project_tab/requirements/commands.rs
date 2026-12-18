@@ -130,26 +130,30 @@ impl Signex {
     /// The requirements of project `id` as stored, and why an entry cannot
     /// be read.
     pub(crate) fn project_requirements_json(&self, id: ProjectId) -> Value {
-        let Some(project) = self.document_state.project_by_id(id) else {
-            return json!({});
-        };
-        let data = &project.data;
-        let list: Vec<&Value> = data.requirements.iter().map(|e| e.raw()).collect();
-        let unreadable: Vec<Value> = data
-            .requirements
-            .iter()
-            .enumerate()
-            .filter_map(|(index, entry)| match entry {
-                signex_types::project::RequirementEntry::Unreadable { reason, .. } => {
-                    Some(json!({ "index": index, "reason": reason }))
-                }
-                _ => None,
-            })
-            .collect();
-        json!({
-            "requirements": list,
-            "unreadable": unreadable,
-            "list_unreadable": data.has_unreadable_requirements(),
-        })
+        project_requirements_json(self, id)
     }
+}
+
+fn project_requirements_json(app: &Signex, id: ProjectId) -> Value {
+    let Some(project) = app.document_state.project_by_id(id) else {
+        return json!({});
+    };
+    let data = &project.data;
+    let list: Vec<&Value> = data.requirements.iter().map(|e| e.raw()).collect();
+    let unreadable: Vec<Value> = data
+        .requirements
+        .iter()
+        .enumerate()
+        .filter_map(|(index, entry)| match entry {
+            signex_types::project::RequirementEntry::Unreadable { reason, .. } => {
+                Some(json!({ "index": index, "reason": reason }))
+            }
+            _ => None,
+        })
+        .collect();
+    json!({
+        "requirements": list,
+        "unreadable": unreadable,
+        "list_unreadable": data.has_unreadable_requirements(),
+    })
 }

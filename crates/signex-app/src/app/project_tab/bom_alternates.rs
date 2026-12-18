@@ -111,34 +111,7 @@ impl Signex {
         adds: bool,
         args: &CommandArgs,
     ) -> Result<String, String> {
-        let (library, part) = (text(args, "library")?, text(args, "part")?);
-        // On the agent channel a library outside the document's project, open
-        // or not, is refused alike, and no key of it is stored (#3571).
-        if self.agent.serving {
-            return match self.open_library_scoped(library, args) {
-                Ok(open) => {
-                    let (_, row) = library_row(open, part)?;
-                    Ok(format!("{}/{row}", open.library_id))
-                }
-                Err(outside) => self
-                    .unmounted_alternate_key(project, line, adds, (library, part))
-                    .ok_or(outside),
-            };
-        }
-        match self.open_library_named(library) {
-            Ok(open) => {
-                let (_, row) = library_row(open, part)?;
-                Ok(format!("{}/{row}", open.library_id))
-            }
-            Err(not_open) => match (
-                Uuid::parse_str(library.trim()),
-                Uuid::parse_str(part.trim()),
-            ) {
-                (Ok(_), Ok(_)) => bom_row_key(&format!("{library}/{part}"))
-                    .map_err(|problem: BomAlternateProblem| problem.to_string()),
-                _ => Err(not_open),
-            },
-        }
+        alternate_row_key(self, project, line, adds, args)
     }
 
     /// The key of the ids `named` (library, row) when `project` may keep it
@@ -151,17 +124,7 @@ impl Signex {
         adds: bool,
         named: (&str, &str),
     ) -> Option<String> {
-        let (library, part) = named;
-        let library_id = Uuid::parse_str(library.trim()).ok()?;
-        Uuid::parse_str(part.trim()).ok()?;
-        let key = bom_row_key(&format!("{library}/{part}")).ok()?;
-        let data = &self.document_state.project_by_id(project)?.data;
-        let lists = data
-            .libraries
-            .iter()
-            .any(|entry| entry.library_id == Some(library_id));
-        let holds = !adds && data.bom_alternates_of(line).contains(&key);
-        (lists || holds).then_some(key)
+        unmounted_alternate_key(self, project, line, adds, named)
     }
 
     /// Apply one alternates edit to project `id` as one step of its General
@@ -192,11 +155,72 @@ impl Signex {
 
     /// `{line, alternates}` of project `id`'s line `line`.
     fn bom_line_json(&self, id: ProjectId, line: &str) -> Value {
-        let alternates = self
-            .document_state
-            .project_by_id(id)
-            .map(|project| project.data.bom_alternates_of(line).to_vec())
-            .unwrap_or_default();
-        json!({ "line": line, "alternates": alternates })
+        bom_line_json(self, id, line)
     }
+}
+
+fn alternate_row_key(
+    app: &Signex,
+    project: ProjectId,
+    line: &str,
+    adds: bool,
+    args: &CommandArgs,
+) -> Result<String, String> {
+    let (library, part) = (text(args, "library")?, text(args, "part")?);
+    // On the agent channel a library outside the document's project, open
+    // or not, is refused alike, and no key of it is stored (#3571).
+    if app.agent.serving {
+        return match app.open_library_scoped(library, args) {
+            Ok(open) => {
+                let (_, row) = library_row(open, part)?;
+                Ok(format!("{}/{row}", open.library_id))
+            }
+            Err(outside) => app
+                .unmounted_alternate_key(project, line, adds, (library, part))
+                .ok_or(outside),
+        };
+    }
+    match app.open_library_named(library) {
+        Ok(open) => {
+            let (_, row) = library_row(open, part)?;
+            Ok(format!("{}/{row}", open.library_id))
+        }
+        Err(not_open) => match (
+            Uuid::parse_str(library.trim()),
+            Uuid::parse_str(part.trim()),
+        ) {
+            (Ok(_), Ok(_)) => bom_row_key(&format!("{library}/{part}"))
+                .map_err(|problem: BomAlternateProblem| problem.to_string()),
+            _ => Err(not_open),
+        },
+    }
+}
+
+fn unmounted_alternate_key(
+    app: &Signex,
+    project: ProjectId,
+    line: &str,
+    adds: bool,
+    named: (&str, &str),
+) -> Option<String> {
+    let (library, part) = named;
+    let library_id = Uuid::parse_str(library.trim()).ok()?;
+    Uuid::parse_str(part.trim()).ok()?;
+    let key = bom_row_key(&format!("{library}/{part}")).ok()?;
+    let data = &app.document_state.project_by_id(project)?.data;
+    let lists = data
+        .libraries
+        .iter()
+        .any(|entry| entry.library_id == Some(library_id));
+    let holds = !adds && data.bom_alternates_of(line).contains(&key);
+    (lists || holds).then_some(key)
+}
+
+fn bom_line_json(app: &Signex, id: ProjectId, line: &str) -> Value {
+    let alternates = app
+        .document_state
+        .project_by_id(id)
+        .map(|project| project.data.bom_alternates_of(line).to_vec())
+        .unwrap_or_default();
+    json!({ "line": line, "alternates": alternates })
 }

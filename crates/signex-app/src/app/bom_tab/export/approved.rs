@@ -68,47 +68,54 @@ impl Signex {
     /// The approved MPNs of `tab`'s lines: from the file for a snapshot tab,
     /// else the project's alternates looked up in the open libraries.
     pub(super) fn approved_book(&self, id: ProjectId, tab: &BomStudioTab) -> Resolved {
-        if let Some(meta) = &tab.snapshot {
-            return Resolved {
-                book: meta.approved.clone(),
-                unresolved: 0,
-            };
-        }
-        let (Some(model), Some(project)) = (tab.model(), self.document_state.project_by_id(id))
-        else {
-            return Resolved::default();
-        };
-        resolve(&model.lines, &project.data.bom_alternates, &|key: &str| {
-            self.library_row_part(key)
-        })
+        approved_book(self, id, tab)
     }
 
     /// The MPN and manufacturer of the library row at `key`, when its library
     /// is open and the row has an MPN.
     pub(super) fn library_row_part(&self, key: &str) -> Option<Approved> {
-        let (library, row) = key.split_once('/')?;
-        let (library, row) = (
-            Uuid::parse_str(library.trim()).ok()?,
-            Uuid::parse_str(row.trim()).ok()?,
-        );
-        let open = self
-            .library
-            .open_libraries
-            .iter()
-            .find(|open| open.library_id == library)?;
-        let found = open
-            .tables
-            .values()
-            .flatten()
-            .find(|candidate| candidate.row_id == row)?;
-        let mpn = found.primary_mpn.mpn.trim();
-        if mpn.is_empty() {
-            return None;
-        }
-        let maker = found.primary_mpn.manufacturer.trim();
-        Some(Approved {
-            mpn: mpn.to_string(),
-            manufacturer: (!maker.is_empty()).then(|| maker.to_string()),
-        })
+        library_row_part(self, key)
     }
+}
+
+fn approved_book(app: &Signex, id: ProjectId, tab: &BomStudioTab) -> Resolved {
+    if let Some(meta) = &tab.snapshot {
+        return Resolved {
+            book: meta.approved.clone(),
+            unresolved: 0,
+        };
+    }
+    let (Some(model), Some(project)) = (tab.model(), app.document_state.project_by_id(id)) else {
+        return Resolved::default();
+    };
+    resolve(&model.lines, &project.data.bom_alternates, &|key: &str| {
+        app.library_row_part(key)
+    })
+}
+
+fn library_row_part(app: &Signex, key: &str) -> Option<Approved> {
+    let (library, row) = key.split_once('/')?;
+    let (library, row) = (
+        Uuid::parse_str(library.trim()).ok()?,
+        Uuid::parse_str(row.trim()).ok()?,
+    );
+    let open = app
+        .library
+        .open_libraries
+        .iter()
+        .find(|open| open.library_id == library)?;
+    let found = open
+        .tables
+        .values()
+        .flatten()
+        .find(|candidate| candidate.row_id == row)?;
+    let mpn = found.primary_mpn.mpn.trim();
+    if mpn.is_empty() {
+        return None;
+    }
+    let maker = found.primary_mpn.manufacturer.trim();
+    Some(Approved {
+        mpn: mpn.to_string(),
+        manufacturer: (!maker.is_empty()).then(|| maker.to_string()),
+    })
 }

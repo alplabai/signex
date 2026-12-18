@@ -267,20 +267,22 @@ impl From<RunMsg> for Message {
 impl Signex {
     /// Route a run message.
     pub(crate) fn dispatch_job_run_message(&mut self, msg: RunMsg) -> Task<Message> {
-        match msg {
-            RunMsg::Validated { run, outcome } => {
-                self.job_run_validated(run, Arc::unwrap_or_clone(outcome))
-            }
-            RunMsg::OutputBuilt { run, node, result } => {
-                self.job_output_built(run, node, Arc::unwrap_or_clone(result))
-            }
-            RunMsg::Packaged { run, result } => {
-                self.job_run_packaged(run, Arc::unwrap_or_clone(result))
-            }
-            RunMsg::Recorded { job, result } => {
-                let result = result.map(|(before, after)| RecordWrite { before, after });
-                self.output_job_recorded(job, result)
-            }
+        dispatch_job_run_message(self, msg)
+    }
+}
+
+fn dispatch_job_run_message(app: &mut Signex, msg: RunMsg) -> Task<Message> {
+    match msg {
+        RunMsg::Validated { run, outcome } => {
+            app.job_run_validated(run, Arc::unwrap_or_clone(outcome))
+        }
+        RunMsg::OutputBuilt { run, node, result } => {
+            app.job_output_built(run, node, Arc::unwrap_or_clone(result))
+        }
+        RunMsg::Packaged { run, result } => app.job_run_packaged(run, Arc::unwrap_or_clone(result)),
+        RunMsg::Recorded { job, result } => {
+            let result = result.map(|(before, after)| RecordWrite { before, after });
+            app.output_job_recorded(job, result)
         }
     }
 }

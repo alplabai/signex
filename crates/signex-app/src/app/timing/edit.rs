@@ -87,9 +87,7 @@ pub fn timing_answer(diagram: &SchTimingDiagram, changed: bool) -> Value {
 impl Signex {
     /// The text em diagrams on `sheet` are drawn with at 100 %.
     pub(crate) fn timing_text_mm(&self, sheet: &Path) -> f64 {
-        self.document_state
-            .schematic_defaults_for(sheet)
-            .placed_text_mm()
+        timing_text_mm(self, sheet)
     }
 
     /// Apply `edit` to the diagram `id` on the sheet the edit targets (the
@@ -100,29 +98,39 @@ impl Signex {
         id: Uuid,
         edit: &TimingEdit,
     ) -> Result<Value, String> {
-        let path = (self.document_state.edit_path())
-            .map(Path::to_path_buf)
-            .ok_or("no schematic is open")?;
-        let engine = (self.document_state.engines.get(&path)).ok_or("no schematic is open")?;
-        let diagram = timing_diagram_in(engine.document(), id)
-            .ok_or_else(|| format!("no timing diagram {id} on this sheet"))?;
-        let next = edited(diagram, edit, self.timing_text_mm(&path));
-        if next == *diagram {
-            return Ok(timing_answer(&next, false));
-        }
-        let command = Command::UpdateSchDrawing {
-            drawing: SchDrawing::TimingDiagram(next.clone()),
-        };
-        if let Some(reason) = engine.lock_refusal(&command) {
-            return Err(reason);
-        }
-        let (outcome, reason) = self.apply_engine_commands_reporting(vec![command], true, true);
-        match outcome {
-            MutationOutcome::Changed => Ok(timing_answer(&next, true)),
-            MutationOutcome::Unchanged => Ok(timing_answer(&next, false)),
-            MutationOutcome::Failed => {
-                Err(reason.unwrap_or_else(|| "the engine refused the edit".to_string()))
-            }
+        edit_timing_diagram(self, id, edit)
+    }
+}
+
+fn timing_text_mm(app: &Signex, sheet: &Path) -> f64 {
+    app.document_state
+        .schematic_defaults_for(sheet)
+        .placed_text_mm()
+}
+
+fn edit_timing_diagram(app: &mut Signex, id: Uuid, edit: &TimingEdit) -> Result<Value, String> {
+    let path = (app.document_state.edit_path())
+        .map(Path::to_path_buf)
+        .ok_or("no schematic is open")?;
+    let engine = (app.document_state.engines.get(&path)).ok_or("no schematic is open")?;
+    let diagram = timing_diagram_in(engine.document(), id)
+        .ok_or_else(|| format!("no timing diagram {id} on this sheet"))?;
+    let next = edited(diagram, edit, app.timing_text_mm(&path));
+    if next == *diagram {
+        return Ok(timing_answer(&next, false));
+    }
+    let command = Command::UpdateSchDrawing {
+        drawing: SchDrawing::TimingDiagram(next.clone()),
+    };
+    if let Some(reason) = engine.lock_refusal(&command) {
+        return Err(reason);
+    }
+    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], true, true);
+    match outcome {
+        MutationOutcome::Changed => Ok(timing_answer(&next, true)),
+        MutationOutcome::Unchanged => Ok(timing_answer(&next, false)),
+        MutationOutcome::Failed => {
+            Err(reason.unwrap_or_else(|| "the engine refused the edit".to_string()))
         }
     }
 }

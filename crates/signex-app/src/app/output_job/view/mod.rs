@@ -85,49 +85,53 @@ impl Frame<'_> {
 impl Signex {
     /// The Export Job tab of `job`.
     pub(crate) fn view_output_job_tab(&self, job: PathBuf) -> Element<'_, Message> {
-        let look = Look {
-            tokens: &self.document_view.panel_ctx.tokens,
-            i18n: &self.ui_state.i18n,
-        };
-        let ui = self.output_jobs().tabs.get(&job);
-        let held = self.document_state.output_jobs.get_key_value(&job);
-        let (Some(ui), Some((path, draft))) = (ui, held) else {
-            return not_ready(look, ui);
-        };
-        let profile = self
-            .shown_profile_name(path)
-            .and_then(|name| draft.profile(&name));
-        let stale = profile.map_or(0, |profile| {
-            self.output_jobs().auto.stale_count(path, &profile.outputs)
-        });
-        let variants = self
-            .document_state
-            .document_project(path)
-            .map(|project| {
-                let mut all = vec![signex_types::project::BASE_VARIANT.to_string()];
-                all.extend(project.data.variant_definitions.iter().cloned());
-                all
-            })
-            .unwrap_or_default();
-        let (project_stem, rev) = self
-            .output_job_scope(path)
-            .map(|scope| (scope.stem, scope.rev))
-            .unwrap_or_default();
-        let frame = Frame {
-            look,
-            job: path,
-            draft,
-            ui,
-            run: self.output_jobs().runs.latest(path),
-            profile,
-            variants,
-            stale,
-            command_line: self.job_command_line(path),
-            project_stem,
-            rev,
-        };
-        tab(frame)
+        view_output_job_tab(self, job)
     }
+}
+
+fn view_output_job_tab(app: &Signex, job: PathBuf) -> Element<'_, Message> {
+    let look = Look {
+        tokens: &app.document_view.panel_ctx.tokens,
+        i18n: &app.ui_state.i18n,
+    };
+    let ui = app.output_jobs().tabs.get(&job);
+    let held = app.document_state.output_jobs.get_key_value(&job);
+    let (Some(ui), Some((path, draft))) = (ui, held) else {
+        return not_ready(look, ui);
+    };
+    let profile = app
+        .shown_profile_name(path)
+        .and_then(|name| draft.profile(&name));
+    let stale = profile.map_or(0, |profile| {
+        app.output_jobs().auto.stale_count(path, &profile.outputs)
+    });
+    let variants = app
+        .document_state
+        .document_project(path)
+        .map(|project| {
+            let mut all = vec![signex_types::project::BASE_VARIANT.to_string()];
+            all.extend(project.data.variant_definitions.iter().cloned());
+            all
+        })
+        .unwrap_or_default();
+    let (project_stem, rev) = app
+        .output_job_scope(path)
+        .map(|scope| (scope.stem, scope.rev))
+        .unwrap_or_default();
+    let frame = Frame {
+        look,
+        job: path,
+        draft,
+        ui,
+        run: app.output_jobs().runs.latest(path),
+        profile,
+        variants,
+        stale,
+        command_line: app.job_command_line(path),
+        project_stem,
+        rev,
+    };
+    tab(frame)
 }
 
 /// The tab before its job is read, or when it could not be.

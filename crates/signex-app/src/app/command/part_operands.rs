@@ -160,33 +160,7 @@ impl Signex {
     /// folder. Paths are compared spelled out (`..` folded) under the
     /// project's case rule; no file is looked at.
     pub(crate) fn open_library_named(&self, named: &str) -> Result<&OpenLibrary, String> {
-        let named = named.trim();
-        let id = Uuid::parse_str(named).ok();
-        let docs = &self.document_state;
-        let project = docs.edit_path().and_then(|p| docs.document_project(p));
-        let fold = crate::app::state::project_case::fold_of(project);
-        let base = project
-            .map(|p| p.dir().to_path_buf())
-            .or_else(|| {
-                docs.edit_path()
-                    .and_then(Path::parent)
-                    .map(Path::to_path_buf)
-            })
-            .unwrap_or_default();
-        let wanted = path_key_with(&lexically_normalize(&base.join(named)), fold);
-        let same = |path: &Path| path_key_with(&lexically_normalize(path), fold) == wanted;
-        self.library
-            .open_libraries
-            .iter()
-            .find(|lib| {
-                Some(lib.library_id) == id || same(&lib.root) || lib.root.parent().is_some_and(same)
-            })
-            .ok_or_else(|| {
-                format!(
-                    "library `{named}` is not open; a project's libraries open with the project, \
-                     or name an open library by its id"
-                )
-            })
+        open_library_named(self, named)
     }
 
     /// The designator of the part: `designator`, else the next free one as a
@@ -200,36 +174,7 @@ impl Signex {
         resolved: &ResolvedPlacement,
         unit: u32,
     ) -> Result<String, String> {
-        let prefix = self.placement_prefix_for(sheet, resolved);
-        // The project's sheets, the closed ones as read before the edit ran;
-        // the cached scan a person's drop may wait on is left alone.
-        let docs = &self.document_state;
-        let project = match docs.document_project(sheet).map(|p| p.id) {
-            Some(id) => Some((id, self.edit_project_set(sheet)?)),
-            None => None,
-        };
-        let scan = project.as_ref().map(|(id, set)| {
-            let root = crate::app::project_sheets::resolve_netlist_root_for(docs, sheet);
-            crate::app::designator_scan::scan_set(*id, 0, set, &root, set.fold)
-        });
-        let Ok(wanted) = text(args, "designator") else {
-            return Ok(match &scan {
-                Some(scan) => self.next_designator_in(sheet, &prefix, scan),
-                None => self.next_designator_in_sheet(sheet, &prefix),
-            });
-        };
-        // A `-` given as the designator is shown is not stored (#1416).
-        let wanted = docs.stored_reference_for(sheet, &wanted).trim().to_string();
-        let used = match &scan {
-            Some(scan) => self.used_designators_in(sheet, scan),
-            None => self.used_designators(sheet),
-        };
-        if !used.contains(&wanted.as_str()) {
-            return Ok(wanted);
-        }
-        let placed = self.parts_carrying(sheet, project.as_ref().map(|(_, set)| set), &wanted);
-        shared_designator(&wanted, &placed, resolved, unit)?;
-        Ok(wanted)
+        part_designator(self, sheet, args, resolved, unit)
     }
 
     /// Every part carrying `designator`: on `sheet` as it stands, and on the
@@ -240,21 +185,7 @@ impl Signex {
         project: Option<&'a ProjectSheetSet>,
         designator: &str,
     ) -> Vec<&'a Symbol> {
-        let live = self
-            .document_state
-            .engines
-            .get(sheet)
-            .map(signex_engine::Engine::document);
-        let others = project
-            .into_iter()
-            .flat_map(|set| set.sheets.iter())
-            .filter(|(path, _)| path.as_path() != sheet)
-            .map(|(_, other)| other);
-        live.into_iter()
-            .chain(others)
-            .flat_map(|s| s.symbols.iter())
-            .filter(|s| s.reference == designator)
-            .collect()
+        parts_carrying(self, sheet, project, designator)
     }
 
     /// Why the edit `commands` (a part, sheet symbol or entry) is refused
@@ -264,74 +195,181 @@ impl Signex {
         commands: &[signex_engine::Command],
         what: &str,
     ) -> Result<(), String> {
-        let Some(engine) = self.document_state.edit_engine() else {
-            return Ok(());
-        };
-        let before = engine.document();
-        let after = Self::sheet_after(before, commands)?;
-        let contacts = signex_net::placement_contacts(before, &after);
-        if contacts.is_empty() {
-            return Ok(());
-        }
-        let named: Vec<String> = contacts.iter().take(NAMED_CONTACTS).map(describe).collect();
-        let more = contacts.len().saturating_sub(NAMED_CONTACTS);
-        let tail = if more > 0 {
-            format!(" and {more} more")
-        } else {
-            String::new()
-        };
-        Err(format!(
-            "the {what} would land on {}{tail}; an edit from operands connects nothing it does not name, so place it clear and wire it afterwards",
-            named.join(", ")
-        ))
+        refuse_contacts(self, commands, what)
     }
 
     fn place_component_from_operands(
         &mut self,
         args: &CommandArgs,
     ) -> Result<CommandOutcome, String> {
-        if let Some(OperandValue::PinRef { .. }) = args.operand("at") {
-            return Err("`at` of a part is a coordinate, not a pin reference".to_string());
-        }
-        let at: Point = self.grid_point(args, "at")?;
-        let sheet = self
-            .document_state
-            .edit_path()
-            .map(Path::to_path_buf)
-            .ok_or("no schematic is open")?;
-        let library = self.open_library_scoped(&text(args, "library")?, args)?;
-        let (table, row_id) = library_row(library, &text(args, "part")?)?;
-        let resolved = self.prefetched_part(&(library.root.clone(), table, row_id))?;
-        let unit = unit_of(args, &resolved)?;
-        let reference = self.part_designator(&sheet, args, &resolved, unit)?;
-        let value = text(args, "value").ok();
-        let mut payload = part_payload(resolved, reference).map_symbols(|s| {
-            s.unit = unit;
-            if let Some(value) = &value {
-                s.value.clone_from(value);
-            }
-        });
-        if let Some(axis) = mirror_axis(args)? {
-            payload = payload.mirror(axis).map_err(|e| e.to_string())?;
-        }
-        if let Some(OperandValue::Angle(degrees)) = args.operand("rotation") {
-            payload = payload.with_rotation(*degrees).map_err(|e| e.to_string())?;
-        }
-        let commands = payload
-            .place_commands(at, &mut app_ids())
-            .map_err(|e| e.to_string())?;
-        self.refuse_contacts(&commands, "part")?;
-        let placed: HashSet<Uuid> = self.place_part_at(&payload, at)?;
-        let sheet = self
-            .document_state
-            .edit_engine()
-            .ok_or("no schematic is open")?
-            .document();
-        let symbol = sheet
-            .symbols
-            .iter()
-            .find(|s| placed.contains(&s.uuid))
-            .ok_or("the part was placed but is not on the sheet")?;
-        Ok(CommandOutcome::Answered(placed_answer(sheet, symbol)))
+        place_component_from_operands(self, args)
     }
+}
+
+fn open_library_named<'app>(app: &'app Signex, named: &str) -> Result<&'app OpenLibrary, String> {
+    let named = named.trim();
+    let id = Uuid::parse_str(named).ok();
+    let docs = &app.document_state;
+    let project = docs.edit_path().and_then(|p| docs.document_project(p));
+    let fold = crate::app::state::project_case::fold_of(project);
+    let base = project
+        .map(|p| p.dir().to_path_buf())
+        .or_else(|| {
+            docs.edit_path()
+                .and_then(Path::parent)
+                .map(Path::to_path_buf)
+        })
+        .unwrap_or_default();
+    let wanted = path_key_with(&lexically_normalize(&base.join(named)), fold);
+    let same = |path: &Path| path_key_with(&lexically_normalize(path), fold) == wanted;
+    app.library
+        .open_libraries
+        .iter()
+        .find(|lib| {
+            Some(lib.library_id) == id || same(&lib.root) || lib.root.parent().is_some_and(same)
+        })
+        .ok_or_else(|| {
+            format!(
+                "library `{named}` is not open; a project's libraries open with the project, \
+                     or name an open library by its id"
+            )
+        })
+}
+
+fn part_designator(
+    app: &Signex,
+    sheet: &Path,
+    args: &CommandArgs,
+    resolved: &ResolvedPlacement,
+    unit: u32,
+) -> Result<String, String> {
+    let prefix = app.placement_prefix_for(sheet, resolved);
+    // The project's sheets, the closed ones as read before the edit ran;
+    // the cached scan a person's drop may wait on is left alone.
+    let docs = &app.document_state;
+    let project = match docs.document_project(sheet).map(|p| p.id) {
+        Some(id) => Some((id, app.edit_project_set(sheet)?)),
+        None => None,
+    };
+    let scan = project.as_ref().map(|(id, set)| {
+        let root = crate::app::project_sheets::resolve_netlist_root_for(docs, sheet);
+        crate::app::designator_scan::scan_set(*id, 0, set, &root, set.fold)
+    });
+    let Ok(wanted) = text(args, "designator") else {
+        return Ok(match &scan {
+            Some(scan) => app.next_designator_in(sheet, &prefix, scan),
+            None => app.next_designator_in_sheet(sheet, &prefix),
+        });
+    };
+    // A `-` given as the designator is shown is not stored (#1416).
+    let wanted = docs.stored_reference_for(sheet, &wanted).trim().to_string();
+    let used = match &scan {
+        Some(scan) => app.used_designators_in(sheet, scan),
+        None => app.used_designators(sheet),
+    };
+    if !used.contains(&wanted.as_str()) {
+        return Ok(wanted);
+    }
+    let placed = app.parts_carrying(sheet, project.as_ref().map(|(_, set)| set), &wanted);
+    shared_designator(&wanted, &placed, resolved, unit)?;
+    Ok(wanted)
+}
+
+fn parts_carrying<'a>(
+    app: &'a Signex,
+    sheet: &Path,
+    project: Option<&'a ProjectSheetSet>,
+    designator: &str,
+) -> Vec<&'a Symbol> {
+    let live = app
+        .document_state
+        .engines
+        .get(sheet)
+        .map(signex_engine::Engine::document);
+    let others = project
+        .into_iter()
+        .flat_map(|set| set.sheets.iter())
+        .filter(|(path, _)| path.as_path() != sheet)
+        .map(|(_, other)| other);
+    live.into_iter()
+        .chain(others)
+        .flat_map(|s| s.symbols.iter())
+        .filter(|s| s.reference == designator)
+        .collect()
+}
+
+fn refuse_contacts(
+    app: &Signex,
+    commands: &[signex_engine::Command],
+    what: &str,
+) -> Result<(), String> {
+    let Some(engine) = app.document_state.edit_engine() else {
+        return Ok(());
+    };
+    let before = engine.document();
+    let after = Signex::sheet_after(before, commands)?;
+    let contacts = signex_net::placement_contacts(before, &after);
+    if contacts.is_empty() {
+        return Ok(());
+    }
+    let named: Vec<String> = contacts.iter().take(NAMED_CONTACTS).map(describe).collect();
+    let more = contacts.len().saturating_sub(NAMED_CONTACTS);
+    let tail = if more > 0 {
+        format!(" and {more} more")
+    } else {
+        String::new()
+    };
+    Err(format!(
+        "the {what} would land on {}{tail}; an edit from operands connects nothing it does not name, so place it clear and wire it afterwards",
+        named.join(", ")
+    ))
+}
+
+fn place_component_from_operands(
+    app: &mut Signex,
+    args: &CommandArgs,
+) -> Result<CommandOutcome, String> {
+    if let Some(OperandValue::PinRef { .. }) = args.operand("at") {
+        return Err("`at` of a part is a coordinate, not a pin reference".to_string());
+    }
+    let at: Point = app.grid_point(args, "at")?;
+    let sheet = app
+        .document_state
+        .edit_path()
+        .map(Path::to_path_buf)
+        .ok_or("no schematic is open")?;
+    let library = app.open_library_scoped(&text(args, "library")?, args)?;
+    let (table, row_id) = library_row(library, &text(args, "part")?)?;
+    let resolved = app.prefetched_part(&(library.root.clone(), table, row_id))?;
+    let unit = unit_of(args, &resolved)?;
+    let reference = app.part_designator(&sheet, args, &resolved, unit)?;
+    let value = text(args, "value").ok();
+    let mut payload = part_payload(resolved, reference).map_symbols(|s| {
+        s.unit = unit;
+        if let Some(value) = &value {
+            s.value.clone_from(value);
+        }
+    });
+    if let Some(axis) = mirror_axis(args)? {
+        payload = payload.mirror(axis).map_err(|e| e.to_string())?;
+    }
+    if let Some(OperandValue::Angle(degrees)) = args.operand("rotation") {
+        payload = payload.with_rotation(*degrees).map_err(|e| e.to_string())?;
+    }
+    let commands = payload
+        .place_commands(at, &mut app_ids())
+        .map_err(|e| e.to_string())?;
+    app.refuse_contacts(&commands, "part")?;
+    let placed: HashSet<Uuid> = app.place_part_at(&payload, at)?;
+    let sheet = app
+        .document_state
+        .edit_engine()
+        .ok_or("no schematic is open")?
+        .document();
+    let symbol = sheet
+        .symbols
+        .iter()
+        .find(|s| placed.contains(&s.uuid))
+        .ok_or("the part was placed but is not on the sheet")?;
+    Ok(CommandOutcome::Answered(placed_answer(sheet, symbol)))
 }

@@ -255,47 +255,12 @@ impl Signex {
         doc: &SchematicSheet,
         symbol: &Symbol,
     ) -> (ChangeSession, Task<Message>) {
-        let libs = &self.library.open_libraries;
-        let registry = &self.library.template_registry;
-        let mut session = ChangeSession::new(target.clone(), reference);
-        session.placed = placed_now(doc, symbol, libs, registry);
-        session.hidden = hidden_rows(libs, registry, &session.placed, session.filters);
-        let (known, reads) = pin_reads(libs, &session.placed);
-        session.row_pins.extend(known);
-        if reads.is_empty() {
-            return (session, Task::none());
-        }
-        let roots: Vec<(Uuid, PathBuf)> = libs
-            .iter()
-            .map(|l| (l.library_id, l.root.clone()))
-            .collect();
-        // A library-server library reads through its mounted adapter.
-        let mounted = mounted_readers(&self.library.set, roots.iter().cloned());
-        let task = Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || read_pin_counts(reads, roots, mounted))
-                    .await
-                    .map_err(|e| e.to_string())
-            },
-            move |counts| {
-                Message::Library(LibraryMessage::PlacedPart(
-                    PlacedPartMsg::ChangePinCountsRead {
-                        target: target.clone(),
-                        counts,
-                    },
-                ))
-            },
-        );
-        (session, task)
+        change_session(self, target, reference, doc, symbol)
     }
 
     /// The open Change Component's session, in either stage.
     fn change_session_mut(&mut self) -> Option<&mut ChangeSession> {
-        match &mut self.library.picker.as_mut()?.mode {
-            PickerMode::ChangeComponent(session) => Some(&mut **session),
-            PickerMode::ChangePreview(change) => Some(&mut change.session),
-            PickerMode::Place | PickerMode::Datasheets(_) => None,
-        }
+        change_session_mut(self)
     }
 
     /// The pin counts read for `target`'s list. A read whose thread
@@ -306,123 +271,197 @@ impl Signex {
         target: PlacedPartTarget,
         counts: Result<Vec<(Uuid, usize)>, String>,
     ) -> Task<Message> {
-        let counts = match counts {
-            Ok(counts) => counts,
-            Err(error) => {
-                let i18n = &self.ui_state.i18n;
-                let reason = signex_i18n::t!(
-                    i18n,
-                    signex_i18n::ids::LIBRARY_WORKER_PANICKED,
-                    "error" => error
-                );
-                crate::diagnostics::log_warning(
-                    signex_i18n::t!(
-                        i18n,
-                        signex_i18n::ids::LIBRARY_ROW_SYMBOL_FAILED,
-                        "error" => reason.into_string()
-                    )
-                    .into_string(),
-                );
-                return Task::none();
-            }
-        };
-        if let Some(session) = self.change_session_mut()
-            && session.target == target
-        {
-            session.row_pins.extend(counts);
-        }
-        Task::none()
+        store_row_pins(self, target, counts)
     }
 
     /// A chip was pressed: rebuild the hidden rows. A picked row the chips
     /// now hide is dropped with its comparison, as a search that hides it.
     pub(super) fn toggle_change_filter(&mut self, filter: ChangeFilter) -> Task<Message> {
-        let libs = &self.library.open_libraries;
-        let registry = &self.library.template_registry;
-        let Some(picker) = self.library.picker.as_mut() else {
-            return Task::none();
-        };
-        let session = match &mut picker.mode {
-            PickerMode::ChangeComponent(session) => &mut **session,
-            PickerMode::ChangePreview(change) => &mut change.session,
-            PickerMode::Place | PickerMode::Datasheets(_) => return Task::none(),
-        };
-        match filter {
-            ChangeFilter::SameSymbol => session.filters.same_symbol ^= true,
-            // Same value needs the placed part's value; without it the chip
-            // is drawn inert and changes nothing.
-            ChangeFilter::SameValue if session.placed.value.is_none() => return Task::none(),
-            ChangeFilter::SameValue => session.filters.same_value ^= true,
-            ChangeFilter::InStock => session.filters.in_stock ^= true,
-        }
-        session.hidden = hidden_rows(libs, registry, &session.placed, session.filters);
-        let hidden = session.hidden.clone();
-        let picked_hidden = picker
-            .selected
-            .as_ref()
-            .is_some_and(|(_, summary)| hidden.contains(&summary.row_id));
-        if picked_hidden {
-            picker.selected = None;
-            if let PickerMode::ChangePreview(change) = &picker.mode {
-                picker.mode = PickerMode::ChangeComponent(Box::new(change.session.clone()));
-            }
-        }
-        Task::none()
+        toggle_change_filter(self, filter)
     }
 
     /// A row of the list was clicked: pick it, read it for Next and read
     /// its Symbol and Footprint tiles. A row the chips hide or whose pins
     /// differ is never picked.
     pub(super) fn click_change_row(&mut self, row_id: Uuid) -> Task<Message> {
-        let summary = self.library.open_libraries.iter().find_map(|lib| {
-            lib.cached_components
-                .iter()
-                .find(|c| c.row_id == row_id)
-                .map(|summary| (lib.root.clone(), summary.clone()))
-        });
-        let Some(picker) = self.library.picker.as_mut() else {
-            return Task::none();
-        };
-        let session = match &picker.mode {
-            PickerMode::ChangeComponent(session) => &**session,
-            PickerMode::ChangePreview(change) => &change.session,
-            PickerMode::Place | PickerMode::Datasheets(_) => return Task::none(),
-        };
-        let refused = session.hidden.contains(&row_id)
-            || matches!(session.pin_match(row_id), Some(PinMatch::Differs { .. }));
-        if refused || summary.is_none() {
-            return Task::none();
-        }
-        picker.selected = summary;
-        let tiles = self.start_picker_preview_load();
-        Task::batch([tiles, self.resolve_change_part()])
+        click_change_row(self, row_id)
     }
 
     pub(super) fn toggle_change_keep(&mut self, name: String) -> Task<Message> {
-        if let Some(picker) = self.library.picker.as_mut()
-            && let PickerMode::ChangePreview(change) = &mut picker.mode
-            && change.rows.iter().any(|r| {
-                r.kind == CompareKind::User && r.field == CompareField::Named(name.clone())
-            })
-        {
-            match change.dropped.iter().position(|d| *d == name) {
-                Some(at) => {
-                    change.dropped.remove(at);
-                }
-                None => change.dropped.push(name),
-            }
-        }
-        Task::none()
+        toggle_change_keep(self, name)
     }
 
     pub(super) fn pick_change_scope(&mut self, scope: ChangeScope) -> Task<Message> {
-        if let Some(picker) = self.library.picker.as_mut()
-            && let PickerMode::ChangePreview(change) = &mut picker.mode
-        {
-            change.scope = scope;
-        }
-        Task::none()
+        pick_change_scope(self, scope)
     }
+}
+
+fn change_session(
+    app: &Signex,
+    target: PlacedPartTarget,
+    reference: String,
+    doc: &SchematicSheet,
+    symbol: &Symbol,
+) -> (ChangeSession, Task<Message>) {
+    let libs = &app.library.open_libraries;
+    let registry = &app.library.template_registry;
+    let mut session = ChangeSession::new(target.clone(), reference);
+    session.placed = placed_now(doc, symbol, libs, registry);
+    session.hidden = hidden_rows(libs, registry, &session.placed, session.filters);
+    let (known, reads) = pin_reads(libs, &session.placed);
+    session.row_pins.extend(known);
+    if reads.is_empty() {
+        return (session, Task::none());
+    }
+    let roots: Vec<(Uuid, PathBuf)> = libs
+        .iter()
+        .map(|l| (l.library_id, l.root.clone()))
+        .collect();
+    // A library-server library reads through its mounted adapter.
+    let mounted = mounted_readers(&app.library.set, roots.iter().cloned());
+    let task = Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || read_pin_counts(reads, roots, mounted))
+                .await
+                .map_err(|e| e.to_string())
+        },
+        move |counts| {
+            Message::Library(LibraryMessage::PlacedPart(
+                PlacedPartMsg::ChangePinCountsRead {
+                    target: target.clone(),
+                    counts,
+                },
+            ))
+        },
+    );
+    (session, task)
+}
+
+fn change_session_mut(app: &mut Signex) -> Option<&mut ChangeSession> {
+    match &mut app.library.picker.as_mut()?.mode {
+        PickerMode::ChangeComponent(session) => Some(&mut **session),
+        PickerMode::ChangePreview(change) => Some(&mut change.session),
+        PickerMode::Place | PickerMode::Datasheets(_) => None,
+    }
+}
+
+fn store_row_pins(
+    app: &mut Signex,
+    target: PlacedPartTarget,
+    counts: Result<Vec<(Uuid, usize)>, String>,
+) -> Task<Message> {
+    let counts = match counts {
+        Ok(counts) => counts,
+        Err(error) => {
+            let i18n = &app.ui_state.i18n;
+            let reason = signex_i18n::t!(
+                i18n,
+                signex_i18n::ids::LIBRARY_WORKER_PANICKED,
+                "error" => error
+            );
+            crate::diagnostics::log_warning(
+                signex_i18n::t!(
+                    i18n,
+                    signex_i18n::ids::LIBRARY_ROW_SYMBOL_FAILED,
+                    "error" => reason.into_string()
+                )
+                .into_string(),
+            );
+            return Task::none();
+        }
+    };
+    if let Some(session) = app.change_session_mut()
+        && session.target == target
+    {
+        session.row_pins.extend(counts);
+    }
+    Task::none()
+}
+
+fn toggle_change_filter(app: &mut Signex, filter: ChangeFilter) -> Task<Message> {
+    let libs = &app.library.open_libraries;
+    let registry = &app.library.template_registry;
+    let Some(picker) = app.library.picker.as_mut() else {
+        return Task::none();
+    };
+    let session = match &mut picker.mode {
+        PickerMode::ChangeComponent(session) => &mut **session,
+        PickerMode::ChangePreview(change) => &mut change.session,
+        PickerMode::Place | PickerMode::Datasheets(_) => return Task::none(),
+    };
+    match filter {
+        ChangeFilter::SameSymbol => session.filters.same_symbol ^= true,
+        // Same value needs the placed part's value; without it the chip
+        // is drawn inert and changes nothing.
+        ChangeFilter::SameValue if session.placed.value.is_none() => return Task::none(),
+        ChangeFilter::SameValue => session.filters.same_value ^= true,
+        ChangeFilter::InStock => session.filters.in_stock ^= true,
+    }
+    session.hidden = hidden_rows(libs, registry, &session.placed, session.filters);
+    let hidden = session.hidden.clone();
+    let picked_hidden = picker
+        .selected
+        .as_ref()
+        .is_some_and(|(_, summary)| hidden.contains(&summary.row_id));
+    if picked_hidden {
+        picker.selected = None;
+        if let PickerMode::ChangePreview(change) = &picker.mode {
+            picker.mode = PickerMode::ChangeComponent(Box::new(change.session.clone()));
+        }
+    }
+    Task::none()
+}
+
+fn click_change_row(app: &mut Signex, row_id: Uuid) -> Task<Message> {
+    let summary = app.library.open_libraries.iter().find_map(|lib| {
+        lib.cached_components
+            .iter()
+            .find(|c| c.row_id == row_id)
+            .map(|summary| (lib.root.clone(), summary.clone()))
+    });
+    let Some(picker) = app.library.picker.as_mut() else {
+        return Task::none();
+    };
+    let session = match &picker.mode {
+        PickerMode::ChangeComponent(session) => &**session,
+        PickerMode::ChangePreview(change) => &change.session,
+        PickerMode::Place | PickerMode::Datasheets(_) => return Task::none(),
+    };
+    let refused = session.hidden.contains(&row_id)
+        || matches!(session.pin_match(row_id), Some(PinMatch::Differs { .. }));
+    if refused || summary.is_none() {
+        return Task::none();
+    }
+    picker.selected = summary;
+    let tiles = app.start_picker_preview_load();
+    Task::batch([tiles, app.resolve_change_part()])
+}
+
+fn toggle_change_keep(app: &mut Signex, name: String) -> Task<Message> {
+    if let Some(picker) = app.library.picker.as_mut()
+        && let PickerMode::ChangePreview(change) = &mut picker.mode
+        && change
+            .rows
+            .iter()
+            .any(|r| r.kind == CompareKind::User && r.field == CompareField::Named(name.clone()))
+    {
+        match change.dropped.iter().position(|d| *d == name) {
+            Some(at) => {
+                change.dropped.remove(at);
+            }
+            None => change.dropped.push(name),
+        }
+    }
+    Task::none()
+}
+
+fn pick_change_scope(app: &mut Signex, scope: ChangeScope) -> Task<Message> {
+    if let Some(picker) = app.library.picker.as_mut()
+        && let PickerMode::ChangePreview(change) = &mut picker.mode
+    {
+        change.scope = scope;
+    }
+    Task::none()
 }
 
 #[cfg(test)]

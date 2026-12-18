@@ -254,56 +254,81 @@ impl Signex {
         ),
         String,
     > {
-        let start = self.grid_point(args, "start")?;
-        let end = self.grid_point(args, "end")?;
-        if start.x == end.x || start.y == end.y {
-            return Err("`start` and `end` must be opposite corners of a region".to_string());
-        }
-        Ok((start, end))
+        region_corners(self, args)
     }
 
     fn place_and_answer(&mut self, directive: SchDirective) -> Result<CommandOutcome, String> {
-        self.place_directive(directive.clone())?;
-        Ok(CommandOutcome::Answered(answer(self, &directive)))
+        place_and_answer(self, directive)
     }
 
     /// The No-ERC directive the `id` operand names on the edit target.
     fn no_erc_named(&self, args: &CommandArgs) -> Result<uuid::Uuid, String> {
-        let Some(OperandValue::Text(id)) = args.operand("id") else {
-            return Err("operand `id` is missing".to_string());
-        };
-        let id = uuid::Uuid::parse_str(id.trim())
-            .map_err(|_| format!("`id`: `{id}` is not a directive id"))?;
-        let engine = self
-            .document_state
-            .edit_engine()
-            .ok_or_else(|| "no schematic is open".to_string())?;
-        engine
-            .document()
-            .no_erc_directives
-            .iter()
-            .any(|d| d.uuid == id)
-            .then_some(id)
-            .ok_or_else(|| format!("no No-ERC directive {id} is on this sheet"))
+        no_erc_named(self, args)
     }
 
     /// The Blanket the `id` operand names on the edit target.
     fn blanket_named(&self, args: &CommandArgs) -> Result<SchDirective, String> {
-        let Some(OperandValue::Text(id)) = args.operand("id") else {
-            return Err("operand `id` is missing".to_string());
-        };
-        let id = uuid::Uuid::parse_str(id.trim())
-            .map_err(|_| format!("`id`: `{id}` is not a directive id"))?;
-        let engine = self
-            .document_state
-            .edit_engine()
-            .ok_or_else(|| "no schematic is open".to_string())?;
-        engine
-            .document()
-            .directives
-            .iter()
-            .find(|d| d.uuid() == id)
-            .cloned()
-            .ok_or_else(|| format!("no directive {id} is on this sheet"))
+        blanket_named(self, args)
     }
+}
+
+fn region_corners(
+    app: &Signex,
+    args: &CommandArgs,
+) -> Result<
+    (
+        signex_types::schematic::Point,
+        signex_types::schematic::Point,
+    ),
+    String,
+> {
+    let start = app.grid_point(args, "start")?;
+    let end = app.grid_point(args, "end")?;
+    if start.x == end.x || start.y == end.y {
+        return Err("`start` and `end` must be opposite corners of a region".to_string());
+    }
+    Ok((start, end))
+}
+
+fn place_and_answer(app: &mut Signex, directive: SchDirective) -> Result<CommandOutcome, String> {
+    app.place_directive(directive.clone())?;
+    Ok(CommandOutcome::Answered(answer(app, &directive)))
+}
+
+fn no_erc_named(app: &Signex, args: &CommandArgs) -> Result<uuid::Uuid, String> {
+    let Some(OperandValue::Text(id)) = args.operand("id") else {
+        return Err("operand `id` is missing".to_string());
+    };
+    let id = uuid::Uuid::parse_str(id.trim())
+        .map_err(|_| format!("`id`: `{id}` is not a directive id"))?;
+    let engine = app
+        .document_state
+        .edit_engine()
+        .ok_or_else(|| "no schematic is open".to_string())?;
+    engine
+        .document()
+        .no_erc_directives
+        .iter()
+        .any(|d| d.uuid == id)
+        .then_some(id)
+        .ok_or_else(|| format!("no No-ERC directive {id} is on this sheet"))
+}
+
+fn blanket_named(app: &Signex, args: &CommandArgs) -> Result<SchDirective, String> {
+    let Some(OperandValue::Text(id)) = args.operand("id") else {
+        return Err("operand `id` is missing".to_string());
+    };
+    let id = uuid::Uuid::parse_str(id.trim())
+        .map_err(|_| format!("`id`: `{id}` is not a directive id"))?;
+    let engine = app
+        .document_state
+        .edit_engine()
+        .ok_or_else(|| "no schematic is open".to_string())?;
+    engine
+        .document()
+        .directives
+        .iter()
+        .find(|d| d.uuid() == id)
+        .cloned()
+        .ok_or_else(|| format!("no directive {id} is on this sheet"))
 }

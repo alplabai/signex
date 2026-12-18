@@ -35,10 +35,7 @@ pub(crate) struct RunWatch {
 
 impl Signex {
     pub(crate) fn watch_run(&self) -> RunWatch {
-        RunWatch {
-            mark: signex_engine::step_mark(),
-            minted: self.document_state.next_undo_group,
-        }
+        watch_run(self)
     }
 
     /// `outcome` with the undo group its run landed in, when it ran.
@@ -48,31 +45,13 @@ impl Signex {
         watch: RunWatch,
         surface: RequestSurface,
     ) -> RequestOutcome {
-        let watch = self.past_person_drafts(watch);
-        // A query records no step and mints no group, so it finds none.
-        match outcome {
-            RequestOutcome::Ran { undo_group: None } => RequestOutcome::Ran {
-                undo_group: self.landed_group(watch, surface),
-            },
-            RequestOutcome::Answered {
-                data,
-                undo_group: None,
-            } => RequestOutcome::Answered {
-                data,
-                undo_group: self.landed_group(watch, surface),
-            },
-            other => other,
-        }
+        with_landed_group(self, outcome, watch, surface)
     }
 
     /// `watch` past the person's drafts an edit list landed in the run: those
     /// steps are the person's own, never the run's group (#3615).
     fn past_person_drafts(&mut self, watch: RunWatch) -> RunWatch {
-        let drafts = self.agent.drafts_landed.take();
-        RunWatch {
-            mark: drafts.map_or(watch.mark, |landed| landed.max(watch.mark)),
-            ..watch
-        }
+        past_person_drafts(self, watch)
     }
 
     fn landed_group(
@@ -80,21 +59,7 @@ impl Signex {
         watch: RunWatch,
         surface: RequestSurface,
     ) -> Option<signex_engine::UndoGroupId> {
-        let docs = &self.document_state;
-        if let Some(newest) = docs.next_undo_group.checked_sub(1)
-            && docs.next_undo_group > watch.minted
-        {
-            let group = signex_engine::UndoGroupId::new(newest);
-            let held = docs.engines.values().any(|e| e.has_undo_group(group))
-                || docs.boards.values().any(|b| b.has_undo_group(group));
-            if held {
-                return Some(group);
-            }
-        }
-        if matches!(surface, RequestSurface::Gui { .. }) {
-            return None;
-        }
-        self.group_plain_steps(watch.mark)
+        landed_group(self, watch, surface)
     }
 
     /// Put the plain steps recorded after `mark` into one new group and
@@ -104,6 +69,73 @@ impl Signex {
         &mut self,
         mark: signex_engine::StepMark,
     ) -> Option<signex_engine::UndoGroupId> {
-        self.document_state.group_steps_after(mark)
+        group_plain_steps(self, mark)
     }
+}
+
+fn watch_run(app: &Signex) -> RunWatch {
+    RunWatch {
+        mark: signex_engine::step_mark(),
+        minted: app.document_state.next_undo_group,
+    }
+}
+
+fn with_landed_group(
+    app: &mut Signex,
+    outcome: RequestOutcome,
+    watch: RunWatch,
+    surface: RequestSurface,
+) -> RequestOutcome {
+    let watch = app.past_person_drafts(watch);
+    // A query records no step and mints no group, so it finds none.
+    match outcome {
+        RequestOutcome::Ran { undo_group: None } => RequestOutcome::Ran {
+            undo_group: app.landed_group(watch, surface),
+        },
+        RequestOutcome::Answered {
+            data,
+            undo_group: None,
+        } => RequestOutcome::Answered {
+            data,
+            undo_group: app.landed_group(watch, surface),
+        },
+        other => other,
+    }
+}
+
+fn past_person_drafts(app: &mut Signex, watch: RunWatch) -> RunWatch {
+    let drafts = app.agent.drafts_landed.take();
+    RunWatch {
+        mark: drafts.map_or(watch.mark, |landed| landed.max(watch.mark)),
+        ..watch
+    }
+}
+
+fn landed_group(
+    app: &mut Signex,
+    watch: RunWatch,
+    surface: RequestSurface,
+) -> Option<signex_engine::UndoGroupId> {
+    let docs = &app.document_state;
+    if let Some(newest) = docs.next_undo_group.checked_sub(1)
+        && docs.next_undo_group > watch.minted
+    {
+        let group = signex_engine::UndoGroupId::new(newest);
+        let held = docs.engines.values().any(|e| e.has_undo_group(group))
+            || docs.boards.values().any(|b| b.has_undo_group(group));
+        if held {
+            return Some(group);
+        }
+    }
+    if matches!(surface, RequestSurface::Gui { .. }) {
+        return None;
+    }
+    app.group_plain_steps(watch.mark)
+}
+
+fn group_plain_steps(
+    app: &mut Signex,
+    mark: signex_engine::StepMark,
+) -> Option<signex_engine::UndoGroupId> {
+    app.document_state.group_steps_after(mark)
 }

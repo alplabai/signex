@@ -176,23 +176,32 @@ impl Signex {
         label: MessageId,
         commands: Vec<BoardCommand>,
     ) -> Result<bool, String> {
-        if commands.is_empty() {
-            return Ok(false);
-        }
-        let revision = self
-            .document_state
-            .board_engine(path)
-            .map(|engine| engine.revision())
-            .ok_or("the board is not open")?;
-        let label = t!(self.ui_state.i18n, label).into_string();
-        let step = CheckedStep {
-            label: &label,
-            expected_revision: revision,
-        };
-        self.execute_board_commands(path, commands, Some(step))
-            .map(|patches| !patches.is_empty())
-            .map_err(|error| error.to_string())
+        run_footprint_step(self, path, label, commands)
     }
+}
+
+fn run_footprint_step(
+    app: &mut Signex,
+    path: &Path,
+    label: MessageId,
+    commands: Vec<BoardCommand>,
+) -> Result<bool, String> {
+    if commands.is_empty() {
+        return Ok(false);
+    }
+    let revision = app
+        .document_state
+        .board_engine(path)
+        .map(|engine| engine.revision())
+        .ok_or("the board is not open")?;
+    let label = t!(app.ui_state.i18n, label).into_string();
+    let step = CheckedStep {
+        label: &label,
+        expected_revision: revision,
+    };
+    app.execute_board_commands(path, commands, Some(step))
+        .map(|patches| !patches.is_empty())
+        .map_err(|error| error.to_string())
 }
 
 /// The edit the operands name, run: the board, the footprints and whether

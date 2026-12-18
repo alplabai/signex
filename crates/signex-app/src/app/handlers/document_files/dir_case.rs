@@ -81,18 +81,14 @@ impl crate::app::state::DocumentState {
 impl Signex {
     /// The identity rule of `path`, read from the document state.
     fn identity_rule(&self, path: &Path) -> IdentityRule {
-        self.document_state.identity_rule(path)
+        identity_rule(self, path)
     }
 
     /// The identity rule for `path` when it is known: the owning project's
     /// once its own probe landed, else its directory's probe. `None` while
     /// neither has answered. An undecided probe answers "folds".
     pub(crate) fn identity_answer(&self, path: &Path) -> Option<CaseFold> {
-        match self.identity_rule(path) {
-            IdentityRule::Decided(fold) => Some(fold),
-            IdentityRule::Assumed => Some(undecided_identity_fold()),
-            IdentityRule::Unknown => None,
-        }
+        identity_answer(self, path)
     }
 
     /// The rule that says whether two spellings of `path` are one file. Until
@@ -100,7 +96,7 @@ impl Signex {
     /// edits, one document for two files only costs a tab. Not the netlist key
     /// rule, which is [`Self::fold_for_path`].
     pub(crate) fn identity_fold_for(&self, path: &Path) -> CaseFold {
-        self.identity_decision(path).fold
+        identity_fold_for(self, path)
     }
 
     /// [`Self::identity_fold_for`] plus whether a probe DECIDED it or it was
@@ -108,7 +104,7 @@ impl Signex {
     /// spellings' dirty markers only when decided: under an assumed fold
     /// they can be separate files that were never written.
     pub(crate) fn identity_decision(&self, path: &Path) -> FoldAnswer {
-        self.document_state.identity_decision(path)
+        identity_decision(self, path)
     }
 
     /// The rule a path list (`global_libraries.toml`) merges spellings by:
@@ -116,12 +112,7 @@ impl Signex {
     /// assumed fold two spellings can be two real libraries, and merging
     /// them would drop one from the list.
     pub(crate) fn listed_path_fold(&self, path: &Path) -> CaseFold {
-        let answer = self.identity_decision(path);
-        if answer.decided {
-            answer.fold
-        } else {
-            CaseFold::PRESERVE
-        }
+        listed_path_fold(self, path)
     }
 
     /// Store the directory probes a Save All just ran, so the plan's writes
@@ -132,68 +123,20 @@ impl Signex {
         decided: &std::collections::HashMap<PathBuf, bool>,
         undecided: &[(PathBuf, CaseProbeOutcome)],
     ) {
-        let answers = decided
-            .iter()
-            .map(|(dir, ignores_case)| (dir, CaseProbeOutcome::Decided(*ignores_case)))
-            .chain(
-                undecided
-                    .iter()
-                    .map(|(dir, outcome)| (dir, outcome.clone())),
-            );
-        for (dir, outcome) in answers {
-            if self.document_state.dir_case.record(dir, outcome.clone())
-                && !matches!(outcome, CaseProbeOutcome::Decided(_))
-            {
-                crate::diagnostics::log_warning(undecided_message(
-                    &outcome,
-                    dir,
-                    undecided_identity_fold(),
-                ));
-            }
-        }
+        record_save_all_probes(self, decided, undecided)
     }
 
     /// Start the probe of `path`'s directory unless its rule is known or a
     /// probe is already running.
     pub(crate) fn probe_dir_case_if_unknown(&mut self, path: &Path) -> Task<Message> {
-        if self.identity_answer(path).is_some() {
-            return Task::none();
-        }
-        match path.parent() {
-            Some(dir) if self.document_state.dir_case.begin_probe(dir) => {
-                spawn_dir_case_probe(dir.to_path_buf())
-            }
-            _ => Task::none(),
-        }
+        probe_dir_case_if_unknown(self, path)
     }
 
     /// Start the identity probe of every open document's directory that has
     /// none yet, so the routes that cannot wait for it (Navigator, ERC,
     /// project tree, descend) fold only for the milliseconds a probe takes.
     pub(crate) fn warm_document_dir_probes(&mut self) -> Task<Message> {
-        let unknown: Vec<PathBuf> = self
-            .document_state
-            .tabs
-            .iter()
-            .filter(|tab| {
-                use crate::app::TabKind;
-                matches!(
-                    tab.kind,
-                    TabKind::Schematic
-                        | TabKind::Pcb
-                        | TabKind::SymbolEditor(_)
-                        | TabKind::FootprintEditor(_)
-                )
-            })
-            .map(|tab| tab.path.clone())
-            .filter(|path| self.identity_answer(path).is_none())
-            .collect();
-        Task::batch(
-            unknown
-                .iter()
-                .map(|path| self.probe_dir_case_if_unknown(path))
-                .collect::<Vec<_>>(),
-        )
+        warm_document_dir_probes(self)
     }
 
     /// A directory's probe landed: store it. First answer wins.
@@ -202,20 +145,7 @@ impl Signex {
         dir: PathBuf,
         answer: CaseProbeOutcome,
     ) -> Task<Message> {
-        if self.document_state.dir_case.record(&dir, answer.clone()) {
-            self.report_dir_case_answer(&dir, &answer);
-        }
-        let mut tasks: Vec<Task<Message>> = self
-            .document_state
-            .dir_case
-            .take_deferred_opens(&dir)
-            .into_iter()
-            .map(|request| self.reopen_deferred(request))
-            .collect();
-        for path in self.document_state.dir_case.take_deferred_saves(&dir) {
-            tasks.push(self.resume_deferred_save(path));
-        }
-        Task::batch(tasks)
+        handle_dir_case_probed(self, dir, answer)
     }
 
     /// What Ctrl+S does about other spellings of the file it is about to
@@ -225,39 +155,14 @@ impl Signex {
     /// Several under a folding rule: write only if they all encode alike,
     /// else refuse (logged, both documents stay dirty).
     pub(crate) fn guard_spelling_save(&mut self, path: &Path) -> anyhow::Result<SaveGuard> {
-        let held = self.held_spellings(path, self.identity_fold_for(path));
-        if held.len() < 2 {
-            return Ok(SaveGuard::Clear);
-        }
-        if self.identity_answer(path).is_none() {
-            let probe = self.probe_dir_case_if_unknown(path);
-            self.document_state.dir_case.defer_save(path.to_path_buf());
-            return Ok(SaveGuard::Waiting(probe));
-        }
-        self.ensure_variants_agree(&held)?;
-        Ok(SaveGuard::Clear)
+        guard_spelling_save(self, path)
     }
 
     /// Run a Ctrl+S that waited for its directory's rule, if that document is
     /// still the one in front of the user: the main window's active one, or
     /// the one an undocked window shows.
     fn resume_deferred_save(&mut self, path: PathBuf) -> Task<Message> {
-        if self.document_state.active_path.as_deref() != Some(path.as_path()) {
-            if let Some(window) = self.undocked_schematic_window(&path) {
-                return self.run_in_window_document(window, |app| {
-                    app.handle_active_document_save_requested()
-                });
-            }
-            let message = save_skipped_message(&path);
-            crate::diagnostics::log_warning(&message);
-            if self.document_view.card_slot_free() {
-                self.document_view.error_notice = Some(crate::app::state::ErrorNotice::save(
-                    crate::app::state::untranslated(message),
-                ));
-            }
-            return Task::none();
-        }
-        self.handle_active_document_save_requested()
+        resume_deferred_save(self, path)
     }
 
     /// Say what a first answer for `dir` means for the user: an undecided
@@ -265,46 +170,196 @@ impl Signex {
     /// of one file are now known to alias. Neither is merged or closed; the
     /// save guard keeps both safe.
     fn report_dir_case_answer(&self, dir: &Path, answer: &CaseProbeOutcome) {
-        if !matches!(answer, CaseProbeOutcome::Decided(_)) {
-            crate::diagnostics::log_warning(undecided_message(
-                answer,
-                dir,
-                undecided_identity_fold(),
-            ));
-        }
-        let mut by_file: std::collections::BTreeMap<String, Vec<&Path>> = Default::default();
-        for held in self
-            .document_state
-            .engines
-            .keys()
-            .filter(|held| held.parent() == Some(dir))
-        {
-            let key = path_key_with(held, self.identity_fold_for(held));
-            by_file.entry(key).or_default().push(held);
-        }
-        for mut spellings in by_file.into_values().filter(|group| group.len() > 1) {
-            spellings.sort();
-            crate::diagnostics::log_warning(aliased_documents_message(&spellings));
-        }
+        report_dir_case_answer(self, dir, answer)
     }
 
     /// Run an open that waited for its directory's rule. One started behind
     /// the person's tab stays behind it (#3044).
     pub(crate) fn reopen_deferred(&mut self, request: PathBuf) -> Task<Message> {
-        let behind = self.document_state.pending_opens.is_behind(&request);
-        self.document_state.pending_opens.remove_untracked(&request);
-        let opened = if behind {
-            // A refusal is raised as the Open Failed notice in there.
-            self.open_board_behind(request.clone()).ok()
-        } else {
-            self.open_document_path(request.clone())
-                .map_err(|error| self.report_refused_open(&error))
-                .ok()
-        };
-        // No SchematicOpened will come for a refused open: a descent parked
-        // on this claim must still answer (#1756).
-        opened.unwrap_or_else(|| self.settle_untracked_open(&request))
+        reopen_deferred(self, request)
     }
+}
+
+fn identity_rule(app: &Signex, path: &Path) -> IdentityRule {
+    app.document_state.identity_rule(path)
+}
+
+fn identity_answer(app: &Signex, path: &Path) -> Option<CaseFold> {
+    match app.identity_rule(path) {
+        IdentityRule::Decided(fold) => Some(fold),
+        IdentityRule::Assumed => Some(undecided_identity_fold()),
+        IdentityRule::Unknown => None,
+    }
+}
+
+fn identity_fold_for(app: &Signex, path: &Path) -> CaseFold {
+    app.identity_decision(path).fold
+}
+
+fn identity_decision(app: &Signex, path: &Path) -> FoldAnswer {
+    app.document_state.identity_decision(path)
+}
+
+fn listed_path_fold(app: &Signex, path: &Path) -> CaseFold {
+    let answer = app.identity_decision(path);
+    if answer.decided {
+        answer.fold
+    } else {
+        CaseFold::PRESERVE
+    }
+}
+
+fn record_save_all_probes(
+    app: &mut Signex,
+    decided: &std::collections::HashMap<PathBuf, bool>,
+    undecided: &[(PathBuf, CaseProbeOutcome)],
+) {
+    let answers = decided
+        .iter()
+        .map(|(dir, ignores_case)| (dir, CaseProbeOutcome::Decided(*ignores_case)))
+        .chain(
+            undecided
+                .iter()
+                .map(|(dir, outcome)| (dir, outcome.clone())),
+        );
+    for (dir, outcome) in answers {
+        if app.document_state.dir_case.record(dir, outcome.clone())
+            && !matches!(outcome, CaseProbeOutcome::Decided(_))
+        {
+            crate::diagnostics::log_warning(undecided_message(
+                &outcome,
+                dir,
+                undecided_identity_fold(),
+            ));
+        }
+    }
+}
+
+fn probe_dir_case_if_unknown(app: &mut Signex, path: &Path) -> Task<Message> {
+    if app.identity_answer(path).is_some() {
+        return Task::none();
+    }
+    match path.parent() {
+        Some(dir) if app.document_state.dir_case.begin_probe(dir) => {
+            spawn_dir_case_probe(dir.to_path_buf())
+        }
+        _ => Task::none(),
+    }
+}
+
+fn warm_document_dir_probes(app: &mut Signex) -> Task<Message> {
+    let unknown: Vec<PathBuf> = app
+        .document_state
+        .tabs
+        .iter()
+        .filter(|tab| {
+            use crate::app::TabKind;
+            matches!(
+                tab.kind,
+                TabKind::Schematic
+                    | TabKind::Pcb
+                    | TabKind::SymbolEditor(_)
+                    | TabKind::FootprintEditor(_)
+            )
+        })
+        .map(|tab| tab.path.clone())
+        .filter(|path| app.identity_answer(path).is_none())
+        .collect();
+    Task::batch(
+        unknown
+            .iter()
+            .map(|path| app.probe_dir_case_if_unknown(path))
+            .collect::<Vec<_>>(),
+    )
+}
+
+fn handle_dir_case_probed(
+    app: &mut Signex,
+    dir: PathBuf,
+    answer: CaseProbeOutcome,
+) -> Task<Message> {
+    if app.document_state.dir_case.record(&dir, answer.clone()) {
+        app.report_dir_case_answer(&dir, &answer);
+    }
+    let mut tasks: Vec<Task<Message>> = app
+        .document_state
+        .dir_case
+        .take_deferred_opens(&dir)
+        .into_iter()
+        .map(|request| app.reopen_deferred(request))
+        .collect();
+    for path in app.document_state.dir_case.take_deferred_saves(&dir) {
+        tasks.push(app.resume_deferred_save(path));
+    }
+    Task::batch(tasks)
+}
+
+fn guard_spelling_save(app: &mut Signex, path: &Path) -> anyhow::Result<SaveGuard> {
+    let held = app.held_spellings(path, app.identity_fold_for(path));
+    if held.len() < 2 {
+        return Ok(SaveGuard::Clear);
+    }
+    if app.identity_answer(path).is_none() {
+        let probe = app.probe_dir_case_if_unknown(path);
+        app.document_state.dir_case.defer_save(path.to_path_buf());
+        return Ok(SaveGuard::Waiting(probe));
+    }
+    app.ensure_variants_agree(&held)?;
+    Ok(SaveGuard::Clear)
+}
+
+fn resume_deferred_save(app: &mut Signex, path: PathBuf) -> Task<Message> {
+    if app.document_state.active_path.as_deref() != Some(path.as_path()) {
+        if let Some(window) = app.undocked_schematic_window(&path) {
+            return app
+                .run_in_window_document(window, |app| app.handle_active_document_save_requested());
+        }
+        let message = save_skipped_message(&path);
+        crate::diagnostics::log_warning(&message);
+        if app.document_view.card_slot_free() {
+            app.document_view.error_notice = Some(crate::app::state::ErrorNotice::save(
+                crate::app::state::untranslated(message),
+            ));
+        }
+        return Task::none();
+    }
+    app.handle_active_document_save_requested()
+}
+
+fn report_dir_case_answer(app: &Signex, dir: &Path, answer: &CaseProbeOutcome) {
+    if !matches!(answer, CaseProbeOutcome::Decided(_)) {
+        crate::diagnostics::log_warning(undecided_message(answer, dir, undecided_identity_fold()));
+    }
+    let mut by_file: std::collections::BTreeMap<String, Vec<&Path>> = Default::default();
+    for held in app
+        .document_state
+        .engines
+        .keys()
+        .filter(|held| held.parent() == Some(dir))
+    {
+        let key = path_key_with(held, app.identity_fold_for(held));
+        by_file.entry(key).or_default().push(held);
+    }
+    for mut spellings in by_file.into_values().filter(|group| group.len() > 1) {
+        spellings.sort();
+        crate::diagnostics::log_warning(aliased_documents_message(&spellings));
+    }
+}
+
+fn reopen_deferred(app: &mut Signex, request: PathBuf) -> Task<Message> {
+    let behind = app.document_state.pending_opens.is_behind(&request);
+    app.document_state.pending_opens.remove_untracked(&request);
+    let opened = if behind {
+        // A refusal is raised as the Open Failed notice in there.
+        app.open_board_behind(request.clone()).ok()
+    } else {
+        app.open_document_path(request.clone())
+            .map_err(|error| app.report_refused_open(&error))
+            .ok()
+    };
+    // No SchematicOpened will come for a refused open: a descent parked
+    // on this claim must still answer (#1756).
+    opened.unwrap_or_else(|| app.settle_untracked_open(&request))
 }
 
 /// Messages keeps about 160 bytes of a line, so the advice leads and the

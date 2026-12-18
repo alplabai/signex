@@ -43,22 +43,13 @@ impl Signex {
     /// Every Properties context with its origin: the main slot's, then each
     /// window's own.
     fn timing_panels_mut(&mut self) -> impl Iterator<Item = (Origin, &mut TimingPanelState)> {
-        let docs = &mut self.document_view;
-        std::iter::once((None, &mut docs.panel_ctx.annotation.timing)).chain(
-            docs.window_panel_ctx
-                .iter_mut()
-                .map(|(id, c)| (Some(*id), &mut c.annotation.timing)),
-        )
+        timing_panels_mut(self)
     }
 
     /// The Properties `origin` names; the main slot's once that window is
     /// gone.
     fn timing_panel_of(&mut self, origin: Origin) -> &mut TimingPanelState {
-        let docs = &mut self.document_view;
-        match origin.and_then(|id| docs.window_panel_ctx.get_mut(&id)) {
-            Some(ctx) => &mut ctx.annotation.timing,
-            None => &mut docs.panel_ctx.annotation.timing,
-        }
+        timing_panel_of(self, origin)
     }
 
     /// The typed drafts of the sheets `matches` picks, taken out of every
@@ -68,22 +59,7 @@ impl Signex {
         &mut self,
         matches: &dyn Fn(&Path) -> bool,
     ) -> Vec<(Origin, TimingSource)> {
-        let mut taken = Vec::new();
-        for (origin, panel) in self.timing_panels_mut() {
-            let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut panel.owed)
-                .into_iter()
-                .partition(|draft| matches(&draft.sheet));
-            panel.owed = rest;
-            taken.extend(mine.into_iter().map(|draft| (origin, draft)));
-            if let Some(source) = panel.source.as_mut()
-                && source.is_draft()
-                && matches(&source.sheet)
-            {
-                taken.push((origin, source.clone()));
-                source.committed();
-            }
-        }
-        taken
+        take_timing_drafts(self, matches)
     }
 
     /// Write every typed timing draft of the sheets `matches` picks, each
@@ -91,18 +67,14 @@ impl Signex {
     /// a close, an export or a quit, so what the field shows is what is
     /// written. A refused draft is kept and said in Messages.
     pub(crate) fn commit_timing_drafts_where(&mut self, matches: &dyn Fn(&Path) -> bool) {
-        for (origin, draft) in self.take_timing_drafts(matches) {
-            self.land_timing_draft(origin, draft, true);
-        }
+        commit_timing_drafts_where(self, matches)
     }
 
     /// Write the active sheet's timing drafts: before a Delete or a Cut, so
     /// a Delete's undo brings the typed text back. The clipboard carries no
     /// drawing, so a Cut leaves the diagram, holding the typed text.
     pub(crate) fn commit_active_timing_drafts(&mut self) {
-        if let Some(path) = self.document_state.active_path.clone() {
-            self.commit_timing_drafts_where(&|sheet: &Path| sheet == path);
-        }
+        commit_active_timing_drafts(self)
     }
 
     /// Run after every message: a draft whose diagram is no longer the
@@ -110,213 +82,320 @@ impl Signex {
     /// owed drafts of every Properties, the windows' included, are written
     /// now. A field that matches the sheet follows it (an undo).
     pub(crate) fn settle_timing_drafts(&mut self) {
-        let selected = self.selected_timing_diagram();
-        let timing = &mut self.document_view.panel_ctx.annotation.timing;
-        let keeps = |source: &TimingSource| {
-            selected
-                .as_ref()
-                .is_some_and(|(s, id)| source.is_of(s, *id))
-        };
-        if let Some(source) = timing.source.take_if(|source| !keeps(source))
-            && source.is_draft()
-        {
-            timing.owed.push(source);
-        }
-        let mut owed: Vec<(Origin, TimingSource)> = Vec::new();
-        for (origin, panel) in self.timing_panels_mut() {
-            let ready = panel.owed.extract_if(.., |d| !d.refused);
-            owed.extend(ready.map(|draft| (origin, draft)));
-        }
-        for (origin, draft) in owed {
-            self.land_timing_draft(origin, draft, false);
-        }
-        self.follow_stored_timing_source();
+        settle_timing_drafts(self)
     }
 
     /// A message starts or ends: its refusals are said afresh (#3579).
     pub(crate) fn reset_timing_refusals_said(&mut self) {
-        self.ui_state.timing.refusals_said.clear();
+        reset_timing_refusals_said(self)
     }
 
     /// The drafts a headless end says itself (`say_unwritten_timing_drafts`):
     /// the commits before it do not say them again (#3579).
     pub(crate) fn hush_timing_refusals(&mut self) {
-        let keys: Vec<_> = (self.timing_drafts())
-            .map(|draft| (draft.sheet.clone(), draft.diagram))
-            .collect();
-        self.ui_state.timing.refusals_said.extend(keys);
+        hush_timing_refusals(self)
     }
 
     /// The timing drafts of a Properties that goes away (a window closed or
     /// reattached): owed to their sheets in the main slot, which the next
     /// settle writes. The field is taken only when typed in.
     pub(crate) fn owe_timing_drafts_of(&mut self, timing: &mut TimingPanelState) {
-        let mut drafts = std::mem::take(&mut timing.owed);
-        drafts.extend(timing.source.take().filter(TimingSource::is_draft));
-        for draft in &mut drafts {
-            draft.refused = false;
-        }
-        let main = &mut self.document_view.panel_ctx.annotation.timing;
-        main.owed.extend(drafts);
+        owe_timing_drafts_of(self, timing)
     }
 
     /// Write `draft`, taken from the Properties `origin`; a refused one goes
     /// back there, into its field when that still shows its diagram.
     /// `retry` says the refusal again for a draft refused before.
-    fn land_timing_draft(&mut self, origin: Origin, mut draft: TimingSource, retry: bool) {
-        let label = self.timing_draft_label(&draft);
-        match self.write_timing_draft(&draft) {
-            Landed::Written => {}
-            Landed::Refused(reason) => {
-                draft.refusal = Some(reason.clone());
-                // Said once per message however many commits it runs (#3579).
-                let first = (self.ui_state.timing.refusals_said)
-                    .insert((draft.sheet.clone(), draft.diagram));
-                if (retry || !draft.refused) && first {
-                    crate::diagnostics::log_warning(
-                        t!(self.ui_state.i18n, ids::TIMING_DRAFT_REFUSED,
-                            "name" => label, "reason" => reason)
-                        .into_string(),
-                    );
-                }
-                draft.refused = true;
-                let timing = self.timing_panel_of(origin);
-                match timing.source.as_mut() {
-                    Some(source) if source.is_of(&draft.sheet, draft.diagram) => {
-                        *source = draft;
-                    }
-                    _ => timing.owed.push(draft),
-                }
-            }
-            Landed::Gone => {
-                let sheet = draft.sheet.file_name().map_or_else(
-                    || draft.sheet.display().to_string(),
-                    |name| name.to_string_lossy().into_owned(),
-                );
-                crate::diagnostics::log_warning(
-                    t!(self.ui_state.i18n, ids::TIMING_DRAFT_DROPPED,
-                        "name" => label, "sheet" => sheet)
-                    .into_string(),
-                );
-            }
-        }
+    fn land_timing_draft(&mut self, origin: Origin, draft: TimingSource, retry: bool) {
+        land_timing_draft(self, origin, draft, retry)
     }
 
     /// One edit of the draft's diagram on the draft's own sheet.
     fn write_timing_draft(&mut self, draft: &TimingSource) -> Landed {
-        let edit = TimingEdit {
-            source: draft.edited.then(|| draft.text()),
-            name: draft.name.clone(),
-            ..TimingEdit::default()
-        };
-        if edit.is_empty() {
-            return Landed::Written;
-        }
-        let present = (self.document_state.engines.get(&draft.sheet))
-            .is_some_and(|engine| timing_diagram_in(engine.document(), draft.diagram).is_some());
-        if !present {
-            return Landed::Gone;
-        }
-        let id = draft.diagram;
-        match self.on_edit_target(&draft.sheet, |app| app.edit_timing_diagram(id, &edit)) {
-            Ok(_) => Landed::Written,
-            Err(reason) => Landed::Refused(reason),
-        }
+        write_timing_draft(self, draft)
     }
 
     /// What Messages calls the draft's diagram.
     pub(super) fn timing_draft_label(&self, draft: &TimingSource) -> String {
-        let engine = self.document_state.engines.get(&draft.sheet);
-        let sheet = engine.map(signex_engine::Engine::document);
-        let found = sheet.and_then(|sheet| {
-            sheet
-                .timing_diagrams()
-                .enumerate()
-                .find(|(_, d)| d.uuid == draft.diagram)
-        });
-        match found {
-            Some((index, diagram)) => diagram.display_name(index, draft.facts.head.as_deref()),
-            None => draft.diagram.to_string(),
-        }
+        timing_draft_label(self, draft)
     }
 
     /// The selected timing diagram of the active sheet: its sheet and id.
     pub(crate) fn selected_timing_diagram(&self) -> Option<(std::path::PathBuf, uuid::Uuid)> {
-        let ctx = &self.document_view.panel_ctx;
-        if ctx.selected_kind != Some(SelectedKind::Drawing) {
-            return None;
-        }
-        let Some(SchDrawing::TimingDiagram(diagram)) = &ctx.selected_drawing else {
-            return None;
-        };
-        if ctx.selected_uuid != Some(diagram.uuid) {
-            return None;
-        }
-        let sheet = self.document_state.active_path.clone()?;
-        Some((sheet, diagram.uuid))
+        selected_timing_diagram(self)
     }
 
     /// Every typed timing draft, in every Properties.
     pub(super) fn timing_drafts(&self) -> impl Iterator<Item = &TimingSource> {
-        let docs = &self.document_view;
-        std::iter::once(&docs.panel_ctx)
-            .chain(docs.window_panel_ctx.values())
-            .flat_map(|ctx| ctx.annotation.timing.drafts())
+        timing_drafts(self)
     }
 
     /// The sheets a typed timing draft waits on, in every Properties.
     pub(crate) fn timing_draft_sheets(&self) -> Vec<std::path::PathBuf> {
-        (self.timing_drafts())
-            .map(|draft| draft.sheet.clone())
-            .collect()
+        timing_draft_sheets(self)
     }
 
     /// [`Self::timing_draft_sheets`] without the refused drafts: what a
     /// Save All can write (#3579).
     pub(crate) fn writable_timing_draft_sheets(&self) -> Vec<std::path::PathBuf> {
-        (self.timing_drafts())
-            .filter(|draft| !draft.refused)
-            .map(|draft| draft.sheet.clone())
-            .collect()
+        writable_timing_draft_sheets(self)
     }
 
     /// Drop the timing drafts of the sheets `matches` picks, unwritten: a
     /// discard throws them away with the sheet's other edits. Each dropped
     /// draft is said in Messages (#3578).
     pub(crate) fn drop_timing_drafts_where(&mut self, matches: &dyn Fn(&Path) -> bool) {
-        self.drop_timing_drafts_matching(&|draft: &TimingSource| matches(&draft.sheet));
+        drop_timing_drafts_where(self, matches)
     }
 
     /// Drop the timing drafts `picks` chooses, each said in Messages; a
     /// field it picks goes even when it holds no draft.
     pub(super) fn drop_timing_drafts_matching(&mut self, picks: &dyn Fn(&TimingSource) -> bool) {
-        let mut dropped = Vec::new();
-        for (_, panel) in self.timing_panels_mut() {
-            dropped.extend(panel.owed.extract_if(.., |draft| picks(draft)));
-            if let Some(source) = panel.source.take_if(|s| picks(s))
-                && source.is_draft()
-            {
-                dropped.push(source);
-            }
-        }
-        for draft in &dropped {
-            let label = self.timing_draft_label(draft);
-            // Whole: the full path would push the point past the record cut.
-            crate::diagnostics::log_worded_warning(
-                t!(self.ui_state.i18n, ids::TIMING_DRAFT_DISCARDED,
-                    "name" => label, "sheet" => draft.sheet.display().to_string())
-                .into_string(),
-            );
-        }
+        drop_timing_drafts_matching(self, picks)
     }
 
     /// A sheet was renamed or moved: its timing drafts follow it.
     pub(crate) fn rekey_timing_drafts(&mut self, old: &Path, new: &Path) {
-        for (_, panel) in self.timing_panels_mut() {
-            let fields = panel.source.iter_mut().chain(panel.owed.iter_mut());
-            for draft in fields.filter(|draft| draft.sheet == old) {
-                draft.sheet = new.to_path_buf();
+        rekey_timing_drafts(self, old, new)
+    }
+}
+
+fn timing_panels_mut(app: &mut Signex) -> impl Iterator<Item = (Origin, &mut TimingPanelState)> {
+    let docs = &mut app.document_view;
+    std::iter::once((None, &mut docs.panel_ctx.annotation.timing)).chain(
+        docs.window_panel_ctx
+            .iter_mut()
+            .map(|(id, c)| (Some(*id), &mut c.annotation.timing)),
+    )
+}
+
+fn timing_panel_of(app: &mut Signex, origin: Origin) -> &mut TimingPanelState {
+    let docs = &mut app.document_view;
+    match origin.and_then(|id| docs.window_panel_ctx.get_mut(&id)) {
+        Some(ctx) => &mut ctx.annotation.timing,
+        None => &mut docs.panel_ctx.annotation.timing,
+    }
+}
+
+fn take_timing_drafts(
+    app: &mut Signex,
+    matches: &dyn Fn(&Path) -> bool,
+) -> Vec<(Origin, TimingSource)> {
+    let mut taken = Vec::new();
+    for (origin, panel) in app.timing_panels_mut() {
+        let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut panel.owed)
+            .into_iter()
+            .partition(|draft| matches(&draft.sheet));
+        panel.owed = rest;
+        taken.extend(mine.into_iter().map(|draft| (origin, draft)));
+        if let Some(source) = panel.source.as_mut()
+            && source.is_draft()
+            && matches(&source.sheet)
+        {
+            taken.push((origin, source.clone()));
+            source.committed();
+        }
+    }
+    taken
+}
+
+fn commit_timing_drafts_where(app: &mut Signex, matches: &dyn Fn(&Path) -> bool) {
+    for (origin, draft) in app.take_timing_drafts(matches) {
+        app.land_timing_draft(origin, draft, true);
+    }
+}
+
+fn commit_active_timing_drafts(app: &mut Signex) {
+    if let Some(path) = app.document_state.active_path.clone() {
+        app.commit_timing_drafts_where(&|sheet: &Path| sheet == path);
+    }
+}
+
+fn settle_timing_drafts(app: &mut Signex) {
+    let selected = app.selected_timing_diagram();
+    let timing = &mut app.document_view.panel_ctx.annotation.timing;
+    let keeps = |source: &TimingSource| {
+        selected
+            .as_ref()
+            .is_some_and(|(s, id)| source.is_of(s, *id))
+    };
+    if let Some(source) = timing.source.take_if(|source| !keeps(source))
+        && source.is_draft()
+    {
+        timing.owed.push(source);
+    }
+    let mut owed: Vec<(Origin, TimingSource)> = Vec::new();
+    for (origin, panel) in app.timing_panels_mut() {
+        let ready = panel.owed.extract_if(.., |d| !d.refused);
+        owed.extend(ready.map(|draft| (origin, draft)));
+    }
+    for (origin, draft) in owed {
+        app.land_timing_draft(origin, draft, false);
+    }
+    app.follow_stored_timing_source();
+}
+
+fn reset_timing_refusals_said(app: &mut Signex) {
+    app.ui_state.timing.refusals_said.clear();
+}
+
+fn hush_timing_refusals(app: &mut Signex) {
+    let keys: Vec<_> = (app.timing_drafts())
+        .map(|draft| (draft.sheet.clone(), draft.diagram))
+        .collect();
+    app.ui_state.timing.refusals_said.extend(keys);
+}
+
+fn owe_timing_drafts_of(app: &mut Signex, timing: &mut TimingPanelState) {
+    let mut drafts = std::mem::take(&mut timing.owed);
+    drafts.extend(timing.source.take().filter(TimingSource::is_draft));
+    for draft in &mut drafts {
+        draft.refused = false;
+    }
+    let main = &mut app.document_view.panel_ctx.annotation.timing;
+    main.owed.extend(drafts);
+}
+
+fn land_timing_draft(app: &mut Signex, origin: Origin, mut draft: TimingSource, retry: bool) {
+    let label = app.timing_draft_label(&draft);
+    match app.write_timing_draft(&draft) {
+        Landed::Written => {}
+        Landed::Refused(reason) => {
+            draft.refusal = Some(reason.clone());
+            // Said once per message however many commits it runs (#3579).
+            let first =
+                (app.ui_state.timing.refusals_said).insert((draft.sheet.clone(), draft.diagram));
+            if (retry || !draft.refused) && first {
+                crate::diagnostics::log_warning(
+                    t!(app.ui_state.i18n, ids::TIMING_DRAFT_REFUSED,
+                            "name" => label, "reason" => reason)
+                    .into_string(),
+                );
             }
+            draft.refused = true;
+            let timing = app.timing_panel_of(origin);
+            match timing.source.as_mut() {
+                Some(source) if source.is_of(&draft.sheet, draft.diagram) => {
+                    *source = draft;
+                }
+                _ => timing.owed.push(draft),
+            }
+        }
+        Landed::Gone => {
+            let sheet = draft.sheet.file_name().map_or_else(
+                || draft.sheet.display().to_string(),
+                |name| name.to_string_lossy().into_owned(),
+            );
+            crate::diagnostics::log_warning(
+                t!(app.ui_state.i18n, ids::TIMING_DRAFT_DROPPED,
+                        "name" => label, "sheet" => sheet)
+                .into_string(),
+            );
+        }
+    }
+}
+
+fn write_timing_draft(app: &mut Signex, draft: &TimingSource) -> Landed {
+    let edit = TimingEdit {
+        source: draft.edited.then(|| draft.text()),
+        name: draft.name.clone(),
+        ..TimingEdit::default()
+    };
+    if edit.is_empty() {
+        return Landed::Written;
+    }
+    let present = (app.document_state.engines.get(&draft.sheet))
+        .is_some_and(|engine| timing_diagram_in(engine.document(), draft.diagram).is_some());
+    if !present {
+        return Landed::Gone;
+    }
+    let id = draft.diagram;
+    match app.on_edit_target(&draft.sheet, |app| app.edit_timing_diagram(id, &edit)) {
+        Ok(_) => Landed::Written,
+        Err(reason) => Landed::Refused(reason),
+    }
+}
+
+fn timing_draft_label(app: &Signex, draft: &TimingSource) -> String {
+    let engine = app.document_state.engines.get(&draft.sheet);
+    let sheet = engine.map(signex_engine::Engine::document);
+    let found = sheet.and_then(|sheet| {
+        sheet
+            .timing_diagrams()
+            .enumerate()
+            .find(|(_, d)| d.uuid == draft.diagram)
+    });
+    match found {
+        Some((index, diagram)) => diagram.display_name(index, draft.facts.head.as_deref()),
+        None => draft.diagram.to_string(),
+    }
+}
+
+fn selected_timing_diagram(app: &Signex) -> Option<(std::path::PathBuf, uuid::Uuid)> {
+    let ctx = &app.document_view.panel_ctx;
+    if ctx.selected_kind != Some(SelectedKind::Drawing) {
+        return None;
+    }
+    let Some(SchDrawing::TimingDiagram(diagram)) = &ctx.selected_drawing else {
+        return None;
+    };
+    if ctx.selected_uuid != Some(diagram.uuid) {
+        return None;
+    }
+    let sheet = app.document_state.active_path.clone()?;
+    Some((sheet, diagram.uuid))
+}
+
+fn timing_drafts(app: &Signex) -> impl Iterator<Item = &TimingSource> {
+    let docs = &app.document_view;
+    std::iter::once(&docs.panel_ctx)
+        .chain(docs.window_panel_ctx.values())
+        .flat_map(|ctx| ctx.annotation.timing.drafts())
+}
+
+fn timing_draft_sheets(app: &Signex) -> Vec<std::path::PathBuf> {
+    (app.timing_drafts())
+        .map(|draft| draft.sheet.clone())
+        .collect()
+}
+
+fn writable_timing_draft_sheets(app: &Signex) -> Vec<std::path::PathBuf> {
+    (app.timing_drafts())
+        .filter(|draft| !draft.refused)
+        .map(|draft| draft.sheet.clone())
+        .collect()
+}
+
+fn drop_timing_drafts_where(app: &mut Signex, matches: &dyn Fn(&Path) -> bool) {
+    app.drop_timing_drafts_matching(&|draft: &TimingSource| matches(&draft.sheet));
+}
+
+fn drop_timing_drafts_matching(app: &mut Signex, picks: &dyn Fn(&TimingSource) -> bool) {
+    let mut dropped = Vec::new();
+    for (_, panel) in app.timing_panels_mut() {
+        dropped.extend(panel.owed.extract_if(.., |draft| picks(draft)));
+        if let Some(source) = panel.source.take_if(|s| picks(s))
+            && source.is_draft()
+        {
+            dropped.push(source);
+        }
+    }
+    for draft in &dropped {
+        let label = app.timing_draft_label(draft);
+        // Whole: the full path would push the point past the record cut.
+        crate::diagnostics::log_worded_warning(
+            t!(app.ui_state.i18n, ids::TIMING_DRAFT_DISCARDED,
+                    "name" => label, "sheet" => draft.sheet.display().to_string())
+            .into_string(),
+        );
+    }
+}
+
+fn rekey_timing_drafts(app: &mut Signex, old: &Path, new: &Path) {
+    for (_, panel) in app.timing_panels_mut() {
+        let fields = panel.source.iter_mut().chain(panel.owed.iter_mut());
+        for draft in fields.filter(|draft| draft.sheet == old) {
+            draft.sheet = new.to_path_buf();
         }
     }
 }

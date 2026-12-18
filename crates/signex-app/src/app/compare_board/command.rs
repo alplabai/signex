@@ -67,10 +67,7 @@ impl Signex {
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> Ran {
-        match self.compare_target(command.as_str(), args) {
-            Ok(target) => self.start_compare_job(command, args, target, JobMode::Check),
-            Err(why) => refused(why),
-        }
+        check_board_against_schematic(self, command, args)
     }
 
     /// The project `args` names (by its file, a sheet or its board) and its
@@ -80,37 +77,56 @@ impl Signex {
         id: &str,
         args: &CommandArgs,
     ) -> Result<(ProjectId, PathBuf), String> {
-        let Some(OperandValue::Document(named)) = args.operand("document") else {
-            return Err(format!("`{id}` needs the operand `document`"));
-        };
-        let entry = self.resolve_document_target(named)?;
-        let docs = &self.document_state;
-        // The project by the one rule (`project_named`); a board named is
-        // the board compared, any other document names its project's board.
-        let project = self.project_named(named).map_err(|why| match why {
+        compare_target(self, id, args)
+    }
+}
+
+fn check_board_against_schematic(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> Ran {
+    match app.compare_target(command.as_str(), args) {
+        Ok(target) => app.start_compare_job(command, args, target, JobMode::Check),
+        Err(why) => refused(why),
+    }
+}
+
+fn compare_target(
+    app: &Signex,
+    id: &str,
+    args: &CommandArgs,
+) -> Result<(ProjectId, PathBuf), String> {
+    let Some(OperandValue::Document(named)) = args.operand("document") else {
+        return Err(format!("`{id}` needs the operand `document`"));
+    };
+    let entry = app.resolve_document_target(named)?;
+    let docs = &app.document_state;
+    // The project by the one rule (`project_named`); a board named is
+    // the board compared, any other document names its project's board.
+    let project = app.project_named(named).map_err(|why| match why {
             NoProjectNamed::Unresolved(why) => why,
             NoProjectNamed::NotInProject(name) => format!(
                 "`{id}` compares a project's board with its schematic, and {name} is not part of an open project"
             ),
         })?;
-        let board = match (entry.kind, entry.path) {
-            (DocumentKind::Pcb, Some(path)) => Some(path),
-            _ => Self::project_board(project),
-        };
-        let Some(board) = board else {
-            return Err(en_us(ids::COMPARE_BOARD_NO_BOARD));
-        };
-        if project_root_sheet_path(project).is_none() {
-            return Err(en_us(ids::COMPARE_BOARD_NO_SCHEMATIC));
-        }
-        if docs.board_engine(&board).is_none() {
-            return Err(format!(
-                "`{id}`: the board {} is not open; open it first (`open_document`)",
-                file_name(&board)
-            ));
-        }
-        Ok((project.id, board))
+    let board = match (entry.kind, entry.path) {
+        (DocumentKind::Pcb, Some(path)) => Some(path),
+        _ => Signex::project_board(project),
+    };
+    let Some(board) = board else {
+        return Err(en_us(ids::COMPARE_BOARD_NO_BOARD));
+    };
+    if project_root_sheet_path(project).is_none() {
+        return Err(en_us(ids::COMPARE_BOARD_NO_SCHEMATIC));
     }
+    if docs.board_engine(&board).is_none() {
+        return Err(format!(
+            "`{id}`: the board {} is not open; open it first (`open_document`)",
+            file_name(&board)
+        ));
+    }
+    Ok((project.id, board))
 }
 
 /// `apply_board_schematic_differences`: the differences `to_board` and
