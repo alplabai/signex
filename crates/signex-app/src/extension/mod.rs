@@ -140,6 +140,8 @@ mod marks_tests;
 #[cfg(test)]
 mod page_tests;
 #[cfg(test)]
+pub(crate) mod panel_body_tests;
+#[cfg(test)]
 mod panel_toggle_tests;
 #[cfg(test)]
 mod root_message_tests;

@@ -423,6 +423,33 @@ It is for the extension's own panels only: the host drops a toggle of
 another extension's panel from an extension's `Task`, with a warning in the
 log, as it drops the messages of "What `update` may not send".
 
+**The panel's body (#4039).** By default (`PanelBodyMode::Scrolled`) the
+host puts the body in the panel's scroller: it gets an unbounded height and
+rows below the fold are reachable. A panel that pins rows to its bottom (an
+input line, a status row) takes the body over with `PanelBodyMode::Fill`:
+
+```rust
+let chat = points.panels.add("ext.sample.chat", title_id, PanelPosition::Right, ChatView::default())?;
+let chat = chat.with_body(PanelBodyMode::Fill);
+points.panels.set(chat)?;
+```
+
+With `Fill` the body gets exactly the panel's height and is clipped to it,
+docked, floating and in its own window alike. The host scrolls nothing: the
+body must scroll its own rows (a `scrollable` with `Length::Fill` above the
+pinned rows), or rows past the panel's height are cut off.
+`ExtensionPanelKind::with_body` is the one way to choose the mode, and
+`Panels::set` registers it. `set` changes a kind's options only: a key that
+was not added, or a title or home other than the added ones, is refused with
+`RegisterError::NotRegistered` naming the key (`NotOwned` outside the
+extension's prefix), so `set` never moves or renames a panel. Like `add`,
+it is reachable only from `Extension::register`, through the points the
+host hands it. The body mode is not part of the panel's identity: two
+copies of a kind with one key are the same panel, and the dock reads the
+mode from the registered kind, so a copy kept from before `set` opens the
+same panel with the registered mode, and a saved layout restores it at its
+place.
+
 Every installed extension's panels are listed in the status bar's panel
 list, in an Extensions group after the built-in groups, and in the View menu,
 in a View ▸ Extensions submenu after the built-in panel rows, each row

@@ -30,7 +30,7 @@ pub use full_window::{FullWindowSurfaceKind, FullWindowSurfaces, SurfaceChrome};
 pub use menu_rows::{ActiveBarRow, MenuRoot, MenuRow, MenuRows, PcbBarGroup};
 pub use messages::Messages;
 pub use new_project::{NewProjectClosed, NewProjectDraft, NewProjectSteps};
-pub use panels::{ExtensionPanelKind, Panels};
+pub use panels::{ExtensionPanelKind, PanelBodyMode, Panels};
 pub use preferences::{PreferenceTexts, PreferenceValues, Preferences};
 pub use project_options::ProjectOptionsSections;
 pub use start_screen::{StartScreenSections, StartScreenSlot};

@@ -15,17 +15,61 @@ use crate::dock::PanelPosition;
 use crate::extension::{ExtensionId, ExtensionView};
 use crate::panels::PanelKind;
 
+/// How the host mounts an extension panel's body (#4039).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum PanelBodyMode {
+    /// The host scrolls the body: it gets an unbounded height, so rows below
+    /// the fold are reachable.
+    #[default]
+    Scrolled,
+    /// The body gets the panel's height, clipped to it, so it can pin rows
+    /// to the bottom. It scrolls by itself where it needs to.
+    Fill,
+}
+
 /// One extension panel, as the dock holds it: its layout key, the catalog
-/// id of its tab title and the dock region it opens into. `Copy`, so it
-/// travels in [`PanelKind::Extension`] like a built-in kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// id of its tab title, the dock region it opens into and how its body is
+/// mounted. `Copy`, so it travels in [`PanelKind::Extension`] like a
+/// built-in kind. Two kinds are the same panel when their key, title and
+/// home are; the body mode is the registration's, which the dock reads back
+/// from the host.
+#[derive(Debug, Clone, Copy)]
 pub struct ExtensionPanelKind {
     key: &'static str,
     title: MessageId,
     home: PanelPosition,
+    body: PanelBodyMode,
+}
+
+impl PartialEq for ExtensionPanelKind {
+    fn eq(&self, other: &Self) -> bool {
+        (self.key, self.title, self.home) == (other.key, other.title, other.home)
+    }
+}
+
+impl Eq for ExtensionPanelKind {}
+
+impl std::hash::Hash for ExtensionPanelKind {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        (self.key, self.title, self.home).hash(state);
+    }
 }
 
 impl ExtensionPanelKind {
+    /// This panel with its body mounted as `mode` (#4039). Register the
+    /// result with [`Panels::set`]; [`PanelBodyMode::Scrolled`] is the
+    /// default.
+    #[must_use]
+    pub const fn with_body(self, mode: PanelBodyMode) -> Self {
+        Self { body: mode, ..self }
+    }
+
+    /// How the host mounts the body.
+    pub fn body(self) -> PanelBodyMode {
+        self.body
+    }
+
     /// The stable layout key (`ext.<name>.<local>`), saved in the dock
     /// layout.
     pub fn key(self) -> &'static str {
@@ -107,6 +151,12 @@ impl Panels {
         Self::new(owner)
     }
 
+    /// Whether a refusal was recorded, so install would refuse the set.
+    #[cfg(test)]
+    pub(crate) fn has_errors(&self) -> bool {
+        !self.errors.is_empty()
+    }
+
     /// Add the dock panel `key` (`ext.<name>.<local>`), titled by the
     /// catalog message `title`, opening into `home`, drawn and updated by
     /// `view`. Refused, and recorded so install refuses the set, when the
@@ -120,12 +170,37 @@ impl Panels {
     ) -> Result<ExtensionPanelKind, RegisterError> {
         let taken = self.find(key).is_some();
         claim(&self.owner, key, taken, &mut self.errors)?;
-        let kind = ExtensionPanelKind { key, title, home };
+        let kind = ExtensionPanelKind {
+            key,
+            title,
+            home,
+            body: PanelBodyMode::Scrolled,
+        };
         self.entries.push(PanelEntry {
             kind,
             view: Box::new(view),
         });
         Ok(kind)
+    }
+
+    /// Register the options of `kind`, which its builders set, on the panel
+    /// added under its key (#4039):
+    /// `panels.set(panels.add(..)?.with_body(PanelBodyMode::Fill))`. Only
+    /// the options change: a key not under the owner's prefix, a key never
+    /// added, or a title or home other than the added ones is refused,
+    /// naming the key, and recorded so install refuses the set. Like `add`
+    /// it is reached only through the points `Extension::register` gets.
+    pub fn set(&mut self, kind: ExtensionPanelKind) -> Result<(), RegisterError> {
+        let refused = if !self.owner.owns(kind.key) {
+            RegisterError::NotOwned(kind.key.to_owned())
+        } else if let Some(entry) = self.entries.iter_mut().find(|entry| entry.kind == kind) {
+            entry.kind = kind;
+            return Ok(());
+        } else {
+            RegisterError::NotRegistered(kind.key.to_owned())
+        };
+        self.errors.push(refused.clone());
+        Err(refused)
     }
 
     /// Were no panels added?
