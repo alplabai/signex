@@ -279,14 +279,14 @@ fn cancel_is_not_guarded() {
     assert!(!ask_open(&app), "Cancel closes at once");
 }
 
-/// The guard's timer runs on the clock port: a fixed clock ends it at once
-/// with the confirm's own message (#3619).
+/// The guard's timer runs on the clock port and ends with the confirm's own
+/// message, after the guard's time.
 #[test]
 fn the_guard_ends_through_its_subscription() {
     use iced::advanced::subscription::into_recipes;
-    use iced::futures::{FutureExt as _, StreamExt as _, stream};
+    use iced::futures::executor::block_on;
+    use iced::futures::{StreamExt as _, stream};
     let mut app = app_with_asker();
-    app.ui_state.io.clock = crate::io_ports::Clock::Fixed(chrono::Local::now());
     assert!(
         into_recipes(app.agent_connections_ask_guard_subscription()).is_empty(),
         "no timer while the confirm is closed"
@@ -302,7 +302,7 @@ fn the_guard_ends_through_its_subscription() {
         .into_iter()
         .filter_map(|timer| {
             let mut ended = timer.stream(stream::empty().boxed());
-            ended.next().now_or_never().flatten()
+            block_on(ended.next())
         })
         .collect();
     assert_eq!(
