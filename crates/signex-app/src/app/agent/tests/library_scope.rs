@@ -387,15 +387,16 @@ fn the_project_reads_see_only_their_own_libraries() {
 }
 
 /// Project P (the fixture's, at `dir`) declares the library mounted from
-/// `dir/libs/Parts` by that relative path, and a second one, `libs/Gone`,
-/// that is not open. Returns the app and the library's id.
+/// `dir/libs/Parts/Parts.snxlib` by its folder's relative path `libs/Parts`,
+/// and a second one, `libs/Gone`, that is not open. Returns the app and the
+/// library's id.
 fn project_with_a_relative_library(dir: &Path) -> (Signex, Uuid) {
     std::fs::create_dir_all(dir.join("libs")).expect("libs folder");
-    let id = library_on_disk(&dir.join("libs/Parts"));
+    let id = library_on_disk(&dir.join("libs/Parts/Parts.snxlib"));
     let mut app = app_in(dir);
     app.library.pending_mounts.clear();
     app.library
-        .open_library(dir.join("libs/Parts"))
+        .open_library(dir.join("libs/Parts/Parts.snxlib"))
         .expect("Parts");
     app.document_state.projects[0].data.libraries =
         vec![entry("libs/Parts", id), entry("libs/Gone", Uuid::now_v7())];
@@ -446,9 +447,9 @@ fn a_loose_sheet_document_reads_against_its_own_folder() {
     let (a, loose) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (mut app, _) = project_with_a_relative_library(a.path());
     std::fs::create_dir_all(loose.path().join("libs")).expect("libs folder");
-    let id = library_on_disk(&loose.path().join("libs/Mine"));
+    let id = library_on_disk(&loose.path().join("libs/Mine/Mine.snxlib"));
     app.library
-        .open_library(loose.path().join("libs/Mine"))
+        .open_library(loose.path().join("libs/Mine/Mine.snxlib"))
         .expect("Mine");
     let sheet = loose.path().join("loose.snxsch");
     add_sheet_with(&mut app, &sheet, SchematicSheet::default());
@@ -466,13 +467,14 @@ fn a_loose_sheet_document_reads_against_its_own_folder() {
 }
 
 /// Project Q at `dir` beside the fixture's P: its sheet `q` is open and is
-/// the one edited, and it declares the library mounted from `dir/libs/Parts`
-/// by that relative path. Returns that library's id.
+/// the one edited, and it declares the library mounted from
+/// `dir/libs/Parts/Parts.snxlib` by its folder's relative path `libs/Parts`.
+/// Returns that library's id.
 fn add_project_q(app: &mut Signex, dir: &Path) -> Uuid {
     std::fs::create_dir_all(dir.join("libs")).expect("libs folder");
-    let id = library_on_disk(&dir.join("libs/Parts"));
+    let id = library_on_disk(&dir.join("libs/Parts/Parts.snxlib"));
     app.library
-        .open_library(dir.join("libs/Parts"))
+        .open_library(dir.join("libs/Parts/Parts.snxlib"))
         .expect("Q's Parts");
     let mut q = app.document_state.projects[0].clone();
     q.id = app.document_state.mint_project_id();
@@ -603,9 +605,9 @@ fn a_loose_sheet_run_reads_relative_paths_only_in_its_own_folder() {
     );
     let (mut app, id_p) = project_with_a_relative_library(a.path());
     std::fs::create_dir_all(home.path().join("libs")).expect("libs folder");
-    let id_mine = library_on_disk(&home.path().join("libs/Mine"));
+    let id_mine = library_on_disk(&home.path().join("libs/Mine/Mine.snxlib"));
     app.library
-        .open_library(home.path().join("libs/Mine"))
+        .open_library(home.path().join("libs/Mine/Mine.snxlib"))
         .expect("Mine");
     let started = home.path().join("loose.snxsch");
     let elsewhere = away.path().join("other.snxsch");

@@ -127,9 +127,10 @@ fn a_library_outside_the_allowed_folders_is_refused_and_writes_nothing() {
 }
 
 /// #4048: a row write's relative library path is read against the run's own
-/// project, which the run's scope keeps: `libs/Parts` is the run's library
-/// and is written. Project B outside the run, with a library at that same
-/// relative path, is never reached and keeps its bytes. (A second project
+/// project, which the run's scope keeps: `libs/Parts` (the folder of
+/// `libs/Parts/Parts.snxlib`) is the run's library and is written. Project
+/// B outside the run, with a library at that same relative path, is never
+/// reached and keeps its bytes. (A second project
 /// open inside one run, out of its scope, is pinned in signex-app:
 /// `agent::tests::library_scope`.)
 #[test]
@@ -137,12 +138,12 @@ fn a_relative_library_path_writes_the_runs_own_library_and_no_other() {
     let (_guard, root) = temp_root();
     let fx = fixture(&root);
     std::fs::create_dir_all(fx.dir.join("libs")).unwrap();
-    let library = fx.dir.join("libs/Parts");
+    let library = fx.dir.join("libs/Parts/Parts.snxlib");
     library_at(&library);
     list_libraries(&fx, &[library.as_path()]);
     let (_other_guard, other) = temp_root();
     std::fs::create_dir_all(other.join("libs")).unwrap();
-    library_at(&other.join("libs/Parts"));
+    library_at(&other.join("libs/Parts/Parts.snxlib"));
     let before = snapshot(&other);
     let project = fx.project.to_str().unwrap();
     let out = run_cli(
