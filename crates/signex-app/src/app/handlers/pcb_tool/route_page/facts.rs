@@ -48,106 +48,13 @@ impl Signex {
     /// The routing page of the board at `path`, while Interactive Routing or
     /// Differential Pair Routing is armed there; `None` otherwise.
     pub(crate) fn route_page_facts(&self, path: &Path, board: &PcbBoard) -> Option<RoutePageFacts> {
-        let session = self
-            .own_board_tool()
-            .filter(|s| s.path.as_path() == path && has_route_page(s.tool))?;
-        let is_pair_tool = session.tool == BoardPlaceTool::DiffPairRouting;
-        let layer = self.active_copper_layer().unwrap_or(CopperLayer::Top);
-        let classes = self.board_net_classes(path);
-        let rules = match session.router.as_ref() {
-            Some(router) => router.rules.clone(),
-            None => self.board_design_rules(path, board).ok()?.0,
-        };
-        let net = self.route_page_net(board);
-        let pair = (net != 0)
-            .then(|| diff_pair_of(board, classes, net))
-            .flatten();
-        let page = &self.interaction_state.route_page;
-        let sizes = self.route_sizes(board, (classes, &rules), (net, layer), pair);
-        let i18n = &*self.ui_state.i18n;
-        let net_shown = (net != 0).then(|| net_name(board, net));
-        let pair_shown = pair.map(|p| pair_label(board, p));
-        let field = |field: RouteField, (rule, value): (f64, f64)| FieldFacts {
-            field,
-            value_mm: value,
-            rule_mm: rule,
-            overridden: page.overrides.get(field).is_some(),
-            draft: page
-                .draft(field)
-                .map(|(t, refused)| (t.to_string(), refused)),
-        };
-        let (styles, picked, def) = self.via_style_choices(board);
-        let keymap = &self.ui_state.active_keymap;
-        Some(RoutePageFacts {
-            board: path.to_path_buf(),
-            is_pair_tool,
-            net: if is_pair_tool {
-                pair_shown.clone().or(net_shown.clone())
-            } else {
-                net_shown.clone()
-            },
-            pair_nets: is_pair_tool
-                .then(|| pair.map(|p| (net_name(board, p.positive), net_name(board, p.negative))))
-                .flatten(),
-            half_of_pair: (!is_pair_tool).then(|| pair_shown.clone()).flatten(),
-            layer,
-            layer_name: layer_name(i18n, board, layer),
-            paused: session.paused.is_some(),
-            preview_hidden: page.preview_hidden,
-            width: field(RouteField::Width, sizes.width),
-            gap: is_pair_tool
-                .then(|| sizes.gap.map(|gap| field(RouteField::Gap, gap)))
-                .flatten(),
-            via_diameter: field(
-                RouteField::ViaDiameter,
-                (sizes.via.0.diameter, sizes.via.1.diameter),
-            ),
-            via_hole: field(RouteField::ViaHole, (sizes.via.0.drill, sizes.via.1.drill)),
-            via_styles: styles,
-            via_style: picked,
-            section: section_facts(i18n, board, def.as_ref()),
-            modes: RouteMode::ALL
-                .into_iter()
-                .map(|mode| ModeChoice {
-                    mode,
-                    label: t!(i18n, mode_name(mode)).into_string(),
-                })
-                .collect(),
-            conflict_mode: self.interaction_state.route_mode,
-            conflict_menu_open: page.conflict_menu_open,
-            corner: CornerStyle::of(self.interaction_state.board_corner_rule().mode),
-            toggles: page.toggles,
-            gloss: page.gloss,
-            keys: RouteKeys {
-                conflict: keymap.shortcut_label_for_id("cycle_route_mode"),
-                corner: keymap.shortcut_label_for_id("rotate_clockwise"),
-                clearance: keymap.shortcut_label_for_id("toggle_route_clearance"),
-                gauge: keymap.shortcut_label_for_id("toggle_route_length_gauge"),
-            },
-            rules: route_rules(
-                board,
-                (classes, &rules),
-                (net, layer, pair, is_pair_tool),
-                &sizes,
-                page,
-            ),
-            folded: page.folded.clone(),
-        })
+        route_page_facts(self, path, board)
     }
 
     /// The net the page is about: the route's, else the pair route's first
     /// member, else the net of the copper under the pointer.
     fn route_page_net(&self, board: &PcbBoard) -> u32 {
-        let Some(session) = self.own_board_tool() else {
-            return 0;
-        };
-        if let Some(bus) = session.router.as_ref().and_then(|r| r.bus.as_ref()) {
-            return bus.members.first().map_or(0, |m| m.net);
-        }
-        match session.route {
-            Some(route) => route.net,
-            None => self.next_board_track(board).net,
-        }
+        route_page_net(self, board)
     }
 
     /// The width, the pair gap and the via the rules give a route of `net`
@@ -159,74 +66,12 @@ impl Signex {
         (net, layer): (u32, CopperLayer),
         pair: Option<PairNets>,
     ) -> Sizes {
-        let defaults = &self.interaction_state.pcb_tool_defaults;
-        let page = &self.interaction_state.route_page.overrides;
-        let at = self.board_tool_cursor();
-        let style = TrackStyle {
-            net,
-            ..defaults.track_style(board, at, layer)
-        };
-        let class_rule: &[NetClass] = if defaults.track_width_mm.is_some() {
-            &[]
-        } else {
-            classes
-        };
-        let rule_w = rule_width(board, class_rule, rules, &style);
-        let live = self
-            .own_board_tool()
-            .filter(|s| s.tool == BoardPlaceTool::InteractiveRouting)
-            .and_then(|s| s.route)
-            .map(|r| r.width_mm);
-        let width = match page.width_mm {
-            Some(w) => rule_width(
-                board,
-                &[],
-                rules,
-                &TrackStyle {
-                    width_mm: w,
-                    ..style
-                },
-            ),
-            None => live.unwrap_or(rule_w),
-        };
-        // A pair's coupled width and gap: the rule's, and with the page's.
-        let pair_styles = pair.map(|pair| {
-            let nets = pair.nets();
-            let ask = |overrides: super::RouteOverrides| BusAsk {
-                tool: BoardPlaceTool::DiffPairRouting,
-                nets: &nets,
-                layer,
-                width_mm: style.width_mm,
-                overrides,
-            };
-            let rule = bus_style(board, classes, rules, &ask(Default::default()));
-            let used = bus_style(board, classes, rules, &ask(*page));
-            (rule, used)
-        });
-        let gap = pair_styles
-            .map(|(rule, used)| (rule.pitch_mm - rule.width_mm, used.pitch_mm - used.width_mm));
-        let width = match (pair_styles, self.route_is_pair()) {
-            (Some((rule, used)), true) => (rule.width_mm, used.width_mm),
-            _ => (rule_w, width),
-        };
-        let base = Via {
-            net,
-            ..defaults.via(board, Uuid::nil(), at)
-        };
-        let rule_via_now = rule_via(base.clone(), rules);
-        let span = (CopperLayer::Top, CopperLayer::Bottom);
-        let used = rule_via(self.page_via(board, base, span), rules);
-        Sizes {
-            width,
-            gap,
-            via: (rule_via_now, used),
-        }
+        route_sizes(self, board, (classes, rules), (net, layer), pair)
     }
 
     /// Whether the armed tool routes a pair.
     fn route_is_pair(&self) -> bool {
-        self.own_board_tool()
-            .is_some_and(|s| s.tool == BoardPlaceTool::DiffPairRouting)
+        route_is_pair(self)
     }
 
     /// The board's via types as the Via Style dropdown lists them, the one
@@ -240,29 +85,217 @@ impl Signex {
         Option<ViaStyleChoice>,
         Option<ViaTypeDef>,
     ) {
-        let i18n = &*self.ui_state.i18n;
-        let defs = via_types(board);
-        let choices: Vec<ViaStyleChoice> = defs
-            .iter()
-            .map(|def| {
-                let choice = type_choice(i18n, def);
-                ViaStyleChoice {
-                    key: choice.key,
-                    label: choice.label,
-                }
-            })
-            .collect();
-        let wanted = self.interaction_state.route_page.overrides.via_style;
-        let def = defs
-            .iter()
-            .find(|d| Some(d.key()) == wanted)
-            .or_else(|| defs.iter().find(|d| d.kind == ViaType::Through))
-            .cloned();
-        let picked = def
-            .as_ref()
-            .and_then(|d| choices.iter().find(|c| c.key == d.key()).cloned());
-        (choices, picked, def)
+        via_style_choices(self, board)
     }
+}
+
+fn route_page_facts(app: &Signex, path: &Path, board: &PcbBoard) -> Option<RoutePageFacts> {
+    let session = app
+        .own_board_tool()
+        .filter(|s| s.path.as_path() == path && has_route_page(s.tool))?;
+    let is_pair_tool = session.tool == BoardPlaceTool::DiffPairRouting;
+    let layer = app.active_copper_layer().unwrap_or(CopperLayer::Top);
+    let classes = app.board_net_classes(path);
+    let rules = match session.router.as_ref() {
+        Some(router) => router.rules.clone(),
+        None => app.board_design_rules(path, board).ok()?.0,
+    };
+    let net = app.route_page_net(board);
+    let pair = (net != 0)
+        .then(|| diff_pair_of(board, classes, net))
+        .flatten();
+    let page = &app.interaction_state.route_page;
+    let sizes = app.route_sizes(board, (classes, &rules), (net, layer), pair);
+    let i18n = &*app.ui_state.i18n;
+    let net_shown = (net != 0).then(|| net_name(board, net));
+    let pair_shown = pair.map(|p| pair_label(board, p));
+    let field = |field: RouteField, (rule, value): (f64, f64)| FieldFacts {
+        field,
+        value_mm: value,
+        rule_mm: rule,
+        overridden: page.overrides.get(field).is_some(),
+        draft: page
+            .draft(field)
+            .map(|(t, refused)| (t.to_string(), refused)),
+    };
+    let (styles, picked, def) = app.via_style_choices(board);
+    let keymap = &app.ui_state.active_keymap;
+    Some(RoutePageFacts {
+        board: path.to_path_buf(),
+        is_pair_tool,
+        net: if is_pair_tool {
+            pair_shown.clone().or(net_shown.clone())
+        } else {
+            net_shown.clone()
+        },
+        pair_nets: is_pair_tool
+            .then(|| pair.map(|p| (net_name(board, p.positive), net_name(board, p.negative))))
+            .flatten(),
+        half_of_pair: (!is_pair_tool).then(|| pair_shown.clone()).flatten(),
+        layer,
+        layer_name: layer_name(i18n, board, layer),
+        paused: session.paused.is_some(),
+        preview_hidden: page.preview_hidden,
+        width: field(RouteField::Width, sizes.width),
+        gap: is_pair_tool
+            .then(|| sizes.gap.map(|gap| field(RouteField::Gap, gap)))
+            .flatten(),
+        via_diameter: field(
+            RouteField::ViaDiameter,
+            (sizes.via.0.diameter, sizes.via.1.diameter),
+        ),
+        via_hole: field(RouteField::ViaHole, (sizes.via.0.drill, sizes.via.1.drill)),
+        via_styles: styles,
+        via_style: picked,
+        section: section_facts(i18n, board, def.as_ref()),
+        modes: RouteMode::ALL
+            .into_iter()
+            .map(|mode| ModeChoice {
+                mode,
+                label: t!(i18n, mode_name(mode)).into_string(),
+            })
+            .collect(),
+        conflict_mode: app.interaction_state.route_mode,
+        conflict_menu_open: page.conflict_menu_open,
+        corner: CornerStyle::of(app.interaction_state.board_corner_rule().mode),
+        toggles: page.toggles,
+        gloss: page.gloss,
+        keys: RouteKeys {
+            conflict: keymap.shortcut_label_for_id("cycle_route_mode"),
+            corner: keymap.shortcut_label_for_id("rotate_clockwise"),
+            clearance: keymap.shortcut_label_for_id("toggle_route_clearance"),
+            gauge: keymap.shortcut_label_for_id("toggle_route_length_gauge"),
+        },
+        rules: route_rules(
+            board,
+            (classes, &rules),
+            (net, layer, pair, is_pair_tool),
+            &sizes,
+            page,
+        ),
+        folded: page.folded.clone(),
+    })
+}
+
+fn route_page_net(app: &Signex, board: &PcbBoard) -> u32 {
+    let Some(session) = app.own_board_tool() else {
+        return 0;
+    };
+    if let Some(bus) = session.router.as_ref().and_then(|r| r.bus.as_ref()) {
+        return bus.members.first().map_or(0, |m| m.net);
+    }
+    match session.route {
+        Some(route) => route.net,
+        None => app.next_board_track(board).net,
+    }
+}
+
+fn route_sizes(
+    app: &Signex,
+    board: &PcbBoard,
+    (classes, rules): (&[NetClass], &DrcRules),
+    (net, layer): (u32, CopperLayer),
+    pair: Option<PairNets>,
+) -> Sizes {
+    let defaults = &app.interaction_state.pcb_tool_defaults;
+    let page = &app.interaction_state.route_page.overrides;
+    let at = app.board_tool_cursor();
+    let style = TrackStyle {
+        net,
+        ..defaults.track_style(board, at, layer)
+    };
+    let class_rule: &[NetClass] = if defaults.track_width_mm.is_some() {
+        &[]
+    } else {
+        classes
+    };
+    let rule_w = rule_width(board, class_rule, rules, &style);
+    let live = app
+        .own_board_tool()
+        .filter(|s| s.tool == BoardPlaceTool::InteractiveRouting)
+        .and_then(|s| s.route)
+        .map(|r| r.width_mm);
+    let width = match page.width_mm {
+        Some(w) => rule_width(
+            board,
+            &[],
+            rules,
+            &TrackStyle {
+                width_mm: w,
+                ..style
+            },
+        ),
+        None => live.unwrap_or(rule_w),
+    };
+    // A pair's coupled width and gap: the rule's, and with the page's.
+    let pair_styles = pair.map(|pair| {
+        let nets = pair.nets();
+        let ask = |overrides: super::RouteOverrides| BusAsk {
+            tool: BoardPlaceTool::DiffPairRouting,
+            nets: &nets,
+            layer,
+            width_mm: style.width_mm,
+            overrides,
+        };
+        let rule = bus_style(board, classes, rules, &ask(Default::default()));
+        let used = bus_style(board, classes, rules, &ask(*page));
+        (rule, used)
+    });
+    let gap = pair_styles
+        .map(|(rule, used)| (rule.pitch_mm - rule.width_mm, used.pitch_mm - used.width_mm));
+    let width = match (pair_styles, app.route_is_pair()) {
+        (Some((rule, used)), true) => (rule.width_mm, used.width_mm),
+        _ => (rule_w, width),
+    };
+    let base = Via {
+        net,
+        ..defaults.via(board, Uuid::nil(), at)
+    };
+    let rule_via_now = rule_via(base.clone(), rules);
+    let span = (CopperLayer::Top, CopperLayer::Bottom);
+    let used = rule_via(app.page_via(board, base, span), rules);
+    Sizes {
+        width,
+        gap,
+        via: (rule_via_now, used),
+    }
+}
+
+fn route_is_pair(app: &Signex) -> bool {
+    app.own_board_tool()
+        .is_some_and(|s| s.tool == BoardPlaceTool::DiffPairRouting)
+}
+
+fn via_style_choices(
+    app: &Signex,
+    board: &PcbBoard,
+) -> (
+    Vec<ViaStyleChoice>,
+    Option<ViaStyleChoice>,
+    Option<ViaTypeDef>,
+) {
+    let i18n = &*app.ui_state.i18n;
+    let defs = via_types(board);
+    let choices: Vec<ViaStyleChoice> = defs
+        .iter()
+        .map(|def| {
+            let choice = type_choice(i18n, def);
+            ViaStyleChoice {
+                key: choice.key,
+                label: choice.label,
+            }
+        })
+        .collect();
+    let wanted = app.interaction_state.route_page.overrides.via_style;
+    let def = defs
+        .iter()
+        .find(|d| Some(d.key()) == wanted)
+        .or_else(|| defs.iter().find(|d| d.kind == ViaType::Through))
+        .cloned();
+    let picked = def
+        .as_ref()
+        .and_then(|d| choices.iter().find(|c| c.key == d.key()).cloned());
+    (choices, picked, def)
 }
 
 /// The pair's name, `USB_D`.

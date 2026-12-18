@@ -102,6 +102,18 @@ pub(crate) struct SurfaceReadout {
     /// The active variant of the project whose sheet or board is in view
     /// (#3152, mockup row 59 a); `None` for a document in no project.
     pub variant: Option<VariantReadout>,
+    /// What a sheet's bar says about the Design Notebook (#3470, mockup
+    /// row 197); `None` off a sheet or with nothing to say.
+    pub notebook: Option<NotebookReadout>,
+}
+
+/// The notebook segment of a sheet's bar: the blocks about the one
+/// selected part ("Selected R7 · 3 notebook blocks") and, while the badges
+/// show, the sheet's badge summary.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct NotebookReadout {
+    pub selection: Option<Localized>,
+    pub badges: Option<Localized>,
 }
 
 /// The board's active layer pill: a caption, the name and the colour the

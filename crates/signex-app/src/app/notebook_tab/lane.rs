@@ -67,6 +67,7 @@ impl Signex {
                 tab.view = ViewMode::Split;
             }
             tab.card = card;
+            tab.count_card_on_page();
             tab.preview.card_anchor = None;
         }
     }

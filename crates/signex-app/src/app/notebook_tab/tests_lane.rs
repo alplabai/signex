@@ -303,6 +303,8 @@ fn a_timeline_opened_from_the_card_shows_its_measurement_quantity() {
         failing: false,
         verdict: None,
         superseded: false,
+        owner: None,
+        result: None,
     };
     let card = signex_notebook::ReferenceCard {
         reference: rail(),

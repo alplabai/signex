@@ -28,11 +28,13 @@ pub fn lower(list: &EcoChangeList, board: &PcbBoard) -> Vec<BoardCommand> {
 /// out (its needs keep that from happening).
 fn pour_commands(list: &EcoChangeList, board: &PcbBoard) -> Vec<BoardCommand> {
     let (table, _) = net_table(list, board);
+    // The board's net and its spelling: the exact name first, else the one
+    // of the same join key (#3682), as `pours::net_needs` accepts it.
     let number_of = |name: &str| {
-        table
-            .iter()
-            .find(|(_, n)| n.as_str() == name)
-            .map(|(number, _)| *number)
+        let net = (table.iter().find(|(_, n)| n.as_str() == name)).or_else(|| {
+            (table.iter()).find(|(_, n)| signex_types::schematic::same_net_name(n, name))
+        });
+        net.map(|(number, n)| (*number, n.clone()))
     };
     let (mut removed, mut replaced, mut added) = (Vec::new(), Vec::new(), Vec::new());
     for row in list.rows.iter().filter(|r| list.applies(r)) {
@@ -45,19 +47,19 @@ fn pour_commands(list: &EcoChangeList, board: &PcbBoard) -> Vec<BoardCommand> {
                 ..
             } => {
                 let old = board.zones.iter().find(|z| z.uuid == *zone);
-                let (Some(old), Some(net)) = (old, number_of(to_net)) else {
+                let (Some(old), Some((net, name))) = (old, number_of(to_net)) else {
                     continue;
                 };
                 let mut zone = old.clone();
-                (zone.net, zone.net_name, zone.priority) = (net, to_net.clone(), *to_priority);
+                (zone.net, zone.net_name, zone.priority) = (net, name, *to_priority);
                 replaced.push(BoardItem::Zone(zone));
             }
             EcoChange::AddPour { zone } => {
-                let Some(net) = number_of(&zone.net_name) else {
+                let Some((net, name)) = number_of(&zone.net_name) else {
                     continue;
                 };
                 let mut zone = (**zone).clone();
-                zone.net = net;
+                (zone.net, zone.net_name) = (net, name);
                 added.push(BoardItem::Zone(zone));
             }
             _ => {}

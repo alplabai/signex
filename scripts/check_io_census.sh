@@ -32,12 +32,27 @@
 #     whose count rose against <ref> are named); and a hit on a line this
 #     change added or modified (ADR-0006: an edited IO site moves behind a
 #     port). An added line is a move, not an edit, only when it pairs 1:1
-#     (same text, only indentation and trailing whitespace ignored) with a
-#     removed line that held a hit in <ref> (this census run on <ref>'s tree,
-#     with <ref>'s facts in IO_CENSUS_BASE_FACTS, which --no-growth needs);
-#     a line moved and changed
-#     is an edit. A hit covers its call's every line except the inner lines
-#     of closure and async-block bodies (a thread call: its start line only).
+#     (same text, only indentation and trailing whitespace ignored, the
+#     removed text's words `self`/`Self` also read as `app`/`Signex` outside
+#     literals and comments) with a removed line that held a hit in <ref>
+#     (this census run on <ref>'s tree, with <ref>'s facts in
+#     IO_CENSUS_BASE_FACTS, which --no-growth needs), or when its run of up
+#     to 4 lines pairs so with a run of up to 4 removed lines, whitespace
+#     dropped where it parts no two word characters and no two operator
+#     characters, and trailing commas ignored where they change no tokens
+#     (never before `)` in a group holding `<` or `|`; a `)` closing a
+#     group opened before the run keeps its comma) (rustfmt joining or
+#     splitting a moved statement); a line inside a multi-line string pairs
+#     only as the same bytes, one inside a block comment only up to
+#     indentation, and neither joins a run; a line moved and changed
+#     otherwise is an edit.
+#     The one other added line that is no edit is an `impl Signex` forwarder
+#     (#3969): `name(self, ..)` as the whole body of the method `name`,
+#     calling the free fn `name` of its file whose watched lines all paired,
+#     one at least as a move from the base's method `name` of that file
+#     (and all of them, when the base had that free fn). A
+#     hit covers its call's every line except the inner lines of closure and
+#     async-block bodies (a thread call: its start line only).
 #     When a crate's totals fall, the fns this change edited there are
 #     printed as a review notice, since a counted call may have left through
 #     an uncounted shape (a notice: a total cannot say which call left);
@@ -85,9 +100,10 @@
 # (a safe over-count: test calls are left out by test item ranges, and a
 # statement is no item). In --report, two fns with one name in one file
 # share a key. The edit rule compares lines, so it cannot tell a reformat
-# inside a line from a change, and a moved line whose text changed beyond
-# indentation counts as edited; so renaming an IO function or moving it to
-# another module (`a::save(` to `b::save(`) fails on each call line.
+# inside a literal or a comment from a change, and a moved line whose text
+# changed beyond the rules above counts as edited; so renaming an IO
+# function or moving it to another module (`a::save(` to `b::save(`) fails
+# on each call line.
 #
 # Usage: IO_CENSUS_FACTS=<facts> scripts/check_io_census.sh  # check
 #        scripts/check_io_census.sh --no-growth <ref>  # check, and the <ref> rules above (CI; IO_CENSUS_BASE_FACTS)
@@ -893,9 +909,11 @@ derived="$(awk -F'\t' -v OFS='\t' '
     # report one call more than once.
     if (($1, $2, $4, k) in seen) next
     seen[$1, $2, $4, k] = 1
-    print "hit", $1, $2, "helper", $3, $4, ion[k]
+    print "hit", $1, $2, "helper", $3, $4, ion[k], iof[k], ios[k]
   }' <(printf '%s\n' "$iofns") <(printf '\n%s\n' "$test_items") <(printf '%s\n' "$facts") \
     <(awk -F'\t' -v OFS='\t' '$1 == "C" { $1 = ""; sub(/^\t/, ""); print }' <<<"$facts" | grep -E '^crates/[^/]+/src/' | in_scope code))"
+# Derived rows: `hit\t<file>\t<line>\thelper\t<end>\t<col>\t<IO fn name>\t<IO fn
+# file>\t<IO fn start>`; the last two serve the edit rule's forwarders.
 # Hit rows: `<file>\t<line>\t<kind>\t<end>\t<col>\t<callee name or ->\t<edit end>`.
 hits="$(printf '%s\n%s\n' "$hits" "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $4, $5, $6, $7, $5 }' <<<"$derived")" | grep -v '^$' || true)"
 
@@ -1168,7 +1186,7 @@ $report" | sort -u)"
     # the base is shown for review (CODEOWNERS covers these files, but an
     # admin merge bypasses it).
     scope_changes="$(git -c core.quotepath=false diff --no-color --no-ext-diff --no-textconv --name-status "$growth_ref" -- \
-        "$SHELL_OWN" "$ADAPTER_USERS" scripts/io-census/rules scripts/io-census/utils scripts/io-census/sgconfig.yml scripts/io-census/collect_facts.sh scripts/check_io_census.sh dylint.toml tools/dylint \
+        "$SHELL_OWN" "$ADAPTER_USERS" scripts/io-census/rules scripts/io-census/utils scripts/io-census/sgconfig.yml scripts/io-census/collect_facts.sh scripts/check_io_census.sh scripts/signex-impl-bodies.yml dylint.toml tools/dylint \
       | awk '{ print "    " $0 }')" || stop "git diff against $growth_ref failed."
     if [[ -n "$scope_changes" ]]; then
       echo "IO census: notice — this change edits the census scope or rules against $growth_ref; check it does not hide IO:"
@@ -1258,27 +1276,360 @@ $report" | sort -u)"
     if [[ -n "$changed" ]]; then
       # An added line the rule watches (`watched_rows`: a hit's whole call,
       # closure and async-block bodies left out, the start line only for a
-      # thread call) fails, unless the line is a move: it pairs 1:1, on text
-      # with only leading and trailing whitespace ignored (an indentation
-      # change), with a removed line the rule watched in the base. The base's
-      # watched lines come from the base run above (`--base-run`).
+      # thread call) fails, unless (#3969: an `impl Signex` body moved into a
+      # free fn `name(app: &mut Signex, ..)`, the method left forwarding)
+      #   - it is a move: it pairs 1:1 with a removed line the rule watched in
+      #     the base whose text, leading and trailing whitespace ignored (an
+      #     indentation change), is the added text as it is, or is it once
+      #     the removed text's whole words `self` and `Self` read as `app` and
+      #     `Signex` outside string and char literals and comments (one way:
+      #     the added text is never rewritten). A line inside a multi-line
+      #     string or raw string (after its first line) pairs only as the
+      #     same bytes, one inside a block comment only up to indentation;
+      #     the first line of a multi-line string keeps its trailing
+      #     whitespace;
+      #   - it is in a run move: a run of up to 4 consecutive added lines,
+      #     none paired yet nor inside a multi-line literal or block comment,
+      #     equals such a run of up to 4 removed lines, one at least watched
+      #     in the base, once each is joined by spaces and squeezed (squeeze():
+      #     whitespace dropped where it parts no two word characters and no
+      #     two operator characters, trailing commas ignored where they
+      #     change no tokens) and the same one-way
+      #     `self` reading is allowed on the removed run (rustfmt joining or
+      #     splitting a moved statement), with every hit kind and callee
+      #     watched in the added run also watched in the removed run; runs
+      #     pair 1:1, after the single lines; or
+      #   - it is a forwarder: alone on its line as `name(self, ..)`, the
+      #     body of a method `name` of an inherent `impl Signex` that
+      #     scripts/check_signex_impl_bodies.sh counts as a forwarder (its
+      #     rule and regex; here also with `self` first), its every hit a
+      #     helper call of the free fn `name` of the same file; that fn holds
+      #     no unpaired watched line and one at least that paired as a move,
+      #     and each removed line those moves paired with lies in the method
+      #     `name` of the same file's `impl Signex` in the base; when the base
+      #     file already had a top-level free fn `name`, its every watched
+      #     line is such a move; one such forwarder per free fn.
+      # The base's watched lines come from the base run above (`--base-run`).
       watched="$(watched_rows)"
+      # `<file>\t<start>\t<end>\t<name>` of each `impl Signex` method, in the
+      # base (`base_methods`) and, those whose body the method-body ratchet
+      # takes for a forwarder (its regex, the same text: a control checks
+      # it), here (`forwarders`).
+      impl_methods() {
+        command ast-grep scan --rule "$HERE/signex-impl-bodies.yml" --json=stream crates/*/src | tr -d '\r' | jq -r --argjson fwd "$1" '
+          select(($fwd | not) or (.text | test("\\{\\s*[A-Za-z_][A-Za-z0-9_]*\\(\\s*([A-Za-z0-9_,\\s]|(?<![A-Za-z0-9_])\\([A-Za-z0-9_,\\s]*\\))*\\)\\s*\\}\\s*$")))
+          | (.text | capture("(^|\\s)fn\\s+(?<n>[A-Za-z_][A-Za-z0-9_]*)") | .n) as $n
+          | [(.file | gsub("\\\\"; "/")), (.range.start.line + 1), (.range.end.line + 1), $n] | @tsv'
+      }
+      forwarders="$(impl_methods true)" || stop "ast-grep could not list the forwarder methods."
+      unpack_base
+      base_methods="$(cd "$base_tree" && impl_methods false)" || stop "ast-grep could not list $growth_ref's impl Signex methods."
+      # The base's top-level free fns: `<file>\t<start>\t<end>\t<name>\tfree`.
+      base_free="$(cd "$base_tree" && gh_scan '
+id: census-base-free-fn
+language: rust
+severity: info
+message: $NAME
+rule:
+  kind: function_item
+  has: {field: name, pattern: $NAME}
+  inside: {kind: source_file}' | awk -F'\t' -v OFS='\t' '{ print $1, $2, $3, $4, "free" }')" \
+        || stop "ast-grep could not list $growth_ref's free fns."
+      # Multi-line string and raw-string literals (`x`) and block comments
+      # (`c`), here (`N`) and in the base (`B`): `<tag>\t<file>\t<start>\t<end>\t<x|c>`.
+      text_ranges() {
+        gh_scan '
+id: census-text-range
+language: rust
+severity: info
+message: x
+rule:
+  any: [{kind: string_literal}, {kind: raw_string_literal}]
+---
+id: census-comment-range
+language: rust
+severity: info
+message: c
+rule:
+  kind: block_comment' | awk -F'\t' -v OFS='\t' -v tag="$1" '$3 + 0 > $2 + 0 { print tag, $1, $2, $3, $4 }'
+      }
+      ranges="$(text_ranges N)" || stop "ast-grep could not list the multi-line literals."
+      base_ranges="$(cd "$base_tree" && text_ranges B)" || stop "ast-grep could not list $growth_ref's multi-line literals."
       edited="$(awk -F'\t' -v OFS='\t' '
         function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
         # text <first field>: the line text, tabs inside it kept.
         function text(first,   i, t) { t = $first; for (i = first + 1; i <= NF; i++) t = t "\t" $i; return t }
+        function word(c) { return c ~ /[A-Za-z0-9_]/ || c > "\177" }
+        # word_sub <s> <from> <to>: <from> as a whole word replaced by <to>.
+        function word_sub(s, from, to,   out, i, n, b) {
+          out = ""; n = length(from)
+          while ((i = index(s, from)) > 0) {
+            b = (i > 1) ? substr(s, i - 1, 1) : substr(out, length(out), 1)
+            if (!word(b) && !word(substr(s, i + n, 1))) out = out substr(s, 1, i - 1) to
+            else out = out substr(s, 1, i - 1 + n)
+            s = substr(s, i + n)
+          }
+          return out s
+        }
+        function ltrim(s) { sub(/^[ \t]+/, "", s); return s }
+        # code <s> <norm>: a code stretch, `self`/`Self` read as
+        # `app`/`Signex` with <norm>.
+        function code(s, norm) {
+          if (norm) s = word_sub(word_sub(s, "self", "app"), "Self", "Signex")
+          return s
+        }
+        # read_line <s> <mark> <norm>: <s> with code() applied outside string,
+        # raw string, byte string and char literals and comments, which are
+        # kept as they are (marked with \001..\002 under <mark>, so squeeze()
+        # leaves them and a run cannot move text in or out of them). A line
+        # inside a multi-line literal or block comment never comes here
+        # (`cls`); a literal or comment left open at the line end runs to it.
+        function read_line(s, mark, norm,   out, run, n, i, j, k, c, d, p, depth, h, cl) {
+          out = ""; run = ""; n = length(s); i = 1
+          while (i <= n) {
+            c = substr(s, i, 1); d = substr(s, i + 1, 1); j = 0
+            p = (i > 1) ? substr(s, i - 1, 1) : ""
+            if (c == "/" && d == "/") j = n + 1
+            else if (c == "/" && d == "*") {
+              depth = 1; j = i + 2
+              while (j <= n && depth > 0) {
+                if (substr(s, j, 2) == "/*") { depth++; j += 2 }
+                else if (substr(s, j, 2) == "*/") { depth--; j += 2 }
+                else j++
+              }
+            } else if (c == "r" && (!word(p) || ((p == "b" || p == "c") && !word(substr(s, i - 2, 1)))) && match(substr(s, i + 1), /^#*"/)) {
+              h = RLENGTH; cl = "\"" substr(substr(s, i + 1), 1, h - 1)
+              k = index(substr(s, i + 1 + h), cl)
+              j = k ? i + h + k + length(cl) : n + 1
+            } else if (c == "\"") {
+              j = i + 1
+              while (j <= n && substr(s, j, 1) != "\"") j += (substr(s, j, 1) == "\\") ? 2 : 1
+              j++
+            } else if (c == "'"'"'") {
+              # A char literal; a lifetime (`'"'"'a`) is code.
+              if (d == "\\") { j = i + 3; while (j <= n && substr(s, j, 1) != "'"'"'") j++; j++ }
+              else if (substr(s, i + 2, 1) == "'"'"'") j = i + 3
+              else if (d > "\177") { for (k = i + 2; k <= i + 5 && k <= n; k++) if (substr(s, k, 1) == "'"'"'") { j = k + 1; break } }
+            }
+            if (j) {
+              if (j > n + 1) j = n + 1
+              out = out code(run, norm) (mark ? "\001" substr(s, i, j - i) "\002" : substr(s, i, j - i))
+              run = ""; i = j
+            } else { run = run c; i++ }
+          }
+          return out code(run, norm)
+        }
+        # squeeze <s>: read_line() output (marked) with whitespace outside the
+        # marks dropped, but one space kept between two word characters or
+        # two operator characters, and a trailing comma dropped before `]` or
+        # `}`, and before `)` when its group holds another top-level comma
+        # and no `<` or `|` (`(a,)` keeps it); a `)` closing a group opened
+        # before the run keeps its comma.
+        function punct(c) { return c != "" && index("&|.:<>=!+-*/%^", c) > 0 }
+        function squeeze(s,   out, n, i, c, b, lit, ws, depth, cnt, odd) {
+          out = ""; n = length(s); lit = 0; ws = 0; depth = 0; cnt[0] = 0; odd[0] = 0
+          for (i = 1; i <= n; i++) {
+            c = substr(s, i, 1)
+            if (lit) { out = out c; if (c == "\002") lit = 0; continue }
+            if (c == " " || c == "\t") { ws = 1; continue }
+            # One space stays between two word characters and between two
+            # operator characters (`& &` is not `&&`, `: :` not `::`).
+            b = substr(out, length(out), 1)
+            if (ws && ((word(b) && word(c)) || (punct(b) && punct(c)))) out = out " "
+            ws = 0
+            if (c == "\001") { lit = 1; out = out c; continue }
+            # `odd`: a `<` or `|` at the group depth (generics, closures),
+            # whose commas are no top-level commas of the group.
+            if (c == "(" || c == "[" || c == "{") { depth++; cnt[depth] = 0; odd[depth] = 0 }
+            else if (c == ",") cnt[depth]++
+            else if (c == "<" || c == "|") odd[depth] = 1
+            else if (c == ")" || c == "]" || c == "}") {
+              # A `)` closing a group opened before the run (depth 0) keeps
+              # its comma: the run cannot see that group whole.
+              if (substr(out, length(out), 1) == "," && (c != ")" || (depth > 0 && cnt[depth] >= 2 && !odd[depth]))) out = substr(out, 1, length(out) - 1)
+              if (depth > 0) depth--; else { cnt[0] = 0; odd[0] = 0 }
+            }
+            out = out c
+          }
+          return out
+        }
+        # take <pool> <text>: pop an unpaired removed line pooled under
+        # <text>, or 0.
+        function take(P, t,   m, a, j) {
+          m = split(P[t], a, " ")
+          for (j = 1; j <= m; j++) if (!rused[a[j]]) { rused[a[j]] = 1; return a[j] + 0 }
+          return 0
+        }
+        # pair_text <class> <text>: the text a line of <class> pairs on: as it
+        # is inside a multi-line literal (`x`), indentation off at a literal
+        # left open at the line end (`s`), else trailing whitespace off too.
+        function pair_text(k, s) { return k == "x" ? s : k == "s" ? ltrim(s) : trim(s) }
+        # group <class>: the pool a line of <class> pairs in: a line inside a
+        # multi-line literal or block comment pairs only with its own kind.
+        function group(k) { return k == "x" ? "x:" : k == "c" ? "c:" : "n:" }
+        # in_block <class>: a line inside a multi-line literal or block
+        # comment, which no run takes.
+        function in_block(k) { return k == "x" || k == "c" }
+        BEGIN { rank["s"] = 1; rank["c"] = 2; rank["x"] = 3 }
         FNR == 1 { part++ }
         # Watched lines now and in the base: `<file> <line> <kind> <name>`.
-        part == 1 { if (NF && !(($1 "\t" $2) in nowc)) nowc[$1 "\t" $2] = $3; next }
-        part == 2 { if (NF) was[$1 "\t" $2] = 1; next }
-        $1 == "R" { if (($2 "\t" $3) in was) free[trim(text(7))]++; next }
-        $1 == "A" && (($2 "\t" $3) in nowc) { na++; af[na] = $2; al[na] = $3; ak[na] = nowc[$2 "\t" $3]; at[na] = trim(text(5)) }
-        END {
-          for (i = 1; i <= na; i++) {
-            if (free[at[i]] > 0) { free[at[i]]--; continue }
-            print "    " af[i] ":" al[i] "  " ak[i]
+        part == 1 { if (NF) { if (!(($1 "\t" $2) in nowc)) nowc[$1 "\t" $2] = $3; if ($3 != "helper") direct[$1 "\t" $2] = 1; nowkn[$1 "\t" $2] = nowkn[$1 "\t" $2] SUBSEP $3 " " $4 } next }
+        part == 2 { if (NF) { was[$1 "\t" $2] = 1; waskn[$1 "\t" $2] = waskn[$1 "\t" $2] SUBSEP $3 " " $4 } next }
+        # Forwarder methods here: `<file> <start> <end> <name>`.
+        part == 3 { if (NF) { nb[$1]++; bs[$1, nb[$1]] = $2 + 0; be[$1, nb[$1]] = $3 + 0; bn[$1, nb[$1]] = $4 } next }
+        # Helper calls: `<file> <start> <end> <IO fn file> <IO fn start>`.
+        part == 4 { if (NF) { nh[$1]++; hs[$1, nh[$1]] = $2 + 0; he[$1, nh[$1]] = $3 + 0; hf[$1, nh[$1]] = $4; ht[$1, nh[$1]] = $5 + 0 } next }
+        # Free fns of the file module: `<file> <start> <end> <name> -`.
+        part == 5 { if (NF && $5 == "-") { fend[$1, $2 + 0] = $3 + 0; fname[$1, $2 + 0] = $4 } next }
+        # `impl Signex` methods in the base: `<file> <start> <end> <name>`.
+        # and the top-level free fns of the base: `<file> <start> <end> <name> free`.
+        part == 6 {
+          if (NF == 5 && $5 == "free") basefree[$1, $4] = 1
+          else if (NF) { nm[$1, $4]++; ms[$1, $4, nm[$1, $4]] = $2 + 0; me[$1, $4, nm[$1, $4]] = $3 + 0 }
+          next
+        }
+        # Multi-line literals and block comments, here (N) and in the base
+        # (B): the class of each line (`cls`): `x` after the first line of a
+        # string or raw string, `c` after the first line of a block comment,
+        # `s` the first line of a string; the higher rank wins.
+        part == 7 {
+          if (!NF) next
+          for (l = $3 + 0; l <= $4 + 0; l++) {
+            k = (l == $3 + 0) ? ($5 == "x" ? "s" : "") : $5
+            if (k != "" && rank[k] > rank[cls[$1, $2 "\t" l]]) cls[$1, $2 "\t" l] = k
           }
-        }' <(printf '\n%s\n' "$watched") <(printf '\n%s\n' "$base_hits") <(printf '%s\n' "$changed") | sort -u)"
+          next
+        }
+        # Every removed line (`rw`: watched in the base; pooled by its class
+        # under its text and, outside multi-line literals and comments, under
+        # that text with the `self` reading) and added line, by place.
+        $1 == "R" {
+          nr++; rf[nr] = $2; rl[nr] = $3 + 0; rt[nr] = text(7); rid[$2 "\t" rl[nr]] = nr
+          rk[nr] = cls["B", $2 "\t" $3]
+          if (($2 "\t" $3) in was) {
+            rw[nr] = 1; t1 = group(rk[nr]) pair_text(rk[nr], rt[nr])
+            pool[t1] = pool[t1] " " nr
+            if (rk[nr] == "" || rk[nr] == "s") {
+              t2 = group(rk[nr]) read_line(pair_text(rk[nr], rt[nr]), 0, 1)
+              if (t2 != t1) pool[t2] = pool[t2] " " nr
+            }
+          }
+          next
+        }
+        $1 == "A" {
+          nadd++; xf[nadd] = $2; xl[nadd] = $3 + 0; xt[nadd] = text(5); xid[$2 "\t" xl[nadd]] = nadd
+          xk[nadd] = cls["N", $2 "\t" $3]
+          if (($2 "\t" $3) in nowc) { na++; af[na] = $2; al[na] = $3 + 0; ak[na] = nowc[$2 "\t" $3]; at[na] = trim(text(5)); ax[na] = nadd; wix[nadd] = na }
+        }
+        # covered <added ids> <removed ids>: each hit kind and callee watched
+        # on those added lines is watched on one of those removed lines.
+        function covered(xs, rs,   a, b, m, q, i, j, have, all) {
+          m = split(rs, a, " "); all = ""
+          for (i = 1; i <= m; i++) all = all waskn[rf[a[i]] "\t" rl[a[i]]]
+          q = split(all, b, SUBSEP); for (j = 2; j <= q; j++) have[b[j]] = 1
+          m = split(xs, a, " ")
+          for (i = 1; i <= m; i++) {
+            q = split(nowkn[xf[a[i]] "\t" xl[a[i]]], b, SUBSEP)
+            for (j = 2; j <= q; j++) if (!(b[j] in have)) return 0
+          }
+          return 1
+        }
+        # run_move <i>: pair the run holding watched added line i, if any.
+        function run_move(i,   x, f, l, s, len, m, ids, rs, kk, cand, c, r, rlen, ok, t, y, ya) {
+          x = ax[i]; f = xf[x]; l = xl[x]
+          for (s = l - 3; s <= l; s++) for (len = l - s + 1; len <= 4; len++) {
+            ids = ""; kk = ""; ok = 1
+            for (m = s; m < s + len && ok; m++) {
+              y = xid[f "\t" m]
+              if (y == "" || xused[y] || in_block(xk[y])) ok = 0; else { ids = ids " " y; kk = kk " " read_line(xt[y], 1, 0) }
+            }
+            if (!ok) continue
+            kk = squeeze(kk)
+            if (!(kk in runs)) continue
+            c = split(runs[kk], cand, " ")
+            for (t = 1; t <= c; t++) {
+              split(cand[t], r, ":"); rlen = r[2] + 0; rs = ""; ok = 1
+              for (m = 0; m < rlen && ok; m++) { if (rused[r[1] + m]) ok = 0; else rs = rs " " (r[1] + m) }
+              if (!ok || !covered(ids, rs)) continue
+              for (m = 0; m < rlen; m++) rused[r[1] + m] = 1
+              split(ids, ya, " ")
+              for (m in ya) { xused[ya[m]] = 1; if (ya[m] in wix) partner[wix[ya[m]]] = rs }
+              return 1
+            }
+          }
+          return 0
+        }
+        # in_base_method <file> <name> <removed id>: the removed line lies in
+        # the base method <name> of <file>.
+        function in_base_method(f, name, r,   j) {
+          if (rf[r] != f) return 0
+          for (j = 1; j <= nm[f, name]; j++) if (ms[f, name, j] <= rl[r] && rl[r] <= me[f, name, j]) return 1
+          return 0
+        }
+        # forwarder <i>: added line i is the one forwarder of a free fn whose
+        # watched lines all paired, one at least as a move, each with a
+        # removed line of the base method of the same name and file.
+        function forwarder(i,   f, l, j, m, q, a, name, s, n, ok) {
+          f = af[i]; l = al[i]
+          if ((f "\t" l) in direct) return 0
+          if (at[i] !~ /^[A-Za-z_][A-Za-z0-9_]*[(]self([ \t,][A-Za-z0-9_, \t()]*)?[)]$/) return 0
+          name = substr(at[i], 1, index(at[i], "(") - 1)
+          ok = 0
+          for (j = 1; j <= nb[f]; j++) if (bs[f, j] < l && l < be[f, j] && bn[f, j] == name) ok = 1
+          if (!ok) return 0
+          s = 0; n = 0
+          for (j = 1; j <= nh[f]; j++) {
+            if (hs[f, j] > l || l > he[f, j]) continue
+            if (hf[f, j] != f || fname[f, ht[f, j]] != name || (s && s != ht[f, j])) return 0
+            s = ht[f, j]; n++
+          }
+          if (!n || ((f, s) in forwarded)) return 0
+          n = 0
+          for (j = 1; j <= na; j++) {
+            if (af[j] != f || al[j] < s || al[j] > fend[f, s]) continue
+            if (bad[j] || !(j in partner)) return 0
+            q = split(partner[j], a, " ")
+            for (m = 1; m <= q; m++) if (!in_base_method(f, name, a[m])) return 0
+            n++
+          }
+          if (!n) return 0
+          # A free fn `name` the base already had: its every watched line is
+          # an added line paired as a move, none stayed.
+          if ((f, name) in basefree)
+            for (m = s; m <= fend[f, s]; m++)
+              if (((f "\t" m) in nowc) && (!((f "\t" m) in xid) || !xused[xid[f "\t" m]])) return 0
+          forwarded[f, s] = 1
+          return 1
+        }
+        END {
+          # Single lines first.
+          for (i = 1; i <= na; i++) {
+            x = ax[i]; r = take(pool, group(xk[x]) pair_text(xk[x], xt[x]))
+            if (r) { xused[x] = 1; partner[i] = " " r } else bad[i] = 1
+          }
+          # Then runs: every run of up to 4 consecutive removed lines, none
+          # inside a multi-line literal or block comment and one at least
+          # watched in the base, by its squeezed text (lines joined by a
+          # space), as it is and with the `self` reading.
+          for (r = 1; r <= nr; r++) {
+            k1 = ""; k2 = ""; w = 0
+            for (len = 1; len <= 4; len++) {
+              y = rid[rf[r] "\t" (rl[r] + len - 1)]
+              if (y == "" || in_block(rk[y])) break
+              k1 = k1 " " read_line(rt[y], 1, 0); k2 = k2 " " read_line(rt[y], 1, 1); w = w || rw[y]
+              if (!w) continue
+              s1 = squeeze(k1); s2 = squeeze(k2)
+              runs[s1] = runs[s1] " " r ":" len
+              if (s2 != s1) runs[s2] = runs[s2] " " r ":" len
+            }
+          }
+          for (i = 1; i <= na; i++) if (bad[i] && !xused[ax[i]] && run_move(i)) bad[i] = 0
+          for (i = 1; i <= na; i++) if (bad[i] && xused[ax[i]]) bad[i] = 0
+          for (i = 1; i <= na; i++) if (bad[i] && !forwarder(i)) print "    " af[i] ":" al[i] "  " ak[i]
+        }' <(printf '\n%s\n' "$watched") <(printf '\n%s\n' "$base_hits") <(printf '\n%s\n' "$forwarders") \
+          <(printf '\n%s\n' "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $5, $8, $9 }' <<<"$derived")") \
+          <(printf '\n%s\n' "$fns") <(printf '\n%s\n%s\n' "$base_methods" "$base_free") \
+          <(printf '\n%s\n%s\n' "$ranges" "$base_ranges") <(printf '%s\n' "$changed") | sort -u)"
       if [[ -n "$edited" ]]; then
         fail "this change adds or edits IO lines; an edited site moves behind a port (ADR-0006, no override):"
         printf '%s\n' "$edited"

@@ -76,6 +76,34 @@ fn each_heading_is_found_on_its_page() {
     assert!(notebook.page_of(&chapter).is_none(), "not a notebook file");
 }
 
+/// #3469: an `#attachment` line holds no printed text; its page is read
+/// from its figure, by the number the outline gives it.
+#[test]
+fn an_attachment_is_found_on_the_page_its_figure_prints_on() {
+    let text = format!(
+        "{PACKAGE_IMPORT}\n\
+         = Bring-up\n\
+         #figure(rect(width: 1cm), caption: [Test set-up])\n\
+         #pagebreak()\n\
+         #attachment(\"scope/ripple.csv\", caption: \"Ripple capture\")\n"
+    );
+    let mut sources = NotebookSources::new(FILE, text);
+    sources.insert("attachments/scope/ripple.csv", "t,v\n0,1\n1,2\n");
+    let compilation = compile_with_inputs(&sources, &CompileOptions::default(), &[]);
+    assert!(!compilation.has_errors(), "{:?}", compilation.diagnostics);
+    let notebook = compilation.notebook.expect("pages");
+    assert_eq!(notebook.page_count(), 2);
+    let outline = crate::outline(&sources);
+    let attachment = &outline.attachments[0];
+    assert_eq!(attachment.number, 2);
+    let page = notebook.page_of_figure(attachment.number, &attachment.caption);
+    assert_eq!(page, Some(1), "page 2, 0-based");
+    assert_eq!(notebook.page_of_figure(1, "Test set-up"), Some(0));
+    assert_eq!(notebook.page_of_figure(2, "Other"), None, "caption differs");
+    assert_eq!(notebook.page_of_figure(3, ""), None, "no third figure");
+    assert_eq!(notebook.page_of_figure(0, ""), None);
+}
+
 #[test]
 fn a_click_inside_a_word_maps_to_its_source_line() {
     let notebook = preview(&[]);

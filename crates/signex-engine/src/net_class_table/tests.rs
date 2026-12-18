@@ -272,6 +272,25 @@ fn assign_net_moves_a_net_between_classes_in_one_undo_step() {
     assert!(!history.can_undo(), "the move was a single step");
 }
 
+/// #3682: a legacy padded member (" VCC ") is the net VCC, so assigning VCC
+/// elsewhere takes it out of its old class.
+#[test]
+fn assign_net_removes_a_padded_member_of_another_class() {
+    let mut classes = vec![with_nets("A", &[" VCC ", "TX _CH1"]), with_nets("B", &[])];
+    let mut history = NetClassHistory::default();
+    history
+        .apply(
+            &mut classes,
+            NetClassCommand::AssignNet {
+                net: "VCC".into(),
+                class: Some("B".into()),
+            },
+        )
+        .unwrap();
+    assert_eq!(classes[0].nets, ["TX _CH1"]);
+    assert_eq!(classes[1].nets, ["VCC"]);
+}
+
 #[test]
 fn assign_net_to_none_removes_it_from_every_class() {
     let mut classes = vec![with_nets("A", &["X"]), with_nets("B", &["X"])];

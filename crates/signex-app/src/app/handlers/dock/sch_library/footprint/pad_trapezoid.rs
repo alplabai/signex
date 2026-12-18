@@ -70,20 +70,7 @@ impl Signex {
         axis: DeltaAxis,
         value: String,
     ) -> bool {
-        let Some(parsed) = crate::numeric_field::parse_field_f64(&value) else {
-            return true;
-        };
-        let field = if axis == 0 {
-            "pad_trapezoid_delta_x"
-        } else {
-            "pad_trapezoid_delta_y"
-        };
-        self.with_selected_pad_field(idx, Some(field), |pad| {
-            if let Some(shape) = with_delta(&pad.shape, pad.size_mm, axis, parsed) {
-                pad.shape = shape;
-            }
-        });
-        true
+        fp_editor_set_selected_pad_trapezoid_delta(self, idx, axis, value)
     }
 
     pub(crate) fn fp_editor_set_next_pad_trapezoid_delta(
@@ -91,20 +78,50 @@ impl Signex {
         axis: DeltaAxis,
         value: String,
     ) -> bool {
-        let Some(parsed) = crate::numeric_field::parse_field_f64(&value) else {
-            return true;
-        };
-        if let Some(editor) = self.active_footprint_editor_mut() {
-            let defaults = &mut editor.gui.state.next_pad_defaults;
-            let size = (defaults.size_x_mm, defaults.size_y_mm);
-            if let Some(shape) = with_delta(&defaults.shape, size, axis, parsed) {
-                defaults.shape = shape;
-                editor.gui.canvas_cache.clear();
-            }
-        }
-        self.refresh_panel_ctx();
-        true
+        fp_editor_set_next_pad_trapezoid_delta(self, axis, value)
     }
+}
+
+fn fp_editor_set_selected_pad_trapezoid_delta(
+    app: &mut Signex,
+    idx: usize,
+    axis: DeltaAxis,
+    value: String,
+) -> bool {
+    let Some(parsed) = crate::numeric_field::parse_field_f64(&value) else {
+        return true;
+    };
+    let field = if axis == 0 {
+        "pad_trapezoid_delta_x"
+    } else {
+        "pad_trapezoid_delta_y"
+    };
+    app.with_selected_pad_field(idx, Some(field), |pad| {
+        if let Some(shape) = with_delta(&pad.shape, pad.size_mm, axis, parsed) {
+            pad.shape = shape;
+        }
+    });
+    true
+}
+
+fn fp_editor_set_next_pad_trapezoid_delta(
+    app: &mut Signex,
+    axis: DeltaAxis,
+    value: String,
+) -> bool {
+    let Some(parsed) = crate::numeric_field::parse_field_f64(&value) else {
+        return true;
+    };
+    if let Some(editor) = app.active_footprint_editor_mut() {
+        let defaults = &mut editor.gui.state.next_pad_defaults;
+        let size = (defaults.size_x_mm, defaults.size_y_mm);
+        if let Some(shape) = with_delta(&defaults.shape, size, axis, parsed) {
+            defaults.shape = shape;
+            editor.gui.canvas_cache.clear();
+        }
+    }
+    app.refresh_panel_ctx();
+    true
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@ use crate::{NetBase, net_signatures};
 /// Two separate wires `(0,0)-(10,0)` and `(50,0)-(60,0)`, each with a one-pin
 /// resistor on its left end. Every wire has its own id, as the incremental
 /// derive needs.
-fn two_groups() -> SchematicSheet {
+pub(super) fn two_groups() -> SchematicSheet {
     let mut sheet = empty_sheet();
     for (a, b) in [(0.0, 10.0), (50.0, 60.0)] {
         sheet.wires.push(Wire {

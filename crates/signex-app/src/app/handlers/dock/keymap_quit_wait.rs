@@ -26,11 +26,7 @@ impl Signex {
     /// The keymap write a quit waits for: the one a Preferences save
     /// started, unless a quit already gave up on it (#3325).
     pub(crate) fn keymap_write_quit_waits_for(&self) -> Option<WriteEnded> {
-        self.ui_state
-            .preferences_keymap_writing
-            .as_ref()
-            .filter(|writing| !writing.quit_gave_up)
-            .map(|writing| writing.ended.clone())
+        keymap_write_quit_waits_for(self)
     }
 
     /// Run `next` once the keymap write has ended, or after
@@ -54,15 +50,7 @@ impl Signex {
     /// The unsaved work as the wait starts is marked (#3991): the Exit
     /// confirm was answered by then, or nothing was unsaved.
     pub(super) fn wait_for_keymap_write_before_quit(&mut self) -> Option<Task<Message>> {
-        if !self.ui_state.main_window_opened {
-            return None;
-        }
-        let ended = self.keymap_write_quit_waits_for()?;
-        if ended.is_saved() {
-            return None;
-        }
-        self.ui_state.quit_wait_unsaved = Some(self.unsaved_with_revisions());
-        Some(wait_for_keymap_write_or_ask(ended, KEYMAP_WRITE_QUIT_LIMIT))
+        wait_for_keymap_write_before_quit(self)
     }
 
     /// The keymap write a quit waited for saved
@@ -75,69 +63,102 @@ impl Signex {
     /// Discard All does not loop. As any quit, it first commits typed values
     /// and is held (the pending system quit cancelled) while a path op runs.
     pub(crate) fn resume_quit_after_keymap_write(&mut self) -> Task<Message> {
-        if !self.ui_state.main_window_opened {
-            self.ui_state.quit_wait_unsaved = None;
-            return Task::none();
-        }
-        // As a quit does: a value still typed in a field is committed (so it
-        // counts as an edit below), and a path op started in the wait holds it.
-        if !self.prepare_quit() {
-            self.ui_state.quit_wait_unsaved = None;
-            return Self::decline_quit();
-        }
-        if self.edited_during_quit_wait() {
-            return self.handle_app_quit_requested();
-        }
-        self.close_main_window_now()
+        resume_quit_after_keymap_write(self)
     }
 
     /// Whether unsaved work changed since the quit's wait started; the mark
     /// is used up. With no mark, any unsaved work counts: the quit asks
     /// rather than lose it.
     fn edited_during_quit_wait(&mut self) -> bool {
-        let now = self.unsaved_with_revisions();
-        match self.ui_state.quit_wait_unsaved.take() {
-            Some(mark) => mark.changed_by(&now),
-            None => !now.is_empty(),
-        }
+        edited_during_quit_wait(self)
     }
 
     /// The unsaved work now: each file with its revision, each row with its
-    /// work, and the sketch a board owes.
-    fn unsaved_with_revisions(&mut self) -> QuitWaitUnsaved {
-        self.document_state.track_document_revisions();
-        let unsaved = self.unsaved_set();
-        let docs = &self.document_state;
-        let files = (unsaved.files.into_iter())
-            .map(|path| {
-                let revision = docs.document_revision(&path);
-                (path, revision)
-            })
-            .collect();
-        let rows = (unsaved.rows.into_iter())
-            .filter_map(|at| {
-                let draft = docs.row_drafts.get(&at)?;
-                let typed = (self.library.editors.get(&at))
-                    .map(|view| view.params_edit_buf.clone())
-                    .unwrap_or_default();
-                let work = RowWork {
-                    edit_epoch: draft.edit_epoch,
-                    row: draft.row.clone(),
-                    sim: draft.sim.clone(),
-                    typed,
-                };
-                Some((at, work))
-            })
-            .collect();
-        let owed_sketch = (self.interaction_state.board_sketch.as_ref())
-            .filter(|session| session.has_changes())
-            .map(|session| session.working_sketch());
-        QuitWaitUnsaved {
-            files,
-            rows,
-            owed_sketch,
-            keymap_draft: self.has_kept_keymap_draft(),
-        }
+    /// work, and the sketch a board owes. The Exit confirm marks it too
+    /// (#3996).
+    pub(super) fn unsaved_with_revisions(&mut self) -> QuitWaitUnsaved {
+        unsaved_with_revisions(self)
+    }
+}
+
+fn keymap_write_quit_waits_for(app: &Signex) -> Option<WriteEnded> {
+    app.ui_state
+        .preferences_keymap_writing
+        .as_ref()
+        .filter(|writing| !writing.quit_gave_up)
+        .map(|writing| writing.ended.clone())
+}
+
+fn wait_for_keymap_write_before_quit(app: &mut Signex) -> Option<Task<Message>> {
+    if !app.ui_state.main_window_opened {
+        return None;
+    }
+    let ended = app.keymap_write_quit_waits_for()?;
+    if ended.is_saved() {
+        return None;
+    }
+    app.ui_state.quit_wait_unsaved = Some(app.unsaved_with_revisions());
+    Some(wait_for_keymap_write_or_ask(ended, KEYMAP_WRITE_QUIT_LIMIT))
+}
+
+fn resume_quit_after_keymap_write(app: &mut Signex) -> Task<Message> {
+    if !app.ui_state.main_window_opened {
+        app.ui_state.quit_wait_unsaved = None;
+        return Task::none();
+    }
+    // As a quit does: a value still typed in a field is committed (so it
+    // counts as an edit below), and a path op started in the wait holds it.
+    if !app.prepare_quit() {
+        app.ui_state.quit_wait_unsaved = None;
+        return Signex::decline_quit();
+    }
+    if app.edited_during_quit_wait() {
+        return app.handle_app_quit_requested();
+    }
+    app.close_main_window_now()
+}
+
+fn edited_during_quit_wait(app: &mut Signex) -> bool {
+    let now = app.unsaved_with_revisions();
+    match app.ui_state.quit_wait_unsaved.take() {
+        Some(mark) => mark.changed_by(&now),
+        None => !now.is_empty(),
+    }
+}
+
+fn unsaved_with_revisions(app: &mut Signex) -> QuitWaitUnsaved {
+    app.document_state.track_document_revisions();
+    let unsaved = app.unsaved_set();
+    let docs = &app.document_state;
+    let files = (unsaved.files.into_iter())
+        .map(|path| {
+            let revision = docs.document_revision(&path);
+            (path, revision)
+        })
+        .collect();
+    let rows = (unsaved.rows.into_iter())
+        .filter_map(|at| {
+            let draft = docs.row_drafts.get(&at)?;
+            let typed = (app.library.editors.get(&at))
+                .map(|view| view.params_edit_buf.clone())
+                .unwrap_or_default();
+            let work = RowWork {
+                edit_epoch: draft.edit_epoch,
+                row: draft.row.clone(),
+                sim: draft.sim.clone(),
+                typed,
+            };
+            Some((at, work))
+        })
+        .collect();
+    let owed_sketch = (app.interaction_state.board_sketch.as_ref())
+        .filter(|session| session.has_changes())
+        .map(|session| session.working_sketch());
+    QuitWaitUnsaved {
+        files,
+        rows,
+        owed_sketch,
+        keymap_draft: app.has_kept_keymap_draft(),
     }
 }
 

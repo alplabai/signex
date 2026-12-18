@@ -1411,6 +1411,546 @@ calls "$t" ""
 expect call_left_notice 0 "$t" --no-growth HEAD
 said call_left_notice 'src/lib.rs::heading'
 
+# ---- an `impl Signex` body moved into a free fn of its module (#3969): the
+# moved lines pair with `self`/`Self` read as `app`/`Signex`, and the
+# method left as `name(self, ..)` is no edit when `name` is the same file's
+# free fn and its watched lines all moved. Nothing else is.
+MOVE_BASE='pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {
+        std::fs::read(self.name(at));
+    }
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+}'
+MOVE_HEAD='pub struct Signex;
+impl Signex {
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+}
+fn clicked(app: &mut Signex, at: u32) {
+    std::fs::read(app.name(at));
+}'
+t="$(pair_repo self_to_app_move_passes "$MOVE_BASE")"
+put "$t" "$LIB" "$MOVE_HEAD"
+expect self_to_app_move_passes 0 "$t" --no-growth HEAD
+t="$(pair_repo self_type_to_signex_move_passes "${MOVE_BASE/self.name(at)/Self::name(self, at)}")"
+put "$t" "$LIB" "${MOVE_HEAD/app.name(at)/Signex::name(app, at)}"
+expect self_type_to_signex_move_passes 0 "$t" --no-growth HEAD
+t="$(pair_repo self_to_app_move_extra_arg_fails "$MOVE_BASE")"
+put "$t" "$LIB" "${MOVE_HEAD/app.name(at)/app.name(at, 1)}"
+expect self_to_app_move_extra_arg_fails 1 "$t" --no-growth HEAD
+said self_to_app_move_extra_arg_fails 'src/lib.rs:6  file'
+t="$(pair_repo self_to_app_move_other_callee_fails "$MOVE_BASE")"
+put "$t" "$LIB" "${MOVE_HEAD/app.name(at)/app.title(at)}"
+expect self_to_app_move_other_callee_fails 1 "$t" --no-growth HEAD
+said self_to_app_move_other_callee_fails 'src/lib.rs:6  file'
+# Whole words only: `selfish` is no `self`.
+t="$(pair_repo self_inside_a_word_kept "${MOVE_BASE/self.name(at)/selfish(at)}")"
+put "$t" "$LIB" "${MOVE_HEAD/app.name(at)/appish(at)}"
+expect self_inside_a_word_kept 1 "$t" --no-growth HEAD
+said self_inside_a_word_kept 'src/lib.rs:6  file'
+# The forwarders. The base's `caller` calls the IO method; in the head the
+# method forwards, so the helper total stays 1. `spare` gives the extra-IO
+# cases room in the file total, so only the edit rule can fail them.
+FWD_BASE='pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {
+        std::fs::read(self.name(at));
+    }
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+}
+fn caller(s: &mut Signex) { s.clicked(1); }
+fn spare() { std::fs::read("z"); }'
+FWD_HEAD='pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {
+        clicked(self, at)
+    }
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+}
+fn caller(s: &mut Signex) { s.clicked(1); }
+fn spare() { std::fs::read("z"); }
+fn clicked(app: &mut Signex, at: u32) {
+    std::fs::read(app.name(at));
+}'
+# fwd_repo <name>: FWD_BASE committed with its caller's helper call.
+fwd_repo() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$LIB" "$FWD_BASE"
+  calls "$t" "$LIB 8 8 29 $LIB 3 clicked"
+  commit_base "$t"
+  printf '%s\n' "$t"
+}
+t="$(fwd_repo forwarder_same_file_passes)"
+put "$t" "$LIB" "$FWD_HEAD"
+calls "$t" "$LIB 4 4 9 $LIB 10 clicked
+$LIB 8 8 29 $LIB 3 clicked"
+expect forwarder_same_file_passes 0 "$t" --no-growth HEAD
+t="$(fwd_repo forwarder_into_edited_fn_fails)"
+put "$t" "$LIB" "${FWD_HEAD/app.name(at)/app.name(at + 1)}"
+calls "$t" "$LIB 4 4 9 $LIB 10 clicked
+$LIB 8 8 29 $LIB 3 clicked"
+expect forwarder_into_edited_fn_fails 1 "$t" --no-growth HEAD
+said forwarder_into_edited_fn_fails 'src/lib.rs:11  file'
+said forwarder_into_edited_fn_fails 'src/lib.rs:4  helper'
+t="$(fwd_repo forwarder_other_file_fails)"
+put "$t" "$LIB" "mod other;
+use other::clicked;
+${FWD_HEAD%%
+fn clicked*}"
+put "$t" crates/demo/src/other.rs 'use crate::Signex;
+pub fn clicked(app: &mut Signex, at: u32) {
+    std::fs::read(app.name(at));
+}'
+calls "$t" "$LIB 6 6 9 crates/demo/src/other.rs 2 clicked
+$LIB 10 10 29 $LIB 5 clicked"
+expect forwarder_other_file_fails 1 "$t" --no-growth HEAD
+said forwarder_other_file_fails 'src/lib.rs:6  helper'
+# fwd_extra_head <body line> [<free fn parameter>]: the method's body is
+# <body line>; caller and spare are gone, so the totals match the base's.
+fwd_extra_head() {
+  printf '%s\n' 'pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {' "        $1" '    }
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+}' "fn clicked(app: &mut Signex, ${2:-at: u32}) {" '    std::fs::read(app.name(at));
+}'
+}
+t="$(fwd_repo forwarder_then_io_fails)"
+put "$t" "$LIB" "$(fwd_extra_head 'clicked(self, at); std::fs::read("x");')"
+calls "$t" "$LIB 4 4 9 $LIB 8 clicked"
+expect forwarder_then_io_fails 1 "$t" --no-growth HEAD
+said forwarder_then_io_fails 'adds or edits IO lines'
+said forwarder_then_io_fails 'src/lib.rs:4  file'
+t="$(fwd_repo forwarder_io_arg_fails)"
+put "$t" "$LIB" "$(fwd_extra_head 'clicked(self, std::fs::read("x"))')"
+calls "$t" "$LIB 4 4 9 $LIB 8 clicked"
+expect forwarder_io_arg_fails 1 "$t" --no-growth HEAD
+said forwarder_io_arg_fails 'adds or edits IO lines'
+said forwarder_io_arg_fails 'src/lib.rs:4  file'
+# The method-body ratchet's forwarder shape, `self` first: tuple arguments
+# pass, `.into()` does not.
+t="$(fwd_repo forwarder_tuple_arg_passes)"
+put "$t" "$LIB" "$(fwd_extra_head 'clicked(self, (at, at))' '(at, _b): (u32, u32)')"
+calls "$t" "$LIB 4 4 9 $LIB 8 clicked"
+expect forwarder_tuple_arg_passes 0 "$t" --no-growth HEAD
+t="$(fwd_repo forwarder_into_fails)"
+put "$t" "$LIB" "$(fwd_extra_head 'clicked(self, at).into()')"
+calls "$t" "$LIB 4 4 9 $LIB 8 clicked"
+expect forwarder_into_fails 1 "$t" --no-growth HEAD
+said forwarder_into_fails 'src/lib.rs:4  helper'
+# The census takes the forwarder regex from the ratchet as the same text.
+re_ratchet="$(grep -o 'test("[^"]*")' "$ROOT/scripts/check_signex_impl_bodies.sh" | grep -F 'A-Za-z0-9_,' | head -n 1)"
+if [[ -n "$re_ratchet" ]] && grep -qF -- "$re_ratchet" "$GATE"; then
+  echo "ok    forwarder_regex_is_the_ratchets"
+else
+  echo "FAIL  forwarder_regex_is_the_ratchets — the census forwarder regex is not scripts/check_signex_impl_bodies.sh's"; failures=$((failures + 1))
+fi
+# not_said <case> <text>: the case's output does not name <text>.
+not_said() {
+  if grep -qF -- "$2" "$TMP/$1.out"; then
+    echo "FAIL  $1 — output says: $2"
+    failures=$((failures + 1))
+  fi
+}
+# A forwarder needs moved lines in its free fn: a new method forwarding to
+# an unchanged free fn is a new IO path. `old` gives the helper total room.
+t="$(tree forwarder_to_unchanged_fn_fails)"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn name(&self) -> u32 { 1 }
+}
+fn save(app: &mut Signex) {
+    std::fs::read(app.name().to_string());
+}
+fn old(s: &mut Signex) { save(s); }'
+calls "$t" "$LIB 8 8 26 $LIB 5 save"
+commit_base "$t"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn name(&self) -> u32 { 1 }
+    pub fn save(&mut self) {
+        save(self)
+    }
+}
+fn save(app: &mut Signex) {
+    std::fs::read(app.name().to_string());
+}
+fn old(s: &mut Signex) { let _ = s; }'
+calls "$t" "$LIB 5 5 9 $LIB 8 save"
+expect forwarder_to_unchanged_fn_fails 1 "$t" --no-growth HEAD
+said forwarder_to_unchanged_fn_fails 'src/lib.rs:5  helper'
+# One forwarder per moved fn, named as the base method it came from. The
+# base's `other` gives the helper total room for the second one.
+FWD2_BASE="$FWD_BASE"
+FWD2_BASE="${FWD2_BASE%%
+fn spare*}
+fn other(s: &mut Signex) { s.clicked(2); }"
+# fwd2_repo <name>: FWD2_BASE committed with both callers' helper calls.
+fwd2_repo() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$LIB" "$FWD2_BASE"
+  calls "$t" "$LIB 8 8 29 $LIB 3 clicked
+$LIB 9 9 28 $LIB 3 clicked"
+  commit_base "$t"
+  printf '%s\n' "$t"
+}
+t="$(fwd2_repo forwarder_new_method_name_fails)"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {
+        clicked(self, at)
+    }
+    pub fn clicked_again(&mut self, at: u32) {
+        clicked(self, at)
+    }
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+}
+fn caller(s: &mut Signex) { s.clicked(1); }
+fn clicked(app: &mut Signex, at: u32) {
+    std::fs::read(app.name(at));
+}'
+calls "$t" "$LIB 4 4 9 $LIB 12 clicked
+$LIB 7 7 9 $LIB 12 clicked
+$LIB 11 11 29 $LIB 3 clicked"
+expect forwarder_new_method_name_fails 1 "$t" --no-growth HEAD
+said forwarder_new_method_name_fails 'src/lib.rs:7  helper'
+not_said forwarder_new_method_name_fails 'src/lib.rs:4  '
+t="$(fwd2_repo second_forwarder_to_same_fn_fails)"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {
+        clicked(self, at)
+    }
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+}
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {
+        clicked(self, at)
+    }
+}
+fn caller(s: &mut Signex) { s.clicked(1); }
+fn clicked(app: &mut Signex, at: u32) {
+    std::fs::read(app.name(at));
+}'
+calls "$t" "$LIB 4 4 9 $LIB 14 clicked
+$LIB 10 10 9 $LIB 14 clicked
+$LIB 13 13 29 $LIB 3 clicked"
+expect second_forwarder_to_same_fn_fails 1 "$t" --no-growth HEAD
+said second_forwarder_to_same_fn_fails 'src/lib.rs:10  helper'
+not_said second_forwarder_to_same_fn_fails 'src/lib.rs:4  '
+# The forwarder's free fn holds the body of the base method of its name,
+# not another method's.
+t="$(tree forwarder_body_from_other_method_fails)"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {
+        std::fs::read(self.name(at));
+    }
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+    pub fn pressed(&mut self, at: u32) {
+    }
+}
+fn caller(s: &mut Signex) { s.clicked(1); }'
+calls "$t" "$LIB 10 10 29 $LIB 3 clicked"
+commit_base "$t"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+    pub fn pressed(&mut self, at: u32) {
+        pressed(self, at)
+    }
+}
+fn caller(s: &mut Signex) { s.pressed(1); }
+fn pressed(app: &mut Signex, at: u32) {
+    std::fs::read(app.name(at));
+}'
+calls "$t" "$LIB 5 5 9 $LIB 9 pressed
+$LIB 8 8 29 $LIB 4 pressed"
+expect forwarder_body_from_other_method_fails 1 "$t" --no-growth HEAD
+said forwarder_body_from_other_method_fails 'src/lib.rs:5  helper'
+# The `self` reading goes one way, removed to added, and only in code.
+t="$(pair_repo self_app_swap_fails 'pub struct Signex;
+impl Signex {
+    pub fn f(&self, app: &str) {
+        std::fs::copy(app, self);
+    }
+}')"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn f(&self, app: &str) {
+        std::fs::copy(self, app);
+    }
+}'
+expect self_app_swap_fails 1 "$t" --no-growth HEAD
+said self_app_swap_fails 'src/lib.rs:4  file'
+t="$(pair_repo app_to_self_reverse_fails 'pub struct Signex;
+fn f(app: &str) {
+    std::fs::read(app);
+}')"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    fn f(&self) {
+        std::fs::read(self);
+    }
+}'
+expect app_to_self_reverse_fails 1 "$t" --no-growth HEAD
+said app_to_self_reverse_fails 'src/lib.rs:4  file'
+QS='"self"'; QA='"app"'
+t="$(pair_repo self_in_a_string_kept "${MOVE_BASE/self.name(at)/$QS}")"
+put "$t" "$LIB" "${MOVE_HEAD/app.name(at)/$QA}"
+expect self_in_a_string_kept 1 "$t" --no-growth HEAD
+said self_in_a_string_kept 'src/lib.rs:6  file'
+t="$(pair_repo self_in_a_comment_kept "${MOVE_BASE/self.name(at));/self.name(at)); // self}")"
+put "$t" "$LIB" "${MOVE_HEAD/app.name(at));/app.name(at)); // app}"
+expect self_in_a_comment_kept 1 "$t" --no-growth HEAD
+said self_in_a_comment_kept 'src/lib.rs:6  file'
+
+# ---- runs: a moved statement rustfmt joins or splits (up to 4 lines) is a
+# move when its tokens are the same; whitespace inside a literal counts.
+RUN_SPLIT='fn f(b: u32) {
+    let x =
+        std::fs::write("a", b);
+}'
+RUN_JOINED='fn f(b: u32) {
+    let x = std::fs::write("a", b);
+}'
+t="$(pair_repo run_join_passes "$RUN_SPLIT")"
+put "$t" "$LIB" "$RUN_JOINED"
+expect run_join_passes 0 "$t" --no-growth HEAD
+t="$(pair_repo run_split_passes "$RUN_JOINED")"
+put "$t" "$LIB" "$RUN_SPLIT"
+expect run_split_passes 0 "$t" --no-growth HEAD
+t="$(pair_repo run_join_extra_arg_fails "$RUN_SPLIT")"
+put "$t" "$LIB" "${RUN_JOINED/b);/b, 1);}"
+expect run_join_extra_arg_fails 1 "$t" --no-growth HEAD
+said run_join_extra_arg_fails 'src/lib.rs:2  file'
+t="$(pair_repo run_join_dropped_arg_fails "$RUN_SPLIT")"
+put "$t" "$LIB" "${RUN_JOINED/, b);/);}"
+expect run_join_dropped_arg_fails 1 "$t" --no-growth HEAD
+said run_join_dropped_arg_fails 'src/lib.rs:2  file'
+t="$(pair_repo run_join_string_space_fails "$RUN_SPLIT")"
+put "$t" "$LIB" "${RUN_JOINED/\"a\"/\"a \"}"
+expect run_join_string_space_fails 1 "$t" --no-growth HEAD
+said run_join_string_space_fails 'src/lib.rs:2  file'
+# A run pairs only with removed lines that held the same hits in the base: a
+# call that was no IO there (another `use`) joined into an IO call fails.
+t="$(tree run_unwatched_base_fails)"
+put "$t" "$LIB" 'mod theme { pub fn resolve(x: u32) -> u32 { x } }
+mod confine { pub fn resolve(x: u32) { std::fs::read("a"); } }
+use theme::resolve;
+fn w() {
+    let x =
+        resolve(0);
+}
+fn y() { confine::resolve(9); }'
+calls "$t" "$LIB 6 6 9 $LIB 1 resolve
+$LIB 8 8 10 $LIB 2 resolve"
+commit_base "$t"
+put "$t" "$LIB" 'mod theme { pub fn resolve(x: u32) -> u32 { x } }
+mod confine { pub fn resolve(x: u32) { std::fs::read("a"); } }
+use confine::resolve;
+fn w() {
+    let x = resolve(0);
+}
+fn y() {}'
+calls "$t" "$LIB 5 5 13 $LIB 2 resolve"
+expect run_unwatched_base_fails 1 "$t" --no-growth HEAD
+said run_unwatched_base_fails 'src/lib.rs:5  helper'
+# Whitespace is dropped only beside a non-word character: `mut f` is not
+# `mutf`, on one line or joined from two.
+t="$(pair_repo token_merge_fails 'fn f(p: &str) {
+    let mut f = std::fs::File::create(p);
+}')"
+put "$t" "$LIB" 'fn f(p: &str) {
+    let mutf = std::fs::File::create(p);
+}'
+expect token_merge_fails 1 "$t" --no-growth HEAD
+said token_merge_fails 'src/lib.rs:2  file'
+TOKEN_SPLIT='fn f(p: &str) {
+    let mut
+        f = std::fs::File::create(p);
+}'
+t="$(pair_repo token_run_join_passes "$TOKEN_SPLIT")"
+put "$t" "$LIB" 'fn f(p: &str) {
+    let mut f = std::fs::File::create(p);
+}'
+expect token_run_join_passes 0 "$t" --no-growth HEAD
+t="$(pair_repo token_run_merge_fails "$TOKEN_SPLIT")"
+put "$t" "$LIB" 'fn f(p: &str) {
+    let mutf = std::fs::File::create(p);
+}'
+expect token_run_merge_fails 1 "$t" --no-growth HEAD
+said token_run_merge_fails 'src/lib.rs:2  file'
+# A trailing comma before `]` or `}` is no token for a run, nor before `)`
+# when the group has another comma; `(p,)` to `(p)` stays an edit.
+t="$(pair_repo trailing_comma_join_passes 'fn f(b: u32) {
+    std::fs::write(
+        "a",
+        b,
+    );
+}')"
+put "$t" "$LIB" 'fn f(b: u32) {
+    std::fs::write("a", b);
+}'
+expect trailing_comma_join_passes 0 "$t" --no-growth HEAD
+t="$(pair_repo single_trailing_comma_fails 'fn f(p: &str) {
+    std::fs::read(
+        p,
+    );
+}')"
+put "$t" "$LIB" 'fn f(p: &str) {
+    std::fs::read(p);
+}'
+expect single_trailing_comma_fails 1 "$t" --no-growth HEAD
+said single_trailing_comma_fails 'src/lib.rs:2  file'
+t="$(pair_repo bracket_trailing_comma_passes 'fn f() {
+    std::fs::write("a", [1, 2,]);
+}')"
+put "$t" "$LIB" 'fn f() {
+    std::fs::write("a", [1, 2]);
+}'
+expect bracket_trailing_comma_passes 0 "$t" --no-growth HEAD
+# Two operator characters keep their space: `& &` (and of a reference) is
+# not `&&`, on one line or joined from two.
+t="$(pair_repo punct_merge_fails 'fn f(a: bool, p: &str) -> bool {
+    a & &std::fs::remove_file(p).is_ok()
+}')"
+put "$t" "$LIB" 'fn f(a: bool, p: &str) -> bool {
+    a && std::fs::remove_file(p).is_ok()
+}'
+expect punct_merge_fails 1 "$t" --no-growth HEAD
+said punct_merge_fails 'src/lib.rs:2  file'
+t="$(pair_repo punct_run_merge_fails 'fn f(a: bool, p: &str) -> bool {
+    a &
+        &std::fs::remove_file(p).is_ok()
+}')"
+put "$t" "$LIB" 'fn f(a: bool, p: &str) -> bool {
+    a && std::fs::remove_file(p).is_ok()
+}'
+expect punct_run_merge_fails 1 "$t" --no-growth HEAD
+said punct_run_merge_fails 'src/lib.rs:2  file'
+# A group holding `<` or `|` never drops its `,)`: the commas of generics
+# or closure parameters are not the group's own.
+t="$(pair_repo tuple_generic_comma_fails 'fn f() {
+    std::fs::write("p", format!("{:?}", (g::<A, B>(1),)));
+}')"
+put "$t" "$LIB" 'fn f() {
+    std::fs::write("p", format!("{:?}", (g::<A, B>(1))));
+}'
+expect tuple_generic_comma_fails 1 "$t" --no-growth HEAD
+said tuple_generic_comma_fails 'src/lib.rs:2  file'
+t="$(pair_repo tuple_closure_comma_fails 'fn f() {
+    std::fs::write("p", format!("{:?}", (|a, b| a + b,).0(1, 2)));
+}')"
+put "$t" "$LIB" 'fn f() {
+    std::fs::write("p", format!("{:?}", (|a, b| a + b).0(1, 2)));
+}'
+expect tuple_closure_comma_fails 1 "$t" --no-growth HEAD
+said tuple_closure_comma_fails 'src/lib.rs:2  file'
+# A `)` closing a group opened before the run keeps its comma: here the
+# `(` and the generic's `<` sit on the unchanged first line.
+t="$(pair_repo depth0_tuple_comma_fails 'fn f() {
+    std::fs::write("p", format!("{:?}", (g::<A,
+        B, C>(1),
+    )));
+}')"
+put "$t" "$LIB" 'fn f() {
+    std::fs::write("p", format!("{:?}", (g::<A,
+        B, C>(1))));
+}'
+expect depth0_tuple_comma_fails 1 "$t" --no-growth HEAD
+said depth0_tuple_comma_fails 'src/lib.rs:3  file'
+
+# ---- a line inside a multi-line string or raw string pairs only as the
+# same bytes, indentation included; its first line (code, then the open
+# literal) may re-indent and take the `self` reading in its code.
+ML_BASE='fn f() {
+    std::fs::write("p", "one
+two  three
+/srv/self/data
+");
+}'
+t="$(pair_repo ml_string_space_fails "$ML_BASE")"
+put "$t" "$LIB" "${ML_BASE/two  three/two three}"
+expect ml_string_space_fails 1 "$t" --no-growth HEAD
+said ml_string_space_fails 'src/lib.rs:3  file'
+t="$(pair_repo ml_string_self_fails "$ML_BASE")"
+put "$t" "$LIB" "${ML_BASE/self\/data/app\/data}"
+expect ml_string_self_fails 1 "$t" --no-growth HEAD
+said ml_string_self_fails 'src/lib.rs:4  file'
+t="$(pair_repo ml_string_reindented_fails "$ML_BASE")"
+put "$t" "$LIB" "${ML_BASE/
+two  three/
+    two  three}"
+expect ml_string_reindented_fails 1 "$t" --no-growth HEAD
+said ml_string_reindented_fails 'src/lib.rs:3  file'
+t="$(pair_repo ml_raw_string_space_fails 'fn f() {
+    std::fs::write("p", r#"a
+x  y
+"#);
+}')"
+put "$t" "$LIB" 'fn f() {
+    std::fs::write("p", r#"a
+xy
+"#);
+}'
+expect ml_raw_string_space_fails 1 "$t" --no-growth HEAD
+said ml_raw_string_space_fails 'src/lib.rs:3  file'
+# A body moved into a free fn with its multi-line string unchanged passes.
+t="$(pair_repo ml_string_in_moved_body_passes 'pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self) {
+        std::fs::write(self.name(), "one
+two
+");
+    }
+    pub fn name(&self) -> String { String::new() }
+}')"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn name(&self) -> String { String::new() }
+}
+fn clicked(app: &mut Signex) {
+    std::fs::write(app.name(), "one
+two
+");
+}'
+expect ml_string_in_moved_body_passes 0 "$t" --no-growth HEAD
+# ---- a forwarder into a free fn the base already had, whose IO stays,
+# fails: the fn is no moved body.
+t="$(tree forwarder_into_existing_fn_fails)"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {
+        std::fs::read(self.name(at));
+    }
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+}
+fn caller(s: &mut Signex) { s.clicked(1); }
+fn clicked(app: &mut Signex, at: u32) {
+    std::fs::write(app.name(at), "");
+}'
+calls "$t" "$LIB 8 8 29 $LIB 3 clicked"
+commit_base "$t"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {
+        clicked(self, at)
+    }
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+}
+fn caller(s: &mut Signex) { s.clicked(1); }
+fn clicked(app: &mut Signex, at: u32) {
+    std::fs::read(app.name(at));
+    std::fs::write(app.name(at), "");
+}'
+calls "$t" "$LIB 4 4 9 $LIB 9 clicked
+$LIB 8 8 29 $LIB 3 clicked"
+expect forwarder_into_existing_fn_fails 1 "$t" --no-growth HEAD
+said forwarder_into_existing_fn_fails 'src/lib.rs:4  helper'
+
 # ---- --no-growth needs the base's facts: without them it stops (exit 2),
 # never matching the base's calls by text instead.
 t="$(shared_tree no_base_facts_exits_2)"

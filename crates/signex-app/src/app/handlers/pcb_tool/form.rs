@@ -207,294 +207,338 @@ impl Signex {
     /// The via the tool armed on the board in view places next, at the
     /// pointer.
     pub(crate) fn next_board_via(&self, board: &PcbBoard) -> Via {
-        let at = self.board_tool_cursor();
-        self.interaction_state
-            .pcb_tool_defaults
-            .via(board, Uuid::nil(), at)
+        next_board_via(self, board)
     }
 
     /// The track the tool armed on the board in view places next, as a
     /// point at the pointer: the run's style mid-run, else the tool's.
     pub(crate) fn next_board_track(&self, board: &PcbBoard) -> Segment {
-        let at = self.board_tool_cursor();
-        let layer = self.pcb_active_layer();
-        let style = self
-            .own_board_tool()
-            .and_then(|s| s.route)
-            .unwrap_or_else(|| {
-                self.interaction_state
-                    .pcb_tool_defaults
-                    .track_style(board, at, layer)
-            });
-        Segment {
-            uuid: Uuid::nil(),
-            start: at,
-            end: at,
-            width: style.width_mm,
-            layer: pcb_layer_token(PcbLayer::Copper(layer)),
-            net: style.net,
-            unknown_columns: Default::default(),
-            attributes: style.attributes(),
-            locked: false,
-        }
+        next_board_track(self, board)
     }
 
     pub(super) fn board_tool_cursor(&self) -> Point {
-        self.own_board_tool()
-            .and_then(|s| s.cursor)
-            .unwrap_or(Point::new(0.0, 0.0))
+        board_tool_cursor(self)
     }
 
     /// A tool with a form was armed: Properties comes to the front on what
     /// the next click places, as on a sheet. The canvas keeps the keyboard,
     /// so a Properties window of its own is left where it is.
     pub(crate) fn raise_board_tool_form(&mut self) -> Task<Message> {
-        let armed = self.own_board_tool().is_some_and(|s| has_form(s.tool));
-        let kind = crate::panels::PanelKind::Properties;
-        let docked = self.document_view.dock.locate(kind).is_some();
-        if !armed || (!docked && self.is_panel_open(kind)) {
-            return Task::none();
-        }
-        self.show_panel(kind)
+        raise_board_tool_form(self)
     }
 
     /// Tab while a tool is armed on the board in view: pause it for its
     /// values to be edited, or go on placing when paused. `None` when no
     /// tool with a form is armed there.
     pub(crate) fn toggle_board_tool_pause(&mut self) -> Option<Task<Message>> {
-        let session = self.own_board_tool()?;
-        if !has_form(session.tool) {
-            return None;
-        }
-        if session.paused.is_some() {
-            self.resume_board_tool();
-            return Some(Task::none());
-        }
-        let pause = PlacementPause {
-            defaults: self.interaction_state.pcb_tool_defaults.clone(),
-            active_layer: self.pcb_layer_view(&session.path).active(),
-            route: session.route,
-            route_overrides: self.interaction_state.route_page.overrides,
-        };
-        if let Some(session) = self.own_board_tool_mut() {
-            session.paused = Some(pause);
-        }
-        self.refresh_pcb_highlight();
-        let show = self.show_panel(crate::panels::PanelKind::Properties);
-        let input = PLACEMENT_INPUT_ID.clone();
-        Some(Task::batch([
-            show,
-            operation::focus(input.clone()),
-            operation::text_input::select_all(input),
-        ]))
+        toggle_board_tool_pause(self)
     }
 
     /// Go on placing with the values in the panel: text typed and not yet
     /// applied is applied first.
     pub(crate) fn resume_board_tool(&mut self) {
-        let Some(session) = self.own_board_tool() else {
-            return;
-        };
-        let target = PrimitiveTarget::placement(session.path.clone());
-        let panel = &mut self.interaction_state.pcb_primitive;
-        if panel.draft_target.as_ref() == Some(&target) {
-            panel.draft_target = None;
-            let drafts = std::mem::take(&mut panel.drafts);
-            for (field, text) in drafts {
-                self.submit_primitive_text(&target, field, &text);
-            }
-        }
-        // The routing page's typed values apply too (#3497).
-        self.submit_route_page_drafts();
-        if let Some(session) = self.own_board_tool_mut() {
-            session.paused = None;
-            forget_routed_leg(session);
-        }
-        self.refresh_pcb_highlight();
+        resume_board_tool(self)
     }
 
     /// Esc while paused: the values and active layer the pause began with
     /// come back, and placing goes on. Whether a pause took the key.
     pub(super) fn revert_board_tool_pause(&mut self) -> bool {
-        let Some(session) = self.own_board_tool_mut() else {
-            return false;
-        };
-        let Some(pause) = session.paused.take() else {
-            return false;
-        };
-        session.route = pause.route;
-        forget_routed_leg(session);
-        let window = session.window;
-        let path = session.path.clone();
-        self.interaction_state.pcb_tool_defaults = pause.defaults;
-        self.interaction_state.pcb_primitive.drop_drafts_of(&path);
-        let page = &mut self.interaction_state.route_page;
-        page.overrides = pause.route_overrides;
-        page.drafts.clear();
-        if self.pcb_layer_view(&path).active() != pause.active_layer {
-            self.apply_pcb_view_event(window, PcbViewMsg::ActiveLayerPicked(pause.active_layer));
-        }
-        self.refresh_pcb_highlight();
-        true
+        revert_board_tool_pause(self)
     }
 
     /// Whether the tool armed on the board in view is paused.
     pub(crate) fn is_board_tool_paused(&self) -> bool {
-        self.own_board_tool().is_some_and(|s| s.paused.is_some())
+        is_board_tool_paused(self)
     }
 
     /// Whether a paused tool is armed on the board `window_id` shows: the
     /// Placement Paused banner is drawn over that canvas.
     pub(crate) fn board_tool_paused_in_window(&self, window_id: iced::window::Id) -> bool {
-        let Some(session) = self.interaction_state.pcb_tool.as_ref() else {
-            return false;
-        };
-        let window = (self.ui_state.main_window_id != Some(window_id)).then_some(window_id);
-        let shown = self
-            .document_state
-            .tab_shown_in_window(window_id, &self.ui_state)
-            .map(|tab| tab.path.as_path());
-        session.paused.is_some() && session.is_for(shown, window)
+        board_tool_paused_in_window(self, window_id)
     }
 
     /// An edit in the panel of the object about to be placed: it sets the
     /// armed tool's value. A refused value changes nothing and says why.
     pub(crate) fn edit_board_tool_value(&mut self, edit: &PrimitiveEdit, what: MessageId) {
-        let Some(session) = self.own_board_tool() else {
-            return;
-        };
-        let (tool, window) = (session.tool, session.window);
-        // A Graphics Line or Arc on copper sets the Track or Arc values.
-        let tool = self.placing_tool(tool);
-        if tool.graphic_kind().is_some() {
-            self.edit_graphic_tool_value(edit, what);
-            return;
-        }
-        let layer = match edit {
-            PrimitiveEdit::Layer(layer) => Some(PcbLayer::Copper(*layer)),
-            PrimitiveEdit::AreaLayer(layer) => Some(*layer),
-            _ => None,
-        };
-        if let Some(layer) = layer {
-            // What the tool draws goes on the active layer.
-            let area = self.active_pcb().and_then(|b| self.next_board_area(b));
-            // A dimension takes any layer, copper included (Caner, 2026-11-21).
-            let text_tool = tool == BoardPlaceTool::TextString;
-            if area.is_some_and(|zone| !zone_layer_allowed(&zone, layer))
-                || (text_tool && !layer.takes_text())
-            {
-                self.refuse_primitive_edit(what, PrimitiveEditRefusal::LayerNotAllowed.to_string());
-                return;
-            }
-            self.apply_pcb_view_event(window, PcbViewMsg::ActiveLayerPicked(layer));
-            self.refresh_pcb_highlight();
-            return;
-        }
-        if is_area(tool) {
-            self.edit_area_tool_value(edit, what);
-            return;
-        }
-        if is_free(tool) {
-            self.edit_free_tool_value(tool, edit, what);
-            return;
-        }
-        let size = match (tool, edit) {
-            (BoardPlaceTool::Via, PrimitiveEdit::Number(F::Diameter | F::HoleSize, v)) => Some(*v),
-            (tool, PrimitiveEdit::Number(F::Width, v)) if is_one_track(tool) => Some(*v),
-            _ => None,
-        };
-        if size.is_some_and(|v| v <= 0.0) {
-            let why = t!(self.ui_state.i18n, ids::PCB_PRIM_NOT_POSITIVE).into_string();
-            self.refuse_primitive_edit(what, why);
-            return;
-        }
-        // A size the board file cannot store would make every Save fail (#3044).
-        if size.is_some_and(|v| mm_as_stored_nm(v).is_none()) {
-            let why = t!(self.ui_state.i18n, ids::PCB_PRIM_OUT_OF_RANGE).into_string();
-            self.refuse_primitive_edit(what, why);
-            return;
-        }
-        let defaults = &mut self.interaction_state.pcb_tool_defaults;
-        match (tool, edit) {
-            (BoardPlaceTool::Via, PrimitiveEdit::Number(F::Diameter, v)) => {
-                defaults.via_diameter_mm = Some(*v);
-            }
-            (BoardPlaceTool::Via, PrimitiveEdit::Number(F::HoleSize, v)) => {
-                defaults.via_hole_mm = Some(*v);
-            }
-            (BoardPlaceTool::Via, PrimitiveEdit::Net(net)) => defaults.via_net = Some(*net),
-            (tool, PrimitiveEdit::Number(F::Width, v)) if is_one_track(tool) => {
-                defaults.track_width_mm = Some(*v);
-            }
-            (tool, PrimitiveEdit::Net(net)) if is_one_track(tool) => {
-                defaults.track_net = Some(*net);
-            }
-            (tool, PrimitiveEdit::EndCap(cap)) if is_one_track(tool) => {
-                defaults.track_end_cap = *cap;
-            }
-            // The location of what is not placed yet is the pointer's.
-            _ => return,
-        }
-        // A run being drawn goes on with the new width, net and ends.
-        let (width, net) = (defaults.track_width_mm, defaults.track_net);
-        let end_cap = defaults.track_end_cap;
-        if let Some(route) = self.own_board_tool_mut().and_then(|s| s.route.as_mut()) {
-            route.width_mm = width.unwrap_or(route.width_mm);
-            route.net = net.unwrap_or(route.net);
-            route.end_cap = end_cap;
-        }
-        self.refresh_pcb_highlight();
+        edit_board_tool_value(self, edit, what)
     }
 
     /// An edit of the area an area tool places next, checked on that area
     /// the way an edit of a placed area is.
     fn edit_area_tool_value(&mut self, edit: &PrimitiveEdit, what: MessageId) {
-        let Some(zone_edit) = zone_edit(edit) else {
-            return;
-        };
-        let Some(board) = self.active_pcb() else {
-            return;
-        };
-        let Some(mut zone) = self.next_board_area(board) else {
-            return;
-        };
-        if let Err(refusal) = apply_zone_edit(board, &mut zone, zone_edit) {
-            self.refuse_primitive_edit(what, refusal.to_string());
-            return;
-        }
-        let is_copper = zone.fill_type != KEEPOUT_FILL;
-        let defaults = &mut self.interaction_state.pcb_tool_defaults;
-        match zone_edit {
-            ZoneEdit::Net(net) if is_copper => defaults.area_net = Some(net),
-            ZoneEdit::Clearance(v) if zone.is_pour() => defaults.pour_clearance_mm = Some(v),
-            ZoneEdit::MinThickness(v) if zone.is_pour() => {
-                defaults.pour_min_thickness_mm = Some(v);
-            }
-            ZoneEdit::Priority(v) if zone.is_pour() => defaults.pour_priority = Some(v),
-            ZoneEdit::MinIslandArea(v) if zone.is_pour() => {
-                defaults.pour_min_island_mm2 = Some(v);
-            }
-            ZoneEdit::RemoveDeadIslands(on) if zone.is_pour() => {
-                defaults.pour_remove_dead_islands = Some(on);
-            }
-            ZoneEdit::Corners(corners) if zone.is_pour() => {
-                defaults.pour_corners = Some(corners);
-            }
-            ZoneEdit::CornerSize(v) if zone.is_pour() => defaults.pour_corner_size_mm = Some(v),
-            ZoneEdit::FillMode(fill) if zone.is_pour() => defaults.pour_fill = Some(fill),
-            ZoneEdit::HatchWidth(v) if zone.is_pour() => defaults.pour_hatch_width_mm = Some(v),
-            ZoneEdit::HatchGap(v) if zone.is_pour() => defaults.pour_hatch_gap_mm = Some(v),
-            ZoneEdit::ThermalRelief(on) if zone.is_pour() => {
-                defaults.pour_thermal_relief = Some(on);
-            }
-            ZoneEdit::ThermalSpokeWidth(v) if zone.is_pour() => {
-                defaults.pour_thermal_width_mm = Some(v);
-            }
-            ZoneEdit::ThermalAirGap(v) if zone.is_pour() => defaults.pour_thermal_gap_mm = Some(v),
-            _ => return,
-        }
-        self.refresh_pcb_highlight();
+        edit_area_tool_value(self, edit, what)
     }
+}
+
+fn next_board_via(app: &Signex, board: &PcbBoard) -> Via {
+    let at = app.board_tool_cursor();
+    app.interaction_state
+        .pcb_tool_defaults
+        .via(board, Uuid::nil(), at)
+}
+
+fn next_board_track(app: &Signex, board: &PcbBoard) -> Segment {
+    let at = app.board_tool_cursor();
+    let layer = app.pcb_active_layer();
+    let style = app
+        .own_board_tool()
+        .and_then(|s| s.route)
+        .unwrap_or_else(|| {
+            app.interaction_state
+                .pcb_tool_defaults
+                .track_style(board, at, layer)
+        });
+    Segment {
+        uuid: Uuid::nil(),
+        start: at,
+        end: at,
+        width: style.width_mm,
+        layer: pcb_layer_token(PcbLayer::Copper(layer)),
+        net: style.net,
+        unknown_columns: Default::default(),
+        attributes: style.attributes(),
+        locked: false,
+    }
+}
+
+fn board_tool_cursor(app: &Signex) -> Point {
+    app.own_board_tool()
+        .and_then(|s| s.cursor)
+        .unwrap_or(Point::new(0.0, 0.0))
+}
+
+fn raise_board_tool_form(app: &mut Signex) -> Task<Message> {
+    let armed = app.own_board_tool().is_some_and(|s| has_form(s.tool));
+    let kind = crate::panels::PanelKind::Properties;
+    let docked = app.document_view.dock.locate(kind).is_some();
+    if !armed || (!docked && app.is_panel_open(kind)) {
+        return Task::none();
+    }
+    app.show_panel(kind)
+}
+
+fn toggle_board_tool_pause(app: &mut Signex) -> Option<Task<Message>> {
+    let session = app.own_board_tool()?;
+    if !has_form(session.tool) {
+        return None;
+    }
+    if session.paused.is_some() {
+        app.resume_board_tool();
+        return Some(Task::none());
+    }
+    let pause = PlacementPause {
+        defaults: app.interaction_state.pcb_tool_defaults.clone(),
+        active_layer: app.pcb_layer_view(&session.path).active(),
+        route: session.route,
+        route_overrides: app.interaction_state.route_page.overrides,
+    };
+    if let Some(session) = app.own_board_tool_mut() {
+        session.paused = Some(pause);
+    }
+    app.refresh_pcb_highlight();
+    let show = app.show_panel(crate::panels::PanelKind::Properties);
+    let input = PLACEMENT_INPUT_ID.clone();
+    Some(Task::batch([
+        show,
+        operation::focus(input.clone()),
+        operation::text_input::select_all(input),
+    ]))
+}
+
+fn resume_board_tool(app: &mut Signex) {
+    let Some(session) = app.own_board_tool() else {
+        return;
+    };
+    let target = PrimitiveTarget::placement(session.path.clone());
+    let panel = &mut app.interaction_state.pcb_primitive;
+    if panel.draft_target.as_ref() == Some(&target) {
+        panel.draft_target = None;
+        let drafts = std::mem::take(&mut panel.drafts);
+        for (field, text) in drafts {
+            app.submit_primitive_text(&target, field, &text);
+        }
+    }
+    // The routing page's typed values apply too (#3497).
+    app.submit_route_page_drafts();
+    if let Some(session) = app.own_board_tool_mut() {
+        session.paused = None;
+        forget_routed_leg(session);
+    }
+    app.refresh_pcb_highlight();
+}
+
+fn revert_board_tool_pause(app: &mut Signex) -> bool {
+    let Some(session) = app.own_board_tool_mut() else {
+        return false;
+    };
+    let Some(pause) = session.paused.take() else {
+        return false;
+    };
+    session.route = pause.route;
+    forget_routed_leg(session);
+    let window = session.window;
+    let path = session.path.clone();
+    app.interaction_state.pcb_tool_defaults = pause.defaults;
+    app.interaction_state.pcb_primitive.drop_drafts_of(&path);
+    let page = &mut app.interaction_state.route_page;
+    page.overrides = pause.route_overrides;
+    page.drafts.clear();
+    if app.pcb_layer_view(&path).active() != pause.active_layer {
+        app.apply_pcb_view_event(window, PcbViewMsg::ActiveLayerPicked(pause.active_layer));
+    }
+    app.refresh_pcb_highlight();
+    true
+}
+
+fn is_board_tool_paused(app: &Signex) -> bool {
+    app.own_board_tool().is_some_and(|s| s.paused.is_some())
+}
+
+fn board_tool_paused_in_window(app: &Signex, window_id: iced::window::Id) -> bool {
+    let Some(session) = app.interaction_state.pcb_tool.as_ref() else {
+        return false;
+    };
+    let window = (app.ui_state.main_window_id != Some(window_id)).then_some(window_id);
+    let shown = app
+        .document_state
+        .tab_shown_in_window(window_id, &app.ui_state)
+        .map(|tab| tab.path.as_path());
+    session.paused.is_some() && session.is_for(shown, window)
+}
+
+fn edit_board_tool_value(app: &mut Signex, edit: &PrimitiveEdit, what: MessageId) {
+    let Some(session) = app.own_board_tool() else {
+        return;
+    };
+    let (tool, window) = (session.tool, session.window);
+    // A Graphics Line or Arc on copper sets the Track or Arc values.
+    let tool = app.placing_tool(tool);
+    if tool.graphic_kind().is_some() {
+        app.edit_graphic_tool_value(edit, what);
+        return;
+    }
+    let layer = match edit {
+        PrimitiveEdit::Layer(layer) => Some(PcbLayer::Copper(*layer)),
+        PrimitiveEdit::AreaLayer(layer) => Some(*layer),
+        _ => None,
+    };
+    if let Some(layer) = layer {
+        // What the tool draws goes on the active layer.
+        let area = app.active_pcb().and_then(|b| app.next_board_area(b));
+        // A dimension takes any layer, copper included (Caner, 2026-11-21).
+        let text_tool = tool == BoardPlaceTool::TextString;
+        if area.is_some_and(|zone| !zone_layer_allowed(&zone, layer))
+            || (text_tool && !layer.takes_text())
+        {
+            app.refuse_primitive_edit(what, PrimitiveEditRefusal::LayerNotAllowed.to_string());
+            return;
+        }
+        app.apply_pcb_view_event(window, PcbViewMsg::ActiveLayerPicked(layer));
+        app.refresh_pcb_highlight();
+        return;
+    }
+    if is_area(tool) {
+        app.edit_area_tool_value(edit, what);
+        return;
+    }
+    if is_free(tool) {
+        app.edit_free_tool_value(tool, edit, what);
+        return;
+    }
+    let size = match (tool, edit) {
+        (BoardPlaceTool::Via, PrimitiveEdit::Number(F::Diameter | F::HoleSize, v)) => Some(*v),
+        (tool, PrimitiveEdit::Number(F::Width, v)) if is_one_track(tool) => Some(*v),
+        _ => None,
+    };
+    if size.is_some_and(|v| v <= 0.0) {
+        let why = t!(app.ui_state.i18n, ids::PCB_PRIM_NOT_POSITIVE).into_string();
+        app.refuse_primitive_edit(what, why);
+        return;
+    }
+    // A size the board file cannot store would make every Save fail (#3044).
+    if size.is_some_and(|v| mm_as_stored_nm(v).is_none()) {
+        let why = t!(app.ui_state.i18n, ids::PCB_PRIM_OUT_OF_RANGE).into_string();
+        app.refuse_primitive_edit(what, why);
+        return;
+    }
+    let defaults = &mut app.interaction_state.pcb_tool_defaults;
+    match (tool, edit) {
+        (BoardPlaceTool::Via, PrimitiveEdit::Number(F::Diameter, v)) => {
+            defaults.via_diameter_mm = Some(*v);
+        }
+        (BoardPlaceTool::Via, PrimitiveEdit::Number(F::HoleSize, v)) => {
+            defaults.via_hole_mm = Some(*v);
+        }
+        (BoardPlaceTool::Via, PrimitiveEdit::Net(net)) => defaults.via_net = Some(*net),
+        (tool, PrimitiveEdit::Number(F::Width, v)) if is_one_track(tool) => {
+            defaults.track_width_mm = Some(*v);
+        }
+        (tool, PrimitiveEdit::Net(net)) if is_one_track(tool) => {
+            defaults.track_net = Some(*net);
+        }
+        (tool, PrimitiveEdit::EndCap(cap)) if is_one_track(tool) => {
+            defaults.track_end_cap = *cap;
+        }
+        // The location of what is not placed yet is the pointer's.
+        _ => return,
+    }
+    // A run being drawn goes on with the new width, net and ends.
+    let (width, net) = (defaults.track_width_mm, defaults.track_net);
+    let end_cap = defaults.track_end_cap;
+    if let Some(route) = app.own_board_tool_mut().and_then(|s| s.route.as_mut()) {
+        route.width_mm = width.unwrap_or(route.width_mm);
+        route.net = net.unwrap_or(route.net);
+        route.end_cap = end_cap;
+    }
+    app.refresh_pcb_highlight();
+}
+
+fn edit_area_tool_value(app: &mut Signex, edit: &PrimitiveEdit, what: MessageId) {
+    let Some(zone_edit) = zone_edit(edit) else {
+        return;
+    };
+    let Some(board) = app.active_pcb() else {
+        return;
+    };
+    let Some(mut zone) = app.next_board_area(board) else {
+        return;
+    };
+    if let Err(refusal) = apply_zone_edit(board, &mut zone, zone_edit) {
+        app.refuse_primitive_edit(what, refusal.to_string());
+        return;
+    }
+    let is_copper = zone.fill_type != KEEPOUT_FILL;
+    let defaults = &mut app.interaction_state.pcb_tool_defaults;
+    match zone_edit {
+        ZoneEdit::Net(net) if is_copper => defaults.area_net = Some(net),
+        ZoneEdit::Clearance(v) if zone.is_pour() => defaults.pour_clearance_mm = Some(v),
+        ZoneEdit::MinThickness(v) if zone.is_pour() => {
+            defaults.pour_min_thickness_mm = Some(v);
+        }
+        ZoneEdit::Priority(v) if zone.is_pour() => defaults.pour_priority = Some(v),
+        ZoneEdit::MinIslandArea(v) if zone.is_pour() => {
+            defaults.pour_min_island_mm2 = Some(v);
+        }
+        ZoneEdit::RemoveDeadIslands(on) if zone.is_pour() => {
+            defaults.pour_remove_dead_islands = Some(on);
+        }
+        ZoneEdit::Corners(corners) if zone.is_pour() => {
+            defaults.pour_corners = Some(corners);
+        }
+        ZoneEdit::CornerSize(v) if zone.is_pour() => defaults.pour_corner_size_mm = Some(v),
+        ZoneEdit::FillMode(fill) if zone.is_pour() => defaults.pour_fill = Some(fill),
+        ZoneEdit::HatchWidth(v) if zone.is_pour() => defaults.pour_hatch_width_mm = Some(v),
+        ZoneEdit::HatchGap(v) if zone.is_pour() => defaults.pour_hatch_gap_mm = Some(v),
+        ZoneEdit::ThermalRelief(on) if zone.is_pour() => {
+            defaults.pour_thermal_relief = Some(on);
+        }
+        ZoneEdit::ThermalSpokeWidth(v) if zone.is_pour() => {
+            defaults.pour_thermal_width_mm = Some(v);
+        }
+        ZoneEdit::ThermalAirGap(v) if zone.is_pour() => defaults.pour_thermal_gap_mm = Some(v),
+        _ => return,
+    }
+    app.refresh_pcb_highlight();
 }
 
 /// Drop the leg routed for the pointer, so it is routed again with the

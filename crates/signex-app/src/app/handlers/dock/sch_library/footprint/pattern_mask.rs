@@ -81,34 +81,38 @@ impl Signex {
         array_id: ArrayId,
         value: String,
     ) -> bool {
-        if let Some(editor) = self.active_footprint_editor_mut() {
-            editor
-                .gui
-                .state
-                .numeric_buffers
-                .insert(number_mask_buffer_key(array_id), value.clone());
-            let cells = editor.primitive().sketch.as_ref().and_then(|sketch| {
-                let array = sketch.arrays.iter().find(|a| a.id == array_id)?;
-                masked_instances(sketch, array, &value).ok()
-            });
-            if let Some(cells) = cells {
-                // Keyed, so typing a mask out is one undo step.
-                let key = Some(("array_number_mask", array_id.0.as_u128()));
-                editor.record_edit(key, |editor| {
-                    let Some(array) = super::shape::sketch_array_mut(editor, array_id) else {
-                        return false;
-                    };
-                    if !array.kind.set_suppressed_instances(cells) {
-                        return false;
-                    }
-                    rebuild_sketch(editor);
-                    true
-                });
-            }
-        }
-        self.refresh_panel_ctx();
-        true
+        fp_editor_set_array_number_mask(self, array_id, value)
     }
+}
+
+fn fp_editor_set_array_number_mask(app: &mut Signex, array_id: ArrayId, value: String) -> bool {
+    if let Some(editor) = app.active_footprint_editor_mut() {
+        editor
+            .gui
+            .state
+            .numeric_buffers
+            .insert(number_mask_buffer_key(array_id), value.clone());
+        let cells = editor.primitive().sketch.as_ref().and_then(|sketch| {
+            let array = sketch.arrays.iter().find(|a| a.id == array_id)?;
+            masked_instances(sketch, array, &value).ok()
+        });
+        if let Some(cells) = cells {
+            // Keyed, so typing a mask out is one undo step.
+            let key = Some(("array_number_mask", array_id.0.as_u128()));
+            editor.record_edit(key, |editor| {
+                let Some(array) = super::shape::sketch_array_mut(editor, array_id) else {
+                    return false;
+                };
+                if !array.kind.set_suppressed_instances(cells) {
+                    return false;
+                }
+                rebuild_sketch(editor);
+                true
+            });
+        }
+    }
+    app.refresh_panel_ctx();
+    true
 }
 
 #[cfg(test)]
