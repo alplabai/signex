@@ -22,7 +22,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use signex_io::{EffectScope, Failure, StoreKey};
-use signex_io_platform_fs::{ConfineError, Root};
+use signex_io_platform_fs::{ConfineError, ConfineKind, Root};
 
 /// The confine roots the configurator opened and holds, each under its key.
 #[derive(Debug, Default)]
@@ -35,7 +35,21 @@ pub struct ScopedFs {
 #[non_exhaustive]
 pub struct RootRefused {
     pub key: StoreKey,
+    /// The port's failure.
     pub failure: Failure,
+    /// The block's own kind when it refused the folder, kept typed where
+    /// `failure` has no variant for it (`NoStableIdentity`, `NotAFile`, ..).
+    pub cause: Option<ConfineKind>,
+}
+
+impl RootRefused {
+    fn new(key: StoreKey, failure: Failure) -> Self {
+        Self {
+            key,
+            failure,
+            cause: None,
+        }
+    }
 }
 
 impl fmt::Display for RootRefused {
@@ -129,10 +143,7 @@ impl ScopedFs {
             .iter()
             .any(|(held, root)| held == from && root.is_same_folder(&moved));
         if !same {
-            return Err(RootRefused {
-                key: to,
-                failure: Failure::RefusedReference,
-            });
+            return Err(RootRefused::new(to, Failure::RefusedReference));
         }
         roots.retain(|(held, _)| held != from && *held != to);
         roots.push((to, Arc::new(moved)));
@@ -187,16 +198,21 @@ impl ScopedFs {
 
 /// Open the folder `key` names as a root.
 fn open_root(key: &StoreKey) -> Result<Root, RootRefused> {
-    path_of(key)
-        .ok_or(Failure::UnsupportedKey)
-        .and_then(|path| Root::open(&path).map_err(failure_of))
-        .map_err(|failure| RootRefused {
-            key: key.clone(),
-            failure,
-        })
+    let Some(path) = path_of(key) else {
+        return Err(RootRefused::new(key.clone(), Failure::UnsupportedKey));
+    };
+    Root::open(&path).map_err(|error| RootRefused {
+        key: key.clone(),
+        cause: Some(error.kind()),
+        failure: failure_of(error),
+    })
 }
 
-/// The typed failure of a confined read or write.
+/// The port's failure of a confined read or write. `signex_io::Failure` has
+/// no variant yet for `NotAFile`, `TooLarge`, `AlreadyExists`,
+/// `PermissionsNotKept`, `NoStableIdentity` or `NoReplaceUnsupported`, so
+/// they answer `Io` here; callers that need them keep the
+/// [`ConfineError::kind`] (as [`RootRefused::cause`] does).
 pub(crate) fn failure_of(error: ConfineError) -> Failure {
     match error {
         ConfineError::NotFound => Failure::NotFound,

@@ -1,6 +1,6 @@
-//! Why a confined read or write did not happen, one variant per cause. The
-//! adapter maps each to its port's failure (`signex_io::Failure` for the
-//! native document store); this crate depends on no contract crate.
+//! Why a confined read or write did not happen, one variant per cause, and
+//! its [`ConfineKind`]. The adapter maps each to its port's failure; this
+//! crate depends on no contract crate.
 
 use std::fmt;
 use std::io;
@@ -28,7 +28,8 @@ pub enum ConfineError {
     NotAFile,
     /// The file is larger than the read's cap.
     TooLarge { max_bytes: u64 },
-    /// A write that only creates found something at the name.
+    /// A write that only creates, or a rename that does not replace, found
+    /// something at the name.
     AlreadyExists,
     /// The file or its file system is read-only.
     ReadOnly(io::Error),
@@ -43,11 +44,58 @@ pub enum ConfineError {
     /// FAT, exFAT, a share without file ids), so it cannot be bound as a
     /// root: an identity there could name another folder later.
     NoStableIdentity,
+    /// A rename asked not to replace, where the platform or its file system
+    /// cannot rename without replacing; nothing was renamed.
+    NoReplaceUnsupported,
     /// Any other failure, with the platform's cause.
     Io(io::Error),
 }
 
+/// The kind of a [`ConfineError`] without its platform cause: plain data an
+/// adapter can keep, compare and copy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ConfineKind {
+    NotFound,
+    MissingParentDir,
+    Outside,
+    Link,
+    NotAFile,
+    TooLarge { max_bytes: u64 },
+    AlreadyExists,
+    ReadOnly,
+    PermissionNeeded,
+    UnsupportedName,
+    PermissionsNotKept,
+    NoStableIdentity,
+    NoReplaceUnsupported,
+    Io,
+}
+
 impl ConfineError {
+    /// The kind of this error.
+    #[must_use]
+    pub fn kind(&self) -> ConfineKind {
+        match self {
+            Self::NotFound => ConfineKind::NotFound,
+            Self::MissingParentDir => ConfineKind::MissingParentDir,
+            Self::Outside => ConfineKind::Outside,
+            Self::Link => ConfineKind::Link,
+            Self::NotAFile => ConfineKind::NotAFile,
+            Self::TooLarge { max_bytes } => ConfineKind::TooLarge {
+                max_bytes: *max_bytes,
+            },
+            Self::AlreadyExists => ConfineKind::AlreadyExists,
+            Self::ReadOnly(_) => ConfineKind::ReadOnly,
+            Self::PermissionNeeded(_) => ConfineKind::PermissionNeeded,
+            Self::UnsupportedName => ConfineKind::UnsupportedName,
+            Self::PermissionsNotKept(_) => ConfineKind::PermissionsNotKept,
+            Self::NoStableIdentity => ConfineKind::NoStableIdentity,
+            Self::NoReplaceUnsupported => ConfineKind::NoReplaceUnsupported,
+            Self::Io(_) => ConfineKind::Io,
+        }
+    }
+
     /// The typed cause of a platform error: `NotFound`, `ReadOnly`,
     /// `PermissionNeeded`, `UnsupportedName`, a link loop as `Outside`, and
     /// `Io` for the rest.
@@ -103,6 +151,9 @@ impl fmt::Display for ConfineError {
             }
             Self::NoStableIdentity => {
                 f.write_str("its file system keeps no stable identity for the folder")
+            }
+            Self::NoReplaceUnsupported => {
+                f.write_str("its file system cannot rename without replacing")
             }
             Self::Io(cause) => cause.fmt(f),
         }

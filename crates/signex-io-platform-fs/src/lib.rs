@@ -47,7 +47,7 @@ mod tests_unix;
 #[cfg(all(test, windows))]
 mod tests_windows;
 
-pub use error::ConfineError;
+pub use error::{ConfineError, ConfineKind};
 pub use root::{Landing, Links, Root, Unwritten, WriteWarning, Written};
 
 /// Whether a Windows handle opened as itself (`FILE_FLAG_OPEN_REPARSE_POINT`)

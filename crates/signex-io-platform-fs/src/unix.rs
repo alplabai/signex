@@ -149,7 +149,14 @@ pub(crate) fn open_root(path: &Path) -> Result<File, ConfineError> {
         .read(true)
         .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
         .open(path)
-        .map_err(link_refused)
+        .map_err(|error| {
+            // A file where a folder is asked for, as on Windows.
+            if error.raw_os_error() == Some(libc::ENOTDIR) {
+                ConfineError::NotAFile
+            } else {
+                link_refused(error)
+            }
+        })
 }
 
 /// Refuse the root unless the held folder is still the folder at its path:

@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use signex_io::{ActorId, Confine, EffectScope, Failure, OriginClass, StoreKey};
-use signex_io_platform_fs::{Landing, Links};
+use signex_io_platform_fs::{ConfineKind, Landing, Links};
 
 use crate::scoped_fs::failure_of;
 use crate::{RootRefused, ScopedFs};
@@ -214,6 +214,7 @@ fn a_rebind_to_another_folder_is_refused() {
         Err(RootRefused {
             key: root_key(&new),
             failure: Failure::RefusedReference,
+            cause: None,
         })
     );
     assert_eq!(
@@ -233,6 +234,23 @@ fn a_rebind_from_an_unbound_key_is_refused() {
 
     assert!(
         matches!(refused, Err(ref e) if e.failure == Failure::RefusedReference),
+        "{refused:?}"
+    );
+}
+
+/// A refusal the port's `Failure` has no variant for keeps the block's typed
+/// kind: a file where a root folder is asked for is `NotAFile`, not just an
+/// IO error text.
+#[test]
+fn a_refused_root_keeps_the_typed_kind() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let file = dir.path().join("a.snxsch");
+    std::fs::write(&file, b"x").expect("the file is written");
+
+    let refused = ScopedFs::open([root_key(&file)]).map(drop);
+
+    assert!(
+        matches!(refused, Err(ref e) if e.cause == Some(ConfineKind::NotAFile)),
         "{refused:?}"
     );
 }
