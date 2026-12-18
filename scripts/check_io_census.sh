@@ -1266,6 +1266,23 @@ if [[ -n "$growth_ref" ]]; then
           print k, (m > 0 ? m : 0)
         }
       }' <(printf '%s\n' "$own_totals") <(printf '%s\n' "$delta") <(printf '%s\n' "$was"))"
+    # A fall leaves the baseline line standing above this tree's count: a
+    # notice with both numbers, for a later --generate (the cap holds).
+    leftover="$(awk '
+      FNR == 1 { part++ }
+      part == 1 { if (NF == 3 && $3 < 0) fell_by[$1 " " $2] = 1; next }
+      part == 2 { if (NF == 3) line[$1 " " $2] = $3; next }
+      NF == 3 { now[$1 " " $2] = $3 }
+      END {
+        for (k in fell_by) {
+          c = (k in now) ? now[k] : 0
+          if ((k in line) && line[k] > c) { split(k, p, " "); print "    " p[1] " " p[2] ": baseline line " line[k] ", could drop to " c }
+        }
+      }' <(printf '%s\n' "$delta") <(printf '%s\n' "$listed") <(printf '%s\n' "$found") | sort)"
+    if [[ -n "$leftover" ]]; then
+      echo "IO census: notice — the scope delta lowered these caps; their baseline lines stay above this tree's count, lower them with \`bash scripts/check_io_census.sh --generate\`, in this change or a later one:"
+      printf '%s\n' "$leftover"
+    fi
     spent="$(diff_counts "$cap" "$found" | awk '$1 == "new" || $1 == "grown" { print ($3 == "helper" ? "H" : "D") "    " $2, $3, "(" $4 " on " ref ", " $5 " now)" }' ref="$growth_ref")"
     if grep -q '^D' <<<"$spent"; then
       fail "more IO than $growth_ref held (the lower of its baseline line and its tree's count; a total a shrink left above the tree is no room for new IO). Move the new IO behind a port:"

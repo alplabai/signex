@@ -1292,6 +1292,9 @@ said_lines no_growth_scope_join_names_io "    shell-own path joined: $APP/io_por
         $APP/app.rs:2  g  helper
       of this change: 1 site(s) (helper 1):
         $APP/app.rs:2  g  helper"
+# The join's negative delta leaves the lines above the tree: named, a notice.
+said_lines no_growth_scope_join_names_io "    signex-app file: baseline line 2, could drop to 1
+    signex-app helper: baseline line 1, could drop to 0"
 # A joined file that gains IO in this change: the new site shows on this
 # change's side.
 t="$(join_repo no_growth_scope_join_new_io_named)"
@@ -1377,6 +1380,20 @@ fn h() { std::fs::read("b"); }'
 expect scope_delta_negative_lowers_cap 1 "$t" --no-growth HEAD
 said scope_delta_negative_lowers_cap '    signex-app file -1'
 said scope_delta_negative_lowers_cap 'signex-app file (1 on HEAD, 2 now)'
+# The leftover cannot be spent one change later: the join has landed (base
+# line file 2 over a base tree of 1), and a change with no scope edit that
+# adds one IO site fails on the cap, min(2, 1) = 1.
+t="$(join_repo no_growth_leftover_line_not_spent)"
+git -C "$t" -c user.name=t -c user.email=t@t commit -qam 'join landed, baseline kept'
+put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
+fn g() { load(); }
+fn h() { std::fs::read("b"); }'
+expect no_growth_leftover_line_not_spent 1 "$t" --no-growth HEAD
+said no_growth_leftover_line_not_spent 'signex-app file (1 on HEAD, 2 now)'
+if grep -qF 'scope delta' "$TMP/no_growth_leftover_line_not_spent.out"; then
+  echo "FAIL  no_growth_leftover_line_not_spent — a scope delta with no scope edit"
+  failures=$((failures + 1))
+fi
 # A path this change adds to the list need not exist on the base.
 t="$(repo no_growth_scope_new_path_passes)"
 put "$t" "$APP/io_ports/picker.rs" 'pub fn pick() {}'

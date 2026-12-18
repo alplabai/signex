@@ -554,8 +554,13 @@ base moves by exactly it:
   (`scope_delta_line_past_delta_fails`), and new IO beside it still fails
   (`scope_delta_with_new_io_fails`).
 - A negative delta (a path joins the list) lowers the cap the same way, so
-  new IO up to the old cap fails (`scope_delta_negative_lowers_cap`); the
-  line it leaves above the tree is a notice, as for any shrink.
+  new IO up to the old cap fails (`scope_delta_negative_lowers_cap`). Only
+  the cap moves: the baseline line stays (ruling of 2026-12-18), and a line
+  left above this tree's count is a notice naming both numbers, e.g.
+  `signex-app file: baseline line 650, could drop to 647`, for a later
+  `--generate`. The leftover is no room one change later either: with no
+  scope edit the cap is min(line, tree) = the tree's count
+  (`no_growth_leftover_line_not_spent`).
 - With no change to `shell-own.txt`, nothing moves. The delta is printed as
   a notice; a base the census cannot count under its own list fails the gate
   and moves nothing. The base's facts carry the names under both lists for
