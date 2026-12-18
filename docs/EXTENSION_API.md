@@ -1595,7 +1595,9 @@ rule.
   a short label the title bar draws right of the mark, before the first menu
   root, at the caption size, semibold, in the theme's secondary ink
   (`text_secondary`), so it reads in the light and the dark theme alike
-  (#4039). `Branding::edition` returns it. A blank label sets none, and
+  (#4039). It is drawn as an outlined mark: a 1 px outline in the theme's
+  `line_strong`, a 4 px radius, padded 0 5 px, as tall as its text. Every
+  edition label looks so; there is no style to choose. `Branding::edition` returns it. A blank label sets none, and
   without one the title bar is the built-in one, pixel for pixel. The label
   is not a catalog message: it is shown as given, in every language. The
   search field counts the label as part of the menu row

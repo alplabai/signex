@@ -61,6 +61,13 @@ const EDITION_SIZE: f32 = TS.caption;
 /// Width one character of the edition label is counted at (a slight
 /// overestimate at the caption size, so the search field always clears it).
 const EDITION_PX_PER_CHAR: f32 = 7.5;
+/// Side padding of the edition label's outline; none above and below, so
+/// its height is the text's line.
+pub(crate) const EDITION_PAD_X: f32 = 5.0;
+/// Width of the edition label's outline.
+pub(crate) const EDITION_BORDER: f32 = crate::styles::HAIRLINE;
+/// Corner radius of the edition label's outline: the key-cap radius.
+pub(crate) const EDITION_RADIUS: f32 = crate::styles::Radii::GRAPHITE.key;
 
 /// The mark.
 pub(super) fn mark<'a, M: 'a>() -> Element<'a, M> {
@@ -68,21 +75,45 @@ pub(super) fn mark<'a, M: 'a>() -> Element<'a, M> {
 }
 
 /// The edition label a binary's branding names (#4039), drawn after the
-/// mark in secondary ink at the caption size, semibold.
+/// mark as an outlined mark: secondary ink at the caption size, semibold,
+/// inside a `line_strong` outline padded 0 5 px, its height the text's.
 pub(super) fn edition_label(label: &str, mc: MenuColors) -> Element<'static, MenuMessage> {
-    text(signex_i18n::UserText::new(label.to_owned()))
+    let name = text(signex_i18n::UserText::new(label.to_owned()))
         .size(EDITION_SIZE)
         .font(signex_widgets::ui_font::at(iced::font::Weight::Semibold))
-        .color(mc.text_muted)
+        .color(mc.text_muted);
+    container(name)
+        .padding(Padding::from([0.0, EDITION_PAD_X]))
+        .style(edition_outline(mc))
         .boxed()
 }
 
-/// Room the edition label takes in the menu row, its gap included; none
-/// without a label.
+/// The edition label's outline: a hairline in `line_strong`, rounded.
+fn edition_outline(mc: MenuColors) -> impl Fn(&Theme) -> container::Style + 'static {
+    move |_: &Theme| container::Style {
+        border: iced::Border {
+            width: EDITION_BORDER,
+            color: mc.line_strong,
+            radius: EDITION_RADIUS.into(),
+            ..iced::Border::default()
+        },
+        ..container::Style::default()
+    }
+}
+
+/// Room the edition label takes in the menu row, its outline's padding and
+/// its gap included; none without a label.
 pub fn approx_edition_width(edition: Option<&str>) -> f32 {
     edition.map_or(0.0, |label| {
-        label.chars().count() as f32 * EDITION_PX_PER_CHAR + MARK_GAP
+        label.chars().count() as f32 * EDITION_PX_PER_CHAR + 2.0 * EDITION_PAD_X + MARK_GAP
     })
+}
+
+/// The edition label's outline in `tokens`' theme, for tests outside this
+/// module: its border.
+#[cfg(test)]
+pub(crate) fn edition_outline_border(tokens: &signex_types::theme::ThemeTokens) -> iced::Border {
+    edition_outline(MenuColors::from_tokens(tokens))(&Theme::Dark).border
 }
 
 /// Flat root button: radius 6, no border, padding 0 8; lit while hovered or

@@ -444,6 +444,8 @@ struct MenuColors {
     accent: Color,
     /// Separator line inside a dropdown.
     line_soft: Color,
+    /// The edition label's outline (#4039).
+    line_strong: Color,
     shadow: iced::Shadow,
 }
 
@@ -462,6 +464,7 @@ impl MenuColors {
             hover: styles::ti(tokens.hover),
             accent: styles::ti(tokens.accent),
             line_soft: styles::tokens::resolve(tokens).line_soft,
+            line_strong: styles::tokens::resolve(tokens).line_strong,
             shadow: styles::floating_shadow(tokens),
         }
     }
@@ -482,6 +485,8 @@ mod parameter_manager_tests;
 mod planned_tests;
 
 pub use graphite::approx_menu_bar_width as approx_graphite_menu_bar_width;
+#[cfg(test)]
+pub(crate) use graphite::{EDITION_BORDER, EDITION_PAD_X, EDITION_RADIUS, edition_outline_border};
 pub use graphite::{approx_edition_width, approx_menu_bar_width_with_edition};
 pub use view::{view, view_with_edition};
 

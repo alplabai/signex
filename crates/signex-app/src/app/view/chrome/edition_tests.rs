@@ -91,7 +91,8 @@ fn the_edition_label_adds_one_text_and_moves_nothing_left() {
     assert_eq!(with.len(), plain.len() + 1, "{with:?}");
     let label = find(&with, LABEL).bounds;
     let others: Vec<_> = with.iter().filter(|laid| laid.text != LABEL).collect();
-    // `approx_edition_width` of an empty label is the gap alone.
+    // `approx_edition_width` of an empty label is the outline's side
+    // padding and the gap.
     let shift = label.width + crate::menu_bar::approx_edition_width(Some(""));
     for (before, after) in plain.iter().zip(others) {
         assert_eq!(before.text, after.text);
@@ -102,6 +103,51 @@ fn the_edition_label_adds_one_text_and_moves_nothing_left() {
             after.bounds.x - before.bounds.x
         );
     }
+}
+
+/// The label is an outlined mark: a 1 px `line_strong` outline with a 4 px
+/// radius, padded 0 5 px, as tall as its text, in every theme.
+#[test]
+fn the_edition_label_is_an_outlined_mark() {
+    use crate::menu_bar::{EDITION_BORDER, EDITION_PAD_X, EDITION_RADIUS};
+    assert_eq!(
+        (EDITION_BORDER, EDITION_PAD_X, EDITION_RADIUS),
+        (1.0, 5.0, 4.0)
+    );
+    for id in [
+        signex_types::theme::ThemeId::GraphiteLight,
+        signex_types::theme::ThemeId::GraphiteDark,
+    ] {
+        let tokens = signex_types::theme::theme_tokens(id);
+        let border = crate::menu_bar::edition_outline_border(&tokens);
+        assert_eq!(border.width, 1.0, "{id:?}");
+        assert_eq!(border.radius, iced::border::Radius::from(4.0), "{id:?}");
+        assert_eq!(
+            border.color,
+            crate::styles::tokens::resolve(&tokens).line_strong,
+            "{id:?}"
+        );
+    }
+
+    let window = Size::new(1440.0, 900.0);
+    let row = || menu_row(&app(Some(LABEL), 1440.0));
+    let label = find(&lay_out_texts(row(), window), LABEL).bounds;
+    let frame = crate::layout_probe::frame_around(
+        &crate::layout_probe::lay_out_frames(row(), window),
+        label,
+    );
+    assert!(
+        (frame.width - (label.width + 2.0 * EDITION_PAD_X)).abs() < 0.5,
+        "padded 5 px a side: {frame:?} around {label:?}"
+    );
+    assert!(
+        (frame.height - label.height).abs() < 0.5,
+        "as tall as its text: {frame:?} around {label:?}"
+    );
+    assert!(
+        crate::menu_bar::approx_edition_width(Some(LABEL)) >= frame.width,
+        "the outline is wider than counted: {frame:?}"
+    );
 }
 
 #[test]
