@@ -81,58 +81,18 @@ pub(super) fn read_notebook(folder: &Path, confine: Option<&Path>) -> Result<Not
 impl Signex {
     /// The notebook file of project `id`.
     pub(crate) fn notebook_path_of(&self, id: ProjectId) -> Option<PathBuf> {
-        let project = self.document_state.project_by_id(id)?;
-        Some(notebook_path(project.dir()))
+        notebook_path_of(self, id)
     }
 
     /// The index of `id`'s notebook tab, if it is open.
     pub(crate) fn notebook_tab_index(&self, id: ProjectId) -> Option<usize> {
-        self.document_state
-            .tabs
-            .iter()
-            .position(|tab| matches!(tab.kind, TabKind::Notebook(held) if held == id))
+        notebook_tab_index(self, id)
     }
 
     /// Focus `id`'s notebook tab, or open it at the end of the strip; read
     /// the file when the tab holds no text yet.
     pub(crate) fn open_notebook_tab(&mut self, id: ProjectId) -> Task<Message> {
-        let Some(path) = self.notebook_path_of(id) else {
-            return Task::none();
-        };
-        let existing = self.notebook_tab_index(id);
-        let idx = match existing {
-            Some(idx) => idx,
-            None => {
-                let kind = TabKind::Notebook(id);
-                // A page tab: "<project> — Design Notebook".
-                let title = self.page_tab_title(&kind).unwrap_or_default();
-                self.document_state.tabs.push(TabInfo {
-                    title,
-                    path: path.clone(),
-                    project_id: Some(id),
-                    kind,
-                });
-                self.document_state.tabs.len() - 1
-            }
-        };
-        if existing.is_none() || idx != self.document_state.active_tab {
-            self.park_active_schematic_session();
-            self.document_state.active_tab = idx;
-            self.sync_active_tab();
-        }
-        // The references, badges and design index the tab shows come from
-        // the project's notebook read (mockup rows 196 and 197).
-        let scan = self.read_notebook_references_of(id);
-        let needs_read = self
-            .document_state
-            .notebooks
-            .get(&id)
-            .is_none_or(|doc| doc.body.is_none() && doc.load != Load::Reading);
-        if !needs_read {
-            return scan;
-        }
-        let read = self.start_notebook_read(id, path);
-        Task::batch([read, scan])
+        open_notebook_tab(self, id)
     }
 
     /// The file of a held notebook changed on disk (a branch switch, a
@@ -140,35 +100,13 @@ impl Signex {
     /// the old text over the new file (#3019). `None` when `path` is no
     /// held notebook, or it has unsaved text or a save running.
     pub(crate) fn reread_clean_notebook(&mut self, path: &Path) -> Option<Task<Message>> {
-        let id = self.notebook_at_path(path)?;
-        let doc = self.document_state.notebooks.get(&id)?;
-        if doc.is_unsaved() || doc.saving || doc.load == Load::Reading {
-            return None;
-        }
-        let at = doc.path.clone();
-        Some(self.start_notebook_read(id, at))
+        reread_clean_notebook(self, path)
     }
 
     /// Read `id`'s notebook at `path` afresh, the document marked as
     /// reading and the tab's text dropped until it lands.
     fn start_notebook_read(&mut self, id: ProjectId, path: PathBuf) -> Task<Message> {
-        self.mark_notebook_reading(id, path.clone());
-        let folder = path.parent().map_or_else(PathBuf::new, Path::to_path_buf);
-        Task::perform(
-            async move {
-                // The tab's read is a person's: it opens the notebook they asked for.
-                crate::io_ports::worker::run_job(move || read_notebook(&folder, None))
-                    .await
-                    .map_err(|error| format!("the notebook read did not finish: {error}"))
-                    .and_then(|read| read)
-            },
-            move |result| {
-                Message::from(NotebookMsg::Read {
-                    project_id: id,
-                    result: result.map(Arc::new),
-                })
-            },
-        )
+        start_notebook_read(self, id, path)
     }
 
     /// `id`'s notebook at `path` is being read: a fresh document marked as
@@ -178,13 +116,7 @@ impl Signex {
     /// file): two changes (ADR-0008 D7); a first read is an open, and moves
     /// nothing.
     pub(super) fn mark_notebook_reading(&mut self, id: ProjectId, path: PathBuf) {
-        let held = (self.document_state.notebooks.get(&id)).and_then(|doc| doc.body.as_ref());
-        let over_held = held.is_some();
-        self.document_state.note_read_started(&path, over_held);
-        self.document_state
-            .notebooks
-            .insert(id, NotebookDocument::reading(path));
-        self.ui_state.notebook_tabs.entry(id).or_default().text = None;
+        mark_notebook_reading(self, id, path)
     }
 
     /// The read of `id`'s notebook landed. An Import .typ… asked for during
@@ -195,16 +127,7 @@ impl Signex {
         id: ProjectId,
         result: Result<Arc<NotebookRead>, String>,
     ) -> Task<Message> {
-        let import = self
-            .ui_state
-            .notebook_tabs
-            .get_mut(&id)
-            .is_some_and(|tab| std::mem::take(&mut tab.import_pending));
-        let landed = self.land_notebook_read(id, result);
-        if !import {
-            return landed;
-        }
-        Task::batch([landed, self.import_into_notebook(id)])
+        notebook_read(self, id, result)
     }
 
     /// Apply the landed read of `id`'s notebook to its document and tab.
@@ -213,7 +136,7 @@ impl Signex {
         id: ProjectId,
         result: Result<Arc<NotebookRead>, String>,
     ) -> Task<Message> {
-        self.land_read(id, result, None)
+        land_notebook_read(self, id, result)
     }
 
     /// [`Self::land_notebook_read`] of a read whose text the caller already
@@ -225,7 +148,7 @@ impl Signex {
         read: Arc<NotebookRead>,
         opened: NotebookDocument,
     ) -> Task<Message> {
-        self.land_read(id, Ok(read), Some(opened))
+        land_opened_notebook_read(self, id, read, opened)
     }
 
     fn land_read(
@@ -234,133 +157,287 @@ impl Signex {
         result: Result<Arc<NotebookRead>, String>,
         opened: Option<NotebookDocument>,
     ) -> Task<Message> {
-        let reading =
-            (self.document_state.notebooks.get(&id)).filter(|doc| doc.load == Load::Reading);
-        if let Some(path) = reading.map(|doc| doc.path.clone()) {
-            self.document_state.note_read_landed(&path);
-        }
-        let Some((doc, tab)) = self.notebook_parts_mut(id) else {
-            return Task::none();
-        };
-        // An edit or a template since the read started wins over it.
-        if doc.load != Load::Reading {
-            return Task::none();
-        }
-        let read = match result {
-            Ok(read) => read,
-            Err(why) => {
-                crate::diagnostics::log_warning(format!("[notebook] {why}"));
-                doc.load = Load::Failed(why);
-                return Task::none();
-            }
-        };
-        for problem in &read.problems {
-            crate::diagnostics::log_warning(format!(
-                "[notebook] {} line {}: {} could not be read",
-                problem.file, problem.line, problem.path
-            ));
-        }
-        let Some(text) = read.text.as_deref() else {
-            doc.sources = read.sources.clone();
-            doc.load = Load::Missing;
-            return Task::none();
-        };
-        let landed = match opened {
-            Some(opened) => {
-                *doc = opened;
-                Ok(())
-            }
-            None => open_notebook_text(doc, text),
-        };
-        doc.sources = read.sources.clone();
-        match landed {
-            Ok(()) => {
-                tab.show_body(doc);
-                let compile = self.request_notebook_compile(id);
-                // A badge click or Open in notebook waiting for this read
-                // lands now (#3090), not on line 1.
-                Task::batch([compile, self.land_pending_block(id)])
-            }
-            Err(error) => {
-                let why = format!("{}: {error}", doc.path.display());
-                crate::diagnostics::log_warning(format!("[notebook] {why}"));
-                doc.load = Load::Failed(why);
-                Task::none()
-            }
-        }
+        land_read(self, id, result, opened)
     }
 
     /// Read `id`'s notebook files and design for its references, badges and
     /// `@` picker, unless that read is already the one held.
     fn read_notebook_references_of(&mut self, id: ProjectId) -> Task<Message> {
-        let Some(project) = self.document_state.project_by_id(id) else {
-            return Task::none();
-        };
-        let target = (id, project.dir().to_path_buf());
-        if self.ui_state.annotations.target.as_ref() == Some(&target)
-            && self.ui_state.annotations.scan.is_some()
-        {
-            return Task::none();
-        }
-        self.start_annotations_scan(Some(target))
+        read_notebook_references_of(self, id)
     }
 
     /// Close the notebook tab at `idx`. Its state stays with the project,
     /// so unsaved text is still there when the tab opens again, and still
     /// counts as unsaved for Save All and the close and quit prompts.
     pub(crate) fn close_notebook_tab(&mut self, idx: usize, keep_session: bool) -> Task<Message> {
-        if idx >= self.document_state.tabs.len() {
-            return Task::none();
-        }
-        self.document_state.tabs.remove(idx);
-        let len = self.document_state.tabs.len();
-        let active = self.document_state.active_tab;
-        if active > 0 && (idx < active || active >= len) {
-            self.document_state.active_tab = active - 1;
-        }
-        if keep_session {
-            self.settle_document_tiling();
-        } else {
-            self.sync_active_tab();
-        }
-        self.refresh_panel_ctx();
-        Task::none()
+        close_notebook_tab(self, idx, keep_session)
     }
 
     /// The project closed: its notebook and its held design report go with
     /// it.
     pub(crate) fn forget_notebook(&mut self, id: ProjectId) {
-        self.document_state.notebooks.remove(&id);
-        self.ui_state.notebook_tabs.remove(&id);
-        self.document_state.generated_reports.remove(&id);
-        self.ui_state.notebook_generate.reports.remove(&id);
+        forget_notebook(self, id)
     }
 
     /// The project whose notebook file is `path`, if its notebook is held:
     /// the path it was opened at, or where its project puts it now.
     pub(crate) fn notebook_at_path(&self, path: &Path) -> Option<ProjectId> {
-        self.document_state
-            .notebooks
-            .iter()
-            .find(|(id, tab)| {
-                tab.path == path || self.notebook_path_of(**id).is_some_and(|now| now == path)
-            })
-            .map(|(id, _)| *id)
+        notebook_at_path(self, path)
     }
 
     /// Follow a project folder that moved: the notebook's state, its dirty
     /// mark and its tab take the path the project puts it at now, so a save
     /// never writes into the old folder. Returns that path.
     pub(super) fn sync_notebook_path(&mut self, id: ProjectId) -> Option<PathBuf> {
-        let now = self.notebook_path_of(id)?;
-        let tab = self.document_state.notebooks.get_mut(&id)?;
-        if tab.path != now {
-            let old = std::mem::replace(&mut tab.path, now.clone());
-            self.document_state.rekey_document_dirty(&old, &now);
-            if let Some(idx) = self.notebook_tab_index(id) {
-                self.document_state.tabs[idx].path = now.clone();
-            }
-        }
-        Some(now)
+        sync_notebook_path(self, id)
     }
+}
+
+fn notebook_path_of(app: &Signex, id: ProjectId) -> Option<PathBuf> {
+    let project = app.document_state.project_by_id(id)?;
+    Some(notebook_path(project.dir()))
+}
+
+fn notebook_tab_index(app: &Signex, id: ProjectId) -> Option<usize> {
+    app.document_state
+        .tabs
+        .iter()
+        .position(|tab| matches!(tab.kind, TabKind::Notebook(held) if held == id))
+}
+
+fn open_notebook_tab(app: &mut Signex, id: ProjectId) -> Task<Message> {
+    let Some(path) = app.notebook_path_of(id) else {
+        return Task::none();
+    };
+    let existing = app.notebook_tab_index(id);
+    let idx = match existing {
+        Some(idx) => idx,
+        None => {
+            let kind = TabKind::Notebook(id);
+            // A page tab: "<project> — Design Notebook".
+            let title = app.page_tab_title(&kind).unwrap_or_default();
+            app.document_state.tabs.push(TabInfo {
+                title,
+                path: path.clone(),
+                project_id: Some(id),
+                kind,
+            });
+            app.document_state.tabs.len() - 1
+        }
+    };
+    if existing.is_none() || idx != app.document_state.active_tab {
+        app.park_active_schematic_session();
+        app.document_state.active_tab = idx;
+        app.sync_active_tab();
+    }
+    // The references, badges and design index the tab shows come from
+    // the project's notebook read (mockup rows 196 and 197).
+    let scan = app.read_notebook_references_of(id);
+    let needs_read = app
+        .document_state
+        .notebooks
+        .get(&id)
+        .is_none_or(|doc| doc.body.is_none() && doc.load != Load::Reading);
+    if !needs_read {
+        return scan;
+    }
+    let read = app.start_notebook_read(id, path);
+    Task::batch([read, scan])
+}
+
+fn reread_clean_notebook(app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+    let id = app.notebook_at_path(path)?;
+    let doc = app.document_state.notebooks.get(&id)?;
+    if doc.is_unsaved() || doc.saving || doc.load == Load::Reading {
+        return None;
+    }
+    let at = doc.path.clone();
+    Some(app.start_notebook_read(id, at))
+}
+
+fn start_notebook_read(app: &mut Signex, id: ProjectId, path: PathBuf) -> Task<Message> {
+    app.mark_notebook_reading(id, path.clone());
+    let folder = path.parent().map_or_else(PathBuf::new, Path::to_path_buf);
+    Task::perform(
+        async move {
+            // The tab's read is a person's: it opens the notebook they asked for.
+            crate::io_ports::worker::run_job(move || read_notebook(&folder, None))
+                .await
+                .map_err(|error| format!("the notebook read did not finish: {error}"))
+                .and_then(|read| read)
+        },
+        move |result| {
+            Message::from(NotebookMsg::Read {
+                project_id: id,
+                result: result.map(Arc::new),
+            })
+        },
+    )
+}
+
+fn mark_notebook_reading(app: &mut Signex, id: ProjectId, path: PathBuf) {
+    let held = (app.document_state.notebooks.get(&id)).and_then(|doc| doc.body.as_ref());
+    let over_held = held.is_some();
+    app.document_state.note_read_started(&path, over_held);
+    app.document_state
+        .notebooks
+        .insert(id, NotebookDocument::reading(path));
+    app.ui_state.notebook_tabs.entry(id).or_default().text = None;
+}
+
+fn notebook_read(
+    app: &mut Signex,
+    id: ProjectId,
+    result: Result<Arc<NotebookRead>, String>,
+) -> Task<Message> {
+    let import = app
+        .ui_state
+        .notebook_tabs
+        .get_mut(&id)
+        .is_some_and(|tab| std::mem::take(&mut tab.import_pending));
+    let landed = app.land_notebook_read(id, result);
+    if !import {
+        return landed;
+    }
+    Task::batch([landed, app.import_into_notebook(id)])
+}
+
+fn land_notebook_read(
+    app: &mut Signex,
+    id: ProjectId,
+    result: Result<Arc<NotebookRead>, String>,
+) -> Task<Message> {
+    app.land_read(id, result, None)
+}
+
+fn land_opened_notebook_read(
+    app: &mut Signex,
+    id: ProjectId,
+    read: Arc<NotebookRead>,
+    opened: NotebookDocument,
+) -> Task<Message> {
+    app.land_read(id, Ok(read), Some(opened))
+}
+
+fn land_read(
+    app: &mut Signex,
+    id: ProjectId,
+    result: Result<Arc<NotebookRead>, String>,
+    opened: Option<NotebookDocument>,
+) -> Task<Message> {
+    let reading = (app.document_state.notebooks.get(&id)).filter(|doc| doc.load == Load::Reading);
+    if let Some(path) = reading.map(|doc| doc.path.clone()) {
+        app.document_state.note_read_landed(&path);
+    }
+    let Some((doc, tab)) = app.notebook_parts_mut(id) else {
+        return Task::none();
+    };
+    // An edit or a template since the read started wins over it.
+    if doc.load != Load::Reading {
+        return Task::none();
+    }
+    let read = match result {
+        Ok(read) => read,
+        Err(why) => {
+            crate::diagnostics::log_warning(format!("[notebook] {why}"));
+            doc.load = Load::Failed(why);
+            return Task::none();
+        }
+    };
+    for problem in &read.problems {
+        crate::diagnostics::log_warning(format!(
+            "[notebook] {} line {}: {} could not be read",
+            problem.file, problem.line, problem.path
+        ));
+    }
+    let Some(text) = read.text.as_deref() else {
+        doc.sources = read.sources.clone();
+        doc.load = Load::Missing;
+        return Task::none();
+    };
+    let landed = match opened {
+        Some(opened) => {
+            *doc = opened;
+            Ok(())
+        }
+        None => open_notebook_text(doc, text),
+    };
+    doc.sources = read.sources.clone();
+    match landed {
+        Ok(()) => {
+            tab.show_body(doc);
+            let compile = app.request_notebook_compile(id);
+            // A badge click or Open in notebook waiting for this read
+            // lands now (#3090), not on line 1.
+            Task::batch([compile, app.land_pending_block(id)])
+        }
+        Err(error) => {
+            let why = format!("{}: {error}", doc.path.display());
+            crate::diagnostics::log_warning(format!("[notebook] {why}"));
+            doc.load = Load::Failed(why);
+            Task::none()
+        }
+    }
+}
+
+fn read_notebook_references_of(app: &mut Signex, id: ProjectId) -> Task<Message> {
+    let Some(project) = app.document_state.project_by_id(id) else {
+        return Task::none();
+    };
+    let target = (id, project.dir().to_path_buf());
+    if app.ui_state.annotations.target.as_ref() == Some(&target)
+        && app.ui_state.annotations.scan.is_some()
+    {
+        return Task::none();
+    }
+    app.start_annotations_scan(Some(target))
+}
+
+fn close_notebook_tab(app: &mut Signex, idx: usize, keep_session: bool) -> Task<Message> {
+    if idx >= app.document_state.tabs.len() {
+        return Task::none();
+    }
+    app.document_state.tabs.remove(idx);
+    let len = app.document_state.tabs.len();
+    let active = app.document_state.active_tab;
+    if active > 0 && (idx < active || active >= len) {
+        app.document_state.active_tab = active - 1;
+    }
+    if keep_session {
+        app.settle_document_tiling();
+    } else {
+        app.sync_active_tab();
+    }
+    app.refresh_panel_ctx();
+    Task::none()
+}
+
+fn forget_notebook(app: &mut Signex, id: ProjectId) {
+    app.document_state.notebooks.remove(&id);
+    app.ui_state.notebook_tabs.remove(&id);
+    app.document_state.generated_reports.remove(&id);
+    app.ui_state.notebook_generate.reports.remove(&id);
+}
+
+fn notebook_at_path(app: &Signex, path: &Path) -> Option<ProjectId> {
+    app.document_state
+        .notebooks
+        .iter()
+        .find(|(id, tab)| {
+            tab.path == path || app.notebook_path_of(**id).is_some_and(|now| now == path)
+        })
+        .map(|(id, _)| *id)
+}
+
+fn sync_notebook_path(app: &mut Signex, id: ProjectId) -> Option<PathBuf> {
+    let now = app.notebook_path_of(id)?;
+    let tab = app.document_state.notebooks.get_mut(&id)?;
+    if tab.path != now {
+        let old = std::mem::replace(&mut tab.path, now.clone());
+        app.document_state.rekey_document_dirty(&old, &now);
+        if let Some(idx) = app.notebook_tab_index(id) {
+            app.document_state.tabs[idx].path = now.clone();
+        }
+    }
+    Some(now)
 }

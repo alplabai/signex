@@ -153,27 +153,31 @@ pub(crate) fn shown_for_test(
 impl Signex {
     /// The router: every message to its handler.
     pub(crate) fn dispatch_timing(&mut self, msg: TimingMsg) -> Task<Message> {
-        match msg {
-            TimingMsg::Drawn { outcomes } => self.timing_drawn(&outcomes),
-            TimingMsg::ScaleDropped { id, scale_percent } => {
-                self.timing_scale_dropped(id, scale_percent);
-                self.finish_update()
-            }
-            TimingMsg::PlaceRequested => {
-                self.timing_place_requested();
-                self.finish_update()
-            }
-            TimingMsg::ClosedNetsRead { reads } => {
-                self.closed_nets_read(&reads);
-                self.finish_update()
-            }
-            TimingMsg::ClosedNetsPollTicked => self.closed_nets_poll_ticked(),
-            TimingMsg::ClosedNetsChanged { changed } => {
-                if self.closed_nets_changed(&changed) {
-                    self.finish_update()
-                } else {
-                    Task::none()
-                }
+        dispatch_timing(self, msg)
+    }
+}
+
+fn dispatch_timing(app: &mut Signex, msg: TimingMsg) -> Task<Message> {
+    match msg {
+        TimingMsg::Drawn { outcomes } => app.timing_drawn(&outcomes),
+        TimingMsg::ScaleDropped { id, scale_percent } => {
+            app.timing_scale_dropped(id, scale_percent);
+            app.finish_update()
+        }
+        TimingMsg::PlaceRequested => {
+            app.timing_place_requested();
+            app.finish_update()
+        }
+        TimingMsg::ClosedNetsRead { reads } => {
+            app.closed_nets_read(&reads);
+            app.finish_update()
+        }
+        TimingMsg::ClosedNetsPollTicked => app.closed_nets_poll_ticked(),
+        TimingMsg::ClosedNetsChanged { changed } => {
+            if app.closed_nets_changed(&changed) {
+                app.finish_update()
+            } else {
+                Task::none()
             }
         }
     }

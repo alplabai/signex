@@ -131,8 +131,7 @@ impl Signex {
     /// exactly what let imperative edits be clobbered back to "clean"
     /// (review #308 finding 1).
     pub(crate) fn recompute_preferences_dirty(&mut self) {
-        self.ui_state.preferences_pages.dirty_pages = self.ui_state.preferences_unsaved_pages();
-        self.ui_state.preferences_dirty = !self.ui_state.preferences_pages.dirty_pages.is_empty();
+        recompute_preferences_dirty(self)
     }
 
     /// Handle a `PrefMsg::Draft*` or component-class message.
@@ -141,213 +140,222 @@ impl Signex {
     /// arm is dead by construction; it reports rather than panicking, like
     /// the keymap handler.
     pub(super) fn handle_preferences_draft(&mut self, msg: PrefMsg) -> Task<Message> {
-        match msg {
-            PrefMsg::DraftTheme(id) => {
-                self.ui_state.preferences_draft_theme = id;
-                // Schematic canvas colours are derived from
-                // `preferences_draft_theme` every frame (#631), but the PCB
-                // canvases hold pushed colours and every canvas caches its
-                // paper, grid and content. `sync_theme` recolours the PCB
-                // canvases and drops the caches on every open canvas,
-                // docked or undocked (#1749).
-                self.sync_theme();
-            }
-            PrefMsg::DraftFont(name) => self.ui_state.preferences_draft_font = name,
-            PrefMsg::DraftGridStyle(style) => {
-                self.ui_state.preferences_draft_grid_style = style;
-                // Live preview: the grid sits in the camera-keyed bg layer,
-                // so drop that cache on every schematic canvas.
-                for canvas in self.interaction_state.all_schematic_canvases_mut() {
-                    canvas.clear_bg_cache();
-                }
-            }
-            PrefMsg::DraftAnnotateUndo(scope) => {
-                self.ui_state.preferences_draft_annotate_undo = scope;
-            }
-            PrefMsg::DraftAutosaveEnabled(enabled) => {
-                self.ui_state.preferences_draft_autosave_enabled = enabled;
-            }
-            PrefMsg::DraftAgentConnectionsEnabled(enabled) => {
-                self.ui_state.preferences_draft_agent_connections_enabled = enabled;
-            }
-            PrefMsg::DraftAgentPermissionMode(mode) => {
-                if let Some(draft) = self.ui_state.preferences_pages.agent_mode.as_mut() {
-                    draft.draft = mode;
-                }
-            }
-            PrefMsg::DraftDragDirectionSelect(enabled) => {
-                self.ui_state.preferences_draft_drag_direction_select = enabled;
-            }
-            PrefMsg::DraftNetHoverEnabled(enabled) => {
-                self.ui_state.preferences_draft_net_hover_enabled = enabled;
-            }
-            PrefMsg::DraftEdgePanEnabled(enabled) => {
-                self.ui_state.preferences_draft_edge_pan.enabled = enabled;
-            }
-            PrefMsg::DraftEdgePanSpeed(speed) => {
-                self.ui_state.preferences_draft_edge_pan.speed = speed;
-            }
-            PrefMsg::SymbolBodyFill(msg) => self.ui_state.apply_body_fill_message(msg),
-            PrefMsg::DraftCrossOutNotFitted(enabled) => {
-                self.ui_state.preferences_draft_cross_out_not_fitted = enabled;
-            }
-            PrefMsg::DraftTrackpadPan(enabled) => {
-                self.ui_state.preferences_draft_trackpad_pan = enabled;
-            }
-            PrefMsg::DraftWheelMode(mode) => self.ui_state.preferences_draft_wheel_mode = mode,
-            PrefMsg::DraftLayerSwitcher(switcher) => {
-                self.ui_state.preferences_draft_layer_switcher = switcher;
-            }
-            PrefMsg::DraftSelectedSegment(look) => {
-                self.ui_state.preferences_draft_selected_segment = look;
-            }
-            PrefMsg::DraftActiveBarSize(size) => {
-                self.ui_state.preferences_draft_active_bar_size = size;
-            }
-            PrefMsg::DraftRememberWindowGeometry(enabled) => {
-                self.ui_state.preferences_draft_remember_window_geometry = enabled;
-            }
-            PrefMsg::DraftIncrementStep(step) => {
-                // Zero would stamp one text forever: it keeps the direction
-                // the slider came from instead of landing on it.
-                let previous = self.ui_state.preferences_draft_increment_step;
-                self.ui_state.preferences_draft_increment_step = match step {
-                    0 if previous < 0 => -1,
-                    step => signex_types::text_increment::clamp_step(i64::from(step)),
-                };
-            }
-            PrefMsg::DraftPasteDesignators(mode) => {
-                self.ui_state.preferences_draft_paste_designators = mode;
-            }
-            PrefMsg::DraftMoveKeepsWires(enabled) => {
-                self.ui_state.preferences_draft_move_keeps_wires = enabled;
-            }
-            PrefMsg::DraftWindowControlsPlacement(placement) => {
-                self.ui_state.preferences_draft_window_controls_placement = placement;
-            }
-            PrefMsg::DraftAntialiasing(enabled) => {
-                // No live preview: iced fixes it at start. Saved on Save,
-                // read at the next launch.
-                self.ui_state.preferences_draft_antialiasing = enabled;
-            }
-            PrefMsg::DraftHardwareAcceleration(enabled) => {
-                // Live preview: sheets draw from the draft. Persisted only on
-                // Save; reverted on Discard.
-                self.ui_state.schematic_gpu.draft = enabled;
-                self.repaint_schematic_canvases();
-            }
-            PrefMsg::DraftPcbGpuRender(enabled) => {
-                self.ui_state.preferences_draft_pcb_gpu_render = enabled;
-                // Live preview: push the draft into the widget's effective
-                // flag and repaint the PCB canvas so the toggle shows
-                // immediately. Persisted only on Save; reverted on Discard.
-                for canvas in self.interaction_state.all_pcb_canvases_mut() {
-                    canvas.gpu_render = enabled;
-                    canvas.clear_content_cache();
-                    canvas.clear_bg_cache();
-                }
-                // The GPU path waits until its renderer is known (#3698).
-                self.say_pcb_fallback_once();
-                self.recompute_preferences_dirty();
-                return self.probe_graphics();
-            }
-            // #629 — these three used to write `prefs.json` here, before the
-            // user reached the footer. They are drafts like the rest now.
-            PrefMsg::DraftSymbolGridSize(size) => {
-                self.ui_state.preferences_draft_symbol_grid_size_mm = size;
-            }
-            PrefMsg::DraftFastGrid(index, text) => {
-                if let Some(field) = self.ui_state.preferences_draft_fast_grids.get_mut(index) {
-                    *field = text;
-                }
-            }
-            PrefMsg::DraftSymbolGridStyle(style) => {
-                self.ui_state.preferences_draft_symbol_grid_style = style;
-                // Live preview only — `revert_preferences_drafts` pushes
-                // the committed style back if the user discards.
-                self.document_view.panel_ctx.symbol_grid_style = style;
-            }
-            PrefMsg::DraftZoomStepPercent(percent) => {
-                // Out-of-range input is clamped, never stored raw.
-                self.ui_state.preferences_draft_zoom_step_percent =
-                    crate::canvas::Camera::clamp_zoom_step_percent(percent as i64);
-            }
-            PrefMsg::DraftPcbDimOthersPercent(percent) => {
-                // No live preview: the board redraws with it on Save.
-                self.ui_state.preferences_draft_pcb_dim_others_percent = percent.min(100);
-            }
-            PrefMsg::DraftPcbRatsnestWidth(tenth_px) => {
-                // Live preview (#3983): the board draws with the draft.
-                let range = signex_renderer::pcb::RATSNEST_TENTH_PX_RANGE;
-                let tenth_px = tenth_px.clamp(*range.start(), *range.end());
-                self.ui_state.preferences_draft_pcb_ratsnest_tenth_px = tenth_px;
-                self.sync_pcb_canvas_from_visible_board();
-            }
-            PrefMsg::DraftUiScalePercent(percent) => {
-                // Snapped to the 10 % steps and clamped, never stored raw.
-                self.ui_state.preferences_draft_ui_scale_percent =
-                    crate::ui_scale::snap_percent(percent);
-            }
-            PrefMsg::DraftSymbolPinSelection(mode) => {
-                self.ui_state.preferences_draft_symbol_pin_selection = mode;
-            }
-            PrefMsg::DraftLanguage(pref) => {
-                // A draft (mockup row 144a): only the preview catalog changes now; Save
-                // switches the UI through `set_language`.
-                self.ui_state.preferences_pages.draft_language = pref;
-                self.refresh_language_preview();
-            }
-            PrefMsg::ComponentClassEditKey { index, key } => {
-                let Some(entry) = self
-                    .ui_state
-                    .preferences_draft_component_classes
-                    .get_mut(index)
-                else {
-                    return Task::none();
-                };
-                entry.key = key;
-            }
-            PrefMsg::ComponentClassEditLabel { index, label } => {
-                let Some(entry) = self
-                    .ui_state
-                    .preferences_draft_component_classes
-                    .get_mut(index)
-                else {
-                    return Task::none();
-                };
-                entry.label = label;
-            }
-            PrefMsg::ComponentClassAdd => {
-                self.ui_state.preferences_draft_component_classes.push(
-                    crate::fonts::ComponentClassEntry {
-                        key: String::new(),
-                        label: String::new(),
-                    },
-                );
-            }
-            PrefMsg::ComponentClassRemove { index } => {
-                if index >= self.ui_state.preferences_draft_component_classes.len() {
-                    return Task::none();
-                }
-                self.ui_state
-                    .preferences_draft_component_classes
-                    .remove(index);
-            }
-            PrefMsg::ComponentClassResetDefaults => {
-                self.ui_state.preferences_draft_component_classes =
-                    crate::fonts::default_component_classes();
-            }
-            other => {
-                tracing::error!(
-                    target: "signex::prefs",
-                    "a non-draft Preferences message reached the draft handler: {other:?}"
-                );
-                return Task::none();
+        handle_preferences_draft(self, msg)
+    }
+}
+
+fn recompute_preferences_dirty(app: &mut Signex) {
+    app.ui_state.preferences_pages.dirty_pages = app.ui_state.preferences_unsaved_pages();
+    app.ui_state.preferences_dirty = !app.ui_state.preferences_pages.dirty_pages.is_empty();
+}
+
+fn handle_preferences_draft(app: &mut Signex, msg: PrefMsg) -> Task<Message> {
+    match msg {
+        PrefMsg::DraftTheme(id) => {
+            app.ui_state.preferences_draft_theme = id;
+            // Schematic canvas colours are derived from
+            // `preferences_draft_theme` every frame (#631), but the PCB
+            // canvases hold pushed colours and every canvas caches its
+            // paper, grid and content. `sync_theme` recolours the PCB
+            // canvases and drops the caches on every open canvas,
+            // docked or undocked (#1749).
+            app.sync_theme();
+        }
+        PrefMsg::DraftFont(name) => app.ui_state.preferences_draft_font = name,
+        PrefMsg::DraftGridStyle(style) => {
+            app.ui_state.preferences_draft_grid_style = style;
+            // Live preview: the grid sits in the camera-keyed bg layer,
+            // so drop that cache on every schematic canvas.
+            for canvas in app.interaction_state.all_schematic_canvases_mut() {
+                canvas.clear_bg_cache();
             }
         }
-        self.recompute_preferences_dirty();
-        Task::none()
+        PrefMsg::DraftAnnotateUndo(scope) => {
+            app.ui_state.preferences_draft_annotate_undo = scope;
+        }
+        PrefMsg::DraftAutosaveEnabled(enabled) => {
+            app.ui_state.preferences_draft_autosave_enabled = enabled;
+        }
+        PrefMsg::DraftAgentConnectionsEnabled(enabled) => {
+            app.ui_state.preferences_draft_agent_connections_enabled = enabled;
+        }
+        PrefMsg::DraftAgentPermissionMode(mode) => {
+            if let Some(draft) = app.ui_state.preferences_pages.agent_mode.as_mut() {
+                draft.draft = mode;
+            }
+        }
+        PrefMsg::DraftDragDirectionSelect(enabled) => {
+            app.ui_state.preferences_draft_drag_direction_select = enabled;
+        }
+        PrefMsg::DraftNetHoverEnabled(enabled) => {
+            app.ui_state.preferences_draft_net_hover_enabled = enabled;
+        }
+        PrefMsg::DraftEdgePanEnabled(enabled) => {
+            app.ui_state.preferences_draft_edge_pan.enabled = enabled;
+        }
+        PrefMsg::DraftEdgePanSpeed(speed) => {
+            app.ui_state.preferences_draft_edge_pan.speed = speed;
+        }
+        PrefMsg::SymbolBodyFill(msg) => app.ui_state.apply_body_fill_message(msg),
+        PrefMsg::DraftCrossOutNotFitted(enabled) => {
+            app.ui_state.preferences_draft_cross_out_not_fitted = enabled;
+        }
+        PrefMsg::DraftTrackpadPan(enabled) => {
+            app.ui_state.preferences_draft_trackpad_pan = enabled;
+        }
+        PrefMsg::DraftWheelMode(mode) => app.ui_state.preferences_draft_wheel_mode = mode,
+        PrefMsg::DraftLayerSwitcher(switcher) => {
+            app.ui_state.preferences_draft_layer_switcher = switcher;
+        }
+        PrefMsg::DraftSelectedSegment(look) => {
+            app.ui_state.preferences_draft_selected_segment = look;
+        }
+        PrefMsg::DraftActiveBarSize(size) => {
+            app.ui_state.preferences_draft_active_bar_size = size;
+        }
+        PrefMsg::DraftRememberWindowGeometry(enabled) => {
+            app.ui_state.preferences_draft_remember_window_geometry = enabled;
+        }
+        PrefMsg::DraftIncrementStep(step) => {
+            // Zero would stamp one text forever: it keeps the direction
+            // the slider came from instead of landing on it.
+            let previous = app.ui_state.preferences_draft_increment_step;
+            app.ui_state.preferences_draft_increment_step = match step {
+                0 if previous < 0 => -1,
+                step => signex_types::text_increment::clamp_step(i64::from(step)),
+            };
+        }
+        PrefMsg::DraftPasteDesignators(mode) => {
+            app.ui_state.preferences_draft_paste_designators = mode;
+        }
+        PrefMsg::DraftMoveKeepsWires(enabled) => {
+            app.ui_state.preferences_draft_move_keeps_wires = enabled;
+        }
+        PrefMsg::DraftWindowControlsPlacement(placement) => {
+            app.ui_state.preferences_draft_window_controls_placement = placement;
+        }
+        PrefMsg::DraftAntialiasing(enabled) => {
+            // No live preview: iced fixes it at start. Saved on Save,
+            // read at the next launch.
+            app.ui_state.preferences_draft_antialiasing = enabled;
+        }
+        PrefMsg::DraftHardwareAcceleration(enabled) => {
+            // Live preview: sheets draw from the draft. Persisted only on
+            // Save; reverted on Discard.
+            app.ui_state.schematic_gpu.draft = enabled;
+            app.repaint_schematic_canvases();
+        }
+        PrefMsg::DraftPcbGpuRender(enabled) => {
+            app.ui_state.preferences_draft_pcb_gpu_render = enabled;
+            // Live preview: push the draft into the widget's effective
+            // flag and repaint the PCB canvas so the toggle shows
+            // immediately. Persisted only on Save; reverted on Discard.
+            for canvas in app.interaction_state.all_pcb_canvases_mut() {
+                canvas.gpu_render = enabled;
+                canvas.clear_content_cache();
+                canvas.clear_bg_cache();
+            }
+            // The GPU path waits until its renderer is known (#3698).
+            app.say_pcb_fallback_once();
+            app.recompute_preferences_dirty();
+            return app.probe_graphics();
+        }
+        // #629 — these three used to write `prefs.json` here, before the
+        // user reached the footer. They are drafts like the rest now.
+        PrefMsg::DraftSymbolGridSize(size) => {
+            app.ui_state.preferences_draft_symbol_grid_size_mm = size;
+        }
+        PrefMsg::DraftFastGrid(index, text) => {
+            if let Some(field) = app.ui_state.preferences_draft_fast_grids.get_mut(index) {
+                *field = text;
+            }
+        }
+        PrefMsg::DraftSymbolGridStyle(style) => {
+            app.ui_state.preferences_draft_symbol_grid_style = style;
+            // Live preview only — `revert_preferences_drafts` pushes
+            // the committed style back if the user discards.
+            app.document_view.panel_ctx.symbol_grid_style = style;
+        }
+        PrefMsg::DraftZoomStepPercent(percent) => {
+            // Out-of-range input is clamped, never stored raw.
+            app.ui_state.preferences_draft_zoom_step_percent =
+                crate::canvas::Camera::clamp_zoom_step_percent(percent as i64);
+        }
+        PrefMsg::DraftPcbDimOthersPercent(percent) => {
+            // No live preview: the board redraws with it on Save.
+            app.ui_state.preferences_draft_pcb_dim_others_percent = percent.min(100);
+        }
+        PrefMsg::DraftPcbRatsnestWidth(tenth_px) => {
+            // Live preview (#3983): the board draws with the draft.
+            let range = signex_renderer::pcb::RATSNEST_TENTH_PX_RANGE;
+            let tenth_px = tenth_px.clamp(*range.start(), *range.end());
+            app.ui_state.preferences_draft_pcb_ratsnest_tenth_px = tenth_px;
+            app.sync_pcb_canvas_from_visible_board();
+        }
+        PrefMsg::DraftUiScalePercent(percent) => {
+            // Snapped to the 10 % steps and clamped, never stored raw.
+            app.ui_state.preferences_draft_ui_scale_percent =
+                crate::ui_scale::snap_percent(percent);
+        }
+        PrefMsg::DraftSymbolPinSelection(mode) => {
+            app.ui_state.preferences_draft_symbol_pin_selection = mode;
+        }
+        PrefMsg::DraftLanguage(pref) => {
+            // A draft (mockup row 144a): only the preview catalog changes now; Save
+            // switches the UI through `set_language`.
+            app.ui_state.preferences_pages.draft_language = pref;
+            app.refresh_language_preview();
+        }
+        PrefMsg::ComponentClassEditKey { index, key } => {
+            let Some(entry) = app
+                .ui_state
+                .preferences_draft_component_classes
+                .get_mut(index)
+            else {
+                return Task::none();
+            };
+            entry.key = key;
+        }
+        PrefMsg::ComponentClassEditLabel { index, label } => {
+            let Some(entry) = app
+                .ui_state
+                .preferences_draft_component_classes
+                .get_mut(index)
+            else {
+                return Task::none();
+            };
+            entry.label = label;
+        }
+        PrefMsg::ComponentClassAdd => {
+            app.ui_state.preferences_draft_component_classes.push(
+                crate::fonts::ComponentClassEntry {
+                    key: String::new(),
+                    label: String::new(),
+                },
+            );
+        }
+        PrefMsg::ComponentClassRemove { index } => {
+            if index >= app.ui_state.preferences_draft_component_classes.len() {
+                return Task::none();
+            }
+            app.ui_state
+                .preferences_draft_component_classes
+                .remove(index);
+        }
+        PrefMsg::ComponentClassResetDefaults => {
+            app.ui_state.preferences_draft_component_classes =
+                crate::fonts::default_component_classes();
+        }
+        other => {
+            tracing::error!(
+                target: "signex::prefs",
+                "a non-draft Preferences message reached the draft handler: {other:?}"
+            );
+            return Task::none();
+        }
     }
+    app.recompute_preferences_dirty();
+    Task::none()
 }
 
 #[cfg(test)]

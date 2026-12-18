@@ -65,61 +65,7 @@ impl Signex {
         args: &CommandArgs,
         edit: JobEdit,
     ) -> Ran {
-        let job = match job_operand(self, args) {
-            Ok(job) => job,
-            Err((job, why)) => return refused(&job, why),
-        };
-        if self.document_state.output_jobs.contains_key(&job) {
-            let mut added = Value::Null;
-            let mut failed = None;
-            self.edit_job_draft(&job, |draft| match edit(draft) {
-                Ok(value) => {
-                    added = value;
-                    Ok(())
-                }
-                Err(why) => {
-                    failed = Some(why.clone());
-                    Err(why)
-                }
-            });
-            if let Some(why) = failed {
-                return refused(&job, why);
-            }
-            let fault = self
-                .document_state
-                .output_jobs
-                .get(&job)
-                .and_then(OutputJob::fault)
-                .map(|fault| fault.to_string());
-            let answer = json!({
-                "job": job.display().to_string(),
-                "saved": false,
-                "fault": fault,
-                "result": added,
-            });
-            return (CommandOutcome::Answered(answer), Task::none());
-        }
-        let Ok(id) = AppCommandId::new(command) else {
-            return refused(&job, "not a catalog command");
-        };
-        let waiting = self.wait_for_command(&id, args);
-        let ticket = waiting.ticket;
-        let path = job.clone();
-        let lock = self.output_jobs().file_lock.clone();
-        let task = Task::perform(
-            crate::app::path_op_jobs::run_blocking(move || {
-                let added = edit_output_job(&lock, &path, edit)?;
-                Ok(json!({"job": path.display().to_string(), "saved": true, "result": added}))
-            }),
-            move |result| {
-                Message::from(JobDocMsg::CommandDone {
-                    job,
-                    waiting: Box::new(waiting),
-                    result: result.and_then(|done| done),
-                })
-            },
-        );
-        (CommandOutcome::Deferred { ticket }, task)
+        edit_job_by_command(self, command, args, edit)
     }
 
     /// A command's read or write of a job file landed: answer it.
@@ -129,42 +75,113 @@ impl Signex {
         waiting: crate::app::agent::WaitingCommand,
         result: Result<Value, String>,
     ) -> Task<Message> {
-        let outcome = match result {
-            Ok(answer) => CommandOutcome::Answered(answer),
-            Err(why) => job_refusal(&job, why),
-        };
-        self.finish_completed_command(waiting, &job, move |_| outcome)
+        job_command_done(self, job, waiting, result)
     }
 
     /// `read_output_job`'s answer for a held job: its content and its run.
     fn job_answer(&self, job: &Path, content: &OutputJob) -> Value {
-        let mut answer = serde_json::to_value(content).unwrap_or(Value::Null);
-        answer["job"] = Value::String(job.display().to_string());
-        answer["unsaved"] = Value::Bool(self.document_state.is_document_dirty(job));
-        if let Some(run) = self.output_jobs().runs.latest(job) {
-            let nodes: Vec<Value> = run
-                .nodes
-                .iter()
-                .map(|node| {
-                    json!({
-                        "name": node.name,
-                        "kind": node.kind.id(),
-                        "state": format!("{:?}", node.state).to_ascii_lowercase(),
-                        "files": node.files,
-                    })
-                })
-                .collect();
-            answer["run"] = json!({
-                "stage": format!("{:?}", run.stage).to_ascii_lowercase(),
-                "profile": run.profile,
-                "variant": run.variant,
-                "started": run.started,
-                "nodes": nodes,
-                "stopped": run.stopped.as_ref().map(|s| json!({"at": s.at, "reason": s.reason})),
-            });
-        }
-        answer
+        job_answer(self, job, content)
     }
+}
+
+fn edit_job_by_command(app: &mut Signex, command: &str, args: &CommandArgs, edit: JobEdit) -> Ran {
+    let job = match job_operand(app, args) {
+        Ok(job) => job,
+        Err((job, why)) => return refused(&job, why),
+    };
+    if app.document_state.output_jobs.contains_key(&job) {
+        let mut added = Value::Null;
+        let mut failed = None;
+        app.edit_job_draft(&job, |draft| match edit(draft) {
+            Ok(value) => {
+                added = value;
+                Ok(())
+            }
+            Err(why) => {
+                failed = Some(why.clone());
+                Err(why)
+            }
+        });
+        if let Some(why) = failed {
+            return refused(&job, why);
+        }
+        let fault = app
+            .document_state
+            .output_jobs
+            .get(&job)
+            .and_then(OutputJob::fault)
+            .map(|fault| fault.to_string());
+        let answer = json!({
+            "job": job.display().to_string(),
+            "saved": false,
+            "fault": fault,
+            "result": added,
+        });
+        return (CommandOutcome::Answered(answer), Task::none());
+    }
+    let Ok(id) = AppCommandId::new(command) else {
+        return refused(&job, "not a catalog command");
+    };
+    let waiting = app.wait_for_command(&id, args);
+    let ticket = waiting.ticket;
+    let path = job.clone();
+    let lock = app.output_jobs().file_lock.clone();
+    let task = Task::perform(
+        crate::app::path_op_jobs::run_blocking(move || {
+            let added = edit_output_job(&lock, &path, edit)?;
+            Ok(json!({"job": path.display().to_string(), "saved": true, "result": added}))
+        }),
+        move |result| {
+            Message::from(JobDocMsg::CommandDone {
+                job,
+                waiting: Box::new(waiting),
+                result: result.and_then(|done| done),
+            })
+        },
+    );
+    (CommandOutcome::Deferred { ticket }, task)
+}
+
+fn job_command_done(
+    app: &mut Signex,
+    job: PathBuf,
+    waiting: crate::app::agent::WaitingCommand,
+    result: Result<Value, String>,
+) -> Task<Message> {
+    let outcome = match result {
+        Ok(answer) => CommandOutcome::Answered(answer),
+        Err(why) => job_refusal(&job, why),
+    };
+    app.finish_completed_command(waiting, &job, move |_| outcome)
+}
+
+fn job_answer(app: &Signex, job: &Path, content: &OutputJob) -> Value {
+    let mut answer = serde_json::to_value(content).unwrap_or(Value::Null);
+    answer["job"] = Value::String(job.display().to_string());
+    answer["unsaved"] = Value::Bool(app.document_state.is_document_dirty(job));
+    if let Some(run) = app.output_jobs().runs.latest(job) {
+        let nodes: Vec<Value> = run
+            .nodes
+            .iter()
+            .map(|node| {
+                json!({
+                    "name": node.name,
+                    "kind": node.kind.id(),
+                    "state": format!("{:?}", node.state).to_ascii_lowercase(),
+                    "files": node.files,
+                })
+            })
+            .collect();
+        answer["run"] = json!({
+            "stage": format!("{:?}", run.stage).to_ascii_lowercase(),
+            "profile": run.profile,
+            "variant": run.variant,
+            "started": run.started,
+            "nodes": nodes,
+            "stopped": run.stopped.as_ref().map(|s| json!({"at": s.at, "reason": s.reason})),
+        });
+    }
+    answer
 }
 
 /// `new_output_job [path=<job.snxout>]`: with a path, an empty job file is

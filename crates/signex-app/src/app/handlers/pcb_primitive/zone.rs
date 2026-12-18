@@ -33,79 +33,95 @@ use crate::pcb_canvas::layer_style;
 impl Signex {
     /// An event of a pour's Copper card (#2523).
     pub(crate) fn handle_pour_msg(&mut self, msg: &PourMsg) {
-        let panel = &mut self.interaction_state.pcb_primitive;
-        match msg {
-            PourMsg::MenuToggled => {
-                panel.pour_menu_open = !panel.pour_menu_open;
-                return;
-            }
-            PourMsg::RepourPressed { target } => {
-                self.repour_pours(&target.board, &zone_ids(&target.items).collect());
-            }
-            PourMsg::UnfillPressed { target } if !target.is_placement() => {
-                let zones: Vec<Uuid> = zone_ids(&target.items).collect();
-                self.unfill_pours(&target.board, &zones);
-            }
-            PourMsg::UnfillPressed { .. } => {}
-            PourMsg::ShelveToggled { target, shelved } => self.shelve_pours(target, *shelved),
-            PourMsg::RepourAllPressed { board } => self.repour_board(board, false),
-            PourMsg::ShelveAllPressed { board } => self.shelve_board_pours(board, true),
-            PourMsg::UnshelveAllPressed { board } => self.shelve_board_pours(board, false),
-        }
-        // A pick closes the menu.
-        self.interaction_state.pcb_primitive.pour_menu_open = false;
+        handle_pour_msg(self, msg)
     }
 
     /// Shelve or unshelve the selected pours as one undo step.
     fn shelve_pours(&mut self, target: &PrimitiveTarget, shelved: bool) {
-        if target.is_placement() {
-            return;
-        }
-        let zones: Vec<_> = zone_ids(&target.items).collect();
-        let what = if shelved {
-            ids::PCB_PRIM_POUR_SHELVE
-        } else {
-            ids::PCB_PRIM_POUR_UNSHELVE
-        };
-        self.run_guarded_board_step(&target.board, what, |board| {
-            Ok(
-                zone_edit_command(board, &zones, ZoneEdit::Shelved(shelved))?
-                    .into_iter()
-                    .collect(),
-            )
-        });
+        shelve_pours(self, target, shelved)
     }
 
     /// Fill Mode Solid or Hatched on the selected pours, as one undo step
     /// that also unshelves any shelved one: Fill Mode None is the Shelve
     /// state (#3380). The area about to be placed takes the tool value.
     pub(super) fn pick_pour_fill(&mut self, target: &PrimitiveTarget, fill: PourFillMode) {
-        let what = ids::PCB_PRIM_POUR_FILL_MODE;
-        if target.is_placement() {
-            self.apply_primitive_edit(target, PrimitiveEdit::PourFill(fill), what);
-            return;
-        }
-        let zones: Vec<_> = zone_ids(&target.items).collect();
-        let edits = [ZoneEdit::Shelved(false), ZoneEdit::FillMode(fill)];
-        self.run_guarded_board_step(&target.board, what, |board| {
-            Ok(zone_edits_command(board, &zones, &edits)?
-                .into_iter()
-                .collect())
-        });
+        pick_pour_fill(self, target, fill)
     }
 
     /// Shelve or unshelve every pour of the board at `path` (the board the
     /// panel shows, which need not be the tab in view) as one undo step.
     fn shelve_board_pours(&mut self, path: &Path, shelved: bool) {
-        let what = if shelved {
-            ids::PCB_PRIM_POUR_SHELVE_ALL
-        } else {
-            ids::PCB_PRIM_POUR_UNSHELVE_ALL
-        };
-        self.run_guarded_board_step(path, what, |board| {
-            Ok(shelve_all_pours(board, shelved).into_iter().collect())
-        });
+        shelve_board_pours(self, path, shelved)
     }
+}
+
+fn handle_pour_msg(app: &mut Signex, msg: &PourMsg) {
+    let panel = &mut app.interaction_state.pcb_primitive;
+    match msg {
+        PourMsg::MenuToggled => {
+            panel.pour_menu_open = !panel.pour_menu_open;
+            return;
+        }
+        PourMsg::RepourPressed { target } => {
+            app.repour_pours(&target.board, &zone_ids(&target.items).collect());
+        }
+        PourMsg::UnfillPressed { target } if !target.is_placement() => {
+            let zones: Vec<Uuid> = zone_ids(&target.items).collect();
+            app.unfill_pours(&target.board, &zones);
+        }
+        PourMsg::UnfillPressed { .. } => {}
+        PourMsg::ShelveToggled { target, shelved } => app.shelve_pours(target, *shelved),
+        PourMsg::RepourAllPressed { board } => app.repour_board(board, false),
+        PourMsg::ShelveAllPressed { board } => app.shelve_board_pours(board, true),
+        PourMsg::UnshelveAllPressed { board } => app.shelve_board_pours(board, false),
+    }
+    // A pick closes the menu.
+    app.interaction_state.pcb_primitive.pour_menu_open = false;
+}
+
+fn shelve_pours(app: &mut Signex, target: &PrimitiveTarget, shelved: bool) {
+    if target.is_placement() {
+        return;
+    }
+    let zones: Vec<_> = zone_ids(&target.items).collect();
+    let what = if shelved {
+        ids::PCB_PRIM_POUR_SHELVE
+    } else {
+        ids::PCB_PRIM_POUR_UNSHELVE
+    };
+    app.run_guarded_board_step(&target.board, what, |board| {
+        Ok(
+            zone_edit_command(board, &zones, ZoneEdit::Shelved(shelved))?
+                .into_iter()
+                .collect(),
+        )
+    });
+}
+
+fn pick_pour_fill(app: &mut Signex, target: &PrimitiveTarget, fill: PourFillMode) {
+    let what = ids::PCB_PRIM_POUR_FILL_MODE;
+    if target.is_placement() {
+        app.apply_primitive_edit(target, PrimitiveEdit::PourFill(fill), what);
+        return;
+    }
+    let zones: Vec<_> = zone_ids(&target.items).collect();
+    let edits = [ZoneEdit::Shelved(false), ZoneEdit::FillMode(fill)];
+    app.run_guarded_board_step(&target.board, what, |board| {
+        Ok(zone_edits_command(board, &zones, &edits)?
+            .into_iter()
+            .collect())
+    });
+}
+
+fn shelve_board_pours(app: &mut Signex, path: &Path, shelved: bool) {
+    let what = if shelved {
+        ids::PCB_PRIM_POUR_SHELVE_ALL
+    } else {
+        ids::PCB_PRIM_POUR_UNSHELVE_ALL
+    };
+    app.run_guarded_board_step(path, what, |board| {
+        Ok(shelve_all_pours(board, shelved).into_iter().collect())
+    });
 }
 
 /// The zones among `items`.

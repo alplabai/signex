@@ -123,55 +123,59 @@ pub enum ImagesMsg {
 
 impl Signex {
     pub(crate) fn dispatch_images(&mut self, msg: ImagesMsg) -> Task<Message> {
-        let task = match msg {
-            ImagesMsg::PlaceRequested => self.open_place_dialog(),
-            ImagesMsg::FilePicked(path) => self.read_picked_file(path),
-            ImagesMsg::FileRead {
-                path,
-                target,
-                epoch,
-                read,
-            } => {
-                self.picked_file_read(&path, &target, epoch, read);
-                Task::none()
-            }
-            ImagesMsg::PictureRead { key, sheet, read } => {
-                self.picture_read(key, &sheet, read);
-                Task::none()
-            }
-            ImagesMsg::CopiesWritten { save, results } => {
-                self.image_copies_written(&save, results);
-                Task::none()
-            }
-            ImagesMsg::Dialog(msg) => self.dispatch_place_dialog(msg),
-            ImagesMsg::AssetsScanned {
-                root,
-                key,
-                report,
-                waiting,
-            } => self.assets_scanned(root, key, report, waiting),
-            ImagesMsg::RelinkPicked { scope, path } => self.relink_picked(scope, path),
-            ImagesMsg::RelinkRead {
-                scope,
-                target,
-                revision,
-                read,
-            } => {
-                self.relink_read(&scope, &target, revision, *read);
-                Task::none()
-            }
-            ImagesMsg::FolderShown(result) => {
-                self.folder_shown(result);
-                Task::none()
-            }
-            ImagesMsg::HandleDropped { id, position, size } => {
-                self.image_handle_dropped(id, position, size);
-                Task::none()
-            }
-            ImagesMsg::AssetPicked { file } => self.asset_picked(&file),
-        };
-        Task::batch([task, self.finish_update()])
+        dispatch_images(self, msg)
     }
+}
+
+fn dispatch_images(app: &mut Signex, msg: ImagesMsg) -> Task<Message> {
+    let task = match msg {
+        ImagesMsg::PlaceRequested => app.open_place_dialog(),
+        ImagesMsg::FilePicked(path) => app.read_picked_file(path),
+        ImagesMsg::FileRead {
+            path,
+            target,
+            epoch,
+            read,
+        } => {
+            app.picked_file_read(&path, &target, epoch, read);
+            Task::none()
+        }
+        ImagesMsg::PictureRead { key, sheet, read } => {
+            app.picture_read(key, &sheet, read);
+            Task::none()
+        }
+        ImagesMsg::CopiesWritten { save, results } => {
+            app.image_copies_written(&save, results);
+            Task::none()
+        }
+        ImagesMsg::Dialog(msg) => app.dispatch_place_dialog(msg),
+        ImagesMsg::AssetsScanned {
+            root,
+            key,
+            report,
+            waiting,
+        } => app.assets_scanned(root, key, report, waiting),
+        ImagesMsg::RelinkPicked { scope, path } => app.relink_picked(scope, path),
+        ImagesMsg::RelinkRead {
+            scope,
+            target,
+            revision,
+            read,
+        } => {
+            app.relink_read(&scope, &target, revision, *read);
+            Task::none()
+        }
+        ImagesMsg::FolderShown(result) => {
+            app.folder_shown(result);
+            Task::none()
+        }
+        ImagesMsg::HandleDropped { id, position, size } => {
+            app.image_handle_dropped(id, position, size);
+            Task::none()
+        }
+        ImagesMsg::AssetPicked { file } => app.asset_picked(&file),
+    };
+    Task::batch([task, app.finish_update()])
 }
 
 /// Why a file was not used, in the person's language.

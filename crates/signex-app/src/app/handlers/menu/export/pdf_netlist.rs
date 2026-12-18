@@ -20,35 +20,11 @@ impl Signex {
         ctx: &signex_output::ExportContext,
         issues: &super::ExportIssues,
     ) {
-        options.net_class_styles =
-            super::class_styles::export_class_styles(&self.document_state, source, ctx);
-        options.schematic_defaults = self.document_state.schematic_defaults_for(source);
-        options.port_cross_refs = issues
-            .sheet_numbering
-            .as_ref()
-            .map(|numbering| numbering.cross_refs().clone())
-            .unwrap_or_default();
-        options.draw_not_fitted = self.ui_state.cross_out_not_fitted;
-        options.sheet_templates = self.pdf_sheet_templates(ctx);
+        finish_pdf_options(self, options, source, ctx, issues)
     }
 
     pub(crate) fn handle_export_pdf_open_dialog(&mut self) -> iced::Task<Message> {
-        // A board exports through Board Print / PDF (#2402).
-        if self.has_active_pcb() {
-            return self.dispatch_board_output_message(crate::app::BoardOutputMsg::PrintRequested);
-        }
-        let anchor = self.document_state.active_path.clone();
-        self.commit_drafts_in_scope_of(anchor.as_deref());
-        if !self.document_state.has_active_engine() {
-            log::warn!("PDF export: no active schematic");
-            return iced::Task::none();
-        }
-        // PDF Export now opens the unified Print Preview modal — the
-        // user gets the rasterized preview AND every PDF setting in a
-        // single overlay instead of a settings-only dialog. The
-        // Print-Preview "Export PDF" button drives the file picker
-        // directly (see `handle_print_preview_export`).
-        self.handle_print_preview_requested()
+        handle_export_pdf_open_dialog(self)
     }
 
     /// `request` carries the source document, options and sheet picks
@@ -60,112 +36,11 @@ impl Signex {
         request: Box<crate::app::state::PdfExportRequest>,
         result: Result<PathBuf, String>,
     ) -> Task<Message> {
-        let crate::app::state::PdfExportRequest {
-            source,
-            mut options,
-            files,
-            descended_placement,
-        } = *request;
-        let save_path = match result {
-            Ok(p) => p,
-            Err(e) => {
-                log::info!("PDF export not written: {e}");
-                return Task::none();
-            }
-        };
-
-        // The pages print the date of this export (`read_clock`).
-        self.read_clock();
-        let templates = self.ui_state.sheet_templates.set().clone();
-        let (mut ctx, issues) =
-            match super::build_export_scope_for_source(&self.document_state, &source, &templates) {
-                Some(c) => c,
-                None => {
-                    self.refuse_export(
-                        signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_PDF_SOURCE_CLOSED)
-                            .arg("path", source.display().to_string()),
-                    );
-                    return Task::none();
-                }
-            };
-        if self.refused_for_channel_naming(&issues) {
-            return Task::none();
-        }
-        self.finish_pdf_options(&mut options, &source, &ctx, &issues);
-        // Human-consumed deliverable: a partial PDF beats a refusal — the
-        // user may well be printing or reviewing mid-refactor with a child
-        // file genuinely absent from disk. So this degrades rather than
-        // blocks, but it degrades *loudly*, once, from this user action.
-        self.report_stitch_issues(&source, &ctx, &issues);
-        super::sheet_numbers::log_numbering_issues(issues.sheet_numbering.as_ref());
-
-        self.retire_dead_placement(&issues, &source, &options.page_range);
-        // Filter sheets to the user's file picks from the Settings tab.
-        if !super::isolate_undeclared_current(
-            &mut ctx,
-            &issues,
-            &self.document_state,
-            &source,
-            descended_placement.as_ref(),
-            &options.page_range,
-        ) {
-            ctx.sheets
-                .retain(|s| files.contains(&(s.path.clone(), s.placement.clone())));
-        }
-        if ctx.sheets.is_empty() {
-            self.refuse_export(signex_i18n::ids::NOTICE_PDF_NO_FILES);
-            return Task::none();
-        }
-        super::apply_printed_variant(&mut ctx.metadata, &mut options.variant);
-
-        // Building the PDF and writing it both run off the UI thread.
-        self.export_pdf(ctx, options, save_path, source)
+        handle_export_pdf_finished(self, request, result)
     }
 
     pub(crate) fn handle_export_netlist_requested(&mut self) -> Option<Task<Message>> {
-        let anchor = self.document_state.active_path.clone();
-        self.commit_drafts_in_scope_of(anchor.as_deref());
-        if let Some(anchor) = anchor.as_deref() {
-            self.report_part_field_issues_in_scope_of(anchor);
-        }
-        if !self.document_state.has_active_engine() {
-            log::warn!("Netlist export: no active schematic");
-            return Some(Task::none());
-        }
-
-        // The save dialog outlives any tab switch; pin the export to the
-        // document it was started from (#852).
-        let source = self.document_state.active_path.clone()?;
-        let format = NetlistOptions::default().format;
-        let target = self.save_target(Some(&source));
-        let picker = self.ui_state.io.picker.clone();
-        let file_name = format.file_name(target.stem().unwrap_or("schematic"));
-        let base = picker.dialog().title_in(
-            &self.ui_state.i18n,
-            signex_i18n::ids::FILE_DIALOG_EXPORT_NETLIST,
-        );
-        let i18n = self.ui_state.i18n.clone();
-        Some(Task::perform(
-            async move {
-                target
-                    .dialog(base)
-                    .await
-                    .filter_in(&i18n, netlist_filter(format), &[format.extension()])
-                    .set_file_name(file_name)
-                    .save_file()
-                    .await
-            },
-            move |path| {
-                if let Some(path) = path {
-                    Message::Export(ExportMsg::NetlistFinished {
-                        source,
-                        result: Ok(path),
-                    })
-                } else {
-                    Message::noop()
-                }
-            },
-        ))
+        handle_export_netlist_requested(self)
     }
 
     pub(crate) fn handle_export_netlist_finished(
@@ -173,93 +48,7 @@ impl Signex {
         source: PathBuf,
         result: Result<PathBuf, String>,
     ) -> Task<Message> {
-        let save_path = match result {
-            Ok(p) => p,
-            Err(e) => {
-                log::info!("Netlist export cancelled: {e}");
-                return Task::none();
-            }
-        };
-
-        self.read_clock();
-        let templates = self.ui_state.sheet_templates.set().clone();
-        let (ctx, issues) =
-            match super::build_export_scope_for_source(&self.document_state, &source, &templates) {
-                Some(c) => c,
-                None => {
-                    crate::diagnostics::log_warning(format!(
-                        "Netlist export refused: the source document {} is no longer open.",
-                        source.display()
-                    ));
-                    return Task::none();
-                }
-            };
-        if self.refused_for_channel_naming(&issues) {
-            return Task::none();
-        }
-        self.report_stitch_issues(&source, &ctx, &issues);
-
-        // Not a hole the user can accept: the file would be wrong, not partial.
-        if let Some(refusal) = issues.shared_reference_refusal(&ctx) {
-            self.refuse_export(crate::app::state::untranslated(refusal));
-            return Task::none();
-        }
-
-        // Machine-consumed deliverable: this file is imported into a PCB, and
-        // a hole in it becomes missing components on the board plus nets that
-        // stayed split where they should have merged through the missing
-        // sheet's ports. There is no "read the warning and judge" step
-        // downstream, so refuse-by-default and write nothing rather than hand
-        // the layout tool a plausible-looking wrong netlist. (The PDF, which a
-        // human reads, takes the opposite call.)
-        //
-        // #431: instead of a dead-end error, raise a two-choice prompt — the
-        // refusal stays the default (nothing written until the user acts), but
-        // "Export anyway (incomplete)" writes the partial `.net` and reports
-        // the omission to the Messages panel (`.NET` has no comment syntax, so
-        // the file itself stays clean). See
-        // `handle_netlist_export_anyway`.
-        if issues.netlist_is_incomplete() {
-            // Snapshot the export scope alongside the omitted-page messages, so
-            // "Export anyway" writes from exactly this derivation. The bytes and
-            // the omitted-page warning then always describe the same project
-            // state, even if the document changes while the prompt is up (#431
-            // review).
-            self.document_view.netlist_incomplete_prompt =
-                Some(crate::app::state::NetlistIncompletePrompt {
-                    save_path,
-                    messages: issues.messages(),
-                    ctx,
-                    omitted: issues.omitted_pages(),
-                });
-            return Task::none();
-        }
-
-        match NetlistExporter.export(&ctx, &NetlistOptions::default()) {
-            Ok(output) => {
-                let success_log = format!(
-                    "Wrote {} ({} bytes)",
-                    save_path.display(),
-                    output.bytes.len(),
-                );
-                return self.write_export(
-                    save_path,
-                    output.bytes,
-                    "netlist",
-                    success_log,
-                    None,
-                    Vec::new(),
-                );
-            }
-            Err(e) => {
-                self.report_export_failure(
-                    signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_NETLIST_EXPORT_FAILED)
-                        .arg("error", e.to_string()),
-                );
-            }
-        }
-
-        Task::none()
+        handle_export_netlist_finished(self, source, result)
     }
 
     /// #431 — "Export anyway (incomplete)". The user explicitly chose to ship
@@ -270,61 +59,314 @@ impl Signex {
     /// one per line) in the Messages panel and the log, so a partial `.net`
     /// never reaches disk without the user having been told.
     pub(crate) fn handle_netlist_export_anyway(&mut self) -> Task<Message> {
-        let Some(prompt) = self.document_view.netlist_incomplete_prompt.take() else {
-            return Task::none();
-        };
-        let save_path = prompt.save_path;
-
-        // Write from the scope SNAPSHOTTED when the prompt was raised, never a
-        // fresh re-derivation (#431 review, CRITICAL): the warning names the
-        // pages omitted at prompt time, so the bytes must come from that same
-        // derivation. Re-deriving here would let a mid-modal document edit make
-        // the warning describe a different project state than the file written.
-        match NetlistExporter.export(&prompt.ctx, &NetlistOptions::default()) {
-            Ok(output) => {
-                let success_log = format!(
-                    "Wrote INCOMPLETE netlist {} ({} bytes) — user chose Export anyway",
-                    save_path.display(),
-                    output.bytes.len(),
-                );
-                // One short line each: the Messages panel truncates long
-                // entries, which would cut the page name off.
-                let mut warnings = vec![
-                    "Export: wrote an INCOMPLETE netlist (Export anyway) — not a wiring \
-                     reference. Omitted:"
-                        .to_owned(),
-                ];
-                warnings.extend(
-                    prompt
-                        .messages
-                        .iter()
-                        .map(|message| format!("Export: INCOMPLETE — {message}")),
-                );
-                return self.write_export(
-                    save_path,
-                    output.bytes,
-                    "netlist",
-                    success_log,
-                    None,
-                    warnings,
-                );
-            }
-            Err(e) => {
-                self.report_export_failure(
-                    signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_NETLIST_EXPORT_FAILED)
-                        .arg("error", e.to_string()),
-                );
-            }
-        }
-
-        Task::none()
+        handle_netlist_export_anyway(self)
     }
 
     /// #431 — "Cancel" on the netlist-incomplete prompt (or click-outside).
     /// Writes nothing; just clears the pending prompt.
     pub(crate) fn handle_netlist_cancel_incomplete(&mut self) {
-        self.document_view.netlist_incomplete_prompt = None;
+        handle_netlist_cancel_incomplete(self)
     }
+}
+
+fn finish_pdf_options(
+    app: &Signex,
+    options: &mut signex_output::PdfOptions,
+    source: &std::path::Path,
+    ctx: &signex_output::ExportContext,
+    issues: &super::ExportIssues,
+) {
+    options.net_class_styles =
+        super::class_styles::export_class_styles(&app.document_state, source, ctx);
+    options.schematic_defaults = app.document_state.schematic_defaults_for(source);
+    options.port_cross_refs = issues
+        .sheet_numbering
+        .as_ref()
+        .map(|numbering| numbering.cross_refs().clone())
+        .unwrap_or_default();
+    options.draw_not_fitted = app.ui_state.cross_out_not_fitted;
+    options.sheet_templates = app.pdf_sheet_templates(ctx);
+}
+
+fn handle_export_pdf_open_dialog(app: &mut Signex) -> iced::Task<Message> {
+    // A board exports through Board Print / PDF (#2402).
+    if app.has_active_pcb() {
+        return app.dispatch_board_output_message(crate::app::BoardOutputMsg::PrintRequested);
+    }
+    let anchor = app.document_state.active_path.clone();
+    app.commit_drafts_in_scope_of(anchor.as_deref());
+    if !app.document_state.has_active_engine() {
+        log::warn!("PDF export: no active schematic");
+        return iced::Task::none();
+    }
+    // PDF Export now opens the unified Print Preview modal — the
+    // user gets the rasterized preview AND every PDF setting in a
+    // single overlay instead of a settings-only dialog. The
+    // Print-Preview "Export PDF" button drives the file picker
+    // directly (see `handle_print_preview_export`).
+    app.handle_print_preview_requested()
+}
+
+fn handle_export_pdf_finished(
+    app: &mut Signex,
+    request: Box<crate::app::state::PdfExportRequest>,
+    result: Result<PathBuf, String>,
+) -> Task<Message> {
+    let crate::app::state::PdfExportRequest {
+        source,
+        mut options,
+        files,
+        descended_placement,
+    } = *request;
+    let save_path = match result {
+        Ok(p) => p,
+        Err(e) => {
+            log::info!("PDF export not written: {e}");
+            return Task::none();
+        }
+    };
+
+    // The pages print the date of this export (`read_clock`).
+    app.read_clock();
+    let templates = app.ui_state.sheet_templates.set().clone();
+    let (mut ctx, issues) =
+        match super::build_export_scope_for_source(&app.document_state, &source, &templates) {
+            Some(c) => c,
+            None => {
+                app.refuse_export(
+                    signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_PDF_SOURCE_CLOSED)
+                        .arg("path", source.display().to_string()),
+                );
+                return Task::none();
+            }
+        };
+    if app.refused_for_channel_naming(&issues) {
+        return Task::none();
+    }
+    app.finish_pdf_options(&mut options, &source, &ctx, &issues);
+    // Human-consumed deliverable: a partial PDF beats a refusal — the
+    // user may well be printing or reviewing mid-refactor with a child
+    // file genuinely absent from disk. So this degrades rather than
+    // blocks, but it degrades *loudly*, once, from this user action.
+    app.report_stitch_issues(&source, &ctx, &issues);
+    super::sheet_numbers::log_numbering_issues(issues.sheet_numbering.as_ref());
+
+    app.retire_dead_placement(&issues, &source, &options.page_range);
+    // Filter sheets to the user's file picks from the Settings tab.
+    if !super::isolate_undeclared_current(
+        &mut ctx,
+        &issues,
+        &app.document_state,
+        &source,
+        descended_placement.as_ref(),
+        &options.page_range,
+    ) {
+        ctx.sheets
+            .retain(|s| files.contains(&(s.path.clone(), s.placement.clone())));
+    }
+    if ctx.sheets.is_empty() {
+        app.refuse_export(signex_i18n::ids::NOTICE_PDF_NO_FILES);
+        return Task::none();
+    }
+    super::apply_printed_variant(&mut ctx.metadata, &mut options.variant);
+
+    // Building the PDF and writing it both run off the UI thread.
+    app.export_pdf(ctx, options, save_path, source)
+}
+
+fn handle_export_netlist_requested(app: &mut Signex) -> Option<Task<Message>> {
+    let anchor = app.document_state.active_path.clone();
+    app.commit_drafts_in_scope_of(anchor.as_deref());
+    if let Some(anchor) = anchor.as_deref() {
+        app.report_part_field_issues_in_scope_of(anchor);
+    }
+    if !app.document_state.has_active_engine() {
+        log::warn!("Netlist export: no active schematic");
+        return Some(Task::none());
+    }
+
+    // The save dialog outlives any tab switch; pin the export to the
+    // document it was started from (#852).
+    let source = app.document_state.active_path.clone()?;
+    let format = NetlistOptions::default().format;
+    let target = app.save_target(Some(&source));
+    let picker = app.ui_state.io.picker.clone();
+    let file_name = format.file_name(target.stem().unwrap_or("schematic"));
+    let base = picker.dialog().title_in(
+        &app.ui_state.i18n,
+        signex_i18n::ids::FILE_DIALOG_EXPORT_NETLIST,
+    );
+    let i18n = app.ui_state.i18n.clone();
+    Some(Task::perform(
+        async move {
+            target
+                .dialog(base)
+                .await
+                .filter_in(&i18n, netlist_filter(format), &[format.extension()])
+                .set_file_name(file_name)
+                .save_file()
+                .await
+        },
+        move |path| {
+            if let Some(path) = path {
+                Message::Export(ExportMsg::NetlistFinished {
+                    source,
+                    result: Ok(path),
+                })
+            } else {
+                Message::noop()
+            }
+        },
+    ))
+}
+
+fn handle_export_netlist_finished(
+    app: &mut Signex,
+    source: PathBuf,
+    result: Result<PathBuf, String>,
+) -> Task<Message> {
+    let save_path = match result {
+        Ok(p) => p,
+        Err(e) => {
+            log::info!("Netlist export cancelled: {e}");
+            return Task::none();
+        }
+    };
+
+    app.read_clock();
+    let templates = app.ui_state.sheet_templates.set().clone();
+    let (ctx, issues) =
+        match super::build_export_scope_for_source(&app.document_state, &source, &templates) {
+            Some(c) => c,
+            None => {
+                crate::diagnostics::log_warning(format!(
+                    "Netlist export refused: the source document {} is no longer open.",
+                    source.display()
+                ));
+                return Task::none();
+            }
+        };
+    if app.refused_for_channel_naming(&issues) {
+        return Task::none();
+    }
+    app.report_stitch_issues(&source, &ctx, &issues);
+
+    // Not a hole the user can accept: the file would be wrong, not partial.
+    if let Some(refusal) = issues.shared_reference_refusal(&ctx) {
+        app.refuse_export(crate::app::state::untranslated(refusal));
+        return Task::none();
+    }
+
+    // Machine-consumed deliverable: this file is imported into a PCB, and
+    // a hole in it becomes missing components on the board plus nets that
+    // stayed split where they should have merged through the missing
+    // sheet's ports. There is no "read the warning and judge" step
+    // downstream, so refuse-by-default and write nothing rather than hand
+    // the layout tool a plausible-looking wrong netlist. (The PDF, which a
+    // human reads, takes the opposite call.)
+    //
+    // #431: instead of a dead-end error, raise a two-choice prompt — the
+    // refusal stays the default (nothing written until the user acts), but
+    // "Export anyway (incomplete)" writes the partial `.net` and reports
+    // the omission to the Messages panel (`.NET` has no comment syntax, so
+    // the file itself stays clean). See
+    // `handle_netlist_export_anyway`.
+    if issues.netlist_is_incomplete() {
+        // Snapshot the export scope alongside the omitted-page messages, so
+        // "Export anyway" writes from exactly this derivation. The bytes and
+        // the omitted-page warning then always describe the same project
+        // state, even if the document changes while the prompt is up (#431
+        // review).
+        app.document_view.netlist_incomplete_prompt =
+            Some(crate::app::state::NetlistIncompletePrompt {
+                save_path,
+                messages: issues.messages(),
+                ctx,
+                omitted: issues.omitted_pages(),
+            });
+        return Task::none();
+    }
+
+    match NetlistExporter.export(&ctx, &NetlistOptions::default()) {
+        Ok(output) => {
+            let success_log = format!(
+                "Wrote {} ({} bytes)",
+                save_path.display(),
+                output.bytes.len(),
+            );
+            return app.write_export(
+                save_path,
+                output.bytes,
+                "netlist",
+                success_log,
+                None,
+                Vec::new(),
+            );
+        }
+        Err(e) => {
+            app.report_export_failure(
+                signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_NETLIST_EXPORT_FAILED)
+                    .arg("error", e.to_string()),
+            );
+        }
+    }
+
+    Task::none()
+}
+
+fn handle_netlist_export_anyway(app: &mut Signex) -> Task<Message> {
+    let Some(prompt) = app.document_view.netlist_incomplete_prompt.take() else {
+        return Task::none();
+    };
+    let save_path = prompt.save_path;
+
+    // Write from the scope SNAPSHOTTED when the prompt was raised, never a
+    // fresh re-derivation (#431 review, CRITICAL): the warning names the
+    // pages omitted at prompt time, so the bytes must come from that same
+    // derivation. Re-deriving here would let a mid-modal document edit make
+    // the warning describe a different project state than the file written.
+    match NetlistExporter.export(&prompt.ctx, &NetlistOptions::default()) {
+        Ok(output) => {
+            let success_log = format!(
+                "Wrote INCOMPLETE netlist {} ({} bytes) — user chose Export anyway",
+                save_path.display(),
+                output.bytes.len(),
+            );
+            // One short line each: the Messages panel truncates long
+            // entries, which would cut the page name off.
+            let mut warnings = vec![
+                "Export: wrote an INCOMPLETE netlist (Export anyway) — not a wiring \
+                     reference. Omitted:"
+                    .to_owned(),
+            ];
+            warnings.extend(
+                prompt
+                    .messages
+                    .iter()
+                    .map(|message| format!("Export: INCOMPLETE — {message}")),
+            );
+            return app.write_export(
+                save_path,
+                output.bytes,
+                "netlist",
+                success_log,
+                None,
+                warnings,
+            );
+        }
+        Err(e) => {
+            app.report_export_failure(
+                signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_NETLIST_EXPORT_FAILED)
+                    .arg("error", e.to_string()),
+            );
+        }
+    }
+
+    Task::none()
+}
+
+fn handle_netlist_cancel_incomplete(app: &mut Signex) {
+    app.document_view.netlist_incomplete_prompt = None;
 }
 
 /// The catalog name of a netlist format's save-dialog filter.

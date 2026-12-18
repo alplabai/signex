@@ -148,21 +148,7 @@ impl Signex {
     /// project's images and scan its assets, whose report gives each file's
     /// Used fact.
     pub(super) fn open_place_dialog(&mut self) -> Task<Message> {
-        let Some(target) = self.image_target() else {
-            return Task::none();
-        };
-        let root = self.image_root(&target);
-        self.ui_state.image_cache.dialog = Some(Box::new(PlaceDialog::new(target.clone())));
-        let listing = Task::perform(
-            async move {
-                let read_root = root.clone();
-                crate::io_ports::worker::run_job(move || read_project_images(&read_root))
-                    .await
-                    .unwrap_or_default()
-            },
-            move |files| ImagesMsg::Dialog(PlaceDialogMsg::Listed { target, files }).into(),
-        );
-        Task::batch([listing, self.scan_active_assets(true)])
+        open_place_dialog(self)
     }
 
     /// A file picked with Add image file… was read: list it and choose it.
@@ -173,136 +159,172 @@ impl Signex {
         read: &Result<Arc<PickedImage>, ImageReadError>,
         picked_name: String,
     ) -> bool {
-        let Some(dialog) = self.ui_state.image_cache.dialog.as_deref_mut() else {
-            return false;
-        };
-        if dialog.target != target {
-            return false;
-        }
-        let file = match read {
-            Ok(picked) => picked.file.clone(),
-            Err(_) => picked_name,
-        };
-        let entry = DialogFile::of(file.clone(), read.clone());
-        let index = match dialog.files.iter().position(|f| f.file == file) {
-            Some(index) => {
-                dialog.files[index] = entry;
-                index
-            }
-            None => {
-                dialog.files.push(entry);
-                dialog.files.len() - 1
-            }
-        };
-        self.choose_in_dialog(index);
-        true
+        dialog_took_pick(self, target, read, picked_name)
     }
 
     /// Choose file `index` and fill the Width field with its first size.
     fn choose_in_dialog(&mut self, index: usize) {
-        let free = self
-            .ui_state
-            .image_cache
-            .dialog
-            .as_deref()
-            .and_then(|dialog| {
-                self.document_state
-                    .engines
-                    .get(&dialog.target)
-                    .map(|engine| free_area_mm(engine.document()))
-            });
-        let Some(dialog) = self.ui_state.image_cache.dialog.as_deref_mut() else {
-            return;
-        };
-        dialog.chosen = Some(index);
-        if let Some(picked) = dialog.chosen_pick() {
-            let natural = picked.facts.natural_size_mm();
-            let (width, _) = first_size_mm(natural, free.unwrap_or(natural));
-            dialog.width = format!("{width:.2}");
-        }
+        choose_in_dialog(self, index)
     }
 
     pub(super) fn dispatch_place_dialog(&mut self, msg: PlaceDialogMsg) -> Task<Message> {
-        if self.ui_state.image_cache.dialog.is_none() {
-            return Task::none();
-        }
-        match msg {
-            PlaceDialogMsg::Listed { target, files } => {
-                let Some(dialog) = self.ui_state.image_cache.dialog.as_deref_mut() else {
-                    return Task::none();
-                };
-                if dialog.target != target {
-                    return Task::none();
-                }
-                dialog.loading = false;
-                let added = std::mem::take(&mut dialog.files);
-                dialog.files = files
-                    .into_iter()
-                    .map(|(file, read)| DialogFile::of(file, read))
-                    .collect();
-                // A file Add image file… brought in while the folder was read.
-                for extra in added {
-                    if !dialog.files.iter().any(|f| f.file == extra.file) {
-                        dialog.files.push(extra);
-                    }
-                }
-                if dialog.chosen.is_none() && !dialog.files.is_empty() {
-                    self.choose_in_dialog(0);
-                }
-            }
-            PlaceDialogMsg::FilterChanged(text) => {
-                if let Some(dialog) = self.ui_state.image_cache.dialog.as_deref_mut() {
-                    dialog.filter = text;
-                }
-            }
-            PlaceDialogMsg::Chosen(index) => self.choose_in_dialog(index),
-            PlaceDialogMsg::WidthTyped(text) => {
-                if let Some(dialog) = self.ui_state.image_cache.dialog.as_deref_mut() {
-                    dialog.width = text;
-                    dialog.at_file_size = false;
-                }
-            }
-            PlaceDialogMsg::FileSizePicked(on) => {
-                if let Some(dialog) = self.ui_state.image_cache.dialog.as_deref_mut() {
-                    dialog.at_file_size = on;
-                }
-            }
-            PlaceDialogMsg::AddFilePressed => return self.place_image_dialog(),
-            PlaceDialogMsg::PlacePressed => self.place_from_dialog(),
-            PlaceDialogMsg::Closed => self.ui_state.image_cache.dialog = None,
-        }
-        Task::none()
+        dispatch_place_dialog(self, msg)
     }
 
     /// Place: put the chosen image on the cursor at the chosen width and
     /// close the dialog. Refused, with the dialog left open, while the
     /// width does not read or the chosen file was refused.
     fn place_from_dialog(&mut self) {
-        let Some(dialog) = self.ui_state.image_cache.dialog.as_deref() else {
-            return;
-        };
-        let (Some(picked), Some(width)) = (dialog.chosen_pick().cloned(), dialog.placed_width())
-        else {
-            return;
-        };
-        let target = dialog.target.clone();
-        if self.document_state.active_path.as_deref() != Some(target.as_path()) {
-            self.ui_state.image_cache.dialog = None;
-            crate::diagnostics::log_info(
-                t!(self.ui_state.i18n, ids::IMAGES_CANCELLED).into_string(),
-            );
-            return;
+        place_from_dialog(self)
+    }
+}
+
+fn open_place_dialog(app: &mut Signex) -> Task<Message> {
+    let Some(target) = app.image_target() else {
+        return Task::none();
+    };
+    let root = app.image_root(&target);
+    app.ui_state.image_cache.dialog = Some(Box::new(PlaceDialog::new(target.clone())));
+    let listing = Task::perform(
+        async move {
+            let read_root = root.clone();
+            crate::io_ports::worker::run_job(move || read_project_images(&read_root))
+                .await
+                .unwrap_or_default()
+        },
+        move |files| ImagesMsg::Dialog(PlaceDialogMsg::Listed { target, files }).into(),
+    );
+    Task::batch([listing, app.scan_active_assets(true)])
+}
+
+fn dialog_took_pick(
+    app: &mut Signex,
+    target: &Path,
+    read: &Result<Arc<PickedImage>, ImageReadError>,
+    picked_name: String,
+) -> bool {
+    let Some(dialog) = app.ui_state.image_cache.dialog.as_deref_mut() else {
+        return false;
+    };
+    if dialog.target != target {
+        return false;
+    }
+    let file = match read {
+        Ok(picked) => picked.file.clone(),
+        Err(_) => picked_name,
+    };
+    let entry = DialogFile::of(file.clone(), read.clone());
+    let index = match dialog.files.iter().position(|f| f.file == file) {
+        Some(index) => {
+            dialog.files[index] = entry;
+            index
         }
-        match self.image_fragment(&picked, Some(width), &target) {
+        None => {
+            dialog.files.push(entry);
+            dialog.files.len() - 1
+        }
+    };
+    app.choose_in_dialog(index);
+    true
+}
+
+fn choose_in_dialog(app: &mut Signex, index: usize) {
+    let free = app
+        .ui_state
+        .image_cache
+        .dialog
+        .as_deref()
+        .and_then(|dialog| {
+            app.document_state
+                .engines
+                .get(&dialog.target)
+                .map(|engine| free_area_mm(engine.document()))
+        });
+    let Some(dialog) = app.ui_state.image_cache.dialog.as_deref_mut() else {
+        return;
+    };
+    dialog.chosen = Some(index);
+    if let Some(picked) = dialog.chosen_pick() {
+        let natural = picked.facts.natural_size_mm();
+        let (width, _) = first_size_mm(natural, free.unwrap_or(natural));
+        dialog.width = format!("{width:.2}");
+    }
+}
+
+fn dispatch_place_dialog(app: &mut Signex, msg: PlaceDialogMsg) -> Task<Message> {
+    if app.ui_state.image_cache.dialog.is_none() {
+        return Task::none();
+    }
+    match msg {
+        PlaceDialogMsg::Listed { target, files } => {
+            let Some(dialog) = app.ui_state.image_cache.dialog.as_deref_mut() else {
+                return Task::none();
+            };
+            if dialog.target != target {
+                return Task::none();
+            }
+            dialog.loading = false;
+            let added = std::mem::take(&mut dialog.files);
+            dialog.files = files
+                .into_iter()
+                .map(|(file, read)| DialogFile::of(file, read))
+                .collect();
+            // A file Add image file… brought in while the folder was read.
+            for extra in added {
+                if !dialog.files.iter().any(|f| f.file == extra.file) {
+                    dialog.files.push(extra);
+                }
+            }
+            if dialog.chosen.is_none() && !dialog.files.is_empty() {
+                app.choose_in_dialog(0);
+            }
+        }
+        PlaceDialogMsg::FilterChanged(text) => {
+            if let Some(dialog) = app.ui_state.image_cache.dialog.as_deref_mut() {
+                dialog.filter = text;
+            }
+        }
+        PlaceDialogMsg::Chosen(index) => app.choose_in_dialog(index),
+        PlaceDialogMsg::WidthTyped(text) => {
+            if let Some(dialog) = app.ui_state.image_cache.dialog.as_deref_mut() {
+                dialog.width = text;
+                dialog.at_file_size = false;
+            }
+        }
+        PlaceDialogMsg::FileSizePicked(on) => {
+            if let Some(dialog) = app.ui_state.image_cache.dialog.as_deref_mut() {
+                dialog.at_file_size = on;
+            }
+        }
+        PlaceDialogMsg::AddFilePressed => return app.place_image_dialog(),
+        PlaceDialogMsg::PlacePressed => app.place_from_dialog(),
+        PlaceDialogMsg::Closed => app.ui_state.image_cache.dialog = None,
+    }
+    Task::none()
+}
+
+fn place_from_dialog(app: &mut Signex) {
+    let Some(dialog) = app.ui_state.image_cache.dialog.as_deref() else {
+        return;
+    };
+    let (Some(picked), Some(width)) = (dialog.chosen_pick().cloned(), dialog.placed_width()) else {
+        return;
+    };
+    let target = dialog.target.clone();
+    if app.document_state.active_path.as_deref() != Some(target.as_path()) {
+        app.ui_state.image_cache.dialog = None;
+        crate::diagnostics::log_info(t!(app.ui_state.i18n, ids::IMAGES_CANCELLED).into_string());
+        return;
+    }
+    match app.image_fragment(&picked, Some(width), &target) {
             Ok(copied) => {
-                self.ui_state.image_cache.dialog = None;
-                self.note_image_copy(&picked);
-                self.arm_fragment(copied, &target);
+                app.ui_state.image_cache.dialog = None;
+                app.note_image_copy(&picked);
+                app.arm_fragment(copied, &target);
             }
             Err(reason) => crate::diagnostics::log_warning(
-                t!(self.ui_state.i18n, ids::IMAGES_REFUSED, "file" => picked.picked_name.as_str(), "reason" => reason)
+                t!(app.ui_state.i18n, ids::IMAGES_REFUSED, "file" => picked.picked_name.as_str(), "reason" => reason)
                     .into_string(),
             ),
         }
-    }
 }

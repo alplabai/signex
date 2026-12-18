@@ -298,7 +298,15 @@ holds.
   outside string, raw string, byte string and char literals and comments.
   The reading goes one way: the added text is never rewritten, so
   `copy(app, self)` to `copy(self, app)` or `read(app)` to `read(self)` is
-  an edit (#3969). Whitespace inside a literal is kept.
+  an edit (#3969). Whitespace inside a literal is kept. A line whose
+  outermost fn is a free fn `name` of the file module, `name` also a base
+  method of that file and a forwarder candidate here (the forwarder rule
+  below), first pairs with a line, then with a run (below), of that base
+  method, before any other pairing. So two moved methods that share a line
+  or a run each pair in their own, and an identical line elsewhere cannot
+  take a line whose own partner is a run (controls
+  `forwarders_with_shared_line_*`, `forwarders_with_shared_run_*`,
+  `forwarder_run_before_other_line_passes`). Other fns pair as before.
 - Multi-line literals and block comments are found with ast-grep, on this
   tree and on the base's. A line after the first line of a multi-line
   string or raw string pairs only with a removed line that is the same

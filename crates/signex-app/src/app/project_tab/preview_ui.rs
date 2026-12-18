@@ -103,26 +103,7 @@ impl Signex {
         project_id: ProjectId,
         msg: ProjectPreviewMsg,
     ) -> Task<Message> {
-        if self.document_state.project_by_id(project_id).is_none() {
-            self.ui_state.project_preview = ProjectPreviewUi::default();
-            return Task::none();
-        }
-        match msg {
-            ProjectPreviewMsg::Labels(message) => self.act_on_default_labels(project_id, message),
-            ProjectPreviewMsg::PopupOpened(popup) => {
-                let ui = &mut self.ui_state.project_preview;
-                ui.adopt(project_id);
-                ui.close_labels();
-                ui.popup = Some(popup);
-                Task::none()
-            }
-            ProjectPreviewMsg::PopupClosed => {
-                let ui = &mut self.ui_state.project_preview;
-                ui.close_labels();
-                ui.popup = None;
-                Task::none()
-            }
-        }
+        act_on_project_preview(self, project_id, msg)
     }
 
     /// Tab, Shift+Tab and Esc on the open label or held handle, then Esc on
@@ -132,37 +113,72 @@ impl Signex {
         window: iced::window::Id,
         event: &keyboard::Event,
     ) -> Option<Message> {
-        let keyboard::Event::KeyPressed { key, modifiers, .. } = event else {
-            return None;
-        };
-        let shown = self
-            .document_state
-            .tab_shown_in_window(window, &self.ui_state)?;
-        let project_id = shown.kind.as_project()?;
-        // Esc lets go of a row held by its grip, moving nothing.
-        let holds_row = self
-            .document_view
-            .project_tabs
-            .get(&project_id)
-            .is_some_and(|tab| tab.is_dragging_row());
-        if holds_row && matches!(key.as_ref(), Key::Named(Named::Escape)) {
-            return Some(tab_message(ProjectTabMsg::RowDragged {
-                project_id,
-                msg: super::RowDragMsg::Cancelled,
-            }));
-        }
-        let ui = &self.ui_state.project_preview;
-        let msg = match ui.labels_of(project_id).key_message(key, *modifiers) {
-            Some(message) => ProjectPreviewMsg::Labels(message),
-            None if ui.popup_of(project_id).is_some()
-                && matches!(key.as_ref(), Key::Named(Named::Escape)) =>
-            {
-                ProjectPreviewMsg::PopupClosed
-            }
-            None => return None,
-        };
-        Some(preview_message(project_id, msg))
+        project_preview_key(self, window, event)
     }
+}
+
+fn act_on_project_preview(
+    app: &mut Signex,
+    project_id: ProjectId,
+    msg: ProjectPreviewMsg,
+) -> Task<Message> {
+    if app.document_state.project_by_id(project_id).is_none() {
+        app.ui_state.project_preview = ProjectPreviewUi::default();
+        return Task::none();
+    }
+    match msg {
+        ProjectPreviewMsg::Labels(message) => app.act_on_default_labels(project_id, message),
+        ProjectPreviewMsg::PopupOpened(popup) => {
+            let ui = &mut app.ui_state.project_preview;
+            ui.adopt(project_id);
+            ui.close_labels();
+            ui.popup = Some(popup);
+            Task::none()
+        }
+        ProjectPreviewMsg::PopupClosed => {
+            let ui = &mut app.ui_state.project_preview;
+            ui.close_labels();
+            ui.popup = None;
+            Task::none()
+        }
+    }
+}
+
+fn project_preview_key(
+    app: &Signex,
+    window: iced::window::Id,
+    event: &keyboard::Event,
+) -> Option<Message> {
+    let keyboard::Event::KeyPressed { key, modifiers, .. } = event else {
+        return None;
+    };
+    let shown = app
+        .document_state
+        .tab_shown_in_window(window, &app.ui_state)?;
+    let project_id = shown.kind.as_project()?;
+    // Esc lets go of a row held by its grip, moving nothing.
+    let holds_row = app
+        .document_view
+        .project_tabs
+        .get(&project_id)
+        .is_some_and(|tab| tab.is_dragging_row());
+    if holds_row && matches!(key.as_ref(), Key::Named(Named::Escape)) {
+        return Some(tab_message(ProjectTabMsg::RowDragged {
+            project_id,
+            msg: super::RowDragMsg::Cancelled,
+        }));
+    }
+    let ui = &app.ui_state.project_preview;
+    let msg = match ui.labels_of(project_id).key_message(key, *modifiers) {
+        Some(message) => ProjectPreviewMsg::Labels(message),
+        None if ui.popup_of(project_id).is_some()
+            && matches!(key.as_ref(), Key::Named(Named::Escape)) =>
+        {
+            ProjectPreviewMsg::PopupClosed
+        }
+        None => return None,
+    };
+    Some(preview_message(project_id, msg))
 }
 
 /// `msg` as a message of `project_id`'s tab.

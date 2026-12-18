@@ -220,10 +220,14 @@ impl Signex {
     /// Run `job` as an abortable task and remember its handle so the next
     /// request (or the preview closing) cancels it.
     pub(super) fn launch_raster(&mut self, job: PreviewRasterJob) -> Task<Message> {
-        let (task, handle) = job.into_task().abortable();
-        self.document_view.raster_queue.track(handle);
-        task
+        launch_raster(self, job)
     }
+}
+
+fn launch_raster(app: &mut Signex, job: PreviewRasterJob) -> Task<Message> {
+    let (task, handle) = job.into_task().abortable();
+    app.document_view.raster_queue.track(handle);
+    task
 }
 
 impl Signex {
@@ -238,40 +242,7 @@ impl Signex {
         images: Option<Arc<signex_output::svg::ExportImages>>,
         image_warnings: &[String],
     ) -> Task<Message> {
-        let Some(preview) = self.document_view.preview.as_mut() else {
-            return Task::none();
-        };
-        // The pictures the layout job read draw on every page asked for
-        // later in this layout (#3249).
-        if let Some(images) = images
-            && let Some(source) = preview.raster_source.as_mut()
-            && source.generation == generation
-        {
-            source.options.pdf.images = Arc::unwrap_or_clone(images);
-        }
-        let pages = Arc::try_unwrap(pages).unwrap_or_else(|shared| (*shared).clone());
-        let unfinished = unfinished_notes_on(&pages);
-        let outcome = preview.apply_raster(generation, outline, pages);
-        if outcome == crate::app::state::RasterOutcome::Applied {
-            log::info!(
-                "Print preview: laid out {} page(s), drew the shown one",
-                preview.pages.len()
-            );
-            // Once per layout: the files whose pictures it leaves out.
-            for warning in image_warnings {
-                crate::diagnostics::log_warning(warning);
-            }
-            warn_unfinished_notes(preview, &self.ui_state.i18n, generation, unfinished);
-        }
-        if outcome == crate::app::state::RasterOutcome::Empty {
-            // Only a real empty range reaches here; a crashed render is
-            // `RasterFailed` (#1092).
-            log::warn!("Print preview: no pages rendered");
-            self.document_view.error_notice = Some(crate::app::state::ErrorNotice::export(
-                signex_i18n::ids::NOTICE_PREVIEW_NO_PAGES,
-            ));
-        }
-        self.rasterize_selected_preview_page()
+        handle_print_preview_rasterized(self, generation, outline, pages, images, image_warnings)
     }
 
     /// Apply pages drawn on demand; a result for a superseded layout is
@@ -281,64 +252,124 @@ impl Signex {
         generation: u64,
         pages: Arc<Vec<(usize, signex_output::PreviewPage)>>,
     ) {
-        let Some(preview) = self.document_view.preview.as_mut() else {
-            return;
-        };
-        let pages = Arc::try_unwrap(pages).unwrap_or_else(|shared| (*shared).clone());
-        let unfinished = unfinished_notes_on(&pages);
-        if preview.apply_pages(generation, pages) {
-            warn_unfinished_notes(preview, &self.ui_state.i18n, generation, unfinished);
-        } else {
-            log::debug!("Print preview: dropped a superseded page render");
-        }
+        handle_print_preview_pages_rasterized(self, generation, pages)
     }
 
     /// Draw the selected page in the background if it has not been drawn (or
     /// asked for) yet. Shares the current generation, so it does not cancel
     /// the renders already running for it.
     pub(crate) fn rasterize_selected_preview_page(&mut self) -> Task<Message> {
-        let Some(request) = self
-            .document_view
-            .preview
-            .as_mut()
-            .and_then(|preview| preview.take_selected_page_request())
-        else {
-            return Task::none();
-        };
-        let (_, latest) = self.document_view.raster_queue.current();
-        self.launch_raster(PreviewRasterJob::page(
-            request.generation,
-            latest,
-            request.ctx,
-            request.options,
-            request.position,
-        ))
+        rasterize_selected_preview_page(self)
     }
+}
+
+fn handle_print_preview_rasterized(
+    app: &mut Signex,
+    generation: u64,
+    outline: &[signex_output::PreviewPageInfo],
+    pages: Arc<Vec<(usize, signex_output::PreviewPage)>>,
+    images: Option<Arc<signex_output::svg::ExportImages>>,
+    image_warnings: &[String],
+) -> Task<Message> {
+    let Some(preview) = app.document_view.preview.as_mut() else {
+        return Task::none();
+    };
+    // The pictures the layout job read draw on every page asked for
+    // later in this layout (#3249).
+    if let Some(images) = images
+        && let Some(source) = preview.raster_source.as_mut()
+        && source.generation == generation
+    {
+        source.options.pdf.images = Arc::unwrap_or_clone(images);
+    }
+    let pages = Arc::try_unwrap(pages).unwrap_or_else(|shared| (*shared).clone());
+    let unfinished = unfinished_notes_on(&pages);
+    let outcome = preview.apply_raster(generation, outline, pages);
+    if outcome == crate::app::state::RasterOutcome::Applied {
+        log::info!(
+            "Print preview: laid out {} page(s), drew the shown one",
+            preview.pages.len()
+        );
+        // Once per layout: the files whose pictures it leaves out.
+        for warning in image_warnings {
+            crate::diagnostics::log_warning(warning);
+        }
+        warn_unfinished_notes(preview, &app.ui_state.i18n, generation, unfinished);
+    }
+    if outcome == crate::app::state::RasterOutcome::Empty {
+        // Only a real empty range reaches here; a crashed render is
+        // `RasterFailed` (#1092).
+        log::warn!("Print preview: no pages rendered");
+        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::export(
+            signex_i18n::ids::NOTICE_PREVIEW_NO_PAGES,
+        ));
+    }
+    app.rasterize_selected_preview_page()
+}
+
+fn handle_print_preview_pages_rasterized(
+    app: &mut Signex,
+    generation: u64,
+    pages: Arc<Vec<(usize, signex_output::PreviewPage)>>,
+) {
+    let Some(preview) = app.document_view.preview.as_mut() else {
+        return;
+    };
+    let pages = Arc::try_unwrap(pages).unwrap_or_else(|shared| (*shared).clone());
+    let unfinished = unfinished_notes_on(&pages);
+    if preview.apply_pages(generation, pages) {
+        warn_unfinished_notes(preview, &app.ui_state.i18n, generation, unfinished);
+    } else {
+        log::debug!("Print preview: dropped a superseded page render");
+    }
+}
+
+fn rasterize_selected_preview_page(app: &mut Signex) -> Task<Message> {
+    let Some(request) = app
+        .document_view
+        .preview
+        .as_mut()
+        .and_then(|preview| preview.take_selected_page_request())
+    else {
+        return Task::none();
+    };
+    let (_, latest) = app.document_view.raster_queue.current();
+    app.launch_raster(PreviewRasterJob::page(
+        request.generation,
+        latest,
+        request.ctx,
+        request.options,
+        request.position,
+    ))
 }
 
 impl Signex {
     /// A background rasterisation crashed. The newest one is reported in
     /// the Messages panel and the error card; the previous pages stay up.
     pub(crate) fn handle_print_preview_raster_failed(&mut self, generation: u64, reason: &str) {
-        let Some(preview) = self.document_view.preview.as_ref() else {
-            return;
-        };
-        if !preview.is_current_raster(generation) {
-            log::debug!("Print preview: dropped a superseded render failure: {reason}");
-            return;
-        }
-        if let Some(preview) = self.document_view.preview.as_mut() {
-            preview.forget_requested_pages();
-        }
-        crate::diagnostics::log_error(
-            "Print preview render failed",
-            &anyhow::anyhow!(reason.to_string()),
-        );
-        self.document_view.error_notice = Some(crate::app::state::ErrorNotice::export(
-            signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_PREVIEW_RENDER_FAILED)
-                .arg("reason", reason.to_string()),
-        ));
+        handle_print_preview_raster_failed(self, generation, reason)
     }
+}
+
+fn handle_print_preview_raster_failed(app: &mut Signex, generation: u64, reason: &str) {
+    let Some(preview) = app.document_view.preview.as_ref() else {
+        return;
+    };
+    if !preview.is_current_raster(generation) {
+        log::debug!("Print preview: dropped a superseded render failure: {reason}");
+        return;
+    }
+    if let Some(preview) = app.document_view.preview.as_mut() {
+        preview.forget_requested_pages();
+    }
+    crate::diagnostics::log_error(
+        "Print preview render failed",
+        &anyhow::anyhow!(reason.to_string()),
+    );
+    app.document_view.error_notice = Some(crate::app::state::ErrorNotice::export(
+        signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_PREVIEW_RENDER_FAILED)
+            .arg("reason", reason.to_string()),
+    ));
 }
 
 #[cfg(test)]

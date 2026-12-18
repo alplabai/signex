@@ -118,13 +118,7 @@ impl Signex {
     /// The Project tab state of a loaded project. `None` once the project
     /// is closed, so a late message creates no state for it.
     fn loaded_project_tab(&mut self, project_id: ProjectId) -> Option<&mut ProjectTabState> {
-        self.document_state.project_by_id(project_id)?;
-        Some(
-            self.document_view
-                .project_tabs
-                .entry(project_id)
-                .or_default(),
-        )
+        loaded_project_tab(self, project_id)
     }
 
     pub(in crate::app::project_tab) fn edit_parameter_filter(
@@ -132,9 +126,7 @@ impl Signex {
         project_id: ProjectId,
         text: String,
     ) {
-        if let Some(tab) = self.loaded_project_tab(project_id) {
-            tab.parameter_filter = text;
-        }
+        edit_parameter_filter(self, project_id, text)
     }
 
     /// A group header clicked: fold the group shut, or open it again.
@@ -143,12 +135,32 @@ impl Signex {
         project_id: ProjectId,
         group: ParameterGroup,
     ) {
-        if let Some(tab) = self.loaded_project_tab(project_id) {
-            let closed = match group {
-                ParameterGroup::TitleBlock => &mut tab.parameter_title_block_closed,
-                ParameterGroup::Variables => &mut tab.parameter_variables_closed,
-            };
-            *closed = !*closed;
-        }
+        toggle_parameter_group(self, project_id, group)
+    }
+}
+
+fn loaded_project_tab(app: &mut Signex, project_id: ProjectId) -> Option<&mut ProjectTabState> {
+    app.document_state.project_by_id(project_id)?;
+    Some(
+        app.document_view
+            .project_tabs
+            .entry(project_id)
+            .or_default(),
+    )
+}
+
+fn edit_parameter_filter(app: &mut Signex, project_id: ProjectId, text: String) {
+    if let Some(tab) = app.loaded_project_tab(project_id) {
+        tab.parameter_filter = text;
+    }
+}
+
+fn toggle_parameter_group(app: &mut Signex, project_id: ProjectId, group: ParameterGroup) {
+    if let Some(tab) = app.loaded_project_tab(project_id) {
+        let closed = match group {
+            ParameterGroup::TitleBlock => &mut tab.parameter_title_block_closed,
+            ParameterGroup::Variables => &mut tab.parameter_variables_closed,
+        };
+        *closed = !*closed;
     }
 }

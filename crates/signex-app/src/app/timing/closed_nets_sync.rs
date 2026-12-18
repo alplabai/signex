@@ -38,28 +38,7 @@ impl Signex {
     /// reaches and no read holds; drop the reads no scope reaches. Run
     /// after every update; nothing is read here.
     pub(super) fn sync_closed_lane_nets(&mut self) -> Task<Message> {
-        // A checkout rewrites files: nothing is read until it ends.
-        if self.checkout_branch().is_some() {
-            return Task::none();
-        }
-        let key = scope_key(&self.document_state, &self.ui_state.timing.closed_nets);
-        if self.ui_state.timing.closed_nets.synced == Some(key) {
-            return Task::none();
-        }
-        let mut reached = self.walk_projects(key);
-        let cache = &mut self.ui_state.timing.closed_nets;
-        cache.synced = Some(key);
-        cache.keep_only(&reached);
-        reached.retain(|path| !cache.holds(path));
-        if reached.is_empty() {
-            return Task::none();
-        }
-        let mut wanted: Vec<PathBuf> = reached.into_iter().collect();
-        wanted.sort();
-        let reads: Vec<(PathBuf, u64)> = (wanted.into_iter())
-            .map(|path| (path.clone(), cache.start(path)))
-            .collect();
-        read_task(reads)
+        sync_closed_lane_nets(self)
     }
 
     /// Walk each project an open sheet holding a timing diagram belongs
@@ -67,117 +46,174 @@ impl Signex {
     /// read: those of the projects where an open diagram has a bound lane,
     /// as only a bound net is checked against them (maintainer, #3626).
     fn walk_projects(&mut self, key: u64) -> HashSet<PathBuf> {
-        let docs = &self.document_state;
-        let cache = &self.ui_state.timing.closed_nets;
-        let mut walks: HashMap<ProjectId, (u64, Arc<ProjectWalk>)> = HashMap::new();
-        let mut bound: HashSet<ProjectId> = HashSet::new();
-        for (path, engine) in &docs.engines {
-            if engine.document().timing_diagrams().next().is_none() {
-                continue;
-            }
-            let Some(project) = docs.document_project(path) else {
-                continue;
-            };
-            if engine.document().timing_diagrams().any(has_bound_lane) {
-                bound.insert(project.id);
-            }
-            let walk = || (key, Arc::new(walk_project(docs, project, cache)));
-            walks.entry(project.id).or_insert_with(walk);
-        }
-        let reached = (walks.iter())
-            .filter(|(id, _)| bound.contains(*id))
-            .flat_map(|(_, (_, walk))| walk.closed.reached.iter().cloned())
-            .collect();
-        self.ui_state.timing.closed_nets.walks = walks;
-        reached
+        walk_projects(self, key)
     }
 
     /// The walk of `project`: the one the last sync kept while its inputs
     /// are unchanged, else made now. The scope `lane_net_names` and the
     /// lanes view read.
     pub(crate) fn project_walk(&self, project: &LoadedProject) -> Arc<ProjectWalk> {
-        let docs = &self.document_state;
-        let cache = &self.ui_state.timing.closed_nets;
-        let key = scope_key(docs, cache);
-        match cache.walks.get(&project.id) {
-            Some((held, walk)) if *held == key => Arc::clone(walk),
-            _ => Arc::new(walk_project(docs, project, cache)),
-        }
+        project_walk(self, project)
     }
 
     /// Reads landed: keep each that is still the newest of its sheet.
     pub(super) fn closed_nets_read(&mut self, reads: &[LandedSheet]) {
-        let cache = &mut self.ui_state.timing.closed_nets;
-        for (path, token, nets) in reads {
-            cache.land(path, *token, nets.clone());
-        }
+        closed_nets_read(self, reads)
     }
 
     /// The sheet at `path` was saved: a read of it, kept or in flight, is
     /// dropped, so the next update reads it again.
     pub(crate) fn forget_saved_closed_sheet(&mut self, path: &Path) {
-        let fold = fold_of(self.document_state.document_project(path));
-        let key = normalised_key(path, fold);
-        let cache = &mut self.ui_state.timing.closed_nets;
-        let spellings = cache.read.keys().chain(cache.reading.keys());
-        let gone: Vec<PathBuf> = spellings
-            .filter(|held| normalised_key(held, fold) == key)
-            .cloned()
-            .collect();
-        for path in gone {
-            cache.forget(&path);
-        }
+        forget_saved_closed_sheet(self, path)
     }
 
     /// A branch checkout began: it rewrites files, so every read, kept or
     /// in flight, is dropped; the sheets are read again after it.
     pub(crate) fn forget_closed_lane_nets(&mut self) {
-        self.ui_state.timing.closed_nets.clear();
+        forget_closed_lane_nets(self)
     }
 
     /// The disk poll: stat the read sheets in a task, unless a stat is out.
     pub(super) fn closed_nets_poll_ticked(&mut self) -> Task<Message> {
-        let cache = &mut self.ui_state.timing.closed_nets;
-        if cache.polling || cache.read.is_empty() {
-            return Task::none();
-        }
-        let held: Vec<ChangedSheet> = (cache.read.iter())
-            .filter(|(_, read)| is_polled(read))
-            .map(|(path, read)| (path.clone(), read.stamp))
-            .collect();
-        if held.is_empty() {
-            return Task::none();
-        }
-        cache.polling = true;
-        Task::perform(run_job(move || changed_files(held)), changed_message)
+        closed_nets_poll_ticked(self)
     }
 
     /// The stat landed: drop each read whose file changed since it was
     /// read, under the stamp the stat compared. `true` when any went.
     pub(super) fn closed_nets_changed(&mut self, changed: &[ChangedSheet]) -> bool {
-        let cache = &mut self.ui_state.timing.closed_nets;
-        cache.polling = false;
-        let mut dropped = false;
-        for (path, stamp) in changed {
-            let held = cache.read.get(path).map(|read| read.stamp);
-            if held == Some(*stamp) {
-                cache.forget(path);
-                dropped = true;
-            }
-        }
-        dropped
+        closed_nets_changed(self, changed)
     }
 
     /// The disk poll's timer: none while no closed sheet is read or a
     /// branch checkout runs.
     pub(crate) fn timing_closed_nets_subscription(&self) -> Subscription<Message> {
-        let idle = self.ui_state.timing.closed_nets.read.is_empty();
-        if idle || self.checkout_branch().is_some() {
-            return Subscription::none();
-        }
-        let every = crate::library::external_poll::POLL_INTERVAL;
-        iced::time::every(every).map(|_| Message::from(TimingMsg::ClosedNetsPollTicked))
+        timing_closed_nets_subscription(self)
     }
+}
+
+fn sync_closed_lane_nets(app: &mut Signex) -> Task<Message> {
+    // A checkout rewrites files: nothing is read until it ends.
+    if app.checkout_branch().is_some() {
+        return Task::none();
+    }
+    let key = scope_key(&app.document_state, &app.ui_state.timing.closed_nets);
+    if app.ui_state.timing.closed_nets.synced == Some(key) {
+        return Task::none();
+    }
+    let mut reached = app.walk_projects(key);
+    let cache = &mut app.ui_state.timing.closed_nets;
+    cache.synced = Some(key);
+    cache.keep_only(&reached);
+    reached.retain(|path| !cache.holds(path));
+    if reached.is_empty() {
+        return Task::none();
+    }
+    let mut wanted: Vec<PathBuf> = reached.into_iter().collect();
+    wanted.sort();
+    let reads: Vec<(PathBuf, u64)> = (wanted.into_iter())
+        .map(|path| (path.clone(), cache.start(path)))
+        .collect();
+    read_task(reads)
+}
+
+fn walk_projects(app: &mut Signex, key: u64) -> HashSet<PathBuf> {
+    let docs = &app.document_state;
+    let cache = &app.ui_state.timing.closed_nets;
+    let mut walks: HashMap<ProjectId, (u64, Arc<ProjectWalk>)> = HashMap::new();
+    let mut bound: HashSet<ProjectId> = HashSet::new();
+    for (path, engine) in &docs.engines {
+        if engine.document().timing_diagrams().next().is_none() {
+            continue;
+        }
+        let Some(project) = docs.document_project(path) else {
+            continue;
+        };
+        if engine.document().timing_diagrams().any(has_bound_lane) {
+            bound.insert(project.id);
+        }
+        let walk = || (key, Arc::new(walk_project(docs, project, cache)));
+        walks.entry(project.id).or_insert_with(walk);
+    }
+    let reached = (walks.iter())
+        .filter(|(id, _)| bound.contains(*id))
+        .flat_map(|(_, (_, walk))| walk.closed.reached.iter().cloned())
+        .collect();
+    app.ui_state.timing.closed_nets.walks = walks;
+    reached
+}
+
+fn project_walk(app: &Signex, project: &LoadedProject) -> Arc<ProjectWalk> {
+    let docs = &app.document_state;
+    let cache = &app.ui_state.timing.closed_nets;
+    let key = scope_key(docs, cache);
+    match cache.walks.get(&project.id) {
+        Some((held, walk)) if *held == key => Arc::clone(walk),
+        _ => Arc::new(walk_project(docs, project, cache)),
+    }
+}
+
+fn closed_nets_read(app: &mut Signex, reads: &[LandedSheet]) {
+    let cache = &mut app.ui_state.timing.closed_nets;
+    for (path, token, nets) in reads {
+        cache.land(path, *token, nets.clone());
+    }
+}
+
+fn forget_saved_closed_sheet(app: &mut Signex, path: &Path) {
+    let fold = fold_of(app.document_state.document_project(path));
+    let key = normalised_key(path, fold);
+    let cache = &mut app.ui_state.timing.closed_nets;
+    let spellings = cache.read.keys().chain(cache.reading.keys());
+    let gone: Vec<PathBuf> = spellings
+        .filter(|held| normalised_key(held, fold) == key)
+        .cloned()
+        .collect();
+    for path in gone {
+        cache.forget(&path);
+    }
+}
+
+fn forget_closed_lane_nets(app: &mut Signex) {
+    app.ui_state.timing.closed_nets.clear();
+}
+
+fn closed_nets_poll_ticked(app: &mut Signex) -> Task<Message> {
+    let cache = &mut app.ui_state.timing.closed_nets;
+    if cache.polling || cache.read.is_empty() {
+        return Task::none();
+    }
+    let held: Vec<ChangedSheet> = (cache.read.iter())
+        .filter(|(_, read)| is_polled(read))
+        .map(|(path, read)| (path.clone(), read.stamp))
+        .collect();
+    if held.is_empty() {
+        return Task::none();
+    }
+    cache.polling = true;
+    Task::perform(run_job(move || changed_files(held)), changed_message)
+}
+
+fn closed_nets_changed(app: &mut Signex, changed: &[ChangedSheet]) -> bool {
+    let cache = &mut app.ui_state.timing.closed_nets;
+    cache.polling = false;
+    let mut dropped = false;
+    for (path, stamp) in changed {
+        let held = cache.read.get(path).map(|read| read.stamp);
+        if held == Some(*stamp) {
+            cache.forget(path);
+            dropped = true;
+        }
+    }
+    dropped
+}
+
+fn timing_closed_nets_subscription(app: &Signex) -> Subscription<Message> {
+    let idle = app.ui_state.timing.closed_nets.read.is_empty();
+    if idle || app.checkout_branch().is_some() {
+        return Subscription::none();
+    }
+    let every = crate::library::external_poll::POLL_INTERVAL;
+    iced::time::every(every).map(|_| Message::from(TimingMsg::ClosedNetsPollTicked))
 }
 
 /// Whether a lane of `diagram` is bound to a net.

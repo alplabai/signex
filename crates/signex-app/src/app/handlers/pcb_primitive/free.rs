@@ -179,78 +179,84 @@ impl Signex {
         board: &PcbBoard,
         target: PrimitiveTarget,
     ) -> Option<PcbPrimitiveFacts> {
-        let i18n = &*self.ui_state.i18n;
-        let editable = Editability::Editable;
-        let first = *target.items.first()?;
-        let facts = match first {
-            ItemRef::Arc(_) => {
-                let arcs: Vec<&TrackArc> = target
-                    .items
-                    .iter()
-                    .filter_map(|i| match i {
-                        ItemRef::Arc(id) => board.free.arcs.iter().find(|a| a.uuid == *id),
-                        _ => None,
-                    })
-                    .collect();
-                let common = self.primitive_common(board, target, editable)?;
-                let locks: Vec<bool> = arcs.iter().map(|a| a.locked).collect();
-                let common = with_locks(common, &locks);
-                PcbPrimitiveFacts::Arc(arc_facts(board, common, &arcs, i18n, None))
-            }
-            ItemRef::Text(_) => {
-                let texts: Vec<&BoardText> = target
-                    .items
-                    .iter()
-                    .filter_map(|i| match i {
-                        ItemRef::Text(id) => board.texts.iter().find(|t| t.uuid == *id),
-                        _ => None,
-                    })
-                    .collect();
-                let common = self.primitive_common(board, target, editable)?;
-                let locks: Vec<bool> = texts.iter().map(|t| t.locked).collect();
-                let common = with_locks(common, &locks);
-                PcbPrimitiveFacts::Text(text_facts(board, common, &texts, i18n))
-            }
-            ItemRef::Dimension(_) => {
-                let dimensions: Vec<&BoardDimension> = target
-                    .items
-                    .iter()
-                    .filter_map(|i| match i {
-                        ItemRef::Dimension(id) => {
-                            board.free.dimensions.iter().find(|d| d.uuid == *id)
-                        }
-                        _ => None,
-                    })
-                    .collect();
-                let common = self.primitive_common(board, target, editable)?;
-                let locks: Vec<bool> = dimensions.iter().map(|d| d.locked).collect();
-                let common = with_locks(common, &locks);
-                PcbPrimitiveFacts::Dimension(dimension_facts(board, common, &dimensions, i18n))
-            }
-            ItemRef::FreePad(_) => {
-                let frame = free_pad_frame();
-                let pads: Vec<(&Footprint, &Pad)> = target
-                    .items
-                    .iter()
-                    .filter_map(|i| match i {
-                        ItemRef::FreePad(id) => board.free.pads.iter().find(|p| p.uuid == *id),
-                        _ => None,
-                    })
-                    .map(|pad| (&frame, pad))
-                    .collect();
-                let common = self.primitive_common(board, target, editable)?;
-                PcbPrimitiveFacts::Pad(super::facts::pad_facts(
-                    board,
-                    common,
-                    &pads,
-                    &signex_renderer::pcb::board_copper_layers(&board.layers),
-                    i18n,
-                ))
-            }
-            _ => return None,
-        };
-        Some(facts)
+        free_primitive_facts(self, board, target)
     }
+}
+
+fn free_primitive_facts(
+    app: &Signex,
+    board: &PcbBoard,
+    target: PrimitiveTarget,
+) -> Option<PcbPrimitiveFacts> {
+    let i18n = &*app.ui_state.i18n;
+    let editable = Editability::Editable;
+    let first = *target.items.first()?;
+    let facts = match first {
+        ItemRef::Arc(_) => {
+            let arcs: Vec<&TrackArc> = target
+                .items
+                .iter()
+                .filter_map(|i| match i {
+                    ItemRef::Arc(id) => board.free.arcs.iter().find(|a| a.uuid == *id),
+                    _ => None,
+                })
+                .collect();
+            let common = app.primitive_common(board, target, editable)?;
+            let locks: Vec<bool> = arcs.iter().map(|a| a.locked).collect();
+            let common = with_locks(common, &locks);
+            PcbPrimitiveFacts::Arc(arc_facts(board, common, &arcs, i18n, None))
+        }
+        ItemRef::Text(_) => {
+            let texts: Vec<&BoardText> = target
+                .items
+                .iter()
+                .filter_map(|i| match i {
+                    ItemRef::Text(id) => board.texts.iter().find(|t| t.uuid == *id),
+                    _ => None,
+                })
+                .collect();
+            let common = app.primitive_common(board, target, editable)?;
+            let locks: Vec<bool> = texts.iter().map(|t| t.locked).collect();
+            let common = with_locks(common, &locks);
+            PcbPrimitiveFacts::Text(text_facts(board, common, &texts, i18n))
+        }
+        ItemRef::Dimension(_) => {
+            let dimensions: Vec<&BoardDimension> = target
+                .items
+                .iter()
+                .filter_map(|i| match i {
+                    ItemRef::Dimension(id) => board.free.dimensions.iter().find(|d| d.uuid == *id),
+                    _ => None,
+                })
+                .collect();
+            let common = app.primitive_common(board, target, editable)?;
+            let locks: Vec<bool> = dimensions.iter().map(|d| d.locked).collect();
+            let common = with_locks(common, &locks);
+            PcbPrimitiveFacts::Dimension(dimension_facts(board, common, &dimensions, i18n))
+        }
+        ItemRef::FreePad(_) => {
+            let frame = free_pad_frame();
+            let pads: Vec<(&Footprint, &Pad)> = target
+                .items
+                .iter()
+                .filter_map(|i| match i {
+                    ItemRef::FreePad(id) => board.free.pads.iter().find(|p| p.uuid == *id),
+                    _ => None,
+                })
+                .map(|pad| (&frame, pad))
+                .collect();
+            let common = app.primitive_common(board, target, editable)?;
+            PcbPrimitiveFacts::Pad(super::facts::pad_facts(
+                board,
+                common,
+                &pads,
+                &signex_renderer::pcb::board_copper_layers(&board.layers),
+                i18n,
+            ))
+        }
+        _ => return None,
+    };
+    Some(facts)
 }
 
 /// The ids of the items of one kind that `pick` names.

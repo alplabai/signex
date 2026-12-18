@@ -29,55 +29,19 @@ pub(crate) type PowerTreeRun = Box<dyn FnOnce() -> Result<PowerTreeRead, String>
 impl Signex {
     /// The view switch: show `view`, reading the power tree for it.
     pub(super) fn pick_diagram_view(&mut self, path: &Path, view: DiagramView) -> Task<Message> {
-        let Some(tab) = self.open_diagram_view_mut(path) else {
-            return Task::none();
-        };
-        tab.view = view;
-        tab.export = None;
-        if view == DiagramView::PowerTree {
-            return self.read_power_tree(path);
-        }
-        Task::none()
+        pick_diagram_view(self, path, view)
     }
 
     /// The Variant field: read the tree again for `variant`.
     pub(super) fn pick_power_variant(&mut self, path: &Path, variant: String) -> Task<Message> {
-        let Some(tab) = self.open_diagram_view_mut(path) else {
-            return Task::none();
-        };
-        tab.power.variant = Some(variant);
-        if tab.view != DiagramView::PowerTree {
-            return Task::none();
-        }
-        self.read_power_tree(path)
+        pick_power_variant(self, path, variant)
     }
 
     /// Start a read for the diagram's view; a read already going is
     /// overtaken (its answer is dropped if it no longer fits, see
     /// [`Self::power_tree_landed`]).
     fn read_power_tree(&mut self, path: &Path) -> Task<Message> {
-        let variant = self
-            .open_diagram_view(path)
-            .and_then(|tab| tab.power.variant.clone());
-        let run = self.power_tree_reader(path, variant.as_deref());
-        let Some(tab) = self.open_diagram_view_mut(path) else {
-            return Task::none();
-        };
-        let Some(run) = run else {
-            tab.power.read = Some(Err(no_project(path)));
-            return Task::none();
-        };
-        tab.power.loading = true;
-        let landed_path = path.to_path_buf();
-        Task::perform(
-            crate::app::path_op_jobs::run_blocking(run),
-            move |ran: Result<Result<PowerTreeRead, String>, String>| {
-                Message::BlockDiagram(BlockDiagramMsg::PowerTreeRead(Box::new(PowerTreeLanded {
-                    path: landed_path.clone(),
-                    result: ran.and_then(|read| read),
-                })))
-            },
-        )
+        read_power_tree(self, path)
     }
 
     /// The power tree run of the project whose folder holds the diagram at
@@ -88,77 +52,145 @@ impl Signex {
         path: &Path,
         variant: Option<&str>,
     ) -> Option<PowerTreeRun> {
-        let project = super::project_holding(&self.document_state, path)?;
-        let variant = crate::app::power_tree::power_tree_variant(project, variant);
-        let job = variant.map(|variant| self.power_tree_job(project, variant));
-        Some(Box::new(move || job.and_then(|job| job.read())))
+        power_tree_reader(self, path, variant)
     }
 
     /// The variant the view wants now, resolved; `None` is Base.
     fn wanted_variant(&self, path: &Path) -> Option<String> {
-        let project = super::project_holding(&self.document_state, path)?;
-        let tab = self.open_diagram_view(path)?;
-        crate::app::power_tree::power_tree_variant(project, tab.power.variant.as_deref())
-            .ok()
-            .flatten()
+        wanted_variant(self, path)
     }
 
     /// A run landed: the view shows it, unless it read a variant the view
     /// no longer asks for. Its rail stays picked while the tree has it.
     pub(super) fn power_tree_landed(&mut self, landed: PowerTreeLanded) -> Task<Message> {
-        let PowerTreeLanded { path, result } = landed;
-        let wanted = self.wanted_variant(&path);
-        let Some(tab) = self.open_diagram_view_mut(&path) else {
-            return Task::none();
-        };
-        if result.as_ref().is_ok_and(|read| read.variant != wanted) {
-            return Task::none();
-        }
-        let power = &mut tab.power;
-        power.loading = false;
-        let kept = match (&result, &power.rail) {
-            (Ok(read), Some(rail)) => read.tree.rail(rail).is_some(),
-            _ => false,
-        };
-        if !kept {
-            power.rail = result
-                .as_ref()
-                .ok()
-                .and_then(|read| read.tree.rails.first())
-                .map(|rail| rail.net.clone());
-        }
-        power.read = Some(result);
-        Task::none()
+        power_tree_landed(self, landed)
     }
 
     /// A rail picked in the view.
     pub(super) fn pick_power_rail(&mut self, path: &Path, rail: String) {
-        if let Some(tab) = self.open_diagram_view_mut(path) {
-            tab.power.rail = Some(rail);
-        }
+        pick_power_rail(self, path, rail)
     }
 
     /// A part clicked in the view (#1313): its sheet opens at the part's
     /// sheet occurrence with the part's first unit selected.
     pub(super) fn open_power_part(&mut self, path: &Path, part: usize) -> Task<Message> {
-        let target = self
-            .open_diagram_view(path)
-            .and_then(|tab| tab.power.read.as_ref()?.as_ref().ok())
-            .and_then(|read| {
-                let part = read.topology.parts.get(part)?;
-                let sheet = read.sheet_paths.get(&part.sheet)?.clone();
-                let unit = *part.units.first()?;
-                Some((sheet, part.occurrence.clone(), unit))
-            });
-        let Some((sheet, occurrence, unit)) = target else {
-            return Task::none();
-        };
-        let item = Some(SelectedItem::new(unit, SelectedKind::Symbol));
-        self.open_sheet(
-            sheet,
-            SheetOpen::at(Some(occurrence)).then(AfterOpen::Reveal { item }),
-        )
+        open_power_part(self, path, part)
     }
+}
+
+fn pick_diagram_view(app: &mut Signex, path: &Path, view: DiagramView) -> Task<Message> {
+    let Some(tab) = app.open_diagram_view_mut(path) else {
+        return Task::none();
+    };
+    tab.view = view;
+    tab.export = None;
+    if view == DiagramView::PowerTree {
+        return app.read_power_tree(path);
+    }
+    Task::none()
+}
+
+fn pick_power_variant(app: &mut Signex, path: &Path, variant: String) -> Task<Message> {
+    let Some(tab) = app.open_diagram_view_mut(path) else {
+        return Task::none();
+    };
+    tab.power.variant = Some(variant);
+    if tab.view != DiagramView::PowerTree {
+        return Task::none();
+    }
+    app.read_power_tree(path)
+}
+
+fn read_power_tree(app: &mut Signex, path: &Path) -> Task<Message> {
+    let variant = app
+        .open_diagram_view(path)
+        .and_then(|tab| tab.power.variant.clone());
+    let run = app.power_tree_reader(path, variant.as_deref());
+    let Some(tab) = app.open_diagram_view_mut(path) else {
+        return Task::none();
+    };
+    let Some(run) = run else {
+        tab.power.read = Some(Err(no_project(path)));
+        return Task::none();
+    };
+    tab.power.loading = true;
+    let landed_path = path.to_path_buf();
+    Task::perform(
+        crate::app::path_op_jobs::run_blocking(run),
+        move |ran: Result<Result<PowerTreeRead, String>, String>| {
+            Message::BlockDiagram(BlockDiagramMsg::PowerTreeRead(Box::new(PowerTreeLanded {
+                path: landed_path.clone(),
+                result: ran.and_then(|read| read),
+            })))
+        },
+    )
+}
+
+fn power_tree_reader(app: &Signex, path: &Path, variant: Option<&str>) -> Option<PowerTreeRun> {
+    let project = super::project_holding(&app.document_state, path)?;
+    let variant = crate::app::power_tree::power_tree_variant(project, variant);
+    let job = variant.map(|variant| app.power_tree_job(project, variant));
+    Some(Box::new(move || job.and_then(|job| job.read())))
+}
+
+fn wanted_variant(app: &Signex, path: &Path) -> Option<String> {
+    let project = super::project_holding(&app.document_state, path)?;
+    let tab = app.open_diagram_view(path)?;
+    crate::app::power_tree::power_tree_variant(project, tab.power.variant.as_deref())
+        .ok()
+        .flatten()
+}
+
+fn power_tree_landed(app: &mut Signex, landed: PowerTreeLanded) -> Task<Message> {
+    let PowerTreeLanded { path, result } = landed;
+    let wanted = app.wanted_variant(&path);
+    let Some(tab) = app.open_diagram_view_mut(&path) else {
+        return Task::none();
+    };
+    if result.as_ref().is_ok_and(|read| read.variant != wanted) {
+        return Task::none();
+    }
+    let power = &mut tab.power;
+    power.loading = false;
+    let kept = match (&result, &power.rail) {
+        (Ok(read), Some(rail)) => read.tree.rail(rail).is_some(),
+        _ => false,
+    };
+    if !kept {
+        power.rail = result
+            .as_ref()
+            .ok()
+            .and_then(|read| read.tree.rails.first())
+            .map(|rail| rail.net.clone());
+    }
+    power.read = Some(result);
+    Task::none()
+}
+
+fn pick_power_rail(app: &mut Signex, path: &Path, rail: String) {
+    if let Some(tab) = app.open_diagram_view_mut(path) {
+        tab.power.rail = Some(rail);
+    }
+}
+
+fn open_power_part(app: &mut Signex, path: &Path, part: usize) -> Task<Message> {
+    let target = app
+        .open_diagram_view(path)
+        .and_then(|tab| tab.power.read.as_ref()?.as_ref().ok())
+        .and_then(|read| {
+            let part = read.topology.parts.get(part)?;
+            let sheet = read.sheet_paths.get(&part.sheet)?.clone();
+            let unit = *part.units.first()?;
+            Some((sheet, part.occurrence.clone(), unit))
+        });
+    let Some((sheet, occurrence, unit)) = target else {
+        return Task::none();
+    };
+    let item = Some(SelectedItem::new(unit, SelectedKind::Symbol));
+    app.open_sheet(
+        sheet,
+        SheetOpen::at(Some(occurrence)).then(AfterOpen::Reveal { item }),
+    )
 }
 
 /// Why there is no tree: the diagram is in no open project's folder.

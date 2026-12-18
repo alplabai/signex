@@ -26,10 +26,7 @@ pub(crate) struct ModulesEdited {
 impl Signex {
     /// The words of a refusal the layout path answered.
     fn layout_refusal_words(&self, (outcome, _task): Ran) -> String {
-        match outcome {
-            CommandOutcome::Disabled { reason } => reason.render(&self.ui_state.i18n),
-            other => format!("{other:?}"),
-        }
+        layout_refusal_words(self, (outcome, _task))
     }
 
     /// Apply `edit` to project `id`'s layout rules as one step of its rule
@@ -40,10 +37,7 @@ impl Signex {
         id: ProjectId,
         edit: impl FnOnce(&mut LayoutRules) -> Result<(), LayoutEditProblem>,
     ) -> Result<bool, String> {
-        match commit_layout_rules(self, id, false, edit) {
-            Ok((changed, _)) => Ok(changed),
-            Err(ran) => Err(self.layout_refusal_words(ran)),
-        }
+        edit_layout_rules_from_ui(self, id, edit)
     }
 
     /// Apply `edit` to project `id`'s modules as one step of its General
@@ -56,17 +50,43 @@ impl Signex {
             &mut ProjectLayout,
         ) -> Result<(Option<String>, Vec<MovedPart>), LayoutEditProblem>,
     ) -> Result<ModulesEdited, String> {
-        let wrapped = |layout: &mut ProjectLayout| -> Result<Edited, LayoutEditProblem> {
-            let (module, moved) = edit(layout)?;
-            Ok(Edited { module, moved })
-        };
-        match edit_modules(self, id, false, wrapped) {
-            Ok(done) => Ok(ModulesEdited {
-                changed: done.changed,
-                moved: done.edited.moved,
-                module: done.edited.module,
-            }),
-            Err(ran) => Err(self.layout_refusal_words(ran)),
-        }
+        edit_modules_from_ui(self, id, edit)
+    }
+}
+
+fn layout_refusal_words(app: &Signex, (outcome, _task): Ran) -> String {
+    match outcome {
+        CommandOutcome::Disabled { reason } => reason.render(&app.ui_state.i18n),
+        other => format!("{other:?}"),
+    }
+}
+
+fn edit_layout_rules_from_ui(
+    app: &mut Signex,
+    id: ProjectId,
+    edit: impl FnOnce(&mut LayoutRules) -> Result<(), LayoutEditProblem>,
+) -> Result<bool, String> {
+    match commit_layout_rules(app, id, false, edit) {
+        Ok((changed, _)) => Ok(changed),
+        Err(ran) => Err(app.layout_refusal_words(ran)),
+    }
+}
+
+fn edit_modules_from_ui(
+    app: &mut Signex,
+    id: ProjectId,
+    edit: impl FnOnce(&mut ProjectLayout) -> Result<(Option<String>, Vec<MovedPart>), LayoutEditProblem>,
+) -> Result<ModulesEdited, String> {
+    let wrapped = |layout: &mut ProjectLayout| -> Result<Edited, LayoutEditProblem> {
+        let (module, moved) = edit(layout)?;
+        Ok(Edited { module, moved })
+    };
+    match edit_modules(app, id, false, wrapped) {
+        Ok(done) => Ok(ModulesEdited {
+            changed: done.changed,
+            moved: done.edited.moved,
+            module: done.edited.module,
+        }),
+        Err(ran) => Err(app.layout_refusal_words(ran)),
     }
 }

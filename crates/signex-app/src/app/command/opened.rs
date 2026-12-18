@@ -36,22 +36,7 @@ impl Signex {
     /// Taken before the command is dispatched: the `path` operand, else the
     /// dialog's `path` answer, and the documents that already exist.
     pub(crate) fn open_snapshot(&self, args: &CommandArgs) -> OpenSnapshot {
-        let operand = match args.operand("path") {
-            Some(OperandValue::Path(path)) => Some(path.clone()),
-            _ => None,
-        };
-        let entries = self.document_entries();
-        OpenSnapshot {
-            asked: operand
-                .or_else(|| self.headless_answers().and_then(|a| a.peek("path")))
-                .map(PathBuf::from),
-            held_before: entries
-                .iter()
-                .filter(|entry| entry.loaded)
-                .map(|entry| entry.path.clone())
-                .collect(),
-            before: entries.into_iter().map(|entry| entry.path).collect(),
-        }
+        open_snapshot(self, args)
     }
 
     /// What a headless dispatch of `command` answers when it ran `task`: the
@@ -63,47 +48,75 @@ impl Signex {
         snapshot: OpenSnapshot,
         task: Task<Message>,
     ) -> (CommandOutcome, Task<Message>) {
-        let OpenSnapshot {
-            asked,
-            before,
-            held_before,
-        } = snapshot;
-        if let Err(error) = crate::task_driver::TaskDriver::new().settle(self, task) {
-            return (
-                CommandOutcome::disabled(format!("`{}` did not finish: {error}", command.as_str())),
-                Task::none(),
-            );
-        }
-        self.reconcile_document_ids();
-        let entries = self.document_entries();
-        let at_asked = |entry: &&DocumentEntry| {
-            asked
-                .as_deref()
-                .zip(entry.path.as_deref())
-                .is_some_and(|(want, got)| self.is_same_document_file(got, want))
-        };
-        let created = |entry: &&DocumentEntry| {
-            entry.kind == DocumentKind::Project && !before.contains(&entry.path)
-        };
-        let new_board = |entry: &&DocumentEntry| {
-            entry.kind == DocumentKind::Pcb && entry.loaded && !held_before.contains(&entry.path)
-        };
-        let found = match command.as_str() {
-            "open_document" => entries.iter().find(at_asked),
-            "new_pcb_document" => entries.iter().find(new_board),
-            _ => entries.iter().find(created),
-        };
-        let outcome = match found.and_then(|entry| Some((entry, entry.id?))) {
-            Some((entry, id)) => CommandOutcome::Answered(json!({
-                "id": id.to_string(),
-                "path": entry.path.as_ref().map(|p| p.display().to_string()),
-                "kind": entry.kind.as_str(),
-            })),
-            None => CommandOutcome::disabled(format!(
-                "`{}` made no document; Messages says why",
-                command.as_str()
-            )),
-        };
-        (outcome, Task::none())
+        settle_and_answer_new_document(self, command, snapshot, task)
     }
+}
+
+fn open_snapshot(app: &Signex, args: &CommandArgs) -> OpenSnapshot {
+    let operand = match args.operand("path") {
+        Some(OperandValue::Path(path)) => Some(path.clone()),
+        _ => None,
+    };
+    let entries = app.document_entries();
+    OpenSnapshot {
+        asked: operand
+            .or_else(|| app.headless_answers().and_then(|a| a.peek("path")))
+            .map(PathBuf::from),
+        held_before: entries
+            .iter()
+            .filter(|entry| entry.loaded)
+            .map(|entry| entry.path.clone())
+            .collect(),
+        before: entries.into_iter().map(|entry| entry.path).collect(),
+    }
+}
+
+fn settle_and_answer_new_document(
+    app: &mut Signex,
+    command: &AppCommandId,
+    snapshot: OpenSnapshot,
+    task: Task<Message>,
+) -> (CommandOutcome, Task<Message>) {
+    let OpenSnapshot {
+        asked,
+        before,
+        held_before,
+    } = snapshot;
+    if let Err(error) = crate::task_driver::TaskDriver::new().settle(app, task) {
+        return (
+            CommandOutcome::disabled(format!("`{}` did not finish: {error}", command.as_str())),
+            Task::none(),
+        );
+    }
+    app.reconcile_document_ids();
+    let entries = app.document_entries();
+    let at_asked = |entry: &&DocumentEntry| {
+        asked
+            .as_deref()
+            .zip(entry.path.as_deref())
+            .is_some_and(|(want, got)| app.is_same_document_file(got, want))
+    };
+    let created = |entry: &&DocumentEntry| {
+        entry.kind == DocumentKind::Project && !before.contains(&entry.path)
+    };
+    let new_board = |entry: &&DocumentEntry| {
+        entry.kind == DocumentKind::Pcb && entry.loaded && !held_before.contains(&entry.path)
+    };
+    let found = match command.as_str() {
+        "open_document" => entries.iter().find(at_asked),
+        "new_pcb_document" => entries.iter().find(new_board),
+        _ => entries.iter().find(created),
+    };
+    let outcome = match found.and_then(|entry| Some((entry, entry.id?))) {
+        Some((entry, id)) => CommandOutcome::Answered(json!({
+            "id": id.to_string(),
+            "path": entry.path.as_ref().map(|p| p.display().to_string()),
+            "kind": entry.kind.as_str(),
+        })),
+        None => CommandOutcome::disabled(format!(
+            "`{}` made no document; Messages says why",
+            command.as_str()
+        )),
+    };
+    (outcome, Task::none())
 }

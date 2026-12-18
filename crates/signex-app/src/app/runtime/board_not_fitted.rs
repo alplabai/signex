@@ -61,39 +61,11 @@ impl Signex {
     /// from here. The boards shown only in undocked windows or tile panes
     /// follow.
     pub(crate) fn refresh_board_not_fitted(&mut self) {
-        self.refresh_active_board_not_fitted();
-        self.refresh_boards_elsewhere_not_fitted();
+        refresh_board_not_fitted(self)
     }
 
     fn refresh_active_board_not_fitted(&mut self) {
-        let path = self
-            .active_tab_path()
-            .filter(|_| self.active_pcb().is_some());
-        let kept = &self.interaction_state.board_fits.key;
-        let holds = match path.as_deref() {
-            Some(path) => self.kept_fits_hold(path),
-            None => kept.is_none(),
-        };
-        if holds {
-            return;
-        }
-        let key = path.as_deref().and_then(|path| self.board_fit_key(path));
-        let (not_fitted, off_sheets) = match (&key, self.active_pcb()) {
-            (Some(key), Some(board)) => self.decide_board_fits(key, board),
-            _ => (HashSet::new(), false),
-        };
-        // A new not-fitted style (#3393) redraws the same footprints too.
-        let kept = &self.interaction_state.board_fits;
-        let changed =
-            not_fitted != kept.not_fitted || style_of(key.as_ref()) != style_of(kept.key.as_ref());
-        // Fields, not the whole struct: `elsewhere` is kept.
-        let fits = &mut self.interaction_state.board_fits;
-        fits.key = key;
-        fits.not_fitted = not_fitted;
-        fits.off_sheets = off_sheets;
-        if changed && self.active_pcb().is_some() {
-            self.sync_pcb_canvas_from_visible_board();
-        }
+        refresh_active_board_not_fitted(self)
     }
 
     /// Decide again the not-fitted footprints of each board an undocked
@@ -101,72 +73,20 @@ impl Signex {
     /// view, and repaint those whose set changed (#3375). The board in view
     /// repaints its own windows through `sync_pcb_canvas_from_visible_board`.
     fn refresh_boards_elsewhere_not_fitted(&mut self) {
-        let in_view = self
-            .active_tab_path()
-            .filter(|_| self.active_pcb().is_some());
-        let mut paths: Vec<PathBuf> = self
-            .ui_state
-            .windows
-            .keys()
-            .filter_map(|id| self.undocked_pcb_path(*id))
-            .chain(self.interaction_state.tile_panes.board.keys().cloned())
-            .filter(|path| Some(path) != in_view.as_ref())
-            .collect();
-        paths.sort();
-        paths.dedup();
-        let mut kept = std::mem::take(&mut self.interaction_state.board_fits.elsewhere);
-        kept.retain(|path, _| paths.contains(path));
-        let mut repaint: Vec<PathBuf> = Vec::new();
-        for path in paths {
-            // A board new to this list was drawn from a set it does not
-            // keep: decide it and repaint once.
-            let is_new = !kept.contains_key(&path);
-            let fits = kept.entry(path.clone()).or_default();
-            if !is_new && self.fits_hold(fits, &path) {
-                continue;
-            }
-            let key = self.board_fit_key(&path);
-            let (not_fitted, off_sheets) = match (&key, self.document_state.pcb_board(&path)) {
-                (Some(key), Some(board)) => self.decide_board_fits(key, board),
-                _ => (HashSet::new(), false),
-            };
-            if is_new || not_fitted != fits.not_fitted {
-                repaint.push(path);
-            }
-            fits.key = key;
-            fits.not_fitted = not_fitted;
-            fits.off_sheets = off_sheets;
-        }
-        self.interaction_state.board_fits.elsewhere = kept;
-        for path in repaint {
-            self.repaint_undocked_boards(&path);
-        }
+        refresh_boards_elsewhere_not_fitted(self)
     }
 
     /// The style the not-fitted footprints of the board at `path` draw in:
     /// its project's (#3393), Grey + cross for a board in no project.
     pub(crate) fn board_not_fitted_style(&self, path: &Path) -> NotFittedStyle {
-        self.document_state
-            .document_project(path)
-            .map(|project| project.data.not_fitted_style())
-            .unwrap_or_default()
+        board_not_fitted_style(self, path)
     }
 
     /// The footprints of `board`, the board at `path`, that draw faint under
     /// a cross: the kept set when it was decided for this board as it is,
     /// else decided now.
     pub(crate) fn board_not_fitted(&self, path: &Path, board: &PcbBoard) -> HashSet<Uuid> {
-        if self.kept_fits_hold(path) {
-            return self.interaction_state.board_fits.not_fitted.clone();
-        }
-        let elsewhere = self.interaction_state.board_fits.elsewhere.get(path);
-        if let Some(fits) = elsewhere.filter(|fits| self.fits_hold(fits, path)) {
-            return fits.not_fitted.clone();
-        }
-        match self.board_fit_key(path) {
-            Some(key) => self.decide_board_fits(&key, board).0,
-            None => HashSet::new(),
-        }
+        board_not_fitted(self, path, board)
     }
 
     /// Each footprint of `board`, the board at `path`, in `selected`, with
@@ -180,24 +100,7 @@ impl Signex {
         board: &'b PcbBoard,
         selected: &BTreeSet<Uuid>,
     ) -> Vec<(&'b Footprint, bool)> {
-        let Some(project) = self.document_state.document_project(path) else {
-            return Vec::new();
-        };
-        let anchor = fit_anchor(project, path);
-        let fits = self.placed_fits_across(&anchor, &self.fit_sheets(&anchor));
-        let variant = project.data.active_variant_name();
-        let decided = FitSources {
-            open: &fits,
-            variant,
-            settings: &project.data.variant_settings,
-            closed: self.closed_sheet_column(project.id, variant),
-        };
-        board
-            .footprints
-            .iter()
-            .filter(|footprint| selected.contains(&footprint.uuid))
-            .map(|footprint| (footprint, decided.footprint(footprint).fitted))
-            .collect()
+        footprint_fits(self, path, board, selected)
     }
 
     /// While a board shown (in view, in an undocked window or in a tile
@@ -206,44 +109,13 @@ impl Signex {
     /// sheets from disk off the UI thread, and each board decides those
     /// parts again once it lands. `finish_update` calls it.
     pub(crate) fn read_variant_parts_for_board(&mut self) -> Task<Message> {
-        let fits = &self.interaction_state.board_fits;
-        let mut project_ids = Vec::new();
-        for kept in std::iter::once(&**fits).chain(fits.elsewhere.values()) {
-            let project_id = (kept.key.as_ref())
-                .filter(|_| kept.off_sheets)
-                .and_then(|key| self.document_state.document_project(&key.path))
-                .map(|project| project.id);
-            if let Some(project_id) = project_id.filter(|id| !project_ids.contains(id)) {
-                project_ids.push(project_id);
-            }
-        }
-        let reads: Vec<Task<Message>> = project_ids
-            .into_iter()
-            .map(|project_id| self.read_variant_parts_of(project_id))
-            .collect();
-        Task::batch(reads)
+        read_variant_parts_for_board(self)
     }
 
     /// Start the parts read of the project `project_id` unless it has no
     /// root sheet (no hierarchy to read) or a read holds or is under way.
     fn read_variant_parts_of(&mut self, project_id: ProjectId) -> Task<Message> {
-        let Some(project) = self.document_state.project_by_id(project_id) else {
-            return Task::none();
-        };
-        if crate::app::project_sheets::project_root_sheet_path(project).is_none() {
-            return Task::none();
-        }
-        let epoch = self.document_state.sheet_content_epoch;
-        let settled = (self.document_view.project_tabs.get(&project_id))
-            .is_some_and(|tab| tab.variant_parts_reading || parts_read_holds(tab, project, epoch));
-        if settled {
-            return Task::none();
-        }
-        self.document_view
-            .project_tabs
-            .entry(project_id)
-            .or_default();
-        self.dispatch_project_tab_message(ProjectTabMsg::VariantPartsReadRequested { project_id })
+        read_variant_parts_of(self, project_id)
     }
 
     /// The project's parts read with `variant`'s column in it, when one
@@ -253,87 +125,272 @@ impl Signex {
         project_id: ProjectId,
         variant: &str,
     ) -> Option<(&VariantMatrix, usize)> {
-        let (_, matrix) = self.closed_sheet_parts(project_id)?;
-        let column = matrix.column(Some(variant))?;
-        Some((matrix, column))
+        closed_sheet_column(self, project_id, variant)
     }
 
     /// Whether the kept set was decided for the board at `path` as it is
     /// now; compared without copying the variant settings. With the
     /// preference off or no project, a kept empty set with no key holds.
     fn kept_fits_hold(&self, path: &Path) -> bool {
-        self.fits_hold(&self.interaction_state.board_fits, path)
+        kept_fits_hold(self, path)
     }
 
     /// [`Self::kept_fits_hold`] for the set `fits`.
     fn fits_hold(&self, fits: &BoardFits, path: &Path) -> bool {
-        let kept = fits.key.as_ref();
-        let project = self
-            .document_state
-            .document_project(path)
-            .filter(|_| self.ui_state.cross_out_not_fitted);
-        let (Some(kept), Some(project)) = (kept, project) else {
-            return kept.is_none() && project.is_none();
-        };
-        let revision = self.document_state.pcb_revisions.get(path).copied();
-        kept.path.as_path() == path
-            && kept.revision == revision.unwrap_or(0)
-            && kept.variant == project.data.active_variant_name()
-            && kept.settings == project.data.variant_settings
-            && kept.sheets == self.fit_sheets(&fit_anchor(project, path))
-            && kept.read == self.closed_sheet_parts(project.id).map(|(read, _)| read)
+        fits_hold(self, fits, path)
     }
 
     /// What the not-fitted footprints of the board at `path` depend on;
     /// `None` while the preference is off or for a board in no project.
     fn board_fit_key(&self, path: &Path) -> Option<BoardFitKey> {
-        if !self.ui_state.cross_out_not_fitted {
-            return None;
-        }
-        let project = self.document_state.document_project(path)?;
-        let anchor = fit_anchor(project, path);
-        Some(BoardFitKey {
-            path: path.to_path_buf(),
-            revision: self
-                .document_state
-                .pcb_revisions
-                .get(path)
-                .copied()
-                .unwrap_or(0),
-            variant: project.data.active_variant_name().to_string(),
-            settings: project.data.variant_settings.clone(),
-            sheets: self.fit_sheets(&anchor),
-            read: self.closed_sheet_parts(project.id).map(|(read, _)| read),
-        })
+        board_fit_key(self, path)
     }
 
     /// The footprints of `board` whose part `key`'s variant leaves out, and
     /// whether a footprint's part is on no open sheet.
     fn decide_board_fits(&self, key: &BoardFitKey, board: &PcbBoard) -> (HashSet<Uuid>, bool) {
-        let Some(project) = self.document_state.document_project(&key.path) else {
-            return (HashSet::new(), false);
-        };
-        let anchor = fit_anchor(project, &key.path);
-        let fits = self.placed_fits_across(&anchor, &key.sheets);
-        let decided = FitSources {
-            open: &fits,
-            variant: &key.variant,
-            settings: &key.settings,
-            closed: self.closed_sheet_column(project.id, &key.variant),
-        };
-        let mut off_sheets = false;
-        let not_fitted = board
-            .footprints
-            .iter()
-            .filter(|footprint| {
-                let fit = decided.footprint(footprint);
-                off_sheets |= fit.off_sheets;
-                !fit.fitted
-            })
-            .map(|footprint| footprint.uuid)
-            .collect();
-        (not_fitted, off_sheets)
+        decide_board_fits(self, key, board)
     }
+}
+
+fn refresh_board_not_fitted(app: &mut Signex) {
+    app.refresh_active_board_not_fitted();
+    app.refresh_boards_elsewhere_not_fitted();
+}
+
+fn refresh_active_board_not_fitted(app: &mut Signex) {
+    let path = app.active_tab_path().filter(|_| app.active_pcb().is_some());
+    let kept = &app.interaction_state.board_fits.key;
+    let holds = match path.as_deref() {
+        Some(path) => app.kept_fits_hold(path),
+        None => kept.is_none(),
+    };
+    if holds {
+        return;
+    }
+    let key = path.as_deref().and_then(|path| app.board_fit_key(path));
+    let (not_fitted, off_sheets) = match (&key, app.active_pcb()) {
+        (Some(key), Some(board)) => app.decide_board_fits(key, board),
+        _ => (HashSet::new(), false),
+    };
+    // A new not-fitted style (#3393) redraws the same footprints too.
+    let kept = &app.interaction_state.board_fits;
+    let changed =
+        not_fitted != kept.not_fitted || style_of(key.as_ref()) != style_of(kept.key.as_ref());
+    // Fields, not the whole struct: `elsewhere` is kept.
+    let fits = &mut app.interaction_state.board_fits;
+    fits.key = key;
+    fits.not_fitted = not_fitted;
+    fits.off_sheets = off_sheets;
+    if changed && app.active_pcb().is_some() {
+        app.sync_pcb_canvas_from_visible_board();
+    }
+}
+
+fn refresh_boards_elsewhere_not_fitted(app: &mut Signex) {
+    let in_view = app.active_tab_path().filter(|_| app.active_pcb().is_some());
+    let mut paths: Vec<PathBuf> = app
+        .ui_state
+        .windows
+        .keys()
+        .filter_map(|id| app.undocked_pcb_path(*id))
+        .chain(app.interaction_state.tile_panes.board.keys().cloned())
+        .filter(|path| Some(path) != in_view.as_ref())
+        .collect();
+    paths.sort();
+    paths.dedup();
+    let mut kept = std::mem::take(&mut app.interaction_state.board_fits.elsewhere);
+    kept.retain(|path, _| paths.contains(path));
+    let mut repaint: Vec<PathBuf> = Vec::new();
+    for path in paths {
+        // A board new to this list was drawn from a set it does not
+        // keep: decide it and repaint once.
+        let is_new = !kept.contains_key(&path);
+        let fits = kept.entry(path.clone()).or_default();
+        if !is_new && app.fits_hold(fits, &path) {
+            continue;
+        }
+        let key = app.board_fit_key(&path);
+        let (not_fitted, off_sheets) = match (&key, app.document_state.pcb_board(&path)) {
+            (Some(key), Some(board)) => app.decide_board_fits(key, board),
+            _ => (HashSet::new(), false),
+        };
+        if is_new || not_fitted != fits.not_fitted {
+            repaint.push(path);
+        }
+        fits.key = key;
+        fits.not_fitted = not_fitted;
+        fits.off_sheets = off_sheets;
+    }
+    app.interaction_state.board_fits.elsewhere = kept;
+    for path in repaint {
+        app.repaint_undocked_boards(&path);
+    }
+}
+
+fn board_not_fitted_style(app: &Signex, path: &Path) -> NotFittedStyle {
+    app.document_state
+        .document_project(path)
+        .map(|project| project.data.not_fitted_style())
+        .unwrap_or_default()
+}
+
+fn board_not_fitted(app: &Signex, path: &Path, board: &PcbBoard) -> HashSet<Uuid> {
+    if app.kept_fits_hold(path) {
+        return app.interaction_state.board_fits.not_fitted.clone();
+    }
+    let elsewhere = app.interaction_state.board_fits.elsewhere.get(path);
+    if let Some(fits) = elsewhere.filter(|fits| app.fits_hold(fits, path)) {
+        return fits.not_fitted.clone();
+    }
+    match app.board_fit_key(path) {
+        Some(key) => app.decide_board_fits(&key, board).0,
+        None => HashSet::new(),
+    }
+}
+
+fn footprint_fits<'b>(
+    app: &Signex,
+    path: &Path,
+    board: &'b PcbBoard,
+    selected: &BTreeSet<Uuid>,
+) -> Vec<(&'b Footprint, bool)> {
+    let Some(project) = app.document_state.document_project(path) else {
+        return Vec::new();
+    };
+    let anchor = fit_anchor(project, path);
+    let fits = app.placed_fits_across(&anchor, &app.fit_sheets(&anchor));
+    let variant = project.data.active_variant_name();
+    let decided = FitSources {
+        open: &fits,
+        variant,
+        settings: &project.data.variant_settings,
+        closed: app.closed_sheet_column(project.id, variant),
+    };
+    board
+        .footprints
+        .iter()
+        .filter(|footprint| selected.contains(&footprint.uuid))
+        .map(|footprint| (footprint, decided.footprint(footprint).fitted))
+        .collect()
+}
+
+fn read_variant_parts_for_board(app: &mut Signex) -> Task<Message> {
+    let fits = &app.interaction_state.board_fits;
+    let mut project_ids = Vec::new();
+    for kept in std::iter::once(&**fits).chain(fits.elsewhere.values()) {
+        let project_id = (kept.key.as_ref())
+            .filter(|_| kept.off_sheets)
+            .and_then(|key| app.document_state.document_project(&key.path))
+            .map(|project| project.id);
+        if let Some(project_id) = project_id.filter(|id| !project_ids.contains(id)) {
+            project_ids.push(project_id);
+        }
+    }
+    let reads: Vec<Task<Message>> = project_ids
+        .into_iter()
+        .map(|project_id| app.read_variant_parts_of(project_id))
+        .collect();
+    Task::batch(reads)
+}
+
+fn read_variant_parts_of(app: &mut Signex, project_id: ProjectId) -> Task<Message> {
+    let Some(project) = app.document_state.project_by_id(project_id) else {
+        return Task::none();
+    };
+    if crate::app::project_sheets::project_root_sheet_path(project).is_none() {
+        return Task::none();
+    }
+    let epoch = app.document_state.sheet_content_epoch;
+    let settled = (app.document_view.project_tabs.get(&project_id))
+        .is_some_and(|tab| tab.variant_parts_reading || parts_read_holds(tab, project, epoch));
+    if settled {
+        return Task::none();
+    }
+    app.document_view
+        .project_tabs
+        .entry(project_id)
+        .or_default();
+    app.dispatch_project_tab_message(ProjectTabMsg::VariantPartsReadRequested { project_id })
+}
+
+fn closed_sheet_column<'app>(
+    app: &'app Signex,
+    project_id: ProjectId,
+    variant: &str,
+) -> Option<(&'app VariantMatrix, usize)> {
+    let (_, matrix) = app.closed_sheet_parts(project_id)?;
+    let column = matrix.column(Some(variant))?;
+    Some((matrix, column))
+}
+
+fn kept_fits_hold(app: &Signex, path: &Path) -> bool {
+    app.fits_hold(&app.interaction_state.board_fits, path)
+}
+
+fn fits_hold(app: &Signex, fits: &BoardFits, path: &Path) -> bool {
+    let kept = fits.key.as_ref();
+    let project = app
+        .document_state
+        .document_project(path)
+        .filter(|_| app.ui_state.cross_out_not_fitted);
+    let (Some(kept), Some(project)) = (kept, project) else {
+        return kept.is_none() && project.is_none();
+    };
+    let revision = app.document_state.pcb_revisions.get(path).copied();
+    kept.path.as_path() == path
+        && kept.revision == revision.unwrap_or(0)
+        && kept.variant == project.data.active_variant_name()
+        && kept.settings == project.data.variant_settings
+        && kept.sheets == app.fit_sheets(&fit_anchor(project, path))
+        && kept.read == app.closed_sheet_parts(project.id).map(|(read, _)| read)
+}
+
+fn board_fit_key(app: &Signex, path: &Path) -> Option<BoardFitKey> {
+    if !app.ui_state.cross_out_not_fitted {
+        return None;
+    }
+    let project = app.document_state.document_project(path)?;
+    let anchor = fit_anchor(project, path);
+    Some(BoardFitKey {
+        path: path.to_path_buf(),
+        revision: app
+            .document_state
+            .pcb_revisions
+            .get(path)
+            .copied()
+            .unwrap_or(0),
+        variant: project.data.active_variant_name().to_string(),
+        settings: project.data.variant_settings.clone(),
+        sheets: app.fit_sheets(&anchor),
+        read: app.closed_sheet_parts(project.id).map(|(read, _)| read),
+    })
+}
+
+fn decide_board_fits(app: &Signex, key: &BoardFitKey, board: &PcbBoard) -> (HashSet<Uuid>, bool) {
+    let Some(project) = app.document_state.document_project(&key.path) else {
+        return (HashSet::new(), false);
+    };
+    let anchor = fit_anchor(project, &key.path);
+    let fits = app.placed_fits_across(&anchor, &key.sheets);
+    let decided = FitSources {
+        open: &fits,
+        variant: &key.variant,
+        settings: &key.settings,
+        closed: app.closed_sheet_column(project.id, &key.variant),
+    };
+    let mut off_sheets = false;
+    let not_fitted = board
+        .footprints
+        .iter()
+        .filter(|footprint| {
+            let fit = decided.footprint(footprint);
+            off_sheets |= fit.off_sheets;
+            !fit.fitted
+        })
+        .map(|footprint| footprint.uuid)
+        .collect();
+    (not_fitted, off_sheets)
 }
 
 /// The not-fitted style `key` was decided with; the default without one.

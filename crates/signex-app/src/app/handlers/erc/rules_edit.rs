@@ -16,53 +16,27 @@ type HistoryStep = fn(&mut RulesHistory, RuleState) -> Option<RuleState>;
 impl Signex {
     /// Whether the project the ERC dialog edits stores its own rule set.
     pub(crate) fn active_project_stores_rules(&self) -> bool {
-        self.document_state
-            .active_document_project()
-            .is_some_and(|p| p.data.rules.is_some())
+        active_project_stores_rules(self)
     }
 
     /// Whether the project's `.snxprj` keeps a `rules` section this build
     /// cannot read (#1180); storing a fresh set would overwrite it on save.
     pub(crate) fn active_project_has_unreadable_rules(&self) -> bool {
-        self.document_state
-            .active_document_project()
-            .is_some_and(|p| p.data.has_unreadable_rules())
+        active_project_has_unreadable_rules(self)
     }
 
     /// How many rules the ERC dialog shows at each severity, in the order
     /// Error, Warning, Info, Off: the project's stored rules, else the
     /// machine's. The dialog's severity chips (#2413).
     pub fn erc_dialog_severity_counts(&self) -> [(signex_erc::Severity, usize); 4] {
-        let stored = self
-            .document_state
-            .active_document_project()
-            .and_then(|p| p.data.rules.as_ref())
-            .map(|rules| signex_erc::project_rules::resolve(&rules.erc).severity);
-        signex_erc::project_rules::severity_counts(
-            stored
-                .as_ref()
-                .unwrap_or(&self.document_state.machine_rules.severity),
-        )
+        erc_dialog_severity_counts(self)
     }
 
     /// "Store ERC rules in this project": snapshot the machine preferences
     /// into the project. A no-op when the project already has rules or there
     /// is no project.
     pub(crate) fn handle_store_erc_rules_in_project(&mut self) -> Task<Message> {
-        if self.active_project_stores_rules() {
-            return Task::none();
-        }
-        if self.active_project_has_unreadable_rules() {
-            crate::diagnostics::log_warning(
-                "Not storing ERC rules: this project holds a rule set from a newer Signex that \
-                 storing would replace.",
-            );
-            return Task::none();
-        }
-        let rules = self.seeded_project_rules();
-        self.replace_project_rules(Some(rules), true)
-            .ignore("a held project file refused it; the lease line is already in Messages");
-        Task::none()
+        handle_store_erc_rules_in_project(self)
     }
 
     /// Apply `edit` to the project's stored ERC rules as one undoable step.
@@ -70,88 +44,40 @@ impl Signex {
     /// preferences instead); true otherwise, even when the edit changed
     /// nothing or a held project file refused it (the line is in Messages).
     pub(crate) fn edit_project_erc_rules(&mut self, edit: impl FnOnce(&mut ErcRules)) -> bool {
-        let Some(mut rules) = self
-            .document_state
-            .active_document_project()
-            .and_then(|p| p.data.rules.clone())
-        else {
-            return false;
-        };
-        let before = rules.clone();
-        edit(&mut rules.erc);
-        // An edit that changes nothing (the selected severity clicked again)
-        // records no undo step and leaves the project clean.
-        if rules != before {
-            self.replace_project_rules(Some(rules), true)
-                .ignore("a held project file refused it; the lease line is already in Messages");
-        }
-        true
+        edit_project_erc_rules(self, edit)
     }
 
     /// After an undo or redo of the rule set: re-run ERC so the results and
     /// waivers shown match the rules again, when there are results to
     /// refresh.
     pub(crate) fn rerun_erc_after_rules_edit(&mut self, changed: bool) -> Task<Message> {
-        if changed && !self.document_state.erc.violations_by_path.is_empty() {
-            self.handle_run_erc()
-        } else {
-            Task::none()
-        }
+        rerun_erc_after_rules_edit(self, changed)
     }
 
     /// Step the active project's rule set back. False when there is nothing
     /// to undo.
     pub(crate) fn undo_project_rules(&mut self) -> bool {
-        self.step_project_rules(true)
+        undo_project_rules(self)
     }
 
     /// Step the active project's rule set forward again.
     pub(crate) fn redo_project_rules(&mut self) -> bool {
-        self.step_project_rules(false)
+        redo_project_rules(self)
     }
 
     fn step_project_rules(&mut self, undo: bool) -> bool {
-        match self.document_state.active_document_project().map(|p| p.id) {
-            Some(id) => self.step_rules_of(id, undo),
-            None => false,
-        }
+        step_project_rules(self, undo)
     }
 
     /// Step `id`'s rule history (the ERC dialog's and the Rules tab's) back
     /// (`undo`) or forward. Whether a step moved.
     pub(crate) fn step_rules_of(&mut self, id: ProjectId, undo: bool) -> bool {
-        let step: HistoryStep = if undo {
-            RulesHistory::undo
-        } else {
-            RulesHistory::redo
-        };
-        // The rules are the project file's: a lease on it holds them (#3076).
-        let kind = crate::app::document_lease::step_kind(undo);
-        if self.refuse_if_project_leased(id, kind).is_some() {
-            return false;
-        }
-        let Some(current) = self.rule_state_of(id) else {
-            return false;
-        };
-        let Some(restored) = self
-            .document_state
-            .rules_history
-            .get_mut(&id)
-            .and_then(|history| step(history, current))
-        else {
-            return false;
-        };
-        // A step (`record` false) is never refused there: it was asked above.
-        self.replace_rule_state_of(id, restored, false).is_ok()
+        step_rules_of(self, id, undo)
     }
 
     /// What a rule-history step of `id` keeps: its rules and router tool.
     pub(crate) fn rule_state_of(&self, id: ProjectId) -> Option<RuleState> {
-        let data = &self.document_state.project_by_id(id)?.data;
-        Some(RuleState {
-            rules: data.rules.clone(),
-            router_tool_diameter: data.router_tool_diameter(),
-        })
+        rule_state_of(self, id)
     }
 
     /// [`Self::replace_rules_of`] the active document's project.
@@ -160,13 +86,7 @@ impl Signex {
         rules: Option<ProjectRules>,
         record: bool,
     ) -> Result<(), String> {
-        match self.document_state.active_document_project().map(|p| p.id) {
-            Some(id) => self.replace_rules_of(id, rules, record),
-            None => {
-                self.invalidate_pending_profile_update();
-                Ok(())
-            }
-        }
+        replace_project_rules(self, rules, record)
     }
 
     /// Swap `id`'s rule set, flip it dirty (the explicit save writes it)
@@ -178,18 +98,7 @@ impl Signex {
         rules: Option<ProjectRules>,
         record: bool,
     ) -> Result<(), String> {
-        let Some(router_tool_diameter) = self
-            .document_state
-            .project_by_id(id)
-            .map(|p| p.data.router_tool_diameter())
-        else {
-            return Ok(());
-        };
-        let state = RuleState {
-            rules,
-            router_tool_diameter,
-        };
-        self.replace_rule_state_of(id, state, record)
+        replace_rules_of(self, id, rules, record)
     }
 
     /// [`Self::replace_rules_of`] with the router tool diameter too: a
@@ -247,4 +156,156 @@ impl Signex {
         self.refresh_panel_ctx();
         Ok(())
     }
+}
+
+fn active_project_stores_rules(app: &Signex) -> bool {
+    app.document_state
+        .active_document_project()
+        .is_some_and(|p| p.data.rules.is_some())
+}
+
+fn active_project_has_unreadable_rules(app: &Signex) -> bool {
+    app.document_state
+        .active_document_project()
+        .is_some_and(|p| p.data.has_unreadable_rules())
+}
+
+fn erc_dialog_severity_counts(app: &Signex) -> [(signex_erc::Severity, usize); 4] {
+    let stored = app
+        .document_state
+        .active_document_project()
+        .and_then(|p| p.data.rules.as_ref())
+        .map(|rules| signex_erc::project_rules::resolve(&rules.erc).severity);
+    signex_erc::project_rules::severity_counts(
+        stored
+            .as_ref()
+            .unwrap_or(&app.document_state.machine_rules.severity),
+    )
+}
+
+fn handle_store_erc_rules_in_project(app: &mut Signex) -> Task<Message> {
+    if app.active_project_stores_rules() {
+        return Task::none();
+    }
+    if app.active_project_has_unreadable_rules() {
+        crate::diagnostics::log_warning(
+            "Not storing ERC rules: this project holds a rule set from a newer Signex that \
+                 storing would replace.",
+        );
+        return Task::none();
+    }
+    let rules = app.seeded_project_rules();
+    app.replace_project_rules(Some(rules), true)
+        .ignore("a held project file refused it; the lease line is already in Messages");
+    Task::none()
+}
+
+fn edit_project_erc_rules(app: &mut Signex, edit: impl FnOnce(&mut ErcRules)) -> bool {
+    let Some(mut rules) = app
+        .document_state
+        .active_document_project()
+        .and_then(|p| p.data.rules.clone())
+    else {
+        return false;
+    };
+    let before = rules.clone();
+    edit(&mut rules.erc);
+    // An edit that changes nothing (the selected severity clicked again)
+    // records no undo step and leaves the project clean.
+    if rules != before {
+        app.replace_project_rules(Some(rules), true)
+            .ignore("a held project file refused it; the lease line is already in Messages");
+    }
+    true
+}
+
+fn rerun_erc_after_rules_edit(app: &mut Signex, changed: bool) -> Task<Message> {
+    if changed && !app.document_state.erc.violations_by_path.is_empty() {
+        app.handle_run_erc()
+    } else {
+        Task::none()
+    }
+}
+
+fn undo_project_rules(app: &mut Signex) -> bool {
+    app.step_project_rules(true)
+}
+
+fn redo_project_rules(app: &mut Signex) -> bool {
+    app.step_project_rules(false)
+}
+
+fn step_project_rules(app: &mut Signex, undo: bool) -> bool {
+    match app.document_state.active_document_project().map(|p| p.id) {
+        Some(id) => app.step_rules_of(id, undo),
+        None => false,
+    }
+}
+
+fn step_rules_of(app: &mut Signex, id: ProjectId, undo: bool) -> bool {
+    let step: HistoryStep = if undo {
+        RulesHistory::undo
+    } else {
+        RulesHistory::redo
+    };
+    // The rules are the project file's: a lease on it holds them (#3076).
+    let kind = crate::app::document_lease::step_kind(undo);
+    if app.refuse_if_project_leased(id, kind).is_some() {
+        return false;
+    }
+    let Some(current) = app.rule_state_of(id) else {
+        return false;
+    };
+    let Some(restored) = app
+        .document_state
+        .rules_history
+        .get_mut(&id)
+        .and_then(|history| step(history, current))
+    else {
+        return false;
+    };
+    // A step (`record` false) is never refused there: it was asked above.
+    app.replace_rule_state_of(id, restored, false).is_ok()
+}
+
+fn rule_state_of(app: &Signex, id: ProjectId) -> Option<RuleState> {
+    let data = &app.document_state.project_by_id(id)?.data;
+    Some(RuleState {
+        rules: data.rules.clone(),
+        router_tool_diameter: data.router_tool_diameter(),
+    })
+}
+
+fn replace_project_rules(
+    app: &mut Signex,
+    rules: Option<ProjectRules>,
+    record: bool,
+) -> Result<(), String> {
+    match app.document_state.active_document_project().map(|p| p.id) {
+        Some(id) => app.replace_rules_of(id, rules, record),
+        None => {
+            app.invalidate_pending_profile_update();
+            Ok(())
+        }
+    }
+}
+
+fn replace_rules_of(
+    app: &mut Signex,
+    id: ProjectId,
+    rules: Option<ProjectRules>,
+    record: bool,
+) -> Result<(), String> {
+    let Some(router_tool_diameter) = app
+        .document_state
+        .project_by_id(id)
+        .map(|p| p.data.router_tool_diameter())
+    else {
+        return Ok(());
+    };
+    let state = RuleState {
+        rules,
+        router_tool_diameter,
+    };
+    app.replace_rule_state_of(id, state, record)
 }

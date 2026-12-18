@@ -66,16 +66,7 @@ impl Signex {
         document: &Path,
         items: &[SelectedItem],
     ) -> Option<FitTargetGuard> {
-        let engine = self.document_state.engines.get(document)?;
-        let project = self.document_state.document_project(document)?;
-        let variant = project.data.active_variant_name().to_string();
-        Some(FitTargetGuard {
-            sheet: SheetTargetGuard::of_items(engine.document(), items),
-            project: project.path.clone(),
-            fits: fits_of(&project.data.variant_settings, &variant),
-            variant,
-            shown: self.shown_placement(document),
-        })
+        read_fit_guard(self, document, items)
     }
 
     /// Why a fit toggle's replay cannot run where `document` is now: another
@@ -87,40 +78,66 @@ impl Signex {
         guard: &FitTargetGuard,
         document: &Path,
     ) -> Option<Translatable> {
-        let said = |id: signex_i18n::MessageId| {
-            Translatable::new(id)
-                .arg("command", row.label.clone())
-                .arg("document", document_name(document))
-        };
-        let project = self.document_state.document_project(document);
-        let Some(project) = project.filter(|project| project.path == guard.project) else {
-            return Some(said(ids::COMMAND_LOG_REPLAY_OTHER_PROJECT));
-        };
-        let active = project.data.active_variant_name();
-        if !active.eq_ignore_ascii_case(&guard.variant) {
-            return Some(
-                said(ids::COMMAND_LOG_REPLAY_OTHER_VARIANT)
-                    .arg("variant", guard.variant.clone())
-                    .arg("active", active.to_string()),
-            );
-        }
-        if self.shown_placement(document) != guard.shown {
-            return Some(said(ids::COMMAND_LOG_REPLAY_OTHER_PLACEMENT));
-        }
-        None
+        fit_target_moved(self, row, guard, document)
     }
 
     /// Whether the parts and the variant's fits are as the fit toggle found
     /// them, in the project the row ran in.
     pub(super) fn fit_guard_holds(&self, guard: &FitTargetGuard, document: &Path) -> bool {
-        let Some(engine) = self.document_state.engines.get(document) else {
-            return false;
-        };
-        let project = self.document_state.document_project(document);
-        project
-            .filter(|project| project.path == guard.project)
-            .is_some_and(|project| {
-                guard.holds_as_found(engine.document(), &project.data.variant_settings)
-            })
+        fit_guard_holds(self, guard, document)
     }
+}
+
+fn read_fit_guard(app: &Signex, document: &Path, items: &[SelectedItem]) -> Option<FitTargetGuard> {
+    let engine = app.document_state.engines.get(document)?;
+    let project = app.document_state.document_project(document)?;
+    let variant = project.data.active_variant_name().to_string();
+    Some(FitTargetGuard {
+        sheet: SheetTargetGuard::of_items(engine.document(), items),
+        project: project.path.clone(),
+        fits: fits_of(&project.data.variant_settings, &variant),
+        variant,
+        shown: app.shown_placement(document),
+    })
+}
+
+fn fit_target_moved(
+    app: &Signex,
+    row: &LogRow,
+    guard: &FitTargetGuard,
+    document: &Path,
+) -> Option<Translatable> {
+    let said = |id: signex_i18n::MessageId| {
+        Translatable::new(id)
+            .arg("command", row.label.clone())
+            .arg("document", document_name(document))
+    };
+    let project = app.document_state.document_project(document);
+    let Some(project) = project.filter(|project| project.path == guard.project) else {
+        return Some(said(ids::COMMAND_LOG_REPLAY_OTHER_PROJECT));
+    };
+    let active = project.data.active_variant_name();
+    if !active.eq_ignore_ascii_case(&guard.variant) {
+        return Some(
+            said(ids::COMMAND_LOG_REPLAY_OTHER_VARIANT)
+                .arg("variant", guard.variant.clone())
+                .arg("active", active.to_string()),
+        );
+    }
+    if app.shown_placement(document) != guard.shown {
+        return Some(said(ids::COMMAND_LOG_REPLAY_OTHER_PLACEMENT));
+    }
+    None
+}
+
+fn fit_guard_holds(app: &Signex, guard: &FitTargetGuard, document: &Path) -> bool {
+    let Some(engine) = app.document_state.engines.get(document) else {
+        return false;
+    };
+    let project = app.document_state.document_project(document);
+    project
+        .filter(|project| project.path == guard.project)
+        .is_some_and(|project| {
+            guard.holds_as_found(engine.document(), &project.data.variant_settings)
+        })
 }

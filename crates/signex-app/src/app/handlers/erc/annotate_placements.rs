@@ -286,63 +286,72 @@ impl Signex {
         resets: bool,
         in_run: &[PathBuf],
     ) -> Walked {
-        let base_dir = project_base_dir(&self.document_state, project_set);
-        let multi = multi_placed_files(project_set, base_dir.as_deref());
-        let walk = WalkDocs::new(
-            ordered_paths,
-            |path| {
-                self.document_state
-                    .engines
-                    .get(path)
-                    .map(|engine| engine.document().symbols.as_slice())
-                    .or_else(|| {
-                        project_set
-                            .sheets
-                            .get(path)
-                            .map(|sheet| sheet.symbols.as_slice())
-                    })
-                    .unwrap_or(&[])
-            },
-            &multi,
-        );
-        let kept = || {
-            (walk.docs.iter().flat_map(|doc| doc.iter()))
-                .filter(|sym| !sym.is_power && !sym.reference.starts_with('#'))
-                .filter(|sym| !resets || locked.contains(&sym.uuid))
-                .map(|sym| sym.reference.as_str())
-        };
-        // Under the sheet prefix scheme (#3458) `PWR_R5` holds back `PWR_R`;
-        // otherwise the seed is the plain one.
-        let sheet_prefixes = StoredSheetPrefixes::of(&self.document_state)
-            .map(|stored| stored.for_walk(ordered_paths, &walk.first_unit, walk.docs.len()));
-        let seed = signex_types::designator::seed_counted_prefixes(kept(), sheet_prefixes.as_ref());
-        let scheme = numbering_scheme(&self.document_state);
-        let blocks = if scheme.block_size().is_none() {
-            Ok(None)
-        } else {
-            let project = self.document_state.active_document_project();
-            let name = project.map_or("", |p| p.data.name.as_str());
-            let printed = printed_pages(project_set, base_dir.as_deref(), name);
-            let mut pages = unit_pages(&printed, ordered_paths, &multi);
-            only_numbered_units(&mut pages, ordered_paths, &walk.first_unit, in_run).and_then(
-                |()| {
-                    NumberBlocks::new(scheme, &pages, kept()).map_err(|problem| problem.to_string())
-                },
-            )
-        };
-        let parts = signex_types::schematic::ProjectParts::new(
-            &walk.slices(),
-            locked,
-            self.ui_state.annotate_order,
-        );
-        Walked {
-            parts,
-            seed,
-            first_unit: walk.first_unit,
-            placements: walk.placements,
-            blocks,
-            sheet_prefixes,
-        }
+        walk_project(self, project_set, ordered_paths, locked, resets, in_run)
+    }
+}
+
+fn walk_project(
+    app: &Signex,
+    project_set: &ProjectSheetSet,
+    ordered_paths: &[PathBuf],
+    locked: &std::collections::HashSet<uuid::Uuid>,
+    resets: bool,
+    in_run: &[PathBuf],
+) -> Walked {
+    let base_dir = project_base_dir(&app.document_state, project_set);
+    let multi = multi_placed_files(project_set, base_dir.as_deref());
+    let walk = WalkDocs::new(
+        ordered_paths,
+        |path| {
+            app.document_state
+                .engines
+                .get(path)
+                .map(|engine| engine.document().symbols.as_slice())
+                .or_else(|| {
+                    project_set
+                        .sheets
+                        .get(path)
+                        .map(|sheet| sheet.symbols.as_slice())
+                })
+                .unwrap_or(&[])
+        },
+        &multi,
+    );
+    let kept = || {
+        (walk.docs.iter().flat_map(|doc| doc.iter()))
+            .filter(|sym| !sym.is_power && !sym.reference.starts_with('#'))
+            .filter(|sym| !resets || locked.contains(&sym.uuid))
+            .map(|sym| sym.reference.as_str())
+    };
+    // Under the sheet prefix scheme (#3458) `PWR_R5` holds back `PWR_R`;
+    // otherwise the seed is the plain one.
+    let sheet_prefixes = StoredSheetPrefixes::of(&app.document_state)
+        .map(|stored| stored.for_walk(ordered_paths, &walk.first_unit, walk.docs.len()));
+    let seed = signex_types::designator::seed_counted_prefixes(kept(), sheet_prefixes.as_ref());
+    let scheme = numbering_scheme(&app.document_state);
+    let blocks = if scheme.block_size().is_none() {
+        Ok(None)
+    } else {
+        let project = app.document_state.active_document_project();
+        let name = project.map_or("", |p| p.data.name.as_str());
+        let printed = printed_pages(project_set, base_dir.as_deref(), name);
+        let mut pages = unit_pages(&printed, ordered_paths, &multi);
+        only_numbered_units(&mut pages, ordered_paths, &walk.first_unit, in_run).and_then(|()| {
+            NumberBlocks::new(scheme, &pages, kept()).map_err(|problem| problem.to_string())
+        })
+    };
+    let parts = signex_types::schematic::ProjectParts::new(
+        &walk.slices(),
+        locked,
+        app.ui_state.annotate_order,
+    );
+    Walked {
+        parts,
+        seed,
+        first_unit: walk.first_unit,
+        placements: walk.placements,
+        blocks,
+        sheet_prefixes,
     }
 }
 

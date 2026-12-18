@@ -42,57 +42,65 @@ impl Signex {
     /// declared root or, without one, its first listed page, carrying what
     /// the open sheets under the project reference now.
     pub(super) fn hierarchy_request(&self) -> HierarchyRequest {
-        let document = &self.document_state;
-        let jobs = document
-            .projects
-            .iter()
-            .filter_map(|p| {
-                let pages = project_pages(Some(p));
-                let root = project_root_sheet_path(p).or_else(|| pages.first().cloned())?;
-                let mut open_refs: Vec<_> = document
-                    .engines
-                    .iter()
-                    .filter(|(path, _)| {
-                        path_is_under(path, p.dir(), p.case_fold)
-                            || pages.iter().any(|page| {
-                                path_key_with(page, p.case_fold) == path_key_with(path, p.case_fold)
-                            })
-                    })
-                    .map(|(path, engine)| {
-                        let refs = engine
-                            .document()
-                            .child_sheets
-                            .iter()
-                            .map(|c| (c.name.clone(), c.filename.clone(), c.uuid))
-                            .collect();
-                        (path.clone(), refs)
-                    })
-                    .collect();
-                open_refs.sort_by(|a, b| a.0.cmp(&b.0));
-                Some(HierarchyJob {
-                    id: p.id,
-                    root,
-                    pages,
-                    fold: p.case_fold,
-                    open_refs,
-                })
-            })
-            .collect();
-        HierarchyRequest { jobs }
+        hierarchy_request(self)
     }
 
     /// The files the last walks placed, to be stat-ed so a sheet that appears
     /// or goes is noticed (and shown) without waiting for another walk.
     pub(super) fn hierarchy_exists_paths(&self) -> Vec<PathBuf> {
-        let facts = &self.document_state.project_fs.facts;
-        self.document_state
-            .projects
-            .iter()
-            .filter_map(|p| facts.hierarchy_of(p.id))
-            .flat_map(SheetHierarchy::node_paths)
-            .map(Path::to_path_buf)
-            .collect()
+        hierarchy_exists_paths(self)
     }
+}
+
+fn hierarchy_request(app: &Signex) -> HierarchyRequest {
+    let document = &app.document_state;
+    let jobs = document
+        .projects
+        .iter()
+        .filter_map(|p| {
+            let pages = project_pages(Some(p));
+            let root = project_root_sheet_path(p).or_else(|| pages.first().cloned())?;
+            let mut open_refs: Vec<_> = document
+                .engines
+                .iter()
+                .filter(|(path, _)| {
+                    path_is_under(path, p.dir(), p.case_fold)
+                        || pages.iter().any(|page| {
+                            path_key_with(page, p.case_fold) == path_key_with(path, p.case_fold)
+                        })
+                })
+                .map(|(path, engine)| {
+                    let refs = engine
+                        .document()
+                        .child_sheets
+                        .iter()
+                        .map(|c| (c.name.clone(), c.filename.clone(), c.uuid))
+                        .collect();
+                    (path.clone(), refs)
+                })
+                .collect();
+            open_refs.sort_by(|a, b| a.0.cmp(&b.0));
+            Some(HierarchyJob {
+                id: p.id,
+                root,
+                pages,
+                fold: p.case_fold,
+                open_refs,
+            })
+        })
+        .collect();
+    HierarchyRequest { jobs }
+}
+
+fn hierarchy_exists_paths(app: &Signex) -> Vec<PathBuf> {
+    let facts = &app.document_state.project_fs.facts;
+    app.document_state
+        .projects
+        .iter()
+        .filter_map(|p| facts.hierarchy_of(p.id))
+        .flat_map(SheetHierarchy::node_paths)
+        .map(Path::to_path_buf)
+        .collect()
 }
 
 /// The Source Documents rows of `project`, in `.snxprj` order, with child
