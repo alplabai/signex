@@ -30,6 +30,8 @@ pub(crate) enum ValueFilter {
     /// A query's value word: the `value` parameter as a number, or its
     /// text read as one (`100nF` stored as text).
     Written(ValueWord),
+    /// No `value` parameter: a part whose value is set when it is placed.
+    Unset,
 }
 
 /// What a search asks.
@@ -72,6 +74,7 @@ impl PartSearch {
                 v.as_quantity().is_some_and(|q| word.equals(&q))
                     || ValueWord::parse(&v.display()).is_some_and(|read| word.same_value(&read))
             }),
+            Some(ValueFilter::Unset) => row.parameters.get("value").is_none(),
         };
         let package_ok = self.package.as_deref().is_none_or(|package| {
             row.parameters
@@ -128,7 +131,10 @@ pub(crate) fn search_parts(
 /// [`search_parts`]; when it finds nothing, no `value` was asked and the
 /// query's last word is a value (`cap 100nF`), the words before it again,
 /// keeping only the rows whose `value` is that word. That answer says so in
-/// `value_filter`; when it finds nothing too, the plain answer stands.
+/// `value_filter`. When no row has that value, the rows with no `value`
+/// set (parts whose value is set when placed) answer, flagged with
+/// `value_unmatched: true`; when there are none either, the plain answer
+/// stands.
 pub(crate) fn search_parts_or_value_word(
     library: &LibraryState,
     i18n: &I18n,
@@ -151,11 +157,23 @@ pub(crate) fn search_parts_or_value_word(
         ..search.clone()
     };
     let mut found = search_parts(library, i18n, &narrowed, allowed);
+    let mut unmatched = false;
     if found["count"].as_u64() == Some(0) {
-        return plain;
+        let generic = PartSearch {
+            value: Some(ValueFilter::Unset),
+            ..narrowed
+        };
+        found = search_parts(library, i18n, &generic, allowed);
+        if found["count"].as_u64() == Some(0) {
+            return plain;
+        }
+        unmatched = true;
     }
     if let Value::Object(map) = &mut found {
         map.insert("value_filter".into(), json!(word.text));
+        if unmatched {
+            map.insert("value_unmatched".into(), json!(true));
+        }
     }
     found
 }

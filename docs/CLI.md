@@ -3628,8 +3628,13 @@ given and its last word is a value with a prefix or unit (`100nF`, `4k7`,
 `22pF`; not a bare number), the words before it are searched again, keeping
 only the rows whose `value` parameter is that value (a measurement, or text
 that reads as one: `0.1uF` finds a `100nF`). That answer adds
-`"value_filter": "100nF"`; when it finds nothing too, the plain empty answer
-stands. A query that finds rows is never filtered.
+`"value_filter": "100nF"`. When no row has that value, the rows with no
+`value` set (a part whose value is set when it is placed, such as a stock
+resistor or capacitor) answer instead, with `"value_filter": "100nF"` and
+`"value_unmatched": true`; `value_unmatched` is left out when the value
+kept rows. A row whose `value` is set to another value is never listed.
+When no row is left either, the plain empty answer stands. A query that
+finds rows is never filtered. In a list, each query falls back on its own.
 
 ### Place or swap
 
