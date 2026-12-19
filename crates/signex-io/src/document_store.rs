@@ -1,11 +1,16 @@
 //! The port for storing design documents (ADR-0006, port table:
-//! `DocumentStore`). Completion-style: each write answers through its
-//! `Reply`. Only the whole-document write of write-ledger.md Stage C is here;
-//! reads and the other shapes land with their slices.
+//! `DocumentStore`). Completion-style: each read and write answers through
+//! its `Reply`. The whole-document write of write-ledger.md Stage C and the
+//! whole-document read are here; the other shapes land with their slices.
 
 use std::time::Instant;
 
-use crate::{EffectScope, Expect, Reply, StoreKey, WriteOutcome};
+use crate::{EffectScope, Expect, Failure, Reply, StoreKey, WriteOutcome};
+
+/// What one whole-document read completed with: the document's bytes, or
+/// why the store could not read them (`Failure::NotFound` when nothing is
+/// there).
+pub type ReadOutcome = Result<Vec<u8>, Failure>;
 
 /// One whole-document write.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +51,9 @@ pub trait DocumentStore: Send + Sync {
     /// Write `write.bytes` at `write.key` when `write.expect` holds, within
     /// `scope`.
     fn write(&self, scope: &EffectScope, write: DocumentWrite, reply: Reply<WriteOutcome>);
+
+    /// Read the whole document at `key`, within `scope`'s read confine.
+    fn read(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ReadOutcome>);
 }
 
 #[cfg(test)]
