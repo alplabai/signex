@@ -121,6 +121,11 @@ fn group(
     style: WindowControlsStyle,
     pal: Palette,
 ) -> Element<'static, Message> {
+    // No buttons on this side: no room either, as `group_width_for` counts
+    // it (the edge padding of an empty group shifted the menu row).
+    if buttons.is_empty() {
+        return Space::new().width(0.0).boxed();
+    }
     let build = |kind: &WindowButton| -> Element<'static, Message> {
         match style {
             WindowControlsStyle::MacNative => Space::new().boxed(),
