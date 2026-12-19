@@ -25,7 +25,9 @@ pub(crate) enum Purpose {
 
 /// The keys an admitted command's effects may touch: its operation's own
 /// target, never the whole confine its scope reaches. The count of effects
-/// is not bounded; their keys are.
+/// is not bounded; their keys are. The target is checked on the key text
+/// only; the store checks the confine on disk (links, junctions) when the
+/// effect runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum EffectTarget {
     /// The one key of the operation, such as the document a read opens.

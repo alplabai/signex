@@ -473,14 +473,17 @@ fn a_document_read_through_a_windows_link_out_of_the_root_is_refused() {
     std::os::windows::fs::symlink_file(other.path().join("a.snxsym"), dir.path().join("a.snxsym"))
         .expect("the file link is made");
     junction(&dir.path().join("sub"), &other.path().join("sub"));
+    std::fs::write(dir.path().join("own.snxsym"), b"ours").expect("written");
     let store = store_for(dir.path());
     let scope = scope_for(dir.path());
 
+    let plain = read(&store, &scope, key_in(dir.path(), &["own.snxsym"]));
     let through_file_link = read(&store, &scope, key_in(dir.path(), &["a.snxsym"]));
     let through_junction = read(&store, &scope, key_in(dir.path(), &["sub", "b.snxsym"]));
 
-    assert!(through_file_link.is_err(), "{through_file_link:?}");
-    assert!(through_junction.is_err(), "{through_junction:?}");
+    assert_eq!(plain, Ok(b"ours".to_vec()));
+    assert_eq!(through_file_link, Err(Failure::RefusedReference));
+    assert_eq!(through_junction, Err(Failure::RefusedReference));
 }
 
 /// `mklink /J link target`: a junction at `link` to the folder `target`.

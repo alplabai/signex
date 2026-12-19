@@ -50,12 +50,17 @@ impl Performer<'_> {
         admitted: Admitted,
         job: impl FnOnce(&Performer<'_>) -> T,
     ) -> T {
-        Self::within_deadline(ports, admitted, ANSWER_DEADLINE, job)
+        job(&Performer {
+            ports,
+            admitted,
+            deadline: ANSWER_DEADLINE,
+        })
     }
 
     /// [`Self::within`], waiting at most `deadline` for each answer. Tests
     /// pass a short one, so a store that never answers is not waited on for
     /// the whole deadline.
+    #[cfg(test)]
     pub(crate) fn within_deadline<T>(
         ports: &InstalledPorts,
         admitted: Admitted,
