@@ -24,8 +24,7 @@ use super::wire_runs::describe;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::handlers::library_place::part_payload;
-use crate::app::project_sheets::{ProjectSheetSet, lexically_normalize};
-use crate::app::state::scope::path_key_with;
+use crate::app::project_sheets::ProjectSheetSet;
 use crate::library::messages::ResolvedPlacement;
 use crate::library::state::OpenLibrary;
 
@@ -155,14 +154,6 @@ fn placed_answer(sheet: &signex_types::schematic::SchematicSheet, symbol: &Symbo
 }
 
 impl Signex {
-    /// The open library `named` names: its id, or the path of its `.snxlib`
-    /// file or folder, a relative one read from the edited sheet's project
-    /// folder. Paths are compared spelled out (`..` folded) under the
-    /// project's case rule; no file is looked at.
-    pub(crate) fn open_library_named(&self, named: &str) -> Result<&OpenLibrary, String> {
-        open_library_named(self, named)
-    }
-
     /// The designator of the part: `designator`, else the next free one as a
     /// click numbers it. A `designator` already in the project is accepted
     /// only for another unit of that very part (same library row) placed on
@@ -204,36 +195,6 @@ impl Signex {
     ) -> Result<CommandOutcome, String> {
         place_component_from_operands(self, args)
     }
-}
-
-fn open_library_named<'app>(app: &'app Signex, named: &str) -> Result<&'app OpenLibrary, String> {
-    let named = named.trim();
-    let id = Uuid::parse_str(named).ok();
-    let docs = &app.document_state;
-    let project = docs.edit_path().and_then(|p| docs.document_project(p));
-    let fold = crate::app::state::project_case::fold_of(project);
-    let base = project
-        .map(|p| p.dir().to_path_buf())
-        .or_else(|| {
-            docs.edit_path()
-                .and_then(Path::parent)
-                .map(Path::to_path_buf)
-        })
-        .unwrap_or_default();
-    let wanted = path_key_with(&lexically_normalize(&base.join(named)), fold);
-    let same = |path: &Path| path_key_with(&lexically_normalize(path), fold) == wanted;
-    app.library
-        .open_libraries
-        .iter()
-        .find(|lib| {
-            Some(lib.library_id) == id || same(&lib.root) || lib.root.parent().is_some_and(same)
-        })
-        .ok_or_else(|| {
-            format!(
-                "library `{named}` is not open; a project's libraries open with the project, \
-                     or name an open library by its id"
-            )
-        })
 }
 
 fn part_designator(

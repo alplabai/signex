@@ -204,3 +204,29 @@ fn an_entry_less_port_stretches_its_wire_when_dragged() {
         segments(&e)
     );
 }
+
+/// #4046, through the shared fixture: the kept GND port on R1.2 joins the
+/// local GND labels on R2.2 and R3.2 by name, as the netlist does. The guard
+/// used to join a kept port with `Global` / `Power` labels only, so its
+/// intent split the net and the move fell back with a false notice.
+#[test]
+fn a_kept_power_port_rejoins_the_same_name_local_labels_of_its_sheet() {
+    use signex_net::join_cases::label_port_join::{GND, PWR1, R1, R2, R3, one_sheet};
+    let mut e = move_with_unrelated_label(one_sheet(), PWR1);
+    let warnings = e.take_warnings();
+    assert!(warnings.is_empty(), "false warning: {warnings:?}");
+    let segs = segments(&e);
+    assert!(segs.iter().all(orthogonal), "diagonal wire: {segs:?}");
+    let port = (e.document().symbols.iter())
+        .find(|s| s.uuid == PWR1)
+        .expect("the port");
+    assert!((port.position.y - 30.0).abs() < 1e-9, "the port moved");
+    let (name, members) = net_of(e.document(), R1, "2");
+    assert_eq!(name, GND, "{members:?}");
+    for symbol in [R2, R3] {
+        assert!(
+            members.contains(&(symbol, "2".to_string())),
+            "{symbol}.2 left GND: {members:?}"
+        );
+    }
+}

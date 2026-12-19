@@ -27,7 +27,7 @@ pub use directives::{
     class_assignments, directive_net_classes, fill_pattern_classes, net_class_conflicts,
     net_parameters,
 };
-pub use directives::{DiffPair, blanket_net_classes, compile_masked, diff_pairs};
+pub use directives::{DiffPair, blanket_net_classes, compile_masked, diff_pairs, power_names};
 mod project_classes;
 pub use project_classes::{
     ProjectClassConflicts, ProjectNetClassConflict, SheetClassAssignment,
@@ -40,8 +40,8 @@ pub use diff_pair_classes::{
 };
 mod net_parameters;
 pub use net_parameters::{
-    NetParamMembers, NetParameterRow, carried_names, is_user_named_net, net_param_members,
-    net_parameter_rows, sheet_net_members,
+    NetParamMembers, NetParameterRow, carried_names, is_user_named_net, names_net_globally,
+    net_param_members, net_parameter_rows, sheet_net_members,
 };
 mod diff_pair_partners;
 pub use diff_pair_partners::{
@@ -62,16 +62,20 @@ mod bus_intent;
 pub use bus_intent::{BusExtra, BusExtraKind, BusIntent, bus_intent, bus_reaches_other_sheets};
 #[cfg(test)]
 mod fixtures;
+#[cfg(any(test, feature = "test-support"))]
+pub mod join_cases;
 mod join_rule;
+#[cfg(test)]
+mod label_port_join_tests;
 pub use build::name_choice::unpadded_or;
 pub use build::{
     ConnectedPoints, EndSpec, ExtraItem, ExtraKind, FloodElements, IntentNet, NameChange,
     NetExtent, PinDetach, PlacementIntent, RunEnd, SegmentIndex, SheetConnectivity,
     SheetPinContacts, WireIntent, best_net_name_of, build_netlist, connected_net_items,
     connected_points, flood_net_elements, has_connection_anchor, is_connection_kind, is_power_flag,
-    logical_connectivity, name_carrying_ports, name_carrying_tips, net_extent_at,
-    net_reaches_other_sheets, pin_detach, placement_contacts, placement_intent, point_on_segment,
-    pt_key, wire_intent,
+    label_joins_by_name, logical_connectivity, name_carrying_ports, name_carrying_tips,
+    net_extent_at, net_reaches_other_sheets, pin_detach, placement_contacts, placement_intent,
+    point_on_segment, pt_key, wire_intent,
 };
 pub use bus::{BusAnalysis, BusGeometry, BusGroup, BusLabelName, EntryAttachment, analyse_buses};
 
@@ -99,6 +103,8 @@ pub use project::{
     with_page_number,
 };
 pub use project::{CrossRefPartner, PortCrossRef};
+/// The nets an edit joined or split, by their component pins.
+pub use project::{NetJoin, NetRegroups, NetSplit, project_net_regroups};
 
 mod compiled;
 #[cfg(test)]

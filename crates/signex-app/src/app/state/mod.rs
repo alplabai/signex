@@ -76,6 +76,7 @@ pub(crate) mod project_hierarchy;
 mod project_modules;
 mod project_task;
 mod quit_wait_unsaved;
+mod rail_checks;
 mod reference_policy;
 mod revisions;
 mod row_retable;
@@ -91,6 +92,8 @@ mod tab_placements;
 mod ui;
 pub(crate) mod untrusted_file;
 pub(crate) mod volume_case;
+#[cfg(test)]
+mod window_fullscreen_tests;
 pub(crate) mod window_hierarchies;
 mod window_scales;
 mod window_sizes;
