@@ -9,6 +9,7 @@ use super::context::{EMPTY, ExtensionContext};
 use super::points::NewProjectDraft;
 use super::{DocumentReader, ExtensionId, ExtensionMsg};
 use crate::app::Message;
+use crate::styles::TextScale;
 
 /// What a view hook may read while it draws: the theme and the language
 /// the rest of the window draws in, the active context and the open
@@ -48,6 +49,8 @@ pub struct ViewContext<'a> {
     /// The extension the view belongs to: [`Self::panel_shown`] answers
     /// for its panels only.
     owner: Option<&'a ExtensionId>,
+    /// The editor's text scale, read by [`Self::text_scale`].
+    text_scale: TextScale,
 }
 
 /// The page the main window shows, as a title bar item reads it in
@@ -84,7 +87,23 @@ impl<'a> ViewContext<'a> {
             page: Page::default(),
             shown_panels: &[],
             owner: None,
+            text_scale: TextScale::DEFAULT,
         }
+    }
+
+    /// The editor's text scale (#4084): the text sizes, spacing steps and
+    /// chrome lengths the app's own views draw with at the Text size
+    /// preference, the Preferences draft while the dialog previews one.
+    /// Read it instead of `TypeScale::DEFAULT` so a view follows the
+    /// preference. A view the host draws without it reads the default.
+    pub fn text_scale(&self) -> TextScale {
+        self.text_scale
+    }
+
+    /// The same view context, reading `text_scale` as the editor's text
+    /// scale.
+    pub(crate) fn with_text_scale(self, text_scale: TextScale) -> Self {
+        Self { text_scale, ..self }
     }
 
     /// Whether the panel `key`, one of this extension's own, is on screen

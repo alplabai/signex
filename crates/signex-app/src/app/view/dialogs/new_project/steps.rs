@@ -60,7 +60,8 @@ fn new_project_step_body<'a>(
     let extension = surface.extension;
     let cx = ViewContext::new(tokens, i18n)
         .with_new_project(&state.steps.draft)
-        .with_documents(DocumentReader::of(app));
+        .with_documents(DocumentReader::of(app))
+        .with_text_scale(app.ui_state.text_scale);
     let body = surface.view(cx, value).map(move |value| {
         step(ExtensionStepMsg::ValueEdited {
             extension: extension.to_owned(),

@@ -2,15 +2,17 @@
 //!
 //! The colour tokens in [`super::tokens`] stop a view from hard-coding a
 //! colour; these stop it from hard-coding `.size(11)` / `.padding([4, 14])`.
-//! Both scales are pure functions of a single base size, so a future
-//! base-font-size preference rescales the whole chrome from one number. The
-//! values live in `signex_widgets::theme_ext` so widgets read the same scale.
+//! Both scales are pure functions of a single base size, so the Text size
+//! preference rescales the whole chrome from one number. The values live
+//! in `signex_widgets::theme_ext` so widgets read the same scale.
 //!
-//! There is no base-size preference yet (only `ui_font` is persisted), so
-//! views read [`TypeScale::default`] / [`Spacing::default`], which is the
-//! scale at [`DEFAULT_BASE_SIZE`]. Threading a user preference means
-//! replacing those two calls with `TypeScale::from_base(pref)`. Fixed chrome
-//! lengths go through [`chrome_px`] so they move with the same base.
+//! The live scale is [`TextScale`] (#4084), kept in `UiState::text_scale`
+//! and passed to a view as an argument; a threaded view reads
+//! `scale.type_scale` / `scale.spacing` and `scale.chrome_px(..)`. Views
+//! not threaded yet still read the per-file `TypeScale::DEFAULT` consts,
+//! the scale at [`DEFAULT_BASE_SIZE`]; `scripts/check_text_scale.sh` keeps
+//! their count from growing. Fixed chrome lengths go through [`chrome_px`]
+//! (or `TextScale::chrome_px`) so they move with the same base.
 //!
 //! # Mapping from the pre-token literals
 //!
@@ -32,6 +34,7 @@
 //! Literals outside the table fold onto `heading` (15, 16), `display` (20),
 //! `glyph` (24), `banner` (the 64 px pause icon) and `micro` (4, separator rows).
 
+pub use signex_widgets::text_scale::TextScale;
 pub use signex_widgets::theme_ext::{
     DEFAULT_BASE_SIZE, HAIRLINE, LINE_HEIGHT, Spacing, TypeScale, chrome_px,
 };

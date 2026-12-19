@@ -113,6 +113,8 @@ fn restore_appearance_defaults(app: &mut Signex) {
         crate::ui_scale::scale_to_percent(crate::ui_scale::parse_ui_scale(None).scale);
     // `parse_ui_scale(None)` is the reader's no-file answer, as for the
     // rest; `read_ui_scale_pref_from` only adds a log line on top.
+    ui.preferences_draft_text_size_px = crate::text_size::parse_text_size(None).px;
+    ui.sync_text_scale();
     ui.preferences_draft_wheel_mode = f::read_wheel_mode_pref_from(None);
     ui.preferences_draft_layer_switcher = f::read_layer_switcher_pref_from(None);
     ui.preferences_draft_selected_segment = f::read_selected_segment_pref_from(None);

@@ -47,6 +47,10 @@ pub fn view_footprint<'a>(
     grid_visible: bool,
 ) -> Element<'a, LibraryMessage> {
     use crate::library::editor::footprint::state::EditorMode;
+    // The editor bar, its trailing sketch items and the chip row beside it
+    // stay at the default text size together until the library editors
+    // are threaded (#4084), so the bar never mixes two sizes.
+    let scale = crate::styles::TextScale::DEFAULT;
     // v0.16.2.2 — footprint canvas uses Altium PCB-editor colours
     // regardless of the active app theme. Background pure black,
     // grid dark navy. Pads / silk / courtyard already render via
@@ -73,7 +77,7 @@ pub fn view_footprint<'a>(
     use crate::library::editor::footprint::pads_active_bar;
     let trailing = super::sketch_info_bar::editor_bar_items(editor, tokens, i18n);
     let chrome = move || {
-        let bar = pads_active_bar::mode_switcher_bar(editor, tokens, i18n, trailing);
+        let bar = pads_active_bar::mode_switcher_bar(editor, tokens, i18n, trailing, scale);
         super::dof_chip::chrome_row(editor, tokens, i18n, bar, bar_size)
     };
     // v0.18.11.1 — canvas-overlay multi-footprint tab strip removed.
@@ -138,7 +142,11 @@ pub fn view_footprint<'a>(
         // No chips in 3D: the editor bar alone, with no sketch items.
         EditorMode::View3d => stack
             .push(pads_active_bar::mode_switcher_overlay(
-                editor, tokens, i18n, None, bar_size,
+                editor,
+                tokens,
+                i18n,
+                None,
+                (bar_size, scale),
             ))
             .boxed(),
     };

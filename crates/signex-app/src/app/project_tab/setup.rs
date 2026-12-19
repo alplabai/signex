@@ -34,13 +34,14 @@ fn edited(project_id: ProjectId) -> impl Fn(NewProjectMsg) -> Message + Clone + 
 /// The section (mockup row 37): the page header with Save as profile, the
 /// profile cards, then the PCB rules and Schematic cards side by side.
 /// `draft` is the half-edited state, else the stored values are shown.
+/// The Agent journals group draws at `scale` (#4084).
 pub(super) fn view<'a>(
     project: &LoadedProject,
     draft: Option<&NewProjectState>,
     journal_lines_draft: Option<&'a str>,
     users: &[UserProfile],
-    i18n: &I18n,
-    tokens: &ThemeTokens,
+    (i18n, tokens): (&I18n, &ThemeTokens),
+    scale: crate::styles::TextScale,
 ) -> Element<'a, Message> {
     let stored;
     let state = match draft {
@@ -67,8 +68,8 @@ pub(super) fn view<'a>(
     body.push(super::agent_journals::view(
         project,
         journal_lines_draft,
-        i18n,
-        tokens,
+        (i18n, tokens),
+        scale,
     ));
     section_with_action(
         ids::PROJECT_SECTION_SETUP,

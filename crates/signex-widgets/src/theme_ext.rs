@@ -365,7 +365,7 @@ pub fn accent_bg(tokens: &ThemeTokens) -> container::Style {
 pub const DEFAULT_BASE_SIZE: f32 = 12.0;
 
 /// The base the step ratios were authored against (the pre-#1956 `body`).
-const REFERENCE_BASE_SIZE: f32 = 11.0;
+pub(crate) const REFERENCE_BASE_SIZE: f32 = 11.0;
 
 /// A fixed chrome length, authored in px at an 11 px base, scaled to the
 /// default base so it keeps its proportion to the text it holds.
@@ -385,8 +385,10 @@ pub const LINE_HEIGHT: f32 = 1.375;
 /// stays 1 px at any base size.
 pub const HAIRLINE: f32 = 1.0;
 
-/// Text sizes, smallest to largest.
+/// Text sizes, smallest to largest. Built with [`TypeScale::from_base`],
+/// never a struct literal outside this crate: it is extension API (#4084).
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct TypeScale {
     /// The count on a 12 px badge pinned to a bar button's corner.
     pub badge: f32,
@@ -443,8 +445,10 @@ impl Default for TypeScale {
     }
 }
 
-/// Padding / gap steps, smallest to largest.
+/// Padding / gap steps, smallest to largest. Built with
+/// [`Spacing::from_base`], never a struct literal outside this crate (#4084).
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Spacing {
     /// Hairline gaps between tightly packed items.
     pub xs: f32,

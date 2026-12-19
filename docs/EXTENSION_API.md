@@ -317,7 +317,15 @@ that is the surface's state:
 | `escape(&self, cx: ViewContext) -> Option<ExtensionMsg>` | On Esc, and only for a full-window surface on screen or a shown dock panel; a Start-screen section is never asked (#4039; see "Esc in a surface"). Pure, like `view`. | `None`, the Esc goes on |
 
 `ViewContext` carries the theme tokens and the language the window draws in,
-and the active context (`cx.context`, see "The active context"). A message the
+and the active context (`cx.context`, see "The active context"). It also
+carries the editor's text scale, `cx.text_scale()` (#4084): the text sizes
+(`type_scale`), spacing steps (`spacing`) and chrome lengths (`chrome_px`)
+the app's own views draw with at the Text size preference, the Preferences
+draft while the dialog previews one. A view sizes its text and gaps from it
+rather than from `TypeScale::DEFAULT`, so it follows the preference. The
+type is `extension::styles::TextScale`. A panel, a full-window surface, a
+Project Options section, a New Project step and a title bar item read the
+live scale; a Start-screen section reads the default size for now. A message the
 view sends is made with `ExtensionMsg::for_view(owner, key, payload)`; the
 update loop hands it to that surface's `update`. A key the extension did not
 register sends it to the extension's own `update`. A panel and a section of
@@ -1461,6 +1469,9 @@ behaviour:
   form checkbox.
 - `signex_app::extension::styles::{DialogIcon, PillTone}`: a notice's icon
   and a pill's tone.
+- `signex_app::extension::styles::{TextScale, TypeScale, Spacing}`: the
+  editor's text scale a view reads from `ViewContext::text_scale` (#4084),
+  and its text-size and spacing steps.
 - `signex_app::extension::project_thumbnail::sheet_canvas`: a sheet
   canvas's colours in a theme (`signex_types::theme::CanvasColors`).
 
@@ -1675,6 +1686,10 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
 - Added within version 1 (an addition, so the version stays 1): a title
   bar item's minimum text (`TitleBarItemShape::{with_min_text, min_text}`,
   #4039; see "Items sized to their content, and split items").
+- Added within version 1 (an addition, so the version stays 1): the
+  editor's text scale, `ViewContext::text_scale`, and
+  `extension::styles::{TextScale, TypeScale, Spacing}` (#4084; see "Views:
+  panels and sections").
 
 ## Implementation notes (version 1 defaults)
 

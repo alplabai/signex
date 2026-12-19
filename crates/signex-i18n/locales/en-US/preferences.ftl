@@ -114,6 +114,10 @@ preferences-appearance-pin-selection = Pin Selection
 preferences-appearance-pin-selection-help = How a click selects a pin on the symbol editor canvas — the pin body only, or its name and number labels too.
 preferences-appearance-ui-scale = Interface scale
 preferences-appearance-ui-scale-help = Scales text, panels, menus and dialogs on top of the display scale. Applied to every window when you save.
+preferences-appearance-text-size = Text size
+preferences-appearance-text-size-help = The size of text, and the spacing around it. Some parts of the app follow it now and the rest will in coming updates. Shown while you choose; kept when you save.
+# Readout beside the Text size slider. $px is a whole number of pixels.
+preferences-appearance-text-size-value = { $px } px
 preferences-appearance-zoom-speed = Zoom speed
 preferences-appearance-zoom-speed-help = How far one mouse-wheel notch, or a middle-button drag, zooms on the schematic, PCB, symbol and footprint canvases.
 preferences-appearance-trackpad-pan = Two-finger scroll pans
