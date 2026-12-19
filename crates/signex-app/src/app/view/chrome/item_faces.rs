@@ -213,7 +213,7 @@ fn title_bar_shaped_item<'a>(
             part_ink,
             part_fill,
             is_open,
-            iced::border::right(SHAPED_RADIUS),
+            iced::border::Radius::default().right(SHAPED_RADIUS),
         ));
         // Each part has its own tooltip: the arrow's may differ (#4039).
         let tip = |part: Element<'a, Message>, label| {
