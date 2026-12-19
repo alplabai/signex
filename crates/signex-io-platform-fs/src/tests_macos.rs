@@ -71,20 +71,28 @@ fn a_fat32_volume_binds_no_root() {
     );
 }
 
-/// The persistent-id check binds roots only: a write into a FAT32 volume
-/// mounted under an APFS root lands, since its temporary file's id is only
-/// compared while that file is held open.
+/// Fail-closed below a root too: a write into a FAT32 volume mounted under
+/// an APFS root is refused (`NoStableIdentity`), and nothing is left there.
 #[test]
-fn a_write_into_a_fat32_mount_under_a_root_lands() {
+fn a_write_into_a_fat32_mount_under_a_root_is_refused() {
     let dir = tempfile::tempdir().expect("a temp folder");
     let volume = Attached::new(dir.path(), "MS-DOS FAT32");
     let root = Root::open(dir.path()).expect("the APFS root opens");
     let file = volume.mount.join("a.txt");
 
-    root.write(&file, b"bytes", Landing::Replace, Links::FollowInside)
-        .expect("the write lands");
+    let write = root.write(&file, b"bytes", Landing::Replace, Links::FollowInside);
 
-    assert_eq!(std::fs::read(&file).expect("the file reads"), b"bytes");
+    assert!(
+        matches!(write, Err(ref e) if matches!(e.cause, ConfineError::NoStableIdentity)),
+        "{write:?}"
+    );
+    let left: Vec<_> = std::fs::read_dir(&volume.mount)
+        .expect("the mount lists")
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name())
+        .filter(|name| !name.to_string_lossy().starts_with('.'))
+        .collect();
+    assert!(left.is_empty(), "nothing is left in the mount: {left:?}");
 }
 
 /// The capability is read on the volume, not assumed: the temp folder's
