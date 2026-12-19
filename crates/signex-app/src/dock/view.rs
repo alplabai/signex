@@ -9,7 +9,7 @@ use super::graphite;
 use super::measure;
 use super::tab_fit;
 use super::types::*;
-use crate::extension::points::PanelBodyMode;
+use crate::extension::points::{PanelBodyMode, PanelChrome};
 use crate::icons;
 use crate::kit::{Panel, PanelBody, PanelTabs, TabsEdge, inset};
 use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
@@ -315,9 +315,17 @@ impl DockArea {
             .then(|| panels::graphite::last_commit_line(ctx))
             .flatten()
             .map(|line| line.map(DockMessage::Panel).boxed());
-        let mut panel = Panel::new(active_title, body)
-            .actions(actions)
-            .tabs(PanelTabs::Strip(tab_strip), TabsEdge::Bottom);
+        // A panel that draws its own header gets the slim controls row only.
+        let own_header = region
+            .panels
+            .get(region.active)
+            .is_some_and(|panel| has_own_header(extensions, *panel));
+        let mut panel = if own_header {
+            Panel::untitled(actions, body)
+        } else {
+            Panel::new(active_title, body).actions(actions)
+        }
+        .tabs(PanelTabs::Strip(tab_strip), TabsEdge::Bottom);
         if let Some(footer) = footer {
             panel = panel.footer(footer);
         }
@@ -447,11 +455,12 @@ impl DockArea {
             icons::icon_close(ctx.theme_id),
             Some(DockMessage::DockFloating(idx)),
         ));
-        let panel = Panel::new(
-            label.into(),
-            panel_body(kind, ctx, library, extensions, grid),
-        )
-        .actions(actions)
+        let body = panel_body(kind, ctx, library, extensions, grid);
+        let panel = if has_own_header(extensions, kind) {
+            Panel::untitled(actions, body)
+        } else {
+            Panel::new(label.into(), body).actions(actions)
+        }
         .on_title_drag(
             DockMessage::StartDragFloating(idx),
             Some(DockMessage::FloatingDragEnd(idx)),
@@ -516,6 +525,22 @@ fn extension_body_mode(
     extensions
         .panel(panel.key())
         .map_or(panel.body(), |registered| registered.body())
+}
+
+/// Whether `kind` is an extension panel that draws its own header, as its
+/// extension registered it, whichever copy of the kind the dock holds. The
+/// dock and the panel window both ask this.
+pub(crate) fn has_own_header(
+    extensions: &crate::extension::ExtensionHost,
+    kind: PanelKind,
+) -> bool {
+    let PanelKind::Extension(panel) = kind else {
+        return false;
+    };
+    let chrome = extensions
+        .panel(panel.key())
+        .map_or(panel.chrome(), |registered| registered.chrome());
+    chrome == PanelChrome::OwnHeader
 }
 
 /// The name of a collapsed panel on the side rail, in `i18n`'s language.

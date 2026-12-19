@@ -78,7 +78,7 @@ fn host(fill: bool) -> (ExtensionHost, ExtensionPanelKind) {
     (host, kind)
 }
 
-fn grid() -> SheetGrid {
+pub(crate) fn grid() -> SheetGrid {
     SheetGrid {
         visible: true,
         pitch_mm: 2.54,
@@ -272,14 +272,14 @@ fn a_fill_body_docked_keeps_its_bottom_row_inside_a_small_panel() {
 }
 
 /// A dock with `kind` alone in its right region.
-fn dock_with(kind: ExtensionPanelKind) -> DockArea {
+pub(crate) fn dock_with(kind: ExtensionPanelKind) -> DockArea {
     let mut dock = DockArea::new();
     dock.add_panel(PanelPosition::Right, PanelKind::Extension(kind));
     dock
 }
 
 /// The right region as the app draws a dock side: tabs, title and body.
-fn right_region<'a>(
+pub(crate) fn right_region<'a>(
     dock: &'a DockArea,
     app: &'a Signex,
     host: &'a ExtensionHost,

@@ -472,6 +472,30 @@ mode from the registered kind, so a copy kept from before `set` opens the
 same panel with the registered mode, and a saved layout restores it at its
 place.
 
+**The panel's header (`PanelChrome`).** By default (`PanelChrome::Host`) the
+host draws the panel's title bar: its name, its actions and the controls of
+the place it is in. A panel that draws its own header in its body (a title
+with a status, a mode switch) registers `PanelChrome::OwnHeader`:
+
+```rust
+let chat = points.panels.add("ext.sample.chat", title_id, PanelPosition::Right, ChatView::default())?;
+points.panels.set(chat.with_chrome(PanelChrome::OwnHeader))?;
+```
+
+The host then draws no title bar for it: no name, no band, no hairline, in
+the dock, in a floating card and in a panel window alike. The panel still
+has to be closable and movable, so the host keeps one slim row of its
+controls above the body, in the panel fill and right-aligned: collapse and
+close when docked, close when floating, Dock back and close in a panel
+window. The row is also what moves a floating card and a panel window. The
+body starts under that row, so the panel's header is the first thing in it.
+A collapsed panel is a tab on the rail, which never had a title bar; the
+tab is named by the catalog title the panel was added with, as for every
+panel. The tab strip of the dock is unchanged. `with_chrome` and `set`
+work like `with_body`; the chrome is not part of the panel's identity, and
+the dock reads it from the registered kind. `PanelChrome` is
+`#[non_exhaustive]`.
+
 Every installed extension's panels are listed in the status bar's panel
 list, in an Extensions group after the built-in groups, and in the View menu,
 in a View ▸ Extensions submenu after the built-in panel rows, each row
@@ -1552,7 +1576,7 @@ change.
 `InstallError`, `MenuRoot` and `PcbBarGroup` are `#[non_exhaustive]`, like
 the enums `signex_app::extension` defines itself (`StartScreenSlot`,
 `RegisterError`, `EditKind`, `SelectedObject`, `NewProjectClosed`,
-`TitleBarItemPart`, `SurfaceChrome`, the canvas mark enums) and `DocumentContent`, which it re-exports, so a new
+`TitleBarItemPart`, `SurfaceChrome`, `PanelChrome`, the canvas mark enums) and `DocumentContent`, which it re-exports, so a new
 variant is an addition: a `match` on one of them from another crate needs a
 `_` arm, and one without it does not compile. (The repository has no
 `compile_fail` doctest for this; the attribute is the guard.)
@@ -1758,6 +1782,12 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   control_width, MIN_CONTROL_WIDTH, MAX_CONTROL_WIDTH, round, is_round,
   without_popover_padding, has_popover_padding}`, #4039; see "Title bar
   item").
+- Added within version 1 (an addition, so the version stays 1): the kit's
+  chip with an icon, `extension::kit::icon_chip` (#4090; see "Graphite kit
+  pieces").
+- Added within version 1 (an addition, so the version stays 1): a panel
+  that draws its own header, `PanelChrome`,
+  `ExtensionPanelKind::{with_chrome, chrome}` (#4090; see "Dock panels").
 
 ## Implementation notes (version 1 defaults)
 

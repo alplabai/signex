@@ -24,6 +24,9 @@ pub(super) struct StripFacts {
     pub(super) actions: Vec<Element<'static, Message>>,
     pub(super) dock_back_tip: signex_i18n::Localized,
     pub(super) theme: ThemeId,
+    /// The panel draws its own header (an extension panel registered with
+    /// `PanelChrome::OwnHeader`): no name and no document in the bar.
+    pub(super) own_header: bool,
 }
 
 /// The window's content as one `kit::panel`. Borderless, it has the title bar
@@ -56,6 +59,20 @@ pub(super) fn window_panel<'a>(
         crate::icons::icon_chrome_window_close(facts.theme),
         Message::Window(WindowMsg::DialogCloseClicked(window)),
     );
+    let drag = Message::Window(WindowMsg::DialogTitleBarPressed(window));
+    if facts.own_header {
+        // The panel's header is in its body: the host keeps one slim row,
+        // which moves the window and holds Dock back and the close.
+        let close = crate::kit::icon_button(
+            tokens,
+            crate::icons::icon_chrome_window_close(facts.theme),
+            Some(Message::Window(WindowMsg::DialogCloseClicked(window))),
+        );
+        let mut actions = facts.actions;
+        actions.extend([dock_back, close]);
+        let panel = Panel::untitled(actions, body).on_title_drag(drag, None);
+        return crate::kit::panel(tokens, panel);
+    }
     let document = facts.document.unwrap_or_default();
     // The buttons take their own presses; the rest of the bar moves the
     // window.
@@ -63,10 +80,7 @@ pub(super) fn window_panel<'a>(
         .subtitle(signex_i18n::UserText::new(document).into())
         .actions(facts.actions)
         .end_controls(vec![dock_back, close])
-        .on_title_drag(
-            Message::Window(WindowMsg::DialogTitleBarPressed(window)),
-            None,
-        );
+        .on_title_drag(drag, None);
     crate::kit::panel(tokens, panel)
 }
 
@@ -162,6 +176,7 @@ fn view_detached_panel_window(
         actions,
         dock_back_tip: signex_i18n::t!(i18n, signex_i18n::menu_ids::CTX_DOCK_BACK),
         theme: app.ui_state.effective_theme_id(),
+        own_header: crate::dock::has_own_header(&app.extensions, kind),
     };
     let panel = window_panel(facts, borderless, body, &ctx.tokens);
     // A window the OS decorates (native macOS controls) keeps its own
@@ -224,6 +239,7 @@ mod tests {
             actions: Vec::new(),
             dock_back_tip: signex_i18n::t!(en, signex_i18n::menu_ids::CTX_DOCK_BACK),
             theme: ThemeId::GraphiteLight,
+            own_header: false,
         }
     }
 
@@ -306,6 +322,43 @@ mod tests {
             body(),
             &signex_types::theme::theme_tokens(ThemeId::GraphiteDark),
         );
+    }
+
+    /// A panel that draws its own header has no name and no document in the
+    /// window's bar, and the slim row still moves the window and closes it.
+    #[test]
+    fn an_own_header_panel_window_has_no_name_but_drags_and_closes() {
+        const WINDOW: iced::Size = iced::Size::new(300.0, 200.0);
+        let t = signex_types::theme::theme_tokens(ThemeId::GraphiteLight);
+        let window = iced::window::Id::unique();
+        let built = |own_header: bool| {
+            let mut strip = facts(Some("e1m-carrier.snxpcb"));
+            strip.window = window;
+            strip.own_header = own_header;
+            window_panel(strip, true, body(), &t)
+        };
+        let host_texts = crate::layout_probe::lay_out_texts(built(false), WINDOW);
+        for want in ["Projects", "e1m-carrier.snxpcb", "body"] {
+            crate::layout_probe::find(&host_texts, want);
+        }
+        let own_texts = crate::layout_probe::lay_out_texts(built(true), WINDOW);
+        assert!(own_texts.iter().all(|x| x.text != "Projects"));
+        assert!(own_texts.iter().all(|x| x.text != "e1m-carrier.snxpcb"));
+        crate::layout_probe::find(&own_texts, "body");
+
+        let click = |at: iced::Point| {
+            crate::layout_probe::messages_on_click_at(built(true), WINDOW, None, at)
+        };
+        let drag = click(iced::Point::new(8.0, 8.0));
+        assert!(drag.iter().any(|m| matches!(
+            m,
+            Message::Window(WindowMsg::DialogTitleBarPressed(w)) if *w == window
+        )));
+        let close = click(iced::Point::new(WINDOW.width - SP.xs - 4.0, SP.xs + 4.0));
+        assert!(close.iter().any(|m| matches!(
+            m,
+            Message::Window(WindowMsg::DialogCloseClicked(w)) if *w == window
+        )));
     }
 
     /// Dock back closes the panel's window; once the OS reports it gone the

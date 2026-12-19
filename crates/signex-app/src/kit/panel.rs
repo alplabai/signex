@@ -289,7 +289,14 @@ fn title_bar<'a, M: Clone + 'a>(
         .center_y(Length::Fixed(PANEL_TITLE_HEIGHT))
         .style(band(fill, ink, line, TabsEdge::Bottom))
         .boxed();
-    let (press, release) = drag;
+    drag_area(bar, drag)
+}
+
+/// `bar` as a drag handle when it has a press or a release message.
+fn drag_area<'a, M: Clone + 'a>(
+    bar: Element<'a, M>,
+    (press, release): (Option<M>, Option<M>),
+) -> Element<'a, M> {
     if press.is_none() && release.is_none() {
         return bar;
     }
@@ -450,7 +457,13 @@ pub fn panel<'a, M: Clone + 'a>(tokens: &ThemeTokens, spec: Panel<'a, M>) -> Ele
                 (spec.on_title_press, spec.on_title_release),
             ));
         }
-        None if !spec.actions.is_empty() => column = column.push(actions_bar(tokens, spec.actions)),
+        // The slim row is a drag handle too, when the panel has a drag.
+        None if !spec.actions.is_empty() => {
+            column = column.push(drag_area(
+                actions_bar(tokens, spec.actions),
+                (spec.on_title_press, spec.on_title_release),
+            ));
+        }
         None => {}
     }
     let strip = match spec.tabs {
