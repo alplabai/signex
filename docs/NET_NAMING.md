@@ -127,6 +127,28 @@ netlist suffixed one (`GND_3`). Designs that had that split now get one net,
 and Update PCB lists the join as changes to review. `signex_net::label_joins_by_name`
 holds the rule.
 
+**Renaming a rail.** Renaming a power port renames what the netlist joins to it
+by name, in one undo step, so the net does not split (#4071): every power port,
+power label and Port of the name on the project's sheets, closed ones included,
+and the net labels of the name on each sheet that has one of those. Names
+compare without their surrounding whitespace. A net label on a sheet without
+one is that sheet's own net and keeps its name. So do a sheet entry, the pin on
+the parent's sheet symbol and the member names of a bus.
+
+A rename can still change which pins are one net. It joins two nets when the
+new name is in use: a Port, power label or power port of that name anywhere, or
+a net label of that name on a sheet of the rail. It splits the net when part of
+it hung on a name that stayed: a sheet pin bound to a Port of the old name, or a
+bus member. The rename goes through either way, as one undo step, and Messages
+warns: one line names the nets it joined, one the nets it split and the sheet
+pins, sheet entries and net labels that still have the old name. (ERC alone
+does not show the split: a pin that still matches a sheet entry of the child is
+not reported.) The warnings compare the component pins of the project netlist
+before and after the rename, so a net that only got another name is not
+reported. A sheet that is missing or refused, or that a loose sheet places, is
+not in the comparison, and a warning names it. A net without a component pin,
+and anything under a Compile Mask, is not compared, and no warning says so.
+
 A child sheet placed twice is two placements of one file. A sheet entry `X` in
 it joins whatever the parent wires to `X` on each placement, so the two
 placements never short together through it.

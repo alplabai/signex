@@ -7,7 +7,6 @@
 use std::path::Path;
 
 use serde_json::{Value, json};
-use signex_i18n::RenderTranslatable;
 use signex_library::adapters::local_git::{LibraryInitOptions, LocalGitAdapter};
 use signex_library::library_file::{FORMAT_TOKEN, LibrarySection, SnxlibManifest};
 use signex_library::manifest::{LibraryMode, UsersConfig, WorkflowConfig};
@@ -513,11 +512,23 @@ fn run_headless(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome
     app.run_headless_command_in_test(&command, args).0
 }
 
+/// The whole refusal of a relative path outside a headless run's scope (the
+/// #4048 ruling): not a library of the run's project, never "not open", and
+/// no word of another project.
+fn not_of_the_run(named: &str) -> String {
+    format!(
+        "library `{named}` is not a library of the run's project; a relative path names only a \
+         library of the project or sheet the run was started on, so name an open library by its \
+         id or the absolute path of its .snxlib"
+    )
+}
+
 /// #4048: a headless run started on P reads relative library paths against
-/// P alone. With Q open and its sheet edited, a row write and a read by Q's
-/// relative path get exactly the plain refusal, whether the path is Q's open
-/// library or nothing, and Q's files keep their bytes. Inside the scope the
-/// reasons are the detailed ones, and a run started on Q reaches Q's library.
+/// P alone, whichever sheet is edited. With Q open and its sheet edited, a
+/// row write by the path both projects use lands in P's library and Q's files
+/// keep their bytes; a `document` in Q is refused with one text, whether the
+/// path is Q's open library or nothing. Inside the scope the reasons are the
+/// detailed ones, and a run started on Q reaches Q's library.
 #[test]
 fn a_headless_run_reads_a_relative_library_path_only_against_its_own_project() {
     let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -525,7 +536,6 @@ fn a_headless_run_reads_a_relative_library_path_only_against_its_own_project() {
     let id_q = add_project_q(&mut app, b.path());
     app.scope_libraries_to_run(a.path().join("P.snxprj"));
     let before = folder_bytes(b.path());
-    let plain = |named: &str| format!("library `{named}` is not open");
     let root_of = |app: &Signex, id: Uuid| {
         let library = app
             .library
@@ -551,51 +561,59 @@ fn a_headless_run_reads_a_relative_library_path_only_against_its_own_project() {
     }
     assert_eq!(app.library_path(&id_q.to_string()), Ok(root_of(&app, id_q)));
 
+    let before_p = folder_bytes(a.path());
     let write = run_headless(
         &mut app,
         "library_add_row",
         &["library=libs/Parts", "table=R", "part=R-9"],
     );
-    let CommandOutcome::Disabled { reason } = write else {
-        panic!("not refused: {write:?}");
-    };
-    assert_eq!(reason.render_en_us(), plain("libs/Parts"));
-    for named in ["libs/Parts", "libs/Gone", "libs/Other"] {
-        assert_eq!(app.library_path(named), Err(plain(named)), "{named}");
-    }
-    let on_q = format!("document={}", b.path().join("Q.snxprj").display());
-    let (_, read) = args_of("query_library", &["library=libs/Parts".into(), on_q]);
-    assert_eq!(
-        app.open_library_named("libs/Parts", &read)
-            .map(|l| l.library_id),
-        Err(plain("libs/Parts"))
+    assert!(
+        !matches!(&write, CommandOutcome::Disabled { .. }),
+        "{write:?}"
     );
+    assert_ne!(folder_bytes(a.path()), before_p, "P's library is written");
+    let (on_p, on_q) = (
+        format!("document={}", a.path().join("P.snxprj").display()),
+        format!("document={}", b.path().join("Q.snxprj").display()),
+    );
+    let sheet_q = format!("document={}", b.path().join("q.snxsch").display());
+    for document in [on_q, sheet_q] {
+        let (_, read) = args_of("query_library", &["library=x".into(), document]);
+        for named in ["libs/Parts", "libs/Gone", "libs/Other"] {
+            let found = app.open_library_named(named, &read).map(|l| l.library_id);
+            assert_eq!(found, Err(not_of_the_run(named)), "{named}");
+        }
+    }
+    let (_, read) = args_of("query_library", &["library=x".into(), on_p]);
+    let found = app.open_library_named("libs/Parts", &read);
+    assert_eq!(found.map(|l| l.library_id), Ok(id_p));
     assert_eq!(folder_bytes(b.path()), before, "Q's files are untouched");
 
-    // P's own sheet edited: P is in scope.
-    activate(&mut app, &a.path().join("a.snxsch"));
-    assert_eq!(app.library_path("libs/Parts"), Ok(p_root));
-    let unloaded = app.library_path("libs/Gone").unwrap_err();
-    assert!(
-        unloaded.contains("P.snxprj declares it, but it did not load"),
-        "{unloaded}"
-    );
-    let undeclared = app.library_path("libs/Other").unwrap_err();
-    assert!(
-        undeclared.contains("is not declared by P.snxprj"),
-        "{undeclared}"
-    );
+    // Q's sheet edited, then P's own: the same answers.
+    for edited in [b.path().join("q.snxsch"), a.path().join("a.snxsch")] {
+        activate(&mut app, &edited);
+        assert_eq!(app.library_path("libs/Parts"), Ok(p_root.clone()));
+        let unloaded = app.library_path("libs/Gone").unwrap_err();
+        assert!(
+            unloaded.contains("P.snxprj declares it, but it did not load"),
+            "{unloaded}"
+        );
+        let undeclared = app.library_path("libs/Other").unwrap_err();
+        assert!(
+            undeclared.contains("is not declared by P.snxprj"),
+            "{undeclared}"
+        );
+    }
 
-    // A run started on Q, Q's sheet edited: Q's library.
+    // A run started on Q, P's sheet still edited: Q's library.
     app.scope_libraries_to_run(b.path().join("Q.snxprj"));
-    activate(&mut app, &b.path().join("q.snxsch"));
     assert_eq!(app.library_path("libs/Parts"), Ok(root_of(&app, id_q)));
 }
 
-/// #4048: a run started on a loose sheet reads a relative path against a
-/// loose sheet's folder inside its own folder, never against a project it
-/// opens nor a loose sheet elsewhere (the plain refusal); an id still names
-/// any open library.
+/// #4048: a run started on a loose sheet reads a relative path against that
+/// sheet's folder, whichever sheet is edited. A `document` in a project it
+/// opened, or a loose sheet elsewhere, is refused; an id still names any open
+/// library.
 #[test]
 fn a_loose_sheet_run_reads_relative_paths_only_in_its_own_folder() {
     let (a, home, away) = (
@@ -615,7 +633,6 @@ fn a_loose_sheet_run_reads_relative_paths_only_in_its_own_folder() {
         add_sheet_with(&mut app, sheet, SchematicSheet::default());
     }
     app.scope_libraries_to_run(started.clone());
-    let plain = |named: &str| Err(format!("library `{named}` is not open"));
     let root_of = |app: &Signex, id: Uuid| {
         let library = app
             .library
@@ -625,16 +642,23 @@ fn a_loose_sheet_run_reads_relative_paths_only_in_its_own_folder() {
         library.expect("mounted").root.clone()
     };
 
-    activate(&mut app, &started);
-    assert_eq!(app.library_path("libs/Mine"), Ok(root_of(&app, id_mine)));
-    assert_eq!(app.library_path(&id_p.to_string()), Ok(root_of(&app, id_p)));
+    let in_project = a.path().join("a.snxsch");
+    for edited in [&started, &in_project, &elsewhere] {
+        activate(&mut app, edited);
+        assert_eq!(app.library_path("libs/Mine"), Ok(root_of(&app, id_mine)));
+        assert_eq!(app.library_path(&id_p.to_string()), Ok(root_of(&app, id_p)));
+        let why = app.library_path("libs/Parts").unwrap_err();
+        assert!(why.contains("no open library has that path"), "{why}");
+    }
 
-    // A project the run opened: out of its scope for a relative path.
-    activate(&mut app, &a.path().join("a.snxsch"));
-    assert_eq!(app.library_path("libs/Parts"), plain("libs/Parts"));
-    // A loose sheet outside the run's folder: out of scope too.
-    activate(&mut app, &elsewhere);
-    assert_eq!(app.library_path("libs/Mine"), plain("libs/Mine"));
+    // A project the run opened and a loose sheet outside the run's folder:
+    // out of its scope for a relative path.
+    for (document, named) in [(&in_project, "libs/Parts"), (&elsewhere, "libs/Mine")] {
+        let document = format!("document={}", document.display());
+        let (_, read) = args_of("query_library", &["library=x".into(), document]);
+        let found = app.open_library_named(named, &read).map(|l| l.library_id);
+        assert_eq!(found, Err(not_of_the_run(named)));
+    }
 }
 
 /// #4048: an absolute path that names nothing is refused without the base

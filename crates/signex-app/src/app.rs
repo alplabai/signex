@@ -382,6 +382,8 @@ impl Signex {
         self.settle_typed_label_renames();
         // A power port's rename in a project reads its closed sheets first.
         tasks.push(self.start_rail_rename());
+        // Once written, its project's nets are compared off the UI thread.
+        tasks.push(rail_rename::start_rail_net_checks(self));
         // So do a missing font's notice, counted across the project, and its
         // Replace with another font... (#3401).
         tasks.push(self.start_missing_font_counts());

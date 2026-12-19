@@ -178,7 +178,7 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
                 let before = app.canvas_bounds();
                 app.ui_state.window_size = (w, h);
                 app.follow_main_canvas_resize(before);
-                return Task::batch([settle, app.main_window_mode_task(id)]);
+                return Task::batch([settle, app.main_window_monitor_task(id)]);
             }
             // An undocked tab window's own size places its overlays.
             app.follow_undocked_window_resize(id, (w, h));
@@ -664,8 +664,11 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
             app.ui_state.main_window_monitor_size = size;
             Task::none()
         }
-        WindowMsg::MainWindowModeRead(mode) => {
-            app.ui_state.main_window_mode = mode;
+        WindowMsg::WindowFullscreenChanged(id, fullscreen) => {
+            // Undocked tabs and detached modals report their own flag.
+            if app.ui_state.main_window_id == Some(id) {
+                app.ui_state.main_window_fullscreen = fullscreen;
+            }
             Task::none()
         }
         WindowMsg::WindowCloseRequested(id) => {

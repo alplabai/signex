@@ -27,7 +27,7 @@ pub use directives::{
     class_assignments, directive_net_classes, fill_pattern_classes, net_class_conflicts,
     net_parameters,
 };
-pub use directives::{DiffPair, blanket_net_classes, compile_masked, diff_pairs};
+pub use directives::{DiffPair, blanket_net_classes, compile_masked, diff_pairs, power_names};
 mod project_classes;
 pub use project_classes::{
     ProjectClassConflicts, ProjectNetClassConflict, SheetClassAssignment,
@@ -40,8 +40,8 @@ pub use diff_pair_classes::{
 };
 mod net_parameters;
 pub use net_parameters::{
-    NetParamMembers, NetParameterRow, carried_names, is_user_named_net, net_param_members,
-    net_parameter_rows, sheet_net_members,
+    NetParamMembers, NetParameterRow, carried_names, is_user_named_net, names_net_globally,
+    net_param_members, net_parameter_rows, sheet_net_members,
 };
 mod diff_pair_partners;
 pub use diff_pair_partners::{
@@ -103,6 +103,8 @@ pub use project::{
     with_page_number,
 };
 pub use project::{CrossRefPartner, PortCrossRef};
+/// The nets an edit joined or split, by their component pins.
+pub use project::{NetJoin, NetRegroups, NetSplit, project_net_regroups};
 
 mod compiled;
 #[cfg(test)]

@@ -5,6 +5,8 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use signex_types::path_key::CaseFold;
+use signex_types::project::ChannelNaming;
 use signex_types::schematic::SchematicSheet;
 
 use crate::app::core::file_stamp::DiskStamps;
@@ -44,6 +46,31 @@ pub struct RailRead {
     pub(crate) stamps: DiskStamps,
     /// Sheets that exist but could not be parsed: `(path, why)`.
     pub(crate) unreadable: Vec<(PathBuf, String)>,
+    /// For [`RailCheck`]: the path the project lists each `open` sheet under.
+    pub(crate) listed: HashMap<PathBuf, PathBuf>,
+    /// For [`RailCheck`]: the closed sheets not holding the rail.
+    pub(crate) others: HashMap<PathBuf, SchematicSheet>,
+    /// For [`RailCheck`]: the declared pages the root does not reach.
+    pub(crate) pages_outside: Vec<PathBuf>,
+    /// For [`RailCheck`]: the sheets placed or declared that are not there or
+    /// are refused, as their references name them.
+    pub(crate) missing: Vec<String>,
+}
+
+/// A finished rename whose project's nets are still to be compared, before
+/// and after it. Sheets are under the paths the project lists them by.
+pub(crate) struct RailCheck {
+    pub(crate) rename: RailRename,
+    pub(crate) read: Arc<RailRead>,
+    /// The open sheets just before the rename.
+    pub(crate) before: HashMap<PathBuf, SchematicSheet>,
+    /// The sheets it changed, just after.
+    pub(crate) after: HashMap<PathBuf, SchematicSheet>,
+    pub(crate) root: PathBuf,
+    /// The folder sheet keys are made relative to.
+    pub(crate) base: Option<PathBuf>,
+    pub(crate) fold: CaseFold,
+    pub(crate) naming: ChannelNaming,
 }
 
 /// The rename whose read is running.
@@ -61,6 +88,8 @@ pub struct RailRenames {
     pub(crate) queue: VecDeque<RailRename>,
     pub(crate) running: Option<RunningRename>,
     pub(crate) next_job: u64,
+    /// Finished renames whose nets the update loop has yet to compare.
+    pub(crate) checks: Vec<RailCheck>,
 }
 
 impl RailRenames {

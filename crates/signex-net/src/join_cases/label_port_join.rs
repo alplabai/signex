@@ -101,7 +101,7 @@ fn lib(lib_id: &str, pins: &[(&str, Point, PinDirection)]) -> LibSymbol {
 }
 
 /// An empty sheet holding the part and port library entries.
-fn sheet() -> SchematicSheet {
+pub(super) fn sheet() -> SchematicSheet {
     let mut sheet = SchematicSheet {
         paper_size: "A4".to_string(),
         ..Default::default()
@@ -119,7 +119,7 @@ fn sheet() -> SchematicSheet {
     sheet
 }
 
-fn part(sheet: &mut SchematicSheet, uuid: Uuid, reference: &str, at: Point) {
+pub(super) fn part(sheet: &mut SchematicSheet, uuid: Uuid, reference: &str, at: Point) {
     sheet.symbols.push(Symbol {
         uuid,
         lib_id: PART.to_string(),
@@ -143,7 +143,7 @@ pub fn port(sheet: &mut SchematicSheet, uuid: Uuid, reference: &str, value: &str
     });
 }
 
-fn wire(sheet: &mut SchematicSheet, uuid: Uuid, a: Point, b: Point) {
+pub(super) fn wire(sheet: &mut SchematicSheet, uuid: Uuid, a: Point, b: Point) {
     sheet.wires.push(Wire {
         uuid,
         start: a,

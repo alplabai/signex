@@ -310,8 +310,9 @@ pub struct UiState {
     /// Button arrangement the Linux desktop asked for; `None` until the
     /// startup probe lands or when the desktop gave none.
     pub desktop_button_layout: Option<crate::chrome::desktop::DesktopButtonLayout>,
-    /// Last known mode of the main window (fullscreen hides the macOS inset).
-    pub main_window_mode: iced::window::Mode,
+    /// The main window's last reported fullscreen flag (fullscreen hides the
+    /// macOS inset).
+    pub main_window_fullscreen: bool,
     /// The window that has keyboard focus, `None` while none of ours does.
     /// The system menu bar acts on it (docs/MENU_BAR.md, "Native macOS menu").
     pub focused_window: Option<iced::window::Id>,
@@ -890,7 +891,7 @@ impl UiState {
     /// search-bar geometry share.
     pub fn main_window_is_fullscreen(&self) -> bool {
         crate::chrome::controls::is_effectively_fullscreen(
-            self.main_window_mode,
+            self.main_window_fullscreen,
             self.window_size,
             self.main_window_monitor_size,
         )

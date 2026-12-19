@@ -1,8 +1,9 @@
 //! #3571: the libraries a request on the agent channel may name. A run reaches
 //! the libraries its `document`'s project lists in `project.data.libraries`,
 //! and no other open project's. The window and a headless run keep every open
-//! library (`agent.serving` is false for them). Rules: `docs/AGENT_SOCKET.md`,
-//! "Library scope".
+//! library (`agent.serving` is false for them); a headless run reads a
+//! relative path only against its own project (`library_named`, #4048).
+//! Rules: `docs/AGENT_SOCKET.md`, "Library scope".
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};

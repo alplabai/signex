@@ -676,14 +676,13 @@ impl canvas::Program<SmartPasteMsg> for Preview<'_> {
     }
 }
 
-/// What copy `k` (1-based) calls `net` after the paste.
+/// What copy `k` (1-based) calls a label of `net` that is not kept. The same
+/// name can also have a kept row, so the rewritten one is looked for.
 fn renamed(rows: &[(String, NetAfter)], net: &str, k: u32) -> Option<String> {
-    rows.iter()
-        .find(|(n, _)| n == net)
-        .and_then(|(_, after)| match after {
-            NetAfter::Renamed(names) => names.get(k as usize - 1).cloned(),
-            NetAfter::Joins | NetAfter::Power => None,
-        })
+    (rows.iter().filter(|(n, _)| n == net)).find_map(|(_, after)| match after {
+        NetAfter::Renamed(names) => names.get(k as usize - 1).cloned(),
+        NetAfter::Joins | NetAfter::Power => None,
+    })
 }
 
 fn right<'a>(
@@ -820,6 +819,17 @@ mod tests {
         assert!(dy.abs() < 1e-9, "dy {dy}");
         let (dx, _) = grab(20.0).offset_at(Point::new(177.0, 50.0));
         assert!((dx - (2.54 + 6.35)).abs() < 1e-9, "dx {dx}");
+    }
+
+    /// One name on a kept label and on a rewritten sheet entry: the preview
+    /// asks for the rewritten one, whichever row comes first.
+    #[test]
+    fn a_rewritten_name_is_found_beside_a_kept_row_of_the_name() {
+        let rows = [
+            ("GND".to_string(), NetAfter::Power),
+            ("GND".to_string(), NetAfter::Renamed(vec!["GND_2".into()])),
+        ];
+        assert_eq!(renamed(&rows, "GND", 1).as_deref(), Some("GND_2"));
     }
 
     #[test]

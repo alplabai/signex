@@ -183,6 +183,31 @@ fn an_array_lands_as_one_undo_step_numbered_from_the_sheet() {
     );
 }
 
+/// #4046: local GND labels copied before the sheet got its GND port. At once
+/// and in the dialog they keep the name, as they join the port where they land.
+#[test]
+fn a_copied_label_keeps_the_name_of_the_target_sheets_port() {
+    use signex_net::join_cases::label_port_join::{GND, labels_only, one_sheet};
+    let mut app = app_with_copy(labels_only());
+    let with_port = signex_engine::Engine::new(one_sheet()).expect("engine");
+    (app.document_state.engines).insert(PathBuf::from(SHEET), with_port);
+    let power = [(GND.to_owned(), true)];
+
+    app.open_smart_paste();
+    let dialog = app.ui_state.smart_paste.take().expect("open");
+    assert_eq!(dialog.copied_nets, power);
+
+    let mut state = array(&app, 2);
+    let placed = app
+        .smart_paste_at_once(&mut state, &PasteSeed::default(), None)
+        .expect("placed");
+
+    assert_eq!(placed.nets, [(GND.to_owned(), NetAfter::Power)]);
+    let (_, labels) = landed(&app);
+    assert_eq!(labels.len(), 6);
+    assert!(labels.iter().all(|(text, ..)| text == GND), "{labels:?}");
+}
+
 /// The project's numbers as read count: R9 in use elsewhere makes the copy
 /// R10.
 #[test]

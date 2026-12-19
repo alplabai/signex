@@ -389,21 +389,22 @@ impl Signex {
 
     /// The `.snxlib` the open library `text` names (its id, or its path), for
     /// a runner that checks the file before it lets a library write run
-    /// (#2944). A relative path is read as a row command reads it: against
-    /// the edited sheet's project, else the only open one, and in a run
-    /// scoped by [`Self::scope_libraries_to_run`] only against the run's own
-    /// project (#4048). An `Err` carries the reason when no open library is
-    /// named.
+    /// (#2944). A relative path is read as a row command reads it: in a run
+    /// scoped by [`Self::scope_libraries_to_run`] against the run's own
+    /// project, whichever sheet is edited; else against the edited sheet's
+    /// project, else the only open one (#4048). An `Err` carries the reason
+    /// when no open library is named.
     pub fn library_path(&self, text: &str) -> Result<PathBuf, String> {
         self.open_library_for_runner(text)
             .map(|library| library.root.clone())
     }
 
     /// The headless run started on `project` (a project file or a loose
-    /// sheet) reads relative library paths against that project alone, or a
-    /// loose sheet's folder inside the run file's folder. Another project it
-    /// opens is out of that scope for a relative path: never read against,
-    /// and the refusal tells nothing of it (#4048). An id or an absolute path
+    /// sheet) reads relative library paths against that project, or the loose
+    /// sheet's folder, whichever sheet is edited. A command's `document` may
+    /// move that only to a loose sheet inside the run file's folder: another
+    /// project is out of scope for a relative path, never read against, and
+    /// the refusal tells nothing of it (#4048). An id or an absolute path
     /// still names any open library.
     pub fn scope_libraries_to_run(&mut self, project: PathBuf) {
         scope_libraries_to_run(self, project)
