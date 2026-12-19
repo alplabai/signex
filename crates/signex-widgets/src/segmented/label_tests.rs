@@ -6,7 +6,7 @@ use super::*;
 use iced::advanced::renderer::{self, Headless as _};
 use iced::advanced::widget::Tree;
 use iced::advanced::{Layout, Widget as _, layout};
-use iced::{Pixels, Rectangle, Size, mouse};
+use iced::{Rectangle, Size, mouse};
 use signex_i18n::UserText;
 
 const W: u32 = 400;
@@ -26,29 +26,9 @@ fn sample(text: &str) -> Label<'static> {
     UserText::new(text).into()
 }
 
-fn load_app_fonts() {
-    let mut fonts = iced::advanced::graphics::text::font_system()
-        .write()
-        .expect("the font system");
-    for face in [
-        include_bytes!("../../../signex-app/assets/fonts/Inter-Regular.ttf").as_slice(),
-        include_bytes!("../../../signex-app/assets/fonts/Inter-Medium.ttf").as_slice(),
-    ] {
-        fonts.load_font(std::borrow::Cow::Borrowed(face));
-    }
-}
-
 /// How much black ink `element` leaves on white, in fully black pixels.
 fn ink(mut element: Element<'_, usize>) -> f32 {
-    let mut renderer = iced::futures::executor::block_on(iced::Renderer::new(
-        renderer::Settings {
-            font: crate::ui_font::regular(),
-            text_size: Pixels(12.0),
-            ..renderer::Settings::default()
-        },
-        Some("vello-cpu"),
-    ))
-    .expect("the software renderer needs no device");
+    let mut renderer = crate::test_renderer::software_renderer(12.0);
     let window = Size::new(W as f32, H as f32);
     let viewport = Rectangle::with_size(window);
     let mut tree = Tree::new(&element);
@@ -89,7 +69,7 @@ fn only_the_selected_label_shows(text_size: f32) -> SegmentedStyle {
 
 #[test]
 fn the_selected_label_is_drawn_in_full_at_every_size() {
-    load_app_fonts();
+    crate::test_renderer::load_app_fonts();
     let mut cut = Vec::new();
     for text_size in TEXT_SIZES {
         for labels in SWITCHES {

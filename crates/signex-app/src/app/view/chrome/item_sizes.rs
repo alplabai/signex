@@ -1,9 +1,10 @@
 //! How wide each title bar item is this frame (#4039). A square item is
-//! [`ITEM_W`]; an item sized to its content adds its text, and a split item
-//! its menu arrow. As a window with items narrows, room runs out in this
-//! order: the search field leaves the window's centre and moves left, it
-//! shrinks to [`SEARCH_TEXT_MIN_W`], the items drop their text (back to
-//! their squares), the field shrinks further, and it becomes its button.
+//! [`ITEM_W`], or the control width it was added with; an item sized to its
+//! content adds its text, and a split item its menu arrow. As a window with
+//! items narrows, room runs out in this order: the search field leaves the
+//! window's centre and moves left, it shrinks to [`SEARCH_TEXT_MIN_W`], the
+//! items drop their text (back to their squares), the field shrinks
+//! further, and it becomes its button.
 
 use super::graphite::{
     CLUSTER_PAD, SEARCH_MAX_W, SEARCH_TEXT_MIN_W, SearchSlot, search_geometry,
@@ -12,6 +13,7 @@ use super::graphite::{
 use super::items::{ITEM_GAP, ITEM_W};
 use super::{SP, TS};
 use crate::extension::{TitleBarItem, TitleBarItemShape, ViewContext};
+use crate::styles::ChromeMetrics;
 
 /// Width of a split item's menu arrow.
 pub(super) const ARROW_W: f32 = 16.0;
@@ -20,10 +22,29 @@ pub(super) const TEXT_PAD_R: f32 = SP.m;
 /// Size of a content-sized item's text.
 pub(super) const ITEM_TEXT_SIZE: f32 = TS.body;
 
+/// Width of the control's cell in an item of `shape`: the control width
+/// the item was added with, else [`ITEM_W`].
+pub(super) fn control_w(shape: TitleBarItemShape) -> f32 {
+    shape.control_width().map_or(ITEM_W, f32::from)
+}
+
+/// Height of an item of `shape` drawn as its control alone: as high as the
+/// control width it was added with, or as its width when round, else the
+/// text-field height.
+pub(super) fn square_h(shape: TitleBarItemShape) -> f32 {
+    if shape.is_round() {
+        return control_w(shape);
+    }
+    shape
+        .control_width()
+        .map_or(ChromeMetrics::DEFAULT.field, f32::from)
+}
+
 /// Width of an item of `shape` whose text, when shown, is `text_w` wide;
 /// `None` draws no text.
 pub(super) fn item_width(shape: TitleBarItemShape, text_w: Option<f32>) -> f32 {
-    let body = text_w.map_or(ITEM_W, |w| ITEM_W + w + TEXT_PAD_R);
+    let square = control_w(shape);
+    let body = text_w.map_or(square, |w| square + w + TEXT_PAD_R);
     if shape.is_split() {
         body + ARROW_W
     } else {

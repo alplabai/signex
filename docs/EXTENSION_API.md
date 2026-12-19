@@ -357,6 +357,14 @@ surface, a Start-screen section, a New Project step and a Project Options
 section, reads the default, `Page::Editor`. `Page` is `#[non_exhaustive]`:
 match it with a `_` arm.
 
+Every hook of a title bar item (`control`, `popover`, `text`, `is_hidden`,
+`is_on`) also reads `cx.item_open`: `true` while that item's popover is
+open, so the control can draw its own open look (a ring around an avatar,
+say); the popover, drawn only while open, reads `true`. Every other view
+reads `false`. The title bar still draws its own hover fill behind an open
+square, as before; a round item gets its open ring from the title bar
+(see "Round" below).
+
 Only the host makes a `ViewContext`. A test that draws a view hook itself
 (a whole panel page, say, in an `iced_test::Simulator`) makes one with
 `ViewContext::for_tests(&tokens, &i18n)` under the `__internal_tests`
@@ -616,6 +624,35 @@ so those two behave as before.
   width budget below counts the wider width, so such an item drops its text
   at the width its widest text would. `TitleBarItemShape::min_text` reads
   it back.
+- **Control width.** `with_control_width(px)` makes the control `px`
+  logical pixels wide in every shape; the width budget counts it. A bare
+  control, drawn alone (also one dropped back from its text), stays as
+  high as it is wide; the control of a framed or split item keeps the
+  frame's 24 px height. `px` is clamped to 16 ..= 34
+  (`TitleBarItemShape::MIN_CONTROL_WIDTH`, `MAX_CONTROL_WIDTH`): the
+  38 px title bar less room for a 2 px ring above and below. Without it
+  the control is the theme toggle's 28 px wide at the text-field height,
+  as before. `TitleBarItemShape::control_width` reads it back, clamped.
+- **Round.** `round()` draws a bare control round: its hover fill, and
+  its fill while the popover is open, is a circle as wide as the control
+  (28 px by default, or the `with_control_width` width), and the control
+  is as high as it is wide. While the popover is open the title bar adds
+  a 2 px ring in the theme's selected colour (`selected`) just outside
+  that circle. The ring is drawn over the gap around the item and takes
+  no width, so the item stays its control width and its neighbours do
+  not move. A framed or split item keeps its frame. Without it the
+  control is the rounded square it always was, with no ring.
+  `TitleBarItemShape::is_round` reads it back.
+- **Popover without padding.** `without_popover_padding()` drops the
+  popover card's own padding, so the popover's content sits against the
+  card's edge and gives its own padding (a full-width strip, say). The
+  card then clips the content to its bounds. The clip is the card's
+  rectangle, not its rounded corners: content drawn into a corner shows
+  past the curve, so round or inset whatever reaches a corner. The card's
+  corner radius is 12 px (the dialog radius) inside a 1 px border, so a
+  strip at a corner matches it with an 11 px radius. Without it
+  the card pads its content as before.
+  `TitleBarItemShape::has_popover_padding` reads it back.
 - **Look.** An item drawn with its text, or split, is one framed control
   24 px tall, like a text field: the field fill inside a 1 px border of the
   field border colour, corner radius 6. A split item's body and arrow share
@@ -653,6 +690,7 @@ what its `ViewContext` reads (#4039). Each is pure, like `control`.
 | `text(&self, cx: ViewContext) -> Option<Localized>` | Each time the title bar is drawn and measured, for an item added with a text. | `None`: the text the item was added with |
 | `is_hidden(&self, cx: ViewContext) -> bool` | After each update. | `false`, shown |
 | `is_on(&self, cx: ViewContext) -> bool` | Each time the title bar is drawn. | `false`, off |
+| `tooltip(&self, cx: ViewContext) -> Option<Localized>` | Each time the title bar is drawn. | `None`: the catalog label |
 
 - **Text.** What `text` returns replaces the item's added text; the width
   budget measures it each time, so the item is as wide as the text it shows
@@ -674,6 +712,13 @@ what its `ViewContext` reads (#4039). Each is pure, like `control`.
   selected fill, so its ink stays legible; off, the plain hover colour.
   Where a theme's selected hover is the selected fill itself, an item that
   is on shows no hover, as a square item that is on.
+- **Tooltip.** What `tooltip` returns is shown as the tooltip of the
+  item's square or body instead of its catalog label, for a text known
+  only at run time (a name, say); word it through the catalogs
+  (`cx.i18n.message(id, args)`). The host only shows it as the tooltip:
+  it never logs it and never puts it in Messages. A split item's arrow
+  keeps its menu label, and the item's catalog label stays its name
+  everywhere else; a menu row (in Help, say) keeps its own catalog label.
 
 #### Split items and the keyboard {#title-bar-item-keys}
 

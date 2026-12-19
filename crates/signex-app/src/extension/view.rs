@@ -43,6 +43,12 @@ pub struct ViewContext<'a> {
     /// in a title bar item and its popover; every other view reads the
     /// default, [`Page::Editor`].
     pub page: Page,
+    /// Whether the title bar item this view belongs to has its popover
+    /// open: a control draws its own open look from it (a ring, say). Read
+    /// in every hook of a title bar item (`control`, `popover`, `text`,
+    /// `is_hidden`, `is_on`), `true` in the popover while it is drawn;
+    /// `false` in every other view.
+    pub item_open: bool,
     /// The keys of the extension panels on screen, read by
     /// [`Self::panel_shown`].
     shown_panels: &'a [&'static str],
@@ -85,6 +91,7 @@ impl<'a> ViewContext<'a> {
             documents: DocumentReader::default(),
             surface: None,
             page: Page::default(),
+            item_open: false,
             shown_panels: &[],
             owner: None,
             text_scale: TextScale::DEFAULT,
@@ -136,6 +143,12 @@ impl<'a> ViewContext<'a> {
     /// bar item's and its popover's only.
     pub(super) fn with_page(self, page: Page) -> Self {
         Self { page, ..self }
+    }
+
+    /// The same view context, reading whether the title bar item drawn has
+    /// its popover open: a title bar item's and its popover's only.
+    pub(super) fn with_item_open(self, item_open: bool) -> Self {
+        Self { item_open, ..self }
     }
 
     /// [`Self::new`] for a test outside this crate that draws a view hook
@@ -254,6 +267,16 @@ pub trait TitleBarView: Send + 'static {
     /// Off by default.
     fn is_on(&self, _cx: ViewContext<'_>) -> bool {
         false
+    }
+
+    /// The tooltip of the item's control or body now, worded at run time
+    /// (a name, say). Asked each time the title bar is drawn; pure, like
+    /// [`Self::control`]. The text is only shown as the tooltip. `None`,
+    /// the default, shows the catalog label the item was added with. A
+    /// split item's arrow keeps its menu label, and the item's catalog
+    /// label still names it everywhere else (a menu row stays its own).
+    fn tooltip(&self, _cx: ViewContext<'_>) -> Option<Localized> {
+        None
     }
 }
 
