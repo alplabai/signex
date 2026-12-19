@@ -41,8 +41,17 @@ pub(crate) struct BoundRoots {
     run_folder: Option<StoreKey>,
     allow: BTreeSet<StoreKey>,
     /// Closed projects' binds whose release is still owed: out of every
-    /// confine, held by the store until their release is stamped.
-    closing: Vec<(StoreKey, BindEpoch)>,
+    /// confine, held by the store until their release completes.
+    closing: Vec<OwedBind>,
+}
+
+/// A bind whose release is owed, and whether that release is running now
+/// (stamped, the store's answer not back yet).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct OwedBind {
+    root: StoreKey,
+    epoch: BindEpoch,
+    is_running: bool,
 }
 
 impl BoundRoots {
@@ -96,25 +105,55 @@ impl BoundRoots {
     /// The bind of `root` at `epoch` is to be released (its project closed,
     /// or it landed stale): owed until [`Self::released`].
     pub(super) fn owe_release(&mut self, root: StoreKey, epoch: BindEpoch) {
-        self.closing.push((root, epoch));
+        self.closing.push(OwedBind {
+            root,
+            epoch,
+            is_running: false,
+        });
     }
 
-    /// The release of the bind of `root` at `epoch` was stamped: it is owed
-    /// no longer.
+    /// The release of the bind of `root` at `epoch` was stamped and runs:
+    /// still owed, but not stamped again while it runs.
+    pub(super) fn release_running(&mut self, root: &StoreKey, epoch: BindEpoch) {
+        self.set_running(root, epoch, true);
+    }
+
+    /// The release of the bind of `root` at `epoch` did not complete: owed,
+    /// and stamped again at the next retry.
+    pub(super) fn release_failed(&mut self, root: &StoreKey, epoch: BindEpoch) {
+        self.set_running(root, epoch, false);
+    }
+
+    /// The store answered the release of the bind of `root` at `epoch`: it
+    /// is owed no longer.
     pub(super) fn released(&mut self, root: &StoreKey, epoch: BindEpoch) {
         self.closing
-            .retain(|(owed, at)| !(owed == root && *at == epoch));
+            .retain(|owed| !(owed.root == *root && owed.epoch == epoch));
     }
 
-    /// The releases still owed: closed projects' binds whose release could
-    /// not be stamped yet. No confine reaches them.
+    /// The releases still owed and not running: binds whose release could
+    /// not be stamped yet, or did not complete. No confine reaches them.
     pub(super) fn owed_releases(&self) -> Vec<(StoreKey, BindEpoch)> {
-        self.closing.clone()
+        self.closing
+            .iter()
+            .filter(|owed| !owed.is_running)
+            .map(|owed| (owed.root.clone(), owed.epoch))
+            .collect()
     }
 
-    /// Whether a release of a bind of `root` is still owed.
+    /// Whether a release of a bind of `root` is still owed and not running.
     pub(super) fn is_release_owed(&self, root: &StoreKey) -> bool {
-        self.closing.iter().any(|(owed, _)| owed == root)
+        self.closing
+            .iter()
+            .any(|owed| !owed.is_running && owed.root == *root)
+    }
+
+    fn set_running(&mut self, root: &StoreKey, epoch: BindEpoch, is_running: bool) {
+        for owed in &mut self.closing {
+            if owed.root == *root && owed.epoch == epoch {
+                owed.is_running = is_running;
+            }
+        }
     }
 
     /// The folder of a document in no project, bound at its trusted open.

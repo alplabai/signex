@@ -11,9 +11,11 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
-use signex_io::{BindRefusal, Lost, Reply, SeparatorRule, StoreKey};
+use signex_io::{BindEpoch, BindRefusal, Lost, Reply, SeparatorRule, StoreKey};
 
-use crate::app::core::ports::admission::{BindCompletion, BindHolder, BindRecorded, NotAdmitted};
+use crate::app::core::ports::admission::{
+    BindCompletion, BindHolder, BindRecorded, NotAdmitted, OwedRelease,
+};
 use crate::app::core::ports::effect::{
     EffectResult, InstalledPorts, Issued, MissingPort, PortSet, perform,
 };
@@ -29,6 +31,10 @@ const HOST_SEPARATORS: SeparatorRule = if cfg!(windows) {
 } else {
     SeparatorRule::Slash
 };
+
+/// What a release that did not happen comes to, said after why.
+const RETRIED: &str =
+    "no project reaches it now, and its release is tried again at the next open or close";
 
 impl Signex {
     /// The configurator's step: install `ports`, which every effect this
@@ -57,21 +63,34 @@ impl Signex {
             ));
             return Task::none();
         };
-        // A person's open is the next chance to stamp the releases still owed;
-        // they run before this bind, so a key is never held twice for long.
-        let owed = self.retry_owed_releases().unwrap_or_else(Task::none);
-        if self.document_state.admission.is_release_owed(&root) {
-            crate::diagnostics::log_warning(format!(
-                "{root} was not bound: the release of its last bind could not be stamped yet"
-            ));
-            return owed;
-        }
+        let owed = match self.release_owed_before_binding(&root) {
+            Ok(owed) => owed,
+            Err(owed) => return owed,
+        };
         let issued = self.document_state.admission.issue_bind(
             &self.window_subject(),
             root.clone(),
             BindHolder::Project(project),
         );
         owed.chain(self.bind_off_thread(project, &root, issued))
+    }
+
+    /// A person's bind of `root` is the next chance to stamp the releases
+    /// still owed; they run before the bind, so a key is never held twice
+    /// for long. `Err` (said in Messages) when the release of a bind of
+    /// `root` itself stays owed: the bind waits. Either way, the releases.
+    fn release_owed_before_binding(
+        &mut self,
+        root: &StoreKey,
+    ) -> Result<Task<Message>, Task<Message>> {
+        let owed = self.retry_owed_releases().unwrap_or_else(Task::none);
+        if self.document_state.admission.is_release_owed(root) {
+            crate::diagnostics::log_warning(format!(
+                "{root} was not bound: the release of its last bind could not be stamped yet"
+            ));
+            return Err(owed);
+        }
+        Ok(owed)
     }
 
     /// Stamp and run the releases still owed for closed projects, as the
@@ -84,8 +103,7 @@ impl Signex {
             return None;
         }
         Some(Task::batch(
-            owed.into_iter()
-                .map(|(root, release)| self.release(&root, release)),
+            owed.into_iter().map(|release| self.release(release)),
         ))
     }
 
@@ -103,12 +121,16 @@ impl Signex {
             ));
             return Task::none();
         };
+        let owed = match self.release_owed_before_binding(&to_key) {
+            Ok(owed) => owed,
+            Err(owed) => return owed,
+        };
         let issued = self.document_state.admission.issue_rebind(
             &self.window_subject(),
             project,
             to_key.clone(),
         );
-        self.bind_off_thread(project, &to_key, issued)
+        owed.chain(self.bind_off_thread(project, &to_key, issued))
     }
 
     /// Run `issued`, a bind of `root` for `project`, on the blocking pool;
@@ -174,17 +196,17 @@ impl Signex {
                 crate::diagnostics::log_warning(line);
                 self.bind_where_the_project_is(project, current, current_key)
             }
-            BindRecorded::NotThisProjects => {
+            BindRecorded::NotThisProjects(release) => {
                 crate::diagnostics::log_warning(format!(
                     "a bind of {root} answered for another holder was not recorded"
                 ));
-                Task::none()
+                release.map_or_else(Task::none, |release| self.release(*release))
             }
             BindRecorded::Stale(release) => {
                 crate::diagnostics::log_info(format!(
                     "{root} was bound after its project closed or moved; the bind is released"
                 ));
-                let released = self.release(root, *release);
+                let released = self.release(*release);
                 // The project is still open in another folder: bind that one.
                 match current {
                     Some(folder) if current_key.as_ref() != Some(root) => {
@@ -305,42 +327,70 @@ impl Signex {
             .document_state
             .admission
             .close_project_root(&self.window_subject(), project)
-            .map(|(root, release)| self.release(&root, release));
+            .map(|release| self.release(release));
         if owed.is_none() && closed.is_none() {
             return None;
         }
         Some(Task::batch(owed.into_iter().chain(closed)))
     }
 
-    /// Run `release` of `root` on the blocking pool; what it came to is said
-    /// in Messages when it released nothing.
-    fn release(&self, root: &StoreKey, release: Result<Issued, NotAdmitted>) -> Task<Message> {
-        let root = root.clone();
+    /// Run `owed`'s release on the blocking pool; its answer comes back as
+    /// `ProjectMsg::RootReleased`. A release that could not be stamped is
+    /// said in Messages and stays owed.
+    fn release(&self, owed: OwedRelease) -> Task<Message> {
+        let OwedRelease {
+            root,
+            epoch,
+            release,
+        } = owed;
         let issued = match release {
             Ok(issued) => issued,
             Err(refused) => {
                 crate::diagnostics::log_warning(format!(
-                    "{root} was not released: {refused}; no project reaches it now, and its release is tried again at the next open or close"
+                    "{root} was not released: {refused}; {RETRIED}"
                 ));
                 return Task::none();
             }
         };
         let ports = self.effect_ports.clone();
-        Task::future(async move {
-            match run_effect(ports, issued).await {
-                Ok(EffectResult::RootReleased(true)) => {}
-                Ok(EffectResult::RootReleased(false)) => {
+        Task::perform(run_effect(ports, issued), move |result| {
+            let result = result.and_then(|done| match done {
+                EffectResult::RootReleased(was_held) => Ok(was_held),
+                _ => Err("the root store answered something else".to_string()),
+            });
+            Message::Project(ProjectMsg::RootReleased {
+                root,
+                epoch,
+                result,
+            })
+        })
+    }
+
+    /// The release of the bind of `root` at `epoch` finished: owed no
+    /// longer once the store answered it; otherwise said in Messages and
+    /// owed still, so the person's next open or close tries it again.
+    pub(crate) fn handle_root_released(
+        &mut self,
+        root: &StoreKey,
+        epoch: BindEpoch,
+        result: Result<bool, String>,
+    ) -> Task<Message> {
+        let admission = &mut self.document_state.admission;
+        match result {
+            Ok(was_held) => {
+                admission.release_completed(root, epoch);
+                if !was_held {
                     crate::diagnostics::log_info(format!("{root} was no longer held"));
                 }
-                Ok(_) => crate::diagnostics::log_warning(format!(
-                    "{root} was not released: the root store answered something else"
-                )),
-                Err(why) => {
-                    crate::diagnostics::log_warning(format!("{root} was not released: {why}"));
-                }
             }
-        })
-        .discard()
+            Err(why) => {
+                admission.release_failed(root, epoch);
+                crate::diagnostics::log_warning(format!(
+                    "{root} was not released: {why}; {RETRIED}"
+                ));
+            }
+        }
+        Task::none()
     }
 }
 

@@ -21,12 +21,21 @@ pub(crate) enum BindRecorded {
     Bound,
     /// The store did not bind it; nothing is recorded.
     NotBound,
-    /// The completion was issued for another holder: nothing is recorded or
-    /// released here, since the bind is that holder's.
-    NotThisProjects,
+    /// The completion was issued for another holder: nothing is recorded,
+    /// and a bind it made is released, since nothing else records it.
+    NotThisProjects(Option<Box<OwedRelease>>),
     /// The project closed, its folder moved, or a newer bind of it landed
     /// while this one ran: nothing is recorded, and this releases the bind.
-    Stale(Box<Result<Issued, NotAdmitted>>),
+    Stale(Box<OwedRelease>),
+}
+
+/// The release of the bind of `root` at `epoch`, owed until the store
+/// answers it ([`Admission::release_completed`]).
+pub(crate) struct OwedRelease {
+    pub(crate) root: StoreKey,
+    pub(crate) epoch: BindEpoch,
+    /// The stamped release, or why it could not be stamped (it stays owed).
+    pub(crate) release: Result<Issued, NotAdmitted>,
 }
 
 impl Admission {
@@ -75,73 +84,91 @@ impl Admission {
         completion: &BindCompletion,
         current: Option<&StoreKey>,
     ) -> BindRecorded {
-        if completion.holder() != BindHolder::Project(project) {
-            return BindRecorded::NotThisProjects;
-        }
         let Some(epoch) = completion.epoch() else {
-            return BindRecorded::NotBound;
+            return if completion.holder() == BindHolder::Project(project) {
+                BindRecorded::NotBound
+            } else {
+                BindRecorded::NotThisProjects(None)
+            };
         };
         let root = completion.root().clone();
-        let recorded = if current == Some(&root) {
-            self.roots.project_bound(project, root.clone(), epoch, true)
+        let recorded = if completion.holder() != BindHolder::Project(project) {
+            None
+        } else if current == Some(&root) {
+            Some(self.roots.project_bound(project, root.clone(), epoch, true))
         } else {
-            Recorded::Stale
+            Some(Recorded::Stale)
         };
+        if recorded == Some(Recorded::Bound) {
+            return BindRecorded::Bound;
+        }
+        self.roots.owe_release(root.clone(), epoch);
+        let release = Box::new(self.stamp_owed_release(subject, root, epoch));
         match recorded {
-            Recorded::Bound => BindRecorded::Bound,
-            Recorded::Stale => {
-                self.roots.owe_release(root.clone(), epoch);
-                BindRecorded::Stale(Box::new(self.stamp_owed_release(subject, root, epoch)))
-            }
+            None => BindRecorded::NotThisProjects(Some(release)),
+            Some(_) => BindRecorded::Stale(release),
         }
     }
 
-    /// `project` closed: release its bind (its root, and the release), or
-    /// `None` when no bind of it was recorded. Its root leaves every confine
-    /// at once. A release `subject` may not stamp stays owed (out of every
-    /// confine, still held by the store) until [`Self::retry_owed_releases`]
-    /// stamps it, so the bind is never left held with nothing naming it.
+    /// `project` closed: release its bind, or `None` when no bind of it was
+    /// recorded. Its root leaves every confine at once. A release `subject`
+    /// may not stamp stays owed (out of every confine, still held by the
+    /// store) until [`Self::retry_owed_releases`] stamps it, so the bind is
+    /// never left held with nothing naming it.
     pub(crate) fn close_project_root(
         &mut self,
         subject: &Subject,
         project: ProjectId,
-    ) -> Option<(StoreKey, Result<Issued, NotAdmitted>)> {
+    ) -> Option<OwedRelease> {
         let (root, epoch) = self.roots.begin_closing(project)?;
-        Some((root.clone(), self.stamp_owed_release(subject, root, epoch)))
+        Some(self.stamp_owed_release(subject, root, epoch))
     }
 
-    /// Stamp every release still owed that `subject` may stamp now; those
-    /// stay owed that it may not. Each owed root, and its release.
-    pub(crate) fn retry_owed_releases(
-        &mut self,
-        subject: &Subject,
-    ) -> Vec<(StoreKey, Result<Issued, NotAdmitted>)> {
+    /// Stamp every release still owed and not running that `subject` may
+    /// stamp now; those stay owed that it may not.
+    pub(crate) fn retry_owed_releases(&mut self, subject: &Subject) -> Vec<OwedRelease> {
         self.roots
             .owed_releases()
             .into_iter()
-            .map(|(root, epoch)| (root.clone(), self.stamp_owed_release(subject, root, epoch)))
+            .map(|(root, epoch)| self.stamp_owed_release(subject, root, epoch))
             .collect()
     }
 
-    /// Whether a release of a bind of `root` is still owed: a new bind of
-    /// `root` waits until it is stamped.
+    /// Whether a release of a bind of `root` is still owed and not running:
+    /// a new bind of `root` waits until it is stamped.
     pub(crate) fn is_release_owed(&self, root: &StoreKey) -> bool {
         self.roots.is_release_owed(root)
     }
 
-    /// The release of the owed bind of `root` at `epoch`, owed no longer
-    /// once it is stamped.
+    /// The store answered the release of the bind of `root` at `epoch`: it
+    /// is owed no longer.
+    pub(crate) fn release_completed(&mut self, root: &StoreKey, epoch: BindEpoch) {
+        self.roots.released(root, epoch);
+    }
+
+    /// The release of the bind of `root` at `epoch` did not complete: it
+    /// stays owed, and the next retry stamps it again.
+    pub(crate) fn release_failed(&mut self, root: &StoreKey, epoch: BindEpoch) {
+        self.roots.release_failed(root, epoch);
+    }
+
+    /// The release of the owed bind of `root` at `epoch`, running (not
+    /// stamped again) once it is stamped, owed until the store answers it.
     fn stamp_owed_release(
         &mut self,
         subject: &Subject,
         root: StoreKey,
         epoch: BindEpoch,
-    ) -> Result<Issued, NotAdmitted> {
+    ) -> OwedRelease {
         let release = self.issue_release(subject, root.clone(), epoch);
         if release.is_ok() {
-            self.roots.released(&root, epoch);
+            self.roots.release_running(&root, epoch);
         }
-        release
+        OwedRelease {
+            root,
+            epoch,
+            release,
+        }
     }
 
     /// Record a run's folder and allowed roots, bound at its start.

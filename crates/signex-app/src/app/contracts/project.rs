@@ -242,6 +242,14 @@ pub enum ProjectMsg {
         project_id: crate::app::ProjectId,
         result: Result<crate::app::core::ports::admission::BindCompletion, String>,
     },
+    /// The off-thread release of the bind of `root` at `epoch` finished:
+    /// whether the store still held it, or why it did not complete (`Err`;
+    /// the release stays owed).
+    RootReleased {
+        root: signex_io::StoreKey,
+        epoch: signex_io::BindEpoch,
+        result: Result<bool, String>,
+    },
     /// The off-thread read of the ids at the head of the files a project
     /// references finished (#2172). Dropped when the project closed meanwhile.
     DocumentHeadersRead {

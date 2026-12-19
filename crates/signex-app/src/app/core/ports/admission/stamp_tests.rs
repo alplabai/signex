@@ -198,7 +198,7 @@ fn a_stale_bind_completion_changes_no_binding_and_releases_its_bind() {
 
     for recorded in [behind, closed, moved] {
         assert!(
-            matches!(&recorded, BindRecorded::Stale(release) if release.is_ok()),
+            matches!(&recorded, BindRecorded::Stale(owed) if owed.release.is_ok()),
             "a stale bind is released"
         );
     }
@@ -249,11 +249,11 @@ fn closing_a_project_releases_its_bind() {
     let agent = Subject::agent(person.clone());
     let proj = key("/proj");
 
-    let (root, release) = admission
+    let owed = admission
         .close_project_root(&agent, project)
         .expect("a binding was recorded");
-    assert_eq!(root, proj);
-    assert!(release.is_err(), "an agent stamps no release");
+    assert_eq!(owed.root, proj);
+    assert!(owed.release.is_err(), "an agent stamps no release");
     assert_eq!(admission.roots.project_root(project), None);
     assert!(
         !admission.roots.confine_roots(None).store.contains(&proj),
@@ -262,11 +262,46 @@ fn closing_a_project_releases_its_bind() {
     assert!(admission.is_release_owed(&proj), "its release stays owed");
 
     let retried = admission.retry_owed_releases(&Subject::person(person));
-    assert!(matches!(retried.as_slice(), [(root, Ok(_))] if *root == proj));
+    assert!(matches!(retried.as_slice(), [owed] if owed.root == proj && owed.release.is_ok()));
     assert!(!admission.is_release_owed(&proj));
     assert!(admission.retry_owed_releases(&agent).is_empty());
     let again = admission.close_project_root(&agent, project);
     assert!(again.is_none(), "closed once");
+}
+
+/// A stamped release runs and is not stamped again meanwhile; one that
+/// does not complete stays owed and is stamped at the next retry, and only
+/// the store's answer ends what is owed.
+#[test]
+fn a_release_that_does_not_complete_stays_owed() {
+    let (mut admission, person) = desktop_with_roots();
+    let person = Subject::person(person);
+    let project = ProjectId::test_id(1);
+    let proj = key("/proj");
+
+    let owed = admission
+        .close_project_root(&person, project)
+        .expect("a binding was recorded");
+    assert!(owed.release.is_ok());
+    assert!(admission.retry_owed_releases(&person).is_empty(), "it runs");
+
+    admission.release_failed(&proj, owed.epoch);
+    assert!(
+        admission.is_release_owed(&proj),
+        "a failed release stays owed"
+    );
+    let retried = admission.retry_owed_releases(&person);
+    assert!(
+        matches!(retried.as_slice(), [again] if again.root == proj && again.epoch == owed.epoch)
+    );
+
+    admission.release_completed(&proj, owed.epoch);
+    admission.release_failed(&proj, owed.epoch);
+    assert!(
+        !admission.is_release_owed(&proj),
+        "an answered release is owed no longer"
+    );
+    assert!(admission.retry_owed_releases(&person).is_empty());
 }
 
 /// A completion is recorded only for the holder it was issued for: one
@@ -289,9 +324,46 @@ fn a_completion_for_another_holder_is_not_recorded() {
         admission.record_project_bind(&person, mine, &bound(theirs, "/shared", 6), Some(&folder));
     let runs = admission.record_project_bind(&person, mine, &run, Some(&folder));
 
-    assert!(matches!(other, BindRecorded::NotThisProjects));
-    assert!(matches!(runs, BindRecorded::NotThisProjects));
+    assert!(matches!(other, BindRecorded::NotThisProjects(_)));
+    assert!(matches!(runs, BindRecorded::NotThisProjects(_)));
     assert_eq!(admission.roots.project_root(mine), None);
     let projects = [bound(mine, "/shared", 6)];
     assert!(admission.record_run_binds(&run, &projects).is_err());
+}
+
+/// A completion for another holder that did bind is released, never left
+/// held with nothing naming it; one its subject may not stamp stays owed.
+/// One that bound nothing releases nothing.
+#[test]
+fn a_bound_completion_for_another_holder_is_released() {
+    let (mut admission, person) = desktop_with_roots();
+    let agent = Subject::agent(person.clone());
+    let person = Subject::person(person);
+    let (mine, theirs) = (ProjectId::test_id(4), ProjectId::test_id(5));
+    let folder = key("/shared");
+
+    let released =
+        admission.record_project_bind(&person, mine, &bound(theirs, "/shared", 6), Some(&folder));
+    assert!(matches!(
+        &released,
+        BindRecorded::NotThisProjects(Some(owed))
+            if owed.root == folder && owed.epoch == BindEpoch::new(6) && owed.release.is_ok()
+    ));
+
+    let refused =
+        admission.record_project_bind(&agent, mine, &bound(theirs, "/shared", 7), Some(&folder));
+    assert!(matches!(
+        &refused,
+        BindRecorded::NotThisProjects(Some(owed)) if owed.release.is_err()
+    ));
+    assert!(admission.is_release_owed(&folder), "its release stays owed");
+
+    let nothing = BindCompletion::for_tests(
+        BindHolder::Project(theirs),
+        folder.clone(),
+        BindOutcome::Refused(BindRefusal::NoStableIdentity),
+    );
+    let unbound = admission.record_project_bind(&person, mine, &nothing, Some(&folder));
+    assert!(matches!(unbound, BindRecorded::NotThisProjects(None)));
+    assert_eq!(admission.roots.project_root(mine), None);
 }

@@ -29,7 +29,7 @@ pub(crate) use admitted::Purpose;
 pub(crate) use bind_completion::{BindCompletion, BindHolder};
 pub(crate) use bound_roots::BoundRoots;
 pub(crate) use consent::{ConsentProof, ConsentRequest, FootprintRevision};
-pub(crate) use root_grants::BindRecorded;
+pub(crate) use root_grants::{BindRecorded, OwedRelease};
 pub(crate) use stamp::NotAdmitted;
 pub(crate) use tickets::ConsentTickets;
 

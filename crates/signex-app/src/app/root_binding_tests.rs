@@ -546,3 +546,61 @@ fn a_bind_while_its_release_is_owed_does_not_double_hold() {
     let fresh = opened(&mut app, dir.path());
     assert_eq!(bound_root(&app, fresh), folder_key(dir.path()));
 }
+
+/// A stamped release whose job fails (the port lost its work) stays owed:
+/// the person's next open releases it first, so another folder at the path
+/// binds and nothing holds the old one.
+#[test]
+fn a_release_whose_job_fails_stays_owed_and_is_released_at_the_next_open() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let mut app = configured();
+    let gone = opened(&mut app, dir.path());
+    let epoch = app.document_state.admission.roots().epoch();
+    let root = folder_key(dir.path()).expect("a key");
+    app.document_state.projects.retain(|p| p.id != gone);
+    let never_run = app.release_project_root(gone).expect("a bound root");
+    drop(never_run);
+
+    let failed = app.handle_root_released(&root, epoch, Err("the port lost its work".into()));
+    settle(&mut app, failed);
+    assert!(
+        app.document_state.admission.is_release_owed(&root),
+        "a release that did not complete stays owed"
+    );
+
+    another_folder_at(dir.path());
+    let again = opened(&mut app, dir.path());
+    assert_eq!(bound_root(&app, again), folder_key(dir.path()));
+    assert!(!app.document_state.admission.is_release_owed(&root));
+}
+
+/// A rebind onto a folder whose release is still owed waits, as a bind
+/// does: said in Messages, and the project keeps the root it had.
+#[test]
+fn a_rebind_while_the_targets_release_is_owed_waits() {
+    let base = tempfile::tempdir().expect("a temp folder");
+    let (old, new) = (base.path().join("old"), base.path().join("new"));
+    std::fs::create_dir(&old).expect("made");
+    std::fs::create_dir(&new).expect("made");
+    let mut app = configured();
+    let project = opened(&mut app, &old);
+    let gone = opened(&mut app, &new);
+    close_with_its_release_refused(&mut app, gone);
+    for loaded in &mut app.document_state.projects {
+        if loaded.id == project {
+            loaded.path = new.join("p.snxprj");
+        }
+    }
+    let to = folder_key(&new).expect("a key");
+    let waits = format!("{to} was not bound: the release of its last bind");
+    let before = crate::diagnostics::logged_count(&waits);
+
+    let person = app.configured_person.clone();
+    app.configured_person = ActorId::opaque("not-a-member").expect("an id");
+    let rebind = app.rebind_project_root(project, &new);
+    settle(&mut app, rebind);
+    app.configured_person = person;
+
+    assert_eq!(crate::diagnostics::logged_count(&waits), before + 1);
+    assert_eq!(bound_root(&app, project), folder_key(&old));
+}
