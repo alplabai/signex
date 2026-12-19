@@ -173,6 +173,8 @@ impl Signex {
         let completion = match result {
             Ok(completion) => completion,
             Err(why) => {
+                // Known limit: a bind the store made whose answer was lost is
+                // held with no epoch to release it by (ADR-0008 D4, S1 note).
                 crate::diagnostics::log_warning(format!("a project folder was not bound: {why}"));
                 return Task::none();
             }
@@ -304,6 +306,9 @@ impl Signex {
                 answer.send(done).ignore("the run's start stopped waiting");
             }),
         );
+        // Known limit: when the answer is lost or late, a bind the store
+        // made stays held with no epoch to release it by (ADR-0008 D4, S1
+        // note); the run is refused either way.
         match answered.try_recv() {
             Ok(Ok(EffectResult::RootBound(completion))) => Ok(completion),
             Ok(Ok(_)) => Err(format!(
