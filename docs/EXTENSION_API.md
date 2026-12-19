@@ -482,13 +482,42 @@ let chat = points.panels.add("ext.sample.chat", title_id, PanelPosition::Right, 
 points.panels.set(chat.with_chrome(PanelChrome::OwnHeader))?;
 ```
 
-The host then draws no title bar for it: no name, no band, no hairline, in
-the dock, in a floating card and in a panel window alike. The panel still
-has to be closable and movable, so the host keeps one slim row of its
-controls above the body, in the panel fill and right-aligned: collapse and
-close when docked, close when floating, Dock back and close in a panel
-window. The row is also what moves a floating card and a panel window. The
-body starts under that row, so the panel's header is the first thing in it.
+The host then draws no title bar for it: no name, no band, no hairline, no
+extra row, in the dock, in a floating card and in a panel window alike. The
+panel still has to be closable and movable, so the host hands its view two
+things through the `ViewContext` (empty or unchanged in every other view):
+
+- `cx.header_controls()` is the host's controls as one element, to put at
+  the right end of the panel's header row: collapse and close when docked,
+  close (dock back) when floating, Dock back and close in a panel window.
+  Its buttons send messages the host answers itself; the extension's
+  `update` never sees them.
+- `cx.header_drag(header)` wraps the header row as the handle that moves a
+  floating card or a panel window: a press on its empty area starts the
+  drag, and the row's own buttons keep their presses. Docked it returns the
+  row unchanged.
+
+```rust
+let header = Row::new()
+    .align_y(Alignment::Center)
+    .push(container(title).width(Length::Fill))
+    .push(cx.header_controls());
+let header = cx.header_drag(header.into());
+```
+
+Use it with `PanelBodyMode::Fill` and put the header first in the body: in
+the default scrolled body the header scrolls away with the rows and sits
+inside the body's side inset.
+
+The host checks what the view drew. The controls it hands out carry a
+message each, and the host keeps a copy of every one it made for the call;
+once the view returns, a copy that is still shared with the returned
+element was drawn, and one that is not was dropped. A view that does not
+draw the controls, or, floating or in a panel window, not the drag handle
+either, gets the host's own slim row of controls over its body instead (the
+close, and the drag where the place has one), so no panel can lose either.
+In a window the OS decorates the OS has them, and the host adds nothing.
+
 A collapsed panel is a tab on the rail, which never had a title bar; the
 tab is named by the catalog title the panel was added with, as for every
 panel. The tab strip of the dock is unchanged. `with_chrome` and `set`
@@ -1817,7 +1846,9 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   pieces").
 - Added within version 1 (an addition, so the version stays 1): a panel
   that draws its own header, `PanelChrome`,
-  `ExtensionPanelKind::{with_chrome, chrome}` (#4090; see "Dock panels").
+  `ExtensionPanelKind::{with_chrome, chrome}`, and the controls a view
+  places, `ViewContext::{header_controls, header_drag}` (#4090; see "Dock
+  panels").
 - Added within version 1 (an addition, so the version stays 1): options of
   the change set, `cards::{ChangeSetOptions, KindMark, ActionOrder,
   change_set_with}`, and change sets grouped by document, `cards::{ChangeGroup,

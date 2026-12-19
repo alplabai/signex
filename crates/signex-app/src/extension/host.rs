@@ -50,6 +50,9 @@ pub struct ExtensionHost {
     /// after the person's close. By window, so a close the OS never
     /// reports leaves a later window of the same panel alone.
     pub(crate) panel_windows_closing: Vec<iced::window::Id>,
+    /// Sees which of the controls handed to a panel that draws its own
+    /// header the panel put in its view.
+    pub(super) header_probe: super::panel_controls::HeaderProbe,
 }
 
 /// Why a set of extensions cannot be installed.
@@ -205,6 +208,10 @@ impl ExtensionHost {
         message: ExtensionMsg,
         document_key: DocumentKey<'_>,
     ) -> Task<Message> {
+        // A control the host handed a panel is the host's to answer.
+        if let Some(control) = message.payload::<super::panel_controls::HostControl>() {
+            return Task::done(control.message());
+        }
         // A hidden item gets no press (#4039).
         if self.presses_hidden_title_bar_item(&message) {
             tracing::debug!(
