@@ -501,6 +501,7 @@ pub(crate) fn lone_pair() -> signex_net::LonePairMember {
     signex_net::LonePairMember {
         net: "USB_D_P".into(),
         partner: "USB_D_N".into(),
+        partners: vec!["USB_D_N".into()],
         pair: "USB_D".into(),
         directive: None,
         label: Some((Uuid::from_u128(70), pt(0.0, 0.0))),

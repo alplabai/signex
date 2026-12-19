@@ -2665,7 +2665,7 @@ differential pair of the project's open sheets (#2952), so they can be
 checked before Update PCB. It is a query: it answers with data, changes
 nothing, and is on the agent channel. A pair is found by a Differential Pair
 directive (or a Net Parameters directive naming a diff-pair class) or by name
-alone (`X_P` / `X_N`, `XDP` / `XDN`, `X+` / `X-` on one sheet); a pair found
+alone (`X_P` / `X_N`, `XDP` / `XDN` or `XDM`, `X+` / `X-` on one sheet); a pair found
 by name is listed once, and not at all when a directive lists the same two
 nets. The answer is `{"project", "count", "unread_sheets", "pairs"}`; each
 pair is `{"name", "positive", "negative", "class", "found_by", "directive",

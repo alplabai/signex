@@ -130,6 +130,27 @@ fn every_suffix_style_is_reported_alone_and_quiet_as_a_pair() {
     }
 }
 
+/// USB D+/D- names: `DP` is quiet with `DM` as with `DN`, `D+` with `D-`;
+/// a lone `DP` names both candidates.
+#[test]
+fn usb_dp_pairs_with_dn_or_dm_and_a_lone_dp_names_both() {
+    for (p, n) in [
+        ("USB_DP", "USB_DM"),
+        ("USB_DP", "USB_DN"),
+        ("USB_D+", "USB_D-"),
+    ] {
+        assert!(found(&sheet(&[p, n])).is_empty(), "{p} with {n}");
+    }
+    let hits = found(&sheet(&["USB_DP", "OTHER"]));
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    assert_eq!(
+        hits[0].message,
+        "Net USB_DP is named as the positive half of differential pair USB_D, but its \
+         partner USB_DN or USB_DM is not on this sheet"
+    );
+    assert_eq!(found(&sheet(&["USB_D+"])).len(), 1, "USB_D+ alone");
+}
+
 #[test]
 fn a_directive_on_a_lone_negative_net_is_reported() {
     let mut s = sheet(&["USB_D_N"]);
