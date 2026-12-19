@@ -111,9 +111,14 @@ pub(super) fn command_look() -> (Font, Wrapping, Length) {
     (ui_font::mono(), Wrapping::WordOrGlyph, Length::Fill)
 }
 
-/// The command box: the lead in the caption ink, then the command in mono,
-/// wrapping anywhere it must and never cut.
-fn command_box<'a, M: 'a>(
+/// The command box an approval card draws: `lead` ("Would run") in the
+/// caption ink, then `command` whole in the chrome's mono, wrapping at a
+/// word or inside a long word at any glyph and never cut, in an inset box
+/// (the field fill, the border edge, the small radius). Colours come from
+/// `style` ([`CardStyle::from_tokens`]) and sizes from `metrics`
+/// ([`CardMetrics::from_text_size`]), so a card of the caller's own shows
+/// a command exactly as [`approval_card`] does.
+pub fn command_box<'a, M: 'a>(
     lead: Label<'a>,
     command: Label<'a>,
     style: CardStyle,

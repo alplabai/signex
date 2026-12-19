@@ -37,7 +37,7 @@ use signex_types::theme::ThemeTokens;
 use crate::theme_ext::{self, HAIRLINE, Radii, SOFT_TINT_ALPHA, TypeScale};
 use crate::{Label, button, text, ui_font};
 
-pub use approval::{Answer, AnswerFace, ApprovalCard, approval_card};
+pub use approval::{Answer, AnswerFace, ApprovalCard, approval_card, command_box};
 pub use change_set::{ChangeKind, ChangeRow, change_set};
 pub use frame::{
     CardOptions, CardWidth, card_padding, card_style, card_with, dashed_card, dashed_outline,

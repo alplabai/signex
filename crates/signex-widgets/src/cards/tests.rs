@@ -344,6 +344,31 @@ fn every_card_builds_an_element_in_both_themes() {
     }
 }
 
+/// The command box builds on its own and inside a headed card, in both
+/// themes, from the same style and metrics the approval card uses.
+#[test]
+fn the_command_box_builds_alone_and_in_a_headed_card_in_both_themes() {
+    for id in THEMES {
+        let tokens = theme_tokens(id);
+        let style = CardStyle::from_tokens(&tokens);
+        let metrics = CardMetrics::from_text_size(12.0);
+        let _: Element<'_, u8> = command_box(
+            sample("Would run"),
+            sample("signex erc run --sheet all"),
+            style,
+            metrics,
+        );
+        let body = command_box(
+            sample("Would run"),
+            sample("signex erc run --sheet all"),
+            style,
+            metrics,
+        );
+        let _: Element<'_, u8> =
+            headed_card(HeadedCard::new(sample("Run the ERC?"), body), &tokens, 12.0);
+    }
+}
+
 /// The headed card's colours are theme tokens: the `line_strong` edge, the
 /// chrome (`toolbar_bg`) band, the `line_soft` line under it, the panel
 /// fill and the text ink.
