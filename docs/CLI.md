@@ -527,6 +527,11 @@ sheet first and judge the result with the netlist derivation
    or end on a wire's interior is a T the caller asked for only for a
    coordinate with no pin tip there; for a pin reference, or any end on a pin
    tip, a wire passing under the tip is not intended, so its net is extra.
+   One exception (#4088): a power port on the tip of the pin an end names
+   joins with it, connected before or not, and the answer names it in
+   `joins_ports`. Power ports of different values on that tip are refused,
+   both named, since the join would short them; a port the run only passes
+   over is still extra.
 4. **Short**: the two nets the run joins are a short by the name rule below
    (every label text and power-port value of each net counts, not only the
    best name: own names `{DATA, P}` and `{DATA, Q}` differ); refused unless
@@ -628,7 +633,10 @@ closed sheet of the project may still show that sheet's own load warnings). A
 run that lands answers
 `{"dry_run": false, "ends": [{"ref": "R1.2", "at": [x, y]}, {"at": [x, y]}],
 "segments": [[x1,y1,x2,y2],...], "net": {"name": "N$3", "pins":
-["C1.1","R1.2"]} | null, "merged": [names], "aliases": [names]}`; `net` is
+["C1.1","R1.2"]} | null, "merged": [names], "aliases": [names],
+"joins_ports": [{"port": "#PWR01", "net": "GND", "at": "R1.2"}]}`;
+`joins_ports` lists the power ports an end's pin joins (rule 3), empty when
+none; `net` is
 `null` when no pin is on the run's net, and in an `apply_edits` list it is the
 net after the whole list (`merged` and `aliases` stay what the edit itself
 joined); `aliases` are the names the joined net

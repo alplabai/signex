@@ -135,6 +135,17 @@ fn a_power_port_a_wire_joins_is_not_warned_about_and_query_pins_names_the_net() 
     for pin in ["R1.2", "R2.1"] {
         assert!(pins(gnd).contains(&pin.to_string()), "{pin}: {answer}");
     }
+    // The wire's answer names the port its end joins (#4088).
+    let joins = answer["results"][1]["joins_ports"]
+        .as_array()
+        .expect("joins_ports");
+    assert_eq!(joins.len(), 1, "{answer}");
+    assert_eq!(joins[0]["net"], "GND", "{answer}");
+    assert_eq!(joins[0]["at"], "R1.2", "{answer}");
+    assert!(
+        joins[0]["port"].as_str().is_some_and(|p| !p.is_empty()),
+        "{answer}"
+    );
 
     let document = format!("document={}", path(FILE).display());
     let found = answer_pins(&mut app, &document, "R1");
