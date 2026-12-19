@@ -482,41 +482,39 @@ let chat = points.panels.add("ext.sample.chat", title_id, PanelPosition::Right, 
 points.panels.set(chat.with_chrome(PanelChrome::OwnHeader))?;
 ```
 
-The host then draws no title bar for it: no name, no band, no hairline, no
-extra row, in the dock, in a floating card and in a panel window alike. The
-panel still has to be closable and movable, so the host hands its view two
-things through the `ViewContext` (empty or unchanged in every other view):
-
-- `cx.header_controls()` is the host's controls as one element, to put at
-  the right end of the panel's header row: collapse and close when docked,
-  close (dock back) when floating, Dock back and close in a panel window.
-  Its buttons send messages the host answers itself; the extension's
-  `update` never sees them.
-- `cx.header_drag(header)` wraps the header row as the handle that moves a
-  floating card or a panel window: a press on its empty area starts the
-  drag, and the row's own buttons keep their presses. Docked it returns the
-  row unchanged.
+Such a panel implements `ExtensionView::view_with_header`, which returns its
+header and its body:
 
 ```rust
-let header = Row::new()
-    .align_y(Alignment::Center)
-    .push(container(title).width(Length::Fill))
-    .push(cx.header_controls());
-let header = cx.header_drag(header.into());
+fn view_with_header<'a>(&'a self, cx: ViewContext<'a>)
+    -> (Option<PanelHeader<'a>>, Element<'a, ExtensionMsg>)
+{
+    let content = row![title, kit::icon_button(cx.tokens, glyph, Some(msg))];
+    (Some(cx.own_header(content.into())), self.body(cx))
+}
 ```
 
-Use it with `PanelBodyMode::Fill` and put the header first in the body: in
-the default scrolled body the header scrolls away with the rows and sits
-inside the body's side inset.
+`PanelHeader` can only be made by `ViewContext::own_header(content)`: the
+extension supplies the content of the row (a title, icon buttons from the
+kit) and nothing else. The host lays the row out, so there is one row and no
+host title bar: the content fills it, and the host's controls end it,
+collapse and close when docked, close when floating, Dock back and close in
+a panel window with no OS frame (a window the OS decorates has none to add).
+A floating card and a panel window move by that row: a press on its empty
+area starts the drag, and the content's own buttons keep their presses. A
+panel with its own header therefore cannot lose its close or its drag; there
+is nothing to leave out. The controls are the kit's own icon buttons
+(`kit::icon_button`: 24 px squares) and follow the content at the kit's icon
+gap (`kit::metrics::ICON_BUTTON_GAP`: none, as the buttons of a title bar sit
+edge to edge), so a content that ends in icon buttons reads as one set with
+them; the content carries no trailing padding.
 
-The host checks what the view drew. The controls it hands out carry a
-message each, and the host keeps a copy of every one it made for the call;
-once the view returns, a copy that is still shared with the returned
-element was drawn, and one that is not was dropped. A view that does not
-draw the controls, or, floating or in a panel window, not the drag handle
-either, gets the host's own slim row of controls over its body instead (the
-close, and the drag where the place has one), so no panel can lose either.
-In a window the OS decorates the OS has them, and the host adds nothing.
+`view_with_header` is called for a panel registered with `OwnHeader` only;
+`view` is still what draws every other panel and is required by the trait
+(`view_with_header`'s default returns no header and `view`'s body). A panel
+that returns `None` gets the host's normal title bar. Use `OwnHeader` with
+`PanelBodyMode::Fill` when the header should stay put: the header is not in
+the body, so it does not scroll in either mode.
 
 A collapsed panel is a tab on the rail, which never had a title bar; the
 tab is named by the catalog title the panel was added with, as for every
@@ -1846,9 +1844,9 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   pieces").
 - Added within version 1 (an addition, so the version stays 1): a panel
   that draws its own header, `PanelChrome`,
-  `ExtensionPanelKind::{with_chrome, chrome}`, and the controls a view
-  places, `ViewContext::{header_controls, header_drag}` (#4090; see "Dock
-  panels").
+  `ExtensionPanelKind::{with_chrome, chrome}`, and the header the panel
+  gives, `ExtensionView::view_with_header`, `PanelHeader` and
+  `ViewContext::own_header` (#4090; see "Dock panels").
 - Added within version 1 (an addition, so the version stays 1): options of
   the change set, `cards::{ChangeSetOptions, KindMark, ActionOrder,
   change_set_with}`, and change sets grouped by document, `cards::{ChangeGroup,

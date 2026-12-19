@@ -10,7 +10,6 @@
 use super::overlay_id::OverlayId;
 use super::*;
 use crate::app::dispatch::detached_panel_menu::detached_panel_menu_message;
-use crate::extension::panel_controls::{ControlPlace, HeaderControls, HeaderUse};
 use crate::kit::{Panel, PanelBody};
 use crate::panels::PanelKind;
 use iced::widget::stack;
@@ -25,25 +24,28 @@ pub(super) struct StripFacts {
     pub(super) actions: Vec<Element<'static, Message>>,
     pub(super) dock_back_tip: signex_i18n::Localized,
     pub(super) theme: ThemeId,
-    /// The panel draws its own header (an extension panel registered with
-    /// `PanelChrome::OwnHeader`): no name and no document in the bar.
-    pub(super) own_header: bool,
-    /// Its view drew the controls and the drag handle the host handed it,
-    /// so the host draws no bar at all; if not, a slim row stands in.
-    pub(super) header_in_body: bool,
 }
 
 /// The window's content as one `kit::panel`. Borderless, it has the title bar
 /// with the controls; in a window the OS decorates there is no title bar to
 /// hold the actions, so they get a slim right-aligned row over the body.
+/// `header` is the content of a panel that draws its own header
+/// (`PanelChrome::OwnHeader`): it takes the name's place in the bar, with
+/// no document, and the bar keeps Dock back and the close.
 pub(super) fn window_panel<'a>(
     facts: StripFacts,
     borderless: bool,
+    header: Option<Element<'a, Message>>,
     body: PanelBody<'a, Message>,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
     if !borderless {
-        return crate::kit::panel(tokens, Panel::untitled(facts.actions, body));
+        let panel = Panel::untitled(facts.actions, body);
+        let panel = match header {
+            Some(content) => panel.header(content),
+            None => panel,
+        };
+        return crate::kit::panel(tokens, panel);
     }
     let window = facts.window;
     let dock_back = crate::kit::tooltip(
@@ -64,20 +66,15 @@ pub(super) fn window_panel<'a>(
         Message::Window(WindowMsg::DialogCloseClicked(window)),
     );
     let drag = Message::Window(WindowMsg::DialogTitleBarPressed(window));
-    if facts.own_header && facts.header_in_body {
-        return crate::kit::panel(tokens, Panel::untitled(Vec::new(), body));
-    }
-    if facts.own_header {
-        // The panel left its controls out: the host keeps one slim row,
-        // which moves the window and holds Dock back and the close.
-        let close = crate::kit::icon_button(
-            tokens,
-            crate::icons::icon_chrome_window_close(facts.theme),
-            Some(Message::Window(WindowMsg::DialogCloseClicked(window))),
-        );
+    if let Some(content) = header {
+        // One row: the panel's content, then the panel's actions, Dock back
+        // and the close, which are the kit's buttons as the content's are.
         let mut actions = facts.actions;
-        actions.extend([dock_back, close]);
-        let panel = Panel::untitled(actions, body).on_title_drag(drag, None);
+        actions.push(dock_back);
+        let panel = Panel::untitled(actions, body)
+            .header(content)
+            .end_controls(vec![close])
+            .on_title_drag(drag, None);
         return crate::kit::panel(tokens, panel);
     }
     let document = facts.document.unwrap_or_default();
@@ -146,17 +143,11 @@ fn view_detached_panel_window(
     let borderless = app.dialog_window_is_borderless(window);
     // A panel that draws its own header is handed the controls of a window
     // with no OS frame; in a decorated window the OS has them.
-    let own_header = crate::dock::has_own_header(&app.extensions, kind);
-    let place = ControlPlace::Detached { window };
-    let header = (own_header && borderless).then_some(HeaderControls {
-        place,
-        theme: app.ui_state.effective_theme_id(),
-    });
-    let (body, used) = match kind {
+    let (body, header) = match kind {
         // The window is narrow: the Nets mode is the compact list.
         PanelKind::PcbNets => (
             crate::panels::pcb_nets::compact_body(ctx).map(crate::dock::DockMessage::Panel),
-            HeaderUse::default(),
+            None,
         ),
         // The same surfaces as the docked and floating panel.
         other => crate::dock::panel_body_with(
@@ -165,10 +156,9 @@ fn view_detached_panel_window(
             &app.library,
             &app.extensions,
             app.sheet_grid(),
-            header,
         ),
     };
-    let body = body.map(move |msg| {
+    let lift = move |msg: crate::dock::DockMessage| {
         // A menu opened here belongs to this window (#3693).
         if let Some(opens_menu) = detached_panel_menu_message(window, &msg) {
             return opens_menu;
@@ -177,7 +167,9 @@ fn view_detached_panel_window(
             Some(owner) => app.scope_dock_message(owner, Message::Dock(msg)),
             None => Message::Dock(msg),
         }
-    });
+    };
+    let body = body.map(lift);
+    let header = header.map(|content| content.map(lift).boxed());
     // Sent like the body's messages: a detached panel acts on the main
     // window's document. It paints its row menus, but no ⋯ menu.
     let actions: Vec<Element<'static, Message>> = crate::dock::title_actions(kind, ctx, false)
@@ -197,10 +189,8 @@ fn view_detached_panel_window(
         actions,
         dock_back_tip: signex_i18n::t!(i18n, signex_i18n::menu_ids::CTX_DOCK_BACK),
         theme: app.ui_state.effective_theme_id(),
-        own_header,
-        header_in_body: used.covers(place),
     };
-    let panel = window_panel(facts, borderless, body, &ctx.tokens);
+    let panel = window_panel(facts, borderless, header, body, &ctx.tokens);
     // A window the OS decorates (native macOS controls) keeps its own
     // title bar, as the dialog windows do.
     if !borderless {
@@ -250,7 +240,6 @@ mod menu_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::extension::panel_controls::{ControlPlace, HeaderControls};
     use crate::kit::metrics::{PANEL_CLOSE_WIDTH, PANEL_TITLE_HEIGHT};
 
     fn facts(document: Option<&str>) -> StripFacts {
@@ -262,8 +251,6 @@ mod tests {
             actions: Vec::new(),
             dock_back_tip: signex_i18n::t!(en, signex_i18n::menu_ids::CTX_DOCK_BACK),
             theme: ThemeId::GraphiteLight,
-            own_header: false,
-            header_in_body: false,
         }
     }
 
@@ -320,7 +307,7 @@ mod tests {
         for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
             let t = signex_types::theme::theme_tokens(id);
             let texts = crate::layout_probe::lay_out_texts(
-                window_panel(facts(Some("e1m-carrier.snxpcb")), true, body(), &t),
+                window_panel(facts(Some("e1m-carrier.snxpcb")), true, None, body(), &t),
                 iced::Size::new(300.0, 200.0),
             );
             for want in ["Projects", "e1m-carrier.snxpcb"] {
@@ -343,117 +330,109 @@ mod tests {
         let _ = window_panel(
             facts(None),
             true,
+            None,
             body(),
             &signex_types::theme::theme_tokens(ThemeId::GraphiteDark),
         );
     }
 
-    /// The window with `draws`' panel (an extension panel that draws its
-    /// own header and does what `draws` says with the controls it is handed)
-    /// and what a click at `at` sends.
-    fn own_header_click(
-        draws: crate::extension::panel_chrome_tests::Draws,
-        at: iced::Point,
-    ) -> (iced::window::Id, Vec<Message>) {
-        use crate::extension::panel_chrome_tests::{REGION, own};
+    /// `act` on the window `window` of a panel that draws its own header and
+    /// gives `gives`.
+    fn with_own_header_window<R>(
+        gives: crate::extension::panel_chrome_tests::Gives,
+        window: iced::window::Id,
+        act: impl FnOnce(Element<'_, Message>) -> R,
+    ) -> R {
         let (app, _boot) = Signex::new();
         let ctx = &app.document_view.panel_ctx;
-        let (host, kind) = own(draws);
-        let window = iced::window::Id::unique();
-        let place = ControlPlace::Detached { window };
-        let spec = HeaderControls {
-            place,
-            theme: ctx.theme_id,
-        };
-        let (body, used) = crate::dock::panel_body_with(
+        let (host, kind) = crate::extension::panel_chrome_tests::own(gives);
+        let (body, header) = crate::dock::panel_body_with(
             PanelKind::Extension(kind),
             ctx,
             &app.library,
             &host,
             app.sheet_grid(),
-            Some(spec),
         );
         let mut strip = facts(None);
         strip.window = window;
-        strip.own_header = true;
-        strip.header_in_body = used.covers(place);
-        let panel = window_panel(strip, true, body.map(Message::Dock), &ctx.tokens);
-        (
-            window,
-            crate::layout_probe::messages_on_click_at(panel, REGION, None, at),
-        )
+        let panel = window_panel(
+            strip,
+            true,
+            header.map(|content| content.map(Message::Dock).boxed()),
+            body.map(Message::Dock),
+            &ctx.tokens,
+        );
+        act(panel)
     }
 
-    /// What the host answers to the controls among `sent`.
-    fn answers(sent: &[Message]) -> Vec<Message> {
-        sent.iter()
-            .filter_map(|m| match m {
-                Message::Dock(crate::dock::DockMessage::Extension(message)) => message
-                    .payload::<crate::extension::panel_controls::HostControl>()
-                    .map(crate::extension::panel_controls::HostControl::message),
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// In a window with no OS frame the panel's own header has Dock back
-    /// and the close at its end, and moves the window from its empty area.
+    /// In a window with no OS frame the panel's own header is the one bar:
+    /// the content, Dock back and the close at its end; the empty area moves
+    /// the window and the content's button keeps its press.
     #[test]
     fn a_detached_own_header_has_dock_back_and_close_and_drags_from_its_empty_area() {
-        use crate::extension::panel_chrome_tests::{
-            Draws, empty_header, last_button, second_last_button,
+        use crate::extension::panel_chrome_tests::{Gives, PRESS, REGION, empty_header, pressed};
+        let at = |point| {
+            let window = iced::window::Id::unique();
+            let sent = with_own_header_window(Gives::Header, window, |panel| {
+                crate::layout_probe::messages_on_click_at(panel, REGION, None, point)
+            });
+            (window, sent)
         };
-        let (window, sent) = own_header_click(Draws::Everything, last_button());
+        let (window, sent) = at(iced::Point::new(REGION.width - 20.0, PANEL_TITLE_HEIGHT / 2.0));
         assert!(
             matches!(
-                answers(&sent).as_slice(),
+                sent.as_slice(),
                 [Message::Window(WindowMsg::DialogCloseClicked(w))] if *w == window
             ),
             "{sent:?}"
         );
-        let (window, sent) = own_header_click(Draws::Everything, second_last_button());
+        let (window, sent) = at(iced::Point::new(
+            REGION.width - 52.0,
+            PANEL_TITLE_HEIGHT / 2.0,
+        ));
         assert!(
             matches!(
-                answers(&sent).as_slice(),
+                sent.as_slice(),
                 [Message::Window(WindowMsg::DetachedPanelDockBackPressed(w))] if *w == window
             ),
             "{sent:?}"
         );
-        let (window, sent) = own_header_click(Draws::Everything, empty_header());
+        let (window, sent) = at(empty_header());
         assert!(
-            answers(&sent).iter().any(|m| matches!(
+            sent.iter().any(|m| matches!(
                 m,
                 Message::Window(WindowMsg::DialogTitleBarPressed(w)) if *w == window
             )),
             "{sent:?}"
         );
-        // The host draws no row of its own over a header with everything.
-        assert!(!sent.iter().any(|m| matches!(m, Message::Window(_))));
+        let window = iced::window::Id::unique();
+        let sent = with_own_header_window(Gives::Header, window, |panel| {
+            crate::layout_probe::messages_on_click(panel, REGION, PRESS)
+        });
+        let docks: Vec<_> = sent
+            .iter()
+            .filter_map(|m| match m {
+                Message::Dock(d) => Some(d.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(pressed(&docks), 1, "{sent:?}");
+        assert!(
+            !sent.iter().any(|m| matches!(m, Message::Window(_))),
+            "the button starts no drag: {sent:?}"
+        );
     }
 
-    /// A panel window whose panel leaves the wiring out gets the slim row,
-    /// which holds the close and moves the window.
+    /// A panel that gives no header gets the title bar with its name.
     #[test]
-    fn a_detached_panel_that_leaves_the_header_wiring_out_gets_the_slim_row() {
-        use crate::extension::panel_chrome_tests::{Draws, slim_last_button, slim_row};
-        for draws in [Draws::Nothing, Draws::ControlsOnly, Draws::DroppedControls] {
-            let (window, sent) = own_header_click(draws, slim_row());
-            assert!(
-                sent.iter().any(|m| matches!(
-                    m,
-                    Message::Window(WindowMsg::DialogTitleBarPressed(w)) if *w == window
-                )),
-                "{draws:?}: no drag from the slim row"
-            );
-            let (window, sent) = own_header_click(draws, slim_last_button());
-            assert!(
-                sent.iter().any(|m| matches!(
-                    m,
-                    Message::Window(WindowMsg::DialogCloseClicked(w)) if *w == window
-                )),
-                "{draws:?}: no close in the slim row"
-            );
-        }
+    fn a_detached_own_header_panel_that_gives_no_header_gets_the_title_bar() {
+        use crate::extension::panel_chrome_tests::{Gives, REGION, count};
+        let window = iced::window::Id::unique();
+        let texts = with_own_header_window(Gives::NoHeader, window, |panel| {
+            crate::layout_probe::lay_out_texts(panel, REGION)
+        });
+        // The fixture's strip names every panel "Projects".
+        assert_eq!(count(&texts, "Projects"), 1, "{texts:#?}");
     }
 
     /// The window the app draws has no title bar for a panel with its own
@@ -461,9 +440,9 @@ mod tests {
     /// panel names it.
     #[test]
     fn the_detached_window_names_a_host_header_panel_only() {
-        use crate::extension::panel_chrome_tests::{Draws, count, host_with, name};
+        use crate::extension::panel_chrome_tests::{Gives, count, host_with, name};
         let names = |chrome| {
-            let (host, kind) = host_with(chrome, Draws::Everything);
+            let (host, kind) = host_with(chrome, Gives::Header);
             let mut app = Signex::new().0.with_extensions(host);
             app.ui_state.first_run_tour_open = false;
             let id = iced::window::Id::unique();
@@ -484,18 +463,17 @@ mod tests {
         );
     }
 
-    /// With no controls drawn by the panel, the host's slim row keeps the
-    /// panel name and the document out of the bar and moves the window.
+    /// With a header, the bar holds its content instead of the panel name
+    /// and the document, in the title bar's height, and the body starts
+    /// under it.
     #[test]
-    fn an_own_header_panel_window_without_its_controls_has_no_name_but_drags_and_closes() {
+    fn a_header_replaces_the_name_and_the_document_in_the_bar() {
         const WINDOW: iced::Size = iced::Size::new(300.0, 200.0);
         let t = signex_types::theme::theme_tokens(ThemeId::GraphiteLight);
-        let window = iced::window::Id::unique();
-        let built = |own_header: bool| {
-            let mut strip = facts(Some("e1m-carrier.snxpcb"));
-            strip.window = window;
-            strip.own_header = own_header;
-            window_panel(strip, true, body(), &t)
+        let built = |header: bool| {
+            let content = header
+                .then(|| signex_widgets::text(signex_i18n::UserText::new("own content")).boxed());
+            window_panel(facts(Some("e1m-carrier.snxpcb")), true, content, body(), &t)
         };
         let host_texts = crate::layout_probe::lay_out_texts(built(false), WINDOW);
         for want in ["Projects", "e1m-carrier.snxpcb", "body"] {
@@ -504,21 +482,14 @@ mod tests {
         let own_texts = crate::layout_probe::lay_out_texts(built(true), WINDOW);
         assert!(own_texts.iter().all(|x| x.text != "Projects"));
         assert!(own_texts.iter().all(|x| x.text != "e1m-carrier.snxpcb"));
-        crate::layout_probe::find(&own_texts, "body");
-
-        let click = |at: iced::Point| {
-            crate::layout_probe::messages_on_click_at(built(true), WINDOW, None, at)
-        };
-        let drag = click(iced::Point::new(8.0, 8.0));
-        assert!(drag.iter().any(|m| matches!(
-            m,
-            Message::Window(WindowMsg::DialogTitleBarPressed(w)) if *w == window
-        )));
-        let close = click(iced::Point::new(WINDOW.width - SP.xs - 4.0, SP.xs + 4.0));
-        assert!(close.iter().any(|m| matches!(
-            m,
-            Message::Window(WindowMsg::DialogCloseClicked(w)) if *w == window
-        )));
+        let content = crate::layout_probe::find(&own_texts, "own content");
+        assert!(
+            (content.bounds.center_y() - PANEL_TITLE_HEIGHT / 2.0).abs() < 0.5,
+            "{content:?}"
+        );
+        let body_text = crate::layout_probe::find(&own_texts, "body");
+        let host_body = crate::layout_probe::find(&host_texts, "body");
+        assert!((body_text.bounds.y - host_body.bounds.y).abs() < 0.5);
     }
 
     /// Dock back closes the panel's window; once the OS reports it gone the

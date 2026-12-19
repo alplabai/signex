@@ -6,7 +6,6 @@ use signex_i18n::{I18n, Localized};
 use signex_types::theme::ThemeTokens;
 
 use super::context::{EMPTY, ExtensionContext};
-use super::panel_controls::{self, HeaderControls, HeaderProbe};
 use super::points::NewProjectDraft;
 use super::{DocumentReader, ExtensionId, ExtensionMsg};
 use crate::app::Message;
@@ -58,9 +57,23 @@ pub struct ViewContext<'a> {
     owner: Option<&'a ExtensionId>,
     /// The editor's text scale, read by [`Self::text_scale`].
     text_scale: TextScale,
-    /// What the host hands a panel that draws its own header, and the
-    /// probe that sees what the panel drew of it.
-    header: Option<(HeaderControls, &'a HeaderProbe)>,
+}
+
+/// The header of a panel registered with `PanelChrome::OwnHeader`: the
+/// content the extension draws in it (its title, its buttons), made only by
+/// [`ViewContext::own_header`]. The host lays the header row out: the
+/// content fills it and the host's controls (collapse and close, close,
+/// Dock back and close) end it, so a panel with its own header cannot lose
+/// them, nor the drag of a floating card or panel window.
+pub struct PanelHeader<'a> {
+    content: Element<'a, ExtensionMsg>,
+}
+
+impl<'a> PanelHeader<'a> {
+    /// The content, for the host to lay out.
+    pub(crate) fn into_content(self) -> Element<'a, ExtensionMsg> {
+        self.content
+    }
 }
 
 /// The page the main window shows, as a title bar item reads it in
@@ -99,52 +112,17 @@ impl<'a> ViewContext<'a> {
             shown_panels: &[],
             owner: None,
             text_scale: TextScale::DEFAULT,
-            header: None,
         }
     }
 
-    /// The host's controls for a panel that draws its own header
-    /// (`PanelChrome::OwnHeader`), as one element to put at the right end
-    /// of that header: collapse and close when the panel is docked, close
-    /// when it floats, Dock back and close in a window of its own. Its
-    /// buttons send messages the host answers; the extension never sees
-    /// them. Empty (nothing to draw) in every other view and for a panel the
-    /// host draws the header of. A panel that leaves it out, or the
-    /// [`Self::header_drag`] a floating or detached panel needs, gets the
-    /// host's slim row of controls instead, so it cannot lose them.
-    pub fn header_controls(&self) -> Element<'a, ExtensionMsg> {
-        match (self.header, self.owner) {
-            (Some((spec, probe)), Some(owner)) => panel_controls::controls(
-                spec,
-                (self.tokens, self.i18n),
-                owner,
-                probe,
-            ),
-            _ => panel_controls::none(),
-        }
-    }
-
-    /// `header`, the panel's own header row, as the handle that moves the
-    /// panel: a press on it that none of its own buttons takes starts the
-    /// drag of a floating card or a panel window. `header` unchanged where
-    /// the panel cannot be moved (docked), for a panel the host draws the
-    /// header of, and in every other view.
-    pub fn header_drag(&self, header: Element<'a, ExtensionMsg>) -> Element<'a, ExtensionMsg> {
-        match (self.header, self.owner) {
-            (Some((spec, probe)), Some(owner)) => {
-                panel_controls::drag(spec.place, header, owner, probe)
-            }
-            _ => header,
-        }
-    }
-
-    /// The same view context, handing a panel `header` to draw its header
-    /// with, seen by `probe`.
-    pub(super) fn with_header(self, header: HeaderControls, probe: &'a HeaderProbe) -> Self {
-        Self {
-            header: Some((header, probe)),
-            ..self
-        }
+    /// `content` as the header of a panel that draws its own
+    /// (`PanelChrome::OwnHeader`): what the extension puts in the row, such
+    /// as a title and icon buttons from the kit. Leave a trailing icon
+    /// button's edge bare: the host adds its controls after the content at
+    /// the kit's icon gap, in the kit's own icon buttons, so the two read as
+    /// one set. See [`ExtensionView::view_with_header`].
+    pub fn own_header(&self, content: Element<'a, ExtensionMsg>) -> PanelHeader<'a> {
+        PanelHeader { content }
     }
 
     /// The editor's text scale (#4084): the text sizes, spacing steps and
@@ -238,6 +216,22 @@ impl<'a> ViewContext<'a> {
 pub trait ExtensionView: Send + 'static {
     /// Draw the surface. Pure: no IO and no mutation.
     fn view<'a>(&'a self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg>;
+
+    /// Draw a dock panel registered with `PanelChrome::OwnHeader`: its
+    /// header, made with [`ViewContext::own_header`], and its body. The host
+    /// lays the header row out and puts its controls at the end of it, then
+    /// the body under it. With `None` the host draws its normal title row
+    /// instead. Pure, like [`Self::view`]. The default draws no header and
+    /// the body of [`Self::view`]. The host calls it for such a panel only;
+    /// every other surface, and a panel the host draws the header of, is
+    /// drawn by [`Self::view`], which a panel with its own header still
+    /// implements.
+    fn view_with_header<'a>(
+        &'a self,
+        cx: ViewContext<'a>,
+    ) -> (Option<PanelHeader<'a>>, Element<'a, ExtensionMsg>) {
+        (None, self.view(cx))
+    }
 
     /// Called with each message addressed to this surface. Long or blocking
     /// work goes in the returned `Task`. Does nothing by default.

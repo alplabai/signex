@@ -36,12 +36,13 @@ pub enum PanelChrome {
     /// controls of the place it is in.
     #[default]
     Host,
-    /// The panel draws its own header in its body. The host draws no title
-    /// bar and no row in the dock, a floating card or a panel window, and
-    /// hands the view its controls (`ViewContext::header_controls`) and a
-    /// drag handle (`ViewContext::header_drag`) to place in that header. A
-    /// view that leaves them out gets a slim host row instead. A collapsed
-    /// panel is a tab on the rail, which has no title bar either.
+    /// The panel gives its header content (`ExtensionView::view_with_header`)
+    /// and the host draws one row with it in the dock, a floating card or a
+    /// panel window: the content, then the host's controls, with the row as
+    /// the handle that moves a floating card or panel window. There is no
+    /// title bar and no second row. A panel that gives no header gets the
+    /// title bar. A collapsed panel is a tab on the rail, which has no title
+    /// bar either.
     OwnHeader,
 }
 

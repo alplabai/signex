@@ -64,12 +64,6 @@ impl ExtensionMsg {
         self.view
     }
 
-    /// How many copies of this message are alive, itself included. The host
-    /// uses it to see whether a control it made is still in a view's tree.
-    pub(super) fn copies(&self) -> usize {
-        Arc::strong_count(&self.payload)
-    }
-
     /// The payload, if it is a `T`.
     pub fn payload<T: Any>(&self) -> Option<&T> {
         let any: &dyn Any = &*self.payload;

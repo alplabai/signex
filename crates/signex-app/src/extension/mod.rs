@@ -19,7 +19,6 @@ mod id;
 mod lease;
 mod localize;
 mod message;
-pub(crate) mod panel_controls;
 pub mod points;
 mod prefs;
 pub mod requests;
@@ -48,7 +47,7 @@ pub use signex_i18n::{ExtensionMessages, Localized, MessageId};
 pub(crate) use slots::TitleBarItem;
 pub use surfaces::PreferencePage;
 pub use title_bar_press::{TitleBarBodyPressed, TitleBarItemInvoked, TitleBarItemPart};
-pub use view::{ExtensionView, Page, ProjectDataView, TitleBarView, ViewContext};
+pub use view::{ExtensionView, Page, PanelHeader, ProjectDataView, TitleBarView, ViewContext};
 // The one extension id rule, the catalog row types a command is added with,
 // and its handler's refusal.
 pub use signex_commands::catalog::{CommandFlags, CommandMetadata};

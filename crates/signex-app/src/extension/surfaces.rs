@@ -8,12 +8,11 @@ use std::collections::BTreeMap;
 use iced::widget::Space;
 use iced::{Element, Widget as _};
 
-use super::panel_controls::{HeaderControls, HeaderUse};
 use super::points::{
     ActiveBarRow, ExtensionPanelKind, FullWindowSurfaceKind, MenuRow, PcbBarGroup, Preferences,
     StartScreenSlot,
 };
-use super::{ExtensionHost, ExtensionMsg, PreferenceValues, ViewContext};
+use super::{ExtensionHost, ExtensionMsg, PanelHeader, PreferenceValues, ViewContext};
 use crate::keymap::{AppCommandId, ExtensionCommandName, ExtensionCommandNames};
 use signex_i18n::MessageId;
 
@@ -70,33 +69,32 @@ impl ExtensionHost {
         kind: ExtensionPanelKind,
         cx: ViewContext<'a>,
     ) -> Element<'a, ExtensionMsg> {
-        self.view_panel_with(kind, cx, None).0
-    }
-
-    /// [`Self::view_panel`], handing the panel `header` to draw its own
-    /// header with, and saying what of it the panel's view drew. Only a
-    /// panel registered with `PanelChrome::OwnHeader` is handed it.
-    pub(crate) fn view_panel_with<'a>(
-        &'a self,
-        kind: ExtensionPanelKind,
-        cx: ViewContext<'a>,
-        header: Option<HeaderControls>,
-    ) -> (Element<'a, ExtensionMsg>, HeaderUse) {
         let cx = cx.with_context(self.context());
         self.installed
             .iter()
             .find_map(|entry| {
                 let view = entry.points.panels.view(kind.key())?;
-                let cx = cx.with_shown(&self.shown, &entry.id);
-                let cx = match header {
-                    Some(header) => cx.with_header(header, &self.header_probe),
-                    None => cx,
-                };
-                self.header_probe.begin();
-                let element = view.view(cx);
-                Some((element, self.header_probe.finish()))
+                Some(view.view(cx.with_shown(&self.shown, &entry.id)))
             })
-            .unwrap_or_else(|| (Space::new().boxed(), HeaderUse::default()))
+            .unwrap_or_else(|| Space::new().boxed())
+    }
+
+    /// Draw a panel registered with `PanelChrome::OwnHeader`: its header,
+    /// if its view gave one, and its body. A kind no installed extension
+    /// registered draws as empty space with no header.
+    pub(crate) fn view_panel_header<'a>(
+        &'a self,
+        kind: ExtensionPanelKind,
+        cx: ViewContext<'a>,
+    ) -> (Option<PanelHeader<'a>>, Element<'a, ExtensionMsg>) {
+        let cx = cx.with_context(self.context());
+        self.installed
+            .iter()
+            .find_map(|entry| {
+                let view = entry.points.panels.view(kind.key())?;
+                Some(view.view_with_header(cx.with_shown(&self.shown, &entry.id)))
+            })
+            .unwrap_or_else(|| (None, Space::new().boxed()))
     }
 
     /// The full-window surface `key`, if an installed extension added one
