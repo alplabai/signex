@@ -49,13 +49,10 @@ pub(crate) enum Effect {
     /// Read the whole document at a key.
     ReadDocument(StoreKey),
     /// Land one output file.
-    #[cfg_attr(not(test), expect(dead_code, reason = "S3's package run issues it"))]
     WriteArtifact(ArtifactWrite),
     /// Make an output folder and the missing folders above it.
-    #[cfg_attr(not(test), expect(dead_code, reason = "S3's package run issues it"))]
     MakeArtifactFolder(StoreKey),
     /// Where an output's place really lies and what is there.
-    #[cfg_attr(not(test), expect(dead_code, reason = "S3's package run issues it"))]
     ProbeArtifact(StoreKey),
     /// Bind a store root for `holder` at a trusted open or a run's start.
     BindRoot { root: StoreKey, holder: BindHolder },
@@ -86,10 +83,8 @@ pub(crate) enum EffectResult {
     /// A document read's bytes, or why the store could not read them.
     ReadDocument(ReadOutcome),
     /// An output written or its folder made, or why not.
-    #[cfg_attr(not(test), expect(dead_code, reason = "S3's package run reads it"))]
     ArtifactWritten(ArtifactOutcome),
     /// An output place's placement, or why it cannot be named.
-    #[cfg_attr(not(test), expect(dead_code, reason = "S3's package run reads it"))]
     ArtifactProbed(ProbeOutcome),
     /// A bind or rebind's answer, which only `perform` records.
     RootBound(BindCompletion),

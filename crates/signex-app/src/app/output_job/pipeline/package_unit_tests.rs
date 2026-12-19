@@ -7,6 +7,7 @@ use std::path::Path;
 use signex_i18n::{MessageId, ids};
 
 use super::super::Layout;
+use super::super::disk::LocalDisk;
 use super::write_package;
 use crate::app::handlers::menu::export::job_outputs::JobFile;
 
@@ -35,7 +36,7 @@ fn pdf(file: &str) -> JobFile {
 
 fn refused(layout: &Layout, files: &[&str]) -> Option<MessageId> {
     let files = files.iter().map(|&file| pdf(file)).collect();
-    write_package(layout, files).unwrap_err().id()
+    write_package(&LocalDisk, layout, files).unwrap_err().id()
 }
 
 /// A project folder whose own name is not a dot name (a default temporary

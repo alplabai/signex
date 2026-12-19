@@ -8,7 +8,10 @@
 //! untrusted (#3247): every folder a file goes in, and the zip's, stays
 //! inside the project folder, links followed, and Clear never touches a
 //! folder that holds the project's own content. Rules: docs/OUTPUT_JOBS.md,
-//! "Package".
+//! "Package". Every probe, folder and file goes through a [`PackageDisk`]:
+//! the `ArtifactSink` for a person's run, the direct file system for the
+//! rest (`disk.rs`); Clear and the written-files list use the direct file
+//! system on both.
 
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
@@ -23,35 +26,14 @@ use signex_types::output_job::{
 };
 
 use super::Layout;
+use super::disk::{LocalDisk, PackageDisk, io_failed, read_failed};
 use super::written::WrittenList;
 use crate::app::handlers::menu::export::job_outputs::JobFile;
 use crate::app::output_job::write::{WrittenOutput, resolved};
 
-/// An IO step on `path` failed; `error` is the OS's line.
-fn io_failed(id: MessageId, path: &Path, error: &dyn std::fmt::Display) -> Translatable {
-    Translatable::new(id)
-        .arg("path", path.display().to_string())
-        .arg("error", error.to_string())
-}
-
-/// `path` could not be read; `error` is the OS's line.
-fn read_failed(path: &Path, error: &std::io::Error) -> Translatable {
-    io_failed(ids::OUTPUT_JOB_PACKAGE_READ_FAILED, path, error)
-}
-
 /// `path` is a folder where a file goes.
 fn is_a_folder(path: &Path) -> Translatable {
     Translatable::new(ids::OUTPUT_JOB_PACKAGE_IS_A_FOLDER).arg("path", path.display().to_string())
-}
-
-/// The export writer's folder check. Its one reason is "not inside the
-/// project folder", said here from the catalog.
-fn confined(folder: &Path, project: &Path) -> Result<(), Translatable> {
-    crate::app::output_job::write::confined(folder, project).map_err(|_| {
-        Translatable::new(ids::OUTPUT_JOB_PACKAGE_OUTSIDE_PROJECT)
-            .arg("folder", folder.display().to_string())
-            .arg("project", project.display().to_string())
-    })
 }
 
 /// What Package wrote.
@@ -82,19 +64,23 @@ struct Placed {
 /// The release folder under `base`: `name`, else the first of `name-2`,
 /// `name-3`, ... that does not exist, so a second run on the same day never
 /// writes into the first one's folder. `name` must be one plain name.
-fn release_folder(base: &Path, name: &str) -> Result<PathBuf, Translatable> {
+fn release_folder(
+    disk: &dyn PackageDisk,
+    base: &Path,
+    name: &str,
+) -> Result<PathBuf, Translatable> {
     if !is_plain_name(name) {
         return Err(Translatable::new(ids::OUTPUT_JOB_PACKAGE_RELEASE_NOT_PLAIN)
             .arg("name", format!("{name:?}")));
     }
-    release_candidates(name)
+    let candidates = release_candidates(name)
         .map(|candidate| base.join(candidate))
-        .find(|candidate| !candidate.exists())
-        .ok_or_else(|| {
-            Translatable::new(ids::OUTPUT_JOB_PACKAGE_RELEASE_FULL)
-                .arg("count", MAX_SAME_DAY)
-                .arg("name", name.to_string())
-        })
+        .collect();
+    disk.free(candidates).ok_or_else(|| {
+        Translatable::new(ids::OUTPUT_JOB_PACKAGE_RELEASE_FULL)
+            .arg("count", MAX_SAME_DAY)
+            .arg("name", name.to_string())
+    })
 }
 
 /// Place every file below the folder; `Err` for a name that is not inside
@@ -131,19 +117,20 @@ fn place(layout: &Layout, files: Vec<JobFile>) -> Result<Vec<Placed>, Translatab
     Ok(placed)
 }
 
-/// Write `files` as `layout` lays them out. Every name and folder is
-/// checked, and the zip built, before anything is written.
+/// Write `files` as `layout` lays them out, through `disk`. Every name and
+/// folder is checked, and the zip built, before anything is written.
 pub(super) fn write_package(
+    disk: &dyn PackageDisk,
     layout: &Layout,
     files: Vec<JobFile>,
 ) -> Result<Packaged, Translatable> {
     let project = &layout.project_dir;
-    confined(&layout.folder, project)?;
+    disk.confined(&layout.folder, project)?;
     let folder = match &layout.release {
-        Some(name) => release_folder(&layout.folder, name)?,
+        Some(name) => release_folder(disk, &layout.folder, name)?,
         None => layout.folder.clone(),
     };
-    confined(&folder, project)?;
+    disk.confined(&folder, project)?;
     let placed = place(layout, files)?;
     // The job's own folder or the project folder hold the design: Clear
     // never deletes there.
@@ -152,21 +139,20 @@ pub(super) fn write_package(
     if clear {
         clear_allowed(&folder, layout)?;
     }
-    writable(&folder, project)?;
+    writable(disk, &folder, project)?;
     for item in &placed {
         let path = folder.join(&item.relative);
         if let Some(parent) = path.parent() {
-            writable(parent, project)?;
+            writable(disk, parent, project)?;
         }
-        real_name_writable(&path, &item.shown)?;
+        real_name_writable(disk, &path, &item.shown)?;
     }
     let zip = match layout.zip {
-        true => Some(build_zip(&folder, layout, &placed)?),
+        true => Some(build_zip(disk, &folder, layout, &placed)?),
         false => None,
     };
-    std::fs::create_dir_all(&folder)
-        .map_err(|e| io_failed(ids::OUTPUT_JOB_PACKAGE_FOLDER_FAILED, &folder, &e))?;
-    writable(&folder, project)?;
+    disk.make_folders(&folder)?;
+    writable(disk, &folder, project)?;
     let mut outputs: Vec<WrittenOutput> = Vec::new();
     let mut written: BTreeSet<String> = BTreeSet::new();
     let mut viewable = Vec::new();
@@ -178,16 +164,14 @@ pub(super) fn write_package(
     {
         let path = folder.join(relative);
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| io_failed(ids::OUTPUT_JOB_PACKAGE_FOLDER_FAILED, parent, &e))?;
-            writable(parent, project)?;
+            disk.make_folders(parent)?;
+            writable(disk, parent, project)?;
         }
-        if path.is_dir() {
+        if disk.is_dir(&path) {
             return Err(is_a_folder(&path));
         }
-        real_name_writable(&path, shown)?;
-        signex_types::atomic_io::atomic_write(&path, &file.bytes)
-            .map_err(|e| io_failed(ids::OUTPUT_JOB_PACKAGE_WRITE_FAILED, &path, &e))?;
+        real_name_writable(disk, &path, shown)?;
+        disk.write(&path, file)?;
         written.insert(shown.clone());
         let name = shown.rsplit('/').next().unwrap_or(shown);
         if crate::app::gerber_viewer::opens_by_name(name) && !name.ends_with(".zip") {
@@ -211,7 +195,7 @@ pub(super) fn write_package(
     let zip = match zip {
         Some(zip) => {
             paths.push(zip.path.clone());
-            Some(zip.write()?)
+            Some(zip.write(disk)?)
         }
         None => None,
     };
@@ -232,11 +216,14 @@ pub(super) fn write_package(
 /// [`is_kept`] keeps: the volume resolves an alias the name check cannot
 /// see, such as the 8.3 short name `GIT~1` of a `.git` gitfile on Windows,
 /// or a link to the project file (#3247). Nothing on disk: `Ok`.
-fn real_name_writable(path: &Path, shown: &str) -> Result<(), Translatable> {
-    if std::fs::symlink_metadata(path).is_err() {
+fn real_name_writable(
+    disk: &dyn PackageDisk,
+    path: &Path,
+    shown: &str,
+) -> Result<(), Translatable> {
+    let Some(real) = disk.real_name(path)? else {
         return Ok(());
-    }
-    let real = std::fs::canonicalize(path).map_err(|e| read_failed(path, &e))?;
+    };
     let kept = real
         .file_name()
         .is_none_or(|name| is_kept(&name.to_string_lossy()));
@@ -248,12 +235,10 @@ fn real_name_writable(path: &Path, shown: &str) -> Result<(), Translatable> {
     }
 }
 
-/// `path`, links followed ([`resolved`]), below the real project folder;
-/// `None` when it is not inside it.
+/// `path`, links followed ([`resolved`]), below the real project folder on
+/// the direct file system; `None` when it is not inside it. Clear's check.
 fn real_below(path: &Path, project: &Path) -> Option<PathBuf> {
-    let at = resolved(path)?;
-    let root = std::fs::canonicalize(project).ok()?;
-    at.strip_prefix(&root).ok().map(Path::to_path_buf)
+    LocalDisk.real_below(path, project)
 }
 
 /// `Err` unless `folder`, links followed, is inside the project and in no
@@ -261,9 +246,9 @@ fn real_below(path: &Path, project: &Path) -> Option<PathBuf> {
 /// refused as the name `.git` is, so no output replaces `.git/HEAD`, and no
 /// output replaces a placed image in `assets` (#3247). Checked before
 /// anything is written and again after a folder is made.
-fn writable(folder: &Path, project: &Path) -> Result<(), Translatable> {
-    confined(folder, project)?;
-    let in_owned_folder = real_below(folder, project).is_none_or(|below| {
+fn writable(disk: &dyn PackageDisk, folder: &Path, project: &Path) -> Result<(), Translatable> {
+    disk.confined(folder, project)?;
+    let in_owned_folder = disk.real_below(folder, project).is_none_or(|below| {
         below.components().any(|part| match part {
             Component::Normal(name) => is_owned_folder(&name.to_string_lossy()),
             _ => true,
@@ -365,14 +350,14 @@ fn clear_folder(
 struct BuiltZip {
     path: PathBuf,
     name: String,
-    bytes: Vec<u8>,
+    /// The archive as a file of the run, written as every file is.
+    file: JobFile,
 }
 
 impl BuiltZip {
-    fn write(self) -> Result<String, Translatable> {
-        real_name_writable(&self.path, &self.name)?;
-        signex_types::atomic_io::atomic_write(&self.path, &self.bytes)
-            .map_err(|e| io_failed(ids::OUTPUT_JOB_PACKAGE_WRITE_FAILED, &self.path, &e))?;
+    fn write(self, disk: &dyn PackageDisk) -> Result<String, Translatable> {
+        real_name_writable(disk, &self.path, &self.name)?;
+        disk.write(&self.path, &self.file)?;
         Ok(self.name)
     }
 }
@@ -381,7 +366,12 @@ impl BuiltZip {
 /// with a fixed date so two runs zip the same bytes. It goes beside the
 /// folder, or inside it when the folder is the job's own: beside it would be
 /// outside the job's folder (#3247).
-fn build_zip(folder: &Path, layout: &Layout, placed: &[Placed]) -> Result<BuiltZip, Translatable> {
+fn build_zip(
+    disk: &dyn PackageDisk,
+    folder: &Path,
+    layout: &Layout,
+    placed: &[Placed],
+) -> Result<BuiltZip, Translatable> {
     let name = folder
         .file_name()
         .map(|n| format!("{}.zip", n.to_string_lossy()))
@@ -403,12 +393,12 @@ fn build_zip(folder: &Path, layout: &Layout, placed: &[Placed]) -> Result<BuiltZ
         return Err(Translatable::new(ids::OUTPUT_JOB_PACKAGE_ZIP_CLASH).arg("file", name));
     }
     if let Some(parent) = path.parent() {
-        writable(parent, &layout.project_dir)?;
+        writable(disk, parent, &layout.project_dir)?;
     }
-    if path.is_dir() {
+    if disk.is_dir(&path) {
         return Err(is_a_folder(&path));
     }
-    real_name_writable(&path, &name)?;
+    real_name_writable(disk, &path, &name)?;
     let failed =
         |e: &dyn std::fmt::Display| io_failed(ids::OUTPUT_JOB_PACKAGE_WRITE_FAILED, &path, e);
     // The archive's bytes are shared code (`signex_output::job::zip_files`).
@@ -416,7 +406,12 @@ fn build_zip(folder: &Path, layout: &Layout, placed: &[Placed]) -> Result<BuiltZ
         .iter()
         .map(|item| (item.shown.as_str(), item.file.bytes.as_slice()));
     let bytes = signex_output::job::zip_files(entries).map_err(|e| failed(&e))?;
-    Ok(BuiltZip { path, name, bytes })
+    let file = JobFile {
+        output: String::new(),
+        file: name.clone(),
+        bytes,
+    };
+    Ok(BuiltZip { path, name, file })
 }
 
 #[cfg(test)]

@@ -581,6 +581,20 @@ Stage C is the first proof that a production effect really takes over the old ca
 
 A behaviour change in any stage lands with its `docs/DECISIONS.md` row and a red test first.
 
+### `ArtifactSink`: scope and timing
+
+*Decided 2026-12-18, Hakan, round 13 of the IO grant series, item 4 (summarised: `ArtifactSink::write` comes in the security slice; `PendingPathOps`, the project move, the confine and the write guards stay; the port arriving early does not mean Stage D is done).* The port lands in IO grant series S3, before Stage D, and its first caller is an Export Job package that a person runs from the window (Run, Run Selected, the palette's picked job). That run is admitted as the window's person's `run_output_job` (`export`). Its job's performer issues every probe, folder and file through the sink. The sink writes by temp file and rename into a folder that is there, makes folders one name at a time beneath the held root, refuses a link at an output's name (`Failure::LinkAtName`), and answers a read-only probe under `read` for the placement checks. Nothing is asked of the sink outside the run's write bound: its output folder, or the folder above it when the zip lands beside the output folder. The project folder is never probed; a place counts as inside the project when the sink names the project's own bound root for it. Admission stamps the run `Under` that bound, and only when the bound's key lies under the project's own root key, so `Effect::issue` refuses any effect of the run, probe included, on a key outside it. A placement the sink answers under any other bound root is refused, and containment is decided by comparing keys, never by a path rebuilt from a key's text. The rules are `docs/OUTPUT_JOBS.md`, "Package".
+
+What this does **not** change:
+- The writer table above still gives `ArtifactSink` exports Stage D. They do not join the ledger here: no `WriteKey`, no order behind a document save, and no reservation.
+- The run keeps its `begin_project_write` registration from its start (`PendingPathOps` and the project folder rename's busy check see it), its `refuse_while_project_moves` check, and the package's own confine and owned-folder checks.
+
+What stays on the direct file system, each with its reason:
+- *The runs nobody is there to ask* (on save, keep up to date, before close, the CLI, an agent). Their shells install no ports yet, so they keep `LocalDisk` (`output_job/pipeline/disk.rs`) behind the same `PackageDisk` checks. They move when the CLI and the triggers run with installed ports.
+- *Clear's deletes* and Clear's own checks, for every run. A delete needs the `delete` capability, which no catalog row holds yet. Deleting under `run_output_job`'s `export` would widen its authority (ADR-0008 D7).
+- *The written-files list* (`<data>/signex/output-job-written/`), for every run. It is the person's own data outside every bound root, a `PersonalStore` concern (5e), not an artifact.
+- *Every other export* (the save-dialog exports, the notebook PDF, the block diagram). A person picks their destination anywhere on disk, and no decided confine rule covers that yet.
+
 ## G. Acceptance scenarios
 
 | Scenario | Expected |

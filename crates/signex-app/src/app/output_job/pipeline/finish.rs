@@ -10,7 +10,8 @@ use iced::Task;
 use signex_i18n::{Translatable, ids};
 use signex_types::output_job::{AT_PACKAGE, RunRecord, RunResult, RunTrigger, stopped_text};
 
-use super::package::{Packaged, write_package};
+use super::package::Packaged;
+use super::person_package::{PackageWork, by_person};
 use super::{JobRun, NodeState, RunMsg, RunStage, Stopped};
 use crate::app::agent::WaitingCommand;
 use crate::app::command::CommandOutcome;
@@ -128,8 +129,15 @@ fn package_job_run(app: &mut Signex, run: u64) -> Task<Message> {
     job.package = NodeState::Running;
     let files = std::mem::take(&mut job.built);
     let layout = job.layout.clone();
+    let work = match by_person(job.trigger, job.waiting.is_some()) {
+        true => match app.admit_person_package(&layout) {
+            Ok(work) => work,
+            Err(why) => return app.job_run_packaged(run, Err(why)),
+        },
+        false => PackageWork::Local,
+    };
     Task::perform(
-        crate::app::path_op_jobs::run_blocking(move || write_package(&layout, files)),
+        crate::app::path_op_jobs::run_blocking(move || work.write(&layout, files)),
         move |result| {
             let result = result
                 .map_err(|why| {
