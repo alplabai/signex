@@ -16,13 +16,14 @@ use super::graphite::{
 use super::item_sizes::{ItemMeasure, ItemSizes};
 use super::unsaved_pill::PillSize;
 use crate::app::view::{CHROME_SEARCH_LEFT_GAP, CHROME_SEARCH_RIGHT_GAP};
-use crate::app::{Message, Signex, WindowMsg};
+use crate::app::{Message, PreferencesMsg, Signex, WindowMsg};
 use crate::extension::{
     Extension, ExtensionHost, ExtensionMsg, ExtensionPoints, TitleBarItemShape, TitleBarView,
     ViewContext,
 };
 use crate::layout_probe::{find, lay_out_texts};
 use crate::menu_bar::MenuContext;
+use crate::preferences::PrefMsg;
 
 /// Window controls, items and menu row of the step tests.
 const LEADING: f32 = 0.0;
@@ -399,21 +400,23 @@ fn menu_row(app: &Signex) -> Element<'static, Message> {
 /// label, its padding and the bar's padding; each label is rounded up to a
 /// pixel, so it is never short and at most a pixel a root long. The
 /// estimate it replaces counts the row wider.
+/// On macOS the system menu bar failing brings the row back, so this runs
+/// on every platform.
 #[test]
 fn the_measured_menu_row_matches_the_drawn_one() {
     /// A root button's side padding (`menu_bar/graphite.rs`).
     const ROOT_PAD_X: f32 = 8.0;
-    let app = four(1440.0);
+    let mut app = four(1440.0);
     if app.native_menu.hides_in_window_menu() {
-        return;
+        let _ = app.update(Message::Window(WindowMsg::NativeMenuFailed(
+            "no system menu bar".into(),
+        )));
     }
+    assert!(!app.native_menu.hides_in_window_menu(), "fixture: the row");
     let chrome =
         app.view_graphite_window_chrome(Some(menu_row(&app)), &app.document_view.panel_ctx.tokens);
     let texts = lay_out_texts(chrome, Size::new(1440.0, 900.0));
-    let help = signex_i18n::I18n::en_us()
-        .message(signex_i18n::menu_ids::MENU_HELP, &[])
-        .into_string();
-    let help = find(&texts, &help).bounds;
+    let help = find(&texts, &help_title()).bounds;
     let drawn_end = help.x + help.width + ROOT_PAD_X + crate::kit::bar_faces::menu_bar_pad().right;
     let measured_end = extents(&app).0 + app.ui_state.menu_row_width();
     assert!(
@@ -424,6 +427,120 @@ fn the_measured_menu_row_matches_the_drawn_one() {
     assert!(app.ui_state.menu_row_width() < estimate);
 }
 
+/// The Help root's title as the en-US menu row draws it.
+fn help_title() -> String {
+    signex_i18n::I18n::en_us()
+        .message(signex_i18n::menu_ids::MENU_HELP, &[])
+        .into_string()
+}
+
+/// The items and the search budget for the menu row only where the main
+/// window draws it: its measured width off macOS; nothing on macOS, where
+/// the system menu bar carries the menus and the row is left out.
+#[test]
+fn the_search_budget_counts_the_menu_row_only_where_it_is_drawn() {
+    let mut told_apart = false;
+    for width in [1440.0_f32, 1024.0, 800.0] {
+        let app = four(width);
+        let hidden = app.native_menu.hides_in_window_menu();
+        assert_eq!(hidden, cfg!(target_os = "macos"), "fixture: the platform");
+        let pill = pill(&app);
+        let (leading, controls) = extents(&app);
+        let trailing = controls + PillSize::room(pill);
+        let measures = super::title_bar_item_measures(&app);
+        let budget = |menu_w: f32| {
+            let sizes = ItemSizes::fit(&measures, width, leading, trailing, menu_w);
+            let slot = sizes.search_slot(width, leading, trailing, menu_w);
+            (sizes.total(), slot)
+        };
+        let row_w = app.ui_state.menu_row_width();
+        let (drawn, left_out) = if hidden { (0.0, row_w) } else { (row_w, 0.0) };
+        let laid_out = (
+            app.title_bar_item_sizes(pill).total(),
+            app.search_slot_beside(pill),
+        );
+        assert_eq!(laid_out, budget(drawn), "at {width}");
+        told_apart |= laid_out != budget(left_out);
+    }
+    assert!(
+        told_apart,
+        "fixture: no width where the menu row moves anything"
+    );
+
+    // The main window draws the row only where the budget counts it.
+    let app = four(1440.0);
+    let main = app
+        .ui_state
+        .main_window_id
+        .expect("fixture: the main window");
+    let texts = lay_out_texts(app.view(main), Size::new(1440.0, 900.0));
+    let help = help_title();
+    assert_eq!(
+        texts.iter().any(|t| t.text == help),
+        !app.native_menu.hides_in_window_menu(),
+        "the in-window menu row"
+    );
+}
+
+/// The menu row measured now, for the app's language, edition and font.
+fn measured(app: &Signex) -> f32 {
+    crate::menu_bar::measured_menu_bar_width(
+        &app.ui_state.i18n,
+        app.ui_state.branding.edition(),
+        signex_widgets::ui_font::regular(),
+    )
+}
+
+/// [`four`] with its main window opened: the row is measured.
+fn opened(width: f32) -> Signex {
+    let mut app = four(width);
+    let _ = app.update(Message::Window(WindowMsg::MainWindowOpened(
+        iced::window::Id::unique(),
+    )));
+    assert!(
+        app.ui_state.cached_menu_row_width().is_some(),
+        "fixture: measured when the window opened"
+    );
+    app
+}
+
+/// Preferences Save with a new interface scale measures the row for it.
+/// `menu_row_width` measures on the spot when the cache is stale, so only
+/// the cache shows a missed refresh.
+#[test]
+fn preferences_save_measures_the_menu_row_for_the_new_scale() {
+    let mut app = opened(1440.0);
+    let before = app.ui_state.ui_scale;
+    let pref = |msg| Message::Preferences(PreferencesMsg::Inner(msg));
+    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+    let _ = app.update(pref(PrefMsg::DraftUiScalePercent(150)));
+    let _ = app.update(pref(PrefMsg::Save));
+    assert_ne!(
+        app.ui_state.ui_scale, before,
+        "fixture: Save took the scale"
+    );
+    assert_eq!(
+        app.ui_state.cached_menu_row_width(),
+        Some(measured(&app)),
+        "not measured for the saved scale"
+    );
+}
+
+/// A new edition label rebuilds the catalog (`set_branding` relocalizes),
+/// and the row is measured again with the label.
+#[test]
+fn a_new_edition_measures_the_menu_row_again() {
+    let mut app = opened(1440.0);
+    let before = measured(&app);
+    app.set_branding(crate::branding::Branding::default().with_edition("Team"));
+    let after = app
+        .ui_state
+        .cached_menu_row_width()
+        .expect("not measured for the new edition");
+    assert_eq!(after, measured(&app));
+    assert!(after > before, "the edition label widens the row");
+}
+
 #[test]
 fn the_menu_row_is_measured_when_the_window_opens_and_per_language_and_scale() {
     let mut app = four(1440.0);
@@ -431,13 +548,6 @@ fn the_menu_row_is_measured_when_the_window_opens_and_per_language_and_scale() {
     let _ = app.update(Message::Window(WindowMsg::MainWindowOpened(
         iced::window::Id::unique(),
     )));
-    let measured = |app: &Signex| {
-        crate::menu_bar::measured_menu_bar_width(
-            &app.ui_state.i18n,
-            app.ui_state.branding.edition(),
-            signex_widgets::ui_font::regular(),
-        )
-    };
     assert_eq!(app.ui_state.cached_menu_row_width(), Some(measured(&app)));
 
     let en = measured(&app);

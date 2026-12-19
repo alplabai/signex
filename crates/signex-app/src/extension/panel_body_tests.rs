@@ -9,7 +9,9 @@ use iced::{Element, Length, Size, Widget as _};
 use super::points::{ExtensionPanelKind, PanelBodyMode, Panels, RegisterError};
 use super::*;
 use crate::app::Signex;
-use crate::dock::{DockArea, KeptPanelKey, PanelPosition, RegionLayout};
+use crate::dock::{
+    DockArea, DockMessage, FloatingPanel, KeptPanelKey, PanelPosition, RegionLayout,
+};
 use crate::panels::PanelKind;
 use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
 
@@ -241,10 +243,15 @@ fn a_layout_saved_before_the_switch_to_fill_restores_the_same_panel() {
     assert!(dock.locate(PanelKind::Extension(scrolled)).is_some());
 }
 
+/// Where the bottom row of `panel` lands, laid out in a 240 px panel.
+fn bottom_row<M>(panel: Element<'_, M>) -> iced::Rectangle {
+    let texts = crate::layout_probe::lay_out_texts(panel, SMALL);
+    crate::layout_probe::find(&texts, BOTTOM).bounds
+}
+
 /// The bottom row of `panel` laid out in a 240 px panel ends inside it.
 pub(crate) fn assert_bottom_row_inside<M>(panel: Element<'_, M>, what: &str) {
-    let texts = crate::layout_probe::lay_out_texts(panel, SMALL);
-    let bottom = crate::layout_probe::find(&texts, BOTTOM).bounds;
+    let bottom = bottom_row(panel);
     assert!(
         bottom.y >= 0.0 && bottom.y + bottom.height <= SMALL.height + 0.5,
         "{what}: the bottom row left the panel: {bottom:?}"
@@ -262,6 +269,70 @@ fn a_fill_body_docked_keeps_its_bottom_row_inside_a_small_panel() {
     let title = signex_widgets::Label::from(signex_i18n::t!(ctx.i18n, TITLE));
     let panel = crate::kit::panel(&ctx.tokens, crate::kit::Panel::new(title, body));
     assert_bottom_row_inside(panel, "docked");
+}
+
+/// A dock with `kind` alone in its right region.
+fn dock_with(kind: ExtensionPanelKind) -> DockArea {
+    let mut dock = DockArea::new();
+    dock.add_panel(PanelPosition::Right, PanelKind::Extension(kind));
+    dock
+}
+
+/// The right region as the app draws a dock side: tabs, title and body.
+fn right_region<'a>(
+    dock: &'a DockArea,
+    app: &'a Signex,
+    host: &'a ExtensionHost,
+) -> Element<'a, DockMessage> {
+    dock.view_region(
+        PanelPosition::Right,
+        &app.document_view.panel_ctx,
+        &app.library,
+        host,
+        grid(),
+    )
+}
+
+#[test]
+fn a_fill_body_in_the_dock_region_keeps_its_bottom_row_inside() {
+    let (host, kind) = fill_host();
+    let (app, _boot) = Signex::new();
+    let dock = dock_with(kind);
+    assert_bottom_row_inside(right_region(&dock, &app, &host), "in the dock region");
+}
+
+/// The floating card, 240 px tall with its title bar.
+#[test]
+fn a_fill_body_floating_keeps_its_bottom_row_inside_its_card() {
+    let (host, kind) = fill_host();
+    let (app, _boot) = Signex::new();
+    let mut dock = DockArea::new();
+    dock.floating.push(FloatingPanel {
+        kind: PanelKind::Extension(kind),
+        x: 0.0,
+        y: 0.0,
+        width: SMALL.width,
+        height: SMALL.height - crate::kit::metrics::PANEL_TITLE_HEIGHT,
+        dragging: false,
+    });
+    let card = dock
+        .view_floating_panel(0, &app.document_view.panel_ctx, &app.library, &host, grid())
+        .expect("the floating card");
+    assert_bottom_row_inside(card, "floating");
+}
+
+/// The control: the same view registered `Scrolled` runs past the 240 px
+/// region under the host's scroller, so the probe tells the modes apart.
+#[test]
+fn a_scrolled_body_in_the_dock_region_scrolls_its_bottom_row_away() {
+    let (host, kind) = host(false);
+    let (app, _boot) = Signex::new();
+    let dock = dock_with(kind);
+    let bottom = bottom_row(right_region(&dock, &app, &host));
+    assert!(
+        bottom.y + bottom.height > SMALL.height + 0.5,
+        "the scrolled bottom row stayed inside the panel: {bottom:?}"
+    );
 }
 
 /// A copy of the kind taken before `set` still draws the registered body.
