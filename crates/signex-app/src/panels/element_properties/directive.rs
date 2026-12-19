@@ -248,10 +248,11 @@ impl DirectivePanel {
 
 /// Whether the net `name` is one half of a pair whose two halves are nets
 /// of `netlist`. The halves are read from the join key and found by it
-/// (#3682): `" USB_D_P"` pairs with `USB_D_N`.
+/// (#3682): `" USB_D_P"` pairs with `USB_D_N`. `USB_DP` pairs with either
+/// `USB_DN` or `USB_DM`.
 pub(super) fn net_in_pair(name: &str, netlist: &signex_types::net::Netlist) -> bool {
-    use signex_types::schematic::{diff_pair_halves, join_key_or_self, same_net_name};
-    diff_pair_halves(join_key_or_self(name), true).is_some_and(|h| {
+    use signex_types::schematic::{diff_pair_candidates, join_key_or_self, same_net_name};
+    diff_pair_candidates(join_key_or_self(name), true).into_iter().any(|h| {
         [h.positive, h.negative]
             .iter()
             .all(|n| netlist.nets.iter().any(|net| same_net_name(&net.name, n)))
