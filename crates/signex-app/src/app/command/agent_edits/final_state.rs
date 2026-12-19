@@ -238,9 +238,13 @@ fn runs_through(sheet: &SchematicSheet, key: Key) -> bool {
 /// has run, the name `find_items` reports after the commit; `null` when no
 /// pin is on it or the run is gone. One netlist per sheet; a wire edit places
 /// one run, so its `net` stays one value. A dry run placed nothing and keeps
-/// its report.
-pub(super) fn settle_wire_nets(app: &Signex, runs: &[ListedRun], results: &mut [Value]) {
-    let mut netlists: HashMap<&Path, Netlist> = HashMap::new();
+/// its report. `netlists` holds the sheets' netlists built so far.
+pub(super) fn settle_wire_nets<'a>(
+    app: &Signex,
+    runs: &'a [ListedRun],
+    results: &mut [Value],
+    netlists: &mut HashMap<&'a Path, Netlist>,
+) {
     let mut settled: HashSet<usize> = HashSet::new();
     for listed in runs {
         let first = settled.insert(listed.index);
