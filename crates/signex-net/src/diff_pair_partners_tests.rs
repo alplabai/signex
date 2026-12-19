@@ -137,7 +137,11 @@ fn a_complete_pair_is_not_reported_in_any_suffix_style() {
 fn usb_dp_with_dm_and_d_plus_with_d_minus_are_pairs() {
     for (p, n) in [("USB_DP", "USB_DM"), ("USB_D+", "USB_D-")] {
         let sheet = nets(&[p, n]);
-        assert!(lone_nets(&sheet).is_empty(), "{p}/{n}: {:?}", lone_nets(&sheet));
+        assert!(
+            lone_nets(&sheet).is_empty(),
+            "{p}/{n}: {:?}",
+            lone_nets(&sheet)
+        );
         let listed = listed_pairs(&[("a.snxsch".to_string(), &sheet)], &[]);
         assert_eq!(listed.len(), 1, "{listed:?}");
         assert_eq!(listed[0].name, "USB_D");

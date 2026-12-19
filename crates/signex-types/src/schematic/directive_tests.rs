@@ -128,7 +128,10 @@ fn a_dp_half_has_dn_and_dm_candidates_and_d_plus_pairs_with_d_minus() {
     let s = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), c.to_string());
     assert_eq!(
         halves("USB_DP", true),
-        [s("USB_D", "USB_DP", "USB_DN"), s("USB_D", "USB_DP", "USB_DM")]
+        [
+            s("USB_D", "USB_DP", "USB_DN"),
+            s("USB_D", "USB_DP", "USB_DM")
+        ]
     );
     assert_eq!(halves("USB_DM", true), [s("USB_D", "USB_DP", "USB_DM")]);
     assert_eq!(halves("USB_DN", true), [s("USB_D", "USB_DP", "USB_DN")]);

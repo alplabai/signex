@@ -252,11 +252,13 @@ impl DirectivePanel {
 /// `USB_DN` or `USB_DM`.
 pub(super) fn net_in_pair(name: &str, netlist: &signex_types::net::Netlist) -> bool {
     use signex_types::schematic::{diff_pair_candidates, join_key_or_self, same_net_name};
-    diff_pair_candidates(join_key_or_self(name), true).into_iter().any(|h| {
-        [h.positive, h.negative]
-            .iter()
-            .all(|n| netlist.nets.iter().any(|net| same_net_name(&net.name, n)))
-    })
+    diff_pair_candidates(join_key_or_self(name), true)
+        .into_iter()
+        .any(|h| {
+            [h.positive, h.negative]
+                .iter()
+                .all(|n| netlist.nets.iter().any(|net| same_net_name(&net.name, n)))
+        })
 }
 
 /// The nets a Net Blanket's board pour may name: the caught ones in list
