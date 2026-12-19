@@ -63,6 +63,8 @@ fn picks_set_the_draft() {
 #[test]
 fn save_commits_the_draft_and_a_refused_field_stops_it() {
     let (mut app, _boot) = Signex::new();
+    // Save commits only while Preferences is open (#4039).
+    app.ui_state.preferences_open = true;
     let saved = app.ui_state.pcb_dimension_defaults.clone();
     let pick = PcbDefaultsMsg::Picked(DimensionStyleEdit::ArrowStyle(ArrowStyle::None));
     send(&mut app, PrefMsg::PcbDefaults(pick));

@@ -6,6 +6,17 @@ preferences-agent-connections-label = Allow agent connections
 # Help text under that checkbox.
 preferences-agent-connections-help = When on, { -brand-name } listens for agents running as you on this computer, through a socket only you can open. An agent names its document and edits it without changing your tab, selection or tool; every request it makes is listed in Messages. Turning this off closes the socket and drops its connections. Off by default.
 
+# Title of the confirm an extension opens to ask the person to turn agent
+# connections on. Its body is the help text above.
+preferences-agent-connections-ask-title = Allow agent connections?
+
+# The confirm's button that turns agent connections on.
+preferences-agent-connections-ask-turn-on = Turn on
+
+# Messages line when an extension asks again after the person cancelled the
+# confirm this session: nothing opens, and the line says where the setting is.
+preferences-agent-connections-ask-refused = An extension asked again to turn on agent connections. You cancelled that question earlier, so it is not shown again this session. To turn them on, use Preferences ▸ System ▸ General ▸ Allow agent connections.
+
 # Label of the Mouse wheel setting (Zoom or Scroll).
 preferences-wheel-mode-label = Mouse wheel
 

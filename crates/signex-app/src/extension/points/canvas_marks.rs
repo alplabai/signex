@@ -56,6 +56,8 @@ pub enum MarkTone {
     Info,
     Warning,
     Error,
+    /// The theme's success colour (#4039).
+    Success,
 }
 
 /// One mark.

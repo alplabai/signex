@@ -93,7 +93,7 @@ fn answer(app: &mut Signex, answer: ApprovalAnswer) -> iced::Task<Message> {
 
 /// The answer guard's time passes, as its subscription reports it.
 fn guard_passes(app: &mut Signex) {
-    if let Some(guard) = app.agent.permission.answer_guard {
+    if let Some(guard) = app.agent.permission.answer_guard.on() {
         let _ = app.update(Message::Agent(AgentMsg::AnswerGuardEnded { guard }));
     }
 }
@@ -111,7 +111,12 @@ fn a_second_click_within_the_guard_does_not_answer_the_next_request() {
     assert_eq!(app.agent.permission.pending.len(), 2);
     let _ = answer(&mut app, ApprovalAnswer::Allow);
     assert_eq!(first.reply().expect("the first ran")["status"], "ran");
-    let guard = app.agent.permission.answer_guard.expect("the guard is on");
+    let guard = app
+        .agent
+        .permission
+        .answer_guard
+        .on()
+        .expect("the guard is on");
 
     let _ = answer(&mut app, ApprovalAnswer::Allow);
     assert!(
@@ -125,12 +130,12 @@ fn a_second_click_within_the_guard_does_not_answer_the_next_request() {
         guard: guard.wrapping_sub(1),
     }));
     assert_eq!(
-        app.agent.permission.answer_guard,
+        app.agent.permission.answer_guard.on(),
         Some(guard),
         "an older guard's end leaves this one on"
     );
     guard_passes(&mut app);
-    assert!(app.agent.permission.answer_guard.is_none());
+    assert!(app.agent.permission.answer_guard.on().is_none());
     let _ = answer(&mut app, ApprovalAnswer::Allow);
     // ADR-0008 D7 l.237: the first request changed a project document, so the
     // second one's whole-project consent ticket is stale when it is answered.
@@ -520,7 +525,12 @@ fn app_with_both_timers(clock: Clock) -> (Signex, u64, u64) {
     let _first = send(&mut app, PID, "color_net", color("b.snxsch"));
     let _second = send(&mut app, PID, "color_net", color("a.snxsch"));
     let _ = answer(&mut app, ApprovalAnswer::Allow);
-    let guard = app.agent.permission.answer_guard.expect("the guard is on");
+    let guard = app
+        .agent
+        .permission
+        .answer_guard
+        .on()
+        .expect("the guard is on");
     let ticket = waiting_ticket(&app);
     (app, guard, ticket)
 }

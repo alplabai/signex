@@ -389,6 +389,18 @@ pub enum PreferencesMsg {
     /// A quit waited for the keyboard shortcuts write before its teardown,
     /// and the write saved (#3325): the quit goes on.
     KeymapWriteSavedAtQuit,
+    /// An extension asked the person to turn agent connections on (#4039),
+    /// through `extension::requests::agent_connections_request`. The host
+    /// sets `from_agent` when the extension's `update` ran for an agent; such
+    /// a request is refused.
+    AgentConnectionsRequested { from_agent: bool },
+    /// The person answered the "Allow agent connections?" confirm: `true` is
+    /// Turn on, `false` is Cancel or Esc. Only the confirm sends it; an
+    /// extension's task cannot (#4039).
+    AgentConnectionsAnswered(bool),
+    /// The confirm's answer guard `guard` ran its time (#4039, as #3320):
+    /// Turn on takes a click again. Only its subscription sends it.
+    AgentConnectionsAskGuardEnded { guard: u64 },
 }
 
 /// Enable Version Control modal message family (ADR-0001 D3).

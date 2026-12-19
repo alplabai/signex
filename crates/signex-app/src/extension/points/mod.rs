@@ -26,15 +26,15 @@ pub use canvas_marks::{CanvasMark, CanvasMarkLayer, CanvasMarks, MarkAnchor, Mar
 pub(crate) use canvas_marks::{DocumentKey, MarksChanged};
 pub use commands::{CatalogCommands, ExtensionCommand};
 pub use error::RegisterError;
-pub use full_window::{FullWindowSurfaceKind, FullWindowSurfaces};
+pub use full_window::{FullWindowSurfaceKind, FullWindowSurfaces, SurfaceChrome};
 pub use menu_rows::{ActiveBarRow, MenuRoot, MenuRow, MenuRows, PcbBarGroup};
 pub use messages::Messages;
 pub use new_project::{NewProjectClosed, NewProjectDraft, NewProjectSteps};
-pub use panels::{ExtensionPanelKind, Panels};
+pub use panels::{ExtensionPanelKind, PanelBodyMode, Panels};
 pub use preferences::{PreferenceTexts, PreferenceValues, Preferences};
 pub use project_options::ProjectOptionsSections;
 pub use start_screen::{StartScreenSections, StartScreenSlot};
-pub use title_bar::TitleBarItems;
+pub use title_bar::{TitleBarItemShape, TitleBarItems};
 
 use super::{ExtensionId, ExtensionView};
 

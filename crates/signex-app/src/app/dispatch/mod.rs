@@ -9,6 +9,8 @@ pub(in crate::app) mod detached_panel_menu;
 mod document;
 mod escape;
 #[cfg(test)]
+pub(in crate::app) mod escape_popup_tests;
+#[cfg(test)]
 mod first_run_tour_tests;
 #[cfg(test)]
 mod grid_properties_tests;
@@ -214,6 +216,8 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
         WindowMsg::MainWindowOpened(id) => {
             app.ui_state.main_window_id = Some(id);
             app.ui_state.main_window_opened = true;
+            // The app's faces are loaded now: measure the menu row (#4039).
+            app.ui_state.refresh_menu_row_width();
             // Pull the real initial size from winit — opening the
             // window at Settings.size doesn't always land at
             // exactly that size (OS DPI scaling, display clamps).
@@ -423,8 +427,16 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
                     // The `windows.remove` above already dropped
                     // this window, so the dock call is the whole
                     // job — no detached copy is left to focus.
+                    // A window an extension's `close_message` closed
+                    // leaves its panel closed, wherever it was (#4039).
                     WindowKind::DetachedPanel(kind) => {
-                        app.document_view.dock.show_panel(kind);
+                        let closing = &mut app.extensions.panel_windows_closing;
+                        if let Some(at) = closing.iter().position(|w| *w == id) {
+                            closing.remove(at);
+                            app.document_view.dock.close_panel(kind);
+                        } else {
+                            app.document_view.dock.show_panel(kind);
+                        }
                         layout_persist = app.persist_dock_layout_soon();
                     }
                     // The Component Preview lives as a tab in the

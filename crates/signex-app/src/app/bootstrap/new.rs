@@ -498,6 +498,7 @@ impl Signex {
                 main_window_fullscreen: false,
                 focused_window: None,
                 main_window_opened: false,
+                menu_row_width: None,
                 lock_unfocused: false,
                 modal_window_sizes: Default::default(),
                 quit_confirm_refreshed: false,

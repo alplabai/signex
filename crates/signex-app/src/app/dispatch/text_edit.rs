@@ -9,7 +9,7 @@ impl Signex {
 
     /// The undocked window an open editor belongs to: its commit runs on
     /// that window's sheet, as an untagged message would find main's.
-    fn text_edit_undocked_window(&self) -> Option<iced::window::Id> {
+    pub(crate) fn text_edit_undocked_window(&self) -> Option<iced::window::Id> {
         text_edit_undocked_window(self)
     }
 }
