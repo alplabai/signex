@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 use signex_engine::{CommandResult, DocumentPatch, Engine, EngineError, UndoGroupId};
 
 use super::apply::{Prepared, Ran, file_name, refused};
+use super::end_cuts::Cuts;
+use super::final_state::{ListedRun, open_end_refusal, settle_wire_nets};
 use super::joined::{joined_paths, roll_back_joined, settle_joined, take_joined};
 use crate::app::state::JoinedSheet;
 use crate::app::{Message, Signex};
@@ -78,6 +80,10 @@ struct Executed {
     /// Sheets an edit wrote without the call naming them (#2501); they
     /// commit and roll back with the named ones.
     joined: Vec<JoinedSheet>,
+    /// The wires the edits placed, judged once every edit has run.
+    runs: Vec<ListedRun>,
+    /// Which edit cut off an end of those wires that met something.
+    cuts: Cuts,
 }
 
 /// Run every edit with the target set to the sheet it acts on. The refresh a
@@ -91,6 +97,8 @@ fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared]) -> Execut
         owed: HashMap::new(),
         failure: None,
         joined: Vec::new(),
+        runs: Vec::new(),
+        cuts: Cuts::default(),
     };
     for (index, edit) in edits.iter().enumerate() {
         let state = &mut app.document_state.agent_edits;
@@ -99,6 +107,13 @@ fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared]) -> Execut
         let done = (edit.handler)(app, &edit.args);
         let taken = std::mem::take(&mut app.document_state.agent_edits.owed);
         *ran.owed.entry(edit.path.clone()).or_default() |= taken;
+        let placed = app.document_state.take_placed_runs();
+        ran.runs.extend(placed.into_iter().map(|run| ListedRun {
+            index,
+            path: edit.path.clone(),
+            run,
+        }));
+        ran.cuts.note(app, &ran.runs, index);
         match done {
             (CommandOutcome::Ran, task) => {
                 ran.tasks.push(task);
@@ -200,12 +215,18 @@ fn run_listed(
     if let Err(reason) = begin_all(app, sheets) {
         return refused(reason);
     }
-    let ran = run_edits(app, sheets, edits);
-    if let Some(reason) = ran.failure {
+    let mut ran = run_edits(app, sheets, edits);
+    // A wire's open end is judged on the document the whole list leaves.
+    if let Some(reason) = ran
+        .failure
+        .take()
+        .or_else(|| open_end_refusal(&*app, edits, &ran.runs, &ran.cuts))
+    {
         rollback_all(app, sheets);
         roll_back_joined(app, &ran.joined);
         return refused(format!("{reason}. Nothing was applied"));
     }
+    settle_wire_nets(app, &ran.runs, &mut ran.results);
     let all: Vec<PathBuf> = (sheets.iter().cloned())
         .chain(joined_paths(&ran.joined))
         .collect();
