@@ -3622,7 +3622,8 @@ the command line, a JSON list from the command client, as `documents` is):
 each query is searched alone with the same parameter operands, and the
 answer is `{"queries": [{"query": "10k", <the answer above>}, ...]}`. Any
 other text is one query, commas included (`query=4,7k` is a decimal comma),
-and answers as above. When a query finds nothing, no `value` operand was
+and answers as above. Text that starts with `[` and reads as a JSON list of
+strings is taken as a list, so a single query can never be such text. When a query finds nothing, no `value` operand was
 given and its last word is a value with a prefix or unit (`100nF`, `4k7`,
 `22pF`; not a bare number), the words before it are searched again, keeping
 only the rows whose `value` parameter is that value (a measurement, or text
@@ -3693,8 +3694,10 @@ client, as `documents` is): the answer is
 `{"library": <library>, "parts": [...]}`, each entry the answer that part
 gets alone, or `{"part": <given>, "error": <refusal>}` for a part not
 found, which does not refuse the call. Any other text is one part, commas
-included (`part=4,7k`), and answers as before. It is a query on the agent
-channel and needs only `read`. The
+included (`part=4,7k`), and answers as before; text that starts with `[`
+and reads as a JSON list of strings is taken as a list, so a single part
+value can never be such text. It is a query on the agent channel and needs
+only `read`. The
 answer's `library` object is a declared path key of the row (#3568): an
 attached run gets the answer only when the library's `path` lies inside its
 own project folders, as for a document, and never one of another open
