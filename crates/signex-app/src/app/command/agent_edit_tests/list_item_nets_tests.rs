@@ -144,6 +144,30 @@ fn a_power_port_a_wire_joins_is_not_warned_about_and_query_pins_names_the_net() 
     assert_eq!(net_of("1"), Value::Null, "{found:?}");
 }
 
+/// A label placed on a wire's end in one list and renamed by `set_object_text`
+/// in the next: the rename keeps its own answer and gains the renamed net,
+/// which the list's `nets` names with its pins.
+#[test]
+fn a_rename_answers_the_renamed_net_beside_its_own_answer() {
+    let mut app = app_with_parts();
+    let label = json!({"id": "place_net_label", "args": {"at": X, "text": "SIG"}});
+    applied(&mut app, FILE, json!([wire_to_x(), label]));
+    let sheet = app.document_state.engines[&path(FILE)].document();
+    let uuid = (sheet.labels.iter())
+        .find(|l| l.text == "SIG")
+        .map(|l| l.uuid.to_string())
+        .expect("the label is placed");
+
+    let rename = json!({"id": "set_object_text", "args": {"id": uuid, "field": "text", "value": "DATA"}});
+    let answer = applied(&mut app, FILE, json!([rename]));
+    let renamed = &answer["results"][0];
+    assert_eq!(renamed["id"], uuid, "{answer}");
+    assert_eq!(renamed["text"]["field"], "text", "{answer}");
+    assert_eq!(renamed["text"]["value"], "DATA", "{answer}");
+    assert_eq!(renamed["net"], json!({"name": "DATA"}), "{answer}");
+    assert_eq!(answer["nets"], json!({"DATA": {"pins": ["R1.2"]}}), "{answer}");
+}
+
 fn answer_pins(app: &mut Signex, document: &str, designator: &str) -> Vec<Value> {
     let designator = format!("designator={designator}");
     let answered = answer(app, "query_pins", &[document, &designator]);

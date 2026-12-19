@@ -8,11 +8,13 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
+use signex_engine::{DocumentPatch, Engine};
 use signex_net::build_netlist_at;
 use signex_types::net::{Net, Netlist};
 use signex_types::schematic::{Point, SchematicSheet, pin_tips};
 use uuid::Uuid;
 
+use super::apply::file_name;
 use super::final_state::{ListedRun, settle_wire_nets, sheet_of};
 use crate::app::Signex;
 
@@ -25,8 +27,8 @@ enum ItemKind {
 }
 
 /// The labels and power ports of a sheet by uuid, with the name each gives,
-/// and its junctions: read before and after each item, to see what it did.
-pub(super) struct SheetItems {
+/// and its junctions: compared across an item, to see what it did.
+struct SheetItems {
     labels: HashMap<Uuid, String>,
     ports: HashMap<Uuid, String>,
     junctions: HashSet<Uuid>,
@@ -34,7 +36,7 @@ pub(super) struct SheetItems {
 
 impl SheetItems {
     /// The items of the sheet at `path`; `None` when it is not loaded.
-    pub(super) fn on(app: &Signex, path: &Path) -> Option<Self> {
+    fn on(app: &Signex, path: &Path) -> Option<Self> {
         sheet_of(app, path).map(Self::of)
     }
 
@@ -65,17 +67,86 @@ pub(super) struct Touched {
     placed: bool,
 }
 
+/// The patch bits an edit that places, removes or renames a label, a power
+/// port or a junction reports.
+const ON_NET_ITEMS: [DocumentPatch; 3] = [
+    DocumentPatch::LABELS,
+    DocumentPatch::SYMBOLS,
+    DocumentPatch::JUNCTIONS,
+];
+
+/// Each sheet's [`SheetItems`] at the engine revision they were read at, so
+/// a list reads a sheet's items again only after an edit that changed them:
+/// a wire edit, or one that changed nothing, costs no read.
+#[derive(Default)]
+pub(super) struct ItemWatch {
+    sheets: HashMap<PathBuf, (u64, SheetItems)>,
+}
+
+impl ItemWatch {
+    /// Before an item on `path`: read its items unless the copy held is at
+    /// the sheet's current revision.
+    pub(super) fn before(&mut self, app: &Signex, path: &Path) {
+        let revision = revision_of(app, path);
+        let held = self.sheets.get(path).map(|(at, _)| *at);
+        if revision.is_some() && held == revision {
+            return;
+        }
+        match (revision, SheetItems::on(app, path)) {
+            (Some(at), Some(items)) => {
+                self.sheets.insert(path.to_path_buf(), (at, items));
+            }
+            _ => {
+                self.sheets.remove(path);
+            }
+        }
+    }
+
+    /// What the item at `index` placed or renamed on `path`, which reported
+    /// `patch`: nothing when the revision did not move or the patch names no
+    /// label, symbol or junction (`DocumentPatch::NONE` reads as unknown).
+    pub(super) fn after(
+        &mut self,
+        app: &Signex,
+        index: usize,
+        path: &Path,
+        patch: DocumentPatch,
+    ) -> Vec<Touched> {
+        let Some(revision) = revision_of(app, path) else {
+            self.sheets.remove(path);
+            return Vec::new();
+        };
+        let Some((at, _)) = self.sheets.get_mut(path) else {
+            return Vec::new();
+        };
+        if *at == revision {
+            return Vec::new();
+        }
+        *at = revision;
+        let named = ON_NET_ITEMS.iter().any(|bit| patch.intersects(*bit));
+        if patch != DocumentPatch::NONE && !named {
+            return Vec::new();
+        }
+        let Some(now) = SheetItems::on(app, path) else {
+            self.sheets.remove(path);
+            return Vec::new();
+        };
+        let Some((_, held)) = self.sheets.get_mut(path) else {
+            return Vec::new();
+        };
+        let before = std::mem::replace(held, now);
+        touched_by(index, path, &before, held)
+    }
+}
+
+/// The engine revision of the sheet at `path`; `None` when it is not loaded.
+fn revision_of(app: &Signex, path: &Path) -> Option<u64> {
+    app.document_state.engines.get(path).map(Engine::revision)
+}
+
 /// What the item at `index` placed or renamed on `path`: the sheet's items
-/// now against `before`, read just before the item ran.
-pub(super) fn touched_by(
-    app: &Signex,
-    index: usize,
-    path: &Path,
-    before: Option<SheetItems>,
-) -> Vec<Touched> {
-    let (Some(before), Some(after)) = (before, SheetItems::on(app, path)) else {
-        return Vec::new();
-    };
+/// `after` it against `before`.
+fn touched_by(index: usize, path: &Path, before: &SheetItems, after: &SheetItems) -> Vec<Touched> {
     let mut found: Vec<(ItemKind, Uuid, bool)> = Vec::new();
     for (kind, now, was) in [
         (ItemKind::Label, &after.labels, &before.labels),
@@ -105,24 +176,37 @@ pub(super) fn touched_by(
 }
 
 /// The list-level fields the nets give the answer: `nets`, each net any item
-/// touched by name with its pins, and `warnings`.
+/// touched by name with its pins, and `warnings`. A net is held per sheet: a
+/// sheet-local name (`N$1`) on two sheets is two nets.
 #[derive(Default)]
 pub(super) struct ListNets {
-    nets: Vec<(String, Vec<String>)>,
+    nets: Vec<HeldNet>,
     warnings: Vec<String>,
 }
 
+/// One net of one sheet, with the pins the list reports on it.
+struct HeldNet {
+    path: PathBuf,
+    name: String,
+    pins: Vec<String>,
+}
+
 impl ListNets {
-    /// Add `pins` to the net `name`, each pin once.
-    fn add(&mut self, name: &str, pins: impl IntoIterator<Item = String>) {
-        let at = match self.nets.iter().position(|(n, _)| n == name) {
+    /// Add `pins` to the net `name` of the sheet at `path`, each pin once.
+    fn add(&mut self, path: &Path, name: &str, pins: impl IntoIterator<Item = String>) {
+        let same = |net: &HeldNet| net.path == path && net.name == name;
+        let at = match self.nets.iter().position(same) {
             Some(at) => at,
             None => {
-                self.nets.push((name.to_string(), Vec::new()));
+                self.nets.push(HeldNet {
+                    path: path.to_path_buf(),
+                    name: name.to_string(),
+                    pins: Vec::new(),
+                });
                 self.nets.len() - 1
             }
         };
-        let held = &mut self.nets[at].1;
+        let held = &mut self.nets[at].pins;
         for pin in pins {
             if !held.contains(&pin) {
                 held.push(pin);
@@ -130,12 +214,12 @@ impl ListNets {
         }
     }
 
-    fn add_net(&mut self, net: &Net) {
-        self.add(&net.name, net_pins(net));
+    fn add_net(&mut self, path: &Path, net: &Net) {
+        self.add(path, &net.name, net_pins(net));
     }
 
     /// A wire edit's `net` answer, `{name, pins}`; `null` adds nothing.
-    fn add_answer(&mut self, net: &Value) {
+    fn add_answer(&mut self, path: &Path, net: &Value) {
         let Some(name) = net.get("name").and_then(Value::as_str) else {
             return;
         };
@@ -143,7 +227,23 @@ impl ListNets {
             .flatten()
             .filter_map(Value::as_str)
             .map(str::to_string);
-        self.add(name, pins);
+        self.add(path, name, pins);
+    }
+
+    /// The `nets` object: by name, or by `<sheet file>:<name>` for a name
+    /// the list touched on more than one sheet.
+    fn nets_object(&self) -> Map<String, Value> {
+        let mut object = Map::new();
+        for net in &self.nets {
+            let shared = self.nets.iter().filter(|n| n.name == net.name).count() > 1;
+            let key = if shared {
+                format!("{}:{}", file_name(&net.path), net.name)
+            } else {
+                net.name.clone()
+            };
+            object.insert(key, json!({ "pins": net.pins }));
+        }
+        object
     }
 
     /// Put `nets` and `warnings` in `answer`, each only when it holds
@@ -153,10 +253,7 @@ impl ListNets {
             return;
         };
         if !self.nets.is_empty() {
-            let nets: Map<String, Value> = (self.nets.into_iter())
-                .map(|(name, pins)| (name, json!({ "pins": pins })))
-                .collect();
-            object.insert("nets".to_string(), Value::Object(nets));
+            object.insert("nets".to_string(), Value::Object(self.nets_object()));
         }
         if !self.warnings.is_empty() {
             object.insert("warnings".to_string(), json!(self.warnings));
@@ -202,7 +299,7 @@ pub(super) fn settle_list_nets(
     let mut list = ListNets::default();
     for listed in runs {
         if let Some(net) = results.get(listed.index).and_then(|r| r.get("net")) {
-            list.add_answer(net);
+            list.add_answer(&listed.path, net);
         }
     }
     for (t, &slot) in touched.iter().zip(&slots) {
@@ -211,7 +308,7 @@ pub(super) fn settle_list_nets(
         let Some(net) = index.and_then(|n| netlists.get(path)?.nets.get(n)) else {
             continue;
         };
-        list.add_net(net);
+        list.add_net(path, net);
         if t.kind != ItemKind::Junction {
             answer_net(results, t.index, &net.name);
         }
@@ -221,7 +318,9 @@ pub(super) fn settle_list_nets(
 }
 
 /// Where `item` meets its net on `sheet`: a label's position, a power port's
-/// pin tip, a junction's position; `None` once a later item removed it.
+/// pin tip, a junction's position; `None` once a later item removed it, and
+/// for a port whose library symbol or pin does not resolve, which the
+/// netlist gives no tip either.
 fn anchor(sheet: &SchematicSheet, item: &Touched) -> Option<Point> {
     match item.kind {
         ItemKind::Label => (sheet.labels.iter())
@@ -232,11 +331,8 @@ fn anchor(sheet: &SchematicSheet, item: &Touched) -> Option<Point> {
             .map(|j| j.position),
         ItemKind::Port => {
             let port = sheet.symbols.iter().find(|s| s.uuid == item.uuid)?;
-            let lib = sheet.resolve_lib_symbol(port);
-            let tip = (lib.as_deref())
-                .and_then(|lib| pin_tips(lib, port).next())
-                .map(|(_, tip)| tip);
-            Some(tip.unwrap_or(port.position))
+            let lib = sheet.resolve_lib_symbol(port)?;
+            pin_tips(&lib, port).next().map(|(_, tip)| tip)
         }
     }
 }
@@ -284,3 +380,7 @@ fn port_warnings(app: &Signex, touched: &[Touched]) -> Vec<String> {
     }
     warnings
 }
+
+#[cfg(test)]
+#[path = "item_nets_tests.rs"]
+mod tests;

@@ -154,13 +154,18 @@ On the agent socket both are edits for the person's permission mode, which may a
   - A label or power port edit, which only ran, answers
     `{"net": {"name": "GND"}}`: the net at the label's anchor or the port's
     pin tip, by `signex_net::build_netlist_at`. It stays `null` when the item
-    is on no net (no pin lands on its net) or a later edit removed it. An
+    is on no net (no pin lands on its net), a later edit removed it, or the
+    port's library symbol or pin does not resolve (no tip to look up). An
     edit that renames a label or a port (`set_object_text`) adds the same
     `net` to its own answer object; an answer that already has a `net` (a
     wire edit's `{name, pins}`) keeps it. Other edits answer as before.
   - The list adds `nets`, an object of each net any edit touched (a wire, a
     label or port placed or renamed, a junction placed) by name to
-    `{"pins": ["R1.2", ...]}`, each net once; and `warnings`, a list of
+    `{"pins": ["R1.2", ...]}`, each net once. A net is one sheet's: when the
+    list touched a name on more than one sheet (a sheet-local `N$1` on two
+    sheets, or a port name on each), each sheet's net is its own entry, keyed
+    `<sheet file>:<name>` (`"child.snxsch:N$1"`), so two nets never merge
+    into one. And `warnings`, a list of
     lines for each power port the list placed whose pin sits on a part's pin
     with no wire, junction, label or no-connect there ("The GND power port
     sits on pin C1.2 without a wire, so it does not connect; draw a wire to

@@ -358,7 +358,8 @@ document moved past the revision its `expect_revisions` object gives for it
 edit's answer in `results`; a label or power port edit answers
 `{"net": {"name": ..}}`, the net it is on once the list has run (`null` when
 it is on no net), and the list adds `nets` (every net its edits touched, by
-name, with its `pins`) and `warnings` (a power port it placed on a part's pin
+name, with its `pins`; a name the list touched on two sheets is keyed
+`<sheet file>:<name>` per sheet) and `warnings` (a power port it placed on a part's pin
 without a wire, which does not connect), each only when not empty.
 See [AGENT_EDITS.md](AGENT_EDITS.md).
 

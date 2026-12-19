@@ -13,7 +13,7 @@ use signex_engine::{CommandResult, DocumentPatch, Engine, EngineError, UndoGroup
 use super::apply::{Prepared, Ran, file_name, refused};
 use super::end_cuts::Cuts;
 use super::final_state::{ListedRun, open_end_refusal};
-use super::item_nets::{ListNets, SheetItems, Touched, settle_list_nets, touched_by};
+use super::item_nets::{ItemWatch, ListNets, Touched, settle_list_nets};
 use super::joined::{joined_paths, roll_back_joined, settle_joined, take_joined};
 use crate::app::state::JoinedSheet;
 use crate::app::{Message, Signex};
@@ -107,14 +107,15 @@ fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared]) -> Execut
         touched: Vec::new(),
         nets: ListNets::default(),
     };
+    let mut watch = ItemWatch::default();
     for (index, edit) in edits.iter().enumerate() {
         let state = &mut app.document_state.agent_edits;
         state.target = Some(edit.path.clone());
         state.owed = DocumentPatch::NONE;
-        let before = SheetItems::on(app, &edit.path);
+        watch.before(app, &edit.path);
         let done = (edit.handler)(app, &edit.args);
-        (ran.touched).extend(touched_by(app, index, &edit.path, before));
         let taken = std::mem::take(&mut app.document_state.agent_edits.owed);
+        (ran.touched).extend(watch.after(app, index, &edit.path, taken));
         *ran.owed.entry(edit.path.clone()).or_default() |= taken;
         let placed = app.document_state.take_placed_runs();
         ran.runs.extend(placed.into_iter().map(|run| ListedRun {
