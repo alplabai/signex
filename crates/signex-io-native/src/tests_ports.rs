@@ -457,3 +457,44 @@ fn a_document_read_through_a_link_out_of_the_root_is_refused() {
 
     assert_eq!(outcome, Err(Failure::RefusedReference));
 }
+
+/// Windows: a file link and a junction inside the root that lead out of it
+/// are not followed by a read; the bytes outside are never returned. Real
+/// links as in `signex-io-platform-fs`'s `windows_link_tests.rs`; runs in
+/// the Windows CI shard.
+#[cfg(windows)]
+#[test]
+fn a_document_read_through_a_windows_link_out_of_the_root_is_refused() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let other = tempfile::tempdir().expect("a temp folder");
+    std::fs::create_dir(other.path().join("sub")).expect("the folder is made");
+    std::fs::write(other.path().join("a.snxsym"), b"theirs").expect("written");
+    std::fs::write(other.path().join("sub").join("b.snxsym"), b"theirs").expect("written");
+    std::os::windows::fs::symlink_file(other.path().join("a.snxsym"), dir.path().join("a.snxsym"))
+        .expect("the file link is made");
+    junction(&dir.path().join("sub"), &other.path().join("sub"));
+    let store = store_for(dir.path());
+    let scope = scope_for(dir.path());
+
+    let through_file_link = read(&store, &scope, key_in(dir.path(), &["a.snxsym"]));
+    let through_junction = read(&store, &scope, key_in(dir.path(), &["sub", "b.snxsym"]));
+
+    assert!(through_file_link.is_err(), "{through_file_link:?}");
+    assert!(through_junction.is_err(), "{through_junction:?}");
+}
+
+/// `mklink /J link target`: a junction at `link` to the folder `target`.
+#[cfg(windows)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the test makes a junction with mklink"
+)]
+fn junction(link: &std::path::Path, target: &std::path::Path) {
+    let made = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(link)
+        .arg(target)
+        .output()
+        .expect("cmd runs");
+    assert!(made.status.success(), "mklink /J {}", link.display());
+}
