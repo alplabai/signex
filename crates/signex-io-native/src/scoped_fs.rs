@@ -153,6 +153,7 @@ impl std::error::Error for RootRefused {}
 #[derive(Debug, Clone)]
 pub struct Scoped {
     root: Arc<Root>,
+    root_key: StoreKey,
     path: PathBuf,
 }
 
@@ -161,6 +162,12 @@ impl Scoped {
     #[must_use]
     pub fn root(&self) -> &Root {
         &self.root
+    }
+
+    /// The key the held root was bound under.
+    #[must_use]
+    pub fn root_key(&self) -> &StoreKey {
+        &self.root_key
     }
 
     /// The path the key names.
@@ -272,16 +279,20 @@ impl ScopedFs {
         key: &StoreKey,
     ) -> Result<Scoped, Failure> {
         let held = self.read_roots();
-        let root = granted
+        let (root, root_key) = granted
             .iter()
             .filter(|root| key.starts_with(root))
             .filter_map(|root| held.roots.iter().find(|bound| bound.key == *root))
             .filter(|bound| bound.reached_at(epoch))
             .max_by_key(|bound| bound.key.names().len())
-            .map(|bound| Arc::clone(&bound.root))
+            .map(|bound| (Arc::clone(&bound.root), bound.key.clone()))
             .ok_or(Failure::RefusedReference)?;
         let path = path_of(key).ok_or(Failure::UnsupportedKey)?;
-        Ok(Scoped { root, path })
+        Ok(Scoped {
+            root,
+            root_key,
+            path,
+        })
     }
 
     // A poisoned lock only means a panic elsewhere while it was held; the

@@ -501,7 +501,7 @@ flowchart LR
 | `VersionHistory` | reading design history | `signex-vcs` | no | 5c |
 | `VersionRecorder` | recording design history (commit) | `signex-vcs` | no | 5c |
 | `VersionRemote` | push and pull to a git remote (ADR-0007 open question 1) | `signex-vcs` | no | 5c or later |
-| `ArtifactSink` | publishing outputs: a set of writes, a listing, a stale report | `signex-io` | no | 5d |
+| `ArtifactSink` | publishing outputs: a set of writes, a listing, a stale report. The listing's read side is a probe (where a place really lies below its bound root, links followed, and what is there), issued under `read` over bound roots only and used for placement checks before anything is written; it grants no write and no delete (*added 2026-12-19 by IO grant series S3*, round 13 item 4; [write-ledger.md](write-ledger.md), "`ArtifactSink`: scope and timing") | `signex-io` | no | 5d; `write`, folder and probe early in S3 |
 | `ForeignConverter` | running a converter process with a process group, deadline and kill | `signex-library` | no | S-L |
 | `CredentialVault` | keeping credentials | `signex-library` | no | S-L |
 | a picked-file port (name open) | reading a file a person picked outside the store | `signex-io` | no | 5b |

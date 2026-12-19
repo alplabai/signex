@@ -52,6 +52,10 @@ pub enum Failure {
     /// The key leaves the effect's confine, through a link out of it or a
     /// dangling link included (decided 2026-12-16, Hakan).
     RefusedReference,
+    /// A link sits at the key's name, where the operation follows none (an
+    /// `ArtifactSink` write): nothing was written and the link's target is
+    /// untouched.
+    LinkAtName,
     /// The deadline passed before the store could do the write.
     TimedOut,
     /// Any other store failure.
