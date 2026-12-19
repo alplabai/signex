@@ -6,7 +6,9 @@ use super::*;
 fn a_label_and_a_port_tip_find_the_net_the_netlist_reports() {
     let mut sheet = empty_sheet();
     sheet.wires.push(wire(pt(0.0, 0.0), pt(10.0, 0.0)));
-    sheet.labels.push(label("SIG", pt(10.0, 0.0), LabelType::Net));
+    sheet
+        .labels
+        .push(label("SIG", pt(10.0, 0.0), LabelType::Net));
     add_lib(
         &mut sheet,
         "R",
@@ -14,7 +16,9 @@ fn a_label_and_a_port_tip_find_the_net_the_netlist_reports() {
     );
     place(&mut sheet, "R1", "R", pt(0.0, 0.0));
     // A dangling label far away is on no net: no pin lands on it.
-    sheet.labels.push(label("LOOSE", pt(50.0, 50.0), LabelType::Net));
+    sheet
+        .labels
+        .push(label("LOOSE", pt(50.0, 50.0), LabelType::Net));
 
     let at = [pt(10.0, 0.0), pt(0.0, 0.0), pt(50.0, 50.0), pt(90.0, 90.0)];
     let (netlist, found) = build_netlist_at(&sheet, &at);

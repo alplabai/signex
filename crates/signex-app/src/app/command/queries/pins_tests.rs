@@ -202,7 +202,10 @@ fn a_pin_on_no_net_answers_a_null_net() {
     assert_eq!(pins.len(), 2);
     for pin in &pins {
         assert_eq!(pin["net"], Value::Null, "{pin}");
-        assert!(pin.as_object().is_some_and(|row| row.contains_key("net")), "{pin}");
+        assert!(
+            pin.as_object().is_some_and(|row| row.contains_key("net")),
+            "{pin}"
+        );
     }
 }
 

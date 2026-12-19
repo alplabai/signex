@@ -74,7 +74,11 @@ fn a_label_item_answers_its_net_and_the_wire_keeps_its_report() {
     assert_eq!(results[1], json!({"net": {"name": "SIG"}}), "{answer}");
     assert_eq!(results[2], Value::Null, "{answer}");
 
-    assert_eq!(answer["nets"], json!({"SIG": {"pins": ["R1.2"]}}), "{answer}");
+    assert_eq!(
+        answer["nets"],
+        json!({"SIG": {"pins": ["R1.2"]}}),
+        "{answer}"
+    );
     assert!(answer.get("warnings").is_none(), "{answer}");
 }
 
@@ -158,14 +162,19 @@ fn a_rename_answers_the_renamed_net_beside_its_own_answer() {
         .map(|l| l.uuid.to_string())
         .expect("the label is placed");
 
-    let rename = json!({"id": "set_object_text", "args": {"id": uuid, "field": "text", "value": "DATA"}});
+    let rename =
+        json!({"id": "set_object_text", "args": {"id": uuid, "field": "text", "value": "DATA"}});
     let answer = applied(&mut app, FILE, json!([rename]));
     let renamed = &answer["results"][0];
     assert_eq!(renamed["id"], uuid, "{answer}");
     assert_eq!(renamed["text"]["field"], "text", "{answer}");
     assert_eq!(renamed["text"]["value"], "DATA", "{answer}");
     assert_eq!(renamed["net"], json!({"name": "DATA"}), "{answer}");
-    assert_eq!(answer["nets"], json!({"DATA": {"pins": ["R1.2"]}}), "{answer}");
+    assert_eq!(
+        answer["nets"],
+        json!({"DATA": {"pins": ["R1.2"]}}),
+        "{answer}"
+    );
 }
 
 fn answer_pins(app: &mut Signex, document: &str, designator: &str) -> Vec<Value> {

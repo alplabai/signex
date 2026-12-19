@@ -357,7 +357,10 @@ fn answer_net(results: &mut [Value], index: usize, name: &str) {
 /// (`signex_erc::power_ports_on_pins`).
 fn port_warnings(app: &Signex, touched: &[Touched]) -> Vec<String> {
     let mut placed: BTreeMap<&Path, HashSet<Uuid>> = BTreeMap::new();
-    for t in touched.iter().filter(|t| t.placed && t.kind == ItemKind::Port) {
+    for t in touched
+        .iter()
+        .filter(|t| t.placed && t.kind == ItemKind::Port)
+    {
         placed.entry(t.path.as_path()).or_default().insert(t.uuid);
     }
     let mut warnings: Vec<String> = Vec::new();
