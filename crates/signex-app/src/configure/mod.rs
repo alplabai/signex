@@ -24,6 +24,15 @@
 //! let scope: signex_io::EffectScope = todo!();
 //! let _ = signex_app::configure::Admitted { scope, capability: Capability::Save };
 //! ```
+//!
+//! Nor can it copy one, so a job handed a stamp holds the only one and a
+//! performer that consumes it cannot be opened twice from it:
+//!
+//! ```compile_fail,E0277
+//! fn copy(stamp: &signex_app::configure::Admitted) -> signex_app::configure::Admitted {
+//!     Clone::clone(stamp)
+//! }
+//! ```
 
 pub mod native;
 

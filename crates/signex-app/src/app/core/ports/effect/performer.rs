@@ -1,65 +1,95 @@
 //! The `Performer`: one admitted command's effects, run inside the job that
 //! carries them (ADR-0006, "The effect contract (N10)", temporary deviation
 //! of the IO grant series S2). A job gets one only through
-//! [`Performer::within`], for the length of its closure, so it cannot be kept
-//! or sent anywhere; it hands out no port, and each effect still goes
-//! `Effect::issue` → `perform` → `Reply`, so only `perform` calls a port. It
-//! issues under the one `Admitted` its command got: a new independent
+//! [`Performer::within`], which consumes the command's `Admitted`, for the
+//! length of its closure: it cannot be kept or sent anywhere, and since a
+//! stamp is not `Clone` no second performer comes from the same stamp. It
+//! hands out no port, and each effect still goes `Effect::issue` →
+//! `perform` → `Reply`, so only `perform` calls a port and every key an
+//! effect names must lie within the stamp's target. A new independent
 //! effect goes back through admission (ADR-0008 D9).
 
 use std::sync::mpsc;
+use std::time::Duration;
 
-use signex_commands::admission::RuleId;
 use signex_io::{Lost, Reply};
 
-use super::{Effect, EffectResult, InstalledPorts, perform};
+use super::{Effect, EffectResult, InstalledPorts, IssueRefused, perform};
 use crate::app::core::ports::admission::Admitted;
 
+/// How long a job waits for one effect's answer before it gives up on it:
+/// the save's overdue time (write-ledger.md, Stage C), so no store is given
+/// less time to read than to write.
+const ANSWER_DEADLINE: Duration = super::SAVE_OVERDUE_AFTER;
+
 /// Why an effect a job asked for did not complete.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum NotPerformed {
-    /// The effect needs more than its command was admitted for
-    /// (`Effect::issue`).
-    Refused(RuleId),
+    /// `Effect::issue` refused it: it needs more than its command was
+    /// admitted for, or names a key outside the stamped target.
+    Refused(IssueRefused),
     /// The port dropped its reply unsent.
     Lost,
+    /// The port kept its reply past the deadline without answering.
+    Overdue,
 }
 
 /// Performs the effects of one admitted command, inside its job.
 pub(crate) struct Performer<'a> {
     ports: &'a InstalledPorts,
-    admitted: &'a Admitted,
+    admitted: Admitted,
+    deadline: Duration,
 }
 
 impl Performer<'_> {
     /// Run `job` with a performer over `ports` for the command `admitted`
-    /// stamped. Called on the job's own thread (the shell's `run_job`).
+    /// stamped, which it consumes. Called on the job's own thread (the
+    /// shell's `run_job`).
     pub(crate) fn within<T>(
         ports: &InstalledPorts,
-        admitted: &Admitted,
+        admitted: Admitted,
         job: impl FnOnce(&Performer<'_>) -> T,
     ) -> T {
-        job(&Performer { ports, admitted })
+        Self::within_deadline(ports, admitted, ANSWER_DEADLINE, job)
+    }
+
+    /// [`Self::within`], waiting at most `deadline` for each answer. Tests
+    /// pass a short one, so a store that never answers is not waited on for
+    /// the whole deadline.
+    pub(crate) fn within_deadline<T>(
+        ports: &InstalledPorts,
+        admitted: Admitted,
+        deadline: Duration,
+        job: impl FnOnce(&Performer<'_>) -> T,
+    ) -> T {
+        job(&Performer {
+            ports,
+            admitted,
+            deadline,
+        })
     }
 
     /// Issue `effect` under this command's stamp, perform it, and wait for
-    /// its one completion. Blocks the job's thread, never the update thread.
+    /// its one completion, at most the deadline. Blocks the job's thread,
+    /// never the update thread.
     pub(crate) fn perform(&self, effect: Effect) -> Result<EffectResult, NotPerformed> {
-        let issued = effect.issue(self.admitted).map_err(NotPerformed::Refused)?;
+        let issued = effect
+            .issue(&self.admitted)
+            .map_err(NotPerformed::Refused)?;
         let (answer, answered) = mpsc::channel();
         perform(
             self.ports,
             issued,
             Reply::new(move |done: Result<EffectResult, Lost>| {
-                // The job waits on `answered` until this arrives, so the
-                // receiver is gone only if the job unwound; then no one is
-                // left to tell.
+                // The receiver is gone only once the job stopped waiting
+                // (overdue, or unwound); then no one is left to tell.
                 answer.send(done).ok();
             }),
         );
-        match answered.recv() {
+        match answered.recv_timeout(self.deadline) {
             Ok(Ok(result)) => Ok(result),
-            Ok(Err(Lost)) | Err(_) => Err(NotPerformed::Lost),
+            Ok(Err(Lost)) | Err(mpsc::RecvTimeoutError::Disconnected) => Err(NotPerformed::Lost),
+            Err(mpsc::RecvTimeoutError::Timeout) => Err(NotPerformed::Overdue),
         }
     }
 }

@@ -214,3 +214,93 @@ fn a_tree_symbol_linked_out_of_the_project_is_refused() {
             .collect::<Vec<_>>()
     );
 }
+
+/// A store that keeps the read's reply and never answers: the job gives up
+/// at its deadline and the open fails with the error card, which says in
+/// Messages that the store did not answer in time. Run at the read's half
+/// with a short deadline, so the test does not wait the real one.
+#[test]
+fn a_tree_symbol_read_the_store_never_answers_is_overdue() {
+    use std::time::Duration;
+
+    use signex_commands::capability::Capability;
+    use signex_io::{ActorId, BindEpoch, Confine, EffectScope, OriginClass, StoreKey};
+
+    use crate::app::core::ports::admission::{Admitted, EffectTarget};
+    use crate::app::core::ports::effect::{InstalledPorts, Performer, PortSet};
+    use crate::app::document_read::OpenFailure;
+
+    let root = StoreKey::root("/").expect("a root");
+    let key = root.join(SYMBOL).expect("a key");
+    let confine = Confine::new([root.clone()], [root]).expect("a confine");
+    let actor = ActorId::opaque("tree-read-tests").expect("an actor id");
+    let scope = EffectScope::new(OriginClass::Person, actor, confine, BindEpoch::new(1));
+    let stamp =
+        Admitted::for_effect_tests(scope, Capability::Read, EffectTarget::Exact(key.clone()));
+    let set = PortSet::default()
+        .with_document_store(Box::new(keeping::KeepingStore::default()))
+        .with_store_roots(Box::new(keeping::NoRoots));
+    let ports = InstalledPorts::install(set).expect("every required port is given");
+    let path = Path::new("/g.snxsym");
+
+    let read = Performer::within_deadline(&ports, stamp, Duration::from_millis(20), |performer| {
+        super::tree_symbol_read::read_symbol(performer, key, path)
+    });
+
+    let Err(OpenFailure::Card(why)) = read else {
+        panic!("an overdue read is the open's error card: {read:?}");
+    };
+    assert!(why.ends_with("the store did not answer in time"), "{why}");
+}
+
+/// Ports for the overdue test: a document store that keeps every reply
+/// unanswered, and a root store that is never asked.
+mod keeping {
+    use std::sync::Mutex;
+
+    use signex_io::{
+        BindOutcome, DocumentStore, DocumentWrite, EffectScope, ReadOutcome, Reply,
+        StoreCapabilities, StoreKey, StoreRoots, WriteOutcome,
+    };
+
+    #[derive(Default)]
+    pub(super) struct KeepingStore {
+        kept: Mutex<Vec<Reply<ReadOutcome>>>,
+    }
+
+    impl DocumentStore for KeepingStore {
+        fn capabilities(&self) -> StoreCapabilities {
+            StoreCapabilities::default()
+        }
+
+        fn write(&self, _scope: &EffectScope, _write: DocumentWrite, reply: Reply<WriteOutcome>) {
+            drop(reply);
+        }
+
+        fn read(&self, _scope: &EffectScope, _key: StoreKey, reply: Reply<ReadOutcome>) {
+            self.kept.lock().expect("kept lock").push(reply);
+        }
+    }
+
+    pub(super) struct NoRoots;
+
+    impl StoreRoots for NoRoots {
+        fn bind(&self, _scope: &EffectScope, _root: StoreKey, reply: Reply<BindOutcome>) {
+            drop(reply);
+        }
+
+        fn release(&self, _scope: &EffectScope, _root: StoreKey, reply: Reply<bool>) {
+            drop(reply);
+        }
+
+        fn rebind(
+            &self,
+            _scope: &EffectScope,
+            _from: StoreKey,
+            _to: StoreKey,
+            reply: Reply<BindOutcome>,
+        ) {
+            drop(reply);
+        }
+    }
+}

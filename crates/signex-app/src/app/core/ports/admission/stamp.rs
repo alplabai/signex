@@ -9,7 +9,8 @@ use signex_commands::admission::{Decision, ScopeRefusal, ScopeTarget, Subject};
 use signex_commands::permission::PermissionVerdict;
 use signex_io::EffectScope;
 
-use super::{Action, Admission, Admitted, ModeFacts};
+use super::{Action, Admission, Admitted, EffectTarget, ModeFacts};
+use crate::app::core::ports::effect::IssueRefused;
 use crate::app::core::project_id::ProjectId;
 
 /// Why a command was not stamped.
@@ -19,6 +20,8 @@ pub(crate) enum NotAdmitted {
     Decided(Decision),
     /// The decision allowed it, but no scope can be stamped yet.
     Scope(ScopeRefusal),
+    /// Its stamp was made, but the effect names a key outside it.
+    Issue(IssueRefused),
 }
 
 impl fmt::Display for NotAdmitted {
@@ -26,13 +29,16 @@ impl fmt::Display for NotAdmitted {
         match self {
             Self::Decided(decision) => write!(f, "not admitted ({})", decision.rule.name()),
             Self::Scope(refusal) => refusal.fmt(f),
+            Self::Issue(refused) => refused.fmt(f),
         }
     }
 }
 
 impl Admission {
     /// Admit a command of `action` for `subject` on `project`, whose effects
-    /// reach `target`: the decision, then the scope over the bound roots.
+    /// reach `target` and touch only `on`: the decision, then the scope over
+    /// the bound roots, stamped with `on` so no effect of it touches another
+    /// key.
     pub(crate) fn admit(
         &self,
         subject: &Subject,
@@ -40,6 +46,7 @@ impl Admission {
         mode: Option<&ModeFacts>,
         project: Option<ProjectId>,
         target: ScopeTarget,
+        on: EffectTarget,
     ) -> Result<Admitted, NotAdmitted> {
         let decision = self.decide(subject, action, mode);
         if decision.verdict != PermissionVerdict::Allow {
@@ -61,7 +68,7 @@ impl Admission {
             .confine(subject, target, &self.roots.confine_roots(project))
             .map_err(NotAdmitted::Scope)?;
         let scope = EffectScope::new(subject.origin(), actor.clone(), confine, self.roots.epoch());
-        Ok(Admitted::stamp(scope, capability))
+        Ok(Admitted::stamp(scope, capability, on))
     }
 
     /// The store roots bound so far, read-only: only admission changes

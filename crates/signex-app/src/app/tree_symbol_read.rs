@@ -14,7 +14,7 @@ use iced::Task;
 use signex_commands::admission::ScopeTarget;
 use signex_io::{Failure, StoreKey};
 
-use crate::app::core::ports::admission::{Action, Admitted};
+use crate::app::core::ports::admission::{Action, Admitted, EffectTarget};
 use crate::app::core::ports::effect::{
     Effect, EffectResult, InstalledPorts, NotPerformed, Performer,
 };
@@ -25,6 +25,9 @@ use super::root_binding::folder_key;
 
 /// The catalog row a project tree open is admitted as.
 const OPEN_DOCUMENT: &str = "open_document";
+
+/// What a read the store did not answer in time says.
+const OVERDUE: &str = "the store did not answer in time";
 
 /// What a tree open needs to run its read: the ports, the stamp and the
 /// file's key.
@@ -55,13 +58,14 @@ impl Signex {
             }
         };
         self.begin_read_job(path, move |path| {
-            Performer::within(&ports, &admitted, |performer| {
+            Performer::within(&ports, admitted, |performer| {
                 read_symbol(performer, key, path)
             })
         })
     }
 
-    /// Admit the person's open of `path` over the roots bound now.
+    /// Admit the person's open of `path` over the roots bound now, stamped
+    /// for that one file's key.
     fn admit_tree_read(&self, path: &Path) -> Result<AdmittedRead, String> {
         let ports = self
             .effect_ports
@@ -80,6 +84,7 @@ impl Signex {
                 None,
                 project,
                 ScopeTarget::ProjectReference,
+                EffectTarget::Exact(key.clone()),
             )
             .map_err(|refused| refused.to_string())?;
         Ok(AdmittedRead {
@@ -92,7 +97,7 @@ impl Signex {
 
 /// The job's half: read `key` through `performer`, then parse it as the
 /// symbol container at `path`.
-fn read_symbol(
+pub(super) fn read_symbol(
     performer: &Performer<'_>,
     key: StoreKey,
     path: &Path,
@@ -107,10 +112,9 @@ fn read_symbol(
             return Err(unread(&failure_text(&failure)));
         }
         Ok(_) => return Err(unread("the store answered something else")),
-        Err(NotPerformed::Refused(rule)) => {
-            return Err(unread(&format!("not admitted ({})", rule.name())));
-        }
+        Err(NotPerformed::Refused(refused)) => return Err(unread(&refused.to_string())),
         Err(NotPerformed::Lost) => return Err(unread("the store lost the read")),
+        Err(NotPerformed::Overdue) => return Err(unread(OVERDUE)),
     };
     parse_symbol(path, &bytes).map(Box::new)
 }
@@ -126,8 +130,8 @@ fn failure_text(failure: &Failure) -> String {
         Failure::RefusedReference => {
             "it lies outside the folders this open may reach (refused reference)".into()
         }
-        Failure::TimedOut => "the store did not answer in time".into(),
+        Failure::TimedOut => OVERDUE.into(),
         Failure::Io(cause) => cause.clone(),
-        other => format!("{other:?}"),
+        _ => "the store could not read it".into(),
     }
 }

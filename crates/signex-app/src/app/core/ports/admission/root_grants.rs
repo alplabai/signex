@@ -12,7 +12,7 @@ use super::bind_completion::{BindCompletion, BindHolder};
 use super::bound_roots::Recorded;
 use super::stamp::NotAdmitted;
 use super::{Admission, Admitted};
-use crate::app::core::ports::effect::{Effect, Issued};
+use crate::app::core::ports::effect::{Effect, IssueRefused, Issued};
 use crate::app::core::project_id::ProjectId;
 
 /// What a bind's completion came to.
@@ -224,7 +224,8 @@ impl Admission {
 }
 
 fn issue(effect: Effect, stamp: &Admitted) -> Result<Issued, NotAdmitted> {
-    effect
-        .issue(stamp)
-        .map_err(|rule| NotAdmitted::Decided(Decision::deny(rule)))
+    effect.issue(stamp).map_err(|refused| match refused {
+        IssueRefused::Rule(rule) => NotAdmitted::Decided(Decision::deny(rule)),
+        IssueRefused::OutsideTarget(_) => NotAdmitted::Issue(refused),
+    })
 }

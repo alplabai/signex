@@ -1,6 +1,6 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use signex_commands::admission::RuleId;
 use signex_commands::capability::Capability;
@@ -11,10 +11,10 @@ use signex_io::{
 };
 
 use super::{
-    Effect, EffectResult, InstalledPorts, MissingPort, NotPerformed, Performer, PortSet,
-    RequiredPort, SAVE_OVERDUE_AFTER, perform, save_deadline,
+    Effect, EffectResult, InstalledPorts, IssueRefused, MissingPort, NotPerformed, Performer,
+    PortSet, RequiredPort, SAVE_OVERDUE_AFTER, perform, save_deadline,
 };
-use crate::app::core::ports::admission::{Admitted, BindCompletion, BindHolder};
+use crate::app::core::ports::admission::{Admitted, BindCompletion, BindHolder, EffectTarget};
 use crate::app::core::project_id::ProjectId;
 
 /// A root store that binds every root at epoch 1 and records nothing.
@@ -188,9 +188,21 @@ fn test_scope() -> EffectScope {
     EffectScope::new(OriginClass::Person, actor, confine, BindEpoch::new(1))
 }
 
-/// A command of a `row` capability, admitted with the test scope.
+/// A command of a `row` capability, admitted with the test scope for every
+/// key under the store's root.
 fn admitted(row: Capability) -> Admitted {
-    Admitted::for_effect_tests(test_scope(), row)
+    let root = StoreKey::root("/").expect("a root");
+    admitted_on(row, EffectTarget::Under(root))
+}
+
+/// A command of a `row` capability, admitted with the test scope for `on`.
+fn admitted_on(row: Capability, on: EffectTarget) -> Admitted {
+    Admitted::for_effect_tests(test_scope(), row, on)
+}
+
+/// `effect-exceeds-capability`, as `Effect::issue` refuses it.
+fn exceeds() -> IssueRefused {
+    IssueRefused::Rule(RuleId::EffectExceedsCapability)
 }
 
 /// A save issued at `now`, which the caller supplies: the core reads no
@@ -319,18 +331,26 @@ fn a_root_effect_issues_only_under_a_root_grant() {
     for row in Capability::ALL {
         for effect in root_effects() {
             let refused = effect.issue(&admitted(row)).err();
-            assert_eq!(refused, Some(RuleId::EffectExceedsCapability), "{row}");
+            assert_eq!(refused, Some(exceeds()), "{row}");
         }
     }
     let grant = Admitted::root_lifecycle_for_tests(test_scope());
+    assert_eq!(Effect::Probe(1).issue(&grant).err(), Some(exceeds()));
+    assert_eq!(Effect::ProbeWrite(1).issue(&grant).err(), Some(exceeds()));
+}
+
+/// A root grant acts only on the roots its scope names: a release of
+/// another root is refused when issued.
+#[test]
+fn a_root_grant_acts_only_on_its_own_roots() {
+    let grant = Admitted::root_lifecycle_for_tests(test_scope());
+    let other = document_key("p");
     assert_eq!(
-        Effect::Probe(1).issue(&grant).err(),
-        Some(RuleId::EffectExceedsCapability)
+        Effect::ReleaseRoot(other.clone()).issue(&grant).err(),
+        Some(IssueRefused::OutsideTarget(other))
     );
-    assert_eq!(
-        Effect::ProbeWrite(1).issue(&grant).err(),
-        Some(RuleId::EffectExceedsCapability)
-    );
+    let own = StoreKey::root("/").expect("a root");
+    assert!(Effect::ReleaseRoot(own).issue(&grant).is_ok());
 }
 
 #[test]
@@ -378,11 +398,11 @@ fn a_write_effect_from_a_read_row_is_refused_when_issued() {
     let refused = Effect::ProbeWrite(3)
         .issue(&admitted(Capability::Read))
         .err();
-    assert_eq!(refused, Some(RuleId::EffectExceedsCapability));
+    assert_eq!(refused, Some(exceeds()));
     let refused = Effect::ProbeWrite(3)
         .issue(&admitted(Capability::Edit))
         .err();
-    assert_eq!(refused, Some(RuleId::EffectExceedsCapability));
+    assert_eq!(refused, Some(exceeds()));
 
     let ports = probe_ports(Some(Box::new(Doubling)));
     let seen = run(&ports, Effect::ProbeWrite(3), Capability::Save);
@@ -396,20 +416,39 @@ fn document_key(name: &str) -> StoreKey {
         .expect("a key")
 }
 
-/// What a performer for a command of `row` completes `effect` with, as a
-/// `Seen` so it compares.
+/// A performer's completion as a `Seen`, so it compares.
+fn seen_of(done: Result<EffectResult, NotPerformed>) -> Result<Seen, NotPerformed> {
+    done.map(|result| match result {
+        EffectResult::ReadDocument(outcome) => Seen::Read(outcome),
+        EffectResult::Probe(value) => Seen::Probe(value),
+        EffectResult::Unsupported(_) => Seen::Unsupported,
+        _ => panic!("an answer no test effect gives"),
+    })
+}
+
+/// What a performer for a command of `row` completes `effect` with.
 fn performed(
     ports: &InstalledPorts,
     row: Capability,
     effect: Effect,
 ) -> Result<Seen, NotPerformed> {
-    Performer::within(ports, &admitted(row), |performer| performer.perform(effect)).map(|result| {
-        match result {
-            EffectResult::ReadDocument(outcome) => Seen::Read(outcome),
-            EffectResult::Probe(value) => Seen::Probe(value),
-            EffectResult::Unsupported(_) => Seen::Unsupported,
-            _ => panic!("an answer no test effect gives"),
-        }
+    Performer::within(ports, admitted(row), |performer| {
+        seen_of(performer.perform(effect))
+    })
+}
+
+/// What one performer over the stamp `admitted` completes each of
+/// `effects` with, in order.
+fn performed_all(
+    ports: &InstalledPorts,
+    admitted: Admitted,
+    effects: Vec<Effect>,
+) -> Vec<Result<Seen, NotPerformed>> {
+    Performer::within(ports, admitted, |performer| {
+        effects
+            .into_iter()
+            .map(|effect| seen_of(performer.perform(effect)))
+            .collect()
     })
 }
 
@@ -431,7 +470,7 @@ fn a_performer_reads_through_the_store_with_the_admitted_scope() {
 #[test]
 fn a_performer_refuses_an_effect_beyond_its_stamp() {
     let ports = probe_ports(None);
-    let refused = Err(NotPerformed::Refused(RuleId::EffectExceedsCapability));
+    let refused = Err(NotPerformed::Refused(exceeds()));
     assert_eq!(
         performed(&ports, Capability::Read, Effect::ProbeWrite(1)),
         refused
@@ -454,6 +493,96 @@ fn a_performer_reports_a_dropped_read_as_lost() {
         performed(&ports, Capability::Read, read),
         Err(NotPerformed::Lost)
     );
+}
+
+/// A stamp for one key reaches that key only: however many effects a job
+/// asks for, one at another key is refused when issued, typed, and never
+/// reaches the store.
+#[test]
+fn a_performer_refuses_an_effect_at_another_key_than_its_stamp() {
+    let (ports, _) = TestStore::ports(StoreAnswer::Written);
+    let (own, other) = (document_key("a.snxsym"), document_key("b.snxsym"));
+    let stamp = admitted_on(Capability::Read, EffectTarget::Exact(own.clone()));
+
+    let answers = performed_all(
+        &ports,
+        stamp,
+        vec![
+            Effect::ReadDocument(own.clone()),
+            Effect::ReadDocument(other.clone()),
+            Effect::ReadDocument(own),
+        ],
+    );
+
+    let read = Ok(Seen::Read(Ok(b"a.snxsym".to_vec())));
+    let outside = Err(NotPerformed::Refused(IssueRefused::OutsideTarget(other)));
+    assert_eq!(answers, [read.clone(), outside, read]);
+}
+
+/// A stamp for a folder reaches every key under it, as many as the job
+/// asks for, and none outside it.
+#[test]
+fn a_performer_refuses_an_effect_outside_its_folder() {
+    let (ports, _) = TestStore::ports(StoreAnswer::Written);
+    let folder = document_key("out");
+    let inside = |name: &str| folder.join(name).expect("a key");
+    let beside = document_key("outside.pdf");
+    let stamp = admitted_on(Capability::Read, EffectTarget::Under(folder.clone()));
+
+    let answers = performed_all(
+        &ports,
+        stamp,
+        vec![
+            Effect::ReadDocument(inside("a.pdf")),
+            Effect::ReadDocument(inside("b.pdf")),
+            Effect::ReadDocument(beside.clone()),
+        ],
+    );
+
+    assert_eq!(
+        answers,
+        [
+            Ok(Seen::Read(Ok(b"a.pdf".to_vec()))),
+            Ok(Seen::Read(Ok(b"b.pdf".to_vec()))),
+            Err(NotPerformed::Refused(IssueRefused::OutsideTarget(beside))),
+        ]
+    );
+}
+
+/// A store that keeps a read's reply and never answers holds no job
+/// forever: past the deadline the job gets `Overdue`.
+#[test]
+fn a_performer_reports_a_kept_reply_as_overdue() {
+    let ports = ports_with(Box::new(KeepingStore::default()), None);
+    let key = document_key("a.snxsym");
+    let stamp = admitted_on(Capability::Read, EffectTarget::Exact(key.clone()));
+
+    let answer =
+        Performer::within_deadline(&ports, stamp, Duration::from_millis(20), |performer| {
+            seen_of(performer.perform(Effect::ReadDocument(key)))
+        });
+
+    assert_eq!(answer, Err(NotPerformed::Overdue));
+}
+
+/// A store that keeps every reply it gets, unanswered, until it is dropped.
+#[derive(Default)]
+struct KeepingStore {
+    kept: Mutex<Vec<Reply<ReadOutcome>>>,
+}
+
+impl DocumentStore for KeepingStore {
+    fn capabilities(&self) -> StoreCapabilities {
+        StoreCapabilities::default()
+    }
+
+    fn write(&self, _scope: &EffectScope, _write: DocumentWrite, reply: Reply<WriteOutcome>) {
+        drop(reply);
+    }
+
+    fn read(&self, _scope: &EffectScope, _key: StoreKey, reply: Reply<ReadOutcome>) {
+        self.kept.lock().expect("kept lock").push(reply);
+    }
 }
 
 // The checks below need the time a save was issued. The core reads no clock,
@@ -524,7 +653,7 @@ pub(crate) fn a_document_write_is_issued_only_from_a_save_row(now: Instant) {
         if row == Capability::Save {
             assert!(issued.is_ok(), "{row}");
         } else {
-            assert_eq!(issued.err(), Some(RuleId::EffectExceedsCapability), "{row}");
+            assert_eq!(issued.err(), Some(exceeds()), "{row}");
         }
     }
 }

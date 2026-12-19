@@ -11,8 +11,8 @@ use std::fmt;
 use std::time::{Duration, Instant};
 
 use signex_io::{
-    DocumentStore, DocumentWrite, ReadOutcome, Reply, StoreKey, StoreRoots, Unsupported,
-    WriteOutcome,
+    DocumentStore, DocumentWrite, EffectScope, ReadOutcome, Reply, StoreKey, StoreRoots,
+    Unsupported, WriteOutcome,
 };
 
 use super::admission::{Admitted, BindCompletion, BindHolder, Purpose, effect_refusal};
@@ -23,11 +23,8 @@ mod performer;
 pub(crate) use performer::{NotPerformed, Performer};
 
 /// How long a document save may go unanswered before the runner posts
-/// `Overdue` (write-ledger.md, Stage C; decided 2026-12-15, Hakan).
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "Stage C's save command issues the first write")
-)]
+/// `Overdue` (write-ledger.md, Stage C; decided 2026-12-15, Hakan). A
+/// performer waits as long for any effect's answer.
 pub(crate) const SAVE_OVERDUE_AFTER: Duration = Duration::from_secs(30);
 
 /// The deadline of a save issued at `issued_at`. The caller passes the time
@@ -163,12 +160,33 @@ impl InstalledPorts {
     }
 }
 
-/// An effect issued within its command's admitted capability, with that
-/// command's stamp: the only thing `perform` takes, and only
-/// [`Effect::issue`] makes one (ADR-0008 D7).
+/// An effect issued within its command's admitted capability and target,
+/// with the scope that command's stamp carries: the only thing `perform`
+/// takes, and only [`Effect::issue`] makes one (ADR-0008 D7).
 pub(crate) struct Issued {
     effect: Effect,
-    admitted: Admitted,
+    scope: EffectScope,
+}
+
+/// Why [`Effect::issue`] refused an effect.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum IssueRefused {
+    /// It needs more than the admitted row's capability, or the stamp was
+    /// not made for it (ADR-0008 D7).
+    Rule(RuleId),
+    /// It names a key outside the target its command was admitted for.
+    OutsideTarget(StoreKey),
+}
+
+impl fmt::Display for IssueRefused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Rule(rule) => write!(f, "not admitted ({})", rule.name()),
+            Self::OutsideTarget(key) => {
+                write!(f, "{key} lies outside what the command was admitted for")
+            }
+        }
+    }
 }
 
 /// Effects and results cross to the runner's thread, and the installed ports
@@ -213,22 +231,39 @@ impl Effect {
         }
     }
 
-    /// Issues this effect under `admitted`: an effect whose kind needs more
-    /// than the admitted row's capability, or that the stamp was not made
-    /// for (a root effect under a command's stamp, a write under a root
-    /// grant), is refused here, so it never reaches `perform`
-    /// (`effect-exceeds-capability`, ADR-0008 D7).
-    pub(crate) fn issue(self, admitted: &Admitted) -> Result<Issued, RuleId> {
+    /// The store keys this effect touches.
+    fn keys(&self) -> Vec<&StoreKey> {
+        match self {
+            Self::WriteDocument(write) => vec![&write.key],
+            Self::ReadDocument(key) | Self::ReleaseRoot(key) => vec![key],
+            Self::BindRoot { root, .. } => vec![root],
+            Self::RebindRoot { from, to, .. } => vec![from, to],
+            #[cfg(test)]
+            Self::Probe(_) | Self::ProbeWrite(_) => Vec::new(),
+        }
+    }
+
+    /// Issues this effect under `admitted`. Refused here, so it never
+    /// reaches `perform`: an effect whose kind needs more than the admitted
+    /// row's capability, or that the stamp was not made for (a root effect
+    /// under a command's stamp, a write under a root grant;
+    /// `effect-exceeds-capability`, ADR-0008 D7), and one that names a key
+    /// outside the stamp's target, so one stamp never reaches past the
+    /// operation it was admitted for.
+    pub(crate) fn issue(self, admitted: &Admitted) -> Result<Issued, IssueRefused> {
         if admitted.purpose() != self.purpose() {
-            return Err(RuleId::EffectExceedsCapability);
+            return Err(IssueRefused::Rule(RuleId::EffectExceedsCapability));
         }
-        match effect_refusal(admitted.capability(), self.needs()) {
-            Some(rule) => Err(rule),
-            None => Ok(Issued {
-                effect: self,
-                admitted: admitted.clone(),
-            }),
+        if let Some(rule) = effect_refusal(admitted.capability(), self.needs()) {
+            return Err(IssueRefused::Rule(rule));
         }
+        if let Some(outside) = self.keys().into_iter().find(|key| !admitted.holds(key)) {
+            return Err(IssueRefused::OutsideTarget(outside.clone()));
+        }
+        Ok(Issued {
+            effect: self,
+            scope: admitted.scope().clone(),
+        })
     }
 }
 
@@ -236,8 +271,8 @@ impl Effect {
 /// stamped, and hands the port a reply that completes `reply`. Takes no
 /// `&AppCore` and touches no core state.
 pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<EffectResult>) {
-    let Issued { effect, admitted } = effect;
-    let scope = admitted.scope();
+    let Issued { effect, scope } = effect;
+    let scope = &scope;
     match effect {
         Effect::WriteDocument(write) => {
             ports
