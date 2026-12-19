@@ -28,6 +28,8 @@ mod item_min_text_tests;
 #[cfg(test)]
 mod item_on_tests;
 #[cfg(test)]
+mod item_popover_tests;
+#[cfg(test)]
 mod item_press_only_tests;
 mod item_ring;
 #[cfg(test)]

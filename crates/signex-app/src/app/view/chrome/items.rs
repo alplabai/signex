@@ -145,6 +145,18 @@ pub(super) fn open_ring(
     (shape.is_round() && is_open).then(|| resolve(tokens).selected)
 }
 
+/// The popover card's padding and whether it clips its content: padded
+/// and unclipped as always, or for a shape without popover padding no
+/// padding and clipped to the card's bounds (a rectangle: the clip does
+/// not follow the card's rounded corners).
+pub(super) fn popover_frame(shape: TitleBarItemShape) -> (iced::Padding, bool) {
+    if shape.has_popover_padding() {
+        (iced::Padding::from(SP.m), false)
+    } else {
+        (iced::Padding::ZERO, true)
+    }
+}
+
 /// A bare control's face: the `hover` fill while hovered, pressed or
 /// `is_open`, at `radius`.
 pub(super) fn square_face(
@@ -186,8 +198,10 @@ fn title_bar_popover_overlay(
     let body = item
         .popover(app.title_bar_view_context())
         .map(Message::Extension);
+    let (padding, clip) = popover_frame(item.shape);
     let card = container(body)
-        .padding(SP.m)
+        .padding(padding)
+        .clip(clip)
         .style(crate::styles::modal_card(tokens));
     // The card claims the pointer, so a press on it does not close it.
     let card = mouse_area(card).interaction(iced::mouse::Interaction::Idle);

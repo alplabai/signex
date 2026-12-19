@@ -635,6 +635,16 @@ so those two behave as before.
   not move. A framed or split item keeps its frame. Without it the
   control is the rounded square it always was, with no ring.
   `TitleBarItemShape::is_round` reads it back.
+- **Popover without padding.** `without_popover_padding()` drops the
+  popover card's own padding, so the popover's content sits against the
+  card's edge and gives its own padding (a full-width strip, say). The
+  card then clips the content to its bounds. The clip is the card's
+  rectangle, not its rounded corners: content drawn into a corner shows
+  past the curve, so round or inset whatever reaches a corner. The card's
+  corner radius is 12 px (the dialog radius) inside a 1 px border, so a
+  strip at a corner matches it with an 11 px radius. Without it
+  the card pads its content as before.
+  `TitleBarItemShape::has_popover_padding` reads it back.
 - **Look.** An item drawn with its text, or split, is one framed control
   24 px tall, like a text field: the field fill inside a 1 px border of the
   field border colour, corner radius 6. A split item's body and arrow share
