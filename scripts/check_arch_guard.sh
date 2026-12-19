@@ -41,6 +41,41 @@
 #      `adapter` crate depends on another `adapter` crate, both by any kind
 #      of dependency, dev included; on normal and build dependencies, an
 #      `io-block` crate depends on no workspace crate.
+#   9. No source include across a rule 8 boundary (decided by Hakan; the
+#      shared scenarios of docs/architecture/confine-freeze.md): a
+#      `#[path = "..."]` attribute (also inside `#[cfg_attr(.., path = ..)]`)
+#      or a static `include!` / `include_str!` / `include_bytes!` (bare or
+#      path-qualified, `std::include!`) in a crate
+#      is refused when the file it names lies in the source tree of a crate
+#      it may not depend on under rule 8: a non-adapter including from an
+#      io-block crate, an adapter from another adapter, an io-block from any
+#      other crate. Rust source outside every crate (a `#[path]` or
+#      `include!`, or any `.rs` file) may be included only from the neutral
+#      `tests/shared/` folder, and only by test code: a file under a crate's
+#      `tests/`, or a `src/` file named `tests.rs`, `*_tests.rs` or
+#      `tests_*.rs` whose `mod` line is test-gated (`#[cfg(test)]` or
+#      `#[cfg(all(.., test, ..))]`), or that a test-gated `#[path]` module,
+#      or one in test code, names (followed up to 8 levels); a file only
+#      named like a test is not test code. A data file
+#      outside every crate (an asset, a fixture, a table) read with
+#      `include_str!` / `include_bytes!` is not code and passes. A `#[path]`
+#      or `include!` whose argument is not a plain string (`concat!`,
+#      `env!`) cannot be checked and is refused; data read that way passes.
+#      The files in `tests/shared/` are read too and include nothing: a
+#      `#[path]` or `include!` there is refused. No exception list.
+#      An absolute path is refused. Any other include within the same crate
+#      passes. Read with ast-grep, as syntax; an include macro is matched
+#      whatever its delimiter. Blind spots: a `#[path]` inside an inline
+#      `mod { }` block is resolved from its file's folder; test code in an
+#      inline `#[cfg(test)]` module of a production file is not told apart,
+#      so its include of Rust source from `tests/shared/` is refused.
+#      Shapes rule 9 does not catch (rule 8, the dependency graph, is the
+#      boundary; rule 9 narrows the side doors; docs/architecture/
+#      confine-freeze.md): an include or `#[path]` written inside a macro's
+#      tokens (a `macro_rules!` body, any macro call's arguments) or built
+#      from macro fragments; a raw identifier `r#include!(..)`; a test-named
+#      file of the same crate compiled in a second time under an ungated
+#      `#[path]` module; text inside the value string of a `cfg(all(..))`.
 #   Vocabulary and plan: docs/architecture/crate-roles.md.
 #
 # jq.exe on Windows ends lines with CRLF; it is stripped so a local run
@@ -239,6 +274,219 @@ while IFS=$'\t' read -r from to kind; do
   fi
 done <<<"$io_edges"
 
+# Rule 9: `<crate>\t<folder>` per package with a manifest (a hand-written
+# metadata fixture without one has no sources, so rule 9 has nothing to read).
+crate_dirs="$(jq -r '.packages[] | select(.manifest_path != null)
+  | "\(.name)\t\(.manifest_path | sub("[/\\\\]Cargo\\.toml$"; ""))"' <<<"$META" \
+  | tr -d '\r' | tr '\\' '/')"
+
+# owner_of <absolute path>: the crate whose folder holds it (the deepest
+# one), or nothing.
+owner_of() {
+  awk -F'\t' -v p="$1" '
+    index(p, $2 "/") == 1 && length($2) > best { best = length($2); name = $1 }
+    END { if (name != "") print name }' <<<"$crate_dirs"
+}
+
+# normal_path <path>: `.` and `..` folded away, without touching the disk.
+normal_path() {
+  local part out=() IFS=/
+  for part in $1; do
+    case "$part" in
+      '' | .) ;;
+      ..) [[ ${#out[@]} -gt 0 ]] && unset 'out[${#out[@]}-1]' ;;
+      *) out+=("$part") ;;
+    esac
+  done
+  printf '/%s' "${out[@]}"
+}
+
+# The include sites: `#[path]`, the `path = ..` of a `#[cfg_attr(..)]`, and
+# every call of the three include macros, bare or path-qualified
+# (`std::include!`), whatever its delimiter (`()`, `[]`, `{}`).
+include_rule() {
+  printf '%s\n' 'id: arch-guard-include' 'language: rust' 'severity: info' 'message: include' \
+    'rule:' '  any:' \
+    '    - pattern: "#[path = $P]"' \
+    '    - all:' \
+    '        - kind: macro_invocation' \
+    '        - has:' \
+    '            field: macro' \
+    '            regex: "^(::)?([A-Za-z_][A-Za-z0-9_]*::)*include(_str|_bytes)?$"' \
+    '    - all:' \
+    '        - kind: attribute_item' \
+    '        - regex: "^#\\[cfg_attr"' \
+    '        - has:' \
+    '            stopBy: end' \
+    '            kind: string_literal' \
+    '            pattern: $P' \
+    '            follows:' \
+    '              stopBy: neighbor' \
+    '              pattern: "="' \
+    '              follows:' \
+    '                stopBy: neighbor' \
+    '                kind: identifier' \
+    '                regex: "^path$"'
+}
+
+# A cfg that holds only in test builds, as an ast-grep regex (YAML-escaped):
+# `#[cfg(test)]`, or `#[cfg(all(.., test, ..))]` with no nested group.
+TEST_CFG='^#\\[cfg\\((test|all\\(([^()]*,\\s*)?test(\\s*,[^()]*)?\\))\\)\\]$'
+
+# The `#[path = ..]` attributes of a module that is test-gated (TEST_CFG on
+# the same module): the file each names is test code (`is_test_file`).
+guarded_path_rule() {
+  printf '%s\n' 'id: arch-guard-test-path' 'language: rust' 'severity: info' 'message: test path' \
+    'rule:' '  all:' \
+    '    - pattern: "#[path = $P]"' \
+    '    - any:' \
+    '        - follows:' \
+    '            stopBy:' \
+    '              not:' \
+    '                kind: attribute_item' \
+    '            kind: attribute_item' \
+    "            regex: \"$TEST_CFG\"" \
+    '        - precedes:' \
+    '            stopBy:' \
+    '              not:' \
+    '                kind: attribute_item' \
+    '            kind: attribute_item' \
+    "            regex: \"$TEST_CFG\""
+}
+
+# The neutral folder test code may include from (ARCH_GUARD_SHARED for the
+# controls' fixture tree).
+SHARED="${ARCH_GUARD_SHARED:-$ROOT/tests/shared}"
+
+# The `#[cfg(test)] mod <name>;` declarations, as `<file>\t<name>` per line:
+# what makes a `src/` file named like a test file test code.
+test_mod_rule() {
+  printf '%s\n' 'id: arch-guard-test-mod' 'language: rust' 'severity: info' 'message: test mod' \
+    'rule:' \
+    '  kind: mod_item' \
+    '  not:' \
+    '    has:' \
+    '      kind: declaration_list' \
+    '  follows:' \
+    '    stopBy:' \
+    '      not:' \
+    '        kind: attribute_item' \
+    '    kind: attribute_item' \
+    "    regex: \"$TEST_CFG\""
+}
+
+# is_test_file <file> <its crate's folder> [depth]: test code. A file under
+# the crate's `tests/` is; a `src/` file named `tests.rs`, `*_tests.rs` or
+# `tests_*.rs` is when the module that declares it does so test-gated (in
+# `mod.rs`, `lib.rs` or `main.rs` beside it, or in the file named after its
+# folder); and a file named by a `#[path]` module is when that module is
+# test-gated or its own file is test code (followed up to 8 levels, then
+# refused).
+is_test_file() {
+  local file="$1" crate_dir="$2" depth="${3:-0}" name stem dir target site_file site_line
+  [[ "$file" == "$crate_dir/tests/"* ]] && return 0
+  name="$(basename "$file")"
+  if [[ "$name" == tests.rs || "$name" == *_tests.rs || "$name" == tests_*.rs ]]; then
+    stem="${name%.rs}"
+    dir="$(dirname "$file")"
+    awk -F'\t' -v s="$stem" -v a="$dir/mod.rs" -v b="$dir/lib.rs" -v c="$dir/main.rs" -v d="$dir.rs" '
+      $2 == s && ($1 == a || $1 == b || $1 == c || $1 == d) { found = 1 }
+      END { exit found ? 0 : 1 }' <<<"$test_mods" && return 0
+  fi
+  (( depth < 8 )) || return 1
+  while IFS=$'\t' read -r target site_file site_line; do
+    [[ "$target" == "$file" ]] || continue
+    grep -qxF "$site_file:$site_line" <<<"$guarded_paths" && return 0
+    is_test_file "$site_file" "$crate_dir" $((depth + 1)) && return 0
+  done <<<"$path_sites"
+  return 1
+}
+
+# include_refusal <file> <attr|code|data> <argument> <line>: why the include
+# is refused, or nothing. `attr` is a `#[path]` (also in `cfg_attr`), `code`
+# an `include!` (both Rust source compiled into the crate); `data` an
+# `include_str!` / `include_bytes!`.
+include_refusal() {
+  local file="$1" kind="$2" literal="$3" line="$4" from to target from_role to_role from_dir
+  # A shared file holds test contracts only and stands alone.
+  if [[ "$file" == "$SHARED/"* && "$kind" != data ]]; then
+    echo "source from a file in tests/shared/, which must stand alone"
+    return 0
+  fi
+  # Only a plain or raw string literal names a file statically. Code named
+  # any other way (`concat!`, `env!`) cannot be checked, so it is refused;
+  # data read that way stays allowed.
+  if ! [[ "$literal" =~ ^r?#*\"(.*)\"#*$ ]]; then
+    [[ "$kind" != data ]] && echo "source named by '$literal', not a plain string"
+    return 0
+  fi
+  local named="${BASH_REMATCH[1]}"
+  if [[ "$named" == /* || "$named" == \\* || "$named" =~ ^[A-Za-z]: ]]; then
+    echo "an absolute path, '$named'"
+    return 0
+  fi
+  target="$(normal_path "$(dirname "$file")/$named")"
+  from="$(owner_of "$file")"
+  to="$(owner_of "$target")"
+  [[ "$from" == "$to" ]] && return 0
+  from_role="$(role_of "$from")"
+  if [[ -z "$to" ]]; then
+    # A data file outside every crate (an asset, a fixture, a table) is
+    # data, not a mechanism; Rust source from there is code.
+    [[ "$kind" == data && "$target" != *.rs ]] && return 0
+    from_dir="$(awk -F'\t' -v c="$from" '$1 == c { print $2 }' <<<"$crate_dirs")"
+    if [[ "$(dirname "$target")" != "$SHARED" ]]; then
+      echo "'${target#"$ROOT"/}', outside every crate and not in tests/shared/"
+    elif ! is_test_file "$file" "$from_dir"; then
+      echo "'${target#"$ROOT"/}' from tests/shared/ into production code"
+    fi
+    return 0
+  fi
+  to_role="$(role_of "$to")"
+  if [[ "$from_role" == io-block \
+    || ("$to_role" == io-block && "$from_role" != adapter) \
+    || ("$from_role" == adapter && "$to_role" == adapter) ]]; then
+    echo "'${target#"$ROOT"/}' from the $to_role crate '$to'"
+  fi
+}
+
+if [[ -n "$crate_dirs" ]]; then
+  command -v ast-grep >/dev/null || { echo "Arch guard: FAIL — rule 9 needs ast-grep."; exit 2; }
+  dirs=()
+  while IFS= read -r dir; do dirs+=("$dir"); done < <(cut -f2 <<<"$crate_dirs")
+  # The shared folder is read too: a shared file may include nothing.
+  [[ -d "$SHARED" ]] && dirs+=("$SHARED")
+  includes="$(ast-grep scan --inline-rules "$(include_rule)" --json=stream "${dirs[@]}" \
+    | jq -r '[.file,
+        (if (.text | test("^(::)?([A-Za-z_][A-Za-z0-9_]*::)*include_(str|bytes)\\s*!")) then "data"
+         elif (.text | startswith("#")) then "attr" else "code" end),
+        # The argument: `$P` of an attribute; for a macro call, the text
+        # between its delimiters, whichever they are.
+        (.metaVariables.single.P.text
+          // (.text | sub("^[^!]*!\\s*"; "") | .[1:-1] | gsub("^\\s+|\\s+$"; ""))),
+        .range.start.line] | @tsv' | tr -d '\r' | tr '\\' '/')"
+  test_mods="$(ast-grep scan --inline-rules "$(test_mod_rule)" --json=stream "${dirs[@]}" \
+    | jq -r '[.file, (.text | capture("mod\\s+(?<n>[A-Za-z0-9_]+)").n)] | @tsv' \
+    | tr -d '\r' | tr '\\' '/')"
+  guarded_paths="$(ast-grep scan --inline-rules "$(guarded_path_rule)" --json=stream "${dirs[@]}" \
+    | jq -r '"\(.file):\(.range.start.line)"' | tr -d '\r' | tr '\\' '/')"
+  # `<target>\t<file>\t<line>` per `#[path]` naming a plain string: what
+  # `is_test_file` follows.
+  path_sites="$(while IFS=$'\t' read -r file kind literal line; do
+    [[ "$kind" == attr && "$literal" =~ ^r?#*\"(.*)\"#*$ ]] || continue
+    printf '%s\t%s\t%s\n' "$(normal_path "$(dirname "$file")/${BASH_REMATCH[1]}")" "$file" "$line"
+  done <<<"$includes")"
+  while IFS=$'\t' read -r file kind literal line; do
+    [[ -z "$file" ]] && continue
+    why="$(include_refusal "$file" "$kind" "$literal" "$line")"
+    [[ -z "$why" ]] && continue
+    from="$(owner_of "$file")"
+    echo "Arch guard: '${from:-tests/shared}' (role '$(role_of "$from")') includes $why (${file#"$ROOT"/})."
+    echo "  An include is a dependency in all but name (rule 8); share test contracts from tests/shared/ in test code, or reach the code through its port."
+    fail=1
+  done <<<"$includes"
+fi
+
 # Rule 5: the declared roles equal the table, crate for crate.
 table_roles="$(table_lines "$ROLE_FILE" | awk '{ print $1 "\t" $2 }' | sort -u)"
 meta_roles="$(awk -F'\t' '$2 != ""' <<<"$role_table" | sort -u)"
@@ -360,6 +608,6 @@ if [[ -n "$growth_ref" ]]; then
 fi
 
 if [[ $fail -eq 0 ]]; then
-  echo "Arch guard: OK — $(echo "$actual" | grep -c .) workspace edges match the table; every crate has a role, as in scripts/arch-roles.txt and dylint.toml; domain crates are UI-free and depend only on domain crates; no adapter depends on an adapter, and only adapters depend on an io-block crate, which depends on no workspace crate$growth_note."
+  echo "Arch guard: OK — $(echo "$actual" | grep -c .) workspace edges match the table; every crate has a role, as in scripts/arch-roles.txt and dylint.toml; domain crates are UI-free and depend only on domain crates; no adapter depends on an adapter, and only adapters depend on an io-block crate, which depends on no workspace crate; no source is included across those lines$growth_note."
 fi
 exit $fail

@@ -6876,6 +6876,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "signex-io-native"
+version = "26.12.1"
+dependencies = [
+ "signex-io",
+ "signex-io-platform-fs",
+ "tempfile",
+]
+
+[[package]]
+name = "signex-io-platform-fs"
+version = "26.12.1"
+dependencies = [
+ "libc",
+ "tempfile",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "signex-library"
 version = "26.12.1"
 dependencies = [

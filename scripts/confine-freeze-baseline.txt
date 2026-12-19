@@ -1,0 +1,263 @@
+# Confine freeze baseline for scripts/check_confine_freeze.sh (decided
+# 2026-12-17, Hakan; docs/architecture/confine-freeze.md). Each line is
+# `<count> <file>`: the sites in that file that name the frozen app copies
+# `confined_fs` / `handle_fs` (`read_file_in`, `write_file_in`, the module
+# names) or an app wrapper built on them (the lists in the script). The list
+# only shrinks: a caller that moves behind a port lowers or deletes its line
+# in the same change, and the last one deletes the frozen copies, the guard
+# and this file. No line is added.
+#
+# Every line was recorded when the freeze began; its principle is the
+# temporary freeze, and it names the port the caller moves behind.
+
+# --- The frozen copies' own surface -----------------------------------------
+
+# what: the module declaration of handle_fs in the app.
+# evidence: `pub(crate) mod handle_fs;` wires the frozen handle calls in.
+# principle: temporary freeze (decided 2026-12-17, Hakan); goes with the
+#   frozen copy when the last caller moves behind a port.
+1 crates/signex-app/src/app.rs
+
+# what: the shared confine scenarios run against the frozen copy.
+# evidence: the test reaches `confined_fs::{check_read, check_write}` so the
+#   copy runs the scenarios signex-io-platform-fs runs (the "same test
+#   scenarios" of the decision).
+# principle: temporary freeze (decided 2026-12-17, Hakan); goes with the
+#   frozen copy.
+1 crates/signex-app/src/app/document_ids/confine_scenarios_tests.rs
+
+# what: the module declaration of confined_fs and its re-export.
+# evidence: `mod confined_fs;` and `pub(crate) use confined_fs::{Landing,
+#   read_file_in, write_file_in};`, the surface every caller below uses.
+# principle: temporary freeze (decided 2026-12-17, Hakan); goes with the
+#   frozen copy.
+4 crates/signex-app/src/app/document_ids/mod.rs
+
+# --- The wrappers, their definitions and their direct callers ----------------
+
+# what: the agent journals' safe file access over handle_fs.
+# evidence: `handle_fs::openat` (Unix), the `handle_fs::windows` handle
+#   queries, and the `SignexDir` type it defines and uses.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind the
+#   JournalSink port.
+21 crates/signex-app/src/app/agent/journal/safe_fs.rs
+
+# what: the journal append through the journals' folder.
+# evidence: `use super::safe_fs::SignexDir;`, `SignexDir::create` and a
+#   `&SignexDir` parameter.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind the
+#   JournalSink port.
+3 crates/signex-app/src/app/agent/journal/append.rs
+
+# what: the journal read through the journals' folder.
+# evidence: `use super::safe_fs::SignexDir;` and `SignexDir::open_folder`.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind the
+#   JournalSink port.
+2 crates/signex-app/src/app/agent/journal/read.rs
+
+# what: the journal rotation through the journals' folder.
+# evidence: `use super::safe_fs::SignexDir;` and a `&SignexDir` parameter.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind the
+#   JournalSink port.
+2 crates/signex-app/src/app/agent/journal/rotate.rs
+
+# what: the journal seam tests.
+# evidence: three tests import `SignexDir` and call `SignexDir::create`.
+# principle: temporary freeze (decided 2026-12-17, Hakan); move with the
+#   journal behind the JournalSink port.
+6 crates/signex-app/src/app/agent/journal/tests/seam.rs
+
+# what: the board notes read of a placed annotation.
+# evidence: `read_file_in(confine, path)` in `read_board_notes`, the private
+#   wrapper, and its call.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
+#   DocumentStore read.
+3 crates/signex-app/src/app/handlers/annotations/placed.rs
+
+# what: the notebook read of an annotation scan.
+# evidence: `notebook_project::read_notebook_file(confine, &path)`, the
+#   second-level wrapper `read_notebook_files` and the private
+#   `read_notebook_texts` (definitions and calls), and the call of the
+#   second-level `assemble_project_sheets_confined_from`.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
+#   DocumentStore read.
+6 crates/signex-app/src/app/handlers/annotations/read.rs
+
+# what: the export write (PDF, netlist, BOM).
+# evidence: `write_file_in` in `write_export_task`, the private wrapper, and
+#   its calls.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
+#   ArtifactSink.
+4 crates/signex-app/src/app/handlers/menu/export/write.rs
+
+# what: the notebook cell cache, read and written.
+# evidence: `write_file_in` in `write_cache` and `read_file_in` in
+#   `cache_bytes`, their definitions and calls, and the second-level
+#   `read_cells_on_disk` (definition and a test call).
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
+#   DocumentStore read and write.
+9 crates/signex-app/src/app/notebook_cells/results.rs
+
+# what: the cell runs that read and write the cache.
+# evidence: `use super::results::{read_cells_on_disk, write_cache};` and
+#   the two calls.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
+#   DocumentStore read and write.
+4 crates/signex-app/src/app/notebook_cells/jobs.rs
+
+# what: the cell module's re-export of the cache read and write.
+# evidence: `pub(crate) use results::{read_cells_on_disk, write_cache};`.
+# principle: temporary freeze (decided 2026-12-17, Hakan); goes with the
+#   cache behind DocumentStore read and write.
+2 crates/signex-app/src/app/notebook_cells/mod.rs
+
+# what: the generated notebook report.
+# evidence: `write_file_in` in `write_report`, the private wrapper, and its
+#   calls.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
+#   ArtifactSink.
+6 crates/signex-app/src/app/notebook_generate/job.rs
+
+# what: the measurement chapter, attachment and timing SVG writes.
+# evidence: the `write_file_in` import and calls in `write_or_hand` and
+#   `write_bytes`, both wrappers, with their definitions and calls.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
+#   DocumentStore write and ArtifactSink.
+11 crates/signex-app/src/app/notebook_measurements/job.rs
+
+# what: the measurement module's re-export of its write.
+# evidence: `pub(crate) use job::{NotebookPlace, write_bytes};`.
+# principle: temporary freeze (decided 2026-12-17, Hakan); goes with the
+#   write behind DocumentStore write.
+1 crates/signex-app/src/app/notebook_measurements/mod.rs
+
+# what: the timing diagram's SVG write.
+# evidence: `use crate::app::notebook_measurements::{.., write_bytes};` and
+#   its call.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
+#   ArtifactSink.
+2 crates/signex-app/src/app/notebook_tab/timing/command.rs
+
+# what: the notebook PDF job's reads and its cell cache write.
+# evidence: `use ..::read_notebook_file;`, two `read_notebook_file` calls and
+#   `notebook_cells::write_cache`, and the second-level
+#   `notebook_cells::read_cells_on_disk`.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
+#   DocumentStore read and write.
+5 crates/signex-app/src/app/notebook_pdf/jobs.rs
+
+# what: the notebook file, chapter and attachment read.
+# evidence: `read_file_in(confine, file)` in `read_notebook_file`, the
+#   wrapper, and its definition.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
+#   DocumentStore read.
+2 crates/signex-app/src/app/notebook_project/refusal.rs
+
+# what: the notebook project module's re-export of its read.
+# evidence: `read_notebook_file` in its `pub(crate) use refusal::{..}`.
+# principle: temporary freeze (decided 2026-12-17, Hakan); goes with the read
+#   behind DocumentStore read.
+1 crates/signex-app/src/app/notebook_project/mod.rs
+
+# what: the notebook compile's file read.
+# evidence: `notebook_project::read_notebook_file(Some(project_dir), &file)`.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
+#   DocumentStore read.
+1 crates/signex-app/src/app/notebook_tab/compile.rs
+
+# what: the notebook open's main file and chapter reads.
+# evidence: `use ..::read_notebook_file;` and two calls.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
+#   DocumentStore read.
+3 crates/signex-app/src/app/notebook_tab/open.rs
+
+# what: the sheet read of a project.
+# evidence: `read_file_in(confine, path)` in `read_confined`, the wrapper,
+#   with its definition and calls, and the second-level
+#   `assemble_project_sheets_confined_from` (definition and two test calls).
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
+#   DocumentStore read.
+10 crates/signex-app/src/app/project_sheets.rs
+
+# what: a device sheet's library read.
+# evidence: `use crate::app::project_sheets::{read_confined, ..};` and its
+#   call, and the second-level `read_library_sheet` (definition and call).
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
+#   DocumentStore read.
+4 crates/signex-app/src/app/device_sheet/library_read.rs
+
+# --- Callers of the second-level wrappers -----------------------------------
+
+# what: the annotation query's notebook scan.
+# evidence: `use ..::annotations::read_notebook_files;` and its call.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
+#   DocumentStore read.
+2 crates/signex-app/src/app/command/queries/annotations.rs
+
+# what: opening a device sheet from its library.
+# evidence: `use super::library_read::{.., read_library_sheet};` and its
+#   call.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
+#   DocumentStore read.
+2 crates/signex-app/src/app/device_sheet/open.rs
+
+# what: the stale device sheet tests of the library read.
+# evidence: `use super::library_read::{.., read_library_sheet};` and three
+#   test calls.
+# principle: temporary freeze (decided 2026-12-17, Hakan); go with the
+#   library read behind DocumentStore read.
+4 crates/signex-app/src/app/device_sheet/stale_tests.rs
+
+# what: the annotation module's re-export of the notebook scan.
+# evidence: `pub(crate) use read::{read_notebook_files, scan_notebooks};`.
+# principle: temporary freeze (decided 2026-12-17, Hakan); goes with the
+#   notebook read behind DocumentStore read.
+1 crates/signex-app/src/app/handlers/annotations/mod.rs
+
+# what: the annotation tests of the notebook scan.
+# evidence: eight test calls of `read_notebook_files`.
+# principle: temporary freeze (decided 2026-12-17, Hakan); go with the
+#   notebook read behind DocumentStore read.
+8 crates/signex-app/src/app/handlers/annotations/tests.rs
+
+# what: the cell page's cache read.
+# evidence: `use super::results::read_cells_on_disk;` and its call.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
+#   DocumentStore read.
+2 crates/signex-app/src/app/notebook_cells/page.rs
+
+# what: the cell tests of the cache read.
+# evidence: one test call of `read_cells_on_disk`.
+# principle: temporary freeze (decided 2026-12-17, Hakan); goes with the
+#   cache read behind DocumentStore read.
+1 crates/signex-app/src/app/notebook_cells/tests.rs
+
+# what: the measurement design's sheet reads.
+# evidence: `project_sheets::assemble_project_sheets_confined_from(..)`.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
+#   DocumentStore read.
+1 crates/signex-app/src/app/notebook_measurements/design.rs
+
+# what: the sheet template listing's reads.
+# evidence: `use crate::app::project_sheets::read_confined;` and its call.
+# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
+#   DocumentStore read.
+2 crates/signex-app/src/app/sheet_templates/listing.rs
+
+# --- Same name, other function (the check reads names, not paths) ------------
+
+# what: `SavedProject::write_bytes`, the saved project's write, not the
+#   measurement wrapper.
+# evidence: `fn write_bytes(&self, path: &Path, bytes: &[u8])` of the trait
+#   implementation; it does not reach the frozen copies.
+# principle: counted because the check reads the name; the line goes when the
+#   frozen copies and the guard go, or when this method is renamed.
+1 crates/signex-app/src/io_ports/saved_project.rs
+
+# what: the path-op tests' `SavedProject::write_bytes`, not the measurement
+#   wrapper.
+# evidence: `fn write_bytes(&self, path: &Path, bytes: &[u8])` of a test
+#   implementation; it does not reach the frozen copies.
+# principle: counted because the check reads the name; the line goes when the
+#   frozen copies and the guard go, or when this method is renamed.
+1 crates/signex-app/src/app/path_op_jobs_tests.rs
