@@ -73,7 +73,10 @@ impl BoundRoots {
     }
 
     /// A bind of `root` for `project` completed at `epoch`. Recorded only
-    /// while `is_open` and when no newer bind of the project landed.
+    /// while `is_open` and when no newer bind of the project landed. An
+    /// older bind it replaces is owed its release, so no holder is left
+    /// with nothing naming it (one the store already dropped, a rebind's
+    /// `from`, answers that it was not held).
     pub(super) fn project_bound(
         &mut self,
         project: ProjectId,
@@ -89,7 +92,11 @@ impl BoundRoots {
             return Recorded::Stale;
         }
         self.learn(epoch);
-        self.projects.insert(project, Binding { root, epoch });
+        if let Some(replaced) = self.projects.insert(project, Binding { root, epoch })
+            && replaced.epoch != epoch
+        {
+            self.owe_release(replaced.root, replaced.epoch);
+        }
         Recorded::Bound
     }
 

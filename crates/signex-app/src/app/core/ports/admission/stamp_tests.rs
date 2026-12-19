@@ -210,6 +210,64 @@ fn a_stale_bind_completion_changes_no_binding_and_releases_its_bind() {
     );
 }
 
+/// Two binds of one project's folder complete, the older first: the newer
+/// is recorded and the older one's release is owed, so it is never left
+/// held with nothing naming it.
+#[test]
+fn a_newer_bind_owes_the_release_of_the_bind_it_replaces() {
+    let (mut admission, person) = desktop_with_roots();
+    let person = Subject::person(person);
+    let project = ProjectId::test_id(2);
+    let folder = key("/r3");
+
+    let first =
+        admission.record_project_bind(&person, project, &bound(project, "/r3", 7), Some(&folder));
+    let second =
+        admission.record_project_bind(&person, project, &bound(project, "/r3", 8), Some(&folder));
+
+    assert!(matches!(first, BindRecorded::Bound));
+    assert!(matches!(second, BindRecorded::Bound));
+    assert_eq!(
+        admission.roots.project_binding(project),
+        Some((&folder, BindEpoch::new(8)))
+    );
+    let owed = admission.retry_owed_releases(&person);
+    assert!(
+        matches!(owed.as_slice(), [owed] if owed.root == folder
+            && owed.epoch == BindEpoch::new(7)
+            && owed.release.is_ok()),
+        "the replaced bind is released"
+    );
+}
+
+/// The same two binds complete newer first: the older is stale and
+/// released at once, the newer stays recorded, and nothing else is owed.
+#[test]
+fn an_older_bind_after_a_newer_one_is_released_at_once() {
+    let (mut admission, person) = desktop_with_roots();
+    let person = Subject::person(person);
+    let project = ProjectId::test_id(2);
+    let folder = key("/r3");
+
+    let newer =
+        admission.record_project_bind(&person, project, &bound(project, "/r3", 8), Some(&folder));
+    let older =
+        admission.record_project_bind(&person, project, &bound(project, "/r3", 7), Some(&folder));
+
+    assert!(matches!(newer, BindRecorded::Bound));
+    assert!(
+        matches!(&older, BindRecorded::Stale(owed) if owed.root == folder
+            && owed.epoch == BindEpoch::new(7)
+            && owed.release.is_ok()),
+        "the older bind is released"
+    );
+    assert_eq!(
+        admission.roots.project_binding(project),
+        Some((&folder, BindEpoch::new(8)))
+    );
+    assert!(admission.retry_owed_releases(&person).is_empty());
+}
+
 /// A refused bind records nothing; a bound one is recorded at its epoch.
 #[test]
 fn a_bind_completion_is_recorded_at_its_epoch() {

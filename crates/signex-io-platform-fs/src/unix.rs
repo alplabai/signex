@@ -692,14 +692,12 @@ fn create_temp<'a>(
         let temp = c_name(&temp_name(name))?;
         match openat(&folder.handle, &temp, flags, mode) {
             Ok(file) => {
-                // Compared only while the file is held open, so no
-                // persistent-id volume check (a root's id needs one).
-                let id = match file.metadata() {
-                    Ok(meta) => (meta.dev(), meta.ino()),
-                    Err(error) => {
+                let id = match identity(&file) {
+                    Ok(id) => id,
+                    Err(cause) => {
                         // Made by this call a moment ago: it is ours to remove.
                         let _unlinked = unlink_at(folder, &temp);
-                        return Err(ConfineError::from_io(error));
+                        return Err(cause);
                     }
                 };
                 return Ok(Temp {
