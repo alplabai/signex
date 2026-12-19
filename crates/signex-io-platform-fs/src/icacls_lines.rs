@@ -2,6 +2,8 @@
 //! Windows test can compare two files' DACLs without tripping on what grants
 //! nothing on a file. Plain text, so it is tested on every platform.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 /// The entries of an `icacls <path>` listing of a file, as icacls prints it:
 /// the explicit ones in order, and the inherited ones (`(I)`) sorted, each
 /// with the inheritance tokens `(OI)`, `(CI)` and `(NP)` left out, which
@@ -11,30 +13,55 @@
 pub(crate) fn file_entries(listing: &str) -> (Vec<String>, Vec<String>) {
     let mut explicit = Vec::new();
     let mut inherited = Vec::new();
-    for line in entry_lines(listing) {
-        let Some((who, rights)) = line.rsplit_once(':') else {
-            continue;
-        };
-        if !rights.starts_with('(') {
-            continue;
-        }
-        let tokens: Vec<&str> = rights
-            .split(')')
-            .map(|token| token.trim_start_matches('('))
-            .filter(|token| !token.is_empty())
-            .collect();
+    for (who, tokens) in entry_lines(listing).into_iter().filter_map(entry) {
         if tokens.contains(&"I") {
             let kept: Vec<&str> = tokens
                 .into_iter()
                 .filter(|token| !matches!(*token, "OI" | "CI" | "NP"))
                 .collect();
-            inherited.push(format!("{}:({})", who.trim(), kept.join(")(")));
+            inherited.push(format!("{who}:({})", kept.join(")(")));
         } else {
-            explicit.push(format!("{}:{rights}", who.trim()));
+            explicit.push(format!("{who}:({})", tokens.join(")(")));
         }
     }
     inherited.sort();
     (explicit, inherited)
+}
+
+/// The access an `icacls <path>` listing of a file grants: per principal,
+/// its rights, whether an entry is explicit or inherited. The tokens that
+/// grant nothing on a file (`I`, `OI`, `CI`, `NP`) are left out, and an
+/// inherit-only entry (`IO`) applies to children only, so it is left out
+/// whole. Only allow entries are read: a test that needs a deny compares
+/// `file_entries` instead.
+pub(crate) fn file_access(listing: &str) -> BTreeMap<String, BTreeSet<String>> {
+    let mut access: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (who, tokens) in entry_lines(listing).into_iter().filter_map(entry) {
+        if tokens.contains(&"IO") {
+            continue;
+        }
+        let rights = tokens
+            .into_iter()
+            .filter(|token| !matches!(*token, "I" | "OI" | "CI" | "NP"))
+            .map(str::to_owned);
+        access.entry(who.to_owned()).or_default().extend(rights);
+    }
+    access
+}
+
+/// `who:(T1)(T2)..` read as the principal and its tokens; `None` for a line
+/// that is not an entry (the summary line).
+fn entry(line: &str) -> Option<(&str, Vec<&str>)> {
+    let (who, rights) = line.rsplit_once(':')?;
+    if !rights.starts_with('(') {
+        return None;
+    }
+    let tokens = rights
+        .split(')')
+        .map(|token| token.trim_start_matches('('))
+        .filter(|token| !token.is_empty())
+        .collect();
+    Some((who.trim(), tokens))
 }
 
 /// One entry per line, trimmed. icacls prints `<path> <first entry>` and pads
@@ -62,7 +89,7 @@ fn entry_lines(listing: &str) -> Vec<&str> {
 
 #[cfg(test)]
 mod tests {
-    use super::file_entries;
+    use super::{file_access, file_entries};
 
     const FILE: &str = "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\.tmpAb12\\a.snxsch";
     const OTHER: &str = "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\.tmpAb12\\shared\\plain.snxsch";
@@ -136,5 +163,32 @@ mod tests {
             file_entries(&listing(FILE, &["B:(W)", "A:(R)"])),
             file_entries(&listing(FILE, &["A:(R)", "B:(W)"]))
         );
+    }
+
+    /// Windows CI's listings for the refusal test: the shared folder's
+    /// explicit entries and a file's inherited ones grant the same access;
+    /// a file granting only the user grants less, one SID missing.
+    #[test]
+    fn access_ignores_the_explicit_or_inherited_form() {
+        let explicit = [
+            "NT AUTHORITY\\SYSTEM:(F)",
+            "BUILTIN\\Administrators:(F)",
+            "fv-az1\\runneradmin:(F)",
+        ];
+        let inherited = [
+            "fv-az1\\runneradmin:(I)(OI)(CI)(F)",
+            "NT AUTHORITY\\SYSTEM:(I)(F)",
+            "BUILTIN\\Administrators:(I)(F)",
+            "CREATOR OWNER:(I)(OI)(CI)(IO)(F)",
+        ];
+        let made_here = file_access(&listing(OTHER, &explicit));
+        assert_eq!(made_here, file_access(&listing(FILE, &inherited)));
+        assert_eq!(made_here.len(), 3, "{made_here:?}");
+        let private = file_access(&listing(FILE, &["fv-az1\\runneradmin:(I)(F)"]));
+        assert!(private.keys().all(|who| made_here.contains_key(who)));
+        assert!(private.len() < made_here.len());
+        let mut more = explicit;
+        more[0] = "NT AUTHORITY\\SYSTEM:(M)";
+        assert_ne!(made_here, file_access(&listing(OTHER, &more)));
     }
 }

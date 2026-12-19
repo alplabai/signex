@@ -14,7 +14,7 @@ use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, GetFileSecurityW, 
 use windows_sys::Win32::Storage::FileSystem::GetShortPathNameW;
 use windows_sys::Win32::System::IO::DeviceIoControl;
 
-use crate::icacls_lines::file_entries;
+use crate::icacls_lines::file_access;
 use crate::root::{BEFORE_HOLD, BEFORE_LAND, BEFORE_RENAME};
 use crate::tests::{absent, names_in};
 use crate::tests_windows::acl_of;
@@ -360,8 +360,26 @@ fn a_save_that_would_change_the_dacl_is_refused() {
         .output()
         .expect("icacls runs");
     assert!(made_private.status.success(), "the folder is made private");
+    // The runner's temporary tree also grants SYSTEM and Administrators
+    // explicitly, which `/inheritance:r` keeps: removed by SID.
+    let only_user = std::process::Command::new("icacls")
+        .arg(&private)
+        .args(["/remove:g", "*S-1-5-18", "*S-1-5-32-544"])
+        .output()
+        .expect("icacls runs");
+    assert!(
+        only_user.status.success(),
+        "SYSTEM and Administrators removed"
+    );
     std::fs::write(private.join("a.snxsch"), b"old").expect("the file is written");
     let in_private = acl_of(&private.join("a.snxsch"));
+    let private_access = file_access(&in_private);
+    let principals: Vec<&String> = private_access.keys().collect();
+    assert!(
+        principals.len() == 1 && principals[0].to_lowercase().ends_with(&user.to_lowercase()),
+        "only the user is granted in private:\n{in_private}\nfolder:\n{}",
+        acl_of(&private)
+    );
     let descriptor = file_security(&private.join("a.snxsch"));
     std::fs::rename(private.join("a.snxsch"), shared.join("a.snxsch")).expect("the file moves");
     let after_move = acl_of(&shared.join("a.snxsch"));
@@ -383,15 +401,18 @@ fn a_save_that_would_change_the_dacl_is_refused() {
         "in private:\n{in_private}\nright after the move:\n{after_move}\n\
          written back:\n{moved}\na file made in shared:\n{made_here}\nthe shared folder:\n{folder}"
     );
+    // Compared by access (who gets which rights), not by icacls' form: the
+    // written-back file grants strictly less than a file made in `shared`,
+    // a SID missing, so working its entries out again there would widen it.
+    let (moved_access, here_access) = (file_access(&moved), file_access(&made_here));
     assert_eq!(
-        file_entries(&moved),
-        file_entries(&in_private),
+        moved_access, private_access,
         "the private DACL is back:\n{diagnostics}"
     );
-    assert_ne!(
-        file_entries(&moved),
-        file_entries(&made_here),
-        "the private DACL is narrower than shared's:\n{diagnostics}"
+    assert!(
+        moved_access.keys().all(|who| here_access.contains_key(who))
+            && moved_access.len() < here_access.len(),
+        "the private DACL grants less than shared's:\n{diagnostics}"
     );
     let root = Root::open(&shared).expect("the root opens");
 
