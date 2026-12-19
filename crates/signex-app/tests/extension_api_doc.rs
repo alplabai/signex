@@ -30,6 +30,14 @@ const ENUMS: &[(&str, &str)] = &[
         include_str!("../src/extension/points/new_project.rs"),
     ),
     (
+        "TitleBarItemPart",
+        include_str!("../src/extension/title_bar_press.rs"),
+    ),
+    (
+        "SurfaceChrome",
+        include_str!("../src/extension/points/full_window.rs"),
+    ),
+    (
         "DocumentContent",
         include_str!("../src/app/document_ids/content.rs"),
     ),

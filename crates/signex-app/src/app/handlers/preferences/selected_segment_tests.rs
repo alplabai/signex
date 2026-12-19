@@ -13,6 +13,8 @@ fn send(app: &mut Signex, msg: PrefMsg) {
 /// An app in Graphite Dark with one undocked window's panel context.
 fn dark_app_with_undocked() -> (Signex, iced::window::Id) {
     let (mut app, _boot) = Signex::new();
+    // Save commits only while Preferences is open (#4039).
+    app.ui_state.preferences_open = true;
     let undocked = iced::window::Id::unique();
     app.document_view
         .window_panel_ctx

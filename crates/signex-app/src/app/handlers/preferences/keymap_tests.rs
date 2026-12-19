@@ -37,7 +37,11 @@ fn send(app: &mut Signex, msg: PrefMsg) {
 /// writes the keymap in a task (#2969). The task itself is dropped with its
 /// `prefs.json` writes, which would race the tests that share that file.
 fn save_with_the_keymap_write(app: &mut Signex) {
+    // Save commits only while Preferences is open (#4039); the write then
+    // lands with the dialog as the test left it.
+    let was_open = std::mem::replace(&mut app.ui_state.preferences_open, true);
     send(app, PrefMsg::Save);
+    app.ui_state.preferences_open = was_open;
     super::keymap_save_tests::finish_keymap_write(app);
 }
 

@@ -266,6 +266,23 @@ impl Signex {
     }
 }
 
+/// Whether the open editor's typed text, as it stands, compiled to its end
+/// without an error (#4039): its compile is in the cache. A compile that is
+/// not back yet counts as not.
+pub(crate) fn typed_text_compiles(app: &mut Signex) -> bool {
+    let key = {
+        let Some(editor) = app.ui_state.rich_notes.editor.as_ref() else {
+            return false;
+        };
+        let Some(note) = app.rich_note_in_view(editor.note) else {
+            return false;
+        };
+        NoteJob::of_text(note, &editor.text(), &app.ui_state.rich_notes.compiler).key
+    };
+    (app.ui_state.rich_notes.compiled.get(&key))
+        .is_some_and(|outcome| outcome.first_error().is_none() && outcome.unfinished.is_none())
+}
+
 /// The task that reports the typing pause of `generation`.
 fn pause(generation: u64) -> Task<Message> {
     Task::perform(crate::io_ports::sleep(TYPING_PAUSE), move |()| {

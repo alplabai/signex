@@ -68,6 +68,8 @@ fn set_language(app: &mut Signex, pref: LanguagePref) -> Task<Message> {
     }
     // The shortcuts-sheet cache holds labels rendered in the old language.
     app.ui_state.refresh_shortcut_sections();
+    // The menu row's width follows its titles (#4039).
+    app.ui_state.refresh_menu_row_width();
     // So does the live keymap: menus, palette, hints and key caps read it.
     app.ui_state.active_keymap =
         Arc::new(app.ui_state.active_keymap.labelled_in(&app.ui_state.i18n));

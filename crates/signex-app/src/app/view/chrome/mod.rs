@@ -13,9 +13,27 @@ const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 mod buttons;
+#[cfg(test)]
+mod edition_tests;
 mod graphite;
 #[cfg(test)]
 mod hardware_acceleration_tests;
+mod item_faces;
+#[cfg(test)]
+mod item_frame_tests;
+#[cfg(test)]
+mod item_menu_label_tests;
+#[cfg(test)]
+mod item_min_text_tests;
+#[cfg(test)]
+mod item_on_tests;
+#[cfg(test)]
+mod item_press_only_tests;
+mod item_sizes;
+#[cfg(test)]
+mod item_sizes_tests;
+#[cfg(test)]
+mod item_state_tests;
 mod items;
 #[cfg(test)]
 mod items_tests;
@@ -24,11 +42,15 @@ mod keymap_page_tests;
 #[cfg(test)]
 mod keymap_reload_banner_tests;
 #[cfg(test)]
+mod launch_font_tests;
+#[cfg(test)]
 mod preferences_graphite_tests;
 #[cfg(test)]
 mod preferences_text_tests;
 #[cfg(test)]
 mod search_field_look_tests;
+#[cfg(test)]
+mod title_bar_order_tests;
 mod unsaved_pill;
 
 pub(in crate::app::view) use graphite::SearchSlot;
@@ -76,6 +98,12 @@ impl Signex {
     /// and only clamps to clear it.
     fn search_slot_beside(&self, pill: Option<unsaved_pill::PillSize>) -> SearchSlot {
         search_slot_beside(self, pill)
+    }
+
+    /// The extension items' widths with `pill` in the right cluster: with
+    /// their text while the search field keeps at least 330 px (#4039).
+    fn title_bar_item_sizes(&self, pill: Option<unsaved_pill::PillSize>) -> item_sizes::ItemSizes {
+        title_bar_item_sizes(self, pill)
     }
 
     /// The UI font the chrome's labels are drawn in, for measuring them.
@@ -177,24 +205,76 @@ fn unsaved_pill_size(app: &Signex) -> Option<unsaved_pill::PillSize> {
     )
 }
 
-fn search_slot_beside(app: &Signex, pill: Option<unsaved_pill::PillSize>) -> SearchSlot {
+/// What the search shares the strip with, the extension items aside:
+/// `(leading_w, trailing_w, menu_w)`, the trailing width being the window
+/// controls and `pill`. With items on the bar the menu row is its measured
+/// width (#4039); without, the estimate public Signex has always laid out by.
+fn chrome_room(
+    app: &Signex,
+    pill: Option<unsaved_pill::PillSize>,
+    with_items: bool,
+) -> (f32, f32, f32) {
     let fullscreen = app.ui_state.main_window_is_fullscreen();
     let (leading_w, controls_w) =
         buttons::extents_for(&app.window_controls_layout(), fullscreen, true);
-    // Extension items sit between the toggle and the controls (#3072):
-    // the search clears them as it clears the controls.
-    let trailing_w = controls_w + items::items_width(app.extensions.title_bar_items().len());
     let menu_w = if app.native_menu.hides_in_window_menu() {
         0.0
+    } else if with_items {
+        app.ui_state.menu_row_width()
     } else {
-        crate::menu_bar::approx_graphite_menu_bar_width(&app.ui_state.i18n)
+        // The edition label beside the mark widens the row (#4039).
+        crate::menu_bar::approx_menu_bar_width_with_edition(
+            &app.ui_state.i18n,
+            app.ui_state.branding.edition(),
+        )
     };
-    let trailing_w = trailing_w + unsaved_pill::PillSize::room(pill);
-    graphite::search_geometry(app.ui_state.window_size.0, leading_w, trailing_w, menu_w)
+    let trailing_w = controls_w + unsaved_pill::PillSize::room(pill);
+    (leading_w, trailing_w, menu_w)
 }
 
-fn chrome_ui_font(app: &Signex) -> iced::Font {
-    crate::fonts::iced_font_for_family(&app.document_view.panel_ctx.ui_font_name)
+/// The visible items as the width budget sees them. A hidden item takes no
+/// width (#4039).
+fn title_bar_item_measures(app: &Signex) -> Vec<item_sizes::ItemMeasure> {
+    let font = app.chrome_ui_font();
+    let cx = app.title_bar_view_context();
+    app.extensions
+        .visible_title_bar_items()
+        .into_iter()
+        .map(|item| item_sizes::ItemMeasure::of(item, cx, font))
+        .collect()
+}
+
+/// The items' sizes and where the search goes beside them, with `pill`.
+fn title_bar_layout(
+    app: &Signex,
+    pill: Option<unsaved_pill::PillSize>,
+) -> (item_sizes::ItemSizes, SearchSlot) {
+    let measures = title_bar_item_measures(app);
+    let (leading_w, trailing_w, menu_w) = chrome_room(app, pill, !measures.is_empty());
+    let window_w = app.ui_state.window_size.0;
+    let sizes = item_sizes::ItemSizes::fit(&measures, window_w, leading_w, trailing_w, menu_w);
+    // Extension items sit between the toggle and the controls (#3072):
+    // the search clears them as it clears the controls.
+    let slot = sizes.search_slot(window_w, leading_w, trailing_w, menu_w);
+    (sizes, slot)
+}
+
+fn title_bar_item_sizes(
+    app: &Signex,
+    pill: Option<unsaved_pill::PillSize>,
+) -> item_sizes::ItemSizes {
+    title_bar_layout(app, pill).0
+}
+
+fn search_slot_beside(app: &Signex, pill: Option<unsaved_pill::PillSize>) -> SearchSlot {
+    title_bar_layout(app, pill).1
+}
+
+/// The font the title bar draws and measures its items in: the one the app
+/// launched with, not the saved preference, since a changed UI font applies
+/// after a restart (`signex_widgets::ui_font`).
+fn chrome_ui_font(_app: &Signex) -> iced::Font {
+    signex_widgets::ui_font::regular()
 }
 
 fn view_preferences_body(app: &Signex) -> Element<'_, Message> {

@@ -173,6 +173,8 @@ fn subscription(app: &Signex) -> Subscription<Message> {
 
     Subscription::batch([
         agent_listener,
+        // The agent connections confirm's answer guard (#4039).
+        app.agent_connections_ask_guard_subscription(),
         window_subscriptions::window_focus(),
         window_subscriptions::native_menu_failures(),
         window_subscriptions::quit_requests(),

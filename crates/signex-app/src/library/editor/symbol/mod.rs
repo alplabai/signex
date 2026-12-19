@@ -12,6 +12,8 @@ pub mod move_by_modal;
 mod resize_tests;
 pub mod state;
 pub(crate) mod status;
+#[cfg(test)]
+pub(crate) mod test_support;
 pub(crate) mod updates;
 
 /// Fit the symbol editor camera to a viewport; the document layer calls it

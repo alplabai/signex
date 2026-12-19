@@ -70,9 +70,13 @@ impl ExtensionHost {
         cx: ViewContext<'a>,
     ) -> Element<'a, ExtensionMsg> {
         let cx = cx.with_context(self.context());
-        self.points()
-            .find_map(|points| points.panels.view(kind.key()))
-            .map_or_else(|| Space::new().boxed(), |view| view.view(cx))
+        self.installed
+            .iter()
+            .find_map(|entry| {
+                let view = entry.points.panels.view(kind.key())?;
+                Some(view.view(cx.with_shown(&self.shown, &entry.id)))
+            })
+            .unwrap_or_else(|| Space::new().boxed())
     }
 
     /// The full-window surface `key`, if an installed extension added one
@@ -90,9 +94,13 @@ impl ExtensionHost {
         cx: ViewContext<'a>,
     ) -> Element<'a, ExtensionMsg> {
         let cx = cx.with_context(self.context());
-        self.points()
-            .find_map(|points| points.full_window.view(kind.key()))
-            .map_or_else(|| Space::new().boxed(), |view| view.view(cx))
+        self.installed
+            .iter()
+            .find_map(|entry| {
+                let view = entry.points.full_window.view(kind.key())?;
+                Some(view.view(cx.with_shown(&self.shown, &entry.id)))
+            })
+            .unwrap_or_else(|| Space::new().boxed())
     }
 
     /// Every menu bar row the extensions added. Owned: the menu context and
@@ -130,12 +138,19 @@ impl ExtensionHost {
         cx: ViewContext<'a>,
     ) -> Vec<DrawnSection<'a>> {
         let cx = cx.with_context(self.context());
-        self.points()
-            .flat_map(|points| points.start_screen.in_slot(slot))
-            .filter(|(_, _, view)| !view.is_hidden(cx))
-            .map(|(_, title, view)| DrawnSection {
-                title,
-                body: view.view(cx),
+        self.installed
+            .iter()
+            .flat_map(|entry| {
+                let cx = cx.with_shown(&self.shown, &entry.id);
+                entry
+                    .points
+                    .start_screen
+                    .in_slot(slot)
+                    .filter(move |(_, _, view)| !view.is_hidden(cx))
+                    .map(move |(_, title, view)| DrawnSection {
+                        title,
+                        body: view.view(cx),
+                    })
             })
             .collect()
     }

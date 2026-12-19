@@ -2,6 +2,9 @@ use iced::Task;
 
 #[cfg(test)]
 mod active_bar_size_tests;
+mod agent_ask;
+#[cfg(test)]
+mod agent_ask_tests;
 mod body_fill;
 mod committed_writes;
 mod component_classes;
@@ -38,6 +41,8 @@ mod profiles;
 #[cfg(test)]
 mod profiles_tests;
 mod save;
+#[cfg(test)]
+mod save_closed_tests;
 mod save_guard;
 #[cfg(test)]
 mod selected_segment_tests;
@@ -470,6 +475,11 @@ fn handle_preferences_message(app: &mut Signex, msg: crate::preferences::PrefMsg
                 app.close_detached_modal(super::super::state::ModalId::Preferences),
             ]);
         }
+        // Only the open dialog's Save commits (#4039): a Save from
+        // anywhere else would commit drafts nobody sees.
+        PrefMsg::Save | PrefMsg::SaveAndClose if !app.ui_state.preferences_open => {
+            crate::diagnostics::log_warning("Preferences Save ignored: Preferences is not open");
+        }
         PrefMsg::SaveAndClose => {
             // Save as the Save button does; a refused save leaves the
             // dialog dirty, so the close guard keeps it open. A refused
@@ -533,6 +543,12 @@ fn handle_preferences_message(app: &mut Signex, msg: crate::preferences::PrefMsg
         | PrefMsg::ComponentClassRemove { .. }
         | PrefMsg::ComponentClassResetDefaults) => {
             return app.handle_preferences_draft(msg);
+        }
+        // Picked only on the open dialog's page (#4039), like Save.
+        PrefMsg::AgentConnectionModeChosen(..) if !app.ui_state.preferences_open => {
+            crate::diagnostics::log_warning(
+                "Agent connection mode ignored: Preferences is not open",
+            );
         }
         // #2274: live, for this session only, so not a draft.
         PrefMsg::AgentConnectionModeChosen(peer, mode) => {

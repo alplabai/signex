@@ -536,7 +536,11 @@ fn render_readme_screenshots() {
     let _ = app.update(Message::Preferences(PreferencesMsg::Inner(
         PrefMsg::DraftTheme(ThemeId::GraphiteLight),
     )));
+    // Save commits only while Preferences is open (#4039); the shot shows
+    // the editor, so the dialog is closed again before it.
+    app.ui_state.preferences_open = true;
     let _ = app.update(Message::Preferences(PreferencesMsg::Inner(PrefMsg::Save)));
+    app.ui_state.preferences_open = false;
     let _ = draw(&mut renderer, &app);
     shoot(&mut renderer, &app, "editor.png");
 }

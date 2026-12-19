@@ -44,6 +44,7 @@ mod keymap_writing;
 pub(crate) mod library_entry;
 mod link_policy;
 mod machine_rules;
+mod menu_row_width;
 pub(crate) mod navigator_job;
 pub(crate) mod net_class_styles;
 pub(crate) mod net_nav;
