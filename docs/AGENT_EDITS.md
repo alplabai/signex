@@ -120,7 +120,8 @@ On the agent socket both are edits for the person's permission mode, which may a
   `nets` and `warnings` when they hold something (below); `results`
   holds each edit's own answer by index (a wire or bus run answers its report,
   see [CLI.md](CLI.md) "Wire intent"; its `ends` field holds each end's `ref`
-  and resolved `at`), `null` for an edit that only ran. A
+  and resolved `at`, and `joins_ports` the power ports on a named pin's tip
+  that the wire joins), `null` for an edit that only ran. A
   wire edit sees the edits before it and is judged against the sheet as it
   stands, except for its ends: both are judged once every edit has run, on
   the sheet the list leaves, so a later edit of the list (a power port, a

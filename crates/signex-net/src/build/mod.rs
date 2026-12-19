@@ -40,8 +40,8 @@ mod segment_index;
 pub use segment_index::SegmentIndex;
 mod wire_intent;
 pub use wire_intent::{
-    EndSpec, ExtraItem, ExtraKind, IntentNet, RunEnd, WireIntent, has_connection_anchor,
-    wire_intent,
+    EndSpec, ExtraItem, ExtraKind, IntentNet, JoinedPort, RunEnd, WireIntent,
+    has_connection_anchor, wire_intent,
 };
 pub(crate) mod name_choice;
 mod placement_contacts;

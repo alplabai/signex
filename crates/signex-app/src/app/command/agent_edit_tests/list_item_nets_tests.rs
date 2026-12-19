@@ -124,12 +124,10 @@ fn a_power_port_on_a_pin_without_a_wire_is_warned_about() {
 fn a_power_port_a_wire_joins_is_not_warned_about_and_query_pins_names_the_net() {
     let mut app = app_with_parts();
     let wire = json!({"id": "place_wire", "args": {"start": "R1.2", "end": "R2.1"}});
-    // The wire first: a wire drawn onto a port the same list placed is the
-    // wire's own extra-connection refusal, not this test's subject.
-    let answer = applied(&mut app, FILE, json!([wire, port_at(R1_2, "GND")]));
+    let answer = applied(&mut app, FILE, json!([port_at(R1_2, "GND"), wire]));
     assert!(answer.get("warnings").is_none(), "{answer}");
     assert_eq!(
-        answer["results"][1],
+        answer["results"][0],
         json!({"net": {"name": "GND"}}),
         "{answer}"
     );
@@ -137,6 +135,17 @@ fn a_power_port_a_wire_joins_is_not_warned_about_and_query_pins_names_the_net() 
     for pin in ["R1.2", "R2.1"] {
         assert!(pins(gnd).contains(&pin.to_string()), "{pin}: {answer}");
     }
+    // The wire's answer names the port its end joins (#4088).
+    let joins = answer["results"][1]["joins_ports"]
+        .as_array()
+        .expect("joins_ports");
+    assert_eq!(joins.len(), 1, "{answer}");
+    assert_eq!(joins[0]["net"], "GND", "{answer}");
+    assert_eq!(joins[0]["at"], "R1.2", "{answer}");
+    assert!(
+        joins[0]["port"].as_str().is_some_and(|p| !p.is_empty()),
+        "{answer}"
+    );
 
     let document = format!("document={}", path(FILE).display());
     let found = answer_pins(&mut app, &document, "R1");

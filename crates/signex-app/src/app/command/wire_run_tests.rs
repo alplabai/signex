@@ -409,6 +409,116 @@ fn a_wire_to_a_pin_that_shares_its_tip_with_a_connected_power_port_is_accepted()
     ));
 }
 
+/// A power port whose one pin tip is at `at`.
+fn power_port(reference: &str, value: &str, at: Point) -> Symbol {
+    Symbol {
+        uuid: Uuid::now_v7(),
+        lib_id: format!("power:{value}"),
+        reference: reference.into(),
+        value: value.into(),
+        is_power: true,
+        position: at,
+        unit: 1,
+        ..Symbol::default()
+    }
+}
+
+#[test]
+fn a_wire_to_a_pin_that_shares_its_tip_with_an_unconnected_power_port_joins_it_and_says_so() {
+    // A GND port on R1.2's tip with no wire only touches the pin; the run to
+    // R1.2 joins it, and the report names the join (#4088).
+    let mut sheet = two_parts();
+    let tip = Point::new(16.51, 12.7);
+    sheet.symbols.push(power_port("#PWR01", "GND", tip));
+    let mut app = app_with(sheet);
+    let report = answered(run(&mut app, "place_wire", &["start=R1.2", "end=C1.1"]));
+    assert_eq!(
+        report["joins_ports"],
+        json!([{"port": "#PWR01", "net": "GND", "at": "R1.2"}]),
+        "{report}"
+    );
+    assert_eq!(report["net"]["name"], "GND", "{report}");
+    // The netlist after: R1.2, C1.1 and the port on one net, the port's.
+    let netlist = signex_net::build_netlist(&document(&app));
+    let on = |reference: &str, pin: &str| {
+        (netlist.nets.iter())
+            .find(|n| (n.terminals.iter()).any(|t| t.reference == reference && t.pin == pin))
+            .map(|n| n.name.clone())
+    };
+    assert_eq!(on("R1", "2").as_deref(), Some("GND"), "{netlist:?}");
+    assert_eq!(on("C1", "1").as_deref(), Some("GND"), "{netlist:?}");
+}
+
+#[test]
+fn a_wire_passing_a_power_port_pin_is_not_joined_silently() {
+    // The port's tip on the run's path, not at an end: the run would join it
+    // there, as it would another part's pin.
+    let mut sheet = two_parts();
+    sheet
+        .symbols
+        .push(power_port("#PWR01", "GND", Point::new(25.4, 12.7)));
+    let mut app = app_with(sheet);
+    refused_with(
+        &mut app,
+        "place_wire",
+        &["start=R1.2", "end=C1.1"],
+        "also touches pin #PWR01.",
+    );
+    // A GND wire carrying the port runs under R1.2's tip with no end or
+    // junction there: the run to R1.2 would pull in the wire and the port.
+    let mut sheet = two_parts();
+    sheet
+        .wires
+        .push(wire(Point::new(16.51, 5.08), Point::new(16.51, 20.32)));
+    sheet
+        .symbols
+        .push(power_port("#PWR01", "GND", Point::new(16.51, 5.08)));
+    let mut app = app_with(sheet);
+    refused_with(
+        &mut app,
+        "place_wire",
+        &["start=R1.2", "end=C1.1"],
+        "also touches pin #PWR01.",
+    );
+}
+
+#[test]
+fn a_wire_to_a_pin_that_shares_its_tip_with_another_parts_pin_is_refused() {
+    // R3 stands upright above R1 with its pin 1 tip on R1.2's, unconnected:
+    // only a power port there joins with the named pin (#4088), not a part.
+    let mut sheet = two_parts();
+    let mut r3 = part("R3", Point::new(16.51, 8.89));
+    r3.rotation = 90.0;
+    sheet.symbols.push(r3);
+    let mut app = app_with(sheet);
+    refused_with(
+        &mut app,
+        "place_wire",
+        &["start=R1.2", "end=C1.1"],
+        "the wire also touches pin R3.1",
+    );
+}
+
+#[test]
+fn a_wire_to_a_pin_whose_tip_holds_power_ports_of_two_nets_is_refused_naming_both() {
+    let mut sheet = two_parts();
+    let tip = Point::new(16.51, 12.7);
+    sheet.symbols.push(power_port("#PWR01", "GND", tip));
+    sheet.symbols.push(power_port("#PWR02", "+3V3", tip));
+    let mut app = app_with(sheet);
+    for operands in [
+        vec!["start=R1.2", "end=C1.1"],
+        vec!["start=R1.2", "end=C1.1", "allow_merge=true"],
+    ] {
+        refused_with(
+            &mut app,
+            "place_wire",
+            &operands,
+            "the wire would join the nets `GND` and `+3V3`: the power ports #PWR01 (GND) and #PWR02 (+3V3) share the tip of R1.2",
+        );
+    }
+}
+
 #[test]
 fn a_name_the_net_already_carries_is_no_short() {
     // VCC (net label) and X on one net.

@@ -69,8 +69,8 @@ mod join_rule;
 mod label_port_join_tests;
 pub use build::name_choice::unpadded_or;
 pub use build::{
-    ConnectedPoints, EndSpec, ExtraItem, ExtraKind, FloodElements, IntentNet, NameChange,
-    NetExtent, PinDetach, PlacementIntent, RunEnd, SegmentIndex, SheetConnectivity,
+    ConnectedPoints, EndSpec, ExtraItem, ExtraKind, FloodElements, IntentNet, JoinedPort,
+    NameChange, NetExtent, PinDetach, PlacementIntent, RunEnd, SegmentIndex, SheetConnectivity,
     SheetPinContacts, WireIntent, best_net_name_of, build_netlist, build_netlist_at,
     connected_net_items, connected_points, flood_net_elements, has_connection_anchor,
     is_connection_kind, is_power_flag, label_joins_by_name, logical_connectivity,
