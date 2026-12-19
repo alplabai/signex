@@ -483,6 +483,23 @@ fn a_wire_passing_a_power_port_pin_is_not_joined_silently() {
 }
 
 #[test]
+fn a_wire_to_a_pin_that_shares_its_tip_with_another_parts_pin_is_refused() {
+    // R3 stands upright above R1 with its pin 1 tip on R1.2's, unconnected:
+    // only a power port there joins with the named pin (#4088), not a part.
+    let mut sheet = two_parts();
+    let mut r3 = part("R3", Point::new(16.51, 8.89));
+    r3.rotation = 90.0;
+    sheet.symbols.push(r3);
+    let mut app = app_with(sheet);
+    refused_with(
+        &mut app,
+        "place_wire",
+        &["start=R1.2", "end=C1.1"],
+        "the wire also touches pin R3.1",
+    );
+}
+
+#[test]
 fn a_wire_to_a_pin_whose_tip_holds_power_ports_of_two_nets_is_refused_naming_both() {
     let mut sheet = two_parts();
     let tip = Point::new(16.51, 12.7);
