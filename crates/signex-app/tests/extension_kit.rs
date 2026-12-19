@@ -88,6 +88,26 @@ fn the_sheet_canvas_colours_are_the_apps() {
     }
 }
 
+/// #4084: the editor's text scale and its steps are the app's own types,
+/// and a view reads the scale from its view context, through public paths.
+#[test]
+fn the_text_scale_is_the_apps_and_a_view_reads_it() {
+    use signex_app::extension::ViewContext;
+    use signex_app::extension::styles::{Spacing, TextScale, TypeScale};
+    same(TextScale::DEFAULT, signex_app::styles::TextScale::DEFAULT);
+    same(TypeScale::DEFAULT, signex_app::styles::TypeScale::DEFAULT);
+    same(Spacing::DEFAULT, signex_app::styles::Spacing::DEFAULT);
+    assert_eq!(TextScale::DEFAULT.type_scale, TypeScale::DEFAULT);
+    assert_eq!(TextScale::DEFAULT.spacing, Spacing::DEFAULT);
+
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let i18n = signex_i18n::I18n::en_us();
+    let cx = ViewContext::for_tests(&tokens, &i18n);
+    let scale: TextScale = cx.text_scale();
+    assert_eq!(scale, TextScale::DEFAULT);
+    assert_eq!(scale.type_scale.body, TypeScale::DEFAULT.body);
+}
+
 /// The pieces signex-ai's views draw with: each builds from its public
 /// path, and each face is the app's.
 #[test]

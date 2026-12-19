@@ -47,6 +47,8 @@ mod save_guard;
 #[cfg(test)]
 mod selected_segment_tests;
 #[cfg(test)]
+mod text_size_backstop_tests;
+#[cfg(test)]
 mod theme_repaint_tests;
 
 use super::super::*;
@@ -322,6 +324,9 @@ fn seed_preferences_drafts_from_live(app: &mut Signex) {
     app.seed_notebook_cells_draft();
     app.ui_state.preferences_draft_ui_scale_percent =
         crate::ui_scale::scale_to_percent(app.ui_state.ui_scale);
+    // #4084: a discarded text size stops previewing.
+    app.ui_state.preferences_draft_text_size_px = app.ui_state.text_size_px;
+    app.ui_state.sync_text_scale();
     // Mockup row 144a — the language in force, its preview and the system name.
     app.seed_language_draft();
     // Fresh working copy of the live profile set for the Keyboard
@@ -535,6 +540,7 @@ fn handle_preferences_message(app: &mut Signex, msg: crate::preferences::PrefMsg
         | PrefMsg::DraftPcbDimOthersPercent(..)
         | PrefMsg::DraftPcbRatsnestWidth(..)
         | PrefMsg::DraftUiScalePercent(..)
+        | PrefMsg::DraftTextSizePx(..)
         | PrefMsg::DraftSymbolPinSelection(..)
         | PrefMsg::DraftLanguage(..)
         | PrefMsg::ComponentClassEditKey { .. }

@@ -13,7 +13,7 @@ use signex_types::theme::ThemeTokens;
 
 use crate::library::messages::LibraryMessage;
 use crate::library::modal_chrome;
-use crate::styles::{Spacing, TypeScale, ti};
+use crate::styles::{TextScale, ti};
 
 /// Card width and label column, in body-text ems.
 const CARD_EM: f32 = 21.0;
@@ -72,17 +72,16 @@ pub fn focus_x_field<T: 'static>(x_field: &'static str) -> Task<T> {
     ])
 }
 
-/// The dialog card for `modal`, its X field named `x_field`; `wrap` turns
-/// what the card reports into the editor's own message.
+/// The dialog card for `modal` at `scale`, its X field named `x_field`;
+/// `wrap` turns what the card reports into the editor's own message.
 pub fn view_card<'a>(
     modal: &'a MoveByModal,
     x_field: &'static str,
     wrap: impl Fn(MoveByEvent) -> LibraryMessage + Clone + 'a,
-    tokens: &'a ThemeTokens,
-    i18n: &I18n,
+    (tokens, i18n): (&'a ThemeTokens, &I18n),
+    scale: TextScale,
 ) -> Element<'a, LibraryMessage> {
-    let ts = TypeScale::default();
-    let sp = Spacing::default();
+    let (ts, sp) = (scale.type_scale, scale.spacing);
     let text_muted = ti(tokens.text_secondary);
 
     let header = modal_chrome::header(

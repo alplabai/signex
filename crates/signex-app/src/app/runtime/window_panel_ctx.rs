@@ -26,6 +26,7 @@ impl PanelContext {
         self.visible_grid_mm = main.visible_grid_mm;
         self.symbol_grid_style = main.symbol_grid_style;
         self.snap_hotspots = main.snap_hotspots;
+        self.text_scale = main.text_scale;
         self.active_custom_filter_tab = main.active_custom_filter_tab;
         self.erc_running = main.erc_running;
         self.erc_results_stale = main.erc_results_stale;
@@ -202,6 +203,23 @@ impl Signex {
     /// the placement-entry path.
     pub(in crate::app) fn sync_window_panel_ctx_shared(&mut self) {
         sync_window_panel_ctx_shared(self)
+    }
+
+    /// Point every panel context, main's and each undocked window's, at
+    /// `UiState::text_scale` (#4084). The one way the panels' copy of the
+    /// live text scale is written after boot.
+    pub(in crate::app) fn sync_text_scale_mirrors(&mut self) {
+        sync_text_scale_mirrors(self)
+    }
+}
+
+fn sync_text_scale_mirrors(app: &mut Signex) {
+    // App-wide, so every slot takes it, whichever context a window swap has
+    // put in the main slot.
+    let scale = app.ui_state.text_scale;
+    app.document_view.panel_ctx.text_scale = scale;
+    for ctx in app.document_view.window_panel_ctx.values_mut() {
+        ctx.text_scale = scale;
     }
 }
 

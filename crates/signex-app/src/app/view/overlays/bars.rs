@@ -458,6 +458,7 @@ fn footprint_move_by_overlay(
         editor,
         tokens,
         &app.ui_state.i18n,
+        app.ui_state.text_scale,
     ) else {
         return Vec::new();
     };
@@ -482,6 +483,7 @@ fn footprint_align_overlay(app: &Signex, window_id: iced::window::Id) -> Vec<Ele
         editor,
         tokens,
         &app.ui_state.i18n,
+        app.ui_state.text_scale,
     ) else {
         return Vec::new();
     };
@@ -552,6 +554,7 @@ fn symbol_move_by_overlay(app: &Signex, window_id: iced::window::Id) -> Vec<Elem
         path,
         &app.document_view.panel_ctx.tokens,
         &app.ui_state.i18n,
+        app.ui_state.text_scale,
     ) else {
         return Vec::new();
     };

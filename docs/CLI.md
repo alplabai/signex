@@ -603,9 +603,15 @@ flag are not judged. A bus run is judged like a wire. When the project cannot be
 completely (a sheet missing or unreadable, a child reference leaving its
 folder, or the edited sheet not among the project's sheets) and the net reaches
 another sheet, the edit is refused with the reason, and `allow_merge=true`
-places it anyway. A route sent
-as chained `place_wire` edits (A to B, then B to C) is judged per edit against
-the sheet as it stands, so every edit but the last needs `allow_open=true`.
+places it anyway. In an `apply_edits` list each wire edit is judged against
+the sheet as it stands, except for its two ends, which are judged on the
+sheet the whole list leaves: a later edit (a power port, a label, a wire) may
+connect an end, so a route sent as chained `place_wire` edits (A to B, then B
+to C) needs no `allow_open=true`, and a later edit that deletes what joined an
+end, or moves the end off it, leaves it open. An end with nothing to connect
+to refuses the list, naming the edit and the end, and for an end that met
+something when its wire landed or was joined later, the edit that cut it off; a wire the
+list deleted is not judged, and a dry run's ends are judged on their own.
 
 `dry_run=true` (`--dry-run`) answers the report and changes nothing: no undo
 step, no dirty flag, and no Messages line from the run or its checks (reading a
@@ -614,7 +620,9 @@ run that lands answers
 `{"dry_run": false, "ends": [{"ref": "R1.2", "at": [x, y]}, {"at": [x, y]}],
 "segments": [[x1,y1,x2,y2],...], "net": {"name": "N$3", "pins":
 ["C1.1","R1.2"]} | null, "merged": [names], "aliases": [names]}`; `net` is
-`null` when no pin is on the run's net; `aliases` are the names the joined net
+`null` when no pin is on the run's net, and in an `apply_edits` list it is the
+net after the whole list (`merged` and `aliases` stay what the edit itself
+joined); `aliases` are the names the joined net
 carries only through a child sheet's hierarchical label. `ends` records both ends as given: the pin reference (`ref`,
 only for an end given as one) and the point it resolved to (`at`), so a
 journal of the run holds both; it carries no file path. `dry_run` is in every

@@ -47,7 +47,8 @@ crates/signex-app/src/app/handlers/keymap_mod_prompt.rs
 #   layout, fast grids, the language, the layer strip, the PCB bar's last
 #   rows, the Components panel views, the Favorites panel's starred
 #   components, whether sheets may draw on the graphics card, filter presets,
-#   the recent and pinned projects list);
+#   the recent and pinned projects list, the Text size preference's
+#   `text_size` key in text_size.rs, #4084);
 #   bundled.rs registers the built-in fonts with iced.
 # principle: UI preference values and UI fonts are shell-own. Counted:
 #   the shared prefs.json read and write (fonts/mod.rs, prefs_file.rs,
@@ -72,6 +73,7 @@ crates/signex-app/src/fonts/layer_strip.rs
 crates/signex-app/src/fonts/pcb_bar.rs
 crates/signex-app/src/fonts/presets.rs
 crates/signex-app/src/fonts/recent.rs
+crates/signex-app/src/fonts/text_size.rs
 
 # what: the user config folder the preference and keymap files live in.
 # evidence: config_root.rs resolves it from the environment and clears a stale

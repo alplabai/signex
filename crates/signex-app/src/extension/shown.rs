@@ -99,4 +99,5 @@ fn title_bar_view_context(app: &Signex) -> ViewContext<'_> {
         app.ui_state.i18n.as_ref(),
     )
     .with_documents(DocumentReader::of(app))
+    .with_text_scale(app.ui_state.text_scale)
 }

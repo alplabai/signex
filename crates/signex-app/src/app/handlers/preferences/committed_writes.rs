@@ -46,6 +46,7 @@ impl Signex {
             ui.zoom_step_percent,
             ui.ui_scale,
         );
+        let text_size_px = ui.text_size_px;
         fn write(key: &'static str, job: impl FnOnce() + Send + 'static) -> Task<Message> {
             crate::fonts::background_pref_write(key, job)
         }
@@ -140,6 +141,9 @@ impl Signex {
                 crate::fonts::write_zoom_step_percent_pref(zoom)
             }),
             write("ui_scale", move || crate::fonts::write_ui_scale_pref(scale)),
+            write(crate::fonts::TEXT_SIZE_KEY, move || {
+                crate::fonts::write_text_size_pref(text_size_px)
+            }),
             write("component_classes", move || {
                 crate::fonts::write_component_classes_pref(&classes)
             }),
