@@ -23,7 +23,7 @@ pub(super) const NAME_THE_SHEET: &str = "a placed part's id is read from a loade
 /// What a `part` that is no row id or part number reads as.
 pub(super) enum Placed {
     /// Not a placed part of the sheets looked on: the plain refusal stands.
-    NotPlaced,
+    Absent,
     /// A uuid, but `document` names no loaded sheet, or a project none of
     /// whose loaded sheets has it: the plain refusal adds [`NAME_THE_SHEET`].
     NoSheet,
@@ -41,7 +41,7 @@ pub(super) fn placed_part_row(
     part: &str,
 ) -> Placed {
     let Ok(id) = Uuid::parse_str(part.trim()) else {
-        return Placed::NotPlaced;
+        return Placed::Absent;
     };
     let Some((sheets, named_project)) = call_sheets(app, args) else {
         return Placed::NoSheet;
@@ -56,7 +56,7 @@ pub(super) fn placed_part_row(
         return if named_project {
             Placed::NoSheet
         } else {
-            Placed::NotPlaced
+            Placed::Absent
         };
     };
     let designator = (!symbol.reference.is_empty()).then(|| symbol.reference.clone());

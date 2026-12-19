@@ -71,7 +71,7 @@ fn part_answer(app: &Signex, args: &CommandArgs, library: &OpenLibrary, part: &s
                 (found, Some(from))
             }
             Placed::NoSheet => return Err(format!("{refusal}; {NAME_THE_SHEET}")),
-            Placed::NotPlaced => return Err(refusal),
+            Placed::Absent => return Err(refusal),
         },
     };
     let rows = library_rows(library, Some(&found), None);
