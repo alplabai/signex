@@ -24,16 +24,7 @@ fn main() -> ExitCode {
             let spawned = std::thread::Builder::new()
                 .name("signex-cli-run".into())
                 .stack_size(RUN_STACK_BYTES)
-                .spawn(move || {
-                    // The CLI's configurator: the native ports (ADR-0006 H6).
-                    let ports = signex_app::configure::native::native_ports();
-                    run(
-                        options,
-                        ports,
-                        &mut io::stdin().lock(),
-                        &mut io::stdout().lock(),
-                    )
-                });
+                .spawn(move || run(options, &mut io::stdin().lock(), &mut io::stdout().lock()));
             let joined = match spawned {
                 Ok(handle) => handle.join(),
                 Err(error) => return fail(&format!("starting the run thread: {error}")),

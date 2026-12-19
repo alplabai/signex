@@ -6,7 +6,6 @@ use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
 use signex_app::config_root::set_config_root_override;
-use signex_app::configure::PortSet;
 use signex_app::diagnostics;
 use signex_app::fonts::catalog::{FontSet, install_before_boot};
 
@@ -103,13 +102,11 @@ impl Runner for Attached {
     }
 }
 
-/// Run `options` once per process, with the driven `ports` the CLI's
-/// configurator built. A headless run sets up what is process-wide (the
-/// config root override, the font set, the logger) here. Result lines go to
-/// `out`.
+/// Run `options` once per process. A headless run sets up what is
+/// process-wide (the config root override, the font set, the logger) here.
+/// Result lines go to `out`.
 pub fn run(
     options: RunOptions,
-    ports: PortSet,
     input: &mut impl BufRead,
     out: &mut impl Write,
 ) -> Result<RunReport, String> {
@@ -166,11 +163,7 @@ pub fn run(
             let mut attached = Attached::new(connection, "signex-cli", policy, run_id, &project)?;
             drive(&mut attached, &options, input, out)
         }
-        // A run attached to a window uses the window's ports; `ports` serve
-        // a headless run only.
-        Placement::Headless(_hold) => {
-            run_headless(project, policy, run_id, &options, ports, input, out)
-        }
+        Placement::Headless(_hold) => run_headless(project, policy, run_id, &options, input, out),
     }
 }
 
@@ -179,7 +172,6 @@ fn run_headless(
     policy: Policy,
     run_id: String,
     options: &RunOptions,
-    ports: PortSet,
     input: &mut impl BufRead,
     out: &mut impl Write,
 ) -> Result<RunReport, String> {
@@ -206,6 +198,9 @@ fn run_headless(
         .map(signex_app::headless::read_run_rule_profile)
         .transpose()?;
 
+    // The CLI's configurator: the native ports (ADR-0006 H6). A run attached
+    // to a window uses the window's ports, so only a headless run builds them.
+    let ports = signex_app::configure::native::native_ports();
     let mut session = Session::start(project, policy, run_id.clone(), rules.as_ref(), ports)?;
     // #2977 (M4 of the 2026-11-27 security review): only a run that holds
     // `run-cells` runs notebook cells, and then only those the person

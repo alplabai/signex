@@ -80,6 +80,7 @@ mod quit_wait_unsaved;
 mod rail_checks;
 mod reference_policy;
 mod revisions;
+mod root_binds;
 mod row_retable;
 pub(crate) mod rule_profile_ui;
 pub(crate) mod rules_history;
