@@ -42,6 +42,12 @@ pub struct ViewContext<'a> {
     /// in a title bar item and its popover; every other view reads the
     /// default, [`Page::Editor`].
     pub page: Page,
+    /// Whether the title bar item this view belongs to has its popover
+    /// open: a control draws its own open look from it (a ring, say). Read
+    /// in every hook of a title bar item (`control`, `popover`, `text`,
+    /// `is_hidden`, `is_on`), `true` in the popover while it is drawn;
+    /// `false` in every other view.
+    pub item_open: bool,
     /// The keys of the extension panels on screen, read by
     /// [`Self::panel_shown`].
     shown_panels: &'a [&'static str],
@@ -82,6 +88,7 @@ impl<'a> ViewContext<'a> {
             documents: DocumentReader::default(),
             surface: None,
             page: Page::default(),
+            item_open: false,
             shown_panels: &[],
             owner: None,
         }
@@ -117,6 +124,12 @@ impl<'a> ViewContext<'a> {
     /// bar item's and its popover's only.
     pub(super) fn with_page(self, page: Page) -> Self {
         Self { page, ..self }
+    }
+
+    /// The same view context, reading whether the title bar item drawn has
+    /// its popover open: a title bar item's and its popover's only.
+    pub(super) fn with_item_open(self, item_open: bool) -> Self {
+        Self { item_open, ..self }
     }
 
     /// [`Self::new`] for a test outside this crate that draws a view hook

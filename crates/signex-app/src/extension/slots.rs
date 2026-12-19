@@ -35,14 +35,23 @@ pub(crate) struct TitleBarItem<'a> {
     view: &'a dyn TitleBarView,
     /// What of the extensions' chrome is on screen, as last read (#4039).
     shown: &'a ShownChrome,
+    /// Whether its popover is open.
+    open: bool,
 }
 
 impl<'a> TitleBarItem<'a> {
     /// `cx` reading what is on screen, of the panels only the owner's own,
-    /// and the page the main window shows.
+    /// the page the main window shows and whether this item is open.
     fn cx(self, cx: ViewContext<'a>) -> ViewContext<'a> {
         cx.with_shown(self.shown, self.owner)
             .with_page(self.shown.page)
+            .with_item_open(self.open)
+    }
+
+    /// Whether the item's popover is open: the one source the title bar's
+    /// ring, fill and the control's `item_open` all read.
+    pub fn is_open(self) -> bool {
+        self.open
     }
 
     /// The tooltip and name of a split item's menu arrow (#4039): its own
@@ -167,6 +176,7 @@ impl ExtensionHost {
                         shape,
                         view,
                         shown: &self.shown,
+                        open: self.open_item == Some(key),
                     })
             })
             .collect()

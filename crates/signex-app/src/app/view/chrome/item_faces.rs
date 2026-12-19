@@ -19,8 +19,7 @@ use signex_widgets::{button, text};
 
 use super::TS;
 use super::graphite::chrome_tooltip;
-use super::item_sizes::{ARROW_W, ITEM_TEXT_SIZE};
-use super::items::ITEM_W;
+use super::item_sizes::{ARROW_W, ITEM_TEXT_SIZE, control_w};
 use crate::app::{Message, Signex, UiMsg};
 use crate::extension::TitleBarItem;
 use crate::kit::{inset, surface};
@@ -40,12 +39,11 @@ impl Signex {
     pub(super) fn title_bar_shaped_item<'a>(
         &'a self,
         item: TitleBarItem<'a>,
-        is_open: bool,
         ink: Color,
         width: f32,
         with_text: bool,
     ) -> Element<'a, Message> {
-        title_bar_shaped_item(self, item, is_open, ink, width, with_text)
+        title_bar_shaped_item(self, item, ink, width, with_text)
     }
 }
 
@@ -138,11 +136,11 @@ fn shaped_overlay<'a>(tokens: &ThemeTokens, split: bool) -> Element<'a, Message>
 fn title_bar_shaped_item<'a>(
     app: &'a Signex,
     item: TitleBarItem<'a>,
-    is_open: bool,
     ink: Color,
     width: f32,
     with_text: bool,
 ) -> Element<'a, Message> {
+    let is_open = item.is_open();
     let tokens = &app.document_view.panel_ctx.tokens;
     let i18n = app.ui_state.i18n.as_ref();
     let hover = ti(tokens.hover);
@@ -158,10 +156,11 @@ fn title_bar_shaped_item<'a>(
     let part_fill = part_hover(tokens, on);
     // The control's own presses are not delivered (`TitleBarView`).
     let face = item.control(cx).map(|_| Message::Ui(UiMsg::Noop));
+    let icon_w = control_w(item.shape);
     let icon = container(face)
-        .width(ITEM_W)
+        .width(icon_w)
         .height(Length::Fill)
-        .center_x(ITEM_W)
+        .center_x(icon_w)
         .center_y(Length::Fill)
         .clip(true);
     let mut content = row![icon.boxed()].align_y(Alignment::Center);

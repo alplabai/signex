@@ -13,11 +13,13 @@ use signex_widgets::button;
 
 use super::SP;
 use super::graphite::{THEME_W, chrome_tooltip};
+use super::item_sizes::{control_w, square_h};
 use crate::app::{Message, Signex, UiMsg};
 use crate::extension::TitleBarItem;
-use crate::styles::{ChromeMetrics, Radii, ti};
+use crate::styles::{Radii, ti};
 
-/// Side of an item's square: the theme toggle's width.
+/// Side of an item's square, unless the item was added with its own: the
+/// theme toggle's width.
 pub(super) const ITEM_W: f32 = THEME_W;
 /// Gap before each item.
 pub(super) const ITEM_GAP: f32 = SP.s;
@@ -48,13 +50,8 @@ impl Signex {
 
     /// One item's square: the extension's control clipped inside it, the
     /// square's press toggling the popover, its label as the tooltip.
-    fn title_bar_item<'a>(
-        &'a self,
-        item: TitleBarItem<'a>,
-        is_open: bool,
-        ink: Color,
-    ) -> Element<'a, Message> {
-        title_bar_item(self, item, is_open, ink)
+    fn title_bar_item<'a>(&'a self, item: TitleBarItem<'a>, ink: Color) -> Element<'a, Message> {
+        title_bar_item(self, item, ink)
     }
 
     /// The open item's popover below its square, over a transparent
@@ -74,29 +71,23 @@ fn title_bar_items_row(app: &Signex, ink: Color) -> Option<Element<'_, Message>>
     if items.is_empty() {
         return None;
     }
-    let open = app.extensions.open_title_bar_item();
     let sizes = app.title_bar_item_sizes(app.unsaved_pill_size());
     let mut strip: Row<Element<'_, Message>> = Row::new().align_y(Alignment::Center);
     for (index, item) in items.into_iter().enumerate() {
-        let is_open = open == Some(item.key);
         // An item whose text is dropped, and not split, is its square.
         let square = !item.shape.is_split() && (item.shape.text().is_none() || !sizes.with_text());
         let face = if square {
-            app.title_bar_item(item, is_open, ink)
+            app.title_bar_item(item, ink)
         } else {
-            app.title_bar_shaped_item(item, is_open, ink, sizes.width(index), sizes.with_text())
+            app.title_bar_shaped_item(item, ink, sizes.width(index), sizes.with_text())
         };
         strip = strip.push(Space::new().width(ITEM_GAP).boxed()).push(face);
     }
     Some(strip.boxed())
 }
 
-fn title_bar_item<'a>(
-    app: &'a Signex,
-    item: TitleBarItem<'a>,
-    is_open: bool,
-    ink: Color,
-) -> Element<'a, Message> {
+fn title_bar_item<'a>(app: &'a Signex, item: TitleBarItem<'a>, ink: Color) -> Element<'a, Message> {
+    let is_open = item.is_open();
     let tokens = &app.document_view.panel_ctx.tokens;
     let i18n = app.ui_state.i18n.as_ref();
     let hover = ti(tokens.hover);
@@ -113,8 +104,8 @@ fn title_bar_item<'a>(
             .center_y(Length::Fill)
             .clip(true),
     )
-    .width(ITEM_W)
-    .height(ChromeMetrics::DEFAULT.field)
+    .width(control_w(item.shape))
+    .height(square_h(item.shape))
     .padding(iced::Padding::ZERO)
     .on_press(item.body_press())
     .style(super::item_faces::on_look(

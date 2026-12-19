@@ -349,6 +349,13 @@ surface, a Start-screen section, a New Project step and a Project Options
 section, reads the default, `Page::Editor`. `Page` is `#[non_exhaustive]`:
 match it with a `_` arm.
 
+Every hook of a title bar item (`control`, `popover`, `text`, `is_hidden`,
+`is_on`) also reads `cx.item_open`: `true` while that item's popover is
+open, so the control can draw its own open look (a ring around an avatar,
+say); the popover, drawn only while open, reads `true`. Every other view
+reads `false`. The title bar still draws its own hover fill behind an open
+square, as before.
+
 Only the host makes a `ViewContext`. A test that draws a view hook itself
 (a whole panel page, say, in an `iced_test::Simulator`) makes one with
 `ViewContext::for_tests(&tokens, &i18n)` under the `__internal_tests`
@@ -608,6 +615,15 @@ so those two behave as before.
   width budget below counts the wider width, so such an item drops its text
   at the width its widest text would. `TitleBarItemShape::min_text` reads
   it back.
+- **Control width.** `with_control_width(px)` makes the control `px`
+  logical pixels wide in every shape; the width budget counts it. A bare
+  control, drawn alone (also one dropped back from its text), stays as
+  high as it is wide; the control of a framed or split item keeps the
+  frame's 24 px height. `px` is clamped to 16 ..= 34
+  (`TitleBarItemShape::MIN_CONTROL_WIDTH`, `MAX_CONTROL_WIDTH`): the
+  38 px title bar less room for a 2 px ring above and below. Without it
+  the control is the theme toggle's 28 px wide at the text-field height,
+  as before. `TitleBarItemShape::control_width` reads it back, clamped.
 - **Look.** An item drawn with its text, or split, is one framed control
   24 px tall, like a text field: the field fill inside a 1 px border of the
   field border colour, corner radius 6. A split item's body and arrow share

@@ -37,9 +37,18 @@ pub struct TitleBarItemShape {
     press_only: bool,
     menu_label: Option<MessageId>,
     min_text: Option<MessageId>,
+    control_width: Option<u16>,
 }
 
 impl TitleBarItemShape {
+    /// The narrowest control [`Self::with_control_width`] gives, in logical
+    /// pixels.
+    pub const MIN_CONTROL_WIDTH: u16 = 16;
+    /// The widest control [`Self::with_control_width`] gives, in logical
+    /// pixels: the 38 px title bar less room for a 2 px ring above and
+    /// below a control as high as it is wide.
+    pub const MAX_CONTROL_WIDTH: u16 = 34;
+
     /// The fixed square: the control alone, its press toggling the popover.
     pub const SQUARE: Self = Self {
         text: None,
@@ -47,7 +56,34 @@ impl TitleBarItemShape {
         press_only: false,
         menu_label: None,
         min_text: None,
+        control_width: None,
     };
+
+    /// This shape with the control `width` logical pixels wide. A bare
+    /// control, drawn alone, stays as high as it is wide; the control of
+    /// an item framed with its text, or split, keeps the frame's height.
+    /// `width` is clamped to [`Self::MIN_CONTROL_WIDTH`] ..=
+    /// [`Self::MAX_CONTROL_WIDTH`]. Without it the control is the theme
+    /// toggle's 28 px wide at the text-field height, as before.
+    #[must_use]
+    pub const fn with_control_width(self, width: u16) -> Self {
+        let width = if width < Self::MIN_CONTROL_WIDTH {
+            Self::MIN_CONTROL_WIDTH
+        } else if width > Self::MAX_CONTROL_WIDTH {
+            Self::MAX_CONTROL_WIDTH
+        } else {
+            width
+        };
+        Self {
+            control_width: Some(width),
+            ..self
+        }
+    }
+
+    /// The control's width, clamped, if one was given.
+    pub fn control_width(self) -> Option<u16> {
+        self.control_width
+    }
 
     /// This shape with `label` (a catalog message) as the tooltip and the
     /// name of a split item's menu arrow (#4039). Without one the arrow

@@ -29,6 +29,8 @@ mod item_min_text_tests;
 mod item_on_tests;
 #[cfg(test)]
 mod item_press_only_tests;
+#[cfg(test)]
+mod item_side_open_tests;
 mod item_sizes;
 #[cfg(test)]
 mod item_sizes_tests;
