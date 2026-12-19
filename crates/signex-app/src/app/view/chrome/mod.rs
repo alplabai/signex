@@ -345,6 +345,8 @@ fn preferences_view_inputs(app: &Signex) -> crate::preferences::PrefsView<'_> {
         draft_symbol_pin_selection: ui.preferences_draft_symbol_pin_selection,
         draft_zoom_step_percent: ui.preferences_draft_zoom_step_percent,
         draft_ui_scale_percent: ui.preferences_draft_ui_scale_percent,
+        draft_text_size_px: ui.preferences_draft_text_size_px,
+        text_scale: ui.text_scale,
         dirty: ui.preferences_dirty,
         profiles: &ui.profile_manager,
         profiles_saving: !ui.profile_writes.is_idle(),

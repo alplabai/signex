@@ -1217,6 +1217,31 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_style_ratchet.sh
 
+      # Hard gate (#4084): the Text size preference reaches a view through the
+      # TextScale passed to it. Raw `.size(<number>)` calls, default-scale
+      # consts and reads, and consts frozen from TS / SP may only shrink per
+      # file, also against the base: a count above the base's baseline fails,
+      # so raising the baseline does not pass. `TypeScale`, `Spacing` and
+      # `TextScale::default()` may not appear outside tests
+      # (scripts/check_text_scale.sh, scripts/text-scale-baseline.txt).
+      - name: Text scale ratchet
+        if: ${{ !cancelled() }}
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The base as in the core closure step: HEAD^1 for a pull_request or
+          # merge_group run, the tip before the push for a push.
+          base=HEAD^1
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            base="$BEFORE"
+          fi
+          bash scripts/check_text_scale.sh --no-growth "$base"
+
+      - name: Text scale ratchet controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_check_text_scale.sh
+
       # Hard gate (#3473, #3480): a dock-panel body scrolls through the kit's
       # pane scroll, which keeps the side inset and the scrollbar room. Raw
       # `scrollable(` call sites under crates/signex-app/src/panels/ may not grow

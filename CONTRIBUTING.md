@@ -149,6 +149,7 @@ bash scripts/check_discarded_tasks.sh   # no `let _ =` on an iced::Task
 bash scripts/check_lint_lockstep.sh     # workspace lints present in every member
 bash scripts/check_layer_ratchet.sh   # layer-crossing counts vs scripts/layer-ratchet-baseline.txt
 bash scripts/check_style_ratchet.sh   # hand-written styles, raw colours, numeric padding vs scripts/style-ratchet-baseline.txt
+bash scripts/check_text_scale.sh      # raw .size(<number>), default-scale consts and reads, TS/SP consts and uses per file vs scripts/text-scale-baseline.txt; no TypeScale/Spacing/TextScale::default() (#4084)
 bash scripts/check_footprint_state_imports.sh # footprint editor state/ imports no iced, I18n rendering or widget types (one named exception)
 bash scripts/check_engine_ids.sh      # engine id minting only at scripts/engine-ids-allowlist.txt, app UuidV7Ids only at scripts/app-ids-allowlist.txt
 bash scripts/io-census/collect_facts.sh -o facts.jsonl && IO_CENSUS_FACTS=facts.jsonl bash scripts/check_io_census.sh  # production IO only at scripts/io-census-baseline.txt, outside shell-own paths (needs ast-grep 0.51.3 as in CI, jq, cargo-dylint; docs/architecture/io-census.md)

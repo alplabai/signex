@@ -96,7 +96,8 @@ fn view_extension_section<'a>(
     };
     let tokens = &app.document_view.panel_ctx.tokens;
     let cx = ViewContext::new(tokens, app.ui_state.i18n.as_ref())
-        .with_documents(DocumentReader::of(app));
+        .with_documents(DocumentReader::of(app))
+        .with_text_scale(app.ui_state.text_scale);
     let value = project.data.extensions.value(section.extension);
     let project_id = project.id;
     let extension = section.extension;

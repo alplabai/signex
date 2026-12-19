@@ -33,6 +33,7 @@ impl UiState {
                     || self.preferences_draft_antialiasing != self.antialiasing
                     || self.preferences_draft_ui_scale_percent
                         != crate::ui_scale::scale_to_percent(self.ui_scale)
+                    || self.preferences_draft_text_size_px != self.text_size_px
                     || self.preferences_draft_wheel_mode != self.wheel_mode
                     || self.preferences_draft_layer_switcher != self.layer_switcher
                     || self.preferences_draft_selected_segment != self.selected_segment
@@ -121,6 +122,18 @@ impl UiState {
     /// the Save/Discard footer + every dirty-close guard.
     pub fn preferences_has_unsaved_changes(&self) -> bool {
         self.preferences_draft_differs()
+    }
+
+    /// Point [`Self::text_scale`] at the drafted text size while
+    /// Preferences is open (the live preview), else at the committed one
+    /// (#4084). Every path that changes either size calls this.
+    pub(crate) fn sync_text_scale(&mut self) {
+        let px = if self.preferences_open {
+            self.preferences_draft_text_size_px
+        } else {
+            self.text_size_px
+        };
+        self.text_scale = crate::text_size::scale_for_px(px);
     }
 }
 
@@ -296,6 +309,11 @@ fn handle_preferences_draft(app: &mut Signex, msg: PrefMsg) -> Task<Message> {
             // Snapped to the 10 % steps and clamped, never stored raw.
             app.ui_state.preferences_draft_ui_scale_percent =
                 crate::ui_scale::snap_percent(percent);
+        }
+        PrefMsg::DraftTextSizePx(px) => {
+            // Clamped, never stored raw; previewed live (#4084).
+            app.ui_state.preferences_draft_text_size_px = crate::text_size::clamp_px(px);
+            app.ui_state.sync_text_scale();
         }
         PrefMsg::DraftSymbolPinSelection(mode) => {
             app.ui_state.preferences_draft_symbol_pin_selection = mode;

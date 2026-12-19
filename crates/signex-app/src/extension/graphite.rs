@@ -58,9 +58,10 @@ pub mod kit {
     }
 }
 
-/// Style values the kit pieces take.
+/// Style values the kit pieces take, and the editor's text scale a view
+/// reads from [`crate::extension::ViewContext::text_scale`] (#4084).
 pub mod styles {
-    pub use crate::styles::{DialogIcon, PillTone};
+    pub use crate::styles::{DialogIcon, PillTone, Spacing, TextScale, TypeScale};
 }
 
 /// The colours of a sheet canvas in a theme.
