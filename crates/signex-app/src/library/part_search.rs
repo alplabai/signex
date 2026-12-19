@@ -74,7 +74,7 @@ impl PartSearch {
                 v.as_quantity().is_some_and(|q| word.equals(&q))
                     || ValueWord::parse(&v.display()).is_some_and(|read| word.same_value(&read))
             }),
-            Some(ValueFilter::Unset) => row.parameters.get("value").is_none(),
+            Some(ValueFilter::Unset) => !row.parameters.contains_key("value"),
         };
         let package_ok = self.package.as_deref().is_none_or(|package| {
             row.parameters
