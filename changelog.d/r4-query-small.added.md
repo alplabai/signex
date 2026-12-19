@@ -1,1 +1,0 @@
-- **`read_document` takes plural kind words** — `kinds=labels` (and `wires`, `buses`, `bus_entries`, ...) reads the same elements as the singular word; a word that is not a kind is still refused.

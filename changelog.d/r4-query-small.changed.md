@@ -1,1 +1,0 @@
-- **Breaking: `render_view` with no width is 1024 px wide** — a render that names no `width` is now 1024 px wide instead of 1600; the default height stays 1200, and a `width` you pass is used as before.
