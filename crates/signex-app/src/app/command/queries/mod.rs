@@ -180,6 +180,19 @@ pub(super) fn bool_operand(args: &CommandArgs, name: &str) -> Option<bool> {
     }
 }
 
+/// The items of a comma list operand (the `kinds` convention), trimmed,
+/// empty ones left out; `None` for a single value (no comma), which keeps
+/// its single answer.
+pub(super) fn list_items(given: &str) -> Option<Vec<&str>> {
+    given.contains(',').then(|| {
+        given
+            .split(',')
+            .map(str::trim)
+            .filter(|item| !item.is_empty())
+            .collect()
+    })
+}
+
 impl Signex {
     /// Run `command` if it is a query. `None` when it is not one, so the
     /// caller runs it as it

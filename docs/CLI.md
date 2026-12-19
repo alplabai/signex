@@ -3552,7 +3552,7 @@ query_bom document=<project, sheet or board> [quantity=<boards>] [currency=<code
 bom_add_alternate document=<project> line=<key> library=<id or path> part=<row id or part number>
 bom_remove_alternate document=<project> line=<key> library=.. part=..
 bom_set_alternate_order document=<project> line=<key> library=.. part=.. position=<n>
-search_parts [query=<words>] [value=..] [package=..] [tolerance=..] [rating=..]
+search_parts [query=<words>[,..]] [value=..] [package=..] [tolerance=..] [rating=..]
              [min_stock=<n>] [quantity=<n>] [refresh=false] [limit=<n>]
 change_component document=<sheet> id=<part uuid> library=<id or path> part=<row id or part number>
 ```
@@ -3626,6 +3626,18 @@ and `matches` (at most `limit`, default 50, up to 500), each with `library`,
 `quantity`, default 1, and `age`). `refresh=true` is refused: the search
 never fetches; refresh the library's prices in the Library panel first.
 
+`query` may be a comma list (`query=10k,LM317,100nF`, as `kinds` is; the
+command client may send a JSON list of strings): each
+query is searched alone with the same parameter operands, and the answer is
+`{"queries": [{"query": "10k", <the answer above>}, ...]}`. A query with no
+comma answers as above. When a query finds nothing, no `value` operand was
+given and its last word is a value with a prefix or unit (`100nF`, `4k7`,
+`22pF`; not a bare number), the words before it are searched again, keeping
+only the rows whose `value` parameter is that value (a measurement, or text
+that reads as one: `0.1uF` finds a `100nF`). That answer adds
+`"value_filter": "100nF"`; when it finds nothing too, the plain empty answer
+stands. A query that finds rows is never filtered.
+
 ### Place or swap
 
 A match is placed with `place_component library=<library> part=<part>`
@@ -3644,7 +3656,7 @@ the agent gate.
 ## Library rows
 
 ```text
-query_library library=<id or path> [part=<row id or part number>] [text=<text>] [document=<sheet or project>]
+query_library library=<id or path> [part=<row id, part number or placed part id>[,..]] [text=<text>] [document=<sheet or project>]
 ```
 
 On the agent channel `document` is needed and names the project whose libraries
@@ -3675,7 +3687,19 @@ Without `part` or `text` every row is listed, table by table in name order;
 part number (internal or manufacturer), and `text` to the rows whose part
 numbers, manufacturer, class or description hold it (case folded). A
 library that is not open, or a part it does not have, is refused with the
-reason. It is a query on the agent channel and needs only `read`. The
+reason. When `part` is no row id or part number of the library but the id of
+a part placed on the sheet `document` names (the loaded sheets of the
+project it names, the active one first; the active sheet without
+`document`), it names the row that part was placed from, and the answer adds
+`"resolved_from": {"symbol": <id>, "designator": <designator or null>,
+"document": <sheet id>}`; a placed part from another library, or placed from
+no row, is refused saying so. An id found on no loaded sheet `document`
+names (a sheet that is not loaded, or a project) is refused saying to name
+the loaded sheet. `part` may be a comma list (`part=R-1,C-1`, as `kinds` is;
+the command client may send a JSON list of strings): the answer is `{"library": <library>, "parts": [...]}`, each
+entry the answer that part gets alone, or `{"part": <given>, "error":
+<refusal>}` for a part not found, which does not refuse the call. A `part`
+with no comma answers as before. It is a query on the agent channel and needs only `read`. The
 answer's `library` object is a declared path key of the row (#3568): an
 attached run gets the answer only when the library's `path` lies inside its
 own project folders, as for a document, and never one of another open

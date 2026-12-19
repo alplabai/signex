@@ -398,3 +398,100 @@ fn search_parts_finds_the_same_parts_whatever_the_window_language() {
     assert_eq!(found["count"], 1, "{found}");
     assert_eq!(found["matches"][0]["part"], json!(pic_id.to_string()));
 }
+
+/// Adds `row` to the test library.
+fn add_row(app: &mut Signex, rows: &Rows, row: ComponentRow) {
+    let library = app
+        .library
+        .open_libraries
+        .iter_mut()
+        .find(|l| l.library_id == rows.library)
+        .expect("the library");
+    library
+        .tables
+        .get_mut("Parts")
+        .expect("the table")
+        .push(row);
+    app.library.touch_data();
+}
+
+/// A comma list of queries answers each query alone, in order, with the
+/// query it answers; one that finds nothing is listed with a count of 0.
+#[test]
+fn search_parts_answers_a_list_of_queries_one_by_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    let rows = mount_library(&mut app);
+    let alone = answer(&mut app, "search_parts", &["query=10k"]);
+    let listed = answer(
+        &mut app,
+        "search_parts",
+        &["query=10k, U-LDO ,no-such-part"],
+    );
+    let queries = listed["queries"].as_array().expect("queries");
+    assert_eq!(queries.len(), 3, "{listed}");
+    let mut first = queries[0].clone();
+    assert_eq!(first["query"], "10k");
+    first.as_object_mut().unwrap().remove("query");
+    assert_eq!(first, alone, "a listed query answers as it does alone");
+    assert_eq!(queries[1]["query"], "U-LDO");
+    assert_eq!(queries[1]["count"], 2, "the regulator and its alternate");
+    assert_eq!(
+        queries[1]["matches"][0]["part"],
+        json!(rows.regulator.to_string())
+    );
+    assert_eq!(queries[2]["query"], "no-such-part");
+    assert_eq!(queries[2]["count"], 0);
+    assert!(
+        alone.get("queries").is_none(),
+        "a single query keeps its shape"
+    );
+}
+
+/// A query that finds nothing and ends in a value word searches the words
+/// before it and keeps the rows whose `value` is that word (stored as text
+/// too), saying so in `value_filter`; a query that finds rows plainly is
+/// never filtered.
+#[test]
+fn search_parts_reads_a_last_value_word_only_when_nothing_matched() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    let rows = mount_library(&mut app);
+    let mut ceramic = row(
+        "C-CER",
+        "DK-K",
+        &[("value", ParamValue::Text("100nF".into()))],
+    );
+    ceramic.description = "Ceramic capacitor".into();
+    let ceramic_id = ceramic.row_id;
+    add_row(&mut app, &rows, ceramic);
+
+    let found = answer(&mut app, "search_parts", &["query=ceramic 100nF"]);
+    assert_eq!(found["count"], 1, "{found}");
+    assert_eq!(found["matches"][0]["part"], json!(ceramic_id.to_string()));
+    assert_eq!(found["value_filter"], "100nF");
+    let same = answer(&mut app, "search_parts", &["query=ceramic 0.1uF"]);
+    assert_eq!(same["count"], 1, "0.1uF is 100nF: {same}");
+    assert_eq!(same["value_filter"], "0.1uF");
+    let other = answer(&mut app, "search_parts", &["query=ceramic 22pF"]);
+    assert_eq!(other["count"], 0);
+    assert!(other.get("value_filter").is_none(), "{other}");
+
+    // A row that names 100nF in its description matches plainly: the
+    // answer is the plain one, its 1uF value not filtered out.
+    let mut written = row(
+        "C-BULK",
+        "DK-B",
+        &[("value", ParamValue::Text("1uF".into()))],
+    );
+    written.description = "Ceramic 100nF bulk".into();
+    let written_id = written.row_id;
+    add_row(&mut app, &rows, written);
+    let plain = answer(&mut app, "search_parts", &["query=ceramic 100nF"]);
+    assert_eq!(plain["count"], 1, "{plain}");
+    assert_eq!(plain["matches"][0]["part"], json!(written_id.to_string()));
+    assert!(plain.get("value_filter").is_none(), "{plain}");
+    let resistor = answer(&mut app, "search_parts", &["query=10k"]);
+    assert_eq!(resistor["count"], 1);
+    assert!(resistor.get("value_filter").is_none());
+}

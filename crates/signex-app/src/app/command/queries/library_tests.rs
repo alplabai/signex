@@ -139,6 +139,101 @@ fn a_library_that_is_not_open_or_a_part_it_has_not_is_refused() {
     assert!(reason.render_en_us().contains("has no part `X-9`"));
 }
 
+/// A comma list of parts answers every part in one result, each entry the
+/// answer the part gets alone; a part not found says so in its own entry and
+/// does not refuse the call.
+#[test]
+fn a_part_list_answers_every_part_and_names_the_one_not_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = mounted(&dir);
+    let library = format!("library={id}");
+    let alone = answer(in_window(&mut app, &[library.as_str(), "part=R-1"]));
+    let operands = [library.as_str(), "part=R-1, X-9 ,C-1"];
+    let listed = answer(in_window(&mut app, &operands));
+    assert_eq!(listed["library"]["id"], id.to_string());
+    let parts = listed["parts"].as_array().expect("parts");
+    assert_eq!(parts.len(), 3, "{listed}");
+    assert_eq!(parts[0], alone, "a listed part answers as it does alone");
+    assert_eq!(parts[1]["part"], "X-9");
+    let error = parts[1]["error"].as_str().expect("an error");
+    assert!(error.contains("has no part `X-9`"), "{error}");
+    assert_eq!(part_numbers(&parts[2]), ["C-1"]);
+    assert_eq!(answer(headless(&mut app, &operands)), listed);
+}
+
+/// The id of a placed part on the active sheet names the row it was placed
+/// from, with `resolved_from`; a placed part with no row says so, and an id
+/// that is no placed part keeps the plain refusal.
+#[test]
+fn a_placed_part_id_resolves_to_its_library_row() {
+    use signex_types::schematic::{SchematicSheet, Symbol};
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = mounted(&dir);
+    let library = format!("library={id}");
+    let alone = answer(in_window(&mut app, &[library.as_str(), "part=R-1"]));
+    let row_id: Uuid = alone["rows"][0]["id"].as_str().unwrap().parse().unwrap();
+    let placed = Symbol {
+        uuid: Uuid::now_v7(),
+        lib_id: "Device:R".into(),
+        reference: "R7".into(),
+        unit: 1,
+        library_id: Some(id),
+        row_id: Some(row_id),
+        ..Symbol::default()
+    };
+    let unlinked = Symbol {
+        uuid: Uuid::now_v7(),
+        lib_id: "Device:R".into(),
+        reference: "R8".into(),
+        unit: 1,
+        ..Symbol::default()
+    };
+    let sheet_id = Uuid::now_v7();
+    let mut sheet = SchematicSheet {
+        uuid: sheet_id,
+        ..SchematicSheet::default()
+    };
+    sheet.symbols.push(placed.clone());
+    sheet.symbols.push(unlinked.clone());
+    let path = dir.path().join("top.snxsch");
+    let engine = signex_engine::Engine::new(sheet).expect("engine");
+    app.document_state.engines.insert(path.clone(), engine);
+    app.document_state.active_path = Some(path);
+
+    let by_symbol = format!("part={}", placed.uuid);
+    let resolved = answer(in_window(&mut app, &[library.as_str(), &by_symbol]));
+    assert_eq!(resolved["rows"], alone["rows"]);
+    assert_eq!(resolved["count"], 1);
+    let from = &resolved["resolved_from"];
+    assert_eq!(from["symbol"], placed.uuid.to_string());
+    assert_eq!(from["designator"], "R7");
+    assert_eq!(from["document"], sheet_id.to_string());
+    assert!(
+        alone.get("resolved_from").is_none(),
+        "a row's own id is not resolved"
+    );
+
+    let no_row = format!("part={}", unlinked.uuid);
+    let CommandOutcome::Disabled { reason } = in_window(&mut app, &[library.as_str(), &no_row])
+    else {
+        panic!("not refused");
+    };
+    assert!(
+        reason
+            .render_en_us()
+            .contains("placed part R8 was not placed from a library row"),
+        "{}",
+        reason.render_en_us()
+    );
+    let unknown = format!("part={}", Uuid::now_v7());
+    let CommandOutcome::Disabled { reason } = in_window(&mut app, &[library.as_str(), &unknown])
+    else {
+        panic!("not refused");
+    };
+    assert!(reason.render_en_us().contains("has no part"));
+}
+
 /// #3568: the library every library row answers with is declared by its row,
 /// so an attached run's scrub judges its `path`; two projects' libraries are
 /// told apart by that path.
