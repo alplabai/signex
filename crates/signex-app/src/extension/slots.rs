@@ -78,6 +78,14 @@ impl<'a> TitleBarItem<'a> {
         Some(own.unwrap_or_else(|| cx.i18n.message(added, &[])))
     }
 
+    /// The tooltip of the control or body now: the view's own, else the
+    /// catalog label the item was added with.
+    pub fn tooltip(self, cx: ViewContext<'a>) -> Localized {
+        self.view
+            .tooltip(self.cx(cx))
+            .unwrap_or_else(|| cx.i18n.message(self.label, &[]))
+    }
+
     /// Whether the view hides the item now (#4039).
     pub fn is_hidden(self, cx: ViewContext<'a>) -> bool {
         self.view.is_hidden(self.cx(cx))

@@ -249,6 +249,16 @@ pub trait TitleBarView: Send + 'static {
     fn is_on(&self, _cx: ViewContext<'_>) -> bool {
         false
     }
+
+    /// The tooltip of the item's control or body now, worded at run time
+    /// (a name, say). Asked each time the title bar is drawn; pure, like
+    /// [`Self::control`]. The text is only shown as the tooltip. `None`,
+    /// the default, shows the catalog label the item was added with. A
+    /// split item's arrow keeps its menu label, and the item's catalog
+    /// label still names it everywhere else (a menu row stays its own).
+    fn tooltip(&self, _cx: ViewContext<'_>) -> Option<Localized> {
+        None
+    }
 }
 
 /// A New Project step or a Project Options section an extension draws

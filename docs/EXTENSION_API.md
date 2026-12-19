@@ -672,6 +672,7 @@ what its `ViewContext` reads (#4039). Each is pure, like `control`.
 | `text(&self, cx: ViewContext) -> Option<Localized>` | Each time the title bar is drawn and measured, for an item added with a text. | `None`: the text the item was added with |
 | `is_hidden(&self, cx: ViewContext) -> bool` | After each update. | `false`, shown |
 | `is_on(&self, cx: ViewContext) -> bool` | Each time the title bar is drawn. | `false`, off |
+| `tooltip(&self, cx: ViewContext) -> Option<Localized>` | Each time the title bar is drawn. | `None`: the catalog label |
 
 - **Text.** What `text` returns replaces the item's added text; the width
   budget measures it each time, so the item is as wide as the text it shows
@@ -693,6 +694,13 @@ what its `ViewContext` reads (#4039). Each is pure, like `control`.
   selected fill, so its ink stays legible; off, the plain hover colour.
   Where a theme's selected hover is the selected fill itself, an item that
   is on shows no hover, as a square item that is on.
+- **Tooltip.** What `tooltip` returns is shown as the tooltip of the
+  item's square or body instead of its catalog label, for a text known
+  only at run time (a name, say); word it through the catalogs
+  (`cx.i18n.message(id, args)`). The host only shows it as the tooltip:
+  it never logs it and never puts it in Messages. A split item's arrow
+  keeps its menu label, and the item's catalog label stays its name
+  everywhere else; a menu row (in Help, say) keeps its own catalog label.
 
 #### Split items and the keyboard {#title-bar-item-keys}
 

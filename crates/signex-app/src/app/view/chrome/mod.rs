@@ -39,6 +39,8 @@ mod item_sizes;
 mod item_sizes_tests;
 #[cfg(test)]
 mod item_state_tests;
+#[cfg(test)]
+mod item_tooltip_tests;
 mod items;
 #[cfg(test)]
 mod items_tests;

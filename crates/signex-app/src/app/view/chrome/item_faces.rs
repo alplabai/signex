@@ -215,18 +215,18 @@ fn title_bar_shaped_item<'a>(
             iced::border::Radius::default().right(SHAPED_RADIUS),
         ));
         // Each part has its own tooltip: the arrow's may differ (#4039).
-        let tip = |part: Element<'a, Message>, label| {
-            chrome_tooltip(part, t!(i18n, label), hover, border, ink)
-        };
+        // The body's may be worded at run time; the arrow keeps its label.
+        let tip =
+            |part: Element<'a, Message>, label| chrome_tooltip(part, label, hover, border, ink);
         row![
-            tip(body.boxed(), item.label),
-            tip(arrow.boxed(), item.menu_label())
+            tip(body.boxed(), item.tooltip(cx)),
+            tip(arrow.boxed(), t!(i18n, item.menu_label()))
         ]
         .height(Length::Fill)
         .align_y(Alignment::Center)
         .boxed()
     } else {
-        chrome_tooltip(body.boxed(), t!(i18n, item.label), hover, border, ink)
+        chrome_tooltip(body.boxed(), item.tooltip(cx), hover, border, ink)
     };
     let ground = container(parts)
         .width(width)

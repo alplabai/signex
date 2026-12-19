@@ -8,7 +8,6 @@
 
 use iced::widget::{Row, Space, container, mouse_area};
 use iced::{Alignment, Background, Border, Color, Element, Length, Widget as _};
-use signex_i18n::t;
 use signex_widgets::button;
 
 use super::SP;
@@ -91,7 +90,6 @@ fn title_bar_items_row(app: &Signex, ink: Color) -> Option<Element<'_, Message>>
 fn title_bar_item<'a>(app: &'a Signex, item: TitleBarItem<'a>, ink: Color) -> Element<'a, Message> {
     let is_open = item.is_open();
     let tokens = &app.document_view.panel_ctx.tokens;
-    let i18n = app.ui_state.i18n.as_ref();
     let hover = ti(tokens.hover);
     let border = ti(tokens.border);
     let cx = app.title_bar_view_context();
@@ -120,7 +118,7 @@ fn title_bar_item<'a>(app: &'a Signex, item: TitleBarItem<'a>, ink: Color) -> El
     let ring = open_ring(item.shape, is_open, tokens);
     chrome_tooltip(
         ringed(container(square).clip(true).boxed(), ring),
-        t!(i18n, item.label),
+        item.tooltip(cx),
         hover,
         border,
         ink,
