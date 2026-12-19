@@ -7,14 +7,22 @@
 //! there would mean the old path ran.
 
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
+use signex_io::{
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, ProbeOutcome, Reply,
+    StoreKey,
+};
+use signex_io_native::{NativeArtifactSink, NativeDocumentStore, NativeRoots, ScopedFs};
 use signex_types::output_job::{JobOutput, JobProfile, OutputJob, OutputKind};
 
 use super::pipeline_tests::{tree, write_job};
-use super::tests::{answer_picker, headless, project_app, unbound_project_app};
+use super::tests::{answer_picker, headless, project_app, project_app_with, unbound_project_app};
 use crate::app::command::CommandOutcome;
 use crate::app::handlers::menu::export::settle;
 use crate::app::{Message, Signex};
+use crate::configure::PortSet;
 use crate::menu_bar::MenuMessage;
 
 /// The BOM's file name in `ProjectA`.
@@ -171,9 +179,134 @@ fn a_persons_run_through_a_link_out_of_its_output_folder_writes_nothing() {
     assert!(why.contains("the folder this run writes"), "{why}");
 }
 
+/// A group folder that is a link to another folder inside the output
+/// folder: verified as staying inside it, so the run writes through it.
+#[cfg(unix)]
+#[test]
+fn a_persons_run_writes_through_a_link_that_stays_inside_its_output_folder() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let out = dir.path().join("out");
+    let real = out.join("real");
+    std::fs::create_dir_all(&real).expect("a folder");
+    std::os::unix::fs::symlink(&real, out.join("Reports")).expect("a link");
+    let mut app = project_app(dir.path());
+    let job = write_job(
+        dir.path(),
+        &job_where(|profile| profile.group_folders = true),
+    );
+
+    run_by_person(&mut app, &job);
+
+    let run = app.output_jobs().runs.latest(&job).expect("the run");
+    assert!(run.stopped.is_none(), "{:?}", run.stopped);
+    assert!(
+        real.join(BOM).is_file(),
+        "the BOM landed in the linked folder"
+    );
+    assert!(real.join(NETLIST).is_file(), "the netlist landed there too");
+}
+
+/// A link at the run's third place (its zip, after two outputs) is found
+/// before anything is written: no output and no zip is written at all.
+#[cfg(unix)]
+#[test]
+fn a_link_at_the_third_place_writes_no_output_at_all() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let notes = dir.path().join("notes.txt");
+    std::fs::write(&notes, b"keep").expect("a file");
+    let out = dir.path().join("out");
+    std::fs::create_dir(&out).expect("a folder");
+    std::fs::write(out.join(BOM), b"old bom").expect("an old output");
+    std::fs::write(out.join(NETLIST), b"old net").expect("an old output");
+    std::os::unix::fs::symlink(&notes, dir.path().join("out.zip")).expect("a link");
+    let mut app = project_app(dir.path());
+    let job = write_job(dir.path(), &job());
+
+    run_by_person(&mut app, &job);
+
+    assert_eq!(std::fs::read(out.join(BOM)).expect("kept"), b"old bom");
+    assert_eq!(std::fs::read(out.join(NETLIST)).expect("kept"), b"old net");
+    assert_eq!(std::fs::read(&notes).expect("kept"), b"keep");
+    let run = app.output_jobs().runs.latest(&job).expect("the run");
+    assert!(run.report.outputs.is_empty(), "{:?}", run.report.outputs);
+    let why = stopped_because(&app, &job);
+    assert!(why.contains("a link sits at its name"), "{why}");
+}
+
+/// A sink that fails its second output write and passes every other call
+/// to the native sink.
+struct FailingSecondWrite {
+    inner: NativeArtifactSink,
+    writes: AtomicUsize,
+}
+
+impl ArtifactSink for FailingSecondWrite {
+    fn write(&self, scope: &EffectScope, write: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
+        match self.writes.fetch_add(1, Ordering::SeqCst) {
+            1 => reply.send(Err(Failure::Io("the disk is full".into()))),
+            _ => self.inner.write(scope, write, reply),
+        }
+    }
+
+    fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ArtifactOutcome>) {
+        self.inner.make_folder(scope, folder, reply);
+    }
+
+    fn probe(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ProbeOutcome>) {
+        self.inner.probe(scope, key, reply);
+    }
+}
+
+/// The native ports with a sink that fails the second output write.
+fn ports_failing_the_second_write() -> PortSet {
+    let held = Arc::new(ScopedFs::default());
+    let sink = FailingSecondWrite {
+        inner: NativeArtifactSink::new(Arc::clone(&held)),
+        writes: AtomicUsize::new(0),
+    };
+    PortSet::default()
+        .with_document_store(Box::new(NativeDocumentStore::new(Arc::clone(&held))))
+        .with_artifact_sink(Box::new(sink))
+        .with_store_roots(Box::new(NativeRoots::new(held)))
+}
+
+/// No atomicity across files: a write that fails after the first output
+/// landed leaves that output written, and the run reports exactly what it
+/// wrote and why it stopped, never that it wrote nothing or everything.
+#[test]
+fn a_write_failing_part_way_reports_the_outputs_written_before_it() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let mut app = project_app_with(dir.path(), ports_failing_the_second_write());
+    let job = write_job(dir.path(), &job());
+
+    run_by_person(&mut app, &job);
+
+    let out = dir.path().join("out");
+    assert!(out.join(BOM).is_file(), "the first output was written");
+    assert!(!out.join(NETLIST).exists(), "the second was not");
+    assert!(
+        !dir.path().join("out.zip").exists(),
+        "no zip after the stop"
+    );
+    let run = app.output_jobs().runs.latest(&job).expect("the run");
+    let reported: Vec<(&str, &[String])> = run
+        .report
+        .outputs
+        .iter()
+        .map(|output| (output.name.as_str(), output.files.as_slice()))
+        .collect();
+    assert_eq!(reported, [("BOM", [BOM.to_string()].as_slice())]);
+    let why = stopped_because(&app, &job);
+    assert!(why.contains("the disk is full"), "{why}");
+    assert!(
+        why.contains(&out.join(NETLIST).display().to_string()),
+        "{why}"
+    );
+}
+
 /// A link at the second output's name is refused before the first output
-/// is written: the run never stops part-way with the first output new and
-/// the rest old.
+/// is written: a link found in the check stops the run before the first
+/// output is new and the rest old.
 #[cfg(unix)]
 #[test]
 fn a_link_at_the_second_output_leaves_the_first_output_and_the_zip_as_they_were() {

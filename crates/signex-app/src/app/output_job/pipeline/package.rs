@@ -50,6 +50,9 @@ pub struct Packaged {
     pub viewable: Vec<String>,
     /// The list of files the job wrote could not be read or kept (#3275).
     pub warnings: Vec<Translatable>,
+    /// Why writing stopped after some outputs landed; `outputs` then holds
+    /// exactly those. The files of a run are not written atomically.
+    pub unfinished: Option<Translatable>,
 }
 
 /// One file of the run, placed in the folder.
@@ -163,15 +166,9 @@ pub(super) fn write_package(
     } in &placed
     {
         let path = folder.join(relative);
-        if let Some(parent) = path.parent() {
-            disk.make_folders(parent)?;
-            writable(disk, parent, project)?;
+        if let Err(why) = write_placed(disk, &path, project, shown, file) {
+            return stopped_after(folder, outputs, viewable, why);
         }
-        if disk.is_dir(&path) {
-            return Err(is_a_folder(&path));
-        }
-        real_name_writable(disk, &path, shown)?;
-        disk.write(&path, file)?;
         written.insert(shown.clone());
         let name = shown.rsplit('/').next().unwrap_or(shown);
         if crate::app::gerber_viewer::opens_by_name(name) && !name.ends_with(".zip") {
@@ -188,14 +185,20 @@ pub(super) fn write_package(
     let (list, unread) = WrittenList::read(layout.written_lists.as_deref(), &layout.job);
     let mut warnings: Vec<Translatable> = unread.into_iter().collect();
     let removed = match clear {
-        true => clear_folder(&folder, &written, &list)?,
+        true => match clear_folder(&folder, &written, &list) {
+            Ok(removed) => removed,
+            Err(why) => return stopped_after(folder, outputs, viewable, why),
+        },
         false => Vec::new(),
     };
     let mut paths: Vec<PathBuf> = written.iter().map(|shown| folder.join(shown)).collect();
     let zip = match zip {
         Some(zip) => {
             paths.push(zip.path.clone());
-            Some(zip.write(disk)?)
+            match zip.write(disk) {
+                Ok(name) => Some(name),
+                Err(why) => return stopped_after(folder, outputs, viewable, why),
+            }
         }
         None => None,
     };
@@ -209,6 +212,49 @@ pub(super) fn write_package(
         removed,
         viewable,
         warnings,
+        unfinished: None,
+    })
+}
+
+/// Write one placed file at `path`, its folder made and checked first.
+fn write_placed(
+    disk: &dyn PackageDisk,
+    path: &Path,
+    project: &Path,
+    shown: &str,
+    file: &JobFile,
+) -> Result<(), Translatable> {
+    if let Some(parent) = path.parent() {
+        disk.make_folders(parent)?;
+        writable(disk, parent, project)?;
+    }
+    if disk.is_dir(path) {
+        return Err(is_a_folder(path));
+    }
+    real_name_writable(disk, path, shown)?;
+    disk.write(path, file)
+}
+
+/// The run stopped with `why` after writing `outputs`: nothing written is
+/// `Err`; otherwise exactly what landed, with why the rest did not (no
+/// atomicity across a run's files; Hakan 2026-12-19).
+fn stopped_after(
+    folder: PathBuf,
+    outputs: Vec<WrittenOutput>,
+    viewable: Vec<String>,
+    why: Translatable,
+) -> Result<Packaged, Translatable> {
+    if outputs.is_empty() {
+        return Err(why);
+    }
+    Ok(Packaged {
+        folder,
+        outputs,
+        zip: None,
+        removed: Vec::new(),
+        viewable,
+        warnings: Vec::new(),
+        unfinished: Some(why),
     })
 }
 

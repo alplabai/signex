@@ -224,8 +224,9 @@ impl PackageDisk for SinkDisk<'_, '_> {
         })
     }
 
-    /// A link at the name is refused here, before the first output is
-    /// written, so a run never stops part-way on one.
+    /// A link at the name is refused here, in the check before the first
+    /// output is written, so a link found there writes no output at all
+    /// (maintainer decision B, 2026-12-19).
     fn real_name(&self, path: &Path) -> Result<Option<PathBuf>, Translatable> {
         match self.output_placement(path) {
             Err(NotPlaced::Failed(Failure::LinkAtName)) => Err(link_at_name(path)),
