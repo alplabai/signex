@@ -102,7 +102,7 @@ pub use button::{ButtonSize, danger, ghost, link, primary, secondary, small};
 pub use callout::callout;
 pub use card::card;
 pub use check_pip::{PipMark, check_pip};
-pub use chip::{chip, plain_chip};
+pub use chip::{chip, icon_chip, plain_chip};
 pub use code_field::{CodeField, code_field};
 pub use confirm::{Choice, Confirm, confirm};
 pub use dialog::{Dialog, dialog, dialog_card};

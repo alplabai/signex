@@ -1497,6 +1497,12 @@ behaviour:
   key_cap, preview_frame}`: at the kit's root, as the app names them: a
   one-line notice, a card, a chip with an optional count, the ghost button
   face, an icon button, a key cap, and a captioned preview frame.
+- `signex_app::extension::kit::icon_chip(tokens, i18n, glyph, label, count,
+  is_on, on_press)`: the same chip with a monochrome glyph (an
+  `iced::widget::svg::Handle`) before the label. The glyph is tinted with
+  the chip's ink, so it follows the on, off and disabled colours of `chip`;
+  the colours come from the one chip style of the kit, not from the caller.
+  The pill is the same height as `chip`.
 - `signex_app::extension::kit::list_box::{list_box, status_pill,
   tone_pill}`: a list box of rows with dividers, the neutral status pill of
   a row, and a pill in a `PillTone`.

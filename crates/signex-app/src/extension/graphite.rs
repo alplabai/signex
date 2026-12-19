@@ -11,7 +11,7 @@ pub mod kit {
     pub use crate::kit::button::ghost;
     pub use crate::kit::callout::callout;
     pub use crate::kit::card::card;
-    pub use crate::kit::chip::chip;
+    pub use crate::kit::chip::{chip, icon_chip};
     pub use crate::kit::icon_button::icon_button_of;
     pub use crate::kit::key_cap::key_cap;
     pub use crate::kit::preview_frame::preview_frame;
