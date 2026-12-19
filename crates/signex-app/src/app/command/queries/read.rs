@@ -39,6 +39,22 @@ const BOARD_ARRAYS: &[(&str, &str)] = &[
     ("text", "texts"),
 ];
 
+/// Whether a `kinds=` word names `kind`: the word itself or its plural
+/// (`labels`, `buses`, `bus_entries`), which selects the same array.
+fn names_kind(word: &str, kind: &str) -> bool {
+    word == kind || word == plural(kind)
+}
+
+fn plural(kind: &str) -> String {
+    if let Some(stem) = kind.strip_suffix('y') {
+        format!("{stem}ies")
+    } else if kind.ends_with('s') || kind.ends_with('x') {
+        format!("{kind}es")
+    } else {
+        format!("{kind}s")
+    }
+}
+
 /// A rectangle in mm: `x1,y1,x2,y2`, corners in any order. `render_view`
 /// reads its `region` with it too.
 #[derive(Debug, Clone, Copy)]
@@ -153,7 +169,7 @@ impl Narrowing {
         }
         match kinds
             .iter()
-            .find(|word| !arrays.iter().any(|(kind, _)| kind == word))
+            .find(|word| !arrays.iter().any(|(kind, _)| names_kind(word, kind)))
         {
             Some(word) => Err(format!(
                 "`kinds`: `{word}` is not a kind of {document} element; a {document} takes {}",
@@ -204,7 +220,7 @@ fn narrow(mut data: Value, arrays: &[(&str, &str)], narrowing: &Narrowing) -> Va
         if narrowing
             .kinds
             .as_ref()
-            .is_some_and(|kinds| !kinds.iter().any(|k| k == kind))
+            .is_some_and(|kinds| !kinds.iter().any(|k| names_kind(k, kind)))
         {
             continue;
         }
