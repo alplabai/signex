@@ -945,7 +945,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/trunk' }}
 
       # pyo3's build script reads the interpreter it builds against: CPython
-      # 3.12, the runtime's (pyo3 0.29 reads up to 3.15), never whatever the
+      # 3.12, the runtime's (pyo3 0.24 reads up to 3.13), never whatever the
       # runner's system Python is.
       - uses: actions/setup-python@v5
         id: python

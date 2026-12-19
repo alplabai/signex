@@ -107,9 +107,9 @@ unsafe extern "C" fn audit(
     let decided = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         // SAFETY: an audit hook runs with the GIL held, and `args` is a
         // tuple borrowed for the call.
-        let py = unsafe { Python::assume_attached() };
+        let py = unsafe { Python::assume_gil_acquired() };
         let args = unsafe { Bound::from_borrowed_ptr(py, args) };
-        let texts = match args.cast::<PyTuple>() {
+        let texts = match args.downcast::<PyTuple>() {
             Ok(tuple) => texts_of(py, tuple),
             Err(_) => Vec::new(),
         };
@@ -120,7 +120,7 @@ unsafe extern "C" fn audit(
         Ok(Err(())) => -1,
         Err(_) => {
             // SAFETY: the GIL is held; a panic is a refusal.
-            let py = unsafe { Python::assume_attached() };
+            let py = unsafe { Python::assume_gil_acquired() };
             PyPermissionError::new_err("the notebook sandbox failed and refused this").restore(py);
             -1
         }
@@ -164,12 +164,12 @@ fn texts_of(py: Python<'_>, args: &Bound<'_, PyTuple>) -> Vec<String> {
 /// call were changed. Anything else is [`UNREADABLE`], which the policy
 /// refuses: a path is never judged by a lossy copy of it.
 fn path_text(py: Python<'_>, arg: &Bound<'_, PyAny>) -> String {
-    if let Ok(text) = arg.cast::<PyString>() {
+    if let Ok(text) = arg.downcast::<PyString>() {
         return text
             .to_str()
             .map_or_else(|_| UNREADABLE.to_string(), str::to_string);
     }
-    if let Ok(bytes) = arg.cast::<PyBytes>() {
+    if let Ok(bytes) = arg.downcast::<PyBytes>() {
         return std::str::from_utf8(bytes.as_bytes())
             .map_or_else(|_| UNREADABLE.to_string(), str::to_string);
     }
@@ -222,7 +222,7 @@ pub(crate) fn trust_path_types(py: Python<'_>) -> PyResult<()> {
         "PosixPath",
         "WindowsPath",
     ] {
-        let ty = pathlib.getattr(name)?.cast_into::<PyType>()?;
+        let ty = pathlib.getattr(name)?.downcast_into::<PyType>()?;
         for base in ty.getattr("__mro__")?.try_iter()? {
             namespaces.push(snapshot(&base?.getattr("__dict__")?)?);
         }
@@ -287,7 +287,7 @@ fn loader() -> PyResult<&'static Loader> {
 fn plain_attr(spec: &Bound<'_, PyAny>, name: &str) -> PyResult<String> {
     let value = spec.getattr(name)?;
     if value.is_exact_instance_of::<PyString>() {
-        Ok(value.cast::<PyString>()?.to_string_lossy().into_owned())
+        Ok(value.downcast::<PyString>()?.to_string_lossy().into_owned())
     } else {
         Err(refuse(Refusal {
             kind: signex_notebook::cell::RefusalKind::NativeCode,

@@ -60,7 +60,7 @@ pub(crate) fn run_cell(
     let inside = |why: String| WorkerProblem::InsideWorker { why };
     let json = serde_json::to_string(request).map_err(|error| inside(error.to_string()))?;
     let mut closed = Ok(());
-    let reply = Python::attach(|py| -> PyResult<String> {
+    let reply = Python::with_gil(|py| -> PyResult<String> {
         let worker = PyModule::new(py, "_signex_worker")?;
         worker.add_function(wrap_pyfunction!(hook::enter_cell_mode, &worker)?)?;
         worker.add_function(wrap_pyfunction!(hook::take_refusal, &worker)?)?;
