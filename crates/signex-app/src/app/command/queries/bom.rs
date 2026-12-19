@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use signex_output::bom::{BuildOrder, priced_bom};
 use signex_types::project::is_base_variant;
 
-use super::{Answer, bool_operand, list_items, text_operand};
+use super::{Answer, bool_operand, json_list, text_operand};
 use crate::app::agent::{AgentMsg, QueryAnswered};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::NoProjectNamed;
@@ -220,15 +220,15 @@ fn search_parts_query(app: &Signex, args: &CommandArgs) -> Answer {
     let run = |search: &PartSearch| {
         search_parts_or_value_word(&app.library, i18n, search, scope.as_ref())
     };
-    let Some(queries) = list_items(given) else {
+    let Some(queries) = json_list(given) else {
         return Ok(run(&search));
     };
-    // A comma list: every query searched alone, in the order given.
+    // A JSON list: every query searched alone, in the order given.
     let answers: Vec<Value> = queries
         .into_iter()
         .map(|query| {
             let one = PartSearch {
-                query: SearchQuery::parse(i18n, query),
+                query: SearchQuery::parse(i18n, &query),
                 ..search.clone()
             };
             let mut answer = run(&one);

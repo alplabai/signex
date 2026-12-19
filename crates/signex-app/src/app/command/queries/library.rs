@@ -2,14 +2,15 @@
 //! [text=<text>]` (#2944): the rows of an open library as the app holds
 //! them, every table in name order, narrowed to one row or to the rows whose
 //! part numbers, manufacturer, class or description hold `text` (case
-//! folded). `part` may be a comma list, or a placed part's id (`placed`).
+//! folded). `part` may be a JSON list of strings, or a placed part's id
+//! (`placed`).
 //! Reads no file. Shape: `docs/CLI.md`, "Library rows".
 
 use serde_json::{Map, Value, json};
 use signex_library::ComponentRow;
 use uuid::Uuid;
 
-use super::{Answer, list_items, text_operand};
+use super::{Answer, json_list, text_operand};
 use crate::app::Signex;
 use crate::app::command::CommandArgs;
 use crate::app::command::part_operands::library_row;
@@ -43,16 +44,16 @@ fn query_library(app: &Signex, args: &CommandArgs) -> Answer {
         let rows = library_rows(library, None, search.as_deref());
         return Ok(rows_answer(library_json(library), rows));
     };
-    let Some(parts) = list_items(part) else {
+    let Some(parts) = json_list(part) else {
         return part_answer(app, args, library, part);
     };
-    // A comma list: one answer per part; a part not found is said in its
+    // A JSON list: one answer per part; a part not found is said in its
     // entry and does not refuse the call. The library stays a top-level key
     // so an attached run's path scrub judges it (#3568).
     let answers: Vec<Value> = parts
         .into_iter()
         .map(|part| {
-            part_answer(app, args, library, part)
+            part_answer(app, args, library, &part)
                 .unwrap_or_else(|error| json!({ "part": part, "error": error }))
         })
         .collect();

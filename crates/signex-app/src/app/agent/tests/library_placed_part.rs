@@ -106,8 +106,8 @@ fn a_project_document_reads_a_placed_part_on_its_loaded_sheets() {
     assert!(!why.contains(NAME_THE_SHEET), "{why}");
 }
 
-/// On the channel `part` and `query` arrive as JSON string lists and answer
-/// as their comma forms do: one entry per item, a part not found in its own.
+/// On the channel `part` and `query` arrive as JSON string lists: one entry
+/// per item, a part not found in its own.
 #[test]
 fn part_and_query_json_lists_answer_every_item() {
     let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -131,4 +131,36 @@ fn part_and_query_json_lists_answer_every_item() {
     let queries = reply["data"]["queries"].as_array().expect("queries");
     let given: Vec<&Value> = queries.iter().map(|one| &one["query"]).collect();
     assert_eq!(given, [&json!("R-1"), &json!("no-such-part")], "{reply}");
+}
+
+/// On the channel a plain string is one value, its comma kept (`4,7k`): no
+/// `parts` or `queries` wrapper; a list item holding a comma is one item.
+#[test]
+fn a_comma_in_a_plain_part_or_query_is_part_of_the_value() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mut app, id_a, _) = two_projects(a.path(), b.path());
+    let library = id_a.to_string();
+
+    let args = json!({"library": library, "document": doc(a.path()), "part": "4,7k"});
+    let reply = call_settled(&mut app, "query_library", args);
+    assert_eq!(reply["status"], "refused", "{reply}");
+    let why = reply["reason"].as_str().unwrap_or_default();
+    assert!(why.contains("has no part `4,7k`"), "{reply}");
+
+    let args = json!({"library": library, "document": doc(a.path()), "part": ["4,7k"]});
+    let reply = call_settled(&mut app, "query_library", args);
+    assert_eq!(reply["status"], "answered", "{reply}");
+    let entries = reply["data"]["parts"].as_array().expect("parts");
+    assert_eq!(entries.len(), 1, "{reply}");
+    assert_eq!(entries[0]["part"], "4,7k");
+
+    let args = json!({"document": doc(a.path()), "query": "4,7k"});
+    let reply = call_settled(&mut app, "search_parts", args);
+    assert_eq!(reply["status"], "answered", "{reply}");
+    assert!(reply["data"].get("queries").is_none(), "{reply}");
+    let args = json!({"document": doc(a.path()), "query": ["4,7k"]});
+    let reply = call_settled(&mut app, "search_parts", args);
+    let queries = reply["data"]["queries"].as_array().expect("queries");
+    assert_eq!(queries.len(), 1, "{reply}");
+    assert_eq!(queries[0]["query"], "4,7k");
 }

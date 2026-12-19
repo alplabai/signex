@@ -415,7 +415,7 @@ fn add_row(app: &mut Signex, rows: &Rows, row: ComponentRow) {
     app.library.touch_data();
 }
 
-/// A comma list of queries answers each query alone, in order, with the
+/// A JSON list of queries answers each query alone, in order, with the
 /// query it answers; one that finds nothing is listed with a count of 0.
 #[test]
 fn search_parts_answers_a_list_of_queries_one_by_one() {
@@ -426,7 +426,7 @@ fn search_parts_answers_a_list_of_queries_one_by_one() {
     let listed = answer(
         &mut app,
         "search_parts",
-        &["query=10k, U-LDO ,no-such-part"],
+        &[r#"query=["10k","U-LDO","no-such-part"]"#],
     );
     let queries = listed["queries"].as_array().expect("queries");
     assert_eq!(queries.len(), 3, "{listed}");
@@ -446,6 +446,29 @@ fn search_parts_answers_a_list_of_queries_one_by_one() {
         alone.get("queries").is_none(),
         "a single query keeps its shape"
     );
+}
+
+/// A plain query is one query, its comma kept (`4,7k` is a decimal comma),
+/// and answers with no `queries` wrapper; in a JSON list the same text is
+/// one item, answered as the plain query is.
+#[test]
+fn a_comma_in_a_query_is_part_of_the_query() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    mount_library(&mut app);
+    let plain = answer(&mut app, "search_parts", &["query=4,7k"]);
+    assert!(plain.get("queries").is_none(), "{plain}");
+    assert!(plain.get("count").is_some(), "{plain}");
+    let two = answer(&mut app, "search_parts", &["query=10k,U-LDO"]);
+    assert!(two.get("queries").is_none(), "one query, not a list: {two}");
+
+    let listed = answer(&mut app, "search_parts", &[r#"query=["4,7k"]"#]);
+    let queries = listed["queries"].as_array().expect("queries");
+    assert_eq!(queries.len(), 1, "{listed}");
+    let mut only = queries[0].clone();
+    assert_eq!(only["query"], "4,7k");
+    only.as_object_mut().unwrap().remove("query");
+    assert_eq!(only, plain, "the item answers as the plain query does");
 }
 
 /// A query that finds nothing and ends in a value word searches the words

@@ -180,17 +180,14 @@ pub(super) fn bool_operand(args: &CommandArgs, name: &str) -> Option<bool> {
     }
 }
 
-/// The items of a comma list operand (the `kinds` convention), trimmed,
-/// empty ones left out; `None` for a single value (no comma), which keeps
-/// its single answer.
-pub(super) fn list_items(given: &str) -> Option<Vec<&str>> {
-    given.contains(',').then(|| {
-        given
-            .split(',')
-            .map(str::trim)
-            .filter(|item| !item.is_empty())
-            .collect()
-    })
+/// The items of an operand given as a JSON list of strings (`["R-1","C-1"]`,
+/// as `documents` is), each kept whole, commas included; `None` for any
+/// other text, which is one value and keeps its single answer (`4,7k`).
+pub(super) fn json_list(given: &str) -> Option<Vec<String>> {
+    if !given.trim_start().starts_with('[') {
+        return None;
+    }
+    serde_json::from_str(given).ok()
 }
 
 impl Signex {

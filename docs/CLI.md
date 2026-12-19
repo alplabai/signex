@@ -3553,7 +3553,7 @@ query_bom document=<project, sheet or board> [quantity=<boards>] [currency=<code
 bom_add_alternate document=<project> line=<key> library=<id or path> part=<row id or part number>
 bom_remove_alternate document=<project> line=<key> library=.. part=..
 bom_set_alternate_order document=<project> line=<key> library=.. part=.. position=<n>
-search_parts [query=<words>[,..]] [value=..] [package=..] [tolerance=..] [rating=..]
+search_parts [query=<words> or a JSON list of them] [value=..] [package=..] [tolerance=..] [rating=..]
              [min_stock=<n>] [quantity=<n>] [refresh=false] [limit=<n>]
 change_component document=<sheet> id=<part uuid> library=<id or path> part=<row id or part number>
 ```
@@ -3627,11 +3627,12 @@ and `matches` (at most `limit`, default 50, up to 500), each with `library`,
 `quantity`, default 1, and `age`). `refresh=true` is refused: the search
 never fetches; refresh the library's prices in the Library panel first.
 
-`query` may be a comma list (`query=10k,LM317,100nF`, as `kinds` is; the
-command client may send a JSON list of strings): each
-query is searched alone with the same parameter operands, and the answer is
-`{"queries": [{"query": "10k", <the answer above>}, ...]}`. A query with no
-comma answers as above. When a query finds nothing, no `value` operand was
+`query` may be a JSON list of strings (`query='["10k","LM317","4,7k"]'` on
+the command line, a JSON list from the command client, as `documents` is):
+each query is searched alone with the same parameter operands, and the
+answer is `{"queries": [{"query": "10k", <the answer above>}, ...]}`. Any
+other text is one query, commas included (`query=4,7k` is a decimal comma),
+and answers as above. When a query finds nothing, no `value` operand was
 given and its last word is a value with a prefix or unit (`100nF`, `4k7`,
 `22pF`; not a bare number), the words before it are searched again, keeping
 only the rows whose `value` parameter is that value (a measurement, or text
@@ -3657,7 +3658,7 @@ the agent gate.
 ## Library rows
 
 ```text
-query_library library=<id or path> [part=<row id, part number or placed part id>[,..]] [text=<text>] [document=<sheet or project>]
+query_library library=<id or path> [part=<row id, part number or placed part id, or a JSON list of them>] [text=<text>] [document=<sheet or project>]
 ```
 
 On the agent channel `document` is needed and names the project whose libraries
@@ -3696,11 +3697,14 @@ project it names, the active one first; the active sheet without
 "document": <sheet id>}`; a placed part from another library, or placed from
 no row, is refused saying so. An id found on no loaded sheet `document`
 names (a sheet that is not loaded, or a project) is refused saying to name
-the loaded sheet. `part` may be a comma list (`part=R-1,C-1`, as `kinds` is;
-the command client may send a JSON list of strings): the answer is `{"library": <library>, "parts": [...]}`, each
-entry the answer that part gets alone, or `{"part": <given>, "error":
-<refusal>}` for a part not found, which does not refuse the call. A `part`
-with no comma answers as before. It is a query on the agent channel and needs only `read`. The
+the loaded sheet. `part` may be a JSON list of strings
+(`part='["R-1","C-1"]'` on the command line, a JSON list from the command
+client, as `documents` is): the answer is
+`{"library": <library>, "parts": [...]}`, each entry the answer that part
+gets alone, or `{"part": <given>, "error": <refusal>}` for a part not
+found, which does not refuse the call. Any other text is one part, commas
+included (`part=4,7k`), and answers as before. It is a query on the agent
+channel and needs only `read`. The
 answer's `library` object is a declared path key of the row (#3568): an
 attached run gets the answer only when the library's `path` lies inside its
 own project folders, as for a document, and never one of another open
