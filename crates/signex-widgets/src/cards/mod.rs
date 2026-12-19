@@ -37,7 +37,10 @@ use signex_types::theme::ThemeTokens;
 use crate::theme_ext::{self, HAIRLINE, Radii, SOFT_TINT_ALPHA, TypeScale};
 use crate::{Label, button, text, ui_font};
 
-pub use approval::{Answer, AnswerFace, ApprovalCard, approval_card, command_box};
+pub use approval::{
+    Answer, AnswerFace, ApprovalCard, approval_answer_row, approval_card, approval_card_body,
+    approval_card_framed, command_box,
+};
 pub use change_set::{ChangeKind, ChangeRow, change_set};
 pub use frame::{
     CardOptions, CardWidth, card_padding, card_style, card_with, dashed_card, dashed_outline,
@@ -300,13 +303,14 @@ pub fn card<'a, M: 'a>(
     card_with(content, CardOptions::default().tone(tone), tokens, body)
 }
 
-/// `content` in a box of `(fill, edge)`.
-fn framed<'a, M: 'a>(
-    content: Element<'a, M>,
+/// `content` in a box of `(fill, edge)`. Generic over the renderer so a
+/// test lays it out headless.
+fn framed<'a, M: 'a, R: iced::advanced::Renderer + 'a>(
+    content: Element<'a, M, Theme, R>,
     (fill, edge): (Color, Color),
     padding: impl Into<Padding>,
     radius: f32,
-) -> Element<'a, M> {
+) -> Element<'a, M, Theme, R> {
     container(content)
         .padding(padding)
         .width(Length::Fill)
@@ -355,8 +359,12 @@ pub(crate) fn answer_row<'a, M: 'a, Th: 'a, R: iced::advanced::Renderer + 'a>(
 }
 
 /// Lines of a card, `gap` apart.
-fn lines<'a, M: 'a>(items: Vec<Element<'a, M>>, metrics: CardMetrics) -> Element<'a, M> {
-    let mut column: Column<Element<'a, M>> = Column::new().spacing(metrics.gap).width(Length::Fill);
+fn lines<'a, M: 'a, R: iced::advanced::Renderer + 'a>(
+    items: Vec<Element<'a, M, Theme, R>>,
+    metrics: CardMetrics,
+) -> Element<'a, M, Theme, R> {
+    let mut column: Column<Element<'a, M, Theme, R>> =
+        Column::new().spacing(metrics.gap).width(Length::Fill);
     for item in items {
         column = column.push(item);
     }

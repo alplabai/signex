@@ -535,6 +535,69 @@ mod layout {
         assert!((body_box.children[0].size.height - 300.0).abs() < 1e-3);
     }
 
+    /// The approval card's frame around a body and an answer row, both
+    /// stood in by boxes, laid out headless in 400 x `height`: the frame's
+    /// height and the row's top within it.
+    fn approval_framed(body: Element<'static, (), Theme, ()>, height: f32) -> (f32, f32) {
+        use super::super::approval_card_framed;
+        use signex_types::theme::{ThemeId, theme_tokens};
+
+        let tokens = theme_tokens(ThemeId::GraphiteLight);
+        let row: Element<'static, (), Theme, ()> = Space::new().width(100).height(24).boxed();
+        let mut element = approval_card_framed(body, row, &tokens, 12.0);
+        let mut tree = Tree::new(&element);
+        tree.diff(&mut element);
+        element.layout(
+            &mut tree,
+            &(),
+            &Limits::new(Size::ZERO, Size::new(400.0, height)),
+        );
+        let column = &tree.children[0];
+        let row_top = column.translation.y + column.children[1].translation.y;
+        (tree.size.height, row_top)
+    }
+
+    /// The card is its padding, its body, one gap and its answer row, in
+    /// that order: the parts compose as the whole card draws them.
+    #[test]
+    fn the_approval_card_is_its_body_then_its_answer_row() {
+        use super::super::CardMetrics;
+
+        let metrics = CardMetrics::from_text_size(12.0);
+        let pad = metrics.card_padding();
+        let body: Element<'static, (), Theme, ()> = Space::new().width(200).height(60).boxed();
+        let (height, row_top) = approval_framed(body, 1000.0);
+        let expected = pad.top + 60.0 + metrics.gap + 24.0 + pad.bottom;
+        assert!((height - expected).abs() < 1e-3, "{height} != {expected}");
+        assert!(
+            (row_top - (pad.top + 60.0 + metrics.gap)).abs() < 1e-3,
+            "{row_top}"
+        );
+    }
+
+    /// An extension that caps a tall body in a scrollable keeps the answer
+    /// row in the card, right under the shown part of the body.
+    #[test]
+    fn a_capped_body_scrolls_and_the_answer_row_stays_at_the_foot() {
+        use super::super::CardMetrics;
+        use iced::Length;
+        use iced::widget::scrollable;
+
+        let metrics = CardMetrics::from_text_size(12.0);
+        let pad = metrics.card_padding();
+        let tall: Element<'static, (), Theme, ()> = Space::new().width(200).height(300).boxed();
+        let capped = scrollable(tall).height(Length::Shrink.max(100.0)).boxed();
+        let (height, row_top) = approval_framed(capped, 1000.0);
+        assert!(
+            (row_top - (pad.top + 100.0 + metrics.gap)).abs() < 1e-3,
+            "{row_top}"
+        );
+        assert!(
+            row_top + 24.0 <= height - pad.bottom + 1e-3,
+            "{row_top} {height}"
+        );
+    }
+
     /// Without actions the card ends at its body: no empty action row.
     #[test]
     fn a_headed_card_without_actions_has_no_action_row() {
@@ -684,5 +747,46 @@ mod pressable {
         let inner = &row.children[0];
         assert_eq!(inner.translation, Vector::ZERO);
         assert_eq!(inner.size, before.size);
+    }
+}
+
+/// The approval card measures as it did before it was split into its body
+/// and answer row: the numbers are the card's on trunk 7a671c2ef, laid out
+/// with the app's UI faces at a 12 px body, so they hold on every host.
+#[test]
+fn the_approval_card_measures_as_before_its_split() {
+    use iced::Size;
+    use iced::advanced::Widget as _;
+    use iced::advanced::layout::Limits;
+    use iced::advanced::widget::Tree;
+
+    let renderer = crate::test_renderer::software_renderer(12.0);
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    // (width, card height, body top, body bottom, row top, row bottom).
+    let before = [
+        (260.0, 175.5, 12.0, 103.5, 109.5, 163.5),
+        (400.0, 129.0, 12.0, 87.0, 93.0, 117.0),
+    ];
+    for (width, card_h, body_top, body_bottom, row_top, row_bottom) in before {
+        let mut element: Element<'_, u8> = approval_card(
+            tool_card().note(sample("Reads the design; changes nothing.")),
+            &faces(),
+            &tokens,
+            12.0,
+        );
+        let mut tree = Tree::new(&element);
+        tree.diff(&mut element);
+        let limits = Limits::new(Size::ZERO, Size::new(width, 2000.0));
+        element.layout(&mut tree, &renderer, &limits);
+        // The frame holds one column: the body, then the answer row.
+        let column = &tree.children[0];
+        let part = |i: usize| {
+            let node = &column.children[i];
+            let top = column.translation.y + node.translation.y;
+            (top, top + node.size.height)
+        };
+        let measured = (tree.size.height, part(0), part(1));
+        let expected = (card_h, (body_top, body_bottom), (row_top, row_bottom));
+        assert_eq!(measured, expected, "at {width} px");
     }
 }
