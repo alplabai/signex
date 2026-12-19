@@ -12,6 +12,7 @@ mod context;
 mod context_read;
 mod dispatch;
 mod documents;
+mod escape;
 mod graphite;
 mod host;
 mod id;
@@ -20,8 +21,12 @@ mod localize;
 mod message;
 pub mod points;
 mod prefs;
+pub mod requests;
+mod shown;
 mod slots;
 mod surfaces;
+mod task_guard;
+mod title_bar_press;
 mod view;
 
 pub use context::{
@@ -34,13 +39,15 @@ pub use lease::{EditKind, EditRequest, LeaseRefused};
 pub use message::ExtensionMsg;
 pub use points::{
     ExtensionCommand, ExtensionPoints, NewProjectClosed, NewProjectDraft, PreferenceValues,
-    RegisterError,
+    RegisterError, TitleBarItemShape,
 };
 pub use prefs::PreferenceSaved;
-pub use signex_i18n::{ExtensionMessages, MessageId};
+pub use requests::agent_connections_request;
+pub use signex_i18n::{ExtensionMessages, Localized, MessageId};
 pub(crate) use slots::TitleBarItem;
 pub use surfaces::PreferencePage;
-pub use view::{ExtensionView, ProjectDataView, TitleBarView, ViewContext};
+pub use title_bar_press::{TitleBarBodyPressed, TitleBarItemInvoked, TitleBarItemPart};
+pub use view::{ExtensionView, Page, ProjectDataView, TitleBarView, ViewContext};
 // The one extension id rule, the catalog row types a command is added with,
 // and its handler's refusal.
 pub use signex_commands::catalog::{CommandFlags, CommandMetadata};
@@ -125,11 +132,23 @@ mod command_tests;
 #[cfg(test)]
 mod context_tests;
 #[cfg(test)]
+mod escape_tests;
+#[cfg(test)]
 mod listing_tests;
 #[cfg(test)]
 mod marks_tests;
 #[cfg(test)]
+mod page_tests;
+#[cfg(test)]
+pub(crate) mod panel_body_tests;
+#[cfg(test)]
+mod panel_toggle_tests;
+#[cfg(test)]
 mod root_message_tests;
+#[cfg(test)]
+mod shown_owner_tests;
+#[cfg(test)]
+mod shown_tests;
 #[cfg(test)]
 mod slot_tests;
 #[cfg(test)]
@@ -140,3 +159,5 @@ pub(crate) mod test_extension;
 pub(crate) mod test_project_data;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod title_bar_press_tests;

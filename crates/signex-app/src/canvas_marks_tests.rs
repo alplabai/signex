@@ -148,3 +148,38 @@ fn a_dashed_outline_is_placed_like_an_outline() {
         }]
     );
 }
+
+/// #4039: a success mark is drawn in the theme's success ink and its soft
+/// fill, in the light and the dark theme, apart from every other tone.
+#[test]
+fn a_success_mark_takes_the_success_inks_in_both_themes() {
+    assert_eq!(MarkTone::default(), MarkTone::Accent, "the default stays");
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let tokens = theme_tokens(id);
+        let ink = MarkInk::from_tokens(&tokens);
+        let success = (to_iced(&tokens.success), resolve(&tokens).ok_soft);
+        assert_eq!(ink.of(MarkTone::Success), success, "{id:?}");
+        for other in [
+            MarkTone::Accent,
+            MarkTone::Info,
+            MarkTone::Warning,
+            MarkTone::Error,
+        ] {
+            assert_ne!(ink.of(other).0, success.0, "{id:?}: {other:?}");
+        }
+        let at = MarkAnchor::Point {
+            x_mm: 1.0,
+            y_mm: 1.0,
+        };
+        let marks = [input(at, MarkKind::Outline, MarkTone::Success)];
+        let placed = place(&marks, |_| None, camera((0.0, 0.0), 10.0), &ink);
+        assert_eq!(
+            placed,
+            vec![ScreenMark::Ring {
+                at: Point::new(10.0, 10.0),
+                ink: success.0,
+            }],
+            "{id:?}"
+        );
+    }
+}

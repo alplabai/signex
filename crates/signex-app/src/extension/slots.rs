@@ -4,10 +4,14 @@
 //! entries.
 
 use iced::{Element, Task};
-use signex_i18n::MessageId;
+use signex_i18n::{Localized, MessageId};
 
 use super::points::{NewProjectClosed, NewProjectDraft};
-use super::{ExtensionHost, ExtensionId, ExtensionMsg, ProjectDataView, TitleBarView, ViewContext};
+use super::shown::ShownChrome;
+use super::{
+    ExtensionHost, ExtensionId, ExtensionMsg, ProjectDataView, TitleBarBodyPressed,
+    TitleBarItemInvoked, TitleBarItemShape, TitleBarView, ViewContext,
+};
 use crate::app::Message;
 
 /// The press of a title bar item's square: opens its popover, or closes it
@@ -26,18 +30,53 @@ pub(crate) struct TitleBarItem<'a> {
     pub key: &'static str,
     /// The control's tooltip.
     pub label: MessageId,
+    /// How the title bar draws it (#4039).
+    pub shape: TitleBarItemShape,
     view: &'a dyn TitleBarView,
+    /// What of the extensions' chrome is on screen, as last read (#4039).
+    shown: &'a ShownChrome,
 }
 
 impl<'a> TitleBarItem<'a> {
+    /// `cx` reading what is on screen, of the panels only the owner's own,
+    /// and the page the main window shows.
+    fn cx(self, cx: ViewContext<'a>) -> ViewContext<'a> {
+        cx.with_shown(self.shown, self.owner)
+            .with_page(self.shown.page)
+    }
+
+    /// The tooltip and name of a split item's menu arrow (#4039): its own
+    /// label, else the item's.
+    pub fn menu_label(self) -> MessageId {
+        self.shape.menu_label().unwrap_or(self.label)
+    }
+
     /// The inside of the control's square.
     pub fn control(self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
-        self.view.control(cx)
+        self.view.control(self.cx(cx))
     }
 
     /// The popover.
     pub fn popover(self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
-        self.view.popover(cx)
+        self.view.popover(self.cx(cx))
+    }
+
+    /// The text after the control now (#4039): the view's own, else the
+    /// one the item was added with; `None` for an item without a text.
+    pub fn text(self, cx: ViewContext<'a>) -> Option<Localized> {
+        let added = self.shape.text()?;
+        let own = self.view.text(self.cx(cx));
+        Some(own.unwrap_or_else(|| cx.i18n.message(added, &[])))
+    }
+
+    /// Whether the view hides the item now (#4039).
+    pub fn is_hidden(self, cx: ViewContext<'a>) -> bool {
+        self.view.is_hidden(self.cx(cx))
+    }
+
+    /// Whether the view draws the item on now (#4039).
+    pub fn is_on(self, cx: ViewContext<'a>) -> bool {
+        self.view.is_on(self.cx(cx))
     }
 
     /// What a press of the square sends.
@@ -47,6 +86,27 @@ impl<'a> TitleBarItem<'a> {
             self.key,
             ItemPressed,
         ))
+    }
+
+    /// What a press on a split item's body sends: [`TitleBarBodyPressed`]
+    /// to the item's `update`.
+    pub fn body_pressed(self) -> Message {
+        Message::Extension(ExtensionMsg::for_view(
+            self.owner.clone(),
+            self.key,
+            TitleBarBodyPressed,
+        ))
+    }
+
+    /// What a press on the item's body sends (#4039): for a split or a
+    /// press-only item [`Self::body_pressed`], for any other the press of
+    /// its square.
+    pub fn body_press(self) -> Message {
+        if self.shape.presses_update() {
+            self.body_pressed()
+        } else {
+            self.pressed()
+        }
     }
 
     /// What a press outside the open popover sends.
@@ -100,14 +160,40 @@ impl ExtensionHost {
                     .points
                     .title_bar
                     .items()
-                    .map(|(key, label, view)| TitleBarItem {
+                    .map(|(key, label, shape, view)| TitleBarItem {
                         owner: &entry.id,
                         key,
                         label,
+                        shape,
                         view,
+                        shown: &self.shown,
                     })
             })
             .collect()
+    }
+
+    /// The title bar items drawn now: every item but those hidden, as read
+    /// after the last update (#4039).
+    pub(crate) fn visible_title_bar_items(&self) -> Vec<TitleBarItem<'_>> {
+        let mut items = self.title_bar_items();
+        items.retain(|item| !self.shown.hidden_items.contains(&item.key));
+        items
+    }
+
+    /// Whether `message` presses a title bar item hidden now (#4039): the
+    /// press of its square, arrow or body, or a command's press of it. The
+    /// host drops it.
+    pub(super) fn presses_hidden_title_bar_item(&self, message: &ExtensionMsg) -> bool {
+        let key = if let Some(invoked) = message.payload::<TitleBarItemInvoked>() {
+            Some(invoked.key())
+        } else if message.payload::<ItemPressed>().is_some()
+            || message.payload::<TitleBarBodyPressed>().is_some()
+        {
+            message.view()
+        } else {
+            None
+        };
+        key.is_some_and(|key| self.shown.hidden_items.contains(&key))
     }
 
     /// The key of the item whose popover is open.
@@ -164,13 +250,14 @@ impl ExtensionHost {
     /// Tell each extension that added a New Project step how the flow ended
     /// (#3889), through its own `update`.
     pub(crate) fn new_project_closed(&mut self, closed: &NewProjectClosed) -> Task<Message> {
+        let from_agent = self.agent_origin;
         let tasks: Vec<_> = self
             .installed
             .iter_mut()
             .filter(|entry| !entry.points.new_project.is_empty())
             .map(|entry| {
                 let message = ExtensionMsg::new(entry.id.clone(), closed.clone());
-                entry.extension.update(message)
+                super::task_guard::guard(entry.extension.update(message), from_agent, &entry.id)
             })
             .collect();
         Task::batch(tasks)

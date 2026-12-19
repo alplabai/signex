@@ -98,6 +98,27 @@ fn a_kit_modal_under_another_dialog_claims_nothing() {
     }
 }
 
+/// #4039: a kit modal painted as a canvas overlay is not painted under a
+/// full-window surface, so it claims neither Esc nor Enter there; the Esc
+/// goes on to leave the surface.
+#[test]
+fn a_kit_modal_painted_as_a_canvas_overlay_claims_nothing_under_a_surface() {
+    let id = OverlayId::FootprintMoveBy;
+    assert!(id.is_canvas_overlay(), "fixture: a canvas overlay");
+    let mut overlays = OpenOverlays {
+        kit_modals: vec![(id, spec().keys())],
+        ..OpenOverlays::default()
+    };
+    assert_eq!(
+        debug(overlays.escape_message()),
+        debug(Some(close())),
+        "control: on the canvas it claims Esc"
+    );
+    overlays.surface_covers_canvas = true;
+    assert!(overlays.kit_modal_in_front().is_none());
+    assert!(overlays.escape_message().is_none());
+}
+
 /// The spec registers Enter as its default action, and none when it has no
 /// default, which the Enter claim then swallows.
 #[test]

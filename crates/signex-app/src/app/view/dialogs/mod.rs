@@ -8,6 +8,8 @@
 
 use super::*;
 
+// #4039: the agent connections ask an extension opens.
+mod agent_connections_ask;
 mod annotate;
 mod assign_footprints;
 mod autosave_recovery;

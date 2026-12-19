@@ -84,6 +84,8 @@ pub(crate) mod status;
 pub mod step_attach;
 #[cfg(test)]
 mod swallowed_input_tests;
+#[cfg(test)]
+pub(crate) mod test_support;
 pub mod text_frame;
 pub mod unified_active_bar;
 pub(crate) mod updates;

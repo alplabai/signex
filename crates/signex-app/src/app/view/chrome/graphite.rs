@@ -23,7 +23,10 @@ pub(super) const THEME_W: f32 = 28.0;
 /// Padding after the theme toggle (and any extension item after it).
 pub(super) const CLUSTER_PAD: f32 = 6.0;
 /// Widest the search field gets (mockup row 4: 400 px with eight menu roots).
-const SEARCH_MAX_W: f32 = 400.0;
+pub(super) const SEARCH_MAX_W: f32 = 400.0;
+/// Narrowest the field gets while extension items keep their text; below
+/// it the items drop their text first (#4039, docs/EXTENSION_API.md).
+pub(super) const SEARCH_TEXT_MIN_W: f32 = 330.0;
 /// Height of the "Ctrl K" key cap.
 const KEY_CAP_H: f32 = 18.0;
 /// Side of the square search button that replaces the field on a narrow
@@ -78,6 +81,19 @@ pub(super) fn search_geometry(
     trailing_w: f32,
     menu_w: f32,
 ) -> SearchSlot {
+    search_geometry_within(window_w, leading_w, trailing_w, menu_w, SEARCH_MAX_W)
+}
+
+/// [`search_geometry`] with the field at most `max_w` wide: the title bar
+/// items cap it at [`SEARCH_TEXT_MIN_W`] once they dropped their text, so
+/// the field never widens as the window narrows.
+pub(super) fn search_geometry_within(
+    window_w: f32,
+    leading_w: f32,
+    trailing_w: f32,
+    menu_w: f32,
+    max_w: f32,
+) -> SearchSlot {
     let menu_end = leading_w + menu_w + CHROME_SEARCH_LEFT_GAP;
     let right_limit = window_w - (trailing_w + RIGHT_CLUSTER_W + CHROME_SEARCH_RIGHT_GAP);
     let room = right_limit - menu_end;
@@ -85,7 +101,7 @@ pub(super) fn search_geometry(
         let x = window_w - trailing_w - RIGHT_CLUSTER_W - SEARCH_BUTTON_GAP - SEARCH_BUTTON_W;
         return SearchSlot::Button { x };
     }
-    let w = room.min(SEARCH_MAX_W);
+    let w = room.min(max_w);
     let centred = (window_w - w) / 2.0;
     let x = centred.min(right_limit - w).max(menu_end);
     SearchSlot::Field { x, w }

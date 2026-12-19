@@ -251,3 +251,52 @@ fn resolve_library_path_keeps_absolute_for_shared() {
         PathBuf::from("/var/signex/Power.snxlib")
     );
 }
+
+/// A project file as a build before #4049 wrote it: `dir` holds the folder
+/// it was saved from, here another machine's.
+const SAVED_WITH_A_PATH: &str = r#"{"name":"P","dir":"/home/alice/work/P","schematic_root":"P.snxsch","pcb_file":null,"sheets":[{"name":"P","filename":"P.snxsch"}],"libraries":[{"path":"libs/L.snxlib","kind":"project_local"}]}"#;
+
+/// #4049: an older file with a path in `dir` still loads as before: `dir` is
+/// the folder it was opened from, and a project-local library resolves there.
+#[test]
+fn an_older_file_with_a_path_in_dir_loads_from_its_real_folder() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("P.snxprj");
+    std::fs::write(&path, SAVED_WITH_A_PATH).unwrap();
+    let data = parse_project(&path).expect("loads");
+    assert_eq!(data.dir, folder.path().to_string_lossy());
+    assert_eq!(
+        data.resolve_library_path(&data.libraries[0]),
+        folder.path().join("libs/L.snxlib")
+    );
+    // The same file with an empty `dir` loads to the same project.
+    let empty = SAVED_WITH_A_PATH.replace("/home/alice/work/P", "");
+    std::fs::write(&path, empty).unwrap();
+    let again = parse_project(&path).expect("loads");
+    assert_eq!(
+        serde_json::to_value(&again).unwrap(),
+        serde_json::to_value(&data).unwrap()
+    );
+}
+
+/// #4049: a save writes `dir` as `""`, never a machine path, so an unchanged
+/// project saved from two folders is the same bytes.
+#[test]
+fn a_project_saved_from_two_folders_is_the_same_bytes() {
+    let saved_from = |text: &str| {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("P.snxprj");
+        std::fs::write(&path, text).unwrap();
+        write_project(&path, &parse_project(&path).expect("loads")).expect("saves");
+        let saved = std::fs::read_to_string(&path).unwrap();
+        assert!(saved.contains("\n  \"dir\": \"\",\n"), "{saved}");
+        let folder_text = folder.path().to_string_lossy().into_owned();
+        assert!(!saved.contains(&folder_text), "{saved}");
+        saved
+    };
+    let first = saved_from(SAVED_WITH_A_PATH);
+    assert!(!first.contains("/home/alice"), "{first}");
+    assert_eq!(saved_from(SAVED_WITH_A_PATH), first);
+    // Saving the saved file again, elsewhere, gives the same bytes too.
+    assert_eq!(saved_from(&first), first);
+}

@@ -9,6 +9,7 @@ use super::graphite;
 use super::measure;
 use super::tab_fit;
 use super::types::*;
+use crate::extension::points::PanelBodyMode;
 use crate::icons;
 use crate::kit::{Panel, PanelBody, PanelTabs, TabsEdge, inset};
 use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
@@ -50,11 +51,18 @@ pub(crate) fn panel_body<'a>(
                 .boxed(),
         ),
         // The kit scrolls an extension's body, so rows below the fold are
-        // reachable docked, floating and in its own window.
-        PanelKind::Extension(panel) => PanelBody::Scrolled {
-            content: extension_panel(extensions, panel, ctx),
-            scroll_id: None,
-        },
+        // reachable docked, floating and in its own window; a body
+        // registered as `Fill` gets the panel's height, clipped (#4039).
+        PanelKind::Extension(panel) => {
+            let content = extension_panel(extensions, panel, ctx);
+            match extension_body_mode(extensions, panel) {
+                PanelBodyMode::Fill => PanelBody::Own(content),
+                PanelBodyMode::Scrolled => PanelBody::Scrolled {
+                    content,
+                    scroll_id: None,
+                },
+            }
+        }
         _ => panels::panel_body(kind, ctx).map(DockMessage::Panel),
     }
 }
@@ -496,6 +504,17 @@ fn extension_panel<'a>(
         .view_panel(panel, cx)
         .map(DockMessage::Extension)
         .boxed()
+}
+
+/// How `panel`'s body is mounted: as its extension registered it, whichever
+/// copy of the kind the dock holds (#4039).
+fn extension_body_mode(
+    extensions: &crate::extension::ExtensionHost,
+    panel: crate::extension::points::ExtensionPanelKind,
+) -> PanelBodyMode {
+    extensions
+        .panel(panel.key())
+        .map_or(panel.body(), |registered| registered.body())
 }
 
 /// The name of a collapsed panel on the side rail, in `i18n`'s language.

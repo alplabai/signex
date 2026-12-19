@@ -165,7 +165,11 @@ out of the census:
 - An honest deletion or rename of a crate in the same change that declares
   a new adapter fails by design: split it into two changes.
 
-One adapter crate exists: `signex-io-fs` (#1304), used by the batch CLI. What
+Two adapter crates exist: `signex-io-fs` (#1304), used by the batch CLI, and
+`signex-io-native`, the home of the native `signex-io` ports, which so far
+holds only their confine roots (`ScopedFs`) and no configurator installs. One io-block crate exists: `signex-io-platform-fs`, the
+handle-based confined file access `signex-io-native` builds on (decided
+2026-12-17, Hakan; `docs/architecture/confine-freeze.md`). What
 keeps adapter IO from being called around a port are the adapter checks
 instead (ADR-0006, "Where the adapters live": only configurators name an
 adapter crate; GUI and CLI adapter code never do).

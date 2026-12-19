@@ -12,6 +12,7 @@ use crate::toolbar::ToolMessage;
 
 mod actions;
 pub(crate) mod agent;
+pub(crate) mod answer_guard;
 pub(crate) mod assign_footprints;
 pub(crate) mod back_annotate;
 // Mockup row 171: the block diagram document tab.
@@ -316,7 +317,6 @@ pub use signex_history::History;
 pub(crate) use signex_history::SavePoint;
 #[cfg(test)]
 pub(crate) use state::BoardSketchSession;
-#[cfg(test)]
 pub(crate) use state::WindowKind;
 pub use state::net_class_styles::{ResolveFailed, ResolvedStyles};
 pub use state::pcb_edit::{BoardEditError, CheckedStep};
@@ -382,6 +382,8 @@ impl Signex {
         self.settle_typed_label_renames();
         // A power port's rename in a project reads its closed sheets first.
         tasks.push(self.start_rail_rename());
+        // Once written, its project's nets are compared off the UI thread.
+        tasks.push(rail_rename::start_rail_net_checks(self));
         // So do a missing font's notice, counted across the project, and its
         // Replace with another font... (#3401).
         tasks.push(self.start_missing_font_counts());
@@ -496,6 +498,9 @@ impl Signex {
         // The extensions hear of a changed project, document or selection
         // at the next frame (#3085).
         self.sync_extension_context();
+        // Their view hooks read which of their panels and which surface are
+        // on screen (#4039).
+        self.sync_extension_chrome();
         self.reset_timing_refusals_said();
         if tasks.len() == 1 {
             return tasks.pop().expect("one task");

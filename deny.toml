@@ -71,6 +71,8 @@ exceptions = [
     { crate = "signex-gfx", allow = ["FSL-1.1-ALv2"] },
     { crate = "signex-io", allow = ["FSL-1.1-ALv2"] },
     { crate = "signex-io-fs", allow = ["FSL-1.1-ALv2"] },
+    { crate = "signex-io-native", allow = ["FSL-1.1-ALv2"] },
+    { crate = "signex-io-platform-fs", allow = ["FSL-1.1-ALv2"] },
     { crate = "signex-history", allow = ["FSL-1.1-ALv2"] },
     { crate = "signex-i18n", allow = ["FSL-1.1-ALv2"] },
     { crate = "signex-i18n-ids", allow = ["FSL-1.1-ALv2"] },

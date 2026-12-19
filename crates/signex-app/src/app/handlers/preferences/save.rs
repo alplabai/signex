@@ -86,6 +86,8 @@ fn handle_preferences_save(app: &mut Signex) -> Task<Message> {
         app.ui_state.preferences_draft_ui_scale_percent,
     );
     let ui_scale_changed = app.ui_state.ui_scale != previous_ui_scale;
+    // The menu row is measured per interface scale (#4039).
+    app.ui_state.refresh_menu_row_width();
     // The live-preview already pushed the draft into the widget;
     // re-assert it so the saved and effective flags can't diverge.
     app.set_pcb_gpu_render(app.ui_state.pcb_gpu_render);

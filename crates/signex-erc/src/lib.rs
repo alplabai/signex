@@ -45,6 +45,7 @@ pub mod pin_matrix;
 #[cfg(test)]
 mod policy_fixtures;
 mod project_class_conflicts;
+mod project_local_labels;
 mod project_names;
 pub mod project_rules;
 pub mod project_run;
@@ -71,6 +72,7 @@ pub use net_policy::project_net_policies;
 pub use overrides::apply_overrides;
 pub use pin_matrix::{ErcConfig, PinAxis, PinMatrix};
 pub use project_class_conflicts::{ProjectClassFindings, project_net_class_conflicts_named};
+pub use project_local_labels::project_local_labels_off_global_nets;
 pub use project_names::{
     ProjectNetNames, project_net_multiple_names, project_net_multiple_names_named,
 };
@@ -143,6 +145,10 @@ pub enum RuleKind {
     /// sheet and no Port or power name joins them. Net labels never cross
     /// sheets (ADR-0002 D8), so these are separate nets.
     LocalLabelNameOnOtherSheets,
+    /// A local net label whose name is a power port, power label or Port on
+    /// another sheet, while its own sheet has none of them: by the stitched
+    /// project netlist it is not on that net (#4051). Project-wide only.
+    LocalLabelMissesGlobalNet,
     /// A part placed on the board has no footprint assigned.
     PartWithoutFootprint,
     /// A part has an empty value.
@@ -255,6 +261,7 @@ impl RuleKind {
             RuleKind::BusLabelOnWire => "Bus label on a wire",
             RuleKind::NetMultipleNames => "Net has multiple names",
             RuleKind::LocalLabelNameOnOtherSheets => "Local label name on other sheets",
+            RuleKind::LocalLabelMissesGlobalNet => "Local label misses its global net",
             RuleKind::PartWithoutFootprint => "Part without footprint",
             RuleKind::PartWithoutValue => "Part without value",
             RuleKind::PartWithoutMpn => "Part without MPN",
@@ -310,7 +317,7 @@ impl RuleKind {
     }
 
     /// Every built-in rule, in the order the ERC dialog lists them.
-    pub const ALL: [RuleKind; 53] = [
+    pub const ALL: [RuleKind; 54] = [
         RuleKind::UnusedPin,
         RuleKind::DuplicateRefDesignator,
         RuleKind::HierPortDisconnected,
@@ -332,6 +339,7 @@ impl RuleKind {
         RuleKind::BusLabelOnWire,
         RuleKind::NetMultipleNames,
         RuleKind::LocalLabelNameOnOtherSheets,
+        RuleKind::LocalLabelMissesGlobalNet,
         RuleKind::PartWithoutFootprint,
         RuleKind::PartWithoutValue,
         RuleKind::PartWithoutMpn,
@@ -396,6 +404,7 @@ impl RuleKind {
             | RuleKind::BusNameConflict
             | RuleKind::BusLabelOnWire
             | RuleKind::LocalLabelNameOnOtherSheets
+            | RuleKind::LocalLabelMissesGlobalNet
             | RuleKind::UnannotatedDesignator
             | RuleKind::SinglePinNet
             | RuleKind::NetWithNoDriver

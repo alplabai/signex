@@ -272,7 +272,15 @@ fn a_power_port_that_would_rename_the_net_is_refused_unless_allowed() {
         &mut app,
         "place_power_symbol",
         &["at=R1.2", gnd[0], gnd[1]],
-        "would add GND to the net {VCC}",
+        // The port joins the sheet's GND label by name (#4046): a short.
+        "would join the nets {VCC} and {GND}",
+    );
+    // A name no other net of the sheet has only renames.
+    refused_with(
+        &mut app,
+        "place_power_symbol",
+        &["at=R1.2", "net_name=VDD", "lib_id=power:VDD"],
+        "would add VDD to the net {VCC}",
     );
     let outcome = run(
         &mut app,
