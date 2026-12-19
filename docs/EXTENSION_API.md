@@ -1509,6 +1509,36 @@ It is a widget, not an extension point: it registers nothing and does not
 change `API_VERSION`. The tests in `crates/signex-widgets/tests/card_button.rs`
 pin its size and press.
 
+## Change sets
+
+`signex_widgets::cards::change_set(rows, faces, tokens, body)` draws the
+rows of the changes a turn made, each with a kind mark, its label and two
+answers, Keep and Undo (or Keep removed and Restore). By default it looks as
+it always did: the kind's glyph on a tinted square, Keep before Undo. Three
+options, in `ChangeSetOptions` (every default is today's look), change what
+a row draws; `change_set_with(rows, faces, tokens, body, options)` takes them:
+
+- `kind_mark(KindMark::Sign)` draws the kind as its sign in the kind's
+  colour, `+` added, `~` changed, `−` removed (`ChangeKind::sign`), with no
+  square, in the width of the square so the rows keep their layout.
+  `KindMark::Box` is the default. The `!` of an unverified change stays.
+- `action_order(ActionOrder::UndoFirst)` puts Undo before Keep.
+  `ActionOrder::KeepFirst` is the default. Each answer keeps its own
+  message; only the places swap.
+- `header_counts(true)` adds, to the header of each group, the number of
+  changes of each kind it holds, `+8 ~1`, in the kinds' colours. A kind with
+  none is left out. Groups come from
+  `change_groups(groups, faces, tokens, body, options)`, one `ChangeGroup`
+  per document: its title and its rows, with a hairline under the header
+  and between groups. Without `header_counts` the header is the title
+  alone; `change_set` has no header. `ChangeGroup::count_labels` and
+  `counts_text` say what the header draws.
+
+These are widgets and values, not extension points: they register nothing
+and do not change `API_VERSION`. The tests in
+`crates/signex-widgets/tests/change_set_press.rs` and the unit tests of
+`signex_widgets::cards` pin the layout and the options.
+
 ## Graphite kit pieces
 
 An extension draws its lists, notices and choices with the app's own
@@ -1788,6 +1818,10 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
 - Added within version 1 (an addition, so the version stays 1): a panel
   that draws its own header, `PanelChrome`,
   `ExtensionPanelKind::{with_chrome, chrome}` (#4090; see "Dock panels").
+- Added within version 1 (an addition, so the version stays 1): options of
+  the change set, `cards::{ChangeSetOptions, KindMark, ActionOrder,
+  change_set_with}`, and change sets grouped by document, `cards::{ChangeGroup,
+  change_groups}` (#4090; see "Change sets").
 
 ## Implementation notes (version 1 defaults)
 

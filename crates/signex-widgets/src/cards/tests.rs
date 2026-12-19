@@ -242,6 +242,109 @@ fn a_change_row_is_pressable_only_when_given_a_message() {
     );
 }
 
+fn change(kind: ChangeKind) -> ChangeRow<'static, u8> {
+    ChangeRow::new(
+        kind,
+        sample("a change"),
+        (sample("Keep"), 1),
+        (sample("Undo"), 2),
+    )
+}
+
+/// The text sign is the glyph's: `+`, `~`, `−`.
+#[test]
+fn a_kind_has_a_sign_beside_its_glyph() {
+    let signs: Vec<_> = [ChangeKind::Added, ChangeKind::Changed, ChangeKind::Removed]
+        .into_iter()
+        .map(ChangeKind::sign)
+        .collect();
+    assert_eq!(signs, ["+", "~", "−"]);
+}
+
+/// A sign takes the kind's place in the row, so the row draws no kind
+/// glyph, and still the `!` of an unverified change; a box is as before.
+#[test]
+fn a_kind_sign_replaces_the_kind_glyph_only() {
+    let row = change(ChangeKind::Changed);
+    assert_eq!(row.glyphs_with(KindMark::Box), [Glyph::Tilde]);
+    assert_eq!(row.glyphs(), row.glyphs_with(KindMark::Box));
+    assert!(row.glyphs_with(KindMark::Sign).is_empty());
+    let unverified = change(ChangeKind::Removed).unverified(true);
+    assert_eq!(unverified.glyphs_with(KindMark::Sign), [Glyph::Bang]);
+    assert_eq!(KindMark::default(), KindMark::Box);
+}
+
+#[test]
+fn the_answers_keep_first_unless_told_otherwise() {
+    assert_eq!(ActionOrder::default(), ActionOrder::KeepFirst);
+    assert_eq!(ActionOrder::KeepFirst.arrange("keep", "undo"), ["keep", "undo"]);
+    assert_eq!(ActionOrder::UndoFirst.arrange("keep", "undo"), ["undo", "keep"]);
+}
+
+/// The defaults are the look the change set always had.
+#[test]
+fn the_default_options_are_todays_look() {
+    let today = ChangeSetOptions::default();
+    assert_eq!(today.kind_mark, KindMark::Box);
+    assert_eq!(today.action_order, ActionOrder::KeepFirst);
+    assert!(!today.header_counts);
+}
+
+/// A header counts each kind that has a change, in the order added,
+/// changed, removed, and leaves a kind with none out.
+#[test]
+fn a_group_counts_its_kinds_in_order_and_skips_none() {
+    let mut rows: Vec<_> = (0..8).map(|_| change(ChangeKind::Added)).collect();
+    rows.push(change(ChangeKind::Changed));
+    let group = ChangeGroup::new(sample("a.snxsch"), rows);
+    assert_eq!(group.counts_text(), "+8 ~1");
+    assert_eq!(
+        group.count_labels(),
+        [
+            (ChangeKind::Added, "+8".to_owned()),
+            (ChangeKind::Changed, "~1".to_owned())
+        ]
+    );
+    let removed = ChangeGroup::new(sample("b.snxsch"), vec![change(ChangeKind::Removed)]);
+    assert_eq!(removed.counts_text(), "−1");
+    assert_eq!(ChangeGroup::<u8>::new(sample("c"), Vec::new()).counts_text(), "");
+}
+
+#[test]
+fn every_option_builds_in_both_themes() {
+    let faces = faces();
+    for id in THEMES {
+        let tokens = theme_tokens(id);
+        for kind_mark in [KindMark::Box, KindMark::Sign] {
+            for action_order in [ActionOrder::KeepFirst, ActionOrder::UndoFirst] {
+                for header_counts in [false, true] {
+                    let options = ChangeSetOptions::default()
+                        .kind_mark(kind_mark)
+                        .action_order(action_order)
+                        .header_counts(header_counts);
+                    let _: Element<'_, u8> = change_set_with(
+                        vec![change(ChangeKind::Added).unverified(true)],
+                        &faces,
+                        &tokens,
+                        12.0,
+                        options,
+                    );
+                    let _: Element<'_, u8> = change_groups(
+                        vec![ChangeGroup::new(
+                            sample("a.snxsch"),
+                            vec![change(ChangeKind::Removed)],
+                        )],
+                        &faces,
+                        &tokens,
+                        12.0,
+                        options,
+                    );
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn a_change_set_with_pressable_rows_builds_in_both_themes() {
     let faces = faces();

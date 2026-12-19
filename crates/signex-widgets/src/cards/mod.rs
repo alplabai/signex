@@ -17,6 +17,7 @@
 //! ([`ButtonFaces`]), so they are the app's own buttons.
 
 mod approval;
+mod change_groups;
 mod change_set;
 mod frame;
 mod glyph;
@@ -41,7 +42,10 @@ pub use approval::{
     Answer, AnswerFace, ApprovalCard, approval_answer_row, approval_card, approval_card_body,
     approval_card_framed, command_box,
 };
-pub use change_set::{ChangeKind, ChangeRow, change_set};
+pub use change_groups::{ChangeGroup, change_groups};
+pub use change_set::{
+    ActionOrder, ChangeKind, ChangeRow, ChangeSetOptions, KindMark, change_set, change_set_with,
+};
 pub use frame::{
     CardOptions, CardWidth, card_padding, card_style, card_with, dashed_card, dashed_outline,
 };
