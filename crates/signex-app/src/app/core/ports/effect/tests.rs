@@ -6,12 +6,13 @@ use signex_commands::admission::RuleId;
 use signex_commands::capability::Capability;
 use signex_io::{
     ActorId, BindEpoch, BindOutcome, Confine, DocumentStore, DocumentWrite, EffectScope, Expect,
-    Lost, OriginClass, Reply, StoreCapabilities, StoreKey, StoreRoots, VersionToken, WriteOutcome,
+    Lost, OriginClass, ReadOutcome, Reply, StoreCapabilities, StoreKey, StoreRoots, VersionToken,
+    WriteOutcome,
 };
 
 use super::{
-    Effect, EffectResult, InstalledPorts, MissingPort, PortSet, RequiredPort, SAVE_OVERDUE_AFTER,
-    perform, save_deadline,
+    Effect, EffectResult, InstalledPorts, MissingPort, NotPerformed, Performer, PortSet,
+    RequiredPort, SAVE_OVERDUE_AFTER, perform, save_deadline,
 };
 use crate::app::core::ports::admission::{Admitted, BindCompletion, BindHolder};
 use crate::app::core::project_id::ProjectId;
@@ -147,6 +148,20 @@ impl DocumentStore for TestStore {
             StoreAnswer::Panicked => panic!("the store panicked"),
         }
     }
+
+    /// Answers the key's last name as the document's bytes, once it saw the
+    /// scope `perform` passed.
+    fn read(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ReadOutcome>) {
+        match self.answer {
+            StoreAnswer::Written => {
+                assert_eq!(scope, &test_scope(), "perform passes the stamped scope");
+                let name = key.names().last().map(<[u8]>::to_vec).unwrap_or_default();
+                reply.send(Ok(name));
+            }
+            StoreAnswer::Dropped => drop(reply),
+            StoreAnswer::Panicked => panic!("the store panicked"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -154,6 +169,7 @@ enum Seen {
     Unsupported,
     Probe(u32),
     Write(WriteOutcome),
+    Read(ReadOutcome),
     Bound(BindCompletion),
     Released(bool),
     Lost,
@@ -198,6 +214,7 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             Ok(EffectResult::Unsupported(_)) => Seen::Unsupported,
             Ok(EffectResult::Probe(value)) => Seen::Probe(value),
             Ok(EffectResult::WriteDocument(outcome)) => Seen::Write(outcome),
+            Ok(EffectResult::ReadDocument(outcome)) => Seen::Read(outcome),
             Ok(EffectResult::RootBound(outcome)) => Seen::Bound(outcome),
             Ok(EffectResult::RootReleased(held)) => Seen::Released(held),
             Err(Lost) => Seen::Lost,
@@ -370,6 +387,73 @@ fn a_write_effect_from_a_read_row_is_refused_when_issued() {
     let ports = probe_ports(Some(Box::new(Doubling)));
     let seen = run(&ports, Effect::ProbeWrite(3), Capability::Save);
     assert_eq!(seen, [Seen::Probe(6)]);
+}
+
+/// The key of `name` under the store's root.
+fn document_key(name: &str) -> StoreKey {
+    StoreKey::root("/")
+        .and_then(|root| root.join(name))
+        .expect("a key")
+}
+
+/// What a performer for a command of `row` completes `effect` with, as a
+/// `Seen` so it compares.
+fn performed(
+    ports: &InstalledPorts,
+    row: Capability,
+    effect: Effect,
+) -> Result<Seen, NotPerformed> {
+    Performer::within(ports, &admitted(row), |performer| performer.perform(effect)).map(|result| {
+        match result {
+            EffectResult::ReadDocument(outcome) => Seen::Read(outcome),
+            EffectResult::Probe(value) => Seen::Probe(value),
+            EffectResult::Unsupported(_) => Seen::Unsupported,
+            _ => panic!("an answer no test effect gives"),
+        }
+    })
+}
+
+/// A job's performer issues its read under the command's stamp, the store
+/// gets the stamped scope (`TestStore::read` checks it), and its answer is
+/// what the job gets back.
+#[test]
+fn a_performer_reads_through_the_store_with_the_admitted_scope() {
+    let (ports, _) = TestStore::ports(StoreAnswer::Written);
+    let read = Effect::ReadDocument(document_key("a.snxsym"));
+    assert_eq!(read.needs(), Capability::Read);
+    let answer = performed(&ports, Capability::Read, read);
+    assert_eq!(answer, Ok(Seen::Read(Ok(b"a.snxsym".to_vec()))));
+}
+
+/// A performer issues only what its one stamp allows: a write from a `read`
+/// row and a root's release are refused before `perform`, so the probe port
+/// (absent here, which would answer `Unsupported`) is never reached.
+#[test]
+fn a_performer_refuses_an_effect_beyond_its_stamp() {
+    let ports = probe_ports(None);
+    let refused = Err(NotPerformed::Refused(RuleId::EffectExceedsCapability));
+    assert_eq!(
+        performed(&ports, Capability::Read, Effect::ProbeWrite(1)),
+        refused
+    );
+    let release = Effect::ReleaseRoot(document_key("p"));
+    assert_eq!(performed(&ports, Capability::Save, release), refused);
+    assert_eq!(
+        performed(&ports, Capability::Read, Effect::Probe(1)),
+        Ok(Seen::Unsupported)
+    );
+}
+
+/// A store that drops a read's reply leaves the job with `Lost`, never a
+/// wait that does not end.
+#[test]
+fn a_performer_reports_a_dropped_read_as_lost() {
+    let (ports, _) = TestStore::ports(StoreAnswer::Dropped);
+    let read = Effect::ReadDocument(document_key("a.snxsym"));
+    assert_eq!(
+        performed(&ports, Capability::Read, read),
+        Err(NotPerformed::Lost)
+    );
 }
 
 // The checks below need the time a save was issued. The core reads no clock,

@@ -1,8 +1,9 @@
 //! The effect envelope and `perform`, the core's single dispatcher (ADR-0006,
 //! "The effect contract (N10)"). Each 5a slice adds its effect, its result
 //! and its port member. The root binds of a project open are the first
-//! effects a front end issues; the document write of write-ledger.md Stage C
-//! is issued by no command yet.
+//! effects a front end issues; a project tree's symbol open is the first
+//! document read, issued through a [`Performer`]; the document write of
+//! write-ledger.md Stage C is issued by no command yet.
 
 use signex_commands::admission::RuleId;
 use signex_commands::capability::Capability;
@@ -10,11 +11,16 @@ use std::fmt;
 use std::time::{Duration, Instant};
 
 use signex_io::{
-    DocumentStore, DocumentWrite, Reply, StoreKey, StoreRoots, Unsupported, WriteOutcome,
+    DocumentStore, DocumentWrite, ReadOutcome, Reply, StoreKey, StoreRoots, Unsupported,
+    WriteOutcome,
 };
 
 use super::admission::{Admitted, BindCompletion, BindHolder, Purpose, effect_refusal};
 use crate::app::core::project_id::ProjectId;
+
+mod performer;
+
+pub(crate) use performer::{NotPerformed, Performer};
 
 /// How long a document save may go unanswered before the runner posts
 /// `Overdue` (write-ledger.md, Stage C; decided 2026-12-15, Hakan).
@@ -42,6 +48,8 @@ pub(crate) enum Effect {
         expect(dead_code, reason = "Stage C's save command issues the first write")
     )]
     WriteDocument(DocumentWrite),
+    /// Read the whole document at a key.
+    ReadDocument(StoreKey),
     /// Bind a store root for `holder` at a trusted open or a run's start.
     BindRoot { root: StoreKey, holder: BindHolder },
     /// Release a store root when what bound it closes.
@@ -69,6 +77,8 @@ pub(crate) enum EffectResult {
         expect(dead_code, reason = "Stage C's save command reads the first write")
     )]
     WriteDocument(WriteOutcome),
+    /// A document read's bytes, or why the store could not read them.
+    ReadDocument(ReadOutcome),
     /// A bind or rebind's answer, which only `perform` records.
     RootBound(BindCompletion),
     RootReleased(bool),
@@ -177,10 +187,11 @@ impl Effect {
     pub(crate) const fn needs(&self) -> Capability {
         match *self {
             Self::WriteDocument(_) => Capability::Save,
-            // Holding a folder open reads nothing and writes nothing.
-            Self::BindRoot { .. } | Self::ReleaseRoot(_) | Self::RebindRoot { .. } => {
-                Capability::Read
-            }
+            // A read; holding a folder open reads and writes nothing.
+            Self::ReadDocument(_)
+            | Self::BindRoot { .. }
+            | Self::ReleaseRoot(_)
+            | Self::RebindRoot { .. } => Capability::Read,
             #[cfg(test)]
             Self::Probe(_) => Capability::Read,
             #[cfg(test)]
@@ -196,7 +207,7 @@ impl Effect {
             Self::BindRoot { .. } | Self::ReleaseRoot(_) | Self::RebindRoot { .. } => {
                 Purpose::RootLifecycle
             }
-            Self::WriteDocument(_) => Purpose::Command,
+            Self::WriteDocument(_) | Self::ReadDocument(_) => Purpose::Command,
             #[cfg(test)]
             Self::Probe(_) | Self::ProbeWrite(_) => Purpose::Command,
         }
@@ -232,6 +243,11 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             ports
                 .document_store
                 .write(scope, write, reply.map(EffectResult::WriteDocument));
+        }
+        Effect::ReadDocument(key) => {
+            ports
+                .document_store
+                .read(scope, key, reply.map(EffectResult::ReadDocument));
         }
         Effect::BindRoot { root, holder } => {
             let reply = bind_reply(reply, holder, root.clone());

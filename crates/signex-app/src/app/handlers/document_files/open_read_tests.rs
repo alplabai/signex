@@ -39,6 +39,19 @@ fn workspace(dir: &Path) -> Signex {
     app_workspace(&dir.to_string_lossy(), &[])
 }
 
+/// [`workspace`] with the native ports and the project's folder bound as a
+/// store root, as a project open leaves it: a tree symbol open reads
+/// through them.
+fn bound_workspace(dir: &Path) -> Signex {
+    let mut app = workspace(dir);
+    app.configure_ports(crate::configure::native::native_ports())
+        .expect("the native set has every required port");
+    let project = app.document_state.projects[0].id;
+    let bind = app.bind_project_root(project, dir);
+    run_task(&mut app, bind);
+    app
+}
+
 /// Double-click `name` in the project tree: the task it returns, unrun.
 pub(super) fn open_from_tree(app: &mut Signex, name: &str) -> iced::Task<Message> {
     app.open_project_tree_document(&[0], name.to_string())
@@ -227,7 +240,7 @@ fn a_tree_symbol_opens_on_completion_and_a_corrupt_one_raises_the_card() {
     let bad = dir.path().join("b.snxsym");
     write_symbol(&good);
     std::fs::write(&bad, "not a symbol").expect("write");
-    let mut app = workspace(dir.path());
+    let mut app = bound_workspace(dir.path());
 
     let task = open_from_tree(&mut app, "g.snxsym");
     assert!(app.document_state.tabs.is_empty());
@@ -298,7 +311,7 @@ fn a_tree_draft_open_moves_no_revision() {
         .to_toml_string()
         .expect("encode");
     std::fs::write(&footprint, text).expect("write");
-    let mut app = workspace(dir.path());
+    let mut app = bound_workspace(dir.path());
     for (name, path) in [("g.snxsym", &symbol), ("f.snxfpt", &footprint)] {
         let task = open_from_tree(&mut app, name);
         run_task(&mut app, task);

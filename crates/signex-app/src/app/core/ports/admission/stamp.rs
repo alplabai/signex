@@ -33,10 +33,6 @@ impl fmt::Display for NotAdmitted {
 impl Admission {
     /// Admit a command of `action` for `subject` on `project`, whose effects
     /// reach `target`: the decision, then the scope over the bound roots.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "Stage C's save is the first command it admits")
-    )]
     pub(crate) fn admit(
         &self,
         subject: &Subject,
