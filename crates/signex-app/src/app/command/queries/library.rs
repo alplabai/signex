@@ -16,7 +16,7 @@ use crate::app::command::part_operands::library_row;
 use crate::library::state::OpenLibrary;
 
 mod placed;
-use placed::placed_part_row;
+use placed::{NAME_THE_SHEET, Placed, placed_part_row};
 
 impl Signex {
     pub(super) fn query_library(&self, args: &CommandArgs) -> Answer {
@@ -65,11 +65,12 @@ fn part_answer(app: &Signex, args: &CommandArgs, library: &OpenLibrary, part: &s
     let (found, resolved_from) = match library_row(library, part) {
         Ok(found) => (found, None),
         Err(refusal) => match placed_part_row(app, args, library, part) {
-            Some(resolved) => {
+            Placed::Row(resolved) => {
                 let (found, from) = resolved?;
                 (found, Some(from))
             }
-            None => return Err(refusal),
+            Placed::NoSheet => return Err(format!("{refusal}; {NAME_THE_SHEET}")),
+            Placed::NotPlaced => return Err(refusal),
         },
     };
     let rows = library_rows(library, Some(&found), None);

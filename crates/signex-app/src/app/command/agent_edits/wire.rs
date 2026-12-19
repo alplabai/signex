@@ -20,7 +20,7 @@ pub struct EditSpec {
 }
 
 /// The text of an operand given as JSON: a string, a number, a boolean,
-/// `[x, y]` for a point, a list of uuid strings for `ids`, or a list of
+/// `[x, y]` for a point, a list of strings for `ids`, `part` or `query`, or a list of
 /// objects (the `edits` of `apply_edits`) as compact JSON.
 pub fn operand_text(name: &str, value: &Value) -> Result<String, String> {
     if name.contains('=') {
@@ -36,12 +36,17 @@ pub fn operand_text(name: &str, value: &Value) -> Result<String, String> {
         Value::Array(items) if name == "documents" && items.iter().all(Value::is_string) => {
             Ok(value.to_string())
         }
-        // The targets `ids` (#2326) as a JSON list reads as its comma form.
-        Value::Array(items) if name == "ids" && items.iter().all(Value::is_string) => Ok(items
-            .iter()
-            .filter_map(Value::as_str)
-            .collect::<Vec<_>>()
-            .join(",")),
+        // The targets `ids` (#2326), and the `part` / `query` lists of the
+        // library lookups, as a JSON list read as their comma form.
+        Value::Array(items)
+            if matches!(name, "ids" | "part" | "query") && items.iter().all(Value::is_string) =>
+        {
+            Ok(items
+                .iter()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+                .join(","))
+        }
         Value::Array(point) => match point.as_slice() {
             [Value::Number(x), Value::Number(y)] => Ok(format!("{x},{y}")),
             _ => Err(format!("operand `{name}` must be [x, y] when it is a list")),
@@ -773,6 +778,19 @@ mod tests {
         assert_eq!(operand_text("ids", &json!([])).unwrap(), "");
         assert!(operand_text("ids", &json!(["a", 1])).is_err());
         assert!(operand_text("summary", &list).is_err());
+    }
+
+    /// The library lookups' `part` and `query` lists arrive as JSON string
+    /// lists and read as the same comma text.
+    #[test]
+    fn part_and_query_lists_of_strings_read_as_comma_text() {
+        let list = json!(["R-1", "C-1"]);
+        assert_eq!(operand_text("part", &list).unwrap(), "R-1,C-1");
+        assert_eq!(
+            operand_text("query", &json!(["10k", "LM317"])).unwrap(),
+            "10k,LM317"
+        );
+        assert!(operand_text("part", &json!(["R-1", 2])).is_err());
     }
 
     #[test]
