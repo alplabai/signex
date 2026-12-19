@@ -9,6 +9,7 @@
 //! unit that is not placed is not listed.
 
 use serde_json::{Value, json};
+use signex_types::net::Netlist;
 use signex_types::schematic::{InstancePath, Pin, Point, SchematicSheet, Symbol, pin_tips};
 
 use super::{Answer, text_operand};
@@ -60,14 +61,17 @@ fn part_units<'a>(
 /// The `pins` array for the placed units of `designator` on `sheet`: one
 /// entry per placed unit for each pin it shows, as the netlist emits a
 /// terminal at every placed unit's tip. A pin shared by all units (unit 0)
-/// is marked `shared`.
+/// is marked `shared`. Each pin's `net` is the sheet's netlist net it is a
+/// terminal of, `null` when it is on none.
 pub(super) fn pins_of(
     sheet: &SchematicSheet,
     designator: &str,
     paths: &[InstancePath],
 ) -> Result<Vec<Value>, String> {
+    let units = part_units(sheet, designator, paths)?;
+    let netlist = signex_net::build_netlist(sheet);
     let mut pins = Vec::new();
-    for sym in part_units(sheet, designator, paths)? {
+    for sym in units {
         let lib = sheet
             .resolve_lib_symbol(sym)
             .ok_or_else(|| format!("the library symbol `{}` is not in this sheet", sym.lib_id))?;
@@ -80,10 +84,18 @@ pub(super) fn pins_of(
                 "unit": sym.unit,
                 "shared": lp.unit == 0 && lib.unit_count() > 1,
                 "position": [tip.x, tip.y],
+                "net": net_of_pin(&netlist, sym.uuid, pin_id(&lp.pin)),
             }));
         }
     }
     Ok(pins)
+}
+
+/// The name of the net whose terminals hold pin `pin` of `symbol`.
+fn net_of_pin(netlist: &Netlist, symbol: uuid::Uuid, pin: &str) -> Option<String> {
+    (netlist.nets.iter())
+        .find(|net| (net.terminals.iter()).any(|t| t.symbol == symbol && t.pin == pin))
+        .map(|net| net.name.clone())
 }
 
 /// One pin of a placed unit, as a reference to it reads it.

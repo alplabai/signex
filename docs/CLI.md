@@ -325,8 +325,11 @@ the active document. `list_documents`, `document_info`, `resolve`,
 `answered` with the answer in `data`. `query_pins document=<doc> designator=U1`
 answers with `pins`, one entry per pin of every placed unit of that part
 (`number`, `name`, `electrical_type`, `hidden`, `unit`, `shared`, `position` as
-`[x, y]` in mm; `shared` is true for a pin every unit of a multi-unit part
-carries, which has an entry at each placed unit's tip). The designator is the
+`[x, y]` in mm, `net`; `shared` is true for a pin every unit of a multi-unit part
+carries, which has an entry at each placed unit's tip). `net` is the name of
+the net the sheet's netlist makes the pin a terminal of, as `apply_edits`
+answers a wire's net, and `null` when the pin is on no net (nothing lands on
+its tip; a power port only touching it is no connection). The designator is the
 one the netlist prints, matched exactly. An unknown or ambiguous designator, a
 power port, a document that is not a schematic or one that cannot be read, or
 a project whose sheet hierarchy is not read yet, is refused with the reason.
@@ -351,7 +354,12 @@ applies them to one sheet as one undo step, and `revert` takes that step back
 revision) back to those revisions as one undo step, refusing a document with
 unsaved changes unless `allow_dirty=true` (#3894), and refusing the call when a
 document moved past the revision its `expect_revisions` object gives for it
-(#3931). All three answer in `data`.
+(#3931). All three answer in `data`. An `apply_edits` answer holds each
+edit's answer in `results`; a label or power port edit answers
+`{"net": {"name": ..}}`, the net it is on once the list has run (`null` when
+it is on no net), and the list adds `nets` (every net its edits touched, by
+name, with its `pins`) and `warnings` (a power port it placed on a part's pin
+without a wire, which does not connect), each only when not empty.
 See [AGENT_EDITS.md](AGENT_EDITS.md).
 
 ```

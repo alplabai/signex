@@ -12,7 +12,8 @@ use signex_engine::{CommandResult, DocumentPatch, Engine, EngineError, UndoGroup
 
 use super::apply::{Prepared, Ran, file_name, refused};
 use super::end_cuts::Cuts;
-use super::final_state::{ListedRun, open_end_refusal, settle_wire_nets};
+use super::final_state::{ListedRun, open_end_refusal};
+use super::item_nets::{ListNets, SheetItems, Touched, settle_list_nets, touched_by};
 use super::joined::{joined_paths, roll_back_joined, settle_joined, take_joined};
 use crate::app::state::JoinedSheet;
 use crate::app::{Message, Signex};
@@ -84,6 +85,10 @@ struct Executed {
     runs: Vec<ListedRun>,
     /// Which edit cut off an end of those wires that met something.
     cuts: Cuts,
+    /// The labels, power ports and junctions the edits placed or renamed.
+    touched: Vec<Touched>,
+    /// The list's `nets` and `warnings`, settled once every edit has run.
+    nets: ListNets,
 }
 
 /// Run every edit with the target set to the sheet it acts on. The refresh a
@@ -99,12 +104,16 @@ fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared]) -> Execut
         joined: Vec::new(),
         runs: Vec::new(),
         cuts: Cuts::default(),
+        touched: Vec::new(),
+        nets: ListNets::default(),
     };
     for (index, edit) in edits.iter().enumerate() {
         let state = &mut app.document_state.agent_edits;
         state.target = Some(edit.path.clone());
         state.owed = DocumentPatch::NONE;
+        let before = SheetItems::on(app, &edit.path);
         let done = (edit.handler)(app, &edit.args);
+        (ran.touched).extend(touched_by(app, index, &edit.path, before));
         let taken = std::mem::take(&mut app.document_state.agent_edits.owed);
         *ran.owed.entry(edit.path.clone()).or_default() |= taken;
         let placed = app.document_state.take_placed_runs();
@@ -226,7 +235,7 @@ fn run_listed(
         roll_back_joined(app, &ran.joined);
         return refused(format!("{reason}. Nothing was applied"));
     }
-    settle_wire_nets(app, &ran.runs, &mut ran.results);
+    ran.nets = settle_list_nets(app, &ran.runs, &ran.touched, &mut ran.results);
     let all: Vec<PathBuf> = (sheets.iter().cloned())
         .chain(joined_paths(&ran.joined))
         .collect();
@@ -337,5 +346,6 @@ fn finish(
             .collect();
         object.insert("sheets".to_string(), Value::Array(sheets));
     }
+    ran.nets.add_to(&mut answer);
     (CommandOutcome::Answered(answer), Task::batch(ran.tasks))
 }

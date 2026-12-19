@@ -20,7 +20,8 @@
 use std::collections::HashMap;
 
 use signex_net::pt_key;
-use signex_types::schematic::{SelectedKind, net_label_name};
+use signex_types::schematic::{SchematicSheet, SelectedKind, net_label_name};
+use uuid::Uuid;
 
 use crate::context::{ErcContext, ErcPin, ErcSymbol, connection_gate};
 use crate::diagnostic::Diagnostic;
@@ -48,11 +49,76 @@ fn port_pair(a: &ErcSymbol, b: &ErcSymbol) -> bool {
     named_port(a) && named_port(b)
 }
 
+/// One pin of one placed symbol.
+type PlacedPin<'a> = (&'a ErcSymbol, &'a ErcPin);
+
+/// A power port whose pin sits on a part's pin with nothing there to connect
+/// them: the case of this rule with a port. A command client that placed the
+/// port is told so (`docs/AGENT_EDITS.md`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PortOnPin {
+    /// The power port symbol.
+    pub port: Uuid,
+    /// The port's value, the net it names.
+    pub net: String,
+    /// The part's pin, `designator.pin`.
+    pub pin: String,
+}
+
+/// Every [`PortOnPin`] on `sheet`, by this rule's own test.
+#[must_use]
+pub fn power_ports_on_pins(sheet: &SchematicSheet) -> Vec<PortOnPin> {
+    let ctx = ErcContext::from_snapshot(sheet);
+    let mut found = Vec::new();
+    for [a, b] in touching_pairs(&ctx) {
+        let ((port, _), (symbol, pin)) = match (a.0.is_power, b.0.is_power) {
+            (true, false) => (a, b),
+            (false, true) => (b, a),
+            _ => continue,
+        };
+        found.push(PortOnPin {
+            port: port.uuid,
+            net: port.value.clone(),
+            pin: pin_label(symbol, pin),
+        });
+    }
+    found
+}
+
 pub(crate) fn pins_touch_not_connected(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
+    for [(first_symbol, first_pin), (symbol, pin)] in touching_pairs(ctx) {
+        let (subject, advice) = if first_symbol.is_power || symbol.is_power {
+            (
+                "",
+                "pin sits on a power port without a wire — connect with a wire or move the port",
+            )
+        } else {
+            ("Pins ", "add a wire")
+        };
+        out.push(
+            Diagnostic::new(
+                RuleKind::PinsTouchNotConnected,
+                format!(
+                    "{subject}{} and {} touch but are not connected — {advice}",
+                    pin_label(first_symbol, first_pin),
+                    pin_label(symbol, pin),
+                ),
+                pin.world_pos,
+            )
+            .with_primary(sel(first_symbol.uuid, SelectedKind::Symbol))
+            .with_peer(sel(symbol.uuid, SelectedKind::Symbol))
+            .at_pin_number(format!("{}/{}", first_pin.anchor(), pin.anchor())),
+        );
+    }
+}
+
+/// The pin pairs this rule flags, each as (the first pin placed at the point,
+/// the other pin), in a deterministic order.
+fn touching_pairs(ctx: &ErcContext) -> Vec<[PlacedPin<'_>; 2]> {
     // The shared gate: the same anchors `build_netlist` treats as a connection.
     let anchors = connection_gate(&ctx.wires, &ctx.junctions, &ctx.labels, &ctx.no_connects);
 
-    let mut by_point: HashMap<(i64, i64), Vec<(&ErcSymbol, &ErcPin)>> = HashMap::new();
+    let mut by_point: HashMap<(i64, i64), Vec<PlacedPin<'_>>> = HashMap::new();
     for symbol in &ctx.symbols {
         for pin in &symbol.pins {
             by_point
@@ -71,14 +137,16 @@ pub(crate) fn pins_touch_not_connected(ctx: &ErcContext, out: &mut Vec<Diagnosti
         pins.sort_by_key(|(s, p)| (s.uuid, p.anchor()));
     }
 
+    let mut pairs = Vec::new();
     for (_, pins) in points {
-        let Some(&(first_symbol, first_pin)) = pins.first() else {
+        let Some(&first) = pins.first() else {
             continue;
         };
+        let (first_symbol, first_pin) = first;
         if anchors.contains(&first_pin.world_pos) {
             continue;
         }
-        // Report each pin of a different symbol against the first pin placed
+        // Each pin of a different symbol pairs with the first pin placed
         // there, so a stack of three parts names every pair member once.
         for &(symbol, pin) in pins.iter().skip(1) {
             if symbol.uuid == first_symbol.uuid {
@@ -87,28 +155,8 @@ pub(crate) fn pins_touch_not_connected(ctx: &ErcContext, out: &mut Vec<Diagnosti
             if port_pair(first_symbol, symbol) {
                 continue;
             }
-            let (subject, advice) = if first_symbol.is_power || symbol.is_power {
-                (
-                    "",
-                    "pin sits on a power port without a wire — connect with a wire or move the port",
-                )
-            } else {
-                ("Pins ", "add a wire")
-            };
-            out.push(
-                Diagnostic::new(
-                    RuleKind::PinsTouchNotConnected,
-                    format!(
-                        "{subject}{} and {} touch but are not connected — {advice}",
-                        pin_label(first_symbol, first_pin),
-                        pin_label(symbol, pin),
-                    ),
-                    pin.world_pos,
-                )
-                .with_primary(sel(first_symbol.uuid, SelectedKind::Symbol))
-                .with_peer(sel(symbol.uuid, SelectedKind::Symbol))
-                .at_pin_number(format!("{}/{}", first_pin.anchor(), pin.anchor())),
-            );
+            pairs.push([first, (symbol, pin)]);
         }
     }
+    pairs
 }
