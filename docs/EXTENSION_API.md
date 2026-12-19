@@ -325,7 +325,13 @@ draft while the dialog previews one. A view sizes its text and gaps from it
 rather than from `TypeScale::DEFAULT`, so it follows the preference. The
 type is `extension::styles::TextScale`. A panel, a full-window surface, a
 Project Options section, a New Project step and a title bar item read the
-live scale; a Start-screen section reads the default size for now. A message the
+live scale; a Start-screen section reads the default size for now. A title
+bar item's control box and frame stay fixed in pixels (see "Control width"
+and "Round"); only what the item draws inside them follows the scale. The
+approval card parts (`approval_card`, `approval_card_body`,
+`approval_answer_row`, `headed_card`) take their body text size from the
+caller: pass `cx.text_scale().type_scale.body` so they follow the
+preference. A message the
 view sends is made with `ExtensionMsg::for_view(owner, key, payload)`; the
 update loop hands it to that surface's `update`. A key the extension did not
 register sends it to the extension's own `update`. A panel and a section of
@@ -633,6 +639,9 @@ so those two behave as before.
   38 px title bar less room for a 2 px ring above and below. Without it
   the control is the theme toggle's 28 px wide at the text-field height,
   as before. `TitleBarItemShape::control_width` reads it back, clamped.
+  These lengths are fixed pixels and do not follow the editor's text
+  scale: size what the control draws from `cx.text_scale()` so it still
+  fits the box at the largest Text size.
 - **Round.** `round()` draws a bare control round: its hover fill, and
   its fill while the popover is open, is a circle as wide as the control
   (28 px by default, or the `with_control_width` width), and the control
@@ -1735,6 +1744,14 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   editor's text scale, `ViewContext::text_scale`, and
   `extension::styles::{TextScale, TypeScale, Spacing}` (#4084; see "Views:
   panels and sections").
+- Added within version 1 (an addition, so the version stays 1): whether a
+  title bar item's popover is open, `ViewContext::item_open`, and the
+  item's tooltip, `TitleBarView::tooltip` (#4039; see "Title bar item").
+- Added within version 1 (an addition, so the version stays 1): a title
+  bar control's width and shape (`TitleBarItemShape::{with_control_width,
+  control_width, MIN_CONTROL_WIDTH, MAX_CONTROL_WIDTH, round, is_round,
+  without_popover_padding, has_popover_padding}`, #4039; see "Title bar
+  item").
 
 ## Implementation notes (version 1 defaults)
 
