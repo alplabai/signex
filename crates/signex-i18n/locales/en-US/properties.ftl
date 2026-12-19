@@ -134,6 +134,23 @@ properties-rail-rename-refused = Properties: the power rail { $old } was not ren
 # All) is dropped (#3320; Caner, 2026-11-30). $old and $new are the net
 # names; $sheet is the sheet's file name.
 properties-rail-rename-dropped = Rail rename { $old } → { $new } on { $sheet } was dropped: the sheet closed
+# A rail rename that joined or split nets goes through and says so (#4071).
+# $nets is, for a join, the old names of each group of nets that are one now,
+# groups parted by "; "; for a split, properties-rail-split-net entries.
+# $left is a list of properties-rail-left-* entries.
+properties-rail-joined-nets = Properties: renaming the power rail { $old } to { $new } joined nets that were separate: { $nets }. Undo the rename if you did not mean to join them.
+properties-rail-split-nets = Properties: renaming the power rail { $old } to { $new } split a net: { $nets }. Undo the rename if you did not mean to split it.
+properties-rail-split-nets-left = Properties: renaming the power rail { $old } to { $new } split a net: { $nets }. Still named { $old }: { $left }.
+# $net is the net's old name, $nets the names of the nets it is now.
+properties-rail-split-net = { $net } is now { $nets }
+# $name is the net name, $sheet the sheet's file name.
+properties-rail-left-label = label { $name } on { $sheet }
+properties-rail-left-sheet-entry = sheet entry { $name } on { $sheet }
+properties-rail-left-sheet-pin = sheet pin { $name } on { $sheet }
+# $why is the error's text.
+properties-rail-nets-unchecked = Properties: the power rail { $old } was renamed to { $new }, but whether that joined or split nets could not be checked: { $why }
+# $sheets is a list of file names.
+properties-rail-nets-sheets-missing = Properties: the power rail { $old } was renamed to { $new }, but nets joined or split through these sheets were not checked, because they were not read: { $sheets }.
 properties-rail-why-empty = a rail needs a name.
 properties-rail-why-port-gone = the port changed or is no longer there.
 properties-rail-why-stale = the project's sheets kept changing while they were read. Try again.

@@ -95,6 +95,7 @@ mod layer_strip_operands;
 #[cfg(test)]
 mod library_dialog_operand_tests;
 mod library_dialog_operands;
+mod library_named;
 #[cfg(test)]
 mod library_recovery_operand_tests;
 mod library_recovery_operands;

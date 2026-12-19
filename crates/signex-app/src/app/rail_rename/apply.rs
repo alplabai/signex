@@ -2,16 +2,15 @@
 //! change every sheet of the rail as one undo group. Sheets that changed under
 //! a read are read again; anything else that stops it changes nothing.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
 use signex_i18n::{ids, t};
-use signex_types::schematic::SchematicSheet;
 
 use super::{
-    MAX_READS, RailProblem, RailRead, RailRename, RailRenameMsg, RunningRename, holds_rail,
+    MAX_READS, RailProblem, RailRead, RailRename, RailRenameMsg, RunningRename, holds_rail, nets,
     rail_commands, read_rail,
 };
 use crate::app::path_op_jobs::run_blocking;
@@ -35,7 +34,7 @@ impl Signex {
         let symbol = engine.document().symbols.iter().find(|s| s.uuid == port)?;
         let names_rail = symbol.is_power
             && !signex_net::is_power_flag(&symbol.lib_id)
-            && !symbol.value.is_empty();
+            && signex_types::schematic::net_join_key(&symbol.value).is_some();
         names_rail.then(|| {
             RailRename::new(
                 sheet.to_path_buf(),
@@ -65,7 +64,8 @@ impl Signex {
             return;
         }
         let edits = BTreeMap::from([(rename.sheet.clone(), ())]);
-        self.write_rail(&rename, edits, &HashMap::new());
+        let read = Arc::new(nets::loose_read(self, &rename.sheet));
+        self.write_rail(&rename, edits, &read);
     }
 
     /// Start the next queued rename's read, unless one is running. Run by the
@@ -112,6 +112,10 @@ impl Signex {
         match msg {
             RailRenameMsg::Read { job, result } => self.rail_read_finished(job, result),
             RailRenameMsg::DiskChecked { job, result } => self.rail_disk_checked(job, result),
+            RailRenameMsg::NetsCompared(compared) => {
+                nets::say_nets(self, &compared);
+                Task::none()
+            }
         }
     }
 
@@ -203,7 +207,7 @@ impl Signex {
     }
 
     /// Check the live sheets against the read, then change them.
-    fn write_running_rail(&mut self, read: &RailRead) {
+    fn write_running_rail(&mut self, read: &Arc<RailRead>) {
         let Some(running) = self.document_state.rail_rename.running.take() else {
             return;
         };
@@ -211,7 +215,7 @@ impl Signex {
         let edits = self.rail_members(&rename, read);
         match self.rail_problem(&rename, running.project, &edits) {
             Some(problem) => self.refuse_rail(&rename, &problem),
-            None => self.write_rail(&rename, edits, &read.loaded),
+            None => self.write_rail(&rename, edits, read),
         }
     }
 
@@ -250,21 +254,28 @@ impl Signex {
             .map(|path| RailProblem::Shared(path.clone()))
     }
 
-    /// One undo group over `edits`, all or nothing.
+    /// One undo group over `edits`, all or nothing, then the net check.
     fn write_rail(
         &mut self,
         rename: &RailRename,
         edits: BTreeMap<PathBuf, ()>,
-        loaded: &HashMap<PathBuf, SchematicSheet>,
+        read: &Arc<RailRead>,
     ) {
         let write = SheetWrite {
             label: LABEL,
             outcome: "renamed",
             kind: UndoGroupKind::RailRename,
-            loaded,
+            loaded: &read.loaded,
         };
         let (old, new) = (rename.old.as_str(), rename.new.as_str());
-        match self.write_sheets_as_group(&write, edits, |doc, _| rail_commands(doc, old, new)) {
+        let check = nets::check_before(self, rename, read);
+        let edited = edits.clone();
+        let written =
+            self.write_sheets_as_group(&write, edits, |doc, _| rail_commands(doc, old, new));
+        if written.as_ref().is_ok_and(|sheets| *sheets > 0) {
+            nets::queue_check(self, check, &edited);
+        }
+        match written {
             Ok(sheets) if sheets > 1 => crate::diagnostics::log_info(
                 t!(self.ui_state.i18n, ids::PROPERTIES_RAIL_RENAMED,
                     "old" => old,

@@ -211,19 +211,20 @@ fn a_project_without_a_pick_saves_byte_identical() {
 }
 
 /// #2793: a `.snxprj` as the build before the picks saved it (a line with
-/// rows, no pick, fixed cell or variants) reopens and saves the same bytes.
-/// The fixture's `dir` is a placeholder for the temp folder, which is what
-/// `parse_project` fills in on a reopen.
+/// rows, no pick, fixed cell or variants) reopens and saves the same bytes,
+/// but for `dir`: the previous build wrote the folder (the fixture's
+/// placeholder, the temp folder here), a save now writes `""` (#4049).
 #[test]
 fn a_project_saved_by_the_previous_build_reopens_and_saves_byte_identical() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("P.snxprj");
     let escaped = serde_json::to_string(&dir.path().display().to_string()).unwrap();
-    let fixture = include_str!("../../tests/fixtures/project/previous_build_bom_alternates.snxprj")
-        .replace("\"@DIR@\"", &escaped);
+    let raw = include_str!("../../tests/fixtures/project/previous_build_bom_alternates.snxprj");
+    let fixture = raw.replace("\"@DIR@\"", &escaped);
     std::fs::write(&path, &fixture).unwrap();
     write_project(&path, &parse_project(&path).unwrap()).unwrap();
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), fixture);
+    let expected = raw.replace("\"@DIR@\"", "\"\"");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), expected);
 }
 
 /// #2793: a build before the pick (which declares only `line` and `rows`)

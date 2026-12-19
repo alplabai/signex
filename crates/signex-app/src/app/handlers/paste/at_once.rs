@@ -10,7 +10,7 @@ use signex_types::schematic::Point;
 
 use super::PasteSeed;
 use crate::app::Signex;
-use crate::app::handlers::clipboard_workflows::designator_rule;
+use crate::app::handlers::clipboard_workflows::{designator_rule, paste_target_power};
 use crate::app::mutation_gateway::MutationOutcome;
 use crate::smart_paste::SmartPasteState;
 use crate::smart_paste::plan::{self, NetAfter};
@@ -60,7 +60,8 @@ impl Signex {
                 .arg("path", target.display().to_string()));
         }
         let source = copied.payload.fragment();
-        state.copied_nets = plan::copied_nets(source);
+        state.target_power = paste_target_power(self, &target);
+        state.copied_nets = plan::copied_nets(source, &state.target_power);
         state.names_in_use = self.paste_names_in_use(&target, seed.net_names.clone());
         state.unread_sheets = seed.sheets_unread();
         let input = state
@@ -76,7 +77,7 @@ impl Signex {
         if !unread.is_empty() {
             return Err(Translatable::new(ids::SMART_PASTE_SHEET_UNREAD).arg("sheets", unread));
         }
-        let copies = plan::copies_payload(&copied.payload, &input);
+        let copies = plan::copies_payload(&copied.payload, &input, &state.target_power);
         let numbered = self
             .paste_numbering_over(
                 &target,

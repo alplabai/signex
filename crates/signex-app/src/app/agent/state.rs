@@ -52,6 +52,9 @@ pub(crate) struct AgentState {
     pub(crate) journals_on: bool,
     /// The name a headless run gave itself, for the lines of its commands.
     pub(crate) run_client: Option<String>,
+    /// The file a headless run was started on: the one project its library
+    /// names are read against (#4048). `None` in the window.
+    pub(crate) run_project: Option<PathBuf>,
     /// Whether the request being answered got as far as its command's
     /// handler; a refusal before that is an access event.
     pub(super) reached_handler: bool,
@@ -166,6 +169,7 @@ impl AgentState {
             origin: super::Origin::Person,
             journals_on: false,
             run_client: None,
+            run_project: None,
             reached_handler: false,
             journal,
             admission_journal,

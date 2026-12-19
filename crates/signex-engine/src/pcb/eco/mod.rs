@@ -74,6 +74,8 @@ mod fixture;
 #[cfg(test)]
 mod group_tests;
 #[cfg(test)]
+mod label_port_join_tests;
+#[cfg(test)]
 mod net_tests;
 #[cfg(test)]
 mod net_tie_tests;

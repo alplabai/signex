@@ -39,6 +39,7 @@ impl RuleKind {
             RuleKind::BusLabelOnWire => "bus_label_on_wire",
             RuleKind::NetMultipleNames => "net_multiple_names",
             RuleKind::LocalLabelNameOnOtherSheets => "local_label_name_on_other_sheets",
+            RuleKind::LocalLabelMissesGlobalNet => "local_label_misses_global_net",
             RuleKind::PartWithoutFootprint => "part_without_footprint",
             RuleKind::PartWithoutValue => "part_without_value",
             RuleKind::PartWithoutMpn => "part_without_mpn",

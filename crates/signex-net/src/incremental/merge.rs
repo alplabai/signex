@@ -1,8 +1,8 @@
 //! Level two of the derivation: clusters joined by name, then the nets.
 //!
 //! The rules are the netlist's (`merge_named_labels` and `merge_power_ports`):
-//! same-text `Net` / `Global` / `Power` labels join, and `Global` / `Power`
-//! labels join the power ports of the same value (text and value compared by
+//! same-text `Net` / `Global` / `Power` labels join, and they join the power
+//! ports of the same value (#4046; text and value compared by
 //! `net_join_key`, #3682), and same-path signal harness entries join
 //! (`join_entry_nets`). The name of a net is the best of its
 //! labels and port values; a net with no label takes the value of the first
@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use super::level1::Cluster;
 use crate::PointMap;
-use crate::build::best_net_name_of;
+use crate::build::{best_net_name_of, label_joins_by_name};
 use crate::signature::NetSignature;
 use crate::uf::Key;
 
@@ -85,11 +85,10 @@ fn first_port<'a>(
 /// What joins clusters into one net.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) enum GroupKey {
-    /// The label namespace: `Net`, `Global` and `Power` labels of one text.
-    Label(String),
-    /// The power namespace: `Global` / `Power` labels and power ports of one
-    /// value.
-    Power(String),
+    /// The one name namespace of a sheet: labels of a kind
+    /// [`label_joins_by_name`] accepts and power ports, of one text or value
+    /// (#4046).
+    Name(String),
     /// Same-path entries of signal harness bundles, by the join's least
     /// entry point (`crate::harness::entry_joins`, #2657).
     Harness(Key),
@@ -102,19 +101,13 @@ pub(super) fn name_groups(cluster: &Cluster) -> Vec<GroupKey> {
         let Some(key) = net_join_key(&label.text) else {
             continue;
         };
-        if matches!(
-            label.kind,
-            LabelType::Global | LabelType::Power | LabelType::Net
-        ) {
-            groups.push(GroupKey::Label(key.to_string()));
-        }
-        if matches!(label.kind, LabelType::Global | LabelType::Power) {
-            groups.push(GroupKey::Power(key.to_string()));
+        if label_joins_by_name(label.kind) {
+            groups.push(GroupKey::Name(key.to_string()));
         }
     }
     for (_, value) in &cluster.ports {
         if let Some(key) = net_join_key(value) {
-            groups.push(GroupKey::Power(key.to_string()));
+            groups.push(GroupKey::Name(key.to_string()));
         }
     }
     groups.extend(cluster.harness.iter().copied().map(GroupKey::Harness));

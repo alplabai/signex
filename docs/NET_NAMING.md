@@ -107,7 +107,7 @@ existing designs keep the nets they have.
 
 | Kind | Reach |
 |---|---|
-| Net label | Its own sheet only. It never crosses to another sheet. |
+| Net label | Its own sheet only, where it joins every same-name net label, Port, power label and power port. It never crosses to another sheet by itself. |
 | Port (global label) | Every sheet in the project, joined by name. |
 | Sheet entry (hierarchical label) | Only through the matching pin on the parent's sheet symbol. Each placement of a child sheet keeps its own nets. |
 | Power port and power label | Every sheet in the project, joined by name. |
@@ -116,6 +116,38 @@ In plain terms: a net label connects wires only on the sheet it is on. Two net
 labels named `SDA` on two sheets are two separate nets. To carry a signal
 across sheets, use a Port, or a sheet entry wired to a pin on the parent's
 sheet symbol.
+
+A net label and a power port of the same name on one sheet are one net
+(#4046). A net label `GND` beside a `GND` power port on its sheet is on that
+port's net, so it reaches every sheet's `GND` through the port. On a sheet with
+no same-name Port, power label or power port, a net label `GND` stays that
+sheet's own net, even when another sheet has a `GND` port. Up to 2026-12-18 a net label did not
+join a same-name power port on its sheet: the two were separate nets and the
+netlist suffixed one (`GND_3`). Designs that had that split now get one net,
+and Update PCB lists the join as changes to review. `signex_net::label_joins_by_name`
+holds the rule.
+
+**Renaming a rail.** Renaming a power port renames what the netlist joins to it
+by name, in one undo step, so the net does not split (#4071): every power port,
+power label and Port of the name on the project's sheets, closed ones included,
+and the net labels of the name on each sheet that has one of those. Names
+compare without their surrounding whitespace. A net label on a sheet without
+one is that sheet's own net and keeps its name. So do a sheet entry, the pin on
+the parent's sheet symbol and the member names of a bus.
+
+A rename can still change which pins are one net. It joins two nets when the
+new name is in use: a Port, power label or power port of that name anywhere, or
+a net label of that name on a sheet of the rail. It splits the net when part of
+it hung on a name that stayed: a sheet pin bound to a Port of the old name, or a
+bus member. The rename goes through either way, as one undo step, and Messages
+warns: one line names the nets it joined, one the nets it split and the sheet
+pins, sheet entries and net labels that still have the old name. (ERC alone
+does not show the split: a pin that still matches a sheet entry of the child is
+not reported.) The warnings compare the component pins of the project netlist
+before and after the rename, so a net that only got another name is not
+reported. A sheet that is missing or refused, or that a loose sheet places, is
+not in the comparison, and a warning names it. A net without a component pin,
+and anything under a Compile Mask, is not compared, and no warning says so.
 
 A child sheet placed twice is two placements of one file. A sheet entry `X` in
 it joins whatever the parent wires to `X` on each placement, so the two
@@ -128,3 +160,10 @@ label and the sheets and says to use a Port or a sheet entry. It checks the
 sheet being checked and the sheets below it. The rule is
 `crates/signex-erc/src/rules/local_label_other_sheets.rs`; the stitching rule
 is ADR-0002 D8.
+
+**Local label misses its global net** (Warning, #4051) fires when a net
+label's name is a power port, power label or Port on another sheet, its own
+sheet has none of them, and the project netlist does not put it on that net
+(a sheet entry can). It is the case above where a name on another sheet keeps
+the first rule quiet. Rule text: `docs/ERC_RULES.md`, "Local labels and
+global names".

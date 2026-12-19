@@ -1,9 +1,8 @@
 //! Round-trip corpus for `.snxprj` project files (#337).
 //!
-//! `parse_project` patches `dir` to the file's real location, so that one key
-//! is never byte-comparable; fixtures store `"dir": ""` and the harness
-//! restores that placeholder after a save. Everything else, including key
-//! order and unknown keys, must reproduce the fixture exactly.
+//! `parse_project` patches `dir` to the file's real location in memory, and
+//! a save writes it as `""` (#4049), as the fixtures store it. Every byte,
+//! including key order and unknown keys, must reproduce the fixture exactly.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -27,21 +26,26 @@ fn fixtures() -> Vec<PathBuf> {
     found
 }
 
-/// Load `path` from a scratch copy, save it back, and return the saved text
-/// with the patched `dir` turned back into the fixture's empty placeholder.
+/// Load `path` from a scratch copy, save it back, and return the saved text.
+/// The scratch folder is in memory as `dir` and never in the saved text.
 fn resave(path: &Path) -> String {
     let scratch = tempfile::tempdir().unwrap();
     let copy = scratch.path().join(path.file_name().unwrap());
     fs::copy(path, &copy).unwrap();
     let data = parse_project(&copy).expect("fixture must parse");
+    assert_eq!(
+        Path::new(&data.dir),
+        scratch.path(),
+        "dir is the real folder"
+    );
     write_project(&copy, &data).expect("fixture must save");
     let saved = fs::read_to_string(&copy).unwrap();
     let patched = format!("\"dir\": {}", serde_json::to_string(&data.dir).unwrap());
     assert!(
-        saved.contains(&patched),
-        "saved file carries the patched dir"
+        !saved.contains(&patched),
+        "saved file carries no machine path"
     );
-    saved.replace(&patched, "\"dir\": \"\"")
+    saved
 }
 
 #[test]

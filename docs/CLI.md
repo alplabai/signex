@@ -330,6 +330,16 @@ carries, which has an entry at each placed unit's tip). The designator is the
 one the netlist prints, matched exactly. An unknown or ambiguous designator, a
 power port, a document that is not a schematic or one that cannot be read, or
 a project whose sheet hierarchy is not read yet, is refused with the reason.
+`read_document document=<doc>` answers the document's data; `ids`, `kinds`,
+`region` (`x1,y1,x2,y2` in mm) and `fields` narrow it, and `offset` and `limit`
+(default 500) page it. `kinds` is a comma-separated list of the element kinds
+to keep. A sheet takes `symbol`, `wire`, `bus`, `bus_entry`, `junction`,
+`label`, `no_connect`, `text`, `sheet_entry`, `drawing`, `no_erc` and
+`directive`; a board takes `footprint`, `track`, `via`, `zone`, `graphic` and
+`text`. A word that is not a kind of the document read (`no_connects`, say, or
+`track` on a sheet), or a list that names no kind (`kinds=,`), is refused with
+the valid list, and `kinds` on a symbol,
+footprint or project is refused: those have no element kinds.
 `open_document` and `new_document` answer with the new document's
 `{id, path, kind}`. A wire or bus run from operands also answers (see "Wire
 intent").
@@ -730,7 +740,8 @@ place_component library=<id or path> part=<row id or part number> at=x,y
 
 - `library` names an open library by its id or by the path of its `.snxlib`
   file or folder; a relative path is read from the sheet's project folder (a
-  loose sheet's folder), and paths are compared with `..` folded and the
+  loose sheet's folder), or, in a headless run without `document`, from the
+  run's own project. Paths are compared with `..` folded and the
   project's case rule, without looking at the disk. A project's libraries open
   with the project (`open_document`
   of the `.snxprj`), and the bundled stock library opens with the app; a
@@ -1561,7 +1572,10 @@ smart_paste [at=x,y] [delta=dx,dy] [copies=n] [designators=next_free|keep_if_fre
   sits `k` steps from `at`.
 - `designators`, `nets`, `net_pattern` and `net_start` are the dialog's
   Designators and Net names choices, with its defaults (`next_free`,
-  `rewrite`, `${Net}_${n}`, `2`). Power nets are never rewritten.
+  `rewrite`, `${Net}_${n}`, `2`). Power nets are never rewritten: a net label,
+  Port or power label keeps its name when a power port or power label of the
+  copy or of the target sheet has it (#4046). A sheet entry of that name joins
+  no port by name, so it is rewritten.
 
 The project's closed sheets are read off the UI thread first, for their
 designators and net names. As in the dialog, a rewritten net name the project
@@ -1570,7 +1584,8 @@ rewritten, refuses the paste and names it; nothing is placed. The answer is
 `{"document", "at", "copies", "delta", "items", "designators", "nets"}`:
 each copied designator with what each copy is called (`{"from", "to"}`),
 and each copied net with its names after the paste (`"after"`: a list,
-`"joins"` when kept, `"power"` for a power net). Without operands a
+`"joins"` when kept, `"power"` for a power net). A name on both a kept label
+and a rewritten sheet entry has two rows. Without operands a
 headless `smart_paste` keeps its offset paste beside the sheet's content
 (Edit ▸ Paste Special in [MENU_BAR.md](MENU_BAR.md)). An edit list does not
 carry `smart_paste`: the copy it pastes is the person's.
@@ -3622,6 +3637,22 @@ may be read; a library outside it is refused as a library that does not exist
 `query_library` (#2944) answers the rows of one open library as the app
 holds them: no file is read and no library server is reached. `library`
 names it as `place_component` does (its id, or the path of its `.snxlib`).
+A relative path, such as the one the project file lists, is read against the
+folder of the project `document` names (a sheet's project, or the project
+itself), or the folder of a loose sheet it names. Without `document`, a
+headless run reads it against the project it was started on (a loose sheet's
+own folder), whichever sheet is edited; the window reads it against the edited
+sheet's project (a loose sheet's own folder), or, with no sheet open, the only
+open project (#4048). The library row commands below take no `document`, so
+they read a relative path the second way. A path that names no open library is
+refused saying whether that project declares it. In a headless run a `document`
+in any other project it opened, or a loose sheet outside the folder of the file
+it was started on, is out of scope for a relative path: the refusal says
+"library `X` is not a library of the run's project", and nothing of the other
+project is looked up or told. An id or an absolute path still names any open
+library; the scope is not an access limit. On the agent
+channel the base is the request's scoping project alone (see
+[AGENT_SOCKET.md](AGENT_SOCKET.md), "Library scope").
 Without `part` or `text` every row is listed, table by table in name order;
 `part` narrows the answer to the row with that id or the one row with that
 part number (internal or manufacturer), and `text` to the rows whose part

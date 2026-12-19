@@ -197,6 +197,29 @@ pub(super) fn add_project_net_policies(
     file_project_findings(by_path, graph, found, overrides);
 }
 
+/// The project-wide `LocalLabelMissesGlobalNet` pass (#4051): whether a
+/// local label reaches its name's global net is only known from the stitched
+/// netlist, so only this pass reports the rule; none without a project root
+/// or with the rule turned off.
+pub(super) fn add_project_local_labels(
+    by_path: &mut ViolationsByPath,
+    graph: &AssembledGraph,
+    roots: &[signex_net::ProjectRoot],
+    overrides: &HashMap<RuleKind, Severity>,
+) {
+    let off = overrides.get(&RuleKind::LocalLabelMissesGlobalNet) == Some(&Severity::Off);
+    if roots.is_empty() || off {
+        return;
+    }
+    let project = signex_net::ProjectGraph {
+        sheets: &graph.sheets,
+        resolved: &graph.resolved,
+        roots,
+    };
+    let found = crate::project_local_labels_off_global_nets(&project);
+    file_project_findings(by_path, graph, found, overrides);
+}
+
 /// File each project-pass finding under the path the graph read its sheet
 /// from, and re-sort the lists it lands in.
 fn file_project_findings(

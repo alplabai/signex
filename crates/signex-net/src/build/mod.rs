@@ -165,6 +165,17 @@ pub fn connected_points(sheet: &SchematicSheet) -> ConnectedPoints {
 /// `Power`.
 pub(crate) const POWER_PORT_PRIORITY: u8 = 3;
 
+/// Whether a label of `kind` joins by name on its own sheet: with every
+/// same-name label of these kinds and every same-name power port there
+/// (#4046). `Hierarchical` binds to its parent's sheet pin instead. Only
+/// `Global` and `Power` labels also join across sheets (the stitcher's rule),
+/// so a local `Net` label reaches another sheet only through a port of its
+/// own sheet. Rule: `docs/NET_NAMING.md`, "Net scope (fixed)".
+#[must_use]
+pub fn label_joins_by_name(kind: LabelType) -> bool {
+    matches!(kind, LabelType::Global | LabelType::Power | LabelType::Net)
+}
+
 pub(crate) fn label_priority(kind: LabelType) -> u8 {
     match kind {
         LabelType::Power => POWER_PORT_PRIORITY,
@@ -450,7 +461,7 @@ impl SheetConnectivity {
             let Some(key) = net_join_key(text) else {
                 continue;
             };
-            if !matches!(kind, LabelType::Global | LabelType::Power | LabelType::Net) {
+            if !label_joins_by_name(kind) {
                 continue;
             }
             match name_root.get(key) {
@@ -463,9 +474,11 @@ impl SheetConnectivity {
     }
 
     /// Join nets by power-port name: every power-port pin carrying the same
-    /// value is one net, and a port also joins a same-name `Global` / `Power`
-    /// label — the same name-bucket rule the cross-sheet stitcher applies, so a
-    /// single sheet and a one-sheet project agree (issue #675). A port taps the
+    /// value is one net (issue #675), and a port also joins every same-name
+    /// label of a kind [`label_joins_by_name`] accepts, local `Net` labels
+    /// included (#4046). This is one sheet; the stitcher joins only ports and `Global`
+    /// / `Power` labels across sheets, so a local label meets another sheet's
+    /// port only through a same-name port on its own sheet. A port taps the
     /// net at its pin tip exactly like a component pin: no interior anchoring.
     /// Different-value ports that only touch never join (ADR-0002 D5.1); a wire
     /// endpoint, junction or label on the tip is an anchor and joins them.
@@ -506,7 +519,7 @@ impl SheetConnectivity {
             let Some(key) = net_join_key(text) else {
                 continue;
             };
-            if !matches!(kind, LabelType::Global | LabelType::Power) {
+            if !label_joins_by_name(kind) {
                 continue;
             }
             let root = self.root_of_anchored_in(&pos, &index);
