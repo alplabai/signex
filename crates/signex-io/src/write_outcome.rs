@@ -57,7 +57,11 @@ pub enum Failure {
     /// untouched.
     LinkAtName,
     /// No root the scope reaches is bound at the key: the store holds no
-    /// folder there to reach (an `ArtifactSink` effect).
+    /// folder there to reach (an `ArtifactSink` effect). The native
+    /// artifact sink answers it for every key `ScopedFs` finds under no
+    /// held root of the scope, a key outside every confine root included.
+    /// `NativeDocumentStore` still answers `RefusedReference` for an
+    /// unbound key.
     NotBound,
     /// The deadline passed before the store could do the write.
     TimedOut,

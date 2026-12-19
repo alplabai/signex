@@ -587,6 +587,8 @@ A behaviour change in any stage lands with its `docs/DECISIONS.md` row and a red
 
 Known limit: when the zip lands beside a top-level output folder, the stamp's bound is `Under(<the folder above>)`, which is the whole project folder. That is safe for now: the only place written at that level is `<folder>.zip`, a link at its name is refused, and `is_kept` refuses a name the project keeps. Narrowing it needs a set-valued `EffectTarget` (the output folder plus the one zip key), which is not done now.
 
+Known limit, time of check: the run probes before it writes, so a link swapped in between a probe and a write can redirect that write to another folder inside the project root. The adapter is the backstop: the root confine keeps every write inside the bound root, `Links::Refuse` refuses a link at the output's own name, and `is_kept` and `place_name` keep design files out of reach. The full fix opens each folder by handle under the fence and writes relative to it; that is not done in this slice.
+
 What this does **not** change:
 - The writer table above still gives `ArtifactSink` exports Stage D. They do not join the ledger here: no `WriteKey`, no order behind a document save, and no reservation.
 - The run keeps its `begin_project_write` registration from its start (`PendingPathOps` and the project folder rename's busy check see it), its `refuse_while_project_moves` check, and the package's own confine and owned-folder checks.

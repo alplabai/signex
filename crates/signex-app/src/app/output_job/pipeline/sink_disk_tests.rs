@@ -22,9 +22,10 @@ use crate::configure::native::native_ports;
 const PROJECT: &str = "/proj";
 const OUT: &str = "/proj/out";
 
-/// A sink that places the run's folder under the project root and every
-/// other probe under `root`, and records any write.
+/// A sink that places the run's folder under `out_root` and every other
+/// probe under `root`, and records any write.
 struct PlacingSink {
+    out_root: StoreKey,
     root: StoreKey,
     wrote: Arc<AtomicBool>,
 }
@@ -40,11 +41,11 @@ impl ArtifactSink for PlacingSink {
         reply.send(Ok(()));
     }
 
-    /// The run's output folder lies under the project's root; any place
-    /// below it under `root`.
+    /// The run's output folder lies under `out_root`; any place below it
+    /// under `root`.
     fn probe(&self, _scope: &EffectScope, asked: StoreKey, reply: Reply<ProbeOutcome>) {
         let root = match asked == key(OUT) {
-            true => key(PROJECT),
+            true => self.out_root.clone(),
             false => self.root.clone(),
         };
         reply.send(Ok(Placement {
@@ -65,10 +66,18 @@ fn key(path: &str) -> StoreKey {
     folder_key(Path::new(path)).expect("a key")
 }
 
-/// Ports whose sink places every probe under `root`, and whether it wrote.
+/// Ports whose sink places the run's folder under the project root and
+/// every place below it under `root`, and whether it wrote.
 fn ports_placing_under(root: &str) -> (InstalledPorts, Arc<AtomicBool>) {
+    ports_placing(PROJECT, root)
+}
+
+/// Ports whose sink places the run's folder under `out_root` and every
+/// place below it under `root`, and whether it wrote.
+fn ports_placing(out_root: &str, root: &str) -> (InstalledPorts, Arc<AtomicBool>) {
     let wrote = Arc::new(AtomicBool::new(false));
     let sink = PlacingSink {
+        out_root: key(out_root),
         root: key(root),
         wrote: Arc::clone(&wrote),
     };
@@ -118,6 +127,21 @@ fn a_place_the_sink_puts_under_another_bound_root_is_refused() {
             why.contains("a bound folder other than the project's"),
             "{why}"
         );
+    });
+    assert!(!wrote.load(Ordering::SeqCst), "nothing was written");
+}
+
+/// The run's own folder, which is also its bound, placed under another
+/// bound root: the disk does not open, says the folder is not inside the
+/// project, and nothing is written.
+#[test]
+fn a_run_folder_the_sink_puts_under_another_bound_root_does_not_open() {
+    let (ports, wrote) = ports_placing("/other", "/other");
+    Performer::within(&ports, run_stamp(), |performer| {
+        let out = Path::new(OUT);
+        let opened = SinkDisk::open(performer, Path::new(PROJECT), out, out);
+        let why = text(&opened.err().expect("refused"));
+        assert!(why.contains("not inside the project folder"), "{why}");
     });
     assert!(!wrote.load(Ordering::SeqCst), "nothing was written");
 }
