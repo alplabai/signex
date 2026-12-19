@@ -15,7 +15,7 @@ use signex_library::{ComponentRow, ParamValue, RowPricing};
 use signex_output::bom::PriceQuote;
 use uuid::Uuid;
 
-use super::search_words::{SearchKeys, SearchQuery, ValueWord};
+use super::search_words::{SearchKeys, SearchQuery, ValueWord, WordKind};
 use super::state::LibraryState;
 
 /// The parameters a `rating` is read from, in order: the generic rating,
@@ -27,6 +27,9 @@ const RATING_PARAMETERS: [&str; 4] = ["rating", "voltage_max", "power", "current
 pub(crate) enum ValueFilter {
     Value(ValueWord),
     Text(String),
+    /// A query's value word: the `value` parameter as a number, or its
+    /// text read as one (`100nF` stored as text).
+    Written(ValueWord),
 }
 
 /// What a search asks.
@@ -65,6 +68,10 @@ impl PartSearch {
                 .parameters
                 .get("value")
                 .is_some_and(|v| v.display().trim().eq_ignore_ascii_case(text)),
+            Some(ValueFilter::Written(word)) => row.parameters.get("value").is_some_and(|v| {
+                v.as_quantity().is_some_and(|q| word.equals(&q))
+                    || ValueWord::parse(&v.display()).is_some_and(|read| word.same_value(&read))
+            }),
         };
         let package_ok = self.package.as_deref().is_none_or(|package| {
             row.parameters
@@ -116,6 +123,41 @@ pub(crate) fn search_parts(
         display_name: &open.display_name,
     });
     search_in(libraries, library.clock, i18n, search, allowed)
+}
+
+/// [`search_parts`]; when it finds nothing, no `value` was asked and the
+/// query's last word is a value (`cap 100nF`), the words before it again,
+/// keeping only the rows whose `value` is that word. That answer says so in
+/// `value_filter`; when it finds nothing too, the plain answer stands.
+pub(crate) fn search_parts_or_value_word(
+    library: &LibraryState,
+    i18n: &I18n,
+    search: &PartSearch,
+    allowed: Option<&HashSet<Uuid>>,
+) -> Value {
+    let plain = search_parts(library, i18n, search, allowed);
+    if plain["count"].as_u64() != Some(0) || search.value.is_some() {
+        return plain;
+    }
+    let Some((before, word)) = search.query.value_tail() else {
+        return plain;
+    };
+    let WordKind::Value(value) = &word.kind else {
+        return plain;
+    };
+    let narrowed = PartSearch {
+        query: before,
+        value: Some(ValueFilter::Written(value.clone())),
+        ..search.clone()
+    };
+    let mut found = search_parts(library, i18n, &narrowed, allowed);
+    if found["count"].as_u64() == Some(0) {
+        return plain;
+    }
+    if let Value::Object(map) = &mut found {
+        map.insert("value_filter".into(), json!(word.text));
+    }
+    found
 }
 
 /// One library as a search reads it: from an open library, or from a
