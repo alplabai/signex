@@ -10,6 +10,7 @@ use signex_engine::{DocumentPatch, UndoGroupId};
 use super::DocumentState;
 pub(crate) use crate::app::core::joined_sheet::JoinedSheet;
 use crate::app::core::origin::Origin;
+pub(crate) use crate::app::core::placed_run::PlacedRun;
 
 #[derive(Debug, Default)]
 pub struct AgentEdits {
@@ -26,6 +27,9 @@ pub struct AgentEdits {
     pub(crate) joined: Vec<JoinedSheet>,
     /// Whether an edit list (not one placement naming a `document`) is running.
     pub(crate) listing: bool,
+    /// The wire the running edit placed in a list, judged once the list has
+    /// run: a later edit may connect or disconnect its ends, or rename its net.
+    pub(crate) placed_runs: Vec<PlacedRun>,
     /// What the running edit's checks read off the UI thread, set while it
     /// runs on completion of those reads (#2199, `command::edit_reads`).
     pub(crate) reads: Option<std::sync::Arc<crate::app::command::EditReads>>,
@@ -86,6 +90,17 @@ impl AgentEdits {
 }
 
 impl DocumentState {
+    /// Keep `run`, a wire the running edit placed in a list, for the list to
+    /// judge once every edit has run.
+    pub(crate) fn record_placed_run(&mut self, run: PlacedRun) {
+        self.agent_edits.placed_runs.push(run);
+    }
+
+    /// The wires the running edit placed, taken.
+    pub(crate) fn take_placed_runs(&mut self) -> Vec<PlacedRun> {
+        std::mem::take(&mut self.agent_edits.placed_runs)
+    }
+
     /// The sheet an edit acts on: the agent's target while its list runs,
     /// else the active sheet.
     pub(crate) fn edit_path(&self) -> Option<&Path> {

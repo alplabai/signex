@@ -120,9 +120,21 @@ On the agent socket both are edits for the person's permission mode, which may a
   holds each edit's own answer by index (a wire or bus run answers its report,
   see [CLI.md](CLI.md) "Wire intent"; its `ends` field holds each end's `ref`
   and resolved `at`), `null` for an edit that only ran. A
-  wire edit sees the edits before it, and is judged against the sheet as it
-  stands, so a route sent as chained `place_wire` edits (A to B, then B to C)
-  needs `allow_open=true` on every edit but the last; names are judged across
+  wire edit sees the edits before it and is judged against the sheet as it
+  stands, except for its ends: both are judged once every edit has run, on
+  the sheet the list leaves, so a later edit of the list (a power port, a
+  label, a wire) may connect an end, and a route sent as chained `place_wire`
+  edits (A to B, then B to C) needs no `allow_open`. An end with nothing to
+  connect to then refuses the list, naming the edit and the end: one left
+  open, one whose label or port a later edit deleted, and one a later edit
+  moved off what joined it. For an end that met something when its wire
+  landed, or was joined later in the list, the refusal also names the later
+  edit that cut it off ("edit 4
+  (`delete_selection`) cut it off from what it ended on"); `allow_open=true`
+  on the wire accepts it. A wire a later edit of the list deleted leaves no
+  end to judge. A dry run's ends are judged on their own. A wire edit's `net` is the net
+  its run is on after the whole list (`null` once the run is gone), the name
+  `find_items` reports after the commit; names are judged across
   the project, not only the sheet (the project's closed sheets are read once
   per list, before it runs: "Edits that read the disk"). `changed: false`
   comes only from an empty list or a list of dry runs: it records no step and keeps the person's

@@ -3,7 +3,7 @@
 
 use signex_engine::Command;
 use signex_i18n::RenderTranslatable;
-use signex_types::schematic::{NoConnect, Point};
+use signex_types::schematic::{NoConnect, Point, SchematicSheet, SelectedItem, SelectedKind};
 
 use iced::Task;
 
@@ -11,7 +11,10 @@ use super::apply::Prepared;
 use super::group_run::{commit_all, run_group};
 use crate::app::Signex;
 use crate::app::command::agent_edit_cross_sheet_tests::{kid, top, two_sheets};
+use crate::app::command::operand_handlers::operand_handler;
+use crate::app::command::queries::tests::path;
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::handlers::editing_commands::net_color_driver as fixture;
 use crate::keymap::AppCommandId;
 
 /// An edit that spoils every open transaction, as a command that fails the
@@ -92,6 +95,72 @@ fn a_cross_sheet_call_with_a_spoiled_transaction_commits_nothing() {
             app.document_state.engines[&kid].revision()
         ),
         before
+    );
+}
+
+/// Deletes the wires with an end at 34,34 on the sheet the list edits, as a
+/// later `delete_selection` of a wire the list placed does.
+fn delete_the_wire(
+    app: &mut Signex,
+    _: &CommandArgs,
+) -> (CommandOutcome, Task<crate::app::Message>) {
+    let key = signex_net::pt_key(&Point::new(34.0, 34.0));
+    let items: Vec<SelectedItem> = (app.document_state.edit_engine())
+        .map(|engine| {
+            (engine.document().wires.iter())
+                .filter(|w| {
+                    signex_net::pt_key(&w.start) == key || signex_net::pt_key(&w.end) == key
+                })
+                .map(|w| SelectedItem::new(w.uuid, SelectedKind::Wire))
+                .collect()
+        })
+        .unwrap_or_default();
+    assert!(!items.is_empty(), "the list's wire is on the sheet");
+    assert!(app.apply_engine_command(Command::DeleteSelection { items }, false, false));
+    (CommandOutcome::Ran, Task::none())
+}
+
+/// A wire the list places and a later edit deletes leaves no end to judge:
+/// both its ends met nothing, and the list still lands.
+#[test]
+fn a_wire_the_list_places_and_then_deletes_is_not_judged() {
+    let _ = crate::diagnostics::init_logging();
+    let (mut app, _task) = Signex::new();
+    let sheet = path("placed-then-deleted.snxsch");
+    let blank = SchematicSheet {
+        grid_mm: 1.0,
+        ..SchematicSheet::default()
+    };
+    fixture::add_sheet_with(&mut app, &sheet, blank);
+    app.ui_state.snap_enabled = false;
+    let wire = AppCommandId::new("place_wire").unwrap();
+    let edits = [
+        Prepared {
+            args: CommandArgs::parse_operands(&wire, &["start=34,34", "end=36,34"]).unwrap(),
+            handler: operand_handler(&wire).expect("a handler"),
+            path: sheet.clone(),
+            id: wire,
+        },
+        Prepared {
+            id: AppCommandId::new("delete_selection").unwrap(),
+            args: CommandArgs::none(),
+            handler: delete_the_wire,
+            path: sheet.clone(),
+        },
+    ];
+    let ran = run_group(
+        &mut app,
+        &sheet,
+        std::slice::from_ref(&sheet),
+        &edits,
+        "Agent: x".into(),
+    );
+    assert!(matches!(ran.0, CommandOutcome::Answered(_)), "{:?}", ran.0);
+    assert!(
+        app.document_state.engines[&sheet]
+            .document()
+            .wires
+            .is_empty()
     );
 }
 

@@ -17,6 +17,8 @@ use crate::keymap::AppCommandId;
 
 // #2877: the drawing order and `delete_selection` in a list.
 mod list_order_tests;
+// Open wire ends and answered nets judged on the document a list leaves.
+mod list_final_state_tests;
 
 const A: u128 = 100;
 const B: u128 = 101;
