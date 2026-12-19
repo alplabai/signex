@@ -42,7 +42,9 @@ struct Ring(Arc<Seen>);
 impl TitleBarView for Ring {
     fn control<'a>(&'a self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
         self.0.control.store(cx.item_open, Ordering::SeqCst);
-        text(t!(cx.i18n, FACE)).size(8.0).boxed()
+        text(t!(cx.i18n, FACE))
+            .size(crate::styles::TypeScale::DEFAULT.badge)
+            .boxed()
     }
 
     fn popover<'a>(&'a self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
@@ -115,6 +117,7 @@ fn press(app: &Signex, key: &str) -> Message {
 fn an_item_without_a_control_width_is_sized_as_before() {
     let square = TitleBarItemShape::SQUARE;
     assert_eq!(square.control_width(), None);
+    assert!(!square.is_round(), "a default item is not round");
     assert_eq!(control_w(square), ITEM_W);
     assert_eq!(square_h(square), ChromeMetrics::DEFAULT.field);
     assert_eq!(item_width(square, None), ITEM_W);

@@ -38,6 +38,7 @@ pub struct TitleBarItemShape {
     menu_label: Option<MessageId>,
     min_text: Option<MessageId>,
     control_width: Option<u16>,
+    round: bool,
 }
 
 impl TitleBarItemShape {
@@ -57,7 +58,28 @@ impl TitleBarItemShape {
         menu_label: None,
         min_text: None,
         control_width: None,
+        round: false,
     };
+
+    /// This shape drawn round: a bare control's hover and open fill is a
+    /// circle as wide as the control, and while its popover is open the
+    /// title bar draws a 2 px ring in the theme's selected colour just
+    /// outside that circle. The ring takes no width: the item and its
+    /// neighbours keep their places. Only a bare control, drawn alone
+    /// (also one dropped back from its text), is round; a framed or split
+    /// item keeps its frame.
+    #[must_use]
+    pub const fn round(self) -> Self {
+        Self {
+            round: true,
+            ..self
+        }
+    }
+
+    /// Whether a bare control is drawn round.
+    pub fn is_round(self) -> bool {
+        self.round
+    }
 
     /// This shape with the control `width` logical pixels wide. A bare
     /// control, drawn alone, stays as high as it is wide; the control of

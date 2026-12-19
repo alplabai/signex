@@ -13,9 +13,11 @@ use signex_widgets::button;
 
 use super::SP;
 use super::graphite::{THEME_W, chrome_tooltip};
+use super::item_ring::{circle_radius, ringed};
 use super::item_sizes::{control_w, square_h};
 use crate::app::{Message, Signex, UiMsg};
-use crate::extension::TitleBarItem;
+use crate::extension::{TitleBarItem, TitleBarItemShape};
+use crate::styles::tokens::resolve;
 use crate::styles::{Radii, ti};
 
 /// Side of an item's square, unless the item was added with its own: the
@@ -96,6 +98,7 @@ fn title_bar_item<'a>(app: &'a Signex, item: TitleBarItem<'a>, ink: Color) -> El
     let on = item.is_on(cx);
     // The control's own presses are not delivered (`TitleBarView`).
     let face = item.control(cx).map(|_| Message::Ui(UiMsg::Noop));
+    let width = control_w(item.shape);
     let square = button(
         container(face)
             .width(Length::Fill)
@@ -104,32 +107,65 @@ fn title_bar_item<'a>(app: &'a Signex, item: TitleBarItem<'a>, ink: Color) -> El
             .center_y(Length::Fill)
             .clip(true),
     )
-    .width(control_w(item.shape))
+    .width(width)
     .height(square_h(item.shape))
     .padding(iced::Padding::ZERO)
     .on_press(item.body_press())
     .style(super::item_faces::on_look(
-        move |_: &iced::Theme, status| button::Style {
-            background: (is_open
-                || matches!(status, button::Status::Hovered | button::Status::Pressed))
-            .then_some(Background::Color(hover)),
-            text_color: ink,
-            border: Border {
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        },
+        square_face(hover, ink, is_open, square_radius(item.shape, width)),
         on,
         tokens,
     ));
+    // The ring sits outside the clipped square, over the gap around it.
+    let ring = open_ring(item.shape, is_open, tokens);
     chrome_tooltip(
-        container(square).clip(true).boxed(),
+        ringed(container(square).clip(true).boxed(), ring),
         t!(i18n, item.label),
         hover,
         border,
         ink,
     )
+}
+
+/// Corner radius of a bare control `width` wide: a circle for a round
+/// item, else the control radius.
+pub(super) fn square_radius(shape: TitleBarItemShape, width: f32) -> f32 {
+    if shape.is_round() {
+        circle_radius(width)
+    } else {
+        Radii::GRAPHITE.control
+    }
+}
+
+/// The ring a bare control of `shape` shows: the theme's selected colour
+/// around a round item while `is_open`, else none.
+pub(super) fn open_ring(
+    shape: TitleBarItemShape,
+    is_open: bool,
+    tokens: &signex_types::theme::ThemeTokens,
+) -> Option<Color> {
+    (shape.is_round() && is_open).then(|| resolve(tokens).selected)
+}
+
+/// A bare control's face: the `hover` fill while hovered, pressed or
+/// `is_open`, at `radius`.
+pub(super) fn square_face(
+    hover: Color,
+    ink: Color,
+    is_open: bool,
+    radius: f32,
+) -> impl Fn(&iced::Theme, button::Status) -> button::Style + 'static {
+    move |_: &iced::Theme, status| button::Style {
+        background: (is_open
+            || matches!(status, button::Status::Hovered | button::Status::Pressed))
+        .then_some(Background::Color(hover)),
+        text_color: ink,
+        border: Border {
+            radius: radius.into(),
+            ..Border::default()
+        },
+        ..button::Style::default()
+    }
 }
 
 fn title_bar_popover_overlay(

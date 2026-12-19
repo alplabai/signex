@@ -29,8 +29,12 @@ pub(super) fn control_w(shape: TitleBarItemShape) -> f32 {
 }
 
 /// Height of an item of `shape` drawn as its control alone: as high as the
-/// control width it was added with, else the text-field height.
+/// control width it was added with, or as its width when round, else the
+/// text-field height.
 pub(super) fn square_h(shape: TitleBarItemShape) -> f32 {
+    if shape.is_round() {
+        return control_w(shape);
+    }
     shape
         .control_width()
         .map_or(ChromeMetrics::DEFAULT.field, f32::from)

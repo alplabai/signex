@@ -354,7 +354,8 @@ Every hook of a title bar item (`control`, `popover`, `text`, `is_hidden`,
 open, so the control can draw its own open look (a ring around an avatar,
 say); the popover, drawn only while open, reads `true`. Every other view
 reads `false`. The title bar still draws its own hover fill behind an open
-square, as before.
+square, as before; a round item gets its open ring from the title bar
+(see "Round" below).
 
 Only the host makes a `ViewContext`. A test that draws a view hook itself
 (a whole panel page, say, in an `iced_test::Simulator`) makes one with
@@ -624,6 +625,16 @@ so those two behave as before.
   38 px title bar less room for a 2 px ring above and below. Without it
   the control is the theme toggle's 28 px wide at the text-field height,
   as before. `TitleBarItemShape::control_width` reads it back, clamped.
+- **Round.** `round()` draws a bare control round: its hover fill, and
+  its fill while the popover is open, is a circle as wide as the control
+  (28 px by default, or the `with_control_width` width), and the control
+  is as high as it is wide. While the popover is open the title bar adds
+  a 2 px ring in the theme's selected colour (`selected`) just outside
+  that circle. The ring is drawn over the gap around the item and takes
+  no width, so the item stays its control width and its neighbours do
+  not move. A framed or split item keeps its frame. Without it the
+  control is the rounded square it always was, with no ring.
+  `TitleBarItemShape::is_round` reads it back.
 - **Look.** An item drawn with its text, or split, is one framed control
   24 px tall, like a text field: the field fill inside a 1 px border of the
   field border colour, corner radius 6. A split item's body and arrow share
