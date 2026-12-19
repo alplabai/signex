@@ -685,6 +685,7 @@ impl ArtifactSink for TestSink {
             root: StoreKey::root("/").expect("a root"),
             below: key.names().map(<[u8]>::to_vec).collect(),
             kind: PlaceKind::Nothing,
+            link: false,
         }));
     }
 }
@@ -775,6 +776,7 @@ fn output_effects_reach_the_installed_sink_or_complete_unsupported() {
         root: StoreKey::root("/").expect("a root"),
         below: vec![b"out".to_vec()],
         kind: PlaceKind::Nothing,
+        link: false,
     };
     assert_eq!(placed, [Seen::Placed(Ok(placement))]);
 

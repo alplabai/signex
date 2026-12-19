@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::ConfineError;
 use crate::imp;
-use crate::root::{Root, require_plain_names};
+use crate::root::{Root, is_link, require_plain_names};
 
 /// What a place holds, its links followed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,6 +25,8 @@ pub struct Probed {
     /// The place below the root, links followed; a missing tail as given.
     pub below: PathBuf,
     pub kind: PlaceKind,
+    /// A link sits at the place's own name; `kind` is what it leads to.
+    pub link: bool,
 }
 
 impl Root {
@@ -44,10 +46,10 @@ impl Root {
         let tail = path
             .strip_prefix(part)
             .map_err(|_| ConfineError::UnsupportedName)?;
-        let kind = if tail.as_os_str().is_empty() {
-            kind_of(&resolved)?
+        let (kind, link) = if tail.as_os_str().is_empty() {
+            (kind_of(&resolved)?, is_link(path))
         } else {
-            PlaceKind::Nothing
+            (PlaceKind::Nothing, false)
         };
         let mut real = resolved;
         for name in tail.components() {
@@ -60,7 +62,7 @@ impl Root {
             .strip_prefix(&self.path)
             .map_err(|_| ConfineError::Outside)?
             .to_path_buf();
-        Ok(Probed { below, kind })
+        Ok(Probed { below, kind, link })
     }
 }
 
@@ -87,6 +89,7 @@ mod tests {
         Probed {
             below: Path::new(below).to_path_buf(),
             kind,
+            link: false,
         }
     }
 
@@ -123,6 +126,15 @@ mod tests {
 
         let inside = root.probe(&dir.path().join("out/HEAD")).expect("probed");
         assert_eq!(inside, probed(".git/HEAD", PlaceKind::Nothing));
+        let at_name = root.probe(&dir.path().join("out")).expect("probed");
+        assert_eq!(
+            at_name,
+            Probed {
+                link: true,
+                ..probed(".git", PlaceKind::Folder)
+            },
+            "a link at the name is said, and what it leads to"
+        );
         let away = root.probe(&dir.path().join("away/a.gbr"));
         assert!(matches!(away, Err(ConfineError::Outside)), "{away:?}");
     }

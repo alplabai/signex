@@ -34,6 +34,9 @@ pub struct Placement {
     pub root: StoreKey,
     pub below: Vec<Vec<u8>>,
     pub kind: PlaceKind,
+    /// A link sits at the place's own name; `kind` is what it leads to. An
+    /// output write there is refused (`Failure::LinkAtName`).
+    pub link: bool,
 }
 
 /// A write or a folder made, or why not.

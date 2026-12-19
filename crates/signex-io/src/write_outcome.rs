@@ -56,6 +56,9 @@ pub enum Failure {
     /// `ArtifactSink` write): nothing was written and the link's target is
     /// untouched.
     LinkAtName,
+    /// No root the scope reaches is bound at the key: the store holds no
+    /// folder there to reach (an `ArtifactSink` effect).
+    NotBound,
     /// The deadline passed before the store could do the write.
     TimedOut,
     /// Any other store failure.

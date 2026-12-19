@@ -48,19 +48,21 @@ impl PackageWork {
         match self {
             Self::Local => write_package(&LocalDisk, layout, files),
             Self::Sink { ports, admitted } => Performer::within(&ports, admitted, |performer| {
-                let disk = SinkDisk::new(performer, &layout.project_dir, &write_bound(layout));
-                disk.require_bound()?;
+                let bound = write_bound(layout);
+                let disk = SinkDisk::open(performer, &layout.project_dir, &layout.folder, &bound)?;
                 write_package(&disk, layout, files)
             }),
         }
     }
 }
 
-/// The folder every place a run probes or writes lies in: its output folder,
-/// or the folder above it when the run's zip lands beside the output folder
-/// (no release folder, and the output folder is not the job's own;
-/// `package.rs`, `build_zip`). Admission stamps the run `Under` it, so no
-/// effect of the run reaches past it.
+/// The folder whose key bounds every key a run probes or writes: its output
+/// folder, or the folder above it when the run's zip lands beside the output
+/// folder (no release folder, and the output folder is not the job's own;
+/// `package.rs`, `build_zip`). Admission stamps the run `Under` this key, so
+/// `Effect::issue` refuses any key outside it. It bounds keys, not where
+/// links lead: `SinkDisk` holds every place under the output folder to where
+/// that folder really lies, and every other place to where this one does.
 pub(super) fn write_bound(layout: &Layout) -> std::path::PathBuf {
     let zip_beside = layout.zip && layout.release.is_none() && layout.folder != layout.job_dir;
     match (zip_beside, layout.folder.parent()) {

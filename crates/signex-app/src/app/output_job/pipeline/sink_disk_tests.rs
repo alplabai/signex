@@ -22,7 +22,8 @@ use crate::configure::native::native_ports;
 const PROJECT: &str = "/proj";
 const OUT: &str = "/proj/out";
 
-/// A sink that places every probe under `root` and records any write.
+/// A sink that places the run's folder under the project root and every
+/// other probe under `root`, and records any write.
 struct PlacingSink {
     root: StoreKey,
     wrote: Arc<AtomicBool>,
@@ -39,11 +40,18 @@ impl ArtifactSink for PlacingSink {
         reply.send(Ok(()));
     }
 
-    fn probe(&self, _scope: &EffectScope, _key: StoreKey, reply: Reply<ProbeOutcome>) {
+    /// The run's output folder lies under the project's root; any place
+    /// below it under `root`.
+    fn probe(&self, _scope: &EffectScope, asked: StoreKey, reply: Reply<ProbeOutcome>) {
+        let root = match asked == key(OUT) {
+            true => key(PROJECT),
+            false => self.root.clone(),
+        };
         reply.send(Ok(Placement {
-            root: self.root.clone(),
+            root,
             below: vec![b"out".to_vec()],
             kind: PlaceKind::Folder,
+            link: false,
         }));
     }
 }
@@ -78,13 +86,20 @@ fn run_stamp() -> Admitted {
     Admitted::for_effect_tests(scope, Capability::Export, EffectTarget::Under(key(OUT)))
 }
 
+/// The run's disk over `OUT`, which the sink places under the project root.
+fn open<'p, 'a>(performer: &'p Performer<'a>) -> SinkDisk<'p, 'a> {
+    let out = Path::new(OUT);
+    let opened = SinkDisk::open(performer, Path::new(PROJECT), out, out);
+    opened.unwrap_or_else(|why| panic!("the disk opens: {}", text(&why)))
+}
+
 #[test]
 fn a_place_the_sink_puts_under_the_project_root_counts() {
     let (ports, _) = ports_placing_under(PROJECT);
     Performer::within(&ports, run_stamp(), |performer| {
-        let disk = SinkDisk::new(performer, Path::new(PROJECT), Path::new(OUT));
-        assert!(disk.require_bound().is_ok());
-        assert!(disk.confined(Path::new(OUT), Path::new(PROJECT)).is_ok());
+        let disk = open(performer);
+        let inner = Path::new(OUT).join("gerbers");
+        assert!(disk.confined(&inner, Path::new(PROJECT)).is_ok());
     });
 }
 
@@ -92,11 +107,11 @@ fn a_place_the_sink_puts_under_the_project_root_counts() {
 fn a_place_the_sink_puts_under_another_bound_root_is_refused() {
     let (ports, wrote) = ports_placing_under("/other");
     Performer::within(&ports, run_stamp(), |performer| {
-        let disk = SinkDisk::new(performer, Path::new(PROJECT), Path::new(OUT));
-        assert!(disk.require_bound().is_err());
-        assert!(disk.confined(Path::new(OUT), Path::new(PROJECT)).is_err());
-        assert_eq!(disk.real_below(Path::new(OUT), Path::new(PROJECT)), None);
-        assert_eq!(disk.free(vec![OUT.into()]), None, "never free");
+        let disk = open(performer);
+        let inner = Path::new(OUT).join("gerbers");
+        assert!(disk.confined(&inner, Path::new(PROJECT)).is_err());
+        assert_eq!(disk.real_below(&inner, Path::new(PROJECT)), None);
+        assert_eq!(disk.free(vec![inner.clone()]), None, "never free");
         let named = disk.real_name(&Path::new(OUT).join("a.gbr"));
         let why = text(&named.expect_err("refused"));
         assert!(
@@ -111,8 +126,8 @@ fn a_place_the_sink_puts_under_another_bound_root_is_refused() {
 fn a_folder_outside_the_runs_output_folder_is_refused_when_issued() {
     let (ports, wrote) = ports_placing_under(PROJECT);
     Performer::within(&ports, run_stamp(), |performer| {
-        // A run bounded past its stamp: only `Effect::issue` stops it.
-        let disk = SinkDisk::new(performer, Path::new(PROJECT), Path::new("/"));
+        // Making a folder asks no probe first: only `Effect::issue` stops it.
+        let disk = open(performer);
         let made = disk.make_folders(Path::new("/elsewhere"));
         let why = text(&made.expect_err("refused"));
         assert!(

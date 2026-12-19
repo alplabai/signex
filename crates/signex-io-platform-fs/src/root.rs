@@ -383,7 +383,7 @@ pub(crate) fn require_plain_names(_path: &Path) -> Result<(), ConfineError> {
 }
 
 /// Whether `path` is a link itself: one `symlink_metadata`, never followed.
-fn is_link(path: &Path) -> bool {
+pub(crate) fn is_link(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
 }
 

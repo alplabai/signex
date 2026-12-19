@@ -122,6 +122,7 @@ pub(crate) mod reserved_variables;
 mod root_binding;
 #[cfg(test)]
 mod root_binding_tests;
+mod store_failure;
 mod tree_symbol_read;
 #[cfg(test)]
 mod tree_symbol_read_tests;

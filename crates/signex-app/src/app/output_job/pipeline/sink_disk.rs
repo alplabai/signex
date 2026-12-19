@@ -5,9 +5,11 @@
 //! deviation). Nothing here touches the file system itself, and nothing is
 //! asked of the sink outside the run's write bound (`person_package.rs`):
 //! the project folder is never probed, it is known by its bound root key.
-//! A place counts only when the sink places it under that very root key:
-//! containment is decided on keys, never on a path rebuilt from a key's
-//! text, and links at a place are the adapter's confine to refuse.
+//! A place counts only when the sink places it under that very root key,
+//! and, links followed, inside where the run's folder really lies:
+//! containment is decided on the names the sink answers below that root,
+//! never on a path rebuilt from a key's text, and a link at an output's
+//! name is refused before anything is written.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -20,6 +22,10 @@ use crate::app::core::ports::effect::{Effect, EffectResult, NotPerformed, Perfor
 use crate::app::handlers::menu::export::job_outputs::JobFile;
 use crate::app::root_binding::folder_key;
 use crate::app::state::untranslated;
+use crate::app::store_failure::{OVERDUE, failure_text as store_failure_text};
+
+/// What a refused reference of the run is said to lie outside of.
+const REACH: &str = "the project folders this run may write";
 
 /// The sink, reached through one admitted run's performer.
 pub(super) struct SinkDisk<'p, 'a> {
@@ -27,54 +33,111 @@ pub(super) struct SinkDisk<'p, 'a> {
     /// The project folder, and the root key it is bound under.
     project: PathBuf,
     project_key: Option<StoreKey>,
-    /// The folder every probe, folder and file of the run lies in.
-    bound: PathBuf,
+    /// The run's output folder and where it really lies below the project
+    /// root: every place under it must really lie under it too.
+    folder: Fence,
+    /// The folder every probe, folder and file of the run lies in (the
+    /// output folder, or the folder above it for a zip beside it).
+    bound: Fence,
+}
+
+/// A folder of the run as named and as the sink placed it.
+struct Fence {
+    path: PathBuf,
+    below: Vec<Vec<u8>>,
 }
 
 impl<'p, 'a> SinkDisk<'p, 'a> {
-    pub(super) fn new(performer: &'p Performer<'a>, project: &Path, bound: &Path) -> Self {
-        Self {
+    /// The run's disk: its bound and output folder probed once, so later
+    /// places are held to where those really lie. `Err` with why the run
+    /// writes nothing: the project folder not bound (Hakan 2026-12-17,
+    /// round 7: an operation whose root is not bound yet is refused safely),
+    /// a folder leading out of the project, or the sink's own failure.
+    pub(super) fn open(
+        performer: &'p Performer<'a>,
+        project: &Path,
+        folder: &Path,
+        bound: &Path,
+    ) -> Result<Self, Translatable> {
+        let unfenced = |path: &Path| Fence {
+            path: path.to_path_buf(),
+            below: Vec::new(),
+        };
+        let disk = Self {
             performer,
             project: project.to_path_buf(),
             project_key: folder_key(project),
-            bound: bound.to_path_buf(),
-        }
+            folder: unfenced(folder),
+            bound: unfenced(bound),
+        };
+        let bound_below = disk.fence_below(bound)?;
+        let folder_below = disk.fence_below(folder)?;
+        Ok(Self {
+            folder: Fence {
+                below: folder_below,
+                ..disk.folder
+            },
+            bound: Fence {
+                below: bound_below,
+                ..disk.bound
+            },
+            ..disk
+        })
     }
 
-    /// `Err` unless the run's bound lies under the project folder bound as
-    /// a root of its own: a run whose project folder is not bound writes
-    /// nothing (Hakan 2026-12-17, round 7: an operation whose root is not
-    /// bound yet is refused safely).
-    pub(super) fn require_bound(&self) -> Result<(), Translatable> {
-        match self.placement(&self.bound) {
-            Ok(_) => Ok(()),
-            Err(_) => Err(untranslated(format!(
+    /// Where `path`, a folder of the run, really lies below the project root.
+    fn fence_below(&self, path: &Path) -> Result<Vec<Vec<u8>>, Translatable> {
+        match self.placement(path) {
+            Ok(placed) => Ok(placed.below),
+            Err(NotPlaced::Failed(Failure::NotBound)) => Err(untranslated(format!(
                 "the project folder {} is not bound for writing, so nothing was written; open the project again",
                 self.project.display()
             ))),
+            Err(
+                NotPlaced::Failed(Failure::RefusedReference)
+                | NotPlaced::OtherRoot(_)
+                | NotPlaced::OutsideRun(_),
+            ) => Err(outside_project(path, &self.project)),
+            Err(why) => Err(read_failed(path, &why)),
         }
     }
 
     /// Where `path` really lies and what is there, as the sink's probe says,
-    /// only when the sink places it under the project's own root key; a
-    /// place outside the run's bound is not asked.
+    /// only when the sink places it under the project's own root key and
+    /// inside where the run's folders really lie; a place outside the run's
+    /// bound is not asked.
     fn placement(&self, path: &Path) -> Result<Placement, NotPlaced> {
-        if !path.starts_with(&self.bound) {
-            return Err(NotPlaced::Why(format!(
-                "it lies outside {}, the folder this run writes",
-                self.bound.display()
-            )));
-        }
-        let key = folder_key(path).ok_or_else(|| NotPlaced::Why(unnamed()))?;
-        let placed = match self.performer.perform(Effect::ProbeArtifact(key)) {
-            Ok(EffectResult::ArtifactProbed(answer)) => {
-                answer.map_err(|f| NotPlaced::Why(failure_text(&f)))?
-            }
-            other => return Err(NotPlaced::Why(not_done(other))),
+        self.place(path, false)
+    }
+
+    /// [`Self::placement`] of an output's own name, where a link is refused
+    /// as such wherever it leads.
+    fn output_placement(&self, path: &Path) -> Result<Placement, NotPlaced> {
+        self.place(path, true)
+    }
+
+    fn place(&self, path: &Path, output_name: bool) -> Result<Placement, NotPlaced> {
+        let fence = match path.starts_with(&self.folder.path) {
+            true => &self.folder,
+            false => &self.bound,
         };
-        match Some(&placed.root) == self.project_key.as_ref() {
-            true => Ok(placed),
-            false => Err(NotPlaced::OtherRoot(placed.root)),
+        if !path.starts_with(&self.bound.path) {
+            return Err(NotPlaced::OutsideRun(self.bound.path.clone()));
+        }
+        let key = folder_key(path).ok_or_else(|| NotPlaced::NotDone(unnamed()))?;
+        let placed = match self.performer.perform(Effect::ProbeArtifact(key)) {
+            Ok(EffectResult::ArtifactProbed(answer)) => answer.map_err(NotPlaced::Failed)?,
+            other => return Err(NotPlaced::NotDone(not_done(other))),
+        };
+        let in_project = Some(&placed.root) == self.project_key.as_ref();
+        // Compared name by name: a link inside the run's folder that leads
+        // elsewhere, even inside the project, is refused (fail closed).
+        let in_fence = placed.below.starts_with(&fence.below);
+        match (in_project, in_fence) {
+            _ if output_name && placed.link => Err(NotPlaced::Failed(Failure::LinkAtName)),
+            (true, true) => Ok(placed),
+            (false, _) => Err(NotPlaced::OtherRoot(placed.root)),
+            (true, false) => Err(NotPlaced::OutsideRun(fence.path.clone())),
         }
     }
 
@@ -92,8 +155,12 @@ impl<'p, 'a> SinkDisk<'p, 'a> {
 enum NotPlaced {
     /// The sink placed it under a bound root other than the project's.
     OtherRoot(StoreKey),
-    /// The run may not ask, or the sink could not name it.
-    Why(String),
+    /// It lies, links followed, outside the run's folder named.
+    OutsideRun(PathBuf),
+    /// The sink could not name it.
+    Failed(Failure),
+    /// The performer did not bring an answer, or the key cannot be named.
+    NotDone(String),
 }
 
 impl fmt::Display for NotPlaced {
@@ -103,7 +170,13 @@ impl fmt::Display for NotPlaced {
                 f,
                 "it lies under {root}, a bound folder other than the project's"
             ),
-            Self::Why(why) => f.write_str(why),
+            Self::OutsideRun(folder) => write!(
+                f,
+                "it leads outside {}, the folder this run writes",
+                folder.display()
+            ),
+            Self::Failed(failure) => f.write_str(&failure_text(failure)),
+            Self::NotDone(why) => f.write_str(why),
         }
     }
 }
@@ -128,27 +201,34 @@ impl PackageDisk for SinkDisk<'_, '_> {
     }
 
     fn confined(&self, folder: &Path, project: &Path) -> Result<(), Translatable> {
-        match self.real_below(folder, project) {
-            Some(_) => Ok(()),
-            None => Err(outside_project(folder, project)),
+        if project != self.project {
+            return Err(outside_project(folder, project));
+        }
+        match self.placement(folder) {
+            Ok(_) => Ok(()),
+            Err(why @ NotPlaced::OutsideRun(_)) => Err(untranslated(format!(
+                "the output folder {} was not written: {why}",
+                folder.display()
+            ))),
+            Err(_) => Err(outside_project(folder, project)),
         }
     }
 
     fn free(&self, candidates: Vec<PathBuf>) -> Option<PathBuf> {
-        // As `exists()` answers: a place that cannot be named (a dangling
-        // link) counts as free; making the folder there is refused on its own.
-        // A place under another root is never free.
-        candidates
-            .into_iter()
-            .find(|candidate| match self.placement(candidate) {
-                Ok(placed) => placed.kind == PlaceKind::Nothing,
-                Err(NotPlaced::Why(_)) => true,
-                Err(NotPlaced::OtherRoot(_)) => false,
-            })
+        // Free only where the sink names nothing: a place it refuses (a link
+        // out of the project, a dangling link) is taken, as `exists()` takes
+        // a link, and the next name is tried.
+        candidates.into_iter().find(|candidate| {
+            self.placement(candidate)
+                .is_ok_and(|placed| placed.kind == PlaceKind::Nothing && !placed.link)
+        })
     }
 
+    /// A link at the name is refused here, before the first output is
+    /// written, so a run never stops part-way on one.
     fn real_name(&self, path: &Path) -> Result<Option<PathBuf>, Translatable> {
-        match self.placement(path) {
+        match self.output_placement(path) {
+            Err(NotPlaced::Failed(Failure::LinkAtName)) => Err(link_at_name(path)),
             Ok(placed) if placed.kind == PlaceKind::Nothing => Ok(None),
             Ok(placed) => Ok(Some(self.project.join(below_of(&placed)))),
             Err(why) => Err(read_failed(path, &why)),
@@ -181,6 +261,15 @@ impl PackageDisk for SinkDisk<'_, '_> {
 #[path = "sink_disk_tests.rs"]
 mod tests;
 
+/// The output at `path` is not written: a link sits at its name.
+fn link_at_name(path: &Path) -> Translatable {
+    io_failed(
+        ids::OUTPUT_JOB_PACKAGE_WRITE_FAILED,
+        path,
+        &failure_text(&Failure::LinkAtName),
+    )
+}
+
 fn unnamed() -> String {
     "this platform cannot name it".to_string()
 }
@@ -192,27 +281,11 @@ fn not_done(answer: Result<EffectResult, NotPerformed>) -> String {
         Ok(_) => "the sink answered something else".into(),
         Err(NotPerformed::Refused(refused)) => refused.to_string(),
         Err(NotPerformed::Lost) => "the sink lost the request".into(),
-        Err(NotPerformed::Overdue) => "the sink did not answer in time".into(),
+        Err(NotPerformed::Overdue) => OVERDUE.into(),
     }
 }
 
-/// Why the sink did not write an output or name its place, in the words of a
-/// Messages line.
+/// Why the sink did not write an output or name its place.
 fn failure_text(failure: &Failure) -> String {
-    match failure {
-        Failure::NotFound => "it is not there".into(),
-        Failure::MissingParentDir => "its folder is not there".into(),
-        Failure::PermissionNeeded(cause) => format!("permission is needed ({cause})"),
-        Failure::ReadOnly(cause) => format!("it is read-only ({cause})"),
-        Failure::UnsupportedKey => unnamed(),
-        Failure::RefusedReference => {
-            "it lies outside the project folders this run may write (refused reference)".into()
-        }
-        Failure::LinkAtName => {
-            "a link sits at its name, so the output was not written there and the file the link leads to is untouched".into()
-        }
-        Failure::TimedOut => "the sink did not answer in time".into(),
-        Failure::Io(cause) => cause.clone(),
-        other => format!("{other:?}"),
-    }
+    store_failure_text(failure, REACH)
 }

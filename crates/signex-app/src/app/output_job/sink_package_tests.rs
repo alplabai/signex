@@ -20,12 +20,21 @@ use crate::menu_bar::MenuMessage;
 /// The BOM's file name in `ProjectA`.
 const BOM: &str = "ProjectA-bom.csv";
 
+/// The netlist's file name in `ProjectA`, the run's second output.
+const NETLIST: &str = "ProjectA.NET";
+
 /// A BOM and a netlist into `out`, zipped beside it, no Validate.
 fn job() -> OutputJob {
+    job_where(|_| {})
+}
+
+/// [`job`], its profile changed by `edit`.
+fn job_where(edit: impl FnOnce(&mut JobProfile)) -> OutputJob {
     let mut release = JobProfile::new("Release", vec!["BOM".into(), "Netlist".into()]);
     release.validate = false;
     release.folder = Some("out".into());
     release.zip = true;
+    edit(&mut release);
     OutputJob {
         default_profile: Some("Release".into()),
         outputs: vec![
@@ -113,6 +122,84 @@ fn a_persons_run_through_a_link_out_of_the_project_writes_nothing() {
     assert!(!dir.path().join("out.zip").exists(), "no zip written");
     let why = stopped_because(&app, &job);
     assert!(why.contains("not inside the project folder"), "{why}");
+}
+
+/// The same link with no zip, so the output folder is the run's whole
+/// bound: refused as outside the project, not as an unbound project.
+#[cfg(unix)]
+#[test]
+fn a_persons_unzipped_run_through_a_link_out_of_the_project_writes_nothing() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let away = tempfile::tempdir().expect("a temp folder");
+    std::os::unix::fs::symlink(away.path(), dir.path().join("out")).expect("a link");
+    let mut app = project_app(dir.path());
+    let job = write_job(dir.path(), &job_where(|profile| profile.zip = false));
+
+    run_by_person(&mut app, &job);
+
+    assert!(tree(away.path()).is_empty(), "nothing written outside");
+    let why = stopped_because(&app, &job);
+    assert!(why.contains("not inside the project folder"), "{why}");
+    assert!(!why.contains("not bound"), "{why}");
+}
+
+/// A group folder inside the output folder that links elsewhere in the
+/// project: refused before anything is written (fail closed), and the
+/// folder it leads to is untouched. The old direct write wrote through it.
+#[cfg(unix)]
+#[test]
+fn a_persons_run_through_a_link_out_of_its_output_folder_writes_nothing() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let docs = dir.path().join("docs");
+    std::fs::create_dir(&docs).expect("a folder");
+    std::fs::write(docs.join("readme.txt"), b"keep").expect("a file");
+    let out = dir.path().join("out");
+    std::fs::create_dir(&out).expect("a folder");
+    std::os::unix::fs::symlink(&docs, out.join("Reports")).expect("a link");
+    let mut app = project_app(dir.path());
+    let job = write_job(
+        dir.path(),
+        &job_where(|profile| profile.group_folders = true),
+    );
+
+    run_by_person(&mut app, &job);
+
+    let kept = tree(&docs);
+    assert_eq!(kept.keys().collect::<Vec<_>>(), ["readme.txt"], "{kept:?}");
+    assert!(!dir.path().join("out.zip").exists(), "no zip written");
+    let why = stopped_because(&app, &job);
+    assert!(why.contains("the folder this run writes"), "{why}");
+}
+
+/// A link at the second output's name is refused before the first output
+/// is written: the run never stops part-way with the first output new and
+/// the rest old.
+#[cfg(unix)]
+#[test]
+fn a_link_at_the_second_output_leaves_the_first_output_and_the_zip_as_they_were() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let notes = dir.path().join("notes.txt");
+    std::fs::write(&notes, b"keep").expect("a file");
+    let out = dir.path().join("out");
+    std::fs::create_dir(&out).expect("a folder");
+    std::fs::write(out.join(BOM), b"old bom").expect("an old output");
+    std::fs::write(dir.path().join("out.zip"), b"old zip").expect("an old zip");
+    std::os::unix::fs::symlink(&notes, out.join(NETLIST)).expect("a link");
+    let mut app = project_app(dir.path());
+    let job = write_job(dir.path(), &job());
+
+    run_by_person(&mut app, &job);
+
+    assert_eq!(std::fs::read(out.join(BOM)).expect("kept"), b"old bom");
+    let zip = std::fs::read(dir.path().join("out.zip")).expect("kept");
+    assert_eq!(zip, b"old zip");
+    assert_eq!(std::fs::read(&notes).expect("kept"), b"keep");
+    let why = stopped_because(&app, &job);
+    assert!(why.contains("a link sits at its name"), "{why}");
+    assert!(
+        why.contains(&out.join(NETLIST).display().to_string()),
+        "{why}"
+    );
 }
 
 /// A link at an output's name: the output is not written and Messages says

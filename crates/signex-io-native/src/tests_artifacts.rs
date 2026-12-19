@@ -81,6 +81,7 @@ fn a_probe_names_the_bound_root_the_place_and_what_is_there() {
             root: root_key(dir.path()),
             below: vec![b"out".to_vec()],
             kind: PlaceKind::Folder,
+            link: false,
         })
     );
     assert_eq!(
@@ -99,10 +100,10 @@ fn a_write_under_a_root_never_bound_is_refused_and_writes_nothing() {
     let key = key_in(dir.path(), &["a.gbr"]);
     assert_eq!(
         write(&sink, &scope, key.clone(), b"x"),
-        Err(Failure::RefusedReference)
+        Err(Failure::NotBound)
     );
     let probed = answer(|reply| sink.probe(&scope, key, reply));
-    assert_eq!(probed, Err(Failure::RefusedReference));
+    assert_eq!(probed, Err(Failure::NotBound));
     assert!(!dir.path().join("a.gbr").exists());
 }
 
@@ -138,6 +139,12 @@ fn a_link_at_an_output_name_is_refused_and_its_target_is_untouched() {
     let scope = scope_for(dir.path());
 
     let key = key_in(dir.path(), &["a.gbr"]);
+    let probed = answer(|reply| sink.probe(&scope, key.clone(), reply));
+    assert_eq!(
+        probed.map(|placed| (placed.link, placed.kind)),
+        Ok((true, PlaceKind::File)),
+        "the probe says a link sits at the name before anything is written"
+    );
     assert_eq!(write(&sink, &scope, key, b"x"), Err(Failure::LinkAtName));
     assert_eq!(
         std::fs::read(dir.path().join("board.snxpcb")).expect("kept"),
