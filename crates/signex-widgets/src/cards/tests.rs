@@ -323,7 +323,90 @@ fn every_card_builds_an_element_in_both_themes() {
             12.0,
         );
         let _: Element<'_, u8> = loading_skeleton(&tokens, 12.0);
+        let _: Element<'_, u8> = headed_card(
+            HeadedCard::new(sample("Add the part?"), text(sample("6 pins")).boxed())
+                .glyph(text(sample("!")).boxed())
+                .action(card_button(
+                    text(sample("Add")).boxed(),
+                    &faces.primary,
+                    1,
+                    CardMetrics::from_text_size(12.0),
+                ))
+                .action(card_button(
+                    text(sample("Skip")).boxed(),
+                    &faces.secondary,
+                    2,
+                    CardMetrics::from_text_size(12.0),
+                )),
+            &tokens,
+            12.0,
+        );
     }
+}
+
+/// The headed card's colours are theme tokens: the `line_strong` edge, the
+/// chrome (`toolbar_bg`) band, the `line_soft` line under it, the panel
+/// fill and the text ink.
+#[test]
+fn a_headed_card_takes_its_colours_from_the_theme_tokens() {
+    for id in THEMES {
+        let tokens = theme_tokens(id);
+        let ext = tokens.extended;
+        let s = HeadedCardStyle::from_tokens(&tokens);
+        let line_strong = ext.line_strong.expect("Graphite sets line_strong");
+        let line_soft = ext.line_soft.expect("Graphite sets line_soft");
+        assert_eq!(s.edge, to_color(&line_strong), "{id:?}");
+        assert_eq!(s.rule, to_color(&line_soft), "{id:?}");
+        assert_eq!(s.band, to_color(&tokens.toolbar_bg), "{id:?}");
+        assert_eq!(s.fill, to_color(&tokens.panel_bg), "{id:?}");
+        assert_eq!(s.ink, to_color(&tokens.text), "{id:?}");
+        assert_ne!(s.edge, warning_color(&tokens), "the frame is neutral");
+    }
+}
+
+/// A theme that leaves the line tokens unset gets the border for both.
+#[test]
+fn a_headed_card_falls_back_to_the_border_without_line_tokens() {
+    let mut tokens = theme_tokens(ThemeId::GraphiteLight);
+    tokens.extended = signex_types::theme::ExtendedTokens::NONE;
+    let s = HeadedCardStyle::from_tokens(&tokens);
+    assert_eq!(s.edge, theme_ext::border_color(&tokens));
+    assert_eq!(s.rule, theme_ext::border_color(&tokens));
+}
+
+#[test]
+fn headed_card_metrics_at_the_12_px_body_match_the_design() {
+    let m = HeadedCardMetrics::from_text_size(12.0);
+    assert_eq!(m.radius, 10.0);
+    assert_eq!(m.radius, Radii::GRAPHITE.card);
+    assert!(close(m.band_radius(), 9.0), "inside the hairline edge");
+    assert!(close(m.head_padding.top, 9.0) && close(m.head_padding.bottom, 9.0));
+    assert!(close(m.head_padding.left, 12.0) && close(m.head_padding.right, 12.0));
+    assert!(close(m.head_gap, 7.0));
+    assert!(close(m.body_padding.top, 8.0) && close(m.body_padding.bottom, 8.0));
+    assert!(close(m.body_padding.left, 12.0) && close(m.body_padding.right, 12.0));
+    assert!(close(m.action_gap, 6.0));
+    assert!(close(m.foot_padding.top, 0.0));
+    assert!(close(m.foot_padding.right, 12.0) && close(m.foot_padding.left, 12.0));
+    assert!(close(m.foot_padding.bottom, 11.0));
+    assert_eq!(m.text_size, TypeScale::from_base(12.0).body);
+}
+
+#[test]
+fn headed_card_sizes_scale_with_the_body_size() {
+    let a = HeadedCardMetrics::from_text_size(12.0);
+    let b = HeadedCardMetrics::from_text_size(18.0);
+    for (at_12, at_18) in [
+        (a.head_padding.top, b.head_padding.top),
+        (a.head_padding.left, b.head_padding.left),
+        (a.head_gap, b.head_gap),
+        (a.body_padding.top, b.body_padding.top),
+        (a.action_gap, b.action_gap),
+        (a.foot_padding.bottom, b.foot_padding.bottom),
+    ] {
+        assert!(close(at_18, at_12 * 1.5), "{at_12} -> {at_18}");
+    }
+    assert_eq!(a.radius, b.radius, "the radius is a token");
 }
 
 // iced's headless `()` renderer exists only with debug assertions.
@@ -379,6 +462,79 @@ mod layout {
     fn in_a_wide_card_the_answers_share_one_line() {
         let placed = laid_out(400.0);
         assert!(placed.iter().all(|(_, top)| *top == 0.0), "{placed:?}");
+    }
+
+    /// A tall body (a warning of several lines) stood in by a 300 px box:
+    /// the headed card grows to hold all of it, nothing is cut, and the
+    /// card is exactly its edge, band, line, padded body and action row.
+    #[test]
+    fn a_headed_card_shows_a_tall_body_whole() {
+        use super::super::headed::headed_frame;
+        use super::super::{HeadedCardMetrics, HeadedCardStyle};
+        use crate::theme_ext::HAIRLINE;
+        use signex_types::theme::{ThemeId, theme_tokens};
+
+        let tokens = theme_tokens(ThemeId::GraphiteLight);
+        let metrics = HeadedCardMetrics::from_text_size(12.0);
+        let block = |w: f32, h: f32| -> Element<'static, (), Theme, ()> {
+            Space::new().width(w).height(h).boxed()
+        };
+        let mut element = headed_frame(
+            block(120.0, 16.0),
+            block(200.0, 300.0),
+            vec![block(60.0, 24.0), block(60.0, 24.0)],
+            HeadedCardStyle::from_tokens(&tokens),
+            metrics,
+        );
+        let mut tree = Tree::new(&element);
+        tree.diff(&mut element);
+        element.layout(
+            &mut tree,
+            &(),
+            &Limits::new(Size::ZERO, Size::new(400.0, 1000.0)),
+        );
+
+        let band = 16.0 + metrics.head_padding.top + metrics.head_padding.bottom;
+        let body = 300.0 + metrics.body_padding.top + metrics.body_padding.bottom;
+        let foot = 24.0 + metrics.foot_padding.bottom;
+        let expected = HAIRLINE + band + HAIRLINE + body + foot + HAIRLINE;
+        assert!(
+            (tree.size.height - expected).abs() < 1e-3,
+            "{} != {expected}",
+            tree.size.height
+        );
+        let column = &tree.children[0];
+        assert_eq!(column.children.len(), 4, "band, line, body, actions");
+        let body_box = &column.children[2];
+        assert!((body_box.size.height - body).abs() < 1e-3);
+        assert!((body_box.children[0].size.height - 300.0).abs() < 1e-3);
+    }
+
+    /// Without actions the card ends at its body: no empty action row.
+    #[test]
+    fn a_headed_card_without_actions_has_no_action_row() {
+        use super::super::headed::headed_frame;
+        use super::super::{HeadedCardMetrics, HeadedCardStyle};
+        use signex_types::theme::{ThemeId, theme_tokens};
+
+        let tokens = theme_tokens(ThemeId::GraphiteDark);
+        let head: Element<'static, (), Theme, ()> = Space::new().width(10).height(16).boxed();
+        let body: Element<'static, (), Theme, ()> = Space::new().width(10).height(20).boxed();
+        let mut element = headed_frame(
+            head,
+            body,
+            Vec::new(),
+            HeadedCardStyle::from_tokens(&tokens),
+            HeadedCardMetrics::from_text_size(12.0),
+        );
+        let mut tree = Tree::new(&element);
+        tree.diff(&mut element);
+        element.layout(
+            &mut tree,
+            &(),
+            &Limits::new(Size::ZERO, Size::new(400.0, 400.0)),
+        );
+        assert_eq!(tree.children[0].children.len(), 3);
     }
 }
 

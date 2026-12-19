@@ -1,7 +1,7 @@
 //! Cards and the prompts built on them: a [`card`] container, an
-//! [`approval_card`], a labelled two-press [`stop_control`], a change-set
-//! list ([`change_set`]) and the [`empty_state`] / [`loading_skeleton`] of a
-//! panel.
+//! [`approval_card`], a neutral [`headed_card`], a labelled two-press
+//! [`stop_control`], a change-set list ([`change_set`]) and the
+//! [`empty_state`] / [`loading_skeleton`] of a panel.
 //!
 //! Stateless: the caller owns every state (the Stop stage, which changes are
 //! listed) and maps each press to a message. Every padding and gap is an em
@@ -20,6 +20,7 @@ mod approval;
 mod change_set;
 mod frame;
 mod glyph;
+mod headed;
 mod panel_state;
 mod stop;
 
@@ -42,6 +43,7 @@ pub use frame::{
     CardOptions, CardWidth, card_padding, card_style, card_with, dashed_card, dashed_outline,
 };
 pub use glyph::Glyph;
+pub use headed::{HeadedCard, HeadedCardMetrics, HeadedCardStyle, headed_card};
 pub use panel_state::{
     EMPTY_ALIGN, EmptyLayout, EmptyState, SKELETON_BARS, empty_state, empty_state_with,
     loading_skeleton,
