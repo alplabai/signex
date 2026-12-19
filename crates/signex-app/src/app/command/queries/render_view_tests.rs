@@ -134,6 +134,7 @@ fn without_a_document_the_active_one_is_drawn_and_a_region_narrows_it() {
         image_of(&whole).dimensions(),
         (DEFAULT_WIDTH, DEFAULT_HEIGHT)
     );
+    assert_eq!(DEFAULT_WIDTH, 1024, "a render with no width is 1024 px wide");
     let part = answer(&mut app, &["region=0,-5,10,5", "width=100", "height=100"]);
     assert_eq!(part["region"]["min"], serde_json::json!([0.0, -5.0]));
     assert_eq!(part["bounds"]["max"], serde_json::json!([10.0, 5.0]));

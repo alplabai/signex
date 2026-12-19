@@ -719,9 +719,12 @@ fn read_document_refuses_a_kinds_word_it_does_not_know() {
     let mut app = app_with(&[("a.snxsch", SHEET)]);
     let by_id = format!("document={}", uid(SHEET));
 
-    let plural = refusal(&mut app, "read_document", &[&by_id, "kinds=no_connects"]);
-    assert!(plural.contains("`no_connects`"), "{plural}");
-    assert!(plural.contains("no_connect,"), "{plural}");
+    let unknown = refusal(&mut app, "read_document", &[&by_id, "kinds=pins"]);
+    assert!(
+        unknown.starts_with("`kinds`: `pins` is not a kind of sheet element; a sheet takes"),
+        "{unknown}"
+    );
+    assert!(unknown.contains("no_connect,"), "{unknown}");
 
     let board_word = refusal(&mut app, "read_document", &[&by_id, "kinds=wire,track"]);
     assert!(board_word.contains("`track`"), "{board_word}");
@@ -743,6 +746,30 @@ fn read_document_refuses_a_kinds_word_it_does_not_know() {
     assert_eq!(both["total"], 5);
     assert_eq!(both["elements"]["wires"].as_array().unwrap().len(), 3);
     assert_eq!(both["elements"]["labels"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn read_document_takes_the_plural_of_a_kinds_word() {
+    let mut app = app_with(&[("a.snxsch", SHEET)]);
+    let by_id = format!("document={}", uid(SHEET));
+
+    let singular = answer(&mut app, "read_document", &[&by_id, "kinds=label"]);
+    let plural = answer(&mut app, "read_document", &[&by_id, "kinds=labels"]);
+    assert_eq!(plural, singular, "`labels` reads as `label`");
+    assert_eq!(plural["elements"]["labels"].as_array().unwrap().len(), 2);
+
+    let mixed = answer(&mut app, "read_document", &[&by_id, "kinds=wires,label"]);
+    assert_eq!(mixed["total"], 5);
+    // Plurals that are not the word plus `s` read too.
+    for word in ["kinds=buses", "kinds=bus_entries", "kinds=no_connects"] {
+        answer(&mut app, "read_document", &[&by_id, word]);
+    }
+
+    let unknown = refusal(&mut app, "read_document", &[&by_id, "kinds=labelz"]);
+    assert!(
+        unknown.starts_with("`kinds`: `labelz` is not a kind of sheet element"),
+        "{unknown}"
+    );
 }
 
 #[test]

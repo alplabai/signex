@@ -336,7 +336,8 @@ a project whose sheet hierarchy is not read yet, is refused with the reason.
 to keep. A sheet takes `symbol`, `wire`, `bus`, `bus_entry`, `junction`,
 `label`, `no_connect`, `text`, `sheet_entry`, `drawing`, `no_erc` and
 `directive`; a board takes `footprint`, `track`, `via`, `zone`, `graphic` and
-`text`. A word that is not a kind of the document read (`no_connects`, say, or
+`text`. The plural of a kind reads as the kind (`labels`, `buses`,
+`bus_entries`). A word that is not a kind of the document read (`pins`, say, or
 `track` on a sheet), or a list that names no kind (`kinds=,`), is refused with
 the valid list, and `kinds` on a symbol,
 footprint or project is refused: those have no element kinds.
@@ -3801,7 +3802,7 @@ socket too it reads the person's active tab for this, and only reads it.
 the document's own coordinates, as `read_document`'s `region` reads it
 (on a board that is the model's, not the board origin's Y-up readout);
 without it the whole document is drawn with a small margin. `width` and
-`height` are pixels, 1600 x 1200 when left out and at most 4096 on a side;
+`height` are pixels, 1024 x 1200 when left out and at most 4096 on a side;
 the region is centred and keeps its aspect, so the image may show more of
 the document in one direction. `theme` picks the Graphite light or dark
 sheet colors (`light` when left out); a board keeps the dark board canvas
@@ -3834,7 +3835,7 @@ for anyone else to read.
   "document": { "id": "<uuid>", "kind": "schematic", "path": "/work/demo/top.snxsch", "name": "top", ... },
   "media_type": "image/png",
   "png_base64": "iVBORw0KGgo...",
-  "width": 1600, "height": 1200, "theme": "light",
+  "width": 1024, "height": 1200, "theme": "light",
   "region": { "min": [-1.22, -1.22], "max": [16.46, 41.86] },
   "bounds": { "min": [-21.1, -1.22], "max": [36.34, 41.86] }
 }
