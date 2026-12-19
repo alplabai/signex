@@ -139,7 +139,7 @@ fn a_library_that_is_not_open_or_a_part_it_has_not_is_refused() {
     assert!(reason.render_en_us().contains("has no part `X-9`"));
 }
 
-/// A comma list of parts answers every part in one result, each entry the
+/// A JSON list of parts answers every part in one result, each entry the
 /// answer the part gets alone; a part not found says so in its own entry and
 /// does not refuse the call.
 #[test]
@@ -148,7 +148,7 @@ fn a_part_list_answers_every_part_and_names_the_one_not_found() {
     let (mut app, id) = mounted(&dir);
     let library = format!("library={id}");
     let alone = answer(in_window(&mut app, &[library.as_str(), "part=R-1"]));
-    let operands = [library.as_str(), "part=R-1, X-9 ,C-1"];
+    let operands = [library.as_str(), r#"part=["R-1","X-9","C-1"]"#];
     let listed = answer(in_window(&mut app, &operands));
     assert_eq!(listed["library"]["id"], id.to_string());
     let parts = listed["parts"].as_array().expect("parts");
@@ -159,6 +159,32 @@ fn a_part_list_answers_every_part_and_names_the_one_not_found() {
     assert!(error.contains("has no part `X-9`"), "{error}");
     assert_eq!(part_numbers(&parts[2]), ["C-1"]);
     assert_eq!(answer(headless(&mut app, &operands)), listed);
+}
+
+/// A plain `part` is one value, its comma kept (`4,7k` is a decimal comma):
+/// refused as that one part, as before lists, with no `parts` wrapper; in a
+/// JSON list the same text is one item.
+#[test]
+fn a_comma_in_a_part_is_part_of_the_value() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = mounted(&dir);
+    let library = format!("library={id}");
+    let CommandOutcome::Disabled { reason } = in_window(&mut app, &[library.as_str(), "part=4,7k"])
+    else {
+        panic!("a plain `4,7k` is one part, not found");
+    };
+    assert!(reason.render_en_us().contains("has no part `4,7k`"));
+    let CommandOutcome::Disabled { .. } = in_window(&mut app, &[library.as_str(), "part=R-1,C-1"])
+    else {
+        panic!("a plain `R-1,C-1` is one part, not a list");
+    };
+
+    let listed = answer(in_window(&mut app, &[library.as_str(), r#"part=["4,7k"]"#]));
+    let parts = listed["parts"].as_array().expect("parts");
+    assert_eq!(parts.len(), 1, "{listed}");
+    assert_eq!(parts[0]["part"], "4,7k");
+    let error = parts[0]["error"].as_str().expect("an error");
+    assert!(error.contains("has no part `4,7k`"), "{error}");
 }
 
 /// The id of a placed part on the active sheet names the row it was placed

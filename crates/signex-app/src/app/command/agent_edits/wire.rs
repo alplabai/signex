@@ -20,8 +20,9 @@ pub struct EditSpec {
 }
 
 /// The text of an operand given as JSON: a string, a number, a boolean,
-/// `[x, y]` for a point, a list of strings for `ids`, `part` or `query`, or a list of
-/// objects (the `edits` of `apply_edits`) as compact JSON.
+/// `[x, y]` for a point, a list of uuid strings for `ids`, or a list of
+/// strings (`documents`, `part`, `query`) or of objects (the `edits` of
+/// `apply_edits`) as compact JSON.
 pub fn operand_text(name: &str, value: &Value) -> Result<String, String> {
     if name.contains('=') {
         return Err(format!("operand name `{name}` must not contain `=`"));
@@ -33,20 +34,20 @@ pub fn operand_text(name: &str, value: &Value) -> Result<String, String> {
         Value::Array(items) if name == "edits" && items.iter().all(Value::is_object) => {
             Ok(value.to_string())
         }
-        Value::Array(items) if name == "documents" && items.iter().all(Value::is_string) => {
+        // `documents`, and the `part` / `query` lists of the library lookups
+        // (#4089), stay JSON: an item may hold a comma (`4,7k`).
+        Value::Array(items)
+            if matches!(name, "documents" | "part" | "query")
+                && items.iter().all(Value::is_string) =>
+        {
             Ok(value.to_string())
         }
-        // The targets `ids` (#2326), and the `part` / `query` lists of the
-        // library lookups, as a JSON list read as their comma form.
-        Value::Array(items)
-            if matches!(name, "ids" | "part" | "query") && items.iter().all(Value::is_string) =>
-        {
-            Ok(items
-                .iter()
-                .filter_map(Value::as_str)
-                .collect::<Vec<_>>()
-                .join(","))
-        }
+        // The targets `ids` (#2326) as a JSON list reads as its comma form.
+        Value::Array(items) if name == "ids" && items.iter().all(Value::is_string) => Ok(items
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(",")),
         Value::Array(point) => match point.as_slice() {
             [Value::Number(x), Value::Number(y)] => Ok(format!("{x},{y}")),
             _ => Err(format!("operand `{name}` must be [x, y] when it is a list")),
@@ -781,15 +782,17 @@ mod tests {
     }
 
     /// The library lookups' `part` and `query` lists arrive as JSON string
-    /// lists and read as the same comma text.
+    /// lists and stay JSON text, so an item's comma is kept; a plain string
+    /// is its own text, commas included.
     #[test]
-    fn part_and_query_lists_of_strings_read_as_comma_text() {
+    fn part_and_query_lists_of_strings_stay_json_text() {
         let list = json!(["R-1", "C-1"]);
-        assert_eq!(operand_text("part", &list).unwrap(), "R-1,C-1");
+        assert_eq!(operand_text("part", &list).unwrap(), r#"["R-1","C-1"]"#);
         assert_eq!(
-            operand_text("query", &json!(["10k", "LM317"])).unwrap(),
-            "10k,LM317"
+            operand_text("query", &json!(["4,7k", "LM317"])).unwrap(),
+            r#"["4,7k","LM317"]"#
         );
+        assert_eq!(operand_text("part", &json!("4,7k")).unwrap(), "4,7k");
         assert!(operand_text("part", &json!(["R-1", 2])).is_err());
     }
 
