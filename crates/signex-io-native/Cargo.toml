@@ -1,0 +1,28 @@
+[package]
+name = "signex-io-native"
+description = "Signex native adapters: the signex-io ports on the desktop and CLI file system (ADR-0006, \"Crates of the IO path\")"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "signex_io_native"
+path = "src/lib.rs"
+
+[dependencies]
+# The port contracts this crate implements (ADR-0006: "implementations exist
+# only in signex-io-* crates").
+signex-io.workspace = true
+# The handle-based confined file access, the io-block adapters share
+# (ADR-0006, "Where the adapters live"; decided 2026-12-17, Hakan).
+signex-io-platform-fs.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true
+
+[package.metadata.signex]
+role = "adapter"

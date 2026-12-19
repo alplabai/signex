@@ -1108,6 +1108,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo deny --all-features check bans
 
+      # Before the architecture guard: its rule 9 reads source includes with
+      # ast-grep. The structural lint rules below use it too.
+      - name: Install ast-grep
+        id: install-ast-grep
+        if: ${{ !cancelled() }}
+        uses: taiki-e/install-action@v2
+        with:
+          tool: ast-grep@0.51.3
+
       # ADR-0001 D5 (#664): workspace dependency edges are an allow-list in
       # scripts/arch-edges.txt, and domain crates may not depend on the
       # UI/GPU stack; every crate has a role (scripts/arch-roles.txt), and
@@ -1322,13 +1331,8 @@ jobs:
       #   ast-grep test --skip-snapshot-tests && ast-grep scan --error
       # A true false positive takes `// ast-grep-ignore: <rule-id>` with the
       # reason on the line above; narrow the rule first if you can.
-      - name: Install ast-grep
-        id: install-ast-grep
-        if: ${{ !cancelled() }}
-        uses: taiki-e/install-action@v2
-        with:
-          tool: ast-grep@0.51.3
-
+      # ast-grep is installed before the architecture guard, whose rule 9
+      # reads includes with it.
       # Skipped when the install failed: that step has already failed the job.
       - name: ast-grep rules
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
@@ -1385,6 +1389,29 @@ jobs:
       - name: IO census controls
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_io_census.sh
+
+      # The app's confined_fs and handle_fs are frozen copies of
+      # signex-io-platform-fs (decided 2026-12-17, Hakan;
+      # docs/architecture/confine-freeze.md): no new call site, and the
+      # baseline only shrinks, also against the base. Needs ast-grep. Hard
+      # gate; it goes with the frozen copies.
+      - name: Confine freeze guard
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The base as in the core closure step: HEAD^1 for a pull_request or
+          # merge_group run, the tip before it for a push.
+          base=HEAD^1
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            base="$BEFORE"
+          fi
+          bash scripts/check_confine_freeze.sh --no-growth "$base"
+
+      - name: Confine freeze guard controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_confine_freeze.sh
 
       # The clippy half needs a build and runs in `check` (Linux); its rules
       # are checked here on canned clippy output.
