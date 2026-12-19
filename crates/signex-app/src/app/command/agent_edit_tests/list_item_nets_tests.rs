@@ -124,10 +124,12 @@ fn a_power_port_on_a_pin_without_a_wire_is_warned_about() {
 fn a_power_port_a_wire_joins_is_not_warned_about_and_query_pins_names_the_net() {
     let mut app = app_with_parts();
     let wire = json!({"id": "place_wire", "args": {"start": "R1.2", "end": "R2.1"}});
-    let answer = applied(&mut app, FILE, json!([port_at(R1_2, "GND"), wire]));
+    // The wire first: a wire drawn onto a port the same list placed is the
+    // wire's own extra-connection refusal, not this test's subject.
+    let answer = applied(&mut app, FILE, json!([wire, port_at(R1_2, "GND")]));
     assert!(answer.get("warnings").is_none(), "{answer}");
     assert_eq!(
-        answer["results"][0],
+        answer["results"][1],
         json!({"net": {"name": "GND"}}),
         "{answer}"
     );
