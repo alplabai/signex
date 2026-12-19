@@ -423,7 +423,11 @@ fn search_parts_answers_a_list_of_queries_one_by_one() {
     let mut app = project_app(&dir);
     let rows = mount_library(&mut app);
     let alone = answer(&mut app, "search_parts", &["query=10k"]);
-    let listed = answer(&mut app, "search_parts", &["query=10k, U-LDO ,no-such-part"]);
+    let listed = answer(
+        &mut app,
+        "search_parts",
+        &["query=10k, U-LDO ,no-such-part"],
+    );
     let queries = listed["queries"].as_array().expect("queries");
     assert_eq!(queries.len(), 3, "{listed}");
     let mut first = queries[0].clone();
@@ -432,10 +436,16 @@ fn search_parts_answers_a_list_of_queries_one_by_one() {
     assert_eq!(first, alone, "a listed query answers as it does alone");
     assert_eq!(queries[1]["query"], "U-LDO");
     assert_eq!(queries[1]["count"], 2, "the regulator and its alternate");
-    assert_eq!(queries[1]["matches"][0]["part"], json!(rows.regulator.to_string()));
+    assert_eq!(
+        queries[1]["matches"][0]["part"],
+        json!(rows.regulator.to_string())
+    );
     assert_eq!(queries[2]["query"], "no-such-part");
     assert_eq!(queries[2]["count"], 0);
-    assert!(alone.get("queries").is_none(), "a single query keeps its shape");
+    assert!(
+        alone.get("queries").is_none(),
+        "a single query keeps its shape"
+    );
 }
 
 /// A query that finds nothing and ends in a value word searches the words
@@ -447,7 +457,11 @@ fn search_parts_reads_a_last_value_word_only_when_nothing_matched() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = project_app(&dir);
     let rows = mount_library(&mut app);
-    let mut ceramic = row("C-CER", "DK-K", &[("value", ParamValue::Text("100nF".into()))]);
+    let mut ceramic = row(
+        "C-CER",
+        "DK-K",
+        &[("value", ParamValue::Text("100nF".into()))],
+    );
     ceramic.description = "Ceramic capacitor".into();
     let ceramic_id = ceramic.row_id;
     add_row(&mut app, &rows, ceramic);
@@ -465,7 +479,11 @@ fn search_parts_reads_a_last_value_word_only_when_nothing_matched() {
 
     // A row that names 100nF in its description matches plainly: the
     // answer is the plain one, its 1uF value not filtered out.
-    let mut written = row("C-BULK", "DK-B", &[("value", ParamValue::Text("1uF".into()))]);
+    let mut written = row(
+        "C-BULK",
+        "DK-B",
+        &[("value", ParamValue::Text("1uF".into()))],
+    );
     written.description = "Ceramic 100nF bulk".into();
     let written_id = written.row_id;
     add_row(&mut app, &rows, written);

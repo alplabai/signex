@@ -93,7 +93,10 @@ fn a_project_document_reads_a_placed_part_on_its_loaded_sheets() {
     assert_eq!(from["document"], uid(SHEET_A).to_string());
 
     let unknown = format!("part={}", Uuid::now_v7());
-    let why = refusal(query(&mut app, &[library.clone(), unknown.clone(), project]));
+    let why = refusal(query(
+        &mut app,
+        &[library.clone(), unknown.clone(), project],
+    ));
     assert!(why.contains("has no part"), "{why}");
     assert!(why.contains(NAME_THE_SHEET), "{why}");
 

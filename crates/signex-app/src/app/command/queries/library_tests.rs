@@ -209,7 +209,10 @@ fn a_placed_part_id_resolves_to_its_library_row() {
     assert_eq!(from["symbol"], placed.uuid.to_string());
     assert_eq!(from["designator"], "R7");
     assert_eq!(from["document"], sheet_id.to_string());
-    assert!(alone.get("resolved_from").is_none(), "a row's own id is not resolved");
+    assert!(
+        alone.get("resolved_from").is_none(),
+        "a row's own id is not resolved"
+    );
 
     let no_row = format!("part={}", unlinked.uuid);
     let CommandOutcome::Disabled { reason } = in_window(&mut app, &[library.as_str(), &no_row])
@@ -217,7 +220,9 @@ fn a_placed_part_id_resolves_to_its_library_row() {
         panic!("not refused");
     };
     assert!(
-        reason.render_en_us().contains("placed part R8 was not placed from a library row"),
+        reason
+            .render_en_us()
+            .contains("placed part R8 was not placed from a library row"),
         "{}",
         reason.render_en_us()
     );

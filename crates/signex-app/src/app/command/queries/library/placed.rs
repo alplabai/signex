@@ -127,7 +127,9 @@ fn row_of_placed(
     row_id: Option<Uuid>,
 ) -> Result<(String, Uuid), String> {
     let Some(row_id) = row_id else {
-        return Err(format!("placed part {name} was not placed from a library row"));
+        return Err(format!(
+            "placed part {name} was not placed from a library row"
+        ));
     };
     if let Some(other) = library_id.filter(|other| *other != library.library_id) {
         return Err(format!(
