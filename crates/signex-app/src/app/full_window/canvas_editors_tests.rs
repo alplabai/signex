@@ -180,12 +180,18 @@ fn a_rich_note_that_does_not_compile_keeps_the_surface_out() {
 #[test]
 fn a_rich_note_apply_refused_otherwise_says_its_own_reason() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let mut app = app_with_a_note(dir.path(), true);
+    // A locked note opens no editor, so the note is locked once its editor
+    // is open with typed text: the apply on entry is then refused.
+    let mut app = app_with_a_note(dir.path(), false);
     open_and_type(&mut app, "Kept: ");
     assert!(
         crate::app::rich_note::typed_text_compiles(&mut app),
         "fixture: the typed text compiled"
     );
+    let engine = app.document_state.active_engine_mut().expect("engine");
+    let mut sheet = engine.document().clone();
+    sheet.text_notes[0].locked = true;
+    engine.set_document(sheet);
     let reason = app
         .document_state
         .active_engine()

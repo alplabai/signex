@@ -30,7 +30,9 @@ struct Lit(Arc<AtomicBool>);
 
 impl TitleBarView for Lit {
     fn control<'a>(&'a self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
-        text(t!(cx.i18n, FACE)).size(8.0).boxed()
+        text(t!(cx.i18n, FACE))
+            .size(crate::styles::TypeScale::DEFAULT.badge)
+            .boxed()
     }
 
     fn popover<'a>(&'a self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
@@ -137,7 +139,9 @@ struct PanelLit;
 
 impl TitleBarView for PanelLit {
     fn control<'a>(&'a self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
-        text(t!(cx.i18n, FACE)).size(8.0).boxed()
+        text(t!(cx.i18n, FACE))
+            .size(crate::styles::TypeScale::DEFAULT.badge)
+            .boxed()
     }
 
     fn popover<'a>(&'a self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {

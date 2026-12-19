@@ -172,7 +172,8 @@ fn set_refuses_a_changed_title_or_home() {
     let renamed = Panels::for_tests(owner())
         .add(
             FILL_KEY,
-            signex_i18n::ids::PANELS_KIND_HISTORY,
+            // Not `TITLE` (that is `PANELS_KIND_HISTORY`): a changed title.
+            signex_i18n::ids::PANELS_KIND_ERC,
             PanelPosition::Right,
             Blank,
         )
