@@ -73,7 +73,9 @@ counts callers). A production fn whose body holds a direct hit (any kind but
 `helper` hit. A helper hit does not make its caller an IO function, so a
 caller of a caller is not counted and the baseline keeps measuring direct IO
 and its first callers. The set is derived, not hand-picked, because a
-hand-picked list misses the functions nobody thought of.
+hand-picked list misses the functions nobody thought of. One exception: a
+pure forwarder's own call is a `link`, watched but not counted, and calls of
+the forwarder count instead (see "Pure forwarders").
 
 The calls are resolved by type (*decided 2026-12-04*, #3484), not matched by
 name: a call counts when the fn it resolves to is an IO function, so a fn
@@ -163,7 +165,11 @@ out of the census:
 - An honest deletion or rename of a crate in the same change that declares
   a new adapter fails by design: split it into two changes.
 
-One adapter crate exists: `signex-io-fs` (#1304), used by the batch CLI. What
+Two adapter crates exist: `signex-io-fs` (#1304), used by the batch CLI, and
+`signex-io-native`, the home of the native `signex-io` ports, which so far
+holds only their confine roots (`ScopedFs`) and no configurator installs. One io-block crate exists: `signex-io-platform-fs`, the
+handle-based confined file access `signex-io-native` builds on (decided
+2026-12-17, Hakan; `docs/architecture/confine-freeze.md`). What
 keeps adapter IO from being called around a port are the adapter checks
 instead (ADR-0006, "Where the adapters live": only configurators name an
 adapter crate; GUI and CLI adapter code never do).
@@ -798,6 +804,28 @@ runs it lacks, and `--generate` refuses (see "Shrinking the baseline").
 them instead of a clippy run. The adapter-name check reads `signex_io_<x>`
 tokens as syntax; a role rule on the facts (`callee_role = "adapter"` from a
 non-configurator module) states it by type (#3531).
+
+## Pure forwarders
+
+**Counting rule** (*decided 2026-12-18*, Hakan, #4050). A pure forwarder is
+transparent. It is a method of an inherent `impl Signex` whose whole body is
+`name(self, ..)`, `name` being its own name, in the forwarder shape of
+`scripts/check_signex_impl_bodies.sh`. Its one call site must land by type
+on IO functions other than itself (more than one when the fn is split by
+`cfg` and the OS runs merge). A call of such a method then counts as a
+`helper` call of each of them, as a direct call would. Its own call is a `link`: the edit rule
+watches it (see "Rules"), but no total counts it. So moving an IO method's
+body into a free fn behind a forwarder (#3969) keeps the totals and every
+watched call. A new caller of the method still grows the total and is an
+edited line. A forwarder whose fn holds no IO adds nothing. Calls are keyed
+by the callee's place, never its name, so two fns of one name stay apart.
+
+**Limits.** A method that forwards under another name, to another
+forwarder, or with more than one call site is not transparent; its callers are
+not counted. A new forwarder line under another name is still an edit
+(`forwarder_new_method_name_fails`).
+Controls: `pure_forwarder_*`, `forwarder_to_plain_fn_passes`,
+`forwarder_two_sites_not_transparent`.
 
 ## The UI-free state ratchet
 

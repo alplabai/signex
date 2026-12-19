@@ -2,6 +2,12 @@
 //! of low-level calls the confined notebook file access
 //! (`document_ids::confined_fs`, #3443) and the agent journals
 //! (`agent/journal/safe_fs.rs`) both decide on.
+//!
+//! FROZEN (decided 2026-12-17, Hakan): `signex-io-platform-fs` holds the
+//! same calls. This copy is never widened in place: no new callers
+//! (`scripts/check_confine_freeze.sh`); it is retired by moving its callers
+//! behind ports, and deleted when the last one moves. See
+//! `docs/architecture/confine-freeze.md`.
 
 /// `openat` relative to the folder handle `dir`, with `mode` for a file it
 /// creates.

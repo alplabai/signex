@@ -8,6 +8,13 @@
 //! following a link at its name. Read and write go through the one
 //! [`Checked`] path. See `docs/DESIGN_NOTEBOOK_TAB.md`, "Confined file
 //! access".
+//!
+//! FROZEN (decided 2026-12-17, Hakan): `signex-io-platform-fs` holds the
+//! same mechanisms. This copy is never widened in place: no new callers
+//! (`scripts/check_confine_freeze.sh`); it is retired by moving its callers
+//! behind ports, and deleted when the last one moves. The shared scenarios
+//! in `confine_scenarios_tests.rs` run on both until then. See
+//! `docs/architecture/confine-freeze.md`.
 
 use std::ffi::{OsStr, OsString};
 use std::io::{self, Read as _};

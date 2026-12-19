@@ -142,7 +142,8 @@ CI hard gates — see "Merge rules for `trunk`" below. The repo-level gates CI
 runs in its `lint · repo gates` job are plain scripts you can run locally:
 
 ```bash
-bash scripts/check_arch_guard.sh        # crate dependency edges vs scripts/arch-edges.txt, and crate roles
+bash scripts/check_arch_guard.sh        # crate dependency edges vs scripts/arch-edges.txt, crate roles, and no source include across an IO crate line (rule 9 needs ast-grep, jq)
+bash scripts/check_confine_freeze.sh    # call sites of the frozen confined_fs / handle_fs match scripts/confine-freeze-baseline.txt (needs ast-grep, jq; docs/architecture/confine-freeze.md)
 bash scripts/check_core_guard.sh        # app/core/ free of UI, runtimes, IO and the rest of the app (ADR-0006)
 bash scripts/check_file_size.sh         # god-file ratchet
 bash scripts/check_discarded_tasks.sh   # no `let _ =` on an iced::Task
