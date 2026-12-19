@@ -43,56 +43,55 @@ impl Signex {
     /// a worker through the stamp. A refused admission is said in Messages
     /// and opens nothing.
     pub(crate) fn begin_tree_symbol_read(&mut self, path: PathBuf) -> Task<Message> {
-        let AdmittedRead {
-            ports,
-            admitted,
-            key,
-        } = match self.admit_tree_read(&path) {
-            Ok(read) => read,
-            Err(why) => {
-                crate::diagnostics::log_warning(format!(
-                    "{} was not opened: {why}",
-                    path.display()
-                ));
-                return Task::none();
-            }
-        };
-        self.begin_read_job(path, move |path| {
-            Performer::within(&ports, admitted, |performer| {
-                read_symbol(performer, key, path)
-            })
-        })
+        begin_tree_symbol_read(self, path)
     }
+}
 
-    /// Admit the person's open of `path` over the roots bound now, stamped
-    /// for that one file's key.
-    fn admit_tree_read(&self, path: &Path) -> Result<AdmittedRead, String> {
-        let ports = self
-            .effect_ports
-            .clone()
-            .ok_or_else(|| "no ports are installed".to_string())?;
-        let key = folder_key(path)
-            .ok_or_else(|| "its path cannot be named as a store key".to_string())?;
-        let project = self.document_state.project_for_path(path).map(|p| p.id);
-        let action = Action::of(crate::command::catalog::metadata_for_str(OPEN_DOCUMENT));
-        let admitted = self
-            .document_state
-            .admission
-            .admit(
-                &self.window_subject(),
-                &action,
-                None,
-                project,
-                ScopeTarget::ProjectReference,
-                EffectTarget::Exact(key.clone()),
-            )
-            .map_err(|refused| refused.to_string())?;
-        Ok(AdmittedRead {
-            ports,
-            admitted,
-            key,
+fn begin_tree_symbol_read(app: &mut Signex, path: PathBuf) -> Task<Message> {
+    let AdmittedRead {
+        ports,
+        admitted,
+        key,
+    } = match admit_tree_read(app, &path) {
+        Ok(read) => read,
+        Err(why) => {
+            crate::diagnostics::log_warning(format!("{} was not opened: {why}", path.display()));
+            return Task::none();
+        }
+    };
+    app.begin_read_job(path, move |path| {
+        Performer::within(&ports, admitted, |performer| {
+            read_symbol(performer, key, path)
         })
-    }
+    })
+}
+
+/// Admit the person's open of `path` over the roots bound now, stamped for
+/// that one file's key.
+fn admit_tree_read(app: &Signex, path: &Path) -> Result<AdmittedRead, String> {
+    let ports = app
+        .effect_ports
+        .clone()
+        .ok_or_else(|| "no ports are installed".to_string())?;
+    let key =
+        folder_key(path).ok_or_else(|| "its path cannot be named as a store key".to_string())?;
+    let project = app.document_state.project_for_path(path).map(|p| p.id);
+    let action = Action::of(crate::command::catalog::metadata_for_str(OPEN_DOCUMENT));
+    let admitted = app
+        .document_state
+        .admit_person_command(
+            &app.window_subject(),
+            &action,
+            project,
+            ScopeTarget::ProjectReference,
+            EffectTarget::Exact(key.clone()),
+        )
+        .map_err(|refused| refused.to_string())?;
+    Ok(AdmittedRead {
+        ports,
+        admitted,
+        key,
+    })
 }
 
 /// The job's half: read `key` through `performer`, then parse it as the
