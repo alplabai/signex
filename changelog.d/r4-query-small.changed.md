@@ -1,1 +1,1 @@
-- **`read_document` takes plural kind words; `render_view` defaults to 1024 px wide** — `kinds=labels` (and `wires`, `buses`, `bus_entries`, ...) reads the same as the singular word, and a render that names no width is now 1024 px wide instead of 1600.
+- **Breaking: `render_view` with no width is 1024 px wide** — a render that names no `width` is now 1024 px wide instead of 1600; the default height stays 1200, and a `width` you pass is used as before.
