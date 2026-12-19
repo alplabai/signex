@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::{ConfineError, Root};
+use crate::{ConfineError, Landing, Links, Root};
 
 /// A disk image attached at a folder, detached when dropped.
 struct Attached {
@@ -69,6 +69,22 @@ fn a_fat32_volume_binds_no_root() {
         matches!(opened, Err(ConfineError::NoStableIdentity)),
         "{opened:?}"
     );
+}
+
+/// The persistent-id check binds roots only: a write into a FAT32 volume
+/// mounted under an APFS root lands, since its temporary file's id is only
+/// compared while that file is held open.
+#[test]
+fn a_write_into_a_fat32_mount_under_a_root_lands() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let volume = Attached::new(dir.path(), "MS-DOS FAT32");
+    let root = Root::open(dir.path()).expect("the APFS root opens");
+    let file = volume.mount.join("a.txt");
+
+    root.write(&file, b"bytes", Landing::Replace, Links::FollowInside)
+        .expect("the write lands");
+
+    assert_eq!(std::fs::read(&file).expect("the file reads"), b"bytes");
 }
 
 /// The capability is read on the volume, not assumed: the temp folder's
