@@ -167,7 +167,7 @@ pub(super) fn write_package(
     {
         let path = folder.join(relative);
         if let Err(why) = write_placed(disk, &path, project, shown, file) {
-            return stopped_after(folder, outputs, viewable, why);
+            return stopped_after(folder, outputs, viewable, Vec::new(), Vec::new(), why);
         }
         written.insert(shown.clone());
         let name = shown.rsplit('/').next().unwrap_or(shown);
@@ -186,8 +186,10 @@ pub(super) fn write_package(
     let mut warnings: Vec<Translatable> = unread.into_iter().collect();
     let removed = match clear {
         true => match clear_folder(&folder, &written, &list) {
-            Ok(removed) => removed,
-            Err(why) => return stopped_after(folder, outputs, viewable, why),
+            (removed, Ok(())) => removed,
+            (removed, Err(why)) => {
+                return stopped_after(folder, outputs, viewable, removed, warnings, why);
+            }
         },
         false => Vec::new(),
     };
@@ -197,7 +199,9 @@ pub(super) fn write_package(
             paths.push(zip.path.clone());
             match zip.write(disk) {
                 Ok(name) => Some(name),
-                Err(why) => return stopped_after(folder, outputs, viewable, why),
+                Err(why) => {
+                    return stopped_after(folder, outputs, viewable, removed, warnings, why);
+                }
             }
         }
         None => None,
@@ -235,25 +239,28 @@ fn write_placed(
     disk.write(path, file)
 }
 
-/// The run stopped with `why` after writing `outputs`: nothing written is
-/// `Err`; otherwise exactly what landed, with why the rest did not (no
-/// atomicity across a run's files; Hakan 2026-12-19).
+/// The run stopped with `why` after writing `outputs` and Clear deleting
+/// `removed`: nothing done is `Err`; otherwise exactly what was done, with
+/// why the rest was not (no atomicity across a run's files; Hakan
+/// 2026-12-19).
 fn stopped_after(
     folder: PathBuf,
     outputs: Vec<WrittenOutput>,
     viewable: Vec<String>,
+    removed: Vec<String>,
+    warnings: Vec<Translatable>,
     why: Translatable,
 ) -> Result<Packaged, Translatable> {
-    if outputs.is_empty() {
+    if outputs.is_empty() && removed.is_empty() {
         return Err(why);
     }
     Ok(Packaged {
         folder,
         outputs,
         zip: None,
-        removed: Vec::new(),
+        removed,
         viewable,
-        warnings: Vec::new(),
+        warnings,
         unfinished: Some(why),
     })
 }
@@ -353,13 +360,27 @@ fn clear_allowed(folder: &Path, layout: &Layout) -> Result<(), Translatable> {
 /// Delete the files in `folder` and its subfolders, one level deep, that
 /// are not in `written` and that an earlier run of the job wrote (`list`,
 /// #3275): a file the job never wrote is never deleted. Folders, links, dot
-/// names and Signex documents are left as they are.
+/// names and Signex documents are left as they are. The files deleted, with
+/// why the walk stopped when it did not finish.
 fn clear_folder(
     folder: &Path,
     written: &BTreeSet<String>,
     list: &WrittenList,
-) -> Result<Vec<String>, Translatable> {
+) -> (Vec<String>, Result<(), Translatable>) {
     let mut removed = Vec::new();
+    let cleared = clear_into(folder, written, list, &mut removed);
+    removed.sort();
+    (removed, cleared)
+}
+
+/// [`clear_folder`]'s walk, each deleted file added to `removed` as it goes,
+/// so a stop part-way still names what was deleted.
+fn clear_into(
+    folder: &Path,
+    written: &BTreeSet<String>,
+    list: &WrittenList,
+    removed: &mut Vec<String>,
+) -> Result<(), Translatable> {
     let listing = |dir: &Path| {
         std::fs::read_dir(dir).map_err(|e| io_failed(ids::OUTPUT_JOB_PACKAGE_LIST_FAILED, dir, &e))
     };
@@ -388,8 +409,7 @@ fn clear_folder(
         }
         depth = 1;
     }
-    removed.sort();
-    Ok(removed)
+    Ok(())
 }
 
 /// A zip built and not yet written.

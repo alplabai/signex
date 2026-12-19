@@ -17,10 +17,13 @@ use signex_io::{
 use signex_io_native::{NativeArtifactSink, NativeDocumentStore, NativeRoots, ScopedFs};
 use signex_types::output_job::{JobOutput, JobProfile, OutputJob, OutputKind};
 
+use signex_i18n::RenderTranslatable;
+
 use super::pipeline_tests::{tree, write_job};
 use super::tests::{answer_picker, headless, project_app, project_app_with, unbound_project_app};
 use crate::app::command::CommandOutcome;
 use crate::app::handlers::menu::export::settle;
+use crate::app::handlers::menu::export::tests::{open_with, sheet_with_net};
 use crate::app::{Message, Signex};
 use crate::configure::PortSet;
 use crate::menu_bar::MenuMessage;
@@ -231,6 +234,9 @@ fn a_link_at_the_third_place_writes_no_output_at_all() {
     assert!(run.report.outputs.is_empty(), "{:?}", run.report.outputs);
     let why = stopped_because(&app, &job);
     assert!(why.contains("a link sits at its name"), "{why}");
+    let said = notice_text(&app);
+    assert!(said.contains("wrote nothing"), "{said}");
+    assert!(!said.contains("stopped part-way"), "{said}");
 }
 
 /// A sink that fails its second output write and passes every other call
@@ -302,6 +308,117 @@ fn a_write_failing_part_way_reports_the_outputs_written_before_it() {
         why.contains(&out.join(NETLIST).display().to_string()),
         "{why}"
     );
+}
+
+/// What the notice card of the person's run says.
+fn notice_text(app: &Signex) -> String {
+    let notice = app.document_view.error_notice.as_ref().expect("a notice");
+    notice.detail.render_en_us()
+}
+
+/// One output of two files, the second write failing: the output is
+/// written in part, so the save that made it out of date still holds, and
+/// neither the report nor the notice calls it written; both name the one
+/// file that landed.
+#[test]
+fn an_output_written_in_part_stays_out_of_date_and_is_not_called_written() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let mut app = project_app_with(dir.path(), ports_failing_the_second_write());
+    let main = dir.path().join("main.snxsch");
+    let child = sheet_with_net("R2", "NET_B", &[]);
+    open_with(
+        &mut app.document_state,
+        &dir.path().join("child.snxsch"),
+        child,
+    );
+    let top = sheet_with_net("R1", "NET_A", &["child.snxsch"]);
+    open_with(&mut app.document_state, &main, top);
+    let sheets = &mut app.document_state.projects[0].data.sheets;
+    let mut listed = sheets[0].clone();
+    "child.snxsch".clone_into(&mut listed.name);
+    "child.snxsch".clone_into(&mut listed.filename);
+    sheets.push(listed);
+    let mut pages = JobOutput::new("Pages", OutputKind::SchematicPng);
+    pages.dpi = Some(40);
+    let mut release = JobProfile::new("Release", vec!["Pages".into()]);
+    release.validate = false;
+    release.folder = Some("out".into());
+    let job = OutputJob {
+        default_profile: Some("Release".into()),
+        outputs: vec![pages],
+        profiles: vec![release],
+        ..OutputJob::default()
+    };
+    let job = write_job(dir.path(), &job);
+    let saved = app.auto_runs_after_save(&main);
+    settle(&mut app, saved);
+    let stale = |app: &Signex| app.output_jobs().auto.stale_count(&job, &["Pages".into()]);
+    assert_eq!(stale(&app), 1, "the save made Pages out of date");
+
+    run_by_person(&mut app, &job);
+
+    let out = dir.path().join("out");
+    assert!(
+        out.join("ProjectA-1.png").is_file(),
+        "the first page landed"
+    );
+    assert!(!out.join("ProjectA-2.png").exists(), "the second did not");
+    assert_eq!(stale(&app), 1, "Pages is still out of date");
+    let run = app.output_jobs().runs.latest(&job).expect("the run");
+    assert!(run.stopped.is_some(), "the run did not finish");
+    let reported: Vec<(&str, &[String])> = run
+        .report
+        .outputs
+        .iter()
+        .map(|output| (output.name.as_str(), output.files.as_slice()))
+        .collect();
+    assert_eq!(
+        reported,
+        [("Pages", ["ProjectA-1.png".to_string()].as_slice())]
+    );
+    let said = notice_text(&app);
+    assert!(
+        said.contains("stopped part-way after writing ProjectA-1.png: "),
+        "{said}"
+    );
+    assert!(!said.contains("writing Pages"), "{said}");
+    assert!(!said.contains("wrote nothing"), "{said}");
+}
+
+/// Clear deletes an earlier run's file, then the zip fails: the run's
+/// report still names the file Clear deleted.
+#[test]
+fn a_zip_failing_after_clear_reports_what_clear_deleted() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let mut app = project_app_with(dir.path(), ports_failing_the_second_write());
+    // The CLI's run writes on the direct file system, so the sink's first
+    // write is the person's BOM and its second the zip.
+    let earlier = write_job(dir.path(), &job_where(|profile| profile.zip = false));
+    let operand = format!("path={}", earlier.display());
+    let outcome = headless(&mut app, "run_output_job", &[&operand]);
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    let out = dir.path().join("out");
+    assert!(out.join(NETLIST).is_file(), "an earlier run wrote it");
+    let job = write_job(
+        dir.path(),
+        &job_where(|profile| {
+            profile.outputs = vec!["BOM".into()];
+            profile.clear_folder = true;
+        }),
+    );
+
+    run_by_person(&mut app, &job);
+
+    assert!(!out.join(NETLIST).exists(), "Clear deleted it");
+    assert!(out.join(BOM).is_file(), "the BOM was written");
+    assert!(!dir.path().join("out.zip").exists(), "the zip was not");
+    let run = app.output_jobs().runs.latest(&job).expect("the run");
+    assert_eq!(run.report.removed, [NETLIST]);
+    let why = stopped_because(&app, &job);
+    assert!(why.contains("the disk is full"), "{why}");
 }
 
 /// A link at the second output's name is refused before the first output
