@@ -20,8 +20,8 @@ use signex_types::pcb::PcbBoard;
 /// The check of `board` as the board at `path` is reported.
 fn report_of(path: &Path, rules: &DrcRules, board: &PcbBoard) -> Result<CheckReport, String> {
     let name = path.display().to_string();
-    let en_us = signex_i18n::I18n::en_us_ref();
-    signex_drc_dsl::hermetic::check_report_in_memory(board, rules, &name, en_us)
+    let en_us = signex_i18n::I18n::en_us();
+    signex_drc_dsl::hermetic::check_report_in_memory(board, rules, &name, &*en_us)
 }
 
 /// The findings of the board `after` (the board at `path` after an edit)
