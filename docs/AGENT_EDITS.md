@@ -126,12 +126,12 @@ On the agent socket both are edits for the person's permission mode, which may a
   and a `set_footprint_position` edit's carries `dragged`, the tracks and
   arcs it took along (CLI.md, "Routing a board" and "Placing footprints on
   a board"). A wire edit sees the edits before it and is judged against the
-  sheet as it
-  stands, except for its ends: both are judged once every edit has run, on
-  the sheet the list leaves, so a later edit of the list (a power port, a
-  label, a wire) may connect an end, and a route sent as chained `place_wire`
-  edits (A to B, then B to C) needs no `allow_open`. An end with nothing to
-  connect to then refuses the list, naming the edit and the end: one left
+  sheet as it stands, except for its ends: both are judged once every edit
+  has run, on the sheet the list leaves, so a later edit of the list (a
+  power port, a label, a wire) may connect an end, and a route sent as
+  chained `place_wire` edits (A to B, then B to C) needs no `allow_open`.
+  An end with nothing to connect to then refuses the list, naming the edit
+  and the end: one left
   open, one whose label or port a later edit deleted, and one a later edit
   moved off what joined it. For an end that met something when its wire
   landed, or was joined later in the list, the refusal also names the later
