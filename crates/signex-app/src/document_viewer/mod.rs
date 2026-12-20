@@ -44,6 +44,14 @@ pub struct ViewerState {
     view: PreviewView,
     highlighted: Vec<Uuid>,
     follows: bool,
+    /// The bounds (mm) and zoom (px per mm) of [`Self::centre_on`], if set.
+    centred_on: Option<([f64; 4], f32)>,
+}
+
+/// The zoom (px per mm) the editor opens a document at, for
+/// [`ViewerState::centre_on`]: the editor camera's own default.
+pub fn default_zoom() -> f32 {
+    crate::canvas::Camera::default().scale
 }
 
 impl ViewerState {
@@ -73,11 +81,31 @@ impl ViewerState {
     pub fn follow_selection(&mut self, ids: impl IntoIterator<Item = Uuid>) {
         self.highlight(ids);
         self.follows = true;
+        self.centred_on = None;
         self.view = PreviewView::default();
     }
 
     /// The fit frames the whole document again; the highlight stays.
     pub fn stop_following(&mut self) {
+        self.follows = false;
+        self.centred_on = None;
+        self.view = PreviewView::default();
+    }
+
+    /// Centre the view on `bounds` (`[min_x, min_y, max_x, max_y]`, mm in
+    /// the document's own coordinates) at `zoom` pixels per mm, instead of
+    /// on the whole document or the selection. It never changes the zoom to
+    /// fit the bounds: they sit in the middle of the view at the zoom given,
+    /// and what does not fit the box at that zoom is cut off at its edges,
+    /// evenly. Pass [`default_zoom`] to open at the zoom the editor opens
+    /// at. The zoom and pan gestures work from this view, and Fit returns to
+    /// it, until [`Self::follow_selection`] or [`Self::stop_following`]
+    /// replaces it. A `zoom` that is not a positive number changes nothing.
+    pub fn centre_on(&mut self, bounds: [f64; 4], zoom: f32) {
+        if !zoom.is_finite() || zoom <= 0.0 {
+            return;
+        }
+        self.centred_on = Some((bounds, zoom));
         self.follows = false;
         self.view = PreviewView::default();
     }

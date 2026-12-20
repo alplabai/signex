@@ -49,6 +49,7 @@ pub(super) struct DrawnAt {
     size: Size,
     view: PreviewView,
     follows: bool,
+    centred_on: Option<([f64; 4], f32)>,
     colors: CanvasColors,
     document: usize,
     revision: u64,
@@ -79,7 +80,7 @@ pub(super) struct ViewCamera {
 }
 
 impl ViewCamera {
-    fn to_screen(self, x: f64, y: f64) -> Point {
+    pub(super) fn to_screen(self, x: f64, y: f64) -> Point {
         Point::new(
             x as f32 * self.scale + self.offset.x,
             y as f32 * self.scale + self.offset.y,
@@ -103,6 +104,22 @@ pub(super) fn fit(extent: [f64; 4], size: Size) -> ViewCamera {
         offset: Point::new(
             size.width / 2.0 - centre.0 * scale,
             size.height / 2.0 - centre.1 * scale,
+        ),
+    }
+}
+
+/// The camera that centres `bounds` (mm) in a box of `size` at `zoom` px
+/// per mm. The zoom is the caller's: what lies past the box is cut off.
+pub(super) fn centred(bounds: [f64; 4], size: Size, zoom: f32) -> ViewCamera {
+    let centre = (
+        (bounds[0] + bounds[2]) as f32 / 2.0,
+        (bounds[1] + bounds[3]) as f32 / 2.0,
+    );
+    ViewCamera {
+        scale: zoom,
+        offset: Point::new(
+            size.width / 2.0 - centre.0 * zoom,
+            size.height / 2.0 - centre.1 * zoom,
         ),
     }
 }
@@ -151,12 +168,17 @@ impl DocumentViewer<'_> {
         highlights: &[[f64; 4]],
         board: Option<&PcbSnapshot>,
     ) -> ViewCamera {
-        let followed = self.state.follows.then(|| union(highlights)).flatten();
-        let extent = followed
-            .or_else(|| self.document_extent(board))
-            .or_else(|| union(highlights))
-            .unwrap_or(EMPTY_EXTENT_MM);
-        let fitted = fit(extent, size);
+        let fitted = match self.state.centred_on {
+            Some((bounds, zoom)) => centred(bounds, size, zoom),
+            None => {
+                let followed = self.state.follows.then(|| union(highlights)).flatten();
+                let extent = followed
+                    .or_else(|| self.document_extent(board))
+                    .or_else(|| union(highlights))
+                    .unwrap_or(EMPTY_EXTENT_MM);
+                fit(extent, size)
+            }
+        };
         let (scale, offset) = self.state.view().place(fitted.scale, fitted.offset);
         ViewCamera { scale, offset }
     }
@@ -167,6 +189,7 @@ impl DocumentViewer<'_> {
             size,
             view: self.state.view(),
             follows: self.state.follows,
+            centred_on: self.state.centred_on,
             colors: self.colors,
             document: self.document_key(),
             revision: self.revision,

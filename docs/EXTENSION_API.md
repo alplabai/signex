@@ -1166,6 +1166,16 @@ the document: a click or a key that would edit on an editor canvas does
 nothing here. `ViewerState::highlight` outlines objects by uuid in the
 canvas selection colour; `follow_selection` highlights them and frames them
 until `stop_following`. `document_viewer::highlight_boxes` gives the boxes.
+`ViewerState::centre_on(bounds, zoom)` centres the view on the given bounds
+(`[min_x, min_y, max_x, max_y]`, mm in the document's own coordinates) at
+the given zoom, in pixels per mm, instead of on the whole document, and
+never changes the zoom to fit them: one small item in a large sheet shows at
+that zoom in the middle of the view, and what does not fit the box at that
+zoom is cut off evenly at its edges. `document_viewer::default_zoom()` is
+the zoom the editor opens a document at (its own camera's default), the
+usual `zoom` to pass. The zoom and pan gestures work from this view and a
+double click returns to it; `follow_selection` and `stop_following` replace
+it. A zoom that is not a positive number changes nothing.
 A sheet is drawn on its paper; a board's copper and drawings are drawn,
 without its ratsnest, DRC markers or board texts. The drawing is kept until
 the view, the highlight or the `revision` argument changes: a caller showing
@@ -1864,6 +1874,10 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   change_groups}` (#4090; see "Change sets").
 - Added within version 1 (an addition, so the version stays 1): a leading
   icon on a sub-tab, `SubTab::icon` (#4090; see "Sub-tabs").
+- Added within version 1 (an addition, so the version stays 1): centring the
+  document viewer on given bounds at a given zoom, `ViewerState::centre_on`,
+  and the editor's opening zoom, `document_viewer::default_zoom` (#4090; see
+  "Document viewer").
 
 ## Implementation notes (version 1 defaults)
 

@@ -10,7 +10,7 @@ use signex_types::theme::{ThemeId, canvas_colors};
 use uuid::Uuid;
 
 use super::program::{DocumentViewer, ViewerInput, fit};
-use super::{ViewedDocument, ViewerMsg, ViewerState, highlight_boxes};
+use super::{ViewedDocument, ViewerMsg, ViewerState, default_zoom, highlight_boxes};
 use crate::canvas::WheelMode;
 use crate::preview_gesture::PreviewGesture;
 
@@ -163,6 +163,114 @@ fn a_zoom_and_a_fit_change_only_the_view() {
     assert_ne!(state, ViewerState::new());
     state.update(ViewerMsg(PreviewGesture::FitRequested), 1.1);
     assert_eq!(state, ViewerState::new());
+}
+
+/// The wire's box on the sheet, mm.
+const WIRE_BOX: [f64; 4] = [50.0, 50.0, 80.0, 50.25];
+
+fn centre(bounds: [f64; 4]) -> (f64, f64) {
+    (
+        (bounds[0] + bounds[2]) / 2.0,
+        (bounds[1] + bounds[3]) / 2.0,
+    )
+}
+
+/// The editor opens a document at the zoom of its own camera.
+#[test]
+fn the_default_zoom_is_the_editors_own() {
+    assert_eq!(default_zoom(), crate::canvas::Camera::default().scale);
+    assert_eq!(
+        default_zoom(),
+        signex_types::schematic::SCHEMATIC_ZOOM_100_SCALE
+    );
+}
+
+/// One small item in a large sheet: the view is at the default zoom,
+/// centred on the item, not on the whole sheet.
+#[test]
+fn a_small_item_opens_at_the_default_zoom_centred_on_it() {
+    let sheet = sheet();
+    let document = ViewedDocument::Schematic(&sheet);
+    let mut state = ViewerState::new();
+    state.centre_on(WIRE_BOX, default_zoom());
+    let camera = viewer(document, &state).camera(BOX.size(), &[]);
+    assert_eq!(camera.scale, default_zoom());
+    let (cx, cy) = centre(WIRE_BOX);
+    let at = camera.to_screen(cx, cy);
+    assert!((at.x - BOX.width / 2.0).abs() < 0.01 && (at.y - BOX.height / 2.0).abs() < 0.01);
+    // Not the whole sheet: that is what the viewer does without it.
+    let (w, h) = sheet.paper_mm();
+    let whole = viewer(document, &ViewerState::new()).camera(BOX.size(), &[]);
+    assert_eq!(whole, fit([0.0, 0.0, w, h], BOX.size()));
+    assert_ne!(camera.scale, whole.scale);
+}
+
+/// Bounds too large for the box are centred at the given zoom and cut off
+/// on every side; the zoom is not changed to fit them.
+#[test]
+fn large_bounds_are_centred_at_the_given_zoom_and_cut_off() {
+    let sheet = sheet();
+    let document = ViewedDocument::Schematic(&sheet);
+    let big = [0.0, 0.0, 1000.0, 800.0];
+    let mut state = ViewerState::new();
+    state.centre_on(big, default_zoom());
+    let camera = viewer(document, &state).camera(BOX.size(), &[]);
+    assert_eq!(camera.scale, default_zoom(), "the zoom is the caller's");
+    let (cx, cy) = centre(big);
+    let at = camera.to_screen(cx, cy);
+    assert!((at.x - BOX.width / 2.0).abs() < 0.01 && (at.y - BOX.height / 2.0).abs() < 0.01);
+    let top_left = camera.to_screen(big[0], big[1]);
+    let bottom_right = camera.to_screen(big[2], big[3]);
+    assert!(top_left.x < 0.0 && top_left.y < 0.0, "{top_left:?}");
+    assert!(
+        bottom_right.x > BOX.width && bottom_right.y > BOX.height,
+        "{bottom_right:?}"
+    );
+    // A whole-bounds fit would have zoomed out below the given zoom.
+    assert!(fit(big, BOX.size()).scale < default_zoom());
+}
+
+/// Whatever zoom the caller passes is the zoom drawn.
+#[test]
+fn the_zoom_drawn_is_the_one_passed() {
+    let sheet = sheet();
+    let document = ViewedDocument::Schematic(&sheet);
+    for zoom in [0.5, default_zoom(), 2.0 * default_zoom()] {
+        let mut state = ViewerState::new();
+        state.centre_on(WIRE_BOX, zoom);
+        assert_eq!(viewer(document, &state).camera(BOX.size(), &[]).scale, zoom);
+    }
+}
+
+/// The view is the state's: a gesture works from it and Fit returns to it;
+/// following a selection or stopping replaces it; a zoom that is not
+/// positive changes nothing.
+#[test]
+fn the_centred_view_lasts_until_a_selection_or_the_whole_document_replaces_it() {
+    let mut state = ViewerState::new();
+    state.centre_on(WIRE_BOX, default_zoom());
+    let framed = state.clone();
+    let zoom = ViewerMsg(PreviewGesture::WheelScrolled {
+        anchor: Point::new(10.0, 10.0),
+        notches: 1.0,
+    });
+    state.update(zoom, 1.1);
+    assert_ne!(state, framed);
+    state.update(ViewerMsg(PreviewGesture::FitRequested), 1.1);
+    assert_eq!(state, framed, "Fit returns to the framing");
+
+    let mut following = framed.clone();
+    following.follow_selection([wire_id()]);
+    assert_ne!(following, framed);
+    let mut stopped = framed.clone();
+    stopped.stop_following();
+    assert_eq!(stopped, ViewerState::new());
+
+    for bad in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+        let mut ignored = ViewerState::new();
+        ignored.centre_on(WIRE_BOX, bad);
+        assert_eq!(ignored, ViewerState::new(), "{bad}");
+    }
 }
 
 fn published(action: Option<Action<ViewerMsg>>) -> Option<ViewerMsg> {
