@@ -52,8 +52,9 @@ fn resolved(app: &Signex, path: &Path, text: &str) -> Result<Vec<Uuid>, String> 
     for part in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
         let id = match Uuid::parse_str(part) {
             Ok(id) => id,
-            Err(_) => footprint_by_designator(app, path, part)
-                .map_err(|why| format!("`ids`: {why}"))?,
+            Err(_) => {
+                footprint_by_designator(app, path, part).map_err(|why| format!("`ids`: {why}"))?
+            }
         };
         if seen.insert(id) {
             ids.push(id);

@@ -63,26 +63,45 @@ fn refusal(outcome: CommandOutcome) -> String {
 
 fn rotation(app: &Signex, path: &Path, id: Uuid) -> f64 {
     let board = app.document_state.pcb_board(path).expect("board");
-    board.footprints.iter().find(|f| f.uuid == id).unwrap().rotation
+    board
+        .footprints
+        .iter()
+        .find(|f| f.uuid == id)
+        .unwrap()
+        .rotation
 }
 
 fn position(app: &Signex, path: &Path, id: Uuid) -> Point {
     let board = app.document_state.pcb_board(path).expect("board");
-    board.footprints.iter().find(|f| f.uuid == id).unwrap().position
+    board
+        .footprints
+        .iter()
+        .find(|f| f.uuid == id)
+        .unwrap()
+        .position
 }
 
 #[test]
 fn a_footprint_list_with_a_designator_is_text_and_a_uuid_list_stays_targets() {
+    // Only the `ids` parse is under test; the board path is never read.
+    let doc = "document=board.snxpcb";
     let ids = format!("ids={R1},C3");
-    let args = parsed("set_footprint_side", &["side=top", &ids]).expect("parses");
-    assert_eq!(args.operand("ids"), Some(&OperandValue::Text(format!("{R1},C3"))));
+    let args = parsed("set_footprint_side", &[doc, "side=top", &ids]).expect("parses");
+    assert_eq!(
+        args.operand("ids"),
+        Some(&OperandValue::Text(format!("{R1},C3")))
+    );
     let ids = format!("ids={R1},{C3},{R1}");
-    let args = parsed("set_footprint_side", &["side=top", &ids]).expect("parses");
+    let args = parsed("set_footprint_side", &[doc, "side=top", &ids]).expect("parses");
     assert_eq!(args.targets("ids"), Some(&[R1, C3][..]), "each uuid once");
     // An empty list is refused as before, and so is a designator in the
     // `ids` of a command whose list is not only footprints.
-    assert!(parsed("set_footprint_side", &["side=top", "ids=,"]).is_err());
-    let mixed = parsed("lock_board_items", &["ids=R1"]);
+    let empty = parsed("set_footprint_side", &[doc, "side=top", "ids=,"]);
+    assert!(
+        matches!(&empty, Err(OperandError::Invalid { operand, .. }) if operand == "ids"),
+        "{empty:?}"
+    );
+    let mixed = parsed("lock_board_items", &[doc, "ids=R1"]);
     assert!(
         matches!(&mixed, Err(OperandError::Invalid { operand, .. }) if operand == "ids"),
         "{mixed:?}"
@@ -103,7 +122,11 @@ fn a_list_of_designators_and_uuids_turns_each_footprint_once() {
     let CommandOutcome::Answered(answer) = outcome else {
         panic!("not answered: {outcome:?}");
     };
-    assert_eq!(answer["footprints"].as_array().map(Vec::len), Some(2), "{answer}");
+    assert_eq!(
+        answer["footprints"].as_array().map(Vec::len),
+        Some(2),
+        "{answer}"
+    );
     assert_eq!(rotation(&app, &path, R1), 90.0);
     assert_eq!(rotation(&app, &path, C3), 90.0);
 }
@@ -125,7 +148,10 @@ fn a_list_of_uuids_still_places_every_footprint() {
         "set_footprint_position",
         &[&document, &ids, &points],
     );
-    assert!(matches!(outcome, CommandOutcome::Answered(_)), "{outcome:?}");
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
     assert_eq!(position(&app, &path, R1), Point::new(12.0, 14.0));
     assert_eq!(position(&app, &path, C3), Point::new(16.0, 24.0));
 }
@@ -140,7 +166,10 @@ fn an_unknown_designator_in_the_list_is_refused_with_its_name() {
         "set_footprint_rotation",
         &[&document, "ids=R1,J9", "degrees=90"],
     ));
-    assert!(why.contains("no component on the board is named J9"), "{why}");
+    assert!(
+        why.contains("no component on the board is named J9"),
+        "{why}"
+    );
     assert_eq!(rotation(&app, &path, R1), 0.0, "nothing turned");
 }
 
@@ -182,7 +211,14 @@ fn arrange_in_box_takes_designators_as_it_takes_uuids() {
     );
     assert!(matches!(listed, CommandOutcome::Answered(_)), "{listed:?}");
     for id in [R1, C3] {
-        assert_eq!(position(&by_name, &path, id), position(&by_id, &id_path, id));
+        assert_eq!(
+            position(&by_name, &path, id),
+            position(&by_id, &id_path, id)
+        );
     }
-    assert_ne!(position(&by_name, &path, R1), Point::new(10.0, 10.0), "moved");
+    assert_ne!(
+        position(&by_name, &path, R1),
+        Point::new(10.0, 10.0),
+        "moved"
+    );
 }

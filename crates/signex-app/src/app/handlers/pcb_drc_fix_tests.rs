@@ -263,7 +263,10 @@ fn a_short_is_refused_naming_delete_selection() {
     let (mut app, path) = board_app(&dir, false);
     for rule in ["rule=short", "rule=builtin::short"] {
         let reason = refused_reason(run(&mut app, "fix_drc", &[&document(&path), rule]));
-        assert!(reason.contains("A short has no automatic fix"), "{rule}: {reason}");
+        assert!(
+            reason.contains("A short has no automatic fix"),
+            "{rule}: {reason}"
+        );
         assert!(reason.contains("`delete_selection"), "{rule}: {reason}");
         assert!(reason.contains("track or via ids"), "{rule}: {reason}");
     }
