@@ -14,27 +14,22 @@
 //! system on both.
 
 use std::collections::BTreeSet;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
-use signex_i18n::{MessageId, Translatable, ids};
+use signex_i18n::{Translatable, ids};
 // The name rules (plain names, kept names, owned folders, the release
 // suffixes) are shared code in `signex_types::output_job::placement`; the
 // disk checks that use them stay here.
 use signex_types::output_job::{
-    MAX_SAME_DAY, PlaceRefusal, PlacedName, is_kept, is_owned_folder, is_plain_name, place_name,
-    release_candidates,
+    MAX_SAME_DAY, PlaceRefusal, PlacedName, is_kept, is_plain_name, place_name,
 };
 
 use super::Layout;
-use super::disk::{LocalDisk, PackageDisk, io_failed, read_failed};
+use super::clear_disk::{ClearDisk, ClearStep};
+use super::disk::{PackageDisk, io_failed};
 use super::written::WrittenList;
 use crate::app::handlers::menu::export::job_outputs::JobFile;
-use crate::app::output_job::write::{WrittenOutput, resolved};
-
-/// `path` is a folder where a file goes.
-fn is_a_folder(path: &Path) -> Translatable {
-    Translatable::new(ids::OUTPUT_JOB_PACKAGE_IS_A_FOLDER).arg("path", path.display().to_string())
-}
+use crate::app::output_job::write::WrittenOutput;
 
 /// What Package wrote.
 #[derive(Debug, Clone, PartialEq)]
@@ -76,10 +71,7 @@ fn release_folder(
         return Err(Translatable::new(ids::OUTPUT_JOB_PACKAGE_RELEASE_NOT_PLAIN)
             .arg("name", format!("{name:?}")));
     }
-    let candidates = release_candidates(name)
-        .map(|candidate| base.join(candidate))
-        .collect();
-    disk.free(candidates).ok_or_else(|| {
+    disk.first_free(base, name).ok_or_else(|| {
         Translatable::new(ids::OUTPUT_JOB_PACKAGE_RELEASE_FULL)
             .arg("count", MAX_SAME_DAY)
             .arg("name", name.to_string())
@@ -120,10 +112,12 @@ fn place(layout: &Layout, files: Vec<JobFile>) -> Result<Vec<Placed>, Translatab
     Ok(placed)
 }
 
-/// Write `files` as `layout` lays them out, through `disk`. Every name and
-/// folder is checked, and the zip built, before anything is written.
+/// Write `files` as `layout` lays them out, through `disk`, with Clear on
+/// `clear_disk`. Every name and folder is checked, and the zip built, before
+/// anything is written.
 pub(super) fn write_package(
     disk: &dyn PackageDisk,
+    clear_disk: &dyn ClearDisk,
     layout: &Layout,
     files: Vec<JobFile>,
 ) -> Result<Packaged, Translatable> {
@@ -139,15 +133,19 @@ pub(super) fn write_package(
     // never deletes there.
     let holds_design = folder == layout.job_dir || folder == layout.project_dir;
     let clear = layout.clear && !holds_design;
-    if clear {
-        clear_allowed(&folder, layout)?;
-    }
+    let cleared_at = match clear {
+        true => Some(clear_disk.clear_allowed(&folder, layout)?),
+        false => None,
+    };
     writable(disk, &folder, project)?;
     for item in &placed {
         let path = folder.join(&item.relative);
         if let Some(parent) = path.parent() {
             writable(disk, parent, project)?;
         }
+        // A folder at an output's name stops the run before anything is
+        // written or cleared (Hakan 2026-12-20); `write_placed` checks again.
+        disk.refuse_folder(&path)?;
         real_name_writable(disk, &path, &item.shown)?;
     }
     let zip = match layout.zip {
@@ -167,7 +165,7 @@ pub(super) fn write_package(
     {
         let path = folder.join(relative);
         if let Err(why) = write_placed(disk, &path, project, shown, file) {
-            return stopped_after(folder, outputs, viewable, Vec::new(), Vec::new(), why);
+            return stopped_after(folder, outputs, viewable, None, Vec::new(), Vec::new(), why);
         }
         written.insert(shown.clone());
         let name = shown.rsplit('/').next().unwrap_or(shown);
@@ -184,15 +182,17 @@ pub(super) fn write_package(
     }
     let (list, unread) = WrittenList::read(layout.written_lists.as_deref(), &layout.job);
     let mut warnings: Vec<Translatable> = unread.into_iter().collect();
-    let removed = match clear {
-        true => match clear_folder(&folder, &written, &list) {
-            (removed, Ok(())) => removed,
-            (removed, Err(why)) => {
-                return stopped_after(folder, outputs, viewable, removed, warnings, why);
-            }
-        },
-        false => Vec::new(),
-    };
+    // Clear finds its files first and deletes them last, once the list on
+    // disk no longer names them: a run that stops part-way leaves no record
+    // of a file it deleted, and a list that cannot be kept deletes nothing
+    // (Hakan 2026-12-20).
+    let kept = kept_by_clear(&written, &folder, zip.as_ref());
+    let mut doomed = Vec::new();
+    if cleared_at.is_some()
+        && let Err(why) = clear_disk.walk(ClearStep::Find, &folder, &kept, &list, &mut doomed)
+    {
+        return stopped_after(folder, outputs, viewable, None, Vec::new(), warnings, why);
+    }
     let mut paths: Vec<PathBuf> = written.iter().map(|shown| folder.join(shown)).collect();
     let zip = match zip {
         Some(zip) => {
@@ -200,14 +200,41 @@ pub(super) fn write_package(
             match zip.write(disk) {
                 Ok(name) => Some(name),
                 Err(why) => {
-                    return stopped_after(folder, outputs, viewable, removed, warnings, why);
+                    return stopped_after(
+                        folder,
+                        outputs,
+                        viewable,
+                        None,
+                        Vec::new(),
+                        warnings,
+                        why,
+                    );
                 }
             }
         }
         None => None,
     };
+    let dropped: BTreeSet<PathBuf> = cleared_at
+        .iter()
+        .flat_map(|at| doomed.iter().map(move |shown| at.join(shown)))
+        .collect();
+    let as_read = list;
+    let list = as_read.without(&dropped);
     if let Err(why) = list.save(&paths) {
+        if !doomed.is_empty() {
+            let why = Translatable::new(ids::OUTPUT_JOB_PACKAGE_CLEAR_UNLISTED).arg("why", why);
+            return stopped_after(folder, outputs, viewable, zip, Vec::new(), warnings, why);
+        }
         warnings.push(why);
+    }
+    let mut removed = Vec::new();
+    let deleted = match doomed.is_empty() {
+        true => Ok(()),
+        false => clear_disk.walk(ClearStep::Delete, &folder, &kept, &as_read, &mut removed),
+    };
+    removed.sort();
+    if let Err(why) = deleted {
+        return stopped_after(folder, outputs, viewable, zip, removed, warnings, why);
     }
     Ok(Packaged {
         folder,
@@ -232,21 +259,35 @@ fn write_placed(
         disk.make_folders(parent)?;
         writable(disk, parent, project)?;
     }
-    if disk.is_dir(path) {
-        return Err(is_a_folder(path));
-    }
+    disk.refuse_folder(path)?;
     real_name_writable(disk, path, shown)?;
     disk.write(path, file)
 }
 
-/// The run stopped with `why` after writing `outputs` and Clear deleting
-/// `removed`: nothing done is `Err`; otherwise exactly what was done, with
-/// why the rest was not (no atomicity across a run's files; Hakan
-/// 2026-12-19).
+/// The names Clear keeps in `folder`: this run's files, and its zip when the
+/// zip goes inside the folder, written before Clear deletes.
+fn kept_by_clear(
+    written: &BTreeSet<String>,
+    folder: &Path,
+    zip: Option<&BuiltZip>,
+) -> BTreeSet<String> {
+    let inside = zip.filter(|zip| zip.path.parent() == Some(folder));
+    written
+        .iter()
+        .cloned()
+        .chain(inside.map(|zip| zip.name.clone()))
+        .collect()
+}
+
+/// The run stopped with `why` after writing `outputs` and `zip` and Clear
+/// deleting `removed`: nothing done is `Err`; otherwise exactly what was
+/// done, with why the rest was not (no atomicity across a run's files;
+/// Hakan 2026-12-19).
 fn stopped_after(
     folder: PathBuf,
     outputs: Vec<WrittenOutput>,
     viewable: Vec<String>,
+    zip: Option<String>,
     removed: Vec<String>,
     warnings: Vec<Translatable>,
     why: Translatable,
@@ -257,7 +298,7 @@ fn stopped_after(
     Ok(Packaged {
         folder,
         outputs,
-        zip: None,
+        zip,
         removed,
         viewable,
         warnings,
@@ -288,128 +329,14 @@ fn real_name_writable(
     }
 }
 
-/// `path`, links followed ([`resolved`]), below the real project folder on
-/// the direct file system; `None` when it is not inside it. Clear's check.
-fn real_below(path: &Path, project: &Path) -> Option<PathBuf> {
-    LocalDisk.real_below(path, project)
-}
-
 /// `Err` unless `folder`, links followed, is inside the project and in no
-/// folder of its own content ([`is_owned_folder`]): a link into `.git` is
+/// folder of its own content (`is_owned_folder`): a link into `.git` is
 /// refused as the name `.git` is, so no output replaces `.git/HEAD`, and no
 /// output replaces a placed image in `assets` (#3247). Checked before
 /// anything is written and again after a folder is made.
 fn writable(disk: &dyn PackageDisk, folder: &Path, project: &Path) -> Result<(), Translatable> {
     disk.confined(folder, project)?;
-    let in_owned_folder = disk.real_below(folder, project).is_none_or(|below| {
-        below.components().any(|part| match part {
-            Component::Normal(name) => is_owned_folder(&name.to_string_lossy()),
-            _ => true,
-        })
-    });
-    match in_owned_folder {
-        true => Err(Translatable::new(ids::OUTPUT_JOB_PACKAGE_OWNED_FOLDER)
-            .arg("folder", folder.display().to_string())),
-        false => Ok(()),
-    }
-}
-
-/// `Err` when Clear must not run in `folder`: the folder, links followed, is
-/// the project folder or the job file's own folder, lies in a dot folder or
-/// a folder of the project's own content (`PROJECT_OWNED`), or holds a
-/// repository or a project file. Checked before anything is written.
-fn clear_allowed(folder: &Path, layout: &Layout) -> Result<(), Translatable> {
-    let refused = |why: MessageId| -> Result<(), Translatable> {
-        Err(Translatable::new(ids::OUTPUT_JOB_PACKAGE_CLEAR_REFUSED)
-            .arg("folder", folder.display().to_string())
-            .arg("why", Translatable::new(why)))
-    };
-    let (Some(at), Some(below)) = (resolved(folder), real_below(folder, &layout.project_dir))
-    else {
-        return refused(ids::OUTPUT_JOB_PACKAGE_CLEAR_OUTSIDE);
-    };
-    if below.as_os_str().is_empty() {
-        return refused(ids::OUTPUT_JOB_PACKAGE_CLEAR_PROJECT_FOLDER);
-    }
-    if std::fs::canonicalize(&layout.job_dir).is_ok_and(|dir| dir == at) {
-        return refused(ids::OUTPUT_JOB_PACKAGE_CLEAR_JOB_FOLDER);
-    }
-    for part in below.components() {
-        let Component::Normal(name) = part else {
-            return refused(ids::OUTPUT_JOB_PACKAGE_CLEAR_NOT_BELOW);
-        };
-        if is_owned_folder(&name.to_string_lossy()) {
-            return refused(ids::OUTPUT_JOB_PACKAGE_CLEAR_OWNED);
-        }
-    }
-    let Ok(entries) = std::fs::read_dir(&at) else {
-        return Ok(());
-    };
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let is_project = Path::new(&name)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("snxprj"));
-        if name.eq_ignore_ascii_case(".git") || is_project {
-            return refused(ids::OUTPUT_JOB_PACKAGE_CLEAR_REPOSITORY);
-        }
-    }
-    Ok(())
-}
-
-/// Delete the files in `folder` and its subfolders, one level deep, that
-/// are not in `written` and that an earlier run of the job wrote (`list`,
-/// #3275): a file the job never wrote is never deleted. Folders, links, dot
-/// names and Signex documents are left as they are. The files deleted, with
-/// why the walk stopped when it did not finish.
-fn clear_folder(
-    folder: &Path,
-    written: &BTreeSet<String>,
-    list: &WrittenList,
-) -> (Vec<String>, Result<(), Translatable>) {
-    let mut removed = Vec::new();
-    let cleared = clear_into(folder, written, list, &mut removed);
-    removed.sort();
-    (removed, cleared)
-}
-
-/// [`clear_folder`]'s walk, each deleted file added to `removed` as it goes,
-/// so a stop part-way still names what was deleted.
-fn clear_into(
-    folder: &Path,
-    written: &BTreeSet<String>,
-    list: &WrittenList,
-    removed: &mut Vec<String>,
-) -> Result<(), Translatable> {
-    let listing = |dir: &Path| {
-        std::fs::read_dir(dir).map_err(|e| io_failed(ids::OUTPUT_JOB_PACKAGE_LIST_FAILED, dir, &e))
-    };
-    let mut dirs: Vec<(PathBuf, String)> = vec![(folder.to_path_buf(), String::new())];
-    let mut depth = 0;
-    while let Some((dir, prefix)) = dirs.pop() {
-        for entry in listing(&dir)? {
-            let entry =
-                entry.map_err(|e| io_failed(ids::OUTPUT_JOB_PACKAGE_LIST_FAILED, &dir, &e))?;
-            let kind = entry
-                .file_type()
-                .map_err(|e| read_failed(&entry.path(), &e))?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if is_kept(&name) {
-                continue;
-            }
-            let shown = format!("{prefix}{name}");
-            if kind.is_dir() && depth == 0 {
-                dirs.push((entry.path(), format!("{shown}/")));
-            } else if kind.is_file() && !written.contains(&shown) && list.holds(&entry.path()) {
-                std::fs::remove_file(entry.path()).map_err(|e| {
-                    io_failed(ids::OUTPUT_JOB_PACKAGE_DELETE_FAILED, &entry.path(), &e)
-                })?;
-                removed.push(shown);
-            }
-        }
-        depth = 1;
-    }
-    Ok(())
+    disk.refuse_owned_folder(folder, project)
 }
 
 /// A zip built and not yet written.
@@ -461,9 +388,7 @@ fn build_zip(
     if let Some(parent) = path.parent() {
         writable(disk, parent, &layout.project_dir)?;
     }
-    if disk.is_dir(&path) {
-        return Err(is_a_folder(&path));
-    }
+    disk.refuse_folder(&path)?;
     real_name_writable(disk, &path, &name)?;
     let failed =
         |e: &dyn std::fmt::Display| io_failed(ids::OUTPUT_JOB_PACKAGE_WRITE_FAILED, &path, e);

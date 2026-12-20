@@ -86,6 +86,16 @@ impl WrittenList {
         real_line(path).is_some_and(|real| self.paths.contains(&real))
     }
 
+    /// The list without `dropped`, the real paths of the files Clear is about
+    /// to delete: kept before they are deleted, so no stop leaves a record of
+    /// a deleted file for a later Clear to act on (Hakan 2026-12-20).
+    pub(super) fn without(&self, dropped: &BTreeSet<PathBuf>) -> Self {
+        Self {
+            file: self.file.clone(),
+            paths: self.paths.difference(dropped).cloned().collect(),
+        }
+    }
+
     /// Keep the list: the files of it still on disk and the files at
     /// `written`, which this run wrote. A file no longer on disk is dropped.
     pub(super) fn save(self, written: &[PathBuf]) -> Result<(), Translatable> {

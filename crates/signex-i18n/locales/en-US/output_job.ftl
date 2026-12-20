@@ -271,6 +271,8 @@ output-job-package-zip-no-name = { $folder } has no name to give a zip
 output-job-package-unfinished = the write did not finish: { $error }
 output-job-package-written-list-unread = could not read the list of files this job wrote, { $path }: { $error }; Clear the folder deleted nothing
 output-job-package-written-list-unsaved = could not keep the list of files this job wrote, { $path }: { $error }; a later Clear the folder will not delete this run's files
+# $why is output-job-package-written-list-unsaved, with its path and error.
+output-job-package-clear-unlisted = Clear the folder deleted nothing: { $why }
 # $why is the admission's reason, in English.
 output-job-package-not-admitted = the outputs were not admitted for writing: { $why }
 output-job-package-root-not-bound = the project folder { $path } is not bound for writing, so nothing was written; open the project again

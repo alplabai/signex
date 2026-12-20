@@ -7,7 +7,7 @@ use signex_io::{
     ArtifactSink, ArtifactWrite, EffectScope, Failure, Lost, PlaceKind, Placement, Reply, StoreKey,
 };
 
-use crate::tests::{key_in, root_key, scope_for};
+use crate::tests::{key_in, root_key, scope_at, scope_for};
 use crate::{NativeArtifactSink, ScopedFs};
 
 fn answer<T: Send + 'static>(call: impl FnOnce(Reply<T>)) -> T {
@@ -152,4 +152,70 @@ fn a_link_at_an_output_name_is_refused_and_its_target_is_untouched() {
     );
     let link = std::fs::symlink_metadata(dir.path().join("a.gbr")).expect("still there");
     assert!(link.file_type().is_symlink(), "the link is kept");
+}
+
+/// What each of the sink's three operations answers for `key` under
+/// `scope`: a write, a folder, a probe.
+fn each_operation(
+    sink: &NativeArtifactSink,
+    scope: &EffectScope,
+    key: &StoreKey,
+) -> [Result<(), Failure>; 3] {
+    [
+        write(sink, scope, key.clone(), b"x"),
+        answer(|reply| sink.make_folder(scope, key.clone(), reply)),
+        answer(|reply| sink.probe(scope, key.clone(), reply)).map(|_| ()),
+    ]
+}
+
+/// A key under a root the scope is granted, which no bind holds: every
+/// operation says `NotBound` (Hakan 2026-12-20).
+#[test]
+fn every_operation_on_a_granted_root_no_bind_holds_says_not_bound() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let sink = NativeArtifactSink::new(Arc::new(ScopedFs::default()));
+    let key = key_in(dir.path(), &["out"]);
+
+    let answers = each_operation(&sink, &scope_for(dir.path()), &key);
+
+    assert_eq!(answers, [const { Err(Failure::NotBound) }; 3]);
+    assert!(!dir.path().join("out").exists(), "nothing made");
+}
+
+/// A key outside the scope's confine is a refused reference for every
+/// operation, whether a root is bound there or not, so the answer says
+/// nothing of roots the caller is not granted.
+#[test]
+fn every_operation_outside_the_confine_is_refused_whether_bound_or_not() {
+    let granted = tempfile::tempdir().expect("a temp folder");
+    let elsewhere = tempfile::tempdir().expect("a temp folder");
+    let key = key_in(elsewhere.path(), &["out"]);
+    let scope = scope_for(granted.path());
+    let unbound_there = NativeArtifactSink::new(Arc::new(ScopedFs::default()));
+    let bound_there = sink_over(elsewhere.path());
+
+    let while_unbound = each_operation(&unbound_there, &scope, &key);
+    let while_bound = each_operation(&bound_there, &scope, &key);
+
+    assert_eq!(while_unbound, [const { Err(Failure::RefusedReference) }; 3]);
+    assert_eq!(while_bound, [const { Err(Failure::RefusedReference) }; 3]);
+    assert!(!elsewhere.path().join("out").exists(), "nothing made");
+}
+
+/// A scope stamped before its granted root's current bind is a stale grant:
+/// every operation is a refused reference, not `NotBound`.
+#[test]
+fn every_operation_under_a_stale_grant_is_refused() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let fs = Arc::new(ScopedFs::default());
+    let first = fs.bind(root_key(dir.path())).expect("the root binds");
+    assert!(fs.release(&root_key(dir.path()), first));
+    fs.bind(root_key(dir.path())).expect("the root binds again");
+    let sink = NativeArtifactSink::new(fs);
+    let key = key_in(dir.path(), &["out"]);
+
+    let answers = each_operation(&sink, &scope_at(dir.path(), first), &key);
+
+    assert_eq!(answers, [const { Err(Failure::RefusedReference) }; 3]);
+    assert!(!dir.path().join("out").exists(), "nothing made");
 }

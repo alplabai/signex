@@ -8,8 +8,9 @@ use signex_io::Failure;
 pub(super) const OVERDUE: &str = "the store did not answer in time";
 
 /// `failure` as a Messages line says it. `reach` names what the effect may
-/// reach, for a refused reference ("the folders this open may reach").
-pub(super) fn failure_text(failure: &Failure, reach: &str) -> String {
+/// reach, for a refused reference ("the folders this open may reach");
+/// `unnamed` is what a failure this version cannot name says.
+pub(super) fn failure_text(failure: &Failure, reach: &str, unnamed: &str) -> String {
     match failure {
         Failure::NotFound => "it is not there".into(),
         Failure::MissingParentDir => "its folder is not there".into(),
@@ -23,6 +24,6 @@ pub(super) fn failure_text(failure: &Failure, reach: &str) -> String {
         Failure::NotBound => "no folder bound for it is held open".into(),
         Failure::TimedOut => OVERDUE.into(),
         Failure::Io(cause) => cause.clone(),
-        _ => "the store could not do it, for a reason this version cannot name".into(),
+        _ => unnamed.into(),
     }
 }

@@ -36,7 +36,9 @@ fn pdf(file: &str) -> JobFile {
 
 fn refused(layout: &Layout, files: &[&str]) -> Option<MessageId> {
     let files = files.iter().map(|&file| pdf(file)).collect();
-    write_package(&LocalDisk, layout, files).unwrap_err().id()
+    write_package(&LocalDisk, &LocalDisk, layout, files)
+        .unwrap_err()
+        .id()
 }
 
 /// A project folder whose own name is not a dot name (a default temporary

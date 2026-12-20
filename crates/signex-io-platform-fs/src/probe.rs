@@ -83,7 +83,9 @@ mod tests {
     use std::path::Path;
 
     use super::{PlaceKind, Probed};
-    use crate::{ConfineError, Root};
+    #[cfg(unix)]
+    use crate::ConfineError;
+    use crate::Root;
 
     fn probed(below: &str, kind: PlaceKind) -> Probed {
         Probed {

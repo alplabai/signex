@@ -120,7 +120,11 @@ fn a_place_the_sink_puts_under_another_bound_root_is_refused() {
         let inner = Path::new(OUT).join("gerbers");
         assert!(disk.confined(&inner, Path::new(PROJECT)).is_err());
         assert_eq!(disk.real_below(&inner, Path::new(PROJECT)), None);
-        assert_eq!(disk.free(vec![inner.clone()]), None, "never free");
+        assert_eq!(
+            disk.first_free(Path::new(OUT), "gerbers"),
+            None,
+            "never free"
+        );
         let named = disk.real_name(&Path::new(OUT).join("a.gbr"));
         let why = text(&named.expect_err("refused"));
         assert!(

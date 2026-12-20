@@ -56,12 +56,12 @@ pub enum Failure {
     /// `ArtifactSink` write): nothing was written and the link's target is
     /// untouched.
     LinkAtName,
-    /// No root the scope reaches is bound at the key: the store holds no
-    /// folder there to reach (an `ArtifactSink` effect). The native
-    /// artifact sink answers it for every key `ScopedFs` finds under no
-    /// held root of the scope, a key outside every confine root included.
-    /// `NativeDocumentStore` still answers `RefusedReference` for an
-    /// unbound key.
+    /// The key lies under a root the scope's confine grants, and no bind
+    /// holds that root now (an `ArtifactSink` effect; Hakan 2026-12-20). A
+    /// key outside the confine, or under a granted root held only by a
+    /// newer bind, stays `RefusedReference`, so a caller learns nothing of
+    /// a root it is not granted. `NativeDocumentStore` answers
+    /// `RefusedReference` for an unbound key, as before.
     NotBound,
     /// The deadline passed before the store could do the write.
     TimedOut,

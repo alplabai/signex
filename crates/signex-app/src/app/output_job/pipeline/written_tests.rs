@@ -34,7 +34,7 @@ fn run(layout: &Layout, files: &[&str]) -> Vec<String> {
             bytes: b"%PDF".to_vec(),
         })
         .collect();
-    let packaged = write_package(&LocalDisk, layout, files).expect("written");
+    let packaged = write_package(&LocalDisk, &LocalDisk, layout, files).expect("written");
     assert!(packaged.warnings.is_empty(), "{:?}", packaged.warnings);
     packaged.removed
 }

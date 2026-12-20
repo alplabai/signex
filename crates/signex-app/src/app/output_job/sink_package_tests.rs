@@ -337,6 +337,72 @@ fn a_commands_run_writes_its_package_without_the_persons_sink() {
     assert_eq!(calls.load(Ordering::SeqCst), 0, "no sink call");
 }
 
+/// The person presses Run on the job's tab, as the window does: no picker
+/// is answered, so the confine stays the window's whole store.
+fn run_from_tab(app: &mut Signex, job: &Path) {
+    let task = app.open_output_job_tab(job.to_path_buf());
+    settle(app, task);
+    let task = app.update(Message::from(super::JobTabMsg::RunPressed {
+        job: job.to_path_buf(),
+        selected: false,
+    }));
+    settle(app, task);
+}
+
+/// The tab's Run under the window's whole-store confine: the person's run
+/// is admitted and its package goes through the sink.
+#[test]
+fn a_persons_run_from_the_tab_writes_through_the_sink_under_the_windows_confine() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let calls = Arc::new(AtomicUsize::new(0));
+    let mut app = project_app_with(dir.path(), ports_counting_sink_calls(&calls));
+    let job = write_job(dir.path(), &job());
+
+    run_from_tab(&mut app, &job);
+
+    assert!(
+        !app.confines_every_subject_to_project(),
+        "the window's confine"
+    );
+    let run = app.output_jobs().runs.latest(&job).expect("the run");
+    assert_eq!(run.trigger, RunTrigger::Manual);
+    assert!(dir.path().join("out").join(BOM).is_file(), "written");
+    assert!(dir.path().join("out.zip").is_file(), "zipped");
+    assert!(calls.load(Ordering::SeqCst) > 0, "through the sink");
+}
+
+/// The tab's Run when another folder is bound but the project's own is
+/// not: the window's confine grants only the bound folder, so the output
+/// folder lies outside it; nothing is written and the run says so, without
+/// telling whether any folder there is bound (Hakan 2026-12-20).
+#[test]
+fn a_persons_run_from_the_tab_with_only_another_root_bound_writes_nothing() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let other = tempfile::tempdir().expect("another folder");
+    let mut app = unbound_project_app(dir.path());
+    let mut second = app.document_state.projects[0].clone();
+    second.id = app.document_state.mint_project_id();
+    second.path = other.path().join("ProjectB.snxprj");
+    second.data.dir = other.path().to_string_lossy().into_owned();
+    let project = second.id;
+    app.document_state.projects.push(second);
+    let bind = app.bind_project_root(project, other.path());
+    settle(&mut app, bind);
+    let job = write_job(dir.path(), &job());
+
+    run_from_tab(&mut app, &job);
+
+    assert!(
+        !app.confines_every_subject_to_project(),
+        "the window's confine"
+    );
+    assert!(!dir.path().join("out").exists(), "no folder made");
+    assert!(!dir.path().join("out.zip").exists(), "no zip written");
+    let why = stopped_because(&app, &job);
+    assert!(why.contains("is not inside the project folder"), "{why}");
+    assert!(!why.contains("bound"), "{why}");
+}
+
 /// No atomicity across files: a write that fails after the first output
 /// landed leaves that output written, and the run reports exactly what it
 /// wrote and why it stopped, never that it wrote nothing or everything.
@@ -446,10 +512,10 @@ fn an_output_written_in_part_stays_out_of_date_and_is_not_called_written() {
     assert!(!said.contains("wrote nothing"), "{said}");
 }
 
-/// Clear deletes an earlier run's file, then the zip fails: the run's
-/// report still names the file Clear deleted.
+/// The zip fails before Clear deletes anything (Hakan 2026-12-20): the
+/// earlier run's file is kept and the run's report names no delete.
 #[test]
-fn a_zip_failing_after_clear_reports_what_clear_deleted() {
+fn a_zip_failing_stops_the_run_before_clear_deletes_anything() {
     let dir = tempfile::tempdir().expect("a temp folder");
     let mut app = project_app_with(dir.path(), ports_failing_the_second_write());
     // The CLI's run writes on the direct file system, so the sink's first
@@ -473,13 +539,70 @@ fn a_zip_failing_after_clear_reports_what_clear_deleted() {
 
     run_by_person(&mut app, &job);
 
-    assert!(!out.join(NETLIST).exists(), "Clear deleted it");
+    assert!(out.join(NETLIST).is_file(), "Clear deleted nothing");
     assert!(out.join(BOM).is_file(), "the BOM was written");
     assert!(!dir.path().join("out.zip").exists(), "the zip was not");
     let run = app.output_jobs().runs.latest(&job).expect("the run");
-    assert_eq!(run.report.removed, [NETLIST]);
+    assert!(run.report.removed.is_empty(), "{:?}", run.report.removed);
     let why = stopped_because(&app, &job);
     assert!(why.contains("the disk is full"), "{why}");
+}
+
+/// A folder at the second output's name is refused before anything is
+/// written or cleared (Hakan 2026-12-20): the first output keeps its bytes
+/// and its time, no zip is written, and Clear leaves the file it would
+/// have deleted.
+#[test]
+fn a_folder_at_the_second_output_writes_nothing_and_clears_nothing() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let mut app = project_app(dir.path());
+    let mut earlier = job_where(|profile| {
+        profile.zip = false;
+        profile.outputs.push("PDF".into());
+    });
+    earlier
+        .outputs
+        .push(JobOutput::new("PDF", OutputKind::SchematicPdf));
+    let job = write_job(dir.path(), &earlier);
+    let operand = format!("path={}", job.display());
+    let outcome = headless(&mut app, "run_output_job", &[&operand]);
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    let out = dir.path().join("out");
+    let before = tree(&out);
+    assert_eq!(before.len(), 3, "{:?}", before.keys());
+    let bom_time = std::fs::metadata(out.join(BOM))
+        .and_then(|meta| meta.modified())
+        .expect("the BOM's time");
+    std::fs::remove_file(out.join(NETLIST)).expect("cleared");
+    std::fs::create_dir(out.join(NETLIST)).expect("a folder at its name");
+    let job = write_job(
+        dir.path(),
+        &job_where(|profile| profile.clear_folder = true),
+    );
+
+    run_by_person(&mut app, &job);
+
+    let after = tree(&out);
+    assert_eq!(after.get(BOM), before.get(BOM), "the BOM's bytes are kept");
+    let bom_time_after = std::fs::metadata(out.join(BOM))
+        .and_then(|meta| meta.modified())
+        .expect("the BOM's time");
+    assert_eq!(bom_time_after, bom_time, "the BOM was not written again");
+    let pdf = before
+        .keys()
+        .find(|name| name.as_str() != BOM && name.as_str() != NETLIST)
+        .expect("the PDF");
+    assert!(out.join(pdf).is_file(), "Clear did not run");
+    assert!(out.join(NETLIST).is_dir(), "the folder is kept");
+    assert!(!dir.path().join("out.zip").exists(), "no zip written");
+    let why = stopped_because(&app, &job);
+    assert!(
+        why.contains(&out.join(NETLIST).display().to_string()),
+        "{why}"
+    );
 }
 
 /// A link at the second output's name is refused before the first output

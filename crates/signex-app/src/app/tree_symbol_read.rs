@@ -118,5 +118,9 @@ pub(super) fn read_symbol(
 
 /// Why the store could not read a document, in the words of a Messages line.
 fn failure_text(failure: &Failure) -> String {
-    store_failure::failure_text(failure, "the folders this open may reach")
+    store_failure::failure_text(
+        failure,
+        "the folders this open may reach",
+        "the store could not read it",
+    )
 }

@@ -45,11 +45,12 @@ impl PackageWork {
         files: Vec<JobFile>,
     ) -> Result<Packaged, Translatable> {
         match self {
-            Self::Local => write_package(&LocalDisk, layout, files),
+            Self::Local => write_package(&LocalDisk, &LocalDisk, layout, files),
             Self::Sink { ports, admitted } => Performer::within(&ports, admitted, |performer| {
                 let bound = write_bound(layout);
                 let disk = SinkDisk::open(performer, &layout.project_dir, &layout.folder, &bound)?;
-                write_package(&disk, layout, files)
+                // Clear deletes on the direct file system on every run.
+                write_package(&disk, &LocalDisk, layout, files)
             }),
         }
     }

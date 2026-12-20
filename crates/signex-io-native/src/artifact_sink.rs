@@ -30,7 +30,7 @@ impl NativeArtifactSink {
     }
 
     fn write_now(&self, scope: &EffectScope, write: &ArtifactWrite) -> ArtifactOutcome {
-        let scoped = self.fs.for_write(scope, &write.key).map_err(unbound)?;
+        let scoped = self.fs.for_write_or_unbound(scope, &write.key)?;
         match scoped
             .root()
             .write(scoped.path(), &write.bytes, Landing::Replace, Links::Refuse)
@@ -54,7 +54,7 @@ impl NativeArtifactSink {
     }
 
     fn make_folder_now(&self, scope: &EffectScope, folder: &StoreKey) -> ArtifactOutcome {
-        let scoped = self.fs.for_write(scope, folder).map_err(unbound)?;
+        let scoped = self.fs.for_write_or_unbound(scope, folder)?;
         scoped
             .root()
             .create_folders(scoped.path())
@@ -62,7 +62,7 @@ impl NativeArtifactSink {
     }
 
     fn probe_now(&self, scope: &EffectScope, key: &StoreKey) -> ProbeOutcome {
-        let scoped = self.fs.for_read(scope, key).map_err(unbound)?;
+        let scoped = self.fs.for_read_or_unbound(scope, key)?;
         let probed = scoped.root().probe(scoped.path()).map_err(failure_of)?;
         let below = probed
             .below
@@ -78,15 +78,6 @@ impl NativeArtifactSink {
             kind: kind_of(probed.kind),
             link: probed.link,
         })
-    }
-}
-
-/// Picking the held root: a key under no root the scope reaches that is
-/// bound is said as unbound, apart from a reference a bound root refuses.
-fn unbound(failure: Failure) -> Failure {
-    match failure {
-        Failure::RefusedReference => Failure::NotBound,
-        other => other,
     }
 }
 

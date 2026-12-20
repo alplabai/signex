@@ -8,9 +8,10 @@
 //! yet, and the list lives in the person's own data folder, outside every
 //! bound root (write-ledger.md, "`ArtifactSink`: scope and timing").
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use signex_i18n::{MessageId, Translatable, ids};
+use signex_types::output_job::{is_owned_folder, release_candidates};
 
 use crate::app::handlers::menu::export::job_outputs::JobFile;
 use crate::app::output_job::write::resolved;
@@ -27,6 +28,11 @@ pub(super) fn read_failed(path: &Path, error: &dyn std::fmt::Display) -> Transla
     io_failed(ids::OUTPUT_JOB_PACKAGE_READ_FAILED, path, error)
 }
 
+/// `path` is a folder where a file goes.
+pub(super) fn is_a_folder(path: &Path) -> Translatable {
+    Translatable::new(ids::OUTPUT_JOB_PACKAGE_IS_A_FOLDER).arg("path", path.display().to_string())
+}
+
 /// `folder` is not inside the project folder `project`.
 pub(super) fn outside_project(folder: &Path, project: &Path) -> Translatable {
     Translatable::new(ids::OUTPUT_JOB_PACKAGE_OUTSIDE_PROJECT)
@@ -37,22 +43,24 @@ pub(super) fn outside_project(folder: &Path, project: &Path) -> Translatable {
 /// What package asks of the disk. Each answer is the one the direct file
 /// system gives, so the checks above it decide the same way on both paths.
 pub(super) trait PackageDisk {
-    /// `path`, links followed, below the real project folder; `None` when
-    /// it is not inside it.
-    fn real_below(&self, path: &Path, project: &Path) -> Option<PathBuf>;
+    /// `Err` unless `folder`, links followed, lies below the real project
+    /// folder `project` and in no folder of its own content
+    /// ([`is_owned_folder`]).
+    fn refuse_owned_folder(&self, folder: &Path, project: &Path) -> Result<(), Translatable>;
 
     /// `Err` unless `folder`, links followed, is inside `project`.
     fn confined(&self, folder: &Path, project: &Path) -> Result<(), Translatable>;
 
-    /// The first of `candidates` where nothing is.
-    fn free(&self, candidates: Vec<PathBuf>) -> Option<PathBuf>;
+    /// The first release folder for `name` in `base` where nothing is.
+    fn first_free(&self, base: &Path, name: &str) -> Option<PathBuf>;
 
     /// The real place of what is at `path`, links followed; `None` when
     /// nothing is there (a link counts as something).
     fn real_name(&self, path: &Path) -> Result<Option<PathBuf>, Translatable>;
 
-    /// Whether a folder is at `path`, links followed.
-    fn is_dir(&self, path: &Path) -> bool;
+    /// `Err` naming `path` when a folder is at it, links followed, where a
+    /// file goes.
+    fn refuse_folder(&self, path: &Path) -> Result<(), Translatable>;
 
     /// Make `folder` and the missing folders above it.
     fn make_folders(&self, folder: &Path) -> Result<(), Translatable>;
@@ -64,20 +72,68 @@ pub(super) trait PackageDisk {
 /// The direct file system: the old path, for the runs that have no ports.
 pub(super) struct LocalDisk;
 
+/// `path`, links followed ([`resolved`]), below the real project folder;
+/// `None` when it is not inside it.
+pub(super) fn real_below(path: &Path, project: &Path) -> Option<PathBuf> {
+    let at = resolved(path)?;
+    let root = std::fs::canonicalize(project).ok()?;
+    at.strip_prefix(&root).ok().map(Path::to_path_buf)
+}
+
+/// `Err` naming `folder` when it lies in a folder of the project's own
+/// content; `None` for `below` is a folder not below the project at all.
+pub(super) fn owned_folder_refusal(
+    folder: &Path,
+    below: Option<PathBuf>,
+) -> Result<(), Translatable> {
+    match below.is_none_or(|below| lies_in_owned_folder(&below)) {
+        true => Err(owned_folder(folder)),
+        false => Ok(()),
+    }
+}
+
+/// Whether `below`, a place below the project folder, lies in a dot folder
+/// or a folder of the project's own content, or names no plain folder.
+fn lies_in_owned_folder(below: &Path) -> bool {
+    below.components().any(|part| match part {
+        Component::Normal(name) => is_owned_folder(&name.to_string_lossy()),
+        _ => true,
+    })
+}
+
+fn owned_folder(folder: &Path) -> Translatable {
+    Translatable::new(ids::OUTPUT_JOB_PACKAGE_OWNED_FOLDER)
+        .arg("folder", folder.display().to_string())
+}
+
 impl PackageDisk for LocalDisk {
-    fn real_below(&self, path: &Path, project: &Path) -> Option<PathBuf> {
-        let at = resolved(path)?;
-        let root = std::fs::canonicalize(project).ok()?;
-        at.strip_prefix(&root).ok().map(Path::to_path_buf)
+    // `owned_folder_refusal` on the direct file system, kept as the line it
+    // moved from so the IO census pairs it (scripts/check_io_census.sh).
+    fn refuse_owned_folder(&self, folder: &Path, project: &Path) -> Result<(), Translatable> {
+        let in_owned_folder = real_below(folder, project).is_none_or(|below| {
+            below.components().any(|part| match part {
+                Component::Normal(name) => is_owned_folder(&name.to_string_lossy()),
+                _ => true,
+            })
+        });
+        match in_owned_folder {
+            true => Err(owned_folder(folder)),
+            false => Ok(()),
+        }
     }
 
     fn confined(&self, folder: &Path, project: &Path) -> Result<(), Translatable> {
-        crate::app::output_job::write::confined(folder, project)
-            .map_err(|_| outside_project(folder, project))
+        crate::app::output_job::write::confined(folder, project).map_err(|_| {
+            Translatable::new(ids::OUTPUT_JOB_PACKAGE_OUTSIDE_PROJECT)
+                .arg("folder", folder.display().to_string())
+                .arg("project", project.display().to_string())
+        })
     }
 
-    fn free(&self, candidates: Vec<PathBuf>) -> Option<PathBuf> {
-        candidates.into_iter().find(|candidate| !candidate.exists())
+    fn first_free(&self, base: &Path, name: &str) -> Option<PathBuf> {
+        release_candidates(name)
+            .map(|candidate| base.join(candidate))
+            .find(|candidate| !candidate.exists())
     }
 
     fn real_name(&self, path: &Path) -> Result<Option<PathBuf>, Translatable> {
@@ -88,8 +144,11 @@ impl PackageDisk for LocalDisk {
         Ok(Some(real))
     }
 
-    fn is_dir(&self, path: &Path) -> bool {
-        path.is_dir()
+    fn refuse_folder(&self, path: &Path) -> Result<(), Translatable> {
+        if path.is_dir() {
+            return Err(is_a_folder(path));
+        }
+        Ok(())
     }
 
     fn make_folders(&self, folder: &Path) -> Result<(), Translatable> {

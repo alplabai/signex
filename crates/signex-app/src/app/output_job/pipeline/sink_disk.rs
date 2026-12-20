@@ -16,8 +16,11 @@ use std::path::{Path, PathBuf};
 
 use signex_i18n::{Translatable, ids};
 use signex_io::{ArtifactWrite, Failure, PlaceKind, Placement, StoreKey};
+use signex_types::output_job::release_candidates;
 
-use super::disk::{PackageDisk, io_failed, outside_project, read_failed};
+use super::disk::{
+    PackageDisk, io_failed, is_a_folder, outside_project, owned_folder_refusal, read_failed,
+};
 use crate::app::core::ports::effect::{Effect, EffectResult, NotPerformed, Performer};
 use crate::app::handlers::menu::export::job_outputs::JobFile;
 use crate::app::root_binding::folder_key;
@@ -189,14 +192,22 @@ fn below_of(placed: &Placement) -> PathBuf {
         .collect()
 }
 
-impl PackageDisk for SinkDisk<'_, '_> {
-    /// The sink places `path` under the project's own root key, so its names
-    /// below that root are the answer; `project` is this run's own.
-    fn real_below(&self, path: &Path, project: &Path) -> Option<PathBuf> {
+impl SinkDisk<'_, '_> {
+    /// `path`, links followed, below the real project folder; `None` when
+    /// it is not inside it. The sink places `path` under the project's own
+    /// root key, so its names below that root are the answer; `project` is
+    /// this run's own.
+    pub(super) fn real_below(&self, path: &Path, project: &Path) -> Option<PathBuf> {
         if project != self.project {
             return None;
         }
         self.placement(path).ok().map(|placed| below_of(&placed))
+    }
+}
+
+impl PackageDisk for SinkDisk<'_, '_> {
+    fn refuse_owned_folder(&self, folder: &Path, project: &Path) -> Result<(), Translatable> {
+        owned_folder_refusal(folder, self.real_below(folder, project))
     }
 
     fn confined(&self, folder: &Path, project: &Path) -> Result<(), Translatable> {
@@ -214,11 +225,12 @@ impl PackageDisk for SinkDisk<'_, '_> {
         }
     }
 
-    fn free(&self, candidates: Vec<PathBuf>) -> Option<PathBuf> {
+    fn first_free(&self, base: &Path, name: &str) -> Option<PathBuf> {
         // Free only where the sink names nothing: a place it refuses (a link
         // out of the project, a dangling link) is taken, as `exists()` takes
         // a link, and the next name is tried.
-        candidates.into_iter().find(|candidate| {
+        let mut candidates = release_candidates(name).map(|candidate| base.join(candidate));
+        candidates.find(|candidate| {
             self.placement(candidate)
                 .is_ok_and(|placed| placed.kind == PlaceKind::Nothing && !placed.link)
         })
@@ -236,9 +248,14 @@ impl PackageDisk for SinkDisk<'_, '_> {
         }
     }
 
-    fn is_dir(&self, path: &Path) -> bool {
-        self.placement(path)
+    fn refuse_folder(&self, path: &Path) -> Result<(), Translatable> {
+        if self
+            .placement(path)
             .is_ok_and(|placed| placed.kind == PlaceKind::Folder)
+        {
+            return Err(is_a_folder(path));
+        }
+        Ok(())
     }
 
     fn make_folders(&self, folder: &Path) -> Result<(), Translatable> {
@@ -288,5 +305,9 @@ fn not_done(answer: Result<EffectResult, NotPerformed>) -> String {
 
 /// Why the sink did not write an output or name its place.
 fn failure_text(failure: &Failure) -> String {
-    store_failure_text(failure, REACH)
+    store_failure_text(
+        failure,
+        REACH,
+        "the store could not do it, for a reason this version cannot name",
+    )
 }

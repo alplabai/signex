@@ -149,6 +149,39 @@ impl fmt::Display for RootRefused {
 
 impl std::error::Error for RootRefused {}
 
+/// Why no held root of a scope's confine holds a key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Miss {
+    /// The key lies under no root the confine grants, or under a granted
+    /// root held only by a bind newer than the scope.
+    Outside,
+    /// The key lies under a root the confine grants, and no bind holds it.
+    Unbound,
+    /// Any other failure.
+    Failed(Failure),
+}
+
+impl Miss {
+    /// The failure the document store says: an unbound root is not told
+    /// apart from a key outside the confine.
+    fn refused(self) -> Failure {
+        match self {
+            Self::Outside | Self::Unbound => Failure::RefusedReference,
+            Self::Failed(failure) => failure,
+        }
+    }
+
+    /// The failure the artifact sink says: an unbound granted root is
+    /// `NotBound`.
+    fn named(self) -> Failure {
+        match self {
+            Self::Outside => Failure::RefusedReference,
+            Self::Unbound => Failure::NotBound,
+            Self::Failed(failure) => failure,
+        }
+    }
+}
+
 /// The held root a key is confined to, and the key's path.
 #[derive(Debug, Clone)]
 pub struct Scoped {
@@ -256,6 +289,42 @@ impl ScopedFs {
     /// As [`ScopedFs::for_write`], for the read confine.
     pub fn for_read(&self, scope: &EffectScope, key: &StoreKey) -> Result<Scoped, Failure> {
         self.under(scope.confine().read(), scope.epoch(), key)
+            .map_err(Miss::refused)
+    }
+
+    /// As [`ScopedFs::for_read`], but `NotBound` for a key under a root the
+    /// scope's read confine grants that no bind holds now; any other miss
+    /// stays `RefusedReference`, so nothing is said about a root outside
+    /// the confine.
+    ///
+    /// # Errors
+    ///
+    /// As [`ScopedFs::for_write_or_unbound`], for the read confine.
+    pub fn for_read_or_unbound(
+        &self,
+        scope: &EffectScope,
+        key: &StoreKey,
+    ) -> Result<Scoped, Failure> {
+        self.under(scope.confine().read(), scope.epoch(), key)
+            .map_err(Miss::named)
+    }
+
+    /// As [`ScopedFs::for_write`], but `NotBound` for a key under a root the
+    /// scope's write confine grants that no bind holds now (Hakan
+    /// 2026-12-20, write-ledger.md "Why a write failed").
+    ///
+    /// # Errors
+    ///
+    /// `NotBound` as above; `RefusedReference` for a key outside the
+    /// confine, or under a granted root held only by a bind newer than the
+    /// scope; `UnsupportedKey` for one this platform cannot name.
+    pub fn for_write_or_unbound(
+        &self,
+        scope: &EffectScope,
+        key: &StoreKey,
+    ) -> Result<Scoped, Failure> {
+        self.under(scope.confine().write(), scope.epoch(), key)
+            .map_err(Miss::named)
     }
 
     /// The held root of `scope`'s write confine that holds `key`.
@@ -267,6 +336,7 @@ impl ScopedFs {
     /// for one this platform cannot name.
     pub fn for_write(&self, scope: &EffectScope, key: &StoreKey) -> Result<Scoped, Failure> {
         self.under(scope.confine().write(), scope.epoch(), key)
+            .map_err(Miss::refused)
     }
 
     /// The held root, among `granted`, that holds `key`: the deepest of the
@@ -277,17 +347,27 @@ impl ScopedFs {
         granted: &BTreeSet<StoreKey>,
         epoch: BindEpoch,
         key: &StoreKey,
-    ) -> Result<Scoped, Failure> {
+    ) -> Result<Scoped, Miss> {
         let held = self.read_roots();
-        let (root, root_key) = granted
+        let covering: Vec<&StoreKey> = granted
             .iter()
             .filter(|root| key.starts_with(root))
-            .filter_map(|root| held.roots.iter().find(|bound| bound.key == *root))
+            .collect();
+        let bound: Vec<&HeldRoot> = covering
+            .iter()
+            .filter_map(|root| held.roots.iter().find(|bound| bound.key == **root))
+            .collect();
+        let (root, root_key) = bound
+            .iter()
             .filter(|bound| bound.reached_at(epoch))
             .max_by_key(|bound| bound.key.names().len())
             .map(|bound| (Arc::clone(&bound.root), bound.key.clone()))
-            .ok_or(Failure::RefusedReference)?;
-        let path = path_of(key).ok_or(Failure::UnsupportedKey)?;
+            .ok_or(match (covering.is_empty(), bound.is_empty()) {
+                // Granted, and no bind holds any granted root over the key.
+                (false, true) => Miss::Unbound,
+                _ => Miss::Outside,
+            })?;
+        let path = path_of(key).ok_or(Miss::Failed(Failure::UnsupportedKey))?;
         Ok(Scoped {
             root,
             root_key,
