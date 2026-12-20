@@ -95,7 +95,9 @@ impl Slowest {
 /// text 752, path 32, bool 29, color 4, document 65, length 2). The only
 /// length operand, `stitch_vias pitch`, reaches its handler through the
 /// fixture board's net `GND`. Targets (#2326, 7 when added): the parser
-/// refuses all junk but a repeated uuid, which a handler refuses as unknown.
+/// refuses all junk but a repeated uuid, which a handler refuses as unknown;
+/// a footprint `ids` of `IDS_TAKE_DESIGNATORS` also parses other junk as text
+/// (designators), which its handler refuses as no footprint of the board.
 const MIN_REACHED: &[(OperandKind, usize)] = &[
     (OperandKind::Targets, 3),
     (OperandKind::Point, 70),

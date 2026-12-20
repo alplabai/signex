@@ -21,7 +21,6 @@ use serde_json::{Value, json};
 use signex_engine::pcb::BoardCommand;
 use signex_engine::pcb::component::{self, LocationField, RotationSnap};
 use signex_engine::pcb::footprint_place::{self, FootprintPlace};
-use signex_engine::pcb::placement;
 use signex_i18n::{MessageId, RenderTranslatable, ids, t};
 use signex_types::corner::CornerRule;
 use signex_types::format::mm_as_stored_nm;
@@ -100,13 +99,7 @@ pub(super) fn named_footprints(
         return Ok(vec![id]);
     }
     let typed = text(args, "designator").unwrap_or_default();
-    // `-QAC1`, as the designator is shown, names the stored `QAC1` (#1416).
-    let designator = app.document_state.stored_reference_for(path, typed);
-    let board = app
-        .document_state
-        .pcb_board(path)
-        .ok_or("the board is not open")?;
-    placement::by_designator(board, designator).map(|id| vec![id])
+    super::footprint_by_designator(app, path, typed).map(|id| vec![id])
 }
 
 /// The board point `x,y` of the board's frame stands for, in the model's.
