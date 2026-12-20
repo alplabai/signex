@@ -6,9 +6,9 @@
 //! window's tests are in `app/view/detached_panel.rs`, with these fixtures.
 
 use iced::widget::{Column, Row, Space};
-use signex_widgets::button;
 use iced::{Alignment, Element, Length, Point, Size, Widget as _};
 use signex_types::theme::ThemeId;
+use signex_widgets::button;
 
 use super::panel_body_tests::{dock_with, grid, right_region};
 use super::points::{ExtensionPanelKind, PanelBodyMode, PanelChrome, Panels, RegisterError};
@@ -376,10 +376,7 @@ fn a_floating_own_header_is_one_row_that_closes_and_drags() {
     let names = |chrome| {
         let (host, kind) = host_with(chrome, Gives::Header);
         let dock = floating(kind);
-        count(
-            &lay_out_texts(float_card(&app, &dock, &host), CARD),
-            &title,
-        )
+        count(&lay_out_texts(float_card(&app, &dock, &host), CARD), &title)
     };
     assert_eq!((names(None), names(own_header)), (1, 0));
 
@@ -397,11 +394,7 @@ fn a_floating_own_header_is_one_row_that_closes_and_drags() {
     // The content's button keeps its press and starts no drag.
     let (host, kind) = own(Gives::Header);
     let dock = floating(kind);
-    let sent = crate::layout_probe::messages_on_click(
-        float_card(&app, &dock, &host),
-        CARD,
-        PRESS,
-    );
+    let sent = crate::layout_probe::messages_on_click(float_card(&app, &dock, &host), CARD, PRESS);
     assert_eq!(pressed(&sent), 1, "{sent:?}");
     assert!(
         !sent
@@ -409,6 +402,22 @@ fn a_floating_own_header_is_one_row_that_closes_and_drags() {
             .any(|m| matches!(m, DockMessage::StartDragFloating(_))),
         "{sent:?}"
     );
+}
+
+/// A release on the row ends a drag that runs, and only then.
+#[test]
+fn a_release_on_the_floating_row_ends_a_running_drag() {
+    let (app, _boot) = Signex::new();
+    let ends = |dragging| {
+        let (host, kind) = own(Gives::Header);
+        let mut dock = floating(kind);
+        dock.floating[0].dragging = dragging;
+        messages_on_click_at(float_card(&app, &dock, &host), CARD, None, empty_header())
+            .iter()
+            .filter(|m| matches!(m, DockMessage::FloatingDragEnd(0)))
+            .count()
+    };
+    assert_eq!((ends(true), ends(false)), (1, 0));
 }
 
 /// The host's controls are the kit's own icon buttons, at the kit's icon
@@ -429,7 +438,13 @@ fn the_hosts_controls_follow_the_contents_icons_at_the_kits_gap() {
         })
         .collect();
     icons.sort_by(|a, b| a.x.total_cmp(&b.x));
-    assert_eq!(icons.len(), 4, "two of the content, collapse and close");
+    // An icon button and the face inside it share one square.
+    icons.dedup_by(|a, b| (a.x - b.x).abs() < 0.01 && (a.y - b.y).abs() < 0.01);
+    assert_eq!(
+        icons.len(),
+        4,
+        "two of the content, collapse and close: {icons:?}"
+    );
     for pair in icons.windows(2) {
         let gap = pair[1].x - (pair[0].x + pair[0].width);
         assert!(

@@ -491,9 +491,11 @@ impl DockArea {
             Some(content) => Panel::untitled(actions, body).header(content),
             None => Panel::new(label.into(), body).actions(actions),
         }
+        // A release ends a drag only while one runs: a press on a control
+        // starts none, and after the close `idx` may name another card.
         .on_title_drag(
             DockMessage::StartDragFloating(idx),
-            Some(DockMessage::FloatingDragEnd(idx)),
+            fp.dragging.then_some(DockMessage::FloatingDragEnd(idx)),
         );
         let card = container(crate::kit::panel(&ctx.tokens, panel))
             .width(fp.width)
