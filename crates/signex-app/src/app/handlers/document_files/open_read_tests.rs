@@ -278,6 +278,33 @@ fn a_primitive_open_is_deduplicated_and_dropped_when_stale() {
     assert!(app.document_state.symbol_editors.is_empty());
 }
 
+/// The library panel's symbol open reads from disk as before, with no ports
+/// and no bound root: a valid file opens its tab, and a missing one raises
+/// the card with the read error as trunk words it.
+#[test]
+fn a_library_symbol_opens_from_disk_and_a_missing_one_says_could_not_read() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let good: PathBuf = dir.path().join("g.snxsym");
+    let missing: PathBuf = dir.path().join("m.snxsym");
+    write_symbol(&good);
+    let mut app = workspace(dir.path());
+
+    let task = app.handle_open_primitive(good.clone());
+    run_task(&mut app, task);
+    assert_eq!(tabs_for(&app, &good), 1, "the library open made its tab");
+    assert!(app.document_state.symbol_editors.contains_key(&good));
+
+    let task = app.handle_open_primitive(missing.clone());
+    run_task(&mut app, task);
+    assert_eq!(tabs_for(&app, &missing), 0, "no half-opened tab");
+    let why = std::fs::read(&missing).expect_err("the file is missing");
+    let card = app.document_view.error_notice.as_ref().expect("card");
+    assert_eq!(
+        card.detail.render_en_us(),
+        format!("could not read {}: {why}", missing.display())
+    );
+}
+
 #[test]
 fn a_tree_footprint_opens_on_completion() {
     use signex_library::{Footprint, FootprintFile};

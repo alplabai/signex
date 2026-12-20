@@ -274,9 +274,11 @@ pub enum ReadJob {
     ChildSchematic {
         title: String,
     },
-    /// A symbol opened from the library. One opened from the project tree is
-    /// read through its admitted command instead (`tree_symbol_read.rs`).
-    Symbol,
+    /// A symbol opened from the library panel, read from disk as before.
+    /// Only the library panel's open makes it; a symbol opened from the
+    /// project tree is read through its admitted command
+    /// (`tree_symbol_read.rs`) and never through this job.
+    LibrarySymbol,
     /// `from_tree` also checks the file exists first, with the project
     /// tree's own message.
     Footprint {
@@ -295,7 +297,7 @@ impl ReadJob {
             Self::ChildSchematic { title } => {
                 child_checked(path).and_then(|()| read_schematic(path, title))
             }
-            Self::Symbol => read_symbol(path),
+            Self::LibrarySymbol => read_library_symbol(path),
             Self::Footprint { from_tree } => {
                 if from_tree {
                     tree_checked(path)?;
@@ -364,9 +366,11 @@ fn read_pcb(path: &Path, title: String) -> Result<LoadedDocument, OpenFailure> {
     })
 }
 
-fn read_symbol(path: &Path) -> Result<LoadedDocument, OpenFailure> {
-    let bytes = std::fs::read(path)
-        .map_err(|e| OpenFailure::Card(format!("could not read {}: {e}", path.display())))?;
+/// The library panel's read of the symbol container at `path`.
+fn read_library_symbol(path: &Path) -> Result<LoadedDocument, OpenFailure> {
+    let card = |why: String| OpenFailure::Card(why);
+    let bytes =
+        std::fs::read(path).map_err(|e| card(format!("could not read {}: {e}", path.display())))?;
     parse_symbol(path, &bytes)
 }
 
