@@ -167,24 +167,46 @@ fn junction_sheet(id: Uuid) -> SchematicSheet {
     sheet
 }
 
-/// A change that is one junction is framed as the editor's zoom-to-selection
-/// frames it, and never zoomed in past the default zoom: the view shows at
-/// least the editor's smallest framed box, centred on the junction.
+/// A change that is one junction with nothing on its net is framed as the
+/// editor's zoom-to-selection frames it, and never zoomed in past the zoom of
+/// the document's own fit: the view shows at least the editor's smallest
+/// framed box, centred on the junction.
 #[test]
-fn a_followed_junction_is_framed_no_closer_than_the_default_zoom() {
+fn a_followed_junction_is_framed_with_the_items_it_touches_capped_at_the_content_fit_zoom() {
     let id = Uuid::from_u128(11);
-    let sheet = junction_sheet(id);
+    let mut sheet = junction_sheet(id);
+    // A wire far from the junction and on another net: the document is
+    // large, so the content fit's zoom is the limit the change is held to.
+    sheet.wires.push(Wire {
+        uuid: Uuid::from_u128(13),
+        start: SchPoint::new(10.0, 200.0),
+        end: SchPoint::new(390.0, 200.0),
+        stroke_width: 0.25,
+        unknown_columns: Default::default(),
+        locked: false,
+        color: None,
+    });
     let document = ViewedDocument::Schematic(&sheet);
     let mut state = ViewerState::new();
     state.follow_selection([id]);
     let boxes = highlight_boxes(document, state.highlighted());
     assert_eq!(boxes.len(), 1, "the junction has a box");
     let camera = viewer(document, &state).camera(BOX.size(), &boxes);
+    let content = sheet.content_bounds().expect("the junction is content");
+    let most = fit(
+        [content.min_x, content.min_y, content.max_x, content.max_y],
+        BOX.size(),
+    )
+    .scale;
     assert!(
-        camera.scale <= default_zoom(),
-        "{} px/mm is past the default {}",
+        camera.scale <= most,
+        "{} px/mm is past the content fit's {most}",
         camera.scale,
-        default_zoom()
+    );
+    assert!(
+        (camera.scale - most).abs() < 1e-3,
+        "a small change is shown at the content fit's zoom: {} against {most}",
+        camera.scale
     );
     let least = crate::app::fit_rect(boxes[0]);
     let (seen_w, seen_h) = (BOX.width / camera.scale, BOX.height / camera.scale);
@@ -194,6 +216,105 @@ fn a_followed_junction_is_framed_no_closer_than_the_default_zoom() {
     );
     let at = camera.to_screen(60.0, 40.0);
     assert!((at.x - BOX.width / 2.0).abs() < 0.5 && (at.y - BOX.height / 2.0).abs() < 0.5);
+}
+
+/// A small supply sheet: U2 and C4 with a pin each on a 140 mm rail, and a
+/// junction on the rail, near U2.
+fn supply_sheet() -> (SchematicSheet, Uuid, Uuid, Uuid) {
+    use signex_types::schematic::{
+        Junction, LibPin, LibSymbol, Pin, PinDirection, PinShapeStyle, Symbol,
+    };
+    let (u2, c4, junction) = (
+        Uuid::from_u128(21),
+        Uuid::from_u128(22),
+        Uuid::from_u128(23),
+    );
+    let mut sheet = SchematicSheet::default();
+    sheet.lib_symbols.insert(
+        "P".to_string(),
+        LibSymbol {
+            id: "P".to_string(),
+            reference: String::new(),
+            value: String::new(),
+            footprint: String::new(),
+            datasheet: String::new(),
+            description: String::new(),
+            keywords: String::new(),
+            fp_filters: String::new(),
+            in_bom: true,
+            on_board: true,
+            in_pos_files: true,
+            duplicate_pin_numbers_are_jumpers: false,
+            graphics: Vec::new(),
+            pins: vec![LibPin {
+                unit: 0,
+                body_style: 1,
+                pin: Pin {
+                    direction: PinDirection::Passive,
+                    shape_style: PinShapeStyle::Plain,
+                    inside_mark: None,
+                    position: SchPoint::new(0.0, 0.0),
+                    rotation: 0.0,
+                    length: 0.0,
+                    name: String::new(),
+                    number: "1".to_string(),
+                    visible: true,
+                    name_visible: true,
+                    number_visible: true,
+                },
+            }],
+            show_pin_numbers: true,
+            show_pin_names: true,
+            pin_name_offset: 0.0,
+        },
+    );
+    for (uuid, reference, x) in [(u2, "U2", 20.0), (c4, "C4", 160.0)] {
+        sheet.symbols.push(Symbol {
+            uuid,
+            lib_id: "P".to_string(),
+            reference: reference.to_string(),
+            position: SchPoint::new(x, 40.0),
+            ..Default::default()
+        });
+    }
+    sheet.wires.push(Wire {
+        uuid: Uuid::from_u128(24),
+        start: SchPoint::new(20.0, 40.0),
+        end: SchPoint::new(160.0, 40.0),
+        stroke_width: 0.25,
+        unknown_columns: Default::default(),
+        locked: false,
+        color: None,
+    });
+    sheet.junctions.push(Junction {
+        uuid: junction,
+        position: SchPoint::new(40.0, 40.0),
+        ..Default::default()
+    });
+    (sheet, u2, c4, junction)
+}
+
+/// A followed junction on the rail is framed with the parts on that net: the
+/// view holds U2's and C4's bodies, not only the junction.
+#[test]
+fn a_followed_junction_on_a_rail_is_framed_with_the_parts_on_the_rail() {
+    let (sheet, u2, c4, junction) = supply_sheet();
+    let document = ViewedDocument::Schematic(&sheet);
+    let mut state = ViewerState::new();
+    state.follow_selection([junction]);
+    let boxes = highlight_boxes(document, state.highlighted());
+    let camera = viewer(document, &state).camera(BOX.size(), &boxes);
+    for part in [u2, c4] {
+        let body = highlight_boxes(document, &[part]);
+        assert_eq!(body.len(), 1, "the part has a body box");
+        for (x, y) in [(body[0][0], body[0][1]), (body[0][2], body[0][3])] {
+            let at = camera.to_screen(x, y);
+            assert!(
+                at.x >= 0.0 && at.x <= BOX.width && at.y >= 0.0 && at.y <= BOX.height,
+                "the part's corner ({x}, {y}) mm is off the view: {at:?}"
+            );
+        }
+    }
 }
 
 /// The cap only stops zooming in: a change wider than the default view is

@@ -15,7 +15,7 @@ use signex_renderer::theme::ResolvedTheme;
 use signex_types::schematic::SchematicSheet;
 use signex_types::theme::CanvasColors;
 
-use super::highlight::{highlight_boxes, union};
+use super::highlight::{framed_boxes, highlight_boxes, union};
 use super::sheet_frame::sheet_frame;
 use super::{ViewedDocument, ViewerMsg, ViewerState};
 use crate::canvas::grid::GRID_SIZES_MM;
@@ -124,11 +124,11 @@ pub(super) fn fit(extent: [f64; 4], size: Size) -> ViewCamera {
     }
 }
 
-/// The camera that frames a followed `selection` (mm) in a box of `size`:
-/// the box the editor's zoom-to-selection frames (`fit_rect`, so a lone
-/// item is not a dot), never zoomed in past [`super::default_zoom`], so a
-/// small change shows what is around it.
-pub(super) fn framed_selection(selection: [f64; 4], size: Size) -> ViewCamera {
+/// The camera that frames a followed `selection` (mm), the change with the
+/// items it touches, in a box of `size`: the box the editor's
+/// zoom-to-selection frames (`fit_rect`, so a lone item is not a dot), never
+/// zoomed in past `most` px/mm, the zoom of the document's own fit.
+pub(super) fn framed_selection(selection: [f64; 4], size: Size, most: f32) -> ViewCamera {
     let framed = crate::app::fit_rect(selection);
     let extent = [
         f64::from(framed.x),
@@ -137,7 +137,6 @@ pub(super) fn framed_selection(selection: [f64; 4], size: Size) -> ViewCamera {
         f64::from(framed.y + framed.height),
     ];
     let fitted = fit(extent, size);
-    let most = super::default_zoom();
     if fitted.scale > most {
         centred(extent, size, most)
     } else {
@@ -194,6 +193,30 @@ impl DocumentViewer<'_> {
         }
     }
 
+    /// The fit of the whole document in a box of `size`: what the viewer opens
+    /// at, and what the Changes-tab preview shows the same content at.
+    fn content_fit(
+        &self,
+        size: Size,
+        highlights: &[[f64; 4]],
+        board: Option<&PcbSnapshot>,
+    ) -> ViewCamera {
+        let extent = self
+            .document_extent(board)
+            .or_else(|| union(highlights))
+            .unwrap_or(EMPTY_EXTENT_MM);
+        fit(extent, size)
+    }
+
+    /// The box a followed change is framed in: the change with the items it
+    /// touches; `None` when not following or when nothing is highlighted.
+    fn followed_extent(&self, highlights: &[[f64; 4]]) -> Option<[f64; 4]> {
+        if !self.state.follows || union(highlights).is_none() {
+            return None;
+        }
+        union(&framed_boxes(self.document, &self.state.highlighted))
+    }
+
     /// [`Self::camera_over`] with a board snapshot of its own.
     #[cfg(test)]
     pub(super) fn camera(&self, size: Size, highlights: &[[f64; 4]]) -> ViewCamera {
@@ -211,15 +234,17 @@ impl DocumentViewer<'_> {
     ) -> ViewCamera {
         let fitted = match self.state.centred_on {
             Some((bounds, zoom)) => centred(bounds, size, zoom),
-            None => match self.state.follows.then(|| union(highlights)).flatten() {
-                Some(selection) => framed_selection(selection, size),
-                None => {
-                    let extent = self
-                        .document_extent(board)
-                        .or_else(|| union(highlights))
-                        .unwrap_or(EMPTY_EXTENT_MM);
-                    fit(extent, size)
+            None => match self.followed_extent(highlights) {
+                Some(selection) => {
+                    // A sheet's change is capped at the zoom of its content
+                    // fit; a board's keeps the default zoom.
+                    let most = match self.document {
+                        ViewedDocument::Board(_) => super::default_zoom(),
+                        _ => self.content_fit(size, highlights, board).scale,
+                    };
+                    framed_selection(selection, size, most)
                 }
+                None => self.content_fit(size, highlights, board),
             },
         };
         let (scale, offset) = self.state.view().place(fitted.scale, fitted.offset);
