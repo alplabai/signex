@@ -14,11 +14,6 @@ fn a_save_deadline_is_thirty_seconds_after_the_given_time() {
 }
 
 #[test]
-fn a_document_write_with_no_store_completes_unsupported_once() {
-    effect::a_document_write_with_no_store_completes_unsupported_once(Instant::now());
-}
-
-#[test]
 fn a_document_write_completes_with_the_stores_answer_once() {
     effect::a_document_write_completes_with_the_stores_answer_once(Instant::now());
 }

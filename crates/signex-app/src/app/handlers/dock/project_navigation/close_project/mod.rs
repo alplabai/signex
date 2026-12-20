@@ -485,6 +485,8 @@ fn execute_close_project(
     app.cancel_replace_job("the project was closed");
     app.forget_switch_requests_of(target_id);
     app.document_state.projects.retain(|p| p.id != target_id);
+    // Its store root goes with it: no later job reaches the folder.
+    tasks.extend(app.release_project_root(target_id));
     app.handle_installed_fonts_scanned();
     let projects = &app.document_state.projects;
     app.library.forget_missing_libraries_of(target_id, |path| {

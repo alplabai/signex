@@ -1,0 +1,387 @@
+//! The native ports over `ScopedFs`: binding epochs, `NativeRoots` and
+//! `NativeDocumentStore`.
+
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use signex_io::{
+    BindEpoch, BindOutcome, BindRefusal, DocumentStore, DocumentWrite, EffectScope, Expect,
+    Failure, Lost, Reply, StoreKey, StoreRoots, WriteOutcome,
+};
+use signex_io_platform_fs::ConfineKind;
+
+use crate::tests::{key_in, root_key, scope_at, scope_for};
+use crate::{NativeDocumentStore, NativeRoots, RootRefused, ScopedFs, token_of};
+
+/// What a reply was answered with.
+fn answer<T: Send + 'static>(call: impl FnOnce(Reply<T>)) -> Result<T, Lost> {
+    let slot = Arc::new(Mutex::new(None));
+    let sink = Arc::clone(&slot);
+    call(Reply::new(move |answer| {
+        *sink.lock().expect("slot lock") = Some(answer);
+    }));
+    let answered = slot.lock().expect("slot lock").take();
+    answered.expect("the port answered before it returned")
+}
+
+fn bound(outcome: BindOutcome) -> BindEpoch {
+    match outcome {
+        BindOutcome::Bound { epoch } => epoch,
+        other => panic!("the root binds: {other:?}"),
+    }
+}
+
+fn bind(roots: &NativeRoots, scope: &EffectScope, root: StoreKey) -> Result<BindOutcome, Lost> {
+    answer(|reply| roots.bind(scope, root, reply))
+}
+
+/// Each bind hands out a newer epoch, and a scope stamped before a root was
+/// bound again does not reach the new binding: a stale job from a closed
+/// session cannot use a reopened project.
+#[test]
+fn a_scope_from_before_a_root_was_bound_again_is_refused() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let fs = ScopedFs::default();
+    let first = fs.bind(root_key(dir.path())).expect("the root binds");
+    let stale = scope_at(dir.path(), first);
+    let key = key_in(dir.path(), &["a.snxsch"]);
+    assert!(fs.for_write(&stale, &key).is_ok(), "the first binding");
+
+    assert!(fs.release(&root_key(dir.path()), first));
+    let again = fs.bind(root_key(dir.path())).expect("the root binds again");
+
+    assert!(again > first);
+    assert_eq!(
+        fs.for_write(&stale, &key).map(drop),
+        Err(Failure::RefusedReference)
+    );
+    assert!(fs.for_write(&scope_at(dir.path(), again), &key).is_ok());
+}
+
+/// A scope stamped before any bind reaches nothing.
+#[test]
+fn a_scope_at_no_epoch_reaches_nothing() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let fs = ScopedFs::default();
+    fs.bind(root_key(dir.path())).expect("the root binds");
+    let none = scope_at(dir.path(), BindEpoch::NONE);
+    let key = key_in(dir.path(), &["a.snxsch"]);
+    assert_eq!(
+        fs.for_read(&none, &key).map(drop),
+        Err(Failure::RefusedReference)
+    );
+}
+
+/// A rename the person authorised rebinds at a newer epoch; the scopes
+/// stamped before it do not follow the folder.
+#[test]
+fn a_rebind_hands_out_a_newer_epoch() {
+    let base = tempfile::tempdir().expect("a temp folder");
+    let (old, new) = (base.path().join("old"), base.path().join("new"));
+    std::fs::create_dir(&old).expect("the folder is made");
+    let fs = ScopedFs::default();
+    let first = fs.bind(root_key(&old)).expect("the root binds");
+    std::fs::rename(&old, &new).expect("the rename succeeds");
+
+    let moved = fs
+        .rebind(&root_key(&old), first, root_key(&new))
+        .expect("rebinds");
+
+    assert!(moved > first);
+    let key = key_in(&new, &["a.snxsch"]);
+    assert_eq!(
+        fs.for_write(&scope_at(&new, first), &key).map(drop),
+        Err(Failure::RefusedReference)
+    );
+    assert!(fs.for_write(&scope_at(&new, moved), &key).is_ok());
+}
+
+#[test]
+fn the_root_port_binds_only_a_root_of_its_scope() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let other = tempfile::tempdir().expect("a temp folder");
+    let fs = Arc::new(ScopedFs::default());
+    let roots = NativeRoots::new(Arc::clone(&fs));
+
+    let refused = bind(&roots, &scope_for(dir.path()), root_key(other.path()));
+    assert_eq!(
+        refused,
+        Ok(BindOutcome::Refused(BindRefusal::RefusedReference))
+    );
+
+    let epoch =
+        bound(bind(&roots, &scope_for(dir.path()), root_key(dir.path())).expect("answered"));
+    assert!(epoch > BindEpoch::NONE);
+    let outside =
+        answer(|reply| roots.release(&scope_at(other.path(), epoch), root_key(dir.path()), reply));
+    assert_eq!(outside, Ok(false), "a root outside the scope stays held");
+    let released =
+        answer(|reply| roots.release(&scope_at(dir.path(), epoch), root_key(dir.path()), reply));
+    assert_eq!(released, Ok(true));
+}
+
+/// Two projects in one folder each hold its root: closing one leaves the
+/// other's writes working, and the root goes with the last holder.
+#[test]
+fn a_root_two_binds_hold_stays_until_both_release() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let fs = ScopedFs::default();
+    let first = fs.bind(root_key(dir.path())).expect("binds");
+    let second = fs.bind(root_key(dir.path())).expect("binds again");
+    let key = key_in(dir.path(), &["a.snxsch"]);
+
+    assert!(fs.release(&root_key(dir.path()), first));
+
+    assert!(
+        fs.for_write(&scope_at(dir.path(), second), &key).is_ok(),
+        "the second holder still writes"
+    );
+    assert!(fs.release(&root_key(dir.path()), second));
+    assert_eq!(
+        fs.for_write(&scope_at(dir.path(), second), &key).map(drop),
+        Err(Failure::RefusedReference)
+    );
+}
+
+/// A release stamped for a bind that no longer holds the root (a stale
+/// completion after a reopen, an old stamp kept around) releases nothing,
+/// and the newer bind keeps working.
+#[test]
+fn a_stale_release_leaves_a_newer_bind_held() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let fs = Arc::new(ScopedFs::default());
+    let roots = NativeRoots::new(Arc::clone(&fs));
+    let first = bound(bind(&roots, &scope_for(dir.path()), root_key(dir.path())).expect("ok"));
+    let released =
+        answer(|reply| roots.release(&scope_at(dir.path(), first), root_key(dir.path()), reply));
+    assert_eq!(released, Ok(true));
+    let second = bound(bind(&roots, &scope_for(dir.path()), root_key(dir.path())).expect("ok"));
+
+    let stale =
+        answer(|reply| roots.release(&scope_at(dir.path(), first), root_key(dir.path()), reply));
+    let unknown =
+        answer(|reply| roots.release(&scope_for(dir.path()), root_key(dir.path()), reply));
+
+    assert_eq!(stale, Ok(false));
+    assert_eq!(
+        unknown,
+        Ok(false),
+        "an epoch that bound nothing releases nothing"
+    );
+    let key = key_in(dir.path(), &["a.snxsch"]);
+    assert!(fs.for_write(&scope_at(dir.path(), second), &key).is_ok());
+}
+
+/// A bind that lands late for a closed project, after the reopened project
+/// bound the same folder, is released alone: the reopened project's scopes,
+/// stamped at its own bind, still reach the folder.
+#[test]
+fn a_late_bind_released_leaves_the_earlier_holders_scopes_working() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let fs = ScopedFs::default();
+    let reopened = fs.bind(root_key(dir.path())).expect("binds");
+    let late = fs.bind(root_key(dir.path())).expect("binds again");
+
+    assert!(fs.release(&root_key(dir.path()), late));
+
+    let key = key_in(dir.path(), &["a.snxsch"]);
+    assert!(fs.for_write(&scope_at(dir.path(), reopened), &key).is_ok());
+}
+
+/// Another folder moved in at a held key never joins it: the bind is
+/// refused and the holders keep the folder they hold.
+#[test]
+fn a_bind_of_another_folder_at_a_held_key_is_refused() {
+    let base = tempfile::tempdir().expect("a temp folder");
+    let (project, aside) = (base.path().join("project"), base.path().join("aside"));
+    std::fs::create_dir(&project).expect("the folder is made");
+    let fs = Arc::new(ScopedFs::default());
+    let first = fs.bind(root_key(&project)).expect("binds");
+    std::fs::rename(&project, &aside).expect("moved aside");
+    std::fs::create_dir(&project).expect("another folder in its place");
+
+    let refused = fs.bind(root_key(&project)).map(drop);
+
+    assert!(
+        matches!(refused, Err(ref e) if e.another_folder),
+        "{refused:?}"
+    );
+    let roots = NativeRoots::new(Arc::clone(&fs));
+    let answered = bind(&roots, &scope_for(&project), root_key(&project));
+    assert_eq!(
+        answered,
+        Ok(BindOutcome::Refused(BindRefusal::AnotherFolder)),
+        "the port names it as another folder, not as out of reach"
+    );
+    // The held root is still the moved folder: a write by its path lands in
+    // neither folder.
+    let key = key_in(&project, &["a.snxsch"]);
+    let scoped = fs
+        .for_write(&scope_at(&project, first), &key)
+        .expect("held");
+    let written = scoped.root().write(
+        scoped.path(),
+        b"x",
+        signex_io_platform_fs::Landing::Replace,
+        signex_io_platform_fs::Links::Refuse,
+    );
+    assert!(written.is_err());
+    assert!(!project.join("a.snxsch").exists());
+    assert!(!aside.join("a.snxsch").exists());
+}
+
+/// A rebind whose `from` is outside its scope moves nothing.
+#[test]
+fn a_rebind_from_outside_the_scope_is_refused() {
+    let base = tempfile::tempdir().expect("a temp folder");
+    let (old, new) = (base.path().join("old"), base.path().join("new"));
+    std::fs::create_dir(&old).expect("the folder is made");
+    let fs = Arc::new(ScopedFs::default());
+    let roots = NativeRoots::new(Arc::clone(&fs));
+    let epoch = bound(bind(&roots, &scope_for(&old), root_key(&old)).expect("ok"));
+    std::fs::rename(&old, &new).expect("the rename succeeds");
+
+    let refused = answer(|reply| {
+        roots.rebind(
+            &scope_at(&new, epoch),
+            root_key(&old),
+            root_key(&new),
+            reply,
+        );
+    });
+
+    assert_eq!(
+        refused,
+        Ok(BindOutcome::Refused(BindRefusal::RefusedReference))
+    );
+}
+
+#[test]
+fn the_root_port_names_a_missing_folder() {
+    let base = tempfile::tempdir().expect("a temp folder");
+    let gone = base.path().join("gone");
+    let roots = NativeRoots::new(Arc::new(ScopedFs::default()));
+    let refused = bind(&roots, &scope_for(&gone), root_key(&gone));
+    assert_eq!(refused, Ok(BindOutcome::Refused(BindRefusal::NotFound)));
+}
+
+/// A volume without a stable identity is refused by the block's own kind,
+/// whatever its platform failure reads.
+#[test]
+fn a_root_without_stable_identity_is_refused_as_one() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let refused = RootRefused {
+        key: root_key(dir.path()),
+        failure: Failure::Io("the volume keeps no file ids".into()),
+        cause: Some(ConfineKind::NoStableIdentity),
+        another_folder: false,
+    };
+    assert_eq!(
+        crate::roots::refusal(&refused),
+        BindRefusal::NoStableIdentity
+    );
+}
+
+fn store_for(dir: &std::path::Path) -> NativeDocumentStore {
+    let fs = Arc::new(ScopedFs::default());
+    fs.bind(root_key(dir)).expect("the root binds");
+    NativeDocumentStore::new(fs)
+}
+
+fn write(
+    store: &NativeDocumentStore,
+    scope: &EffectScope,
+    key: StoreKey,
+    bytes: &[u8],
+    expect: Expect,
+) -> WriteOutcome {
+    let write = DocumentWrite {
+        key,
+        bytes: bytes.to_vec(),
+        expect,
+        deadline: Instant::now(),
+    };
+    answer(|reply| store.write(scope, write, reply)).expect("the store answers")
+}
+
+#[test]
+fn a_document_write_lands_when_its_expectation_holds() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let store = store_for(dir.path());
+    let key = key_in(dir.path(), &["a.snxsch"]);
+    let scope = scope_for(dir.path());
+
+    let first = write(
+        &store,
+        &scope,
+        key.clone(),
+        b"one",
+        Expect::VersionOrAbsent(token_of(b"x")),
+    );
+    assert_eq!(
+        first,
+        WriteOutcome::Written {
+            version: token_of(b"one")
+        }
+    );
+
+    let second = write(
+        &store,
+        &scope,
+        key,
+        b"two",
+        Expect::Version(token_of(b"one")),
+    );
+    assert_eq!(
+        second,
+        WriteOutcome::Written {
+            version: token_of(b"two")
+        }
+    );
+    let on_disk = std::fs::read(dir.path().join("a.snxsch")).expect("the file reads");
+    assert_eq!(on_disk, b"two");
+}
+
+#[test]
+fn a_document_changed_on_disk_fails_the_expectation_and_is_kept() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    std::fs::write(dir.path().join("a.snxsch"), b"theirs").expect("written");
+    let store = store_for(dir.path());
+    let key = key_in(dir.path(), &["a.snxsch"]);
+
+    let outcome = write(
+        &store,
+        &scope_for(dir.path()),
+        key,
+        b"mine",
+        Expect::Version(token_of(b"base")),
+    );
+
+    assert_eq!(
+        outcome,
+        WriteOutcome::ExpectationFailed {
+            observed: Some(token_of(b"theirs"))
+        }
+    );
+    let on_disk = std::fs::read(dir.path().join("a.snxsch")).expect("the file reads");
+    assert_eq!(on_disk, b"theirs");
+}
+
+#[test]
+fn a_document_write_outside_the_confine_is_refused() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let other = tempfile::tempdir().expect("a temp folder");
+    let store = store_for(dir.path());
+    let key = key_in(other.path(), &["a.snxsch"]);
+
+    let outcome = write(
+        &store,
+        &scope_for(dir.path()),
+        key,
+        b"x",
+        Expect::VersionOrAbsent(token_of(b"x")),
+    );
+
+    assert_eq!(outcome, WriteOutcome::Failed(Failure::RefusedReference));
+    assert!(!other.path().join("a.snxsch").exists());
+}

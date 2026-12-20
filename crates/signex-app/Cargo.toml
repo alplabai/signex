@@ -23,6 +23,9 @@ signex-engine = { workspace = true }
 signex-history = { workspace = true }
 signex-commands = { workspace = true }
 signex-io = { workspace = true }
+# The native ports, named only by the configurator file
+# `src/configure/native.rs` (scripts/io-census/adapter-users.txt).
+signex-io-native = { workspace = true }
 signex-renderer = { workspace = true }
 signex-gfx = { workspace = true }
 iced = { workspace = true }
