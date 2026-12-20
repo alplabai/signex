@@ -3119,6 +3119,17 @@ route was planned with (Run DRC's), without reading a library, so a part's
 whose commands would not apply, say), `drc` is `null` and `drc_summary`
 gives the reason.
 
+The check is a full DRC run, so it runs off the UI thread, as `check_drc`
+does (#4114). The route lands at once, one undo step as before, and the
+command answers once, when the check lands, with the fields above and
+`drc`. A socket client waits for that one reply; a headless run waits for
+it before the next line. When the board was closed or changed by the time
+the check lands (an undo, another edit), the answer lists no finding:
+`drc` is `null`, `drc_reason` says why (`the board was closed before the
+check finished`, `the board changed before the check finished`) and
+`drc_summary` repeats it. The check is not run again. A save or a switch
+to another document changes nothing of the answer.
+
 Refused with the reason, nothing changed: a pad that is not on the board or
 names more than one pad, a layer the board does not have, a net it does not
 have, a leg with no way that keeps the clearance, a leg that ends on a pad
@@ -3228,7 +3239,11 @@ net). Dragged copper that now touches copper of another net (a new DRC
 short on it: the board is checked before and after the move, since the
 dragged copper keeps its ids) is said as a WARN line in Messages, one per
 track or arc and short, naming it and the nets. A move that drags nothing
-answers as above, without `dragged`.
+answers as above, without `dragged`. The check runs off the UI thread
+(#4114): the move lands at once, and a move that drags copper answers once
+the check lands, with `dragged`, its WARN lines in that reply's Messages.
+When the board was closed or changed by then, no WARN line is said and the
+answer adds `"drc": null` and `drc_reason`, as the route commands' do.
 
 Without operands (the palette, a key) each says to drag the footprint or to
 use the Component view.
