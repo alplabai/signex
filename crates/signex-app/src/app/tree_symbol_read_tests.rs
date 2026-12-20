@@ -234,7 +234,8 @@ fn stamp_of(path: &Path) -> (u64, std::time::SystemTime) {
 
 /// A `.snxsym` over the native store's read limit (1 GiB, approved Hakan
 /// 2026-12-20) is refused: no tab opens, the card names the limit in GiB,
-/// and the file is left as it was. The file is sparse, so it takes no disk.
+/// and the file is left as it was. The file is sparse on APFS and ext4; on
+/// NTFS it reserves its size until the temp folder is dropped.
 #[test]
 fn a_tree_symbol_over_the_read_limit_is_refused_and_left_alone() {
     let dir = tempfile::tempdir().expect("a temp folder");

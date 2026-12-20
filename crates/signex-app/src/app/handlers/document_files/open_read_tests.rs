@@ -278,11 +278,13 @@ fn a_primitive_open_is_deduplicated_and_dropped_when_stale() {
     assert!(app.document_state.symbol_editors.is_empty());
 }
 
-/// The library panel's symbol open reads from disk as before, with no ports
-/// and no bound root: a valid file opens its tab, and a missing one raises
-/// the card with the read error as trunk words it.
+/// A symbol opened outside the project tree (`handle_open_primitive`, as the
+/// library panel, File > Open and an agent's `open_document` do) reads from
+/// disk as before, with no ports and no bound root: a valid file opens its
+/// tab, and a missing one raises the card with the read error as trunk
+/// words it.
 #[test]
-fn a_library_symbol_opens_from_disk_and_a_missing_one_says_could_not_read() {
+fn a_symbol_opened_outside_the_tree_reads_from_disk_and_a_missing_one_says_could_not_read() {
     let dir = tempfile::tempdir().expect("tempdir");
     let good: PathBuf = dir.path().join("g.snxsym");
     let missing: PathBuf = dir.path().join("m.snxsym");

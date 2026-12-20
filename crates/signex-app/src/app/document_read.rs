@@ -274,8 +274,10 @@ pub enum ReadJob {
     ChildSchematic {
         title: String,
     },
-    /// A symbol opened from the library panel.
-    LibrarySymbol,
+    /// A symbol opened from outside the project tree, read directly from
+    /// disk: the library panel, File > Open, an agent's `open_document`,
+    /// Edit Symbol on a placed part, among others.
+    DirectSymbol,
     /// `from_tree` also checks the file exists first, with the project
     /// tree's own message.
     Footprint {
@@ -294,8 +296,8 @@ impl ReadJob {
             Self::ChildSchematic { title } => {
                 child_checked(path).and_then(|()| read_schematic(path, title))
             }
-            Self::LibrarySymbol => {
-                // A failed library read is this job's own card ("could not read …"); a
+            Self::DirectSymbol => {
+                // A failed direct read is this job's own card ("could not read …"); a
                 // project tree open reports through its admitted command (`tree_symbol_read.rs`).
                 read_symbol(path)
             }
