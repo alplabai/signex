@@ -107,7 +107,7 @@ fn owes_copper_check(app: &Signex, ticket: u64) -> bool {
 
 fn owe_copper_check(app: &mut Signex, edit: CheckedEdit<'_>) -> u64 {
     let waiting = app.wait_for_command(edit.command, edit.args);
-    app.document_state.agent_edits.in_flight += 1;
+    app.document_state.agent_edit_started();
     let ticket = waiting.ticket;
     let revision = app.document_state.pcb_revisions.get(edit.board).copied();
     let owed = OwedCopperCheck {
