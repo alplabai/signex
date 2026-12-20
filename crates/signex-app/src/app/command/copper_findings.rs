@@ -35,8 +35,14 @@ pub(super) fn findings_on(
     copper: &BTreeSet<String>,
 ) -> Result<Vec<Finding>, String> {
     let after = report_of(path, rules, after)?;
-    let before = before.map(|board| report_of(path, rules, board)).transpose()?;
-    Ok(signex_drc::edit_findings::added_on(before.as_ref(), &after, copper))
+    let before = before
+        .map(|board| report_of(path, rules, board))
+        .transpose()?;
+    Ok(signex_drc::edit_findings::added_on(
+        before.as_ref(),
+        &after,
+        copper,
+    ))
 }
 
 /// The board a command's DRC checks: `board`, the board after it, or for a

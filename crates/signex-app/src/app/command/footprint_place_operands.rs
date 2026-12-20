@@ -325,9 +325,16 @@ pub(super) fn set_footprint_side(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(side) = text(args, "side").and_then(side_of_id) else {
         return refused("`side` is `top` or `bottom`");
     };
-    run(app, args, ids::PCB_COMPONENT_LAYER, Drags::Unlisted, |_, board, ids| {
-        component::side_commands(board, &id_set(ids), side).map_err(|refusal| refusal.to_string())
-    })
+    run(
+        app,
+        args,
+        ids::PCB_COMPONENT_LAYER,
+        Drags::Unlisted,
+        |_, board, ids| {
+            component::side_commands(board, &id_set(ids), side)
+                .map_err(|refusal| refusal.to_string())
+        },
+    )
 }
 
 #[cfg(test)]

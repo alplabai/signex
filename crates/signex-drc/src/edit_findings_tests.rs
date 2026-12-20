@@ -38,7 +38,10 @@ fn only_a_new_finding_on_the_edits_copper_is_listed() {
     let items = ids(&["t9", "t1"]);
 
     assert_eq!(added_on(Some(&before), &after, &items), vec![new_on_edit]);
-    assert!(added_on(Some(&after), &after, &items).is_empty(), "nothing new");
+    assert!(
+        added_on(Some(&after), &after, &items).is_empty(),
+        "nothing new"
+    );
 }
 
 #[test]

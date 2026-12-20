@@ -79,7 +79,11 @@ fn moved(app: &mut Signex, path: &Path, operands: &[String]) -> (Value, Vec<Stri
     let args = CommandArgs::parse_operands(&command, &texts).expect("operands parse");
     let caught = crate::diagnostics::Capture::begin();
     let outcome = app.run_headless_command_in_test(&command, args).0;
-    let lines: Vec<String> = caught.finish().into_iter().map(|line| line.message).collect();
+    let lines: Vec<String> = caught
+        .finish()
+        .into_iter()
+        .map(|line| line.message)
+        .collect();
     match outcome {
         CommandOutcome::Answered(answer) => (answer, lines),
         other => panic!("not answered: {other:?}"),
@@ -114,11 +118,17 @@ fn a_move_that_drags_a_track_lists_it_with_its_net() {
     let (answer, lines) = moved(&mut app, &path, &operands);
 
     assert_eq!(answer["changed"], true);
-    assert!(dragged_ids(&answer).contains(&TRACK.to_string()), "{answer}");
+    assert!(
+        dragged_ids(&answer).contains(&TRACK.to_string()),
+        "{answer}"
+    );
     for track in answer["dragged"].as_array().unwrap() {
         assert_eq!(track["net"], "A", "{track}");
     }
-    assert!(touches(&lines).is_empty(), "no other net is touched: {lines:?}");
+    assert!(
+        touches(&lines).is_empty(),
+        "no other net is touched: {lines:?}"
+    );
 }
 
 #[test]
@@ -135,7 +145,10 @@ fn a_drag_across_another_nets_track_is_warned_of() {
     let warned = touches(&lines);
     assert!(!warned.is_empty(), "a WARN line: {lines:?}");
     for line in warned {
-        assert!(dragged.iter().any(|id| line.contains(id.as_str())), "{line}");
+        assert!(
+            dragged.iter().any(|id| line.contains(id.as_str())),
+            "{line}"
+        );
     }
 }
 
@@ -147,7 +160,12 @@ fn a_move_that_drags_nothing_answers_as_before() {
     let (answer, lines) = moved(&mut app, &path, &operands);
 
     assert_eq!(answer["changed"], true);
-    let mut keys: Vec<&str> = answer.as_object().unwrap().keys().map(String::as_str).collect();
+    let mut keys: Vec<&str> = answer
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
     keys.sort_unstable();
     let before = [
         "changed",
@@ -178,7 +196,10 @@ fn the_list_form_lists_the_tracks_every_footprint_dragged() {
     let (answer, _) = moved(&mut app, &path, &operands);
 
     assert_eq!(answer["footprints"].as_array().map(Vec::len), Some(2));
-    assert!(dragged_ids(&answer).contains(&TRACK.to_string()), "{answer}");
+    assert!(
+        dragged_ids(&answer).contains(&TRACK.to_string()),
+        "{answer}"
+    );
 }
 
 /// Net A's copper arc from R1's pad (11, 10) through (16, 15) to C3's pad

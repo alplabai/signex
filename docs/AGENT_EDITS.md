@@ -125,8 +125,8 @@ On the agent socket both are edits for the person's permission mode, which may a
   answer carries `drc` and `drc_summary`, the findings its own copper made,
   and a `set_footprint_position` edit's carries `dragged`, the tracks and
   arcs it took along (CLI.md, "Routing a board" and "Placing footprints on
-  a board"). A
-  wire edit sees the edits before it and is judged against the sheet as it
+  a board"). A wire edit sees the edits before it and is judged against the
+  sheet as it
   stands, except for its ends: both are judged once every edit has run, on
   the sheet the list leaves, so a later edit of the list (a power port, a
   label, a wire) may connect an end, and a route sent as chained `place_wire`

@@ -16,9 +16,9 @@ use uuid::Uuid;
 
 use crate::app::Signex;
 use crate::app::command::copper_findings;
-use crate::app::handlers::pcb_tool::RouteMade;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::handlers::pcb_tool::RouteMade;
 use crate::keymap::AppCommandId;
 
 /// A footprint `P<n>` holding one round 1 mm top pad at (`x`, `y`).
@@ -118,13 +118,22 @@ fn a_route_that_crosses_another_net_lists_the_short_its_copper_made() {
     let items: Vec<&str> = (short["items"].as_array().unwrap().iter())
         .filter_map(Value::as_str)
         .collect();
-    assert!(items.contains(&Uuid::from_u128(11).to_string().as_str()), "{short}");
-    assert!(items.iter().any(|item| made.iter().any(|id| id == item)), "{short}");
+    assert!(
+        items.contains(&Uuid::from_u128(11).to_string().as_str()),
+        "{short}"
+    );
+    assert!(
+        items.iter().any(|item| made.iter().any(|id| id == item)),
+        "{short}"
+    );
     for finding in found {
         for field in [
             "rule", "severity", "message", "evidence", "items", "sheet", "key",
         ] {
-            assert!(finding.get(field).is_some(), "check_drc's {field}: {finding}");
+            assert!(
+                finding.get(field).is_some(),
+                "check_drc's {field}: {finding}"
+            );
         }
     }
     let summary = answer["drc_summary"].as_str().expect("a summary line");
@@ -137,9 +146,15 @@ fn a_clean_route_says_there_is_no_new_finding() {
     let (mut app, path) = open(dir.path(), board(vec![]));
     let answer = quick_route(&mut app, &path, &[]);
 
-    assert!(!made_ids(&answer).is_empty(), "the route made copper: {answer}");
+    assert!(
+        !made_ids(&answer).is_empty(),
+        "the route made copper: {answer}"
+    );
     assert_eq!(answer["drc"], json!([]), "{answer}");
-    assert_eq!(answer["drc_summary"], "DRC: no new finding on the new copper");
+    assert_eq!(
+        answer["drc_summary"],
+        "DRC: no new finding on the new copper"
+    );
 }
 
 #[test]
@@ -160,7 +175,10 @@ fn a_finding_the_board_had_before_the_route_is_not_listed() {
 
     let answer = quick_route(&mut app, &path, &[]);
     assert_eq!(answer["drc"], json!([]), "{answer}");
-    assert_eq!(answer["drc_summary"], "DRC: no new finding on the new copper");
+    assert_eq!(
+        answer["drc_summary"],
+        "DRC: no new finding on the new copper"
+    );
 }
 
 #[test]
@@ -171,7 +189,9 @@ fn a_dry_run_lists_what_its_route_would_make_and_changes_nothing() {
     let answer = quick_route(&mut app, &path, &["dry_run=true"]);
 
     assert_eq!(answer["dry_run"], true);
-    let short = findings(&answer).iter().any(|f| f["rule"] == ViolationKind::Short.rule_id());
+    let short = findings(&answer)
+        .iter()
+        .any(|f| f["rule"] == ViolationKind::Short.rule_id());
     assert!(short, "the short the route would make: {answer}");
     let after = app.document_state.pcb_board(&path).unwrap();
     assert_eq!(after.segments, before.segments, "nothing landed");
@@ -188,9 +208,14 @@ fn a_via_of_another_net_on_a_pad_lists_its_short() {
     ];
     let answer = answered(&mut app, "place_board_via", &operands);
 
-    let via = answer["vias"][0]["id"].as_str().expect("the via").to_string();
+    let via = answer["vias"][0]["id"]
+        .as_str()
+        .expect("the via")
+        .to_string();
     let found = findings(&answer);
-    let short = found.iter().any(|f| f["rule"] == ViolationKind::Short.rule_id());
+    let short = found
+        .iter()
+        .any(|f| f["rule"] == ViolationKind::Short.rule_id());
     assert!(short, "the via's short with P1: {answer}");
     for finding in found {
         let items = finding["items"].as_array().unwrap();
@@ -212,7 +237,10 @@ fn a_via_clear_of_other_nets_says_there_is_no_new_finding() {
     let answer = answered(&mut app, "place_board_via", &operands);
 
     assert_eq!(answer["drc"], json!([]), "{answer}");
-    assert_eq!(answer["drc_summary"], "DRC: no new finding on the new copper");
+    assert_eq!(
+        answer["drc_summary"],
+        "DRC: no new finding on the new copper"
+    );
 }
 
 /// Net B's track 21 and net C's track 22 cross: the board's one short.
@@ -237,7 +265,12 @@ fn an_old_finding_of_a_pushed_track_is_not_listed() {
     assert_eq!(compared.expect("checked"), Vec::new());
     let alone = copper_findings::findings_on(path, &rules, None, &board, &pushed);
     let alone = alone.expect("checked");
-    assert!(alone.iter().any(|f| f.rule == ViolationKind::Short.rule_id()), "{alone:?}");
+    assert!(
+        alone
+            .iter()
+            .any(|f| f.rule == ViolationKind::Short.rule_id()),
+        "{alone:?}"
+    );
 }
 
 /// A pushing route answers for the tracks it pushed, and lands with no
@@ -250,7 +283,10 @@ fn a_pushing_route_answers_for_the_tracks_it_pushed() {
         track(13, (8.0, 5.0), (8.0, 0.3), 2),
     ]);
     let net_b = [pad(3, 2.0, 5.0, (2, "B")), pad(4, 8.0, 5.0, (2, "B"))];
-    pushed_board["footprints"].as_array_mut().unwrap().extend(net_b);
+    pushed_board["footprints"]
+        .as_array_mut()
+        .unwrap()
+        .extend(net_b);
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = open(dir.path(), pushed_board);
     let operands = [
@@ -262,13 +298,15 @@ fn a_pushing_route_answers_for_the_tracks_it_pushed() {
     let answer = answered(&mut app, "place_board_route", &operands);
 
     let pushed = answer["pushed"].as_array().expect("pushed");
-    assert!(pushed.contains(&json!(Uuid::from_u128(11).to_string())), "{answer}");
+    assert!(
+        pushed.contains(&json!(Uuid::from_u128(11).to_string())),
+        "{answer}"
+    );
     let made = made_ids(&answer);
     for finding in findings(&answer) {
         let items = finding["items"].as_array().unwrap();
-        let ours = |item: &Value| {
-            pushed.contains(item) || made.iter().any(|id| item == id.as_str())
-        };
+        let ours =
+            |item: &Value| pushed.contains(item) || made.iter().any(|id| item == id.as_str());
         assert!(items.iter().any(ours), "{finding}");
     }
     assert!(answer["drc_summary"].as_str().is_some(), "{answer}");

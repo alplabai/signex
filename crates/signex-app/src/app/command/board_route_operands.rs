@@ -178,7 +178,11 @@ fn route_copper(made: &RouteMade) -> BTreeSet<String> {
     let tracks = draft.tracks.iter().map(|track| track.uuid);
     let vias = draft.vias.iter().map(|via| via.uuid);
     let pushed = draft.shoved.iter().map(|track| track.uuid);
-    tracks.chain(vias).chain(pushed).map(|id| id.to_string()).collect()
+    tracks
+        .chain(vias)
+        .chain(pushed)
+        .map(|id| id.to_string())
+        .collect()
 }
 
 /// The route the operands of `tool` ask for on `board`.
