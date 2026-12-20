@@ -260,14 +260,21 @@ fn run_via_order(
     order: &ViaOrder,
 ) -> Result<ViaLanded, Translatable> {
     let tool = BoardPlaceTool::Via;
-    let (via, preview) = {
+    let via = {
         let board = app
             .document_state
             .pcb_board(path)
             .ok_or_else(|| gone(tool))?;
-        let via = plan_via(board, order)?;
-        let preview = order.dry_run.then(|| dry_board(board, &[add_via(&via)]));
-        (via, preview)
+        plan_via(board, order)?
+    };
+    let preview = if order.dry_run {
+        let board = app
+            .document_state
+            .pcb_board(path)
+            .ok_or_else(|| gone(tool))?;
+        Some(dry_board(board, &[add_via(&via)]))
+    } else {
+        None
     };
     let command = add_via(&via);
     let revision = app.land_order(path, tool, vec![command], order.dry_run)?;
