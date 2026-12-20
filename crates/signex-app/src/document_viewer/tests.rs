@@ -168,12 +168,22 @@ fn junction_sheet(id: Uuid) -> SchematicSheet {
     sheet
 }
 
-/// A change that is one junction with nothing on its net is framed as the
-/// editor's zoom-to-selection frames it, and never zoomed in past the zoom of
-/// the document's own fit: the view shows at least the editor's smallest
-/// framed box, centred on the junction.
+/// The zoom of the fit of `sheet`'s drawn content in the test box, px per mm.
+fn content_fit_scale(sheet: &SchematicSheet) -> f32 {
+    let content = sheet.content_bounds().expect("the sheet has content");
+    fit(
+        [content.min_x, content.min_y, content.max_x, content.max_y],
+        BOX.size(),
+    )
+    .scale
+}
+
+/// A change that is one junction with nothing on its net, on a big sheet, is
+/// framed as the editor's zoom-to-selection frames it and shown at the default
+/// zoom, no closer: the view shows at least the editor's smallest framed box,
+/// centred on the junction.
 #[test]
-fn a_followed_junction_is_framed_with_the_items_it_touches_capped_at_the_content_fit_zoom() {
+fn a_followed_junction_on_a_big_sheet_is_shown_at_the_default_zoom_centred_on_it() {
     let id = Uuid::from_u128(11);
     let mut sheet = junction_sheet(id);
     // A wire far from the junction and on another net: the document is
@@ -193,21 +203,15 @@ fn a_followed_junction_is_framed_with_the_items_it_touches_capped_at_the_content
     let boxes = highlight_boxes(document, state.highlighted());
     assert_eq!(boxes.len(), 1, "the junction has a box");
     let camera = viewer(document, &state).camera(BOX.size(), &boxes);
-    let content = sheet.content_bounds().expect("the junction is content");
-    let most = fit(
-        [content.min_x, content.min_y, content.max_x, content.max_y],
-        BOX.size(),
-    )
-    .scale;
     assert!(
-        camera.scale <= most,
-        "{} px/mm is past the content fit's {most}",
-        camera.scale,
+        content_fit_scale(&sheet) < default_zoom(),
+        "the sheet is big: its fit is further out than the default zoom"
     );
     assert!(
-        (camera.scale - most).abs() < 1e-3,
-        "a small change is shown at the content fit's zoom: {} against {most}",
-        camera.scale
+        (camera.scale - default_zoom()).abs() < 1e-3,
+        "a small change on a big sheet is shown at the default zoom: {} against {}",
+        camera.scale,
+        default_zoom()
     );
     let least = crate::app::fit_rect(boxes[0]);
     let (seen_w, seen_h) = (BOX.width / camera.scale, BOX.height / camera.scale);
@@ -222,6 +226,11 @@ fn a_followed_junction_is_framed_with_the_items_it_touches_capped_at_the_content
 /// A small supply sheet: U2 and C4 with a pin each on a 140 mm rail, and a
 /// junction on the rail, near U2.
 fn supply_sheet() -> (SchematicSheet, Uuid, Uuid, Uuid) {
+    supply_sheet_to(160.0)
+}
+
+/// [`supply_sheet`] with C4 and the rail's far end at `end_x` mm.
+fn supply_sheet_to(end_x: f64) -> (SchematicSheet, Uuid, Uuid, Uuid) {
     use signex_types::schematic::{
         Junction, LibPin, LibSymbol, Pin, PinDirection, PinShapeStyle, Symbol,
     };
@@ -269,7 +278,7 @@ fn supply_sheet() -> (SchematicSheet, Uuid, Uuid, Uuid) {
             pin_name_offset: 0.0,
         },
     );
-    for (uuid, reference, x) in [(u2, "U2", 20.0), (c4, "C4", 160.0)] {
+    for (uuid, reference, x) in [(u2, "U2", 20.0), (c4, "C4", end_x)] {
         sheet.symbols.push(Symbol {
             uuid,
             lib_id: "P".to_string(),
@@ -281,7 +290,7 @@ fn supply_sheet() -> (SchematicSheet, Uuid, Uuid, Uuid) {
     sheet.wires.push(Wire {
         uuid: Uuid::from_u128(24),
         start: SchPoint::new(20.0, 40.0),
-        end: SchPoint::new(160.0, 40.0),
+        end: SchPoint::new(end_x, 40.0),
         stroke_width: 0.25,
         unknown_columns: Default::default(),
         locked: false,
@@ -308,6 +317,94 @@ fn a_followed_junction_on_a_rail_is_framed_with_the_parts_on_the_rail() {
     for part in [u2, c4] {
         let body = highlight_boxes(document, &[part]);
         assert_eq!(body.len(), 1, "the part has a body box");
+        for (x, y) in [(body[0][0], body[0][1]), (body[0][2], body[0][3])] {
+            let at = camera.to_screen(x, y);
+            assert!(
+                at.x >= 0.0 && at.x <= BOX.width && at.y >= 0.0 && at.y <= BOX.height,
+                "the part's corner ({x}, {y}) mm is off the view: {at:?}"
+            );
+        }
+    }
+}
+
+/// On a small drawing, whose own fit is closer than the default zoom, a
+/// change that would be framed closer still is held to that fit.
+#[test]
+fn a_small_drawings_change_is_capped_at_its_content_fit() {
+    let id = Uuid::from_u128(31);
+    let mut sheet = junction_sheet(id);
+    // A wire off the junction's net, so the drawing stays small: 80 x 40 mm.
+    sheet.wires.push(Wire {
+        uuid: Uuid::from_u128(32),
+        start: SchPoint::new(30.0, 60.0),
+        end: SchPoint::new(90.0, 60.0),
+        stroke_width: 0.25,
+        unknown_columns: Default::default(),
+        locked: false,
+        color: None,
+    });
+    let document = ViewedDocument::Schematic(&sheet);
+    let mut state = ViewerState::new();
+    state.follow_selection([id]);
+    let boxes = highlight_boxes(document, state.highlighted());
+    let camera = viewer(document, &state).camera(BOX.size(), &boxes);
+    let most = content_fit_scale(&sheet);
+    assert!(most > default_zoom(), "the drawing's fit is the closer one");
+    let framed = crate::app::fit_rect(boxes[0]);
+    assert!(
+        fit(
+            [
+                f64::from(framed.x),
+                f64::from(framed.y),
+                f64::from(framed.x + framed.width),
+                f64::from(framed.y + framed.height),
+            ],
+            BOX.size(),
+        )
+        .scale
+            > most,
+        "the change's own frame would be closer than the drawing's fit"
+    );
+    assert!(
+        (camera.scale - most).abs() < 1e-3,
+        "{} against the content fit's {most}",
+        camera.scale
+    );
+}
+
+/// On a big sheet, whose own fit is further out than the default zoom, a
+/// small change is shown at exactly the default zoom with the parts on its
+/// net in view.
+#[test]
+fn on_a_big_sheet_a_small_change_zooms_in_to_the_default_zoom_with_its_neighbours() {
+    let (mut sheet, u2, c4, junction) = supply_sheet_to(60.0);
+    // A wire far off the rail's net makes the sheet big.
+    sheet.wires.push(Wire {
+        uuid: Uuid::from_u128(33),
+        start: SchPoint::new(10.0, 200.0),
+        end: SchPoint::new(390.0, 200.0),
+        stroke_width: 0.25,
+        unknown_columns: Default::default(),
+        locked: false,
+        color: None,
+    });
+    let document = ViewedDocument::Schematic(&sheet);
+    let mut state = ViewerState::new();
+    state.follow_selection([junction]);
+    let boxes = highlight_boxes(document, state.highlighted());
+    let camera = viewer(document, &state).camera(BOX.size(), &boxes);
+    assert!(
+        content_fit_scale(&sheet) < default_zoom(),
+        "the sheet is big"
+    );
+    assert!(
+        (camera.scale - default_zoom()).abs() < 1e-3,
+        "{} against the default {}",
+        camera.scale,
+        default_zoom()
+    );
+    for part in [u2, c4] {
+        let body = highlight_boxes(document, &[part]);
         for (x, y) in [(body[0][0], body[0][1]), (body[0][2], body[0][3])] {
             let at = camera.to_screen(x, y);
             assert!(
@@ -368,7 +465,7 @@ fn following_a_selection_frames_it_and_stopping_frames_the_document() {
     let camera = viewer(document, &state).camera(BOX.size(), &boxes);
     // The track is the whole board, so it is framed with its margin and is
     // not shown closer than the board's own fit; it is centred.
-    let most = board_content_fit_scale(&board, &state, &boxes);
+    let most = board_follow_cap(&board, &state, &boxes);
     assert!(camera.scale <= most, "{} px/mm past {most}", camera.scale);
     let at = camera.to_screen(10.0, 5.0);
     assert!((at.x - BOX.width / 2.0).abs() < 0.01 && (at.y - BOX.height / 2.0).abs() < 0.01);
@@ -378,18 +475,20 @@ fn following_a_selection_frames_it_and_stopping_frames_the_document() {
     assert_eq!(state.highlighted(), [track_id()], "the highlight stays");
 }
 
-/// The zoom the viewer's own fit of `board` has, px per mm.
-fn board_content_fit_scale(board: &PcbBoard, state: &ViewerState, boxes: &[[f64; 4]]) -> f32 {
+/// The zoom a followed change is held to on `board`, px per mm: the closer
+/// of the viewer's own fit of the board and the default zoom.
+fn board_follow_cap(board: &PcbBoard, state: &ViewerState, boxes: &[[f64; 4]]) -> f32 {
     let snapshot = PcbSnapshot::from_board(board);
     viewer(ViewedDocument::Board(board), state)
         .content_fit(BOX.size(), boxes, Some(&snapshot))
         .scale
+        .max(default_zoom())
 }
 
-/// A followed track on a board with more elsewhere is shown at the board's
-/// own fit zoom, not closer and not at the editor's default zoom.
+/// A followed track on a board with more elsewhere, whose own fit is further
+/// out than the default zoom, is shown at exactly the default zoom.
 #[test]
-fn a_followed_board_change_is_capped_at_the_boards_content_fit_zoom() {
+fn a_followed_board_change_is_capped_at_the_closer_of_the_default_zoom_and_the_boards_fit() {
     let mut board = board();
     board.segments.push(Segment {
         uuid: Uuid::from_u128(10),
@@ -407,16 +506,12 @@ fn a_followed_board_change_is_capped_at_the_boards_content_fit_zoom() {
     let document = ViewedDocument::Board(&board);
     let boxes = highlight_boxes(document, state.highlighted());
     let camera = viewer(document, &state).camera(BOX.size(), &boxes);
-    let most = board_content_fit_scale(&board, &state, &boxes);
+    let most = board_follow_cap(&board, &state, &boxes);
+    assert_eq!(most, default_zoom(), "the board's fit is further out");
     assert!(
         (camera.scale - most).abs() < 1e-3,
         "{} against {most}",
         camera.scale
-    );
-    assert_ne!(
-        camera.scale,
-        default_zoom(),
-        "the cap is not the default zoom"
     );
 }
 

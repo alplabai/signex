@@ -143,7 +143,8 @@ pub(super) fn fit(extent: [f64; 4], size: Size) -> ViewCamera {
 /// The camera that frames a followed `selection` (mm), the change with the
 /// items it touches, in a box of `size`: the box the editor's
 /// zoom-to-selection frames (`fit_rect`, so a lone item is not a dot), never
-/// zoomed in past `most` px/mm, the zoom of the document's own fit.
+/// zoomed in past `most` px/mm, the closer of the editor's opening zoom and
+/// the document's own fit.
 pub(super) fn framed_selection(selection: [f64; 4], size: Size, most: f32) -> ViewCamera {
     let framed = crate::app::fit_rect(selection);
     let extent = [
@@ -282,8 +283,13 @@ impl DocumentViewer<'_> {
             Some((bounds, zoom)) => centred(bounds, size, zoom),
             None => match self.followed_extent(highlights, cache) {
                 Some(selection) => {
-                    // A change is never shown closer than the document's own fit.
-                    let most = self.content_fit(size, highlights, board).scale;
+                    // Never closer than the closer of the editor's opening zoom
+                    // and the document's own fit: a small drawing is held to
+                    // its fit, a big sheet to the opening zoom.
+                    let most = self
+                        .content_fit(size, highlights, board)
+                        .scale
+                        .max(super::default_zoom());
                     framed_selection(selection, size, most)
                 }
                 None => self.content_fit(size, highlights, board),
