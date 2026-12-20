@@ -116,10 +116,12 @@ On the agent socket both are edits for the person's permission mode, which may a
   group has landed. While the list runs, the project read the name checks share
   is refreshed with the current document of every touched sheet, so an edit
   sees what an earlier edit did on another sheet.
-- The answer is `{changed, revision, group, label, edits, results}`; `results`
+- The answer is `{changed, revision, group, label, edits, results}`, plus
+  `nets` and `warnings` when they hold something (below); `results`
   holds each edit's own answer by index (a wire or bus run answers its report,
   see [CLI.md](CLI.md) "Wire intent"; its `ends` field holds each end's `ref`
-  and resolved `at`), `null` for an edit that only ran. A
+  and resolved `at`, and `joins_ports` the power ports on a named pin's tip
+  that the wire joins), `null` for an edit that only ran. A
   wire edit sees the edits before it and is judged against the sheet as it
   stands, except for its ends: both are judged once every edit has run, on
   the sheet the list leaves, so a later edit of the list (a power port, a
@@ -147,6 +149,32 @@ On the agent socket both are edits for the person's permission mode, which may a
   that landed elsewhere shows its revision in `sheets`. It is taken back with
   `revert` naming the sheet(s) that changed (their `changed: true` entries),
   not the call's own sheet, which has no step.
+- The nets of the other edits are read from the document the list leaves
+  too, with the same per-sheet netlist as a wire edit's `net`
+  (`agent_edits/item_nets.rs`):
+  - A label or power port edit, which only ran, answers
+    `{"net": {"name": "GND"}}`: the net at the label's anchor or the port's
+    pin tip, by `signex_net::build_netlist_at`. It stays `null` when the item
+    is on no net (no pin lands on its net), a later edit removed it, or the
+    port's library symbol or pin does not resolve (no tip to look up). An
+    edit that renames a label or a port (`set_object_text`) adds the same
+    `net` to its own answer object; an answer that already has a `net` (a
+    wire edit's `{name, pins}`) keeps it. Other edits answer as before.
+  - The list adds `nets`, an object of each net any edit touched (a wire, a
+    label or port placed or renamed, a junction placed) by name to
+    `{"pins": ["R1.2", ...]}`, each net once. A net is one sheet's: when the
+    list touched a name on more than one sheet (a sheet-local `N$1` on two
+    sheets, or a port name on each), each sheet's net is its own entry, keyed
+    `<sheet file>:<name>` (`"child.snxsch:N$1"`), so two nets never merge
+    into one. And `warnings`, a list of
+    lines for each power port the list placed whose pin sits on a part's pin
+    with no wire, junction, label or no-connect there ("The GND power port
+    sits on pin C1.2 without a wire, so it does not connect; draw a wire to
+    the pin."), by the ERC rule `PinsTouchNotConnected`'s own test
+    (`signex_erc::power_ports_on_pins`). Such a port is neither refused nor
+    connected for the caller; the warning only says so. Each field is there
+    only when it holds something, so a list that touched no net answers as
+    it always did.
 - Engine notices an edit raises (`Engine::take_warnings`) are held while the
   transaction is open and shown after the commit; a rollback drops them, so
   Messages never reports a pin or a net of an edit that did not happen. An

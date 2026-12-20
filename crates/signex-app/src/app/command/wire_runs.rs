@@ -6,8 +6,8 @@
 
 use serde_json::{Value, json};
 use signex_net::{
-    BusExtra, BusExtraKind, EndSpec, ExtraItem, ExtraKind, RunEnd, WireIntent, bus_intent,
-    dangling_bus_ends, wire_intent,
+    BusExtra, BusExtraKind, EndSpec, ExtraItem, ExtraKind, JoinedPort, RunEnd, WireIntent,
+    bus_intent, dangling_bus_ends, wire_intent,
 };
 use signex_types::schematic::{Point, SchematicSheet, symbol_crossed_by};
 
@@ -271,11 +271,16 @@ fn plan_wire(
     let end_names = intent.end_names.clone();
     let WireIntent {
         extra,
+        joined_ports,
+        port_shorts,
         open,
         joined,
         net,
         ..
     } = intent;
+    if let Some(ports) = port_shorts.first() {
+        return Err(port_short_refusal(ports));
+    }
     if !extra.is_empty() {
         return Err(extra_refusal("wire", &extra));
     }
@@ -334,8 +339,34 @@ fn plan_wire(
         "net": net.map(|n| json!({ "name": n.name, "pins": n.pins })),
         "merged": merged,
         "aliases": aliases_of(&project),
+        "joins_ports": joined_ports
+            .iter()
+            .map(|p| json!({"port": p.port, "net": p.net, "at": p.at}))
+            .collect::<Vec<_>>(),
     });
     Ok((commands, report, placed))
+}
+
+/// The refusal for power ports of different values on one named pin's tip:
+/// the wire would join them, a short.
+fn port_short_refusal(ports: &[JoinedPort]) -> String {
+    let mut nets: Vec<String> = Vec::new();
+    for port in ports {
+        let net = format!("`{}`", port.net);
+        if !nets.contains(&net) {
+            nets.push(net);
+        }
+    }
+    let named: Vec<String> = ports
+        .iter()
+        .map(|p| format!("{} ({})", p.port, p.net))
+        .collect();
+    let at = ports.first().map_or("", |p| p.at.as_str());
+    format!(
+        "the wire would join the nets {}: the power ports {} share the tip of {at}, and joining them would short them; move one of the ports",
+        nets.join(" and "),
+        named.join(" and ")
+    )
 }
 
 /// The id a wire command places its wire under.

@@ -19,6 +19,8 @@ use crate::keymap::AppCommandId;
 mod list_order_tests;
 // Open wire ends and answered nets judged on the document a list leaves.
 mod list_final_state_tests;
+// Label and power port answers, the list's nets and its port warnings.
+mod list_item_nets_tests;
 
 const A: u128 = 100;
 const B: u128 = 101;

@@ -79,6 +79,7 @@ pub use project_names::{
 pub use project_run::{ProjectErcInput, ProjectErcReport, run_project};
 pub use project_units::project_units_not_placed;
 pub use rule::{AnalysisScope, Applicability, RuleDefinition, RuleId, RuleTarget};
+pub use rules::{PortOnPin, power_ports_on_pins};
 pub use timing::{ErcTiming, ErcTimingDiagram, ErcTimingLane};
 
 /// What kind of violation this is. Stable identifier that maps to a severity

@@ -80,6 +80,16 @@ impl SearchQuery {
         &self.words
     }
 
+    /// When the last word is a value (`100nF`, `4k7`; not a bare number):
+    /// the words before it and that word.
+    pub(crate) fn value_tail(&self) -> Option<(Self, &QueryWord)> {
+        let (last, before) = self.words.split_last()?;
+        matches!(last.kind, WordKind::Value(_)).then(|| {
+            let words = before.to_vec();
+            (Self { words }, last)
+        })
+    }
+
     /// The bare-number words, for the match summary.
     pub(crate) fn bare_numbers(&self) -> impl Iterator<Item = (&str, f64)> {
         self.words.iter().filter_map(|w| match w.kind {
@@ -110,6 +120,15 @@ impl ValueWord {
     /// Whether `q` is this value, within the range filter's tolerance.
     pub(crate) fn equals(&self, q: &Quantity) -> bool {
         self.same_unit(q) && approx_equal(q.base(), self.base)
+    }
+
+    /// Whether `other` is this value: a unit on both must agree.
+    pub(crate) fn same_value(&self, other: &ValueWord) -> bool {
+        let units_agree = match (&self.unit, &other.unit) {
+            (Some(a), Some(b)) => a == b,
+            _ => true,
+        };
+        units_agree && approx_equal(other.base, self.base)
     }
 }
 

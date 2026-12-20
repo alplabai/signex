@@ -40,8 +40,8 @@ mod segment_index;
 pub use segment_index::SegmentIndex;
 mod wire_intent;
 pub use wire_intent::{
-    EndSpec, ExtraItem, ExtraKind, IntentNet, RunEnd, WireIntent, has_connection_anchor,
-    wire_intent,
+    EndSpec, ExtraItem, ExtraKind, IntentNet, JoinedPort, RunEnd, WireIntent,
+    has_connection_anchor, wire_intent,
 };
 pub(crate) mod name_choice;
 mod placement_contacts;
@@ -840,6 +840,25 @@ pub(crate) fn dedup_net_names(nets: &mut [Net]) -> Vec<String> {
 /// `1..=N` in sorted-root order and each net's terminals are sorted by
 /// `(reference, pin)`.
 pub fn build_netlist(sheet: &SchematicSheet) -> Netlist {
+    netlist_with_roots(sheet).0
+}
+
+/// [`build_netlist`] and, for each point of `at`, the index in its `nets` of
+/// the net the point sits on, by the same derivation: `None` when no net
+/// holds it (nothing there, or a net no pin lands on). For a point of an item
+/// on the sheet: a label's position, a power port's pin tip, a junction.
+#[must_use]
+pub fn build_netlist_at(sheet: &SchematicSheet, at: &[Point]) -> (Netlist, Vec<Option<usize>>) {
+    let (netlist, roots, mut parent) = netlist_with_roots(sheet);
+    let found = (at.iter())
+        .map(|p| roots.binary_search(&uf_find(&mut parent, pt_key(p))).ok())
+        .collect();
+    (netlist, found)
+}
+
+/// [`build_netlist`] with each net's union-find root, sorted (a net's index
+/// is its root's), and the merged union-find the roots belong to.
+fn netlist_with_roots(sheet: &SchematicSheet) -> (Netlist, Vec<Key>, HashMap<Key, Key>) {
     // A Compile Mask takes what it covers out of the netlist (#2420).
     let compiled = crate::directives::compile_masked(sheet);
     let sheet: &SchematicSheet = &compiled;
@@ -868,8 +887,7 @@ pub fn build_netlist(sheet: &SchematicSheet) -> Netlist {
     let mut roots: Vec<Key> = net_terms.keys().copied().collect();
     roots.sort_unstable();
 
-    let mut nets: Vec<Net> = roots
-        .into_iter()
+    let mut nets: Vec<Net> = (roots.iter().copied())
         .enumerate()
         .map(|(idx, root)| {
             let id = NetId(idx as u32 + 1);
@@ -911,7 +929,7 @@ pub fn build_netlist(sheet: &SchematicSheet) -> Netlist {
 
     let mut netlist = Netlist { nets };
     crate::directives::apply_directive_classes(sheet, &mut netlist);
-    netlist
+    (netlist, roots, parent)
 }
 
 #[cfg(test)]

@@ -864,7 +864,7 @@ pub use directive::{
 };
 pub use directive::{
     BlanketBoardPour, BlanketPour, DIFF_PAIR_SUFFIX_PAIRS, DiffPairHalves, DirectiveDisplay,
-    NetRules, diff_pair_halves,
+    NetRules, diff_pair_candidates, diff_pair_halves, diff_pair_halves_present,
 };
 mod directive_flag;
 pub use directive_flag::{
