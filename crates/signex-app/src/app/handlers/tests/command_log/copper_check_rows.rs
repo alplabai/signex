@@ -1,5 +1,6 @@
-//! #4114: the person's own dragging move or route from the window (the
-//! palette, any logged run) lands at once. Its Command Log row reads
+//! #4114: a person-origin operand run of a dragging move or a route (no
+//! window surface reaches one today; this guards the path) lands at once.
+//! Its Command Log row reads
 //! "waiting for its DRC check" until the check lands, and is then settled
 //! with its result line; no outcome is kept for a headless run nobody runs.
 //! Replay refuses such a row: neither command is on its safe list.

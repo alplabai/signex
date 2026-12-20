@@ -89,6 +89,7 @@ fn a_route_on_the_socket_is_answered_once_its_check_lands() {
         "{reply}"
     );
     assert!(reply["data"].get("drc_reason").is_none(), "{reply}");
+    assert!(reply.get("reason").is_none(), "no gate note: {reply}");
     assert_settled(&app, in_flight);
 }
 
@@ -128,6 +129,7 @@ fn a_switch_to_another_document_leaves_the_answer_as_it_is() {
     assert_eq!(reply["status"], "answered", "{reply}");
     assert_eq!(reply["data"]["drc"], json!([]), "{reply}");
     assert!(reply["data"].get("drc_reason").is_none(), "{reply}");
+    assert!(reply.get("reason").is_none(), "no gate note: {reply}");
     assert_settled(&app, in_flight);
 }
 
@@ -147,6 +149,7 @@ fn a_save_before_the_check_lands_leaves_the_answer_as_it_is() {
     assert_eq!(reply["status"], "answered", "{reply}");
     assert_eq!(reply["data"]["drc"], json!([]), "{reply}");
     assert!(reply["data"].get("drc_reason").is_none(), "{reply}");
+    assert!(reply.get("reason").is_none(), "no gate note: {reply}");
     assert_settled(&app, in_flight);
 }
 
@@ -271,7 +274,8 @@ fn a_journaled_route_is_one_ran_line_and_one_undo_group() {
     assert_eq!(entries[0].command, "place_board_quick_route");
     assert_eq!(entries[0].outcome, "ran");
     // The journal reads sheet revisions; a board line has none either side.
-    assert_eq!(entries[0].revision_after, entries[0].revision_before);
+    assert!(entries[0].revision_before.is_none(), "{entries:?}");
+    assert!(entries[0].revision_after.is_none(), "{entries:?}");
     let undone = app.document_state.undo_board(&path).expect("the board undoes");
     assert!(undone, "the route's step is taken back");
     let tracks = app.document_state.pcb_board(&path).unwrap().segments.len();
