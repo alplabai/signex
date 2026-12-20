@@ -4,11 +4,14 @@
 //! or bent, by id and net, under `dragged`. Dragged copper that now touches
 //! copper of another net (a new DRC short on it, `copper_findings`) is said
 //! as a WARN line in Messages. A move that drags nothing answers as before.
-//! See `docs/CLI.md`, "Placing footprints on a board".
+//! A move that drags copper answers once that check lands off the UI thread
+//! (#4114, `copper_findings`). See `docs/CLI.md`, "Placing footprints on a
+//! board".
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use iced::Task;
 use serde_json::{Value, json};
 use signex_drc::ViolationKind;
 use signex_types::check::Finding;
@@ -16,8 +19,18 @@ use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
 use super::board_route_operands::net_value;
-use super::copper_findings;
+use super::copper_findings::{self, CheckedAnswer, CopperCheck};
+use super::{CommandArgs, CommandOutcome, Ran};
 use crate::app::Signex;
+use crate::app::agent::{CheckedEdit, CopperCheckOwner};
+use crate::keymap::AppCommandId;
+
+/// The command whose moves drag copper.
+const MOVE: &str = "set_footprint_position";
+
+fn answered(answer: Value) -> Ran {
+    (CommandOutcome::Answered(answer), Task::none())
+}
 
 /// The tracks and copper arcs of `after` that `before` did not have, or
 /// whose points moved, each with its net.
@@ -37,16 +50,22 @@ fn dragged(before: &PcbBoard, after: &PcbBoard) -> Vec<(Uuid, u32)> {
     moved_tracks.chain(moved_arcs).collect()
 }
 
-/// `answer` gains `dragged` when the move took copper of the board at
-/// `path` along (`before` is the board before the move), and each piece of
-/// dragged copper that now touches another net's copper is warned of.
-pub(super) fn answer_drag(app: &Signex, path: &Path, before: &PcbBoard, answer: &mut Value) {
+/// The answer of a move of the board at `path` (`before` is the board
+/// before it) run with `args`: with `dragged` when it took copper along, and
+/// then answered once the check of that copper lands, which warns of each
+/// piece that now touches another net's copper (`warn_of`).
+pub(super) fn answer_drag(
+    app: &mut Signex,
+    (args, path): (&CommandArgs, &Path),
+    (before, owner): (PcbBoard, CopperCheckOwner),
+    mut answer: Value,
+) -> Ran {
     let Some(after) = app.document_state.pcb_board(path) else {
-        return;
+        return answered(answer);
     };
-    let moved = dragged(before, after);
+    let moved = dragged(&before, after);
     if moved.is_empty() {
-        return;
+        return answered(answer);
     }
     let listed: Vec<Value> = (moved.iter())
         .map(|(id, net)| json!({"id": id.to_string(), "net": net_value(after, *net)}))
@@ -54,26 +73,52 @@ pub(super) fn answer_drag(app: &Signex, path: &Path, before: &PcbBoard, answer: 
     answer["dragged"] = json!(listed);
     let ids: BTreeSet<String> = moved.iter().map(|(id, _)| id.to_string()).collect();
     match new_findings(app, path, before, after, &ids) {
-        Ok(findings) => warn_shorts(&findings, &ids),
-        Err(why) => crate::diagnostics::log_warning(format!(
-            "The copper the footprint move dragged was not checked: {why}"
-        )),
+        Ok(check) => {
+            let command = AppCommandId::new(MOVE).expect("a catalog id");
+            let edit = CheckedEdit {
+                command: &command,
+                args,
+                board: path,
+                answer,
+                shape: CheckedAnswer::Drag(ids),
+            };
+            copper_findings::start_check(app, edit, owner, check)
+        }
+        Err(why) => {
+            not_checked(&why);
+            answered(answer)
+        }
     }
 }
 
-/// The findings on the dragged copper `ids` that the board after the move
-/// has and the board before it did not: the dragged copper keeps its ids,
-/// so the check before the move tells its old findings from the new ones.
-/// The rules are compiled once, for both boards.
+/// The check of the dragged copper `ids`: the findings on it that the
+/// board after the move has and the board before it did not. The dragged
+/// copper keeps its ids, so the check before the move tells its old
+/// findings from the new ones. The rules are compiled once, for both boards.
 fn new_findings(
     app: &Signex,
     path: &Path,
-    before: &PcbBoard,
+    before: PcbBoard,
     after: &PcbBoard,
     ids: &BTreeSet<String>,
-) -> Result<Vec<Finding>, String> {
+) -> Result<CopperCheck, String> {
     let (rules, _) = app.board_design_rules(path, after)?;
-    copper_findings::findings_on(path, &rules, Some(before), after, ids)
+    Ok(CopperCheck::new(path, rules, Some(before), after, ids.clone()))
+}
+
+/// What the landed check of the `dragged` copper says in Messages: a WARN
+/// line per new short on it, or that the copper was not checked.
+pub(super) fn warn_of(found: &Result<Vec<Finding>, String>, dragged: &BTreeSet<String>) {
+    match found {
+        Ok(findings) => warn_shorts(findings, dragged),
+        Err(why) => not_checked(why),
+    }
+}
+
+fn not_checked(why: &str) {
+    crate::diagnostics::log_warning(format!(
+        "The copper the footprint move dragged was not checked: {why}"
+    ));
 }
 
 /// One WARN line per piece of dragged copper in each new short.

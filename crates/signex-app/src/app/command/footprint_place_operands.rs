@@ -231,7 +231,7 @@ fn run(
         Ok(commands) => commands,
         Err(reason) => return refused(reason),
     };
-    let before = (drags == Drags::Listed).then(|| board.clone());
+    let before = (drags == Drags::Listed).then(|| (board.clone(), app.copper_check_owner()));
     let changed = match app.run_footprint_step(&path, label, commands) {
         Ok(changed) => changed,
         Err(reason) => return refused(reason),
@@ -247,10 +247,10 @@ fn run(
     };
     answer["document"] = json!(path.display().to_string());
     answer["changed"] = json!(changed);
-    if let Some(before) = &before {
-        super::dragged_tracks::answer_drag(app, &path, before, &mut answer);
+    match before {
+        Some(before) => super::dragged_tracks::answer_drag(app, (args, &path), before, answer),
+        None => (CommandOutcome::Answered(answer), Task::none()),
     }
-    (CommandOutcome::Answered(answer), Task::none())
 }
 
 fn id_set(ids: &[Uuid]) -> BTreeSet<Uuid> {

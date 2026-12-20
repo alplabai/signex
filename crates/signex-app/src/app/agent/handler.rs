@@ -213,6 +213,7 @@ fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
             app.document_state.agent_edit_landed();
             app.handle_check_finished(&finished)
         }
+        AgentMsg::CopperChecked(checked) => app.copper_check_landed(&checked),
         AgentMsg::AnnotationsListed(listed) => app.handle_annotations_listed(*listed),
         AgentMsg::NotebookRead(read) => app.handle_notebook_read(*read),
         AgentMsg::QueryAnswered(answered) => app.handle_query_answered(*answered),

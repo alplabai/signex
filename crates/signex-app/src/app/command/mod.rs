@@ -239,6 +239,8 @@ pub(crate) use args::InvocationContext;
 pub(crate) use board_edit_operands::mm_points;
 use bridge::core_to_message;
 pub(crate) use component_operand::component_by_uuid;
+pub use copper_findings::CopperChecked;
+pub(crate) use copper_findings::{CheckedAnswer, answer_landed_check, answer_stale_check};
 pub use edit_reads::{EditReads, ReadsLoaded};
 pub(crate) use enablement::CommandContext;
 pub(crate) use enablement::{disabled_reason, is_enabled};
