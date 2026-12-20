@@ -269,7 +269,8 @@ fn run_via_order(
         let preview = order.dry_run.then(|| dry_board(board, &[add_via(&via)]));
         (via, preview)
     };
-    let revision = app.land_order(path, tool, vec![add_via(&via)], order.dry_run)?;
+    let command = add_via(&via);
+    let revision = app.land_order(path, tool, vec![command], order.dry_run)?;
     Ok(ViaLanded {
         via,
         revision,
