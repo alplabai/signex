@@ -469,6 +469,35 @@ fn the_widget_builds_for_both_kinds() {
     );
 }
 
+/// Save As or a rename gives the same sheet a new path: the drawing is redrawn
+/// and its title block names the new file.
+#[test]
+fn a_new_path_redraws_the_title_block_with_the_new_file_name() {
+    use signex_output::template::FramePrimitive;
+    use std::path::Path;
+
+    let sheet = titled_sheet();
+    let state = ViewerState::new();
+    let (a, b) = (Path::new("/work/old.snxsch"), Path::new("/work/new.snxsch"));
+    let at = |path| viewer(ViewedDocument::Schematic(&sheet).with_path(path), &state);
+    assert_eq!(
+        at(a).drawn_at(BOX.size()),
+        at(a).drawn_at(BOX.size()),
+        "kept"
+    );
+    assert_ne!(
+        at(a).drawn_at(BOX.size()),
+        at(b).drawn_at(BOX.size()),
+        "a new path redraws"
+    );
+    let names = |path| {
+        super::sheet_frame::sheet_frame(&sheet, Some(path))
+            .iter()
+            .any(|p| matches!(p, FramePrimitive::Text { text, .. } if text == "new.snxsch"))
+    };
+    assert!(names(b) && !names(a), "the second drawing names its file");
+}
+
 /// The drawing is kept while nothing it shows changes, and redrawn when the
 /// view, the highlight, the following or the revision does. The key reads no
 /// extent or snapshot, so a kept drawing costs no board snapshot.

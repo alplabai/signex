@@ -58,6 +58,8 @@ pub(super) struct DrawnAt {
     centred_on: Option<([f64; 4], f32)>,
     colors: CanvasColors,
     document: usize,
+    /// The sheet's file, so a Save As or a rename redraws the title block.
+    path: u64,
     revision: u64,
     highlights: u64,
 }
@@ -67,6 +69,14 @@ fn highlight_key(ids: &[uuid::Uuid]) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     ids.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// A key of the document's file path, so a new path redraws.
+fn path_key(path: Option<&std::path::Path>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    path.hash(&mut hasher);
     hasher.finish()
 }
 
@@ -198,6 +208,7 @@ impl DocumentViewer<'_> {
             centred_on: self.state.centred_on,
             colors: self.colors,
             document: self.document_key(),
+            path: path_key(self.document.path()),
             revision: self.revision,
             highlights: highlight_key(&self.state.highlighted),
         }
