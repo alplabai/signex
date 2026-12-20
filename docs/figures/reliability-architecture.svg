@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="520" viewBox="0 0 1000 520" role="img" aria-labelledby="title desc">
+  <title id="title">Where the ten reliability principles apply in the target Signex architecture</title>
+  <desc id="desc">A front end sends the requested scope to AppCore and receives qualified results. Inside the hexagon the core checks coverage, revision and authority. Engines establish physical meaning, uncertainty and fitness for purpose. The shell runs admitted effects through ports. Adapters respect the grant and report outcomes back through the runner. Responsibility for corrections continues after delivery.</desc>
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; fill: #163047; font-size: 19px }
+    .tag { font-size: 16px; letter-spacing: 1.4px; font-weight: 700; fill: #00625e }
+    .title { font-size: 23px; font-weight: 700 }
+    .centre { text-anchor: middle }
+    .white { fill: #ffffff }
+    .num { font-weight: 700; fill: #006d69 }
+    .mint { font-weight: 700; fill: #93e5d9 }
+    .line { stroke: #006d69; stroke-width: 3; fill: none }
+  </style>
+  <rect width="1000" height="520" rx="16" fill="#f4f8fa"/>
+  <text x="22" y="35" class="tag">ADR-0006  /  TARGET ARCHITECTURE</text>
+  <text x="978" y="35" style="text-anchor:end;font-size:17px">Numbers refer to the doctrine</text>
+  <path d="M335 56H665L724 232 665 408H335L276 232Z" fill="#163047"/>
+  <g fill="#fff" stroke="#cbdadf" stroke-width="1.5">
+    <rect x="16" y="75" width="221" height="314" rx="14"/>
+    <rect x="763" y="75" width="221" height="314" rx="14"/>
+  </g>
+  <g class="centre">
+    <text x="126" y="113" class="title">Front ends</text>
+    <text x="126" y="143">GUI · CLI · Agent</text>
+    <text x="874" y="113" class="title">Ports</text>
+    <text x="874" y="143">and I/O adapters</text>
+  </g>
+  <path d="M32 160H221M779 160H968" stroke="#cbdadf" stroke-width="1.5"/>
+  <text x="33" y="193" class="num">01</text>
+  <text x="68" y="193">What did the</text>
+  <text x="68" y="218">caller request?</text>
+  <text x="33" y="288" class="num">07</text>
+  <text x="68" y="288">Which limits</text>
+  <text x="68" y="313">must reach the</text>
+  <text x="68" y="338">recipient?</text>
+  <text x="780" y="193" class="num">08</text>
+  <text x="815" y="193">Stay within the</text>
+  <text x="815" y="218">granted scope.</text>
+  <text x="780" y="288" class="num">09</text>
+  <text x="815" y="288">Report changes</text>
+  <text x="815" y="313">and uncertain</text>
+  <text x="815" y="338">outcomes.</text>
+  <!-- Arrows show information flow. The shell hosts the effect runner. -->
+  <path class="line" d="M221 251H272M728 251H779M318 365H221M779 365H688"/>
+  <path fill="#006d69" d="M281 251l-12 -7v14ZM785 251l-12 -7v14ZM215 365l12 -7v14ZM680 365l12 -7v14Z"/>
+  <text x="500" y="93" class="centre title white">AppCore</text>
+  <text x="351" y="130" class="mint">02</text>
+  <text x="391" y="130" class="white">Track missing coverage.</text>
+  <text x="351" y="162" class="mint">06</text>
+  <text x="391" y="162" class="white">Check the design revision.</text>
+  <text x="351" y="194" class="mint">08</text>
+  <text x="391" y="194" class="white">Admit authorised work.</text>
+  <rect x="335" y="216" width="330" height="167" rx="12" fill="#e0f5f1"/>
+  <text x="500" y="251" class="centre title">Domain engines</text>
+  <text x="353" y="287" class="num">03</text>
+  <text x="391" y="287">Preserve physical meaning.</text>
+  <text x="353" y="319" class="num">04</text>
+  <text x="391" y="319">Expose uncertainty.</text>
+  <text x="353" y="351" class="num">05</text>
+  <text x="391" y="351">Validate the method.</text>
+  <rect x="16" y="428" width="968" height="74" rx="12" fill="#dcefea"/>
+  <text x="37" y="472" class="num">10</text>
+  <text x="79" y="472" font-weight="700">After delivery</text>
+  <text x="234" y="472">Trace an error to affected results and tell recipients what to recheck.</text>
+</svg>

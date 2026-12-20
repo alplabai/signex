@@ -12,6 +12,23 @@ Engineering Reliability carries the same long-term architectural importance as H
 
 A product change can ship while unrelated migration work continues. Apply the architecture rules to the path being changed. When a feature needs a missing storage operation, provide the smallest appropriate port contract and adapter support alongside the feature.
 
+## Where the doctrine applies in the architecture
+
+Take a board check that reports zero violations. The geometry engine knows whether it computed the copper. The application knows which board revision the engineer intends to release. The recipient needs both facts. **A guarantee can fail at the handoff even when each calculation is correct.**
+
+![Target architecture. Front ends carry intent and limitations. AppCore checks coverage, revision and authority. Domain engines establish physical evidence. Ports and adapters carry authorised effects and their outcomes. Corrections can affect every recipient.](figures/reliability-architecture.svg)
+
+The numbers mark review questions from the [ten principles](ENGINEERING_RELIABILITY.md). They can apply at several boundaries. For example, the core must authorise the requested operation and the adapter must stay within that grant. Either check alone leaves a gap.
+
+Read the upper arrows from left to right and the lower arrows back to the caller. They show information flow in the [ADR-0006 target](architecture/adr-0006-application-core.md). The shell runs admitted effects through `perform` and returns results to `complete`. Domain engines do the calculations without calling storage. Existing paths such as `signex-batch` have their own wiring and the same duty to qualify results.
+
+| Change under review | Where to look | What would expose a broken guarantee? |
+|---|---|---|
+| [Run a board check](#one-failed-pour-three-consumers) | Geometry → DRC → report and manufacturing output | Remove one required fill while another succeeds. Can a recipient still infer that the whole board passed? |
+| [Export selected pages](#one-missing-sheet-three-requests) | Request → page selection → file and exit status | Leave yesterday’s PDF at the destination. Can automation mistake it for today’s export? |
+| [Convert a coordinate](#when-rounding-changes-connectivity) | Model → connectivity key | Put a point just below a rounding boundary. Does an intermediate conversion move it across? |
+| [Save during an edit](#a-successful-write-can-leave-unsaved-work) | Core → storage port → completion → editor | Hold the reply until the next edit. Which revision does the editor claim is saved? |
+
 ## Review an engineering decision
 
 Start with the action someone might take. For example, an engineer might send a board to fabrication because the design rule check (DRC) reported zero violations.
@@ -23,7 +40,15 @@ Start with the action someone might take. For example, an engineer might send a 
 | No violations were found, but one required copper pour could not be evaluated. | The assessed subset has no findings. Do not mark the board clean. Identify the pour and the affected checks. |
 | The report describes an earlier board revision. | It describes that revision only. Reassess it before approving the current board. |
 
-For the failed pour, follow the result from the geometry engine to the DRC panel, the automation response and any output that uses that copper. Test a board with **both** a successful zone and a failed pour. The successful zone must never conceal the failure. A deliberately shelved pour is a separate case.
+### One failed pour, three consumers
+
+In the [two-layer regression case](../crates/signex-drc/src/failed_fills_tests.rs), the top pour fills successfully. On the bottom layer the requested hatch is too fine to compute. A test that asks only whether *any* copper was produced would pass.
+
+![One top fill succeeds and the bottom hatch fails. DRC cannot claim a clean board, automation must identify the gap, and fabrication must refuse outputs that require the failed fill.](figures/reliability-pour.svg)
+
+Check the failed zone’s identity and reason, then assert that `is_clean()` is false. For a control, deliberately shelve the pour. A missing fill alone cannot distinguish those cases. Follow the same distinction through the DRC panel, the automation response and the output that uses that copper.
+
+The figure shows the **required behaviour**. The [current board status response](#where-trunk-stands) illustrates the gap. A caller that sees only the violation count cannot reconstruct the missing coverage. If a released report omitted that gap, use its board revision and affected layers to identify which reports and manufacturing decisions need another check.
 
 ### Carry the evidence through every consumer
 
@@ -39,9 +64,23 @@ Use the following vocabulary where applicable. Distinguish an invalid analysis f
 | Stale | A relevant input, rule or design revision has changed. |
 | Indeterminate | Completion or correctness cannot be established. |
 
-A caller can request a subset. A sheet excluded by that request does not make the result partial. A missing sheet that makes a requested page number ambiguous can prevent the export. Turning off Validate selects which checks run. It cannot make a missing output complete.
+### One missing sheet, three requests
+
+Suppose `top.snxsch` opens, its child `power.snxsch` is missing, and yesterday’s PDF is still at `--out`. Start each run with that same file. Only the requested scope changes.
+
+| `signex-batch pdf` selection | What happens at the destination | Exit | What automation can conclude |
+|---|---|---|---|
+| `--pages current` | Writes the root page. | 0 | The requested root page is complete. |
+| `--pages all` | Writes available pages and names the missing sheet on standard error. | 1 | A new, incomplete PDF exists. |
+| `--pages 1,3` | Refuses the numbered selection because page numbers cannot be verified. Leaves the old PDF untouched. | 1 | No new PDF exists. |
+
+Both failing runs can leave a readable PDF at the same path. Compare its contents with the original fixture and check the diagnostic as well as the exit status. A pipeline that merely checks whether the file exists can publish yesterday’s design.
+
+For an Export Job, turning off Validate selects which checks run. It cannot make a missing output complete.
 
 Use the [batch exit contract](BATCH_CLI.md) for the CLI. In particular, an incomplete PDF that was written returns 1. A write failure takes precedence and returns 2. A waiver can change whether a finding blocks the run. It cannot supply missing coverage.
+
+### Other changes worth exercising
 
 | Change | Failure case to exercise | Evidence to inspect |
 |---|---|---|
@@ -57,9 +96,19 @@ Use the [batch exit contract](BATCH_CLI.md) for the CLI. In particular, an incom
 - Use the established authority for each conversion. [ADR-0003 D6](architecture/adr-0003-deferred-work-and-consistent-history.md) permits a shared implementation or independent implementations pinned together by a shared fixture. Use `signex_types::numeric` for finite parsing from text and TOML, `signex_types::measure` for length entry and display, and `signex_net::pt_key` for schematic connectivity.
 - Give each new quantity a unit in its type or name. Give physical factors a meaningful name and a source or derivation. Distinguish the schematic text point (0.127 mm) from the typographic point (1/72 inch). State each threshold's meaning, owner, unit and justification. Distinguish an effective setting from its default.
 - For new or changed arithmetic on design, file or user values, establish bounds including intermediate values or use checked operations. Report overflow as a controlled error in every build. Saturation and wrapping require explicit domain semantics. Before converting floating-point values to integer quantities, storage or identity keys, validate finiteness and range. Reject invalid values with the item and field identified.
-- State the rounding rule and error bound. Convert directly to each target resolution. At 0.0004996 mm, rounding to the nearest micrometre gives 0 µm. Rounding first to 500 nm and then to micrometres with ties away from zero gives 1 µm. That difference can change connectivity.
+- State the rounding rule and error bound. Convert directly to each target resolution.
 - Preserve operation order and existing engineering decisions in conversion refactors unless a behaviour change is approved. In `f64`, `7 / 0.0254` and `7 * (1 / 0.0254)` differ in the last bit. Check the affected output fixtures.
 - Verify the geometric assumptions an algorithm relies on, including ring closure, orientation and non-degeneracy. Report an invalid input before using its result. Never take a physical dimension from a visual aid such as a minimum drawn pad size.
+
+### When rounding changes connectivity
+
+Consider two schematic endpoints with the same y coordinate. One has x = 0 mm. The other has x = 0.0004996 mm. Do they occupy the same [micrometre key](../crates/signex-types/src/schematic/mod.rs)?
+
+![At 499.6 nm, direct rounding to micrometres gives 0. Rounding first to 500 nm lands on the tie and produces 1 µm when ties round away from zero.](figures/reliability-rounding.svg)
+
+Direct rounding gives both endpoints key 0 on the x axis. Passing the second coordinate through integer nanometres first moves it to 500 nm. With ties away from zero its key becomes 1. The endpoints now occupy different buckets, which can change connectivity.
+
+Exercise the conversion at **499.6, 500 and 500.4 nm** and expect **0, 1 and 1 µm** respectively. Mirror the inputs about zero and expect **0, −1 and −1 µm**. Keep the board geometry conversion to stored nanometres separate from this schematic test.
 
 ### A decision at a numerical boundary
 
@@ -84,6 +133,8 @@ Follow [Format versions](FORMAT_VERSIONS.md) and the [recorded decisions](DECISI
 | The format permits viewing a newer minor version. | Open read-only and refuse writes that would lose data. Explain the limitation. |
 | An explicitly permitted optional cosmetic field cannot be interpreted. | Use its display default, name the file, item and value in Messages, and preserve the raw cell unchanged on save. |
 
+**Try the same malformed value in two fields.** The [wire colour test](../crates/signex-types/src/format/wire_color_tests.rs) puts `#nothex` on wire 2. Loading succeeds, the wire displays without a colour override and the repair report identifies the row and value. An unchanged save must reproduce the original bytes. The [bus colour test](../crates/signex-types/src/format/bus_style_tests.rs) uses the same token and expects loading to fail with the value in the error. Extending the wire exception to every colour field would break the bus contract.
+
 An unfamiliar engineering constraint may survive a round trip and still be absent from an analysis. Check both the saved data and the limitations reported with the result.
 
 The documented **Save Project As** exception for a read-only project creates a separate copy. List affected keys and obtain explicit consent before making a lossy conversion. Preserve the original. Never infer permission to discard a field from permission to save.
@@ -96,6 +147,18 @@ An unreadable document must never turn into an empty document that a later save 
 - Preserve atomic document replacement under [ADR-0006](architecture/adr-0006-application-core.md) and the [write ledger](architecture/write-ledger.md). Follow the [IO census](architecture/io-census.md) during migration. In particular, an edit to an existing counted IO call must move it behind a port. Keep direct filesystem calls out of the core. Atomic replacement of one file does not guarantee atomic publication of a package.
 - Report a lost result and reclaim the worker slot under ADR-0003 D5. An `Overdue` notice leaves the slot open. A `Lost` reply ends the wait for a result. Neither proves that the backend stopped.
 - Apply the ledger guarantees as their stages land. B2 keeps a storage key reserved until completion, confirmed cessation, or fencing followed by reconciliation. B5 keeps recovery saves running while disk state is unverified. B6 states the limits of native replacement. [ADR-0008 D11 and D21](architecture/adr-0008-shared-sessions.md) define the additional shared-session obligations. Check the stage before claiming a guarantee has shipped.
+
+### A successful write can leave unsaved work
+
+Suppose a board is at revision 41. While its snapshot is being written, the engineer moves a via, creating revision 42. The storage adapter can confirm which bytes it wrote. Only the application can compare that snapshot with the board now open.
+
+![Target save sequence. AppCore issues a write for revision 41. The editor advances to 42 before the reply. Completion confirms 41 on disk and leaves 42 unsaved in the editor.](figures/reliability-save.svg)
+
+To test this sequence, hold the reply in a fake store, apply the edit, then release the reply. Verify the bytes on disk or in the fake, the via position in the open board and the unsaved marker. A test that checks only a successful reply misses the loss of the marker.
+
+Repeat with no intervening edit as a control. Then reopen the same path with a new document instance before delivering the old reply in the test harness. The earlier completion must never mark that new instance clean. The [board revision code](../crates/signex-app/src/app/state/pcb_revision.rs) explains how the current editor distinguishes those instances.
+
+**Change one condition in the target design.** A save also requests a version-control commit. Revoke the member’s permission after the core admits the write but before the reply triggers the commit. Under [ADR-0008 D9](architecture/adr-0008-shared-sessions.md), the write stands and the new effect needs admission again. Verify that the commit port receives no call and the authorised recipient can distinguish “file saved” from “commit refused”. This exercises principles 8 and 9 across the same boundary.
 
 ### Panic prevention and recovery
 
