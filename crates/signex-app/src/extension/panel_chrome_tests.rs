@@ -5,7 +5,8 @@
 //! moved. A panel that gives no header gets the host's title row. The panel
 //! window's tests are in `app/view/detached_panel.rs`, with these fixtures.
 
-use iced::widget::{Column, Row, Space, button};
+use iced::widget::{Column, Row, Space};
+use signex_widgets::button;
 use iced::{Alignment, Element, Length, Point, Size, Widget as _};
 use signex_types::theme::ThemeId;
 
@@ -74,10 +75,10 @@ impl ExtensionView for Body {
             Gives::NoHeader => return (None, self.view(cx)),
             Gives::Header => {
                 let press = button(text(PRESS)).on_press(ExtensionMsg::new(owner(), Pressed));
-                row = row.push(press);
+                row = row.push(press.boxed());
             }
             Gives::IconsHeader => {
-                row = row.push(Space::new().width(Length::Fill));
+                row = row.push(Space::new().width(Length::Fill).boxed());
                 for _ in 0..2 {
                     row = row.push(crate::kit::icon_button(
                         cx.tokens,

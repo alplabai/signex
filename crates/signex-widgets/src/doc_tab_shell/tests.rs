@@ -140,6 +140,8 @@ fn the_shell_builds_with_every_slot_and_with_the_body_alone() {
 /// The bounds of what is inside a sub-tab's face (icon, label, tag), laid
 /// out in a 400 x 40 px strip.
 fn face_children(tab: SubTab<'static, Msg>, s: &DocTabShellStyle) -> Vec<iced::Rectangle> {
+    use iced::advanced::Layout;
+    use iced::advanced::Widget as _;
     use iced::advanced::layout::Limits;
     use iced::advanced::renderer;
     use iced::advanced::widget::Tree;
@@ -155,9 +157,13 @@ fn face_children(tab: SubTab<'static, Msg>, s: &DocTabShellStyle) -> Vec<iced::R
         ..renderer::Settings::default()
     }));
     let mut tree = Tree::new(&element);
+    tree.diff(&mut element);
     let limits = Limits::new(iced::Size::ZERO, iced::Size::new(400.0, 40.0));
-    let node = element.as_widget_mut().layout(&mut tree, &renderer, &limits);
-    node.children().iter().map(|c| c.bounds()).collect()
+    element.layout(&mut tree, &renderer, &limits);
+    Layout::new(tree.size)
+        .iter(&tree.children)
+        .map(|(child, _)| child.bounds())
+        .collect()
 }
 
 fn glyph() -> iced::widget::svg::Handle {
