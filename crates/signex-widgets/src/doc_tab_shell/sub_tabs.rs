@@ -5,17 +5,19 @@
 
 use iced::alignment::Vertical;
 use iced::widget::scrollable::{Direction, Scrollbar};
-use iced::widget::{Row, Space, container, scrollable, stack};
+use iced::widget::{Row, Space, container, scrollable, stack, svg};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget};
 
 use super::{DocTabShellStyle, filled, medium};
 use crate::theme_ext::HAIRLINE;
 use crate::{Label, button, text};
 
-/// One sub-tab: its label and an optional trailing tag (a "proposal" kind
-/// chip, a count badge).
+/// One sub-tab: its label, an optional leading icon and an optional
+/// trailing tag (a "proposal" kind chip, a count badge).
 pub struct SubTab<'a, M> {
     pub label: Label<'a>,
+    /// A monochrome glyph before the label, tinted with the label's ink.
+    pub icon: Option<svg::Handle>,
     pub tag: Option<Element<'a, M>>,
 }
 
@@ -23,8 +25,16 @@ impl<'a, M> SubTab<'a, M> {
     pub fn new(label: impl Into<Label<'a>>) -> Self {
         Self {
             label: label.into(),
+            icon: None,
             tag: None,
         }
+    }
+
+    /// A glyph before the label, one text size square and the sub-tab's
+    /// inner gap from the label.
+    pub fn icon(mut self, icon: svg::Handle) -> Self {
+        self.icon = Some(icon);
+        self
     }
 
     pub fn tag(mut self, tag: Element<'a, M>) -> Self {
@@ -131,14 +141,13 @@ impl<'a, M: Clone + 'a> SubTabs<'a, M> {
     }
 }
 
-/// One sub-tab: the pressable face, and under the active one the accent
-/// underline.
-fn sub_tab<'a, M: Clone + 'a>(
+/// What is inside a sub-tab's face: the icon if any, the label, the tag if
+/// any, `sub_inner_gap` apart.
+pub(super) fn content<'a, M: 'a>(
     tab: SubTab<'a, M>,
     look: SubTabLook,
-    message: Option<M>,
     s: &DocTabShellStyle,
-) -> Element<'a, M> {
+) -> Row<Element<'a, M>> {
     let m = s.metrics;
     let mut label = text(tab.label)
         .size(m.text_size)
@@ -150,11 +159,37 @@ fn sub_tab<'a, M: Clone + 'a>(
     let mut content: Row<Element<'a, M>> = Row::new()
         .spacing(m.sub_inner_gap)
         .align_y(Alignment::Center)
-        .height(Length::Fill)
-        .push(label.boxed());
+        .height(Length::Fill);
+    if let Some(icon) = tab.icon {
+        let ink = look.ink;
+        content = content.push(
+            svg(icon)
+                .width(m.text_size)
+                .height(m.text_size)
+                .style(move |_: &Theme, _| svg::Style {
+                    color: Some(ink),
+                    ..svg::Style::default()
+                })
+                .boxed(),
+        );
+    }
+    content = content.push(label.boxed());
     if let Some(tag) = tab.tag {
         content = content.push(tag);
     }
+    content
+}
+
+/// One sub-tab: the pressable face, and under the active one the accent
+/// underline.
+fn sub_tab<'a, M: Clone + 'a>(
+    tab: SubTab<'a, M>,
+    look: SubTabLook,
+    message: Option<M>,
+    s: &DocTabShellStyle,
+) -> Element<'a, M> {
+    let m = s.metrics;
+    let content = content(tab, look, s);
     let hover = s.hover;
     let ink = look.ink;
     let face = button(content)

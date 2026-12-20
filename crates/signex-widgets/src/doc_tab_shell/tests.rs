@@ -136,3 +136,62 @@ fn the_shell_builds_with_every_slot_and_with_the_body_alone() {
     assert_eq!(bare.slots(), (false, false, false));
     let _: Element<'_, Msg> = bare.view();
 }
+
+/// The bounds of what is inside a sub-tab's face (icon, label, tag), laid
+/// out in a 400 x 40 px strip.
+fn face_children(tab: SubTab<'static, Msg>, s: &DocTabShellStyle) -> Vec<iced::Rectangle> {
+    use iced::advanced::layout::Limits;
+    use iced::advanced::renderer;
+    use iced::advanced::widget::Tree;
+    let look = SubTabLook {
+        ink: s.ink,
+        is_medium: false,
+        has_underline: false,
+    };
+    let mut element: Element<'static, Msg> = super::sub_tabs::content(tab, look, s).boxed();
+    let renderer = iced::Renderer::Secondary(iced_vello_cpu::Renderer::new(renderer::Settings {
+        font: iced::Font::DEFAULT,
+        text_size: iced::Pixels(s.metrics.text_size),
+        ..renderer::Settings::default()
+    }));
+    let mut tree = Tree::new(&element);
+    let limits = Limits::new(iced::Size::ZERO, iced::Size::new(400.0, 40.0));
+    let node = element.as_widget_mut().layout(&mut tree, &renderer, &limits);
+    node.children().iter().map(|c| c.bounds()).collect()
+}
+
+fn glyph() -> iced::widget::svg::Handle {
+    iced::widget::svg::Handle::from_memory(&b"<svg xmlns='http://www.w3.org/2000/svg'/>"[..])
+}
+
+/// With an icon the label moves right by the icon's width (one text size)
+/// and the inner gap, and keeps its top and height: the baseline.
+#[test]
+fn an_icon_shifts_the_label_right_by_the_icon_and_the_gap() {
+    let s = style(ThemeId::GraphiteLight);
+    let plain = face_children(SubTab::new(label("Stack")), &s);
+    let with = face_children(SubTab::new(label("Stack")).icon(glyph()), &s);
+    assert_eq!((plain.len(), with.len()), (1, 2));
+    let (icon, shifted, label_at) = (with[0], with[1], plain[0]);
+    assert!((icon.width - s.metrics.text_size).abs() < 0.01, "{icon:?}");
+    assert!(
+        (shifted.x - (label_at.x + s.metrics.text_size + s.metrics.sub_inner_gap)).abs() < 0.01,
+        "{shifted:?} vs {label_at:?}"
+    );
+    assert!((shifted.y - label_at.y).abs() < 0.01, "baseline moved");
+    assert!((shifted.height - label_at.height).abs() < 0.01);
+    assert!((shifted.width - label_at.width).abs() < 0.01, "label resized");
+}
+
+/// Without an icon the face is as it was: the label at the left edge, the
+/// tag one gap after it.
+#[test]
+fn without_an_icon_the_face_is_todays() {
+    let s = style(ThemeId::GraphiteDark);
+    let tab = SubTab::new(label("Impedance")).tag(Space::new().width(4.0).boxed());
+    let children = face_children(tab, &s);
+    assert_eq!(children.len(), 2, "label and tag only");
+    assert!(children[0].x.abs() < 0.01, "{children:?}");
+    let gap = children[1].x - (children[0].x + children[0].width);
+    assert!((gap - s.metrics.sub_inner_gap).abs() < 0.01, "{children:?}");
+}

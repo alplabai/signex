@@ -1566,6 +1566,17 @@ and do not change `API_VERSION`. The tests in
 `crates/signex-widgets/tests/change_set_press.rs` and the unit tests of
 `signex_widgets::cards` pin the layout and the options.
 
+## Sub-tabs
+
+`signex_widgets::doc_tab_shell::SubTab` is one page of the sub-tab strip of a
+document tab: its label, an optional trailing tag (`SubTab::tag`) and an
+optional leading icon, `SubTab::icon(handle)`, an `iced::widget::svg::Handle`
+like the one `kit::icon_chip` takes. The icon is one text size square, in
+the sub-tab's ink, and sits the strip's inner gap before the label, so the
+label moves right by the icon and the gap and keeps its place on the line.
+A sub-tab with no icon is drawn as before. It is a widget, not an extension
+point, and does not change `API_VERSION`.
+
 ## Graphite kit pieces
 
 An extension draws its lists, notices and choices with the app's own
@@ -1851,6 +1862,8 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   the change set, `cards::{ChangeSetOptions, KindMark, ActionOrder,
   change_set_with}`, and change sets grouped by document, `cards::{ChangeGroup,
   change_groups}` (#4090; see "Change sets").
+- Added within version 1 (an addition, so the version stays 1): a leading
+  icon on a sub-tab, `SubTab::icon` (#4090; see "Sub-tabs").
 
 ## Implementation notes (version 1 defaults)
 
