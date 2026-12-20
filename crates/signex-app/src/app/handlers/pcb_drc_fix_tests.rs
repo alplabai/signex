@@ -220,6 +220,59 @@ fn a_rule_with_no_fix_is_refused_with_the_rules_that_have_one() {
     assert!(reason.contains("mask_sliver"), "{reason}");
 }
 
+fn refused_reason(outcome: CommandOutcome) -> String {
+    let CommandOutcome::Disabled { reason } = outcome else {
+        panic!("not refused: {outcome:?}");
+    };
+    signex_i18n::RenderTranslatable::render_en_us(&reason)
+}
+
+/// `check_drc` prints the rule key with its `builtin::` prefix; `fix_drc`
+/// takes it so, as it takes the bare kind.
+#[test]
+fn fix_drc_takes_the_rule_key_check_drc_prints() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir, false);
+    let got = answer(run(
+        &mut app,
+        "fix_drc",
+        &[&document(&path), "rule=builtin::clearance", "dry_run=true"],
+    ));
+    assert_eq!(got["fixed"].as_array().map(Vec::len), Some(1), "{got}");
+    assert_eq!(got["fixed"][0]["rule"], "builtin::clearance");
+    let unknown = refused_reason(run(
+        &mut app,
+        "fix_drc",
+        &[&document(&path), "rule=builtin::nonsense"],
+    ));
+    assert!(
+        unknown.contains("`builtin::nonsense` is not a rule with a fix"),
+        "{unknown}"
+    );
+    assert!(unknown.contains("mask_sliver"), "{unknown}");
+    assert!(!unknown.contains("delete_selection"), "{unknown}");
+}
+
+/// A short has no fix: the refusal says how to remove its copper instead,
+/// with or without the prefix.
+#[test]
+fn a_short_is_refused_naming_delete_selection() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir, false);
+    for rule in ["rule=short", "rule=builtin::short"] {
+        let reason = refused_reason(run(&mut app, "fix_drc", &[&document(&path), rule]));
+        assert!(
+            reason.contains("A short has no automatic fix"),
+            "{rule}: {reason}"
+        );
+        assert!(reason.contains("`delete_selection"), "{rule}: {reason}");
+        assert!(reason.contains("track or via ids"), "{rule}: {reason}");
+    }
+    assert_eq!(track_y(&app, &path, GND_TRACK), 0.0, "nothing changed");
+}
+
 /// The fixes are worked out off the UI thread: the run is deferred, the
 /// board is untouched until they land, and the answer comes then.
 #[test]
@@ -389,4 +442,37 @@ fn a_fix_judged_on_a_stored_height_names_the_model_and_gives_no_count() {
     let got = super::fix_answer(&path, &partial, true, false);
     assert_eq!(got["remaining"]["count"], Value::Null, "{got}");
     assert_eq!(got["remaining"]["complete"], false, "{got}");
+}
+
+/// #4098: on a new board (origin at stored (0, 80)) a fix answers the
+/// finding's place in the edit frame: the clearance at stored y = 0.175 is
+/// 79.825 mm above the origin, for `fix_drc` and `fix_drc_violation` alike.
+#[test]
+fn a_fix_answers_the_findings_place_in_the_edit_frame() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir, false);
+    assert_eq!(
+        app.document_state
+            .pcb_board(&path)
+            .unwrap()
+            .options
+            .origin
+            .at,
+        Point::new(0.0, 80.0)
+    );
+    let at_y = |got: &Value| got["fixed"][0]["at_mm"][1].as_f64().expect("a number");
+    let by_rule = answer(run(
+        &mut app,
+        "fix_drc",
+        &[&document(&path), "rule=clearance", "dry_run=true"],
+    ));
+    assert!((at_y(&by_rule) - 79.825).abs() < 1e-9, "{by_rule}");
+    let violation = format!("violation={}", clearance_key(&app, &path));
+    let by_key = answer(run(
+        &mut app,
+        "fix_drc_violation",
+        &[&document(&path), &violation, "dry_run=true"],
+    ));
+    assert!((at_y(&by_key) - 79.825).abs() < 1e-9, "{by_key}");
 }

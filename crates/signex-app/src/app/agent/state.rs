@@ -114,6 +114,9 @@ pub(crate) struct AgentState {
     /// The sketch moves whose solve is still owed, admitted again at every
     /// update until it lands (ADR-0008 D9).
     pub(super) owed_solves: Vec<super::owed_solve::OwedSolve>,
+    /// The answers of edits that landed and wait for their DRC check, by
+    /// ticket (#4114).
+    pub(super) owed_copper: std::collections::HashMap<u64, super::owed_copper::OwedCopperCheck>,
     /// The notebook read a waiting reference command runs again on: the
     /// project it read and the read, `None` when it failed. Set only for
     /// the length of that run (#3022, `notebook_references`).
@@ -190,6 +193,7 @@ impl AgentState {
             deferred: None,
             waiting: std::collections::HashMap::new(),
             owed_solves: Vec::new(),
+            owed_copper: std::collections::HashMap::new(),
             notebook_read: None,
             drafts_landed: None,
             permission: super::permission::PermissionState::default(),

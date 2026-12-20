@@ -1,5 +1,3 @@
-use signex_output::template::{FontStyle, FramePrimitive, FrameTextAnchor};
-
 use iced::advanced::graphics::geometry::Renderer as GeometryRenderer;
 
 use super::super::paper;
@@ -97,7 +95,9 @@ impl SchematicCanvas<'_> {
 
     /// A sheet-frame line of `width_mm` between screen points: the stroke
     /// law, then the hairline snap, both on this window's device-pixel grid
-    /// (#1887).
+    /// (#1887). The painter applies it through [`paper::paint_sheet_frame`];
+    /// this is the tests' probe of the same law with this window's scale.
+    #[cfg(test)]
     pub(crate) fn sheet_frame_line(
         &self,
         from: iced::Point,
@@ -105,12 +105,13 @@ impl SchematicCanvas<'_> {
         width_mm: f64,
         scale: f32,
     ) -> (iced::Point, iced::Point, f32) {
-        let width = signex_types::schematic::stroke_px(
-            width_mm as f32,
+        paper::sheet_frame_line(
+            from,
+            to,
+            width_mm,
             scale,
             self.prefs.device_px_per_logical_px,
-        );
-        self.snap_screen_line(from, to, width)
+        )
     }
 
     /// A screen line of `width` logical px snapped to this window's device
@@ -125,8 +126,7 @@ impl SchematicCanvas<'_> {
         crate::scene_line_snap::snap_hairline(from, to, width, self.prefs.device_px_per_logical_px)
     }
 
-    /// Draw the lowered sheet frame (#1079): the same primitives the PDF draws,
-    /// mapped from sheet mm to screen pixels.
+    /// Draw the lowered sheet frame: [`paper::paint_sheet_frame`].
     fn draw_sheet_frame<R: GeometryRenderer>(
         &self,
         frame: &mut canvas::Frame<R>,
@@ -135,93 +135,17 @@ impl SchematicCanvas<'_> {
         color: Color,
         text_color: Color,
     ) {
-        let primitives = &self.sheet_frame;
-        let at = |x: f64, y: f64| cam.world_to_screen(iced::Point::new(x as f32, y as f32), bounds);
-        // Frame lines follow the stroke law and the whole-pixel snap (#1858).
-        let line =
-            |frame: &mut canvas::Frame<R>, from: (f64, f64), to: (f64, f64), width_mm: f64| {
-                let (p0, p1, width) =
-                    self.sheet_frame_line(at(from.0, from.1), at(to.0, to.1), width_mm, cam.scale);
-                frame.stroke(
-                    &canvas::Path::line(p0, p1),
-                    canvas::Stroke::default()
-                        .with_color(color)
-                        .with_width(width)
-                        .with_line_cap(canvas::LineCap::Square),
-                );
-            };
-        // Shapes first, text last: a Frame draws in call order (fork #18), so a
-        // zone letter or title-block string must follow every border line.
-        for text_pass in [false, true] {
-            for primitive in primitives {
-                if matches!(primitive, FramePrimitive::Text { .. }) != text_pass {
-                    continue;
-                }
-                match primitive {
-                    FramePrimitive::Line { from, to, width_mm } => {
-                        line(frame, *from, *to, *width_mm)
-                    }
-                    FramePrimitive::Rect {
-                        x,
-                        y,
-                        w,
-                        h,
-                        width_mm,
-                    } => {
-                        let (x0, y0, x1, y1) = (*x, *y, x + w, y + h);
-                        for (from, to) in [
-                            ((x0, y0), (x1, y0)),
-                            ((x1, y0), (x1, y1)),
-                            ((x1, y1), (x0, y1)),
-                            ((x0, y1), (x0, y0)),
-                        ] {
-                            line(frame, from, to, *width_mm);
-                        }
-                    }
-                    FramePrimitive::Text {
-                        x,
-                        y,
-                        size_mm,
-                        style,
-                        anchor,
-                        text,
-                    } => {
-                        let size_px = *size_mm as f32 * cam.scale;
-                        // Too small to read: skip rather than draw a smear.
-                        if size_px < 3.0 {
-                            continue;
-                        }
-                        let (align_x, align_y) = match anchor {
-                            FrameTextAnchor::TopLeft => (
-                                iced::alignment::Horizontal::Left,
-                                iced::alignment::Vertical::Top,
-                            ),
-                            FrameTextAnchor::Center => (
-                                iced::alignment::Horizontal::Center,
-                                iced::alignment::Vertical::Center,
-                            ),
-                        };
-                        let weight = match style {
-                            FontStyle::Bold | FontStyle::BoldItalic => iced::font::Weight::Bold,
-                            FontStyle::Normal | FontStyle::Italic => iced::font::Weight::Normal,
-                        };
-                        frame.fill_text(canvas::Text {
-                            content: text.clone(),
-                            position: at(*x, *y),
-                            color: text_color,
-                            size: iced::Pixels(size_px),
-                            font: iced::Font {
-                                weight,
-                                ..crate::render_config::IOSEVKA
-                            },
-                            align_x: align_x.into(),
-                            align_y,
-                            ..canvas::Text::default()
-                        });
-                    }
-                }
-            }
-        }
+        paper::paint_sheet_frame(
+            frame,
+            cam,
+            bounds,
+            &self.sheet_frame,
+            paper::FrameInk {
+                line: color,
+                text: text_color,
+            },
+            self.prefs.device_px_per_logical_px,
+        );
     }
 }
 

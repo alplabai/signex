@@ -62,6 +62,8 @@ pub fn run_with_bodies(
     violations.extend(super::pockets::violations(board));
     let (outside_rooms, unmeasured) = super::rooms::violations(board);
     violations.extend(outside_rooms);
+    let (outside_board, off_unmeasured) = super::outside_board::violations(board);
+    violations.extend(outside_board);
     let bodies = super::bodies::violations(board, rules, models);
     violations.extend(bodies.violations);
     violations.sort_unstable();
@@ -69,6 +71,7 @@ pub fn run_with_bodies(
     skipped.extend(keepouts.bodies);
     // A body the keepout check could not convert either is listed once.
     list_once(&mut skipped, unmeasured);
+    list_once(&mut skipped, off_unmeasured);
     // So is a part whose 3D body did not convert (#2939), and a pad or via
     // whose copper pieces or hole did not (#3764).
     list_once(&mut skipped, bodies.rejected);

@@ -17,7 +17,9 @@ use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
 use super::{clearance_rules, pair_gap};
-use crate::app::command::{CommandArgs, CommandOutcome, OperandError, OperandValue, parse_targets};
+use crate::app::command::{
+    CommandArgs, CommandOutcome, OperandError, OperandValue, footprint_ids, parse_targets,
+};
 use crate::app::{DocumentKey, Message, Signex};
 
 pub(super) type Ran = (CommandOutcome, Task<Message>);
@@ -246,12 +248,23 @@ pub(crate) fn keepout_by_operands(app: &mut Signex, args: &CommandArgs) -> Ran {
     })
 }
 
-/// `arrange_in_box document=.. ids=<components> start=x,y end=x,y`.
+/// `arrange_in_box document=.. ids=<components> start=x,y end=x,y`; `ids`
+/// names each component by uuid or by designator.
 pub(crate) fn arrange_in_box_by_operands(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let reader: &Signex = app;
+    let listed = named_board(reader, args)
+        .ok()
+        .and_then(|path| footprint_ids(reader, &path, args));
+    let components: BTreeSet<Uuid> = match listed {
+        Some(Ok(ids)) => ids.into_iter().collect(),
+        Some(Err(reason)) => return refused(reason),
+        // No board named: `run` refuses it with the reason.
+        None => targets(args),
+    };
     run(app, args, false, |board, _| {
         let (Some(a), Some(b)) = (point(args, "start")?, point(args, "end")?) else {
             return Err("the box needs `start` and `end`".into());
         };
-        arrange_in_box(board, &targets(args), a, b).map_err(|r| r.to_string())
+        arrange_in_box(board, &components, a, b).map_err(|r| r.to_string())
     })
 }

@@ -1,45 +1,11 @@
-//! How far a board is from done (#2460), for `board_status`: the parts not
-//! placed on the board yet and the board's total routed length. The routed
-//! and unrouted connections are [`crate::connection_counts`], read with the
-//! status bar's ratsnest.
+//! How far a board is from done (#2460), for `board_status`: the board's
+//! total routed length. The parts not on the board are
+//! [`crate::off_board_footprints`]; the routed and unrouted connections are
+//! [`crate::connection_counts`], read with the status bar's ratsnest.
 
 use signex_types::pcb::PcbBoard;
-use uuid::Uuid;
 
 use crate::net_length::net_routed_length_mm;
-use crate::shape_overlap::point_in_polygon;
-use crate::units::PointNm;
-
-/// The footprints whose origin is not inside the board outline (Update PCB
-/// stages a new part beside the board, `staging`), in board order. `None`
-/// without an outline of three points or more, or with an outline point the
-/// geometry cannot hold: then nothing says where the board is. A footprint
-/// whose position the geometry cannot hold counts as off the board. This is
-/// not the layout plan's "placed" (`signex_drc::layout_plan`, the body box
-/// inside the outline or its room): it is where the origin is, nothing else.
-pub fn off_board_footprints(board: &PcbBoard) -> Option<Vec<Uuid>> {
-    if board.outline.len() < 3 {
-        return None;
-    }
-    let outline: Vec<PointNm> = board
-        .outline
-        .iter()
-        .map(|p| PointNm::from_mm(*p, "outline"))
-        .collect::<Result<_, _>>()
-        .ok()?;
-    let off_board = board
-        .footprints
-        .iter()
-        .filter(|fp| {
-            !matches!(
-                PointNm::from_mm(fp.position, "footprint position"),
-                Ok(at) if point_in_polygon(&outline, at)
-            )
-        })
-        .map(|fp| fp.uuid)
-        .collect();
-    Some(off_board)
-}
 
 /// The routed length of every named net of the board summed, mm: the
 /// figure `query_board_nets` gives per net. A net with an item the geometry
@@ -56,7 +22,9 @@ pub fn total_routed_length_mm(board: &PcbBoard) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::off_board::off_board_footprints;
     use signex_types::pcb::{Footprint, NetDef, Point, Segment};
+    use uuid::Uuid;
 
     fn footprint(n: u128, x: f64, y: f64) -> Footprint {
         Footprint {

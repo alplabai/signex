@@ -472,6 +472,57 @@ mode from the registered kind, so a copy kept from before `set` opens the
 same panel with the registered mode, and a saved layout restores it at its
 place.
 
+**The panel's header (`PanelChrome`).** By default (`PanelChrome::Host`) the
+host draws the panel's title bar: its name, its actions and the controls of
+the place it is in. A panel that draws its own header in its body (a title
+with a status, a mode switch) registers `PanelChrome::OwnHeader`:
+
+```rust
+let chat = points.panels.add("ext.sample.chat", title_id, PanelPosition::Right, ChatView::default())?;
+points.panels.set(chat.with_chrome(PanelChrome::OwnHeader))?;
+```
+
+Such a panel implements `ExtensionView::view_with_header`, which returns its
+header and its body:
+
+```rust
+fn view_with_header<'a>(&'a self, cx: ViewContext<'a>)
+    -> (Option<PanelHeader<'a>>, Element<'a, ExtensionMsg>)
+{
+    let content = row![title, kit::icon_button(cx.tokens, glyph, Some(msg))];
+    (Some(cx.own_header(content.into())), self.body(cx))
+}
+```
+
+`PanelHeader` can only be made by `ViewContext::own_header(content)`: the
+extension supplies the content of the row (a title, icon buttons from the
+kit) and nothing else. The host lays the row out, so there is one row and no
+host title bar: the content fills it, and the host's controls end it,
+collapse and close when docked, close when floating, Dock back and close in
+a panel window with no OS frame (a window the OS decorates has none to add).
+A floating card and a panel window move by that row: a press on its empty
+area starts the drag, and the content's own buttons keep their presses. A
+panel with its own header therefore cannot lose its close or its drag; there
+is nothing to leave out. The controls are the kit's own icon buttons
+(`kit::icon_button`: 24 px squares) and follow the content at the kit's icon
+gap (`kit::metrics::ICON_BUTTON_GAP`: none, as the buttons of a title bar sit
+edge to edge), so a content that ends in icon buttons reads as one set with
+them; the content carries no trailing padding.
+
+`view_with_header` is called for a panel registered with `OwnHeader` only;
+`view` is still what draws every other panel and is required by the trait
+(`view_with_header`'s default returns no header and `view`'s body). A panel
+that returns `None` gets the host's normal title bar. Use `OwnHeader` with
+`PanelBodyMode::Fill` when the header should stay put: the header is not in
+the body, so it does not scroll in either mode.
+
+A collapsed panel is a tab on the rail, which never had a title bar; the
+tab is named by the catalog title the panel was added with, as for every
+panel. The tab strip of the dock is unchanged. `with_chrome` and `set`
+work like `with_body`; the chrome is not part of the panel's identity, and
+the dock reads it from the registered kind. `PanelChrome` is
+`#[non_exhaustive]`.
+
 Every installed extension's panels are listed in the status bar's panel
 list, in an Extensions group after the built-in groups, and in the View menu,
 in a View ▸ Extensions submenu after the built-in panel rows, each row
@@ -1053,6 +1104,19 @@ key space with the extension's panels and Start-screen sections.
   so do a request that names its document and an undocked document window.
 - `Signex::full_window_surface` names the surface on screen;
   `ExtensionHost::full_window_surface` finds a registered one by key.
+- While a surface covers the main window the status bar shows only what the
+  surface supplies, and none of the editor behind it (#4109): not its zoom
+  and cursor, and not its Grid and Snap, tool, selection, layer, variant,
+  notebook or missing-library and missing-asset segments, nor the Panels
+  button. `ExtensionView::status_readout` returns a
+  `StatusReadout::new().with_left(text).with_right(text).with_zoom_percent(z)
+  .with_cursor_mm(x, y)`: a text at the left, a text at the right (before
+  the zoom), and the zoom and the cursor of the view the surface draws. The
+  texts are catalog messages (`impl Into<Translatable>`, the extension's own
+  included). A value it leaves out is not on the bar, and a surface that
+  returns `None` (the default) gets an empty bar. Leaving the surface gives
+  the editor's bar back unchanged. `StatusReadout` is `#[non_exhaustive]`, so
+  it can grow.
 
 #### A surface without the header {#full-window-chrome}
 
@@ -1115,7 +1179,21 @@ the document: a click or a key that would edit on an editor canvas does
 nothing here. `ViewerState::highlight` outlines objects by uuid in the
 canvas selection colour; `follow_selection` highlights them and frames them
 until `stop_following`. `document_viewer::highlight_boxes` gives the boxes.
-A sheet is drawn on its paper; a board's copper and drawings are drawn,
+`ViewerState::centre_on(bounds, zoom)` centres the view on the given bounds
+(`[min_x, min_y, max_x, max_y]`, mm in the document's own coordinates) at
+the given zoom, in pixels per mm, instead of on the whole document, and
+never changes the zoom to fit them: one small item in a large sheet shows at
+that zoom in the middle of the view, and what does not fit the box at that
+zoom is cut off evenly at its edges. `document_viewer::default_zoom()` is
+the zoom the editor opens a document at (its own camera's default), the
+usual `zoom` to pass. The zoom and pan gestures work from this view and a
+double click returns to it; `follow_selection` and `stop_following` replace
+it. A zoom that is not a positive number changes nothing.
+A sheet is drawn as the editor draws it: its paper, grid, sheet frame with
+zone marks and title block (filled from the sheet's title block fields; the
+file name fields are filled when the document is given its path with
+`ViewedDocument::with_path`, else empty), then its
+objects. A board's copper and drawings are drawn,
 without its ratsnest, DRC markers or board texts. The drawing is kept until
 the view, the highlight or the `revision` argument changes: a caller showing
 a document that changes passes its revision.
@@ -1485,6 +1563,51 @@ It is a widget, not an extension point: it registers nothing and does not
 change `API_VERSION`. The tests in `crates/signex-widgets/tests/card_button.rs`
 pin its size and press.
 
+## Change sets
+
+`signex_widgets::cards::change_set(rows, faces, tokens, body)` draws the
+rows of the changes a turn made, each with a kind mark, its label and two
+answers, Keep and Undo (or Keep removed and Restore). By default it looks as
+it always did: the kind's glyph on a tinted square, Keep before Undo. Three
+options, in `ChangeSetOptions` (every default is today's look), change what
+a row draws; `change_set_with(rows, faces, tokens, body, options)` takes them:
+
+- `kind_mark(KindMark::Sign)` draws the kind as its sign in the kind's
+  colour, `+` added, `~` changed, `−` removed (`ChangeKind::sign`), with no
+  square, in the width of the square so the rows keep their layout.
+  `KindMark::Box` is the default. The `!` of an unverified change stays.
+- `action_order(ActionOrder::UndoFirst)` puts Undo before Keep.
+  `ActionOrder::KeepFirst` is the default. Each answer keeps its own
+  message; only the places swap.
+- `header_counts(true)` adds, to the header of each group, the number of
+  changes of each kind it holds, `+8 ~1`, in the kinds' colours. A kind with
+  none is left out. Groups come from
+  `change_groups(groups, faces, tokens, body, options)`, one `ChangeGroup`
+  per document: its title and its rows, with a hairline under the header
+  and between groups. Without `header_counts` the header is the title
+  alone; `change_set` has no header. `ChangeGroup::count_labels` and
+  `counts_text` say what the header draws.
+
+These are widgets and values, not extension points: they register nothing
+and do not change `API_VERSION`. The tests in
+`crates/signex-widgets/tests/change_set_press.rs` and the unit tests of
+`signex_widgets::cards` pin the layout and the options.
+
+## Sub-tabs
+
+`signex_widgets::doc_tab_shell::SubTab` is one page of the sub-tab strip of a
+document tab: its label, an optional trailing tag (`SubTab::tag`) and an
+optional leading icon, `SubTab::icon(handle)`, an `iced::widget::svg::Handle`
+like the one `kit::icon_chip` takes. The icon is one text size square, in
+the sub-tab's ink, and sits the strip's inner gap before the label, so the
+label moves right by the icon and the gap and keeps its place on the line.
+A sub-tab with no icon is drawn as before. `SubTab::count(i18n, n)` adds a
+count pill after the label and before any tag, one inner gap from each: the
+count in the locale's digits, capped at "999+" as the chips cap it, in the
+pill the tab chips draw a count in (`chips::count_pill`), at the badge
+height. A sub-tab with no count has no pill. It is a widget, not an extension
+point, and does not change `API_VERSION`.
+
 ## Graphite kit pieces
 
 An extension draws its lists, notices and choices with the app's own
@@ -1497,6 +1620,12 @@ behaviour:
   key_cap, preview_frame}`: at the kit's root, as the app names them: a
   one-line notice, a card, a chip with an optional count, the ghost button
   face, an icon button, a key cap, and a captioned preview frame.
+- `signex_app::extension::kit::icon_chip(tokens, i18n, glyph, label, count,
+  is_on, on_press)`: the same chip with a monochrome glyph (an
+  `iced::widget::svg::Handle`) before the label. The glyph is tinted with
+  the chip's ink, so it follows the on, off and disabled colours of `chip`;
+  the colours come from the one chip style of the kit, not from the caller.
+  The pill is the same height as `chip`.
 - `signex_app::extension::kit::list_box::{list_box, status_pill,
   tone_pill}`: a list box of rows with dividers, the neutral status pill of
   a row, and a pill in a `PillTone`.
@@ -1546,7 +1675,7 @@ change.
 `InstallError`, `MenuRoot` and `PcbBarGroup` are `#[non_exhaustive]`, like
 the enums `signex_app::extension` defines itself (`StartScreenSlot`,
 `RegisterError`, `EditKind`, `SelectedObject`, `NewProjectClosed`,
-`TitleBarItemPart`, `SurfaceChrome`, the canvas mark enums) and `DocumentContent`, which it re-exports, so a new
+`TitleBarItemPart`, `SurfaceChrome`, `PanelChrome`, the canvas mark enums) and `DocumentContent`, which it re-exports, so a new
 variant is an addition: a `match` on one of them from another crate needs a
 `_` arm, and one without it does not compile. (The repository has no
 `compile_fail` doctest for this; the attribute is the guard.)
@@ -1752,6 +1881,28 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   control_width, MIN_CONTROL_WIDTH, MAX_CONTROL_WIDTH, round, is_round,
   without_popover_padding, has_popover_padding}`, #4039; see "Title bar
   item").
+- Added within version 1 (an addition, so the version stays 1): the kit's
+  chip with an icon, `extension::kit::icon_chip` (#4090; see "Graphite kit
+  pieces").
+- Added within version 1 (an addition, so the version stays 1): a panel
+  that draws its own header, `PanelChrome`,
+  `ExtensionPanelKind::{with_chrome, chrome}`, and the header the panel
+  gives, `ExtensionView::view_with_header`, `PanelHeader` and
+  `ViewContext::own_header` (#4090; see "Dock panels").
+- Added within version 1 (an addition, so the version stays 1): options of
+  the change set, `cards::{ChangeSetOptions, KindMark, ActionOrder,
+  change_set_with}`, and change sets grouped by document, `cards::{ChangeGroup,
+  change_groups}` (#4090; see "Change sets").
+- Added within version 1 (an addition, so the version stays 1): a leading
+  icon on a sub-tab, `SubTab::icon`, and a count pill after its label,
+  `SubTab::count` (#4090; see "Sub-tabs").
+- Added within version 1 (an addition, so the version stays 1): the status
+  bar readout of a full-window surface, `ExtensionView::status_readout` and
+  `StatusReadout` (#4109; see "Full-window surfaces").
+- Added within version 1 (an addition, so the version stays 1): centring the
+  document viewer on given bounds at a given zoom, `ViewerState::centre_on`,
+  and the editor's opening zoom, `document_viewer::default_zoom` (#4090; see
+  "Document viewer").
 
 ## Implementation notes (version 1 defaults)
 

@@ -369,6 +369,10 @@ fn show_drc_violation(app: &mut Signex, board: &Path, key: &str) -> Result<Value
         pcb_geom::nm_to_mm(violation.at.x),
         pcb_geom::nm_to_mm(violation.at.y),
     );
+    // The answer's place is in the edit frame; the view centres on the
+    // stored point.
+    let origin = app.active_pcb().map(|pcb| pcb.options.origin);
+    let at = origin.map(|origin| signex_drc::findings::edit_frame_mm(violation.at, origin));
     app.select_pcb_items(&items);
     let canvas = &mut app.interaction_state.pcb_canvas;
     // A queued fit would land afterwards and undo the centring.
@@ -381,7 +385,7 @@ fn show_drc_violation(app: &mut Signex, board: &Path, key: &str) -> Result<Value
         "id": key,
         "rule": rule,
         "items": items.iter().map(signex_drc::findings::item_id).collect::<Vec<_>>(),
-        "at_mm": [x, y],
+        "at_mm": at,
     }))
 }
 
@@ -526,7 +530,7 @@ fn drc_results_json(app: &Signex) -> Value {
         .rows
         .iter()
         .filter(|row| panel.filter.shows(row))
-        .map(row_json)
+        .map(|row| row_json(row, row_at(app, row)))
         .collect();
     json!({
         "ran": panel.ran,
@@ -585,8 +589,27 @@ pub(crate) fn rules_domain_of(kind: signex_drc::ViolationKind) -> Domain {
     signex_drc_dsl::table::catalog::domain_of_limits(kind.limits()).unwrap_or(Domain::Clearance)
 }
 
-/// One shown row: its key, rule, severity, nets, place, layers and waiver.
-fn row_json(row: &DrcRow) -> Value {
+/// Where `row`'s finding is, `[x, y]` mm text as the panel words it, in the
+/// edit frame of the board in view (`docs/CLI.md`, "Board coordinates");
+/// the row itself keeps the stored point the canvas zooms to.
+fn row_at(app: &Signex, row: &DrcRow) -> Value {
+    let at = app.active_tab_path().and_then(|path| {
+        let pcb = app.active_pcb()?;
+        let done = app.document_state.pcb_drc.done_for(&path)?;
+        let v = done.report.violations.get(row.index)?;
+        Some(signex_drc::findings::edit_frame_mm(
+            v.at,
+            pcb.options.origin,
+        ))
+    });
+    at.map_or(Value::Null, |[x, y]| {
+        json!([format!("{x:.3}"), format!("{y:.3}")])
+    })
+}
+
+/// One shown row: its key, rule, severity, nets, place `at`, layers and
+/// waiver.
+fn row_json(row: &DrcRow, at: Value) -> Value {
     let layers: Vec<String> = row
         .layers
         .iter()
@@ -599,7 +622,7 @@ fn row_json(row: &DrcRow) -> Value {
         "nets": [row.a, row.b],
         "measured_mm": row.measured_mm,
         "required_mm": row.required_mm,
-        "at_mm": [row.x_mm, row.y_mm],
+        "at_mm": at,
         "layers": layers,
         "objects": row.objects,
         "waiver": row.waiver,

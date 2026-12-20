@@ -780,31 +780,36 @@ fn count_badge<'a, M: 'a>(
             metrics.caption_size,
             faded(style.zero_ink, alpha),
         )),
-        CountBadge::Alert => {
-            let fill = faded(style.badge.fill, alpha);
-            let radius = ChipMetrics::pill_radius(metrics.badge_height);
-            Some(
-                container(mono_text(
-                    count_text(i18n, n),
-                    metrics.badge_text,
-                    faded(style.badge.ink, alpha),
-                ))
-                .height(metrics.badge_height)
-                .padding(Padding::from([0.0, metrics.badge_pad_h]))
-                .align_x(Horizontal::Center)
-                .align_y(Vertical::Center)
-                .style(move |_: &Theme| container::Style {
-                    background: Some(Background::Color(fill)),
-                    border: Border {
-                        radius: radius.into(),
-                        ..Border::default()
-                    },
-                    ..container::Style::default()
-                })
-                .boxed(),
-            )
-        }
+        CountBadge::Alert => Some(count_pill(
+            count_text(i18n, n),
+            ChipTone {
+                fill: faded(style.badge.fill, alpha),
+                ink: faded(style.badge.ink, alpha),
+            },
+            metrics,
+        )),
     }
+}
+
+/// A count as a filled pill: its `text` (written with [`count_text`]) in
+/// mono on `tone`, at the badge height. The pill of a [`tab_chips`] count
+/// and of a sub-tab's count.
+pub fn count_pill<'a, M: 'a>(text: String, tone: ChipTone, metrics: ChipMetrics) -> Element<'a, M> {
+    let radius = ChipMetrics::pill_radius(metrics.badge_height);
+    container(mono_text(text, metrics.badge_text, tone.ink))
+        .height(metrics.badge_height)
+        .padding(Padding::from([0.0, metrics.badge_pad_h]))
+        .align_x(Horizontal::Center)
+        .align_y(Vertical::Center)
+        .style(move |_: &Theme| container::Style {
+            background: Some(Background::Color(tone.fill)),
+            border: Border {
+                radius: radius.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        })
+        .boxed()
 }
 
 /// A bar of tabs that carry counts, written in the locale of `i18n`, such

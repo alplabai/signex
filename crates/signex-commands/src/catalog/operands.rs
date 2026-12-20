@@ -962,7 +962,7 @@ pub const TEARDROPS: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("net", OperandKind::Text),
 ];
-/// `arrange_in_box` (#2409): the components and the box's two corners.
+/// `arrange_in_box` (#2409): the components (uuids or designators) and the box's corners.
 pub const ARRANGE_BOX: &[Operand] = &[
     required("document", OperandKind::Document),
     required("ids", OperandKind::Targets),

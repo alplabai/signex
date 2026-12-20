@@ -104,22 +104,12 @@ fn special_strings_for_path(app: &Signex, path: &std::path::Path) -> Option<Spec
     metadata.sheet_variables = engine.document().variables.clone();
     // The clock and file times the computed tokens show, as kept in state.
     metadata.document_facts = document_state.times.facts();
-    Some(SpecialStrings {
+    Some(SpecialStrings::of_file(
         metadata,
-        path: path.to_path_buf(),
-        filename: path
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_string(),
-        sheet_name: path
-            .file_stem()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_string(),
+        path,
         sheet_number,
         sheet_count,
-    })
+    ))
 }
 
 fn title_block_with_drafts(

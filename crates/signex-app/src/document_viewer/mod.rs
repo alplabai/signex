@@ -10,6 +10,7 @@
 
 mod highlight;
 mod program;
+mod sheet_frame;
 
 #[cfg(test)]
 mod tests;
@@ -30,7 +31,29 @@ pub use highlight::highlight_boxes;
 #[derive(Debug, Clone, Copy)]
 pub enum ViewedDocument<'a> {
     Schematic(&'a SchematicSheet),
+    /// A sheet and the file it was read from; see [`ViewedDocument::with_path`].
+    SchematicAt(&'a SchematicSheet, &'a std::path::Path),
     Board(&'a PcbBoard),
+}
+
+impl<'a> ViewedDocument<'a> {
+    /// The document with the path of its file, so a sheet's title block shows
+    /// its file name as the editor's does. A board has no title block and
+    /// stays as it is.
+    #[must_use]
+    pub fn with_path(self, path: &'a std::path::Path) -> Self {
+        match self {
+            Self::Schematic(sheet) | Self::SchematicAt(sheet, _) => Self::SchematicAt(sheet, path),
+            board @ Self::Board(_) => board,
+        }
+    }
+
+    fn path(self) -> Option<&'a std::path::Path> {
+        match self {
+            Self::SchematicAt(_, path) => Some(path),
+            Self::Schematic(_) | Self::Board(_) => None,
+        }
+    }
 }
 
 /// What the user did on a viewer: a zoom, a pan or a request to fit.
@@ -44,6 +67,14 @@ pub struct ViewerState {
     view: PreviewView,
     highlighted: Vec<Uuid>,
     follows: bool,
+    /// The bounds (mm) and zoom (px per mm) of [`Self::centre_on`], if set.
+    centred_on: Option<([f64; 4], f32)>,
+}
+
+/// The zoom (px per mm) the editor opens a document at, for
+/// [`ViewerState::centre_on`]: the editor camera's own default.
+pub fn default_zoom() -> f32 {
+    crate::canvas::Camera::default().scale
 }
 
 impl ViewerState {
@@ -69,15 +100,36 @@ impl ViewerState {
 
     /// Follow a selection: highlight `ids` and frame them, as the fit does
     /// from now on until [`Self::stop_following`]. An empty selection frames
-    /// the whole document.
+    /// the whole document: the drawn content, or the paper of an empty sheet.
     pub fn follow_selection(&mut self, ids: impl IntoIterator<Item = Uuid>) {
         self.highlight(ids);
         self.follows = true;
+        self.centred_on = None;
         self.view = PreviewView::default();
     }
 
-    /// The fit frames the whole document again; the highlight stays.
+    /// The fit frames the whole document (its drawn content) again; the
+    /// highlight stays.
     pub fn stop_following(&mut self) {
+        self.follows = false;
+        self.centred_on = None;
+        self.view = PreviewView::default();
+    }
+
+    /// Centre the view on `bounds` (`[min_x, min_y, max_x, max_y]`, mm in
+    /// the document's own coordinates) at `zoom` pixels per mm, instead of
+    /// on the whole document or the selection. It never changes the zoom to
+    /// fit the bounds: they sit in the middle of the view at the zoom given,
+    /// and what does not fit the box at that zoom is cut off at its edges,
+    /// evenly. Pass [`default_zoom`] to open at the zoom the editor opens
+    /// at. The zoom and pan gestures work from this view, and Fit returns to
+    /// it, until [`Self::follow_selection`] or [`Self::stop_following`]
+    /// replaces it. A `zoom` that is not a positive number changes nothing.
+    pub fn centre_on(&mut self, bounds: [f64; 4], zoom: f32) {
+        if !zoom.is_finite() || zoom <= 0.0 {
+            return;
+        }
+        self.centred_on = Some((bounds, zoom));
         self.follows = false;
         self.view = PreviewView::default();
     }

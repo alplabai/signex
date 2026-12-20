@@ -903,3 +903,44 @@ fn the_answer_of_a_board_with_many_findings_is_not_cut_at_the_panel_cap() {
     assert_eq!(got["violations"], shown["violations"], "{got}");
     assert_eq!(got["rows"].as_array().map(Vec::len), Some(total), "{got}");
 }
+
+/// #4098: on a new board (origin at stored (0, 80)) the clearance between
+/// GND (y = 0) and VCC (y = 0.35) is at stored y = 0.175. `show_drc_violation`
+/// and `filter_drc_results` answer it in the edit frame, 79.825 mm above
+/// the origin; the panel row keeps the stored point the canvas zooms to.
+#[test]
+fn a_findings_place_is_answered_in_the_edit_frame() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir);
+    assert_eq!(
+        app.document_state
+            .pcb_board(&path)
+            .unwrap()
+            .options
+            .origin
+            .at,
+        Point::new(0.0, 80.0)
+    );
+    run_drc(&mut app);
+    let key = key_of(&app, "builtin::clearance");
+    let id = format!("id={key}");
+    let shown = answer(run(
+        &mut app,
+        "show_drc_violation",
+        &[&document(&path), &id],
+    ));
+    let y = shown["at_mm"][1].as_f64().expect("a number");
+    assert!((y - 79.825).abs() < 1e-9, "{shown}");
+    let listed = answer(run(
+        &mut app,
+        "filter_drc_results",
+        &[&document(&path), "rule=builtin::clearance"],
+    ));
+    assert_eq!(listed["rows"][0]["at_mm"][1], "79.825", "{listed}");
+    let row = rows(&app)
+        .into_iter()
+        .find(|r| r.rule == "builtin::clearance")
+        .expect("the row");
+    assert_eq!(row.y_mm, "0.175", "the row keeps the stored point");
+}

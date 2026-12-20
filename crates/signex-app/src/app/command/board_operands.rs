@@ -133,21 +133,34 @@ pub(super) fn fix_drc_violation(app: &mut Signex, args: &CommandArgs) -> Ran {
 
 /// `fix_drc document=.. [rule=<kind>] [dry_run=]` (#2940): fix every
 /// finding of one rule kind, or of every kind with a fix (`all` or left out).
+/// The kind is named as `check_drc` prints it (`builtin::clearance`) or
+/// without the prefix (`clearance`).
 pub(super) fn fix_drc(app: &mut Signex, args: &CommandArgs) -> Ran {
     fix_started((|| {
         let board = named_board(app, args, "`fix_drc`")?;
         let rule = match filter_text(args, "rule") {
             None => None,
-            Some(token) => Some(FixRule::parse(token).ok_or_else(|| {
-                let kinds: Vec<&str> = FixRule::ALL.iter().map(|r| r.token()).collect();
-                format!(
-                    "`{token}` is not a rule with a fix; one of {}",
-                    kinds.join(", ")
-                )
-            })?),
+            Some(token) => Some(FixRule::parse(token).ok_or_else(|| no_fix_for(token))?),
         };
         app.start_fix_drc("fix_drc", args, board, FixScope::Every(rule), dry_run(args))
     })())
+}
+
+/// Why `fix_drc rule=<token>` is refused: the rules that have a fix and,
+/// for a short, how to remove its copper instead.
+fn no_fix_for(token: &str) -> String {
+    let kinds: Vec<&str> = FixRule::ALL.iter().map(|r| r.token()).collect();
+    let kind = token.strip_prefix("builtin::").unwrap_or(token);
+    let short = if kind.eq_ignore_ascii_case("short") {
+        " A short has no automatic fix: remove the offending copper with \
+         `delete_selection document=<board> ids=<track or via ids>`."
+    } else {
+        ""
+    };
+    format!(
+        "`{token}` is not a rule with a fix; one of {}.{short}",
+        kinds.join(", ")
+    )
 }
 
 /// A filter operand: left out or `all` is every value.

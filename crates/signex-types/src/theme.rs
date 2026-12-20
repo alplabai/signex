@@ -395,6 +395,10 @@ pub struct CanvasColors {
     /// Harness connector and entry fill; `None` uses the paper.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub harness_soft: Option<Color>,
+    /// Sheet frame and title-block lines: the theme's `line_strong` token;
+    /// `None` uses the body colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame_line: Option<Color>,
 }
 
 /// The colour each PCB layer family is listed with. The board edge and
@@ -625,6 +629,7 @@ const GRAPHITE_LIGHT_CANVAS: CanvasColors = CanvasColors {
     board_sheet: None,
     harness: s(0x6B, 0x4F, 0xA0),
     harness_soft: s(0xEF, 0xEA, 0xF8),
+    frame_line: GRAPHITE_LIGHT_TOKENS.extended.line_strong,
 };
 
 const GRAPHITE_DARK_TOKENS: ThemeTokens = ThemeTokens {
@@ -716,6 +721,7 @@ const GRAPHITE_DARK_CANVAS: CanvasColors = CanvasColors {
     board_sheet: s(0x6E, 0x70, 0x75),
     harness: s(0xB7, 0x9C, 0xF0),
     harness_soft: s(0x26, 0x1F, 0x36),
+    frame_line: GRAPHITE_DARK_TOKENS.extended.line_strong,
 };
 
 /// Red top and blue bottom copper, the common board-layer convention.

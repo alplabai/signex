@@ -525,7 +525,10 @@ fn ui_during_checkout(message: &UiMsg) -> DuringCheckout {
 /// results of queries are held. An edit's reads or a check's run landing is
 /// refused: a switch does not start while one is in flight, so one that
 /// lands now is stale, and applying it after the checkout would put the old
-/// branch's content into a reloaded document. Every variant is named.
+/// branch's content into a reloaded document. The check a landed edit's
+/// answer waits for (#4114) is in flight too, so no checkout starts before
+/// it lands; holding it is only a guard, as it changes nothing. Every
+/// variant is named.
 fn agent_during_checkout(message: &AgentMsg) -> DuringCheckout {
     match message {
         AgentMsg::Request(_) => DuringCheckout::Run,
@@ -539,6 +542,7 @@ fn agent_during_checkout(message: &AgentMsg) -> DuringCheckout {
         | AgentMsg::AnnotationsListed(_)
         | AgentMsg::NotebookRead(_)
         | AgentMsg::QueryAnswered(_)
+        | AgentMsg::CopperChecked(_)
         | AgentMsg::ConnectionOpened { .. }
         | AgentMsg::ConnectionClosed { .. }
         | AgentMsg::ApprovalTimedOut { .. }

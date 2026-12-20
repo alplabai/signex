@@ -12,7 +12,7 @@ use signex_types::typed_point::{PointRefused, is_bracketed_point, split_typed_po
 use uuid::Uuid;
 
 use crate::app::document_ids::DocumentTarget;
-use crate::command::catalog::{Operand, OperandKind, metadata_for};
+use crate::command::catalog::{Operand, OperandKind, ids_take_designators, metadata_for};
 use crate::keymap::AppCommandId;
 
 use super::CommandArgs;
@@ -267,7 +267,11 @@ impl CommandArgs {
                         command: command.as_str().to_string(),
                         operand: name.to_string(),
                     })?;
-            let value = parse_value(operand, text)?;
+            let value = if operand.name == "ids" && ids_take_designators(command.as_str()) {
+                parse_footprint_ids(text)?
+            } else {
+                parse_value(operand, text)?
+            };
             if values.insert(name.to_string(), value).is_some() {
                 return Err(OperandError::Duplicate(name.to_string()));
             }
@@ -468,6 +472,23 @@ pub(crate) fn parse_targets(operand: &str, text: &str) -> Result<Vec<Uuid>, Oper
         }
     }
     Ok(ids)
+}
+
+/// A footprint `ids` list, uuids or designators (`IDS_TAKE_DESIGNATORS`):
+/// all uuids are targets, as [`parse_targets`] reads them; a list with a
+/// designator in it stays text, which the handler resolves on its board.
+/// Refused as a uuid list is when empty or too long.
+fn parse_footprint_ids(text: &str) -> Result<OperandValue, OperandError> {
+    match parse_targets("ids", text) {
+        Ok(ids) => Ok(OperandValue::Targets(ids)),
+        Err(OperandError::Invalid { .. })
+            if !text.chars().any(char::is_control)
+                && text.split(',').any(|part| !part.trim().is_empty()) =>
+        {
+            Ok(OperandValue::Text(text.to_string()))
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// Whether both sides of the first `.` are numbers (`1.5`, `10.16`).

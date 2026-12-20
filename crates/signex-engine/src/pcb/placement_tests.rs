@@ -412,6 +412,19 @@ fn a_component_is_found_by_its_designator_once() {
     assert!(by_designator(&b, "U2").unwrap_err().contains("several"));
 }
 
+/// A shared designator is refused naming every footprint that carries it,
+/// so a command client can name the one it means by uuid.
+#[test]
+fn a_shared_designator_is_refused_naming_both_uuids() {
+    let mut b = board();
+    b.footprints[2].reference = "U2".into();
+    let other = b.footprints[2].uuid;
+    let why = by_designator(&b, "U2").unwrap_err();
+    assert!(why.contains(&id(2).to_string()), "{why}");
+    assert!(why.contains(&other.to_string()), "{why}");
+    assert!(why.contains("by its uuid"), "{why}");
+}
+
 /// #2326: a uuid names the board item of its kind; a pad's uuid is no board
 /// item (its footprint is), nor is an unknown one.
 #[test]

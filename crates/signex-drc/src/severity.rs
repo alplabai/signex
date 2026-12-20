@@ -12,7 +12,7 @@ use crate::{LimitKind, UserRule, ViolationKind};
 
 impl ViolationKind {
     /// Every kind, most severe first (the report order).
-    pub const ALL: [ViolationKind; 23] = [
+    pub const ALL: [ViolationKind; 24] = [
         ViolationKind::Short,
         ViolationKind::Clearance,
         ViolationKind::Unconnected,
@@ -36,6 +36,7 @@ impl ViolationKind {
         ViolationKind::BodyClearance,
         ViolationKind::PocketOverlap,
         ViolationKind::PocketCopper,
+        ViolationKind::PartOutsideBoard,
     ];
 
     /// Stable rule id, stored in profiles and projects; never renamed.
@@ -64,6 +65,7 @@ impl ViolationKind {
             ViolationKind::BodyClearance => "builtin::body_clearance",
             ViolationKind::PocketOverlap => "builtin::pocket_overlap",
             ViolationKind::PocketCopper => "builtin::pocket_copper",
+            ViolationKind::PartOutsideBoard => "builtin::part_outside_board",
         }
     }
 
@@ -97,7 +99,8 @@ impl ViolationKind {
             | ViolationKind::ComponentHeight
             | ViolationKind::BodyClearance
             | ViolationKind::PocketOverlap
-            | ViolationKind::PocketCopper => Severity::Error,
+            | ViolationKind::PocketCopper
+            | ViolationKind::PartOutsideBoard => Severity::Error,
         }
     }
 
@@ -110,7 +113,8 @@ impl ViolationKind {
             | ViolationKind::Keepout
             | ViolationKind::PartOutsideRoom
             | ViolationKind::PocketOverlap
-            | ViolationKind::PocketCopper => &[],
+            | ViolationKind::PocketCopper
+            | ViolationKind::PartOutsideBoard => &[],
             ViolationKind::TrackWidth => &[LimitKind::MinTrackWidth, LimitKind::MaxTrackWidth],
             ViolationKind::ViaDiameter => &[LimitKind::MinViaDiameter],
             ViolationKind::ViaDrill => &[LimitKind::MinViaDrill],
