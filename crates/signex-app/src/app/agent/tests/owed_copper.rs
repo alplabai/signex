@@ -178,7 +178,11 @@ fn a_via_on_the_socket_is_answered_once_its_check_lands() {
     let in_flight = app.document_state.agent_edits.in_flight;
     let via = json!({"document": path.display().to_string(), "at": "P1.1", "net": "A"});
     let pending = call_pending(&mut app, "place_board_via", via);
-    assert_eq!(app.agent.owed_copper.len(), 1, "its answer waits for the check");
+    assert_eq!(
+        app.agent.owed_copper.len(),
+        1,
+        "its answer waits for the check"
+    );
 
     let reply = settle_pending(&mut app, pending);
     assert_eq!(reply["status"], "answered", "{reply}");
@@ -233,20 +237,28 @@ fn a_dragging_move_on_the_socket_warns_in_its_reply_once_the_check_lands() {
         "document": path.display().to_string(), "id": R1.to_string(), "at": [at.x, at.y]
     });
     let pending = call_pending(&mut app, "set_footprint_position", args);
-    assert_eq!(app.agent.owed_copper.len(), 1, "its answer waits for the check");
+    assert_eq!(
+        app.agent.owed_copper.len(),
+        1,
+        "its answer waits for the check"
+    );
 
     let reply = settle_pending(&mut app, pending);
     assert_eq!(reply["status"], "answered", "{reply}");
     let dragged = reply["data"]["dragged"].as_array().expect("dragged");
     assert!(
-        dragged.iter().any(|d| d["id"] == TRACK.to_string().as_str()),
+        dragged
+            .iter()
+            .any(|d| d["id"] == TRACK.to_string().as_str()),
         "{reply}"
     );
     let lines: Vec<&str> = (reply["messages"].as_array().expect("messages").iter())
         .filter_map(|line| line["message"].as_str())
         .collect();
     assert!(
-        lines.iter().any(|line| line.contains("now touches another net's copper")),
+        lines
+            .iter()
+            .any(|line| line.contains("now touches another net's copper")),
         "{lines:?}"
     );
     assert_settled(&app, in_flight);
@@ -262,7 +274,9 @@ fn a_journaled_route_is_one_ran_line_and_one_undo_group() {
     app.agent.journals_on = true;
     let pending = call_pending(&mut app, "place_board_quick_route", route(&path));
     let engine = app.document_state.board_engine(&path).expect("the board");
-    let group = engine.next_undo_group().expect("the route's step has a group");
+    let group = engine
+        .next_undo_group()
+        .expect("the route's step has a group");
     assert!(app.document_state.undo_groups.contains_key(&group));
 
     let reply = settle_pending(&mut app, pending);
@@ -276,7 +290,10 @@ fn a_journaled_route_is_one_ran_line_and_one_undo_group() {
     // The journal reads sheet revisions; a board line has none either side.
     assert!(entries[0].revision_before.is_none(), "{entries:?}");
     assert!(entries[0].revision_after.is_none(), "{entries:?}");
-    let undone = app.document_state.undo_board(&path).expect("the board undoes");
+    let undone = app
+        .document_state
+        .undo_board(&path)
+        .expect("the board undoes");
     assert!(undone, "the route's step is taken back");
     let tracks = app.document_state.pcb_board(&path).unwrap().segments.len();
     assert_eq!(tracks, 0, "the route is gone");

@@ -48,24 +48,40 @@ pub(super) fn place_board_track(app: &mut Signex, args: &CommandArgs) -> Ran {
 /// `place_board_quick_route`, as `place_board_track`: straight legs at the
 /// rule width, other nets not avoided.
 pub(super) fn place_board_quick_route(app: &mut Signex, args: &CommandArgs) -> Ran {
-    route(app, args, (BoardPlaceTool::QuickRoute, "place_board_quick_route"))
+    route(
+        app,
+        args,
+        (BoardPlaceTool::QuickRoute, "place_board_quick_route"),
+    )
 }
 
 /// `place_board_route`, as `place_board_track` with `mode=walkaround|shove`.
 pub(super) fn place_board_route(app: &mut Signex, args: &CommandArgs) -> Ran {
-    route(app, args, (BoardPlaceTool::InteractiveRouting, "place_board_route"))
+    route(
+        app,
+        args,
+        (BoardPlaceTool::InteractiveRouting, "place_board_route"),
+    )
 }
 
 /// `place_board_diff_pair document=.. net=.. start=.. end=.. [through=..]
 /// [layer=..] [corner=..] [dry_run=..]`.
 pub(super) fn place_board_diff_pair(app: &mut Signex, args: &CommandArgs) -> Ran {
-    route(app, args, (BoardPlaceTool::DiffPairRouting, "place_board_diff_pair"))
+    route(
+        app,
+        args,
+        (BoardPlaceTool::DiffPairRouting, "place_board_diff_pair"),
+    )
 }
 
 /// `place_board_multi_route document=.. nets=a,b,.. start=.. end=..
 /// [through=..] [layer=..] [corner=..] [dry_run=..]`.
 pub(super) fn place_board_multi_route(app: &mut Signex, args: &CommandArgs) -> Ran {
-    route(app, args, (BoardPlaceTool::MultiRoute, "place_board_multi_route"))
+    route(
+        app,
+        args,
+        (BoardPlaceTool::MultiRoute, "place_board_multi_route"),
+    )
 }
 
 /// The route command `id` with the tool `tool`: it lands at once and is
@@ -185,7 +201,13 @@ fn route_drc(
         preview,
     } = check;
     let after = copper_findings::checked_board(board, preview.as_ref())?;
-    Ok(CopperCheck::new(path, rules, before, after, route_copper(made)))
+    Ok(CopperCheck::new(
+        path,
+        rules,
+        before,
+        after,
+        route_copper(made),
+    ))
 }
 
 /// The check of a new via: on the board after it (as a dry run would leave

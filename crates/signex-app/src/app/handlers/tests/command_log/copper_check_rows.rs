@@ -99,7 +99,13 @@ fn a_persons_dragging_move_settles_its_row_once_its_check_lands() {
     ];
     let seq = run_logged_and_landed(&mut app, "set_footprint_position", &operands);
 
-    let row = app.ui_state.command_log.log.row(seq).expect("the row").clone();
+    let row = app
+        .ui_state
+        .command_log
+        .log
+        .row(seq)
+        .expect("the row")
+        .clone();
     assert_eq!(row.outcome, LogOutcome::Ok(None));
     let line = row.result_line.expect("a result line");
     assert!(line.contains("designator=R1"), "{line}");
@@ -118,7 +124,13 @@ fn a_persons_route_row_settles_and_its_replay_is_refused() {
     ];
     let seq = run_logged_and_landed(&mut app, "place_board_quick_route", &operands);
 
-    let row = app.ui_state.command_log.log.row(seq).expect("the row").clone();
+    let row = app
+        .ui_state
+        .command_log
+        .log
+        .row(seq)
+        .expect("the row")
+        .clone();
     assert_eq!(row.outcome, LogOutcome::Ok(None));
     assert!(app.document_state.agent_edits.finished.is_empty());
     replay(&mut app, seq);

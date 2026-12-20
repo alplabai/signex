@@ -15,11 +15,11 @@ use signex_types::pcb::{PcbBoard, Point, Segment};
 use signex_types::pcb_layer::CopperLayer;
 use uuid::Uuid;
 
-use crate::app::{Message, Signex};
 use crate::app::command::copper_findings;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::handlers::pcb_tool::RouteMade;
+use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
 /// A footprint `P<n>` holding one round 1 mm top pad at (`x`, `y`).
@@ -389,7 +389,10 @@ fn a_route_is_answered_once_its_check_lands_off_the_ui_thread() {
 
     let now = app.document_state.pcb_board(&path).unwrap().segments.len();
     assert!(now > tracks, "the route landed at once");
-    assert!(app.owes_copper_check(ticket), "its answer waits for the check");
+    assert!(
+        app.owes_copper_check(ticket),
+        "its answer waits for the check"
+    );
     assert_eq!(app.take_finished_edit(ticket), None, "no answer yet");
     let answer = landed(&mut app, ticket, task);
     let short = findings(&answer)
@@ -397,7 +400,11 @@ fn a_route_is_answered_once_its_check_lands_off_the_ui_thread() {
         .any(|f| f["rule"] == ViolationKind::Short.rule_id());
     assert!(short, "the short the route made: {answer}");
     assert!(!app.owes_copper_check(ticket), "answered once");
-    assert_eq!(copper_findings::report_runs(), runs, "no DRC on the UI thread");
+    assert_eq!(
+        copper_findings::report_runs(),
+        runs,
+        "no DRC on the UI thread"
+    );
 }
 
 /// The counter the test above reads counts a check on the thread that runs
@@ -423,7 +430,10 @@ fn an_undo_before_the_check_lands_answers_null_with_the_reason() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = open(dir.path(), board(vec![across()]));
     let (ticket, task) = route_dispatched(&mut app, &path);
-    let undone = app.document_state.undo_board(&path).expect("the board undoes");
+    let undone = app
+        .document_state
+        .undo_board(&path)
+        .expect("the board undoes");
     assert!(undone, "the route is taken back");
 
     let answer = landed(&mut app, ticket, task);
@@ -432,5 +442,8 @@ fn an_undo_before_the_check_lands_answers_null_with_the_reason() {
     assert_eq!(answer["drc_reason"], why, "{answer}");
     let summary = answer["drc_summary"].as_str().expect("a summary line");
     assert!(summary.contains(why), "{summary}");
-    assert!(!made_ids(&answer).is_empty(), "the route's own fields: {answer}");
+    assert!(
+        !made_ids(&answer).is_empty(),
+        "the route's own fields: {answer}"
+    );
 }

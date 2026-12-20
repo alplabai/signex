@@ -152,7 +152,10 @@ fn rekey_copper_checks(app: &mut Signex, old: &Path, new: &Path) {
 
 fn copper_check_landed(app: &mut Signex, checked: &CopperChecked) -> Task<Message> {
     let Some(owed) = app.agent.owed_copper.remove(&checked.ticket) else {
-        tracing::warn!(ticket = checked.ticket, "a check landed that no answer waits for");
+        tracing::warn!(
+            ticket = checked.ticket,
+            "a check landed that no answer waits for"
+        );
         return Task::none();
     };
     app.document_state.agent_edit_landed();

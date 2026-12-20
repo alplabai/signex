@@ -512,7 +512,10 @@ fn note_placement_cancelled(app: &mut Signex) {
 }
 
 fn settle_checked_row(app: &mut Signex, seq: u64, answer: &Value) {
-    app.ui_state.command_log.log.settle(seq, LogOutcome::Ok(None));
+    app.ui_state
+        .command_log
+        .log
+        .settle(seq, LogOutcome::Ok(None));
     app.note_result_line(seq, Some(answer));
     app.sync_command_log_panel_ctx();
 }

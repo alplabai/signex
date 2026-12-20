@@ -33,7 +33,10 @@ fn answer_drc_one_run_on_a_named_board() {
     let board_path = Path::new(&named).to_path_buf();
     let text = std::fs::read_to_string(&board_path).expect("read the board");
     if text.starts_with(LFS_POINTER) {
-        eprintln!("{}: skipped, a Git LFS pointer; run `git lfs pull`", board_path.display());
+        eprintln!(
+            "{}: skipped, a Git LFS pointer; run `git lfs pull`",
+            board_path.display()
+        );
         return;
     }
     let board = SnxPcb::parse(&text).expect("parse the board").board;

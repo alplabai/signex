@@ -118,7 +118,13 @@ fn new_findings(
     ids: &BTreeSet<String>,
 ) -> Result<CopperCheck, String> {
     let (rules, _) = app.board_design_rules(path, after)?;
-    Ok(CopperCheck::new(path, rules, Some(before), after, ids.clone()))
+    Ok(CopperCheck::new(
+        path,
+        rules,
+        Some(before),
+        after,
+        ids.clone(),
+    ))
 }
 
 /// What the landed check of the `dragged` copper says in Messages: a WARN

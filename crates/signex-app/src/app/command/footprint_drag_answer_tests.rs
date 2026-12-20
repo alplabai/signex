@@ -12,9 +12,9 @@ use serde_json::{Value, json};
 use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
-use crate::app::{Message, Signex};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
 const R1: Uuid = Uuid::from_u128(7);
@@ -307,7 +307,10 @@ fn a_move_undone_before_its_check_lands_warns_of_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with_board(dir.path());
     let (ticket, task, _) = move_dispatched(&mut app, &path);
-    let undone = app.document_state.undo_board(&path).expect("the board undoes");
+    let undone = app
+        .document_state
+        .undo_board(&path)
+        .expect("the board undoes");
     assert!(undone, "the move is taken back");
 
     let (answer, lines) = landed(&mut app, ticket, task);
