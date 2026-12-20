@@ -70,20 +70,29 @@ pub(crate) struct RouteLanded {
     pub removed: Vec<BoardItemId>,
     pub glossed: Vec<Uuid>,
     pub gloss_skipped: Option<GlossSkip>,
-    /// For a dry run, the board as the route would leave it, for the
-    /// answer's DRC (`None` for a landed route, or when the step would not
-    /// apply).
-    pub preview: Option<PcbBoard>,
+    pub check: RouteCheck,
+}
+
+/// What the answer's DRC of a route reads (`docs/CLI.md`, "Routing a
+/// board"): the rules the route was planned with, compiled once; the board
+/// before the route only when the route pushed existing tracks (their
+/// findings from before are then not listed); for a dry run, the board the
+/// route would leave, or why its commands would not apply.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RouteCheck {
+    pub rules: DrcRules,
+    pub before: Option<PcbBoard>,
+    pub preview: Option<Result<PcbBoard, String>>,
 }
 
 /// What a via order placed, or for a dry run would place: the via, the
 /// board revision after it (before it, for a dry run) and, for a dry run,
-/// the board as it would be (see [`RouteLanded::preview`]).
+/// the board as it would be (see [`RouteCheck::preview`]).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ViaLanded {
     pub via: Via,
     pub revision: u64,
-    pub preview: Option<PcbBoard>,
+    pub preview: Option<Result<PcbBoard, String>>,
 }
 
 /// What an order made, or for a dry run would make.
@@ -160,7 +169,7 @@ fn run_route_order(
     path: &Path,
     order: &RouteOrder,
 ) -> Result<RouteLanded, Translatable> {
-    let (made, commands, removed, glossed, gloss_skipped, preview) = {
+    let (made, commands, removed, glossed, gloss_skipped, check) = {
         let board = app
             .document_state
             .pcb_board(path)
@@ -215,8 +224,8 @@ fn run_route_order(
             })?;
             commands.push(join);
         }
-        let preview = dry_board(board, &commands, order.dry_run);
-        (made, commands, removed, glossed, gloss_skipped, preview)
+        let check = route_check(board, &made, &commands, rules, order.dry_run);
+        (made, commands, removed, glossed, gloss_skipped, check)
     };
     let revision = app.land_order(path, order.tool, commands, order.dry_run)?;
     Ok(RouteLanded {
@@ -224,8 +233,25 @@ fn run_route_order(
         removed,
         glossed,
         gloss_skipped,
-        preview,
+        check,
     })
+}
+
+/// What the answer's DRC of `made` reads (`RouteCheck`): the board before
+/// the route only when it pushes existing tracks, the board a dry run of
+/// `commands` would leave.
+fn route_check(
+    board: &PcbBoard,
+    made: &RouteMade,
+    commands: &[BoardCommand],
+    rules: DrcRules,
+    dry_run: bool,
+) -> RouteCheck {
+    RouteCheck {
+        rules,
+        before: (!made.draft.shoved.is_empty()).then(|| board.clone()),
+        preview: dry_run.then(|| dry_board(board, commands)),
+    }
 }
 
 fn run_via_order(
@@ -240,7 +266,7 @@ fn run_via_order(
             .pcb_board(path)
             .ok_or_else(|| gone(tool))?;
         let via = plan_via(board, order)?;
-        let preview = dry_board(board, &[add_via(&via)], order.dry_run);
+        let preview = order.dry_run.then(|| dry_board(board, &[add_via(&via)]));
         (via, preview)
     };
     let revision = app.land_order(path, tool, vec![add_via(&via)], order.dry_run)?;
@@ -258,15 +284,13 @@ fn add_via(via: &Via) -> BoardCommand {
 }
 
 /// For a dry run, the board `commands` would leave of `board`, run on a
-/// copy so the answer can be checked; `None` for a run that lands, or
-/// when the commands would not apply.
-fn dry_board(board: &PcbBoard, commands: &[BoardCommand], dry_run: bool) -> Option<PcbBoard> {
-    if !dry_run {
-        return None;
-    }
+/// copy so the answer can be checked; why not, when they would not apply.
+fn dry_board(board: &PcbBoard, commands: &[BoardCommand]) -> Result<PcbBoard, String> {
     let mut scratch = BoardEngine::new(board.clone(), 0);
-    scratch.execute_batch(commands.to_vec()).ok()?;
-    Some(scratch.into_board())
+    scratch
+        .execute_batch(commands.to_vec())
+        .map_err(|error| format!("the command would not apply: {error}"))?;
+    Ok(scratch.into_board())
 }
 
 fn land_order(

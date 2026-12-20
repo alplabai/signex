@@ -10,8 +10,8 @@
 //! are what the
 //! Component view's Rotation and Layer rows set. A locked footprint refuses
 //! the whole edit with the reason, and nothing changes. The answer is each
-//! footprint as it is after the edit; a move's also lists the tracks it
-//! dragged (`dragged_tracks`).
+//! footprint as it is after the edit; a move's also lists the tracks and
+//! arcs it dragged (`dragged_tracks`).
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -205,8 +205,8 @@ fn run_footprint_step(
         .map_err(|error| error.to_string())
 }
 
-/// Whether an edit's answer lists the tracks it dragged (P6): only a
-/// move takes tracks along.
+/// Whether an edit's answer lists the copper it dragged
+/// (`dragged_tracks`): only a move takes tracks and arcs along.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Drags {
     Listed,

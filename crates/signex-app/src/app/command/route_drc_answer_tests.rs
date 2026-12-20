@@ -1,16 +1,22 @@
-//! P5 (docs/DECISIONS.md, 2026-12-20): a route command's answer lists the
-//! DRC findings its own copper made, in `check_drc`'s shape, and says in
-//! one line when there are none; a finding the board had before the route
-//! is not listed.
+//! docs/DECISIONS.md, 2026-12-20: a route command's answer lists the DRC
+//! findings its own copper made, in `check_drc`'s shape, and says in one
+//! line when there are none; a finding the board had before the route is
+//! not listed, nor an old finding of a track it pushed; a check that cannot
+//! run answers `null` with the reason.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
-use signex_drc::ViolationKind;
-use signex_types::pcb::{PcbBoard, Point};
+use signex_drc::{DrcRules, ViolationKind};
+use signex_engine::pcb::route::RouteDraft;
+use signex_types::pcb::{PcbBoard, Point, Segment};
+use signex_types::pcb_layer::CopperLayer;
 use uuid::Uuid;
 
 use crate::app::Signex;
+use crate::app::command::copper_findings;
+use crate::app::handlers::pcb_tool::RouteMade;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::keymap::AppCommandId;
@@ -193,7 +199,7 @@ fn a_via_of_another_net_on_a_pad_lists_its_short() {
 }
 
 #[test]
-fn a_via_clear_of_other_nets_lists_no_short() {
+fn a_via_clear_of_other_nets_says_there_is_no_new_finding() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = open(dir.path(), board(vec![]));
     let origin = app.document_state.pcb_board(&path).unwrap().options.origin;
@@ -205,7 +211,105 @@ fn a_via_clear_of_other_nets_lists_no_short() {
     ];
     let answer = answered(&mut app, "place_board_via", &operands);
 
-    let short = findings(&answer).iter().any(|f| f["rule"] == ViolationKind::Short.rule_id());
-    assert!(!short, "{answer}");
+    assert_eq!(answer["drc"], json!([]), "{answer}");
+    assert_eq!(answer["drc_summary"], "DRC: no new finding on the new copper");
+}
+
+/// Net B's track 21 and net C's track 22 cross: the board's one short.
+fn crossing_board() -> PcbBoard {
+    let crossing = vec![
+        track(21, (20.0, -3.0), (20.0, 3.0), 2),
+        track(22, (17.0, 0.0), (23.0, 0.0), 3),
+    ];
+    serde_json::from_value(board(crossing)).unwrap()
+}
+
+/// A track a route pushed keeps its id: its short from before the route
+/// is not listed when the board before it is checked, and is without.
+#[test]
+fn an_old_finding_of_a_pushed_track_is_not_listed() {
+    let board = crossing_board();
+    let rules = DrcRules::for_board(&board, &[]).expect("rules");
+    let pushed = BTreeSet::from([Uuid::from_u128(21).to_string()]);
+    let path = Path::new("/b/board.snxpcb");
+
+    let compared = copper_findings::findings_on(path, &rules, Some(&board), &board, &pushed);
+    assert_eq!(compared.expect("checked"), Vec::new());
+    let alone = copper_findings::findings_on(path, &rules, None, &board, &pushed);
+    let alone = alone.expect("checked");
+    assert!(alone.iter().any(|f| f.rule == ViolationKind::Short.rule_id()), "{alone:?}");
+}
+
+/// A pushing route answers for the tracks it pushed, and lands with no
+/// finding on them that is not new.
+#[test]
+fn a_pushing_route_answers_for_the_tracks_it_pushed() {
+    let mut pushed_board = board(vec![
+        track(11, (2.0, 0.3), (8.0, 0.3), 2),
+        track(12, (2.0, 0.3), (2.0, 5.0), 2),
+        track(13, (8.0, 5.0), (8.0, 0.3), 2),
+    ]);
+    let net_b = [pad(3, 2.0, 5.0, (2, "B")), pad(4, 8.0, 5.0, (2, "B"))];
+    pushed_board["footprints"].as_array_mut().unwrap().extend(net_b);
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open(dir.path(), pushed_board);
+    let operands = [
+        format!("document={}", path.display()),
+        "start=P1.1".to_string(),
+        "end=P2.1".to_string(),
+        "mode=shove".to_string(),
+    ];
+    let answer = answered(&mut app, "place_board_route", &operands);
+
+    let pushed = answer["pushed"].as_array().expect("pushed");
+    assert!(pushed.contains(&json!(Uuid::from_u128(11).to_string())), "{answer}");
+    let made = made_ids(&answer);
+    for finding in findings(&answer) {
+        let items = finding["items"].as_array().unwrap();
+        let ours = |item: &Value| {
+            pushed.contains(item) || made.iter().any(|id| item == id.as_str())
+        };
+        assert!(items.iter().any(ours), "{finding}");
+    }
     assert!(answer["drc_summary"].as_str().is_some(), "{answer}");
+}
+
+/// The copper a route answers for: its tracks and vias, and the tracks of
+/// other nets it pushed.
+#[test]
+fn a_routes_copper_holds_the_tracks_it_pushed() {
+    let segment = |n: u128| -> Segment {
+        serde_json::from_value(track(n, (0.0, 0.0), (1.0, 0.0), 1)).unwrap()
+    };
+    let draft = RouteDraft {
+        tracks: vec![segment(31)],
+        shoved: vec![segment(32)],
+        ..RouteDraft::default()
+    };
+    let made = RouteMade {
+        draft,
+        joined: Vec::new(),
+        layer: CopperLayer::Top,
+        width_mm: 0.25,
+        nets: vec![1],
+        revision: 0,
+    };
+    let copper = super::route_copper(&made);
+    let id = |n: u128| Uuid::from_u128(n).to_string();
+    assert_eq!(copper, BTreeSet::from([id(31), id(32)]));
+}
+
+/// A check that cannot run (here a dry run whose commands would not apply)
+/// answers `"drc": null`, with the reason in `drc_summary`.
+#[test]
+fn a_check_that_cannot_run_answers_null_with_the_reason() {
+    let board = crossing_board();
+    let preview = Err("the command would not apply: a reason".to_string());
+    let found = copper_findings::checked_board(&board, Some(&preview)).map(|_| Vec::new());
+    let mut answer = json!({});
+    copper_findings::answer_drc(&mut answer, found);
+
+    assert_eq!(answer.get("drc"), Some(&Value::Null), "{answer}");
+    let why = "DRC was not run on the new copper: the command would not apply: a reason";
+    assert_eq!(answer["drc_summary"], why);
 }

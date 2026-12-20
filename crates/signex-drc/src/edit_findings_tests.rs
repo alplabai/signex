@@ -1,4 +1,5 @@
-//! P5, P6: only the findings that are new and name the edit's copper.
+//! The findings an edit's copper made (docs/DECISIONS.md, 2026-12-20):
+//! only those naming its copper and, with a check before it, only new ones.
 
 use std::collections::BTreeSet;
 
@@ -23,6 +24,10 @@ fn report(findings: Vec<Finding>) -> CheckReport {
     CheckReport::new("drc", findings, Vec::new(), Vec::new(), Vec::new())
 }
 
+fn ids(items: &[&str]) -> BTreeSet<String> {
+    items.iter().map(|id| id.to_string()).collect()
+}
+
 #[test]
 fn only_a_new_finding_on_the_edits_copper_is_listed() {
     let before = report(vec![finding("old", &["t1", "t2"])]);
@@ -30,8 +35,16 @@ fn only_a_new_finding_on_the_edits_copper_is_listed() {
     let new_elsewhere = finding("else", &["t3", "t4"]);
     let old_on_edit = finding("old", &["t1", "t2"]);
     let after = report(vec![old_on_edit, new_on_edit.clone(), new_elsewhere]);
-    let items: BTreeSet<String> = ["t9", "t1"].iter().map(|id| id.to_string()).collect();
+    let items = ids(&["t9", "t1"]);
 
-    assert_eq!(added_on(&before, &after, &items), vec![new_on_edit]);
-    assert!(added_on(&after, &after, &items).is_empty(), "nothing new");
+    assert_eq!(added_on(Some(&before), &after, &items), vec![new_on_edit]);
+    assert!(added_on(Some(&after), &after, &items).is_empty(), "nothing new");
+}
+
+#[test]
+fn without_a_check_before_every_finding_on_the_copper_is_listed() {
+    let on_copper = finding("a", &["t9", "t2"]);
+    let after = report(vec![on_copper.clone(), finding("b", &["t3", "t4"])]);
+
+    assert_eq!(added_on(None, &after, &ids(&["t9"])), vec![on_copper]);
 }

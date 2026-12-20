@@ -123,8 +123,9 @@ On the agent socket both are edits for the person's permission mode, which may a
   and resolved `at`, and `joins_ports` the power ports on a named pin's tip
   that the wire joins), `null` for an edit that only ran. A route edit's
   answer carries `drc` and `drc_summary`, the findings its own copper made,
-  and a `set_footprint_position` edit's carries `dragged`, the tracks it took
-  along (CLI.md, "Routing a board" and "Placing footprints on a board"). A
+  and a `set_footprint_position` edit's carries `dragged`, the tracks and
+  arcs it took along (CLI.md, "Routing a board" and "Placing footprints on
+  a board"). A
   wire edit sees the edits before it and is judged against the sheet as it
   stands, except for its ends: both are judged once every edit has run, on
   the sheet the list leaves, so a later edit of the list (a power port, a

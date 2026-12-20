@@ -3095,17 +3095,22 @@ ones). A via answers `{"document", "dry_run", "revision",
 "vias"}`.
 
 Every route command and the via also answer with the design rule findings
-their own copper made (P5, docs/DECISIONS.md 2026-12-20): DRC runs on the
-board before the command and after it (for a dry run, on a copy with the
-route applied), and `drc` lists each finding the second run has that the
-first did not and that names a track or via the command added, in
+their own copper made (docs/DECISIONS.md, 2026-12-20). DRC runs on the
+board after the command (for a dry run, on a copy with the route applied),
+and `drc` lists each finding that names the route's copper, in
 `check_drc`'s finding shape (`rule`, `severity`, `message`, `evidence`,
-`items`, `sheet`, `key`). `drc_summary` says it in one line: `DRC: no new
-finding on the new copper`, or how many are listed. A finding the board had
-before the command is not listed; `check_drc` reports the whole board. The
-board in memory is checked with Run DRC's rules, without reading a library,
-so a part's 3D body is its stored height. When the check cannot run, `drc`
-is `null` and `drc_summary` gives the reason.
+`items`, `sheet`, `key`). The route's copper is the tracks and vias it
+added and the tracks of other nets it pushed (`mode=shove`, which keep
+their ids). A finding the board had before the command is not listed: new
+copper has new ids, so no older finding names it, and when the route
+pushed tracks the board before it is checked too and a pushed track's
+findings from before are left out. `drc_summary` says it in one line: `DRC:
+no new finding on the new copper`, or how many are listed. `check_drc`
+reports the whole board. The board in memory is checked with the rules the
+route was planned with (Run DRC's), without reading a library, so a part's
+3D body is its stored height. When the check cannot run (for a dry run
+whose commands would not apply, say), `drc` is `null` and `drc_summary`
+gives the reason.
 
 Refused with the reason, nothing changed: a pad that is not on the board or
 names more than one pad, a layer the board does not have, a net it does not
@@ -3201,13 +3206,14 @@ anything changed; with `ids` the footprints are listed under `footprints`.
  "rotation": 90.0, "side": "bottom", "document": "<board path>", "changed": true}
 ```
 
-When `set_footprint_position` drags tracks (P6, docs/DECISIONS.md
-2026-12-20), its answer adds `dragged`: each track the move moved or bent,
-for every footprint named, as `{"id", "net"}` (`null` for no net). A
-dragged track that now touches copper of another net (a new DRC short on
-it, found as for the route answers above) is said as a WARN line in
-Messages, one per track and short, naming the track and the nets. A move
-that drags nothing answers as above, without `dragged`.
+When `set_footprint_position` drags copper (docs/DECISIONS.md,
+2026-12-20), its answer adds `dragged`: each track and copper arc the move
+moved or bent, for every footprint named, as `{"id", "net"}` (`null` for no
+net). Dragged copper that now touches copper of another net (a new DRC
+short on it: the board is checked before and after the move, since the
+dragged copper keeps its ids) is said as a WARN line in Messages, one per
+track or arc and short, naming it and the nets. A move that drags nothing
+answers as above, without `dragged`.
 
 Without operands (the palette, a key) each says to drag the footprint or to
 use the Component view.

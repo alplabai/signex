@@ -1,7 +1,8 @@
-//! P6 (docs/DECISIONS.md, 2026-12-20): `set_footprint_position` lists the
-//! tracks it dragged, by id and net, and warns in Messages when a dragged
-//! track now touches copper of another net; a move that drags nothing
-//! answers as before, and the list form lists the drags of every footprint.
+//! docs/DECISIONS.md, 2026-12-20: `set_footprint_position` lists the
+//! tracks and copper arcs it dragged, by id and net, and warns in Messages
+//! when dragged copper now touches copper of another net; a move that drags
+//! nothing answers as before, and the list form lists the drags of every
+//! footprint.
 
 use std::path::{Path, PathBuf};
 
@@ -18,10 +19,22 @@ const R1: Uuid = Uuid::from_u128(7);
 const C3: Uuid = Uuid::from_u128(9);
 const TRACK: Uuid = Uuid::from_u128(900);
 
+fn track(id: Uuid, a: (f64, f64), b: (f64, f64), net: u32) -> Value {
+    json!({
+        "uuid": id, "start": {"x": a.0, "y": a.1}, "end": {"x": b.0, "y": b.1},
+        "width": 0.25, "layer": "TopCopper", "net": net
+    })
+}
+
 /// R1 at (10, 10) with its net A pad 1 at (11, 10) and net A's track from
 /// (20, 10) onto it, C3 with no track at (10, 20), and net B's track from
 /// (15, 0) to (15, 9), clear of net A's; open in its tab.
 fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
+    app_with(dir, Vec::new(), Vec::new())
+}
+
+/// [`app_with_board`] with the tracks `more` and the copper arcs `arcs`.
+fn app_with(dir: &Path, more: Vec<Value>, arcs: Vec<Value>) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
     app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
@@ -37,21 +50,18 @@ fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
             }]
         })
     };
-    let track = |id: Uuid, a: (f64, f64), b: (f64, f64), net: u32| {
-        json!({
-            "uuid": id, "start": {"x": a.0, "y": a.1}, "end": {"x": b.0, "y": b.1},
-            "width": 0.25, "layer": "TopCopper", "net": net
-        })
-    };
+    let mut segments = vec![
+        track(TRACK, (20.0, 10.0), (11.0, 10.0), 1),
+        track(Uuid::from_u128(901), (15.0, 0.0), (15.0, 9.0), 2),
+    ];
+    segments.extend(more);
     let board: PcbBoard = serde_json::from_value(json!({
         "uuid": Uuid::from_u128(1),
         "setup": {"grid_size": 0.5, "trace_width": 0.25, "clearance": 0.2},
         "nets": [{"number": 1, "name": "A"}, {"number": 2, "name": "B"}],
         "footprints": [part(R1, "R1", 10.0, 10.0), part(C3, "C3", 10.0, 20.0)],
-        "segments": [
-            track(TRACK, (20.0, 10.0), (11.0, 10.0), 1),
-            track(Uuid::from_u128(901), (15.0, 0.0), (15.0, 9.0), 2)
-        ]
+        "segments": segments,
+        "free": {"arcs": arcs}
     }))
     .unwrap();
     app.open_pcb_tab(path.clone(), "board".into(), board);
@@ -169,4 +179,39 @@ fn the_list_form_lists_the_tracks_every_footprint_dragged() {
 
     assert_eq!(answer["footprints"].as_array().map(Vec::len), Some(2));
     assert!(dragged_ids(&answer).contains(&TRACK.to_string()), "{answer}");
+}
+
+/// Net A's copper arc from R1's pad (11, 10) through (16, 15) to C3's pad
+/// (11, 20). R1 and C3 moved 2 mm right together shift it whole, its
+/// middle onto net B's track at y = 15: it is listed and warned of.
+#[test]
+fn a_dragged_copper_arc_is_listed_and_warned_of() {
+    let arc = Uuid::from_u128(950);
+    let arcs = vec![json!({
+        "uuid": arc, "start": {"x": 11.0, "y": 10.0}, "mid": {"x": 16.0, "y": 15.0},
+        "end": {"x": 11.0, "y": 20.0}, "width": 0.25, "layer": "TopCopper", "net": 1
+    })];
+    let net_b = vec![track(Uuid::from_u128(902), (17.0, 15.0), (19.0, 15.0), 2)];
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), net_b, arcs);
+    let origin = app.document_state.pcb_board(&path).unwrap().options.origin;
+    let (a, b) = (
+        origin.to_user(Point::new(12.0, 10.0)),
+        origin.to_user(Point::new(12.0, 20.0)),
+    );
+    let operands = [
+        format!("ids={R1},{C3}"),
+        format!("points={},{};{},{}", a.x, a.y, b.x, b.y),
+    ];
+    let (answer, lines) = moved(&mut app, &path, &operands);
+
+    assert!(dragged_ids(&answer).contains(&arc.to_string()), "{answer}");
+    let listed = answer["dragged"].as_array().unwrap();
+    let entry = listed.iter().find(|d| d["id"] == arc.to_string().as_str());
+    assert_eq!(entry.map(|d| &d["net"]), Some(&json!("A")), "{answer}");
+    let warned = touches(&lines);
+    assert!(
+        warned.iter().any(|line| line.contains(&arc.to_string())),
+        "a WARN line for the arc: {lines:?}"
+    );
 }

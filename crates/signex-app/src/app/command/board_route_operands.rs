@@ -14,6 +14,7 @@ use iced::Task;
 use serde_json::{Value, json};
 use signex_engine::pcb::route::{GlossEffort, LoopRemoval, RouteGloss, RouteMode};
 use signex_i18n::{Translatable, ids};
+use signex_types::check::Finding;
 use signex_types::corner::{CornerMode, CornerRule};
 use signex_types::format::{mm_as_stored_nm, parse_pcb_layer, pcb_layer_token};
 use signex_types::pcb::{PcbBoard, Point, Segment, Via};
@@ -27,7 +28,7 @@ use super::operand_mm::operand_mm;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::handlers::pcb_tool::{
-    RouteLanded, RouteMade, RouteOrder, ViaLanded, ViaOrder, tool_refusal,
+    RouteCheck, RouteLanded, RouteMade, RouteOrder, ViaLanded, ViaOrder, tool_refusal,
 };
 use crate::app::pcb_tools::BoardPlaceTool;
 
@@ -78,13 +79,12 @@ fn route(app: &mut Signex, args: &CommandArgs, tool: BoardPlaceTool) -> Ran {
         Ok(order) => order,
         Err(why) => return disabled(why),
     };
-    let checked = copper_findings::board_findings(app, &path, board);
     let RouteLanded {
         made,
         removed,
         glossed,
         gloss_skipped,
-        preview,
+        check,
     } = match app.run_route_order(&path, &order) {
         Ok(landed) => landed,
         Err(why) => return disabled(why),
@@ -93,13 +93,7 @@ fn route(app: &mut Signex, args: &CommandArgs, tool: BoardPlaceTool) -> Ran {
         return refused("the board is not open");
     };
     let mut answer = route_answer(board, &path, &order, &made);
-    let after = if order.dry_run {
-        preview.as_ref()
-    } else {
-        Some(board)
-    };
-    let found = copper_findings::route_findings(app, &path, checked, after, &route_copper(&made));
-    copper_findings::answer_drc(&mut answer, found);
+    copper_findings::answer_drc(&mut answer, route_drc(&path, &check, board, &made));
     let removed: Vec<String> = removed.iter().map(|id| id.uuid().to_string()).collect();
     answer["removed"] = json!(removed);
     let ids = |uuids: &[Uuid]| uuids.iter().map(Uuid::to_string).collect::<Vec<_>>();
@@ -125,7 +119,6 @@ pub(super) fn place_board_via(app: &mut Signex, args: &CommandArgs) -> Ran {
         Ok(order) => order,
         Err(why) => return disabled(why),
     };
-    let checked = copper_findings::board_findings(app, &path, board);
     let ViaLanded {
         via,
         revision,
@@ -143,23 +136,49 @@ pub(super) fn place_board_via(app: &mut Signex, args: &CommandArgs) -> Ran {
         "revision": revision,
         "vias": [via_json(board, &via)],
     });
-    let after = if order.dry_run {
-        preview.as_ref()
-    } else {
-        Some(board)
-    };
-    let copper = BTreeSet::from([via.uuid.to_string()]);
-    let found = copper_findings::route_findings(app, &path, checked, after, &copper);
+    let found = via_drc(app, &path, board, preview.as_ref(), &via);
     copper_findings::answer_drc(&mut answer, found);
     (CommandOutcome::Answered(answer), Task::none())
 }
 
-/// The ids of the tracks and vias a route made, as a finding's `items`
-/// writes them.
+/// The findings a route's copper made: on the board after it (as a dry run
+/// would leave it), with the rules it was planned with; compared with the
+/// board before it only when it pushed existing tracks.
+fn route_drc(
+    path: &Path,
+    check: &RouteCheck,
+    board: &PcbBoard,
+    made: &RouteMade,
+) -> Result<Vec<Finding>, String> {
+    let after = copper_findings::checked_board(board, check.preview.as_ref())?;
+    let before = check.before.as_ref();
+    copper_findings::findings_on(path, &check.rules, before, after, &route_copper(made))
+}
+
+/// The findings a new via made: on the board after it (as a dry run would
+/// leave it). The via is new copper, so no check before it is needed.
+fn via_drc(
+    app: &Signex,
+    path: &Path,
+    board: &PcbBoard,
+    preview: Option<&Result<PcbBoard, String>>,
+    via: &Via,
+) -> Result<Vec<Finding>, String> {
+    let after = copper_findings::checked_board(board, preview)?;
+    let (rules, _) = app.board_design_rules(path, after)?;
+    let copper = BTreeSet::from([via.uuid.to_string()]);
+    copper_findings::findings_on(path, &rules, None, after, &copper)
+}
+
+/// The ids of the copper a route made or moved, as a finding's `items`
+/// writes them: its tracks and vias, and the tracks of other nets it
+/// pushed, which keep their ids.
 fn route_copper(made: &RouteMade) -> BTreeSet<String> {
-    let tracks = made.draft.tracks.iter().map(|track| track.uuid);
-    let vias = made.draft.vias.iter().map(|via| via.uuid);
-    tracks.chain(vias).map(|id| id.to_string()).collect()
+    let draft = &made.draft;
+    let tracks = draft.tracks.iter().map(|track| track.uuid);
+    let vias = draft.vias.iter().map(|via| via.uuid);
+    let pushed = draft.shoved.iter().map(|track| track.uuid);
+    tracks.chain(vias).chain(pushed).map(|id| id.to_string()).collect()
 }
 
 /// The route the operands of `tool` ask for on `board`.

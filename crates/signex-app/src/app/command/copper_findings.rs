@@ -1,73 +1,54 @@
-//! What an edit's own copper broke (docs/DECISIONS.md, 2026-12-20, P5 and
-//! P6): DRC of the board before the edit and after it, in the shape
-//! `check_drc` reports, and the findings the second run has that the first
-//! did not about the items the edit added or moved
-//! (`signex_drc::edit_findings`). Every route command lists them in its
-//! answer; `set_footprint_position` warns of the shorts of the tracks it
-//! dragged. The board in memory is checked with the rules Run DRC uses;
-//! no library is read here, so a part's 3D body is its stored height. See
-//! `docs/CLI.md`, "Routing a board".
+//! What an edit's own copper broke (docs/DECISIONS.md, 2026-12-20): DRC of
+//! the board after the edit, in the shape `check_drc` reports
+//! (`hermetic::check_report_in_memory`), and the findings that name the
+//! items the edit added or moved (`signex_drc::edit_findings`). The board
+//! before the edit is checked too only when the edit moved copper the board
+//! already had, so the findings that copper had before are not listed.
+//! Every route command lists them in its answer; `set_footprint_position`
+//! warns of the shorts of the copper it dragged. The rules are the ones Run
+//! DRC uses, compiled once; no library is read, so a part's 3D body is its
+//! stored height. See `docs/CLI.md`, "Routing a board".
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use serde_json::{Map, Value, json};
-use signex_drc::BodyModels;
+use serde_json::{Value, json};
+use signex_drc::DrcRules;
 use signex_types::check::{CheckReport, Finding};
 use signex_types::pcb::PcbBoard;
 
-use crate::app::Signex;
-
-/// The DRC of `board`, checked as the board at `path` is checked, as a
-/// check report; why not, when its rules are not usable.
-pub(super) fn board_findings(
-    app: &Signex,
-    path: &Path,
-    board: &PcbBoard,
-) -> Result<CheckReport, String> {
-    let (rules, _) = app.board_design_rules(path, board)?;
-    let (report, names) =
-        signex_drc_dsl::hermetic::run_compiled(board, &rules, &BodyModels::new())?;
+/// The check of `board` as the board at `path` is reported.
+fn report_of(path: &Path, rules: &DrcRules, board: &PcbBoard) -> Result<CheckReport, String> {
     let name = path.display().to_string();
     let en_us = signex_i18n::I18n::en_us_ref();
-    Ok(signex_drc::findings::check_report(
-        &report,
-        board,
-        &names,
-        &name,
-        Vec::new(),
-        Map::new(),
-        en_us,
-    ))
+    signex_drc_dsl::hermetic::check_report_in_memory(board, rules, &name, en_us)
 }
 
-/// The findings `after` has on `items` that `before` (the report of the
-/// board before the edit) did not have.
-pub(super) fn added_findings(
-    app: &Signex,
+/// The findings of the board `after` (the board at `path` after an edit)
+/// that name one of `copper`; with `before`, the board before an edit that
+/// moved existing copper, only those it did not have.
+pub(super) fn findings_on(
     path: &Path,
-    before: &CheckReport,
+    rules: &DrcRules,
+    before: Option<&PcbBoard>,
     after: &PcbBoard,
-    items: &BTreeSet<String>,
+    copper: &BTreeSet<String>,
 ) -> Result<Vec<Finding>, String> {
-    let after = board_findings(app, path, after)?;
-    Ok(signex_drc::edit_findings::added_on(before, &after, items))
+    let after = report_of(path, rules, after)?;
+    let before = before.map(|board| report_of(path, rules, board)).transpose()?;
+    Ok(signex_drc::edit_findings::added_on(before.as_ref(), &after, copper))
 }
 
-/// The findings a route command's copper `items` made on the board at
-/// `path`: `before` is the report of the board before the command, `after`
-/// the board after it (for a dry run, as it would be; `None` when that
-/// could not be worked out).
-pub(super) fn route_findings(
-    app: &Signex,
-    path: &Path,
-    before: Result<CheckReport, String>,
-    after: Option<&PcbBoard>,
-    items: &BTreeSet<String>,
-) -> Result<Vec<Finding>, String> {
-    let before = before?;
-    let after = after.ok_or("the board after the command could not be worked out")?;
-    added_findings(app, path, &before, after, items)
+/// The board a command's DRC checks: `board`, the board after it, or for a
+/// dry run its `preview`, the board it would leave (or why not).
+pub(super) fn checked_board<'a>(
+    board: &'a PcbBoard,
+    preview: Option<&'a Result<PcbBoard, String>>,
+) -> Result<&'a PcbBoard, String> {
+    match preview {
+        Some(preview) => preview.as_ref().map_err(String::clone),
+        None => Ok(board),
+    }
 }
 
 /// A route command's answer gains `drc`, the findings its copper made as
