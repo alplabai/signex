@@ -138,6 +138,7 @@ fn without_a_document_the_active_one_is_drawn_and_a_region_narrows_it() {
     let part = answer(&mut app, &["region=0,-5,10,5", "width=100", "height=100"]);
     assert_eq!(part["region"]["min"], serde_json::json!([0.0, -5.0]));
     assert_eq!(part["bounds"]["max"], serde_json::json!([10.0, 5.0]));
+    assert!(part.get("frame").is_none(), "a sheet has one frame");
     assert!(has_ink(&image_of(&part)));
 }
 

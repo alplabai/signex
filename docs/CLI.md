@@ -530,8 +530,13 @@ command is the point another takes.
   on disk reads clockwise here), the header's `options` (they hold the
   origin itself, `options.origin.at`, in the stored frame) and the board
   sketch's own parametric data (`sketch.sketch`).
-- `render_view` is the exception: its `region` and `bounds` are in the
-  stored frame (see "Rendering a view").
+- `render_view` is the one exception: on a board its `region` operand and
+  its `region` and `bounds` answers are in the stored frame, and the answer
+  says so with `"frame": "stored"` (see "Rendering a view"). With the
+  origin stored at (`ox`, `oy`) (`options.origin.at`), a stored point
+  (`xs`, `ys`) is the edit point `x = xs - ox`, `y = oy - ys`, and back
+  `xs = ox + x`, `ys = oy - y`. A rectangle's `min` and `max` swap their y
+  on the way.
 - Run DRC's Messages lines and the DRC panel's Location column are the
   window's, in the stored frame.
 - `board_status` answers no points.
@@ -3890,9 +3895,10 @@ through a running Signex, and answers with the image itself. Without
 window's camera, so a run and a window give the same image); on the agent
 socket too it reads the person's active tab for this, and only reads it.
 `region` is a rectangle in mm in
-the document's stored coordinates (on a board that is the stored frame, not
-the edit frame of "Board coordinates"; `bounds` and `region` answer in it
-too);
+the document's stored coordinates (on a board that is the stored frame, the
+one exception to the edit frame of "Board coordinates", which gives the
+conversion; `bounds` and `region` answer in it too, and a board's answer
+carries `"frame": "stored"`, a sheet's no `frame`);
 without it the whole document is drawn with a small margin. `width` and
 `height` are pixels, 1024 x 768 when left out (each side on its own: a
 call that names only one keeps the other's default) and at most 4096 on a side;

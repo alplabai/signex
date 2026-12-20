@@ -141,6 +141,9 @@ fn a_board_with_only_silkscreen_renders() {
     board.graphics.push(silk_line());
     let (mut app, path) = board_app(&dir, board);
     let rendered = answer(&mut app, &[&document(&path)]);
+    // A board's `region` and `bounds` are in its stored frame, and say so
+    // (`docs/CLI.md`, "Board coordinates").
+    assert_eq!(rendered["frame"], "stored", "{}", rendered["region"]);
     let image = image_of(&rendered);
     let ground = *image.get_pixel(0, 0);
     assert!(
