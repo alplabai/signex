@@ -17,9 +17,11 @@ use signex_io::{Lost, Reply};
 use super::{Effect, EffectResult, InstalledPorts, IssueRefused, perform};
 use crate::app::core::ports::admission::Admitted;
 
-/// How long a job waits for one effect's answer before it gives up on it:
-/// the save's overdue time (write-ledger.md, Stage C), so no store is given
-/// less time to read than to write.
+/// How long a job waits for an answer the store keeps unanswered before it
+/// gives up on it: the save's overdue time (write-ledger.md, Stage C), so no
+/// store is given less time to read than to write. A store that blocks
+/// inside its own call is not bounded by it (ADR-0006, the performer
+/// deviation).
 const ANSWER_DEADLINE: Duration = super::SAVE_OVERDUE_AFTER;
 
 /// Why an effect a job asked for did not complete.
@@ -57,7 +59,7 @@ impl Performer<'_> {
         })
     }
 
-    /// [`Self::within`], waiting at most `deadline` for each answer. Tests
+    /// [`Self::within`], waiting up to `deadline` for each kept answer. Tests
     /// pass a short one, so a store that never answers is not waited on for
     /// the whole deadline.
     #[cfg(test)]
@@ -75,8 +77,10 @@ impl Performer<'_> {
     }
 
     /// Issue `effect` under this command's stamp, perform it, and wait for
-    /// its one completion, at most the deadline. Blocks the job's thread,
-    /// never the update thread.
+    /// its one completion. The store is called inline: a store that blocks in
+    /// its call holds the job that long, and only an answer it keeps is
+    /// bounded, by the deadline counted once the call returns. Blocks the
+    /// job's thread, never the update thread.
     pub(crate) fn perform(&self, effect: Effect) -> Result<EffectResult, NotPerformed> {
         let issued = effect
             .issue(&self.admitted)

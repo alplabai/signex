@@ -6,7 +6,7 @@
 //! bindings here too.
 
 use signex_commands::admission::{ScopeTarget, Subject};
-use signex_io::{BindEpoch, StoreKey};
+use signex_io::{BindEpoch, OriginClass, StoreKey};
 
 use super::{DocumentState, ProjectId};
 use crate::app::core::ports::admission::{
@@ -62,6 +62,7 @@ impl DocumentState {
         target: ScopeTarget,
         on: EffectTarget,
     ) -> Result<Admitted, NotAdmitted> {
+        debug_assert_eq!(subject.origin(), OriginClass::Person, "a person's command");
         self.admission
             .admit(subject, action, None, project, target, on)
     }
