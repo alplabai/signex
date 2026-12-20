@@ -3,14 +3,17 @@
 //! 2026-12-20). Each failure is made by taking write permission from a
 //! folder, so these run on Unix.
 
+use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use signex_i18n::ids;
+use signex_i18n::{Translatable, ids};
 
 use super::super::Layout;
 use super::super::disk::LocalDisk;
 use super::super::package::{Packaged, write_package};
+use super::super::written::WrittenList;
+use super::{ClearDisk, ClearStep};
 use crate::app::handlers::menu::export::job_outputs::JobFile;
 
 /// A project with a job file, its output folder `out` cleared on every run,
@@ -30,16 +33,19 @@ fn clearing(project: &Path, lists: &Path, zip: bool) -> Layout {
     }
 }
 
-fn run(layout: &Layout, files: &[&str]) -> Result<Packaged, signex_i18n::Translatable> {
-    let files = files
+fn job_files(files: &[&str]) -> Vec<JobFile> {
+    files
         .iter()
         .map(|&file| JobFile {
             output: "PDF".into(),
             file: file.into(),
             bytes: b"%PDF".to_vec(),
         })
-        .collect();
-    write_package(&LocalDisk, &LocalDisk, layout, files)
+        .collect()
+}
+
+fn run(layout: &Layout, files: &[&str]) -> Result<Packaged, Translatable> {
+    write_package(&LocalDisk, &LocalDisk, layout, job_files(files))
 }
 
 fn project_dir() -> tempfile::TempDir {
@@ -99,6 +105,103 @@ fn clear_stopping_part_way_reports_its_deletes_and_spares_a_reused_name() {
         "mine"
     );
     assert!(!next.removed.contains(&"old.pdf".to_string()));
+}
+
+/// The direct disk, with the person's file put at `name` in the output
+/// folder right after Clear's find: the window in which the zip and the
+/// list are written. The file is written aside and moved in, so it is a
+/// new file whatever was at the name.
+struct PutAfterFind<'a> {
+    out: &'a Path,
+    aside: &'a Path,
+    name: &'a str,
+}
+
+impl ClearDisk for PutAfterFind<'_> {
+    fn clear_allowed(&self, folder: &Path, layout: &Layout) -> Result<PathBuf, Translatable> {
+        LocalDisk.clear_allowed(folder, layout)
+    }
+
+    fn walk(
+        &self,
+        step: ClearStep<'_>,
+        folder: &Path,
+        written: &BTreeSet<String>,
+        list: &WrittenList,
+        found: &mut Vec<String>,
+    ) -> Result<(), Translatable> {
+        let finding = matches!(step, ClearStep::Find(_));
+        LocalDisk.walk(step, folder, written, list, found)?;
+        if finding {
+            let aside = self.aside.join(self.name);
+            std::fs::write(&aside, "mine").expect("the person's file");
+            std::fs::rename(&aside, self.out.join(self.name)).expect("put in place");
+        }
+        Ok(())
+    }
+}
+
+/// A run with Clear whose find is followed by the person's file at `name`.
+fn run_putting(layout: &Layout, aside: &Path, name: &str, files: &[&str]) -> Packaged {
+    let out = layout.folder.as_path();
+    let clear_disk = PutAfterFind { out, aside, name };
+    write_package(&LocalDisk, &clear_disk, layout, job_files(files)).expect("written")
+}
+
+fn read_mine(path: &Path) -> String {
+    std::fs::read_to_string(path).expect("the person's file is kept")
+}
+
+/// A listed file already gone when Clear looks, and the person's own file
+/// put at its name before Clear deletes: this run's Clear leaves it, and
+/// the list no longer names it, so the next run's Clear leaves it too.
+#[test]
+fn a_file_put_at_a_name_gone_at_find_survives_this_and_the_next_clear() {
+    let dir = project_dir();
+    let lists = tempfile::tempdir().expect("a temp folder");
+    let aside = tempfile::tempdir().expect("a temp folder");
+    let out = dir.path().join("out");
+    let layout = clearing(dir.path(), lists.path(), false);
+    run(&layout, &["a.pdf", "b.pdf"]).expect("written");
+    std::fs::remove_file(out.join("a.pdf")).expect("a.pdf gone");
+
+    let this = run_putting(&layout, aside.path(), "a.pdf", &["c.pdf"]);
+
+    assert_eq!(this.removed, ["b.pdf"]);
+    assert_eq!(read_mine(&out.join("a.pdf")), "mine");
+    let listed = lists_text(lists.path());
+    assert!(!listed.contains("a.pdf"), "{listed}");
+
+    let next = run(&layout, &["c.pdf"]).expect("written");
+
+    assert!(next.removed.is_empty(), "{:?}", next.removed);
+    assert_eq!(read_mine(&out.join("a.pdf")), "mine");
+}
+
+/// A file Clear found, replaced by the person's own at the same name before
+/// Clear deletes: the name alone is no proof the file is the job's, so the
+/// new file is left, not reported removed, and not listed.
+#[test]
+fn a_file_replaced_after_find_is_not_deleted_or_reported() {
+    let dir = project_dir();
+    let lists = tempfile::tempdir().expect("a temp folder");
+    let aside = tempfile::tempdir().expect("a temp folder");
+    let out = dir.path().join("out");
+    let layout = clearing(dir.path(), lists.path(), false);
+    run(&layout, &["a.pdf", "b.pdf"]).expect("written");
+
+    let this = run_putting(&layout, aside.path(), "a.pdf", &["c.pdf"]);
+
+    assert_eq!(this.removed, ["b.pdf"]);
+    assert!(this.unfinished.is_none());
+    assert_eq!(read_mine(&out.join("a.pdf")), "mine");
+    let listed = lists_text(lists.path());
+    assert!(!listed.contains("a.pdf"), "{listed}");
+
+    let next = run(&layout, &["c.pdf"]).expect("written");
+
+    assert!(next.removed.is_empty(), "{:?}", next.removed);
+    assert_eq!(read_mine(&out.join("a.pdf")), "mine");
 }
 
 /// A zip that fails stops the run before Clear deletes anything, so the

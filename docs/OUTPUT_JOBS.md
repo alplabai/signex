@@ -199,12 +199,18 @@ are variant-free.
   zip that goes inside the folder counted.
   Clear the folder then deletes the files there (and one level down) that
   an earlier run of the same job wrote and this run did not (#3275); a file
-  no run of the job wrote is never deleted. Clear finds its files before it
-  deletes any, after the run's files and zip are written; the job's list is
-  then written without them, and only then are they deleted, so the list
-  never names a file a run deleted, a run that stops while Clear deletes
-  reports the files deleted before the stop, and a file the person later
-  puts at a deleted name is never removed by Clear. A list that cannot be
+  no run of the job wrote is never deleted. Clear finds its files after the
+  run's files are written; the zip is written, the job's list is written
+  without any record in the cleared folder (listing again only this run's
+  files), and only then does Clear delete: what can fail runs before what
+  cannot be undone. So the list never names a file a run deleted or a
+  listed file already gone when Clear looked, a run that stops while Clear
+  deletes reports the files deleted before the stop, and a file the person
+  later puts at such a name is never removed by Clear. Clear deletes only
+  the files its find named and, on Unix, only when the file at that name is
+  still the one it found; a file put there since is left and not reported.
+  On Windows the listing gives no file identity, so a file put at a found
+  name between find and delete is deleted there. A list that cannot be
   written stops the run before Clear deletes anything, and Messages says
   why; a zip that fails stops the run before Clear deletes. Each run adds
   the files it wrote (and its zip) to the job's list when the list is

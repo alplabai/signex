@@ -132,11 +132,16 @@ fn a_persons_run_through_a_link_out_of_the_project_writes_nothing() {
     assert!(tree(away.path()).is_empty(), "nothing written outside");
     assert!(!dir.path().join("out.zip").exists(), "no zip written");
     let why = stopped_because(&app, &job);
-    assert!(why.contains("not inside the project folder"), "{why}");
+    assert!(why.contains(OUTSIDE_THE_RUN), "{why}");
 }
 
+/// The store's refusal of a place outside what the run may write, the same
+/// words whether a link leads out or the project folder is not bound.
+const OUTSIDE_THE_RUN: &str = "lies outside the project folders this run may write";
+
 /// The same link with no zip, so the output folder is the run's whole
-/// bound: refused as outside the project, not as an unbound project.
+/// bound: refused as outside what the run may write, not as an unbound
+/// project.
 #[cfg(unix)]
 #[test]
 fn a_persons_unzipped_run_through_a_link_out_of_the_project_writes_nothing() {
@@ -150,7 +155,7 @@ fn a_persons_unzipped_run_through_a_link_out_of_the_project_writes_nothing() {
 
     assert!(tree(away.path()).is_empty(), "nothing written outside");
     let why = stopped_because(&app, &job);
-    assert!(why.contains("not inside the project folder"), "{why}");
+    assert!(why.contains(OUTSIDE_THE_RUN), "{why}");
     assert!(!why.contains("not bound"), "{why}");
 }
 
@@ -399,7 +404,8 @@ fn a_persons_run_from_the_tab_with_only_another_root_bound_writes_nothing() {
     assert!(!dir.path().join("out").exists(), "no folder made");
     assert!(!dir.path().join("out.zip").exists(), "no zip written");
     let why = stopped_because(&app, &job);
-    assert!(why.contains("is not inside the project folder"), "{why}");
+    assert!(why.contains(OUTSIDE_THE_RUN), "{why}");
+    assert!(!why.contains("not inside the project folder"), "{why}");
     assert!(!why.contains("bound"), "{why}");
 }
 

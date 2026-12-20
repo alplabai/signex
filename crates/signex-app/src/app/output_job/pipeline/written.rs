@@ -86,13 +86,18 @@ impl WrittenList {
         real_line(path).is_some_and(|real| self.paths.contains(&real))
     }
 
-    /// The list without `dropped`, the real paths of the files Clear is about
-    /// to delete: kept before they are deleted, so no stop leaves a record of
-    /// a deleted file for a later Clear to act on (Hakan 2026-12-20).
-    pub(super) fn without(&self, dropped: &BTreeSet<PathBuf>) -> Self {
+    /// The list without its records below `cleared`, the real place of the
+    /// folder Clear runs in: kept before Clear deletes, so no stop leaves a
+    /// record of a deleted file or of one already gone for a later Clear to
+    /// act on (Hakan 2026-12-20). `None` keeps every record.
+    pub(super) fn without_below(&self, cleared: Option<&Path>) -> Self {
+        let paths = self.paths.iter();
         Self {
             file: self.file.clone(),
-            paths: self.paths.difference(dropped).cloned().collect(),
+            paths: paths
+                .filter(|path| cleared.is_none_or(|at| !path.starts_with(at)))
+                .cloned()
+                .collect(),
         }
     }
 

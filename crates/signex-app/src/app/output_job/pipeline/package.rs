@@ -25,7 +25,7 @@ use signex_types::output_job::{
 };
 
 use super::Layout;
-use super::clear_disk::{ClearDisk, ClearStep};
+use super::clear_disk::{ClearDisk, ClearStep, Seen};
 use super::disk::{PackageDisk, io_failed};
 use super::written::WrittenList;
 use crate::app::handlers::menu::export::job_outputs::JobFile;
@@ -182,14 +182,20 @@ pub(super) fn write_package(
     }
     let (list, unread) = WrittenList::read(layout.written_lists.as_deref(), &layout.job);
     let mut warnings: Vec<Translatable> = unread.into_iter().collect();
-    // Clear finds its files first and deletes them last, once the list on
-    // disk no longer names them: a run that stops part-way leaves no record
-    // of a file it deleted, and a list that cannot be kept deletes nothing
-    // (Hakan 2026-12-20).
+    // Clear deletes last, once the zip is written and the list on disk no
+    // longer names its files: what can fail runs before what cannot be
+    // undone (Hakan 2026-12-20).
     let kept = kept_by_clear(&written, &folder, zip.as_ref());
+    let mut seen = Seen::new();
     let mut doomed = Vec::new();
     if cleared_at.is_some()
-        && let Err(why) = clear_disk.walk(ClearStep::Find, &folder, &kept, &list, &mut doomed)
+        && let Err(why) = clear_disk.walk(
+            ClearStep::Find(&mut seen),
+            &folder,
+            &kept,
+            &list,
+            &mut doomed,
+        )
     {
         return stopped_after(folder, outputs, viewable, None, Vec::new(), warnings, why);
     }
@@ -214,12 +220,12 @@ pub(super) fn write_package(
         }
         None => None,
     };
-    let dropped: BTreeSet<PathBuf> = cleared_at
-        .iter()
-        .flat_map(|at| doomed.iter().map(move |shown| at.join(shown)))
-        .collect();
+    // Every record in the cleared folder is dropped, listed again only when
+    // this run wrote it: the files Clear is about to delete, and any listed
+    // file already gone when Clear looked, so a file put at such a name later
+    // is never taken for the job's (Hakan 2026-12-20).
     let as_read = list;
-    let list = as_read.without(&dropped);
+    let list = as_read.without_below(cleared_at.as_deref());
     if let Err(why) = list.save(&paths) {
         if !doomed.is_empty() {
             let why = Translatable::new(ids::OUTPUT_JOB_PACKAGE_CLEAR_UNLISTED).arg("why", why);
@@ -230,7 +236,13 @@ pub(super) fn write_package(
     let mut removed = Vec::new();
     let deleted = match doomed.is_empty() {
         true => Ok(()),
-        false => clear_disk.walk(ClearStep::Delete, &folder, &kept, &as_read, &mut removed),
+        false => clear_disk.walk(
+            ClearStep::Delete(&seen),
+            &folder,
+            &kept,
+            &as_read,
+            &mut removed,
+        ),
     };
     removed.sort();
     if let Err(why) = deleted {

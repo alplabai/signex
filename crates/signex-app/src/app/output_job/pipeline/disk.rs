@@ -34,6 +34,7 @@ pub(super) fn is_a_folder(path: &Path) -> Translatable {
 }
 
 /// `folder` is not inside the project folder `project`.
+/// `LocalDisk::confined` builds the same message inline; change both.
 pub(super) fn outside_project(folder: &Path, project: &Path) -> Translatable {
     Translatable::new(ids::OUTPUT_JOB_PACKAGE_OUTSIDE_PROJECT)
         .arg("folder", folder.display().to_string())
@@ -94,6 +95,7 @@ pub(super) fn owned_folder_refusal(
 
 /// Whether `below`, a place below the project folder, lies in a dot folder
 /// or a folder of the project's own content, or names no plain folder.
+/// `LocalDisk::refuse_owned_folder` holds the same rule inline; change both.
 fn lies_in_owned_folder(below: &Path) -> bool {
     below.components().any(|part| match part {
         Component::Normal(name) => is_owned_folder(&name.to_string_lossy()),
@@ -108,7 +110,8 @@ fn owned_folder(folder: &Path) -> Translatable {
 
 impl PackageDisk for LocalDisk {
     // `owned_folder_refusal` on the direct file system, kept as the line it
-    // moved from so the IO census pairs it (scripts/check_io_census.sh).
+    // moved from so the IO census pairs it (scripts/check_io_census.sh);
+    // change both (parity: sink_disk_tests.rs).
     fn refuse_owned_folder(&self, folder: &Path, project: &Path) -> Result<(), Translatable> {
         let in_owned_folder = real_below(folder, project).is_none_or(|below| {
             below.components().any(|part| match part {
@@ -122,6 +125,7 @@ impl PackageDisk for LocalDisk {
         }
     }
 
+    // The message is `outside_project`'s, inline as the census pairs it.
     fn confined(&self, folder: &Path, project: &Path) -> Result<(), Translatable> {
         crate::app::output_job::write::confined(folder, project).map_err(|_| {
             Translatable::new(ids::OUTPUT_JOB_PACKAGE_OUTSIDE_PROJECT)

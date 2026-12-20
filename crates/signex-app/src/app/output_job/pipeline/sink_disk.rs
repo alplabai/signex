@@ -95,11 +95,16 @@ impl<'p, 'a> SinkDisk<'p, 'a> {
                 Err(Translatable::new(ids::OUTPUT_JOB_PACKAGE_ROOT_NOT_BOUND)
                     .arg("path", self.project.display().to_string()))
             }
-            Err(
-                NotPlaced::Failed(Failure::RefusedReference)
-                | NotPlaced::OtherRoot(_)
-                | NotPlaced::OutsideRun(_),
-            ) => Err(outside_project(path, &self.project)),
+            // Worded as the store's refusal, never as "not inside the
+            // project": it says nothing of what is bound (Hakan 2026-12-20).
+            Err(why @ NotPlaced::Failed(Failure::RefusedReference)) => {
+                Err(Translatable::new(ids::OUTPUT_JOB_PACKAGE_OUTSIDE_RUN)
+                    .arg("path", path.display().to_string())
+                    .arg("why", why.to_string()))
+            }
+            Err(NotPlaced::OtherRoot(_) | NotPlaced::OutsideRun(_)) => {
+                Err(outside_project(path, &self.project))
+            }
             Err(why) => Err(read_failed(path, &why)),
         }
     }

@@ -4,7 +4,7 @@
 //! the disk a package is written through ([`super::disk::PackageDisk`], the
 //! `ArtifactSink`) never deletes. Rules: docs/OUTPUT_JOBS.md, "Package".
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
 use signex_i18n::{MessageId, Translatable, ids};
@@ -15,13 +15,33 @@ use super::disk::{LocalDisk, io_failed, read_failed, real_below};
 use super::written::WrittenList;
 use crate::app::output_job::write::resolved;
 
+/// The files Clear's find named, each with the identity of the file it
+/// saw there: its inode on Unix, read with the listing at no extra IO, and
+/// `None` where the listing gives none (Windows).
+pub(super) type Seen = BTreeMap<String, Option<u64>>;
+
 /// What a walk of Clear does with each file it finds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum ClearStep {
-    /// Name it only, so the list can drop it before anything is deleted.
-    Find,
-    /// Delete it.
-    Delete,
+#[derive(Debug)]
+pub(super) enum ClearStep<'a> {
+    /// Name it only, so the list can drop it before anything is deleted,
+    /// and keep what was seen there.
+    Find(&'a mut Seen),
+    /// Delete it, only when find saw it and it is still the file find saw:
+    /// a name equal to one find saw is not proof the file is the job's.
+    Delete(&'a Seen),
+}
+
+/// The identity of the file `entry` names, as the listing gives it.
+#[cfg(unix)]
+fn file_id(entry: &std::fs::DirEntry) -> Option<u64> {
+    use std::os::unix::fs::DirEntryExt as _;
+    Some(entry.ino())
+}
+
+/// The identity of the file `entry` names: Windows lists none.
+#[cfg(not(unix))]
+fn file_id(_entry: &std::fs::DirEntry) -> Option<u64> {
+    None
 }
 
 /// Clear's checks and its walk.
@@ -41,7 +61,7 @@ pub(super) trait ClearDisk {
     /// `found` as it goes, so a stop part-way still names what was deleted.
     fn walk(
         &self,
-        step: ClearStep,
+        step: ClearStep<'_>,
         folder: &Path,
         written: &BTreeSet<String>,
         list: &WrittenList,
@@ -91,7 +111,7 @@ impl ClearDisk for LocalDisk {
 
     fn walk(
         &self,
-        step: ClearStep,
+        mut step: ClearStep<'_>,
         folder: &Path,
         written: &BTreeSet<String>,
         list: &WrittenList,
@@ -118,10 +138,16 @@ impl ClearDisk for LocalDisk {
                 if kind.is_dir() && depth == 0 {
                     dirs.push((entry.path(), format!("{shown}/")));
                 } else if kind.is_file() && !written.contains(&shown) && list.holds(&entry.path()) {
-                    if step == ClearStep::Delete {
+                    if let ClearStep::Delete(seen) = &step {
+                        if seen.get(&shown) != Some(&file_id(&entry)) {
+                            continue;
+                        }
                         std::fs::remove_file(entry.path()).map_err(|e| {
                             io_failed(ids::OUTPUT_JOB_PACKAGE_DELETE_FAILED, &entry.path(), &e)
                         })?;
+                    }
+                    if let ClearStep::Find(seen) = &mut step {
+                        seen.insert(shown.clone(), file_id(&entry));
                     }
                     found.push(shown);
                 }
