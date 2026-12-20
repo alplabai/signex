@@ -344,11 +344,23 @@ fn a_viewed_sheet_paints_the_grid_over_its_paper() {
     let mut colors = canvas_colors(ThemeId::GraphiteLight);
     colors.paper = colors.background;
     let (grid, body) = (packed(colors.grid), packed(colors.body));
-    let line = packed(colors.frame_line.expect("the theme sets the frame line"));
+    let (line, paper) = (
+        packed(colors.frame_line.expect("the theme sets the frame line")),
+        packed(colors.paper),
+    );
     assert_ne!(grid, body, "the test tells the grid from the frame");
     assert_ne!(grid, line, "the test tells the grid from the frame lines");
+    assert_ne!(grid, paper, "the test tells the grid from the paper");
     let (drawn, _) = backdrop_of(&titled_sheet(), &colors);
     assert!(drawn.contains(&grid), "the grid dots are drawn");
+    // Opaque paper hides whatever was drawn before it: the grid must follow
+    // the backdrop and the paper in the recorded order.
+    let first_grid = drawn.iter().position(|c| *c == grid);
+    let last_paper = drawn.iter().rposition(|c| *c == paper);
+    assert!(
+        matches!((last_paper, first_grid), (Some(p), Some(g)) if p < g),
+        "the grid is drawn over the paper, not under it: last paper vertex {last_paper:?}, first grid vertex {first_grid:?}"
+    );
 }
 
 #[test]
