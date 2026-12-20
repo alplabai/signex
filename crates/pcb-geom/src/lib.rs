@@ -39,6 +39,7 @@ mod net_graph;
 mod net_length;
 mod net_report;
 mod obstacle;
+mod off_board;
 pub mod panel;
 mod pick_filter;
 mod pocket_copper;
@@ -117,10 +118,14 @@ pub use net_length::{
     tracks_length_mm, via_span,
 };
 pub use net_report::{NetReport, net_named, net_reports};
+pub use off_board::{
+    OffBoard, OffBoardPart, board_outline_polygon, body_overhang, distance_to_ring,
+    off_board_footprints, parts_off_board,
+};
 pub use pick_filter::{PickFilter, PickKind};
 pub use pocket_copper::{PocketCopper, pocket_copper, unresolved_pockets};
 pub use pour_edit::{AreaShape, cut_area, slice_area};
-pub use progress::{off_board_footprints, total_routed_length_mm};
+pub use progress::total_routed_length_mm;
 pub use ratsnest::{RatLine, ratsnest, ratsnest_with_copper, ratsnest_with_fills};
 pub use rect::RectNm;
 pub use region::{

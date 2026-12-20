@@ -174,6 +174,10 @@ pub(crate) fn row_text(i18n: &I18n, row: &DrcRow) -> (Localized, Localized, Loca
             i18n, ids::ROOMS_DRC_DETAIL,
             "measured" => row.measured_mm.clone(), "margin" => row.required_mm.clone()
         ),
+        // How far the part's body reaches past the board outline.
+        ViolationKind::PartOutsideBoard => t!(
+            i18n, ids::DRC_DETAIL_OUTSIDE_BOARD, "measured" => row.measured_mm.clone()
+        ),
         _ if row.over_maximum => limit(ids::DRC_DETAIL_AT_MOST),
         ViolationKind::TrackWidth
         | ViolationKind::ViaDiameter
@@ -214,6 +218,7 @@ pub(super) fn kind_label(kind: ViolationKind) -> signex_i18n::MessageId {
         ViolationKind::BodyClearance => ids::DRC_KIND_BODY_CLEARANCE,
         ViolationKind::PocketOverlap => ids::DRC_KIND_POCKET_OVERLAP,
         ViolationKind::PocketCopper => ids::DRC_KIND_POCKET_COPPER,
+        ViolationKind::PartOutsideBoard => ids::DRC_KIND_PART_OUTSIDE_BOARD,
     }
 }
 

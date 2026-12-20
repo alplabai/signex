@@ -200,6 +200,22 @@ layers a deep pocket reaches are not checked yet, and two board sketch
 cutouts are not checked against each other (a board sketch cutout has no
 item to name). A board without pockets gets the report it got before.
 
+**Part outside the board** (`builtin::part_outside_board`) is a built-in
+kind with no rule text: error by default, its severity set like any
+built-in's, and waivable like any finding. A footprint whose body reaches
+outside the board outline is one finding, however many of its pads are
+off: the body is its courtyard outline (without the drawn stroke), or the
+box of its pads when it has no courtyard, or its origin when it has
+neither. A part on the edge is inside. The finding names the part and how
+far its farthest corner is past the outline ("R2 is 1.2 mm outside the
+board outline"); a part whose corners are all inside but whose edge crosses
+a notch of the outline "crosses the board outline", at 0 mm. These are the
+parts `board_status` counts as `parts.off_board` (one function decides
+both, `pcb_geom::parts_off_board`), and the layout plan's Placement stage reads
+the same test. A part whose body cannot be measured is an item not checked
+here and counts as off the board there. A board without an outline is not
+checked.
+
 **Pour clearance** (#3616) is always checked and needs no rule text: a
 pour's fill against every other net's copper on its layer (tracks, arcs,
 pads, vias and their bare barrels, drawings and strings on copper) and

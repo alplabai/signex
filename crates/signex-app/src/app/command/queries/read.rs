@@ -5,6 +5,8 @@
 //! current. Reading changes nothing: not the UI, not the dirty mark.
 
 use serde_json::{Map, Value, json};
+use signex_types::pcb::PcbBoard;
+use signex_types::pcb_edit_frame::board_in_edit_frame;
 
 use super::{Answer, text_operand};
 use crate::app::Signex;
@@ -252,6 +254,13 @@ fn narrow(mut data: Value, arrays: &[(&str, &str)], narrowing: &Narrowing) -> Va
     })
 }
 
+/// A board as `read_document` answers it: every board point in the edit
+/// frame (`docs/CLI.md`, "Board coordinates"), so `region` reads it there
+/// too.
+fn board_json(board: &PcbBoard) -> Result<Value, serde_json::Error> {
+    serde_json::to_value(board_in_edit_frame(board))
+}
+
 impl Signex {
     pub(super) fn read_document(&self, args: &CommandArgs) -> Answer {
         read_document(self, args)
@@ -275,8 +284,12 @@ fn read_document(app: &Signex, args: &CommandArgs) -> Answer {
                 DocumentContent::Project(_) => (&[], "project"),
             };
             narrowing.check_kinds(arrays, document)?;
+            let data = match content {
+                DocumentContent::Board(board) => board_json(board),
+                other => other.to_json(),
+            };
             (
-                content.to_json().map_err(|e| e.to_string())?,
+                data.map_err(|e| e.to_string())?,
                 arrays,
                 json!(app.document_revision(&entry)),
             )
@@ -303,7 +316,7 @@ fn read_document(app: &Signex, args: &CommandArgs) -> Answer {
                 .map_err(|e| format!("{} could not be read: {e}", path.display()))?
                 .board;
             (
-                serde_json::to_value(board).map_err(|e| e.to_string())?,
+                board_json(&board).map_err(|e| e.to_string())?,
                 BOARD_ARRAYS,
                 Value::Null,
             )

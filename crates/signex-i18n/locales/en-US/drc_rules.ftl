@@ -19,6 +19,10 @@ drc-kind-pocket-overlap = Pocket overlap
 drc-kind-pocket-copper = Pocket through copper
 drc-detail-pocket-overlap = Overlaps another cutout or pocket
 drc-detail-pocket-copper = Cuts copper on the face it is milled from
+# A part whose courtyard (or pads, without one) reaches outside the board
+# outline; 0 when only an edge crosses a notch.
+drc-kind-part-outside-board = Part outside board
+drc-detail-outside-board = { $measured } mm outside the board outline
 # A part taller than a rule's maximum (#2939).
 drc-detail-height = { $measured } mm tall, needs at most { $required } mm
 

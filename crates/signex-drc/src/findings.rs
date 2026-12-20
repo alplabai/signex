@@ -6,14 +6,15 @@
 
 use std::collections::BTreeMap;
 
-use pcb_geom::{FailedFill, GeomError, ItemRef, NM_PER_MM, Rejected, copper_layers};
+use pcb_geom::{FailedFill, GeomError, ItemRef, NM_PER_MM, PointNm, Rejected, copper_layers};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use signex_i18n_ids::{MessageId, MessageRenderer, Translatable, ids};
 use signex_types::check::{CheckReport, Finding, WaivedFinding};
 use signex_types::format::pcb_layer_token;
-use signex_types::pcb::PcbBoard;
+use signex_types::pcb::{PcbBoard, Point};
 use signex_types::pcb_layer::PcbLayer;
+use signex_types::pcb_origin::BoardOrigin;
 
 use crate::drawings::skipped_drawing_warning;
 use crate::notes;
@@ -152,7 +153,7 @@ fn finding(
     let severity = report.severity_of(v)?;
     let (a, b) = (net_name(net_names, v.nets.0), net_name(net_names, v.nets.1));
     let message = worded(Some(pcb), v, net_names, "");
-    let mut evidence = evidence(&report.rules, v, &a, &b);
+    let mut evidence = evidence(&report.rules, v, &a, &b, pcb.options.origin);
     if matches!(
         v.kind,
         ViolationKind::ComponentHeight | ViolationKind::BodyClearance
@@ -226,6 +227,10 @@ pub fn describe(v: &Violation) -> String {
         ViolationKind::BodyClearance => gap_text("3D body clearance", v),
         ViolationKind::PocketOverlap => "pocket overlaps another cutout or pocket".to_string(),
         ViolationKind::PocketCopper => "pocket cuts copper on its face".to_string(),
+        // With the board at hand, `outside_board::describe_on` names the part.
+        ViolationKind::PartOutsideBoard => {
+            format!("part {} mm outside the board outline", mm(v.measured_nm))
+        }
     }
 }
 
@@ -240,7 +245,8 @@ fn gap_text(what: &str, v: &Violation) -> String {
 
 /// What broke and what it involves, followed by `rule`: a part outside its
 /// room names the part and the room (#2457, #3058), a height or 3D
-/// clearance finding its parts (#2939), any other finding its two nets.
+/// clearance finding its parts (#2939), a part outside the board the part,
+/// any other finding its two nets.
 /// Without `pcb` every finding is named by its nets.
 fn worded(
     pcb: Option<&PcbBoard>,
@@ -249,7 +255,9 @@ fn worded(
     rule: &str,
 ) -> String {
     pcb.and_then(|pcb| {
-        crate::rooms::describe_on(pcb, v).or_else(|| crate::bodies::describe_on(pcb, v))
+        crate::rooms::describe_on(pcb, v)
+            .or_else(|| crate::bodies::describe_on(pcb, v))
+            .or_else(|| crate::outside_board::describe_on(pcb, v))
     })
     .map(|named| format!("{named}{rule}"))
     .unwrap_or_else(|| {
@@ -301,8 +309,17 @@ pub fn mm(nm: i64) -> f64 {
     nm as f64 / NM_PER_MM as f64
 }
 
-/// What DRC knows beyond the shared fields; `at` in mm, as ERC's.
-fn evidence(rules: &DrcRules, v: &Violation, a: &str, b: &str) -> Value {
+/// The stored point `at` as `[x, y]` mm in the edit frame: from `origin`,
+/// Y up, as `check_drc`, `show_drc_violation`, `filter_drc_results` and
+/// `fix_drc` answer a finding's place.
+pub fn edit_frame_mm(at: PointNm, origin: BoardOrigin) -> [f64; 2] {
+    let shown = origin.to_user(Point::new(mm(at.x), mm(at.y)));
+    [shown.x, shown.y]
+}
+
+/// What DRC knows beyond the shared fields; `at` in mm in the edit frame
+/// (from `origin`, Y up), as a command client places parts.
+fn evidence(rules: &DrcRules, v: &Violation, a: &str, b: &str, origin: BoardOrigin) -> Value {
     let layers: Vec<String> = copper_layers(v.layers)
         .into_iter()
         .map(|layer| pcb_layer_token(PcbLayer::Copper(layer)))
@@ -310,7 +327,7 @@ fn evidence(rules: &DrcRules, v: &Violation, a: &str, b: &str) -> Value {
     let mut out = Map::new();
     out.insert("nets".into(), json!([a, b]));
     out.insert("layers".into(), json!(layers));
-    out.insert("at".into(), json!([mm(v.at.x), mm(v.at.y)]));
+    out.insert("at".into(), json!(edit_frame_mm(v.at, origin)));
     out.insert("measured_nm".into(), json!(v.measured_nm));
     out.insert("required_nm".into(), json!(v.required_nm));
     // What `waive_drc_violation id=` takes (#2307).

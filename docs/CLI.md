@@ -343,7 +343,9 @@ to keep. A sheet takes `symbol`, `wire`, `bus`, `bus_entry`, `junction`,
 `bus_entries`). A word that is not a kind of the document read (`pins`, say, or
 `track` on a sheet), or a list that names no kind (`kinds=,`), is refused with
 the valid list, and `kinds` on a symbol,
-footprint or project is refused: those have no element kinds.
+footprint or project is refused: those have no element kinds. A board is
+answered, and its `region` read, in the edit frame (see "Board
+coordinates").
 `open_document` and `new_document` answer with the new document's
 `{id, path, kind}`. A wire or bus run from operands also answers (see "Wire
 intent").
@@ -503,6 +505,36 @@ reason above. The one reader is `signex_types::typed_point::split_typed_point`.
 In a shell, quote the bracket and space forms: `[...]` is a glob pattern in
 zsh and a space splits the argument (`at="[5.08 10.16]"`). The JSON Lines
 CLI takes a real array.
+
+## Board coordinates {#board-coordinates}
+
+A board point a command takes or answers is in the **edit frame**: mm from
+the board origin, X to the right and Y up, as the status bar and Properties
+show it. A new board's origin is the bottom-left corner of its area, so a
+board with the outline stored as (0, 40)-(50, 80) and its origin at (0, 80)
+reads (0, 0)-(50, 40). The file and the model store points with Y down from
+the model's zero; that frame is never answered, so a point read from one
+command is the point another takes.
+
+- Answered in the edit frame: `read_document` of a board (every element
+  kind, the header's `outline`, its free arcs, pads and dimensions, the
+  rooms, and what the board sketch baked: keepouts, cutouts, holes and
+  V-scores; `region` reads the elements there too), `resolve` and
+  `find_items` on a board, the `evidence.at` of a `check_drc` finding, the
+  `at_mm` of `show_drc_violation`, `filter_drc_results`, `fix_drc` and
+  `fix_drc_violation`, `measure_board`, the route, area, graphic and room
+  commands, and the footprint commands.
+- Not moved: a footprint's own pads and drawings (in the footprint's frame,
+  about its origin), every angle and rotation (as stored, as Properties
+  shows it; Y is mirrored, so an arc or a turn that runs counter-clockwise
+  on disk reads clockwise here), the header's `options` (they hold the
+  origin itself, `options.origin.at`, in the stored frame) and the board
+  sketch's own parametric data (`sketch.sketch`).
+- `render_view` is the exception: its `region` and `bounds` are in the
+  stored frame (see "Rendering a view").
+- Run DRC's Messages lines and the DRC panel's Location column are the
+  window's, in the stored frame.
+- `board_status` answers no points.
 
 ## Wire intent
 
@@ -1917,7 +1949,7 @@ The answer is a check report (above), `"check": "drc"`:
  "findings": [{"rule": "builtin::clearance", "severity": "error",
    "message": "clearance 0.15 mm, needs 0.2 mm, GND / VCC",
    "evidence": {"nets": ["GND", "VCC"], "layers": ["TopCopper"],
-     "at": [0.0, 0.2], "measured_nm": 150000, "required_nm": 200000,
+     "at": [0.0, -0.2], "measured_nm": 150000, "required_nm": 200000,
      "waiver_key": "<32 hex>", "rule_source": "board_setup"},
    "items": ["<track uuid>", "<track uuid>"], "sheet": "/abs/demo.snxpcb",
    "key": "<32 hex>"}],
@@ -1939,7 +1971,9 @@ The answer is a check report (above), `"check": "drc"`:
   (a pad's own uuid repeats across placements of one footprint).
 - `evidence`: `nets` (two names; the same net twice for an unconnected link
   or a keepout, `net <n>` for a net with no name), `layers` (copper layer
-  names), `at` (mm, board coordinates), `measured_nm` and `required_nm` (as
+  names), `at` (mm, in the edit frame: see "Board coordinates"; the place
+  `set_footprint_position` and the route commands take), `measured_nm` and
+  `required_nm` (as
   Run DRC's panel shows them), `waiver_key` (`signex_drc::waiver_key`, the
   id `waive_drc_violation` and the DRC panel name the finding by), `keepout`
   (the keepout's uuid) and `rule_source` (`written`, `net_class`,
@@ -2055,7 +2089,8 @@ The answer:
 - `fixed`: each finding fixed (for a dry run, each it would fix), in report
   order. `id` is its waiver key, `rule` its rule id (`user::<name>` for a
   written rule), `kind` the built-in kind, `items` what the finding names
-  (a pad as `<footprint uuid>/<pad uuid>`), `changed` the items the fix
+  (a pad as `<footprint uuid>/<pad uuid>`), `at_mm` where it is (in the
+  edit frame, see "Board coordinates"), `changed` the items the fix
   changed. A finding an earlier fix of the same run cleared has an empty
   `changed` and that fix's key in `cleared_by`.
 - `left`: each finding left as it is, with `reason` (`no_fix`, `waived`,
@@ -2555,8 +2590,8 @@ find_similar_items document=<board or sheet> id=<uuid> [fields=kind,value,...]
 - `measure_board` answers `kind` (`point_to_point`, or `edge_to_edge` for
   `ids`: the closest approach of the two items' copper, footprint body or
   area outline), `distance_mm`, `dx_mm`, `dy_mm`, and `from` / `to` in mm.
-  `start`, `end`, `from` and `to` count from the board origin with Y up, and
-  `dy_mm` is positive when `to` is above `from`.
+  `start`, `end`, `from` and `to` are in the edit frame (see "Board
+  coordinates"), and `dy_mm` is positive when `to` is above `from`.
 - `query_board_nets` answers `count` and `nets`, by name: `net`, `name`,
   `routed_length_mm` (the tracks' centre lines), `tracks`, `vias`, `pads`,
   `unrouted` (connections still to route) and `routed`.
@@ -2974,8 +3009,8 @@ place_board_via document=<board> at=<pt> [net=..] [layers=<from>,<to>]
                   [via_diameter=..] [via_drill=..] [dry_run=..]
 ```
 
-- A point is `x,y` in mm from the board origin with Y up, as the status bar
-  shows it, or a pad as `<designator>.<pad number>` (`U1.3`), its centre.
+- A point is `x,y` in mm in the edit frame (see "Board coordinates"), or a
+  pad as `<designator>.<pad number>` (`U1.3`), its centre.
   `through` lists the corners between `start` and `end`, in order; each one
   ends a leg, as a click does.
 - `layer` is a copper layer of the board (`TopCopper`, `Inner1Copper`);
@@ -3038,7 +3073,7 @@ A route answers `{"document", "dry_run", "revision", "layer", "width_mm",
 run at all (see Gloss above): the nets by name
 (`null` for no net); each track as `{"id", "start", "end", "width_mm",
 "layer", "net"}` and each via as `{"id", "at", "layers", "via_type",
-"diameter_mm", "drill_mm", "net"}`, points as `[x, y]` from the origin; the
+"diameter_mm", "drill_mm", "net"}`, points as `[x, y]` in the edit frame; the
 ids of the other nets' tracks it pushed; each pad that joined a net as
 `{"pad", "net"}`; the ids of the tracks, arcs and vias loop removal
 took off (or would, for a dry run); and the ids of the tracks gloss moved
@@ -3073,8 +3108,8 @@ place_board_keepout document=<board> layer=<copper or keep-out> corners=..
 place_board_pour_cutout document=<board> layer=<copper> corners=..
 ```
 
-- Points and corners are mm from the board origin with Y up, as the status
-  bar shows them, and are not moved onto the grid. A Fill is the rectangle
+- Points and corners are mm in the edit frame (see "Board coordinates"),
+  and are not moved onto the grid. A Fill is the rectangle
   between `start` and `end`; the other areas take three or more `corners`.
 - `layer` is a layer name (`TopCopper`, `Inner1Copper`, `TopKeepout`). A
   copper area or a cutout takes one of the board's copper layers; a keepout
@@ -3097,8 +3132,8 @@ Without operands, in a window, each command arms its tool, as before.
 
 These edits put a component of the board `document` names in place, by id
 (#2936). The footprint is named by `id` (its uuid), `designator`, or `ids`
-(a list), exactly one of them. Points count from the board origin with Y up,
-as `measure_board` and Properties read them. Each command is one board undo
+(a list), exactly one of them. Points are in the edit frame (see "Board
+coordinates"). Each command is one board undo
 step; a locked footprint refuses the whole edit with the reason (`U2 is
 locked`) and nothing changes.
 
@@ -3193,8 +3228,8 @@ with those pads (`R1.1, R1.2`) unless `unmatched=keep`; nothing changes.
 The rooms of a board (#2457, `docs/PCB_ROOMS.md`) and Auto Place in Rooms
 (#2941) run from operands on the open board `document` names. Each is one
 board undo step and needs the `edit` capability; none writes a file.
-Coordinates are board mm from the board origin with Y up, as the footprint,
-area and route commands read and answer them (#2985); a point is
+Coordinates are board mm in the edit frame (see "Board coordinates",
+#2985); a point is
 `[x, y]`, and a rectangle's outline is answered by its lower-left corner.
 A refusal names what is wrong (`room` not on the board, `side` not top, bottom
 or both, an outline without area) and changes nothing.
@@ -3405,12 +3440,15 @@ changes nothing. Capability `read`.
   needs one connection fewer than its pad islands; a connection a pour will
   make counts as unrouted). `unrouted_nets` is the number of nets with an
   unrouted connection.
-- `parts.off_board`: the footprints whose origin is not inside the board
-  outline (Update PCB stages a new part beside the board); `null` for a
-  board without an outline. It is not the layout plan's "placed"
-  (`layout_plan_status`, "Layout plan"), which asks that a part's whole
-  body box lie inside the outline, or inside its room for the rooms the
-  plan names: a part can be on the board here and not placed there.
+- `parts.off_board`: the footprints whose body (the courtyard outline, else
+  the box of the pads) reaches outside the board outline, the parts the DRC
+  rule `builtin::part_outside_board` reports, one function deciding both
+  (`docs/DRC_RULES.md`); Update PCB stages a new part beside the board, so
+  it counts here until placed. A part whose body cannot be measured counts
+  too. `null` for a board without an outline. The layout plan's "placed"
+  (`layout_plan_status`, "Layout plan") makes the same test against the
+  outline, and also takes a part inside its room for the rooms the plan
+  names.
 - `drc` is the last Run DRC of the board: `violations` counts every
   finding of the report whose rule is on, the waived ones too, not only
   the rows the DRC panel lists; `waived` how many of those are waived
@@ -3852,8 +3890,9 @@ through a running Signex, and answers with the image itself. Without
 window's camera, so a run and a window give the same image); on the agent
 socket too it reads the person's active tab for this, and only reads it.
 `region` is a rectangle in mm in
-the document's own coordinates, as `read_document`'s `region` reads it
-(on a board that is the model's, not the board origin's Y-up readout);
+the document's stored coordinates (on a board that is the stored frame, not
+the edit frame of "Board coordinates"; `bounds` and `region` answer in it
+too);
 without it the whole document is drawn with a small margin. `width` and
 `height` are pixels, 1024 x 768 when left out (each side on its own: a
 call that names only one keeps the other's default) and at most 4096 on a side;

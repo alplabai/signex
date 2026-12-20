@@ -17,6 +17,7 @@ use signex_drc::{BodyModels, DrcReport, DrcRules, Violation, WaiverState};
 use signex_engine::pcb::drc_fix::{FixRun, FixScope, Fixed, Left, fix_findings};
 use signex_i18n::{RenderTranslatable, Translatable, ids, t};
 use signex_types::pcb::PcbBoard;
+use signex_types::pcb_origin::BoardOrigin;
 
 use crate::app::agent::WaitingCommand;
 use crate::app::command::{CommandArgs, CommandOutcome};
@@ -262,36 +263,38 @@ pub(super) fn fix_answer(
 
 /// What a run fixed and left, before the check after it.
 fn run_json(board: &Path, run: &FixRun, dry_run: bool, changed: bool) -> Value {
+    let origin = run.board.options.origin;
     json!({
         "board": board.display().to_string(),
         "dry_run": dry_run,
         "changed": changed,
-        "fixed": run.fixed.iter().map(fixed_json).collect::<Vec<_>>(),
-        "left": run.left.iter().map(left_json).collect::<Vec<_>>(),
+        "fixed": run.fixed.iter().map(|f| fixed_json(f, origin)).collect::<Vec<_>>(),
+        "left": run.left.iter().map(|l| left_json(l, origin)).collect::<Vec<_>>(),
     })
 }
 
-/// A finding as the answer names it: its waiver key, rule, words and items.
-fn finding_json(key: &str, v: &Violation) -> Value {
+/// A finding as the answer names it: its waiver key, rule, words, items
+/// and place, `at_mm` in the edit frame from `origin`.
+fn finding_json(key: &str, v: &Violation, origin: BoardOrigin) -> Value {
     json!({
         "id": key,
         "rule": signex_drc::rule_id(v),
         "kind": v.kind.rule_id(),
         "message": signex_drc::findings::describe(v),
         "items": v.items.iter().map(signex_drc::findings::item_id).collect::<Vec<_>>(),
-        "at_mm": [signex_drc::findings::mm(v.at.x), signex_drc::findings::mm(v.at.y)],
+        "at_mm": signex_drc::findings::edit_frame_mm(v.at, origin),
     })
 }
 
-fn fixed_json(fixed: &Fixed) -> Value {
-    let mut out = finding_json(&fixed.key, &fixed.violation);
+fn fixed_json(fixed: &Fixed, origin: BoardOrigin) -> Value {
+    let mut out = finding_json(&fixed.key, &fixed.violation, origin);
     out["changed"] = json!(fixed.changed);
     out["cleared_by"] = json!(fixed.cleared_by);
     out
 }
 
-fn left_json(left: &Left) -> Value {
-    let mut out = finding_json(&left.key, &left.violation);
+fn left_json(left: &Left, origin: BoardOrigin) -> Value {
+    let mut out = finding_json(&left.key, &left.violation, origin);
     out["reason"] = json!(left.reason.code());
     out["why"] = json!(left.reason.message());
     out
@@ -309,7 +312,8 @@ fn remaining_json(report: &DrcReport, board: &PcbBoard) -> Value {
         match signex_drc::waiver_state(&board.options.drc_waivers, v, board) {
             WaiverState::Waived(_) => waived += 1,
             WaiverState::Lapsed(_) | WaiverState::Open => {
-                open.push(finding_json(&signex_drc::waiver_key(v), v));
+                let key = signex_drc::waiver_key(v);
+                open.push(finding_json(&key, v, board.options.origin));
             }
         }
     }
