@@ -100,7 +100,7 @@ impl ViewerState {
 
     /// Follow a selection: highlight `ids` and frame them, as the fit does
     /// from now on until [`Self::stop_following`]. An empty selection frames
-    /// the whole document.
+    /// the whole document: the drawn content, or the paper of an empty sheet.
     pub fn follow_selection(&mut self, ids: impl IntoIterator<Item = Uuid>) {
         self.highlight(ids);
         self.follows = true;
@@ -108,7 +108,8 @@ impl ViewerState {
         self.view = PreviewView::default();
     }
 
-    /// The fit frames the whole document again; the highlight stays.
+    /// The fit frames the whole document (its drawn content) again; the
+    /// highlight stays.
     pub fn stop_following(&mut self) {
         self.follows = false;
         self.centred_on = None;

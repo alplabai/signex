@@ -108,8 +108,28 @@ fn it_draws_a_sheet_and_a_board() {
 }
 
 #[test]
-fn a_sheet_is_fitted_on_its_paper() {
-    let sheet = sheet();
+fn a_small_drawing_on_a_sheet_is_fitted_to_the_drawing_not_the_paper() {
+    let mut sheet = sheet();
+    sheet.paper_size = "A4".to_string();
+    let state = ViewerState::new();
+    let (w, h) = sheet.paper_mm();
+    let camera = viewer(ViewedDocument::Schematic(&sheet), &state).camera(BOX.size(), &[]);
+    // The editor's Fit frames the same extent (`fit_to_content`).
+    let content = sheet.content_bounds().expect("the wire is content");
+    let editor_fit = [content.min_x, content.min_y, content.max_x, content.max_y];
+    assert_eq!(camera, fit(editor_fit, BOX.size()));
+    let paper = fit([0.0, 0.0, w, h], BOX.size());
+    assert!(
+        camera.scale > 2.0 * paper.scale,
+        "the drawing fills the view: {} px/mm against the paper's {}",
+        camera.scale,
+        paper.scale
+    );
+}
+
+#[test]
+fn an_empty_sheet_is_fitted_on_its_paper() {
+    let sheet = SchematicSheet::default();
     let state = ViewerState::new();
     let (w, h) = sheet.paper_mm();
     let camera = viewer(ViewedDocument::Schematic(&sheet), &state).camera(BOX.size(), &[]);
@@ -195,10 +215,17 @@ fn a_small_item_opens_at_the_default_zoom_centred_on_it() {
     let (cx, cy) = centre(WIRE_BOX);
     let at = camera.to_screen(cx, cy);
     assert!((at.x - BOX.width / 2.0).abs() < 0.01 && (at.y - BOX.height / 2.0).abs() < 0.01);
-    // Not the whole sheet: that is what the viewer does without it.
-    let (w, h) = sheet.paper_mm();
+    // Not the whole document (its drawn content): that is what the viewer
+    // does without it.
+    let content = sheet.content_bounds().expect("the wire is content");
     let whole = viewer(document, &ViewerState::new()).camera(BOX.size(), &[]);
-    assert_eq!(whole, fit([0.0, 0.0, w, h], BOX.size()));
+    assert_eq!(
+        whole,
+        fit(
+            [content.min_x, content.min_y, content.max_x, content.max_y],
+            BOX.size()
+        )
+    );
     assert_ne!(camera.scale, whole.scale);
 }
 

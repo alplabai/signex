@@ -149,13 +149,17 @@ impl DocumentViewer<'_> {
         }
     }
 
-    /// The whole document's extent, mm: the sheet's paper or the drawn
-    /// extent of `board`, the board's snapshot.
+    /// The whole document's extent, mm: for a sheet, what the editor's Fit
+    /// frames (`SchematicSheet::content_bounds`, its paper when nothing is
+    /// drawn); for a board, the drawn extent of `board`, the board's snapshot.
     fn document_extent(&self, board: Option<&PcbSnapshot>) -> Option<[f64; 4]> {
         match self.document {
             ViewedDocument::Schematic(sheet) | ViewedDocument::SchematicAt(sheet, _) => {
+                let content = sheet
+                    .content_bounds()
+                    .map(|b| [b.min_x, b.min_y, b.max_x, b.max_y]);
                 let (w, h) = sheet.paper_mm();
-                Some([0.0, 0.0, w, h])
+                Some(content.unwrap_or([0.0, 0.0, w, h]))
             }
             ViewedDocument::Board(_) => {
                 let bounds = crate::pcb_canvas::renderer_snapshot_bounds(board?)?;
@@ -176,7 +180,7 @@ impl DocumentViewer<'_> {
     }
 
     /// The camera the view draws with in a box of `size`: the fit (of the
-    /// highlighted objects while following, else of the document) under the
+    /// highlighted objects while following, else of the drawn content) under the
     /// state's zoom and pan. `board` is the board's snapshot.
     fn camera_over(
         &self,
