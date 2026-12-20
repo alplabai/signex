@@ -1073,6 +1073,7 @@ impl Signex {
             benches: Default::default(),
             extensions: Default::default(),
             configured_person,
+            effect_ports: None,
         });
         // The PCB canvas starts from the loaded grid state, not its own
         // defaults, so the first frame honours a saved "grid off" (#682).

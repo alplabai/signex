@@ -7,6 +7,9 @@ mod ceiling;
 mod confine_rule;
 #[cfg(test)]
 mod confine_rule_tests;
+mod confine_scope;
+#[cfg(test)]
+mod confine_scope_tests;
 mod decision;
 mod rule;
 mod service_row;
@@ -17,6 +20,7 @@ mod tests;
 
 pub use ceiling::{Ceiling, Membership, MembershipError, unrestricted};
 pub use confine_rule::{ConfineReach, ConfineRule};
+pub use confine_scope::{ConfineRoots, RootRole, ScopeRefusal, ScopeTarget};
 pub use decision::Decision;
 pub use rule::RuleId;
 pub use service_row::ServiceRow;

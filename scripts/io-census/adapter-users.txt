@@ -10,3 +10,8 @@
 # The batch command line: builds the file-system adapter and hands it to the
 # library as a port (#1304).
 crates/signex-batch/src/main.rs
+
+# The native ports of the desktop and the CLI: built here once, handed in by
+# the desktop `main` (through `launch::run_configured`), Pro's `main` and the
+# CLI `main` (S1 of the IO grant series).
+crates/signex-app/src/configure/native.rs

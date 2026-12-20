@@ -5,11 +5,63 @@ use std::time::Instant;
 use signex_commands::admission::RuleId;
 use signex_commands::capability::Capability;
 use signex_io::{
-    ActorId, Confine, DocumentStore, DocumentWrite, EffectScope, Expect, Lost, OriginClass, Reply,
-    StoreCapabilities, StoreKey, VersionToken, WriteOutcome,
+    ActorId, BindEpoch, BindOutcome, Confine, DocumentStore, DocumentWrite, EffectScope, Expect,
+    Lost, OriginClass, Reply, StoreCapabilities, StoreKey, StoreRoots, VersionToken, WriteOutcome,
 };
 
-use super::{Effect, EffectResult, InstalledPorts, SAVE_OVERDUE_AFTER, perform, save_deadline};
+use super::{
+    Effect, EffectResult, InstalledPorts, MissingPort, PortSet, RequiredPort, SAVE_OVERDUE_AFTER,
+    perform, save_deadline,
+};
+use crate::app::core::ports::admission::{Admitted, BindCompletion, BindHolder};
+use crate::app::core::project_id::ProjectId;
+
+/// A root store that binds every root at epoch 1 and records nothing.
+struct AnyRoots;
+
+impl StoreRoots for AnyRoots {
+    fn bind(&self, _scope: &EffectScope, _root: StoreKey, reply: Reply<BindOutcome>) {
+        reply.send(BindOutcome::Bound {
+            epoch: BindEpoch::new(1),
+        });
+    }
+
+    fn release(&self, _scope: &EffectScope, _root: StoreKey, reply: Reply<bool>) {
+        reply.send(true);
+    }
+
+    fn rebind(
+        &self,
+        _scope: &EffectScope,
+        _from: StoreKey,
+        _to: StoreKey,
+        reply: Reply<BindOutcome>,
+    ) {
+        reply.send(BindOutcome::Bound {
+            epoch: BindEpoch::new(2),
+        });
+    }
+}
+
+/// The installed ports with `document_store` and, when given, the probe.
+fn ports_with(
+    document_store: Box<dyn DocumentStore>,
+    probe: Option<Box<dyn ProbePort>>,
+) -> InstalledPorts {
+    let mut ports = InstalledPorts::install(
+        PortSet::default()
+            .with_document_store(document_store)
+            .with_store_roots(Box::new(AnyRoots)),
+    )
+    .expect("every required port is given");
+    ports.probe = probe;
+    ports
+}
+
+/// The installed ports with a store that answers `Written`, and the probe.
+fn probe_ports(probe: Option<Box<dyn ProbePort>>) -> InstalledPorts {
+    ports_with(Box::new(TestStore::new(StoreAnswer::Written).0), probe)
+}
 
 /// The test-only optional port behind `Effect::Probe`.
 pub(super) trait ProbePort: Send + Sync {
@@ -61,17 +113,18 @@ struct TestStore {
 }
 
 impl TestStore {
-    fn ports(answer: StoreAnswer) -> (InstalledPorts, Handed) {
+    fn new(answer: StoreAnswer) -> (Self, Handed) {
         let handed = Arc::default();
         let store = Self {
             answer,
             handed: Arc::clone(&handed),
         };
-        let ports = InstalledPorts {
-            document_store: Some(Box::new(store)),
-            ..InstalledPorts::default()
-        };
-        (ports, handed)
+        (store, handed)
+    }
+
+    fn ports(answer: StoreAnswer) -> (InstalledPorts, Handed) {
+        let (store, handed) = Self::new(answer);
+        (ports_with(Box::new(store), None), handed)
     }
 }
 
@@ -101,6 +154,8 @@ enum Seen {
     Unsupported,
     Probe(u32),
     Write(WriteOutcome),
+    Bound(BindCompletion),
+    Released(bool),
     Lost,
 }
 
@@ -114,7 +169,12 @@ fn test_scope() -> EffectScope {
     let root = StoreKey::root("/").expect("a root");
     let confine = Confine::new([root.clone()], [root]).expect("a confine");
     let actor = ActorId::opaque("effect-tests").expect("an actor id");
-    EffectScope::new(OriginClass::Person, actor, confine)
+    EffectScope::new(OriginClass::Person, actor, confine, BindEpoch::new(1))
+}
+
+/// A command of a `row` capability, admitted with the test scope.
+fn admitted(row: Capability) -> Admitted {
+    Admitted::for_effect_tests(test_scope(), row)
 }
 
 /// A save issued at `now`, which the caller supplies: the core reads no
@@ -138,6 +198,8 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             Ok(EffectResult::Unsupported(_)) => Seen::Unsupported,
             Ok(EffectResult::Probe(value)) => Seen::Probe(value),
             Ok(EffectResult::WriteDocument(outcome)) => Seen::Write(outcome),
+            Ok(EffectResult::RootBound(outcome)) => Seen::Bound(outcome),
+            Ok(EffectResult::RootReleased(held)) => Seen::Released(held),
             Err(Lost) => Seen::Lost,
         };
         sink.lock().expect("seen lock").push(seen);
@@ -151,44 +213,126 @@ fn run(ports: &InstalledPorts, effect: Effect, row: Capability) -> Vec<Seen> {
 }
 
 fn run_into(ports: &InstalledPorts, effect: Effect, row: Capability, log: &SeenLog) {
-    let issued = effect.issue(row).expect("the row issues the effect");
-    perform(ports, &test_scope(), issued, recording_reply(log));
+    let issued = effect
+        .issue(&admitted(row))
+        .expect("the row issues the effect");
+    perform(ports, issued, recording_reply(log));
 }
 
 #[test]
 fn an_absent_optional_port_completes_unsupported_once() {
-    let ports = InstalledPorts::default();
+    let ports = probe_ports(None);
     // The probe reads, so a `read` row issues it (ADR-0008 D7).
     let seen = run(&ports, Effect::Probe(3), Capability::Read);
     assert_eq!(seen, [Seen::Unsupported]);
 }
 
+/// ADR-0006 port table: `DocumentStore` is required, so a set without it,
+/// or without the root store, is refused at install and the shell does not
+/// start (it replaces the `Unsupported` an absent store answered).
+#[test]
+fn a_set_without_a_required_port_is_refused_at_install() {
+    let no_store = PortSet::default().with_store_roots(Box::new(AnyRoots));
+    assert_eq!(
+        InstalledPorts::install(no_store).err(),
+        Some(MissingPort(RequiredPort::DocumentStore))
+    );
+    let (store, _) = TestStore::new(StoreAnswer::Written);
+    let no_roots = PortSet::default().with_document_store(Box::new(store));
+    assert_eq!(
+        InstalledPorts::install(no_roots).err(),
+        Some(MissingPort(RequiredPort::StoreRoots))
+    );
+    assert!(InstalledPorts::install(PortSet::default()).is_err());
+}
+
+/// Run `effect` under a person's root-lifecycle stamp.
+fn run_root_effect(ports: &InstalledPorts, effect: Effect) -> Vec<Seen> {
+    let log = SeenLog::default();
+    let stamp = Admitted::root_lifecycle_for_tests(test_scope());
+    let issued = effect.issue(&stamp).expect("a root grant issues it");
+    perform(ports, issued, recording_reply(&log));
+    seen(&log)
+}
+
+/// The root binds go to the installed root store with the stamped scope,
+/// and the bind's answer comes back as `perform`'s completion for its root.
+#[test]
+fn a_root_bind_and_release_complete_with_the_root_stores_answer() {
+    let ports = probe_ports(None);
+    let root = StoreKey::root("/").expect("a root");
+    let holder = BindHolder::Project(ProjectId::test_id(1));
+    let bind = Effect::BindRoot {
+        root: root.clone(),
+        holder,
+    };
+    let bound = run_root_effect(&ports, bind);
+    let completion = BindCompletion::for_tests(
+        holder,
+        root.clone(),
+        BindOutcome::Bound {
+            epoch: BindEpoch::new(1),
+        },
+    );
+    assert_eq!(bound, [Seen::Bound(completion)]);
+    let released = run_root_effect(&ports, Effect::ReleaseRoot(root));
+    assert_eq!(released, [Seen::Released(true)]);
+}
+
+/// A command's stamp, of any row, an agent's included, never issues a
+/// root's bind, release or rebind; a root grant never issues a command's
+/// effect. Neither reaches `perform`.
+#[test]
+fn a_root_effect_issues_only_under_a_root_grant() {
+    let root = StoreKey::root("/").expect("a root");
+    let root_effects = || {
+        [
+            Effect::BindRoot {
+                root: root.clone(),
+                holder: BindHolder::Run,
+            },
+            Effect::ReleaseRoot(root.clone()),
+            Effect::RebindRoot {
+                from: root.clone(),
+                to: root.clone(),
+                project: ProjectId::test_id(1),
+            },
+        ]
+    };
+    for row in Capability::ALL {
+        for effect in root_effects() {
+            let refused = effect.issue(&admitted(row)).err();
+            assert_eq!(refused, Some(RuleId::EffectExceedsCapability), "{row}");
+        }
+    }
+    let grant = Admitted::root_lifecycle_for_tests(test_scope());
+    assert_eq!(
+        Effect::Probe(1).issue(&grant).err(),
+        Some(RuleId::EffectExceedsCapability)
+    );
+    assert_eq!(
+        Effect::ProbeWrite(1).issue(&grant).err(),
+        Some(RuleId::EffectExceedsCapability)
+    );
+}
+
 #[test]
 fn an_installed_port_completes_with_its_answer_once() {
-    let ports = InstalledPorts {
-        probe: Some(Box::new(Doubling)),
-        ..InstalledPorts::default()
-    };
+    let ports = probe_ports(Some(Box::new(Doubling)));
     let seen = run(&ports, Effect::Probe(3), Capability::Read);
     assert_eq!(seen, [Seen::Probe(6)]);
 }
 
 #[test]
 fn a_port_that_drops_its_reply_completes_lost_once() {
-    let ports = InstalledPorts {
-        probe: Some(Box::new(Dropping)),
-        ..InstalledPorts::default()
-    };
+    let ports = probe_ports(Some(Box::new(Dropping)));
     let seen = run(&ports, Effect::Probe(3), Capability::Read);
     assert_eq!(seen, [Seen::Lost]);
 }
 
 #[test]
 fn a_port_that_panics_completes_lost_once_and_the_panic_propagates() {
-    let ports = InstalledPorts {
-        probe: Some(Box::new(Panicking)),
-        ..InstalledPorts::default()
-    };
+    let ports = probe_ports(Some(Box::new(Panicking)));
     let log = SeenLog::default();
     let unwound = catch_unwind(AssertUnwindSafe(|| {
         run_into(&ports, Effect::Probe(3), Capability::Read, &log);
@@ -204,7 +348,7 @@ fn a_port_that_panics_completes_lost_once_and_the_panic_propagates() {
 fn an_effect_is_issued_within_its_rows_capability() {
     assert_eq!(Effect::Probe(1).needs(), Capability::Read);
     for row in Capability::ALL {
-        assert!(Effect::Probe(1).issue(row).is_ok(), "{row}");
+        assert!(Effect::Probe(1).issue(&admitted(row)).is_ok(), "{row}");
     }
 }
 
@@ -214,15 +358,16 @@ fn an_effect_is_issued_within_its_rows_capability() {
 #[test]
 fn a_write_effect_from_a_read_row_is_refused_when_issued() {
     assert_eq!(Effect::ProbeWrite(3).needs(), Capability::Save);
-    let refused = Effect::ProbeWrite(3).issue(Capability::Read).err();
+    let refused = Effect::ProbeWrite(3)
+        .issue(&admitted(Capability::Read))
+        .err();
     assert_eq!(refused, Some(RuleId::EffectExceedsCapability));
-    let refused = Effect::ProbeWrite(3).issue(Capability::Edit).err();
+    let refused = Effect::ProbeWrite(3)
+        .issue(&admitted(Capability::Edit))
+        .err();
     assert_eq!(refused, Some(RuleId::EffectExceedsCapability));
 
-    let ports = InstalledPorts {
-        probe: Some(Box::new(Doubling)),
-        ..InstalledPorts::default()
-    };
+    let ports = probe_ports(Some(Box::new(Doubling)));
     let seen = run(&ports, Effect::ProbeWrite(3), Capability::Save);
     assert_eq!(seen, [Seen::Probe(6)]);
 }
@@ -239,16 +384,6 @@ pub(crate) fn a_save_deadline_is_thirty_seconds_after_the_given_time(issued_at: 
         save_deadline(issued_at).duration_since(issued_at),
         SAVE_OVERDUE_AFTER
     );
-}
-
-pub(crate) fn a_document_write_with_no_store_completes_unsupported_once(now: Instant) {
-    let ports = InstalledPorts::default();
-    let seen = run(
-        &ports,
-        Effect::WriteDocument(document_write(now)),
-        Capability::Save,
-    );
-    assert_eq!(seen, [Seen::Unsupported]);
 }
 
 /// The store gets the stamped scope and the write as issued, and its answer
@@ -301,7 +436,7 @@ pub(crate) fn a_document_write_is_issued_only_from_a_save_row(now: Instant) {
         Capability::Save
     );
     for row in Capability::ALL {
-        let issued = Effect::WriteDocument(document_write(now)).issue(row);
+        let issued = Effect::WriteDocument(document_write(now)).issue(&admitted(row));
         if row == Capability::Save {
             assert!(issued.is_ok(), "{row}");
         } else {
