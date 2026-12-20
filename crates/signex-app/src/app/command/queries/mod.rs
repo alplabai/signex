@@ -180,6 +180,16 @@ pub(super) fn bool_operand(args: &CommandArgs, name: &str) -> Option<bool> {
     }
 }
 
+/// The items of an operand given as a JSON list of strings (`["R-1","C-1"]`,
+/// as `documents` is), each kept whole, commas included; `None` for any
+/// other text, which is one value and keeps its single answer (`4,7k`).
+pub(super) fn json_list(given: &str) -> Option<Vec<String>> {
+    if !given.trim_start().starts_with('[') {
+        return None;
+    }
+    serde_json::from_str(given).ok()
+}
+
 impl Signex {
     /// Run `command` if it is a query. `None` when it is not one, so the
     /// caller runs it as it

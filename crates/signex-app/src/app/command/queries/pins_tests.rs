@@ -194,6 +194,21 @@ fn a_rotated_resistor_lists_its_tips_where_the_canvas_hit_test_finds_them() {
     assert_snaps(&app, &pins);
 }
 
+/// Nothing lands on R1's tips, so neither pin is a terminal: `net` is null.
+#[test]
+fn a_pin_on_no_net_answers_a_null_net() {
+    let mut app = app();
+    let pins = pins_of(&mut app, "R1");
+    assert_eq!(pins.len(), 2);
+    for pin in &pins {
+        assert_eq!(pin["net"], Value::Null, "{pin}");
+        assert!(
+            pin.as_object().is_some_and(|row| row.contains_key("net")),
+            "{pin}"
+        );
+    }
+}
+
 #[test]
 fn a_mirrored_resistor_lists_mirrored_tips() {
     let mut app = app();

@@ -26,6 +26,7 @@ mod hold;
 mod journal;
 mod layout_plan;
 mod lease;
+mod library_placed_part;
 mod library_scope;
 mod library_scope_alternates;
 mod library_scope_reads;

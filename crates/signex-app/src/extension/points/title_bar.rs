@@ -37,9 +37,20 @@ pub struct TitleBarItemShape {
     press_only: bool,
     menu_label: Option<MessageId>,
     min_text: Option<MessageId>,
+    control_width: Option<u16>,
+    round: bool,
+    bare_popover: bool,
 }
 
 impl TitleBarItemShape {
+    /// The narrowest control [`Self::with_control_width`] gives, in logical
+    /// pixels.
+    pub const MIN_CONTROL_WIDTH: u16 = 16;
+    /// The widest control [`Self::with_control_width`] gives, in logical
+    /// pixels: the 38 px title bar less room for a 2 px ring above and
+    /// below a control as high as it is wide.
+    pub const MAX_CONTROL_WIDTH: u16 = 34;
+
     /// The fixed square: the control alone, its press toggling the popover.
     pub const SQUARE: Self = Self {
         text: None,
@@ -47,7 +58,73 @@ impl TitleBarItemShape {
         press_only: false,
         menu_label: None,
         min_text: None,
+        control_width: None,
+        round: false,
+        bare_popover: false,
     };
+
+    /// This shape with a popover card that adds no padding of its own: the
+    /// popover's content sits against the card's edge and gives its own
+    /// padding (a full-width strip, say). The card clips the content to its
+    /// bounds. Without it the card pads its content as before.
+    #[must_use]
+    pub const fn without_popover_padding(self) -> Self {
+        Self {
+            bare_popover: true,
+            ..self
+        }
+    }
+
+    /// Whether the popover card pads its content.
+    pub fn has_popover_padding(self) -> bool {
+        !self.bare_popover
+    }
+
+    /// This shape drawn round: a bare control's hover and open fill is a
+    /// circle as wide as the control, and while its popover is open the
+    /// title bar draws a 2 px ring in the theme's selected colour just
+    /// outside that circle. The ring takes no width: the item and its
+    /// neighbours keep their places. Only a bare control, drawn alone
+    /// (also one dropped back from its text), is round; a framed or split
+    /// item keeps its frame.
+    #[must_use]
+    pub const fn round(self) -> Self {
+        Self {
+            round: true,
+            ..self
+        }
+    }
+
+    /// Whether a bare control is drawn round.
+    pub fn is_round(self) -> bool {
+        self.round
+    }
+
+    /// This shape with the control `width` logical pixels wide. A bare
+    /// control, drawn alone, stays as high as it is wide; the control of
+    /// an item framed with its text, or split, keeps the frame's height.
+    /// `width` is clamped to [`Self::MIN_CONTROL_WIDTH`] ..=
+    /// [`Self::MAX_CONTROL_WIDTH`]. Without it the control is the theme
+    /// toggle's 28 px wide at the text-field height, as before.
+    #[must_use]
+    pub const fn with_control_width(self, width: u16) -> Self {
+        let width = if width < Self::MIN_CONTROL_WIDTH {
+            Self::MIN_CONTROL_WIDTH
+        } else if width > Self::MAX_CONTROL_WIDTH {
+            Self::MAX_CONTROL_WIDTH
+        } else {
+            width
+        };
+        Self {
+            control_width: Some(width),
+            ..self
+        }
+    }
+
+    /// The control's width, clamped, if one was given.
+    pub fn control_width(self) -> Option<u16> {
+        self.control_width
+    }
 
     /// This shape with `label` (a catalog message) as the tooltip and the
     /// name of a split item's menu arrow (#4039). Without one the arrow

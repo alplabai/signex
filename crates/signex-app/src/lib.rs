@@ -123,6 +123,7 @@ pub mod test_adapter;
 pub mod test_gui;
 #[cfg(test)]
 pub(crate) mod test_support;
+pub mod text_size;
 pub(crate) mod text_trunc;
 pub mod toolbar;
 pub mod ui_scale;

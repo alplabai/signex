@@ -9,7 +9,6 @@ use signex_widgets::text;
 
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex, TabInfo, TabKind};
-use crate::styles::TypeScale;
 
 impl Signex {
     /// The project's Variant Manager tab is open (shown or not).
@@ -90,7 +89,7 @@ fn view_variant_manager_tab(app: &Signex, project_id: ProjectId) -> Element<'_, 
     let Some(project) = app.document_state.project_by_id(project_id) else {
         return container(
             text(t!(app.ui_state.i18n, ids::RULES_NO_PROJECT))
-                .size(TypeScale::default().title)
+                .size(app.ui_state.text_scale.type_scale.title)
                 .color(crate::styles::ti(tokens.text_secondary)),
         )
         .center(Length::Fill)

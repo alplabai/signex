@@ -43,6 +43,9 @@ pub mod stat_tiles;
 pub mod status_bar;
 pub mod tab_pill;
 pub mod target_band;
+#[cfg(test)]
+mod test_renderer;
+pub mod text_scale;
 pub mod theme_ext;
 pub mod toggle_switch;
 pub mod translate;

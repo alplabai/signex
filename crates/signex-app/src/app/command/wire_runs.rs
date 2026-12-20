@@ -6,8 +6,8 @@
 
 use serde_json::{Value, json};
 use signex_net::{
-    BusExtra, BusExtraKind, EndSpec, ExtraItem, ExtraKind, RunEnd, WireIntent, bus_intent,
-    dangling_bus_ends, wire_intent,
+    BusExtra, BusExtraKind, EndSpec, ExtraItem, ExtraKind, JoinedPort, RunEnd, WireIntent,
+    bus_intent, dangling_bus_ends, wire_intent,
 };
 use signex_types::schematic::{Point, SchematicSheet, symbol_crossed_by};
 
@@ -15,11 +15,16 @@ use super::project_names::{aliases_of, needing_merge, project_change_refusal};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::handlers::canvas::{DEFAULT_WIRE_STYLE, bus_commands, wire_commands};
+use crate::app::state::PlacedRun;
 
 /// How many touched items a refusal names before it says "and N more".
 const NAMED_EXTRAS: usize = 3;
 
 type Segments = Vec<(Point, Point)>;
+
+/// A checked run: its commands, its report, and, in an edit list, the run
+/// the list judges once it has run (`agent_edits::final_state`).
+type Planned = (Vec<signex_engine::Command>, Value, Option<PlacedRun>);
 
 fn flag(args: &CommandArgs, name: &str) -> bool {
     matches!(args.operand(name), Some(OperandValue::Bool(true)))
@@ -81,14 +86,19 @@ fn bus_extra_refusal(extra: &[BusExtra]) -> String {
     )
 }
 
-fn open_refusal(open: &[RunEnd], start: Point, end: Point, what: &str) -> String {
-    let ends: Vec<String> = open
-        .iter()
-        .map(|e| match e {
-            RunEnd::Start => format!("`start` {}", at(start)),
-            RunEnd::End => format!("`end` {}", at(end)),
-        })
-        .collect();
+/// What a wire's open end is judged against: the items the refusal names.
+pub(super) const WIRE_ANCHORS: &str = "a pin, wire, junction or label";
+
+/// One end of the run `start`..`end` as a refusal names it: "`end` 30,10".
+pub(super) fn end_text(which: RunEnd, start: Point, end: Point) -> String {
+    match which {
+        RunEnd::Start => format!("`start` {}", at(start)),
+        RunEnd::End => format!("`end` {}", at(end)),
+    }
+}
+
+pub(super) fn open_refusal(open: &[RunEnd], start: Point, end: Point, what: &str) -> String {
+    let ends: Vec<String> = open.iter().map(|e| end_text(*e, start, end)).collect();
     format!(
         "{} {} nothing to connect to ({what}); pass allow_open=true to leave it open",
         ends.join(" and "),
@@ -144,12 +154,7 @@ impl Signex {
     }
 
     /// Check the wire run and build its commands and report.
-    fn plan_wire(
-        &self,
-        args: &CommandArgs,
-        start: Point,
-        end: Point,
-    ) -> Result<(Vec<signex_engine::Command>, Value), String> {
+    fn plan_wire(&self, args: &CommandArgs, start: Point, end: Point) -> Result<Planned, String> {
         plan_wire(self, args, start, end)
     }
 
@@ -242,7 +247,7 @@ fn plan_wire(
     args: &CommandArgs,
     start: Point,
     end: Point,
-) -> Result<(Vec<signex_engine::Command>, Value), String> {
+) -> Result<Planned, String> {
     let before = app
         .document_state
         .edit_engine()
@@ -266,11 +271,16 @@ fn plan_wire(
     let end_names = intent.end_names.clone();
     let WireIntent {
         extra,
+        joined_ports,
+        port_shorts,
         open,
         joined,
         net,
         ..
     } = intent;
+    if let Some(ports) = port_shorts.first() {
+        return Err(port_short_refusal(ports));
+    }
     if !extra.is_empty() {
         return Err(extra_refusal("wire", &extra));
     }
@@ -301,14 +311,20 @@ fn plan_wire(
     {
         return Err(project_change_refusal("wire", start, &change.names));
     }
-    if !open.is_empty() && !flag(args, "allow_open") {
-        return Err(open_refusal(
-            &open,
-            start,
-            end,
-            "a pin, wire, junction or label",
-        ));
+    // In an edit list a later edit may connect or disconnect an end, so the
+    // list judges both ends once every edit has run; a dry run lands nothing.
+    let listed = app.document_state.agent_edits.listing && !flag(args, "dry_run");
+    if !listed && !open.is_empty() && !flag(args, "allow_open") {
+        return Err(open_refusal(&open, start, end, WIRE_ANCHORS));
     }
+    let placed = listed.then(|| PlacedRun {
+        start,
+        end,
+        segments: segments.clone(),
+        wires: commands.iter().filter_map(placed_wire).collect(),
+        allow_open: flag(args, "allow_open"),
+        open_when_placed: open,
+    });
     // The project's verdict when it judged; else (a loose sheet, a net
     // reaching no other sheet, an incomplete project passed with
     // allow_merge) the sheet's own.
@@ -323,8 +339,42 @@ fn plan_wire(
         "net": net.map(|n| json!({ "name": n.name, "pins": n.pins })),
         "merged": merged,
         "aliases": aliases_of(&project),
+        "joins_ports": joined_ports
+            .iter()
+            .map(|p| json!({"port": p.port, "net": p.net, "at": p.at}))
+            .collect::<Vec<_>>(),
     });
-    Ok((commands, report))
+    Ok((commands, report, placed))
+}
+
+/// The refusal for power ports of different values on one named pin's tip:
+/// the wire would join them, a short.
+fn port_short_refusal(ports: &[JoinedPort]) -> String {
+    let mut nets: Vec<String> = Vec::new();
+    for port in ports {
+        let net = format!("`{}`", port.net);
+        if !nets.contains(&net) {
+            nets.push(net);
+        }
+    }
+    let named: Vec<String> = ports
+        .iter()
+        .map(|p| format!("{} ({})", p.port, p.net))
+        .collect();
+    let at = ports.first().map_or("", |p| p.at.as_str());
+    format!(
+        "the wire would join the nets {}: the power ports {} share the tip of {at}, and joining them would short them; move one of the ports",
+        nets.join(" and "),
+        named.join(" and ")
+    )
+}
+
+/// The id a wire command places its wire under.
+fn placed_wire(command: &signex_engine::Command) -> Option<uuid::Uuid> {
+    match command {
+        signex_engine::Command::PlaceWireSegment { wire } => Some(wire.uuid),
+        _ => None,
+    }
 }
 
 fn plan_bus(
@@ -388,14 +438,18 @@ fn run_segment_operands(
     end: Point,
     bus: bool,
 ) -> Result<CommandOutcome, String> {
-    let (commands, mut report) = if bus {
-        app.plan_bus(args, start, end)?
+    let (commands, mut report, placed) = if bus {
+        let (commands, report) = app.plan_bus(args, start, end)?;
+        (commands, report, None)
     } else {
         app.plan_wire(args, start, end)?
     };
     let dry_run = flag(args, "dry_run");
     if !dry_run && !app.apply_engine_commands(commands, false, false) {
         return Err("nothing was placed".to_string());
+    }
+    if let Some(run) = placed {
+        app.document_state.record_placed_run(run);
     }
     if let Value::Object(map) = &mut report {
         map.insert("dry_run".into(), Value::Bool(dry_run));

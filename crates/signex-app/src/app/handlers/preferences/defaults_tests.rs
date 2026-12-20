@@ -52,11 +52,15 @@ fn restore_defaults_resets_the_appearance_draft() {
         ui.remember_window_geometry = !f::read_remember_window_geometry_pref_from(None);
     });
     send(&mut app, PrefMsg::DraftTheme(other_theme()));
+    send(&mut app, PrefMsg::DraftTextSizePx(15));
 
     restore(&mut app, PrefNav::Appearance);
 
     let ui = &app.ui_state;
     assert_eq!(ui.preferences_draft_theme, ThemeId::DEFAULT);
+    // #4084: the text size goes back to 12 px, and so does its preview.
+    assert_eq!(ui.preferences_draft_text_size_px, 12);
+    assert_eq!(ui.text_scale, crate::styles::TextScale::DEFAULT);
     assert_eq!(
         ui.preferences_draft_trackpad_pan,
         f::read_trackpad_pan_pref_from(None)
@@ -306,4 +310,26 @@ fn cancel_after_restore_defaults_keeps_the_saved_values() {
     assert_eq!(ui.preferences_draft_move_keeps_wires, saved_wires);
     assert_eq!(ui.theme_id, saved_theme);
     assert_eq!(ui.preferences_draft_theme, saved_theme);
+}
+
+/// #4084: Restore defaults previews 12 px; Cancel brings the saved size
+/// back, to the dialog and the panels.
+#[test]
+fn cancel_after_restore_defaults_keeps_the_saved_text_size() {
+    let saved = crate::text_size::scale_for_px(14);
+    let mut app = opened_with(|ui| ui.text_size_px = 14);
+    assert_eq!(app.ui_state.text_scale, saved);
+    restore(&mut app, PrefNav::Appearance);
+    assert_eq!(app.ui_state.preferences_draft_text_size_px, 12);
+    assert_eq!(app.ui_state.text_scale, crate::styles::TextScale::DEFAULT);
+    assert_eq!(app.ui_state.text_size_px, 14, "not saved yet");
+
+    send(&mut app, PrefMsg::DiscardAndClose);
+
+    let ui = &app.ui_state;
+    assert!(!ui.preferences_open);
+    assert_eq!(ui.text_size_px, 14);
+    assert_eq!(ui.preferences_draft_text_size_px, 14);
+    assert_eq!(ui.text_scale, saved);
+    assert_eq!(app.document_view.panel_ctx.text_scale, saved);
 }

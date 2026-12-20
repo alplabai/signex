@@ -325,8 +325,11 @@ the active document. `list_documents`, `document_info`, `resolve`,
 `answered` with the answer in `data`. `query_pins document=<doc> designator=U1`
 answers with `pins`, one entry per pin of every placed unit of that part
 (`number`, `name`, `electrical_type`, `hidden`, `unit`, `shared`, `position` as
-`[x, y]` in mm; `shared` is true for a pin every unit of a multi-unit part
-carries, which has an entry at each placed unit's tip). The designator is the
+`[x, y]` in mm, `net`; `shared` is true for a pin every unit of a multi-unit part
+carries, which has an entry at each placed unit's tip). `net` is the name of
+the net the sheet's netlist makes the pin a terminal of, as `apply_edits`
+answers a wire's net, and `null` when the pin is on no net (nothing lands on
+its tip; a power port only touching it is no connection). The designator is the
 one the netlist prints, matched exactly. An unknown or ambiguous designator, a
 power port, a document that is not a schematic or one that cannot be read, or
 a project whose sheet hierarchy is not read yet, is refused with the reason.
@@ -336,7 +339,8 @@ a project whose sheet hierarchy is not read yet, is refused with the reason.
 to keep. A sheet takes `symbol`, `wire`, `bus`, `bus_entry`, `junction`,
 `label`, `no_connect`, `text`, `sheet_entry`, `drawing`, `no_erc` and
 `directive`; a board takes `footprint`, `track`, `via`, `zone`, `graphic` and
-`text`. A word that is not a kind of the document read (`no_connects`, say, or
+`text`. The plural of a kind reads as the kind (`labels`, `buses`,
+`bus_entries`). A word that is not a kind of the document read (`pins`, say, or
 `track` on a sheet), or a list that names no kind (`kinds=,`), is refused with
 the valid list, and `kinds` on a symbol,
 footprint or project is refused: those have no element kinds.
@@ -351,7 +355,13 @@ applies them to one sheet as one undo step, and `revert` takes that step back
 revision) back to those revisions as one undo step, refusing a document with
 unsaved changes unless `allow_dirty=true` (#3894), and refusing the call when a
 document moved past the revision its `expect_revisions` object gives for it
-(#3931). All three answer in `data`.
+(#3931). All three answer in `data`. An `apply_edits` answer holds each
+edit's answer in `results`; a label or power port edit answers
+`{"net": {"name": ..}}`, the net it is on once the list has run (`null` when
+it is on no net), and the list adds `nets` (every net its edits touched, by
+name, with its `pins`; a name the list touched on two sheets is keyed
+`<sheet file>:<name>` per sheet) and `warnings` (a power port it placed on a part's pin
+without a wire, which does not connect), each only when not empty.
 See [AGENT_EDITS.md](AGENT_EDITS.md).
 
 ```
@@ -518,6 +528,11 @@ sheet first and judge the result with the netlist derivation
    or end on a wire's interior is a T the caller asked for only for a
    coordinate with no pin tip there; for a pin reference, or any end on a pin
    tip, a wire passing under the tip is not intended, so its net is extra.
+   One exception (#4088): a power port on the tip of the pin an end names
+   joins with it, connected before or not, and the answer names it in
+   `joins_ports`. Power ports of different values on that tip are refused,
+   both named, since the join would short them; a port the run only passes
+   over is still extra.
 4. **Short**: the two nets the run joins are a short by the name rule below
    (every label text and power-port value of each net counts, not only the
    best name: own names `{DATA, P}` and `{DATA, Q}` differ); refused unless
@@ -603,9 +618,15 @@ flag are not judged. A bus run is judged like a wire. When the project cannot be
 completely (a sheet missing or unreadable, a child reference leaving its
 folder, or the edited sheet not among the project's sheets) and the net reaches
 another sheet, the edit is refused with the reason, and `allow_merge=true`
-places it anyway. A route sent
-as chained `place_wire` edits (A to B, then B to C) is judged per edit against
-the sheet as it stands, so every edit but the last needs `allow_open=true`.
+places it anyway. In an `apply_edits` list each wire edit is judged against
+the sheet as it stands, except for its two ends, which are judged on the
+sheet the whole list leaves: a later edit (a power port, a label, a wire) may
+connect an end, so a route sent as chained `place_wire` edits (A to B, then B
+to C) needs no `allow_open=true`, and a later edit that deletes what joined an
+end, or moves the end off it, leaves it open. An end with nothing to connect
+to refuses the list, naming the edit and the end, and for an end that met
+something when its wire landed or was joined later, the edit that cut it off; a wire the
+list deleted is not judged, and a dry run's ends are judged on their own.
 
 `dry_run=true` (`--dry-run`) answers the report and changes nothing: no undo
 step, no dirty flag, and no Messages line from the run or its checks (reading a
@@ -613,8 +634,13 @@ closed sheet of the project may still show that sheet's own load warnings). A
 run that lands answers
 `{"dry_run": false, "ends": [{"ref": "R1.2", "at": [x, y]}, {"at": [x, y]}],
 "segments": [[x1,y1,x2,y2],...], "net": {"name": "N$3", "pins":
-["C1.1","R1.2"]} | null, "merged": [names], "aliases": [names]}`; `net` is
-`null` when no pin is on the run's net; `aliases` are the names the joined net
+["C1.1","R1.2"]} | null, "merged": [names], "aliases": [names],
+"joins_ports": [{"port": "#PWR01", "net": "GND", "at": "R1.2"}]}`;
+`joins_ports` lists the power ports an end's pin joins (rule 3), empty when
+none; `net` is
+`null` when no pin is on the run's net, and in an `apply_edits` list it is the
+net after the whole list (`merged` and `aliases` stay what the edit itself
+joined); `aliases` are the names the joined net
 carries only through a child sheet's hierarchical label. `ends` records both ends as given: the pin reference (`ref`,
 only for an end given as one) and the point it resolved to (`at`), so a
 journal of the run holds both; it carries no file path. `dry_run` is in every
@@ -2657,7 +2683,7 @@ differential pair of the project's open sheets (#2952), so they can be
 checked before Update PCB. It is a query: it answers with data, changes
 nothing, and is on the agent channel. A pair is found by a Differential Pair
 directive (or a Net Parameters directive naming a diff-pair class) or by name
-alone (`X_P` / `X_N`, `XDP` / `XDN`, `X+` / `X-` on one sheet); a pair found
+alone (`X_P` / `X_N`, `XDP` / `XDN` or `XDM`, `X+` / `X-` on one sheet); a pair found
 by name is listed once, and not at all when a directive lists the same two
 nets. The answer is `{"project", "count", "unread_sheets", "pairs"}`; each
 pair is `{"name", "positive", "negative", "class", "found_by", "directive",
@@ -3535,7 +3561,7 @@ query_bom document=<project, sheet or board> [quantity=<boards>] [currency=<code
 bom_add_alternate document=<project> line=<key> library=<id or path> part=<row id or part number>
 bom_remove_alternate document=<project> line=<key> library=.. part=..
 bom_set_alternate_order document=<project> line=<key> library=.. part=.. position=<n>
-search_parts [query=<words>] [value=..] [package=..] [tolerance=..] [rating=..]
+search_parts [query=<words> or a JSON list of them] [value=..] [package=..] [tolerance=..] [rating=..]
              [min_stock=<n>] [quantity=<n>] [refresh=false] [limit=<n>]
 change_component document=<sheet> id=<part uuid> library=<id or path> part=<row id or part number>
 ```
@@ -3609,6 +3635,25 @@ and `matches` (at most `limit`, default 50, up to 500), each with `library`,
 `quantity`, default 1, and `age`). `refresh=true` is refused: the search
 never fetches; refresh the library's prices in the Library panel first.
 
+`query` may be a JSON list of strings (`query='["10k","LM317","4,7k"]'` on
+the command line, a JSON list from the command client, as `documents` is):
+each query is searched alone with the same parameter operands, and the
+answer is `{"queries": [{"query": "10k", <the answer above>}, ...]}`. Any
+other text is one query, commas included (`query=4,7k` is a decimal comma),
+and answers as above. Text that starts with `[` and reads as a JSON list of
+strings is taken as a list, so a single query can never be such text. When a query finds nothing, no `value` operand was
+given and its last word is a value with a prefix or unit (`100nF`, `4k7`,
+`22pF`; not a bare number), the words before it are searched again, keeping
+only the rows whose `value` parameter is that value (a measurement, or text
+that reads as one: `0.1uF` finds a `100nF`). That answer adds
+`"value_filter": "100nF"`. When no row has that value, the rows with no
+`value` set (a part whose value is set when it is placed, such as a stock
+resistor or capacitor) answer instead, with `"value_filter": "100nF"` and
+`"value_unmatched": true`; `value_unmatched` is left out when the value
+kept rows. A row whose `value` is set to another value is never listed.
+When no row is left either, the plain empty answer stands. A query that
+finds rows is never filtered. In a list, each query falls back on its own.
+
 ### Place or swap
 
 A match is placed with `place_component library=<library> part=<part>`
@@ -3627,7 +3672,7 @@ the agent gate.
 ## Library rows
 
 ```text
-query_library library=<id or path> [part=<row id or part number>] [text=<text>] [document=<sheet or project>]
+query_library library=<id or path> [part=<row id, part number or placed part id, or a JSON list of them>] [text=<text>] [document=<sheet or project>]
 ```
 
 On the agent channel `document` is needed and names the project whose libraries
@@ -3658,7 +3703,24 @@ Without `part` or `text` every row is listed, table by table in name order;
 part number (internal or manufacturer), and `text` to the rows whose part
 numbers, manufacturer, class or description hold it (case folded). A
 library that is not open, or a part it does not have, is refused with the
-reason. It is a query on the agent channel and needs only `read`. The
+reason. When `part` is no row id or part number of the library but the id of
+a part placed on the sheet `document` names (the loaded sheets of the
+project it names, the active one first; the active sheet without
+`document`), it names the row that part was placed from, and the answer adds
+`"resolved_from": {"symbol": <id>, "designator": <designator or null>,
+"document": <sheet id>}`; a placed part from another library, or placed from
+no row, is refused saying so. An id found on no loaded sheet `document`
+names (a sheet that is not loaded, or a project) is refused saying to name
+the loaded sheet. `part` may be a JSON list of strings
+(`part='["R-1","C-1"]'` on the command line, a JSON list from the command
+client, as `documents` is): the answer is
+`{"library": <library>, "parts": [...]}`, each entry the answer that part
+gets alone, or `{"part": <given>, "error": <refusal>}` for a part not
+found, which does not refuse the call. Any other text is one part, commas
+included (`part=4,7k`), and answers as before; text that starts with `[`
+and reads as a JSON list of strings is taken as a list, so a single part
+value can never be such text. It is a query on the agent channel and needs
+only `read`. The
 answer's `library` object is a declared path key of the row (#3568): an
 attached run gets the answer only when the library's `path` lies inside its
 own project folders, as for a document, and never one of another open
@@ -3793,7 +3855,8 @@ socket too it reads the person's active tab for this, and only reads it.
 the document's own coordinates, as `read_document`'s `region` reads it
 (on a board that is the model's, not the board origin's Y-up readout);
 without it the whole document is drawn with a small margin. `width` and
-`height` are pixels, 1600 x 1200 when left out and at most 4096 on a side;
+`height` are pixels, 1024 x 768 when left out (each side on its own: a
+call that names only one keeps the other's default) and at most 4096 on a side;
 the region is centred and keeps its aspect, so the image may show more of
 the document in one direction. `theme` picks the Graphite light or dark
 sheet colors (`light` when left out); a board keeps the dark board canvas
@@ -3826,7 +3889,7 @@ for anyone else to read.
   "document": { "id": "<uuid>", "kind": "schematic", "path": "/work/demo/top.snxsch", "name": "top", ... },
   "media_type": "image/png",
   "png_base64": "iVBORw0KGgo...",
-  "width": 1600, "height": 1200, "theme": "light",
+  "width": 1024, "height": 768, "theme": "light",
   "region": { "min": [-1.22, -1.22], "max": [16.46, 41.86] },
   "bounds": { "min": [-21.1, -1.22], "max": [36.34, 41.86] }
 }

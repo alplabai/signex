@@ -309,6 +309,10 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
                                 prefs_probe = app.probe_preferences_files();
                             }
                             app.ui_state.preferences_open = false;
+                            // #4084: the panels stop previewing the text
+                            // size, in every window.
+                            app.ui_state.sync_text_scale();
+                            app.sync_text_scale_mirrors();
                         }
                         ModalId::FindReplace => app.ui_state.find_replace.open = false,
                         ModalId::MoveSelection => app.ui_state.move_selection.open = false,

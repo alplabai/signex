@@ -63,7 +63,7 @@ pub use dialog_shell::{
     DIALOG_ICON_TILE, DIALOG_INTRO_EXTRA, DialogIcon, dialog_glyph, dialog_icon_tile, dialog_intro,
     dialog_intro_with, tinted_glyph,
 };
-pub use typography::{HAIRLINE, LINE_HEIGHT, Spacing, TypeScale, chrome_px};
+pub use typography::{HAIRLINE, LINE_HEIGHT, Spacing, TextScale, TypeScale, chrome_px};
 
 /// Corner radius, in px, of buttons, badges and cards.
 pub const RADIUS: f32 = 3.0;

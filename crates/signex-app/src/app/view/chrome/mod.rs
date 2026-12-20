@@ -28,12 +28,21 @@ mod item_min_text_tests;
 #[cfg(test)]
 mod item_on_tests;
 #[cfg(test)]
+mod item_popover_tests;
+#[cfg(test)]
 mod item_press_only_tests;
+mod item_ring;
+#[cfg(test)]
+mod item_round_tests;
+#[cfg(test)]
+mod item_side_open_tests;
 mod item_sizes;
 #[cfg(test)]
 mod item_sizes_tests;
 #[cfg(test)]
 mod item_state_tests;
+#[cfg(test)]
+mod item_tooltip_tests;
 mod items;
 #[cfg(test)]
 mod items_tests;
@@ -345,6 +354,8 @@ fn preferences_view_inputs(app: &Signex) -> crate::preferences::PrefsView<'_> {
         draft_symbol_pin_selection: ui.preferences_draft_symbol_pin_selection,
         draft_zoom_step_percent: ui.preferences_draft_zoom_step_percent,
         draft_ui_scale_percent: ui.preferences_draft_ui_scale_percent,
+        draft_text_size_px: ui.preferences_draft_text_size_px,
+        text_scale: ui.text_scale,
         dirty: ui.preferences_dirty,
         profiles: &ui.profile_manager,
         profiles_saving: !ui.profile_writes.is_idle(),

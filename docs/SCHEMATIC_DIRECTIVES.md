@@ -156,8 +156,10 @@ All of it is derived once, in `signex-net` (`directives.rs`,
 
 `diff_pairs_with_classes`: a Differential Pair directive, or a Net Parameters
 directive that names a diff-pair class, on one half of a pair names the
-pair. The partner is found by name: `X_P` / `X_N`, `XDP` / `XDN` (pair
-`XD`) or `X+` / `X-`. A pair whose class turns `pair_by_suffix` off is
+pair. The partner is found by name: `X_P` / `X_N`, `XDP` / `XDN` or
+`XDP` / `XDM` (pair `XD`), or `X+` / `X-` (so `USB_D+` / `USB_D-`). An
+`XDP` half pairs with whichever of `XDN` / `XDM` is on the sheet, `XDN`
+when neither is. A pair whose class turns `pair_by_suffix` off is
 matched by `_P` / `_N` only. A directive on no wire, or on a net with no
 suffix, pairs nothing; a half whose partner is not on the sheet is an
 incomplete pair.
@@ -170,7 +172,8 @@ named by a directive on its own wire is listed once, by that directive.
 A net named as a positive half (`_P`, `DP`, `+`) is a pair member by name
 alone, with no directive; a negative name alone (`RESET_N`) is not, since it
 is an active-low signal far more often. The ERC rule
-`diff_pair_partner_missing` reports a half whose partner is missing (#2951,
+`diff_pair_partner_missing` reports a half whose partner is missing (a lone
+`USB_DP` names both candidates, `USB_DN or USB_DM`) (#2951,
 `signex_net::lone_pair_members`), and `list_diff_pairs` lists every pair of
 the project, by directive or by name, with its class (#2952,
 `signex_net::listed_pairs`; `docs/CLI.md`, "Differential pairs").

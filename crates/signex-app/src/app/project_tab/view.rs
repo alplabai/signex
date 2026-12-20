@@ -15,7 +15,7 @@ use super::{
 };
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
-use crate::styles::TypeScale;
+use crate::styles::TextScale;
 
 impl Signex {
     /// The Project tab for `project_id`, in the main window or an undocked
@@ -37,10 +37,11 @@ impl Signex {
 fn view_project_tab(app: &Signex, project_id: ProjectId) -> Element<'_, Message> {
     let tokens = &app.document_view.panel_ctx.tokens;
     let i18n = app.ui_state.i18n.as_ref();
+    let scale = app.ui_state.text_scale;
     let Some(project) = app.document_state.project_by_id(project_id) else {
         return container(
             text(raw("This project is no longer open."))
-                .size(TypeScale::default().title)
+                .size(scale.type_scale.title)
                 .color(crate::styles::ti(tokens.text_secondary)),
         )
         .center(Length::Fill)
@@ -100,8 +101,8 @@ fn view_project_tab(app: &Signex, project_id: ProjectId) -> Element<'_, Message>
             setup_draft,
             tab.and_then(|tab| tab.journal_lines_draft.as_deref()),
             users,
-            i18n,
-            tokens,
+            (i18n, tokens),
+            scale,
         ),
         ProjectSection::Requirements => {
             requirements::view(project, tab.map(|tab| &tab.requirements), i18n, tokens)
@@ -129,7 +130,7 @@ fn view_project_tab(app: &Signex, project_id: ProjectId) -> Element<'_, Message>
             .height(Length::Fill)
             .style(crate::styles::panel_region(tokens)),
     ];
-    let page: Element<'_, Message> = match read_only_banner(project, i18n, tokens) {
+    let page: Element<'_, Message> = match read_only_banner(project, i18n, tokens, scale) {
         Some(banner) => column![banner, page].boxed(),
         None => page.boxed(),
     };
@@ -198,10 +199,11 @@ fn read_only_banner<'a>(
     project: &crate::app::state::LoadedProject,
     i18n: &signex_i18n::I18n,
     tokens: &signex_types::theme::ThemeTokens,
+    scale: TextScale,
 ) -> Option<Element<'a, Message>> {
     let format = project.data.unknown.newer_minor_source.as_deref()?;
     let line = crate::app::read_only_project::banner_line(i18n, format);
-    let body = text(line).size(TypeScale::default().body).boxed();
+    let body = text(line).size(scale.type_scale.body).boxed();
     let callout = crate::styles::dialog_callout(crate::styles::CalloutTone::Warn, body, tokens);
     Some(container(callout).padding(BANNER_PADDING).boxed())
 }

@@ -20,7 +20,7 @@ use signex_widgets::{Label, SegmentedStyle, segmented, text};
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
 
-use crate::styles::{Spacing, TypeScale};
+use crate::styles::TextScale;
 
 use crate::app::FootprintDocument;
 use crate::library::editor::footprint::state::AlignOp;
@@ -62,16 +62,16 @@ fn segment_style(tokens: &ThemeTokens, text_size: f32) -> SegmentedStyle {
     r.segmented(text_size).fill_width(true)
 }
 
-/// Build the Align dialog card for the active footprint editor. Returns
-/// `None` when the modal is closed (`align_modal` is `None`), so the
-/// call site can no-op cleanly.
+/// Build the Align dialog card for the active footprint editor, at `scale`.
+/// Returns `None` when the modal is closed (`align_modal` is `None`), so
+/// the call site can no-op cleanly.
 pub fn view_align_modal<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
+    scale: TextScale,
 ) -> Option<Element<'a, LibraryMessage>> {
-    let ts = TypeScale::default();
-    let sp = Spacing::default();
+    let (ts, sp) = (scale.type_scale, scale.spacing);
     let modal = editor.gui.state.align_modal.as_ref()?;
     let path = editor.path.clone();
     let text_muted = ti(tokens.text_secondary);
@@ -237,7 +237,8 @@ mod tests {
         });
         let tokens = theme_tokens(ThemeId::GraphiteLight);
         let en = signex_i18n::I18n::en_us_ref();
-        let card = super::view_align_modal(&editor, &tokens, en).expect("the modal is open");
+        let scale = crate::styles::TextScale::DEFAULT;
+        let card = super::view_align_modal(&editor, &tokens, en, scale).expect("the modal is open");
         let texts = lay_out_texts(card, iced::Size::new(2_000.0, 2_000.0));
 
         let row_of = |label: &str| find(&texts, label).bounds.center_y();

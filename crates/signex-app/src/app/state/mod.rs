@@ -104,7 +104,7 @@ mod window_tab;
 pub(crate) use crate::app::core::checks::drc::{DrcDone, DrcInput};
 pub use crate::app::core::document_times::DocumentTimes;
 pub use agent_edits::AgentEdits;
-pub(crate) use agent_edits::JoinedSheet;
+pub(crate) use agent_edits::{JoinedSheet, PlacedRun};
 pub use benches::Benches;
 pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, MatteBackdrop};
 pub use board_net_classes::BoardNetClassPanelState;

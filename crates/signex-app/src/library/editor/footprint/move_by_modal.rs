@@ -39,13 +39,14 @@ fn footprint_msg(event: MoveByEvent) -> FootprintEditorMsg {
     }
 }
 
-/// Build the Move-By modal card for the active footprint editor.
-/// Returns `None` when the modal is closed (`move_by_modal` is
+/// Build the Move-By modal card for the active footprint editor, at
+/// `scale`. Returns `None` when the modal is closed (`move_by_modal` is
 /// `None`), so the call site can no-op cleanly.
 pub fn view_move_by_modal<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
+    scale: crate::styles::TextScale,
 ) -> Option<Element<'a, LibraryMessage>> {
     let modal = editor.gui.state.move_by_modal.as_ref()?;
     let path = editor.path.clone();
@@ -53,5 +54,11 @@ pub fn view_move_by_modal<'a>(
         path: path.clone(),
         msg: PrimitiveEdit::Footprint(footprint_msg(event)),
     };
-    Some(move_by::view_card(modal, X_FIELD, wrap, tokens, i18n))
+    Some(move_by::view_card(
+        modal,
+        X_FIELD,
+        wrap,
+        (tokens, i18n),
+        scale,
+    ))
 }

@@ -925,6 +925,9 @@ fn dispatch_preferences_message(app: &mut Signex, msg: PreferencesMsg) -> Task<M
     // Same reason: the draft, discard and Save paths change the zoom
     // speed the PCB / symbol / footprint canvases hold a copy of.
     app.sync_zoom_step();
+    // Same reason: the panels draw at the text size the dialog previews
+    // (#4084).
+    app.sync_text_scale_mirrors();
     // Same reason: undocked windows hold their own copy of the tokens.
     app.sync_window_panel_ctx_shared();
     task

@@ -781,6 +781,7 @@ mod recent;
 pub mod resolve;
 mod routing;
 mod setup_profiles;
+mod text_size;
 
 #[cfg(test)]
 pub(crate) use prefs_file::PrefsIoHold;
@@ -834,6 +835,7 @@ pub use setup_profiles::{
     SETUP_PROFILES_KEY, SetupProfileEdit, apply_setup_profile_edit, read_setup_profiles_from,
     unusable_setup_profiles,
 };
+pub use text_size::*;
 
 #[cfg(test)]
 mod tests {

@@ -499,7 +499,8 @@ fn extension_panel<'a>(
     panel: crate::extension::points::ExtensionPanelKind,
     ctx: &'a panels::PanelContext,
 ) -> Element<'a, DockMessage> {
-    let cx = crate::extension::ViewContext::new(&ctx.tokens, &ctx.i18n);
+    let cx =
+        crate::extension::ViewContext::new(&ctx.tokens, &ctx.i18n).with_text_scale(ctx.text_scale);
     extensions
         .view_panel(panel, cx)
         .map(DockMessage::Extension)
