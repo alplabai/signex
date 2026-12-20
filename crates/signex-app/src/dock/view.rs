@@ -9,7 +9,7 @@ use super::graphite;
 use super::measure;
 use super::tab_fit;
 use super::types::*;
-use crate::extension::points::PanelBodyMode;
+use crate::extension::points::{PanelBodyMode, PanelChrome};
 use crate::icons;
 use crate::kit::{Panel, PanelBody, PanelTabs, TabsEdge, inset};
 use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
@@ -53,17 +53,53 @@ pub(crate) fn panel_body<'a>(
         // The kit scrolls an extension's body, so rows below the fold are
         // reachable docked, floating and in its own window; a body
         // registered as `Fill` gets the panel's height, clipped (#4039).
-        PanelKind::Extension(panel) => {
-            let content = extension_panel(extensions, panel, ctx);
-            match extension_body_mode(extensions, panel) {
-                PanelBodyMode::Fill => PanelBody::Own(content),
-                PanelBodyMode::Scrolled => PanelBody::Scrolled {
-                    content,
-                    scroll_id: None,
-                },
-            }
-        }
+        PanelKind::Extension(_) => panel_body_with(kind, ctx, library, extensions, grid).0,
         _ => panels::panel_body(kind, ctx).map(DockMessage::Panel),
+    }
+}
+
+/// [`panel_body`], and the header content of an extension panel that draws
+/// its own (`PanelChrome::OwnHeader`) and gave one: the caller lays it out
+/// in the bar with the controls of its place. `None` for every other panel,
+/// and for one that gave no header, which gets the title row.
+pub(crate) fn panel_body_with<'a>(
+    kind: PanelKind,
+    ctx: &'a panels::PanelContext,
+    library: &'a crate::library::LibraryState,
+    extensions: &'a crate::extension::ExtensionHost,
+    grid: SheetGrid,
+) -> (PanelBody<'a, DockMessage>, Option<Element<'a, DockMessage>>) {
+    let PanelKind::Extension(panel) = kind else {
+        return (panel_body(kind, ctx, library, extensions, grid), None);
+    };
+    let cx =
+        crate::extension::ViewContext::new(&ctx.tokens, &ctx.i18n).with_text_scale(ctx.text_scale);
+    let (header, content) = if has_own_header(extensions, kind) {
+        extensions.view_panel_header(panel, cx)
+    } else {
+        (None, extensions.view_panel(panel, cx))
+    };
+    let content = content.map(DockMessage::Extension).boxed();
+    let body = match extension_body_mode(extensions, panel) {
+        PanelBodyMode::Fill => PanelBody::Own(content),
+        PanelBodyMode::Scrolled => PanelBody::Scrolled {
+            content,
+            scroll_id: None,
+        },
+    };
+    let header = header.map(|h| h.into_content().map(DockMessage::Extension).boxed());
+    (body, header)
+}
+
+/// The collapse icon of the region at `position`.
+fn collapse_icon(
+    position: PanelPosition,
+    tid: signex_types::theme::ThemeId,
+) -> iced::widget::svg::Handle {
+    match position {
+        PanelPosition::Left => icons::icon_collapse_left(tid),
+        PanelPosition::Right => icons::icon_collapse_right(tid),
+        PanelPosition::Bottom => icons::icon_collapse_down(tid),
     }
 }
 
@@ -273,11 +309,7 @@ impl DockArea {
 
         // Collapse and close, after the panel's own actions in the title bar.
         let tid = ctx.theme_id;
-        let collapse_icon = match position {
-            PanelPosition::Left => icons::icon_collapse_left(tid),
-            PanelPosition::Right => icons::icon_collapse_right(tid),
-            PanelPosition::Bottom => icons::icon_collapse_down(tid),
-        };
+        let collapse_icon = collapse_icon(position, tid);
         let close_btn = crate::kit::icon_button(
             &ctx.tokens,
             icons::icon_close(tid),
@@ -304,10 +336,10 @@ impl DockArea {
         actions.push(collapse_btn);
         actions.push(close_btn);
 
-        let body = match region.panels.get(region.active) {
-            Some(panel) => panel_body(*panel, ctx, library, extensions, grid),
+        let (body, header) = match region.panels.get(region.active) {
+            Some(panel) => panel_body_with(*panel, ctx, library, extensions, grid),
             // raw: an empty spacer, no text.
-            None => PanelBody::Own(text(raw("")).boxed()),
+            None => (PanelBody::Own(text(raw("")).boxed()), None),
         };
 
         // Projects panel foot: the one-line last commit caption.
@@ -315,9 +347,13 @@ impl DockArea {
             .then(|| panels::graphite::last_commit_line(ctx))
             .flatten()
             .map(|line| line.map(DockMessage::Panel).boxed());
-        let mut panel = Panel::new(active_title, body)
-            .actions(actions)
-            .tabs(PanelTabs::Strip(tab_strip), TabsEdge::Bottom);
+        // A panel with its own header gets one row: its content, then the
+        // host's controls. Without a header the title row is the host's.
+        let mut panel = match header {
+            Some(content) => Panel::untitled(actions, body).header(content),
+            None => Panel::new(active_title, body).actions(actions),
+        }
+        .tabs(PanelTabs::Strip(tab_strip), TabsEdge::Bottom);
         if let Some(footer) = footer {
             panel = panel.footer(footer);
         }
@@ -447,14 +483,19 @@ impl DockArea {
             icons::icon_close(ctx.theme_id),
             Some(DockMessage::DockFloating(idx)),
         ));
-        let panel = Panel::new(
-            label.into(),
-            panel_body(kind, ctx, library, extensions, grid),
-        )
-        .actions(actions)
+        let (body, header) = panel_body_with(kind, ctx, library, extensions, grid);
+        // A panel with its own header gets one row: its content, then the
+        // close. The row is the drag handle, as the title bar is, and the
+        // content's own buttons keep their presses.
+        let panel = match header {
+            Some(content) => Panel::untitled(actions, body).header(content),
+            None => Panel::new(label.into(), body).actions(actions),
+        }
+        // A release ends a drag only while one runs: a press on a control
+        // starts none, and after the close `idx` may name another card.
         .on_title_drag(
             DockMessage::StartDragFloating(idx),
-            Some(DockMessage::FloatingDragEnd(idx)),
+            fp.dragging.then_some(DockMessage::FloatingDragEnd(idx)),
         );
         let card = container(crate::kit::panel(&ctx.tokens, panel))
             .width(fp.width)
@@ -492,21 +533,6 @@ fn open_library_button<'a>(
     ))
 }
 
-/// The body of an extension panel (#2495), drawn by its extension's view
-/// hook in the window's theme and language.
-fn extension_panel<'a>(
-    extensions: &'a crate::extension::ExtensionHost,
-    panel: crate::extension::points::ExtensionPanelKind,
-    ctx: &'a panels::PanelContext,
-) -> Element<'a, DockMessage> {
-    let cx =
-        crate::extension::ViewContext::new(&ctx.tokens, &ctx.i18n).with_text_scale(ctx.text_scale);
-    extensions
-        .view_panel(panel, cx)
-        .map(DockMessage::Extension)
-        .boxed()
-}
-
 /// How `panel`'s body is mounted: as its extension registered it, whichever
 /// copy of the kind the dock holds (#4039).
 fn extension_body_mode(
@@ -516,6 +542,22 @@ fn extension_body_mode(
     extensions
         .panel(panel.key())
         .map_or(panel.body(), |registered| registered.body())
+}
+
+/// Whether `kind` is an extension panel that draws its own header, as its
+/// extension registered it, whichever copy of the kind the dock holds. The
+/// dock and the panel window both ask this.
+pub(crate) fn has_own_header(
+    extensions: &crate::extension::ExtensionHost,
+    kind: PanelKind,
+) -> bool {
+    let PanelKind::Extension(panel) = kind else {
+        return false;
+    };
+    let chrome = extensions
+        .panel(panel.key())
+        .map_or(panel.chrome(), |registered| registered.chrome());
+    chrome == PanelChrome::OwnHeader
 }
 
 /// The name of a collapsed panel on the side rail, in `i18n`'s language.

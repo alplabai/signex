@@ -5,6 +5,7 @@
 use iced::advanced::graphics::geometry::Renderer as GeometryRenderer;
 use iced::widget::canvas;
 use iced::{Color, Point, Rectangle, Size};
+use signex_output::template::{FontStyle, FramePrimitive, FrameTextAnchor};
 
 use super::{Camera, grid};
 use crate::render_config::GridStyle;
@@ -25,6 +26,126 @@ pub(crate) struct PaperLook {
     pub border: bool,
     /// Draw grid dots 1 px wide whatever the zoom.
     pub fine_dots: bool,
+}
+
+/// The inks of the sheet frame: its lines and its text.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct FrameInk {
+    pub line: Color,
+    pub text: Color,
+}
+
+/// A sheet-frame line of `width_mm` between screen points: the stroke law,
+/// then the hairline snap, both on the window's device-pixel grid (#1887).
+pub(crate) fn sheet_frame_line(
+    from: Point,
+    to: Point,
+    width_mm: f64,
+    scale: f32,
+    device_px_per_logical_px: f32,
+) -> (Point, Point, f32) {
+    let width =
+        signex_types::schematic::stroke_px(width_mm as f32, scale, device_px_per_logical_px);
+    crate::scene_line_snap::snap_hairline(from, to, width, device_px_per_logical_px)
+}
+
+/// Paint the lowered sheet frame (#1079): the same primitives the PDF draws,
+/// mapped from sheet mm to screen pixels. Shapes first, text last: a Frame
+/// draws in call order, so a zone letter or title-block string must follow
+/// every border line.
+pub(crate) fn paint_sheet_frame<R: GeometryRenderer>(
+    frame: &mut canvas::Frame<R>,
+    camera: &Camera,
+    bounds: Rectangle,
+    primitives: &[FramePrimitive],
+    ink: FrameInk,
+    device_px_per_logical_px: f32,
+) {
+    let at = |x: f64, y: f64| camera.world_to_screen(Point::new(x as f32, y as f32), bounds);
+    let line = |frame: &mut canvas::Frame<R>, from: (f64, f64), to: (f64, f64), width_mm: f64| {
+        let (p0, p1, width) = sheet_frame_line(
+            at(from.0, from.1),
+            at(to.0, to.1),
+            width_mm,
+            camera.scale,
+            device_px_per_logical_px,
+        );
+        frame.stroke(
+            &canvas::Path::line(p0, p1),
+            canvas::Stroke::default()
+                .with_color(ink.line)
+                .with_width(width)
+                .with_line_cap(canvas::LineCap::Square),
+        );
+    };
+    for text_pass in [false, true] {
+        for primitive in primitives {
+            if matches!(primitive, FramePrimitive::Text { .. }) != text_pass {
+                continue;
+            }
+            match primitive {
+                FramePrimitive::Line { from, to, width_mm } => line(frame, *from, *to, *width_mm),
+                FramePrimitive::Rect {
+                    x,
+                    y,
+                    w,
+                    h,
+                    width_mm,
+                } => {
+                    let (x0, y0, x1, y1) = (*x, *y, x + w, y + h);
+                    for (from, to) in [
+                        ((x0, y0), (x1, y0)),
+                        ((x1, y0), (x1, y1)),
+                        ((x1, y1), (x0, y1)),
+                        ((x0, y1), (x0, y0)),
+                    ] {
+                        line(frame, from, to, *width_mm);
+                    }
+                }
+                FramePrimitive::Text {
+                    x,
+                    y,
+                    size_mm,
+                    style,
+                    anchor,
+                    text,
+                } => {
+                    let size_px = *size_mm as f32 * camera.scale;
+                    // Too small to read: skip rather than draw a smear.
+                    if size_px < 3.0 {
+                        continue;
+                    }
+                    let (align_x, align_y) = match anchor {
+                        FrameTextAnchor::TopLeft => (
+                            iced::alignment::Horizontal::Left,
+                            iced::alignment::Vertical::Top,
+                        ),
+                        FrameTextAnchor::Center => (
+                            iced::alignment::Horizontal::Center,
+                            iced::alignment::Vertical::Center,
+                        ),
+                    };
+                    let weight = match style {
+                        FontStyle::Bold | FontStyle::BoldItalic => iced::font::Weight::Bold,
+                        FontStyle::Normal | FontStyle::Italic => iced::font::Weight::Normal,
+                    };
+                    frame.fill_text(canvas::Text {
+                        content: text.clone(),
+                        position: at(*x, *y),
+                        color: ink.text,
+                        size: iced::Pixels(size_px),
+                        font: iced::Font {
+                            weight,
+                            ..crate::render_config::IOSEVKA
+                        },
+                        align_x: align_x.into(),
+                        align_y,
+                        ..canvas::Text::default()
+                    });
+                }
+            }
+        }
+    }
 }
 
 /// Paint, in order: backdrop, paper, paper border, grid. The grid comes after

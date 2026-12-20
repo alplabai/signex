@@ -228,6 +228,9 @@ pub const SECTION_ROW_HEIGHT: f32 = 26.0;
 pub const SECTION_BODY_PAD_BOTTOM: f32 = 4.0;
 /// Side of an icon button (`.ib`).
 pub const ICON_BUTTON_SIZE: f32 = 24.0;
+/// Space between two icon buttons in a row: none, as the actions of a panel
+/// title bar sit edge to edge.
+pub const ICON_BUTTON_GAP: f32 = 0.0;
 /// Side of the glyph inside an icon button.
 pub const ICON_BUTTON_GLYPH: f32 = 14.0;
 

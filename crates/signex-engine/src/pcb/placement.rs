@@ -123,16 +123,23 @@ pub fn name(footprint: &Footprint) -> String {
 /// carry it.
 pub fn by_designator(board: &PcbBoard, designator: &str) -> Result<Uuid, String> {
     let designator = designator.trim();
-    let mut found = board
+    let found: Vec<Uuid> = board
         .footprints
         .iter()
-        .filter(|fp| fp.reference == designator);
-    match (found.next(), found.next()) {
-        (Some(fp), None) => Ok(fp.uuid),
-        (None, _) => Err(format!("no component on the board is named {designator}")),
-        (Some(_), Some(_)) => Err(format!(
-            "several components on the board are named {designator}; annotate the board first"
-        )),
+        .filter(|fp| fp.reference == designator)
+        .map(|fp| fp.uuid)
+        .collect();
+    match found[..] {
+        [id] => Ok(id),
+        [] => Err(format!("no component on the board is named {designator}")),
+        _ => {
+            let ids: Vec<String> = found.iter().map(Uuid::to_string).collect();
+            Err(format!(
+                "several components on the board are named {designator} ({}); \
+                 name one by its uuid, or annotate the board first",
+                ids.join(", ")
+            ))
+        }
     }
 }
 

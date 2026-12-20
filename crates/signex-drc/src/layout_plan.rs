@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use pcb_geom::{GeomError, PointNm, Polygon, checked_body, net_reports};
+use pcb_geom::{GeomError, PointNm, Polygon, body_overhang, net_reports};
 use signex_types::net_class::NetClass;
 use signex_types::pcb::{Footprint, PcbBoard, Room, Zone};
 use signex_types::pcb_layout_plan::{LayoutPlan, LayoutStage, RouteTarget};
@@ -204,13 +204,11 @@ fn ring(
     points.iter().map(|p| PointNm::from_mm(*p, field)).collect()
 }
 
-/// Whether the body of `footprint` lies inside the board outline.
+/// Whether the body of `footprint` lies inside the board outline: the
+/// test `builtin::part_outside_board` and `board_status` make
+/// (`pcb_geom::body_overhang`).
 fn on_board(outline: &Polygon, footprint: &Footprint) -> Result<bool, GeomError> {
-    let body = checked_body(footprint)?.aabb();
-    Ok(body
-        .corners()
-        .into_iter()
-        .all(|p| outline.contains_point(p)))
+    Ok(body_overhang(outline, footprint)?.is_none())
 }
 
 /// Placement: every part in scope inside its room (the rooms in scope) or

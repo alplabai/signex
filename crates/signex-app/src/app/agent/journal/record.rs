@@ -270,18 +270,28 @@ fn journaled(
     }
     let started = app.journal_started(command, args);
     app.document_state.agent_edits.last_group = None;
-    let (outcome, task) = run(app);
-    // An edit waiting for its reads is journaled when it runs (#2199).
-    if matches!(outcome, CommandOutcome::Deferred { .. }) {
-        return (outcome, task);
+    let (ran, task) = run(app);
+    // An edit waiting for its reads is journaled when it runs (#2199). One
+    // that landed and waits only for its DRC check is journaled now, as run
+    // (#4114).
+    let deferred = match ran {
+        CommandOutcome::Deferred { ticket } => Some(ticket),
+        _ => None,
+    };
+    if deferred.is_some_and(|ticket| !app.owes_copper_check(ticket)) {
+        return (ran, task);
     }
+    let outcome = match deferred {
+        Some(_) => CommandOutcome::Ran,
+        None => ran.clone(),
+    };
     let started = app.sheets_with_a_step(started);
     // One line per sheet that got a step, each with its own revisions.
     let writes: Vec<Task<Message>> = started
         .into_iter()
         .map(|started| app.journal_edit(started, command, args, &outcome))
         .collect();
-    (outcome, Task::batch(std::iter::once(task).chain(writes)))
+    (ran, Task::batch(std::iter::once(task).chain(writes)))
 }
 
 fn sheets_with_a_step(app: &Signex, mut started: Vec<Started>) -> Vec<Started> {

@@ -121,18 +121,25 @@ On the agent socket both are edits for the person's permission mode, which may a
   holds each edit's own answer by index (a wire or bus run answers its report,
   see [CLI.md](CLI.md) "Wire intent"; its `ends` field holds each end's `ref`
   and resolved `at`, and `joins_ports` the power ports on a named pin's tip
-  that the wire joins), `null` for an edit that only ran. A
-  wire edit sees the edits before it and is judged against the sheet as it
-  stands, except for its ends: both are judged once every edit has run, on
-  the sheet the list leaves, so a later edit of the list (a power port, a
-  label, a wire) may connect an end, and a route sent as chained `place_wire`
-  edits (A to B, then B to C) needs no `allow_open`. An end with nothing to
-  connect to then refuses the list, naming the edit and the end: one left
-  open, one whose label or port a later edit deleted, and one a later edit
-  moved off what joined it. For an end that met something when its wire
-  landed, or was joined later in the list, the refusal also names the later
-  edit that cut it off ("edit 4
-  (`delete_selection`) cut it off from what it ended on"); `allow_open=true`
+  that the wire joins), `null` for an edit that only ran. No result of a
+  list carries a DRC check: the route commands and `set_footprint_position`,
+  whose answers do (`drc`, `drc_summary`, `dragged`), are refused in a list
+  (above) and answer on their own once their check lands off the UI thread
+  (#4114; CLI.md, "Routing a board" and "Placing footprints on a board").
+  Should a list carry them, the ruling of 2026-12-20 holds
+  (docs/DECISIONS.md): the list runs one check, once its edits ran, over
+  the copper they placed, pushed or dragged, and each result lists the
+  findings that name its own copper. A wire edit sees the edits before it
+  and is judged against the sheet as it stands, except for its ends: both
+  are judged once every edit has run, on the sheet the list leaves, so a
+  later edit of the list (a power port, a label, a wire) may connect an end,
+  and a route sent as chained `place_wire` edits (A to B, then B to C)
+  needs no `allow_open`. An end with nothing to connect to then refuses
+  the list, naming the edit and the end: one left open, one whose label or
+  port a later edit deleted, and one a later edit moved off what joined it.
+  For an end that met something when its wire landed, or was joined later
+  in the list, the refusal also names the later edit that cut it off
+  ("edit 4 (`delete_selection`) cut it off from what it ended on"); `allow_open=true`
   on the wire accepts it. A wire a later edit of the list deleted leaves no
   end to judge. A dry run's ends are judged on their own. A wire edit's `net` is the net
   its run is on after the whole list (`null` once the run is gone), the name

@@ -139,6 +139,9 @@ struct RenderJob {
     ground: [f32; 4],
     theme: Theme,
     document: Value,
+    /// A board: `region` and `bounds` are in its stored frame, which the
+    /// answer names (`docs/CLI.md`, "Board coordinates").
+    is_board: bool,
 }
 
 impl RenderJob {
@@ -151,7 +154,7 @@ impl RenderJob {
         let scene = self.drawing.into_scene();
         let png = scene_png(&scene, shown, self.width, self.height, self.ground)?;
         fits_reply(base64_len(png.len()), MAX_REPLY_BYTES)?;
-        Ok(json!({
+        let mut answer = json!({
             "document": self.document,
             "media_type": MEDIA_TYPE,
             "png_base64": BASE64.encode(&png),
@@ -160,7 +163,11 @@ impl RenderJob {
             "theme": self.theme.name(),
             "bounds": rect_json(shown),
             "region": rect_json(self.region),
-        }))
+        });
+        if self.is_board {
+            answer["frame"] = json!("stored");
+        }
+        Ok(answer)
     }
 }
 
@@ -351,6 +358,7 @@ fn render_job(app: &Signex, args: &CommandArgs) -> Result<(RenderJob, PathBuf), 
         ground,
         theme,
         document: entry.to_json(),
+        is_board: entry.kind == DocumentKind::Pcb,
     };
     Ok((job, entry.path.unwrap_or_default()))
 }

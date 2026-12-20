@@ -195,6 +195,8 @@ pub(crate) use state::net_nav::ProjectNetData;
 pub(crate) use state::rule_profile_ui;
 pub(crate) use state::scope::{deepest_owner, deepest_owners, path_key_with};
 pub(crate) use state::untrusted_file;
+// The editor's zoom-to-selection box, which the document viewer frames with.
+pub(crate) use handlers::canvas::fit_view::fit_rect;
 pub(crate) use state::volume_case::probe_directory_case;
 // The Library dialogs' window-size tests name the modal they open.
 #[cfg(test)]

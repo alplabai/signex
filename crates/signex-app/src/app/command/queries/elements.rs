@@ -38,27 +38,32 @@ impl Located {
     }
 }
 
-/// The objects of a board that carry a uuid.
+/// The objects of a board that carry a uuid, their points in the edit
+/// frame (from the board origin, Y up; `docs/CLI.md`, "Board coordinates").
 fn pcb_elements(board: &PcbBoard) -> Vec<Element> {
+    let origin = board.options.origin;
     let mut out = Vec::new();
     for footprint in &board.footprints {
+        let at = origin.to_user(footprint.position);
         let mut element = Element::new(footprint.uuid, "footprint")
-            .at(footprint.position.x, footprint.position.y)
+            .at(at.x, at.y)
             .field("layer", footprint.layer.clone());
         element.designator = Some(footprint.reference.clone());
         element.value = Some(footprint.value.clone());
         out.push(element);
     }
     for segment in &board.segments {
+        let (start, end) = (origin.to_user(segment.start), origin.to_user(segment.end));
         out.push(
             Element::new(segment.uuid, "track")
-                .at(segment.start.x, segment.start.y)
-                .field("end", json!([segment.end.x, segment.end.y]))
+                .at(start.x, start.y)
+                .field("end", json!([end.x, end.y]))
                 .field("layer", segment.layer.clone()),
         );
     }
     for via in &board.vias {
-        out.push(Element::new(via.uuid, "via").at(via.position.x, via.position.y));
+        let at = origin.to_user(via.position);
+        out.push(Element::new(via.uuid, "via").at(at.x, at.y));
     }
     for zone in &board.zones {
         let mut element = Element::new(zone.uuid, "zone").field("layer", zone.layer.clone());

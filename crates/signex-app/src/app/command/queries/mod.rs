@@ -372,6 +372,8 @@ pub(in crate::app) mod pins_tests;
 #[cfg(test)]
 mod annotations_tests;
 #[cfg(test)]
+mod board_frame_tests;
+#[cfg(test)]
 mod board_status_tests;
 #[cfg(test)]
 mod check_drc_base_rules_tests;

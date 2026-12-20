@@ -74,7 +74,8 @@ fn a_clearance_finding_carries_the_shared_fields_and_drc_evidence() {
         json!({
             "nets": ["GND", "VCC"],
             "layers": ["TopCopper"],
-            "at": [0.0, 0.2],
+            // The edit frame: from the default origin (the model's zero), Y up.
+            "at": [0.0, -0.2],
             "measured_nm": 150_000,
             "required_nm": 200_000,
             "waiver_key": waiver_key,

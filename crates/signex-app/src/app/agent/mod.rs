@@ -21,6 +21,7 @@ mod handler;
 pub mod journal;
 mod listener;
 mod origin;
+mod owed_copper;
 mod owed_solve;
 mod permission;
 mod registry;
@@ -47,6 +48,7 @@ pub(in crate::app) use allow::is_window_layout;
 pub use allow::{is_agent_window_command, names_document_on_channel};
 pub use deferred::QueryAnswered;
 pub(crate) use deferred::{OwedWork, WaitingCommand};
+pub(crate) use owed_copper::CheckedEdit;
 pub use permission::{AgentModeDraft, AgentPeer, ApprovalAnswer};
 pub(crate) use permission::{agent_peer_label, mode_label, peer_of};
 pub use reply::{
@@ -90,6 +92,9 @@ pub enum AgentMsg {
     /// The run a check (`check_erc`, `check_drc`) waited for finished
     /// (#2199): answer its caller (the socket, or a headless run).
     CheckFinished(Box<crate::app::command::queries::CheckFinished>),
+    /// The DRC check a route, via or dragging move's answer waited for
+    /// landed (#4114): answer its caller (the socket, or a headless run).
+    CopperChecked(Box<crate::app::command::CopperChecked>),
     /// The notebook files a `list_annotations` request waited for were read
     /// (mockup row 198): answer its caller.
     AnnotationsListed(Box<crate::app::command::queries::AnnotationsListed>),

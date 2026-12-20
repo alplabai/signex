@@ -1,0 +1,138 @@
+//! #4114: a person-origin operand run of a dragging move or a route (no
+//! window surface reaches one today; this guards the path) lands at once.
+//! Its Command Log row reads
+//! "waiting for its DRC check" until the check lands, and is then settled
+//! with its result line; no outcome is kept for a headless run nobody runs.
+//! Replay refuses such a row: neither command is on its safe list.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+use signex_types::pcb::{PcbBoard, Point};
+use uuid::Uuid;
+
+use super::super::operands_of;
+use super::fixtures::*;
+use crate::app::Signex;
+use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::keymap::AppCommandId;
+use crate::panels::command_log::LogOutcome;
+
+const R1: Uuid = Uuid::from_u128(7);
+
+fn track(id: u128, a: (f64, f64), b: (f64, f64), net: u32) -> Value {
+    json!({
+        "uuid": Uuid::from_u128(id), "start": {"x": a.0, "y": a.1},
+        "end": {"x": b.0, "y": b.1}, "width": 0.25, "layer": "TopCopper", "net": net
+    })
+}
+
+/// R1 at (10, 10) with its net A pad at (11, 10) and net A's track from
+/// (20, 10) onto it, and pads P1 at (0, 30) and P2 at (10, 30) of net A;
+/// open in its tab.
+fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
+    let pad = |id: u128, reference: &str, x: f64, y: f64, at: f64| {
+        json!({
+            "uuid": Uuid::from_u128(id), "reference": reference,
+            "position": {"x": x, "y": y}, "layer": "TopCopper",
+            "pads": [{
+                "uuid": Uuid::from_u128(id * 16), "number": "1", "pad_type": "smd",
+                "shape": "rect", "position": {"x": at, "y": 0.0}, "size": {"x": 1.0, "y": 0.5},
+                "drill": null, "layers": ["TopCopper"], "net": {"number": 1, "name": "A"}
+            }]
+        })
+    };
+    let board: PcbBoard = serde_json::from_value(json!({
+        "uuid": Uuid::from_u128(1),
+        "setup": {"grid_size": 0.5, "trace_width": 0.25, "clearance": 0.2},
+        "nets": [{"number": 1, "name": "A"}],
+        "footprints": [
+            pad(7, "R1", 10.0, 10.0, 1.0),
+            pad(8, "P1", 0.0, 30.0, 0.0),
+            pad(9, "P2", 10.0, 30.0, 0.0)
+        ],
+        "segments": [track(900, (20.0, 10.0), (11.0, 10.0), 1)]
+    }))
+    .expect("a board");
+    let mut app =
+        crate::app::handlers::menu::export::tests::app_workspace(&dir.to_string_lossy(), &[]);
+    let path = dir.join("board.snxpcb");
+    app.open_pcb_tab(path.clone(), "board".into(), board);
+    (app, path)
+}
+
+/// `id` with `operands`, run as the person's logged command: its row's
+/// number once the task it left ran, the check owed by then landed.
+fn run_logged_and_landed(app: &mut Signex, id: &str, operands: &[String]) -> u64 {
+    let command = AppCommandId::new(id).expect("an id");
+    let texts: Vec<&str> = operands.iter().map(String::as_str).collect();
+    let args = CommandArgs::parse_operands(&command, &texts).expect("operands parse");
+    let (outcome, task) = app.logged_command(&command, operands_of(&args), None, |app| {
+        app.run_operands(&command, &args)
+    });
+    let CommandOutcome::Deferred { ticket } = outcome else {
+        panic!("the answer waits for its check: {outcome:?}");
+    };
+    assert!(app.owes_copper_check(ticket), "a check is owed");
+    let row = newest(app);
+    assert_eq!(
+        row.outcome,
+        LogOutcome::Warn("waiting for its DRC check".to_string())
+    );
+    crate::task_driver::TaskDriver::new()
+        .settle(app, task)
+        .expect("the check lands");
+    assert!(!app.owes_copper_check(ticket), "the check landed");
+    row.seq
+}
+
+#[test]
+fn a_persons_dragging_move_settles_its_row_once_its_check_lands() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let origin = app.document_state.pcb_board(&path).unwrap().options.origin;
+    let at = origin.to_user(Point::new(10.0, 12.0));
+    let operands = [
+        format!("document={}", path.display()),
+        format!("id={R1}"),
+        format!("at={},{}", at.x, at.y),
+    ];
+    let seq = run_logged_and_landed(&mut app, "set_footprint_position", &operands);
+
+    let row = app
+        .ui_state
+        .command_log
+        .log
+        .row(seq)
+        .expect("the row")
+        .clone();
+    assert_eq!(row.outcome, LogOutcome::Ok(None));
+    let line = row.result_line.expect("a result line");
+    assert!(line.contains("designator=R1"), "{line}");
+    assert!(app.document_state.agent_edits.finished.is_empty());
+    assert_eq!(app.document_state.agent_edits.in_flight, 0);
+}
+
+#[test]
+fn a_persons_route_row_settles_and_its_replay_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let operands = [
+        format!("document={}", path.display()),
+        "start=P1.1".to_string(),
+        "end=P2.1".to_string(),
+    ];
+    let seq = run_logged_and_landed(&mut app, "place_board_quick_route", &operands);
+
+    let row = app
+        .ui_state
+        .command_log
+        .log
+        .row(seq)
+        .expect("the row")
+        .clone();
+    assert_eq!(row.outcome, LogOutcome::Ok(None));
+    assert!(app.document_state.agent_edits.finished.is_empty());
+    replay(&mut app, seq);
+    assert_not_replayable(&app);
+}

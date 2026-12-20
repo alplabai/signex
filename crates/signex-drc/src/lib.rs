@@ -3,7 +3,8 @@
 //! the limits of written rules (#2307, #2435): track width, via size,
 //! holes, board edge, via-in-pad, silkscreen, mask, paste, courtyards and
 //! the parts' 3D bodies (#2939), and pockets that overlap or cut through
-//! copper (#3201). Pour fills are copper of their net (#3616).
+//! copper (#3201), and parts outside the board outline. Pour fills are
+//! copper of their net (#3616).
 //! Pure: the board goes in, a report comes out, and nothing here edits it.
 //! Rules and what is not checked yet: `docs/architecture/pcb-drc.md`.
 
@@ -13,6 +14,7 @@ mod checklist;
 mod courtyard;
 mod drawings;
 mod edge;
+pub mod edit_findings;
 mod explain;
 mod fab_floor;
 pub mod findings;
@@ -25,6 +27,7 @@ mod limits;
 mod mask;
 mod near;
 pub mod notes;
+pub mod outside_board;
 mod pockets;
 mod pours;
 mod profile;
@@ -122,6 +125,10 @@ pub enum ViolationKind {
     /// A pocket that cuts through copper on the face it is milled from
     /// (#3201).
     PocketCopper,
+    /// A part whose body (courtyard outline, else its pads' box) reaches
+    /// outside the board outline: `measured_nm` is how far, 0 when only an
+    /// edge crosses a notch.
+    PartOutsideBoard,
 }
 
 /// One finding, sorted by `(kind, items, ..)` in a report.
@@ -224,6 +231,8 @@ mod class_pair_tests;
 mod drawn_copper_tests;
 #[cfg(test)]
 mod edge_clearance_tests;
+#[cfg(test)]
+mod edit_findings_tests;
 #[cfg(test)]
 mod explain_tests;
 #[cfg(test)]

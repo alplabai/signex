@@ -2,7 +2,7 @@
 //! with. A GUI adapter: it stays out of `app/core/` (ADR-0006).
 
 use iced::{Element, Task};
-use signex_i18n::{I18n, Localized};
+use signex_i18n::{I18n, Localized, Translatable};
 use signex_types::theme::ThemeTokens;
 
 use super::context::{EMPTY, ExtensionContext};
@@ -59,6 +59,23 @@ pub struct ViewContext<'a> {
     text_scale: TextScale,
 }
 
+/// The header of a panel registered with `PanelChrome::OwnHeader`: the
+/// content the extension draws in it (its title, its buttons), made only by
+/// [`ViewContext::own_header`]. The host lays the header row out: the
+/// content fills it and the host's controls (collapse and close, close,
+/// Dock back and close) end it, so a panel with its own header cannot lose
+/// them, nor the drag of a floating card or panel window.
+pub struct PanelHeader<'a> {
+    content: Element<'a, ExtensionMsg>,
+}
+
+impl<'a> PanelHeader<'a> {
+    /// The content, for the host to lay out.
+    pub(crate) fn into_content(self) -> Element<'a, ExtensionMsg> {
+        self.content
+    }
+}
+
 /// The page the main window shows, as a title bar item reads it in
 /// [`ViewContext::page`] (#4039).
 ///
@@ -96,6 +113,16 @@ impl<'a> ViewContext<'a> {
             owner: None,
             text_scale: TextScale::DEFAULT,
         }
+    }
+
+    /// `content` as the header of a panel that draws its own
+    /// (`PanelChrome::OwnHeader`): what the extension puts in the row, such
+    /// as a title and icon buttons from the kit. Leave a trailing icon
+    /// button's edge bare: the host adds its controls after the content at
+    /// the kit's icon gap, in the kit's own icon buttons, so the two read as
+    /// one set. See [`ExtensionView::view_with_header`].
+    pub fn own_header(&self, content: Element<'a, ExtensionMsg>) -> PanelHeader<'a> {
+        PanelHeader { content }
     }
 
     /// The editor's text scale (#4084): the text sizes, spacing steps and
@@ -190,6 +217,22 @@ pub trait ExtensionView: Send + 'static {
     /// Draw the surface. Pure: no IO and no mutation.
     fn view<'a>(&'a self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg>;
 
+    /// Draw a dock panel registered with `PanelChrome::OwnHeader`: its
+    /// header, made with [`ViewContext::own_header`], and its body. The host
+    /// lays the header row out and puts its controls at the end of it, then
+    /// the body under it. With `None` the host draws its normal title row
+    /// instead. Pure, like [`Self::view`]. The default draws no header and
+    /// the body of [`Self::view`]. The host calls it for such a panel only;
+    /// every other surface, and a panel the host draws the header of, is
+    /// drawn by [`Self::view`], which a panel with its own header still
+    /// implements.
+    fn view_with_header<'a>(
+        &'a self,
+        cx: ViewContext<'a>,
+    ) -> (Option<PanelHeader<'a>>, Element<'a, ExtensionMsg>) {
+        (None, self.view(cx))
+    }
+
     /// Called with each message addressed to this surface. Long or blocking
     /// work goes in the returned `Task`. Does nothing by default.
     fn update(&mut self, _message: ExtensionMsg) -> Task<Message> {
@@ -215,6 +258,71 @@ pub trait ExtensionView: Send + 'static {
     /// the Esc goes on as before.
     fn escape(&self, _cx: ViewContext<'_>) -> Option<ExtensionMsg> {
         None
+    }
+
+    /// What the status bar shows while this full-window surface is on
+    /// screen (#4109): a text at each end, and the zoom and the cursor of
+    /// the view the surface draws. Only a full-window surface is asked.
+    /// Pure, like [`Self::view`]. The bar shows only what is supplied, so
+    /// `None`, the default, gives an empty bar, never the readouts of the
+    /// editor the surface covers.
+    fn status_readout(&self, _cx: ViewContext<'_>) -> Option<StatusReadout> {
+        None
+    }
+}
+
+/// What a full-window surface puts on the status bar (#4109): a text at the
+/// left, a text at the right, and the zoom and the cursor of the view it
+/// draws. While a surface covers the window the bar shows only what it
+/// supplies here; a value left unset is not on the bar. Marked
+/// `#[non_exhaustive]` so it can grow; build it with [`Self::new`] and the
+/// `with_` methods.
+#[derive(Debug, Clone, PartialEq, Default)]
+#[non_exhaustive]
+pub struct StatusReadout {
+    /// The zoom of the view, in percent.
+    pub zoom_percent: Option<f64>,
+    /// The cursor over the view, in mm.
+    pub cursor_mm: Option<(f64, f64)>,
+    /// The text at the left of the bar.
+    pub left: Option<Translatable>,
+    /// The text at the right of the bar, before the zoom.
+    pub right: Option<Translatable>,
+}
+
+impl StatusReadout {
+    /// A readout with nothing set.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The zoom of the view, in percent.
+    #[must_use]
+    pub fn with_zoom_percent(mut self, zoom_percent: f64) -> Self {
+        self.zoom_percent = Some(zoom_percent);
+        self
+    }
+
+    /// The cursor over the view, in mm.
+    #[must_use]
+    pub fn with_cursor_mm(mut self, x: f64, y: f64) -> Self {
+        self.cursor_mm = Some((x, y));
+        self
+    }
+
+    /// The text at the left of the bar: a catalog message, the extension's
+    /// own included.
+    #[must_use]
+    pub fn with_left(mut self, text: impl Into<Translatable>) -> Self {
+        self.left = Some(text.into());
+        self
+    }
+
+    /// The text at the right of the bar, before the zoom.
+    #[must_use]
+    pub fn with_right(mut self, text: impl Into<Translatable>) -> Self {
+        self.right = Some(text.into());
+        self
     }
 }
 

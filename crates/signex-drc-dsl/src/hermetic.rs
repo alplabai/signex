@@ -15,6 +15,7 @@ use serde_json::{Map, Value, json};
 use signex_drc::{BodyModels, DrcReport, DrcRules, LimitKind};
 use signex_erc::rule_source::{self, RuleSource};
 use signex_i18n_ids::{MessageRenderer, Translatable};
+use signex_types::check::CheckReport;
 use signex_types::net_class::NetClass;
 use signex_types::pcb::PcbBoard;
 use signex_types::project::{DrcRuleSet, ProjectRules};
@@ -96,6 +97,30 @@ pub fn run_reading_bodies(
         BodyModels::new()
     };
     run_compiled(board, &rules, &models)
+}
+
+/// The check of `board` as it is in memory, with compiled `rules`, as
+/// `check_drc` reports the board file named `path`: the same findings,
+/// keys and waivers, the run's notes rendered with `i18n`. No 3D body is
+/// read, so a part's body is its stored height. The route commands' and a
+/// footprint move's answers read their findings from it (`docs/CLI.md`,
+/// "Routing a board").
+pub fn check_report_in_memory<R: MessageRenderer + ?Sized>(
+    board: &PcbBoard,
+    rules: &DrcRules,
+    path: &str,
+    i18n: &R,
+) -> Result<CheckReport, String> {
+    let (report, names) = run_compiled(board, rules, &BodyModels::new())?;
+    Ok(signex_drc::findings::check_report(
+        &report,
+        board,
+        &names,
+        path,
+        Vec::new(),
+        Map::new(),
+        i18n,
+    ))
 }
 
 /// The whole check: [`compile_rules`] then [`run_compiled`]. `bodies` are

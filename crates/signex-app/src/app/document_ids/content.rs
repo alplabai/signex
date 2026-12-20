@@ -30,7 +30,8 @@ pub enum DocumentContent<'a> {
 
 impl DocumentContent<'_> {
     /// The data as JSON, in the serialisation the domain types carry: the
-    /// same value `read_document` pages through.
+    /// value `read_document` pages through, but for a board, which it
+    /// answers in the edit frame (`pcb_edit_frame`).
     pub fn to_json(self) -> Result<Value, serde_json::Error> {
         match self {
             Self::Sheet(sheet) => serde_json::to_value(sheet),

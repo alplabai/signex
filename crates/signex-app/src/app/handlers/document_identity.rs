@@ -168,6 +168,8 @@ fn rekey_document(app: &mut Signex, old_path: &std::path::Path, new_path: &std::
     app.rekey_undocked_windows(old_path, new_path);
     app.rekey_message_links(old_path, new_path);
     app.rekey_canvas_marks(old_path, new_path);
+    // A DRC check an answer waits for follows its board (#4114).
+    app.rekey_copper_checks(old_path, new_path);
 }
 
 fn rekey_canvas_marks(app: &mut Signex, old_path: &std::path::Path, new_path: &std::path::Path) {

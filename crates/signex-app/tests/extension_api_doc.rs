@@ -38,6 +38,10 @@ const ENUMS: &[(&str, &str)] = &[
         include_str!("../src/extension/points/full_window.rs"),
     ),
     (
+        "PanelChrome",
+        include_str!("../src/extension/points/panels.rs"),
+    ),
+    (
         "DocumentContent",
         include_str!("../src/app/document_ids/content.rs"),
     ),

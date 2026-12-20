@@ -45,6 +45,7 @@ pub(crate) mod bridge;
 mod change_component_operand_tests;
 mod change_component_operands;
 mod component_operand;
+mod copper_findings;
 #[cfg(test)]
 mod curve_operand_tests;
 mod curve_operands;
@@ -57,6 +58,7 @@ mod directive_operands;
 #[cfg(test)]
 mod document_operand_tests;
 mod document_operands;
+mod dragged_tracks;
 #[cfg(test)]
 mod edit_read_list_tests;
 #[cfg(test)]
@@ -71,6 +73,7 @@ mod find_similar_sheet_tests;
 #[cfg(test)]
 mod footprint_assign_operand_tests;
 mod footprint_assign_operands;
+mod footprint_ids;
 #[cfg(test)]
 mod footprint_pad_operand_tests;
 mod footprint_pad_operands;
@@ -236,9 +239,12 @@ pub(crate) use args::InvocationContext;
 pub(crate) use board_edit_operands::mm_points;
 use bridge::core_to_message;
 pub(crate) use component_operand::component_by_uuid;
+pub use copper_findings::CopperChecked;
+pub(crate) use copper_findings::{CheckedAnswer, answer_landed_check, answer_stale_check};
 pub use edit_reads::{EditReads, ReadsLoaded};
 pub(crate) use enablement::CommandContext;
 pub(crate) use enablement::{disabled_reason, is_enabled};
+pub(crate) use footprint_ids::{footprint_by_designator, footprint_ids};
 pub(crate) use opened::answers_with_the_new_document;
 pub(crate) use operand_handlers::runs_headless_without_operands;
 pub use operands::{OperandError, OperandValue};
