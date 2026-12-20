@@ -94,6 +94,16 @@ fn a_read_over_the_cap_is_too_large() {
     ));
 }
 
+/// A cap reads in the largest binary unit that holds it exactly.
+#[test]
+fn a_too_large_refusal_names_its_cap_in_a_readable_unit() {
+    let said = |max_bytes| ConfineError::TooLarge { max_bytes }.to_string();
+    assert_eq!(said(1 << 30), "it is larger than 1 GiB");
+    assert_eq!(said(3 << 20), "it is larger than 3 MiB");
+    assert_eq!(said(1536), "it is larger than 1536 bytes");
+    assert_eq!(said(9), "it is larger than 9 bytes");
+}
+
 #[test]
 fn a_folder_at_the_name_is_not_a_file() {
     let dir = tempfile::tempdir().expect("a temp folder");

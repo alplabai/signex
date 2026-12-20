@@ -25,7 +25,7 @@ use signex_commands::permission::{AgentPermissionMode, PermissionVerdict, verdic
 use signex_io::OriginClass;
 
 pub use admitted::Admitted;
-pub(crate) use admitted::Purpose;
+pub(crate) use admitted::{EffectTarget, Purpose};
 pub(crate) use bind_completion::{BindCompletion, BindHolder};
 pub(crate) use bound_roots::BoundRoots;
 pub(crate) use consent::{ConsentProof, ConsentRequest, FootprintRevision};

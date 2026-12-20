@@ -3,20 +3,22 @@
 //! has no version token of its own, so a document's token is its content
 //! hash (B4): a write reads the file, compares its hash with the write's
 //! `Expect`, and lands by temp file and rename. A local file system cannot
-//! stop a write once begun, so the deadline is the runner's (`Overdue`).
+//! stop a write once begun, so the deadline is the runner's (`Overdue`). A
+//! read reaches the file through the scope's read confine on the held root.
 
 use std::sync::Arc;
 
 use signex_io::{
-    ContentHash, DocumentStore, DocumentWrite, EffectScope, Reply, StoreCapabilities, VersionToken,
-    WriteOutcome,
+    ContentHash, DocumentStore, DocumentWrite, EffectScope, ReadOutcome, Reply, StoreCapabilities,
+    StoreKey, VersionToken, WriteOutcome,
 };
 use signex_io_platform_fs::{ConfineError, Landing, Links};
 
 use crate::ScopedFs;
 use crate::scoped_fs::failure_of;
 
-/// The largest document a write compares against before it replaces it.
+/// The largest document a read returns, or a write compares against before
+/// it replaces it.
 const MAX_DOCUMENT_BYTES: u64 = 1 << 30;
 
 /// The native document store: documents under the roots of `fs`.
@@ -28,6 +30,14 @@ pub struct NativeDocumentStore {
 impl NativeDocumentStore {
     pub fn new(fs: Arc<ScopedFs>) -> Self {
         Self { fs }
+    }
+
+    fn read_now(&self, scope: &EffectScope, key: &StoreKey) -> ReadOutcome {
+        let scoped = self.fs.for_read(scope, key)?;
+        scoped
+            .root()
+            .read(scoped.path(), MAX_DOCUMENT_BYTES)
+            .map_err(failure_of)
     }
 
     fn write_now(&self, scope: &EffectScope, write: &DocumentWrite) -> WriteOutcome {
@@ -84,5 +94,9 @@ impl DocumentStore for NativeDocumentStore {
 
     fn write(&self, scope: &EffectScope, write: DocumentWrite, reply: Reply<WriteOutcome>) {
         reply.send(self.write_now(scope, &write));
+    }
+
+    fn read(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ReadOutcome>) {
+        reply.send(self.read_now(scope, &key));
     }
 }

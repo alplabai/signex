@@ -36,7 +36,6 @@ pub(super) enum Recorded {
 pub(crate) struct BoundRoots {
     newest: BindEpoch,
     projects: HashMap<ProjectId, Binding>,
-    #[cfg_attr(not(test), expect(dead_code, reason = "read by `confine_roots`"))]
     loose: BTreeMap<StoreKey, BindEpoch>,
     run_folder: Option<StoreKey>,
     allow: BTreeSet<StoreKey>,
@@ -186,10 +185,6 @@ impl BoundRoots {
     }
 
     /// The roots a confine for a call on `project` is made of.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "Stage C's save is the first command admitted")
-    )]
     pub(crate) fn confine_roots(&self, project: Option<ProjectId>) -> ConfineRoots {
         let store = self
             .projects
