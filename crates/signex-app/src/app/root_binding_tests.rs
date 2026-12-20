@@ -143,7 +143,7 @@ fn a_renamed_project_folder_is_rebound() {
 /// A rebind the root store refuses (the folder at the new path is not the
 /// one bound) creates no authority (Hakan, 2026-12-20): the old bind is
 /// released, nothing is bound at the new path, and Messages says the
-/// project stays unbound until it is opened again.
+/// project stays unbound until it is closed and opened again.
 #[test]
 fn a_refused_rebind_leaves_the_project_unbound() {
     let _ = crate::diagnostics::init_logging();
@@ -155,11 +155,18 @@ fn a_refused_rebind_leaves_the_project_unbound() {
     let project = loaded(&mut app, &old);
     let bind = app.bind_project_root(project, &old);
     settle(&mut app, bind);
+    let admitted_before = issue_save(&app, project, &old, "b.snxsch");
     move_project(&mut app, project, &new);
 
     let rebind = app.rebind_project_root(project, &new);
     settle(&mut app, rebind);
 
+    // The store let the old folder go: a save admitted before lands nowhere.
+    assert_eq!(
+        perform_write(&app, admitted_before),
+        WriteOutcome::Failed(Failure::RefusedReference)
+    );
+    assert!(!old.join("b.snxsch").exists());
     assert_eq!(bound_root(&app, project), None);
     assert_unreached(&app, project, &new);
     assert_unreached(&app, project, &old);
@@ -221,11 +228,14 @@ fn assert_unreached(app: &Signex, project: ProjectId, dir: &Path) {
 }
 
 /// Messages said that the project in `dir` stays unbound until it is
-/// opened again.
+/// closed and opened again.
 fn said_unbound_until_reopened(dir: &Path) -> bool {
     let named = dir.display().to_string();
     crate::diagnostics::recent_entries().iter().any(|entry| {
-        entry.message.contains(&named) && entry.message.contains("until it is opened again")
+        entry.message.contains(&named)
+            && entry
+                .message
+                .contains("until it is closed and opened again")
     })
 }
 

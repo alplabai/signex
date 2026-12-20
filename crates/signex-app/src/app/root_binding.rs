@@ -63,8 +63,8 @@ impl Signex {
     }
 
     /// A project root's bind or rebind finished: record the binding,
-    /// release a stale one (and bind the project's folder again when it
-    /// moved meanwhile), or say why the folder could not be bound.
+    /// release a stale one (nothing is bound in its place), or say why the
+    /// folder could not be bound.
     pub(crate) fn handle_root_bound(
         &mut self,
         project: ProjectId,
@@ -275,7 +275,7 @@ fn handle_root_bound(
 /// is not the folder it is in now (a rebind after an authorised rename
 /// was refused), release the recorded bind. Nothing is bound in its place:
 /// a refusal creates no authority (Hakan, 2026-12-20), so the project
-/// stays unbound until the person opens it again.
+/// stays unbound until the person closes it and opens it again.
 fn unbind_where_the_project_is_not(
     app: &mut Signex,
     project: ProjectId,
@@ -297,10 +297,11 @@ fn unbind_where_the_project_is_not(
 }
 
 /// Messages: the project in `folder` has no bound root now, and gets one
-/// only when the person opens it again.
+/// only when the person closes it and opens it again (opening an open
+/// project only shows it).
 fn say_unbound_until_reopened(folder: &Path) {
     crate::diagnostics::log_warning(format!(
-        "the project in {} has no bound store root; it stays unbound until it is opened again",
+        "the project in {} has no bound store root; it stays unbound until it is closed and opened again",
         folder.display()
     ));
 }
