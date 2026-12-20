@@ -57,6 +57,18 @@ pub struct BaselineDiff {
     pub gone: Vec<String>,
 }
 
+/// A part of the design a run did not cover, typed for a reader that must
+/// not parse `warnings` (#4141): the catalog id of the note that says so
+/// (`drc-note-pour-not-filled`), or [`UNCLASSIFIED_GAP`], and its text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CoverageGap {
+    pub code: String,
+    pub message: String,
+}
+
+/// The code of a gap whose note has no catalog id.
+pub const UNCLASSIFIED_GAP: &str = "unclassified";
+
 /// One run of a check.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CheckReport {
@@ -86,6 +98,13 @@ pub struct CheckReport {
     /// (the safe side).
     #[serde(skip)]
     pub cautions: Vec<String>,
+    /// The entries of `warnings` that say the run skipped a part, each with
+    /// the code of its note, for a check that types them (DRC, #4141); never
+    /// a caution. Not in the JSON, like `cautions`: a report without them
+    /// reads its skipped warnings as [`UNCLASSIFIED_GAP`]s
+    /// ([`Self::coverage_gaps`]).
+    #[serde(skip)]
+    pub gaps: Vec<CoverageGap>,
     /// The entries of `warnings` that only the requirements read, each with
     /// the requirement it is about: the requirement checks' own notes and
     /// what the BOM could not prepare (#3937). The Design Checklist's ERC
@@ -148,6 +167,7 @@ impl CheckReport {
             incomplete: !warnings.is_empty(),
             warnings,
             cautions: Vec::new(),
+            gaps: Vec::new(),
             requirement_notes: Vec::new(),
             requirement_reads: Vec::new(),
             made_runs: Vec::new(),
@@ -255,6 +275,26 @@ impl CheckReport {
             .zip(self.skipped_parts())
             .filter(|(_, skipped)| *skipped)
             .map(|(warning, _)| warning.as_str())
+            .collect()
+    }
+
+    /// This report typing what it did not cover ([`Self::gaps`]).
+    pub fn with_gaps(self, gaps: Vec<CoverageGap>) -> Self {
+        Self { gaps, ..self }
+    }
+
+    /// What the run did not cover: [`Self::gaps`], or, for a report that
+    /// typed none, each of [`Self::skipped_warnings`] as an
+    /// [`UNCLASSIFIED_GAP`], so an untyped skip is never read as complete.
+    pub fn coverage_gaps(&self) -> Vec<CoverageGap> {
+        if !self.gaps.is_empty() {
+            return self.gaps.clone();
+        }
+        (self.skipped_warnings().into_iter())
+            .map(|warning| CoverageGap {
+                code: UNCLASSIFIED_GAP.to_string(),
+                message: warning.to_string(),
+            })
             .collect()
     }
 

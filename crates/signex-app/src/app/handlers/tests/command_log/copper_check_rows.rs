@@ -31,6 +31,21 @@ fn track(id: u128, a: (f64, f64), b: (f64, f64), net: u32) -> Value {
 /// (20, 10) onto it, and pads P1 at (0, 30) and P2 at (10, 30) of net A;
 /// open in its tab.
 fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
+    app_with(dir, board_value())
+}
+
+/// `board` open in its tab.
+fn app_with(dir: &Path, board: Value) -> (Signex, PathBuf) {
+    let board: PcbBoard = serde_json::from_value(board).expect("a board");
+    let mut app =
+        crate::app::handlers::menu::export::tests::app_workspace(&dir.to_string_lossy(), &[]);
+    let path = dir.join("board.snxpcb");
+    app.open_pcb_tab(path.clone(), "board".into(), board);
+    (app, path)
+}
+
+/// The board of [`app_with_board`].
+fn board_value() -> Value {
     let pad = |id: u128, reference: &str, x: f64, y: f64, at: f64| {
         json!({
             "uuid": Uuid::from_u128(id), "reference": reference,
@@ -42,7 +57,7 @@ fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
             }]
         })
     };
-    let board: PcbBoard = serde_json::from_value(json!({
+    json!({
         "uuid": Uuid::from_u128(1),
         "setup": {"grid_size": 0.5, "trace_width": 0.25, "clearance": 0.2},
         "nets": [{"number": 1, "name": "A"}],
@@ -52,13 +67,7 @@ fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
             pad(9, "P2", 10.0, 30.0, 0.0)
         ],
         "segments": [track(900, (20.0, 10.0), (11.0, 10.0), 1)]
-    }))
-    .expect("a board");
-    let mut app =
-        crate::app::handlers::menu::export::tests::app_workspace(&dir.to_string_lossy(), &[]);
-    let path = dir.join("board.snxpcb");
-    app.open_pcb_tab(path.clone(), "board".into(), board);
-    (app, path)
+    })
 }
 
 /// `id` with `operands`, run as the person's logged command: its row's
@@ -135,4 +144,23 @@ fn a_persons_route_row_settles_and_its_replay_is_refused() {
     assert!(app.document_state.agent_edits.finished.is_empty());
     replay(&mut app, seq);
     assert_not_replayable(&app);
+}
+
+/// #4141: the person's route whose check missed a failed pour settles its
+/// row as a warning, not as a clean run.
+#[test]
+fn a_persons_route_with_an_incomplete_check_settles_its_row_as_a_warning() {
+    let dir = tempfile::tempdir().unwrap();
+    let board = crate::app::command::failed_pour_fixture::with_failed_pour(board_value(), false);
+    let (mut app, path) = app_with(dir.path(), board);
+    let operands = [
+        format!("document={}", path.display()),
+        "start=P1.1".to_string(),
+        "end=P2.1".to_string(),
+    ];
+    let seq = run_logged_and_landed(&mut app, "place_board_quick_route", &operands);
+
+    let row = app.ui_state.command_log.log.row(seq).expect("the row");
+    let incomplete = LogOutcome::Warn("its DRC check is incomplete".to_string());
+    assert_eq!(row.outcome, incomplete);
 }

@@ -19,7 +19,8 @@ use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
 use super::board_route_operands::net_value;
-use super::copper_findings::{self, CheckedAnswer, CopperCheck};
+use super::copper_findings::{self, CheckFailure, CheckResult, CheckedAnswer, CopperCheck};
+use super::drc_coverage;
 use super::{CommandArgs, CommandOutcome, Ran};
 use crate::app::Signex;
 use crate::app::agent::CheckedEdit;
@@ -99,8 +100,10 @@ pub(super) fn answer_drag(
             };
             copper_findings::start_check(app, edit, check)
         }
-        Err(why) => {
-            not_checked(&why);
+        Err(failure) => {
+            let found = Err(failure);
+            drc_coverage::answer(&mut answer, &found);
+            warn_of(&found, &ids);
             answered(answer)
         }
     }
@@ -116,8 +119,8 @@ fn new_findings(
     before: PcbBoard,
     after: &PcbBoard,
     ids: &BTreeSet<String>,
-) -> Result<CopperCheck, String> {
-    let (rules, _) = app.board_design_rules(path, after)?;
+) -> Result<CopperCheck, CheckFailure> {
+    let rules = copper_findings::board_rules(app, path, after)?;
     Ok(CopperCheck::new(
         path,
         rules,
@@ -128,18 +131,25 @@ fn new_findings(
 }
 
 /// What the landed check of the `dragged` copper says in Messages: a WARN
-/// line per new short on it, or that the copper was not checked.
-pub(super) fn warn_of(found: &Result<Vec<Finding>, String>, dragged: &BTreeSet<String>) {
+/// line per new short on it, one more when the check did not cover the
+/// whole board (#4141), or that the copper was not checked. The shorts of
+/// an incomplete check are what it found on the part it covered.
+pub(super) fn warn_of(found: &CheckResult, dragged: &BTreeSet<String>) {
     match found {
-        Ok(findings) => warn_shorts(findings, dragged),
-        Err(why) => not_checked(why),
+        Ok(checked) => {
+            let findings = checked.complete().unwrap_or_else(|| checked.partial());
+            warn_shorts(findings, dragged);
+            if let Some(gaps) = drc_coverage::gaps_said(checked.coverage()) {
+                crate::diagnostics::log_warning(format!(
+                    "The check of the copper the footprint move dragged is incomplete: {gaps}"
+                ));
+            }
+        }
+        Err(failure) => crate::diagnostics::log_warning(format!(
+            "The copper the footprint move dragged was not checked: {}",
+            failure.why
+        )),
     }
-}
-
-fn not_checked(why: &str) {
-    crate::diagnostics::log_warning(format!(
-        "The copper the footprint move dragged was not checked: {why}"
-    ));
 }
 
 /// One WARN line per piece of dragged copper in each new short.

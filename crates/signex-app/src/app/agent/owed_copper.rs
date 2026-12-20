@@ -19,16 +19,30 @@ use super::deferred::{OwedWork, Waited, WaitingCommand};
 use super::{ChangeSnapshot, MessageLine, RequestMessages};
 use crate::app::command::{
     CheckedAnswer, CommandArgs, CommandOutcome, CopperChecked, answer_landed_check,
-    answer_stale_check,
+    answer_stale_check, checked_row_outcome,
 };
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
+use crate::panels::command_log::LogOutcome;
 
-/// Why a check that landed lists nothing: its board's tab closed.
-const BOARD_CLOSED: &str = "the board was closed before the check finished";
+/// Why a check that landed lists nothing: `code` for `drc_coverage`
+/// (#4141), and `why` in words.
+struct Stale {
+    code: &'static str,
+    why: &'static str,
+}
 
-/// Why a check that landed lists nothing: its board changed meanwhile.
-const BOARD_CHANGED: &str = "the board changed before the check finished";
+/// Its board's tab closed.
+const BOARD_CLOSED: Stale = Stale {
+    code: "board_closed",
+    why: "the board was closed before the check finished",
+};
+
+/// Its board changed meanwhile.
+const BOARD_CHANGED: Stale = Stale {
+    code: "board_changed",
+    why: "the board changed before the check finished",
+};
 
 /// What the answer waiting for a check holds once the edit landed: the
 /// command run with `args` on `board`, the answer so far, and what the check
@@ -170,14 +184,20 @@ fn copper_check_landed(app: &mut Signex, checked: &CopperChecked) -> Task<Messag
         log_row,
     } = owed;
     let caught = RequestMessages::after(said);
-    match stale_reason(app, &board, revision) {
-        Some(why) => answer_stale_check(&mut answer, &shape, why),
-        None => answer_landed_check(&mut answer, &shape, &checked.found),
-    }
+    let row = match stale_reason(app, &board, revision) {
+        Some(stale) => {
+            answer_stale_check(&mut answer, &shape, stale.code, stale.why);
+            LogOutcome::Ok(None)
+        }
+        None => {
+            answer_landed_check(&mut answer, &shape, &checked.found);
+            checked_row_outcome(&checked.found)
+        }
+    };
     // The person's run waits for no reply: its row says what it found.
     if !waiting.origin.is_agent() {
         if let Some(seq) = log_row {
-            app.settle_checked_row(seq, &answer);
+            app.settle_checked_row(seq, row, &answer);
         }
         return Task::none();
     }
@@ -204,7 +224,7 @@ fn landed_outcome(app: &mut Signex, waiting: &WaitingCommand, answer: Value) -> 
 
 /// Why the check of the board at `path`, taken at `revision`, no longer
 /// says anything of it: its tab closed, or it changed.
-fn stale_reason(app: &Signex, path: &Path, revision: Option<u64>) -> Option<&'static str> {
+fn stale_reason(app: &Signex, path: &Path, revision: Option<u64>) -> Option<Stale> {
     let docs = &app.document_state;
     if !docs.has_pcb_tab(path) {
         return Some(BOARD_CLOSED);

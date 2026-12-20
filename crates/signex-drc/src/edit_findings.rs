@@ -7,7 +7,96 @@
 
 use std::collections::BTreeSet;
 
-use signex_types::check::{CheckReport, Finding};
+use signex_types::check::{CheckReport, CoverageGap, Finding};
+
+/// What an edit's check found on its copper, and what it did not cover.
+/// Made only by [`edit_check`]; its findings are read as the result only
+/// when the check was complete ([`Self::complete`]), so a partial check is
+/// never taken for a full one, nor reused as a baseline (#4141, #4139).
+#[derive(Debug, Clone, PartialEq)]
+pub struct EditFindings {
+    findings: Vec<Finding>,
+    coverage: EditCoverage,
+}
+
+impl EditFindings {
+    /// The findings, when every pass covered the whole board; `None` when
+    /// the check was incomplete.
+    pub fn complete(&self) -> Option<&[Finding]> {
+        self.coverage
+            .is_complete()
+            .then_some(self.findings.as_slice())
+    }
+
+    /// The findings of an incomplete check: what it found on the part it
+    /// covered, never the whole result. Empty for a complete check.
+    pub fn partial(&self) -> &[Finding] {
+        if self.coverage.is_complete() {
+            &[]
+        } else {
+            &self.findings
+        }
+    }
+
+    pub fn coverage(&self) -> &EditCoverage {
+        &self.coverage
+    }
+}
+
+/// What each pass of an edit's check did not cover (#4141): the check of
+/// the board after the edit, and the one before it, `None` when it was not
+/// run. A gap before leaves which findings are new uncertain; it hides none.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EditCoverage {
+    pub after: Vec<CoverageGap>,
+    pub before: Option<Vec<CoverageGap>>,
+}
+
+impl EditCoverage {
+    /// Whether every pass that ran covered the whole board.
+    pub fn is_complete(&self) -> bool {
+        self.after.is_empty() && self.is_novelty_certain()
+    }
+
+    /// Whether which findings are new is certain: no check before ran, or
+    /// it covered the whole board.
+    pub fn is_novelty_certain(&self) -> bool {
+        self.before.as_ref().is_none_or(Vec::is_empty)
+    }
+}
+
+/// [`edit_check`] when the check before the edit did not run (`failed`,
+/// its one gap): the findings of `after` on `items`, partial, since none
+/// can be told new or old; the after pass's own findings are kept.
+pub fn edit_check_before_failed(
+    after: &CheckReport,
+    items: &BTreeSet<String>,
+    failed: CoverageGap,
+) -> EditFindings {
+    EditFindings {
+        findings: added_on(None, after, items),
+        coverage: EditCoverage {
+            after: after.coverage_gaps(),
+            before: Some(vec![failed]),
+        },
+    }
+}
+
+/// [`added_on`], with what each report did not cover
+/// ([`CheckReport::coverage_gaps`]); a caution is no gap.
+pub fn edit_check(
+    before: Option<&CheckReport>,
+    after: &CheckReport,
+    items: &BTreeSet<String>,
+) -> EditFindings {
+    EditFindings {
+        findings: added_on(before, after, items),
+        coverage: EditCoverage {
+            after: after.coverage_gaps(),
+            before: before.map(CheckReport::coverage_gaps),
+        },
+    }
+}
 
 /// The findings of `after` that name one of `items` (each id as a
 /// finding's `items` writes it), in `after`'s order; with `before`, only

@@ -201,9 +201,10 @@ impl Signex {
     }
 
     /// Row `seq`, the person's run that waited for its DRC check (#4114),
-    /// ran: it takes the result line of `answer`.
-    pub(crate) fn settle_checked_row(&mut self, seq: u64, answer: &Value) {
-        settle_checked_row(self, seq, answer)
+    /// ran: it takes `outcome` (a warning when its check was incomplete or
+    /// failed, #4141) and the result line of `answer`.
+    pub(crate) fn settle_checked_row(&mut self, seq: u64, outcome: LogOutcome, answer: &Value) {
+        settle_checked_row(self, seq, outcome, answer)
     }
 
     /// Who a dispatch came from: the person in the main window or an
@@ -511,11 +512,8 @@ fn note_placement_cancelled(app: &mut Signex) {
     app.ui_state.command_log.log.cancel_placement();
 }
 
-fn settle_checked_row(app: &mut Signex, seq: u64, answer: &Value) {
-    app.ui_state
-        .command_log
-        .log
-        .settle(seq, LogOutcome::Ok(None));
+fn settle_checked_row(app: &mut Signex, seq: u64, outcome: LogOutcome, answer: &Value) {
+    app.ui_state.command_log.log.settle(seq, outcome);
     app.note_result_line(seq, Some(answer));
     app.sync_command_log_panel_ctx();
 }

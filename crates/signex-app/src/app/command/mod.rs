@@ -59,12 +59,15 @@ mod directive_operands;
 mod document_operand_tests;
 mod document_operands;
 mod dragged_tracks;
+mod drc_coverage;
 #[cfg(test)]
 mod edit_read_list_tests;
 #[cfg(test)]
 mod edit_read_tests;
 mod edit_reads;
 pub(crate) mod enablement;
+#[cfg(test)]
+pub(crate) mod failed_pour_fixture;
 #[cfg(test)]
 mod file_operand_tests;
 mod file_operands;
@@ -240,7 +243,10 @@ pub(crate) use board_edit_operands::mm_points;
 use bridge::core_to_message;
 pub(crate) use component_operand::component_by_uuid;
 pub use copper_findings::CopperChecked;
+#[cfg(test)]
+pub(crate) use copper_findings::{CheckFailure, CheckResult};
 pub(crate) use copper_findings::{CheckedAnswer, answer_landed_check, answer_stale_check};
+pub(crate) use drc_coverage::checked_row_outcome;
 pub use edit_reads::{EditReads, ReadsLoaded};
 pub(crate) use enablement::CommandContext;
 pub(crate) use enablement::{disabled_reason, is_enabled};

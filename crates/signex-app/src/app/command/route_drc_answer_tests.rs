@@ -16,6 +16,7 @@ use signex_types::pcb_layer::CopperLayer;
 use uuid::Uuid;
 
 use crate::app::command::copper_findings;
+use crate::app::command::failed_pour_fixture::{POUR, with_failed_pour};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::handlers::pcb_tool::RouteMade;
@@ -23,7 +24,7 @@ use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
 /// A footprint `P<n>` holding one round 1 mm top pad at (`x`, `y`).
-fn pad(n: u128, x: f64, y: f64, net: (u32, &str)) -> Value {
+pub(super) fn pad(n: u128, x: f64, y: f64, net: (u32, &str)) -> Value {
     json!({
         "uuid": Uuid::from_u128(0x100 + n), "reference": format!("P{n}"), "value": "",
         "footprint_id": "Pad", "layer": "TopCopper", "rotation": 0.0,
@@ -36,7 +37,7 @@ fn pad(n: u128, x: f64, y: f64, net: (u32, &str)) -> Value {
     })
 }
 
-fn track(n: u128, a: (f64, f64), b: (f64, f64), net: u32) -> Value {
+pub(super) fn track(n: u128, a: (f64, f64), b: (f64, f64), net: u32) -> Value {
     json!({
         "uuid": Uuid::from_u128(n), "start": {"x": a.0, "y": a.1}, "end": {"x": b.0, "y": b.1},
         "width": 0.25, "layer": "TopCopper", "net": net
@@ -45,7 +46,7 @@ fn track(n: u128, a: (f64, f64), b: (f64, f64), net: u32) -> Value {
 
 /// Net A's pads P1 at (0, 0) and P2 at (10, 0), and the tracks `segments`
 /// of nets B and C; 0.25 mm tracks and a 0.2 mm clearance.
-fn board(segments: Vec<Value>) -> Value {
+pub(super) fn board(segments: Vec<Value>) -> Value {
     json!({
         "uuid": Uuid::from_u128(1),
         "setup": {"grid_size": 0.5, "trace_width": 0.25, "clearance": 0.2},
@@ -58,12 +59,12 @@ fn board(segments: Vec<Value>) -> Value {
 }
 
 /// Net B's track across the straight way from P1 to P2.
-fn across() -> Value {
+pub(super) fn across() -> Value {
     track(11, (5.0, -3.0), (5.0, 3.0), 2)
 }
 
 /// `board` open in its tab, listed as the project's board.
-fn open(dir: &Path, board: Value) -> (Signex, PathBuf) {
+pub(super) fn open(dir: &Path, board: Value) -> (Signex, PathBuf) {
     let board: PcbBoard = serde_json::from_value(board).unwrap();
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
@@ -73,7 +74,7 @@ fn open(dir: &Path, board: Value) -> (Signex, PathBuf) {
     (app, path)
 }
 
-fn answered(app: &mut Signex, id: &str, operands: &[String]) -> Value {
+pub(super) fn answered(app: &mut Signex, id: &str, operands: &[String]) -> Value {
     let command = AppCommandId::new(id).unwrap();
     let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
     let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
@@ -83,7 +84,7 @@ fn answered(app: &mut Signex, id: &str, operands: &[String]) -> Value {
     }
 }
 
-fn quick_route(app: &mut Signex, path: &Path, extra: &[&str]) -> Value {
+pub(super) fn quick_route(app: &mut Signex, path: &Path, extra: &[&str]) -> Value {
     let mut operands = vec![
         format!("document={}", path.display()),
         "start=P1.1".to_string(),
@@ -156,6 +157,8 @@ fn a_clean_route_says_there_is_no_new_finding() {
         answer["drc_summary"],
         "DRC: no new finding on the new copper"
     );
+    // #4141: a complete check keeps the answer's shape, no `drc_coverage`.
+    assert!(answer.get("drc_coverage").is_none(), "{answer}");
 }
 
 #[test]
@@ -263,9 +266,10 @@ fn an_old_finding_of_a_pushed_track_is_not_listed() {
     let path = Path::new("/b/board.snxpcb");
 
     let compared = copper_findings::findings_on(path, &rules, Some(&board), &board, &pushed);
-    assert_eq!(compared.expect("checked"), Vec::new());
+    assert_eq!(compared.expect("checked").complete(), Some(&[][..]));
     let alone = copper_findings::findings_on(path, &rules, None, &board, &pushed);
     let alone = alone.expect("checked");
+    let alone = alone.complete().expect("a complete check");
     assert!(
         alone
             .iter()
@@ -344,19 +348,27 @@ fn a_routes_copper_holds_the_tracks_it_pushed() {
 fn a_check_that_cannot_run_answers_null_with_the_reason() {
     let board = crossing_board();
     let preview = Err("the command would not apply: a reason".to_string());
-    let found = copper_findings::checked_board(&board, Some(&preview)).map(|_| Vec::new());
+    let found: copper_findings::CheckResult =
+        copper_findings::checked_board(&board, Some(&preview))
+            .map(|_| unreachable!("the preview did not apply"));
     let mut answer = json!({});
-    copper_findings::answer_drc(&mut answer, found);
+    copper_findings::answer_drc(&mut answer, &found);
 
     assert_eq!(answer.get("drc"), Some(&Value::Null), "{answer}");
     let why = "DRC was not run on the new copper: the command would not apply: a reason";
     assert_eq!(answer["drc_summary"], why);
+    let coverage = &answer["drc_coverage"];
+    assert_eq!(coverage["status"], "failed", "{answer}");
+    assert_eq!(
+        coverage["reasons"][0]["code"], "preview_not_applied",
+        "{answer}"
+    );
 }
 
 /// `place_board_quick_route` from P1 to P2 on the board at `path`, run
 /// through the operand path as an agent's, and stopped before its task
 /// runs: the ticket its answer waits on, and the task that runs its check.
-fn route_dispatched(app: &mut Signex, path: &Path) -> (u64, Task<Message>) {
+pub(super) fn route_dispatched(app: &mut Signex, path: &Path) -> (u64, Task<Message>) {
     let command = AppCommandId::new("place_board_quick_route").unwrap();
     let document = format!("document={}", path.display());
     let operands = [document.as_str(), "start=P1.1", "end=P2.1"];
@@ -369,7 +381,7 @@ fn route_dispatched(app: &mut Signex, path: &Path) -> (u64, Task<Message>) {
 }
 
 /// The answer waiting on `ticket`, once `task` ran and its check landed.
-fn landed(app: &mut Signex, ticket: u64, task: Task<Message>) -> Value {
+pub(super) fn landed(app: &mut Signex, ticket: u64, task: Task<Message>) -> Value {
     match app.settle_deferred(ticket, task).0 {
         CommandOutcome::Answered(answer) => answer,
         other => panic!("not answered: {other:?}"),
@@ -445,5 +457,50 @@ fn an_undo_before_the_check_lands_answers_null_with_the_reason() {
     assert!(
         !made_ids(&answer).is_empty(),
         "the route's own fields: {answer}"
+    );
+}
+
+/// The route board with a net-A pour over (2, 2)..(12, 12) mm hatched finer
+/// than a fill draws (`signex-drc`'s `failed_fills_tests`), and net B's
+/// track from (5, 5) to (7, 5) mm; `shelved` shelves the pour.
+fn failed_pour_board(shelved: bool) -> Value {
+    with_failed_pour(board(vec![track(11, (5.0, 5.0), (7.0, 5.0), 2)]), shelved)
+}
+
+/// #4141: a pour whose fill failed is copper the check did not see, so the
+/// route's answer says its check is incomplete and why; the same pour
+/// shelved is no gap, and the answer is complete.
+#[test]
+fn a_route_beside_a_failed_pour_answers_incomplete_and_a_shelved_one_complete() {
+    let answer_on = |shelved: bool| {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, path) = open(dir.path(), failed_pour_board(shelved));
+        let (ticket, task) = route_dispatched(&mut app, &path);
+        landed(&mut app, ticket, task)
+    };
+    let failed = answer_on(false);
+    let shelved = answer_on(true);
+
+    let coverage = &failed["drc_coverage"];
+    assert_eq!(coverage["status"], "incomplete", "{failed}");
+    assert_eq!(coverage["passes"], json!(["after"]), "{failed}");
+    let reasons = coverage["reasons"].as_array().expect("reasons");
+    assert_eq!(reasons.len(), 1, "{failed}");
+    assert_eq!(reasons[0]["pass"], "after");
+    assert_eq!(reasons[0]["code"], "drc-note-pour-not-filled");
+    let message = reasons[0]["message"].as_str().expect("a message");
+    assert!(message.contains(&POUR.to_string()), "{message}");
+    assert_eq!(coverage["novelty"], "certain", "no check before: {failed}");
+    assert_eq!(coverage["partial_findings"], json!([]), "{failed}");
+    assert_eq!(failed.get("drc"), Some(&Value::Null), "{failed}");
+    let summary = failed["drc_summary"].as_str().expect("a summary");
+    assert!(summary.contains("incomplete"), "{summary}");
+    assert!(summary.contains("partial_findings"), "{summary}");
+
+    assert!(shelved.get("drc_coverage").is_none(), "complete: {shelved}");
+    assert_eq!(shelved["drc"], json!([]), "{shelved}");
+    assert_eq!(
+        shelved["drc_summary"],
+        "DRC: no new finding on the new copper"
     );
 }

@@ -102,6 +102,7 @@ fn a_lowered_clearance_or_fab_floor_note_alone_is_a_listed_warning() {
         assert_eq!(report.cautions, std::slice::from_ref(&text));
         // The check covered the design: cautions only is not incomplete.
         assert!(!report.incomplete, "{text}");
+        assert!(report.gaps.is_empty(), "#4141: a caution is no gap: {text}");
         assert_eq!((outcome.errors, outcome.warnings), (0, 1), "{text}");
         assert!(outcome.failing.is_empty(), "{text}: {outcome:?}");
         assert_eq!(outcome.lines, [text]);
@@ -149,6 +150,16 @@ fn an_incomplete_note_alone_still_fails_validate() {
         assert_eq!(report.warnings.len(), 1, "{what}: {:?}", report.warnings);
         assert!(report.cautions.is_empty(), "{what}");
         assert!(report.incomplete, "{what}");
+        // #4141: each is a typed gap; the caller's warning has no id.
+        assert_eq!(report.gaps.len(), 1, "{what}: {:?}", report.gaps);
+        assert_eq!(report.gaps[0].message, report.warnings[0], "{what}");
+        let unclassified = report.gaps[0].code == signex_types::check::UNCLASSIFIED_GAP;
+        assert_eq!(
+            unclassified,
+            what == "rules source",
+            "{what}: {:?}",
+            report.gaps
+        );
         assert_eq!((outcome.errors, outcome.warnings), (1, 0), "{what}");
         assert_eq!(outcome.failing, vec!["drc"], "{what}");
     }

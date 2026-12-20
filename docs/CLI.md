@@ -3130,6 +3130,49 @@ check finished`, `the board changed before the check finished`) and
 `drc_summary` repeats it. The check is not run again. A save or a switch
 to another document changes nothing of the answer.
 
+When the check did not cover the whole board, one of these answers, and
+the answer of a `set_footprint_position` that dragged copper, says so in
+`drc_coverage` (#4141). A complete check has no `drc_coverage`: its answer
+is exactly as described above, byte for byte. Read `drc_coverage.status`
+when it is there, never the English of `drc_summary`:
+
+- `incomplete`: a pass skipped part of the board (a pour whose fill failed,
+  an item or keepout that did not convert, the board edge, a rule not
+  applied, a clearance taken from the default). `drc` is `null`, since its
+  findings are not the whole answer; what the check did find is under
+  `drc_coverage.partial_findings`, in the same finding shape. `drc_summary`
+  says the check is incomplete. A Messages WARN line says it too, once per
+  edit, with the reasons.
+- `failed`: the check did not run (a dry run whose commands would not
+  apply, rules that did not compile, a check that failed in its worker).
+  `drc` is `null`; the edit itself landed, once. A Messages WARN line says
+  why.
+- `stale`: the board was closed or changed before the check landed, as
+  above. No finding of any kind is published and no WARN line is said.
+
+`passes` lists the checks that ran: `after` (the board after the edit),
+then `before` when the edit moved copper the board already had (a pushed
+track, dragged copper). `reasons` lists what was not covered, each
+`{"pass", "code", "message"}`: `pass` is `after` or `before`, or `null`
+for a `failed` or `stale` check; `code` is the catalog id of the DRC note
+(`drc-note-pour-not-filled`, say), `unclassified` for a note without one,
+`check_failed` for a `before` pass that did not run, or for a `failed`
+check `preview_not_applied`, `rules_not_compiled` or `check_failed`, and
+for a `stale` one `board_closed` or `board_changed`. `novelty`, for an
+`incomplete` check, is `certain`, or `uncertain` when the `before` pass
+was incomplete or did not run: the partial findings may then include ones
+the board already had. When the `before` pass did not run, the `after`
+pass's findings on the edit's copper are all kept as partial findings. A
+caution (a rule that lowers a clearance, one below the fab floor) is no
+gap, as in Validate. An incomplete check is never a baseline: its
+findings are only ever read as partial, and a later comparison (#4139)
+must not take them for a full run.
+
+`drc` is a list only for a complete check, so a client written before
+#4141 that reads `"drc": null` as "not checked" stays safe. A drag answer
+has no `drc`; its `drc_coverage` is the same object, and its WARN lines
+name the shorts of the copper the check covered.
+
 Refused with the reason, nothing changed: a pad that is not on the board or
 names more than one pad, a layer the board does not have, a net it does not
 have, a leg with no way that keeps the clearance, a leg that ends on a pad
