@@ -419,6 +419,11 @@ fn commit_agent_connections_pref(app: &mut Signex) {
     app.ui_state.agent_connections_enabled = wanted;
     if wanted {
         app.agent.restarts = 0;
+        // On by the person's choice: an extension may ask again once it
+        // is off (#4039).
+        app.ui_state
+            .preferences_pages
+            .agent_connections_ask_cancelled = false;
         crate::diagnostics::log_info(
             "Agent connections: on; an agent running as you can now connect",
         );
@@ -843,7 +848,7 @@ fn run_agent_command(app: &mut Signex, request: &Request) -> (Verdict, Task<Mess
         return (refused(why), none());
     }
     if let Some(why) = crate::command::catalog::metadata_for(&command)
-        .and_then(|meta| allow::network_refusal(meta, &request.grants))
+        .and_then(|meta| agent_network_refusal(app, meta, &request.operands, &request.grants))
     {
         return (refused(why), none());
     }
@@ -888,6 +893,22 @@ fn run_agent_command(app: &mut Signex, request: &Request) -> (Verdict, Task<Mess
         }
         (outcome, task) => (outcome.into_verdict(), task),
     }
+}
+
+/// Why `meta` is refused for reaching the network: `network-read` is the
+/// person's grant on the project `operands` name, and the request's `grants`
+/// only narrow it (#3686). `None` when it may run.
+pub(super) fn agent_network_refusal(
+    app: &Signex,
+    meta: &crate::command::catalog::CommandMetadata,
+    operands: &[(String, String)],
+    grants: &[String],
+) -> Option<String> {
+    let person_grants = || {
+        app.project_named_by(operands)
+            .is_some_and(|project| app.agent.permission.grants_network_read(&project))
+    };
+    allow::network_refusal(meta, person_grants, grants)
 }
 
 fn pid_text(pid: Option<u32>) -> String {

@@ -27,6 +27,8 @@ fn drafting_a_theme_drops_the_active_canvas_background_cache() {
 #[test]
 fn saving_a_theme_drops_the_background_cache_of_every_schematic_canvas() {
     let (mut app, _boot) = Signex::new();
+    // Save commits only while Preferences is open (#4039).
+    app.ui_state.preferences_open = true;
     let undocked = iced::window::Id::unique();
     app.interaction_state
         .canvases

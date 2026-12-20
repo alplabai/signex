@@ -1128,7 +1128,9 @@ place one copy at an offset (in mm) or an array of copies with a step, give the
 parts the next free designators or keep theirs unless the project already
 uses one (a taken designator takes the next free number), and keep the
 net labels (the pasted nets join the originals) or rewrite them with a pattern
-such as `${Net}_${n}`; power nets are never rewritten. The pattern needs `${n}`
+such as `${Net}_${n}`; power nets are never rewritten, nor is a label named
+after a power port or power label of the sheet you paste onto (a sheet entry of
+that name is, as it does not join the port). The pattern needs `${n}`
 for several copies and `${Net}` for several signal nets. If a rewritten name
 already exists in the project, the dialog names it and **Paste** stays off until
 you change the pattern or **Start n at**, so nets never join by accident. The
@@ -1438,7 +1440,10 @@ the gear on the project's card at the top of the panel), then pick a
 component class, for example a diode is `D` under IEEE 315 and `V` under DIN
 40719-2. Power ports and flags keep their `#` references, and a class the
 standard does not name (such as Generic, or a crystal under EN IEC 81346-2)
-uses the symbol's own letters. EN IEC 81346-2 uses its single-letter main
+uses the symbol's own letters. Annotate does not number a power port, so one
+placed in Signex keeps the literal reference `#PWR?` and appears in the
+netlist listing as `#PWR?.1` on its net; that is not a part left
+unannotated. EN IEC 81346-2 uses its single-letter main
 classes. EN IEC 81346-2 (full codes) uses the three-letter class codes, for
 example `QAC` for a transistor, and each code is numbered on its own
 (`QAC1`, `QAC2`). The project stores `QAC1`; the schematic and PCB canvases,

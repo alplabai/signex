@@ -72,6 +72,15 @@ impl Signex {
         restore_drawing_field(self)
     }
 
+    /// Leave the main Properties' drawing boxes as a click elsewhere does,
+    /// before a full-window surface hides them (#4039): the open edit
+    /// commits and text that reads is done with. `false`, with the typed
+    /// text kept, when a box holds text it refuses or a held sheet refused
+    /// the commit.
+    pub(crate) fn settle_drawing_fields(&mut self) -> bool {
+        settle_drawing_fields(self)
+    }
+
     /// Run after every message: the edit commits once its drawing is no
     /// longer selected, Properties closed, or the engine already landed it
     /// under another edit. Text left for another drawing goes too.
@@ -270,6 +279,27 @@ fn restore_drawing_field(app: &mut Signex) -> bool {
     }
     app.cancel_live_drawing_edit();
     app.drop_drawing_field_text(None);
+    true
+}
+
+fn settle_drawing_fields(app: &mut Signex) -> bool {
+    let typed = app.document_view.panel_ctx.drawing_edit_buf.clone();
+    if typed.iter().any(|(field, text)| field.refuses(text)) {
+        return false;
+    }
+    let live_field = (app.document_view.live_drawing_edit.as_ref())
+        .map(|live| live.field)
+        .filter(|field| typed.contains_key(field));
+    if let Some(field) = live_field {
+        let reads = typed.get(&field).is_some_and(|text| field.reads(text));
+        // A value that reads and still went back was refused by a lease.
+        if app.commit_live_drawing_edit() && reads {
+            app.document_view.panel_ctx.drawing_edit_buf = typed;
+            return false;
+        }
+    }
+    // What is left reads, or is empty: leaving the box drops it.
+    app.document_view.panel_ctx.drawing_edit_buf.clear();
     true
 }
 

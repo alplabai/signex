@@ -2,7 +2,8 @@
 //! Differential Pair directive (or a Net Parameters directive naming a
 //! diff-pair class) on one half of a pair names the pair and, when set, its
 //! diff-pair class. The partner is found by name: with the class's
-//! `pair_by_suffix` (and with no class) by `_P`/`_N`, `DP`/`DN` or `+`/`-`;
+//! `pair_by_suffix` (and with no class) by `_P`/`_N`, `DP`/`DN`, `DP`/`DM`
+//! or `+`/`-`;
 //! with it off by `_P`/`_N` only. A Differential Pair directive on a Net
 //! Blanket's edge pairs every complete pair the blanket catches (#3397).
 //! Design note: `docs/SCHEMATIC_DIRECTIVES.md`, "Differential pairs".
@@ -12,7 +13,7 @@ use std::collections::HashMap;
 use signex_types::diff_pair_class::DiffPairClass;
 use signex_types::net::Netlist;
 use signex_types::schematic::{
-    Aabb, DirectiveDisplay, Point, SchDirective, SchematicSheet, diff_pair_halves,
+    Aabb, DirectiveDisplay, Point, SchDirective, SchematicSheet, diff_pair_halves_present,
     join_key_or_self, same_net_name,
 };
 use uuid::Uuid;
@@ -75,7 +76,10 @@ pub fn diff_pairs_with_classes(
         let every = pairs_by_every_suffix(class, classes);
         // Halves of the join key, found by it (#3682): " USB_P" pairs with
         // USB_N, each named as the netlist shows it.
-        let Some(halves) = diff_pair_halves(join_key_or_self(&net.name), every) else {
+        // USB_DP pairs with whichever of USB_DN / USB_DM is on the sheet.
+        let on_sheet = |half: &str| (netlist.nets.iter()).any(|n| same_net_name(&n.name, half));
+        let Some(halves) = diff_pair_halves_present(join_key_or_self(&net.name), every, on_sheet)
+        else {
             continue;
         };
         let named = |want: String| {
@@ -138,7 +142,10 @@ fn blanket_edge_pairs(
                 .map(|net| net.name.as_str())
                 .collect();
             for name in &caught {
-                let Some(halves) = diff_pair_halves(join_key_or_self(name), every) else {
+                let caught_net = |half: &str| caught.iter().any(|n| same_net_name(n, half));
+                let Some(halves) =
+                    diff_pair_halves_present(join_key_or_self(name), every, caught_net)
+                else {
                     continue;
                 };
                 let shown = |half: &str| {

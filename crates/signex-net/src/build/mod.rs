@@ -40,8 +40,8 @@ mod segment_index;
 pub use segment_index::SegmentIndex;
 mod wire_intent;
 pub use wire_intent::{
-    EndSpec, ExtraItem, ExtraKind, IntentNet, RunEnd, WireIntent, has_connection_anchor,
-    wire_intent,
+    EndSpec, ExtraItem, ExtraKind, IntentNet, JoinedPort, RunEnd, WireIntent,
+    has_connection_anchor, wire_intent,
 };
 pub(crate) mod name_choice;
 mod placement_contacts;
@@ -164,6 +164,17 @@ pub fn connected_points(sheet: &SchematicSheet) -> ConnectedPoints {
 /// Global (2) > Hierarchical (1) > local Net (0)`. A power-port value ranks as
 /// `Power`.
 pub(crate) const POWER_PORT_PRIORITY: u8 = 3;
+
+/// Whether a label of `kind` joins by name on its own sheet: with every
+/// same-name label of these kinds and every same-name power port there
+/// (#4046). `Hierarchical` binds to its parent's sheet pin instead. Only
+/// `Global` and `Power` labels also join across sheets (the stitcher's rule),
+/// so a local `Net` label reaches another sheet only through a port of its
+/// own sheet. Rule: `docs/NET_NAMING.md`, "Net scope (fixed)".
+#[must_use]
+pub fn label_joins_by_name(kind: LabelType) -> bool {
+    matches!(kind, LabelType::Global | LabelType::Power | LabelType::Net)
+}
 
 pub(crate) fn label_priority(kind: LabelType) -> u8 {
     match kind {
@@ -450,7 +461,7 @@ impl SheetConnectivity {
             let Some(key) = net_join_key(text) else {
                 continue;
             };
-            if !matches!(kind, LabelType::Global | LabelType::Power | LabelType::Net) {
+            if !label_joins_by_name(kind) {
                 continue;
             }
             match name_root.get(key) {
@@ -463,9 +474,11 @@ impl SheetConnectivity {
     }
 
     /// Join nets by power-port name: every power-port pin carrying the same
-    /// value is one net, and a port also joins a same-name `Global` / `Power`
-    /// label — the same name-bucket rule the cross-sheet stitcher applies, so a
-    /// single sheet and a one-sheet project agree (issue #675). A port taps the
+    /// value is one net (issue #675), and a port also joins every same-name
+    /// label of a kind [`label_joins_by_name`] accepts, local `Net` labels
+    /// included (#4046). This is one sheet; the stitcher joins only ports and `Global`
+    /// / `Power` labels across sheets, so a local label meets another sheet's
+    /// port only through a same-name port on its own sheet. A port taps the
     /// net at its pin tip exactly like a component pin: no interior anchoring.
     /// Different-value ports that only touch never join (ADR-0002 D5.1); a wire
     /// endpoint, junction or label on the tip is an anchor and joins them.
@@ -506,7 +519,7 @@ impl SheetConnectivity {
             let Some(key) = net_join_key(text) else {
                 continue;
             };
-            if !matches!(kind, LabelType::Global | LabelType::Power) {
+            if !label_joins_by_name(kind) {
                 continue;
             }
             let root = self.root_of_anchored_in(&pos, &index);
@@ -827,6 +840,25 @@ pub(crate) fn dedup_net_names(nets: &mut [Net]) -> Vec<String> {
 /// `1..=N` in sorted-root order and each net's terminals are sorted by
 /// `(reference, pin)`.
 pub fn build_netlist(sheet: &SchematicSheet) -> Netlist {
+    netlist_with_roots(sheet).0
+}
+
+/// [`build_netlist`] and, for each point of `at`, the index in its `nets` of
+/// the net the point sits on, by the same derivation: `None` when no net
+/// holds it (nothing there, or a net no pin lands on). For a point of an item
+/// on the sheet: a label's position, a power port's pin tip, a junction.
+#[must_use]
+pub fn build_netlist_at(sheet: &SchematicSheet, at: &[Point]) -> (Netlist, Vec<Option<usize>>) {
+    let (netlist, roots, mut parent) = netlist_with_roots(sheet);
+    let found = (at.iter())
+        .map(|p| roots.binary_search(&uf_find(&mut parent, pt_key(p))).ok())
+        .collect();
+    (netlist, found)
+}
+
+/// [`build_netlist`] with each net's union-find root, sorted (a net's index
+/// is its root's), and the merged union-find the roots belong to.
+fn netlist_with_roots(sheet: &SchematicSheet) -> (Netlist, Vec<Key>, HashMap<Key, Key>) {
     // A Compile Mask takes what it covers out of the netlist (#2420).
     let compiled = crate::directives::compile_masked(sheet);
     let sheet: &SchematicSheet = &compiled;
@@ -855,8 +887,7 @@ pub fn build_netlist(sheet: &SchematicSheet) -> Netlist {
     let mut roots: Vec<Key> = net_terms.keys().copied().collect();
     roots.sort_unstable();
 
-    let mut nets: Vec<Net> = roots
-        .into_iter()
+    let mut nets: Vec<Net> = (roots.iter().copied())
         .enumerate()
         .map(|(idx, root)| {
             let id = NetId(idx as u32 + 1);
@@ -898,7 +929,7 @@ pub fn build_netlist(sheet: &SchematicSheet) -> Netlist {
 
     let mut netlist = Netlist { nets };
     crate::directives::apply_directive_classes(sheet, &mut netlist);
-    netlist
+    (netlist, roots, parent)
 }
 
 #[cfg(test)]

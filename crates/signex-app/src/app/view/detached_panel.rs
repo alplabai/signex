@@ -344,4 +344,22 @@ mod tests {
             "Dock back"
         );
     }
+
+    /// #4039: an extension panel registered as `Fill`, in a window of its
+    /// own 240 px tall, keeps the body's bottom row inside the window.
+    #[test]
+    fn a_fill_body_detached_keeps_its_bottom_row_inside_a_small_window() {
+        use crate::app::state::WindowKind;
+        use crate::extension::panel_body_tests::{assert_bottom_row_inside, fill_host};
+        let (host, kind) = fill_host();
+        let (app, _boot) = Signex::new();
+        let mut app = app.with_extensions(host);
+        let id = iced::window::Id::unique();
+        let kind = PanelKind::Extension(kind);
+        app.ui_state
+            .windows
+            .insert(id, WindowKind::DetachedPanel(kind));
+        app.ui_state.borderless_dialog_windows.insert(id);
+        assert_bottom_row_inside(app.view_detached_panel_window(id, kind), "detached");
+    }
 }

@@ -1019,6 +1019,7 @@ mod multi_named_report;
 mod multi_root;
 mod multiple_names;
 mod name_changes;
+mod regroups;
 mod scope;
 
 /// #537: duplicate-uuid detection covers the whole project graph, so a

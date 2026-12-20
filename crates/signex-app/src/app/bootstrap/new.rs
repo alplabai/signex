@@ -199,6 +199,8 @@ impl Signex {
         let pcb_ratsnest_tenth_px = crate::fonts::read_pcb_ratsnest_width_pref_from(prefs);
         let ui_scale =
             crate::fonts::read_ui_scale_pref_from(prefs, &crate::fonts::prefs_file_path());
+        let text_size_px =
+            crate::fonts::read_text_size_pref_from(prefs, &crate::fonts::prefs_file_path());
         let undo_depth =
             crate::undo_depth::read_undo_depth_pref_from(prefs, &crate::fonts::prefs_file_path());
         let annotate_undo = crate::fonts::read_annotate_undo_pref_from(prefs);
@@ -441,6 +443,9 @@ impl Signex {
                 preferences_draft_antialiasing: antialiasing,
                 ui_scale,
                 preferences_draft_ui_scale_percent: crate::ui_scale::scale_to_percent(ui_scale),
+                text_size_px,
+                preferences_draft_text_size_px: text_size_px,
+                text_scale: crate::text_size::scale_for_px(text_size_px),
                 zoom_step_percent,
                 preferences_draft_zoom_step_percent: zoom_step_percent,
                 pcb_dim_others_percent,
@@ -495,9 +500,10 @@ impl Signex {
                 preferences_draft_window_controls_placement: window_controls_placement,
                 window_controls_placement_at_boot: window_controls_placement,
                 desktop_button_layout: None,
-                main_window_mode: iced::window::Mode::Windowed,
+                main_window_fullscreen: false,
                 focused_window: None,
                 main_window_opened: false,
+                menu_row_width: None,
                 lock_unfocused: false,
                 modal_window_sizes: Default::default(),
                 quit_confirm_refreshed: false,
@@ -795,6 +801,7 @@ impl Signex {
                     // the app value is assembled, below.
                     symbol_grid_style: crate::render_config::GridStyle::Dots,
                     snap_hotspots: true,
+                    text_scale: crate::text_size::scale_for_px(text_size_px),
                     ui_font_name: crate::fonts::read_ui_font_pref_from(prefs),
                     component_classes: crate::fonts::read_component_classes_pref_from(prefs),
 
@@ -1060,10 +1067,9 @@ impl Signex {
                 ..Default::default()
             },
             native_menu: Default::default(),
-            // The person's agent permission mode per project (#2274).
-            agent: crate::app::agent::AgentState::with_permission_modes(
-                crate::fonts::read_agent_modes_from(prefs),
-            ),
+            // The person's agent permission mode and grants per project
+            // (#2274, #3686).
+            agent: crate::app::agent::AgentState::with_person_grants(prefs),
             benches: Default::default(),
             extensions: Default::default(),
             configured_person,

@@ -39,6 +39,22 @@ const BOARD_ARRAYS: &[(&str, &str)] = &[
     ("text", "texts"),
 ];
 
+/// Whether a `kinds=` word names `kind`: the word itself or its plural
+/// (`labels`, `buses`, `bus_entries`), which selects the same array.
+fn names_kind(word: &str, kind: &str) -> bool {
+    word == kind || word == plural(kind)
+}
+
+fn plural(kind: &str) -> String {
+    if let Some(stem) = kind.strip_suffix('y') {
+        format!("{stem}ies")
+    } else if kind.ends_with('s') || kind.ends_with('x') {
+        format!("{kind}es")
+    } else {
+        format!("{kind}s")
+    }
+}
+
 /// A rectangle in mm: `x1,y1,x2,y2`, corners in any order. `render_view`
 /// reads its `region` with it too.
 #[derive(Debug, Clone, Copy)]
@@ -129,6 +145,40 @@ impl Narrowing {
         })
     }
 
+    /// Refuses a `kinds` list that names no kind (`kinds=,`) or a word that
+    /// selects none of `arrays`, so neither is answered as "none there"
+    /// (#4047).
+    fn check_kinds(&self, arrays: &[(&str, &str)], document: &str) -> Result<(), String> {
+        let Some(kinds) = &self.kinds else {
+            return Ok(());
+        };
+        if arrays.is_empty() {
+            return Err(format!(
+                "`kinds`: a {document} has no element kinds; `kinds` narrows a sheet or a board"
+            ));
+        }
+        let valid = || {
+            let words: Vec<&str> = arrays.iter().map(|(kind, _)| *kind).collect();
+            words.join(", ")
+        };
+        if kinds.is_empty() {
+            return Err(format!(
+                "`kinds` names no kind; a {document} takes {}",
+                valid()
+            ));
+        }
+        match kinds
+            .iter()
+            .find(|word| !arrays.iter().any(|(kind, _)| names_kind(word, kind)))
+        {
+            Some(word) => Err(format!(
+                "`kinds`: `{word}` is not a kind of {document} element; a {document} takes {}",
+                valid()
+            )),
+            None => Ok(()),
+        }
+    }
+
     fn is_narrowed(&self) -> bool {
         self.ids.is_some() || self.kinds.is_some() || self.region.is_some() || self.fields.is_some()
     }
@@ -170,7 +220,7 @@ fn narrow(mut data: Value, arrays: &[(&str, &str)], narrowing: &Narrowing) -> Va
         if narrowing
             .kinds
             .as_ref()
-            .is_some_and(|kinds| !kinds.iter().any(|k| k == kind))
+            .is_some_and(|kinds| !kinds.iter().any(|k| names_kind(k, kind)))
         {
             continue;
         }
@@ -217,11 +267,14 @@ fn read_document(app: &Signex, args: &CommandArgs) -> Answer {
         // `null` for every kind but a sheet and a board.
         Some(key) => {
             let content = app.held_document_content(key)?;
-            let arrays: &[(&str, &str)] = match content {
-                DocumentContent::Sheet(_) => SHEET_ARRAYS,
-                DocumentContent::Board(_) => BOARD_ARRAYS,
-                _ => &[],
+            let (arrays, document): (&[(&str, &str)], &str) = match content {
+                DocumentContent::Sheet(_) => (SHEET_ARRAYS, "sheet"),
+                DocumentContent::Board(_) => (BOARD_ARRAYS, "board"),
+                DocumentContent::Symbol(_) => (&[], "symbol"),
+                DocumentContent::Footprint(_) => (&[], "footprint"),
+                DocumentContent::Project(_) => (&[], "project"),
             };
+            narrowing.check_kinds(arrays, document)?;
             (
                 content.to_json().map_err(|e| e.to_string())?,
                 arrays,
@@ -231,6 +284,7 @@ fn read_document(app: &Signex, args: &CommandArgs) -> Answer {
         // A board a project names that is not open: read from its file,
         // no tab made and nothing kept; it has no revision.
         None if entry.kind == DocumentKind::Pcb => {
+            narrowing.check_kinds(BOARD_ARRAYS, "board")?;
             let path = entry.path.as_deref().ok_or("the board has no file")?;
             if let Some(project) = entry
                 .project

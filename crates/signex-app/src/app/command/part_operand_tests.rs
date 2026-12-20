@@ -549,10 +549,15 @@ fn a_library_named_by_a_relative_or_dotted_path_is_found() {
         "lib".to_string(),
         format!("{}/../lib/lib.snxlib", base.join("lib").display()),
     ] {
-        let found = app.open_library_named(&named).map(|l| l.library_id);
+        let found = app
+            .open_library_named(&named, &CommandArgs::none())
+            .map(|l| l.library_id);
         assert_eq!(found, Ok(lib.id), "{named}");
     }
-    assert!(app.open_library_named("other/lib.snxlib").is_err());
+    assert!(
+        app.open_library_named("other/lib.snxlib", &CommandArgs::none())
+            .is_err()
+    );
 }
 
 /// #1416: in a project on EN IEC 81346-2 full class codes, `designator=-U7`,

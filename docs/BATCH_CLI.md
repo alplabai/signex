@@ -234,6 +234,11 @@ Which rules run:
   `net_policy_port`, `sheet_min_spacing` and `sheet_keepout`. They check the
   project's `rules.layout` and nothing without it. The rules are in
   [ERC_RULES.md](ERC_RULES.md), "Layout policy rules".
+- `local_label_misses_global_net` (#4051, a Warning by default): a local net
+  label that misses the same-name power port, power label or Port of another
+  sheet. It reads the stitched project netlist, so it runs with a project
+  root only. The rule is in [ERC_RULES.md](ERC_RULES.md), "Local labels and
+  global names".
 
 A child sheet reference that escapes the project folder is not followed and is
 named on standard error; the run exits 1 as incomplete.

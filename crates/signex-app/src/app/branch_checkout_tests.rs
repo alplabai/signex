@@ -375,7 +375,8 @@ fn during_the_checkout_only_window_events_and_the_agent_listener_subscribe() {
     let fx = checking_out();
     let agent = fx.app.agent_listener_subscription().units();
     // window focus, quit requests, close requests, closed windows, resizes,
-    // moves and rescales (`window_subscriptions::during_checkout`).
+    // window events: moves, rescales, fullscreen changes
+    // (`window_subscriptions::during_checkout`).
     const WINDOW_AND_QUIT: usize = 6;
     assert_eq!(fx.app.subscription().units(), agent + WINDOW_AND_QUIT);
 }
@@ -546,8 +547,9 @@ fn window_reads_are_held_and_agent_edit_results_are_refused() {
         DuringCheckout::Hold
     );
     assert_eq!(
-        during_checkout(&Message::Window(WindowMsg::MainWindowModeRead(
-            iced::window::Mode::Windowed
+        during_checkout(&Message::Window(WindowMsg::WindowFullscreenChanged(
+            iced::window::Id::unique(),
+            false
         ))),
         DuringCheckout::Hold
     );

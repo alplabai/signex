@@ -1,8 +1,9 @@
 //! #3571: the libraries a request on the agent channel may name. A run reaches
 //! the libraries its `document`'s project lists in `project.data.libraries`,
 //! and no other open project's. The window and a headless run keep every open
-//! library (`agent.serving` is false for them). Rules: `docs/AGENT_SOCKET.md`,
-//! "Library scope".
+//! library (`agent.serving` is false for them); a headless run reads a
+//! relative path only against its own project (`library_named`, #4048).
+//! Rules: `docs/AGENT_SOCKET.md`, "Library scope".
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -48,7 +49,7 @@ impl Signex {
     /// The project that scopes a request: the one the `document` operand
     /// names, else, while an agent's edit list runs, the one that owns its
     /// target sheet. Never the person's active tab.
-    fn library_scope_project(&self, args: &CommandArgs) -> Option<&LoadedProject> {
+    pub(super) fn library_scope_project(&self, args: &CommandArgs) -> Option<&LoadedProject> {
         library_scope_project(self, args)
     }
 
@@ -120,12 +121,22 @@ fn library_scope_project<'app>(
     }
 }
 
+/// On the agent channel, the project that scopes the request `args`
+/// (`Some(None)` when none does, or without `args`); `None` off the channel.
+pub(super) fn agent_channel_scope<'app>(
+    app: &'app Signex,
+    args: Option<&CommandArgs>,
+) -> Option<Option<&'app LoadedProject>> {
+    app.agent
+        .serving
+        .then(|| args.and_then(|args| library_scope_project(app, args)))
+}
+
 fn library_in_scope(app: &Signex, library: &OpenLibrary, args: &CommandArgs) -> bool {
-    if !app.agent.serving {
-        return true;
+    match agent_channel_scope(app, Some(args)) {
+        None => true,
+        Some(scope) => scope.is_some_and(|project| project_lists(project, library)),
     }
-    app.library_scope_project(args)
-        .is_some_and(|project| project_lists(project, library))
 }
 
 fn open_library_scoped<'app>(
@@ -133,7 +144,7 @@ fn open_library_scoped<'app>(
     named: &str,
     args: &CommandArgs,
 ) -> Result<&'app OpenLibrary, String> {
-    let found = app.open_library_named(named);
+    let found = app.open_library_named(named, args);
     if !app.agent.serving {
         return found;
     }

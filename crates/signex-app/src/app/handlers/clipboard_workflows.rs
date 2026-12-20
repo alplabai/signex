@@ -294,9 +294,10 @@ pub(crate) fn designator_rule(
 type PreviewBox = ((f64, f64), (f64, f64));
 
 /// The drawables of a copied fragment for the Smart Paste drawing, and
-/// their box.
+/// their box. `target_power` is the power nets of the sheet it lands on.
 fn preview_shapes(
     fragment: &signex_types::schematic::SchematicSheet,
+    target_power: &std::collections::HashSet<String>,
 ) -> (Vec<crate::smart_paste::PreviewShape>, PreviewBox) {
     use crate::smart_paste::PreviewShape;
     use signex_types::schematic::{SelectedItem, SelectedKind};
@@ -331,11 +332,12 @@ fn preview_shapes(
             reference,
         });
     }
+    let power = crate::smart_paste::plan::power_net_keys(fragment, target_power);
     for l in &fragment.labels {
         shapes.push(PreviewShape::Label {
             at: (l.position.x, l.position.y),
             net: l.text.clone(),
-            power: crate::smart_paste::plan::is_power_label(l.label_type),
+            power: crate::smart_paste::plan::keeps_name(l, &power),
         });
     }
     let mut lo = (f64::MAX, f64::MAX);
@@ -446,7 +448,8 @@ fn open_smart_paste(app: &mut Signex) {
 
 fn smart_paste_step_mm(app: &Signex, fragment: &signex_types::schematic::SchematicSheet) -> f64 {
     let grid = crate::canvas::grid::pitch_mm_exact(app.ui_state.grid_size_mm.max(1.27));
-    let (_, ((x0, _), (x1, _))) = preview_shapes(fragment);
+    // Only the box is read: the target's power nets do not change it.
+    let (_, ((x0, _), (x1, _))) = preview_shapes(fragment, &Default::default());
     let step = ((x1 - x0) / grid).ceil() * grid + grid;
     if step.is_finite() && step > 0.0 {
         step
@@ -466,6 +469,18 @@ fn paste_names_in_use(
     read
 }
 
+/// The power nets of the sheet `target` as it is now, by join key: a copied
+/// label on one of them keeps its name (#4046).
+pub(crate) fn paste_target_power(
+    app: &Signex,
+    target: &std::path::Path,
+) -> std::collections::HashSet<String> {
+    let engine = app.document_state.engines.get(target);
+    engine
+        .map(|live| crate::smart_paste::plan::sheet_power_keys(live.document()))
+        .unwrap_or_default()
+}
+
 fn refresh_smart_paste(app: &mut Signex) {
     let Some(state) = app.ui_state.smart_paste.as_deref() else {
         return;
@@ -474,6 +489,7 @@ fn refresh_smart_paste(app: &mut Signex) {
         return;
     };
     let source = copied.payload.fragment().clone();
+    let target_power = paste_target_power(app, &state.target);
     let mut input = state.input().ok();
     if let Some(input) = input.as_mut() {
         // The mapping always shows the Next free numbers.
@@ -481,7 +497,8 @@ fn refresh_smart_paste(app: &mut Signex) {
     }
     let mapping_under = |rule: crate::paste_prefs::PasteDesignators| {
         input.as_ref().map(|input| {
-            let combined = crate::smart_paste::plan::copies_payload(&copied.payload, input);
+            let combined =
+                crate::smart_paste::plan::copies_payload(&copied.payload, input, &target_power);
             let numbered = app
                 .paste_numbering_with(&state.target, rule)
                 .apply(&combined);
@@ -513,7 +530,7 @@ fn refresh_smart_paste(app: &mut Signex) {
         wires: source.wires.len(),
         labels: source.labels.len(),
     };
-    let copied_nets = crate::smart_paste::plan::copied_nets(&source);
+    let copied_nets = crate::smart_paste::plan::copied_nets(&source, &target_power);
     // The project's names from the read made when the dialog opened, and
     // the target sheet's as they are now.
     let read = app
@@ -531,10 +548,11 @@ fn refresh_smart_paste(app: &mut Signex) {
         .filter(|(target, _)| *target == state.target)
         .map(|(_, sheets)| sheets.clone())
         .unwrap_or_default();
-    let (shapes, bounds) = preview_shapes(&source);
+    let (shapes, bounds) = preview_shapes(&source, &target_power);
     if let Some(state) = app.ui_state.smart_paste.as_deref_mut() {
         state.summary = summary;
         state.copied_nets = copied_nets;
+        state.target_power = target_power;
         state.names_in_use = names_in_use;
         state.unread_sheets = unread_sheets;
         state.next_free_text = next_free_text;
@@ -611,6 +629,7 @@ fn put_smart_paste_on_cursor(app: &mut Signex) {
         Ok(input) => input,
         Err(_) => return,
     };
+    let target_power = state.target_power.clone();
     let taken = state.taken_names();
     if !taken.is_empty() {
         crate::diagnostics::log_warning(
@@ -638,7 +657,7 @@ fn put_smart_paste_on_cursor(app: &mut Signex) {
     let Some((payload, target, _origin)) = app.prepared_paste() else {
         return;
     };
-    let copies = crate::smart_paste::plan::copies_payload(&payload, &input);
+    let copies = crate::smart_paste::plan::copies_payload(&payload, &input, &target_power);
     app.ui_state.smart_paste = None;
     // A library read still in flight must not replace the paste on the
     // cursor when it finishes: a paste is the newest gesture.

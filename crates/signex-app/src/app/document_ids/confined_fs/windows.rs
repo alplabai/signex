@@ -7,6 +7,9 @@
 //! temporary file is checked the same way before anything is written to
 //! it. The same approach, and the same handle calls (`app::handle_fs`), as
 //! the agent journals (`agent/journal/safe_fs.rs`).
+//!
+//! FROZEN (decided 2026-12-17, Hakan): never widened in place; retired by
+//! moving its callers behind ports. See `docs/architecture/confine-freeze.md`.
 
 use std::ffi::OsStr;
 use std::fs::{File, OpenOptions};

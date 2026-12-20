@@ -389,18 +389,34 @@ impl Signex {
 
     /// The `.snxlib` the open library `text` names (its id, or its path), for
     /// a runner that checks the file before it lets a library write run
-    /// (#2944). An `Err` carries the reason when no open library is named.
+    /// (#2944). A relative path is read as a row command reads it: in a run
+    /// scoped by [`Self::scope_libraries_to_run`] against the run's own
+    /// project, whichever sheet is edited; else against the edited sheet's
+    /// project, else the only open one (#4048). An `Err` carries the reason
+    /// when no open library is named.
     pub fn library_path(&self, text: &str) -> Result<PathBuf, String> {
-        self.open_library_named(text)
+        self.open_library_for_runner(text)
             .map(|library| library.root.clone())
+    }
+
+    /// The headless run started on `project` (a project file or a loose
+    /// sheet) reads relative library paths against that project, or the loose
+    /// sheet's folder, whichever sheet is edited. A command's `document` may
+    /// move that only to a loose sheet inside the run file's folder: another
+    /// project is out of scope for a relative path, never read against, and
+    /// the refusal tells nothing of it (#4048). An id or an absolute path
+    /// still names any open library.
+    pub fn scope_libraries_to_run(&mut self, project: PathBuf) {
+        scope_libraries_to_run(self, project)
     }
 
     /// Where a write to the open library `text` names lands: a local library
     /// file, or the library server a Database library lives on. For a runner
-    /// that confines library writes (#3425); an `Err` carries the reason when
-    /// no open library is named or its server does not resolve.
+    /// that confines library writes (#3425); `text` is read as in
+    /// [`Self::library_path`]. An `Err` carries the reason when no open
+    /// library is named or its server does not resolve.
     pub fn library_write_target(&self, text: &str) -> Result<LibraryWriteTarget, String> {
-        let library = self.open_library_named(text)?;
+        let library = self.open_library_for_runner(text)?;
         let Some(adapter) = self
             .library
             .database
@@ -568,4 +584,8 @@ impl Signex {
         self.sync_undo_depth();
         result
     }
+}
+
+fn scope_libraries_to_run(app: &mut Signex, project: PathBuf) {
+    app.agent.run_project = Some(project);
 }

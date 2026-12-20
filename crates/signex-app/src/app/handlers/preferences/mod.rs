@@ -2,6 +2,9 @@ use iced::Task;
 
 #[cfg(test)]
 mod active_bar_size_tests;
+mod agent_ask;
+#[cfg(test)]
+mod agent_ask_tests;
 mod body_fill;
 mod committed_writes;
 mod component_classes;
@@ -38,9 +41,13 @@ mod profiles;
 #[cfg(test)]
 mod profiles_tests;
 mod save;
+#[cfg(test)]
+mod save_closed_tests;
 mod save_guard;
 #[cfg(test)]
 mod selected_segment_tests;
+#[cfg(test)]
+mod text_size_backstop_tests;
 #[cfg(test)]
 mod theme_repaint_tests;
 
@@ -317,6 +324,9 @@ fn seed_preferences_drafts_from_live(app: &mut Signex) {
     app.seed_notebook_cells_draft();
     app.ui_state.preferences_draft_ui_scale_percent =
         crate::ui_scale::scale_to_percent(app.ui_state.ui_scale);
+    // #4084: a discarded text size stops previewing.
+    app.ui_state.preferences_draft_text_size_px = app.ui_state.text_size_px;
+    app.ui_state.sync_text_scale();
     // Mockup row 144a — the language in force, its preview and the system name.
     app.seed_language_draft();
     // Fresh working copy of the live profile set for the Keyboard
@@ -470,6 +480,11 @@ fn handle_preferences_message(app: &mut Signex, msg: crate::preferences::PrefMsg
                 app.close_detached_modal(super::super::state::ModalId::Preferences),
             ]);
         }
+        // Only the open dialog's Save commits (#4039): a Save from
+        // anywhere else would commit drafts nobody sees.
+        PrefMsg::Save | PrefMsg::SaveAndClose if !app.ui_state.preferences_open => {
+            crate::diagnostics::log_warning("Preferences Save ignored: Preferences is not open");
+        }
         PrefMsg::SaveAndClose => {
             // Save as the Save button does; a refused save leaves the
             // dialog dirty, so the close guard keeps it open. A refused
@@ -525,6 +540,7 @@ fn handle_preferences_message(app: &mut Signex, msg: crate::preferences::PrefMsg
         | PrefMsg::DraftPcbDimOthersPercent(..)
         | PrefMsg::DraftPcbRatsnestWidth(..)
         | PrefMsg::DraftUiScalePercent(..)
+        | PrefMsg::DraftTextSizePx(..)
         | PrefMsg::DraftSymbolPinSelection(..)
         | PrefMsg::DraftLanguage(..)
         | PrefMsg::ComponentClassEditKey { .. }
@@ -533,6 +549,12 @@ fn handle_preferences_message(app: &mut Signex, msg: crate::preferences::PrefMsg
         | PrefMsg::ComponentClassRemove { .. }
         | PrefMsg::ComponentClassResetDefaults) => {
             return app.handle_preferences_draft(msg);
+        }
+        // Picked only on the open dialog's page (#4039), like Save.
+        PrefMsg::AgentConnectionModeChosen(..) if !app.ui_state.preferences_open => {
+            crate::diagnostics::log_warning(
+                "Agent connection mode ignored: Preferences is not open",
+            );
         }
         // #2274: live, for this session only, so not a draft.
         PrefMsg::AgentConnectionModeChosen(peer, mode) => {

@@ -140,6 +140,21 @@ fence. Only `Message::Extension` and the items named under "Changes by
 version" are versioned; any other root variant may change in any release
 without a version bump, and a downstream that sends one carries that risk.
 
+**What `update` may not send (#4039).** Only the person changes
+Preferences, "Allow agent connections" among them, and answers an agent.
+From every `Task` an extension's `update` returns (the extension's, a
+panel's, a full-window surface's, a title bar item's, and the one answering
+a `ContextChanged` or a `NewProjectClosed`) the application lets through, of
+`Message::Preferences`, only `PreferencesMsg::Open`, `PreferencesMsg::Nav`
+and, under `PreferencesMsg::Inner`, `PrefMsg::Nav`, `PrefMsg::NavSearchChanged`
+and `PrefMsg::Noop`; it lets no `Message::Agent` through (an approval answer
+among them). It also drops a panel toggle
+(`ExtensionPanelKind::toggle_message`) of a panel another extension owns.
+Each message withheld becomes the inert message and a log line. A Preferences Save, and a connected agent's mode, change nothing
+while Preferences is closed, whoever sends them. This guard is an API
+contract for the messages an extension sends, not a sandbox: extensions are
+trusted code, built into the application.
+
 While a branch switch's checkout runs, every `Message::Extension` is held and
 reaches `update` once the checkout has reported back, in the order it came.
 The app cannot tell an extension's own task result from an action, and a
@@ -299,13 +314,62 @@ that is the surface's state:
 | `view(&self, cx: ViewContext) -> Element<ExtensionMsg>` | While the surface is on screen. Pure: no IO, no mutation. | none, required |
 | `update(&mut self, message: ExtensionMsg) -> Task<Message>` | For each message addressed to the surface's key. | does nothing |
 | `is_hidden(&self, cx: ViewContext) -> bool` | A Start-screen section only, each time the Start screen is drawn (#3890). Pure, like `view`. | `false`, shown |
+| `escape(&self, cx: ViewContext) -> Option<ExtensionMsg>` | On Esc, and only for a full-window surface on screen or a shown dock panel; a Start-screen section is never asked (#4039; see "Esc in a surface"). Pure, like `view`. | `None`, the Esc goes on |
 
 `ViewContext` carries the theme tokens and the language the window draws in,
-and the active context (`cx.context`, see "The active context"). A message the
+and the active context (`cx.context`, see "The active context"). It also
+carries the editor's text scale, `cx.text_scale()` (#4084): the text sizes
+(`type_scale`), spacing steps (`spacing`) and chrome lengths (`chrome_px`)
+the app's own views draw with at the Text size preference, the Preferences
+draft while the dialog previews one. A view sizes its text and gaps from it
+rather than from `TypeScale::DEFAULT`, so it follows the preference. The
+type is `extension::styles::TextScale`. A panel, a full-window surface, a
+Project Options section, a New Project step and a title bar item read the
+live scale; a Start-screen section reads the default size for now. A title
+bar item's control box and frame stay fixed in pixels (see "Control width"
+and "Round"); only what the item draws inside them follows the scale. The
+approval card parts (`approval_card`, `approval_card_body`,
+`approval_answer_row`, `headed_card`) take their body text size from the
+caller: pass `cx.text_scale().type_scale.body` so they follow the
+preference. A message the
 view sends is made with `ExtensionMsg::for_view(owner, key, payload)`; the
 update loop hands it to that surface's `update`. A key the extension did not
 register sends it to the extension's own `update`. A panel and a section of
 one extension share one key space.
+
+In a panel, a full-window surface, a Start-screen section, a title bar item
+and its popover, `ViewContext` also says what of the extensions' chrome is
+on screen (#4039), as read after the last update. `cx.panel_shown(key)` is
+whether the panel `key`, one of the extension's own, is on screen: in a
+window of its own, floating, or the front tab of an expanded dock region
+while no full-window surface takes the docks' place. It is `false` for a
+panel docked behind another tab, in a collapsed region or not open, and for
+any other extension's panel, shown or not: a view learns nothing of another
+extension's panels. `cx.surface` is the key of the full-window surface on
+screen, any extension's, or `None`. A New Project step and a Project
+Options section both read as nothing shown.
+
+A title bar item and its popover also read `cx.page`, the page the main
+window shows (#4039), as read after the last update: `Page::Home` while the
+Start screen is up, on any of its pages (no project is active and no tab is
+open), and `Page::Editor` otherwise, a document or page tab or the active
+project's hint while it has no tab open: no tab is not Home. A tab undocked
+into a window of its own stays main's active tab while no docked tab is
+left, and main goes on showing it, so the page reads `Page::Editor` then
+too. `cx.page` names the page under any full-window surface: a surface
+entered from the Start screen leaves it `Page::Home`; read `cx.surface` to
+know a surface covers the page. Every other view, a panel, a full-window
+surface, a Start-screen section, a New Project step and a Project Options
+section, reads the default, `Page::Editor`. `Page` is `#[non_exhaustive]`:
+match it with a `_` arm.
+
+Every hook of a title bar item (`control`, `popover`, `text`, `is_hidden`,
+`is_on`) also reads `cx.item_open`: `true` while that item's popover is
+open, so the control can draw its own open look (a ring around an avatar,
+say); the popover, drawn only while open, reads `true`. Every other view
+reads `false`. The title bar still draws its own hover fill behind an open
+square, as before; a round item gets its open ring from the title bar
+(see "Round" below).
 
 Only the host makes a `ViewContext`. A test that draws a view hook itself
 (a whole panel page, say, in an `iced_test::Simulator`) makes one with
@@ -314,6 +378,48 @@ feature (#3945): an empty active context, no New Project draft and no open
 documents. Like `RequestSurface::window_for_tests`, it is for tests, not
 part of the extension contract. `crates/signex-app/tests/extension_view_context.rs`
 draws a page this way.
+
+#### Esc in a surface {#surface-escape}
+
+`ExtensionView::escape` lets a surface close something of its own on Esc,
+an open menu or a picker, before the host acts on the key (#4039). The host
+asks it once per press, and at most one surface answers. In the main window
+Esc goes, in this order:
+
+1. The host's own popups: a title bar item's popover, a dialog, a menu, as
+   before.
+2. The full-window surface on screen, if any: `Some(message)` sends that
+   message instead of leaving the surface; `None` goes on.
+3. With a surface on screen, the leave. With none, first the host's panel
+   menus and the editor's own dialogs, cards, menus and edit boxes: a
+   footprint's Import DXF card, Align…, right-click menu, Active Bar
+   dropdown, Guides + menu, sketch constraint menu and value edit, and
+   parameters table (its import card, delete question, rename box and row
+   menu, then the table); the same on a board in sketch mode, with its
+   Import DXF card and discard question; a symbol's Move Selection By and
+   right-click menu. While a footprint's placement is paused with no
+   right-click menu open, only the Import DXF card and Align… close here
+   (the Active Bar dropdown also leaves the editor tool, as before); Esc resumes the
+   placement in step 4, as before. Then the extension panels on screen (see
+   `cx.panel_shown`), in install order and then in the order each
+   extension added them: the first `Some(message)` takes the Esc, so the
+   editor's tool and the canvas tool are left as they are. Only the panels
+   the main window shows are asked: docked in front of an expanded region,
+   or floating. A panel not on screen, docked behind another tab, in a
+   collapsed region or under a full-window surface, is not asked, nor is a
+   panel in a window of its own.
+4. The editor's tool, then the canvas tool reset.
+
+An Esc typed in a panel's own window, once that window's own menus have
+closed, asks that panel alone, if it is an extension's; nothing else is
+asked there.
+
+The message is routed as one the view sent: make it with
+`ExtensionMsg::for_view(owner, key, payload)` to reach the surface's own
+`update`. A task that `update` returns passes the same guard as any other
+(see "What `update` may not send"). Return `None` while nothing of the
+surface's own is open, or the Esc never leaves the surface and never resets
+the tool. A Start-screen section is not asked.
 
 ### Dock panels
 
@@ -328,6 +434,43 @@ panel behaves like a built-in one: tabs, collapse, close, drag and the
 layout's change detection. `ExtensionPanelKind::open_message` is the message
 that opens it, docked in its home region when it is not open yet; an
 extension returns it from `update` as `Task::done(kind.open_message())`.
+`ExtensionPanelKind::close_message` hides it wherever it is (#4039): closed
+in the dock whether it is the front tab or behind another one, docked or
+floating, and nothing when it is not open. A panel in a window of its own
+has that window closed and is not docked again, so it is hidden there too.
+`ExtensionPanelKind::toggle_message` toggles it as a panel shortcut does
+(#4039): it opens the panel when it is not open, closes it when it is open
+and in front, and brings it to the front when it is open behind another tab.
+It is for the extension's own panels only: the host drops a toggle of
+another extension's panel from an extension's `Task`, with a warning in the
+log, as it drops the messages of "What `update` may not send".
+
+**The panel's body (#4039).** By default (`PanelBodyMode::Scrolled`) the
+host puts the body in the panel's scroller: it gets an unbounded height and
+rows below the fold are reachable. A panel that pins rows to its bottom (an
+input line, a status row) takes the body over with `PanelBodyMode::Fill`:
+
+```rust
+let chat = points.panels.add("ext.sample.chat", title_id, PanelPosition::Right, ChatView::default())?;
+let chat = chat.with_body(PanelBodyMode::Fill);
+points.panels.set(chat)?;
+```
+
+With `Fill` the body gets exactly the panel's height and is clipped to it,
+docked, floating and in its own window alike. The host scrolls nothing: the
+body must scroll its own rows (a `scrollable` with `Length::Fill` above the
+pinned rows), or rows past the panel's height are cut off.
+`ExtensionPanelKind::with_body` is the one way to choose the mode, and
+`Panels::set` registers it. `set` changes a kind's options only: a key that
+was not added, or a title or home other than the added ones, is refused with
+`RegisterError::NotRegistered` naming the key (`NotOwned` outside the
+extension's prefix), so `set` never moves or renames a panel. Like `add`,
+it is reachable only from `Extension::register`, through the points the
+host hands it. The body mode is not part of the panel's identity: two
+copies of a kind with one key are the same panel, and the dock reads the
+mode from the registered kind, so a copy kept from before `set` opens the
+same panel with the registered mode, and a saved layout restores it at its
+place.
 
 Every installed extension's panels are listed in the status bar's panel
 list, in an Extensions group after the built-in groups, and in the View menu,
@@ -435,6 +578,195 @@ mark layer or full-window surface of the extension uses. `add` after any
 item is refused with `RegisterError::SlotTaken`, as before. An extension with
 one item, added with `add`, behaves as it did. `TitleBarItems::keys` lists
 the keys in order; `TitleBarItems::key` is the first.
+
+#### Items sized to their content, and split items {#title-bar-item-shapes}
+
+```rust
+use signex_app::extension::TitleBarItemShape;
+
+let mode = TitleBarItemShape::SQUARE.with_text(mode_text);
+points.title_bar.add_shaped("ext.sample.mode", mode_label, mode, ModeItem::default())?;
+let run = TitleBarItemShape::SQUARE.with_text(run_text).split();
+points.title_bar.add_next_shaped("ext.sample.run", run_label, run, RunItem::default())?;
+```
+
+`add_shaped` and `add_next_shaped` add an item as `add` and `add_next` do,
+with the same refusals, drawn in a `TitleBarItemShape` (#4039).
+`TitleBarItemShape::SQUARE` is the fixed square `add` and `add_next` give,
+so those two behave as before.
+
+- **Sized to its content.** `with_text(id)` draws the control in its square,
+  then the catalog message `id` at the body size in the title bar's ink; the
+  item is as wide as both. The label stays the tooltip.
+- **Split.** `split()` adds a menu arrow right of the item's body. A press on
+  the body sends `TitleBarBodyPressed` to the item's `update` (with the
+  item's key as the message's view key) and leaves the popover as it is; a
+  press on the arrow opens the popover, and the arrow, a press outside or Esc
+  closes it, as for a square. An item that is not split opens its popover
+  on a press anywhere on it.
+- **The arrow's label.** `with_menu_label(id)` gives a split item's arrow a
+  label of its own (a catalog message): the arrow's tooltip, and the name
+  the host keeps for it (`menu_label`), for example "Run checks options"
+  beside a body labelled "Run checks". Without one the arrow takes the
+  item's label, as before; the body always does. The title bar has no
+  accessibility tree yet, so the tooltip is where the name shows.
+  `TitleBarItemShape::menu_label` reads it back.
+- **Press-only.** `press_only()` makes the whole item one press: a press
+  anywhere on it sends `TitleBarBodyPressed` to the item's `update`, as a
+  split item's body press does. It has no arrow and its popover never
+  opens, so `popover` is not drawn. With `with_text` it is sized to its
+  content like any other; without, it is the square. `split()` and
+  `press_only()` exclude each other: the last one called wins.
+  `TitleBarItemShape::is_press_only` reads it back.
+- **A minimum text.** `with_min_text(id)` names the text whose width sets
+  the item's minimum width: an item shown with its text is as wide as the
+  wider of the text it shows now (see `TitleBarView::text`) and the catalog
+  message `id`, measured the same way. Pass a message without arguments: it
+  is measured with none. Give it the longest of the
+  texts the item swaps between, so a swap does not move the search field or
+  the other items. It changes only the width: the text drawn is the item's
+  own. An item without `with_text` ignores it, and so does an item dropped
+  back to its square in a narrow window: the square is its fixed width. The
+  width budget below counts the wider width, so such an item drops its text
+  at the width its widest text would. `TitleBarItemShape::min_text` reads
+  it back.
+- **Control width.** `with_control_width(px)` makes the control `px`
+  logical pixels wide in every shape; the width budget counts it. A bare
+  control, drawn alone (also one dropped back from its text), stays as
+  high as it is wide; the control of a framed or split item keeps the
+  frame's 24 px height. `px` is clamped to 16 ..= 34
+  (`TitleBarItemShape::MIN_CONTROL_WIDTH`, `MAX_CONTROL_WIDTH`): the
+  38 px title bar less room for a 2 px ring above and below. Without it
+  the control is the theme toggle's 28 px wide at the text-field height,
+  as before. `TitleBarItemShape::control_width` reads it back, clamped.
+  These lengths are fixed pixels and do not follow the editor's text
+  scale: size what the control draws from `cx.text_scale()` so it still
+  fits the box at the largest Text size.
+- **Round.** `round()` draws a bare control round: its hover fill, and
+  its fill while the popover is open, is a circle as wide as the control
+  (28 px by default, or the `with_control_width` width), and the control
+  is as high as it is wide. While the popover is open the title bar adds
+  a 2 px ring in the theme's selected colour (`selected`) just outside
+  that circle. The ring is drawn over the gap around the item and takes
+  no width, so the item stays its control width and its neighbours do
+  not move. A framed or split item keeps its frame. Without it the
+  control is the rounded square it always was, with no ring.
+  `TitleBarItemShape::is_round` reads it back.
+- **Popover without padding.** `without_popover_padding()` drops the
+  popover card's own padding, so the popover's content sits against the
+  card's edge and gives its own padding (a full-width strip, say). The
+  card then clips the content to its bounds. The clip is the card's
+  rectangle, not its rounded corners: content drawn into a corner shows
+  past the curve, so round or inset whatever reaches a corner. The card's
+  corner radius is 12 px (the dialog radius) inside a 1 px border, so a
+  strip at a corner matches it with an 11 px radius. Without it
+  the card pads its content as before.
+  `TitleBarItemShape::has_popover_padding` reads it back.
+- **Look.** An item drawn with its text, or split, is one framed control
+  24 px tall, like a text field: the field fill inside a 1 px border of the
+  field border colour, corner radius 6. A split item's body and arrow share
+  that one fill and outline, with a 1 px line between them; each part shows
+  its own hover and press inside it. A square item, and an item dropped back
+  to its square, has no frame or fill at rest.
+- **Narrow windows.** With items on the bar, the title bar runs out of room
+  in this order: the search field leaves the window's centre and moves
+  left; it shrinks from 400 px to 330 px; the items sized to their content
+  drop their text, all of them together, and fall back to their squares (a
+  split item keeps its arrow); the field shrinks further, never wider than
+  330 px again; and below its minimum it becomes the search button. So an
+  item shows its text while the search field keeps at least 330 px beside
+  it. The field never runs under the menu row or the window controls. On a
+  1400 px window and wider, two such items with a short text each keep
+  their text and the search field. The items stay inside the strip down to
+  a 480 px window.
+- **Item budget and the menu row.** With items on the bar, the budget
+  measures the menu row: the visible root titles in the current language,
+  in the font and at the size they are drawn with, plus the mark, the
+  edition label and the real paddings. It is measured once per language,
+  edition label, UI font and interface scale and kept in the app state, not
+  per frame. Without items, the title bar keeps the estimated menu row it
+  has always been laid out by, pixel for pixel.
+
+`TitleBarItems::shape(key)` returns an item's shape.
+
+#### Text and visibility that follow the context {#title-bar-item-state}
+
+These `TitleBarView` methods, each with a default, let an item change with
+what its `ViewContext` reads (#4039). Each is pure, like `control`.
+
+| Method | Called | Default |
+|---|---|---|
+| `text(&self, cx: ViewContext) -> Option<Localized>` | Each time the title bar is drawn and measured, for an item added with a text. | `None`: the text the item was added with |
+| `is_hidden(&self, cx: ViewContext) -> bool` | After each update. | `false`, shown |
+| `is_on(&self, cx: ViewContext) -> bool` | Each time the title bar is drawn. | `false`, off |
+| `tooltip(&self, cx: ViewContext) -> Option<Localized>` | Each time the title bar is drawn. | `None`: the catalog label |
+
+- **Text.** What `text` returns replaces the item's added text; the width
+  budget measures it each time, so the item is as wide as the text it shows
+  now. An item added without a text (`with_text`) is not asked. Word it
+  through the catalogs (`t!(cx.i18n, id)` or `cx.i18n.message(id, args)`).
+- **Hidden.** A hidden item takes no width in the title bar, so the search
+  field and the other items close up; it draws nothing, takes no focus and
+  gets no press: the host drops a press of its square, arrow or body and a
+  command's `TitleBarItemInvoked` for it. An open popover of an item that
+  becomes hidden closes. The host asks after each update, so an item hides
+  or shows again at the next update after what it reads changes.
+- **On.** An item that is on, for a mode that is on, is drawn in the
+  theme's selected fill and ink (`selected`, `selected_ink`), the look of a
+  selected chip or tab: the square, or the one frame of an item sized to
+  its content or split, its text and arrow in the selected ink. Off, the
+  default, a square has no fill and a framed item the field fill. Hovered,
+  pressed or with its popover open, a part of a framed item that is on
+  takes the theme's hover for a selected fill (`selected_hover`) over the
+  selected fill, so its ink stays legible; off, the plain hover colour.
+  Where a theme's selected hover is the selected fill itself, an item that
+  is on shows no hover, as a square item that is on.
+- **Tooltip.** What `tooltip` returns is shown as the tooltip of the
+  item's square or body instead of its catalog label, for a text known
+  only at run time (a name, say); word it through the catalogs
+  (`cx.i18n.message(id, args)`). The host only shows it as the tooltip:
+  it never logs it and never puts it in Messages. A split item's arrow
+  keeps its menu label, and the item's catalog label stays its name
+  everywhere else; a menu row (in Help, say) keeps its own catalog label.
+
+#### Split items and the keyboard {#title-bar-item-keys}
+
+The title bar's items take no keyboard focus: Tab does not reach them. An
+extension puts an item on the keyboard with its own catalog commands, which
+the palette lists and a key can be bound to (see "Catalog commands"). A
+handler that returns `TitleBarItemInvoked` presses an item of the extension:
+
+```rust
+static RUN_PRESS: CommandMetadata = CommandMetadata {
+    id: "ext.sample.run",
+    category: "sample",
+    flags: CommandFlags::GUI_ONLY,
+    ..CommandMetadata::DEFAULT
+};
+static RUN_MENU: CommandMetadata = CommandMetadata {
+    id: "ext.sample.run_menu",
+    category: "sample",
+    flags: CommandFlags::GUI_ONLY,
+    ..CommandMetadata::DEFAULT
+};
+
+points.commands.add(&RUN_PRESS, |_| Ok(TitleBarItemInvoked::body("ext.sample.run")))?;
+points.commands.add(&RUN_MENU, |_| Ok(TitleBarItemInvoked::menu("ext.sample.run")))?;
+```
+
+- `TitleBarItemInvoked::body(key)` acts as a press on the item's body: a
+  split or press-only item's `update` receives `TitleBarBodyPressed`,
+  exactly as from the mouse; any other item opens or closes its popover.
+- `TitleBarItemInvoked::menu(key)` opens the item's popover, or closes it
+  when it is open. It does nothing for a press-only item, which has no
+  popover.
+- The host acts on the payload and does not hand it to the extension's
+  `update`. A key the extension did not add as a title bar item is dropped,
+  with a warning in the log. `TitleBarItemInvoked::{key, part}` and
+  `TitleBarItemPart` (`Body`, `Menu`; `#[non_exhaustive]`) read it back.
+- Name the commands after what the item does, with the item's label, for
+  example "Run checks" and "Run checks options"; register them
+  `CommandFlags::GUI_ONLY`, since the title bar exists only in a window.
 
 ### New Project steps and Project Options sections
 
@@ -560,6 +892,50 @@ the value loaded at launch, or the last one a save landed for; it holds no
 draft, so its footer offers Close. The values stay in the one `extensions`
 object of `prefs.json`.
 
+#### Asking for agent connections {#agent-connections-request}
+
+An extension cannot turn "Allow agent connections" on (see "What `update`
+may not send"); it can ask the person to (#4039):
+
+```rust
+fn update(&mut self, message: ExtensionMsg) -> Task<Message> {
+    // ...
+    Task::done(signex_app::extension::agent_connections_request())
+}
+```
+
+`agent_connections_request()` (also at `extension::requests`) returns the
+message that opens the application's own "Allow agent connections?" confirm:
+the setting's Preferences help text, Cancel and Turn on. Esc is Cancel and
+Enter does nothing. Turn on is greyed and takes no click for 400 ms after the
+confirm opens, so a click meant for what was under it does not answer it.
+Only the person's Turn on turns agent connections on, and it saves the
+choice as Preferences Save does. The extension is not sent the answer, and
+an extension's task cannot send it: it is withheld like the other
+Preferences messages.
+
+The ask does nothing while agent connections are on or the confirm is open.
+Once the person presses Cancel (or Esc) after those 400 ms, no extension's
+ask opens the confirm again for the rest of the session: the refusal is for
+every extension, not only the one that asked, since the ask does not say which
+extension sent it. Each refused ask adds one line to Messages naming where
+the setting is (Preferences ▸ System ▸ General ▸ Allow agent connections)
+and opens nothing. Turning agent connections on in Preferences clears the
+refusal. Cancel and Esc are never greyed, so they close the confirm at once
+even within the 400 ms; a Cancel that lands then may be a stray second click
+and refuses no later ask, so the next ask opens the confirm again.
+
+The ask is also refused (a log line, no confirm) when the `update` that
+returned it ran for an agent: a command an agent ran on the socket or in a
+headless run. Whether it ran for an agent is captured when the host calls
+`update`, so a `Task` from that `update` that sends the ask later is refused
+too. The origin does not travel with a `Message::Extension`, though: when an
+extension relays its own `Message::Extension` from such an `update`, or its
+`update` is reached through a context change or a branch switch's replay,
+that `update` runs as the person's, and an ask from it opens the confirm
+(the person still has to press Turn on). Carrying the origin on
+`Message::Extension` closes this gap (#4043, #4045).
+
 ### Canvas marks
 
 ```rust
@@ -590,8 +966,10 @@ A `CanvasMark` has an anchor, a style and a tone:
   `Tint` (a wash over the object, a dot on a point), `Badge(text)` (a pill at
   the object's top right) and `Note(text)` (a pin and the text in a box
   beside it). Texts are `Translatable`s, rendered in the window's language.
-- **Tone.** `Accent`, `Info`, `Warning` or `Error`: the Graphite theme's
-  status tokens, so marks follow the theme.
+- **Tone.** `Accent` (the default), `Info`, `Warning`, `Error` or
+  `Success` (#4039): the Graphite theme's status tokens, so marks follow
+  the theme. `Success` is the theme's `success` ink with its soft fill
+  (`ok_soft`).
 
 The schematic and board canvases draw the marks of the document they show on
 a layer of their own, above the content and below the selection, placed with
@@ -652,7 +1030,9 @@ key space with the extension's panels and Start-screen sections.
   `FullWindowSurfaceKind::leave_message()` leave it and restore that
   snapshot, so the dock, its sizes, the split, the tab order and the
   document in front are as they were. A dialog or menu open over it takes
-  the Esc first. The command is enabled only while a surface is on screen.
+  the Esc first, and then the surface's own `escape` answer, if it gives
+  one (see "Esc in a surface"). The command is enabled only while a surface
+  is on screen.
 - The documents behind a surface are hidden, so a key typed in the main
   window does not reach them: only global shortcuts resolve there, and one
   whose command changes a document (Delete, Undo, Paste and the like) does
@@ -673,6 +1053,29 @@ key space with the extension's panels and Start-screen sections.
   so do a request that names its document and an undocked document window.
 - `Signex::full_window_surface` names the surface on screen;
   `ExtensionHost::full_window_surface` finds a registered one by key.
+
+#### A surface without the header {#full-window-chrome}
+
+```rust
+let review = points.full_window.add_with(
+    "ext.sample.review",
+    title_id,
+    SurfaceChrome::None,
+    ReviewView::default(),
+)?;
+```
+
+`FullWindowSurfaces::add_with` adds a surface as `add` does, with the same
+refusals, and with a `SurfaceChrome` (#4039): what the host draws around
+it. `SurfaceChrome::Header`, the default and what `add` gives, is the
+header strip above. With `SurfaceChrome::None` the surface's view is drawn
+alone over the whole working area: no title, no Esc hint and no Leave
+button. Esc and the `leave_full_window_surface` command still leave it, and
+nothing else changes. The host adds no other way out, so a surface with no
+header must offer its own: a control, in the surface or in a title bar item
+of the extension, that returns `FullWindowSurfaceKind::leave_message()`.
+`FullWindowSurfaceKind::chrome` reads it back. `SurfaceChrome` is
+`#[non_exhaustive]`.
 
 #### Notices {#full-window-notices}
 
@@ -1120,6 +1523,9 @@ behaviour:
   form checkbox.
 - `signex_app::extension::styles::{DialogIcon, PillTone}`: a notice's icon
   and a pill's tone.
+- `signex_app::extension::styles::{TextScale, TypeScale, Spacing}`: the
+  editor's text scale a view reads from `ViewContext::text_scale` (#4084),
+  and its text-size and spacing steps.
 - `signex_app::extension::project_thumbnail::sheet_canvas`: a sheet
   canvas's colours in a theme (`signex_types::theme::CanvasColors`).
 
@@ -1139,8 +1545,8 @@ change.
 
 `InstallError`, `MenuRoot` and `PcbBarGroup` are `#[non_exhaustive]`, like
 the enums `signex_app::extension` defines itself (`StartScreenSlot`,
-`RegisterError`, `EditKind`, `SelectedObject`, `NewProjectClosed`, the
-canvas mark enums) and `DocumentContent`, which it re-exports, so a new
+`RegisterError`, `EditKind`, `SelectedObject`, `NewProjectClosed`,
+`TitleBarItemPart`, `SurfaceChrome`, the canvas mark enums) and `DocumentContent`, which it re-exports, so a new
 variant is an addition: a `match` on one of them from another crate needs a
 `_` arm, and one without it does not compile. (The repository has no
 `compile_fail` doctest for this; the attribute is the guard.)
@@ -1272,6 +1678,80 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   Graphite kit pieces an extension draws with, under
   `signex_app::extension::{kit, styles, project_thumbnail}` (#3903; see
   "Graphite kit pieces").
+- A behaviour change within version 1 (#4039): of the Preferences messages
+  an extension's `Task` sends only opening the dialog and moving between its
+  pages pass, no agent message passes, and a Preferences Save or a
+  connection's mode does nothing while Preferences is closed (see "What
+  `update` may not send").
+- Added within version 1 (an addition, so the version stays 1): an
+  extension asks the person to turn agent connections on
+  (`extension::agent_connections_request`, `extension::requests`; #4039, see
+  "Asking for agent connections").
+- Added within version 1 (an addition, so the version stays 1): an
+  extension hides its panel (`ExtensionPanelKind::close_message`), and its
+  views read which panels and which full-window surface are on screen
+  (`ViewContext::panel_shown`, `ViewContext::surface`; #4039).
+- Added within version 1 (an addition, so the version stays 1): the edition
+  label beside the title bar's mark (`Branding::with_edition`,
+  `Branding::edition`, `menu_bar::approx_edition_width`,
+  `menu_bar::approx_menu_bar_width_with_edition`, #4039; see "Edition
+  label" under "Implementation notes"), and `menu_bar::view_with_edition`,
+  the menu row with the label; `menu_bar::view` draws it without one, as
+  before.
+- Added within version 1 (an addition, so the version stays 1): title bar
+  items sized to their content and split items
+  (`TitleBarItems::{add_shaped, add_next_shaped, shape}`,
+  `TitleBarItemShape` with `SQUARE`, `with_text`, `split`, `text` and
+  `is_split`, `TitleBarBodyPressed`), and the keyboard path to an item's
+  parts (`TitleBarItemInvoked` with `body`, `menu`, `key` and `part`,
+  `TitleBarItemPart`), #4039; see "Items sized to their content, and split
+  items". `add` and `add_next` behave as before.
+- Added within version 1 (an addition, so the version stays 1): a title
+  bar item and its popover read what is on screen, and a view reads only
+  its own extension's panels (`ViewContext::panel_shown`, #4039).
+- Added within version 1 (an addition, so the version stays 1):
+  `TitleBarView::text` and `TitleBarView::is_hidden`, both with defaults
+  that keep an item as before, and the re-export `extension::Localized`
+  (#4039; see "Text and visibility that follow the context").
+- Added within version 1 (an addition, so the version stays 1): the
+  press-only item shape (`TitleBarItemShape::{press_only, is_press_only}`,
+  #4039; see "Items sized to their content, and split items").
+- Added within version 1 (an addition, so the version stays 1):
+  `ExtensionPanelKind::toggle_message`, for the extension's own panels
+  only, and `TitleBarView::is_on`, off by default (#4039; see "Dock panels"
+  and "Text and visibility that follow the context").
+- Added within version 1 (an addition, so the version stays 1): a split
+  item's arrow label (`TitleBarItemShape::{with_menu_label, menu_label}`,
+  #4039; see "Items sized to their content, and split items").
+- Added within version 1 (an addition, so the version stays 1): a
+  full-window surface without the header (`FullWindowSurfaces::add_with`,
+  `SurfaceChrome`, `FullWindowSurfaceKind::chrome`, #4039; see "A surface
+  without the header"). `add` behaves as before.
+- Added within version 1 (an addition, so the version stays 1):
+  `MarkTone::Success`; the default tone stays `Accent` (#4039; see "Canvas
+  marks").
+- Added within version 1 (an addition, so the version stays 1): a title
+  bar item and its popover read the page the main window shows
+  (`ViewContext::page`, `extension::Page` with `Home` and `Editor`; #4039,
+  see "Views: panels and sections"). Every other view reads `Page::Editor`.
+- Added within version 1 (an addition, so the version stays 1):
+  `ExtensionView::escape`, `None` by default, which keeps Esc as before
+  (#4039; see "Esc in a surface").
+- Added within version 1 (an addition, so the version stays 1): a title
+  bar item's minimum text (`TitleBarItemShape::{with_min_text, min_text}`,
+  #4039; see "Items sized to their content, and split items").
+- Added within version 1 (an addition, so the version stays 1): the
+  editor's text scale, `ViewContext::text_scale`, and
+  `extension::styles::{TextScale, TypeScale, Spacing}` (#4084; see "Views:
+  panels and sections").
+- Added within version 1 (an addition, so the version stays 1): whether a
+  title bar item's popover is open, `ViewContext::item_open`, and the
+  item's tooltip, `TitleBarView::tooltip` (#4039; see "Title bar item").
+- Added within version 1 (an addition, so the version stays 1): a title
+  bar control's width and shape (`TitleBarItemShape::{with_control_width,
+  control_width, MIN_CONTROL_WIDTH, MAX_CONTROL_WIDTH, round, is_round,
+  without_popover_padding, has_popover_padding}`, #4039; see "Title bar
+  item").
 
 ## Implementation notes (version 1 defaults)
 
@@ -1360,3 +1840,16 @@ rule.
   the Signex defaults. A blank name falls back to the default. An extension's
   messages cannot define `-brand-name`: registration refuses it, and the
   launch's product name is the only override.
+- **Edition label.** `Branding::with_edition(label)` names
+  a short label the title bar draws right of the mark, before the first menu
+  root, at the caption size, semibold, in the theme's secondary ink
+  (`text_secondary`), so it reads in the light and the dark theme alike
+  (#4039). It is drawn as an outlined mark: a 1 px outline in the theme's
+  `line_strong`, a 4 px radius, padded 0 5 px, as tall as its text. Every
+  edition label looks so; there is no style to choose. `Branding::edition` returns it. A blank label sets none, and
+  without one the title bar is the built-in one, pixel for pixel. The label
+  is not a catalog message: it is shown as given, in every language. The
+  search field counts the label as part of the menu row
+  (`menu_bar::approx_menu_bar_width_with_edition`), so it never slides under
+  it. Where the macOS system menu bar carries the menus, the in-window row,
+  mark and label included, is not drawn.

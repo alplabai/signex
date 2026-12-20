@@ -26,6 +26,7 @@ mod hold;
 mod journal;
 mod layout_plan;
 mod lease;
+mod library_placed_part;
 mod library_scope;
 mod library_scope_alternates;
 mod library_scope_reads;
@@ -36,6 +37,7 @@ mod live_drawing_edit;
 #[cfg(unix)]
 mod live_library_scope;
 mod net_class_membership;
+mod network_grant;
 mod opened;
 mod opened_deferred;
 mod origin;

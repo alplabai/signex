@@ -15,7 +15,8 @@
 # call counts when it statically lands on an IO impl; a `dyn` or generic call
 # is a port call and counts only when the trait method's own default body is
 # IO, never by its impls (ADR-0006). Missing facts, or facts of another tree,
-# stop the census; it never falls back to names.
+# stop the census; it never falls back to names. A pure `impl Signex`
+# forwarder is transparent (#4050): its calls count as calls of its IO fn.
 # How to read and shrink the baseline: docs/architecture/io-census.md.
 #
 # The gated baseline, scripts/io-census-baseline.txt, holds totals:
@@ -29,7 +30,11 @@
 #     <ref>'s baseline; a total above the lower of <ref>'s baseline line and
 #     the total this census finds on <ref>'s tree (`--base-run`), so slack a
 #     shrink left in the baseline is no room for new calls (the functions
-#     whose count rose against <ref> are named); and a hit on a line this
+#     whose count rose against <ref> are named). When this change edits
+#     shell-own.txt, both move by the scope delta: <ref>'s tree counted with
+#     this change's list (IO_CENSUS_SHELL_OWN below) less with its own, per
+#     total; a rise raises the line and the cap, a fall lowers the cap
+#     (#3999). And a hit on a line this
 #     change added or modified (ADR-0006: an edited IO site moves behind a
 #     port). An added line is a move, not an edit, only when it pairs 1:1
 #     (same text, only indentation and trailing whitespace ignored, the
@@ -64,7 +69,10 @@
 # failure: two queued changes that each lower one total would otherwise eject
 # each other (lower it with --generate, now or in a later change). With
 # `--no-growth`, changes to shell-own.txt, the rule files, the lint and its
-# config against <ref> are printed as a notice for review.
+# config against <ref> are printed as a notice for review; each path that
+# joins shell-own.txt is printed with the IO it takes out of the count, of
+# <ref> and of this change (sites and counts, and the calls into it from
+# elsewhere); the facts of both sides need the names under both lists.
 # There is no override. `--generate` rewrites the baseline and refuses to add a
 # line or raise a total, so it only shrinks it; it needs the facts of every
 # run (each OS, the cell worker).
@@ -113,12 +121,16 @@
 #        scripts/check_io_census.sh --report [file]    # per-function list, not gated
 #        scripts/check_io_census.sh --hits             # print `<file>\t<line>\t<kind>\t<end line>` per direct hit
 #        scripts/check_io_census.sh --hits-all         # print the lines the edit rule watches (also in --base-run)
+#        scripts/check_io_census.sh --sites            # print `S\t<file>\t<line>\t<kind>\t<fn>` per counted hit
 #        scripts/check_io_census.sh --base-run         # the --no-growth base run: `T <crate> <kind> <count>` per total
 #                                                      # found (the cap) and `W\t<watched row>` (as --hits-all)
 #        scripts/check_io_census.sh --io-names         # the IO function names the lint reports calls of
 #        scripts/check_io_census.sh --tree-key         # the key the lint facts must carry
 #        scripts/check_io_census.sh --crate-keys       # a key per crates/ folder and @global (collect_facts.sh --reuse)
 # IO_CENSUS_REQUIRED_RUNS: the runs --no-growth needs (default: all four).
+# IO_CENSUS_SHELL_OWN=<file>: read the shell-own list from <file> (another
+# tree's) instead; a path it lists that this tree lacks is no error. The
+# --no-growth base run and the base's facts (--io-names) use the head's list.
 # --hits, --io-names and --tree-key need no facts.
 # The census has a type-resolved half: scripts/check_domain_io.sh runs clippy's
 # bans over the DOMAIN crates and fails on any banned call the census does not
@@ -143,6 +155,7 @@ while (( $# )); do
     --hits) mode=hits ;;
     --hits-all) mode=hits-all ;;
     --base-run) mode=base-run ;;
+    --sites) mode=sites ;;
     --io-names) mode=io-names ;;
     --tree-key) mode=tree-key ;;
     --crate-keys) mode=crate-keys ;;
@@ -175,7 +188,7 @@ LAUNCH_ADAPTER="crates/signex-app/src/io_ports/native.rs"
 export LC_ALL=C
 
 # The facts files may be named relative to the caller's folder.
-for var in IO_CENSUS_FACTS IO_CENSUS_BASE_FACTS; do
+for var in IO_CENSUS_FACTS IO_CENSUS_BASE_FACTS IO_CENSUS_SHELL_OWN; do
   if [[ -n "${!var:-}" && "${!var}" != /* && ! "${!var}" =~ ^[A-Za-z]: ]]; then
     printf -v "$var" '%s' "$PWD/${!var}"
   fi
@@ -307,9 +320,11 @@ if [[ "$mode" == crate-keys ]]; then
   exit 0
 fi
 [[ -f "$SHELL_OWN" ]] || stop "no $SHELL_OWN under $ROOT."
+own_list="${IO_CENSUS_SHELL_OWN:-$PWD/$SHELL_OWN}"
+[[ -f "$own_list" ]] || stop "IO_CENSUS_SHELL_OWN=$own_list is not a file."
 
 # ---- shell-own paths: `<path>` lines, each group under a what/evidence/principle block.
-shell_own="$(tr -d '\r' < "$SHELL_OWN" | awk -v file="$SHELL_OWN" '
+shell_own="$(tr -d '\r' < "$own_list" | awk -v file="$SHELL_OWN" '
   /^[[:space:]]*#/ { if (paths) block = ""; paths = 0; block = block " " $0; next }
   /^[[:space:]]*$/ { block = ""; paths = 0; next }
   {
@@ -323,7 +338,8 @@ fail() { printf 'IO census: FAIL — %s\n' "$*"; status=1; }
 while IFS=$'\t' read -r tag rest; do
   case "$tag" in
     BAD) fail "$rest" ;;
-    PATH) [[ -e "$rest" ]] || fail "$SHELL_OWN lists $rest, which does not exist; delete the line." ;;
+    # Another tree's list may name paths this tree lacks.
+    PATH) [[ -e "$rest" || -n "${IO_CENSUS_SHELL_OWN:-}" ]] || fail "$SHELL_OWN lists $rest, which does not exist; delete the line." ;;
   esac
 done <<<"$shell_own"
 own_paths="$(awk -F'\t' '$1 == "PATH" { print $2 }' <<<"$shell_own")"
@@ -858,7 +874,7 @@ fresh="$(awk -F'\t' -v key="$key_now" '
 case "$fresh" in
   NONE) stop "$FACTS holds no lint run (no meta line); collect it with scripts/io-census/collect_facts.sh." ;;
   STALE*) stop "the lint facts in $FACTS come from another tree (runs:${fresh#STALE}); collect them again with scripts/io-census/collect_facts.sh." ;;
-  NAMES*) stop "the lint facts in $FACTS were collected without these IO function names, so their calls are missing:${fresh#NAMES}; collect them again with scripts/io-census/collect_facts.sh." ;;
+  NAMES*) stop "the lint facts in $FACTS were collected without these IO function names, so their calls are missing:${fresh#NAMES}; collect them again with scripts/io-census/collect_facts.sh${IO_CENSUS_SHELL_OWN:+ (with IO_CENSUS_SHELL_OWN=$IO_CENSUS_SHELL_OWN, the list this run counts with)}." ;;
 esac
 # Each OS compiles its own cfg(target_os) code, and the cell worker is a
 # workspace of its own: the facts are complete only with every run.
@@ -881,6 +897,24 @@ if [[ -n "$missing_runs" ]]; then
   fi
   echo "IO census: notice — the lint facts lack these runs:$missing_runs; helper calls in code only they compile are not counted here." >&2
 fi
+# impl_methods <false|true|pure>: `<file>\t<start>\t<end>\t<name>` of each
+# `impl Signex` method; with `true` only those whose body the method-body
+# ratchet takes for a forwarder (its regex, the same text: a control checks
+# it); with `pure` only those of them whose body is `name(self, ..)`, `name`
+# being the method's own name.
+impl_methods() {
+  command ast-grep scan --rule "$HERE/signex-impl-bodies.yml" --json=stream crates/*/src | tr -d '\r' | jq -r --arg mode "$1" '
+    select($mode == "false" or (.text | test("\\{\\s*[A-Za-z_][A-Za-z0-9_]*\\(\\s*([A-Za-z0-9_,\\s]|(?<![A-Za-z0-9_])\\([A-Za-z0-9_,\\s]*\\)|(?<![A-Za-z0-9_])\\[[A-Za-z0-9_,\\s]*\\])*\\)\\s*\\}\\s*$")))
+    | (.text | capture("(^|\\s)fn\\s+(?<n>[A-Za-z_][A-Za-z0-9_]*)") | .n) as $n
+    | select($mode != "pure" or (.text | test("\\{\\s*" + $n + "\\(\\s*self\\b[^{}]*\\}\\s*$")))
+    | [(.file | gsub("\\\\"; "/")), (.range.start.line + 1), (.range.end.line + 1), $n] | @tsv'
+}
+# Pure forwarders (#4050): a `pure` impl method whose one call, resolved by
+# type, lands on an IO function k is transparent: a call of the method counts
+# as a helper call of k, and its own call of k is a `link` row, watched by
+# the edit rule but in no total (docs/architecture/io-census.md, "Pure
+# forwarders").
+pure_fwds="$(impl_methods pure)" || stop "ast-grep could not list the forwarder methods."
 # Each call whose callee, or the impl it statically lands on, is an IO
 # function is a `helper` hit, unless it sits inside that IO function
 # (recursion). A `dyn` or generic call of a trait method is a port call: it
@@ -898,29 +932,65 @@ derived="$(awk -F'\t' -v OFS='\t' '
     for (j = 1; j <= m; j++) { x = a[j]; if (iof[x] == f && ios[x] <= l && l <= ioe[x] && (!best || ios[x] >= ios[best])) best = x }
     return best
   }
+  # resolve(c): the IO function call c lands on, by type, or 0.
+  function resolve(c,   k) {
+    k = (cu[c] != "-" && (cu[c] in ioimpl)) ? ioimpl[cu[c]] : 0
+    return k ? k : io_at(cf[c], cl[c], cn[c])
+  }
+  # fwd_at(f, l, n): the pure forwarder named n in file f holding line l, or 0.
+  function fwd_at(f, l, n,   j) {
+    for (j = 1; j <= nfw[f]; j++) if (fws[f, j] <= l && l <= fwe[f, j] && fwn[f, j] == n) return f SUBSEP j
+    return 0
+  }
   FNR == 1 { part++ }
   part == 1 { if (NF) { n = ++nio; iof[n] = $1; ios[n] = $2 + 0; ioe[n] = $3 + 0; ion[n] = $4; byname[$4] = byname[$4] " " n } next }
   part == 2 { if (NF) { nt[$1]++; ts[$1, nt[$1]] = $2 + 0; te[$1, nt[$1]] = $3 + 0 } next }
   part == 3 { if ($1 == "I" && !($2 in ioimpl)) { k = io_at($3, $4 + 0, $5); if (k) ioimpl[$2] = k } next }
+  part == 4 { if (NF) { nfw[$1]++; fws[$1, nfw[$1]] = $2 + 0; fwe[$1, nfw[$1]] = $3 + 0; fwn[$1, nfw[$1]] = $4 } next }
   NF {
     for (i = 1; i <= nt[$1]; i++) if (ts[$1, i] <= $2 + 0 && $2 + 0 <= te[$1, i]) next
-    k = ($8 != "-" && ($8 in ioimpl)) ? ioimpl[$8] : 0
-    if (!k) k = io_at($6, $7 + 0, $5)
-    if (!k || (iof[k] == $1 && ios[k] <= $2 + 0 && $2 + 0 <= ioe[k])) next
     # The lib and test builds, and a macro expanding its argument twice,
     # report one call more than once.
-    if (($1, $2, $4, k) in seen) next
-    seen[$1, $2, $4, k] = 1
-    print "hit", $1, $2, "helper", $3, $4, ion[k], iof[k], ios[k]
-  }' <(printf '%s\n' "$iofns") <(printf '\n%s\n' "$test_items") <(printf '%s\n' "$facts") \
+    if ($0 in dup) next
+    dup[$0] = 1
+    c = ++nc; sf[c] = $1; sl[c] = $2 + 0; se[c] = $3; sc[c] = $4; cn[c] = $5; cf[c] = $6; cl[c] = $7 + 0; cu[c] = $8
+  }
+  END {
+    # A pure forwarder is transparent when its one call site of its own
+    # name lands, by type, on IO functions; it stands for each of them (a
+    # cfg-split fn has one per OS), as a direct call of them would.
+    for (c = 1; c <= nc; c++) {
+      m = fwd_at(sf[c], sl[c], cn[c]); if (!m) continue
+      if (!((m, sl[c], sc[c]) in fsite)) { fsite[m, sl[c], sc[c]] = 1; fcalls[m]++ }
+      k = resolve(c)
+      if (k && !((m, k) in fkk)) { fkk[m, k] = 1; fk[m] = fk[m] " " k " " }
+    }
+    for (m in fk) if (fcalls[m] == 1) alias[m] = fk[m]
+    for (c = 1; c <= nc; c++) {
+      k = resolve(c); ks = k
+      if (!k && cu[c] == "-" && (m = fwd_at(cf[c], cl[c], cn[c])) && (m in alias)) ks = alias[m]
+      n = split(ks, kl, " ")
+      m = fwd_at(sf[c], sl[c], cn[c])
+      for (j = 1; j <= n; j++) {
+        k = kl[j] + 0
+        if (!k || (iof[k] == sf[c] && ios[k] <= sl[c] && sl[c] <= ioe[k])) continue
+        if ((sf[c], sl[c], sc[c], k) in seen) continue
+        seen[sf[c], sl[c], sc[c], k] = 1
+        tag = (m && (m in alias) && index(alias[m], " " k " ")) ? "link" : "hit"
+        print tag, sf[c], sl[c], "helper", se[c], sc[c], ion[k], iof[k], ios[k]
+      }
+    }
+  }' <(printf '%s\n' "$iofns") <(printf '\n%s\n' "$test_items") <(printf '%s\n' "$facts") <(printf '\n%s\n' "$pure_fwds") \
     <(awk -F'\t' -v OFS='\t' '$1 == "C" { $1 = ""; sub(/^\t/, ""); print }' <<<"$facts" | grep -E '^crates/[^/]+/src/' | in_scope code))"
-# Derived rows: `hit\t<file>\t<line>\thelper\t<end>\t<col>\t<IO fn name>\t<IO fn
-# file>\t<IO fn start>`; the last two serve the edit rule's forwarders.
+# Derived rows: `<hit|link>\t<file>\t<line>\thelper\t<end>\t<col>\t<IO fn
+# name>\t<IO fn file>\t<IO fn start>`; the last two serve the edit rule's
+# forwarders. A `link` (a pure forwarder's own call) is watched, never counted.
 # Hit rows: `<file>\t<line>\t<kind>\t<end>\t<col>\t<callee name or ->\t<edit end>`.
 hits="$(printf '%s\n%s\n' "$hits" "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $4, $5, $6, $7, $5 }' <<<"$derived")" | grep -v '^$' || true)"
+links="$(awk -F'\t' -v OFS='\t' '$1 == "link" { print $2, $3, $4, $5, $6, $7, $5 }' <<<"$derived")"
 
 # watched_rows: `<file>\t<line>\t<kind>\t<callee name or ->` per line the edit
-# rule watches: each hit's lines from its start to its edit end, without the
+# rule watches: each hit's and link's lines from its start to its edit end, without the
 # inner lines of closure and async-block bodies inside it (their first and
 # last lines stay, where the call goes on).
 watched_rows() {
@@ -946,7 +1016,7 @@ rule:
           if (bs[$1, i] >= s && be[$1, i] <= e && bs[$1, i] < l && l < be[$1, i]) skip = 1
         if (!skip) print $1, l, $3, $6
       }
-    }' <(printf '\n%s\n' "$bodies") <(printf '%s\n' "$hits")
+    }' <(printf '\n%s\n' "$bodies") <(printf '%s\n%s\n' "$hits" "$links")
 }
 
 # The watched lines, for the edit rule's run on the base tree. Like --hits,
@@ -977,6 +1047,14 @@ per_fn_rows() {
   awk -F'\t' 'NF { split($1, p, "/"); path = substr($1, length(p[1]) + length(p[2]) + 3); print p[2] " " path "::" $4 " " $3 }' <<<"$located" \
     | sort | uniq -c | awk '{ print $2, $3, $4, $1 }'
 }
+# --sites: `S\t<file>\t<line>\t<kind>\t<fn>` per counted hit (the
+# joined-path notice of --no-growth; the tag parts them from notices).
+if [[ "$mode" == sites ]]; then
+  awk -F'\t' -v OFS='\t' 'NF { print "S", $1, $2, $3, $4 }' <<<"$located" | sort
+  verdict=ok
+  (( status )) && exit 1
+  exit 0
+fi
 if [[ "$mode" == report ]]; then
   per_fn="$(per_fn_rows)"
   if [[ -n "$report_file" ]]; then printf '%s\n' "$per_fn" > "$report_file"; else printf '%s\n' "$per_fn"; fi
@@ -1088,15 +1166,111 @@ unpack_base() {
   base_tree="$(mktemp -d)"
   unpack_tree "$growth_ref" "$base_tree" || stop "--no-growth: could not unpack $growth_ref's tree."
 }
-# base_run <args..>: this census, with this script's rules, on <ref>'s tree.
+# base_run <args..>: this census, with this script's rules and this change's
+# shell-own list (like with like, #3999), on <ref>'s tree.
 # Its stdout goes to $base_out; on failure it and stderr are printed.
 base_run() {
   unpack_base
-  if ! base_out="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" "$@" 2>"$base_tree/.census-stderr")"; then
+  if ! base_out="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="$own_list" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" "$@" 2>"$base_tree/.census-stderr")"; then
     awk 'NF { print "    " $0 }' - "$base_tree/.census-stderr" <<<"$base_out"
     return 1
   fi
 }
+# joined_io: for each path this change adds to the shell-own list, the IO it
+# takes out of the count, on both sides: the sites (--sites) the base's list
+# counts and this change's list drops, on <ref>'s tree and on this tree,
+# by path, then the calls into those paths made elsewhere. Joining is the
+# direction that hides IO (#3999); new IO in a joined path shows only on this
+# tree's side. Either side it cannot list fails the gate.
+# The base's facts and this tree's both need the names under both lists
+# (collect_facts.sh with IO_CENSUS_SHELL_OWN set to the other side's list).
+joined_io() {
+  local joined base_own="" base_head="" this_base="" err base_taken this_taken
+  # Listed paths hold no whitespace; a base without shell-own.txt stops earlier, in the base run.
+  joined="$(comm -13 <(git show "$growth_ref:$SHELL_OWN" 2>/dev/null | tr -d '\r' | grep -vE '^[[:space:]]*(#|$)' | awk '{ print $1 }' | sort -u) \
+    <(printf '%s\n' "$own_paths" | grep -v '^$' | sort -u))"
+  [[ -n "$joined" ]] || return 0
+  unpack_base
+  err="$base_tree/.census-joined-stderr"
+  : > "$err"
+  # The base under its own list: scope_delta's run when it got one.
+  [[ -n "$base_own_ok" ]] && base_own="$base_own_sites"
+  if { [[ -z "$base_own_ok" ]] && ! base_own="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --sites 2>>"$err")"; } \
+    || ! base_head="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="$own_list" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --sites 2>>"$err")" \
+    || ! this_base="$(IO_CENSUS_ROOT="$PWD" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="$base_tree/$SHELL_OWN" IO_CENSUS_FACTS="$FACTS" bash "$HERE/check_io_census.sh" --sites 2>>"$err")"; then
+    fail "--no-growth: the IO the joined shell-own paths take out of the count could not be listed (the base's facts and this tree's need the names under both lists: collect_facts.sh with IO_CENSUS_SHELL_OWN set to the other side's list):"
+    # One output per line: $(..) drops each one's last newline, and a message
+    # glued to a site row would be dropped with it.
+    awk 'NF && substr($0, 1, 2) != "S\t" { print "    " $0 }' - "$err" <<<"$base_own"$'\n'"$base_head"$'\n'"$this_base"
+    return 0
+  fi
+  base_taken="$(comm -23 <(site_rows <<<"$base_own") <(site_rows <<<"$base_head"))"
+  this_taken="$(comm -23 <(site_rows <<<"$this_base") <(awk -F'\t' -v OFS='\t' 'NF { print $1, $2, $3, $4 }' <<<"$located" | sort))"
+  awk -F'\t' -v ref="$growth_ref" '
+    FNR == 1 { part++ }
+    part == 1 { if (NF) jp[++nj] = $0; next }
+    NF {
+      s = part - 1; j = 0
+      for (i = 1; i <= nj; i++) if ($1 == jp[i] || index($1, jp[i] "/") == 1) { j = i; break }
+      site[j, s] = site[j, s] "        " $1 ":" $2 "  " $4 "  " $3 "\n"; n[j, s]++
+      if (!((j, s, $3) in kinds)) kl[j, s] = kl[j, s] " " $3
+      kinds[j, s, $3]++
+    }
+    function side(j, s, name,   k, m, i, out) {
+      if (!n[j, s]) { print "      " name ": none"; return }
+      m = split(kl[j, s], k, " "); out = ""
+      for (i = 1; i <= m; i++) out = out (out == "" ? "" : ", ") k[i] " " kinds[j, s, k[i]]
+      print "      " name ": " n[j, s] " site(s) (" out "):"
+      printf "%s", site[j, s]
+    }
+    END {
+      for (i = 1; i <= nj; i++) {
+        print "    shell-own path joined: " jp[i] ", out of the count:"
+        side(i, 1, "of " ref); side(i, 2, "of this change")
+      }
+      if (n[0, 1] || n[0, 2]) {
+        print "    calls into the joined paths from elsewhere, also out of the count:"
+        side(0, 1, "of " ref); side(0, 2, "of this change")
+      }
+    }' <(printf '%s\n' "$joined") <(printf '%s\n' "$base_taken") <(printf '%s\n' "$this_taken")
+}
+# scope_delta: with shell-own.txt changed against <ref>, <ref>'s tree is
+# counted under its own list too (--sites, kept for joined_io): own_totals,
+# and delta, `<crate> <kind> <d>` per total whose count under this change's
+# list (base_totals) differs (#3999; io-census.md, "The scope delta"). A
+# count it cannot get fails the gate and moves nothing.
+own_totals=""
+delta=""
+base_own_ok=""
+base_own_sites=""
+scope_delta() {
+  own_totals="$base_totals"
+  # The list the counts use ($own_list, IO_CENSUS_SHELL_OWN may name it)
+  # against <ref>'s, line endings dropped.
+  cmp -s <(tr -d '\r' < "$own_list") <(git show "$growth_ref:$SHELL_OWN" 2>/dev/null | tr -d '\r') && return 0
+  unpack_base
+  if ! base_own_sites="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --sites 2>"$base_tree/.census-own-stderr")"; then
+    fail "--no-growth: $growth_ref's tree could not be counted under its own $SHELL_OWN, so the scope change moves no baseline line or cap (the base's facts need the names under both lists: collect_facts.sh with IO_CENSUS_SHELL_OWN):"
+    awk 'NF && substr($0, 1, 2) != "S\t" { print "    " $0 }' - "$base_tree/.census-own-stderr" <<<"$base_own_sites"
+    base_own_sites=""
+    return 0
+  fi
+  base_own_ok=1
+  own_totals="$(site_rows <<<"$base_own_sites" | awk -F'\t' 'NF { split($1, p, "/"); print p[2] " " $3 }' | sort | uniq -c | awk '{ print $2, $3, $1 }')"
+  delta="$(awk '
+    FNR == NR { if (NF == 3) o[$1 " " $2] = $3; next }
+    NF == 3 { h[$1 " " $2] = $3 }
+    END {
+      for (k in h) if (h[k] != ((k in o) ? o[k] : 0)) print k, h[k] - ((k in o) ? o[k] : 0)
+      for (k in o) if (!(k in h)) print k, -o[k]
+    }' <(printf '%s\n' "$own_totals") <(printf '%s\n' "$base_totals") | sort)"
+  if [[ -n "$delta" ]]; then
+    echo "IO census: notice — this change's $SHELL_OWN counts $growth_ref's tree differently; its baseline lines rise and its caps move by that scope delta (crate, kind, delta; a fall moves only the cap):"
+    awk '{ printf "    %s %s %+d\n", $1, $2, $3 }' <<<"$delta"
+  fi
+}
+# site_rows: the --sites rows of stdin, untagged and sorted.
+site_rows() { awk 'substr($0, 1, 2) == "S\t" { print substr($0, 3) }' | sort; }
 
 # ---- against <ref>: the baseline only shrinks, and a baselined IO line is not edited.
 if [[ -n "$growth_ref" ]]; then
@@ -1110,7 +1284,19 @@ if [[ -n "$growth_ref" ]]; then
     fi
   else
     was="$(parse_baseline "$growth_ref:$BASELINE" <<<"$old" | grep -v '^BAD ' || true)"
-    base_diff="$(diff_counts "$was" "$listed")"
+    # One base run serves the scope delta, the cap and the edit rule below.
+    [[ -n "$base_facts" ]] || stop "--no-growth needs IO_CENSUS_BASE_FACTS, the lint facts of $growth_ref's tree (collect_facts.sh on it, --reuse makes it cheap); the census does not match the base's calls by text instead."
+    base_run --base-run || stop "--no-growth: the census could not run on $growth_ref's tree (its output is above)."
+    base_totals="$(awk '$1 == "T" { print $2, $3, $4 }' <<<"$base_out")"
+    base_hits="$(awk 'substr($0, 1, 2) == "W\t" { print substr($0, 3) }' <<<"$base_out")"
+    scope_delta
+    # A positive scope delta raises the base's lines: existing IO newly
+    # counted. A negative one only lowers the cap below.
+    was_moved="$(awk '
+      FNR == NR { if (NF == 3) d[$1 " " $2] = $3; next }
+      NF == 3 { k = $1 " " $2; print k, $3 + ((k in d && d[k] > 0) ? d[k] : 0); seen[k] = 1 }
+      END { for (k in d) if (!(k in seen) && d[k] > 0) print k, d[k] }' <(printf '%s\n' "$delta") <(printf '%s\n' "$was"))"
+    base_diff="$(diff_counts "$was_moved" "$listed")"
     grown_rows="$(awk '$1 == "new" || $1 == "grown" { print ($3 == "helper" ? "H" : "D") "    " $2, $3, "(" $4 " in the base, " $5 " now)" }' <<<"$base_diff")"
     grew="$(awk '/^D/ { print substr($0, 2) }' <<<"$grown_rows")"
     if [[ -n "$grew" ]]; then
@@ -1124,17 +1310,40 @@ if [[ -n "$growth_ref" ]]; then
     fi
     # Slack: a shrink is only a notice, so a baseline line can sit above the
     # tree. The cap per crate and kind is the lower of <ref>'s baseline line
-    # and the total this census finds on <ref>'s tree (with these rules), so
-    # a later change cannot spend the slack on new IO or helper calls.
-    # One base run serves the cap and the edit rule below.
-    [[ -n "$base_facts" ]] || stop "--no-growth needs IO_CENSUS_BASE_FACTS, the lint facts of $growth_ref's tree (collect_facts.sh on it, --reuse makes it cheap); the census does not match the base's calls by text instead."
-    base_run --base-run || stop "--no-growth: the census could not run on $growth_ref's tree (its output is above)."
-    base_totals="$(awk '$1 == "T" { print $2, $3, $4 }' <<<"$base_out")"
-    base_hits="$(awk 'substr($0, 1, 2) == "W\t" { print substr($0, 3) }' <<<"$base_out")"
+    # and the total this census finds on <ref>'s tree under <ref>'s own
+    # shell-own list (with these rules), moved by the scope delta, never
+    # below 0; so a later change cannot spend the slack on new IO or helper
+    # calls, and a scope change hands none out.
     cap="$(awk '
-      FNR == NR { if (NF == 3) b[$1 " " $2] = $3; next }
-      NF == 3 { k = $1 " " $2; print k, ((k in b) ? (b[k] < $3 ? b[k] : $3) : 0); seen[k] = 1 }
-      END { for (k in b) if (!(k in seen)) print k, 0 }' <(printf '%s\n' "$base_totals") <(printf '%s\n' "$was"))"
+      FNR == 1 { part++ }
+      part == 1 { if (NF == 3) o[$1 " " $2] = $3; next }
+      part == 2 { if (NF == 3) d[$1 " " $2] = $3; next }
+      NF == 3 { w[$1 " " $2] = $3 }
+      END {
+        for (k in o) keys[k] = 1; for (k in d) keys[k] = 1; for (k in w) keys[k] = 1
+        for (k in keys) {
+          l = (k in w) ? w[k] : 0; c = (k in o) ? o[k] : 0
+          m = (l < c ? l : c) + ((k in d) ? d[k] : 0)
+          print k, (m > 0 ? m : 0)
+        }
+      }' <(printf '%s\n' "$own_totals") <(printf '%s\n' "$delta") <(printf '%s\n' "$was"))"
+    # A fall leaves the baseline line standing above this tree's count: a
+    # notice with both numbers, for a later --generate (the cap holds).
+    leftover="$(awk '
+      FNR == 1 { part++ }
+      part == 1 { if (NF == 3 && $3 < 0) fell_by[$1 " " $2] = 1; next }
+      part == 2 { if (NF == 3) line[$1 " " $2] = $3; next }
+      NF == 3 { now[$1 " " $2] = $3 }
+      END {
+        for (k in fell_by) {
+          c = (k in now) ? now[k] : 0
+          if ((k in line) && line[k] > c) { split(k, p, " "); print "    " p[1] " " p[2] ": baseline line " line[k] ", could drop to " c }
+        }
+      }' <(printf '%s\n' "$delta") <(printf '%s\n' "$listed") <(printf '%s\n' "$found") | sort)"
+    if [[ -n "$leftover" ]]; then
+      echo "IO census: notice — the scope delta lowered these caps; their baseline lines stay above this tree's count, lower them with \`bash scripts/check_io_census.sh --generate\`, in this change or a later one:"
+      printf '%s\n' "$leftover"
+    fi
     spent="$(diff_counts "$cap" "$found" | awk '$1 == "new" || $1 == "grown" { print ($3 == "helper" ? "H" : "D") "    " $2, $3, "(" $4 " on " ref ", " $5 " now)" }' ref="$growth_ref")"
     if grep -q '^D' <<<"$spent"; then
       fail "more IO than $growth_ref held (the lower of its baseline line and its tree's count; a total a shrink left above the tree is no room for new IO). Move the new IO behind a port:"
@@ -1153,7 +1362,7 @@ $(diff_counts "$cap" "$found")" | sort -u)"
     if [[ -n "$grown_keys" ]]; then
       unpack_base
       # Only a missing list is an error here.
-      IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --report "$base_tree/.census-report" \
+      IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="$own_list" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --report "$base_tree/.census-report" \
         >"$base_tree/.census-stderr" 2>&1 || true
       if [[ ! -f "$base_tree/.census-report" ]]; then
         echo "IO census: the census could not list $growth_ref's functions, so the growth above is not named per function:"
@@ -1191,10 +1400,11 @@ $report" | sort -u)"
         "$SHELL_OWN" "$ADAPTER_USERS" scripts/io-census/rules scripts/io-census/utils scripts/io-census/sgconfig.yml scripts/io-census/collect_facts.sh scripts/check_io_census.sh scripts/signex-impl-bodies.yml dylint.toml tools/dylint \
       | awk '{ print "    " $0 }')" || stop "git diff against $growth_ref failed."
     if [[ -n "$scope_changes" ]]; then
-      echo "IO census: notice — this change edits the census scope or rules against $growth_ref; check it does not hide IO:"
+      echo "IO census: notice — this change edits the census scope or rules against $growth_ref; check it does not hide IO ($growth_ref is counted with this change's $SHELL_OWN):"
       printf '%s\n' "$scope_changes"
       git -c core.quotepath=false diff -U0 --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ "$growth_ref" -- "$SHELL_OWN" \
         | awk '/^[-+][^-+#]/ { print "    shell-own path " (substr($0, 1, 1) == "+" ? "added: " : "removed: ") substr($0, 2) }'
+      joined_io
     fi
     # Declaring an adapter or an io-block crate takes all its IO out of the
     # census, so only a crate new against <ref> may join either list: one
@@ -1318,16 +1528,6 @@ $report" | sort -u)"
       #     line is such a move; one such forwarder per free fn.
       # The base's watched lines come from the base run above (`--base-run`).
       watched="$(watched_rows)"
-      # `<file>\t<start>\t<end>\t<name>` of each `impl Signex` method, in the
-      # base (`base_methods`) and, those whose body the method-body ratchet
-      # takes for a forwarder (its regex, the same text: a control checks
-      # it), here (`forwarders`).
-      impl_methods() {
-        command ast-grep scan --rule "$HERE/signex-impl-bodies.yml" --json=stream crates/*/src | tr -d '\r' | jq -r --argjson fwd "$1" '
-          select(($fwd | not) or (.text | test("\\{\\s*[A-Za-z_][A-Za-z0-9_]*\\(\\s*([A-Za-z0-9_,\\s]|(?<![A-Za-z0-9_])\\([A-Za-z0-9_,\\s]*\\)|(?<![A-Za-z0-9_])\\[[A-Za-z0-9_,\\s]*\\])*\\)\\s*\\}\\s*$")))
-          | (.text | capture("(^|\\s)fn\\s+(?<n>[A-Za-z_][A-Za-z0-9_]*)") | .n) as $n
-          | [(.file | gsub("\\\\"; "/")), (.range.start.line + 1), (.range.end.line + 1), $n] | @tsv'
-      }
       forwarders="$(impl_methods true)" || stop "ast-grep could not list the forwarder methods."
       unpack_base
       base_methods="$(cd "$base_tree" && impl_methods false)" || stop "ast-grep could not list $growth_ref's impl Signex methods."
@@ -1675,7 +1875,7 @@ rule:
           for (i = 1; i <= na; i++) if (bad[i] && xused[ax[i]]) bad[i] = 0
           for (i = 1; i <= na; i++) if (bad[i] && !forwarder(i)) print "    " af[i] ":" al[i] "  " ak[i]
         }' <(printf '\n%s\n' "$watched") <(printf '\n%s\n' "$base_hits") <(printf '\n%s\n' "$forwarders") \
-          <(printf '\n%s\n' "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $5, $8, $9 }' <<<"$derived")") \
+          <(printf '\n%s\n' "$(awk -F'\t' -v OFS='\t' '$1 == "hit" || $1 == "link" { print $2, $3, $5, $8, $9 }' <<<"$derived")") \
           <(printf '\n%s\n' "$fns") <(printf '\n%s\n%s\n' "$base_methods" "$base_free") \
           <(printf '\n%s\n%s\n' "$ranges" "$base_ranges") <(printf '%s\n' "$changed") | sort -u)"
       if [[ -n "$edited" ]]; then

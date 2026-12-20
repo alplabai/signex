@@ -497,6 +497,7 @@ impl Signex {
             // goes through the Preferences handler.
             symbol_grid_style: self.document_view.panel_ctx.symbol_grid_style,
             snap_hotspots: self.ui_state.snap_hotspots,
+            text_scale: self.ui_state.text_scale,
             ui_font_name: self.ui_state.ui_font_name.clone(),
             component_classes: self.ui_state.component_classes.clone(),
             properties_tab,

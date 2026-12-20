@@ -6,7 +6,7 @@
 //! `view/overlays/agent_approval.rs`. See `docs/AGENT_SOCKET.md`,
 //! "Permission modes".
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -22,6 +22,7 @@ use super::handler::Verdict;
 use super::journal::AccessEntry;
 use super::reply::Status;
 use super::{AgentMsg, ConnectionId, Origin};
+use crate::app::answer_guard::AnswerGuard;
 use crate::app::command::request::admission_reason;
 use crate::app::command::{CommandArgs, CommandRequest, OperandValue};
 use crate::app::core::ports::admission::{Action, ConsentRequest, ModeFacts};
@@ -31,11 +32,6 @@ use crate::keymap::permission::{AgentPermissionMode, PermissionClass, Permission
 
 /// How long a request waits for the person's answer before it is refused.
 pub(crate) const APPROVAL_TIMEOUT: Duration = Duration::from_secs(60);
-
-/// How long the next request's answers take no click after the person
-/// answered one, so the second click of a double-click on Allow does not
-/// answer it (decided by Caner 2026-12-06, #3320).
-pub(crate) const ANSWER_GUARD: Duration = Duration::from_millis(400);
 
 /// A connection as the person sees it: its process and the name its client
 /// gives. Session allowances and a connection's own mode belong to it.
@@ -83,6 +79,10 @@ pub(crate) struct PermissionState {
     /// The mode per project, by its `.snxprj` path (`prefs.json`
     /// `agent_permission_modes`); a project not listed is Manual.
     pub(crate) project_modes: BTreeMap<PathBuf, AgentPermissionMode>,
+    /// The projects, by their `.snxprj` path, whose person granted agents
+    /// `network-read` (#3686, `prefs.json` `agent_network_read`); a project
+    /// not listed keeps its agents offline, whatever a client claims.
+    pub(crate) network_read: BTreeSet<PathBuf>,
     /// The connections seen since they opened, each with the mode the person
     /// gave it for this session (`None`: the project's).
     pub(crate) peers: BTreeMap<AgentPeer, Option<AgentPermissionMode>>,
@@ -96,12 +96,12 @@ pub(crate) struct PermissionState {
     /// The requests waiting for the person's answer, by ticket (oldest
     /// first).
     pub(crate) pending: BTreeMap<u64, PendingApproval>,
-    /// Set by an answer for [`ANSWER_GUARD`]: the next request's answers
-    /// are greyed and an answer is dropped. The number names the guard, so
-    /// an older guard's end leaves a newer one on.
-    pub(crate) answer_guard: Option<u64>,
-    /// The number the next guard takes.
-    guards: u64,
+    /// Set by an answer for [`crate::app::answer_guard::ANSWER_GUARD`]: the
+    /// next request's answers are greyed and an answer is dropped, so the
+    /// second click of a double-click on Allow does not answer it (decided
+    /// by Caner 2026-12-06, #3320). The number names the guard, so an older
+    /// guard's end leaves a newer one on.
+    pub(crate) answer_guard: AnswerGuard,
 }
 
 impl PermissionState {
@@ -117,6 +117,11 @@ impl PermissionState {
     /// The person's mode for `project`.
     pub(crate) fn project_mode(&self, project: &Path) -> AgentPermissionMode {
         self.project_modes.get(project).copied().unwrap_or_default()
+    }
+
+    /// Did the person grant agents `network-read` on `project` (#3686)?
+    pub(crate) fn grants_network_read(&self, project: &Path) -> bool {
+        self.network_read.contains(project)
     }
 
     /// The mode a request of `peer` on `project` meets: the connection's own
@@ -311,7 +316,7 @@ impl Signex {
 
     /// The person answered the request waiting on `ticket`. An answer to a
     /// request already answered (or timed out) does nothing, and neither
-    /// does one within [`ANSWER_GUARD`] of the last answer (#3320): its
+    /// does one within `ANSWER_GUARD` of the last answer (#3320): its
     /// buttons were greyed. The window's answer is the person's `answer`
     /// call (ADR-0008 D7): when admission does not record it, Messages says
     /// why and the request still waits.
@@ -543,23 +548,14 @@ fn approval_timers(app: &Signex) -> Subscription<Message> {
         })
     });
     // The answer guard's end (#3320), while one is on.
-    let guard = app.agent.permission.answer_guard.map(|guard| {
-        Subscription::run_with(("agent-answer-guard", guard, clock), |(_, guard, clock)| {
-            let (guard, clock) = (*guard, *clock);
-            iced::futures::stream::once(async move {
-                clock.sleep(ANSWER_GUARD).await;
-                Message::Agent(AgentMsg::AnswerGuardEnded { guard })
-            })
-        })
-    });
-    Subscription::batch(timeouts.chain(guard))
+    let guard = (app.agent.permission.answer_guard)
+        .ended("agent-answer-guard", clock)
+        .map(|guard| Message::Agent(AgentMsg::AnswerGuardEnded { guard }));
+    Subscription::batch(timeouts.chain(std::iter::once(guard)))
 }
 
 fn handle_answer_guard_ended(app: &mut Signex, guard: u64) {
-    let state = &mut app.agent.permission;
-    if state.answer_guard == Some(guard) {
-        state.answer_guard = None;
-    }
+    app.agent.permission.answer_guard.end(guard);
 }
 
 fn handle_approval_answered(
@@ -567,7 +563,7 @@ fn handle_approval_answered(
     ticket: u64,
     answer: ApprovalAnswer,
 ) -> Task<Message> {
-    if app.agent.permission.answer_guard.is_some() {
+    if app.agent.permission.answer_guard.on().is_some() {
         return Task::none();
     }
     if !app.agent.permission.pending.contains_key(&ticket)
@@ -578,9 +574,7 @@ fn handle_approval_answered(
     let Some(pending) = app.agent.permission.pending.remove(&ticket) else {
         return Task::none();
     };
-    let state = &mut app.agent.permission;
-    state.guards += 1;
-    state.answer_guard = Some(state.guards);
+    app.agent.permission.answer_guard.arm();
     let event = match answer {
         ApprovalAnswer::Deny => {
             let journaled = app.journal_approval(&pending, "denied");

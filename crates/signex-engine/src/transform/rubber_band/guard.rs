@@ -24,13 +24,11 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
 use signex_net::{
-    NetBase, NetSignature, best_net_name_of, name_carrying_ports, net_signatures,
-    net_signatures_at, pt_key, uf::Key,
+    NetBase, NetSignature, best_net_name_of, label_joins_by_name, name_carrying_ports,
+    net_signatures, net_signatures_at, pt_key, uf::Key,
 };
 use signex_types::corner::DragWiringMode;
-use signex_types::schematic::{
-    LabelType, SchematicSheet, SelectedItem, SelectedKind, same_net_name,
-};
+use signex_types::schematic::{SchematicSheet, SelectedItem, SelectedKind, same_net_name};
 use uuid::Uuid;
 
 #[cfg(test)]
@@ -628,7 +626,7 @@ impl<'a> Guard<'a> {
 
     /// A kept power port names the net its pin lands on and, like every port
     /// of its value, joins the nets that value already names on the sheet
-    /// (other name-carrying ports, `Global` / `Power` labels). The plain move
+    /// (other name-carrying ports, `Net` / `Global` / `Power` labels). The plain move
     /// left the port elsewhere, so the intent restates both here, with the
     /// netlist's own port filter and naming rule.
     fn join_kept_ports(&self, want: &mut Vec<NetSignature>, tips: &[PinTip], skip: &Exclusions) {
@@ -699,17 +697,13 @@ impl<'a> Guard<'a> {
         best_net_name_of(named, &values).map(|(_, name)| name)
     }
 
-    /// The `Global` / `Power` labels of the plain sheet with text `value` (by
-    /// join key, #3682): the labels a power port of that value joins
-    /// (`merge_power_ports`).
+    /// The labels of the plain sheet with text `value` (by join key, #3682)
+    /// that a power port of that value joins (`label_joins_by_name`, #4046).
     fn labels_joining(&self, value: &str) -> HashSet<Uuid> {
         self.plain_sheet
             .labels
             .iter()
-            .filter(|l| {
-                same_net_name(&l.text, value)
-                    && matches!(l.label_type, LabelType::Global | LabelType::Power)
-            })
+            .filter(|l| same_net_name(&l.text, value) && label_joins_by_name(l.label_type))
             .map(|l| l.uuid)
             .collect()
     }
@@ -737,7 +731,7 @@ impl<'a> Guard<'a> {
         on_net.extend(
             labels
                 .iter()
-                .filter(|l| matches!(l.label_type, LabelType::Global | LabelType::Power))
+                .filter(|l| label_joins_by_name(l.label_type))
                 .map(|l| key(&l.text)),
         );
         let mut values: Vec<&str> = carriers

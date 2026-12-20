@@ -19,18 +19,18 @@ use super::ProjectTabMsg;
 use super::general::tab_message;
 use crate::app::state::{LoadedProject, ProjectId};
 use crate::app::{Message, Signex};
-use crate::styles::{Spacing, TypeScale};
+use crate::styles::TextScale;
 
-/// The group, under the section's other rows. `lines_draft` is the cap as
-/// typed until the next undo, redo or section switch shows the stored value.
+/// The group, under the section's other rows, at `scale`. `lines_draft` is
+/// the cap as typed until the next undo, redo or section switch shows the
+/// stored value.
 pub(super) fn view<'a>(
     project: &LoadedProject,
     lines_draft: Option<&'a str>,
-    i18n: &I18n,
-    tokens: &ThemeTokens,
+    (i18n, tokens): (&I18n, &ThemeTokens),
+    scale: TextScale,
 ) -> Element<'a, Message> {
-    let ts = TypeScale::default();
-    let spacing = Spacing::default();
+    let (ts, spacing) = (scale.type_scale, scale.spacing);
     let project_id = project.id;
     let settings = project.data.agent_journal;
     let flag = |on: bool,

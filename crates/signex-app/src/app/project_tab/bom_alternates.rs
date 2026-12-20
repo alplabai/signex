@@ -180,7 +180,7 @@ fn alternate_row_key(
                 .ok_or(outside),
         };
     }
-    match app.open_library_named(library) {
+    match app.open_library_named(library, args) {
         Ok(open) => {
             let (_, row) = library_row(open, part)?;
             Ok(format!("{}/{row}", open.library_id))

@@ -42,6 +42,7 @@ pub(crate) struct MarkInk {
     info: (Color, Color),
     warn: (Color, Color),
     err: (Color, Color),
+    ok: (Color, Color),
     note_fill: Color,
     note_text: Color,
     badge_text: Color,
@@ -58,6 +59,7 @@ impl MarkInk {
             info: (r.info, r.info_soft),
             warn: (to_iced(&tokens.warning), r.warn_soft),
             err: (to_iced(&tokens.error), r.err_soft),
+            ok: (to_iced(&tokens.success), r.ok_soft),
             note_fill: r.raised,
             note_text: to_iced(&tokens.text),
             badge_text: r.accent_text,
@@ -70,6 +72,7 @@ impl MarkInk {
             MarkTone::Info => self.info,
             MarkTone::Warning => self.warn,
             MarkTone::Error => self.err,
+            MarkTone::Success => self.ok,
             MarkTone::Accent => self.accent,
         }
     }

@@ -17,9 +17,15 @@ pub const DIFF_PAIR_SUFFIXES: [&str; 2] = ["_P", "_N"];
 
 /// Every suffix style a pair is matched by (`positive`, `negative`, the part
 /// of the suffix the pair name keeps): `USB_D_P`/`USB_D_N`,
-/// `USB_DP`/`USB_DN` (pair `USB_D`) and `CLK+`/`CLK-`.
-pub const DIFF_PAIR_SUFFIX_PAIRS: [(&str, &str, &str); 3] =
-    [("_P", "_N", ""), ("DP", "DN", "D"), ("+", "-", "")];
+/// `USB_DP`/`USB_DN` or `USB_DP`/`USB_DM` (pair `USB_D`) and `CLK+`/`CLK-`
+/// (`USB_D+`/`USB_D-` too). A `DP` half has two candidate partners; the
+/// `DN` style comes first, so it is the default when neither is present.
+pub const DIFF_PAIR_SUFFIX_PAIRS: [(&str, &str, &str); 4] = [
+    ("_P", "_N", ""),
+    ("DP", "DN", "D"),
+    ("DP", "DM", "D"),
+    ("+", "-", ""),
+];
 
 fn is_false(value: &bool) -> bool {
     !*value
@@ -425,26 +431,64 @@ pub struct DiffPairHalves {
     pub negative: String,
 }
 
+impl DiffPairHalves {
+    /// The other half of the pair from `net`: the negative when `net` is
+    /// the positive, else the positive.
+    pub fn partner_of(&self, net: &str) -> &str {
+        if self.positive == net {
+            &self.negative
+        } else {
+            &self.positive
+        }
+    }
+}
+
 /// The pair `net` belongs to by its suffix. `every_style` matches every
 /// style of [`DIFF_PAIR_SUFFIX_PAIRS`]; otherwise only `_P` / `_N`. `None`
-/// when `net` carries no suffix or nothing before it.
+/// when `net` carries no suffix or nothing before it. A `DP` net gets its
+/// `DN` pair; [`diff_pair_halves_present`] picks the partner that exists.
 pub fn diff_pair_halves(net: &str, every_style: bool) -> Option<DiffPairHalves> {
+    diff_pair_candidates(net, every_style).into_iter().next()
+}
+
+/// Every pair `net` belongs to by its suffix, in style order: `USB_DP` is a
+/// half of `USB_DP`/`USB_DN` and of `USB_DP`/`USB_DM`; any other net has
+/// at most one. Empty when `net` carries no suffix or nothing before it.
+pub fn diff_pair_candidates(net: &str, every_style: bool) -> Vec<DiffPairHalves> {
     let styles = if every_style {
         &DIFF_PAIR_SUFFIX_PAIRS[..]
     } else {
         &DIFF_PAIR_SUFFIX_PAIRS[..1]
     };
-    styles.iter().find_map(|(pos, neg, keep)| {
-        let base = net
-            .strip_suffix(pos)
-            .or_else(|| net.strip_suffix(neg))
-            .filter(|base| !base.is_empty())?;
-        Some(DiffPairHalves {
-            name: format!("{base}{keep}"),
-            positive: format!("{base}{pos}"),
-            negative: format!("{base}{neg}"),
+    styles
+        .iter()
+        .filter_map(|(pos, neg, keep)| {
+            let base = net
+                .strip_suffix(pos)
+                .or_else(|| net.strip_suffix(neg))
+                .filter(|base| !base.is_empty())?;
+            Some(DiffPairHalves {
+                name: format!("{base}{keep}"),
+                positive: format!("{base}{pos}"),
+                negative: format!("{base}{neg}"),
+            })
         })
-    })
+        .collect()
+}
+
+/// The pair `net` belongs to whose other half `has_net` finds, else the
+/// first candidate's (as [`diff_pair_halves`]): `USB_DP` with a `USB_DM`
+/// net pairs with it, with neither partner it gets `USB_DN`.
+pub fn diff_pair_halves_present(
+    net: &str,
+    every_style: bool,
+    has_net: impl Fn(&str) -> bool,
+) -> Option<DiffPairHalves> {
+    let mut candidates = diff_pair_candidates(net, every_style);
+    let at = (candidates.iter())
+        .position(|h| has_net(h.partner_of(net)))
+        .unwrap_or(0);
+    (at < candidates.len()).then(|| candidates.swap_remove(at))
 }
 
 /// The ERC rule ids of an operand or a form field: comma separated, blanks

@@ -9,6 +9,8 @@ pub(in crate::app) mod detached_panel_menu;
 mod document;
 mod escape;
 #[cfg(test)]
+pub(in crate::app) mod escape_popup_tests;
+#[cfg(test)]
 mod first_run_tour_tests;
 #[cfg(test)]
 mod grid_properties_tests;
@@ -176,7 +178,7 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
                 let before = app.canvas_bounds();
                 app.ui_state.window_size = (w, h);
                 app.follow_main_canvas_resize(before);
-                return Task::batch([settle, app.main_window_mode_task(id)]);
+                return Task::batch([settle, app.main_window_monitor_task(id)]);
             }
             // An undocked tab window's own size places its overlays.
             app.follow_undocked_window_resize(id, (w, h));
@@ -214,6 +216,8 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
         WindowMsg::MainWindowOpened(id) => {
             app.ui_state.main_window_id = Some(id);
             app.ui_state.main_window_opened = true;
+            // The app's faces are loaded now: measure the menu row (#4039).
+            app.ui_state.refresh_menu_row_width();
             // Pull the real initial size from winit — opening the
             // window at Settings.size doesn't always land at
             // exactly that size (OS DPI scaling, display clamps).
@@ -305,6 +309,10 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
                                 prefs_probe = app.probe_preferences_files();
                             }
                             app.ui_state.preferences_open = false;
+                            // #4084: the panels stop previewing the text
+                            // size, in every window.
+                            app.ui_state.sync_text_scale();
+                            app.sync_text_scale_mirrors();
                         }
                         ModalId::FindReplace => app.ui_state.find_replace.open = false,
                         ModalId::MoveSelection => app.ui_state.move_selection.open = false,
@@ -423,8 +431,16 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
                     // The `windows.remove` above already dropped
                     // this window, so the dock call is the whole
                     // job — no detached copy is left to focus.
+                    // A window an extension's `close_message` closed
+                    // leaves its panel closed, wherever it was (#4039).
                     WindowKind::DetachedPanel(kind) => {
-                        app.document_view.dock.show_panel(kind);
+                        let closing = &mut app.extensions.panel_windows_closing;
+                        if let Some(at) = closing.iter().position(|w| *w == id) {
+                            closing.remove(at);
+                            app.document_view.dock.close_panel(kind);
+                        } else {
+                            app.document_view.dock.show_panel(kind);
+                        }
                         layout_persist = app.persist_dock_layout_soon();
                     }
                     // The Component Preview lives as a tab in the
@@ -652,8 +668,11 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
             app.ui_state.main_window_monitor_size = size;
             Task::none()
         }
-        WindowMsg::MainWindowModeRead(mode) => {
-            app.ui_state.main_window_mode = mode;
+        WindowMsg::WindowFullscreenChanged(id, fullscreen) => {
+            // Undocked tabs and detached modals report their own flag.
+            if app.ui_state.main_window_id == Some(id) {
+                app.ui_state.main_window_fullscreen = fullscreen;
+            }
             Task::none()
         }
         WindowMsg::WindowCloseRequested(id) => {

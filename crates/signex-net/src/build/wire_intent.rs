@@ -7,16 +7,16 @@
 //! there is no second connectivity model. The caller applies the run to a
 //! copy of the sheet and passes both versions.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use signex_types::schematic::{
-    InstancePath, LabelType, Point, SchematicSheet, net_label_name, pin_tips,
+    InstancePath, LabelType, Point, SchematicSheet, join_key_or_self, net_label_name, pin_tips,
 };
 use uuid::Uuid;
 
 use super::{
     SegmentIndex, best_net_name, build_netlist, collect_net_labels, collect_terminals_at,
-    merged_connectivity, point_on_segment, power_name_carriers, pt_key,
+    merged_connectivity, point_on_segment, power_name_carriers, power_port_pins_of, pt_key,
 };
 use crate::PointMap;
 use crate::join_rule::{NetNames, needs_allow_merge};
@@ -61,10 +61,27 @@ pub struct IntentNet {
     pub pins: Vec<String>,
 }
 
+/// A power port on the tip of a pin an end named, joined by the run (#4088).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct JoinedPort {
+    /// The port's designator.
+    pub port: String,
+    /// The port's value: the net it names.
+    pub net: String,
+    /// The named pin, `designator.pin`.
+    pub at: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct WireIntent {
     /// Items pulled in that the two ends did not name.
     pub extra: Vec<ExtraItem>,
+    /// Power ports on a named pin's tip, on no wanted net before, that the run
+    /// joins: one value at the tip, so the join names the net and shorts nothing.
+    pub joined_ports: Vec<JoinedPort>,
+    /// Power ports of different values sharing a named pin's tip, per tip: the
+    /// join would short them. They are in `extra` as well.
+    pub port_shorts: Vec<Vec<JoinedPort>>,
     /// Every name of the net at each end before the run (empty: unnamed).
     pub end_names: [Vec<String>; 2],
     /// The ends with nothing under them before the run.
@@ -130,7 +147,8 @@ impl EndSpec {
 /// What an end intends is what is connected there before the run by the
 /// netlist's own gate (wire ends, junctions, labels, terminal pins, sheet
 /// pins) and what the caller named: a pin reference names only that pin, a
-/// coordinate names the pins at the point. A wire passing under an end is a
+/// coordinate names the pins at the point, and power ports of one value on a
+/// named pin's tip join with it (`joined_ports`). A wire passing under an end is a
 /// T the caller asked for only for a coordinate end with no pin tip there.
 pub fn wire_intent(
     before: &SchematicSheet,
@@ -173,11 +191,11 @@ pub fn wire_intent(
         b.root_of_anchored_in(p, &before_index);
     }
     let wanted: HashSet<Key> = ends.iter().map(|e| b.root_of(&e.at)).collect();
-    let end_names = [
+    let mut end_names = [
         names_at_point(before, &mut b.parent, &start),
         names_at_point(before, &mut b.parent, &end),
     ];
-    let end_nets = [start, end].map(|p| {
+    let mut end_nets = [start, end].map(|p| {
         let root = crate::uf::find(&mut b.parent, pt_key(&p));
         net_names_of_root(before, &mut b.parent, root)
     });
@@ -218,6 +236,12 @@ pub fn wire_intent(
         .filter(|e| !e.is_reference())
         .map(|e| pt_key(&e.at))
         .collect();
+    let named_tips = named_pin_tips(before, &ends, &root);
+    let port_values: HashMap<Uuid, &str> = power_port_pins_of(before, false)
+        .into_iter()
+        .map(|(_, value, id)| (id, value))
+        .collect();
+    let mut port_joins: Vec<(Key, usize, JoinedPort, ExtraItem)> = Vec::new();
     for (found_root, found) in collect_terminals_at(after, &root, &mut a.parent) {
         if found_root != new_root {
             continue;
@@ -233,12 +257,26 @@ pub fn wire_intent(
                 .get(&id)
                 .is_some_and(|r| wanted.contains(r));
             let intended = named.contains(&id) || on_wanted || coord_keys.contains(&key);
-            if !intended {
-                extra.push(ExtraItem {
-                    kind: ExtraKind::Pin,
-                    identity: format!("{}.{}", t.reference, t.pin),
-                    position: tip,
-                });
+            if intended {
+                continue;
+            }
+            let item = ExtraItem {
+                kind: ExtraKind::Pin,
+                identity: format!("{}.{}", t.reference, t.pin),
+                position: tip,
+            };
+            // A power port on a named pin's tip joins with it (#4088), unless
+            // ports of other values share the tip (`settle_port_joins`).
+            match named_tips.get(&key).zip(port_values.get(&t.symbol)) {
+                Some(((side, pin), value)) => {
+                    let port = JoinedPort {
+                        port: t.reference.clone(),
+                        net: (*value).to_string(),
+                        at: pin.clone(),
+                    };
+                    port_joins.push((key, *side, port, item));
+                }
+                None => extra.push(item),
             }
         }
     }
@@ -292,6 +330,13 @@ pub fn wire_intent(
             });
         }
     }
+    let (joined_ports, port_shorts) = settle_port_joins(port_joins, &mut extra);
+    for (end, port) in &joined_ports {
+        end_nets[*end].own.insert(port.net.clone());
+        if !end_names[*end].contains(&port.net) {
+            end_names[*end].push(port.net.clone());
+        }
+    }
     extra.sort_by(|x, y| (x.kind, &x.identity).cmp(&(y.kind, &y.identity)));
     extra.dedup_by(|x, y| x.kind == y.kind && x.identity == y.identity);
 
@@ -303,12 +348,65 @@ pub fn wire_intent(
     let joined = on_new(&mut a, &end);
     WireIntent {
         extra,
+        joined_ports: joined_ports.into_iter().map(|(_, port)| port).collect(),
+        port_shorts,
         end_names,
         open,
         joined,
         net: net_of_run(after, start),
         end_nets,
     }
+}
+
+/// The tip key of each pin an end named, with the end's index and the pin
+/// as `designator.pin`.
+fn named_pin_tips(
+    sheet: &SchematicSheet,
+    ends: &[EndSpec; 2],
+    path: &InstancePath,
+) -> HashMap<Key, (usize, String)> {
+    ends.iter()
+        .enumerate()
+        .filter_map(|(i, e)| {
+            let (symbol, pin) = e.pin.as_ref()?;
+            let sym = sheet.symbols.iter().find(|s| s.uuid == *symbol)?;
+            let named = format!("{}.{pin}", sym.designator_in(path));
+            Some((pt_key(&e.at), (i, named)))
+        })
+        .collect()
+}
+
+/// The ports found on named tips, per tip: one value there (compared by join
+/// key, as `touching_port_conflicts` does) joins, with its end's index;
+/// several would short, so each port stays an extra and the tip is a short.
+fn settle_port_joins(
+    found: Vec<(Key, usize, JoinedPort, ExtraItem)>,
+    extra: &mut Vec<ExtraItem>,
+) -> (Vec<(usize, JoinedPort)>, Vec<Vec<JoinedPort>>) {
+    let mut by_tip: BTreeMap<Key, Vec<(usize, JoinedPort, ExtraItem)>> = BTreeMap::new();
+    for (key, end, port, item) in found {
+        by_tip.entry(key).or_default().push((end, port, item));
+    }
+    let (mut joined, mut shorts) = (Vec::new(), Vec::new());
+    for (_, mut ports) in by_tip {
+        ports.sort_by(|x, y| x.1.cmp(&y.1));
+        ports.dedup_by(|x, y| x.1 == y.1);
+        let values: HashSet<&str> = ports
+            .iter()
+            .map(|(_, p, _)| join_key_or_self(&p.net))
+            .collect();
+        if values.len() == 1 {
+            joined.extend(ports.into_iter().map(|(end, port, _)| (end, port)));
+            continue;
+        }
+        let (items, ports): (Vec<ExtraItem>, Vec<JoinedPort>) = ports
+            .into_iter()
+            .map(|(_, port, item)| (item, port))
+            .unzip();
+        extra.extend(items);
+        shorts.push(ports);
+    }
+    (joined, shorts)
 }
 
 /// Every name of the net the key of `p` is in, best first.

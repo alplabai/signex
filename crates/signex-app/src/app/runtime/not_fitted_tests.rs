@@ -119,6 +119,8 @@ fn a_variant_manager_setting_reaches_the_canvas() {
 #[test]
 fn turning_the_preference_off_and_saving_draws_every_part_as_fitted() {
     let (mut app, _dir) = app();
+    // Save commits only while Preferences is open (#4039).
+    app.ui_state.preferences_open = true;
     assert_eq!(crossed_out(&mut app), HashSet::from([U1]));
     send(&mut app, PrefMsg::DraftCrossOutNotFitted(false));
     assert!(app.ui_state.cross_out_not_fitted, "a draft until Save");

@@ -389,6 +389,7 @@ jobs:
           cw=()
           [ "$RUNNER_OS" = Linux ] && cw=(--cell-worker)
           head_reuse=""
+          head_env=()
           if [ "$RUNNER_OS" = Linux ]; then
             base=HEAD^1
             if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
@@ -408,7 +409,9 @@ jobs:
               && bash scripts/io-census/verify_facts.sh "$TRUNK_FACTS" "$base"; then
               cp "$TRUNK_FACTS" "$facts/base.jsonl"
             else
-              # The head's collector and census on the base's tree.
+              # The head's collector, census and shell-own list on the
+              # base's tree (the census counts the base with the head's
+              # list, #3999).
               tools="$RUNNER_TEMP/census-tools"
               mkdir -p "$tools"
               cp -R scripts tools dylint.toml "$tools/"
@@ -416,16 +419,21 @@ jobs:
               [ -n "$TRUNK_FACTS" ] && reuse=(--reuse "$TRUNK_FACTS")
               trap 'git checkout -q --detach "$head"' EXIT
               git checkout -q --detach "$base"
-              IO_CENSUS_ROOT="$PWD" bash "$tools/scripts/io-census/collect_facts.sh" -o "$facts/base.jsonl" "${cw[@]}" "${reuse[@]}"
+              IO_CENSUS_ROOT="$PWD" IO_CENSUS_SHELL_OWN="$tools/scripts/io-census/shell-own.txt" bash "$tools/scripts/io-census/collect_facts.sh" -o "$facts/base.jsonl" "${cw[@]}" "${reuse[@]}"
               git checkout -q --detach "$head"
               trap - EXIT
             fi
             head_reuse="$facts/base.jsonl"
             echo "base=$base" >> "$GITHUB_OUTPUT"
+            # The head's names under the base's shell-own list too: the
+            # census lists the IO a path joining the list hides (#3999).
+            if git show "$base:scripts/io-census/shell-own.txt" > "$facts/base-shell-own.txt" 2>/dev/null; then
+              head_env=(IO_CENSUS_SHELL_OWN="$facts/base-shell-own.txt")
+            fi
           fi
           args=(-o "$facts/facts.jsonl" "${cw[@]}")
           if [ -z "$CACHE_HIT" ] && [ -n "$head_reuse" ]; then args+=(--reuse "$head_reuse"); fi
-          bash scripts/io-census/collect_facts.sh "${args[@]}"
+          env "${head_env[@]}" bash scripts/io-census/collect_facts.sh "${args[@]}"
 
       # The lint's own tests (UI test, config unit tests) and the collector
       # on a real nested workspace (scripts/io-census/test_collect_facts.sh).
@@ -1100,6 +1108,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo deny --all-features check bans
 
+      # Before the architecture guard: its rule 9 reads source includes with
+      # ast-grep. The structural lint rules below use it too.
+      - name: Install ast-grep
+        id: install-ast-grep
+        if: ${{ !cancelled() }}
+        uses: taiki-e/install-action@v2
+        with:
+          tool: ast-grep@0.51.3
+
       # ADR-0001 D5 (#664): workspace dependency edges are an allow-list in
       # scripts/arch-edges.txt, and domain crates may not depend on the
       # UI/GPU stack; every crate has a role (scripts/arch-roles.txt), and
@@ -1209,6 +1226,31 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_style_ratchet.sh
 
+      # Hard gate (#4084): the Text size preference reaches a view through the
+      # TextScale passed to it. Raw `.size(<number>)` calls, default-scale
+      # consts and reads, and consts frozen from TS / SP may only shrink per
+      # file, also against the base: a count above the base's baseline fails,
+      # so raising the baseline does not pass. `TypeScale`, `Spacing` and
+      # `TextScale::default()` may not appear outside tests
+      # (scripts/check_text_scale.sh, scripts/text-scale-baseline.txt).
+      - name: Text scale ratchet
+        if: ${{ !cancelled() }}
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The base as in the core closure step: HEAD^1 for a pull_request or
+          # merge_group run, the tip before the push for a push.
+          base=HEAD^1
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            base="$BEFORE"
+          fi
+          bash scripts/check_text_scale.sh --no-growth "$base"
+
+      - name: Text scale ratchet controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_check_text_scale.sh
+
       # Hard gate (#3473, #3480): a dock-panel body scrolls through the kit's
       # pane scroll, which keeps the side inset and the scrollbar room. Raw
       # `scrollable(` call sites under crates/signex-app/src/panels/ may not grow
@@ -1289,13 +1331,8 @@ jobs:
       #   ast-grep test --skip-snapshot-tests && ast-grep scan --error
       # A true false positive takes `// ast-grep-ignore: <rule-id>` with the
       # reason on the line above; narrow the rule first if you can.
-      - name: Install ast-grep
-        id: install-ast-grep
-        if: ${{ !cancelled() }}
-        uses: taiki-e/install-action@v2
-        with:
-          tool: ast-grep@0.51.3
-
+      # ast-grep is installed before the architecture guard, whose rule 9
+      # reads includes with it.
       # Skipped when the install failed: that step has already failed the job.
       - name: ast-grep rules
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
@@ -1352,6 +1389,29 @@ jobs:
       - name: IO census controls
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_io_census.sh
+
+      # The app's confined_fs and handle_fs are frozen copies of
+      # signex-io-platform-fs (decided 2026-12-17, Hakan;
+      # docs/architecture/confine-freeze.md): no new call site, and the
+      # baseline only shrinks, also against the base. Needs ast-grep. Hard
+      # gate; it goes with the frozen copies.
+      - name: Confine freeze guard
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The base as in the core closure step: HEAD^1 for a pull_request or
+          # merge_group run, the tip before it for a push.
+          base=HEAD^1
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            base="$BEFORE"
+          fi
+          bash scripts/check_confine_freeze.sh --no-growth "$base"
+
+      - name: Confine freeze guard controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_confine_freeze.sh
 
       # The clippy half needs a build and runs in `check` (Linux); its rules
       # are checked here on canned clippy output.

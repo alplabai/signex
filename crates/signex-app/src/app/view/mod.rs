@@ -252,10 +252,11 @@ fn view_main_for(app: &Signex, window_id: iced::window::Id) -> Element<'_, Messa
     };
     let undocked = ui.main_window_id != Some(window_id);
     let menu_row = || {
-        menu_bar::view(
+        menu_bar::view_with_edition(
             &document_view.panel_ctx.tokens,
             &document_view.panel_ctx.ui_font_name,
             menu_ctx,
+            ui.branding.edition(),
         )
         .map(move |msg| match msg {
             msg if undocked && msg.window_command().is_some() => Message::Ui(UiMsg::MenuInWindow {

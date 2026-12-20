@@ -27,6 +27,10 @@ impl Signex {
                 let toggled = self.toggle_panel(kind);
                 Task::batch([toggled, self.finish_update()])
             }
+            OverlayMsg::PanelCloseRequested(kind) => {
+                let closed = self.close_panel_anywhere(kind);
+                Task::batch([closed, self.finish_update()])
+            }
             OverlayMsg::OpenFind => self.handle_find_replace_open_requested(false),
             OverlayMsg::OpenReplace => self.handle_find_replace_open_requested(true),
             // Find shows in its own OS window whichever sheet it searches,
@@ -894,6 +898,15 @@ fn dispatch_preferences_message(app: &mut Signex, msg: PreferencesMsg) -> Task<M
         PreferencesMsg::Inner(msg) => app.handle_preferences_message(msg),
         PreferencesMsg::KeymapWriteNotSavedAtQuit => app.keep_keymap_draft_at_quit(),
         PreferencesMsg::KeymapWriteSavedAtQuit => app.resume_quit_after_keymap_write(),
+        PreferencesMsg::AgentConnectionsRequested { from_agent } => {
+            app.handle_agent_connections_requested(from_agent)
+        }
+        PreferencesMsg::AgentConnectionsAnswered(turn_on) => {
+            app.handle_agent_connections_answered(turn_on)
+        }
+        PreferencesMsg::AgentConnectionsAskGuardEnded { guard } => {
+            app.handle_agent_connections_ask_guard_ended(guard)
+        }
     };
     // Preferences handlers report real failures — a refused write, a
     // recovery action that could not move the broken file aside — and
@@ -906,6 +919,9 @@ fn dispatch_preferences_message(app: &mut Signex, msg: PreferencesMsg) -> Task<M
     // Same reason: the draft, discard and Save paths change the zoom
     // speed the PCB / symbol / footprint canvases hold a copy of.
     app.sync_zoom_step();
+    // Same reason: the panels draw at the text size the dialog previews
+    // (#4084).
+    app.sync_text_scale_mirrors();
     // Same reason: undocked windows hold their own copy of the tokens.
     app.sync_window_panel_ctx_shared();
     task

@@ -2,13 +2,14 @@
 //! with. A GUI adapter: it stays out of `app/core/` (ADR-0006).
 
 use iced::{Element, Task};
-use signex_i18n::I18n;
+use signex_i18n::{I18n, Localized};
 use signex_types::theme::ThemeTokens;
 
 use super::context::{EMPTY, ExtensionContext};
 use super::points::NewProjectDraft;
-use super::{DocumentReader, ExtensionMsg};
+use super::{DocumentReader, ExtensionId, ExtensionMsg};
 use crate::app::Message;
+use crate::styles::TextScale;
 
 /// What a view hook may read while it draws: the theme and the language
 /// the rest of the window draws in, the active context and the open
@@ -32,6 +33,49 @@ pub struct ViewContext<'a> {
     /// the host hands no model in: see `docs/EXTENSION_API.md`, "Reading
     /// open documents".
     pub documents: DocumentReader<'a>,
+    /// The key of the full-window surface on screen (#4039), any
+    /// extension's; `None` while none is. Read in a panel, a full-window
+    /// surface, a Start-screen section, a title bar item and its popover,
+    /// `None` in every other view.
+    pub surface: Option<&'static str>,
+    /// The page the main window shows (#4039): [`Page::Home`] while the
+    /// Start screen is up, on any of its pages, else [`Page::Editor`]. Read
+    /// in a title bar item and its popover; every other view reads the
+    /// default, [`Page::Editor`].
+    pub page: Page,
+    /// Whether the title bar item this view belongs to has its popover
+    /// open: a control draws its own open look from it (a ring, say). Read
+    /// in every hook of a title bar item (`control`, `popover`, `text`,
+    /// `is_hidden`, `is_on`), `true` in the popover while it is drawn;
+    /// `false` in every other view.
+    pub item_open: bool,
+    /// The keys of the extension panels on screen, read by
+    /// [`Self::panel_shown`].
+    shown_panels: &'a [&'static str],
+    /// The extension the view belongs to: [`Self::panel_shown`] answers
+    /// for its panels only.
+    owner: Option<&'a ExtensionId>,
+    /// The editor's text scale, read by [`Self::text_scale`].
+    text_scale: TextScale,
+}
+
+/// The page the main window shows, as a title bar item reads it in
+/// [`ViewContext::page`] (#4039).
+///
+/// It names the main window's page under any full-window surface: a
+/// surface entered from the Start screen leaves it [`Page::Home`]. An item
+/// reads [`ViewContext::surface`] to know a surface covers the page. With
+/// a project open and no tab it reads [`Page::Editor`]: no tab is not Home.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Page {
+    /// The Start screen, on any of its pages: no project is active and no
+    /// tab is open.
+    Home,
+    /// Anything else: a document or page tab, or the active project's
+    /// hint while it has no tab open.
+    #[default]
+    Editor,
 }
 
 impl<'a> ViewContext<'a> {
@@ -45,7 +89,66 @@ impl<'a> ViewContext<'a> {
             context: &EMPTY,
             new_project: None,
             documents: DocumentReader::default(),
+            surface: None,
+            page: Page::default(),
+            item_open: false,
+            shown_panels: &[],
+            owner: None,
+            text_scale: TextScale::DEFAULT,
         }
+    }
+
+    /// The editor's text scale (#4084): the text sizes, spacing steps and
+    /// chrome lengths the app's own views draw with at the Text size
+    /// preference, the Preferences draft while the dialog previews one.
+    /// Read it instead of `TypeScale::DEFAULT` so a view follows the
+    /// preference. A view the host draws without it reads the default.
+    pub fn text_scale(&self) -> TextScale {
+        self.text_scale
+    }
+
+    /// The same view context, reading `text_scale` as the editor's text
+    /// scale.
+    pub(crate) fn with_text_scale(self, text_scale: TextScale) -> Self {
+        Self { text_scale, ..self }
+    }
+
+    /// Whether the panel `key`, one of this extension's own, is on screen
+    /// (#4039): in a window of its own, floating, or the front tab of an
+    /// expanded dock region while no full-window surface takes the docks'
+    /// place. `false` for a panel docked behind another tab, in a collapsed
+    /// region or not open, and for another extension's panel. Read in a
+    /// panel, a full-window surface, a Start-screen section, a title bar
+    /// item and its popover, `false` in every other view.
+    pub fn panel_shown(&self, key: &str) -> bool {
+        self.owner.is_some_and(|owner| owner.owns(key)) && self.shown_panels.contains(&key)
+    }
+
+    /// The same view context, reading what of the extensions' chrome is on
+    /// screen for a view of `owner`: of the panels, only its own.
+    pub(super) fn with_shown(
+        self,
+        shown: &'a super::shown::ShownChrome,
+        owner: &'a ExtensionId,
+    ) -> Self {
+        Self {
+            surface: shown.surface,
+            shown_panels: &shown.panels,
+            owner: Some(owner),
+            ..self
+        }
+    }
+
+    /// The same view context, reading `page` as the page on screen: a title
+    /// bar item's and its popover's only.
+    pub(super) fn with_page(self, page: Page) -> Self {
+        Self { page, ..self }
+    }
+
+    /// The same view context, reading whether the title bar item drawn has
+    /// its popover open: a title bar item's and its popover's only.
+    pub(super) fn with_item_open(self, item_open: bool) -> Self {
+        Self { item_open, ..self }
     }
 
     /// [`Self::new`] for a test outside this crate that draws a view hook
@@ -100,6 +203,19 @@ pub trait ExtensionView: Send + 'static {
     fn is_hidden(&self, _cx: ViewContext<'_>) -> bool {
         false
     }
+
+    /// The message an Esc sends to this surface (#4039), asked once per
+    /// press. Only a full-window surface and a dock panel are asked: a
+    /// full-window surface on screen after the host's popovers and dialogs,
+    /// instead of leaving; a dock panel the main window shows, while no
+    /// full-window surface is on screen, after the host's own dialogs and
+    /// menus and before the tool reset, or a panel in a window of its own
+    /// for an Esc typed there. `Some` takes the Esc and is routed as a
+    /// message the view sent. Pure, like [`Self::view`]. `None` by default:
+    /// the Esc goes on as before.
+    fn escape(&self, _cx: ViewContext<'_>) -> Option<ExtensionMsg> {
+        None
+    }
 }
 
 /// The title bar item an extension draws (#3072): a compact control and
@@ -111,6 +227,9 @@ pub trait ExtensionView: Send + 'static {
 /// draws over the built-in chrome. The popover is drawn below the item
 /// while it is open and may hold controls of its own, whose messages reach
 /// [`Self::update`] through [`ExtensionMsg::for_view`] and the item's key.
+/// An item added with a `TitleBarItemShape` may also show a text after the
+/// square, and a split item's body press reaches [`Self::update`] as
+/// `TitleBarBodyPressed` (#4039).
 pub trait TitleBarView: Send + 'static {
     /// Draw the inside of the control's square. Pure: no IO and no
     /// mutation. Its own presses are not delivered: the square's press
@@ -124,6 +243,40 @@ pub trait TitleBarView: Send + 'static {
     /// by default.
     fn update(&mut self, _message: ExtensionMsg) -> Task<Message> {
         Task::none()
+    }
+
+    /// The text after the control of an item sized to its content (#4039),
+    /// asked each time the title bar is drawn and measured. Pure, like
+    /// [`Self::control`]. `None`, the default, keeps the text the item was
+    /// added with. Not asked for an item added without a text.
+    fn text(&self, _cx: ViewContext<'_>) -> Option<Localized> {
+        None
+    }
+
+    /// Whether the item is hidden now (#4039): a hidden item takes no
+    /// width in the title bar, draws nothing and gets no press, from the
+    /// mouse or from a command; its popover closes. Asked after each
+    /// update; pure, like [`Self::control`]. Shown by default.
+    fn is_hidden(&self, _cx: ViewContext<'_>) -> bool {
+        false
+    }
+
+    /// Whether the item is drawn on (#4039): in the theme's selected fill
+    /// and ink, as a selected chip or tab is, for a mode that is on. Asked
+    /// each time the title bar is drawn; pure, like [`Self::control`].
+    /// Off by default.
+    fn is_on(&self, _cx: ViewContext<'_>) -> bool {
+        false
+    }
+
+    /// The tooltip of the item's control or body now, worded at run time
+    /// (a name, say). Asked each time the title bar is drawn; pure, like
+    /// [`Self::control`]. The text is only shown as the tooltip. `None`,
+    /// the default, shows the catalog label the item was added with. A
+    /// split item's arrow keeps its menu label, and the item's catalog
+    /// label still names it everywhere else (a menu row stays its own).
+    fn tooltip(&self, _cx: ViewContext<'_>) -> Option<Localized> {
+        None
     }
 }
 

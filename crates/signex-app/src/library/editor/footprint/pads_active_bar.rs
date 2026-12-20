@@ -12,7 +12,7 @@ use iced::{Length, Theme, Widget};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
 
-use crate::styles::{Spacing, TypeScale};
+use crate::styles::{Spacing, TextScale, TypeScale};
 use signex_widgets::active_bar::{ActiveBarButton, ActiveBarIcon, ActiveBarItem};
 use signex_widgets::theme_ext;
 
@@ -33,32 +33,35 @@ pub(crate) const EDITOR_BAR_CONTROL_HEIGHT: f32 = crate::styles::chrome_px(22.0 
 /// at the canvas's top right just under the Active Bar's band, so the two
 /// never overlap at any width (the 3D view, which has no DOF chips). Beside
 /// the chips the bar goes into their row instead (`standalone::dof_chip`).
-/// The band is that of an Active Bar drawn at `bar_size`.
+/// The band is that of an Active Bar drawn at `bar_size`; the bar draws at
+/// `scale`.
 pub fn mode_switcher_overlay<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
     i18n: &signex_i18n::I18n,
     trailing: Option<iced::Element<'a, LibraryMessage>>,
-    bar_size: crate::active_bar::ActiveBarSize,
+    (bar_size, scale): (crate::active_bar::ActiveBarSize, TextScale),
 ) -> iced::Element<'a, LibraryMessage> {
     let band = crate::active_bar::bar_band_bottom(&bar_size.metrics());
     container(iced::widget::column![
         iced::widget::Space::new().height(band),
-        mode_switcher_bar(editor, tokens, i18n, trailing)
+        mode_switcher_bar(editor, tokens, i18n, trailing, scale)
     ])
-    .padding(inset::horizontal(Spacing::default().m))
+    .padding(inset::horizontal(scale.spacing.m))
     .align_x(iced::alignment::Horizontal::Right)
     .width(Length::Fill)
     .height(Length::Fill)
     .boxed()
 }
 
-/// The framed footprint editor bar of [`mode_switcher_overlay`], unplaced.
+/// The framed footprint editor bar of [`mode_switcher_overlay`], unplaced,
+/// at `scale`.
 pub fn mode_switcher_bar<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
     i18n: &signex_i18n::I18n,
     trailing: Option<iced::Element<'a, LibraryMessage>>,
+    scale: TextScale,
 ) -> iced::Element<'a, LibraryMessage> {
     use crate::library::editor::footprint::state::mode::ModeSwitch;
     use crate::styles::Radii;
@@ -72,8 +75,8 @@ pub fn mode_switcher_bar<'a>(
         mode: EditorMode,
         on: bool,
         msg: LibraryMessage,
-        tokens: &ThemeTokens,
-        i18n: &signex_i18n::I18n,
+        (tokens, i18n): (&ThemeTokens, &signex_i18n::I18n),
+        scale: TextScale,
     ) -> iced::Element<'b, LibraryMessage> {
         let r = crate::styles::tokens::resolve(tokens);
         let hover = crate::styles::tokens::hover_overlay(tokens);
@@ -83,7 +86,7 @@ pub fn mode_switcher_bar<'a>(
             r.ink3
         };
         let mut label = text(signex_i18n::t!(i18n, mode.switch_label()))
-            .size(TypeScale::default().body)
+            .size(scale.type_scale.body)
             .color(ink);
         if on {
             label = label.font(iced::Font {
@@ -92,7 +95,7 @@ pub fn mode_switcher_bar<'a>(
             });
         }
         button(container(label).center_y(Length::Fixed(SEGMENT_H)))
-            .padding(inset::horizontal(Spacing::default().m))
+            .padding(inset::horizontal(scale.spacing.m))
             .on_press(msg)
             .style(bar_faces::mode_segment(
                 on,
@@ -106,10 +109,10 @@ pub fn mode_switcher_bar<'a>(
     fn toggle_3d<'b>(
         on: bool,
         msg: LibraryMessage,
-        tokens: &ThemeTokens,
-        i18n: &signex_i18n::I18n,
+        (tokens, i18n): (&ThemeTokens, &signex_i18n::I18n),
+        scale: TextScale,
     ) -> iced::Element<'b, LibraryMessage> {
-        let (ts, sp) = (TypeScale::default(), Spacing::default());
+        let (ts, sp) = (scale.type_scale, scale.spacing);
         let r = crate::styles::tokens::resolve(tokens);
         let ink = theme_ext::text_primary(tokens);
         let label_ink = if on {
@@ -137,7 +140,7 @@ pub fn mode_switcher_bar<'a>(
         signex_widgets::tooltip(toggle, tip, signex_widgets::tooltip::Position::Bottom).boxed()
     }
 
-    let sp = Spacing::default();
+    let sp = scale.spacing;
     let switch = ModeSwitch::of(editor.gui.state.mode, editor.gui.state.mode_before_3d);
     let send = |mode: EditorMode| LibraryMessage::PrimitiveEditorEvent {
         path: editor.path.clone(),
@@ -145,14 +148,20 @@ pub fn mode_switcher_bar<'a>(
     };
     let mut segments = row![].spacing(sp.xs).align_y(Alignment::Center);
     for mode in ModeSwitch::SEGMENTS {
-        segments = segments.push(segment(mode, switch.is_lit(mode), send(mode), tokens, i18n));
+        let lit = switch.is_lit(mode);
+        segments = segments.push(segment(mode, lit, send(mode), (tokens, i18n), scale));
     }
     let sunken = crate::styles::tokens::resolve(tokens).sunken;
     let segments = container(segments)
         .padding(sp.xs)
         .style(surface::rounded_fill(Some(sunken), Radii::GRAPHITE.control));
     // A click on the toggle goes back to the mode 3D was entered from.
-    let toggle = toggle_3d(switch.is_3d_on, send(switch.toggle_target), tokens, i18n);
+    let toggle = toggle_3d(
+        switch.is_3d_on,
+        send(switch.toggle_target),
+        (tokens, i18n),
+        scale,
+    );
 
     let mut bar = row![segments, toggle]
         .spacing(sp.m)

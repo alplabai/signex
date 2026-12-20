@@ -91,6 +91,7 @@ impl Signex {
     }
 
     /// `overwrite_their_changes`: the conflict card's Overwrite (#3197).
+    /// `agent_asked`: an agent asked for this save (#3835).
     pub(super) fn begin_primitive_save(
         &mut self,
         path: &std::path::Path,
@@ -98,8 +99,17 @@ impl Signex {
         save_as: Option<SaveAsOrigin>,
         cause: SaveCause,
         overwrite_their_changes: bool,
+        agent_asked: bool,
     ) -> anyhow::Result<Task<Message>> {
-        begin_primitive_save(self, path, mode, save_as, cause, overwrite_their_changes)
+        begin_primitive_save(
+            self,
+            path,
+            mode,
+            save_as,
+            cause,
+            overwrite_their_changes,
+            agent_asked,
+        )
     }
 
     /// Save the primitive at `path` now, on this thread, for the tests that
@@ -382,6 +392,21 @@ fn save_primitive_tab_for(
     path: &std::path::Path,
     cause: SaveCause,
 ) -> anyhow::Result<Task<Message>> {
+    // The one ambient-origin read of the primitive save path (#3835); a
+    // follow-up carries it on its queued ask. SS-1 removes it when it
+    // threads the subject into saves (ADR-0008 D3).
+    let agent_asked = app.agent.origin.is_agent();
+    save_primitive_tab_asked(app, path, cause, agent_asked)
+}
+
+/// [`Signex::save_primitive_tab_at`] for an ask whose origin is known:
+/// `agent_asked` reaches the write, or the follow-up queued for it.
+fn save_primitive_tab_asked(
+    app: &mut Signex,
+    path: &std::path::Path,
+    cause: SaveCause,
+    agent_asked: bool,
+) -> anyhow::Result<Task<Message>> {
     app.refuse_save_while_restoring(path)?;
     if app.document_state.document_saves.is_saving(path) {
         let Some(asker) = app.primitive_save_generation(path) else {
@@ -390,11 +415,11 @@ fn save_primitive_tab_for(
                 path.display()
             );
         };
-        if app
-            .document_state
-            .document_saves
-            .queue_follow_up(path.to_path_buf(), asker)
-        {
+        if app.document_state.document_saves.queue_follow_up_asked(
+            path.to_path_buf(),
+            asker,
+            agent_asked,
+        ) {
             crate::diagnostics::log_info(format!(
                 "[save] {} is still being written; it saves again when that write finishes",
                 path.display()
@@ -402,7 +427,7 @@ fn save_primitive_tab_for(
         }
         return Ok(Task::none());
     }
-    app.begin_primitive_save(path, ContainerWrite::Merge, None, cause, false)
+    app.begin_primitive_save(path, ContainerWrite::Merge, None, cause, false, agent_asked)
 }
 
 fn save_primitive_tab_replacing(
@@ -423,6 +448,8 @@ fn save_primitive_tab_replacing(
         Some(origin),
         SaveCause::Explicit,
         false,
+        // Save As of a library file comes from the person's dialog only.
+        false,
     )
 }
 
@@ -433,10 +460,12 @@ fn begin_primitive_save(
     save_as: Option<SaveAsOrigin>,
     cause: SaveCause,
     overwrite_their_changes: bool,
+    agent_asked: bool,
 ) -> anyhow::Result<Task<Message>> {
     let (mut write, generation, guard) = app.prepare_primitive_save(path, mode, cause)?;
     write.origin = save_as.as_ref().map(|origin| origin.from.clone());
     write.overwrite_their_changes = overwrite_their_changes;
+    write.project_local = super::project_local::project_local_check(app, path, agent_asked);
     let target = path.to_path_buf();
     Ok(Task::perform(
         async move {
@@ -527,6 +556,8 @@ fn prepare_primitive_save(
         others,
         origin: None,
         overwrite_their_changes: false,
+        // Set by the caller, which knows who asked.
+        project_local: None,
     };
     let guard = app
         .document_state
@@ -690,17 +721,23 @@ fn start_follow_up_save(app: &mut Signex, path: &std::path::Path) -> Task<Messag
     if app.document_state.document_saves.is_saving(path) {
         return Task::none();
     }
-    let asked = app.document_state.document_saves.take_follow_ups(path);
+    let asked = app
+        .document_state
+        .document_saves
+        .take_asked_follow_ups(path);
     let mut started = Vec::new();
-    for (asking, generation) in asked {
+    for ask in asked {
+        let asking = ask.path;
         // Only the editor that asked may be saved: one that replaced it
         // since holds a draft nobody asked to save.
-        if app.primitive_save_generation(&asking) != Some(generation)
+        if app.primitive_save_generation(&asking) != Some(ask.generation)
             || !app.document_state.is_document_dirty(&asking)
         {
             continue;
         }
-        match app.save_primitive_tab_at(&asking) {
+        // Runs after the asking request returned: the ask says who it
+        // was, never the origin of whatever runs now (#3835).
+        match save_primitive_tab_asked(app, &asking, SaveCause::Other, ask.agent_asked) {
             Ok(task) => started.push(task),
             Err(error) => app.report_save_failure("Save failed", &error),
         }

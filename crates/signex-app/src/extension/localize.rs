@@ -48,5 +48,6 @@ impl Signex {
             Arc::new(self.ui_state.active_keymap.labelled_in(&self.ui_state.i18n));
         self.document_view.panel_ctx.i18n = Arc::clone(&self.ui_state.i18n);
         self.ui_state.refresh_shortcut_sections();
+        self.ui_state.refresh_menu_row_width();
     }
 }

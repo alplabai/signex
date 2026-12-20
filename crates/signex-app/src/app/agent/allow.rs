@@ -61,10 +61,6 @@ pub(super) const WRITES_IN_PROJECT: &[&str] = &[
     "fabrication_outputs",
 ];
 
-/// Commands that write the person's own config, shared by all their
-/// projects: not on the channel, whatever the grant (#3250).
-pub(super) const WRITES_USER_CONFIG: &[&str] = &["project_save_checklist_template"];
-
 /// A window-only command and the form the channel takes in its place.
 const CHANNEL_FORM: &[(&str, &str)] = &[("annotate_schematic", "annotate_schematic_quietly")];
 
@@ -119,7 +115,8 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
             "`{id}` is the person's own; an agent takes back its step with `revert`"
         ));
     }
-    if WRITES_USER_CONFIG.contains(&id) {
+    // The catalog row's flag (#3250, #3686): the person's own config.
+    if meta.flags.writes_user_config {
         return Some(format!(
             "`{id}` writes the person's own config, shared by all their projects, so it is not on the agent channel"
         ));
@@ -156,50 +153,111 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
     None
 }
 
-/// Why `meta`, a command that reaches the network, is refused to a request
-/// whose `grants` do not name [`NETWORK_READ_GRANT`] (#3065), or `None`. The
-/// grant is the client's own opt-in, as `signex-cli --allow network-read`
-/// sends it; without it the channel stays offline.
-pub(super) fn network_refusal(meta: &CommandMetadata, grants: &[String]) -> Option<String> {
-    let reaches_network = signex_commands::capability::reaches_network(meta);
-    (reaches_network && !grants.iter().any(|grant| grant == NETWORK_READ_GRANT)).then(|| {
-        format!(
-            "`{}` reads from the network; the request's grants must name `{NETWORK_READ_GRANT}`",
-            meta.id
-        )
-    })
+/// Why `meta`, a command that reaches the network, is refused, or `None`.
+/// [`NETWORK_READ_GRANT`] is the person's grant (#3686): `person_grants`
+/// says whether they gave it for the request's project. The request's
+/// `client_grants` (#3065, as `signex-cli --allow network-read` sends them)
+/// can only narrow it: both must name it, so the channel stays offline
+/// unless the person and the client both opt in.
+pub(super) fn network_refusal(
+    meta: &CommandMetadata,
+    person_grants: impl FnOnce() -> bool,
+    client_grants: &[String],
+) -> Option<String> {
+    if !signex_commands::capability::reaches_network(meta) {
+        return None;
+    }
+    let id = meta.id;
+    if !person_grants() {
+        return Some(format!(
+            "`{id}` reads from the network; the person has not granted `{NETWORK_READ_GRANT}` to agents on its project"
+        ));
+    }
+    if client_grants
+        .iter()
+        .any(|grant| grant == NETWORK_READ_GRANT)
+    {
+        return None;
+    }
+    Some(format!(
+        "`{id}` reads from the network; the request's grants must name `{NETWORK_READ_GRANT}`"
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// #3065: a command that reads from the network is refused without the
-    /// grant, runs with it, and no catalog command is affected today.
-    #[test]
-    fn a_network_command_needs_the_network_read_grant() {
-        let query = CommandMetadata {
+    fn network_query() -> CommandMetadata {
+        CommandMetadata {
             id: "network_query",
             category: "library",
             flags: crate::command::catalog::CommandFlags::RUNS_HEADLESS,
             needs_network: true,
             ..CommandMetadata::DEFAULT
-        };
-        let why = network_refusal(&query, &["read".into(), "edit".into()])
-            .expect("refused without the grant");
-        assert!(why.contains("`network-read`"), "{why}");
-        assert_eq!(network_refusal(&query, &[]), Some(why));
+        }
+    }
+
+    /// #3065, #3686: a command that reads from the network runs only when
+    /// the person granted `network-read` and the client names it too; an
+    /// offline command needs neither, and no catalog command is affected
+    /// today.
+    #[test]
+    fn a_network_command_needs_the_network_read_grant() {
+        let query = network_query();
         let granted = ["read".to_string(), NETWORK_READ_GRANT.to_string()];
-        assert_eq!(network_refusal(&query, &granted), None);
+        assert_eq!(network_refusal(&query, || true, &granted), None);
+        let why = network_refusal(&query, || true, &["read".into(), "edit".into()])
+            .expect("refused without the client's grant");
+        assert!(
+            why.contains("the request's grants must name `network-read`"),
+            "{why}"
+        );
+        assert_eq!(network_refusal(&query, || true, &[]), Some(why));
         let offline = CommandMetadata {
             needs_network: false,
             ..query
         };
-        assert_eq!(network_refusal(&offline, &[]), None);
+        assert_eq!(network_refusal(&offline, || false, &[]), None);
         for name in crate::command::catalog::all_command_ids() {
             let meta = metadata_for(&id(name)).unwrap();
-            assert_eq!(network_refusal(meta, &[]), None, "{name}");
+            assert_eq!(network_refusal(meta, || false, &[]), None, "{name}");
         }
+    }
+
+    /// #3686: the client's own `network-read` claim does not widen what the
+    /// person granted: without the person's grant it is refused.
+    #[test]
+    fn a_clients_network_read_claim_without_the_persons_grant_is_refused() {
+        let claimed = [NETWORK_READ_GRANT.to_string()];
+        let why = network_refusal(&network_query(), || false, &claimed)
+            .expect("refused without the person's grant");
+        assert!(
+            why.contains("the person has not granted `network-read`"),
+            "{why}"
+        );
+    }
+
+    /// #3686: a person who granted `network-read` is narrowed by a client
+    /// that does not claim it: the request is refused.
+    #[test]
+    fn a_client_that_does_not_claim_network_read_narrows_the_persons_grant() {
+        let why = network_refusal(&network_query(), || true, &["read".into()])
+            .expect("the client narrowed the grant");
+        assert!(why.contains("the request's grants must name"), "{why}");
+    }
+
+    /// The person's grant is only asked for a command that reaches the
+    /// network, so an offline request never resolves its project for it.
+    #[test]
+    fn the_persons_grant_is_asked_only_for_a_network_command() {
+        let offline = CommandMetadata {
+            needs_network: false,
+            ..network_query()
+        };
+        let asked = std::cell::Cell::new(false);
+        assert_eq!(network_refusal(&offline, || asked.replace(true), &[]), None);
+        assert!(!asked.get());
     }
 
     fn id(name: &str) -> AppCommandId {
@@ -613,23 +671,59 @@ mod tests {
         }
     }
 
-    /// #3250: a command that writes the person's own config (a checklist
-    /// template, shared by all their projects) is not on the channel,
-    /// though it names a document.
+    fn writes_user_config() -> Vec<&'static str> {
+        let mut ids: Vec<&str> = crate::command::catalog::all_command_ids()
+            .filter(|name| {
+                metadata_for(&id(name)).is_some_and(|meta| meta.flags.writes_user_config)
+            })
+            .collect();
+        ids.sort_unstable();
+        ids
+    }
+
+    /// #3250, #3686: a command whose row writes the person's own config (a
+    /// checklist template, the layer strip's names and sets, a preference)
+    /// is not on the channel, whether or not it names a document.
     #[test]
     fn a_command_that_writes_the_users_config_is_off_the_channel() {
-        for name in WRITES_USER_CONFIG {
-            let meta = metadata_for(&id(name)).expect("in the catalog");
-            assert!(
-                meta.operands
-                    .iter()
-                    .any(|op| op.name == "document" && op.required),
-                "`{name}` names no document, so it needs no entry here"
-            );
+        for name in writes_user_config() {
             let why = refusal(&id(name)).unwrap_or_else(|| panic!("`{name}` was accepted"));
             assert!(why.contains("the person's own config"), "{name}: {why}");
         }
-        assert!(refusal(&id("project_save_checklist_template")).is_some());
+        let why = refusal(&id("project_save_checklist_template")).expect("refused");
+        assert!(why.contains("the person's own config"), "{why}");
+    }
+
+    /// #3686: the flag replaced the hand-kept `WRITES_USER_CONFIG` list, so
+    /// every row that list held keeps the flag, and the flagged set is
+    /// pinned: a row that joins or leaves it is a maintainer decision.
+    #[test]
+    fn the_user_config_rows_hold_the_old_list_and_are_pinned() {
+        let flagged = writes_user_config();
+        // The list as it stood before the flag (#3250): one row.
+        assert!(
+            flagged.contains(&"project_save_checklist_template"),
+            "the old list's row lost the flag"
+        );
+        assert_eq!(
+            flagged,
+            [
+                // The workspace layouts they apply are saved to the
+                // person's preferences (#3686 ruling).
+                "apply_layout_board",
+                "apply_layout_notebook",
+                "apply_layout_review",
+                "apply_layout_schematic",
+                // The layer strip's per-user names and sets (#3686 ruling).
+                "delete_layer_set",
+                "project_save_checklist_template",
+                // Workspace layouts, written to the person's preferences.
+                "reset_workspace_layout",
+                "set_layer_tab_names",
+                // The live ERC preference.
+                "toggle_live_erc",
+            ]
+        );
     }
 
     /// #2495: no extension command is on the agent channel in version 1,

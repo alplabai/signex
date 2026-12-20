@@ -38,8 +38,8 @@ use crate::keymap::AppCommandId;
 use crate::schematic_runtime::{SceneOverrides, ScreenTransform, build_schematic_scene};
 
 /// The size a render has when the call names none.
-pub(super) const DEFAULT_WIDTH: u32 = 1600;
-pub(super) const DEFAULT_HEIGHT: u32 = 1200;
+pub(super) const DEFAULT_WIDTH: u32 = 1024;
+pub(super) const DEFAULT_HEIGHT: u32 = 768;
 /// The margin round a whole document, a share of its longer side, and the
 /// smallest side the drawn rectangle has, mm.
 const MARGIN: f64 = 0.03;
