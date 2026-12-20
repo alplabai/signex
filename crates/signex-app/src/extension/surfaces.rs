@@ -12,7 +12,9 @@ use super::points::{
     ActiveBarRow, ExtensionPanelKind, FullWindowSurfaceKind, MenuRow, PcbBarGroup, Preferences,
     StartScreenSlot,
 };
-use super::{ExtensionHost, ExtensionMsg, PanelHeader, PreferenceValues, ViewContext};
+use super::{
+    ExtensionHost, ExtensionMsg, PanelHeader, PreferenceValues, StatusReadout, ViewContext,
+};
 use crate::keymap::{AppCommandId, ExtensionCommandName, ExtensionCommandNames};
 use signex_i18n::MessageId;
 
@@ -119,6 +121,21 @@ impl ExtensionHost {
                 Some(view.view(cx.with_shown(&self.shown, &entry.id)))
             })
             .unwrap_or_else(|| Space::new().boxed())
+    }
+
+    /// What the full-window surface `kind` says of its own view for the
+    /// status bar (#4109); `None` when it says nothing or no installed
+    /// extension registered the kind.
+    pub(crate) fn status_readout_full_window<'a>(
+        &'a self,
+        kind: FullWindowSurfaceKind,
+        cx: ViewContext<'a>,
+    ) -> Option<StatusReadout> {
+        let cx = cx.with_context(self.context());
+        self.installed.iter().find_map(|entry| {
+            let view = entry.points.full_window.view(kind.key())?;
+            view.status_readout(cx.with_shown(&self.shown, &entry.id))
+        })
     }
 
     /// Every menu bar row the extensions added. Owned: the menu context and

@@ -47,7 +47,9 @@ pub use signex_i18n::{ExtensionMessages, Localized, MessageId};
 pub(crate) use slots::TitleBarItem;
 pub use surfaces::PreferencePage;
 pub use title_bar_press::{TitleBarBodyPressed, TitleBarItemInvoked, TitleBarItemPart};
-pub use view::{ExtensionView, Page, PanelHeader, ProjectDataView, TitleBarView, ViewContext};
+pub use view::{
+    ExtensionView, Page, PanelHeader, ProjectDataView, StatusReadout, TitleBarView, ViewContext,
+};
 // The one extension id rule, the catalog row types a command is added with,
 // and its handler's refusal.
 pub use signex_commands::catalog::{CommandFlags, CommandMetadata};
@@ -153,6 +155,8 @@ mod shown_owner_tests;
 mod shown_tests;
 #[cfg(test)]
 mod slot_tests;
+#[cfg(test)]
+mod status_readout_tests;
 #[cfg(test)]
 mod surface_tests;
 #[cfg(test)]

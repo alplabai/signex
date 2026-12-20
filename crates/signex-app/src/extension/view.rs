@@ -259,6 +259,50 @@ pub trait ExtensionView: Send + 'static {
     fn escape(&self, _cx: ViewContext<'_>) -> Option<ExtensionMsg> {
         None
     }
+
+    /// What the status bar's zoom and cursor readouts show while this
+    /// full-window surface is on screen (#4109): the zoom and the cursor of
+    /// the view the surface draws. Only a full-window surface is asked.
+    /// Pure, like [`Self::view`]. `None`, the default, says the surface has
+    /// no camera: the readouts show their no-camera values, never those of
+    /// the editor canvas the surface covers.
+    fn status_readout(&self, _cx: ViewContext<'_>) -> Option<StatusReadout> {
+        None
+    }
+}
+
+/// What a full-window surface says of its own view in the status bar: the
+/// zoom and the cursor of the view it draws (#4109). A value left unset
+/// shows as the readout's no-camera value. Marked `#[non_exhaustive]` so it
+/// can grow; build it with [`Self::new`] and the `with_` methods.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
+pub struct StatusReadout {
+    /// The zoom of the view, in percent.
+    pub zoom_percent: Option<f64>,
+    /// The cursor over the view, in mm.
+    pub cursor_mm: Option<(f64, f64)>,
+}
+
+impl StatusReadout {
+    /// A readout with nothing set.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The zoom of the view, in percent.
+    #[must_use]
+    pub fn with_zoom_percent(mut self, zoom_percent: f64) -> Self {
+        self.zoom_percent = Some(zoom_percent);
+        self
+    }
+
+    /// The cursor over the view, in mm.
+    #[must_use]
+    pub fn with_cursor_mm(mut self, x: f64, y: f64) -> Self {
+        self.cursor_mm = Some((x, y));
+        self
+    }
 }
 
 /// The title bar item an extension draws (#3072): a compact control and

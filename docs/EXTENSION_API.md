@@ -1104,6 +1104,14 @@ key space with the extension's panels and Start-screen sections.
   so do a request that names its document and an undocked document window.
 - `Signex::full_window_surface` names the surface on screen;
   `ExtensionHost::full_window_surface` finds a registered one by key.
+- The status bar's zoom and cursor readouts describe the view the window
+  shows, so while a surface covers the main window they do not read the
+  editor canvas behind it (#4109). `ExtensionView::status_readout` returns
+  the zoom and the cursor of the view the surface draws, as a
+  `StatusReadout::new().with_zoom_percent(z).with_cursor_mm(x, y)`; a value
+  it leaves out, or a surface that returns `None` (the default), shows the
+  readout's no-camera value. Leaving the surface gives the editor's readout
+  back. `StatusReadout` is `#[non_exhaustive]`, so it can grow.
 
 #### A surface without the header {#full-window-chrome}
 
@@ -1874,6 +1882,9 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   change_groups}` (#4090; see "Change sets").
 - Added within version 1 (an addition, so the version stays 1): a leading
   icon on a sub-tab, `SubTab::icon` (#4090; see "Sub-tabs").
+- Added within version 1 (an addition, so the version stays 1): the status
+  bar readout of a full-window surface, `ExtensionView::status_readout` and
+  `StatusReadout` (#4109; see "Full-window surfaces").
 - Added within version 1 (an addition, so the version stays 1): centring the
   document viewer on given bounds at a given zoom, `ViewerState::centre_on`,
   and the editor's opening zoom, `document_viewer::default_zoom` (#4090; see
