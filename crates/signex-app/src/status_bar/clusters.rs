@@ -15,7 +15,7 @@ use super::graphite::{
     mono_message, mono_text, no_cursor_texts, panels_button, rule, selection_pill, snap_label,
     snap_pill, view_angle, zoom_text,
 };
-use super::{NotebookReadout, Readout};
+use super::{ExtensionReadout, NotebookReadout, Readout};
 use crate::app::StatusBarRequest;
 use crate::kit::{bar_faces, svg_glyph};
 use crate::styles::tokens::resolve;
@@ -67,6 +67,10 @@ pub(super) enum Segment {
     AssetsMissing,
     /// A Library Browser or component editor tab's state summary (#2262).
     Library,
+    /// The text a full-window surface puts at the left (#4109).
+    SurfaceLeft,
+    /// The text a full-window surface puts at the right (#4109).
+    SurfaceRight,
     Zoom,
     Panels,
 }
@@ -74,6 +78,9 @@ pub(super) enum Segment {
 /// The segments `r` shows, left to right.
 pub(super) fn segments(r: &Readout<'_>) -> Vec<Segment> {
     use Segment as S;
+    if let Some(surface) = &r.surface.extension {
+        return extension_segments(surface);
+    }
     if r.surface.no_document {
         return no_document_segments(r);
     }
@@ -122,6 +129,29 @@ pub(super) fn segments(r: &Readout<'_>) -> Vec<Segment> {
         out.push(S::Rule);
     }
     out.extend([S::Zoom, S::Panels]);
+    out
+}
+
+/// The bar under a full-window surface (#4109): only what the surface
+/// supplies. The cursor, then its left text; the free room; its right text,
+/// then the zoom. No editor segment and no Panels, so a surface that supplies
+/// nothing gets a bar with nothing on it.
+fn extension_segments(surface: &ExtensionReadout) -> Vec<Segment> {
+    use Segment as S;
+    let mut out = Vec::new();
+    if surface.has_cursor {
+        out.push(S::Cursor);
+    }
+    if surface.left.is_some() {
+        out.push(S::SurfaceLeft);
+    }
+    out.push(S::Spacer);
+    if surface.right.is_some() {
+        out.push(S::SurfaceRight);
+    }
+    if surface.has_zoom {
+        out.push(S::Zoom);
+    }
     out
 }
 
@@ -178,6 +208,7 @@ fn right_side_start(body: &[Segment]) -> usize {
             matches!(
                 segment,
                 Segment::Variant
+                    | Segment::SurfaceRight
                     | Segment::Selection
                     | Segment::BoardCounters
                     | Segment::ViewAngle
@@ -201,6 +232,17 @@ fn segment_row<'a>(
         .align_y(iced::Alignment::Center)
 }
 
+/// `shown` split into the body and the Panels button. The bar ends in
+/// Panels, but not under a full-window surface (#4109): then Panels is empty.
+fn split_panels(shown: &[Segment]) -> (&[Segment], &[Segment]) {
+    let panels_from = if shown.last() == Some(&Segment::Panels) {
+        shown.len() - 1
+    } else {
+        shown.len()
+    };
+    shown.split_at(panels_from)
+}
+
 /// The Graphite status bar: the [`segments`] of `r`. Panels is laid out
 /// first and the right side next, so a narrow window clips the left side
 /// and never pushes Panels past the edge (mockup row 6).
@@ -210,7 +252,7 @@ pub(super) fn view<'a>(
     i18n: &I18n,
 ) -> Element<'a, StatusBarRequest> {
     let shown = segments(r);
-    let (body, panels) = shown.split_at(shown.len().saturating_sub(1));
+    let (body, panels) = split_panels(&shown);
     let (left, right) = body.split_at(right_side_start(body));
     let mut main: Row<Element<'a, StatusBarRequest>> = Row::new()
         .spacing(BAR_GAP)
@@ -305,6 +347,13 @@ fn segment_view<'a>(
         Segment::Library => mono_message(r.surface.library.clone()?, ink)
             .wrapping(iced::widget::text::Wrapping::None)
             .ellipsis(iced::widget::text::Ellipsis::End)
+            .boxed(),
+        Segment::SurfaceLeft => mono_text(r.surface.extension.as_ref()?.left.clone()?, ink)
+            .wrapping(iced::widget::text::Wrapping::None)
+            .ellipsis(iced::widget::text::Ellipsis::End)
+            .boxed(),
+        Segment::SurfaceRight => mono_text(r.surface.extension.as_ref()?.right.clone()?, ink)
+            .wrapping(iced::widget::text::Wrapping::None)
             .boxed(),
         Segment::Zoom => mono_message(zoom_text(i18n, r.zoom), muted).boxed(),
         Segment::Panels => panels(tokens, i18n),
@@ -614,6 +663,7 @@ mod tests {
             focused_pin: None,
             variant: None,
             notebook: None,
+            extension: None,
         }
     }
 
@@ -973,5 +1023,96 @@ mod tests {
             assert_eq!(right(&with).len(), 2, "{width}: {with:?}");
             assert_eq!(right(&with), right(&without), "{width}");
         }
+    }
+
+    /// A surface's bar with the editor's segments all asked for: a variant,
+    /// a selection, missing libraries and assets, a running save.
+    fn surface_readout(left: bool, right: bool, cursor: bool, zoom: bool) -> Readout<'static> {
+        let i18n = I18n::en_us();
+        let surface = SurfaceReadout {
+            extension: Some(ExtensionReadout {
+                left: left.then(|| "Supply".to_string()),
+                right: right.then(|| "Ready".to_string()),
+                has_cursor: cursor,
+                has_zoom: zoom,
+            }),
+            missing_libraries: 2,
+            missing_assets: 1,
+            ..board_surface(&i18n)
+        };
+        let mut r = readout(None, surface);
+        r.selection = Some(t!(
+            i18n,
+            ids::PANELS_STATUS_BAR_SELECTION_KINDS,
+            "count" => 2,
+            "kinds" => "2 components"
+        ));
+        r.pending_git_commits = 1;
+        r
+    }
+
+    /// #4109: under a full-window surface the bar is its left text, the free
+    /// room and its right text; none of the editor's segments, Panels
+    /// included.
+    #[test]
+    fn under_a_surface_the_bar_is_its_two_texts_and_nothing_of_the_editors() {
+        let r = surface_readout(true, true, false, false);
+        assert_eq!(segments(&r), [S::SurfaceLeft, S::Spacer, S::SurfaceRight]);
+        let (_, panels) = split_panels(&segments(&r));
+        assert!(panels.is_empty(), "no Panels button");
+    }
+
+    /// The cursor and the zoom are on the bar only when the surface gave them.
+    #[test]
+    fn the_cursor_and_the_zoom_show_only_when_the_surface_supplies_them() {
+        let shown = |cursor, zoom| segments(&surface_readout(true, true, cursor, zoom));
+        assert_eq!(
+            shown(true, true),
+            [
+                S::Cursor,
+                S::SurfaceLeft,
+                S::Spacer,
+                S::SurfaceRight,
+                S::Zoom
+            ]
+        );
+        assert_eq!(
+            shown(true, false),
+            [S::Cursor, S::SurfaceLeft, S::Spacer, S::SurfaceRight]
+        );
+        assert_eq!(
+            shown(false, true),
+            [S::SurfaceLeft, S::Spacer, S::SurfaceRight, S::Zoom]
+        );
+    }
+
+    /// A surface that supplies nothing gets a bar with nothing on it.
+    #[test]
+    fn a_surface_that_supplies_nothing_gets_an_empty_bar() {
+        let r = surface_readout(false, false, false, false);
+        assert_eq!(segments(&r), [S::Spacer]);
+    }
+
+    /// Without a surface the bar is the editor's, as before.
+    #[test]
+    fn without_a_surface_the_bar_is_the_editors() {
+        let i18n = I18n::en_us();
+        let mut r = readout(None, board_surface(&i18n));
+        r.surface.extension = None;
+        assert!(segments(&r).contains(&S::Panels));
+        assert!(segments(&r).contains(&S::GridSnap));
+    }
+
+    /// The bar as drawn: the surface's two texts, the left one before the
+    /// right one, and no editor text and no Panels button.
+    #[test]
+    fn the_drawn_bar_of_a_surface_holds_only_its_texts() {
+        let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteLight);
+        let r = surface_readout(true, true, false, false);
+        let size = iced::Size::new(900.0, 40.0);
+        let texts = crate::layout_probe::lay_out_texts(view(&r, &tokens, &I18n::en_us()), size);
+        let shown: Vec<&str> = texts.iter().map(|t| t.text.as_str()).collect();
+        assert_eq!(shown, ["Supply", "Ready"], "{texts:?}");
+        assert!(texts[0].bounds.x < texts[1].bounds.x, "{texts:?}");
     }
 }

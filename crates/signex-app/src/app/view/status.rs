@@ -133,6 +133,7 @@ fn view_status_bar(app: &Signex, window_id: iced::window::Id) -> Element<'_, Mes
             focused_pin,
             variant: app.status_variant(window_id),
             notebook: app.status_notebook(window_id),
+            extension: app.status_extension(window_id),
         },
         &app.ui_state.i18n,
     );

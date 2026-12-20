@@ -115,6 +115,15 @@ impl Signex {
         status_tool(self, window_id)
     }
 
+    /// What a full-window surface covering `window_id` puts on its status
+    /// bar, written out (#4109); `None` while no surface covers it.
+    pub(crate) fn status_extension(
+        &self,
+        window_id: iced::window::Id,
+    ) -> Option<crate::status_bar::ExtensionReadout> {
+        status_extension(self, window_id)
+    }
+
     /// The zoom, in percent, of the canvas `window_id` is showing.
     pub(crate) fn status_zoom(&self, window_id: iced::window::Id) -> f64 {
         status_zoom(self, window_id)
@@ -183,6 +192,23 @@ fn status_surface(app: &Signex, window_id: iced::window::Id) -> Surface<'_> {
     } else {
         Surface::Schematic
     }
+}
+
+fn status_extension(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Option<crate::status_bar::ExtensionReadout> {
+    let Surface::Extension(readout) = app.status_surface(window_id) else {
+        return None;
+    };
+    let readout = readout.unwrap_or_default();
+    let i18n = &app.ui_state.i18n;
+    Some(crate::status_bar::ExtensionReadout {
+        left: readout.left.as_ref().map(|text| text.render(i18n)),
+        right: readout.right.as_ref().map(|text| text.render(i18n)),
+        has_cursor: readout.cursor_mm.is_some(),
+        has_zoom: readout.zoom_percent.is_some(),
+    })
 }
 
 fn status_symbol_editor(app: &Signex, window_id: iced::window::Id) -> Option<&SymbolDocument> {

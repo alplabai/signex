@@ -2,7 +2,7 @@
 //! with. A GUI adapter: it stays out of `app/core/` (ADR-0006).
 
 use iced::{Element, Task};
-use signex_i18n::{I18n, Localized};
+use signex_i18n::{I18n, Localized, Translatable};
 use signex_types::theme::ThemeTokens;
 
 use super::context::{EMPTY, ExtensionContext};
@@ -260,28 +260,34 @@ pub trait ExtensionView: Send + 'static {
         None
     }
 
-    /// What the status bar's zoom and cursor readouts show while this
-    /// full-window surface is on screen (#4109): the zoom and the cursor of
+    /// What the status bar shows while this full-window surface is on
+    /// screen (#4109): a text at each end, and the zoom and the cursor of
     /// the view the surface draws. Only a full-window surface is asked.
-    /// Pure, like [`Self::view`]. `None`, the default, says the surface has
-    /// no camera: the readouts show their no-camera values, never those of
-    /// the editor canvas the surface covers.
+    /// Pure, like [`Self::view`]. The bar shows only what is supplied, so
+    /// `None`, the default, gives an empty bar, never the readouts of the
+    /// editor the surface covers.
     fn status_readout(&self, _cx: ViewContext<'_>) -> Option<StatusReadout> {
         None
     }
 }
 
-/// What a full-window surface says of its own view in the status bar: the
-/// zoom and the cursor of the view it draws (#4109). A value left unset
-/// shows as the readout's no-camera value. Marked `#[non_exhaustive]` so it
-/// can grow; build it with [`Self::new`] and the `with_` methods.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+/// What a full-window surface puts on the status bar (#4109): a text at the
+/// left, a text at the right, and the zoom and the cursor of the view it
+/// draws. While a surface covers the window the bar shows only what it
+/// supplies here; a value left unset is not on the bar. Marked
+/// `#[non_exhaustive]` so it can grow; build it with [`Self::new`] and the
+/// `with_` methods.
+#[derive(Debug, Clone, PartialEq, Default)]
 #[non_exhaustive]
 pub struct StatusReadout {
     /// The zoom of the view, in percent.
     pub zoom_percent: Option<f64>,
     /// The cursor over the view, in mm.
     pub cursor_mm: Option<(f64, f64)>,
+    /// The text at the left of the bar.
+    pub left: Option<Translatable>,
+    /// The text at the right of the bar, before the zoom.
+    pub right: Option<Translatable>,
 }
 
 impl StatusReadout {
@@ -301,6 +307,21 @@ impl StatusReadout {
     #[must_use]
     pub fn with_cursor_mm(mut self, x: f64, y: f64) -> Self {
         self.cursor_mm = Some((x, y));
+        self
+    }
+
+    /// The text at the left of the bar: a catalog message, the extension's
+    /// own included.
+    #[must_use]
+    pub fn with_left(mut self, text: impl Into<Translatable>) -> Self {
+        self.left = Some(text.into());
+        self
+    }
+
+    /// The text at the right of the bar, before the zoom.
+    #[must_use]
+    pub fn with_right(mut self, text: impl Into<Translatable>) -> Self {
+        self.right = Some(text.into());
         self
     }
 }

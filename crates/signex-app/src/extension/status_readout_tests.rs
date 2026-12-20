@@ -31,7 +31,7 @@ impl ExtensionView for Surface {
     }
 
     fn status_readout(&self, _cx: ViewContext<'_>) -> Option<StatusReadout> {
-        *self.said.lock().expect("said")
+        self.said.lock().expect("said").clone()
     }
 }
 
@@ -137,6 +137,8 @@ fn leaving_the_surface_gives_the_editors_readout_back() {
             .with_cursor_mm(3.0, 4.0),
     ));
     let (zoom, cursor) = (app.status_zoom(window), app.status_cursor(window));
+    assert_ne!(zoom, NO_CAMERA_ZOOM, "fixture: the editor is zoomed");
+    assert_eq!(cursor, (7.0, 8.0), "fixture: the editor's cursor");
     enter(&mut app);
     assert_ne!(app.status_zoom(window), zoom, "the surface's own");
     leave(&mut app);
@@ -150,11 +152,53 @@ fn another_window_keeps_reading_its_own_canvas() {
     enter(&mut app);
     let other = iced::window::Id::unique();
     let sheet = crate::canvas::CanvasSlot::new();
+    sheet.set_viewport(iced::Rectangle::new(
+        iced::Point::ORIGIN,
+        iced::Size::new(800.0, 600.0),
+    ));
+    assert!(sheet.zoom_about_centre(false, 1.5));
+    let own = sheet.zoom_percent();
     app.interaction_state.canvases.insert(other, sheet);
-    assert_eq!(app.status_zoom(other), 100.0, "its canvas at its default");
-    assert_ne!(
-        app.status_zoom(other),
-        app.interaction_state.canvas.zoom_percent(),
-        "not the main window's hidden canvas"
-    );
+    assert_ne!(own, NO_CAMERA_ZOOM, "fixture: its own zoom stands out");
+    assert_eq!(app.status_zoom(other), own, "its own canvas");
+}
+
+fn said_text(text: &str) -> signex_i18n::Translatable {
+    signex_i18n::Translatable::verbatim(signex_i18n::UserText::new(text.to_owned()))
+}
+
+/// The bar's texts and flags reach it written out, and a value the surface
+/// leaves out is not on the bar.
+#[test]
+fn a_surfaces_texts_and_values_reach_the_bar() {
+    let said = StatusReadout::new()
+        .with_left(said_text("Supply"))
+        .with_right(said_text("Ready"))
+        .with_zoom_percent(42.0);
+    let (mut app, window, _said) = app(Some(said));
+    enter(&mut app);
+    let bar = app.status_extension(window).expect("a surface covers it");
+    assert_eq!(bar.left.as_deref(), Some("Supply"));
+    assert_eq!(bar.right.as_deref(), Some("Ready"));
+    assert!(bar.has_zoom && !bar.has_cursor, "{bar:?}");
+}
+
+/// A surface that supplies nothing has a bar with nothing on it.
+#[test]
+fn a_surface_that_supplies_nothing_has_nothing_on_its_bar() {
+    let (mut app, window, _said) = app(None);
+    enter(&mut app);
+    let bar = app.status_extension(window).expect("a surface covers it");
+    assert_eq!(bar, crate::status_bar::ExtensionReadout::default());
+}
+
+/// Leaving the surface brings the editor's bar back: no surface readout.
+#[test]
+fn leaving_the_surface_brings_the_editors_bar_back() {
+    let (mut app, window, _said) = app(Some(StatusReadout::new().with_left(said_text("Supply"))));
+    assert!(app.status_extension(window).is_none(), "before entering");
+    enter(&mut app);
+    assert!(app.status_extension(window).is_some(), "while entered");
+    leave(&mut app);
+    assert!(app.status_extension(window).is_none(), "after leaving");
 }

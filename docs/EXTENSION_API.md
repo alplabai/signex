@@ -1104,14 +1104,19 @@ key space with the extension's panels and Start-screen sections.
   so do a request that names its document and an undocked document window.
 - `Signex::full_window_surface` names the surface on screen;
   `ExtensionHost::full_window_surface` finds a registered one by key.
-- The status bar's zoom and cursor readouts describe the view the window
-  shows, so while a surface covers the main window they do not read the
-  editor canvas behind it (#4109). `ExtensionView::status_readout` returns
-  the zoom and the cursor of the view the surface draws, as a
-  `StatusReadout::new().with_zoom_percent(z).with_cursor_mm(x, y)`; a value
-  it leaves out, or a surface that returns `None` (the default), shows the
-  readout's no-camera value. Leaving the surface gives the editor's readout
-  back. `StatusReadout` is `#[non_exhaustive]`, so it can grow.
+- While a surface covers the main window the status bar shows only what the
+  surface supplies, and none of the editor behind it (#4109): not its zoom
+  and cursor, and not its Grid and Snap, tool, selection, layer, variant,
+  notebook or missing-library and missing-asset segments, nor the Panels
+  button. `ExtensionView::status_readout` returns a
+  `StatusReadout::new().with_left(text).with_right(text).with_zoom_percent(z)
+  .with_cursor_mm(x, y)`: a text at the left, a text at the right (before
+  the zoom), and the zoom and the cursor of the view the surface draws. The
+  texts are catalog messages (`impl Into<Translatable>`, the extension's own
+  included). A value it leaves out is not on the bar, and a surface that
+  returns `None` (the default) gets an empty bar. Leaving the surface gives
+  the editor's bar back unchanged. `StatusReadout` is `#[non_exhaustive]`, so
+  it can grow.
 
 #### A surface without the header {#full-window-chrome}
 
