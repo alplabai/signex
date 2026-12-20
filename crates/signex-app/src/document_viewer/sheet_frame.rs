@@ -15,10 +15,13 @@ pub(super) fn sheet_frame(sheet: &SchematicSheet) -> Vec<FramePrimitive> {
     metadata.sheet_variables = sheet.variables.clone();
     let special = SpecialStrings {
         metadata,
+        // The viewer is handed a sheet, not its file: no name or path, and the
+        // sheet counts as the one sheet of its own project, as a lone loose
+        // sheet does in the editor.
         path: std::path::PathBuf::new(),
         filename: String::new(),
         sheet_name: String::new(),
-        sheet_number: None,
+        sheet_number: Some(1),
         sheet_count: 1,
     };
     let (w, h) = sheet.paper_mm();

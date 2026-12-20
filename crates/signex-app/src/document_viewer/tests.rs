@@ -344,7 +344,10 @@ fn a_viewed_sheet_paints_the_grid_over_its_paper() {
     let mut colors = canvas_colors(ThemeId::GraphiteLight);
     colors.paper = colors.background;
     let (grid, body) = (packed(colors.grid), packed(colors.body));
+    let line =
+        iced::advanced::graphics::color::pack(super::program::frame_line_ink(&colors)).components();
     assert_ne!(grid, body, "the test tells the grid from the frame");
+    assert_ne!(grid, line, "the test tells the grid from the frame lines");
     let (drawn, _) = backdrop_of(&titled_sheet(), &colors);
     assert!(drawn.contains(&grid), "the grid dots are drawn");
 }
@@ -352,10 +355,16 @@ fn a_viewed_sheet_paints_the_grid_over_its_paper() {
 #[test]
 fn a_viewed_sheet_paints_its_frame_lines_and_title_block_text() {
     let colors = canvas_colors(ThemeId::GraphiteLight);
-    let body = packed(colors.body);
-    assert_ne!(body, packed(colors.paper), "the test tells the ink apart");
+    let line =
+        iced::advanced::graphics::color::pack(super::program::frame_line_ink(&colors)).components();
+    assert_ne!(
+        line,
+        packed(colors.body),
+        "the test tells the ink from body"
+    );
+    assert_ne!(line, packed(colors.paper), "the test tells the ink apart");
     let (drawn, text) = backdrop_of(&titled_sheet(), &colors);
-    assert!(drawn.contains(&body), "the frame lines are drawn");
+    assert!(drawn.contains(&line), "the frame lines draw in line_strong");
     assert!(text, "the title block and zone text are emitted");
 }
 

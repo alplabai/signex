@@ -13,14 +13,14 @@ use signex_renderer::pcb::{PcbRenderer, PcbSnapshot};
 use signex_renderer::schematic::ViewRenderer;
 use signex_renderer::theme::ResolvedTheme;
 use signex_types::schematic::SchematicSheet;
-use signex_types::theme::CanvasColors;
+use signex_types::theme::{CanvasColors, ThemeId, canvas_colors, theme_tokens};
 
 use super::highlight::{highlight_boxes, union};
 use super::sheet_frame::sheet_frame;
 use super::{ViewedDocument, ViewerMsg, ViewerState};
 use crate::canvas::grid::GRID_SIZES_MM;
 use crate::canvas::paper::{FrameInk, PaperLook, paint_paper_and_grid, paint_sheet_frame};
-use crate::canvas::{Camera, WheelMode};
+use crate::canvas::{Camera, GraphiteCanvasInk, WheelMode};
 use crate::preview_gesture::{GestureInput, PreviewView};
 use crate::render_config::GridStyle;
 use crate::renderer_scene_canvas::{SceneDrawOptions, draw_scene_with_world_to_screen};
@@ -328,10 +328,23 @@ pub(super) fn paint_sheet_backdrop<R: GeometryRenderer>(
     };
     paint_paper_and_grid(frame, &editor_camera, bounds, (w as f32, h as f32), &look);
     let ink = FrameInk {
-        line: color(colors.body),
+        line: frame_line_ink(colors),
         text: color(colors.body),
     };
     paint_sheet_frame(frame, &editor_camera, bounds, &sheet_frame(sheet), ink, 1.0);
+}
+
+/// The frame's line ink: the editor's `line_strong` of the theme whose canvas
+/// colours these are. Colours of no theme (the viewer is handed canvas colours,
+/// not a theme) fall back to the body ink.
+pub(super) fn frame_line_ink(colors: &CanvasColors) -> Color {
+    [ThemeId::GraphiteLight, ThemeId::GraphiteDark]
+        .into_iter()
+        .find(|id| canvas_colors(*id) == *colors)
+        .map_or_else(
+            || color(colors.body),
+            |id| GraphiteCanvasInk::from_tokens(&theme_tokens(id)).line_strong,
+        )
 }
 
 fn transform(camera: ViewCamera) -> ScreenTransform {
