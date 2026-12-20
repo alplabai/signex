@@ -8,7 +8,10 @@ use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::{Row, Space, container, scrollable, stack, svg};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget};
 
+use signex_i18n::I18n;
+
 use super::{DocTabShellStyle, filled, medium};
+use crate::chips::{ChipMetrics, ChipTone, count_pill, count_text};
 use crate::theme_ext::HAIRLINE;
 use crate::{Label, button, text};
 
@@ -18,6 +21,8 @@ pub struct SubTab<'a, M> {
     pub label: Label<'a>,
     /// A monochrome glyph before the label, tinted with the label's ink.
     pub icon: Option<svg::Handle>,
+    /// A count, written out, drawn as a pill right after the label.
+    pub count: Option<String>,
     pub tag: Option<Element<'a, M>>,
 }
 
@@ -26,8 +31,18 @@ impl<'a, M> SubTab<'a, M> {
         Self {
             label: label.into(),
             icon: None,
+            count: None,
             tag: None,
         }
+    }
+
+    /// A count pill after the label, before any tag: `count` in the digits
+    /// and grouping of `i18n`, capped as the chips cap a count
+    /// ([`chips::count_text`]), in the pill the tab chips draw a count in
+    /// ([`chips::count_pill`]).
+    pub fn count(mut self, i18n: &I18n, count: u32) -> Self {
+        self.count = Some(count_text(i18n, count));
+        self
     }
 
     /// A glyph before the label, one text size square and the sub-tab's
@@ -141,8 +156,8 @@ impl<'a, M: Clone + 'a> SubTabs<'a, M> {
     }
 }
 
-/// What is inside a sub-tab's face: the icon if any, the label, the tag if
-/// any, `sub_inner_gap` apart.
+/// What is inside a sub-tab's face: the icon if any, the label, the count
+/// pill if any, the tag if any, `sub_inner_gap` apart.
 pub(super) fn content<'a, M: 'a>(
     tab: SubTab<'a, M>,
     look: SubTabLook,
@@ -174,6 +189,17 @@ pub(super) fn content<'a, M: 'a>(
         );
     }
     content = content.push(label.boxed());
+    if let Some(count) = tab.count {
+        let tone = ChipTone {
+            fill: s.line_soft,
+            ink: s.ink2,
+        };
+        content = content.push(count_pill(
+            count,
+            tone,
+            ChipMetrics::from_text_size(m.text_size),
+        ));
+    }
     if let Some(tag) = tab.tag {
         content = content.push(tag);
     }

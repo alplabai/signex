@@ -1592,7 +1592,11 @@ optional leading icon, `SubTab::icon(handle)`, an `iced::widget::svg::Handle`
 like the one `kit::icon_chip` takes. The icon is one text size square, in
 the sub-tab's ink, and sits the strip's inner gap before the label, so the
 label moves right by the icon and the gap and keeps its place on the line.
-A sub-tab with no icon is drawn as before. It is a widget, not an extension
+A sub-tab with no icon is drawn as before. `SubTab::count(i18n, n)` adds a
+count pill after the label and before any tag, one inner gap from each: the
+count in the locale's digits, capped at "999+" as the chips cap it, in the
+pill the tab chips draw a count in (`chips::count_pill`), at the badge
+height. A sub-tab with no count has no pill. It is a widget, not an extension
 point, and does not change `API_VERSION`.
 
 ## Graphite kit pieces
@@ -1881,7 +1885,8 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   change_set_with}`, and change sets grouped by document, `cards::{ChangeGroup,
   change_groups}` (#4090; see "Change sets").
 - Added within version 1 (an addition, so the version stays 1): a leading
-  icon on a sub-tab, `SubTab::icon` (#4090; see "Sub-tabs").
+  icon on a sub-tab, `SubTab::icon`, and a count pill after its label,
+  `SubTab::count` (#4090; see "Sub-tabs").
 - Added within version 1 (an addition, so the version stays 1): the status
   bar readout of a full-window surface, `ExtensionView::status_readout` and
   `StatusReadout` (#4109; see "Full-window surfaces").

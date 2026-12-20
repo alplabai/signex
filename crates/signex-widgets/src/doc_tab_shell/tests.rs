@@ -204,3 +204,60 @@ fn without_an_icon_the_face_is_todays() {
     let gap = children[1].x - (children[0].x + children[0].width);
     assert!((gap - s.metrics.sub_inner_gap).abs() < 0.01, "{children:?}");
 }
+
+/// The count pill comes right after the label, one inner gap apart, and
+/// before the tag, one gap after the pill; it is the chips' badge height.
+#[test]
+fn a_count_pill_follows_the_label_and_comes_before_the_tag() {
+    let s = style(ThemeId::GraphiteLight);
+    let tab = SubTab::new(label("Changes"))
+        .count(signex_i18n::I18n::en_us_ref(), 12)
+        .tag(Space::new().width(4.0).boxed());
+    let children = face_children(tab, &s);
+    assert_eq!(children.len(), 3, "label, count and tag");
+    let (text, pill, tag) = (children[0], children[1], children[2]);
+    let gap = s.metrics.sub_inner_gap;
+    assert!(
+        (pill.x - (text.x + text.width + gap)).abs() < 0.01,
+        "{children:?}"
+    );
+    assert!(
+        (tag.x - (pill.x + pill.width + gap)).abs() < 0.01,
+        "{children:?}"
+    );
+    let badge = crate::chips::ChipMetrics::from_text_size(s.metrics.text_size).badge_height;
+    assert!((pill.height - badge).abs() < 0.01, "{pill:?} vs {badge}");
+}
+
+/// With an icon too, the face reads icon, label, count in that order, and
+/// the label keeps the place the icon gives it.
+#[test]
+fn the_icon_label_and_count_read_in_that_order() {
+    let s = style(ThemeId::GraphiteDark);
+    let tab = SubTab::new(label("Changes"))
+        .icon(glyph())
+        .count(signex_i18n::I18n::en_us_ref(), 3);
+    let children = face_children(tab, &s);
+    assert_eq!(children.len(), 3, "icon, label, count");
+    assert!(children[0].x < children[1].x && children[1].x < children[2].x);
+    let plain = face_children(SubTab::new(label("Changes")).icon(glyph()), &s);
+    assert!((plain[1].x - children[1].x).abs() < 0.01, "label moved");
+}
+
+/// A count is written in the locale's digits and capped as the chips cap it.
+#[test]
+fn a_count_is_written_as_the_chips_write_it() {
+    let i18n = signex_i18n::I18n::en_us_ref();
+    let text = |n| SubTab::<Msg>::new(label("Changes")).count(i18n, n).count;
+    assert_eq!(text(0).as_deref(), Some("0"));
+    assert_eq!(text(7).as_deref(), Some("7"));
+    assert_eq!(text(1000).as_deref(), Some("999+"));
+}
+
+/// Without a count the face has no pill: the label then the tag, as before.
+#[test]
+fn without_a_count_the_face_has_no_pill() {
+    let s = style(ThemeId::GraphiteLight);
+    let tab = SubTab::new(label("Changes")).tag(Space::new().width(4.0).boxed());
+    assert_eq!(face_children(tab, &s).len(), 2, "label and tag only");
+}
