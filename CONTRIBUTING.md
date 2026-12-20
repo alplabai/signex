@@ -542,9 +542,12 @@ them, so the rest is on the author.
   document or tab switch) runs the ADR-0003 D2 flush first (the `finish_pending` contract; in code,
   `settle_pending_solve` in the footprint editor and the `SaveBarrier` wait
   for document writes), and undo snapshots are only of finished states.
-- **Persistence:** document writes go through
-  `signex_types::atomic_io::atomic_write`. External input is never
-  `unwrap`ped. Failures reach the Messages panel.
+- **Persistence.** Preserve atomic document replacement and follow the
+  [storage contracts](docs/architecture/write-ledger.md) for the current
+  migration stage. Route new or edited core IO through the appropriate
+  port under [ADR-0006](docs/architecture/adr-0006-application-core.md)
+  and the [IO census](docs/architecture/io-census.md). Never unwrap external
+  input. Report failures in Messages and through the calling interface.
 - **Files:** production files stay under the god-file cap
   (`scripts/check_file_size.sh`). Split by domain into a folder (`foo/mod.rs`
   plus `foo/<concern>.rs`) without a redundant prefix. One decision, one
@@ -552,52 +555,32 @@ them, so the rest is on the author.
 
 ## Engineering reliability
 
-> An engineer must be able to trust both the results Signex produces and its ability to recognize when those results cannot be trusted.
+The [Engineering Reliability Doctrine](docs/ENGINEERING_RELIABILITY.md)
+applies to all contributions. For a change that affects an engineering
+result or user work, follow the result to the person or system that acts on
+it. Check what that recipient would conclude if a required input were
+missing, a calculation failed or the underlying design changed.
 
-Engineering reliability carries the same weight as the architecture rules
-above. A detected failure is preferable to an undetected incorrect result.
-The doctrine, its rules, the reviewer checklist and the known gaps on trunk
-("Where trunk stands") are in
-[docs/ENGINEERING_RELIABILITY.md](docs/ENGINEERING_RELIABILITY.md).
-The split below says what review enforces on your change today and what is
-still being introduced. Trunk itself still has the gaps listed in the
-doctrine's "Where trunk stands".
+- State what the result covers and carry material limitations through
+  summaries, exports and automation. Zero findings alone cannot establish
+  that every required check ran.
+- Preserve the original work on failure. If external effects can be partial,
+  report what changed and what remains uncertain.
+- Test the consequence at the affected boundary. A regression test must
+  detect the loss of the protection it covers.
 
-**Today: your change must, and review holds it to this.**
-
-- A check, export or edit you write never presents an incomplete, stale or
-  unverified result as valid and complete: what it could not evaluate is
-  reported, by name, with the result.
-- A failure leaves the user's work as it was, or says exactly what changed.
-  Document writes go through `signex_types::atomic_io::atomic_write`;
-  external input is never `unwrap`ped; failures reach the Messages panel
-  (see [Architecture rules](#architecture-rules)).
-- A late result applies only to the document instance and generation it was
-  issued for (ADR-0003 D4), apart from the one path-only exception D4
-  accepts.
-- No new `catch_unwind` in `signex-app/src/app` to hide a panic
-  (`scripts/check_app_catch_unwind.sh`), and no error swallowed to avoid one.
-- A regression test fails when the protection it pins is removed.
-
-**Being introduced ([#4001](https://github.com/alplabai/signex/issues/4001)): not enforced on trunk yet.**
-
-- A per-site panic ratchet over `unwrap`, `expect`, `panic!`, `unreachable!`
-  and process exit in production code (open as
-  [#4011](https://github.com/alplabai/signex/pull/4011)). Until it lands, do
-  not add such sites; the ratchet will reject new ones.
-- Every lint exception (`#[allow]`, `#[expect]`) carries `reason = "…"`.
-  Existing production exceptions without one remain; add none.
-- An explicit overflow policy for release builds, which today wrap on
-  integer overflow.
-
-The write ledger's per-key outcomes for path operations
-([docs/architecture/write-ledger.md](docs/architecture/write-ledger.md)) are
-decided but not built either; they land with its stages C to G.
+Use the [review checklist](docs/ENGINEERING_RELIABILITY_GUIDE.md#review-checklist)
+for the relevant cases. The [trunk snapshot](docs/ENGINEERING_RELIABILITY_GUIDE.md#where-trunk-stands)
+distinguishes current behaviour from planned safeguards.
 
 ## Code Style
 
 - Follow existing patterns in the codebase
-- Use `?` for error propagation, not `unwrap()` / `expect()` in production code
+- Propagate recoverable errors with `?` where possible. Never unwrap external
+  input. Production code must not add an unjustified `unwrap`, `expect`,
+  `panic!`, `unreachable!` or process exit. A panic site that expresses a
+  genuine internal invariant must state why it holds. Give each new lint
+  exception a `reason`. See [panic prevention and recovery](docs/ENGINEERING_RELIABILITY_GUIDE.md#panic-prevention-and-recovery).
 - Altium Designer UX is the reference for all user-facing interactions
 - If you're unsure about a design choice, open a draft PR and ask
 - A new `impl Signex` method is one call of a free function of its own module,

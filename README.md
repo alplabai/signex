@@ -269,17 +269,15 @@ signex/
 
 > An engineer must be able to trust both the results Signex produces and its ability to recognize when those results cannot be trusted.
 
-Engineering correctness is a fundamental property of Signex.
+A board check can find zero violations while leaving one copper pour unchecked.
+An engineer deciding whether to release that board needs both facts.
 
-Engineering Reliability carries the same long-term architectural importance as Hexagonal Architecture.
+**Signex must never silently present an incorrect, incomplete, stale or unverified engineering result as valid and complete.**
 
-Signex is an engineering application whose results may influence physical manufacturing, electrical design and real-world engineering decisions. Users must be able to understand which results they can trust, under which assumptions, and within which limits.
-
-A detected failure is preferable to an undetected incorrect result.
-
-Signex must never silently present an incorrect, incomplete, stale or unverified engineering result as valid and complete.
-
-The principles, and the known gaps where trunk does not meet them yet, are in [docs/ENGINEERING_RELIABILITY.md](docs/ENGINEERING_RELIABILITY.md) (status: accepted). The implementation work and its status are tracked in [#4001](https://github.com/alplabai/signex/issues/4001).
+The [Engineering Reliability Doctrine](docs/ENGINEERING_RELIABILITY.md)
+sets out the principles behind that commitment. The
+[engineering guide](docs/ENGINEERING_RELIABILITY_GUIDE.md) explains how
+we apply them in Signex and [where the product still falls short](docs/ENGINEERING_RELIABILITY_GUIDE.md#where-trunk-stands).
 
 ## Download
 
