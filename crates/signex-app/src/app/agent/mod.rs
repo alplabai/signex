@@ -48,7 +48,7 @@ pub(in crate::app) use allow::is_window_layout;
 pub use allow::{is_agent_window_command, names_document_on_channel};
 pub use deferred::QueryAnswered;
 pub(crate) use deferred::{OwedWork, WaitingCommand};
-pub(crate) use owed_copper::{CheckedEdit, CopperCheckOwner};
+pub(crate) use owed_copper::CheckedEdit;
 pub use permission::{AgentModeDraft, AgentPeer, ApprovalAnswer};
 pub(crate) use permission::{agent_peer_label, mode_label, peer_of};
 pub use reply::{

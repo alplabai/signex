@@ -22,7 +22,7 @@ use super::board_route_operands::net_value;
 use super::copper_findings::{self, CheckedAnswer, CopperCheck};
 use super::{CommandArgs, CommandOutcome, Ran};
 use crate::app::Signex;
-use crate::app::agent::{CheckedEdit, CopperCheckOwner};
+use crate::app::agent::CheckedEdit;
 use crate::keymap::AppCommandId;
 
 /// The command whose moves drag copper.
@@ -30,6 +30,21 @@ const MOVE: &str = "set_footprint_position";
 
 fn answered(answer: Value) -> Ran {
     (CommandOutcome::Answered(answer), Task::none())
+}
+
+/// What a move that may drag copper keeps from before it lands: the board
+/// as it was, and the command its answer waits on.
+pub(super) struct DragStart {
+    before: PcbBoard,
+    command: AppCommandId,
+}
+
+/// The [`DragStart`] of a move of `board`, or why the move is refused.
+pub(super) fn drag_start(board: &PcbBoard) -> Result<DragStart, Ran> {
+    Ok(DragStart {
+        before: board.clone(),
+        command: copper_findings::checked_command(MOVE)?,
+    })
 }
 
 /// The tracks and copper arcs of `after` that `before` did not have, or
@@ -50,16 +65,17 @@ fn dragged(before: &PcbBoard, after: &PcbBoard) -> Vec<(Uuid, u32)> {
     moved_tracks.chain(moved_arcs).collect()
 }
 
-/// The answer of a move of the board at `path` (`before` is the board
-/// before it) run with `args`: with `dragged` when it took copper along, and
-/// then answered once the check of that copper lands, which warns of each
-/// piece that now touches another net's copper (`warn_of`).
+/// The answer of a move of the board at `path` (`start` is from before it)
+/// run with `args`: with `dragged` when it took copper along, and then
+/// answered once the check of that copper lands, which warns of each piece
+/// that now touches another net's copper (`warn_of`).
 pub(super) fn answer_drag(
     app: &mut Signex,
     (args, path): (&CommandArgs, &Path),
-    (before, owner): (PcbBoard, CopperCheckOwner),
+    start: DragStart,
     mut answer: Value,
 ) -> Ran {
+    let DragStart { before, command } = start;
     let Some(after) = app.document_state.pcb_board(path) else {
         return answered(answer);
     };
@@ -74,7 +90,6 @@ pub(super) fn answer_drag(
     let ids: BTreeSet<String> = moved.iter().map(|(id, _)| id.to_string()).collect();
     match new_findings(app, path, before, after, &ids) {
         Ok(check) => {
-            let command = AppCommandId::new(MOVE).expect("a catalog id");
             let edit = CheckedEdit {
                 command: &command,
                 args,
@@ -82,7 +97,7 @@ pub(super) fn answer_drag(
                 answer,
                 shape: CheckedAnswer::Drag(ids),
             };
-            copper_findings::start_check(app, edit, owner, check)
+            copper_findings::start_check(app, edit, check)
         }
         Err(why) => {
             not_checked(&why);

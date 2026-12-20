@@ -68,16 +68,10 @@ pub(super) fn place_board_multi_route(app: &mut Signex, args: &CommandArgs) -> R
     route(app, args, (BoardPlaceTool::MultiRoute, "place_board_multi_route"))
 }
 
-/// The catalog id `id` of the command running, or why it is no id; asked
-/// before the edit lands, so its answer can wait on the check.
-fn command_id(id: &str) -> Result<AppCommandId, Ran> {
-    AppCommandId::new(id).map_err(refused)
-}
-
 /// The route command `id` with the tool `tool`: it lands at once and is
 /// answered once the check of its copper lands (`copper_findings`).
 fn route(app: &mut Signex, args: &CommandArgs, (tool, id): (BoardPlaceTool, &str)) -> Ran {
-    let command = match command_id(id) {
+    let command = match copper_findings::checked_command(id) {
         Ok(command) => command,
         Err(refusal) => return refusal,
     };
@@ -92,7 +86,6 @@ fn route(app: &mut Signex, args: &CommandArgs, (tool, id): (BoardPlaceTool, &str
         Ok(order) => order,
         Err(why) => return disabled(why),
     };
-    let owner = app.copper_check_owner();
     let RouteLanded {
         made,
         removed,
@@ -117,7 +110,7 @@ fn route(app: &mut Signex, args: &CommandArgs, (tool, id): (BoardPlaceTool, &str
         answer["gloss_skipped"] = json!(skip);
     }
     let edit = route_edit((&command, args), &path, answer);
-    copper_findings::answer_route(app, edit, owner, check)
+    copper_findings::answer_route(app, edit, check)
 }
 
 /// What a route or via command's answer waits on: the command run with
@@ -139,7 +132,7 @@ fn route_edit<'a>(
 /// `place_board_via document=.. at=.. [net=..] [layers=..]
 /// [via_diameter=..] [via_drill=..] [dry_run=..]`.
 pub(super) fn place_board_via(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let command = match command_id("place_board_via") {
+    let command = match copper_findings::checked_command("place_board_via") {
         Ok(command) => command,
         Err(refusal) => return refusal,
     };
@@ -154,7 +147,6 @@ pub(super) fn place_board_via(app: &mut Signex, args: &CommandArgs) -> Ran {
         Ok(order) => order,
         Err(why) => return disabled(why),
     };
-    let owner = app.copper_check_owner();
     let ViaLanded {
         via,
         revision,
@@ -174,7 +166,7 @@ pub(super) fn place_board_via(app: &mut Signex, args: &CommandArgs) -> Ran {
     });
     let found = via_drc(app, &path, board, preview.as_ref(), &via);
     let edit = route_edit((&command, args), &path, answer);
-    copper_findings::answer_route(app, edit, owner, found)
+    copper_findings::answer_route(app, edit, found)
 }
 
 /// The check of a route's copper: on the board after it (as a dry run

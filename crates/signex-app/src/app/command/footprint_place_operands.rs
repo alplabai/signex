@@ -231,7 +231,11 @@ fn run(
         Ok(commands) => commands,
         Err(reason) => return refused(reason),
     };
-    let before = (drags == Drags::Listed).then(|| (board.clone(), app.copper_check_owner()));
+    let listed = (drags == Drags::Listed).then(|| super::dragged_tracks::drag_start(board));
+    let before = match listed.transpose() {
+        Ok(before) => before,
+        Err(refusal) => return refusal,
+    };
     let changed = match app.run_footprint_step(&path, label, commands) {
         Ok(changed) => changed,
         Err(reason) => return refused(reason),

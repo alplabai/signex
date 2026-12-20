@@ -670,6 +670,8 @@ fn handle_agent_request(app: &mut Signex, call: AgentCall) -> Task<Message> {
             closed: false,
         };
         app.agent.waiting.insert(deferred.ticket, waiting);
+        // A landed edit that waits for its check replies with this run's lines (#4114).
+        app.keep_copper_check_reply(deferred.ticket, caught, before);
         return Task::batch([task, turned_away]);
     }
     app.answer_agent(

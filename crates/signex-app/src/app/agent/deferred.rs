@@ -680,6 +680,7 @@ fn run_after_approval(
         if let Some(waiting) = app.agent.waiting.remove(&ticket) {
             app.agent.waiting.insert(next, waiting);
         }
+        app.keep_copper_check_reply(next, caught, before);
         return task;
     }
     app.answer_waiting(ticket, &id, caught, &before, Waited::Request(outcome));

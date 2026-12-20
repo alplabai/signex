@@ -23,9 +23,11 @@ use signex_drc::DrcRules;
 use signex_types::check::{CheckReport, Finding};
 use signex_types::pcb::PcbBoard;
 
+use super::operand_handlers::refused;
 use super::{CommandOutcome, Ran};
-use crate::app::agent::{AgentMsg, CheckedEdit, CopperCheckOwner};
+use crate::app::agent::{AgentMsg, CheckedEdit};
 use crate::app::{Message, Signex};
+use crate::keymap::AppCommandId;
 
 #[cfg(test)]
 thread_local! {
@@ -133,15 +135,16 @@ pub struct CopperChecked {
     pub(crate) found: Arc<Result<Vec<Finding>, String>>,
 }
 
+/// The catalog id `id` of the command whose answer waits for a check, or
+/// why it is no id; asked before the edit lands.
+pub(super) fn checked_command(id: &str) -> Result<AppCommandId, Ran> {
+    AppCommandId::new(id).map_err(refused)
+}
+
 /// Start `check` off the UI thread for `edit`, which landed: its command
 /// waits on the ticket and is answered when the check lands.
-pub(super) fn start_check(
-    app: &mut Signex,
-    edit: CheckedEdit<'_>,
-    owner: CopperCheckOwner,
-    check: CopperCheck,
-) -> Ran {
-    let ticket = app.owe_copper_check(edit, owner);
+pub(super) fn start_check(app: &mut Signex, edit: CheckedEdit<'_>, check: CopperCheck) -> Ran {
+    let ticket = app.owe_copper_check(edit);
     let task = Task::perform(
         crate::io_ports::worker::run_pure(move || check.run()),
         move |found| {
@@ -163,11 +166,10 @@ pub(super) fn start_check(
 pub(super) fn answer_route(
     app: &mut Signex,
     mut edit: CheckedEdit<'_>,
-    owner: CopperCheckOwner,
     check: Result<CopperCheck, String>,
 ) -> Ran {
     match check {
-        Ok(check) => start_check(app, edit, owner, check),
+        Ok(check) => start_check(app, edit, check),
         Err(why) => {
             answer_drc(&mut edit.answer, Err(why));
             (CommandOutcome::Answered(edit.answer), Task::none())

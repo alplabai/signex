@@ -2,19 +2,20 @@
 //! a route command, a via, or a footprint move that dragged copper lands at
 //! once, and its command is answered once the check of its copper lands off
 //! the UI thread (`command::copper_findings`). The board's revision is taken
-//! as the check starts. A board that is closed or changed (an undo, another
+//! once the edit landed. A board that is closed or changed (an undo, another
 //! edit) by the time the check lands answers `"drc": null` with the reason in
 //! `drc_reason`, never the findings of another board, and the check is not
 //! run again (ADR-0003 D1-D5; docs/DECISIONS.md, 2026-12-20). A save does not
-//! change the revision. Every ticket is answered once: the socket request,
-//! or the headless run that waits on it.
+//! change the revision, and a Save As or rename moves the check with the
+//! board. Every ticket is answered once: an agent's socket request or
+//! headless run, or for the person's own run its Command Log row.
 
 use std::path::{Path, PathBuf};
 
 use iced::Task;
 use serde_json::Value;
 
-use super::deferred::{Waited, WaitingCommand};
+use super::deferred::{OwedWork, Waited, WaitingCommand};
 use super::{ChangeSnapshot, MessageLine, RequestMessages};
 use crate::app::command::{
     CheckedAnswer, CommandArgs, CommandOutcome, CopperChecked, answer_landed_check,
@@ -24,17 +25,10 @@ use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
 /// Why a check that landed lists nothing: its board's tab closed.
-pub(crate) const BOARD_CLOSED: &str = "the board was closed before the check finished";
+const BOARD_CLOSED: &str = "the board was closed before the check finished";
 
 /// Why a check that landed lists nothing: its board changed meanwhile.
-pub(crate) const BOARD_CHANGED: &str = "the board changed before the check finished";
-
-/// Where the answer to an edit that owes a check starts from: the Messages
-/// lines it logs while it runs and the documents' revisions before it ran.
-pub(crate) struct CopperCheckOwner {
-    caught: RequestMessages,
-    before: ChangeSnapshot,
-}
+const BOARD_CHANGED: &str = "the board changed before the check finished";
 
 /// What the answer waiting for a check holds once the edit landed: the
 /// command run with `args` on `board`, the answer so far, and what the check
@@ -55,31 +49,49 @@ pub(crate) struct OwedCopperCheck {
     revision: Option<u64>,
     answer: Value,
     shape: CheckedAnswer,
-    /// The Messages lines the edit logged, for its reply.
+    /// A socket request's Messages lines so far and the documents'
+    /// revisions before it ran, for its reply (`keep_copper_check_reply`).
     said: Vec<MessageLine>,
     before: ChangeSnapshot,
+    /// The person's Command Log row of the run, settled when it lands.
+    log_row: Option<u64>,
 }
 
 impl Signex {
-    /// The reply's starting point for an edit about to run.
-    pub(crate) fn copper_check_owner(&self) -> CopperCheckOwner {
-        copper_check_owner(self)
-    }
-
     /// The edit landed and its answer waits for a check: a new ticket, in
     /// flight until the check lands.
-    pub(crate) fn owe_copper_check(
-        &mut self,
-        edit: CheckedEdit<'_>,
-        owner: CopperCheckOwner,
-    ) -> u64 {
-        owe_copper_check(self, edit, owner)
+    pub(crate) fn owe_copper_check(&mut self, edit: CheckedEdit<'_>) -> u64 {
+        owe_copper_check(self, edit)
     }
 
     /// Whether the command waiting on `ticket` landed its edit and waits
     /// only for its check.
     pub(crate) fn owes_copper_check(&self, ticket: u64) -> bool {
         owes_copper_check(self, ticket)
+    }
+
+    /// The socket request waiting on `ticket` for its check answers with
+    /// every line it `caught` and the changes since `before`, as its answer
+    /// at once would have. Nothing for a ticket that owes no check.
+    pub(crate) fn keep_copper_check_reply(
+        &mut self,
+        ticket: u64,
+        caught: RequestMessages,
+        before: ChangeSnapshot,
+    ) {
+        keep_copper_check_reply(self, ticket, caught, before)
+    }
+
+    /// The person's run waiting on `ticket` for its check has Command Log
+    /// row `seq`, settled when the check lands.
+    pub(crate) fn note_copper_check_row(&mut self, ticket: u64, seq: u64) {
+        note_copper_check_row(self, ticket, seq)
+    }
+
+    /// The board at `old` is now at `new` (Save As, a rename): the checks
+    /// owed on it follow it.
+    pub(crate) fn rekey_copper_checks(&mut self, old: &Path, new: &Path) {
+        rekey_copper_checks(self, old, new)
     }
 
     /// The check of the answer waiting on its ticket landed: one fewer in
@@ -89,18 +101,11 @@ impl Signex {
     }
 }
 
-fn copper_check_owner(app: &Signex) -> CopperCheckOwner {
-    CopperCheckOwner {
-        caught: RequestMessages::begin(),
-        before: app.change_snapshot(),
-    }
-}
-
 fn owes_copper_check(app: &Signex, ticket: u64) -> bool {
     app.agent.owed_copper.contains_key(&ticket)
 }
 
-fn owe_copper_check(app: &mut Signex, edit: CheckedEdit<'_>, owner: CopperCheckOwner) -> u64 {
+fn owe_copper_check(app: &mut Signex, edit: CheckedEdit<'_>) -> u64 {
     let waiting = app.wait_for_command(edit.command, edit.args);
     app.document_state.agent_edits.in_flight += 1;
     let ticket = waiting.ticket;
@@ -111,19 +116,46 @@ fn owe_copper_check(app: &mut Signex, edit: CheckedEdit<'_>, owner: CopperCheckO
         revision,
         answer: edit.answer,
         shape: edit.shape,
-        said: owner.caught.finish(),
-        before: owner.before,
+        said: Vec::new(),
+        before: ChangeSnapshot::new(),
+        log_row: None,
     };
     app.agent.owed_copper.insert(ticket, owed);
     ticket
 }
 
+fn keep_copper_check_reply(
+    app: &mut Signex,
+    ticket: u64,
+    caught: RequestMessages,
+    before: ChangeSnapshot,
+) {
+    if let Some(owed) = app.agent.owed_copper.get_mut(&ticket) {
+        owed.said = caught.finish();
+        owed.before = before;
+    }
+}
+
+fn note_copper_check_row(app: &mut Signex, ticket: u64, seq: u64) {
+    if let Some(owed) = app.agent.owed_copper.get_mut(&ticket) {
+        owed.log_row = Some(seq);
+    }
+}
+
+fn rekey_copper_checks(app: &mut Signex, old: &Path, new: &Path) {
+    for owed in app.agent.owed_copper.values_mut() {
+        if owed.board == old {
+            owed.board = new.to_path_buf();
+        }
+    }
+}
+
 fn copper_check_landed(app: &mut Signex, checked: &CopperChecked) -> Task<Message> {
-    app.document_state.agent_edit_landed();
     let Some(owed) = app.agent.owed_copper.remove(&checked.ticket) else {
         tracing::warn!(ticket = checked.ticket, "a check landed that no answer waits for");
         return Task::none();
     };
+    app.document_state.agent_edit_landed();
     let OwedCopperCheck {
         waiting,
         board,
@@ -132,16 +164,39 @@ fn copper_check_landed(app: &mut Signex, checked: &CopperChecked) -> Task<Messag
         shape,
         said,
         before,
+        log_row,
     } = owed;
     let caught = RequestMessages::after(said);
     match stale_reason(app, &board, revision) {
         Some(why) => answer_stale_check(&mut answer, &shape, why),
         None => answer_landed_check(&mut answer, &shape, &checked.found),
     }
-    let outcome = Waited::Ran(CommandOutcome::Answered(answer));
+    // The person's run waits for no reply: its row says what it found.
+    if !waiting.origin.is_agent() {
+        if let Some(seq) = log_row {
+            app.settle_checked_row(seq, &answer);
+        }
+        return Task::none();
+    }
+    let outcome = landed_outcome(app, &waiting, answer);
     let id = waiting.command.as_str();
     app.answer_waiting(waiting.ticket, id, caught, &before, outcome);
     Task::none()
+}
+
+/// The landed answer as the gate a waiting request meets again lets it go:
+/// the edit landed, so a gate closed meanwhile (connections off, a new
+/// token) still reports it, with a note that the session ended, as written
+/// files are (`OwedWork::Written`). Its `if_revision` is not read again:
+/// the edit itself moved the revision.
+fn landed_outcome(app: &mut Signex, waiting: &WaitingCommand, answer: Value) -> Waited {
+    let what = (&waiting.command, &waiting.args);
+    let written = OwedWork::Written;
+    let answered = CommandOutcome::Answered(answer);
+    match app.agent_gate_closed(waiting.ticket, what, written, &waiting.origin) {
+        Some(why) => Waited::RanAfterSessionEnded(answered, why),
+        None => Waited::Ran(answered),
+    }
 }
 
 /// Why the check of the board at `path`, taken at `revision`, no longer
