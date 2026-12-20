@@ -96,7 +96,7 @@ fn notched(footprints: Vec<Footprint>) -> PcbBoard {
 fn a_body_over_the_edge_is_off_by_its_overhang() {
     // Centred at x = 29: its courtyard reaches x = 31, 1 mm past the edge.
     let board = notched(vec![part(1, 5.0, 5.0), part(2, 29.0, 5.0)]);
-    let found = off_board(&board).expect("an outline");
+    let found = parts_off_board(&board).expect("an outline");
     assert_eq!(
         found.parts,
         [OffBoardPart {
@@ -119,9 +119,44 @@ fn a_body_whose_edge_crosses_a_notch_is_off_with_no_overhang() {
         Point::new(-7.0, 1.0),
     ];
     let board = notched(vec![wide]);
-    let found = off_board(&board).expect("an outline");
+    let found = parts_off_board(&board).expect("an outline");
     assert_eq!(found.parts.len(), 1, "{found:?}");
     assert_eq!(found.parts[0].overhang_nm, 0);
+}
+
+/// The overlay runs only for a concave outline: a convex one holds a body
+/// whose corners it holds, and answers the same without it.
+#[test]
+fn a_convex_outline_takes_the_corner_test_alone() {
+    let ring = |points: &[(i64, i64)]| -> Vec<PointNm> {
+        points.iter().map(|&(x, y)| PointNm::new(x, y)).collect()
+    };
+    assert!(is_convex(&ring(&[(0, 0), (10, 0), (10, 10), (0, 10)])));
+    // A straight corner on an edge keeps it convex.
+    assert!(is_convex(&ring(&[(0, 0), (5, 0), (10, 0), (10, 10), (0, 10)])));
+    let notch = notched(Vec::new());
+    let outer = board_outline_polygon(&notch).expect("an outline").expect("converts");
+    assert!(!is_convex(&outer.outer));
+    // The same part on a 30 x 20 mm square board: inside, on the cheap path.
+    let mut square = notched(vec![part(1, 15.0, 9.5)]);
+    square.outline = [(0.0, 0.0), (30.0, 0.0), (30.0, 20.0), (0.0, 20.0)]
+        .into_iter()
+        .map(|(x, y)| Point::new(x, y))
+        .collect();
+    let outline = board_outline_polygon(&square).expect("an outline").expect("converts");
+    assert_eq!(body_overhang(&outline, &square.footprints[0]), Ok(None));
+    assert_eq!(off_board_footprints(&square), Some(Vec::new()));
+}
+
+/// An outline point that does not convert checks no part, and says why.
+#[test]
+fn an_outline_that_does_not_convert_checks_no_part() {
+    let mut board = notched(vec![part(1, 29.0, 5.0)]);
+    board.outline[3] = Point::new(f64::NAN, 20.0);
+    let found = parts_off_board(&board).expect("an outline");
+    assert!(found.outline_error.is_some());
+    assert!(found.parts.is_empty() && found.unmeasured.is_empty());
+    assert_eq!(off_board_footprints(&board), None);
 }
 
 /// A part whose body does not convert is counted off the board, and named
@@ -131,7 +166,7 @@ fn a_body_that_does_not_convert_counts_off_the_board() {
     let mut broken = part(1, 5.0, 5.0);
     broken.position = Point::new(f64::NAN, 5.0);
     let board = notched(vec![broken]);
-    let found = off_board(&board).expect("an outline");
+    let found = parts_off_board(&board).expect("an outline");
     assert!(found.parts.is_empty());
     assert_eq!(found.unmeasured.len(), 1);
     assert_eq!(off_board_footprints(&board), Some(vec![Uuid::from_u128(1)]));

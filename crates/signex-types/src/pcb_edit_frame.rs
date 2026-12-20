@@ -1,17 +1,18 @@
 //! A board as a command client reads it: every board point in the edit
 //! frame, mm from the board origin with Y up ([`BoardOrigin::to_user`]),
 //! the frame `set_footprint_position`, the route commands and
-//! `measure_board` take. Only answers use it; the file and the model keep
-//! their stored points. Which parts move and which stay: `docs/CLI.md`,
-//! "Board coordinates".
+//! `measure_board` take (#4098). Only answers use it; the file and the
+//! model keep their stored points. Not moved: a footprint's own pads and
+//! drawings, every angle, `options` (`origin.at`, `guides[].at`,
+//! `grids[].origin`), a dimension's `offset` side and `text_at`, and the
+//! parametric `sketch.sketch`. The full list: `docs/CLI.md`, "Board
+//! coordinates".
 
 use crate::pcb::{PcbBoard, Point, RoomOutline};
 use crate::pcb_origin::BoardOrigin;
 
-/// A copy of `board` with every board point in the edit frame. A
-/// footprint's pads and drawings stay in its own frame, angles and the
-/// parametric board sketch (`sketch.sketch`) stay as stored, and so do the
-/// options, which hold the origin itself.
+/// A copy of `board` with every board point in the edit frame, but what
+/// the module notes leave as stored.
 pub fn board_in_edit_frame(board: &PcbBoard) -> PcbBoard {
     let origin = board.options.origin;
     let to = |p: &mut Point| *p = origin.to_user(*p);

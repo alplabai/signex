@@ -390,3 +390,31 @@ fn a_fix_judged_on_a_stored_height_names_the_model_and_gives_no_count() {
     assert_eq!(got["remaining"]["count"], Value::Null, "{got}");
     assert_eq!(got["remaining"]["complete"], false, "{got}");
 }
+
+/// #4098: on a new board (origin at stored (0, 80)) a fix answers the
+/// finding's place in the edit frame: the clearance at stored y = 0.175 is
+/// 79.825 mm above the origin, for `fix_drc` and `fix_drc_violation` alike.
+#[test]
+fn a_fix_answers_the_findings_place_in_the_edit_frame() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir, false);
+    assert_eq!(
+        app.document_state.pcb_board(&path).unwrap().options.origin.at,
+        Point::new(0.0, 80.0)
+    );
+    let at_y = |got: &Value| got["fixed"][0]["at_mm"][1].as_f64().expect("a number");
+    let by_rule = answer(run(
+        &mut app,
+        "fix_drc",
+        &[&document(&path), "rule=clearance", "dry_run=true"],
+    ));
+    assert!((at_y(&by_rule) - 79.825).abs() < 1e-9, "{by_rule}");
+    let violation = format!("violation={}", clearance_key(&app, &path));
+    let by_key = answer(run(
+        &mut app,
+        "fix_drc_violation",
+        &[&document(&path), &violation, "dry_run=true"],
+    ));
+    assert!((at_y(&by_key) - 79.825).abs() < 1e-9, "{by_key}");
+}

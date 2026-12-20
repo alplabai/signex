@@ -17,6 +17,17 @@ pub(crate) fn violations(board: &PcbBoard) -> (Vec<Violation>, Vec<Rejected>) {
     let Some(found) = parts_off_board(board) else {
         return (Vec::new(), Vec::new());
     };
+    // An outline that does not convert checks no part: each is listed as
+    // not checked, so the rule is never read as passed.
+    if let Some(error) = found.outline_error {
+        let unchecked = (board.footprints.iter())
+            .map(|fp| Rejected {
+                item: ItemRef::Footprint(fp.uuid),
+                error,
+            })
+            .collect();
+        return (Vec::new(), unchecked);
+    }
     let at = |id: uuid::Uuid| {
         (board.footprints.iter())
             .find(|fp| fp.uuid == id)

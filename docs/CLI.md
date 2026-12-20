@@ -508,7 +508,7 @@ CLI takes a real array.
 
 ## Board coordinates {#board-coordinates}
 
-A board point a command takes or answers is in the **edit frame**: mm from
+A board point a command takes or answers is in the **edit frame** (#4098): mm from
 the board origin, X to the right and Y up, as the status bar and Properties
 show it. A new board's origin is the bottom-left corner of its area, so a
 board with the outline stored as (0, 40)-(50, 80) and its origin at (0, 80)
@@ -524,21 +524,29 @@ command is the point another takes.
   `at_mm` of `show_drc_violation`, `filter_drc_results`, `fix_drc` and
   `fix_drc_violation`, `measure_board`, the route, area, graphic and room
   commands, and the footprint commands.
-- Not moved: a footprint's own pads and drawings (in the footprint's frame,
-  about its origin), every angle and rotation (as stored, as Properties
-  shows it; Y is mirrored, so an arc or a turn that runs counter-clockwise
-  on disk reads clockwise here), the header's `options` (they hold the
-  origin itself, `options.origin.at`, in the stored frame) and the board
-  sketch's own parametric data (`sketch.sketch`).
+- Not moved, still in the stored frame:
+  - a footprint's own pads and drawings (in the footprint's frame, about
+    its origin);
+  - every angle and rotation (as stored, as Properties shows it; Y is
+    mirrored, so an arc or a turn that runs counter-clockwise on disk
+    reads clockwise here);
+  - the header's `options`, which hold the origin itself
+    (`options.origin.at`), the guides (`options.guides[].at`) and the
+    extra grids (`options.grids[].origin`);
+  - a dimension's `offset` side and its `text_at`, which are relative to
+    its line: its points move, so the side the offset names reads
+    mirrored;
+  - the board sketch's own parametric data (`sketch.sketch`).
 - `render_view` is the one exception: on a board its `region` operand and
   its `region` and `bounds` answers are in the stored frame, and the answer
-  says so with `"frame": "stored"` (see "Rendering a view"). With the
+  says so with `"frame": "stored"` (see "Rendering a view"; moving it to
+  the edit frame is #4103). With the
   origin stored at (`ox`, `oy`) (`options.origin.at`), a stored point
   (`xs`, `ys`) is the edit point `x = xs - ox`, `y = oy - ys`, and back
   `xs = ox + x`, `ys = oy - y`. A rectangle's `min` and `max` swap their y
   on the way.
-- Run DRC's Messages lines and the DRC panel's Location column are the
-  window's, in the stored frame.
+- Run DRC's Messages lines and the DRC panel's Location column are in the
+  stored frame, unlike the status bar, which shows the edit frame.
 - `board_status` answers no points.
 
 ## Wire intent

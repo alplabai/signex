@@ -103,6 +103,19 @@ fn resolve_answers_a_footprint_in_the_edit_frame() {
     assert_eq!(found["element"]["position"], json!([10.0, 10.0]), "{found}");
 }
 
+#[test]
+fn find_items_answers_board_points_in_the_edit_frame() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open_board(&dir);
+    let found = answered(&mut app, "find_items", &[&document(&path), "kind=via"]);
+    assert_eq!(found["count"], 1, "{found}");
+    assert_eq!(found["elements"][0]["position"], json!([20.0, 20.0]), "{found}");
+    let tracks = answered(&mut app, "find_items", &[&document(&path), "kind=track"]);
+    let track = &tracks["elements"][0];
+    assert_eq!(track["position"], json!([10.0, 10.0]), "{tracks}");
+    assert_eq!(track["end"], json!([20.0, 20.0]), "{tracks}");
+}
+
 /// The sample board is a new board, its origin at (0, 80): the clearance
 /// between GND (y = 0) and VCC (y = 0.35) is at stored y = 0.175, which is
 /// 79.825 mm above the origin.

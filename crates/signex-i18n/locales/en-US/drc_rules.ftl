@@ -23,6 +23,7 @@ drc-detail-pocket-copper = Cuts copper on the face it is milled from
 # outline; 0 when only an edge crosses a notch.
 drc-kind-part-outside-board = Part outside board
 drc-detail-outside-board = { $measured } mm outside the board outline
+drc-detail-crosses-board = Crosses the board outline
 # A part taller than a rule's maximum (#2939).
 drc-detail-height = { $measured } mm tall, needs at most { $required } mm
 

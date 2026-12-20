@@ -177,3 +177,62 @@ fn a_waiver_suppresses_the_finding() {
         "U1 is 22 mm outside the board outline"
     );
 }
+
+/// A part whose corners are all on a U-shaped board but whose edge crosses
+/// the notch is outside at 0 mm, and every wording says it crosses.
+#[test]
+fn a_part_across_a_notch_crosses_the_outline_in_every_wording() {
+    let mut wide = part(1, (15.0, 9.5));
+    wide.graphics[0].points = vec![
+        Point::new(-7.0, -1.0),
+        Point::new(7.0, -1.0),
+        Point::new(7.0, 1.0),
+        Point::new(-7.0, 1.0),
+    ];
+    let mut b = board(vec![wide], Vec::new(), Vec::new());
+    // A 10 mm wide notch from the top edge down to y = 10.
+    b.outline = [
+        (0.0, 0.0),
+        (30.0, 0.0),
+        (30.0, 20.0),
+        (20.0, 20.0),
+        (20.0, 10.0),
+        (10.0, 10.0),
+        (10.0, 20.0),
+        (0.0, 20.0),
+    ]
+    .iter()
+    .map(|&(x, y)| Point::new(x, y))
+    .collect();
+    let found = outside(&b);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].measured_nm, 0);
+    assert_eq!(
+        crate::findings::describe(&found[0]),
+        "part crosses the board outline"
+    );
+    assert_eq!(
+        crate::outside_board::describe_on(&b, &found[0]).as_deref(),
+        Some("U1 crosses the board outline")
+    );
+}
+
+/// An outline point that does not convert checks no part: each is listed
+/// as not checked, never passed.
+#[test]
+fn an_outline_that_does_not_convert_lists_every_part_as_not_checked() {
+    let mut b = square(vec![part(1, (40.0, 10.0)), part(2, (10.0, 10.0))]);
+    b.outline[2] = Point::new(f64::NAN, f64::NAN);
+    let report = run(&b, &DrcRules::new(200_000));
+    assert_eq!(report.count(ViolationKind::PartOutsideBoard), 0);
+    for n in [1, 2] {
+        let item = ItemRef::Footprint(id(1000 + n));
+        assert!(
+            report.skipped.iter().any(|r| r.item == item),
+            "{n}: {:?}",
+            report.skipped
+        );
+    }
+    assert!(!report.is_clean());
+    assert_eq!(pcb_geom::off_board_footprints(&b), None);
+}

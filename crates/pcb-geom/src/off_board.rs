@@ -32,25 +32,37 @@ pub struct OffBoard {
     pub parts: Vec<OffBoardPart>,
     /// The parts whose body did not convert, so where they are is unknown.
     pub unmeasured: Vec<(Uuid, GeomError)>,
+    /// Why no part was checked: an outline point that did not convert.
+    pub outline_error: Option<GeomError>,
 }
 
-/// The board outline as a polygon; `None` without three points or with a
-/// point the geometry cannot hold: then nothing says where the board is.
-pub fn board_outline_polygon(board: &PcbBoard) -> Option<Polygon> {
+/// The board outline as a polygon; `None` without three points, an error
+/// for a point the geometry cannot hold: then nothing says where the board
+/// is.
+pub fn board_outline_polygon(board: &PcbBoard) -> Option<Result<Polygon, GeomError>> {
     if board.outline.len() < 3 {
         return None;
     }
     let ring = (board.outline.iter())
         .map(|p| PointNm::from_mm(*p, "outline"))
-        .collect::<Result<Vec<_>, _>>()
-        .ok()?;
-    Some(Polygon::new(ring, Vec::new()))
+        .collect::<Result<Vec<_>, _>>();
+    Some(ring.map(|ring| Polygon::new(ring, Vec::new())))
 }
 
 /// Every part of `board` whose body is not inside its outline; `None` when
-/// the board has no outline ([`board_outline_polygon`]).
+/// the board has no outline ([`board_outline_polygon`]). An outline that
+/// does not convert checks no part and says why in
+/// [`OffBoard::outline_error`].
 pub fn parts_off_board(board: &PcbBoard) -> Option<OffBoard> {
-    let outline = board_outline_polygon(board)?;
+    let outline = match board_outline_polygon(board)? {
+        Ok(outline) => outline,
+        Err(error) => {
+            return Some(OffBoard {
+                outline_error: Some(error),
+                ..OffBoard::default()
+            });
+        }
+    };
     let mut found = OffBoard::default();
     for footprint in &board.footprints {
         match body_overhang(&outline, footprint) {
@@ -67,9 +79,9 @@ pub fn parts_off_board(board: &PcbBoard) -> Option<OffBoard> {
 
 /// The footprints [`parts_off_board`] finds, in board order, a part whose
 /// body did not convert counted off the board too. `None` without an
-/// outline.
+/// outline, or with one that does not convert.
 pub fn off_board_footprints(board: &PcbBoard) -> Option<Vec<Uuid>> {
-    let found = parts_off_board(board)?;
+    let found = parts_off_board(board).filter(|found| found.outline_error.is_none())?;
     let off: HashSet<Uuid> = (found.parts.iter().map(|p| p.footprint))
         .chain(found.unmeasured.iter().map(|(id, _)| *id))
         .collect();
@@ -92,12 +104,34 @@ pub fn body_overhang(outline: &Polygon, footprint: &Footprint) -> Result<Option<
     if reach.is_some() {
         return Ok(reach);
     }
-    // Every corner inside: an edge can still cross a notch of the outline.
-    let crosses = twice_signed_area(&ring) != 0
-        && difference(&[Polygon::new(ring, Vec::new())], std::slice::from_ref(outline))
-            .iter()
-            .any(|piece| piece.twice_area() > 0);
+    // Every corner inside. A body is convex, so inside a convex outline it is
+    // inside whole; only a notch of a concave outline can cut an edge, and
+    // only then is the overlay run.
+    if is_convex(&outline.outer) || twice_signed_area(&ring) == 0 {
+        return Ok(None);
+    }
+    let crosses = difference(&[Polygon::new(ring, Vec::new())], std::slice::from_ref(outline))
+        .iter()
+        .any(|piece| piece.twice_area() > 0);
     Ok(crosses.then_some(0))
+}
+
+/// Whether the closed `ring` turns one way only, straight corners allowed.
+fn is_convex(ring: &[PointNm]) -> bool {
+    let n = ring.len();
+    let mut sign = 0;
+    for i in 0..n {
+        let (a, b, c) = (ring[i], ring[(i + 1) % n], ring[(i + 2) % n]);
+        let turn = i128::from(b.x - a.x) * i128::from(c.y - b.y)
+            - i128::from(b.y - a.y) * i128::from(c.x - b.x);
+        match (sign, turn.signum()) {
+            (_, 0) => {}
+            (0, s) => sign = s,
+            (s, t) if s != t => return false,
+            _ => {}
+        }
+    }
+    true
 }
 
 /// The distance from `p` to the nearest edge of the closed `ring`, whole nm

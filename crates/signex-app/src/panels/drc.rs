@@ -111,6 +111,11 @@ pub(super) fn layer_label(
     ))
 }
 
+/// Whether a row's mm text reads 0 (`0.000`).
+fn is_zero_mm(text: &str) -> bool {
+    text.trim_start_matches(['0', '.']).is_empty()
+}
+
 pub(crate) fn row_text(i18n: &I18n, row: &DrcRow) -> (Localized, Localized, Localized) {
     let kind = t!(i18n, kind_label(row.kind));
     // An unnetted object's net cell is empty.
@@ -130,7 +135,7 @@ pub(crate) fn row_text(i18n: &I18n, row: &DrcRow) -> (Localized, Localized, Loca
     };
     let gap = || {
         // A gap kind measured at 0 touches or overlaps.
-        let id = if row.measured_mm.trim_start_matches(['0', '.']).is_empty() {
+        let id = if is_zero_mm(&row.measured_mm) {
             ids::DRC_DETAIL_OVERLAP
         } else {
             ids::DRC_DETAIL_GAP
@@ -174,7 +179,11 @@ pub(crate) fn row_text(i18n: &I18n, row: &DrcRow) -> (Localized, Localized, Loca
             i18n, ids::ROOMS_DRC_DETAIL,
             "measured" => row.measured_mm.clone(), "margin" => row.required_mm.clone()
         ),
-        // How far the part's body reaches past the board outline.
+        // How far the part's body reaches past the board outline; at 0 only
+        // an edge crosses a notch.
+        ViolationKind::PartOutsideBoard if is_zero_mm(&row.measured_mm) => {
+            t!(i18n, ids::DRC_DETAIL_CROSSES_BOARD)
+        }
         ViolationKind::PartOutsideBoard => t!(
             i18n, ids::DRC_DETAIL_OUTSIDE_BOARD, "measured" => row.measured_mm.clone()
         ),
@@ -409,6 +418,44 @@ mod tests {
         assert_eq!(
             detail.into_string().replace(['\u{2068}', '\u{2069}'], ""),
             "No net: 0.100 mm, needs at most 0.150 mm"
+        );
+    }
+
+    /// #4099: a part outside the board says how far, or that it only
+    /// crosses the outline when no corner is out (0 mm).
+    #[test]
+    fn a_part_outside_the_board_row_says_how_far_or_that_it_crosses() {
+        let i18n = I18n::en_us();
+        let row = |measured: &str| DrcRow {
+            index: 0,
+            kind: ViolationKind::PartOutsideBoard,
+            a: String::new(),
+            b: String::new(),
+            measured_mm: measured.into(),
+            required_mm: "0.000".into(),
+            over_maximum: false,
+            x_mm: "0".into(),
+            y_mm: "0".into(),
+            layer: None,
+            layers: Vec::new(),
+            key: String::new(),
+            rule: String::new(),
+            severity: None,
+            objects: 1,
+            waiver: None,
+        };
+        let text = |measured: &str| {
+            let (kind, detail, _) = row_text(&i18n, &row(measured));
+            format!("{} | {}", kind.into_string(), detail.into_string())
+                .replace(['\u{2068}', '\u{2069}'], "")
+        };
+        assert_eq!(
+            text("1.200"),
+            "Part outside board | 1.200 mm outside the board outline"
+        );
+        assert_eq!(
+            text("0.000"),
+            "Part outside board | Crosses the board outline"
         );
     }
 

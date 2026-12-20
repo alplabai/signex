@@ -22,6 +22,7 @@ define_ids! {
     DRC_DETAIL_POCKET_COPPER = "drc-detail-pocket-copper";
     DRC_KIND_PART_OUTSIDE_BOARD = "drc-kind-part-outside-board";
     DRC_DETAIL_OUTSIDE_BOARD = "drc-detail-outside-board";
+    DRC_DETAIL_CROSSES_BOARD = "drc-detail-crosses-board";
     DRC_DETAIL_HEIGHT = "drc-detail-height";
     DRC_DETAIL_GAP = "drc-detail-gap";
     DRC_DETAIL_OVERLAP = "drc-detail-overlap";

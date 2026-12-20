@@ -214,7 +214,8 @@ parts `board_status` counts as `parts.off_board` (one function decides
 both, `pcb_geom::parts_off_board`), and the layout plan's Placement stage reads
 the same test. A part whose body cannot be measured is an item not checked
 here and counts as off the board there. A board without an outline is not
-checked.
+checked; one whose outline has a point that does not convert lists every
+part as an item not checked by this rule (#4099).
 
 **Pour clearance** (#3616) is always checked and needs no rule text: a
 pour's fill against every other net's copper on its layer (tracks, arcs,

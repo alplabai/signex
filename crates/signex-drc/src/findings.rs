@@ -228,6 +228,10 @@ pub fn describe(v: &Violation) -> String {
         ViolationKind::PocketOverlap => "pocket overlaps another cutout or pocket".to_string(),
         ViolationKind::PocketCopper => "pocket cuts copper on its face".to_string(),
         // With the board at hand, `outside_board::describe_on` names the part.
+        // At 0 no corner is out: only an edge crosses a notch.
+        ViolationKind::PartOutsideBoard if v.measured_nm == 0 => {
+            "part crosses the board outline".to_string()
+        }
         ViolationKind::PartOutsideBoard => {
             format!("part {} mm outside the board outline", mm(v.measured_nm))
         }
