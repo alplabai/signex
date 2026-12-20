@@ -1,15 +1,14 @@
 //! The time of one check a route or drag answer makes (#4114): one
-//! `hermetic::check_report_in_memory` run on the largest routing-corpus
-//! board (`testdata/routing-corpus/riscv-fpga-badge.snxpcb`), with the
-//! board's own rules compiled as a hermetic run compiles them (the
-//! project's stored rules, else the built-in defaults, and its net classes).
-//! Ignored: run it in release, by hand.
+//! `hermetic::check_report_in_memory` run on the board `SIGNEX_TIMING_BOARD`
+//! names (a `.snxpcb` with its `.snxprj` beside it), with the board's own
+//! rules compiled as a hermetic run compiles them (the project's stored
+//! rules, else the built-in defaults, and its net classes). Ignored: run it
+//! in release, by hand. The board is named from outside, so this crate
+//! reads no third-party test data (docs/LICENSING.md, "Third-party test
+//! data"); with the variable unset the test says so and returns.
 //!
-//! It prints `ANSWER_DRC_ONE_RUN_MS`, the mean of `RUNS` timed runs, and
-//! `ANSWER_DRC_PER_ITEM_2X50_MS`, what the per-item path the answers used
-//! to take would cost for 50 edits of 2 runs each: that mean times 100,
-//! not 100 runs made. The board is a Git LFS object: an unfetched pointer
-//! is skipped with a message.
+//! It prints `ANSWER_DRC_ONE_RUN_MS`, the mean of `RUNS` timed runs. A Git
+//! LFS pointer is skipped with a message.
 
 use std::path::Path;
 use std::time::Instant;
@@ -26,12 +25,15 @@ const LFS_POINTER: &str = "version https://git-lfs.github.com/spec/v1";
 
 #[test]
 #[ignore = "a timing: run in release with --ignored --nocapture"]
-fn answer_drc_one_run_on_the_largest_corpus_board() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/routing-corpus");
-    let board_path = root.join("riscv-fpga-badge.snxpcb");
+fn answer_drc_one_run_on_a_named_board() {
+    let Some(named) = std::env::var_os("SIGNEX_TIMING_BOARD") else {
+        eprintln!("skipped: set SIGNEX_TIMING_BOARD to a .snxpcb with its .snxprj beside it");
+        return;
+    };
+    let board_path = Path::new(&named).to_path_buf();
     let text = std::fs::read_to_string(&board_path).expect("read the board");
     if text.starts_with(LFS_POINTER) {
-        eprintln!("riscv-fpga-badge: skipped, a Git LFS pointer; run `git lfs pull`");
+        eprintln!("{}: skipped, a Git LFS pointer; run `git lfs pull`", board_path.display());
         return;
     }
     let board = SnxPcb::parse(&text).expect("parse the board").board;
@@ -61,8 +63,4 @@ fn answer_drc_one_run_on_the_largest_corpus_board() {
         board.segments.len()
     );
     println!("ANSWER_DRC_ONE_RUN_MS={one_ms:.0}");
-    println!(
-        "ANSWER_DRC_PER_ITEM_2X50_MS={:.0} (the mean of {RUNS} runs x 100, not run 100 times)",
-        one_ms * 100.0
-    );
 }
