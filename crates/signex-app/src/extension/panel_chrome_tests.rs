@@ -404,20 +404,31 @@ fn a_floating_own_header_is_one_row_that_closes_and_drags() {
     );
 }
 
-/// A release on the row ends a drag that runs, and only then.
+/// A release on the row ends a drag that runs, and only then, on a card
+/// with its own header and on a titled one; the close sends only itself.
 #[test]
 fn a_release_on_the_floating_row_ends_a_running_drag() {
     let (app, _boot) = Signex::new();
-    let ends = |dragging| {
-        let (host, kind) = own(Gives::Header);
-        let mut dock = floating(kind);
-        dock.floating[0].dragging = dragging;
-        messages_on_click_at(float_card(&app, &dock, &host), CARD, None, empty_header())
-            .iter()
-            .filter(|m| matches!(m, DockMessage::FloatingDragEnd(0)))
-            .count()
-    };
-    assert_eq!((ends(true), ends(false)), (1, 0));
+    for chrome in [Some(PanelChrome::OwnHeader), None] {
+        let click = |dragging, at| {
+            let (host, kind) = host_with(chrome, Gives::Header);
+            let mut dock = floating(kind);
+            dock.floating[0].dragging = dragging;
+            messages_on_click_at(float_card(&app, &dock, &host), CARD, None, at)
+        };
+        let ends = |dragging| {
+            click(dragging, empty_header())
+                .iter()
+                .filter(|m| matches!(m, DockMessage::FloatingDragEnd(0)))
+                .count()
+        };
+        assert_eq!((ends(true), ends(false)), (1, 0), "{chrome:?}");
+        let sent = click(false, last_control());
+        assert!(
+            matches!(sent.as_slice(), [DockMessage::DockFloating(0)]),
+            "{chrome:?}: {sent:?}"
+        );
+    }
 }
 
 /// The host's controls are the kit's own icon buttons, at the kit's icon
