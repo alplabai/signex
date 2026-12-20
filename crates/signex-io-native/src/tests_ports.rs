@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use signex_io::{
     BindEpoch, BindOutcome, BindRefusal, DocumentStore, DocumentWrite, EffectScope, Expect,
-    Failure, Lost, Reply, StoreKey, StoreRoots, WriteOutcome,
+    Failure, Lost, ReadOutcome, Reply, StoreKey, StoreRoots, WriteOutcome,
 };
 use signex_io_platform_fs::ConfineKind;
 
@@ -384,4 +384,120 @@ fn a_document_write_outside_the_confine_is_refused() {
 
     assert_eq!(outcome, WriteOutcome::Failed(Failure::RefusedReference));
     assert!(!other.path().join("a.snxsch").exists());
+}
+
+fn read(store: &NativeDocumentStore, scope: &EffectScope, key: StoreKey) -> ReadOutcome {
+    answer(|reply| store.read(scope, key, reply)).expect("the store answers")
+}
+
+/// A read under a bound root of its scope answers the file's bytes; a file
+/// that is not there answers `NotFound`.
+#[test]
+fn a_document_read_under_a_bound_root_answers_its_bytes() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    std::fs::write(dir.path().join("a.snxsym"), b"symbol").expect("written");
+    let store = store_for(dir.path());
+    let scope = scope_for(dir.path());
+
+    let found = read(&store, &scope, key_in(dir.path(), &["a.snxsym"]));
+    let missing = read(&store, &scope, key_in(dir.path(), &["b.snxsym"]));
+
+    assert_eq!(found, Ok(b"symbol".to_vec()));
+    assert_eq!(missing, Err(Failure::NotFound));
+}
+
+/// A read outside the scope's roots, under a root not bound, or through a
+/// scope stamped before its root was bound again is refused, never read.
+#[test]
+fn a_document_read_outside_the_bound_confine_is_refused() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let other = tempfile::tempdir().expect("a temp folder");
+    std::fs::write(other.path().join("a.snxsym"), b"theirs").expect("written");
+    std::fs::write(dir.path().join("a.snxsym"), b"mine").expect("written");
+    let fs = Arc::new(ScopedFs::default());
+    let first = fs.bind(root_key(dir.path())).expect("the root binds");
+    let store = NativeDocumentStore::new(Arc::clone(&fs));
+    let key = key_in(dir.path(), &["a.snxsym"]);
+
+    let outside = read(
+        &store,
+        &scope_for(dir.path()),
+        key_in(other.path(), &["a.snxsym"]),
+    );
+    let unbound = read(
+        &store,
+        &scope_for(other.path()),
+        key_in(other.path(), &["a.snxsym"]),
+    );
+    assert!(fs.release(&root_key(dir.path()), first));
+    fs.bind(root_key(dir.path())).expect("the root binds again");
+    let stale = read(&store, &scope_at(dir.path(), first), key);
+
+    assert_eq!(outside, Err(Failure::RefusedReference));
+    assert_eq!(unbound, Err(Failure::RefusedReference));
+    assert_eq!(stale, Err(Failure::RefusedReference));
+}
+
+/// A link inside the root that leads out of it is not followed by a read.
+#[cfg(unix)]
+#[test]
+fn a_document_read_through_a_link_out_of_the_root_is_refused() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let other = tempfile::tempdir().expect("a temp folder");
+    std::fs::write(other.path().join("a.snxsym"), b"theirs").expect("written");
+    std::os::unix::fs::symlink(other.path().join("a.snxsym"), dir.path().join("a.snxsym"))
+        .expect("the link is made");
+    let store = store_for(dir.path());
+
+    let outcome = read(
+        &store,
+        &scope_for(dir.path()),
+        key_in(dir.path(), &["a.snxsym"]),
+    );
+
+    assert_eq!(outcome, Err(Failure::RefusedReference));
+}
+
+/// Windows: a file link and a junction inside the root that lead out of it
+/// are not followed by a read; the bytes outside are never returned. Real
+/// links as in `signex-io-platform-fs`'s `windows_link_tests.rs`; runs in
+/// the Windows CI shard.
+#[cfg(windows)]
+#[test]
+fn a_document_read_through_a_windows_link_out_of_the_root_is_refused() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let other = tempfile::tempdir().expect("a temp folder");
+    std::fs::create_dir(other.path().join("sub")).expect("the folder is made");
+    std::fs::write(other.path().join("a.snxsym"), b"theirs").expect("written");
+    std::fs::write(other.path().join("sub").join("b.snxsym"), b"theirs").expect("written");
+    std::os::windows::fs::symlink_file(other.path().join("a.snxsym"), dir.path().join("a.snxsym"))
+        .expect("the file link is made");
+    junction(&dir.path().join("sub"), &other.path().join("sub"));
+    std::fs::write(dir.path().join("own.snxsym"), b"ours").expect("written");
+    let store = store_for(dir.path());
+    let scope = scope_for(dir.path());
+
+    let plain = read(&store, &scope, key_in(dir.path(), &["own.snxsym"]));
+    let through_file_link = read(&store, &scope, key_in(dir.path(), &["a.snxsym"]));
+    let through_junction = read(&store, &scope, key_in(dir.path(), &["sub", "b.snxsym"]));
+
+    assert_eq!(plain, Ok(b"ours".to_vec()));
+    assert_eq!(through_file_link, Err(Failure::RefusedReference));
+    assert_eq!(through_junction, Err(Failure::RefusedReference));
+}
+
+/// `mklink /J link target`: a junction at `link` to the folder `target`.
+#[cfg(windows)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the test makes a junction with mklink"
+)]
+fn junction(link: &std::path::Path, target: &std::path::Path) {
+    let made = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(link)
+        .arg(target)
+        .output()
+        .expect("cmd runs");
+    assert!(made.status.success(), "mklink /J {}", link.display());
 }

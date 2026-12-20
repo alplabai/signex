@@ -4,11 +4,12 @@
 //! and its constructors to `admission`, so neither a job, a shell nor a
 //! binary built on this crate can mint a scope or a capability of its own.
 //! It carries exactly one command's stamped scope, the capability of its
-//! row and what it was stamped for, nothing more, so it is no standing
-//! authority.
+//! row, what it was stamped for and the keys its effects may touch, nothing
+//! more, so it is no standing authority. It is not `Clone`: whoever holds
+//! the stamp holds the only one (round 13 of the IO grant series).
 
 use signex_commands::capability::Capability;
-use signex_io::EffectScope;
+use signex_io::{EffectScope, StoreKey};
 
 /// What a stamp was made for. A root's lifecycle (bind, release, rebind)
 /// is stamped only by a person's grant (`Admission::admit_bind` and its
@@ -22,34 +23,72 @@ pub(crate) enum Purpose {
     RootLifecycle,
 }
 
-/// The scope and the row capability admission stamped for one command.
-/// `perform` takes the scope from here and `Effect::issue` checks the
-/// capability and the purpose, so an effect runs only within what was
-/// admitted.
+/// The keys an admitted command's effects may touch: its operation's own
+/// target, never the whole confine its scope reaches. The count of effects
+/// is not bounded; their keys are. The target is checked on the key text
+/// only; the store checks the confine on disk (links, junctions) when the
+/// effect runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum EffectTarget {
+    /// The one key of the operation, such as the document a read opens.
+    Exact(StoreKey),
+    /// Any key under one folder, such as a package run's outputs.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "S3's package run is the first folder target")
+    )]
+    Under(StoreKey),
+}
+
+impl EffectTarget {
+    /// Whether `key` lies within this target.
+    pub(crate) fn holds(&self, key: &StoreKey) -> bool {
+        match self {
+            Self::Exact(exact) => key == exact,
+            Self::Under(folder) => key.starts_with(folder),
+        }
+    }
+}
+
+/// What the stamp grants: a command's effects on its target, or a root's
+/// lifecycle on the roots its scope names.
+#[derive(Debug, PartialEq, Eq)]
+enum Grant {
+    Command(EffectTarget),
+    RootLifecycle,
+}
+
+/// The scope, the row capability and the target admission stamped for one
+/// command. `perform` takes the scope from here and `Effect::issue` checks
+/// the capability, the purpose and every key the effect names, so an effect
+/// runs only within what was admitted. A stamp cannot be copied
+/// (`configure/mod.rs` pins it), so a job given one cannot keep a second.
+#[derive(Debug, PartialEq, Eq)]
 pub struct Admitted {
     scope: EffectScope,
     capability: Capability,
-    purpose: Purpose,
+    grant: Grant,
 }
 
 impl Admitted {
-    /// Admission's stamp of a command; nothing outside `admission` calls it.
-    pub(super) fn stamp(scope: EffectScope, capability: Capability) -> Self {
+    /// Admission's stamp of a command whose effects touch `target` only;
+    /// nothing outside `admission` calls it.
+    pub(super) fn stamp(scope: EffectScope, capability: Capability, target: EffectTarget) -> Self {
         Self {
             scope,
             capability,
-            purpose: Purpose::Command,
+            grant: Grant::Command(target),
         }
     }
 
     /// Admission's stamp of a person's root grant: it reads nothing and
-    /// writes nothing, and only a root effect issues under it.
+    /// writes nothing, and only a root effect on a root its scope names
+    /// issues under it.
     pub(super) fn stamp_root_lifecycle(scope: EffectScope) -> Self {
         Self {
             scope,
             capability: Capability::Read,
-            purpose: Purpose::RootLifecycle,
+            grant: Grant::RootLifecycle,
         }
     }
 
@@ -63,14 +102,30 @@ impl Admitted {
     }
 
     pub(crate) fn purpose(&self) -> Purpose {
-        self.purpose
+        match self.grant {
+            Grant::Command(_) => Purpose::Command,
+            Grant::RootLifecycle => Purpose::RootLifecycle,
+        }
+    }
+
+    /// Whether an effect under this stamp may touch `key`: a command's
+    /// within its target, a root grant's only at a root its scope names.
+    pub(crate) fn holds(&self, key: &StoreKey) -> bool {
+        match &self.grant {
+            Grant::Command(target) => target.holds(key),
+            Grant::RootLifecycle => self.scope.confine().read().contains(key),
+        }
     }
 
     /// A command stamp for the effect tests, which test `perform` apart
     /// from admission.
     #[cfg(test)]
-    pub(crate) fn for_effect_tests(scope: EffectScope, capability: Capability) -> Self {
-        Self::stamp(scope, capability)
+    pub(crate) fn for_effect_tests(
+        scope: EffectScope,
+        capability: Capability,
+        target: EffectTarget,
+    ) -> Self {
+        Self::stamp(scope, capability, target)
     }
 
     /// A root-lifecycle stamp for the effect tests.

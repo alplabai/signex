@@ -2,13 +2,16 @@
 //! admission calls the GUI adapter's root binding (`app/root_binding.rs`)
 //! makes when a bind or a release completes. Admission keeps the bindings
 //! (`core/ports/admission/bound_roots.rs`); these are the only writes to it
-//! from outside the core.
+//! from outside the core. A person's command is admitted over those
+//! bindings here too.
 
-use signex_commands::admission::Subject;
-use signex_io::{BindEpoch, StoreKey};
+use signex_commands::admission::{ScopeTarget, Subject};
+use signex_io::{BindEpoch, OriginClass, StoreKey};
 
 use super::{DocumentState, ProjectId};
-use crate::app::core::ports::admission::{BindCompletion, BindRecorded, OwedRelease};
+use crate::app::core::ports::admission::{
+    Action, Admitted, BindCompletion, BindRecorded, EffectTarget, NotAdmitted, OwedRelease,
+};
 
 impl DocumentState {
     /// Stamp, as `subject`, every root release still owed that it may stamp.
@@ -46,6 +49,22 @@ impl DocumentState {
         project: ProjectId,
     ) -> Option<OwedRelease> {
         self.admission.close_project_root(subject, project)
+    }
+
+    /// Admit a person's command of `action` on `project` over the roots
+    /// bound now, its effects reaching `target` and touching only `on`. No
+    /// agent mode takes part.
+    pub(crate) fn admit_person_command(
+        &self,
+        subject: &Subject,
+        action: &Action,
+        project: Option<ProjectId>,
+        target: ScopeTarget,
+        on: EffectTarget,
+    ) -> Result<Admitted, NotAdmitted> {
+        debug_assert_eq!(subject.origin(), OriginClass::Person, "a person's command");
+        self.admission
+            .admit(subject, action, None, project, target, on)
     }
 
     /// The store answered the release of the bind of `root` at `epoch`.

@@ -14,7 +14,7 @@ use signex_io::{
 };
 
 use super::root_binding::{folder_key, refused_message, run_effect};
-use crate::app::core::ports::admission::{Action, BindCompletion, BindHolder};
+use crate::app::core::ports::admission::{Action, BindCompletion, BindHolder, EffectTarget};
 use crate::app::core::ports::effect::{Effect, EffectResult, Issued};
 use crate::app::{LoadedProject, Message, ProjectId, Signex};
 use crate::configure::native::native_ports;
@@ -213,12 +213,16 @@ fn assert_unreached(app: &Signex, project: ProjectId, dir: &Path) {
         capability: Some(Capability::Save),
         session_wide: false,
     };
+    let key = folder_key(dir)
+        .and_then(|root| root.join("a.snxsch").ok())
+        .expect("a key");
     let admitted = app.document_state.admission.admit(
         &app.window_subject(),
         &row,
         None,
         Some(project),
         ScopeTarget::ProjectReference,
+        EffectTarget::Exact(key),
     );
     if admitted.is_ok() {
         let refused = save_into(app, project, dir, "a.snxsch");
@@ -353,6 +357,9 @@ fn issue_save(app: &Signex, project: ProjectId, dir: &Path, name: &str) -> Issue
         capability: Some(Capability::Save),
         session_wide: false,
     };
+    let key = folder_key(dir)
+        .and_then(|root| root.join(name).ok())
+        .expect("a key");
     let admitted = app
         .document_state
         .admission
@@ -362,11 +369,9 @@ fn issue_save(app: &Signex, project: ProjectId, dir: &Path, name: &str) -> Issue
             None,
             Some(project),
             ScopeTarget::ProjectReference,
+            EffectTarget::Exact(key.clone()),
         )
         .expect("a person's save is admitted");
-    let key = folder_key(dir)
-        .and_then(|root| root.join(name).ok())
-        .expect("a key");
     let write = DocumentWrite {
         key,
         bytes: b"x".to_vec(),
@@ -472,6 +477,7 @@ fn the_configured_entry_cannot_bypass_the_security_checks() {
             None,
             Some(project),
             ScopeTarget::ProjectReference,
+            EffectTarget::Under(root.clone()),
         )
         .expect("an agent's read is admitted");
     for effect in [

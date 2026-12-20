@@ -10,12 +10,17 @@ use signex_io::{ActorId, BindEpoch, BindOutcome, BindRefusal, OriginClass, Store
 
 use super::bound_roots::Recorded;
 use super::stamp::NotAdmitted;
-use super::{Action, Admission, BindCompletion, BindHolder, BindRecorded, Purpose};
-use crate::app::core::ports::effect::Effect;
+use super::{Action, Admission, BindCompletion, BindHolder, BindRecorded, EffectTarget, Purpose};
+use crate::app::core::ports::effect::{Effect, IssueRefused};
 use crate::app::core::project_id::ProjectId;
 
 fn key(path: &str) -> StoreKey {
     StoreKey::root(path).expect("a root key")
+}
+
+/// The target a command on project 1 is stamped for: the keys under `/proj`.
+fn in_proj() -> EffectTarget {
+    EffectTarget::Under(key("/proj"))
 }
 
 fn row(capability: Capability) -> Action {
@@ -50,6 +55,7 @@ fn an_allowed_command_is_stamped_over_the_bound_roots() {
             None,
             Some(ProjectId::test_id(1)),
             ScopeTarget::ProjectReference,
+            in_proj(),
         )
         .expect("admitted");
 
@@ -64,7 +70,18 @@ fn an_allowed_command_is_stamped_over_the_bound_roots() {
     assert_eq!(admitted.capability(), Capability::Edit);
     // A command's stamp never acts on a root's lifecycle.
     let release = Effect::ReleaseRoot(key("/proj")).issue(&admitted).err();
-    assert_eq!(release, Some(RuleId::EffectExceedsCapability));
+    assert_eq!(
+        release,
+        Some(IssueRefused::Rule(RuleId::EffectExceedsCapability))
+    );
+    // Its effects touch its target only, not every root its scope reaches.
+    let in_target = key("/proj").join("a.snxsym").expect("a key");
+    assert!(Effect::ReadDocument(in_target).issue(&admitted).is_ok());
+    let loose = key("/loose").join("a.snxsym").expect("a key");
+    assert_eq!(
+        Effect::ReadDocument(loose.clone()).issue(&admitted).err(),
+        Some(IssueRefused::OutsideTarget(loose))
+    );
 }
 
 /// An agent on the desktop reaches its project alone, never the store.
@@ -78,6 +95,7 @@ fn an_agents_command_is_stamped_over_its_project_alone() {
             None,
             Some(ProjectId::test_id(1)),
             ScopeTarget::ProjectReference,
+            in_proj(),
         )
         .expect("admitted");
     assert_eq!(admitted.scope().confine().read(), &[key("/proj")].into());
@@ -94,6 +112,7 @@ fn a_denied_command_gets_no_stamp() {
         None,
         None,
         ScopeTarget::ProjectReference,
+        in_proj(),
     );
     let Err(NotAdmitted::Decided(decision)) = refused else {
         panic!("a command with no row is decided against: {refused:?}");
@@ -113,6 +132,7 @@ fn a_command_before_its_root_is_bound_is_refused() {
         None,
         Some(ProjectId::test_id(1)),
         ScopeTarget::ProjectReference,
+        in_proj(),
     );
     assert_eq!(
         refused,
@@ -129,6 +149,7 @@ fn a_command_before_its_root_is_bound_is_refused() {
         None,
         Some(ProjectId::test_id(1)),
         ScopeTarget::ProjectReference,
+        in_proj(),
     );
     assert_eq!(
         refused,
