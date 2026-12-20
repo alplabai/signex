@@ -278,6 +278,7 @@ The [Engineering Reliability Doctrine](docs/ENGINEERING_RELIABILITY.md)
 sets out the principles behind that commitment. The
 [engineering guide](docs/ENGINEERING_RELIABILITY_GUIDE.md) explains how
 we apply them in Signex and [where the product still falls short](docs/ENGINEERING_RELIABILITY_GUIDE.md#where-trunk-stands).
+Follow the implementation work in [#4001](https://github.com/alplabai/signex/issues/4001).
 
 ## Download
 

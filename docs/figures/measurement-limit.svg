@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="218" viewBox="0 0 960 218" role="img" aria-labelledby="title desc">
+  <title id="title">A measurement range crosses the permitted limit</title>
+  <desc id="desc">An estimated dimension of 9.9 millimetres falls below the maximum of 10.0 millimetres. The plausible range from 9.7 to 10.1 millimetres extends beyond the maximum, so the estimate alone cannot establish compliance.</desc>
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; font-size: 19px; text-anchor: middle; fill: #163047 }
+    .key { font-size: 20px; font-weight: 700; fill: #006d69 }
+    .limit { font-size: 20px; font-weight: 700; fill: #933a14 }
+    .tick { stroke: #607787; stroke-width: 2 }
+  </style>
+  <rect width="960" height="218" rx="16" fill="#f4f8fa"/>
+  <!-- Each 125 units on the horizontal axis represents 0.1 mm. -->
+  <rect x="605" y="62" width="250" height="87" fill="#ffebdc"/>
+  <text x="480" y="35" class="key" text-anchor="end" style="text-anchor:end">Estimate 9.9 mm</text>
+  <text x="605" y="35" class="limit" style="text-anchor:start">Maximum 10.0 mm</text>
+  <path d="M105 149H855 M105 149v10 M230 149v10 M355 149v10 M480 149v10 M605 149v10 M730 149v10 M855 149v10" class="tick"/>
+  <path d="M605 46V149" fill="none" stroke="#933a14" stroke-width="3" stroke-dasharray="6 5"/>
+  <path d="M480 46V149" stroke="#006d69" stroke-width="2"/>
+  <path d="M230 97H605" stroke="#006d69" stroke-width="9"/>
+  <path d="M605 97H730" stroke="#933a14" stroke-width="9"/>
+  <path d="M230 82v30 M730 82v30" stroke="#163047" stroke-width="4"/>
+  <circle cx="480" cy="97" r="10" fill="#fff" stroke="#006d69" stroke-width="5"/>
+  <text x="105" y="187">9.6</text>
+  <text x="230" y="187" font-weight="700">9.7</text>
+  <text x="355" y="187">9.8</text>
+  <text x="480" y="187">9.9</text>
+  <text x="605" y="187">10.0</text>
+  <text x="730" y="187" font-weight="700">10.1</text>
+  <text x="855" y="187">10.2</text>
+  <text x="915" y="187">mm</text>
+</svg>
