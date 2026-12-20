@@ -295,7 +295,7 @@ fn backdrop_of(
     let (w, h) = sheet.paper_mm();
     let camera = fit([0.0, 0.0, w, h], size);
     let mut frame = iced::widget::canvas::Frame::<MeshOnly>::new(&MeshOnly, size);
-    super::program::paint_sheet_backdrop(&mut frame, sheet, camera, colors);
+    super::program::paint_sheet_backdrop(&mut frame, sheet, None, camera, colors);
     let iced_wgpu::Geometry::Live { sections } = frame.into_geometry() else {
         panic!("a fresh frame is live geometry");
     };
@@ -321,7 +321,7 @@ fn packed(c: signex_types::theme::Color) -> [f32; 4] {
 fn a_viewed_sheet_has_the_frame_zone_marks_and_title_block_of_the_editor() {
     use signex_output::template::FramePrimitive;
 
-    let primitives = super::sheet_frame::sheet_frame(&titled_sheet());
+    let primitives = super::sheet_frame::sheet_frame(&titled_sheet(), None);
     let has_text = |wanted: &str| {
         primitives
             .iter()
@@ -344,8 +344,7 @@ fn a_viewed_sheet_paints_the_grid_over_its_paper() {
     let mut colors = canvas_colors(ThemeId::GraphiteLight);
     colors.paper = colors.background;
     let (grid, body) = (packed(colors.grid), packed(colors.body));
-    let line =
-        iced::advanced::graphics::color::pack(super::program::frame_line_ink(&colors)).components();
+    let line = packed(colors.frame_line.expect("the theme sets the frame line"));
     assert_ne!(grid, body, "the test tells the grid from the frame");
     assert_ne!(grid, line, "the test tells the grid from the frame lines");
     let (drawn, _) = backdrop_of(&titled_sheet(), &colors);
@@ -355,8 +354,7 @@ fn a_viewed_sheet_paints_the_grid_over_its_paper() {
 #[test]
 fn a_viewed_sheet_paints_its_frame_lines_and_title_block_text() {
     let colors = canvas_colors(ThemeId::GraphiteLight);
-    let line =
-        iced::advanced::graphics::color::pack(super::program::frame_line_ink(&colors)).components();
+    let line = packed(colors.frame_line.expect("the theme sets the frame line"));
     assert_ne!(
         line,
         packed(colors.body),
@@ -366,6 +364,33 @@ fn a_viewed_sheet_paints_its_frame_lines_and_title_block_text() {
     let (drawn, text) = backdrop_of(&titled_sheet(), &colors);
     assert!(drawn.contains(&line), "the frame lines draw in line_strong");
     assert!(text, "the title block and zone text are emitted");
+}
+
+#[test]
+fn the_frame_lines_use_the_ink_the_editor_uses() {
+    use crate::canvas::GraphiteCanvasInk;
+    use signex_types::theme::theme_tokens;
+
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        assert_eq!(
+            super::program::frame_line_ink(&canvas_colors(id)),
+            GraphiteCanvasInk::from_tokens(&theme_tokens(id)).line_strong,
+            "{id:?}"
+        );
+    }
+}
+
+#[test]
+fn a_viewed_sheet_with_a_path_shows_its_file_name_in_the_title_block() {
+    use signex_output::template::FramePrimitive;
+
+    let shows = |path: Option<&std::path::Path>| {
+        super::sheet_frame::sheet_frame(&titled_sheet(), path)
+            .iter()
+            .any(|p| matches!(p, FramePrimitive::Text { text, .. } if text == "power.snxsch"))
+    };
+    assert!(shows(Some(std::path::Path::new("/work/power.snxsch"))));
+    assert!(!shows(None), "no path, no file name");
 }
 
 fn published(action: Option<Action<ViewerMsg>>) -> Option<ViewerMsg> {

@@ -21,7 +21,7 @@ pub fn highlight_boxes(document: ViewedDocument<'_>, ids: &[Uuid]) -> Vec<[f64; 
         return Vec::new();
     }
     let boxes = match document {
-        ViewedDocument::Schematic(sheet) => {
+        ViewedDocument::Schematic(sheet) | ViewedDocument::SchematicAt(sheet, _) => {
             let candidates: Vec<SelectedItem> = ids
                 .iter()
                 .flat_map(|&id| {

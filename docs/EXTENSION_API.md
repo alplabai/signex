@@ -1191,7 +1191,8 @@ double click returns to it; `follow_selection` and `stop_following` replace
 it. A zoom that is not a positive number changes nothing.
 A sheet is drawn as the editor draws it: its paper, grid, sheet frame with
 zone marks and title block (filled from the sheet's title block fields; the
-viewer is given no file, so the file name fields stay empty), then its
+file name fields are filled when the document is given its path with
+`ViewedDocument::with_path`, else empty), then its
 objects. A board's copper and drawings are drawn,
 without its ratsnest, DRC markers or board texts. The drawing is kept until
 the view, the highlight or the `revision` argument changes: a caller showing

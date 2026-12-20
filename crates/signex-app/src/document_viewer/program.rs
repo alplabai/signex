@@ -13,14 +13,14 @@ use signex_renderer::pcb::{PcbRenderer, PcbSnapshot};
 use signex_renderer::schematic::ViewRenderer;
 use signex_renderer::theme::ResolvedTheme;
 use signex_types::schematic::SchematicSheet;
-use signex_types::theme::{CanvasColors, ThemeId, canvas_colors, theme_tokens};
+use signex_types::theme::CanvasColors;
 
 use super::highlight::{highlight_boxes, union};
 use super::sheet_frame::sheet_frame;
 use super::{ViewedDocument, ViewerMsg, ViewerState};
 use crate::canvas::grid::GRID_SIZES_MM;
 use crate::canvas::paper::{FrameInk, PaperLook, paint_paper_and_grid, paint_sheet_frame};
-use crate::canvas::{Camera, GraphiteCanvasInk, WheelMode};
+use crate::canvas::{Camera, WheelMode};
 use crate::preview_gesture::{GestureInput, PreviewView};
 use crate::render_config::GridStyle;
 use crate::renderer_scene_canvas::{SceneDrawOptions, draw_scene_with_world_to_screen};
@@ -134,7 +134,7 @@ impl DocumentViewer<'_> {
     /// A board's render snapshot, built once per drawing; `None` for a sheet.
     fn board_snapshot(&self) -> Option<PcbSnapshot> {
         match self.document {
-            ViewedDocument::Schematic(_) => None,
+            ViewedDocument::Schematic(_) | ViewedDocument::SchematicAt(..) => None,
             ViewedDocument::Board(board) => Some(PcbSnapshot::from_board(board)),
         }
     }
@@ -143,7 +143,7 @@ impl DocumentViewer<'_> {
     /// extent of `board`, the board's snapshot.
     fn document_extent(&self, board: Option<&PcbSnapshot>) -> Option<[f64; 4]> {
         match self.document {
-            ViewedDocument::Schematic(sheet) => {
+            ViewedDocument::Schematic(sheet) | ViewedDocument::SchematicAt(sheet, _) => {
                 let (w, h) = sheet.paper_mm();
                 Some([0.0, 0.0, w, h])
             }
@@ -205,7 +205,9 @@ impl DocumentViewer<'_> {
 
     fn document_key(&self) -> usize {
         match self.document {
-            ViewedDocument::Schematic(sheet) => std::ptr::from_ref(sheet) as usize,
+            ViewedDocument::Schematic(sheet) | ViewedDocument::SchematicAt(sheet, _) => {
+                std::ptr::from_ref(sheet) as usize
+            }
             ViewedDocument::Board(board) => std::ptr::from_ref(board) as usize,
         }
     }
@@ -224,14 +226,16 @@ impl DocumentViewer<'_> {
         board: Option<&PcbSnapshot>,
     ) -> Option<Scene> {
         match self.document {
-            ViewedDocument::Schematic(sheet) => build_schematic_scene(
-                sheet,
-                &transform(camera),
-                &self.colors,
-                Rectangle::new(Point::ORIGIN, size),
-                None,
-                SceneOverrides::default(),
-            ),
+            ViewedDocument::Schematic(sheet) | ViewedDocument::SchematicAt(sheet, _) => {
+                build_schematic_scene(
+                    sheet,
+                    &transform(camera),
+                    &self.colors,
+                    Rectangle::new(Point::ORIGIN, size),
+                    None,
+                    SceneOverrides::default(),
+                )
+            }
             ViewedDocument::Board(_) => {
                 let mut scene = Scene::default();
                 PcbRenderer::build_scene(
@@ -257,8 +261,9 @@ impl DocumentViewer<'_> {
         let camera = self.camera_over(size, &boxes, board.as_ref());
         let scene = self.scene_over(camera, size, board.as_ref());
         match self.document {
-            ViewedDocument::Schematic(sheet) => {
-                paint_sheet_backdrop(frame, sheet, camera, &self.colors);
+            ViewedDocument::Schematic(sheet) | ViewedDocument::SchematicAt(sheet, _) => {
+                let path = self.document.path();
+                paint_sheet_backdrop(frame, sheet, path, camera, &self.colors);
                 if let Some(scene) = &scene {
                     draw_built_scene(frame, scene, &transform(camera), Point::ORIGIN);
                 }
@@ -304,6 +309,7 @@ impl DocumentViewer<'_> {
 pub(super) fn paint_sheet_backdrop<R: GeometryRenderer>(
     frame: &mut canvas::Frame<R>,
     sheet: &SchematicSheet,
+    path: Option<&std::path::Path>,
     camera: ViewCamera,
     colors: &CanvasColors,
 ) {
@@ -331,20 +337,13 @@ pub(super) fn paint_sheet_backdrop<R: GeometryRenderer>(
         line: frame_line_ink(colors),
         text: color(colors.body),
     };
-    paint_sheet_frame(frame, &editor_camera, bounds, &sheet_frame(sheet), ink, 1.0);
+    let primitives = sheet_frame(sheet, path);
+    paint_sheet_frame(frame, &editor_camera, bounds, &primitives, ink, 1.0);
 }
 
-/// The frame's line ink: the editor's `line_strong` of the theme whose canvas
-/// colours these are. Colours of no theme (the viewer is handed canvas colours,
-/// not a theme) fall back to the body ink.
+/// The frame's line ink: the canvas colours' `frame_line`, else the body ink.
 pub(super) fn frame_line_ink(colors: &CanvasColors) -> Color {
-    [ThemeId::GraphiteLight, ThemeId::GraphiteDark]
-        .into_iter()
-        .find(|id| canvas_colors(*id) == *colors)
-        .map_or_else(
-            || color(colors.body),
-            |id| GraphiteCanvasInk::from_tokens(&theme_tokens(id)).line_strong,
-        )
+    colors.frame_line.map_or_else(|| color(colors.body), color)
 }
 
 fn transform(camera: ViewCamera) -> ScreenTransform {

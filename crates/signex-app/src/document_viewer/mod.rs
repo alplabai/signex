@@ -31,7 +31,29 @@ pub use highlight::highlight_boxes;
 #[derive(Debug, Clone, Copy)]
 pub enum ViewedDocument<'a> {
     Schematic(&'a SchematicSheet),
+    /// A sheet and the file it was read from; see [`ViewedDocument::with_path`].
+    SchematicAt(&'a SchematicSheet, &'a std::path::Path),
     Board(&'a PcbBoard),
+}
+
+impl<'a> ViewedDocument<'a> {
+    /// The document with the path of its file, so a sheet's title block shows
+    /// its file name as the editor's does. A board has no title block and
+    /// stays as it is.
+    #[must_use]
+    pub fn with_path(self, path: &'a std::path::Path) -> Self {
+        match self {
+            Self::Schematic(sheet) | Self::SchematicAt(sheet, _) => Self::SchematicAt(sheet, path),
+            board @ Self::Board(_) => board,
+        }
+    }
+
+    fn path(self) -> Option<&'a std::path::Path> {
+        match self {
+            Self::SchematicAt(_, path) => Some(path),
+            Self::Schematic(_) | Self::Board(_) => None,
+        }
+    }
 }
 
 /// What the user did on a viewer: a zoom, a pan or a request to fit.
