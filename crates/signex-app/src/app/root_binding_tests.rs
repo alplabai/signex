@@ -21,6 +21,9 @@ use crate::configure::native::native_ports;
 use crate::configure::{MissingPort, PortSet, RequiredPort};
 use crate::task_driver::TaskDriver;
 
+#[cfg(all(test, target_os = "macos"))]
+mod eject_tests;
+
 /// An app the native configurator set up.
 fn configured() -> Box<Signex> {
     let (app, _boot) = Signex::new();
@@ -138,10 +141,12 @@ fn a_renamed_project_folder_is_rebound() {
 }
 
 /// A rebind the root store refuses (the folder at the new path is not the
-/// one bound) leaves no record at the old path: the old bind is released
-/// and the folder the project is in now is bound.
+/// one bound) creates no authority (Hakan, 2026-12-20): the old bind is
+/// released, nothing is bound at the new path, and Messages says the
+/// project stays unbound until it is opened again.
 #[test]
-fn a_refused_rebind_binds_the_folder_the_project_is_in() {
+fn a_refused_rebind_leaves_the_project_unbound() {
+    let _ = crate::diagnostics::init_logging();
     let base = tempfile::tempdir().expect("a temp folder");
     let (old, new) = (base.path().join("old"), base.path().join("new"));
     std::fs::create_dir(&old).expect("the folder is made");
@@ -150,23 +155,23 @@ fn a_refused_rebind_binds_the_folder_the_project_is_in() {
     let project = loaded(&mut app, &old);
     let bind = app.bind_project_root(project, &old);
     settle(&mut app, bind);
-    for loaded in &mut app.document_state.projects {
-        if loaded.id == project {
-            loaded.path = new.join("p.snxprj");
-        }
-    }
+    move_project(&mut app, project, &new);
 
     let rebind = app.rebind_project_root(project, &new);
     settle(&mut app, rebind);
 
-    assert_eq!(bound_root(&app, project), folder_key(&new));
-    assert!(is_written(&save_into(&app, project, &new, "a.snxsch")));
+    assert_eq!(bound_root(&app, project), None);
+    assert_unreached(&app, project, &new);
+    assert_unreached(&app, project, &old);
+    assert!(said_unbound_until_reopened(&new), "Messages names why");
 }
 
-/// A bind that lands after its project's folder moved is released, and the
-/// folder the project is in now is bound instead.
+/// A bind that lands after its project's folder moved is released, and no
+/// bind of the folder the project is in now is made in its place: a late
+/// result creates no authority (Hakan, 2026-12-20).
 #[test]
-fn a_bind_that_lands_after_the_folder_moved_binds_the_new_folder() {
+fn a_bind_that_lands_after_the_folder_moved_binds_nothing() {
+    let _ = crate::diagnostics::init_logging();
     let base = tempfile::tempdir().expect("a temp folder");
     let (old, new) = (base.path().join("old"), base.path().join("new"));
     std::fs::create_dir(&old).expect("the folder is made");
@@ -174,15 +179,54 @@ fn a_bind_that_lands_after_the_folder_moved_binds_the_new_folder() {
     let mut app = configured();
     let project = loaded(&mut app, &old);
     let late = app.bind_project_root(project, &old);
-    for loaded in &mut app.document_state.projects {
-        if loaded.id == project {
-            loaded.path = new.join("p.snxprj");
-        }
-    }
+    move_project(&mut app, project, &new);
 
     TaskDriver::new().settle(&mut app, late).expect("settles");
 
-    assert_eq!(bound_root(&app, project), folder_key(&new));
+    assert_eq!(bound_root(&app, project), None);
+    assert_unreached(&app, project, &new);
+    assert_unreached(&app, project, &old);
+    assert!(said_unbound_until_reopened(&new), "Messages names why");
+}
+
+/// The open project `project` now lives in `dir`, as the rename handler
+/// leaves it before it rebinds.
+fn move_project(app: &mut Signex, project: ProjectId, dir: &Path) {
+    for loaded in &mut app.document_state.projects {
+        if loaded.id == project {
+            loaded.path = dir.join("p.snxprj");
+        }
+    }
+}
+
+/// A person's save on `project` into `dir` is refused, at admission (no
+/// root is bound at all) or by the store, and nothing lands.
+fn assert_unreached(app: &Signex, project: ProjectId, dir: &Path) {
+    let row = Action::Row {
+        capability: Some(Capability::Save),
+        session_wide: false,
+    };
+    let admitted = app.document_state.admission.admit(
+        &app.window_subject(),
+        &row,
+        None,
+        Some(project),
+        ScopeTarget::ProjectReference,
+    );
+    if admitted.is_ok() {
+        let refused = save_into(app, project, dir, "a.snxsch");
+        assert_eq!(refused, WriteOutcome::Failed(Failure::RefusedReference));
+    }
+    assert!(!dir.join("a.snxsch").exists());
+}
+
+/// Messages said that the project in `dir` stays unbound until it is
+/// opened again.
+fn said_unbound_until_reopened(dir: &Path) -> bool {
+    let named = dir.display().to_string();
+    crate::diagnostics::recent_entries().iter().any(|entry| {
+        entry.message.contains(&named) && entry.message.contains("until it is opened again")
+    })
 }
 
 /// A bind that lands after its project closed is not recorded.

@@ -246,7 +246,7 @@ fn handle_root_bound(
                 |refusal| refused_message(root, refusal),
             );
             crate::diagnostics::log_warning(line);
-            bind_where_the_project_is(app, project, current, current_key)
+            unbind_where_the_project_is_not(app, project, current, current_key)
         }
         BindRecorded::NotThisProjects(release) => {
             crate::diagnostics::log_warning(format!(
@@ -259,23 +259,24 @@ fn handle_root_bound(
                 "{root} was bound after its project closed or moved; the bind is released"
             ));
             let released = run_release(app, *release);
-            // The project is still open in another folder: bind that one.
-            match current {
-                Some(folder) if current_key.as_ref() != Some(root) => {
-                    Task::batch([released, bind_project_root(app, project, &folder)])
-                }
-                _ => released,
+            // The project is still open in another folder: a late result
+            // binds nothing there (Hakan, 2026-12-20); a reopen binds it.
+            if let Some(folder) = current
+                && current_key.as_ref() != Some(root)
+            {
+                say_unbound_until_reopened(&folder);
             }
+            released
         }
     }
 }
 
 /// After a refused bind or rebind: when the root recorded for `project`
 /// is not the folder it is in now (a rebind after an authorised rename
-/// was refused), release the recorded bind and bind the current folder.
-/// Nothing when no root is recorded, so a refused first bind is not
-/// tried again.
-fn bind_where_the_project_is(
+/// was refused), release the recorded bind. Nothing is bound in its place:
+/// a refusal creates no authority (Hakan, 2026-12-20), so the project
+/// stays unbound until the person opens it again.
+fn unbind_where_the_project_is_not(
     app: &mut Signex,
     project: ProjectId,
     current: Option<PathBuf>,
@@ -289,11 +290,19 @@ fn bind_where_the_project_is(
         return Task::none();
     }
     crate::diagnostics::log_info(format!(
-        "{recorded} could not be moved with its project; {} is bound instead",
+        "{recorded} could not be moved with its project; its bind is released"
+    ));
+    say_unbound_until_reopened(&folder);
+    release_project_root(app, project).unwrap_or_else(Task::none)
+}
+
+/// Messages: the project in `folder` has no bound root now, and gets one
+/// only when the person opens it again.
+fn say_unbound_until_reopened(folder: &Path) {
+    crate::diagnostics::log_warning(format!(
+        "the project in {} has no bound store root; it stays unbound until it is opened again",
         folder.display()
     ));
-    let released = release_project_root(app, project).unwrap_or_else(Task::none);
-    Task::batch([released, bind_project_root(app, project, &folder)])
 }
 
 /// The folder of the open project `project`.
