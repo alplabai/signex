@@ -215,6 +215,82 @@ fn a_tree_symbol_linked_out_of_the_project_is_refused() {
     );
 }
 
+/// The diagnostics lines, for an assertion's message.
+fn messages(app: &Signex) -> Vec<String> {
+    app.document_view
+        .panel_ctx
+        .diagnostics
+        .iter()
+        .map(|entry| entry.message.clone())
+        .collect()
+}
+
+/// A file's length and modification time, to show a refused open left it
+/// alone.
+fn stamp_of(path: &Path) -> (u64, std::time::SystemTime) {
+    let meta = std::fs::metadata(path).expect("the file is there");
+    (meta.len(), meta.modified().expect("a modification time"))
+}
+
+/// A `.snxsym` over the native store's read limit (1 GiB, approved Hakan
+/// 2026-12-20) is refused: no tab opens, the card names the limit in GiB,
+/// and the file is left as it was. The file is sparse, so it takes no disk.
+#[test]
+fn a_tree_symbol_over_the_read_limit_is_refused_and_left_alone() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let symbol = dir.path().join(SYMBOL);
+    std::fs::File::create(&symbol)
+        .and_then(|file| file.set_len((1 << 30) + 1))
+        .expect("a sparse file one byte over the limit");
+    let before = stamp_of(&symbol);
+    let mut app = app();
+    configure(&mut app);
+    open_project(&mut app, dir.path());
+    let tabs = app.document_state.tabs.len();
+
+    pick_symbol(&mut app);
+
+    assert_eq!(app.document_state.tabs.len(), tabs, "no tab opened");
+    assert!(!app.document_state.symbol_editors.contains_key(&symbol));
+    assert!(
+        logged(&app, "it is larger than 1 GiB"),
+        "the card names the limit: {:?}",
+        messages(&app)
+    );
+    assert_eq!(stamp_of(&symbol), before, "the file is left as it was");
+}
+
+/// A tree name that is not a regular file (here a folder named like a
+/// symbol) is refused (approved Hakan 2026-12-20): no tab opens, the card
+/// says why, and the folder is left as it was.
+#[test]
+fn a_tree_symbol_that_is_not_a_regular_file_is_refused_and_left_alone() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let symbol = dir.path().join(SYMBOL);
+    std::fs::create_dir(&symbol).expect("a folder named like the symbol");
+    let before = stamp_of(&symbol);
+    let mut app = app();
+    configure(&mut app);
+    open_project(&mut app, dir.path());
+    let tabs = app.document_state.tabs.len();
+
+    pick_symbol(&mut app);
+
+    assert_eq!(app.document_state.tabs.len(), tabs, "no tab opened");
+    assert!(!app.document_state.symbol_editors.contains_key(&symbol));
+    assert!(
+        logged(&app, "it is not a regular file"),
+        "the card says why: {:?}",
+        messages(&app)
+    );
+    assert_eq!(stamp_of(&symbol), before, "the folder is left as it was");
+    assert_eq!(
+        std::fs::read_dir(&symbol).expect("still a folder").count(),
+        0,
+        "and still empty"
+    );
+}
+
 /// A store that keeps the read's reply and never answers: the job gives up
 /// at its deadline and the open fails with the error card, which says in
 /// Messages that the store did not answer in time. Run at the read's half
