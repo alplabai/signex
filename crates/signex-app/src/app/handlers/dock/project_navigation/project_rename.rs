@@ -770,7 +770,9 @@ fn handle_project_folder_renamed(
     let recent_task = app.replace_recent_project(&job.recent_key, &new_file);
     app.ui_state.rename_dialog = None;
     app.refresh_panel_ctx();
-    Task::batch([recent_task, app.autosave_flush_moves()])
+    // The person authorised this rename: its store root follows the folder.
+    let rebind = app.rebind_project_root(job.project_id, &job.new_dir);
+    Task::batch([recent_task, app.autosave_flush_moves(), rebind])
 }
 
 fn run_deferred_git_commits(

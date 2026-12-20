@@ -3,11 +3,14 @@
 
 use std::path::Path;
 
-use signex_io::{ActorId, Confine, EffectScope, Failure, OriginClass, StoreKey};
+use signex_io::{ActorId, BindEpoch, Confine, EffectScope, Failure, OriginClass, StoreKey};
 use signex_io_platform_fs::{ConfineKind, Landing, Links};
 
 use crate::scoped_fs::failure_of;
 use crate::{RootRefused, ScopedFs};
+
+/// A scope stamped after every bind these tests make.
+pub(crate) const LATEST: BindEpoch = BindEpoch::new(u64::MAX);
 
 /// Nothing is at `path`, a link there counted as something: one
 /// `symlink_metadata`, which neither follows a link nor hides an error
@@ -20,22 +23,31 @@ fn absent(path: &Path) -> bool {
     }
 }
 
-fn root_key(dir: &Path) -> StoreKey {
+pub(crate) fn root_key(dir: &Path) -> StoreKey {
     StoreKey::root(dir.to_str().expect("a UTF-8 temp folder")).expect("a root key")
 }
 
-fn key_in(dir: &Path, names: &[&str]) -> StoreKey {
+pub(crate) fn key_in(dir: &Path, names: &[&str]) -> StoreKey {
     names.iter().fold(root_key(dir), |key, name| {
         key.join(name.as_bytes()).expect("a key")
     })
 }
 
-/// An agent's scope that may read and write only under `dir`.
-fn scope_for(dir: &Path) -> EffectScope {
+/// An agent's scope that may read and write only under `dir`, stamped at
+/// `epoch`.
+pub(crate) fn scope_at(dir: &Path, epoch: BindEpoch) -> EffectScope {
     let root = root_key(dir);
     let confine = Confine::new([root.clone()], [root]).expect("a confine");
-    EffectScope::new(OriginClass::Agent, ActorId::default_local(), confine)
+    EffectScope::new(OriginClass::Agent, ActorId::default_local(), confine, epoch)
 }
+
+/// [`scope_at`] after every bind.
+pub(crate) fn scope_for(dir: &Path) -> EffectScope {
+    scope_at(dir, LATEST)
+}
+
+/// The epoch of the one bind [`granted`] makes.
+const GRANTED: BindEpoch = BindEpoch::new(1);
 
 /// The configurator's grant of `dir`: the root opened and held.
 fn granted(dir: &Path) -> ScopedFs {
@@ -87,7 +99,12 @@ fn the_deepest_bound_root_holds_a_key() {
     let (top, deeper) = (root_key(dir.path()), key_in(dir.path(), &["sheets"]));
     let fs = ScopedFs::open([top.clone(), deeper.clone()]).expect("the roots open");
     let confine = Confine::new([top.clone(), deeper], [top]).expect("a confine");
-    let scope = EffectScope::new(OriginClass::Agent, ActorId::default_local(), confine);
+    let scope = EffectScope::new(
+        OriginClass::Agent,
+        ActorId::default_local(),
+        confine,
+        LATEST,
+    );
 
     let scoped = fs
         .for_read(&scope, &key_in(dir.path(), &["sheets", "a.snxsch"]))
@@ -104,8 +121,8 @@ fn a_released_root_is_refused_and_a_root_handed_out_before_still_works() {
     let key = key_in(dir.path(), &["a.snxsch"]);
     let handed = fs.for_write(&scope_for(dir.path()), &key).expect("held");
 
-    assert!(fs.release(&root_key(dir.path())));
-    assert!(!fs.release(&root_key(dir.path())), "released once");
+    assert!(fs.release(&root_key(dir.path()), GRANTED));
+    assert!(!fs.release(&root_key(dir.path()), GRANTED), "released once");
 
     let refused = fs.for_write(&scope_for(dir.path()), &key).map(drop);
     assert_eq!(refused, Err(Failure::RefusedReference));
@@ -184,7 +201,7 @@ fn a_rebind_after_an_authorized_rename_takes_the_same_folder() {
 
     std::fs::rename(&old, &new).expect("the rename succeeds");
     let before = write(&fs, &new, &["a.snxsch"], b"x");
-    fs.rebind(&root_key(&old), root_key(&new))
+    fs.rebind(&root_key(&old), GRANTED, root_key(&new))
         .expect("the renamed root rebinds");
     let after = write(&fs, &new, &["a.snxsch"], b"x");
 
@@ -194,7 +211,10 @@ fn a_rebind_after_an_authorized_rename_takes_the_same_folder() {
         std::fs::read(new.join("a.snxsch")).expect("the file reads"),
         b"x"
     );
-    assert!(!fs.release(&root_key(&old)), "the old key was released");
+    assert!(
+        !fs.release(&root_key(&old), GRANTED),
+        "the old key was released"
+    );
 }
 
 /// A rebind to a path where another folder stands is refused, and the old
@@ -207,7 +227,7 @@ fn a_rebind_to_another_folder_is_refused() {
     std::fs::create_dir(&new).expect("the folder is made");
     let fs = granted(&old);
 
-    let refused = fs.rebind(&root_key(&old), root_key(&new));
+    let refused = fs.rebind(&root_key(&old), GRANTED, root_key(&new));
 
     assert_eq!(
         refused,
@@ -215,6 +235,7 @@ fn a_rebind_to_another_folder_is_refused() {
             key: root_key(&new),
             failure: Failure::RefusedReference,
             cause: None,
+            another_folder: false,
         })
     );
     assert_eq!(
@@ -230,7 +251,7 @@ fn a_rebind_from_an_unbound_key_is_refused() {
     let dir = tempfile::tempdir().expect("a temp folder");
     let fs = ScopedFs::default();
 
-    let refused = fs.rebind(&root_key(dir.path()), root_key(dir.path()));
+    let refused = fs.rebind(&root_key(dir.path()), GRANTED, root_key(dir.path()));
 
     assert!(
         matches!(refused, Err(ref e) if e.failure == Failure::RefusedReference),

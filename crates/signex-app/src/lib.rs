@@ -41,6 +41,7 @@ pub(crate) mod choice;
 pub mod chrome;
 pub mod command;
 pub mod config_root;
+pub mod configure;
 pub mod diagnostics;
 pub mod dock;
 pub mod document_panes;

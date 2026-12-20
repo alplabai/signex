@@ -3,11 +3,14 @@
 //! `docs/EXTENSION_API.md`).
 
 use std::cell::Cell;
+use std::sync::Arc;
 
 use iced::Task;
 
+use crate::app::core::ports::effect::InstalledPorts;
 use crate::app::{Message, Signex};
 pub use crate::branding::Branding;
+use crate::configure::{MissingPort, PortSet};
 use crate::extension::{Extension, ExtensionHost};
 use crate::fonts::bundled;
 use crate::startup_args::StartupAction;
@@ -77,10 +80,12 @@ pub fn boot_window(
         branding,
         extensions,
         schematic_gpu_switch,
+        None,
     )
 }
 
-/// [`boot_window`] with the input bench a launch may have asked for (#3946).
+/// [`boot_window`] with the input bench a launch may have asked for (#3946)
+/// and the ports its configurator installed.
 fn boot_window_with(
     bench: Option<&pan_zoom_bench::BenchConfig>,
     input_bench: Option<&InputBenchSetup>,
@@ -88,6 +93,7 @@ fn boot_window_with(
     branding: Branding,
     extensions: ExtensionHost,
     schematic_gpu_switch: bool,
+    ports: Option<Arc<InstalledPorts>>,
 ) -> (WindowApp, Task<Message>) {
     let (mut app, task) = match (bench, input_bench) {
         (Some(config), _) => Signex::boot_pan_zoom_bench(config.clone()),
@@ -100,6 +106,8 @@ fn boot_window_with(
     app.set_branding(branding);
     app.install_extensions(extensions);
     app.set_schematic_gpu_switch(schematic_gpu_switch);
+    // Before the boot task runs, so the first project open binds its root.
+    app.effect_ports = ports;
     // Logs and written files name this launch's product too.
     signex_i18n::I18n::install_off_screen(app.off_screen_i18n());
     (WindowApp(app), task)
@@ -114,8 +122,30 @@ pub fn run(extensions: Vec<Box<dyn Extension>>) -> iced::Result {
 
 /// [`run`] for a binary with its own names (#2958): `branding` names the
 /// product in every user-visible string and the binary in `--help`,
-/// `--version` and the stderr prefix.
+/// `--version` and the stderr prefix. Installs the native ports.
 pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced::Result {
+    run_configured(
+        crate::configure::native::native_ports(),
+        branding,
+        extensions,
+    )
+}
+
+/// The ports `set` installs, or the required port it lacks: a launch that
+/// lacks one refuses to start.
+pub(crate) fn installed_ports(set: PortSet) -> Result<Arc<InstalledPorts>, MissingPort> {
+    InstalledPorts::install(set).map(Arc::new)
+}
+
+/// [`run_with`] with the driven ports a host's configurator built
+/// ([`crate::configure`]). The ports are all a configurator hands in:
+/// admission, the confine rule and the scopes stay the core's. A set that
+/// lacks a required port refuses the launch (status 2) before any window.
+pub fn run_configured(
+    ports: PortSet,
+    branding: Branding,
+    extensions: Vec<Box<dyn Extension>>,
+) -> iced::Result {
     let binary = branding.binary_name.clone();
     let refuse = |why: String| -> ! {
         eprintln!("[{binary}] {why}");
@@ -207,6 +237,10 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
         }
     };
 
+    // The configurator's ports, before any window: a set that lacks a
+    // required port refuses the launch, as a bad extension set does.
+    let ports = installed_ports(ports).unwrap_or_else(|missing| refuse(missing.to_string()));
+
     // Read the persisted UI font preference (defaults to "Inter").
     let ui_font = signex_widgets::ui_font::set_launch_family(&fonts::read_ui_font_pref());
     // `Font::MONOSPACE` draws the bundled mono face, not the platform's.
@@ -226,6 +260,7 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
                 branding.clone(),
                 host,
                 schematic_gpu_switch,
+                Some(Arc::clone(&ports)),
             )
         },
         WindowApp::update,

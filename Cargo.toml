@@ -172,6 +172,9 @@ signex-io-fs = { path = "crates/signex-io-fs" }
 # The io-block the adapters share (ADR-0006, decided 2026-12-17, Hakan): only
 # an adapter crate may depend on it (scripts/check_arch_guard.sh rule 8).
 signex-io-platform-fs = { path = "crates/signex-io-platform-fs" }
+# The native adapter (desktop and CLI); only a configurator file in
+# scripts/io-census/adapter-users.txt may name it.
+signex-io-native = { path = "crates/signex-io-native" }
 
 # Design Notebook: the Typst compiler, its paged layout, PDF and raster
 # exporters (Apache-2.0; DECISIONS, Typst row). typst-assets' `fonts` feature

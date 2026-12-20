@@ -344,7 +344,9 @@ fn open_primitive(
         .to_ascii_lowercase();
 
     let job = match ext.as_str() {
-        "snxsym" => crate::app::document_read::ReadJob::Symbol { from_tree },
+        // The project tree's open reads through its admitted command.
+        "snxsym" if from_tree => return Ok(app.begin_tree_symbol_read(path)),
+        "snxsym" => crate::app::document_read::ReadJob::DirectSymbol,
         "snxfpt" => {
             // Footprint editor gated off for release.
             // A `.snxfpt` opened from the tree / file dialog must

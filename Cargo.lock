@@ -6588,6 +6588,7 @@ dependencies = [
  "signex-i18n-ids",
  "signex-io",
  "signex-io-fs",
+ "signex-io-native",
  "signex-library",
  "signex-net",
  "signex-notebook",
@@ -6882,6 +6883,7 @@ dependencies = [
  "signex-io",
  "signex-io-platform-fs",
  "tempfile",
+ "tracing",
 ]
 
 [[package]]

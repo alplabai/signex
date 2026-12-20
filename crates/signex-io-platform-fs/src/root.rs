@@ -22,11 +22,11 @@ pub enum Landing {
     /// are written in full to a temporary file first and then put under the
     /// name without replacing, so a reader never sees a partial file.
     /// Windows renames the temporary file's own handle to the name, refusing
-    /// to replace. Unix links it in (`linkat`); where the file system has no
-    /// hard links, the name is claimed first with an empty file created
-    /// exclusively and the temporary file is renamed over the claim: until
-    /// then a reader can see that empty file. What an empty file there means
-    /// is the caller's to decide.
+    /// to replace. Unix uses a primitive that is create-only by itself: the
+    /// platform's rename that never replaces, else a hard link (`linkat`).
+    /// A file system with neither answers `NoReplaceUnsupported`; there is
+    /// no claim-then-rename fallback, which could replace a file another
+    /// program put at the name.
     New,
 }
 
@@ -76,7 +76,7 @@ impl std::fmt::Display for WriteWarning {
 }
 
 /// A write that did not land: why, and the cleanup that failed on the way
-/// (a temporary file or a claimed name left behind), for the adapter to
+/// (a temporary file left behind), for the adapter to
 /// report.
 #[derive(Debug)]
 #[non_exhaustive]

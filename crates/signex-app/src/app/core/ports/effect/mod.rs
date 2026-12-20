@@ -1,27 +1,38 @@
 //! The effect envelope and `perform`, the core's single dispatcher (ADR-0006,
 //! "The effect contract (N10)"). Each 5a slice adds its effect, its result
-//! and its port member; the first is the document write of write-ledger.md
-//! Stage C, which no command issues yet.
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "Stage C's save command gives perform its first caller"
-    )
-)]
+//! and its port member. The root binds of a project open are the first
+//! effects a front end issues; a project tree's symbol open is the first
+//! document read, issued through a [`Performer`]; the document write of
+//! write-ledger.md Stage C is issued by no command yet.
 
 use signex_commands::admission::RuleId;
 use signex_commands::capability::Capability;
+use std::fmt;
 use std::time::{Duration, Instant};
 
-use signex_io::{DocumentStore, DocumentWrite, EffectScope, Reply, Unsupported, WriteOutcome};
+use signex_io::{
+    DocumentStore, DocumentWrite, EffectScope, ReadOutcome, Reply, StoreKey, StoreRoots,
+    Unsupported, WriteOutcome,
+};
+
+use super::admission::{Admitted, BindCompletion, BindHolder, Purpose, effect_refusal};
+use crate::app::core::project_id::ProjectId;
+
+mod performer;
+
+pub(crate) use performer::{NotPerformed, Performer};
 
 /// How long a document save may go unanswered before the runner posts
-/// `Overdue` (write-ledger.md, Stage C; decided 2026-12-15, Hakan).
+/// `Overdue` (write-ledger.md, Stage C; decided 2026-12-15, Hakan). A
+/// performer waits as long for any effect's answer.
 pub(crate) const SAVE_OVERDUE_AFTER: Duration = Duration::from_secs(30);
 
 /// The deadline of a save issued at `issued_at`. The caller passes the time
 /// in: the core never reads a clock (ADR-0006, S3).
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "Stage C's save command issues the first write")
+)]
 pub(crate) fn save_deadline(issued_at: Instant) -> Instant {
     issued_at + SAVE_OVERDUE_AFTER
 }
@@ -29,7 +40,23 @@ pub(crate) fn save_deadline(issued_at: Instant) -> Instant {
 /// One IO request the core hands its caller's effect runner.
 pub(crate) enum Effect {
     /// Write a whole document when its `Expect` holds.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "Stage C's save command issues the first write")
+    )]
     WriteDocument(DocumentWrite),
+    /// Read the whole document at a key.
+    ReadDocument(StoreKey),
+    /// Bind a store root for `holder` at a trusted open or a run's start.
+    BindRoot { root: StoreKey, holder: BindHolder },
+    /// Release a store root when what bound it closes.
+    ReleaseRoot(StoreKey),
+    /// Move `project`'s store root after a rename the person authorised.
+    RebindRoot {
+        from: StoreKey,
+        to: StoreKey,
+        project: ProjectId,
+    },
     #[cfg(test)]
     Probe(u32),
     /// The probe as a write, so the issuing check has a write to refuse.
@@ -40,25 +67,127 @@ pub(crate) enum Effect {
 /// What one effect completed with. `Lost` arrives as the reply's error.
 pub(crate) enum EffectResult {
     /// The effect names an optional port the shell did not install.
+    #[cfg_attr(not(test), expect(dead_code, reason = "no optional port yet"))]
     Unsupported(Unsupported),
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "Stage C's save command reads the first write")
+    )]
     WriteDocument(WriteOutcome),
+    /// A document read's bytes, or why the store could not read them.
+    ReadDocument(ReadOutcome),
+    /// A bind or rebind's answer, which only `perform` records.
+    RootBound(BindCompletion),
+    RootReleased(bool),
     #[cfg(test)]
     Probe(u32),
 }
 
-/// The ports the configurator installed; the runner passes them to each
-/// `perform` call. Never a field of `AppCore`. An optional port is an
-/// `Option` member, added by the slice that needs it.
+/// A port every configurator must install (ADR-0006, port table:
+/// "Required: yes").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RequiredPort {
+    DocumentStore,
+    StoreRoots,
+}
+
+/// A configurator left out a required port: the shell refuses to start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MissingPort(pub RequiredPort);
+
+impl fmt::Display for MissingPort {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let port = match self.0 {
+            RequiredPort::DocumentStore => "DocumentStore",
+            RequiredPort::StoreRoots => "StoreRoots",
+        };
+        write!(f, "the required port {port} is not installed")
+    }
+}
+
+impl std::error::Error for MissingPort {}
+
+/// The ports a configurator hands in (`crate::configure`). Holds nothing
+/// but ports: no scope, capability or confine can be configured.
 #[derive(Default)]
-pub(crate) struct InstalledPorts {
+pub struct PortSet {
     document_store: Option<Box<dyn DocumentStore>>,
+    store_roots: Option<Box<dyn StoreRoots>>,
+}
+
+impl PortSet {
+    #[must_use]
+    pub fn with_document_store(self, store: Box<dyn DocumentStore>) -> Self {
+        Self {
+            document_store: Some(store),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_store_roots(self, roots: Box<dyn StoreRoots>) -> Self {
+        Self {
+            store_roots: Some(roots),
+            ..self
+        }
+    }
+}
+
+/// The ports the configurator installed; the runner passes them to each
+/// `perform` call. Never a field of `AppCore`. Every required port is
+/// present by construction ([`InstalledPorts::install`]); an optional port
+/// is an `Option` member, added by the slice that needs it.
+pub(crate) struct InstalledPorts {
+    document_store: Box<dyn DocumentStore>,
+    store_roots: Box<dyn StoreRoots>,
     #[cfg(test)]
     probe: Option<Box<dyn tests::ProbePort>>,
 }
 
-/// An effect issued within its row's capability: the only thing `perform`
+impl InstalledPorts {
+    /// Install `set`, or name the first required port it lacks.
+    pub(crate) fn install(set: PortSet) -> Result<Self, MissingPort> {
+        let PortSet {
+            document_store,
+            store_roots,
+        } = set;
+        Ok(Self {
+            document_store: document_store.ok_or(MissingPort(RequiredPort::DocumentStore))?,
+            store_roots: store_roots.ok_or(MissingPort(RequiredPort::StoreRoots))?,
+            #[cfg(test)]
+            probe: None,
+        })
+    }
+}
+
+/// An effect issued within its command's admitted capability and target,
+/// with the scope that command's stamp carries: the only thing `perform`
 /// takes, and only [`Effect::issue`] makes one (ADR-0008 D7).
-pub(crate) struct Issued(Effect);
+pub(crate) struct Issued {
+    effect: Effect,
+    scope: EffectScope,
+}
+
+/// Why [`Effect::issue`] refused an effect.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum IssueRefused {
+    /// It needs more than the admitted row's capability, or the stamp was
+    /// not made for it (ADR-0008 D7).
+    Rule(RuleId),
+    /// It names a key outside the target its command was admitted for.
+    OutsideTarget(StoreKey),
+}
+
+impl fmt::Display for IssueRefused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Rule(rule) => write!(f, "not admitted ({})", rule.name()),
+            Self::OutsideTarget(key) => {
+                write!(f, "{key} lies outside what the command was admitted for")
+            }
+        }
+    }
+}
 
 /// Effects and results cross to the runner's thread, and the installed ports
 /// are shared by every runner thread, so a port trait needs `Send + Sync`.
@@ -76,6 +205,11 @@ impl Effect {
     pub(crate) const fn needs(&self) -> Capability {
         match *self {
             Self::WriteDocument(_) => Capability::Save,
+            // A read; holding a folder open reads and writes nothing.
+            Self::ReadDocument(_)
+            | Self::BindRoot { .. }
+            | Self::ReleaseRoot(_)
+            | Self::RebindRoot { .. } => Capability::Read,
             #[cfg(test)]
             Self::Probe(_) => Capability::Read,
             #[cfg(test)]
@@ -83,37 +217,102 @@ impl Effect {
         }
     }
 
-    /// Issues this effect for a command whose row needs `row`: an effect
-    /// whose kind needs more is refused here, so it never reaches `perform`
-    /// (`effect-exceeds-capability`, ADR-0008 D7).
-    pub(crate) fn issue(self, row: Capability) -> Result<Issued, RuleId> {
-        match super::admission::effect_refusal(row, self.needs()) {
-            Some(rule) => Err(rule),
-            None => Ok(Issued(self)),
+    /// What a stamp must be for to issue this effect: a root's lifecycle
+    /// only under a person's root grant, everything else only under a
+    /// command's stamp.
+    const fn purpose(&self) -> Purpose {
+        match *self {
+            Self::BindRoot { .. } | Self::ReleaseRoot(_) | Self::RebindRoot { .. } => {
+                Purpose::RootLifecycle
+            }
+            Self::WriteDocument(_) | Self::ReadDocument(_) => Purpose::Command,
+            #[cfg(test)]
+            Self::Probe(_) | Self::ProbeWrite(_) => Purpose::Command,
         }
+    }
+
+    /// The store keys this effect touches.
+    fn keys(&self) -> Vec<&StoreKey> {
+        match self {
+            Self::WriteDocument(write) => vec![&write.key],
+            Self::ReadDocument(key) | Self::ReleaseRoot(key) => vec![key],
+            Self::BindRoot { root, .. } => vec![root],
+            Self::RebindRoot { from, to, .. } => vec![from, to],
+            #[cfg(test)]
+            Self::Probe(_) | Self::ProbeWrite(_) => Vec::new(),
+        }
+    }
+
+    /// Issues this effect under `admitted`. Refused here, so it never
+    /// reaches `perform`: an effect whose kind needs more than the admitted
+    /// row's capability, or that the stamp was not made for (a root effect
+    /// under a command's stamp, a write under a root grant;
+    /// `effect-exceeds-capability`, ADR-0008 D7), and one that names a key
+    /// outside the stamp's target, so one stamp never reaches past the
+    /// operation it was admitted for.
+    pub(crate) fn issue(self, admitted: &Admitted) -> Result<Issued, IssueRefused> {
+        if admitted.purpose() != self.purpose() {
+            return Err(IssueRefused::Rule(RuleId::EffectExceedsCapability));
+        }
+        if let Some(rule) = effect_refusal(admitted.capability(), self.needs()) {
+            return Err(IssueRefused::Rule(rule));
+        }
+        if let Some(outside) = self.keys().into_iter().find(|key| !admitted.holds(key)) {
+            return Err(IssueRefused::OutsideTarget(outside.clone()));
+        }
+        Ok(Issued {
+            effect: self,
+            scope: admitted.scope().clone(),
+        })
     }
 }
 
-/// Turns one issued effect into one port call, passing the `scope` admission
+/// Turns one issued effect into one port call, passing the scope admission
 /// stamped, and hands the port a reply that completes `reply`. Takes no
 /// `&AppCore` and touches no core state.
-pub(crate) fn perform(
-    ports: &InstalledPorts,
-    scope: &EffectScope,
-    effect: Issued,
-    reply: Reply<EffectResult>,
-) {
-    match effect.0 {
-        Effect::WriteDocument(write) => match &ports.document_store {
-            Some(store) => store.write(scope, write, reply.map(EffectResult::WriteDocument)),
-            None => reply.send(EffectResult::Unsupported(Unsupported)),
-        },
+pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<EffectResult>) {
+    let Issued { effect, scope } = effect;
+    let scope = &scope;
+    match effect {
+        Effect::WriteDocument(write) => {
+            ports
+                .document_store
+                .write(scope, write, reply.map(EffectResult::WriteDocument));
+        }
+        Effect::ReadDocument(key) => {
+            ports
+                .document_store
+                .read(scope, key, reply.map(EffectResult::ReadDocument));
+        }
+        Effect::BindRoot { root, holder } => {
+            let reply = bind_reply(reply, holder, root.clone());
+            ports.store_roots.bind(scope, root, reply);
+        }
+        Effect::ReleaseRoot(root) => {
+            ports
+                .store_roots
+                .release(scope, root, reply.map(EffectResult::RootReleased));
+        }
+        Effect::RebindRoot { from, to, project } => {
+            let reply = bind_reply(reply, BindHolder::Project(project), to.clone());
+            ports.store_roots.rebind(scope, from, to, reply);
+        }
         #[cfg(test)]
         Effect::Probe(input) | Effect::ProbeWrite(input) => match &ports.probe {
             Some(port) => port.probe(scope, input, reply.map(EffectResult::Probe)),
             None => reply.send(EffectResult::Unsupported(Unsupported)),
         },
     }
+}
+
+/// The reply a root store answers a bind of `root` for `holder` through:
+/// its answer becomes `perform`'s completion.
+fn bind_reply(
+    reply: Reply<EffectResult>,
+    holder: BindHolder,
+    root: StoreKey,
+) -> Reply<signex_io::BindOutcome> {
+    reply.map(move |outcome| EffectResult::RootBound(BindCompletion::of(holder, root, outcome)))
 }
 
 // `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
