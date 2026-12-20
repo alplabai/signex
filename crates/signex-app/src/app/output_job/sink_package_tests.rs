@@ -15,7 +15,7 @@ use signex_io::{
     StoreKey,
 };
 use signex_io_native::{NativeArtifactSink, NativeDocumentStore, NativeRoots, ScopedFs};
-use signex_types::output_job::{JobOutput, JobProfile, OutputJob, OutputKind};
+use signex_types::output_job::{JobOutput, JobProfile, OutputJob, OutputKind, RunTrigger};
 
 use signex_i18n::RenderTranslatable;
 
@@ -274,6 +274,67 @@ fn ports_failing_the_second_write() -> PortSet {
         .with_document_store(Box::new(NativeDocumentStore::new(Arc::clone(&held))))
         .with_artifact_sink(Box::new(sink))
         .with_store_roots(Box::new(NativeRoots::new(held)))
+}
+
+/// A sink that counts every call and passes it to the native sink.
+struct CountingSink {
+    inner: NativeArtifactSink,
+    calls: Arc<AtomicUsize>,
+}
+
+impl ArtifactSink for CountingSink {
+    fn write(&self, scope: &EffectScope, write: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.inner.write(scope, write, reply);
+    }
+
+    fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ArtifactOutcome>) {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.inner.make_folder(scope, folder, reply);
+    }
+
+    fn probe(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ProbeOutcome>) {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.inner.probe(scope, key, reply);
+    }
+}
+
+/// The native ports with a sink that counts its calls into `calls`.
+fn ports_counting_sink_calls(calls: &Arc<AtomicUsize>) -> PortSet {
+    let held = Arc::new(ScopedFs::default());
+    let sink = CountingSink {
+        inner: NativeArtifactSink::new(Arc::clone(&held)),
+        calls: Arc::clone(calls),
+    };
+    PortSet::default()
+        .with_document_store(Box::new(NativeDocumentStore::new(Arc::clone(&held))))
+        .with_artifact_sink(Box::new(sink))
+        .with_store_roots(Box::new(NativeRoots::new(held)))
+}
+
+/// A run a command asks for (the CLI, an agent, a headless script) is not
+/// a person's: it is not admitted as one, and its package is written
+/// directly as before, so the sink, which every stamped package effect
+/// goes through, sees no call.
+#[test]
+fn a_commands_run_writes_its_package_without_the_persons_sink() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let calls = Arc::new(AtomicUsize::new(0));
+    let mut app = project_app_with(dir.path(), ports_counting_sink_calls(&calls));
+    let job = write_job(dir.path(), &job());
+    let operand = format!("path={}", job.display());
+
+    let outcome = headless(&mut app, "run_output_job", &[&operand]);
+
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    let run = app.output_jobs().runs.latest(&job).expect("the run");
+    assert_eq!(run.trigger, RunTrigger::Command);
+    assert!(dir.path().join("out").join(BOM).is_file(), "written");
+    assert!(dir.path().join("out.zip").is_file(), "zipped");
+    assert_eq!(calls.load(Ordering::SeqCst), 0, "no sink call");
 }
 
 /// No atomicity across files: a write that fails after the first output
