@@ -71,7 +71,10 @@ pub fn describe_on(board: &PcbBoard, v: &Violation) -> Option<String> {
     Some(if v.measured_nm == 0 {
         format!("{name} crosses the board outline")
     } else {
-        format!("{name} is {} mm outside the board outline", mm(v.measured_nm))
+        format!(
+            "{name} is {} mm outside the board outline",
+            mm(v.measured_nm)
+        )
     })
 }
 

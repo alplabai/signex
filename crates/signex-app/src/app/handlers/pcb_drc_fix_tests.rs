@@ -453,7 +453,12 @@ fn a_fix_answers_the_findings_place_in_the_edit_frame() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = board_app(&dir, false);
     assert_eq!(
-        app.document_state.pcb_board(&path).unwrap().options.origin.at,
+        app.document_state
+            .pcb_board(&path)
+            .unwrap()
+            .options
+            .origin
+            .at,
         Point::new(0.0, 80.0)
     );
     let at_y = |got: &Value| got["fixed"][0]["at_mm"][1].as_f64().expect("a number");

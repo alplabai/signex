@@ -43,7 +43,10 @@ fn courtyard() -> FpGraphic {
 /// Footprint `n` at `at` with the courtyard and one 1 mm pad of no net
 /// at its origin.
 fn part(n: u128, at: (f64, f64)) -> signex_types::pcb::Footprint {
-    let mut fp = footprint(n, vec![pad(100 + n, (0.0, 0.0), 0, PadType::Smd, "TopCopper")]);
+    let mut fp = footprint(
+        n,
+        vec![pad(100 + n, (0.0, 0.0), 0, PadType::Smd, "TopCopper")],
+    );
     fp.position = Point::new(at.0, at.1);
     fp.graphics.push(courtyard());
     fp
@@ -74,7 +77,9 @@ fn a_part_fully_off_the_board_is_one_error() {
     // Its courtyard's far corner, (42, 11), is 22 mm past x = 20.
     assert!(found[0].measured_nm > 20_000_000, "{found:?}");
     assert_eq!(
-        DrcRules::new(1).severities.of(ViolationKind::PartOutsideBoard),
+        DrcRules::new(1)
+            .severities
+            .of(ViolationKind::PartOutsideBoard),
         Some(Severity::Error)
     );
 }
@@ -85,7 +90,10 @@ fn a_courtyard_across_the_edge_is_an_error_by_its_overhang() {
     let b = square(vec![part(1, (19.0, 10.0))]);
     let found = outside(&b);
     assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(found[0].measured_nm, 1_000_000, "x = 21 is 1 mm past the edge");
+    assert_eq!(
+        found[0].measured_nm, 1_000_000,
+        "x = 21 is 1 mm past the edge"
+    );
 }
 
 #[test]

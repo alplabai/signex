@@ -133,9 +133,17 @@ fn a_convex_outline_takes_the_corner_test_alone() {
     };
     assert!(is_convex(&ring(&[(0, 0), (10, 0), (10, 10), (0, 10)])));
     // A straight corner on an edge keeps it convex.
-    assert!(is_convex(&ring(&[(0, 0), (5, 0), (10, 0), (10, 10), (0, 10)])));
+    assert!(is_convex(&ring(&[
+        (0, 0),
+        (5, 0),
+        (10, 0),
+        (10, 10),
+        (0, 10)
+    ])));
     let notch = notched(Vec::new());
-    let outer = board_outline_polygon(&notch).expect("an outline").expect("converts");
+    let outer = board_outline_polygon(&notch)
+        .expect("an outline")
+        .expect("converts");
     assert!(!is_convex(&outer.outer));
     // The same part on a 30 x 20 mm square board: inside, on the cheap path.
     let mut square = notched(vec![part(1, 15.0, 9.5)]);
@@ -143,7 +151,9 @@ fn a_convex_outline_takes_the_corner_test_alone() {
         .into_iter()
         .map(|(x, y)| Point::new(x, y))
         .collect();
-    let outline = board_outline_polygon(&square).expect("an outline").expect("converts");
+    let outline = board_outline_polygon(&square)
+        .expect("an outline")
+        .expect("converts");
     assert_eq!(body_overhang(&outline, &square.footprints[0]), Ok(None));
     assert_eq!(off_board_footprints(&square), Some(Vec::new()));
 }

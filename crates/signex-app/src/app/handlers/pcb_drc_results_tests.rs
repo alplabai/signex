@@ -914,7 +914,12 @@ fn a_findings_place_is_answered_in_the_edit_frame() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = board_app(&dir);
     assert_eq!(
-        app.document_state.pcb_board(&path).unwrap().options.origin.at,
+        app.document_state
+            .pcb_board(&path)
+            .unwrap()
+            .options
+            .origin
+            .at,
         Point::new(0.0, 80.0)
     );
     run_drc(&mut app);

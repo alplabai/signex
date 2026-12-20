@@ -110,9 +110,12 @@ pub fn body_overhang(outline: &Polygon, footprint: &Footprint) -> Result<Option<
     if is_convex(&outline.outer) || twice_signed_area(&ring) == 0 {
         return Ok(None);
     }
-    let crosses = difference(&[Polygon::new(ring, Vec::new())], std::slice::from_ref(outline))
-        .iter()
-        .any(|piece| piece.twice_area() > 0);
+    let crosses = difference(
+        &[Polygon::new(ring, Vec::new())],
+        std::slice::from_ref(outline),
+    )
+    .iter()
+    .any(|piece| piece.twice_area() > 0);
     Ok(crosses.then_some(0))
 }
 

@@ -80,8 +80,14 @@ fn read_document_answers_a_board_in_the_edit_frame() {
         json!({"x": 10.0, "y": 10.0}),
         "the point set_footprint_position takes: {read}"
     );
-    assert_eq!(read["elements"]["segments"][0]["end"], json!({"x": 20.0, "y": 20.0}));
-    assert_eq!(read["elements"]["vias"][0]["position"], json!({"x": 20.0, "y": 20.0}));
+    assert_eq!(
+        read["elements"]["segments"][0]["end"],
+        json!({"x": 20.0, "y": 20.0})
+    );
+    assert_eq!(
+        read["elements"]["vias"][0]["position"],
+        json!({"x": 20.0, "y": 20.0})
+    );
     // `region` reads the same frame.
     let near = answered(
         &mut app,
@@ -109,7 +115,11 @@ fn find_items_answers_board_points_in_the_edit_frame() {
     let (mut app, path) = open_board(&dir);
     let found = answered(&mut app, "find_items", &[&document(&path), "kind=via"]);
     assert_eq!(found["count"], 1, "{found}");
-    assert_eq!(found["elements"][0]["position"], json!([20.0, 20.0]), "{found}");
+    assert_eq!(
+        found["elements"][0]["position"],
+        json!([20.0, 20.0]),
+        "{found}"
+    );
     let tracks = answered(&mut app, "find_items", &[&document(&path), "kind=track"]);
     let track = &tracks["elements"][0];
     assert_eq!(track["position"], json!([10.0, 10.0]), "{tracks}");

@@ -192,5 +192,9 @@ fn off_board_counts_a_courtyard_across_the_edge() {
     };
     let off = &answer["parts"]["off_board"];
     assert_eq!(off["count"], 1, "{answer}");
-    assert_eq!(off["ids"][0], uuid::Uuid::from_u128(2).to_string(), "{answer}");
+    assert_eq!(
+        off["ids"][0],
+        uuid::Uuid::from_u128(2).to_string(),
+        "{answer}"
+    );
 }

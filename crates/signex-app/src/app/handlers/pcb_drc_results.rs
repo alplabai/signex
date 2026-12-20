@@ -597,9 +597,14 @@ fn row_at(app: &Signex, row: &DrcRow) -> Value {
         let pcb = app.active_pcb()?;
         let done = app.document_state.pcb_drc.done_for(&path)?;
         let v = done.report.violations.get(row.index)?;
-        Some(signex_drc::findings::edit_frame_mm(v.at, pcb.options.origin))
+        Some(signex_drc::findings::edit_frame_mm(
+            v.at,
+            pcb.options.origin,
+        ))
     });
-    at.map_or(Value::Null, |[x, y]| json!([format!("{x:.3}"), format!("{y:.3}")]))
+    at.map_or(Value::Null, |[x, y]| {
+        json!([format!("{x:.3}"), format!("{y:.3}")])
+    })
 }
 
 /// One shown row: its key, rule, severity, nets, place `at`, layers and
