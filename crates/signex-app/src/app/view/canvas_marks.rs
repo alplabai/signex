@@ -51,6 +51,7 @@ fn canvas_mark_layer(app: &Signex, path: Option<&Path>) -> Option<MarkLayer> {
     let mut host = app.substituted_font_marks(path);
     host.extend(app.device_sheet_marks(path));
     host.extend(app.sheet_keepout_marks(path));
+    let pending = app.document_state.pending_ghost(path);
     let extension = if app.extensions.is_empty() {
         None
     } else {
@@ -66,11 +67,13 @@ fn canvas_mark_layer(app: &Signex, path: Option<&Path>) -> Option<MarkLayer> {
         Some(mut layer) => {
             let extension_marks = std::mem::replace(&mut layer.inputs, host);
             layer.inputs.extend(extension_marks);
+            layer.pending = pending;
             Some(layer)
         }
-        None => (!host.is_empty()).then(|| MarkLayer {
+        None => (!host.is_empty() || pending.is_some()).then(|| MarkLayer {
             inputs: host,
             ink: MarkInk::from_tokens(&app.document_view.panel_ctx.tokens),
+            pending,
         }),
     }
 }

@@ -44,6 +44,7 @@ fn layer(anchor: MarkAnchor, kind: MarkKind) -> MarkLayer {
             tone: MarkTone::Warning,
         }],
         ink: MarkInk::from_tokens(&theme_tokens(ThemeId::GraphiteLight)),
+        pending: None,
     }
 }
 
@@ -140,11 +141,9 @@ fn the_marks_layer_is_drawn_under_the_selection_and_only_with_a_mark() {
     assert_eq!(with, without + 1, "one layer more, for the marks");
     let canvas = SchematicCanvas::new(&slot, test_prefs(&overrides, &filters))
         .with_marks(Some(layer(MarkAnchor::Object(id), MarkKind::Outline)));
-    assert!(
-        canvas
-            .draw_marks(&renderer, bounds, slot.active_snapshot())
-            .is_some()
-    );
+    let [marks, ghost] = canvas.draw_marks(&renderer, bounds, slot.active_snapshot());
+    assert!(marks.is_some());
+    assert!(ghost.is_none(), "no preview, no ghost layer");
     // The selection is drawn on top: its layer follows the marks'.
     assert!(
         canvas

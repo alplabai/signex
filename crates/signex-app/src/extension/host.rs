@@ -241,6 +241,16 @@ impl ExtensionHost {
         {
             return Task::none();
         }
+        // So is an overlay layer's.
+        if let Some(key) = message.view()
+            && let Some(change) = message.payload::<super::points::OverlaysChanged>()
+            && entry
+                .points
+                .canvas_overlays
+                .apply(key, change, document_key)
+        {
+            return Task::none();
+        }
         if let Some(view) = message.view().and_then(|key| entry.points.view_mut(key)) {
             return guard(view.update(message), from_agent, &owner);
         }

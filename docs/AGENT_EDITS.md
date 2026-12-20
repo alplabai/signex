@@ -51,8 +51,8 @@ On the agent socket both are edits for the person's permission mode, which may a
   (`place_board_route`, `place_board_track`, `place_board_quick_route`,
   `place_board_diff_pair`, `place_board_multi_route`, `place_board_via`,
   #2470), and the rooms commands (`place_board_room`,
-  `create_rooms_from_sheets`, `arrange_in_room`, `auto_place`, #2457,
-  #2941): each is one step on the named board. A command
+  `create_rooms_from_sheets`, `arrange_in_room`, `auto_place`,
+  `set_board_room`, #2457, #2941): each is one step on the named board. A command
   that takes a file path (`place_design_block`, `import_graphics`, #1667)
   is refused: an edit list does not read a file it names. The schematic
   swaps (`swap_schematic_pins`, `swap_schematic_gates`, #1261) run as their
@@ -116,8 +116,10 @@ On the agent socket both are edits for the person's permission mode, which may a
   group has landed. While the list runs, the project read the name checks share
   is refreshed with the current document of every touched sheet, so an edit
   sees what an earlier edit did on another sheet.
-- The answer is `{changed, revision, group, label, edits, results}`, plus
-  `nets` and `warnings` when they hold something (below); `results`
+- The answer is `{changed, revision, group, label, edits, results,
+  edit_steps}`, plus `nets` and `warnings` when they hold something (below).
+  `edits` is the number of edits; `edit_steps` lists each edit with its step
+  id and the objects it touched ("Edits within a call" below); `results`
   holds each edit's own answer by index (a wire or bus run answers its report,
   see [CLI.md](CLI.md) "Wire intent"; its `ends` field holds each end's `ref`
   and resolved `at`, and `joins_ports` the power ports on a named pin's tip
@@ -255,6 +257,8 @@ step (`Signex::join_agent_step`, `command/agent_edits/joined.rs`):
   - the group is not one an agent made in this session.
   A reverted step does not land on the redo stack. With `allow_older=true`
   an older step is taken back as described in "Reverting an older step".
+  With `edits`, chosen edits of an `apply_edits` call are taken back and the
+  rest of the call stays ("Edits within a call").
 - The headless `undo document=..` of #2172 still exists; on an agent's step it
   now says to use `revert`. It and `redo document=..` wait on the same
   `Signex::person_busy_on` check as `revert` (#2548); the person's own Ctrl+Z
@@ -315,6 +319,75 @@ step (`Signex::join_agent_step`, `command/agent_edits/joined.rs`):
   above ("cannot be taken back with the groups listed").
 - The answer says `reverted`, the `groups` taken back, the new `step`, the
   call's sheet's `revision` and, across sheets, `sheets`.
+
+## Edits within a call (#4132)
+
+```
+{"id": "revert", "args": {"document": "main.snxsch", "group": 7, "edits": ["7.0", "7.2"]}}
+```
+
+- Each edit of an `apply_edits` call is recorded as a sub-step of the
+  call's one step. The call still lands as one transaction per sheet, its
+  wire ends are judged on the sheet the list leaves, a refusal rolls every
+  edit back, and Ctrl+Z takes back the whole call, as above. After each
+  edit, every sheet of the call whose revision moved (a sheet an edit
+  brought in too) is compared with what the edit before left
+  (`agent_edits/sub_steps.rs`); the domain rules are in
+  `signex_engine::sub_steps`.
+- The answer's `edit_steps` has one entry per edit:
+  `{index, step_id, added, changed, removed}`. `index` is the edit's place
+  in `results`, `step_id` is `"<group>.<index>"`, and the three lists hold
+  the uuids of the objects the edit touched on the call's sheet. An edit
+  that touched another sheet adds `sheets`,
+  `[{document, path, added, changed, removed}]`. `edits` stays the number
+  of edits. A call that changed nothing answers `edit_steps: []`.
+  `signex-cli` drops a `sheets` entry of a sheet the call did not name.
+- `revert` with `edits`, a JSON list of step ids of the one `group`, takes
+  back only those edits, as one new step under a new group on every sheet
+  they touched. The call's own step is never popped, even when it is the
+  newest, so the rest of the call stays. The take-back is by object,
+  newest edit first: an object an edit added goes, one it changed comes
+  back in place as that edit found it, and one it removed comes back at
+  the index it had in its collection before that edit, so the saved file
+  is the one the call would have written without the edit. The call names every sheet of
+  the group, as a whole-group revert does. The answer says `reverted` (the
+  step ids taken back, in call order), the `group`, the new `step`, the
+  call's sheet's `revision` and, across sheets, `sheets`. One Ctrl+Z undoes
+  the take-back and brings the edits back.
+- A later edit of the call uses an earlier one when it changes or removes
+  an object the earlier edit added or changed; when an object it added or
+  changed meets a connection point of such an object (a part's pin tip, a
+  wire or bus end or a point on that wire or bus, a bus entry's end, a
+  sheet entry, a junction, label or no-connect) by the netlist's point rule
+  (`signex_net::pt_key`); or when it holds the uuid of such an object (a
+  union member). A part on the same net through another path is not a
+  dependent. Taking back an edit that a later edit of the call uses is
+  refused, unless `with_dependents=true`, which takes back each such edit
+  too, and each edit that uses one of those.
+- Later steps outside the call are judged as for an older step: one that
+  touches an object a listed edit touched refuses the revert and is named
+  ("a later step sits on top"). A whole-group revert after a partial one
+  is refused the same way, naming the partial revert's step: revert that
+  step first, or list both groups with `allow_older` (#3918).
+- A refusal with a name carries it as `code` on the reply line ([CLI.md](CLI.md),
+  "JSON Lines"); every other refusal has no `code`:
+
+| `code` | When |
+|---|---|
+| `edit_has_dependents` | a later edit of the call uses what a listed edit made; the reason reads "Edit {step_id} made or changed objects that later edits in this group use: {list}. Revert those edits too, or pass with_dependents." |
+| `unknown_edit` | a step id is not an edit of `group` |
+| `edit_listed_twice` | `edits` names one edit twice |
+| `edit_already_reverted` | a listed edit was taken back by a partial revert that is still applied |
+| `edits_need_a_group` | `edits` with a list of groups |
+| `edit_changed_sheet_settings` | a listed edit changed the sheet's settings (net colours, variables, ...), which a partial revert cannot put back; revert the whole group |
+
+A list of edits that changed no sheet at all is refused without a code
+("nothing to take back").
+
+- `query_provenance` lists the call's edits under its sheet step
+  ([PROVENANCE.md](PROVENANCE.md), "What the query lists"), and the call's
+  journal line carries them as `sub_steps`.
+- Without `edits`, `revert` is unchanged.
 
 ## Restoring revisions (#3894)
 
@@ -539,6 +612,42 @@ nothing applied, the project is read, and the edit runs again on it.
   wait on: `place_component` numbers from its own read of the project.
 - The menu's Sync Sheet Pins, run by a person, still reads the child in
   `update`; moving it is the GUI side of #665.
+
+## Previews
+
+`preview_edits document=.. expect_revision=N edits=[..]` shows what an edit
+list would do, without doing it; `clear_preview document=..` takes the
+preview off.
+
+- The list is parsed by `parse_edit_list` and each edit is prepared and run by
+  the code `apply_edits` uses (`prepare`, `run_edits`, the edits' own operand
+  handlers), on a throwaway copy of the sheet's engine that stands in the
+  engines for the length of the call. The call never commits it: the copy is
+  dropped, the sheet's own engine goes back untouched, and the Info lines and
+  tasks the handlers raised are dropped with it.
+- Both commands are reads (capability `read`, no `mutates_doc`): the sheet,
+  its history, its revision, its dirty mark and its files never change, and
+  neither needs the edit permission. The edits of a preview are not admitted
+  as commands of their own; the `apply_edits` that follows is, and asks.
+  Both are on the agent socket's allowlist (a required `document`).
+- `expect_revision` is checked as for `apply_edits`: a stale one refuses the
+  call ("No preview was made") and any preview the sheet showed is left alone.
+  A call that is accepted replaces the preview the sheet showed.
+- A preview shows one sheet. An edit that names another sheet is refused, as
+  is one that writes a sheet the call did not name. The reads an edit list
+  waits for ("Edits that read the disk") are planned and waited for as for
+  `apply_edits`.
+- The answer holds `previewed` (false when the list changes nothing),
+  `base_revision`, `edits`, each edit's answer in `results`, and the ids the
+  list would `added`, `changed` and `removed`, as the split a move-drag makes
+  for its ghost.
+- The ghost is the added and changed items, drawn above the sheet's content
+  in a pending style: the item as the sheet would draw it, a soft tint over
+  it and a dashed outline. It is not selectable, hit-tested or snapped to, and
+  the window's focus, tab, selection, tool and drag are left as they were.
+- A preview is cleared when its sheet changes (the settle every edit ends in,
+  and again by the sheet's revision when it is drawn) and by `clear_preview`,
+  which answers `cleared`.
 
 ## Journal
 

@@ -43,7 +43,7 @@ pub enum StepRevertRefusal {
 }
 
 /// Every object `changes` names.
-fn touched(changes: &ObjectChanges) -> impl Iterator<Item = &ObjectRef> {
+pub(crate) fn touched(changes: &ObjectChanges) -> impl Iterator<Item = &ObjectRef> {
     (changes.added.iter())
         .chain(&changes.changed)
         .chain(&changes.removed)
@@ -52,7 +52,7 @@ fn touched(changes: &ObjectChanges) -> impl Iterator<Item = &ObjectRef> {
 /// Whether `a` and `b` hold the same settings: everything but the object
 /// collections, the id (a Save As re-keys the live sheet) and the embedded
 /// library symbols (kept by [`Engine::sheet_without_step`] as they are now).
-fn same_settings(a: &SchematicSheet, b: &SchematicSheet) -> bool {
+pub(crate) fn same_settings(a: &SchematicSheet, b: &SchematicSheet) -> bool {
     let bare = |sheet: &SchematicSheet| {
         let mut sheet = without_objects(sheet.clone());
         sheet.uuid = uuid::Uuid::nil();
@@ -78,7 +78,7 @@ fn around(
 
 impl Engine {
     /// The applied edits, oldest first, net-class markers left out.
-    fn applied_edits(&self) -> Vec<&HistoryEntry> {
+    pub(crate) fn applied_edits(&self) -> Vec<&HistoryEntry> {
         (self.history.undo_steps().iter())
             .filter_map(|step| match step {
                 HistoryStep::Edit(entry) => Some(&**entry),

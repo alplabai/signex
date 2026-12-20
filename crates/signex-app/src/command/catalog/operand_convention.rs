@@ -46,6 +46,8 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("documents", OperandKind::Text),
     // #3895: `revert` takes back an older step nothing later depends on.
     ("allow_older", OperandKind::Bool),
+    // #4132: `revert` of chosen edits also takes back the edits using them.
+    ("with_dependents", OperandKind::Bool),
     // #3894: `restore_revisions`, document to revision, and its consent to
     // put back a document with unsaved changes.
     ("revisions", OperandKind::Text),
@@ -418,6 +420,10 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("core", OperandKind::Text),
     // #3720: a sketch entity by its id (`footprint_sketch_move`).
     ("entity", OperandKind::Text),
+    // Part roles for one `auto_place` run, nothing written (`marks=`).
+    ("marks", OperandKind::Text),
+    // Whether `set_board_room` also carries the room's locked parts.
+    ("locked", OperandKind::Bool),
 ];
 
 /// The commands whose `ids` is still text, not targets (#2326): a design

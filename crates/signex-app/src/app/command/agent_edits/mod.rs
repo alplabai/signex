@@ -1,6 +1,7 @@
 //! `apply_edits` and `revert` (#2178): an agent edits the shared engine as one
 //! labelled undo step per request, and takes back only its own step;
-//! `restore_revisions` (#3894) puts documents back to a revision as one step.
+//! `restore_revisions` (#3894) puts documents back to a revision as one step;
+//! `preview_edits` runs a list on a throwaway copy and keeps it as a ghost.
 //! The design and its limits are in `docs/AGENT_EDITS.md`.
 
 mod apply;
@@ -10,18 +11,22 @@ mod group_run;
 mod item_nets;
 mod joined;
 mod land;
+mod preview;
 mod restore;
 mod restore_board;
 mod revert;
+mod revert_edits;
 mod revert_older;
 mod revert_several;
 mod single;
+mod sub_steps;
 mod wire;
 
 #[cfg(test)]
 mod group_run_tests;
 
 pub(super) use apply::{apply_edits, listed_edits};
+pub(super) use preview::{clear_preview, preview_edits};
 pub(super) use restore::restore_revisions;
 pub(super) use revert::revert;
 pub(super) use single::{run_as_one_step, runs_as_one_step};

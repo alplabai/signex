@@ -76,6 +76,9 @@ fn dispatch_edit_message(app: &mut Signex, msg: EditMsg) -> Task<Message> {
             } else if let Some(task) = app.delete_pcb_selection() {
                 // A board deletes its own selection (#2240).
                 task
+            } else if app.delete_picked_keepout() {
+                // A picked keepout with nothing selected on the sheet (#4142).
+                Task::none()
             } else {
                 app.delete_sheet_selection()
             };
@@ -162,6 +165,10 @@ fn dispatch_edit_message(app: &mut Signex, msg: EditMsg) -> Task<Message> {
         EditMsg::Tables(msg) => app.dispatch_tables(msg),
         EditMsg::Images(msg) => app.dispatch_images(msg),
         EditMsg::Timing(msg) => app.dispatch_timing(msg),
+        EditMsg::GripDropped(drop) => {
+            app.grip_dropped(drop);
+            app.finish_update()
+        }
         EditMsg::Unions(msg) => {
             let task = app.handle_unions_message(msg);
             Task::batch([task, app.finish_update()])

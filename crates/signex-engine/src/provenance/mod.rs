@@ -15,7 +15,8 @@ use std::sync::Arc;
 
 pub use revision_point::{RevisionDropped, RevisionPoint, revision_point, revision_point_of};
 pub(crate) use sheet_changes::{
-    SheetCollections, same_objects, sheet_changes, take_back_objects, without_objects,
+    SheetCollections, kept_objects, object_indexes, same_objects, sheet_changes, take_back_objects,
+    take_back_objects_at, without_objects,
 };
 pub use stamped::{
     Stamped, StampedStep, applied_steps, applied_steps_in, diff_by_key, field_changes,

@@ -9,9 +9,10 @@ use std::path::Path;
 
 use iced::Task;
 use signex_i18n::{ids, t};
-use signex_types::project::{Keepout, SheetRuleScope};
+use signex_types::project::{Keepout, SheetRule, SheetRuleScope};
 use signex_types::schematic::{Aabb, Point};
 
+use super::keepout_pick::PICKED_KEEPOUT_TONE;
 use super::sheet_cells::next_keepout_name;
 use crate::app::{Message, Signex, Tool, ToolMessage};
 use crate::canvas::ShapePreviewKind;
@@ -81,7 +82,7 @@ impl Signex {
     pub(crate) fn keepout_tool_click(&mut self, world_x: f64, world_y: f64) {
         let point = Point::new(world_x, world_y);
         let Some(a) = self.interaction_state.shape_anchor.take() else {
-            self.set_shape_anchor(Some((point, ShapePreviewKind::Rect)));
+            self.set_shape_anchor(Some((point, ShapePreviewKind::Keepout)));
             return;
         };
         self.set_shape_anchor(None);
@@ -135,39 +136,75 @@ impl Signex {
     }
 
     /// The dashed keepouts of the rule the sheet at `path` is checked with,
-    /// while View ▸ Show Sheet Keepouts is on.
+    /// while View ▸ Show Sheet Keepouts is on, and the keepout the Draw
+    /// Keepout tool's second click adds with the cursor where it is (#4142).
     pub(crate) fn sheet_keepout_marks(&self, path: &Path) -> Vec<MarkInput> {
-        if !self.ui_state.schematic_layout.keepouts_shown {
-            return Vec::new();
+        let mut marks = shown_keepout_marks(self, path);
+        marks.extend(drawn_keepout_mark(self, path));
+        marks
+    }
+}
+
+/// The inner border of the sheet at `path` and the rule whose keepouts show
+/// on it, while View ▸ Show Sheet Keepouts is on.
+pub(super) fn shown_rule<'a>(app: &'a Signex, path: &Path) -> Option<(Aabb, &'a SheetRule)> {
+    if !app.ui_state.schematic_layout.keepouts_shown {
+        return None;
+    }
+    let border = app.sheet_inner_border(path)?;
+    let sheet = app.document_state.engines.get(path)?.document();
+    let project = app.document_state.document_project(path)?;
+    let size = SheetRuleScope::size_token(&sheet.paper_size);
+    let rules = project.data.rules.as_ref()?.layout.as_ref()?;
+    let rule = rules.sheet_rule_for(sheet.page_template.as_deref(), &size)?;
+    Some((border, rule))
+}
+
+/// The dashed marks of the shown keepouts, the picked one in its tone.
+fn shown_keepout_marks(app: &Signex, path: &Path) -> Vec<MarkInput> {
+    let Some((border, rule)) = shown_rule(app, path) else {
+        return Vec::new();
+    };
+    let mark = |k: &Keepout| {
+        let mut mark = keepout_mark(&border, [k.x, k.y, k.w, k.h]);
+        if app.is_picked_keepout(path, &rule.applies, &k.name) {
+            mark.tone = PICKED_KEEPOUT_TONE;
         }
-        let (Some(border), Some(engine), Some(project)) = (
-            self.sheet_inner_border(path),
-            self.document_state.engines.get(path),
-            self.document_state.document_project(path),
-        ) else {
-            return Vec::new();
-        };
-        let sheet = engine.document();
-        let size = SheetRuleScope::size_token(&sheet.paper_size);
-        let rules = project.data.rules.as_ref().and_then(|r| r.layout.as_ref());
-        let Some(rule) =
-            rules.and_then(|rules| rules.sheet_rule_for(sheet.page_template.as_deref(), &size))
-        else {
-            return Vec::new();
-        };
-        rule.keepouts
-            .iter()
-            .map(|keepout| MarkInput {
-                anchor: MarkAnchor::Point {
-                    x_mm: border.min_x + keepout.x,
-                    y_mm: border.min_y + keepout.y,
-                },
-                kind: MarkKind::Area {
-                    w_mm: keepout.w,
-                    h_mm: keepout.h,
-                },
-                tone: MarkTone::Warning,
-            })
-            .collect()
+        mark
+    };
+    rule.keepouts.iter().map(mark).collect()
+}
+
+/// The mark of the keepout the Draw Keepout tool adds at the snapped cursor,
+/// on the sheet in view while its first corner is down and placement runs.
+fn drawn_keepout_mark(app: &Signex, path: &Path) -> Option<MarkInput> {
+    let state = &app.interaction_state;
+    let on_this_sheet = app.document_state.active_path.as_deref() == Some(path);
+    if state.current_tool != Tool::SheetKeepout || !on_this_sheet {
+        return None;
+    }
+    let canvas = state.active_canvas();
+    let Some((a, ShapePreviewKind::Keepout)) = canvas.shape_anchor else {
+        return None;
+    };
+    if canvas.placement_paused {
+        return None;
+    }
+    let (x, y) = app.snap_to_grid(app.ui_state.cursor_x, app.ui_state.cursor_y);
+    let border = app.sheet_inner_border(path)?;
+    let place = keepout_place(&border, a, Point::new(x, y));
+    Some(keepout_mark(&border, place))
+}
+
+/// The dashed mark of a keepout placed at `[x, y, w, h]` from `border`'s
+/// top-left corner.
+fn keepout_mark(border: &Aabb, [x, y, w, h]: [f64; 4]) -> MarkInput {
+    MarkInput {
+        anchor: MarkAnchor::Point {
+            x_mm: border.min_x + x,
+            y_mm: border.min_y + y,
+        },
+        kind: MarkKind::Area { w_mm: w, h_mm: h },
+        tone: MarkTone::Warning,
     }
 }

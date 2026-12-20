@@ -456,13 +456,9 @@ impl Engine {
                 .map(|symbol| {
                     symbol.position.x += dx;
                     symbol.position.y += dy;
-                    if let Some(ref mut ref_text) = symbol.ref_text {
-                        ref_text.position.x += dx;
-                        ref_text.position.y += dy;
-                    }
-                    if let Some(ref mut val_text) = symbol.val_text {
-                        val_text.position.x += dx;
-                        val_text.position.y += dy;
+                    for text in symbol.part_texts_mut() {
+                        text.position.x += dx;
+                        text.position.y += dy;
                     }
                     true
                 })
@@ -880,6 +876,7 @@ pub(crate) struct Frozen<'f> {
     /// Dotless T points the plain move leaves bare: no wire dot goes there.
     pub(crate) bare: &'f std::collections::HashSet<signex_net::uf::Key>,
 }
+pub(crate) use pin_junctions::symbol_pin_tips;
 pub(crate) use pin_junctions::{
     CrossedTap, crossed_taps_notice, left_bare_notice, new_pin_dots, pin_owners,
 };

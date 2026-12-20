@@ -88,13 +88,10 @@ pub(super) fn shift_snapshot_for_selection(
             && (is_selected(sym.uuid, SelectedKind::SymbolRefField)
                 || is_selected(sym.uuid, SelectedKind::SymbolValField));
         if is_selected(sym.uuid, SelectedKind::Symbol) || port_field {
-            // Whole-symbol drag: anchor + both fields travel together.
+            // Whole-symbol drag: anchor + every field travel together.
             sym.position = shift(sym.position);
-            if let Some(rt) = &mut sym.ref_text {
-                rt.position = shift(rt.position);
-            }
-            if let Some(vt) = &mut sym.val_text {
-                vt.position = shift(vt.position);
+            for text in sym.part_texts_mut() {
+                text.position = shift(text.position);
             }
         } else {
             // Field-only drag: shift just the selected field; the symbol

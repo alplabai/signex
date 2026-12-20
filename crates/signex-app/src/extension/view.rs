@@ -1,6 +1,8 @@
 //! The view hooks an extension draws a dock panel or a Start-screen section
 //! with. A GUI adapter: it stays out of `app/core/` (ADR-0006).
 
+use std::path::Path;
+
 use iced::{Element, Task};
 use signex_i18n::{I18n, Localized, Translatable};
 use signex_types::theme::ThemeTokens;
@@ -257,6 +259,20 @@ pub trait ExtensionView: Send + 'static {
     /// message the view sent. Pure, like [`Self::view`]. `None` by default:
     /// the Esc goes on as before.
     fn escape(&self, _cx: ViewContext<'_>) -> Option<ExtensionMsg> {
+        None
+    }
+
+    /// The message a file dropped on the window sends to this surface,
+    /// asked once per dropped file. Only the view in front is asked, in the
+    /// order of [`Self::escape`]: the full-window surface on screen, or, with
+    /// none, a shown dock panel of the main window; for a drop on a panel's
+    /// own window, that panel. A drop carries no pointer position in iced
+    /// 0.14, so the view cannot tell what it landed on and answers for the
+    /// whole window. `Some` takes the file, routed as a message the view
+    /// sent, and the Gerber Viewer does not see it; pure, like
+    /// [`Self::view`]. `None` by default: the Gerber Viewer gets the file
+    /// as before.
+    fn file_dropped(&self, _cx: ViewContext<'_>, _path: &Path) -> Option<ExtensionMsg> {
         None
     }
 

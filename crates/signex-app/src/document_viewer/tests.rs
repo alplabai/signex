@@ -11,8 +11,12 @@ use signex_types::theme::{ThemeId, canvas_colors};
 use uuid::Uuid;
 
 use super::program::{DocumentViewer, FramedCache, ViewerInput, fit};
-use super::{ViewedDocument, ViewerMsg, ViewerState, default_zoom, highlight_boxes};
+use super::{ViewedDocument, ViewerMsg, ViewerState, default_zoom, highlight_boxes, overlays};
 use crate::canvas::WheelMode;
+use crate::canvas_overlays::ScreenShape;
+use crate::extension::points::{
+    CanvasOverlay, MarkTone, OverlayPoint, OverlayShape, OverlayStroke,
+};
 use crate::preview_gesture::PreviewGesture;
 
 const BOX: Rectangle = Rectangle {
@@ -700,7 +704,8 @@ fn backdrop_of(
     let (w, h) = sheet.paper_mm();
     let camera = fit([0.0, 0.0, w, h], size);
     let mut frame = iced::widget::canvas::Frame::<MeshOnly>::new(&MeshOnly, size);
-    super::program::paint_sheet_backdrop(&mut frame, sheet, None, camera, colors);
+    let style = super::SheetStyle::default();
+    super::program::paint_sheet_backdrop(&mut frame, sheet, None, camera, colors, style);
     let iced_wgpu::Geometry::Live { sections } = frame.into_geometry() else {
         panic!("a fresh frame is live geometry");
     };
@@ -956,4 +961,69 @@ fn the_drawing_is_redrawn_only_when_what_it_shows_changes() {
     let before = revised.drawn_at(size);
     revised.colors = canvas_colors(ThemeId::GraphiteDark);
     assert_ne!(revised.drawn_at(size), before, "a theme change redraws");
+}
+
+fn overlay(shape: OverlayShape, stroke: OverlayStroke) -> CanvasOverlay {
+    CanvasOverlay::new(shape, stroke, MarkTone::Warning)
+}
+
+#[test]
+fn set_overlay_draws_the_shapes_in_the_viewer() {
+    let sheet = sheet();
+    let document = ViewedDocument::Schematic(&sheet);
+    let mut state = ViewerState::new();
+    let before = viewer(document, &state).drawn_at(BOX.size());
+    let camera = viewer(document, &state).camera(BOX.size(), &[]);
+    let colors = canvas_colors(ThemeId::GraphiteLight);
+    let placed = |state: &ViewerState| overlays::placed(document, state.overlay(), camera, &colors);
+    assert!(placed(&state).is_empty(), "nothing is drawn before");
+
+    state.set_overlay(vec![
+        overlay(
+            OverlayShape::Rect {
+                min: OverlayPoint::new(50.0, 50.0),
+                max: OverlayPoint::new(60.0, 55.0),
+            },
+            OverlayStroke::Dashed,
+        ),
+        overlay(
+            OverlayShape::ObjectGhost {
+                object: wire_id(),
+                offset_mm: OverlayPoint::new(0.0, 10.0),
+            },
+            OverlayStroke::Solid,
+        ),
+        overlay(
+            OverlayShape::ObjectGhost {
+                object: Uuid::from_u128(404),
+                offset_mm: OverlayPoint::new(0.0, 10.0),
+            },
+            OverlayStroke::Solid,
+        ),
+    ]);
+    let drawn = placed(&state);
+    let [rect, ghost] = drawn.as_slice() else {
+        panic!("the box and the ghost of the held wire, got {drawn:?}");
+    };
+    let corner = camera.to_screen(50.0, 50.0);
+    assert!(
+        matches!(&rect.shape, ScreenShape::Rect { rect } if rect.position() == corner),
+        "the box sits where the viewer's camera puts it: {rect:?}"
+    );
+    assert!(rect.dashed && !ghost.dashed);
+    let ScreenShape::Rect { rect: ghost_box } = &ghost.shape else {
+        panic!("a ghost is a box, got {ghost:?}");
+    };
+    assert!(
+        ghost_box.y > camera.to_screen(50.0, 59.0).y,
+        "the ghost is the wire moved 10 mm down: {ghost_box:?}"
+    );
+    assert_ne!(
+        viewer(document, &state).drawn_at(BOX.size()),
+        before,
+        "new overlays redraw the drawing"
+    );
+
+    state.set_overlay(Vec::new());
+    assert!(placed(&state).is_empty(), "an empty list clears them");
 }

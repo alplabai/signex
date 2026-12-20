@@ -356,7 +356,8 @@ intent").
 
 `apply_edits` takes a list of edit commands as its `edits` argument and
 applies them to one sheet as one undo step, and `revert` takes that step back
-(an older one too with `allow_older=true`, #3895);
+(an older one too with `allow_older=true`, #3895), or with `edits` only the
+edits of it whose `step_id`s the answer's `edit_steps` gave (#4132);
 `restore_revisions` puts the documents of its `revisions` object (document to
 revision) back to those revisions as one undo step, refusing a document with
 unsaved changes unless `allow_dirty=true` (#3894), and refusing the call when a
@@ -370,6 +371,15 @@ name, with its `pins`; a name the list touched on two sheets is keyed
 without a wire, which does not connect), each only when not empty.
 See [AGENT_EDITS.md](AGENT_EDITS.md).
 
+`preview_edits` takes the `document`, `expect_revision` and `edits` of an
+`apply_edits` call and runs the list on a throwaway copy of the sheet, which
+never changes (capability `read`). A running Signex shows the result on that
+sheet's canvas as a pending ghost until the sheet changes or `clear_preview`
+(`document`) takes it off. It answers `previewed`, `base_revision`, `edits`,
+`results` and the ids the list would add, change and remove as `added`,
+`changed` and `removed`; a stale `expect_revision` or an edit that names
+another sheet is refused. See [AGENT_EDITS.md](AGENT_EDITS.md), "Previews".
+
 ```
 {"run": "<uuid>", "seq": 2, "mode": "headless", "id": "color_net", "status": "ran",
  "messages": [{"level": "INFO", "message": "..."}], "changed": ["<path>"]}
@@ -381,6 +391,7 @@ See [AGENT_EDITS.md](AGENT_EDITS.md).
 | `mode` | where the command ran: `headless` (this process, no window) or `attached` (a running Signex, below) |
 | `id` | the command id, `null` when the line was not a command |
 | `status` | `ran`, `answered` (a query, or a wire or bus run; the answer is in `data`), `refused` (nothing ran; `reason` says why) or `failed` (it ran and did not succeed; `reason`) |
+| `code` | on a `refused` line only, the name of a refusal that has one, for a client to match on (#4132: the `revert` of chosen edits, [AGENT_EDITS.md](AGENT_EDITS.md) "Edits within a call"); absent on every other line |
 | `messages` | what the app logged to its Messages panel during the command |
 | `changed` | documents whose content or unsaved state differs after the command |
 
@@ -2524,6 +2535,7 @@ set_net_drawing_policy document=<..> target=<net:NAME|class:NAME|default> policy
 set_sheet_rule document=<..> applies=<template:ID|size:PAPER|other> min_spacing=<mm|none> [dry_run=true]
 add_sheet_keepout document=<..> applies=<..> name=<name> x=<mm> y=<mm> w=<mm> h=<mm> [dry_run=true]
 remove_sheet_keepout document=<..> applies=<..> name=<name> [dry_run=true]
+resize_sheet_keepout document=<..> applies=<..> name=<name> x=<mm> y=<mm> w=<mm> h=<mm> [dry_run=true]
 list_modules document=<..>
 create_module document=<..> title=<title> members=<refdes,..> [core=<refdes>] [dry_run=true]
 rename_module document=<..> id=<module> title=<title> [dry_run=true]
@@ -2557,7 +2569,11 @@ part the others serve. The stored shapes are in
   is dropped. `add_sheet_keepout` adds a keepout, in mm from the top-left
   corner of the frame's inner border, y down: `x` and `y` finite, `w` and
   `h` above 0, its `name` unique in the rule. `remove_sheet_keepout` takes
-  one out by name. Each answers `{"changed", "dry_run", "sheet"}`.
+  one out by name. `resize_sheet_keepout` places the keepout `name` of the
+  `applies` rule anew at `x`, `y`, `w`, `h` (the same fields and limits),
+  keeping its name and its place in the rule; it is the edit a keepout grip
+  drop on the canvas makes, and a name the rule does not hold is refused.
+  Each answers `{"changed", "dry_run", "sheet"}`.
 - `create_module` makes a module of `members` (designators, comma
   separated), with `core` one of them.
   Its id is made from the title: lower-case letters and digits with `_`
@@ -2595,7 +2611,7 @@ Known limits (Caner 2026-12-08):
 
 ## Board queries
 
-Three queries read one open board (#2403), through the same domain code as
+Four queries read one open board (#2403), through the same domain code as
 Measure Distance, the Net Inspector and Find Similar Objects on a board. Each
 answers with data, changes nothing, and is on the agent channel. A sheet or a
 board that is not loaded is refused with the reason.
@@ -2604,6 +2620,7 @@ board that is not loaded is refused with the reason.
 measure_board document=<board> start=x,y end=x,y
 measure_board document=<board> ids=<uuid>,<uuid>
 query_board_nets document=<board> [net=<name>]
+query_unrouted_connections document=<board> [net=<name>]
 find_similar_items document=<board or sheet> id=<uuid> [fields=kind,value,...]
 ```
 
@@ -2615,6 +2632,20 @@ find_similar_items document=<board or sheet> id=<uuid> [fields=kind,value,...]
 - `query_board_nets` answers `count` and `nets`, by name: `net`, `name`,
   `routed_length_mm` (the tracks' centre lines), `tracks`, `vias`, `pads`,
   `unrouted` (connections still to route) and `routed`.
+- `query_unrouted_connections` lists the connections still to route, one
+  for each line of the ratsnest the canvas draws and `board_status` counts
+  (it reads the same connection counts, so `count` is `connections.unrouted`
+  there), in net order and, within a net, in ratsnest order. It answers
+  `count` and `connections`; each has the `net` (name) and `net_number`,
+  the two ends `from` and `to`, `length_mm` (straight line) and
+  `pour_will_connect` (a pour of the net is on the board, so reaching its
+  pads will make the connection). An end is `designator` (`null` for a free
+  pad), `pad` (its number) and `at_mm`, the pad's centre as `[x, y]` in the
+  edit frame (see "Board coordinates"). `net=<name>` (compared without
+  case) lists that net's connections; an unknown net is refused, and a net
+  with none lists none, as does a board whose nets are all routed. There is
+  no autorouter: the list says what to route, and `place_board_route` (pad
+  to pad, e.g. `U1.3`) routes one.
 - `find_similar_items` answers the `kind` of the document (`pcb` or
   `schematic`), the `seed`, the `criteria` (each property and the seed's
   value) and the matching `ids`. `fields` names the properties that must
@@ -3307,7 +3338,8 @@ or both, an outline without area) and changes nothing.
 place_board_room document=<board> (start=x,y end=x,y | corners=x,y;x,y;x,y..) [name=<name>] [sheet=/<uuid>..] [side=top|bottom|both]
 create_rooms_from_sheets document=<board> [margin=<mm>] [shape=around_parts|even_grid] [side=..] [move_parts=true] [keep_parts_inside=true] [replace=false] [rooms=<name>,..]
 arrange_in_room document=<board> room=<name or uuid>
-auto_place document=<board> [rooms=<name or uuid>,..] [weights=connection:3,thermal:1,separation:2,edges:5] [thermal_gap=<mm>] [separation_gap=<mm>] [dry_run=true]
+set_board_room document=<board> room=<name or uuid> [start=x,y end=x,y | corners=x,y;x,y;x,y..] [locked=true|false] [dry_run=true]
+auto_place document=<board> [rooms=<name or uuid>,..] [weights=connection:3,thermal:1,separation:2,edges:5] [thermal_gap=<mm>] [separation_gap=<mm>] [marks=<designator>:<role>,..] [dry_run=true]
 ```
 
 A room in an answer is `id`, `name`, `sheet` (the placement path, or
@@ -3335,6 +3367,24 @@ and `to`.
   Box packs, clear of its locked parts and of other parts inside it. It
   answers `document`, `room`, `moved` and `outside`: the designators of
   the parts that did not fit, which go in rows below the room.
+- `set_board_room` moves or reshapes a room, or locks or unlocks it, as one
+  undo step, through the engine's `MoveRoom` and `EditRoom` as dragging the
+  room and its corners do. `start` and `end` (or `corners`) are the room's
+  new outline, in the board's frame as `place_board_room` takes it. When the
+  outline's lower-left corner is not where the room's is, the room moves
+  there and **carries its unlocked member parts by the same distance**; a
+  new size or shape then leaves the parts where they are, so a room dragged
+  across the board takes its parts along and one resized on the spot does
+  not. Locked parts stay. `locked=true` or `false` sets the room's lock; the
+  lock is set last, so a call can place a room and lock it. A locked room
+  refuses a new outline, with nothing changed (unlock it first); that is a
+  call of its own. At least one of an outline and `locked` is needed.
+  Answers `document`, `dry_run`, `changed` (`false` when the room is as
+  asked: no undo step is made), the `room` as it is left and `moved`, each
+  part carried. With `dry_run=true` the room and `moved` are what a run
+  would leave, and nothing changes. A part of the room that is outside it
+  stays outside; `arrange_in_room` packs it in. Capability `edit`; an edit
+  list refuses it, as it does the other rooms commands (AGENT_EDITS.md).
 - `auto_place` places the unlocked parts of each room inside it, one at a
   time, where the weighted score is lowest; it only places parts, it routes
   nothing, and it neither turns nor flips a part. The priorities are
@@ -3345,7 +3395,17 @@ and `to`.
   `edges` (connectors near the board edge). A weight left out is 1; 0 turns
   a priority off. A part's marks are the words of its `Placement` property;
   a part marked `connector`, or with designator J, P or CN and a number, is a
-  connector. Locked parts and parts of rooms not named stay and are kept
+  connector. `marks=U3:hot,U5:quiet` names parts' roles for this call
+  only, in the same words (`quiet` is `sensitive`); a part named twice plays
+  both. A marked part plays exactly the roles its marks give, in place of
+  those of its `Placement` property (a designator J, P or CN and a number
+  still makes it a connector); parts not named keep theirs. The marks count
+  by the weights as the properties do: a weight of 0 turns what a mark asks
+  off. Nothing is written to the board, so the parts' properties are as they
+  were and one undo takes back the moves alone. A designator no part has,
+  or more than one part has, or a word that is no role refuses the call, and
+  the answer lists the `marks` it ran with (`id`, `designator`, `roles`).
+  Locked parts and parts of rooms not named stay and are kept
   clear of, as are keepouts that forbid components; parts keep the 0.5 mm
   arrange gap. The answer is `document`, `dry_run`, `rooms`, `weights`,
   `gaps_mm`, `moved` (each with `room`, `rotation` and `side` too),

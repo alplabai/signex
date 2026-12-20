@@ -410,6 +410,11 @@
     "category": "select"
   },
   {
+    "id": "clear_preview",
+    "group": "General",
+    "category": "edit"
+  },
+  {
     "id": "close_active_document",
     "group": "General",
     "category": "file"
@@ -1920,6 +1925,11 @@
     "category": "view"
   },
   {
+    "id": "preview_edits",
+    "group": "General",
+    "category": "edit"
+  },
+  {
     "id": "previous_document_tab",
     "group": "General",
     "category": "window"
@@ -2200,6 +2210,11 @@
     "category": "file"
   },
   {
+    "id": "query_unrouted_connections",
+    "group": "Pcb",
+    "category": "search"
+  },
+  {
     "id": "read_document",
     "group": "General",
     "category": "file"
@@ -2348,6 +2363,11 @@
     "id": "reset_workspace_layout",
     "group": "General",
     "category": "window"
+  },
+  {
+    "id": "resize_sheet_keepout",
+    "group": "General",
+    "category": "design"
   },
   {
     "id": "resolve",
@@ -2618,6 +2638,11 @@
     "id": "set_board_panel",
     "group": "Pcb",
     "category": "pcb"
+  },
+  {
+    "id": "set_board_room",
+    "group": "Pcb",
+    "category": "design"
   },
   {
     "id": "set_diff_pair_width",

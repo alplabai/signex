@@ -49,6 +49,7 @@ mod permission;
 mod placed_move;
 #[cfg(unix)]
 mod presence;
+mod preview;
 mod provenance;
 mod query_surfaces;
 mod readmission;

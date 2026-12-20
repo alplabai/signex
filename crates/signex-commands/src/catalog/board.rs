@@ -340,4 +340,18 @@ pub(super) const BOARD: &[CommandMetadata] = &[
         operands: operands::AUTO_PLACE,
         ..CommandMetadata::DEFAULT
     },
+    // A room moved or reshaped, or locked or unlocked, from its operands;
+    // a move carries the room's unlocked parts as a drag does. One undo
+    // step. No menu row, no default key.
+    CommandMetadata {
+        id: "set_board_room",
+        category: "design",
+        label: command_ids::CMD_SET_BOARD_ROOM,
+        menu_label: None,
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::MUTATES,
+        operands: operands::SET_BOARD_ROOM,
+        ..CommandMetadata::DEFAULT
+    },
 ];

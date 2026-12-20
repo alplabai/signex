@@ -84,6 +84,13 @@ pub enum PlacedEditMsg {
     PortNameSubmitted { item: SelectedItem },
     /// Edit… beside a rich note's Text: its in-place editor (mockup row 203).
     RichNoteEditRequested { item: SelectedItem },
+    /// The eye of a part's Parameters row: show or hide that parameter's
+    /// text on the sheet (#4070).
+    ParameterShownToggled {
+        item: SelectedItem,
+        name: String,
+        shown: bool,
+    },
 }
 
 /// What a text note's Rotation, Format and Justify rows set.

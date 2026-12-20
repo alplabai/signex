@@ -349,6 +349,8 @@ mod tests {
                 "check_erc",
                 "check_requirements",
                 "clear_all_net_colors",
+                // The edit preview's ghost, taken off the named sheet.
+                "clear_preview",
                 "close_active_document",
                 // Mockup row 207: the pane commands, as the window layout.
                 "close_pane",
@@ -444,6 +446,8 @@ mod tests {
                 "place_board_route",
                 "place_board_track",
                 "place_board_via",
+                // An edit list run on a copy of the sheet, shown as a ghost.
+                "preview_edits",
                 // #1291: the Design Checklist's read, edits and run.
                 "project_add_checklist_item",
                 // #2339: the Requirements section's edits and run.
@@ -505,6 +509,8 @@ mod tests {
                 "query_rail_budget",
                 // #3522: a query, the named sheet's timing diagrams.
                 "query_timing_diagrams",
+                // The ratsnest's lines, each with its net and both pads.
+                "query_unrouted_connections",
                 "read_document",
                 "reannotate_board",
                 "remove_board_panel",
@@ -524,6 +530,7 @@ mod tests {
                 // The Reset rows of the board menus, on the named board.
                 "reset_board_origin",
                 "reset_layer_colors",
+                "resize_sheet_keepout",
                 "resolve",
                 "restore_pad_shapes",
                 // #3894 (Caner 2026-12-13): the named documents put back to
@@ -562,6 +569,8 @@ mod tests {
                 "set_active_layer",
                 "set_board_graphic",
                 "set_board_panel",
+                // A room moved, reshaped or locked on the named board.
+                "set_board_room",
                 // #2585: a differential pair's track width.
                 "set_diff_pair_width",
                 // #2470: a dock panel opened, closed, collapsed or expanded.

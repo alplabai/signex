@@ -13,12 +13,15 @@ mod context_read;
 mod dispatch;
 mod documents;
 mod escape;
+mod file_drop;
+pub(crate) use file_drop::extension_file_drop;
 mod graphite;
 mod host;
 mod id;
 mod lease;
 mod localize;
 mod message;
+mod overlays;
 pub mod points;
 mod prefs;
 pub mod requests;
@@ -136,9 +139,13 @@ mod context_tests;
 #[cfg(test)]
 mod escape_tests;
 #[cfg(test)]
+mod file_drop_tests;
+#[cfg(test)]
 mod listing_tests;
 #[cfg(test)]
 mod marks_tests;
+#[cfg(test)]
+mod overlays_tests;
 #[cfg(test)]
 mod page_tests;
 #[cfg(test)]

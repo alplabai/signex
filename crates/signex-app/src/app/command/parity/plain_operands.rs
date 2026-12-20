@@ -162,6 +162,7 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "create_rooms_from_sheets",
     "arrange_in_room",
     "auto_place",
+    "set_board_room",
 ];
 
 /// The placements whose operand form reads tool state.

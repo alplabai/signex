@@ -63,6 +63,9 @@ fn give_circuit_fresh_ids(sheet: &mut SchematicSheet, ids: &mut dyn IdSource) {
         for pin in symbol.pin_uuids.values_mut() {
             *pin = fresh(*pin);
         }
+        for text in &mut symbol.field_texts {
+            text.uuid = fresh(text.uuid);
+        }
         symbol.instances.clear();
     }
     for wire in &mut sheet.wires {

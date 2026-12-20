@@ -598,7 +598,7 @@ scale_const_use crates/signex-app/src/app/notebook_tab/view/preview.rs 31
 scale_const_use crates/signex-app/src/app/notebook_tab/view/references.rs 8
 scale_const_use crates/signex-app/src/app/notebook_tab/view/side.rs 39
 scale_const_use crates/signex-app/src/app/notebook_tab/view/timing.rs 8
-scale_const_use crates/signex-app/src/app/notebook_tab/view/toolbar.rs 7
+scale_const_use crates/signex-app/src/app/notebook_tab/view/toolbar.rs 6
 scale_const_use crates/signex-app/src/app/output_job/view/automation.rs 6
 scale_const_use crates/signex-app/src/app/output_job/view/flow.rs 11
 scale_const_use crates/signex-app/src/app/output_job/view/form.rs 4
@@ -945,9 +945,9 @@ scale_const_use crates/signex-app/src/library/panel/symbols.rs 9
 scale_const_use crates/signex-app/src/library/picker.rs 17
 scale_const_use crates/signex-app/src/library/placed_part/view.rs 11
 scale_const_use crates/signex-app/src/library/primitive_picker/copy_confirm.rs 3
-scale_const_use crates/signex-app/src/library/primitive_picker/mod.rs 28
+scale_const_use crates/signex-app/src/library/primitive_picker/mod.rs 27
 scale_const_use crates/signex-app/src/library/primitive_picker/preview.rs 4
-scale_const_use crates/signex-app/src/library/range_filter/view.rs 18
+scale_const_use crates/signex-app/src/library/range_filter/view.rs 17
 scale_const_use crates/signex-app/src/library/recovery.rs 5
 scale_const_use crates/signex-app/src/library/settings/distributor_apis/cards.rs 13
 scale_const_use crates/signex-app/src/library/settings/distributor_apis/mod.rs 10

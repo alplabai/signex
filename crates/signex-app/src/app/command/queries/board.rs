@@ -116,6 +116,15 @@ fn named_board<'app>(
     app: &'app Signex,
     args: &CommandArgs,
 ) -> Result<(&'app PcbBoard, String), String> {
+    let (board, _, name) = named_board_at(app, args)?;
+    Ok((board, name))
+}
+
+/// [`named_board`] with the board's path.
+pub(super) fn named_board_at<'app>(
+    app: &'app Signex,
+    args: &CommandArgs,
+) -> Result<(&'app PcbBoard, std::path::PathBuf, String), String> {
     let Some(OperandValue::Document(target)) = args.operand("document") else {
         return Err("a board query needs the operand `document`".into());
     };
@@ -127,7 +136,7 @@ fn named_board<'app>(
         .document_state
         .pcb_board(path)
         .ok_or_else(|| format!("{} is not loaded", entry.name))?;
-    Ok((board, entry.name.clone()))
+    Ok((board, path.clone(), entry.name.clone()))
 }
 
 fn measure_board(app: &Signex, args: &CommandArgs) -> Answer {

@@ -192,10 +192,36 @@ pub(super) fn profile_row<'a>(
         .boxed()
 }
 
+/// Room under the conflict banner, above the search row (10 px at the
+/// 12 px body, mockup row 145).
+pub(super) fn conflict_banner_gap(ts: &crate::styles::TypeScale) -> f32 {
+    ts.body * 5.0 / 6.0
+}
+
+/// [`conflict_notice`] with [`conflict_banner_gap`] under it. Nothing when
+/// the active profile has no conflict.
+pub(super) fn conflict_banner<'a>(
+    i18n: &I18n,
+    conflicts: &[BindingConflict],
+    platform: Platform,
+    t: &ThemeTokens,
+) -> Option<Element<'a, PrefMsg>> {
+    let notice = conflict_notice(i18n, conflicts, platform, t)?;
+    Some(
+        container(notice)
+            .padding(Padding {
+                bottom: conflict_banner_gap(&TS),
+                ..Padding::ZERO
+            })
+            .width(Length::Fill)
+            .boxed(),
+    )
+}
+
 /// "1 conflict in active profile: Ctrl Shift V is bound to both Smart
 /// Paste and Place Via.", naming the first clash, with Show turning the
 /// Conflicts chip on. Nothing when the active profile has no conflict.
-pub(super) fn conflict_banner<'a>(
+pub(super) fn conflict_notice<'a>(
     i18n: &I18n,
     conflicts: &[BindingConflict],
     platform: Platform,

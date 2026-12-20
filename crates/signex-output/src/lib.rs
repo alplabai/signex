@@ -57,7 +57,9 @@ pub use erc::{
     ErcReportError, ErcReportExporter, ErcReportFormat, ErcReportOptions, ErcReportOutput,
     ErcReportRow, ErcReportRuleSet, ErcReportSeverity, report as erc_report,
 };
-pub use field_value::{ShownValue, ValueScope, sheet_context, shown_value};
+pub use field_value::{
+    ShownValue, ValueScope, sheet_context, shown_field_text, shown_field_value, shown_value,
+};
 pub use netlist::{NetlistExporter, NetlistFormat, NetlistOptions, NetlistOutput};
 pub use pdf::block_diagram::{
     BlockDiagramPage, BlockDiagramPdfOptions, BlockDiagramPdfOutput, BlockDiagramPdfText,

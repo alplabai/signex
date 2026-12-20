@@ -201,6 +201,8 @@ pub struct SchematicLayoutState {
     /// View ▸ Show Sheet Keepouts: the dashed keepout overlay on the
     /// canvas. A session setting, off at launch, never saved.
     pub keepouts_shown: bool,
+    /// The keepout picked on the canvas (#4142), apart from the selection.
+    pub picked_keepout: Option<super::KeepoutPick>,
     /// The right-click menu of a Modules, Net Classes or ERC panel row.
     pub row_menu: Option<RowMenu>,
 }

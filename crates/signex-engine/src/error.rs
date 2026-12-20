@@ -56,6 +56,8 @@ pub enum EngineError {
         height: f64,
         min_mm: f64,
     },
+    #[error("a sheet symbol's top-left corner must be a finite point, got ({x}, {y})")]
+    InvalidChildSheetPosition { x: f64, y: f64 },
     #[error(
         "sheet symbol '{sheet}' cannot take that size, these entries would fall off its border: {}; move them first or choose a larger size",
         entries.join(", ")

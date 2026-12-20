@@ -747,10 +747,16 @@ fn answer_agent(
     } else {
         crate::diagnostics::log_warning(line);
     }
+    // #4132: a refusal with a name carries it.
+    let code = app
+        .document_state
+        .refusal_code()
+        .filter(|_| status == Status::Refused);
     reply.send(wire::reply_line(
         id,
         status,
         reason.as_deref(),
+        code,
         data.as_ref(),
         &messages,
         &changed,
@@ -761,6 +767,8 @@ fn agent_verdict(
     app: &mut Signex,
     input: &Input,
 ) -> (Option<String>, Verdict, Task<Message>, Option<Request>) {
+    // A refusal's name belongs to the request that gave it (#4132).
+    app.document_state.clear_refusal_code();
     let line = match input {
         Input::Line(line) => line,
         Input::Oversized => {

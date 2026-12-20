@@ -32,6 +32,9 @@ pub mod info_keys {
     pub const NOTE_FORMAT: &str = "Note Format";
     /// A placed part's net-tie flag, `Yes`/`No`; absent on a power port.
     pub const NET_TIE: &str = "Net Tie";
+    /// Prefix of a parameter whose text is shown on the sheet,
+    /// `Param Shown: <name>` (#4070); absent while it is not.
+    pub const PARAM_SHOWN_PREFIX: &str = "Param Shown: ";
 }
 
 // ---------------------------------------------------------------------------
@@ -222,6 +225,10 @@ impl Engine {
                 custom.sort_by(|a, b| a.0.cmp(b.0));
                 for (name, value) in custom {
                     info.push((format!("Param: {name}"), value.clone()));
+                    if symbol.shows_field_text(name) {
+                        let key = format!("{}{name}", info_keys::PARAM_SHOWN_PREFIX);
+                        info.push((key, String::new()));
+                    }
                 }
                 // One row per pin of the placed unit: `name \t type \t hidden`.
                 if let Some(lib) = self.document.resolve_lib_symbol(symbol) {

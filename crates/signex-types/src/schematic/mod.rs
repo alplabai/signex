@@ -691,6 +691,9 @@ pub struct Symbol {
     pub is_power: bool,
     pub ref_text: Option<TextProp>,
     pub val_text: Option<TextProp>,
+    /// Texts of other parameters on the sheet (#4070, `field_text`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub field_texts: Vec<SymbolFieldText>,
     #[serde(default)]
     pub fields_autoplaced: bool,
     /// `true` when the user has manually placed at least one field on
@@ -792,6 +795,7 @@ impl Default for Symbol {
             is_power: false,
             ref_text: None,
             val_text: None,
+            field_texts: Vec::new(),
             fields_autoplaced: false,
             fields_user_placed: false,
             dnp: false,
@@ -828,8 +832,10 @@ mod bus_name;
 pub use bus_name::*;
 mod bus_style;
 mod field_style;
+mod field_text;
 mod instance_path;
 pub use field_style::{field_effective_style, readable_text_style};
+pub use field_text::SymbolFieldText;
 pub use instance_path::InstancePath;
 
 mod lib_symbol_version;
@@ -1028,6 +1034,8 @@ pub use repeat::{
 };
 mod harness_ops;
 pub use harness_ops::*;
+mod shape_grips;
+pub use shape_grips::{BoxSide, ShapeGrip};
 
 #[cfg(test)]
 mod default_tests;

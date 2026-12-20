@@ -24,6 +24,7 @@ mod draw;
 pub(crate) mod edge_pan;
 mod erc_marker;
 mod ext_marks;
+mod ext_overlays;
 mod fitted_view;
 mod ghost_split;
 pub(crate) mod glyph_layout;
@@ -32,6 +33,8 @@ pub(crate) mod gpu_mount;
 mod gpu_text_layer;
 mod graphite;
 pub mod grid;
+mod grips;
+pub use grips::GripDrop;
 mod halo_cache;
 mod hit_cache;
 mod image_grip;
@@ -45,6 +48,7 @@ mod pane_camera;
 pub(crate) mod paper;
 pub(crate) mod pin_focus;
 pub mod placement_ghost;
+pub(crate) mod preview_layer;
 mod shape_preview;
 mod shift_selection;
 mod special_strings;
@@ -62,10 +66,8 @@ pub mod zoom_pill;
 use gpu_mount::ContentMode;
 use shift_selection::shift_snapshot_for_selection;
 
-use iced::event::Event;
-use iced::mouse;
 use iced::widget::canvas;
-use iced::{Color, Rectangle, Renderer, Theme};
+use iced::{Color, Rectangle, Renderer, Theme, event::Event, mouse};
 
 pub use camera::{Camera, ScrollIntent};
 pub(crate) use draw::{AnnotationDraft, AnnotationDraftKind, HintInk};
@@ -136,6 +138,8 @@ pub struct CanvasState {
     image_drag: Option<image_grip::ImageDrag>,
     /// Set while a drag holds a selected timing diagram's scale grip (#3522).
     timing_drag: Option<timing_grip::TimingScaleDrag>,
+    /// Set while a drag holds a resize grip of a selected object (#4142).
+    grip_drag: Option<grips::GripDrag>,
     // ─── Double-click detection ───
     /// Timestamp of last left-click (for double-click detection).
     last_click_time: Option<std::time::Instant>,
@@ -288,6 +292,8 @@ pub struct CanvasSlot {
     /// Ghost bus entry (its orientation and size) for placement; the bus end
     /// follows the cursor and snaps onto a bus.
     pub ghost_bus_entry: Option<(f64, f64)>,
+    /// The type and entries of the connector the Harness Connector tool places.
+    pub ghost_harness_connector: Option<signex_types::schematic::HarnessConnector>,
     /// When true, placement is paused (TAB pressed → pre-placement form
     /// open). The ghost freezes and canvas clicks don't place — the user
     /// interacts with the Properties panel until they confirm with OK.
@@ -439,6 +445,7 @@ impl CanvasSlot {
             ghost_symbol: None,
             ghost_text: None,
             ghost_bus_entry: None,
+            ghost_harness_connector: None,
             placement_paused: false,
             paper_width_mm: 297.0,
             paper_height_mm: 210.0,
@@ -793,22 +800,10 @@ impl CanvasViewPrefs<'_> {
 }
 
 /// The schematic `canvas::Program` — a per-frame *view* of the app state,
-/// not an owner of it.
-///
-/// #631 — this used to be one long-lived struct in `InteractionState` with
-/// 35 fields, about a dozen of them copies of `UiState` / `DocumentState`
-/// data kept in sync across ~93 assignment sites with nothing enforcing
-/// agreement. It is now constructed in `view` from two borrows: the
-/// per-window [`CanvasSlot`] (the caches, camera and genuinely per-window
-/// interaction state, which have no other home) and [`CanvasViewPrefs`]
-/// (read from app state each frame). The library editors already had this
-/// shape — `FootprintCanvas<'a>` and `SymbolCanvas<'a>` — so this is the
-/// schematic canvas catching up, not a new pattern.
-///
-/// `Deref` to the slot is deliberate: it keeps every `self.selected`,
-/// `self.ghost_symbol`, `self.camera()` in the draw and input modules
-/// reading exactly as before, so the diff is the state that actually
-/// moved rather than a mechanical prefix sweep over 200 field accesses.
+/// not an owner of it (#631). Built in `view` from two borrows: the
+/// per-window [`CanvasSlot`] (caches, camera, per-window interaction state)
+/// and [`CanvasViewPrefs`] (read from app state each frame). `Deref` to the
+/// slot keeps `self.selected`, `self.camera()` and the like short.
 pub struct SchematicCanvas<'a> {
     slot: &'a CanvasSlot,
     prefs: CanvasViewPrefs<'a>,
@@ -820,6 +815,8 @@ pub struct SchematicCanvas<'a> {
     glyph_meshes: signex_gfx::primitive::text::GlyphMeshDrawer,
     /// Extension marks on this sheet (#3068), drawn under the selection.
     marks: Option<crate::canvas_marks::MarkLayer>,
+    /// Extension overlays on this sheet, drawn above the marks.
+    overlays: Option<crate::canvas_overlays::OverlayLayer>,
 }
 
 impl<'a> SchematicCanvas<'a> {
@@ -977,6 +974,7 @@ impl<'a> SchematicCanvas<'a> {
             mode: ContentMode::Cpu,
             glyph_meshes: signex_gfx::primitive::text::GlyphMeshDrawer::Canvas,
             marks: None,
+            overlays: None,
         }
     }
 

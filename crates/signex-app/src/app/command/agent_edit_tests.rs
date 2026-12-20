@@ -336,6 +336,7 @@ fn a_wire_edit_answers_its_report_in_results_and_a_refused_one_rolls_the_list_ba
 
 /// #2178 part 1: a call that names one sheet answers exactly as before the
 /// list could span sheets: the same keys and text, and no `sheets` list.
+/// #4132 adds `edit_steps`, one entry per edit, with nothing else changed.
 #[test]
 fn a_single_sheet_call_answers_byte_for_byte_as_it_always_did() {
     let mut app = app_idle();
@@ -344,10 +345,22 @@ fn a_single_sheet_call_answers_byte_for_byte_as_it_always_did() {
         answer["group"].as_u64().unwrap(),
         answer["revision"].as_u64().unwrap(),
     );
+    let added: Vec<String> = (0..3)
+        .map(|index| answer["edit_steps"][index]["added"][0].to_string())
+        .collect();
+    let steps = (0..3)
+        .map(|index| {
+            format!(
+                r#"{{"added":[{}],"changed":[],"index":{index},"removed":[],"step_id":"{group}.{index}"}}"#,
+                added[index]
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
     assert_eq!(
         answer.to_string(),
         format!(
-            r#"{{"changed":true,"edits":3,"group":{group},"label":"Agent: place_junction, place_no_connect, place_net_label","results":[null,null,null],"revision":{revision}}}"#
+            r#"{{"changed":true,"edit_steps":[{steps}],"edits":3,"group":{group},"label":"Agent: place_junction, place_no_connect, place_net_label","results":[null,null,null],"revision":{revision}}}"#
         )
     );
     let reverted = match revert(&mut app, "b.snxsch", group) {

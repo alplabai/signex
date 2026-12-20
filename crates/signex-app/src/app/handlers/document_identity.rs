@@ -176,12 +176,16 @@ fn rekey_canvas_marks(app: &mut Signex, old_path: &std::path::Path, new_path: &s
     let docs = &app.document_state;
     app.extensions
         .move_canvas_marks(old_path, new_path, &|path| docs.document_path_key(path));
+    app.extensions
+        .move_canvas_overlays(old_path, new_path, &|path| docs.document_path_key(path));
 }
 
 fn drop_canvas_marks(app: &mut Signex, path: &std::path::Path) {
     let docs = &app.document_state;
     app.extensions
         .drop_canvas_marks(path, &|path| docs.document_path_key(path));
+    app.extensions
+        .drop_canvas_overlays(path, &|path| docs.document_path_key(path));
 }
 
 fn route_extension_message(

@@ -198,4 +198,29 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         operands: operands::APPLY_EDITS,
         ..CommandMetadata::DEFAULT
     },
+    // A read: the document, its history and its revision stay as they are.
+    CommandMetadata {
+        id: "preview_edits",
+        category: "edit",
+        label: command_ids::CMD_PREVIEW_EDITS,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::NONE,
+        operands: operands::PREVIEW_EDITS,
+        capability: Some(crate::capability::Capability::Read),
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "clear_preview",
+        category: "edit",
+        label: command_ids::CMD_CLEAR_PREVIEW,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::NONE,
+        operands: operands::CLEAR_PREVIEW,
+        capability: Some(crate::capability::Capability::Read),
+        ..CommandMetadata::DEFAULT
+    },
 ];

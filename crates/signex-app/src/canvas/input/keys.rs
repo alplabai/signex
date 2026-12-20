@@ -33,6 +33,7 @@ impl SchematicCanvas<'_> {
         if state.bezier_drag.take().is_some()
             || state.image_drag.take().is_some()
             || state.timing_drag.take().is_some()
+            || state.grip_drag.take().is_some()
         {
             return Some(canvas::Action::capture());
         }

@@ -91,6 +91,28 @@ fn run_script(app: &mut Signex, script: &str, project_folder: &Path) {
     }
 }
 
+/// #4132: the row of an `apply_edits` call lists the step id of each edit
+/// in its result line, beside the count.
+#[test]
+fn the_log_line_lists_the_step_ids() {
+    let project = folder("snx-4132-log");
+    let sheet = project.join("a.snxsch");
+    let mut app = app_in(&project);
+    let before = app.ui_state.command_log.log.rows().count();
+    let reply = junction_at(&mut app, &sheet, [20.32, 20.32]);
+    assert_eq!(reply["status"], "answered", "{reply}");
+    let step = reply["data"]["edit_steps"][0]["step_id"]
+        .as_str()
+        .expect("a step id")
+        .to_string();
+    let row = (app.ui_state.command_log.log.rows())
+        .nth(before)
+        .expect("the call's row");
+    let line = row.result_line.as_deref().unwrap_or_default();
+    assert!(line.contains("edits=1"), "{line}");
+    assert!(line.contains(&format!("steps={step}")), "{line}");
+}
+
 /// Done when (#2692): replaying the copied script on a fresh copy of the
 /// document reproduces the same edits.
 #[test]

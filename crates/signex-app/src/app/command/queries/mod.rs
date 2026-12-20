@@ -9,7 +9,7 @@
 //! `notebook_measurements`, `notebook_timeline` and `notebook_attachments`
 //! (mockup row 199, `app::notebook_measurements`), and the board
 //! queries `measure_board`, `query_board_nets` and `find_similar_items`
-//! (#2403), `board_panel` (#2410, `app::board_panel`), the layout plan's
+//! (#2403), `query_unrouted_connections` (the ratsnest's lines), `board_panel` (#2410, `app::board_panel`), the layout plan's
 //! `layout_plan_get` and `layout_plan_status` (#2942, `app::layout_plan`),
 //! the Project tab's `project_settings` (#1689-#1693, `app::project_tab`)
 //! with the Variant Manager's `compare_variants` and `variant_bom` (#2949),
@@ -62,6 +62,7 @@ mod net_ties;
 mod off_thread;
 mod pins;
 mod provenance;
+mod provenance_sub_steps;
 pub(in crate::app::command) use pins::pin_id;
 mod power_tree;
 mod rail_budget;
@@ -71,6 +72,7 @@ mod render_view;
 mod sheet_view;
 mod similar_items;
 mod transient;
+mod unrouted;
 
 use iced::Task;
 use serde_json::Value;
@@ -100,6 +102,7 @@ const QUERY_IDS: &[&str] = &[
     "rules_conflicts",
     "measure_board",
     "query_board_nets",
+    "query_unrouted_connections",
     "find_similar_items",
     "rules_matrix_get",
     "rules_preset_diff",
@@ -328,6 +331,7 @@ fn run_query(
         "bom_lines" => app.bom_lines(args),
         "measure_board" => app.measure_board(args),
         "query_board_nets" => app.query_board_nets(args),
+        "query_unrouted_connections" => app.query_unrouted_connections(args),
         "find_similar_items" => app.find_similar_items(args),
         "board_panel" => app.board_panel_query(args),
         "query_footprint_assignments" => app.query_footprint_assignments(args),
@@ -405,3 +409,5 @@ mod render_view_ink_tests;
 mod render_view_kinds_tests;
 #[cfg(test)]
 mod render_view_tests;
+#[cfg(test)]
+mod unrouted_tests;

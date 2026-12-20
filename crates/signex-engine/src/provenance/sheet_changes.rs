@@ -1,7 +1,7 @@
 //! The objects one sheet step added, changed and removed, by object id, and
 //! taking those objects back (#3895).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use signex_types::schematic::{
     Bus, BusEntry, ChildSheet, Junction, Label, NoConnect, NoErcDirective, SchDirective,
@@ -48,7 +48,31 @@ macro_rules! sheet_objects {
             after: &SchematicSheet,
             onto: &mut SchematicSheet,
         ) {
-            $(take_back_collection(&before.$field, &after.$field, &mut onto.$field);)+
+            take_back_objects_at(before, after, onto, &HashMap::new());
+        }
+
+        /// [`take_back_objects`], a removed object put back at the index
+        /// `at` holds for it (#4132), else at its index in `before`.
+        pub(crate) fn take_back_objects_at(
+            before: &SchematicSheet,
+            after: &SchematicSheet,
+            onto: &mut SchematicSheet,
+            at: &HashMap<Uuid, usize>,
+        ) {
+            $(take_back_collection(&before.$field, &after.$field, &mut onto.$field, at);)+
+        }
+
+        /// The index of each object of `sheet` whose id is in `ids`, in its
+        /// own collection (#4132).
+        pub(crate) fn object_indexes(
+            sheet: &SchematicSheet,
+            ids: &HashSet<Uuid>,
+        ) -> HashMap<Uuid, usize> {
+            let mut indexes = HashMap::new();
+            $(indexes.extend((sheet.$field.iter().enumerate())
+                .map(|(index, object)| (object.object_id(), index))
+                .filter(|(id, _)| ids.contains(id)));)+
+            indexes
         }
 
         /// Whether every object collection of `a` equals `b`'s, in order.
@@ -60,6 +84,21 @@ macro_rules! sheet_objects {
         pub(crate) fn without_objects(mut sheet: SchematicSheet) -> SchematicSheet {
             $(sheet.$field = Vec::new();)+
             sheet
+        }
+
+        /// A sheet holding only the objects of `sheet` whose id is in `ids`,
+        /// with its embedded library symbols (#4132); its settings are the
+        /// defaults.
+        pub(crate) fn kept_objects(sheet: &SchematicSheet, ids: &HashSet<Uuid>) -> SchematicSheet {
+            let mut kept = SchematicSheet {
+                lib_symbols: sheet.lib_symbols.clone(),
+                ..SchematicSheet::default()
+            };
+            $(kept.$field = (sheet.$field.iter())
+                .filter(|object| ids.contains(&object.object_id()))
+                .cloned()
+                .collect();)+
+            kept
         }
     };
 }
@@ -127,9 +166,15 @@ fn diff_collection<T: SheetObject>(
     super::diff_by_key(kind, before, after, SheetObject::object_id, changes);
 }
 
-/// [`take_back_objects`] for one collection. An object `before` held comes
-/// back at its index there, or at the end of a shorter `onto`.
-fn take_back_collection<T: SheetObject + Clone>(before: &[T], after: &[T], onto: &mut Vec<T>) {
+/// [`take_back_objects_at`] for one collection. An object `before` held
+/// comes back at its index in `at`, else at its index in `before`, or at
+/// the end of a shorter `onto`.
+fn take_back_collection<T: SheetObject + Clone>(
+    before: &[T],
+    after: &[T],
+    onto: &mut Vec<T>,
+    at: &HashMap<Uuid, usize>,
+) {
     if std::ptr::eq(before, after) || before == after {
         return;
     }
@@ -153,6 +198,7 @@ fn take_back_collection<T: SheetObject + Clone>(before: &[T], after: &[T], onto:
     for (index, old) in before.iter().enumerate() {
         let id = old.object_id();
         if !now.contains_key(&id) && !onto.iter().any(|o| o.object_id() == id) {
+            let index = at.get(&id).copied().unwrap_or(index);
             onto.insert(index.min(onto.len()), old.clone());
         }
     }

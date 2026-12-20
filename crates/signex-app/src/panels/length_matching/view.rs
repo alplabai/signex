@@ -27,13 +27,16 @@ use super::{
 };
 use crate::panels::paired::PairedHeader;
 use crate::panels::{PanelContext, PanelMsg, empty_state_card, form_look};
-use crate::styles::{Spacing, TypeScale, ti, tokens::resolve};
+use crate::styles::{Spacing, TypeScale, chrome_px, ti, tokens::resolve};
 use signex_engine::pcb::length_match::MemberStatus;
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
 /// Width of a typed length, in em of the body text.
 const FIELD_EM: f32 = 6.0;
+/// The tab's no-groups hint: widest 440 mockup px, with 48 above it.
+pub(super) const EMPTY_MAX: f32 = chrome_px(440.0 * 11.0 / 12.0);
+const EMPTY_TOP: f32 = chrome_px(48.0 * 11.0 / 12.0);
 
 /// The tab's content, or its empty state without a board.
 pub fn tab_view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
@@ -56,7 +59,7 @@ pub fn tab_view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
     let ours = ui.is_for(&facts.board);
     if facts.groups.is_empty() {
         body = body.push(note(ctx, ids::LENGTH_MATCHING_MEASURED));
-        body = body.push(empty(ctx));
+        body = body.push(tab_empty(ctx));
     } else {
         let picked = ours && ui.current.is_some();
         // The hint's slot stays when it hides, so picking a group (typing
@@ -179,6 +182,21 @@ fn empty<'a>(ctx: &PanelContext) -> Element<'a, PanelMsg> {
     crate::kit::card::dashed(&ctx.tokens, lines.boxed())
 }
 
+/// The tab's no-groups hint: centred, at most [`EMPTY_MAX`] wide, with
+/// [`EMPTY_TOP`] above it (mockup row 107, `.hint` max-width 440).
+fn tab_empty<'a>(ctx: &PanelContext) -> Element<'a, PanelMsg> {
+    // The iced fork's container has no max width; the tab is a document
+    // tab, always wider than the hint, so a fixed width caps it the same.
+    let card = container(empty(ctx)).width(Length::Fixed(EMPTY_MAX));
+    container(card)
+        .center_x(Length::Fill)
+        .padding(Padding {
+            top: EMPTY_TOP,
+            ..Padding::ZERO
+        })
+        .boxed()
+}
+
 /// The All | Out of band control, Show as panel and the live status.
 fn toolbar<'a>(ctx: &'a PanelContext, facts: &'a LengthMatchingFacts) -> Toolbar<'a, PanelMsg> {
     let summary = t!(
@@ -187,11 +205,13 @@ fn toolbar<'a>(ctx: &'a PanelContext, facts: &'a LengthMatchingFacts) -> Toolbar
         "groups" => facts.groups.len(),
         "members" => facts.member_count()
     );
+    // Out-of-band members are the mockup's red pill; all in band a caption.
     let out = facts.out_of_band();
     let band = if out > 0 {
-        t!(ctx.i18n, ids::LENGTH_MATCHING_OUT_COUNT, "count" => out)
+        let label = t!(ctx.i18n, ids::LENGTH_MATCHING_OUT_COUNT, "count" => out);
+        crate::kit::list_box::tone_pill(&ctx.tokens, crate::styles::PillTone::Err, label)
     } else {
-        t!(ctx.i18n, ids::LENGTH_MATCHING_ALL_IN_BAND)
+        caption(ctx, t!(ctx.i18n, ids::LENGTH_MATCHING_ALL_IN_BAND).into())
     };
     let options = LengthFilter::ALL.into_iter().filter_map(|value| {
         let id = value.message()?;
@@ -210,8 +230,9 @@ fn toolbar<'a>(ctx: &'a PanelContext, facts: &'a LengthMatchingFacts) -> Toolbar
             Some(msg(LengthMatchingMsg::PanelShown)),
         ))
         .push_end(
-            row![caption(ctx, summary.into()), caption(ctx, band.into())]
+            row![caption(ctx, summary.into()), band]
                 .spacing(SP.m)
+                .align_y(Alignment::Center)
                 .boxed(),
         )
 }

@@ -265,6 +265,7 @@ fn asked_of_the_board(finding: usize) -> Vec<(&'static str, Value)> {
             json!({"document": board(), "start": "0,0", "end": "3,4"}),
         ),
         ("query_board_nets", json!({"document": board()})),
+        ("query_unrouted_connections", json!({"document": board()})),
         (
             "find_similar_items",
             json!({"document": board(), "id": seed}),

@@ -3,6 +3,8 @@
 # (where one exists) to `cmd-menu-<id>`, a category to `cmd-category-<id>`.
 
 cmd-apply-edits = Apply edits (agent)
+cmd-preview-edits = Preview edits
+cmd-clear-preview = Clear the edit preview
 cmd-autoplace-fields = Autoplace fields
 cmd-menu-autoplace-fields = Autoplace Fields
 cmd-bring-drawings-forward = Bring drawings forward
@@ -850,6 +852,7 @@ cmd-highlight-board-net = Highlight a board net
 cmd-menu-highlight-board-net = Highlight Net
 cmd-measure-board = Measure on a board
 cmd-query-board-nets = Query board nets
+cmd-query-unrouted-connections = Query the unrouted connections of a board
 cmd-find-similar-items = Find similar items on a board or a schematic sheet
 cmd-swap-pins = Swap the nets of two equivalent pins of a component, on the board and on its schematic
 cmd-menu-swap-pins = Swap Pins
@@ -873,6 +876,7 @@ cmd-menu-arrange-in-room = Arrange in Room
 # #2941: placement only; nothing is routed.
 cmd-auto-place = Place the parts of each room inside it by connection length, heat, noise and connector edges
 cmd-menu-auto-place = Auto Place in Rooms
+cmd-set-board-room = Move or reshape a room of the board, or lock it; a move carries its parts
 cmd-footprint-mode-pads = Switch footprint editor to Pads mode
 cmd-footprint-mode-sketch = Switch footprint editor to Sketch mode
 cmd-footprint-mode-view-3d = Switch footprint editor to 3D View mode
@@ -1075,6 +1079,7 @@ cmd-set-net-drawing-policy = Set how a net, a net class or every net is drawn
 cmd-set-sheet-rule = Set the least part spacing of a kind of sheet
 cmd-add-sheet-keepout = Add a keepout area to a kind of sheet
 cmd-remove-sheet-keepout = Remove a keepout area from a kind of sheet
+cmd-resize-sheet-keepout = Resize a keepout area of a kind of sheet
 cmd-list-modules = List the project's modules
 cmd-create-module = Create a module of parts
 cmd-rename-module = Rename a module

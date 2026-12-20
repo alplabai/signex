@@ -16,6 +16,14 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "`apply_edits` needs the operands `document`, `expect_revision` and `edits` — \
              it has no surface but an agent's call",
         ),
+        "preview_edits" => Some(
+            "`preview_edits` needs the operands `document`, `expect_revision` and `edits` — \
+             it has no surface but an agent's call",
+        ),
+        "clear_preview" => Some(
+            "`clear_preview` needs the operand `document` — \
+             it has no surface but an agent's call",
+        ),
         "apply_board_schematic_differences" => Some(
             "`apply_board_schematic_differences` needs the operands `document` and \
              `to_board` or `to_schematic` — use Apply in Compare Board with Schematic",
@@ -87,6 +95,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         "set_board_panel" => Some(
             "`set_board_panel` needs the operands `document`, `field` and `value` — \
              use the Panel section of the board's Properties",
+        ),
+        "set_board_room" => Some(
+            "`set_board_room` needs the operands `document` and `room`, with `start` and \
+             `end`, `corners` or `locked` — drag the room on the board or use Room \
+             Properties",
         ),
         // #2942: the layout plan has no surface but its commands.
         "layout_plan_set" => Some(
@@ -468,6 +481,7 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         | "set_sheet_rule"
         | "add_sheet_keepout"
         | "remove_sheet_keepout"
+        | "resize_sheet_keepout"
         | "create_module"
         | "rename_module"
         | "set_module_core"

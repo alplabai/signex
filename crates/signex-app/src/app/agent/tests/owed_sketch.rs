@@ -20,6 +20,7 @@ use crate::app::footprint_fixture_tests::{
 };
 use crate::app::{InputMsg, Message, Signex};
 use crate::keymap::AppCommandId;
+use crate::test_scope::TestScope;
 
 /// An app with a footprint open whose sketch holds one free Point at the
 /// origin.
@@ -145,6 +146,8 @@ fn an_agent_sketch_move_denied_before_its_solve_landed_is_taken_back_and_never_s
 /// answered once it landed, and a save writes the move.
 #[test]
 fn an_agent_sketch_move_whose_ceiling_holds_runs_once_its_solve_landed() {
+    // Only this thread's lines: another test's denial is not this one's.
+    let scope = TestScope::begin();
     let dir = tempfile::tempdir().expect("temp dir");
     let (mut app, path, point) = app_with_sketch(dir.path());
     let (ticket, task) = start_move(&mut app, &path, (point, 4272));
@@ -154,9 +157,34 @@ fn an_agent_sketch_move_whose_ceiling_holds_runs_once_its_solve_landed() {
 
     assert!(matches!(outcome, CommandOutcome::Ran), "{outcome:?}");
     assert_eq!(point_at(editor(&app, &path), point), (1.0, 0.0));
-    assert!(!messages_hold(mark, &["footprint_sketch_move", "refused"]));
+    let refused = ["footprint_sketch_move", "refused"];
+    assert!(!scope.said_since(mark, &refused));
     save(&mut app);
     assert_eq!(point_on_disk(&path, point), (1.0, 0.0), "saved");
+}
+
+/// Proof for the control above: the denial line it checks for is logged on
+/// the test's own thread (`readmit_owed_solves` in `update`), so the
+/// scope's capture does see it when the move is denied.
+#[test]
+fn a_denied_sketch_move_is_seen_by_the_scope_plant() {
+    let scope = TestScope::begin();
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, path, point) = app_with_sketch(dir.path());
+    let (ticket, task) = start_move(&mut app, &path, (point, 4273));
+    app.document_state.admission.forget_membership();
+    let mark = crate::diagnostics::newest_entry_id();
+
+    let (outcome, _) = app.settle_deferred(ticket, task);
+
+    let CommandOutcome::Disabled { .. } = &outcome else {
+        panic!("refused: {outcome:?}");
+    };
+    assert!(
+        scope.said_since(mark, &["footprint_sketch_move", "refused"]),
+        "{:?}",
+        scope.lines()
+    );
 }
 
 /// #3076 (review of #3805): a move on a footprint an extension holds moves

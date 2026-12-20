@@ -16,17 +16,17 @@ use crate::render_config::to_iced;
 use crate::styles::tokens::resolve;
 
 /// Space between an object and its outline, in screen px.
-const PAD_PX: f32 = 4.0;
+pub(crate) const PAD_PX: f32 = 4.0;
 /// The ring around a point, and the dot of a tinted point.
 const RING_PX: f32 = 7.0;
 const DOT_PX: f32 = 4.0;
 const PIN_PX: f32 = 3.0;
-const OUTLINE_PX: f32 = 1.5;
+pub(crate) const OUTLINE_PX: f32 = 1.5;
 /// Dash and gap of a dashed outline (mockup row 205 draws 5 / 3).
-const DASH_PX: [f32; 2] = [5.0, 3.0];
+pub(crate) const DASH_PX: [f32; 2] = [5.0, 3.0];
 const RADIUS_PX: f32 = 3.0;
 /// Alpha of a tint over its object, so the object still reads.
-const TINT_ALPHA: f32 = 0.35;
+pub(crate) const TINT_ALPHA: f32 = 0.35;
 /// The text size of a badge and a note, from the type scale.
 const TEXT_PX: f32 = crate::styles::TypeScale::DEFAULT.caption;
 /// The width of the library book before a device sheet symbol's link.
@@ -66,8 +66,13 @@ impl MarkInk {
         }
     }
 
+    /// The text ink on a strong fill (a badge's).
+    pub(crate) fn on_strong(&self) -> Color {
+        self.badge_text
+    }
+
     /// The strong and the soft ink of `tone`.
-    fn of(&self, tone: MarkTone) -> (Color, Color) {
+    pub(crate) fn of(&self, tone: MarkTone) -> (Color, Color) {
         match tone {
             MarkTone::Info => self.info,
             MarkTone::Warning => self.warn,
@@ -115,6 +120,8 @@ pub(crate) struct MarkInput {
 pub(crate) struct MarkLayer {
     pub inputs: Vec<MarkInput>,
     pub ink: MarkInk,
+    /// The sheet's edit preview, drawn over its content (schematic only).
+    pub pending: Option<crate::canvas::preview_layer::PendingGhost>,
 }
 
 impl MarkLayer {
@@ -129,6 +136,7 @@ impl MarkLayer {
         (!inputs.is_empty()).then(|| Self {
             inputs,
             ink: MarkInk::from_tokens(tokens),
+            pending: None,
         })
     }
 }
@@ -391,12 +399,12 @@ fn draw_book(frame: &mut Frame, top_left: Point, ink: Color) {
 
 /// The box a one-line text takes, with room around it; the width is
 /// estimated from the caption size, as the canvas has no text measure.
-fn text_box(text: &str) -> Size {
+pub(crate) fn text_box(text: &str) -> Size {
     let chars = text.chars().count() as f32;
     Size::new(chars * TEXT_PX * 0.6 + 2.0 * PAD_PX, TEXT_PX + PAD_PX)
 }
 
-fn label(text: &str, top_left: Point, ink: Color, font: iced::Font) -> canvas::Text {
+pub(crate) fn label(text: &str, top_left: Point, ink: Color, font: iced::Font) -> canvas::Text {
     canvas::Text {
         content: text.to_string(),
         position: Point::new(top_left.x + PAD_PX, top_left.y + PAD_PX / 2.0),

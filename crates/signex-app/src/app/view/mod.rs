@@ -13,6 +13,7 @@ mod board_3d;
 mod board_sketch;
 mod board_sketch_dxf;
 mod canvas_marks;
+mod canvas_overlays;
 pub(in crate::app) mod canvas_region;
 mod checkout_overlay;
 mod chrome;
@@ -545,11 +546,14 @@ fn view_center(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message
             ..app.canvas_view_prefs(window_id)
         };
         let marks = app.sheet_mark_layer(window_id);
+        let overlays = app.sheet_overlay_layer(window_id);
         let base: Element<'_, Message> = if app.schematic_on_gpu() {
-            crate::canvas::gpu_mount::view(slot, prefs, marks)
+            crate::canvas::gpu_mount::view(slot, prefs, marks, overlays)
         } else {
             crate::canvas::SchematicSurface::new(
-                crate::canvas::SchematicCanvas::new(slot, prefs).with_marks(marks),
+                crate::canvas::SchematicCanvas::new(slot, prefs)
+                    .with_marks(marks)
+                    .with_overlays(overlays),
             )
             .boxed()
         };
@@ -657,6 +661,14 @@ fn view_center(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message
         ))
         .width(Length::Fill)
         .height(Length::Fill);
+        // Extension overlays above the marks, under the selection.
+        let overlays = canvas(crate::pcb_canvas::BoardOverlaysLayer::new(
+            pcb_canvas,
+            app.pcb_for_window(window_id),
+            app.board_overlay_layer(window_id),
+        ))
+        .width(Length::Fill)
+        .height(Length::Fill);
         // Footprint texts above the board on both mounts (#2368), kept
         // across a pan (#3946).
         let texts = crate::pcb_canvas::BoardTextLayer::new(
@@ -692,7 +704,7 @@ fn view_center(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message
             .height(Length::Fill);
             // The Active Bar is an overlay (`OverlayId::PcbActiveBar`).
             let tag = app.variant_corner_tag(window_id);
-            let layers = stack![base, content_shader, texts, marks, highlight, tag];
+            let layers = stack![base, content_shader, texts, marks, overlays, highlight, tag];
             pcb_strip::with_strip(layers.boxed(), strip)
         } else {
             // The CPU mount: the board as its own layer where the GPU
@@ -702,7 +714,7 @@ fn view_center(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message
                 app.ui_state.device_px_per_logical_px(window_id),
             );
             let tag = app.variant_corner_tag(window_id);
-            let layers = stack![base, content, texts, marks, highlight, tag];
+            let layers = stack![base, content, texts, marks, overlays, highlight, tag];
             pcb_strip::with_strip(layers.boxed(), strip)
         }
     } else {
@@ -802,6 +814,8 @@ mod active_bar_span_tests;
 mod board_hover_tests;
 #[cfg(test)]
 mod canvas_marks_tests;
+#[cfg(test)]
+mod canvas_overlays_tests;
 #[cfg(test)]
 mod canvas_wheel_tests;
 #[cfg(test)]

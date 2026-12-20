@@ -29,7 +29,7 @@ fn mounted(
     prefs.grid_visible = false;
     prefs.antialiasing = antialiasing;
     prefs.pipeline_check = check;
-    render_at(gpu, gpu_mount::view(&slot, prefs, None), 1.0)
+    render_at(gpu, gpu_mount::view(&slot, prefs, None, None), 1.0)
 }
 
 #[test]

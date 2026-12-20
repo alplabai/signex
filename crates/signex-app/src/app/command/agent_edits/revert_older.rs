@@ -50,43 +50,64 @@ fn blocking_text(step: &BlockingStep) -> String {
 /// nothing to redo, the person not busy), then the engine's own (no later
 /// step outside `groups` depends on one, only objects).
 fn taken_back(app: &Signex, path: &Path, groups: &[UndoGroupId]) -> Result<SchematicSheet, String> {
+    if let Some(reason) = new_step_blocked(app, path) {
+        return Err(reason);
+    }
     let name = file_name(path);
     let Some(engine) = app.document_state.engines.get(path) else {
         return Err(format!("{name} is not loaded"));
     };
-    // A new step drops the redo stack, and with it what the person undid.
-    if engine.can_redo() {
-        return Err(format!(
-            "{name} has a step the person undid and can redo, which a new step would drop; nothing was changed"
-        ));
-    }
-    if let Some(reason) = app.person_busy_on(path) {
-        return Err(reason.to_string());
-    }
     // A list is judged only against the later steps left out of it (#3918).
     let alone = if groups.len() > 1 {
         "with the groups listed"
     } else {
         "on its own"
     };
-    engine.sheet_without_steps(groups).map_err(|(group, refusal)| {
-        let group = group.get();
-        match refusal {
-            StepRevertRefusal::NotInHistory => format!(
-                "group {group} is no longer in the history of {name} (reverted, undone or trimmed); nothing was changed"
-            ),
-            StepRevertRefusal::Split => format!(
-                "group {group} is more than one step on {name}, so it cannot be taken back on its own; nothing was changed"
-            ),
-            StepRevertRefusal::DependedOn(step) => format!(
-                "group {group} cannot be taken back {alone} on {name}: a later step sits on top that depends on it, {}; nothing was changed",
-                blocking_text(&step)
-            ),
-            StepRevertRefusal::SheetSettings => format!(
-                "group {group} changed the settings of {name}, not only its objects, so it cannot be taken back on its own; nothing was changed"
-            ),
-        }
-    })
+    engine
+        .sheet_without_steps(groups)
+        .map_err(|(group, refusal)| step_refusal_text(&name, group, refusal, alone))
+}
+
+/// Why the sheet at `path` cannot take a new step now, or `None`: it is not
+/// loaded, it has a step to redo, or the person is busy on it.
+pub(super) fn new_step_blocked(app: &Signex, path: &Path) -> Option<String> {
+    let name = file_name(path);
+    let Some(engine) = app.document_state.engines.get(path) else {
+        return Some(format!("{name} is not loaded"));
+    };
+    // A new step drops the redo stack, and with it what the person undid.
+    if engine.can_redo() {
+        return Some(format!(
+            "{name} has a step the person undid and can redo, which a new step would drop; nothing was changed"
+        ));
+    }
+    app.person_busy_on(path).map(str::to_string)
+}
+
+/// How a refusal of the engine to take `group` back on the sheet `name`
+/// reads; `alone` says what it was judged with.
+pub(super) fn step_refusal_text(
+    name: &str,
+    group: UndoGroupId,
+    refusal: StepRevertRefusal,
+    alone: &str,
+) -> String {
+    let group = group.get();
+    match refusal {
+        StepRevertRefusal::NotInHistory => format!(
+            "group {group} is no longer in the history of {name} (reverted, undone or trimmed); nothing was changed"
+        ),
+        StepRevertRefusal::Split => format!(
+            "group {group} is more than one step on {name}, so it cannot be taken back on its own; nothing was changed"
+        ),
+        StepRevertRefusal::DependedOn(step) => format!(
+            "group {group} cannot be taken back {alone} on {name}: a later step sits on top that depends on it, {}; nothing was changed",
+            blocking_text(&step)
+        ),
+        StepRevertRefusal::SheetSettings => format!(
+            "group {group} changed the settings of {name}, not only its objects, so it cannot be taken back on its own; nothing was changed"
+        ),
+    }
 }
 
 /// Take back `group` (labelled `label`) on every one of `members`, the call's
@@ -142,6 +163,13 @@ pub(super) fn take_back_as_new_step(
     if let Some(object) = answer.as_object_mut() {
         object.insert(named.0.to_string(), named.1);
     }
+    add_landed_sheets(&mut answer, &revisions);
+    (CommandOutcome::Answered(answer), Task::none())
+}
+
+/// A take-back that landed on more than one sheet lists each with the
+/// revision it left, under `sheets`.
+pub(super) fn add_landed_sheets(answer: &mut Value, revisions: &[(PathBuf, u64)]) {
     if revisions.len() > 1
         && let Some(object) = answer.as_object_mut()
     {
@@ -152,5 +180,4 @@ pub(super) fn take_back_as_new_step(
             .collect();
         object.insert("sheets".to_string(), Value::Array(sheets));
     }
-    (CommandOutcome::Answered(answer), Task::none())
 }

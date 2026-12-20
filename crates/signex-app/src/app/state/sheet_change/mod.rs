@@ -195,6 +195,10 @@ impl DocumentState {
         }
         if !patch.is_display_only() {
             self.note_sheet_edit();
+            // The sheet moved on: a preview made on it no longer holds.
+            if let Some(path) = path {
+                self.agent_edits.previews.remove(path);
+            }
         }
         let Some(path) = path.filter(|path| self.engines.contains_key(*path)) else {
             return Settlement::Unchanged;

@@ -12,7 +12,7 @@ save_all	file	Save all unsaved documents	Save All	General	-	-	Always	gui_only	-	
 save_project_as	file	Save the project to a new folder	Save Project As…	General	-	-	Always	gui_only	-	save
 import_library	file	Import a library made in another tool	Library…	General	-	-	Always	gui_only	-	read
 import_pin_assignments	file	Import pin assignments from an .ioc, XDC or CSV file as net labels, with a preview to apply	Pin Assignments…	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
-revert	edit	Revert an agent's edit step	-	General	-	-	Always	mutates_doc	document:document,group:text,documents:text?,allow_older:bool?	edit
+revert	edit	Revert an agent's edit step	-	General	-	-	Always	mutates_doc	document:document,group:text,documents:text?,allow_older:bool?,edits:text?,with_dependents:bool?	edit
 restore_revisions	edit	Restore documents to a revision	-	General	-	-	Always	mutates_doc	document:document,revisions:text,allow_dirty:bool?,expect_revisions:text?	edit
 close_active_document	file	Close active document	Close Document	General	-	-	Always	-	document:document	read
 close_all_documents	window	Close all documents	Close All Documents	General	-	-	Always	gui_only	-	read
@@ -105,6 +105,8 @@ query_library	library	Query a library	-	General	-	-	Always	-	library:text,part:t
 resolve	file	Resolve id	-	General	-	-	Always	-	id:text	read
 list_annotations	design	List the annotation blocks of the project's Design Notebook	-	General	-	-	Always	-	document:document,id:text?,kind:text?,part:text?	read
 apply_edits	edit	Apply edits (agent)	-	General	-	-	Always	mutates_doc,undoable	document:document,expect_revision:text,edits:text,summary:text?,expect_revisions:text?	edit
+preview_edits	edit	Preview edits	-	General	-	-	Always	-	document:document,expect_revision:text,edits:text	read
+clear_preview	edit	Clear the edit preview	-	General	-	-	Always	-	document:document	read
 undo	edit	Undo	-	General	-	-	Always	mutates_doc	document:document	edit
 redo	edit	Redo	-	General	-	-	Always	mutates_doc	document:document	edit
 repeat_last_item	edit	Repeat last item	-	General	-	-	Always	gui_only,mutates_doc,undoable	-	edit
@@ -407,7 +409,8 @@ layout_plan_status	pcb	Say how far each stage of the board's layout plan is	-	PC
 place_board_room	place	Draw a room by two corners: an area for the parts of one sheet	Room	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,start:point/mm?,end:point/mm?,corners:text?,name:text?,sheet:text?,side:text?	edit
 create_rooms_from_sheets	design	Make a room for each sheet of the project and move its parts into it	Create Rooms from Sheets…	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,margin:length/mm?,shape:text?,side:text?,move_parts:bool?,keep_parts_inside:bool?,replace:bool?,rooms:text?	edit
 arrange_in_room	design	Pack the parts of the selected room inside it again	Arrange in Room	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,room:text	edit
-auto_place	design	Place the parts of each room inside it by connection length, heat, noise and connector edges	Auto Place in Rooms	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,rooms:text?,weights:text?,thermal_gap:length/mm?,separation_gap:length/mm?,dry_run:bool?	edit
+auto_place	design	Place the parts of each room inside it by connection length, heat, noise and connector edges	Auto Place in Rooms	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,rooms:text?,weights:text?,thermal_gap:length/mm?,separation_gap:length/mm?,marks:text?,dry_run:bool?	edit
+set_board_room	design	Move or reshape a room of the board, or lock it; a move carries its parts	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,room:text,start:point/mm?,end:point/mm?,corners:text?,locked:bool?,dry_run:bool?	edit
 next_layer	view	Make the next layer of the board active	Next Layer	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 prev_layer	view	Make the previous layer of the board active	Previous Layer	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 next_signal_layer	view	Make the next signal layer active	Next Signal Layer	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
@@ -467,6 +470,7 @@ assign_board_net_class	design	Put a board net in a net class	-	PCB	-	-	RequiresD
 select_board_net	select	Select every track, via and pad of a board net	Select Net	PCB	-	-	RequiresDocument(Pcb)	-	net:text?	read
 highlight_board_net	select	Highlight a board net	Highlight Net	PCB	-	-	RequiresDocument(Pcb)	-	net:text?	read
 query_board_nets	search	Query board nets	-	PCB	-	-	Always	-	document:document,net:text?	read
+query_unrouted_connections	search	Query the unrouted connections of a board	-	PCB	-	-	Always	-	document:document,net:text?	read
 tool_select	select	Tool select	-	Schematic	-	-	Always	gui_only	-	read
 lasso_select	select	Lasso select	Lasso Select	Schematic	-	-	Always	gui_only	-	read
 select_connection	select	Select connection	Connection	Schematic	-	-	Always	gui_only	-	read
@@ -650,6 +654,7 @@ set_net_drawing_policy	design	Set how a net, a net class or every net is drawn	-
 set_sheet_rule	design	Set the least part spacing of a kind of sheet	-	General	-	-	Always	mutates_doc,undoable	document:document,applies:text,min_spacing:text,dry_run:bool?	edit
 add_sheet_keepout	design	Add a keepout area to a kind of sheet	-	General	-	-	Always	mutates_doc,undoable	document:document,applies:text,name:text,x:text,y:text,w:text,h:text,dry_run:bool?	edit
 remove_sheet_keepout	design	Remove a keepout area from a kind of sheet	-	General	-	-	Always	mutates_doc,undoable	document:document,applies:text,name:text,dry_run:bool?	edit
+resize_sheet_keepout	design	Resize a keepout area of a kind of sheet	-	General	-	-	Always	mutates_doc,undoable	document:document,applies:text,name:text,x:text,y:text,w:text,h:text,dry_run:bool?	edit
 list_modules	design	List the project's modules	-	General	-	-	Always	-	document:document	read
 create_module	design	Create a module of parts	-	General	-	-	Always	mutates_doc,undoable	document:document,title:text,members:text,core:text?,dry_run:bool?	edit
 rename_module	design	Rename a module	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,title:text,dry_run:bool?	edit

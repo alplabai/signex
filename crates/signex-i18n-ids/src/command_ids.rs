@@ -4,6 +4,8 @@
 define_ids! {
     pub mod command_ids {
         CMD_APPLY_EDITS = "cmd-apply-edits";
+        CMD_PREVIEW_EDITS = "cmd-preview-edits";
+        CMD_CLEAR_PREVIEW = "cmd-clear-preview";
         CMD_AUTOPLACE_FIELDS = "cmd-autoplace-fields";
         CMD_MENU_AUTOPLACE_FIELDS = "cmd-menu-autoplace-fields";
         CMD_BRING_DRAWINGS_FORWARD = "cmd-bring-drawings-forward";
@@ -822,6 +824,7 @@ define_ids! {
         CMD_MENU_HIGHLIGHT_BOARD_NET = "cmd-menu-highlight-board-net";
         CMD_MEASURE_BOARD = "cmd-measure-board";
         CMD_QUERY_BOARD_NETS = "cmd-query-board-nets";
+        CMD_QUERY_UNROUTED_CONNECTIONS = "cmd-query-unrouted-connections";
         CMD_FIND_SIMILAR_ITEMS = "cmd-find-similar-items";
         CMD_SWAP_PINS = "cmd-swap-pins";
         CMD_MENU_SWAP_PINS = "cmd-menu-swap-pins";
@@ -843,6 +846,7 @@ define_ids! {
         CMD_MENU_ARRANGE_IN_ROOM = "cmd-menu-arrange-in-room";
         CMD_AUTO_PLACE = "cmd-auto-place";
         CMD_MENU_AUTO_PLACE = "cmd-menu-auto-place";
+        CMD_SET_BOARD_ROOM = "cmd-set-board-room";
         CMD_FOOTPRINT_MODE_PADS = "cmd-footprint-mode-pads";
         CMD_FOOTPRINT_MODE_SKETCH = "cmd-footprint-mode-sketch";
         CMD_FOOTPRINT_MODE_VIEW_3D = "cmd-footprint-mode-view-3d";
@@ -1007,6 +1011,7 @@ define_ids! {
         CMD_SET_SHEET_RULE = "cmd-set-sheet-rule";
         CMD_ADD_SHEET_KEEPOUT = "cmd-add-sheet-keepout";
         CMD_REMOVE_SHEET_KEEPOUT = "cmd-remove-sheet-keepout";
+        CMD_RESIZE_SHEET_KEEPOUT = "cmd-resize-sheet-keepout";
         CMD_LIST_MODULES = "cmd-list-modules";
         CMD_CREATE_MODULE = "cmd-create-module";
         CMD_RENAME_MODULE = "cmd-rename-module";

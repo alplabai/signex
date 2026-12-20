@@ -129,7 +129,7 @@ impl PlacementPayload {
         };
         for s in &mut f.symbols {
             shift(&mut s.position);
-            for text in [&mut s.ref_text, &mut s.val_text].into_iter().flatten() {
+            for text in s.part_texts_mut() {
                 shift(&mut text.position);
             }
         }
@@ -232,7 +232,7 @@ impl PlacementPayload {
         let mut add = |p: &Point| out.extend([p.x, p.y]);
         for s in &f.symbols {
             add(&s.position);
-            for text in [&s.ref_text, &s.val_text].into_iter().flatten() {
+            for text in s.part_texts() {
                 add(&text.position);
             }
         }
@@ -366,6 +366,9 @@ impl PlacementPayload {
             .collect();
         commands.extend(f.symbols.iter().cloned().map(|mut symbol| {
             symbol.uuid = ids.fresh(symbol.uuid);
+            for text in &mut symbol.field_texts {
+                text.uuid = ids.fresh(text.uuid);
+            }
             // A placed copy is a new part: its designators come from its own
             // `reference`, never the original's per-placement entries (#1138).
             symbol.instances.clear();

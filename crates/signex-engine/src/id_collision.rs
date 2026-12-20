@@ -141,6 +141,7 @@ fn new_object_ids(cmd: &Command) -> Vec<Uuid> {
         | Command::UpdateSymbolFields { .. }
         | Command::SetSymbolField { .. }
         | Command::RemoveSymbolField { .. }
+        | Command::SetSymbolFieldText { .. }
         | Command::MoveWireEnd { .. }
         | Command::SetRunEnd { .. }
         | Command::UpdateTextNoteProps { .. }
@@ -158,6 +159,7 @@ fn new_object_ids(cmd: &Command) -> Vec<Uuid> {
         | Command::ModifyChildSheet { .. }
         | Command::SetChildSheetInstances { .. }
         | Command::ResizeChildSheet { .. }
+        | Command::SetChildSheetBounds { .. }
         | Command::SetPaperSize { .. }
         | Command::SetSheetFrame { .. }
         | Command::SetSheetColor { .. }

@@ -258,7 +258,21 @@ fn tools<'a>(look: Look<'a>, editor: OpenDiagram<'_>) -> Element<'a, TabEvent> {
     )
 }
 
-/// A toolbar button with its hint: greyed and deaf without a message.
+/// The leading glyph of a tool (mockup row 171): refresh on Re-sync, the
+/// download arrow on the SVG and PDF… exports.
+fn glyph_of(label: MessageId) -> Option<iced::widget::svg::Handle> {
+    let theme = signex_types::theme::ThemeId::GraphiteDark;
+    match label {
+        ids::BLOCK_DIAGRAM_RESYNC => Some(crate::icons::icon_chrome_refresh(theme)),
+        ids::BLOCK_DIAGRAM_EXPORT_SVG | ids::BLOCK_DIAGRAM_EXPORT_PDF => {
+            Some(crate::icons::icon_log_save(theme))
+        }
+        _ => None,
+    }
+}
+
+/// A toolbar button with its hint, led by its glyph when it has one:
+/// greyed and deaf without a message.
 fn tool<'a>(
     look: Look<'a>,
     label: MessageId,
@@ -272,11 +286,18 @@ fn tool<'a>(
         (true, true) => ti(look.tokens.accent),
         (true, false) => ti(look.tokens.text),
     };
-    let face = crate::kit::button::small_face(
-        look.tokens,
-        text(look.t(label)).size(TS.dense).color(ink).boxed(),
-        on_press,
-    );
+    let mut face = iced::widget::Row::<Element<'a, TabEvent>>::new()
+        .spacing(crate::kit::metrics::BUTTON_GAP)
+        .align_y(iced::Alignment::Center);
+    if let Some(glyph) = glyph_of(label) {
+        face = face.push(crate::styles::tinted_glyph(
+            glyph,
+            crate::kit::metrics::BUTTON_GLYPH,
+            ink,
+        ));
+    }
+    face = face.push(text(look.t(label)).size(TS.dense).color(ink).boxed());
+    let face = crate::kit::button::small_face(look.tokens, face.boxed(), on_press);
     hint_tooltip(
         face,
         tip,

@@ -78,6 +78,7 @@ fn the_session_wide_list_is_pinned() {
         "set_sheet_rule",
         "add_sheet_keepout",
         "remove_sheet_keepout",
+        "resize_sheet_keepout",
         "set_net_drawing_policy",
         "create_module",
         "rename_module",

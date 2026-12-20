@@ -28,7 +28,8 @@ pub(crate) use modules::{
     set_module_core,
 };
 pub(crate) use rules::{
-    add_sheet_keepout, remove_sheet_keepout, set_net_drawing_policy, set_sheet_rule,
+    add_sheet_keepout, remove_sheet_keepout, resize_sheet_keepout, set_net_drawing_policy,
+    set_sheet_rule,
 };
 
 type Ran = (CommandOutcome, Task<Message>);

@@ -783,6 +783,8 @@ pub enum EditMsg {
     Images(crate::app::ImagesMsg),
     /// Timing diagrams on a sheet (#3522): drawings landed, the scale grip.
     Timing(crate::app::TimingMsg),
+    /// A resize grip of a selected object was dropped (#4142).
+    GripDropped(crate::canvas::GripDrop),
     /// Named unions (mockup row 158): the canvas menu rows, the keymap and the Create
     /// Union popover.
     Unions(crate::app::unions::UnionsMsg),

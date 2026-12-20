@@ -5,7 +5,7 @@
 use std::cell::{Cell, RefCell};
 
 use iced::advanced::graphics::geometry::Renderer as GeometryRenderer;
-use iced::widget::canvas::{self, Action, Frame, Geometry, Path, Stroke};
+use iced::widget::canvas::{self, Action, Frame, Geometry};
 use iced::{Color, Point, Rectangle, Renderer, Size, Theme, mouse};
 use signex_gfx::primitive::text::TextSizePolicy;
 use signex_gfx::scene::{DirtyFlags, Scene};
@@ -17,12 +17,12 @@ use signex_types::theme::CanvasColors;
 
 use super::highlight::{framed_boxes, highlight_boxes, union};
 use super::sheet_frame::sheet_frame;
+use super::style::{HighlightMark, HighlightStyle, SheetStyle, highlight_marks, paint_highlights};
 use super::{ViewedDocument, ViewerMsg, ViewerState};
 use crate::canvas::grid::GRID_SIZES_MM;
 use crate::canvas::paper::{FrameInk, PaperLook, paint_paper_and_grid, paint_sheet_frame};
 use crate::canvas::{Camera, WheelMode};
 use crate::preview_gesture::{GestureInput, PreviewView};
-use crate::render_config::GridStyle;
 use crate::renderer_scene_canvas::{SceneDrawOptions, draw_scene_with_world_to_screen};
 use crate::schematic_runtime::{
     SceneOverrides, ScreenTransform, build_schematic_scene, draw_built_scene,
@@ -32,9 +32,7 @@ use crate::styles::Spacing;
 /// Clear space kept around the fitted extent, px.
 const FIT_MARGIN: f32 = Spacing::DEFAULT.l;
 /// How far a highlight's outline stands off its object, px.
-const HIGHLIGHT_PAD: f32 = Spacing::DEFAULT.xs;
-/// The highlight outline's width, px.
-const HIGHLIGHT_STROKE: f32 = 2.0;
+pub(super) const HIGHLIGHT_PAD: f32 = Spacing::DEFAULT.xs;
 /// The extent a document with nothing to fit is shown at, mm.
 const EMPTY_EXTENT_MM: [f64; 4] = [0.0, 0.0, 100.0, 100.0];
 
@@ -62,6 +60,9 @@ pub(super) struct DrawnAt {
     path: u64,
     revision: u64,
     highlights: u64,
+    highlight_style: HighlightStyle,
+    sheet_style: SheetStyle,
+    overlays: u64,
 }
 
 /// A key of the highlighted uuids, so a new highlight redraws.
@@ -311,6 +312,9 @@ impl DocumentViewer<'_> {
             path: path_key(self.document.path()),
             revision: self.revision,
             highlights: highlight_key(&self.state.highlighted),
+            highlight_style: self.state.highlight_style,
+            sheet_style: self.state.sheet_style,
+            overlays: self.state.overlay_revision,
         }
     }
 
@@ -374,7 +378,8 @@ impl DocumentViewer<'_> {
         match self.document {
             ViewedDocument::Schematic(sheet) | ViewedDocument::SchematicAt(sheet, _) => {
                 let path = self.document.path();
-                paint_sheet_backdrop(frame, sheet, path, camera, &self.colors);
+                let style = self.state.sheet_style;
+                paint_sheet_backdrop(frame, sheet, path, camera, &self.colors, style);
                 if let Some(scene) = &scene {
                     draw_built_scene(frame, scene, &transform(camera), Point::ORIGIN);
                 }
@@ -399,30 +404,29 @@ impl DocumentViewer<'_> {
                 }
             }
         }
-        let outline = Stroke::default()
-            .with_width(HIGHLIGHT_STROKE)
-            .with_color(color(self.colors.selection));
-        for b in &boxes {
-            let min = camera.to_screen(b[0], b[1]);
-            let max = camera.to_screen(b[2], b[3]);
-            let corner = Point::new(min.x - HIGHLIGHT_PAD, min.y - HIGHLIGHT_PAD);
-            let size = Size::new(
-                max.x - min.x + 2.0 * HIGHLIGHT_PAD,
-                max.y - min.y + 2.0 * HIGHLIGHT_PAD,
-            );
-            frame.stroke(&Path::rectangle(corner, size), outline);
-        }
+        paint_highlights(frame, &self.marks(camera, &boxes));
+        let overlays =
+            super::overlays::placed(self.document, &self.state.overlays, camera, &self.colors);
+        crate::canvas_overlays::draw(frame, &overlays);
+    }
+
+    /// The highlights of `boxes` (mm) as the state's style draws them.
+    pub(super) fn marks(&self, camera: ViewCamera, boxes: &[[f64; 4]]) -> Vec<HighlightMark> {
+        let ink = color(self.colors.selection);
+        highlight_marks(boxes, camera, self.state.highlight_style, ink)
     }
 }
 
 /// The sheet under its objects, as the schematic editor paints it: backdrop,
-/// paper, border, grid, then the sheet frame and title block.
+/// paper, border, grid, then the sheet frame and title block, unless the
+/// `style` leaves them out.
 pub(super) fn paint_sheet_backdrop<R: GeometryRenderer>(
     frame: &mut canvas::Frame<R>,
     sheet: &SchematicSheet,
     path: Option<&std::path::Path>,
     camera: ViewCamera,
     colors: &CanvasColors,
+    style: SheetStyle,
 ) {
     let size = frame.size();
     let bounds = Rectangle::new(Point::ORIGIN, size);
@@ -438,12 +442,15 @@ pub(super) fn paint_sheet_backdrop<R: GeometryRenderer>(
         grid: color(colors.grid),
         grid_visible: true,
         grid_mm: GRID_SIZES_MM[1],
-        grid_style: GridStyle::default(),
+        grid_style: style.grid_style(),
         device_px_per_logical_px: 1.0,
         border: paper != backdrop,
         fine_dots: true,
     };
     paint_paper_and_grid(frame, &editor_camera, bounds, (w as f32, h as f32), &look);
+    if !style.shows_frame() {
+        return;
+    }
     let ink = FrameInk {
         line: frame_line_ink(colors),
         text: color(colors.body),

@@ -87,11 +87,17 @@ fn board_status_now(
     Ok((path.clone(), app.board_status_json(path, board)))
 }
 
-fn board_status_json(app: &Signex, path: &Path, board: &PcbBoard) -> Value {
+/// The connection counts of `board` at `path`: the status bar's, when they
+/// were computed for the board's revision; else the same functions run now.
+/// `query_unrouted_connections` reads the same counts, so its lines are the
+/// ones the canvas draws.
+pub(super) fn connection_counts_of(
+    app: &Signex,
+    path: &Path,
+    board: &PcbBoard,
+) -> pcb_geom::ConnectionCounts {
     let revision = app.board_revision(path);
-    // The status bar's counts when they were computed for this
-    // revision; else the same functions run now.
-    let counts = match app
+    match app
         .interaction_state
         .pcb_ratsnest
         .counts_for(path, revision)
@@ -101,7 +107,12 @@ fn board_status_json(app: &Signex, path: &Path, board: &PcbBoard) -> Value {
             let fills = pcb_geom::zone_fills(board);
             pcb_geom::connection_counts(board, &pcb_geom::ratsnest_with_fills(board, &fills))
         }
-    };
+    }
+}
+
+fn board_status_json(app: &Signex, path: &Path, board: &PcbBoard) -> Value {
+    let revision = app.board_revision(path);
+    let counts = connection_counts_of(app, path, board);
     let off_board = pcb_geom::off_board_footprints(board).map(|ids| {
         let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
         json!({ "count": ids.len(), "ids": ids })

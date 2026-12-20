@@ -13,6 +13,7 @@ pub mod chips;
 pub mod command_press;
 pub mod command_wheel;
 pub mod compact_group;
+pub mod composing_watch;
 pub mod constraint_grid;
 pub mod dashed_frame;
 pub mod dimension_label;

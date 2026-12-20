@@ -249,7 +249,7 @@ fn named_reuse_roots(
 ) -> Vec<(ReuseScope, PathBuf)> {
     match command.as_str() {
         "save_snippet" | "place_snippet" => snippet_root(app, args, None).into_iter().collect(),
-        "apply_edits" => super::agent_edits::listed_edits(app, args)
+        "apply_edits" | "preview_edits" => super::agent_edits::listed_edits(app, args)
             .unwrap_or_default()
             .iter()
             .filter(|(id, ..)| matches!(id.as_str(), "place_snippet" | "save_snippet"))
@@ -295,7 +295,7 @@ fn named_reuse_kind(app: &Signex, command: &AppCommandId, args: &CommandArgs) ->
     match command.as_str() {
         "save_snippet" | "place_snippet" => Some(ReuseKind::Snippet),
         "new_schematic_sheet" => text_operand(args, "template").map(|_| ReuseKind::SheetTemplate),
-        "apply_edits" => super::agent_edits::listed_edits(app, args)?
+        "apply_edits" | "preview_edits" => super::agent_edits::listed_edits(app, args)?
             .iter()
             .any(|(id, ..)| matches!(id.as_str(), "place_snippet" | "save_snippet"))
             .then_some(ReuseKind::Snippet),

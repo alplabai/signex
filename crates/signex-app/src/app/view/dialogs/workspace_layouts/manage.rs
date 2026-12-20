@@ -295,8 +295,7 @@ fn view_manage_layouts_card<'a>(
     let width =
         super::super::widgets::modal_card_width(app.ui_state.window_size, super::MANAGE_LAYOUTS.0);
     // The kit card at the mock's fixed size: its title bar with the
-    // subtitle, the panes as an own-scroll body, and the D5 footer
-    // (Import and Export at the left, Close at the right).
+    // subtitle, the panes as an own-scroll body, and the D5 footer.
     let spec = ModalSpec::new(
         "manage-layouts",
         t!(i18n, ids::WORKSPACE_LAYOUTS_MANAGE_TITLE).into(),
@@ -306,21 +305,7 @@ fn view_manage_layouts_card<'a>(
     .sized(width, Some(super::MANAGE_LAYOUTS.1))
     .subtitle(t!(i18n, ids::WORKSPACE_LAYOUTS_MANAGE_SUBTITLE).into())
     .own_scroll()
-    .action(
-        FooterKind::Secondary,
-        t!(i18n, ids::WORKSPACE_LAYOUTS_IMPORT).into(),
-        (!is_locked).then(|| manage(ManageLayoutsMsg::ImportRequested)),
-    )
-    .action(
-        FooterKind::Secondary,
-        t!(i18n, ids::WORKSPACE_LAYOUTS_EXPORT).into(),
-        has_user.then(|| manage(ManageLayoutsMsg::ExportRequested)),
-    )
-    .action(
-        FooterKind::Cancel,
-        t!(i18n, ids::WORKSPACE_LAYOUTS_CLOSE).into(),
-        Some(close),
-    );
+    .footer_element(footer(!is_locked, has_user, close, i18n, tokens));
     let panes = column![banner, body].height(Length::Fill).boxed();
     let card = crate::kit::modal::modal_card(tokens, spec, panes, None);
     let Some(toast) = dialog.toast.as_ref() else {
@@ -458,34 +443,74 @@ fn layout_detail<'a>(
             tokens,
         ))
         .push(layout_facts(&layout, layouts, i18n, tokens))
-        .push(
-            Row::<Element<'a, Message>>::new()
-                .spacing(SP.m)
-                .push(dialog_button(
-                    t!(i18n, ids::WORKSPACE_LAYOUTS_UPDATE_FROM_CURRENT),
-                    DialogButtonKind::Secondary,
-                    Some(manage(ManageLayoutsMsg::UpdateFromCurrentRequested)),
-                    tokens,
-                ))
-                .push(dialog_button(
-                    t!(i18n, ids::WORKSPACE_LAYOUTS_APPLY),
-                    DialogButtonKind::Primary,
-                    Some(manage(ManageLayoutsMsg::ApplyRequested)),
-                    tokens,
-                ))
-                // Mockup row 166 (#2930): Undo next to Apply, greyed
-                // until a change was made in the dialog.
-                .push(dialog_button(
-                    t!(i18n, ids::WORKSPACE_LAYOUTS_UNDO),
-                    DialogButtonKind::Ghost,
-                    dialog
-                        .can_undo()
-                        .then(|| manage(ManageLayoutsMsg::UndoRequested)),
-                    tokens,
-                ))
-                .boxed(),
-        );
+        .push(detail_actions(dialog.can_undo(), i18n, tokens));
     pane.boxed()
+}
+
+/// Update from current and Apply at their content width (mockup row 166),
+/// then Undo (#2930), greyed until a change was made in the dialog.
+pub(super) fn detail_actions<'a>(
+    can_undo: bool,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    use crate::kit::{GlyphButtonKind, glyph_button};
+    Row::<Element<'a, Message>>::new()
+        .spacing(SP.m)
+        .push(glyph_button(
+            tokens,
+            GlyphButtonKind::Regular,
+            None,
+            t!(i18n, ids::WORKSPACE_LAYOUTS_UPDATE_FROM_CURRENT),
+            Some(manage(ManageLayoutsMsg::UpdateFromCurrentRequested)),
+        ))
+        .push(glyph_button(
+            tokens,
+            GlyphButtonKind::Primary,
+            None,
+            t!(i18n, ids::WORKSPACE_LAYOUTS_APPLY),
+            Some(manage(ManageLayoutsMsg::ApplyRequested)),
+        ))
+        .push(dialog_button(
+            t!(i18n, ids::WORKSPACE_LAYOUTS_UNDO),
+            DialogButtonKind::Ghost,
+            can_undo.then(|| manage(ManageLayoutsMsg::UndoRequested)),
+            tokens,
+        ))
+        .boxed()
+}
+
+/// The footer (mockup row 166, `.btn.ghost`): Import… and Export… as accent
+/// links at the left, Close at the right.
+pub(super) fn footer<'a>(
+    can_import: bool,
+    can_export: bool,
+    close: Message,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    use crate::kit::{FooterAction, GlyphButtonKind, dialog_footer_with, glyph_button};
+    let link = |id: signex_i18n::MessageId, on_press: Option<Message>| -> Element<'a, Message> {
+        glyph_button(tokens, GlyphButtonKind::Link, None, t!(i18n, id), on_press)
+    };
+    let links = Row::<Element<'a, Message>>::new()
+        .spacing(crate::kit::metrics::DIALOG_FOOTER_GAP)
+        .push(link(
+            ids::WORKSPACE_LAYOUTS_IMPORT,
+            can_import.then(|| manage(ManageLayoutsMsg::ImportRequested)),
+        ))
+        .push(link(
+            ids::WORKSPACE_LAYOUTS_EXPORT,
+            can_export.then(|| manage(ManageLayoutsMsg::ExportRequested)),
+        ))
+        .boxed();
+    let close = FooterAction {
+        kind: FooterKind::Cancel,
+        label: t!(i18n, ids::WORKSPACE_LAYOUTS_CLOSE).into(),
+        on_press: Some(close),
+        icon: None,
+    };
+    dialog_footer_with(tokens, vec![close], Some(links), None)
 }
 
 /// The detail's form: Panels (chips), Windows, Shortcut (greyed) and Saved.

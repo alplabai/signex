@@ -270,6 +270,7 @@ other extension's. Each point is a field with a file of its own under
 | Preferences | `preferences: Preferences` | GUI adapter, outside `app/core/` | open |
 | Message files | `messages: Messages` | GUI adapter, outside `app/core/` | open, see "Messages an extension ships" |
 | Canvas marks | `canvas_marks: CanvasMarks` | GUI adapter, outside `app/core/` | open, see "Canvas marks" |
+| Canvas overlays | `canvas_overlays: CanvasOverlays` | GUI adapter, outside `app/core/` | open, see "Canvas overlays" |
 | Full-window surfaces | `full_window: FullWindowSurfaces` | GUI adapter, outside `app/core/` | open, see "Full-window surfaces" |
 | Title bar items | `title_bar: TitleBarItems` | GUI adapter, outside `app/core/` | open, see "Title bar item" |
 | New Project steps | `new_project: NewProjectSteps` | GUI adapter, outside `app/core/` | open, see "New Project steps and Project Options sections" |
@@ -293,6 +294,8 @@ in #2495:
   renders nothing there.
 - **Canvas marks.** Marks are view state only: the host keeps them, the
   canvas draws them, no document, history or file ever holds them.
+- **Canvas overlays.** The same for free geometry: view state the host keeps
+  and the canvas draws, never in a document, history or file.
 
 Text an extension shows goes through the `.ftl` catalogs like the rest of the
 application, its own messages included (see "Messages an extension ships");
@@ -315,6 +318,7 @@ that is the surface's state:
 | `update(&mut self, message: ExtensionMsg) -> Task<Message>` | For each message addressed to the surface's key. | does nothing |
 | `is_hidden(&self, cx: ViewContext) -> bool` | A Start-screen section only, each time the Start screen is drawn (#3890). Pure, like `view`. | `false`, shown |
 | `escape(&self, cx: ViewContext) -> Option<ExtensionMsg>` | On Esc, and only for a full-window surface on screen or a shown dock panel; a Start-screen section is never asked (#4039; see "Esc in a surface"). Pure, like `view`. | `None`, the Esc goes on |
+| `file_dropped(&self, cx: ViewContext, path: &Path) -> Option<ExtensionMsg>` | For each file dropped on a window, and only for the view in front: a full-window surface on screen, else a shown dock panel (see "Files dropped on a surface"). Pure, like `view`. | `None`, the Gerber Viewer gets the file |
 
 `ViewContext` carries the theme tokens and the language the window draws in,
 and the active context (`cx.context`, see "The active context"). It also
@@ -420,6 +424,31 @@ The message is routed as one the view sent: make it with
 (see "What `update` may not send"). Return `None` while nothing of the
 surface's own is open, or the Esc never leaves the surface and never resets
 the tool. A Start-screen section is not asked.
+
+#### Files dropped on a surface {#surface-file-drop}
+
+`ExtensionView::file_dropped` lets a surface take a file dragged onto the
+window. Until a view answers, every dropped file goes to the Gerber Viewer.
+The host asks once per dropped file, and at most one view answers, the same
+views in the same order as an Esc (see "Esc in a surface"):
+
+1. In the main window, the full-window surface on screen, if any.
+2. With none, the extension panels the main window shows, in install order
+   and then in the order each extension added them. A panel not on screen,
+   docked behind another tab, in a collapsed region or under a full-window
+   surface is not asked.
+3. A file dropped on a panel's own window asks that panel alone. A file
+   dropped on any other window of its own (an undocked tab, a detached
+   dialog, a Component Preview, a host panel) asks no view.
+
+`Some(message)` takes the file: it is routed as a message the view sent
+(make it with `ExtensionMsg::for_view(owner, key, payload)`, carrying the
+path if the view needs it) and the Gerber Viewer does not see the file.
+`None`, the default, leaves it to the Gerber Viewer, so a view that does not
+implement the method changes nothing. A drop carries no pointer position in
+iced 0.14, so a view cannot tell where on the window the file landed: it
+takes the file for the whole window or not at all. The hover that comes
+before a drop is not forwarded; the Gerber Viewer keeps counting it.
 
 ### Dock panels
 
@@ -1034,6 +1063,74 @@ document through a rename or a Save As, and go when its last tab closes, so
 a file opened again starts unmarked; the extension is not told (version 1
 has no document events).
 
+### Canvas overlays
+
+```rust
+let guide = points.canvas_overlays.add("ext.sample.guide")?;
+// later, in update:
+let at = OverlayPoint::new(12.0, 8.0);
+let pointer = CanvasOverlay::new(
+    OverlayShape::Pointer { at, label: Some(Translatable::new(GUIDE_BADGE)) },
+    OverlayStroke::Solid,
+    MarkTone::Accent,
+);
+let ghost = CanvasOverlay::new(
+    OverlayShape::ObjectGhost { object: part, offset_mm: OverlayPoint::new(2.5, 0.0) },
+    OverlayStroke::Dashed,
+    MarkTone::Info,
+);
+Task::done(guide.set(sheet_path, vec![pointer, ghost]))
+```
+
+The twin of canvas marks for geometry that is not on an object: a second
+pointer, a line, an outline, or an object drawn at the place it would move
+to. `add` registers an overlay layer under the extension's prefix; its key
+shares the key space of the extension's panels, sections, title bar items,
+mark layers and full-window surfaces. The returned `CanvasOverlayLayer`
+makes the messages that change the layer: `set(document, overlays)`
+replaces its overlays on the document at that path (a sheet or a board
+file; an empty list clears them), `clear(document)` and `clear_all()`
+remove them. The extension returns them from `update` as `Task::done`; the
+host applies them and the extension's `update` never receives them.
+
+A `CanvasOverlay` has a shape, a stroke and a tone. Positions are document
+mm, as for a `MarkAnchor::Point`:
+
+- **Shape.** `Pointer { at, label }` (an arrow with its tip at `at` and an
+  optional `Translatable` label in a pill beside it), `Polyline { points,
+  width_mm }` (an open line; never thinner than the canvas's hairline),
+  `Polygon { points }` (a closed outline with a light wash), `Rect { min,
+  max }` (the corners in any order) and `ObjectGhost { object, offset_mm }`
+  (the box of the object with that id, moved by the offset; an id the
+  document does not hold draws nothing). A ghost is the object's box, not a
+  redrawn symbol or footprint. A line of fewer than two points, an outline
+  of fewer than three and a coordinate that is not a number draw nothing.
+- **Stroke.** `OverlayStroke::Solid` (the default) or `Dashed`, with the
+  dash canvas marks draw a stand-in font's outline with. A solid pointer is
+  filled; a dashed one is only outlined.
+- **Tone.** `MarkTone`, as for marks.
+
+The schematic and board canvases draw the overlays of the document they
+show on a layer of their own, above the content and the marks and below the
+selection, placed with the canvas's camera every frame, so they follow zoom
+and pan. With no overlay on a document no layer is drawn. Overlays are
+never written to the document, its undo history or any file. Like marks,
+they follow their document through a rename or a Save As and go when its
+last tab closes.
+
+**An extension that stops.** When an extension is turned off or faults,
+whatever turns it off or catches its fault calls
+`ExtensionHost::extension_stopped(&id)` (or `Signex::extension_stopped`),
+which empties every overlay layer of that extension on every document and
+leaves the other extensions' alone. The host has no switch of its own to
+turn an extension off, so it does not call this by itself; an extension
+that ends a task early clears its own layers with `clear_all()`.
+
+`ViewerState::set_overlay(overlays)` makes the document viewer ("Document
+viewer") draw the same list above the document and its highlights, with the
+viewer's own camera; an empty list clears them. The viewer shows pointer
+labels in English, as it holds no language.
+
 ### Messages an extension ships
 
 ```rust
@@ -1195,8 +1292,24 @@ file name fields are filled when the document is given its path with
 `ViewedDocument::with_path`, else empty), then its
 objects. A board's copper and drawings are drawn,
 without its ratsnest, DRC markers or board texts. The drawing is kept until
-the view, the highlight or the `revision` argument changes: a caller showing
-a document that changes passes its revision.
+the view, the highlight, the overlays or the `revision` argument changes: a
+caller showing a document that changes passes its revision.
+`ViewerState::set_highlight_style(HighlightStyle::AwaitingReview)` draws the
+highlights as a dashed outline over a light tint of the outline colour (the
+dash of the canvas marks), for items waiting for review; the default,
+`HighlightStyle::Selected`, is the solid outline.
+`ViewerState::set_sheet_style(SheetStyle::Plain)` draws a sheet without its
+frame, zone marks and title block, over a dotted grid; the default,
+`SheetStyle::Framed`, is the sheet as above. A board ignores it.
+A host drives the view from its own keys or buttons with two constructors of
+`ViewerMsg`, fed to `ViewerState::update` like a published gesture:
+`ViewerMsg::pan_by(dx, dy)` pans by `dx`, `dy` screen pixels, and
+`ViewerMsg::zoom_at(point, factor)` zooms by `factor` about `point` (pixels
+in the viewer's box; above 1 zooms in) so the document point under `point`
+stays under it. One message holds `factor` to 0.5 to 2.0, as a pinch does; a
+value that is not a number changes nothing.
+`ViewerState::set_overlay` draws a list of canvas overlays (see "Canvas
+overlays") above the document and its highlights.
 
 ## One request path
 
@@ -1608,6 +1721,18 @@ pill the tab chips draw a count in (`chips::count_pill`), at the badge
 height. A sub-tab with no count has no pill. It is a widget, not an extension
 point, and does not change `API_VERSION`.
 
+## Input-method composition
+
+`signex_widgets::composing_watch::ComposingWatch::new(editor, composing,
+on_change)` wraps a text editor and sends `on_change(now)` when an input
+method starts or stops composing text (a non-empty preedit composes; an empty
+one, a commit and a close end it). The editor keeps that state to itself, so
+a panel that sends on Enter uses it to hold the send back while a
+composition lasts. `composing` is the state the panel last heard. The editor
+sees every event unchanged. It is a widget, not an extension point, and does
+not change `API_VERSION`; the unit tests in
+`crates/signex-widgets/src/composing_watch.rs` pin it.
+
 ## Graphite kit pieces
 
 An extension draws its lists, notices and choices with the app's own
@@ -1762,6 +1887,11 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   `CanvasMarkLayer` with `set`, `clear` and `clear_all`, `CanvasMark`,
   `MarkAnchor`, `MarkStyle` and `MarkTone`. Added without raising the
   version.
+- Canvas overlays: `ExtensionPoints::canvas_overlays`, `CanvasOverlays::add`,
+  `CanvasOverlayLayer` with `set`, `clear` and `clear_all`, `CanvasOverlay`,
+  `OverlayShape`, `OverlayStroke` and `OverlayPoint`,
+  `ExtensionHost::extension_stopped` and `ViewerState::set_overlay`. Added
+  without raising the version.
 - Added within version 1 (an addition, so the version stays 1): full-window
   surfaces (`ExtensionPoints::full_window`, `FullWindowSurfaces::add`,
   `FullWindowSurfaceKind` with `enter_message` and `leave_message`,

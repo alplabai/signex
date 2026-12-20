@@ -35,6 +35,44 @@ fn an_index_header_has_no_digit_grouping() {
     );
 }
 
+/// Mockup row 140 (#3479 S98): the pad menu has no title row; it opens on
+/// Move Selection By…, and a pattern's pad on Suppress instance.
+#[test]
+fn the_pad_menu_has_no_title_row() {
+    let en = signex_i18n::I18n::en_us_ref();
+    let keymap = keymap_with(Vec::new());
+    let pattern = crate::library::editor::footprint::state::PatternInstance {
+        array_id: signex_sketch::array::ArrayId::new(),
+        i: 0,
+        j: 0,
+        is_suppressed: false,
+    };
+    for (target, first) in [
+        (FootprintContextTarget::Pad(0), "Move Selection By…"),
+        (
+            FootprintContextTarget::PatternPad {
+                pad: 0,
+                instance: pattern,
+            },
+            "Suppress instance",
+        ),
+    ] {
+        let editor = editor_with_menu(target, None);
+        let entries =
+            menu_entries(&editor, Path::new("t.snxfpt"), false, &keymap, en).expect("open");
+        assert!(
+            !entries
+                .iter()
+                .any(|e| matches!(e, DropdownEntry::Header(_))),
+            "{target:?}: no title row"
+        );
+        match entries.first() {
+            Some(DropdownEntry::Item(item)) => assert_eq!(item.label, first, "{target:?}"),
+            _ => panic!("{target:?}: the menu opens on a row"),
+        }
+    }
+}
+
 pub(super) fn keymap_with(bindings: Vec<(ShortcutBindingAction, &str)>) -> CompiledKeymap {
     CompiledKeymap::compile(&ShortcutProfile {
         id: "t".to_string(),

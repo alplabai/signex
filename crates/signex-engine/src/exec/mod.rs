@@ -15,6 +15,7 @@ mod designator_in;
 mod directives;
 mod drawings;
 mod edits;
+mod field_text;
 mod font_family;
 pub(crate) mod guarded;
 pub(crate) mod live_edit;
@@ -44,6 +45,8 @@ mod designator_in_tests;
 mod directives_tests;
 #[cfg(test)]
 mod drawings_tests;
+#[cfg(test)]
+mod field_text_tests;
 #[cfg(test)]
 mod font_family_tests;
 #[cfg(test)]

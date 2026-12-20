@@ -231,6 +231,8 @@ signex_standard	hint	-	-	query_library
 signex_standard	hint	-	-	resolve
 signex_standard	hint	-	-	list_annotations
 signex_standard	hint	-	-	apply_edits
+signex_standard	hint	-	-	preview_edits
+signex_standard	hint	-	-	clear_preview
 signex_standard	hint	-	Ctrl+Z	undo
 signex_standard	hint	-	Ctrl+Y	redo
 signex_standard	hint	-	-	repeat_last_item
@@ -534,6 +536,7 @@ signex_standard	hint	-	-	place_board_room
 signex_standard	hint	-	-	create_rooms_from_sheets
 signex_standard	hint	-	-	arrange_in_room
 signex_standard	hint	-	-	auto_place
+signex_standard	hint	-	-	set_board_room
 signex_standard	hint	-	Shift++	next_layer
 signex_standard	hint	-	"-"	prev_layer
 signex_standard	hint	-	Shift+*	next_signal_layer
@@ -593,6 +596,7 @@ signex_standard	hint	-	-	assign_board_net_class
 signex_standard	hint	-	-	select_board_net
 signex_standard	hint	-	-	highlight_board_net
 signex_standard	hint	-	-	query_board_nets
+signex_standard	hint	-	-	query_unrouted_connections
 signex_standard	hint	-	-	tool_select
 signex_standard	hint	-	-	lasso_select
 signex_standard	hint	-	-	select_connection
@@ -776,6 +780,7 @@ signex_standard	hint	-	-	set_net_drawing_policy
 signex_standard	hint	-	-	set_sheet_rule
 signex_standard	hint	-	-	add_sheet_keepout
 signex_standard	hint	-	-	remove_sheet_keepout
+signex_standard	hint	-	-	resize_sheet_keepout
 signex_standard	hint	-	-	list_modules
 signex_standard	hint	-	-	create_module
 signex_standard	hint	-	-	rename_module
@@ -1016,6 +1021,8 @@ classic	hint	-	-	query_library
 classic	hint	-	-	resolve
 classic	hint	-	-	list_annotations
 classic	hint	-	-	apply_edits
+classic	hint	-	-	preview_edits
+classic	hint	-	-	clear_preview
 classic	hint	-	Ctrl+Z	undo
 classic	hint	-	Ctrl+Y	redo
 classic	hint	-	Ins	repeat_last_item
@@ -1319,6 +1326,7 @@ classic	hint	-	-	place_board_room
 classic	hint	-	-	create_rooms_from_sheets
 classic	hint	-	-	arrange_in_room
 classic	hint	-	-	auto_place
+classic	hint	-	-	set_board_room
 classic	hint	-	Shift++	next_layer
 classic	hint	-	"-"	prev_layer
 classic	hint	-	Shift+*	next_signal_layer
@@ -1378,6 +1386,7 @@ classic	hint	-	-	assign_board_net_class
 classic	hint	-	-	select_board_net
 classic	hint	-	-	highlight_board_net
 classic	hint	-	-	query_board_nets
+classic	hint	-	-	query_unrouted_connections
 classic	hint	-	-	tool_select
 classic	hint	-	-	lasso_select
 classic	hint	-	-	select_connection
@@ -1561,6 +1570,7 @@ classic	hint	-	-	set_net_drawing_policy
 classic	hint	-	-	set_sheet_rule
 classic	hint	-	-	add_sheet_keepout
 classic	hint	-	-	remove_sheet_keepout
+classic	hint	-	-	resize_sheet_keepout
 classic	hint	-	-	list_modules
 classic	hint	-	-	create_module
 classic	hint	-	-	rename_module

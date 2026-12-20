@@ -627,6 +627,15 @@ impl GhostState {
 
 use std::rc::Rc;
 
+/// The moving layer of the drag in flight, for the tests that drive the
+/// canvas program: the items the frame draws over the still layer.
+#[cfg(test)]
+impl super::CanvasState {
+    pub(crate) fn drag_moving_layer(&self) -> Option<&SchematicRenderSnapshot> {
+        self.ghost.ghost.as_ref().map(|ghost| &*ghost.frame.moving)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

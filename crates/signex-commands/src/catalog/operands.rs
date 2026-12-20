@@ -773,6 +773,7 @@ pub const MEASURE_BOARD: &[Operand] = &[
     optional("ids", OperandKind::Targets),
 ];
 /// `query_board_nets` (#2403): every net of the named board, or one.
+/// `query_unrouted_connections` takes the same operands.
 pub const QUERY_BOARD_NETS: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("net", OperandKind::Text),
@@ -875,12 +876,17 @@ pub const APPLY_EDITS: &[Operand] = &[
 /// while it is that document's newest step. With `allow_older` (#3895) an
 /// older step no later step depends on is taken back as a new step. `group`
 /// may be a JSON list (#3918): with `allow_older`, those groups are taken
-/// back together as one new step.
+/// back together as one new step. `edits` (#4132), a JSON list of the
+/// `step_id`s an `apply_edits` answered, takes back only those edits of the
+/// one `group`, as a new step; `with_dependents` takes back too the later
+/// edits of the call that use what they made.
 pub const REVERT: &[Operand] = &[
     required("document", OperandKind::Document),
     required("group", OperandKind::Text),
     optional("documents", OperandKind::Text),
     optional("allow_older", OperandKind::Bool),
+    optional("edits", OperandKind::Text),
+    optional("with_dependents", OperandKind::Bool),
 ];
 /// `restore_revisions` (#3894): put the documents of `revisions` (a JSON
 /// object, document to revision) back to those revisions as one undo step;
@@ -1189,4 +1195,4 @@ pub use board::*;
 pub use pad_shapes::{REMOVE_PAD_SHAPES, RESTORE_PAD_SHAPES};
 pub use pcb_sync::*;
 pub use project::PROJECT_SET_RAIL;
-pub use rooms::{ARRANGE_ROOM, AUTO_PLACE, CREATE_ROOMS, PLACE_ROOM};
+pub use rooms::{ARRANGE_ROOM, AUTO_PLACE, CREATE_ROOMS, PLACE_ROOM, SET_BOARD_ROOM};

@@ -9,9 +9,13 @@
 //! [`ViewerState::update`]. Design: docs/EXTENSION_API.md, "Document viewer".
 
 mod highlight;
+mod overlays;
 mod program;
 mod sheet_frame;
+mod style;
 
+#[cfg(test)]
+mod style_tests;
 #[cfg(test)]
 mod tests;
 
@@ -23,9 +27,11 @@ use signex_types::theme::CanvasColors;
 use uuid::Uuid;
 
 use crate::canvas::WheelMode;
+use crate::extension::points::CanvasOverlay;
 use crate::preview_gesture::{PreviewGesture, PreviewView};
 
 pub use highlight::highlight_boxes;
+pub use style::{HighlightStyle, SheetStyle};
 
 /// The document a viewer draws. Borrowed: the viewer only reads it.
 #[derive(Debug, Clone, Copy)]
@@ -60,6 +66,31 @@ impl<'a> ViewedDocument<'a> {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ViewerMsg(PreviewGesture);
 
+impl ViewerMsg {
+    /// Pan the view by `dx`, `dy` screen px, for a host that drives the
+    /// viewer from keys or its own buttons. A non-finite amount counts as 0.
+    #[must_use]
+    pub fn pan_by(dx: f32, dy: f32) -> Self {
+        let finite = |v: f32| if v.is_finite() { v } else { 0.0 };
+        Self(PreviewGesture::Dragged(iced::Vector::new(
+            finite(dx),
+            finite(dy),
+        )))
+    }
+
+    /// Zoom the view by `factor` about `point` (px in the viewer's box):
+    /// above 1 zooms in, below 1 out, and the document point under `point`
+    /// stays under it. A factor is held to 0.5 ..= 2.0 per message, as one
+    /// pinch event is; a factor that is not finite changes nothing.
+    #[must_use]
+    pub fn zoom_at(point: iced::Point, factor: f32) -> Self {
+        Self(PreviewGesture::Pinched {
+            anchor: point,
+            delta: factor - 1.0,
+        })
+    }
+}
+
 /// One viewer's view, kept in its owner's model: the zoom and pan on top of
 /// the fit, the highlighted objects and whether the fit follows them.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -69,6 +100,12 @@ pub struct ViewerState {
     follows: bool,
     /// The bounds (mm) and zoom (px per mm) of [`Self::centre_on`], if set.
     centred_on: Option<([f64; 4], f32)>,
+    highlight_style: HighlightStyle,
+    sheet_style: SheetStyle,
+    /// The overlays [`Self::set_overlay`] drew, in document mm.
+    overlays: Vec<CanvasOverlay>,
+    /// Counts each [`Self::set_overlay`], so the drawing is redrawn.
+    overlay_revision: u64,
 }
 
 /// The zoom (px per mm) the editor opens a document at, for
@@ -90,6 +127,26 @@ impl ViewerState {
     /// Whether the fit frames the highlighted objects.
     pub fn follows_selection(&self) -> bool {
         self.follows
+    }
+
+    /// How the highlighted objects are drawn.
+    pub fn highlight_style(&self) -> HighlightStyle {
+        self.highlight_style
+    }
+
+    /// Draw the highlights in `style`; the objects and the view stay.
+    pub fn set_highlight_style(&mut self, style: HighlightStyle) {
+        self.highlight_style = style;
+    }
+
+    /// How a viewed sheet is drawn.
+    pub fn sheet_style(&self) -> SheetStyle {
+        self.sheet_style
+    }
+
+    /// Draw a sheet in `style`; the objects and the view stay.
+    pub fn set_sheet_style(&mut self, style: SheetStyle) {
+        self.sheet_style = style;
     }
 
     /// Highlight the objects `ids` names, leaving the view where it is. A
@@ -132,6 +189,20 @@ impl ViewerState {
         self.centred_on = Some((bounds, zoom));
         self.follows = false;
         self.view = PreviewView::default();
+    }
+
+    /// The overlays drawn above the document.
+    pub fn overlay(&self) -> &[CanvasOverlay] {
+        &self.overlays
+    }
+
+    /// Draw `overlays` above the document and its highlights, as an editor
+    /// canvas draws a layer of canvas overlays, replacing the ones drawn
+    /// before; an empty list draws none. Pointer labels are shown in
+    /// English. The view stays where it is.
+    pub fn set_overlay(&mut self, overlays: Vec<CanvasOverlay>) {
+        self.overlays = overlays;
+        self.overlay_revision = self.overlay_revision.wrapping_add(1);
     }
 
     /// Apply a gesture the viewer published. `zoom_step` is the wheel's zoom

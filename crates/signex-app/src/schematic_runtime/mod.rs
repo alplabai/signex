@@ -1131,6 +1131,8 @@ mod multiline_note_tests;
 #[cfg(test)]
 mod not_fitted_tests;
 #[cfg(test)]
+mod parameter_text_tests;
+#[cfg(test)]
 mod reference_sign_tests;
 #[cfg(test)]
 mod sample_layout_tests;

@@ -19,6 +19,7 @@ mod directives;
 mod document;
 mod drawings;
 mod family;
+mod field_texts;
 mod geometry;
 #[cfg(test)]
 mod glyph_height_tests;
@@ -271,6 +272,8 @@ fn pt(x: f32, y: f32) -> SvgPoint {
 
 #[cfg(test)]
 mod drawing_placement_tests;
+#[cfg(test)]
+mod field_texts_tests;
 #[cfg(test)]
 mod net_class_tests;
 #[cfg(test)]

@@ -548,6 +548,8 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "list_image_assets",
                     "find_items",
                     "apply_edits",
+                    "preview_edits",
+                    "clear_preview",
                     "revert",
                     // #3894: `document` is one of the documents put back.
                     "restore_revisions",
@@ -577,6 +579,7 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     // The board queries (#2403).
                     "measure_board",
                     "query_board_nets",
+                    "query_unrouted_connections",
                     // #2939: each part's height on the named board.
                     "query_part_heights",
                     "find_similar_items",
@@ -622,6 +625,7 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "panelize_board",
                     "remove_board_panel",
                     "set_board_panel",
+                    "set_board_room",
                     "board_panel",
                     // #2942: the layout plan of the board they name.
                     "layout_plan_get",
@@ -695,6 +699,7 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "set_sheet_rule",
                     "add_sheet_keepout",
                     "remove_sheet_keepout",
+                    "resize_sheet_keepout",
                     "list_modules",
                     "create_module",
                     "rename_module",

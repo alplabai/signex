@@ -29,6 +29,7 @@ pub(crate) mod document_memos;
 mod document_view;
 #[cfg(test)]
 mod draft_ownership_tests;
+mod edit_preview;
 mod erc_run;
 mod error_notice;
 #[cfg(test)]
@@ -103,8 +104,9 @@ mod window_tab;
 
 pub(crate) use crate::app::core::checks::drc::{DrcDone, DrcInput};
 pub use crate::app::core::document_times::DocumentTimes;
+pub(crate) use crate::app::core::edit_preview::EditPreview;
 pub use agent_edits::AgentEdits;
-pub(crate) use agent_edits::{JoinedSheet, PlacedRun};
+pub(crate) use agent_edits::{CallSteps, JoinedSheet, PlacedRun};
 pub use benches::Benches;
 pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, MatteBackdrop};
 pub use board_net_classes::BoardNetClassPanelState;

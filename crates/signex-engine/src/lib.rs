@@ -46,6 +46,9 @@ pub use provenance::{
 mod selection;
 mod selection_payload;
 mod sheet;
+/// The edits of one `apply_edits` call as sub-steps of its undo step (#4132).
+pub mod sub_steps;
+pub use sub_steps::{SubStep, SubStepSheet};
 mod sheet_entry;
 mod sheet_file_rules;
 #[cfg(test)]
@@ -912,6 +915,7 @@ impl Engine {
             | Command::SetSymbolFootprintBinding { .. }
             | Command::SetSymbolField { .. }
             | Command::RemoveSymbolField { .. }
+            | Command::SetSymbolFieldText { .. }
             | Command::UpdateSymbolFields { .. }
             | Command::SetTextFontFamily { .. }
             | Command::SetSymbolDesignatorIn { .. } => self.exec_edits(before, cmd),
@@ -965,7 +969,9 @@ impl Engine {
             Command::ArrangeDrawings { .. } | Command::SetDrawingPlacement { .. } => {
                 self.exec_drawings(before, cmd)
             }
-            Command::ResizeChildSheet { .. } => self.exec_resize_child_sheet(before, cmd),
+            Command::ResizeChildSheet { .. } | Command::SetChildSheetBounds { .. } => {
+                self.exec_resize_child_sheet(before, cmd)
+            }
             Command::PlaceDirective { .. }
             | Command::UpdateDirective { .. }
             | Command::SetNoErcRules { .. } => self.exec_directives(before, cmd),

@@ -196,6 +196,15 @@ pub(crate) use state::scope::{deepest_owner, deepest_owners, path_key_with};
 pub(crate) use state::untrusted_file;
 // The editor's zoom-to-selection box, which the document viewer frames with.
 pub(crate) use handlers::canvas::fit_view::fit_rect;
+// The Harness Connector tool's preview is the connector its click places.
+pub(crate) use handlers::canvas::place_harness::previewed_connector;
+// The two-click tools' previews are the objects their clicks place (#4142).
+pub(crate) use handlers::canvas::{
+    arc_drawing, blanket_directive, circle_drawing, compile_mask_directive, line_drawing,
+    polyline_drawing, previewed_child_sheet, previewed_polyline, rect_drawing,
+};
+// A one-point tool's ghost is the object its click places.
+pub(crate) use handlers::canvas::point_preview::point_preview;
 pub(crate) use state::volume_case::probe_directory_case;
 // The Library dialogs' window-size tests name the modal they open.
 #[cfg(test)]

@@ -488,6 +488,13 @@ impl Signex {
         }
     }
 
+    /// The name of the refusal the last request answered with, taken: the
+    /// result line carries it as `code` (#4132). `None` for a refusal
+    /// without a name, and for anything but a refusal.
+    pub fn take_refusal_code(&mut self) -> Option<&'static str> {
+        take_refusal_code(self)
+    }
+
     /// Run the command `command` with `args` as every GUI surface runs it,
     /// and say what happened. On an app that was not booted headless (no
     /// config root override, native dialogs, launches not refused, git
@@ -588,4 +595,8 @@ impl Signex {
 
 fn scope_libraries_to_run(app: &mut Signex, project: PathBuf) {
     app.agent.run_project = Some(project);
+}
+
+fn take_refusal_code(app: &mut Signex) -> Option<&'static str> {
+    app.document_state.take_refusal_code()
 }

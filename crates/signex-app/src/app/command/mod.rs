@@ -24,6 +24,8 @@ mod agent_edit_revert_older_tests;
 #[cfg(test)]
 mod agent_edit_revert_several_tests;
 #[cfg(test)]
+mod agent_edit_sub_step_tests;
+#[cfg(test)]
 mod agent_edit_tests;
 mod agent_edits;
 mod args;
@@ -147,6 +149,8 @@ mod part_height_operands;
 mod part_operand_tests;
 pub(crate) use part_height_operands::PartHeightsRead;
 mod part_operands;
+#[cfg(test)]
+mod placed_field_text_tests;
 mod placed_move;
 #[cfg(test)]
 pub(crate) mod placed_move_tests;
@@ -251,6 +255,7 @@ pub use operands::{OperandError, OperandValue};
 pub(crate) use operands::{missing_headless_operand, operand_str, parse_targets};
 pub(crate) use part_operands::library_row;
 pub(crate) use placed_operands::PlacedRefusal;
+pub(crate) use placed_operands::field_text::set_parameter_shown;
 pub use request::{AgentGatePassed, CommandRequest, RefusalCause, RequestOutcome, RequestSurface};
 pub use signex_commands::CommandOutcome;
 

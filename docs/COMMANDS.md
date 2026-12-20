@@ -69,7 +69,9 @@ attachment with its stale mark; `export_notebook_timeline`,
 Rules in [NOTEBOOK_MEASUREMENTS.md](NOTEBOOK_MEASUREMENTS.md).
 `measure_board` and `query_board_nets` are board queries: a distance on
 one board, point to point or edge to edge between two items; and each
-net's routed length, members and routed state. `find_similar_items`
+net's routed length, members and routed state.
+`query_unrouted_connections` is one too: the ratsnest lines the canvas
+draws, each with its net and its two ends. `find_similar_items`
 answers on a board or a schematic sheet: the objects that agree with an
 item on the properties named.
 `select_board_net` and `highlight_board_net` take an optional
@@ -149,6 +151,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `check_drc` | Check design rules | validation | — | — |
 | `check_erc` | Check electrical rules | validation | — | — |
 | `check_requirements` | Check project requirements | validation | — | — |
+| `clear_preview` | Clear the edit preview | edit | — | — |
 | `close_active_document` | Close active document | file | `Ctrl+F4`, `Mod+W` (macOS) | — |
 | `close_all_documents` | Close all documents | window | — | — |
 | `close_pane` | Close the focused pane; its tabs join the next pane | window | — | — |
@@ -268,6 +271,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `paste_special` | Paste special | edit | — | `Mod+Shift+V` |
 | `placement_accept` | Accept current placement or move stage | interactive | `Enter` | — |
 | `placement_properties` | Edit properties of the object being placed or moved | interactive | `Tab` | — |
+| `preview_edits` | Preview edits | edit | — | — |
 | `previous_document_tab` | Previous open document tab | window | `Ctrl+Shift+Tab` | — |
 | `previous_grid` | Previous grid | view | — | `Shift+N` |
 | `print` | Print | file | `Mod+P` | `Mod+P` |
@@ -334,6 +338,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `report_manager_bom` | Report Manager / BOM | reports | `R I` | — |
 | `reset_local_coordinates` | Reset local coordinates | view | — | `Space` |
 | `reset_workspace_layout` | Reset the edited built-in workspace layout | window | — | — |
+| `resize_sheet_keepout` | Resize a keepout area of a kind of sheet | design | — | — |
 | `resolve` | Resolve id | file | — | — |
 | `restore_revisions` | Restore documents to a revision | edit | — | — |
 | `restore_workspace_snapshot` | Restore the saved workspace snapshot | window | — | — |
@@ -679,6 +684,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `prev_layer` | Make the previous layer of the board active | view | `-` | `-` |
 | `query_board_nets` | Query board nets | search | — | — |
 | `query_part_heights` | Query part heights | validation | — | — |
+| `query_unrouted_connections` | Query the unrouted connections of a board | search | — | — |
 | `reannotate_board` | Re-annotate the board's designators by position | design | — | — |
 | `remove_board_panel` | Remove the board's panel | pcb | — | — |
 | `remove_length_group` | Remove a length-matching group of a board; its nets stay | pcb | — | — |
@@ -715,6 +721,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_board_graphic` | Set one field of a board drawing | edit | — | — |
 | `set_board_origin` | Set the board origin at a clicked point | edit | `E O S` | `Shift+O` |
 | `set_board_panel` | Change a setting of the board's panel | pcb | — | — |
+| `set_board_room` | Move or reshape a room of the board, or lock it; a move carries its parts | design | — | — |
 | `set_diff_pair_width` | Set the width of a differential pair's tracks, both nets at once | modify | — | — |
 | `set_footprint_position` | Move a component on the board to a point | edit | — | — |
 | `set_footprint_rotation` | Set the rotation of a component on the board | edit | — | — |

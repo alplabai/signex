@@ -118,6 +118,32 @@ pub(super) fn named_sheets(
     Ok(named)
 }
 
+/// Why the sheets the call names are not exactly `members`, the sheets of
+/// `group`, or `None`. The caller must name every sheet of the group itself,
+/// so a revert never moves, nor names, a sheet the caller did not name (and
+/// so did not have confined): a refusal says how many are missing, never
+/// which.
+pub(super) fn cover_refusal(
+    app: &Signex,
+    args: &CommandArgs,
+    path: &Path,
+    group: UndoGroupId,
+    members: &[PathBuf],
+) -> Option<String> {
+    let named = match named_sheets(app, args, path) {
+        Ok(named) => named,
+        Err(reason) => return Some(reason),
+    };
+    let missing = members.iter().filter(|m| !named.contains(m)).count();
+    let stray = named.iter().filter(|n| !members.contains(n)).count();
+    (missing + stray > 0).then(|| {
+        format!(
+            "group {} does not cover exactly the sheets named: name every sheet of the group in `documents` ({missing} not named, {stray} named that are not in it); nothing was changed",
+            group.get()
+        )
+    })
+}
+
 pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> Ran {
     let path = match named_sheet(app, args, "`revert`") {
         Ok(path) => path,
@@ -127,6 +153,13 @@ pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> R
         Some(OperandValue::Text(text)) => parse_groups(text),
         _ => return refused("the operand `group` is needed"),
     };
+    // #4132: chosen edits of one call, taken back as a new step.
+    if let Some(OperandValue::Text(list)) = args.operand("edits") {
+        return match groups {
+            Ok(groups) => super::revert_edits::revert_edits(app, args, &path, &groups, list),
+            Err(reason) => refused(reason),
+        };
+    }
     let group = match groups.as_deref() {
         Ok([group]) => *group,
         // #3918: a change and its dependents, taken back together.
@@ -140,20 +173,8 @@ pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> R
         ));
     };
     let members = members_of(app, group, &path);
-    // The caller must name every sheet of the group itself, so a revert never
-    // moves, nor names, a sheet the caller did not name (and so did not have
-    // confined): a refusal says how many are missing, never which.
-    let named = match named_sheets(app, args, &path) {
-        Ok(named) => named,
-        Err(reason) => return refused(reason),
-    };
-    let missing = members.iter().filter(|m| !named.contains(m)).count();
-    let stray = named.iter().filter(|n| !members.contains(n)).count();
-    if missing + stray > 0 {
-        return refused(format!(
-            "group {} does not cover exactly the sheets named: name every sheet of the group in `documents` ({missing} not named, {stray} named that are not in it); nothing was changed",
-            group.get()
-        ));
+    if let Some(reason) = cover_refusal(app, args, &path, group, &members) {
+        return refused(reason);
     }
     // #3895: with `allow_older`, a step no longer the newest on a sheet is
     // taken back as a new step when nothing later depends on it.

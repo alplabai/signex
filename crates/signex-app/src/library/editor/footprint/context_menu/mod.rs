@@ -94,15 +94,13 @@ pub(super) fn menu_entries(
     };
     match state.target {
         FootprintContextTarget::Empty => empty_canvas_rows(&mut menu, has_clipboard),
-        FootprintContextTarget::Pad(idx) => {
-            let header = pad_header(editor, i18n, idx);
-            pad_rows(&mut menu, header, idx, has_clipboard, None);
-        }
+        // The pad menu has no title row (mockup row 140): Properties names
+        // the pad.
+        FootprintContextTarget::Pad(idx) => pad_rows(&mut menu, idx, has_clipboard, None),
         // A pad of a pattern: its own menu, with the pattern's one-click
         // Suppress instance on top (mockup row 221).
         FootprintContextTarget::PatternPad { pad, instance } => {
-            let header = pad_header(editor, i18n, pad);
-            pad_rows(&mut menu, header, pad, has_clipboard, Some(instance));
+            pad_rows(&mut menu, pad, has_clipboard, Some(instance));
         }
         FootprintContextTarget::PatternSlot(instance) => {
             let header = i18n.message_plain(
@@ -233,19 +231,6 @@ fn view_submenu(menu: &mut Menu<'_>) {
     }
 }
 
-/// The pad menu's header: the pad's number, or its index when it is gone.
-fn pad_header(editor: &FootprintDocument, i18n: &I18n, idx: usize) -> String {
-    editor.draft.content.pads.get(idx).map_or_else(
-        || indexed_header(i18n, menu_ids::CTX_FP_PAD_HEADER, "number", idx),
-        |p| {
-            i18n.message_plain(
-                menu_ids::CTX_FP_PAD_HEADER,
-                &[("number", p.number.as_str().into())],
-            )
-        },
-    )
-}
-
 /// Suppress instance, or Restore instance on a suppressed one: one row, one
 /// undo step, as the pattern's Suppressed chip.
 fn instance_row(menu: &mut Menu<'_>, instance: PatternInstance) {
@@ -264,13 +249,10 @@ fn instance_row(menu: &mut Menu<'_>, instance: PatternInstance) {
 
 fn pad_rows(
     menu: &mut Menu<'_>,
-    header: String,
     pad_idx: usize,
     has_clipboard: bool,
     instance: Option<PatternInstance>,
 ) {
-    menu.entries.push(DropdownEntry::Header(header));
-    menu.separator();
     if let Some(instance) = instance {
         instance_row(menu, instance);
         menu.separator();

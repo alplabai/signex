@@ -127,6 +127,7 @@ pub enum CommandKind {
     ModifyChildSheet,
     SetChildSheetInstances,
     ResizeChildSheet,
+    SetChildSheetBounds,
     SetPaperSize,
     SetSheetFrame,
     SetSheetColor,
@@ -365,6 +366,16 @@ pub enum Command {
         symbol_id: Uuid,
         key: String,
     },
+    /// Put `text` in place of the sheet text of the parameter `name` (#4070):
+    /// shown or hidden, its position, rotation, size, font, justification
+    /// and whether it shows its name. `None` takes the text away. A
+    /// parameter the part does not have takes no text; a non-finite number
+    /// is refused.
+    SetSymbolFieldText {
+        symbol_id: Uuid,
+        name: String,
+        text: Option<signex_types::schematic::SymbolFieldText>,
+    },
     /// [`Command::PlaceWireSegment`] that never folds the wire into a
     /// neighbour. Paste places a copied wire with it: the copy keeps the
     /// splits it was cut with (a Break Wire cut, a label or no-connect on the
@@ -592,6 +603,17 @@ pub enum Command {
     /// (`exec/child_sheet_size.rs`). Undoable like any other edit.
     ResizeChildSheet {
         sheet_id: Uuid,
+        size: (f64, f64),
+    },
+    /// Set one placed sheet symbol's top-left corner and `(width, height)`
+    /// in mm, by `sheet_id` (#4142, its eight resize grips). Entries on an
+    /// edge that moves travel with it, the others keep their places
+    /// (`ChildSheet::with_bounds`); with the corner kept it is
+    /// `ResizeChildSheet`. Refused whole as `ResizeChildSheet` is, and also
+    /// when a moved edge would pass an entry. Undoable like any other edit.
+    SetChildSheetBounds {
+        sheet_id: Uuid,
+        position: signex_types::schematic::Point,
         size: (f64, f64),
     },
     /// Set the sheet's paper size (a named format like "A4"/"A3" — the
@@ -896,9 +918,9 @@ impl Command {
             Command::UpdateSymbolFootprint { .. } => CommandKind::UpdateSymbolFootprint,
             Command::SetSymbolFootprintBinding { .. } => CommandKind::SetSymbolFootprintBinding,
             Command::UpdateSymbolFields { .. } => CommandKind::UpdateSymbolFields,
-            Command::SetSymbolField { .. } | Command::RemoveSymbolField { .. } => {
-                CommandKind::UpdateSymbolFields
-            }
+            Command::SetSymbolField { .. }
+            | Command::RemoveSymbolField { .. }
+            | Command::SetSymbolFieldText { .. } => CommandKind::UpdateSymbolFields,
             Command::PlaceWireSegment { .. } => CommandKind::PlaceWireSegment,
             Command::BreakWire { .. } => CommandKind::BreakWire,
             Command::MoveWireEnd { .. } => CommandKind::MoveWireEnd,
@@ -930,6 +952,7 @@ impl Command {
             Command::ModifyChildSheet { .. } => CommandKind::ModifyChildSheet,
             Command::SetChildSheetInstances { .. } => CommandKind::SetChildSheetInstances,
             Command::ResizeChildSheet { .. } => CommandKind::ResizeChildSheet,
+            Command::SetChildSheetBounds { .. } => CommandKind::SetChildSheetBounds,
             Command::SetPaperSize { .. } => CommandKind::SetPaperSize,
             Command::SetSheetFrame { .. } => CommandKind::SetSheetFrame,
             Command::SetSheetColor { .. } => CommandKind::SetSheetColor,

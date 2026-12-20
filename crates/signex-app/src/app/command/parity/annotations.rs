@@ -203,6 +203,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "set_sheet_rule",
             "add_sheet_keepout",
             "remove_sheet_keepout",
+            "resize_sheet_keepout",
         ],
         Operand,
         &[Settings],
@@ -268,6 +269,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // (`project_has_net`, closed sheets read first), not the GUI's style
     // cache (#2549), so nothing implicit.
     (&["assign_net_class"], Operand, &[]),
+    // The pending ghost of an edit preview is the named sheet's own state;
+    // `preview_edits` reads what an edit list reads (`derive_apply_edits`).
+    (&["clear_preview"], Operand, &[]),
     // An agent's revert, and a restore of a sheet (#3894), is refused while
     // the person draws, types into or moves on that sheet in any window
     // (`person_busy_on`).
@@ -503,6 +507,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             // #2796: the named diagram, open or saved.
             "query_block_diagram",
             "query_board_nets",
+            "query_unrouted_connections",
             "query_cross_references",
             "query_net_ties",
             "query_pins",

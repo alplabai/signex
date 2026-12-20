@@ -26,6 +26,8 @@ mod draft;
 mod view;
 
 #[cfg(test)]
+mod add_chip_tests;
+#[cfg(test)]
 mod chip_tests;
 #[cfg(test)]
 mod menu_tests;

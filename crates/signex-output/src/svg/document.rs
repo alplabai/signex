@@ -552,6 +552,10 @@ impl SvgRenderContext {
                     text: crate::shown_value(&value_scope, &drawn).text,
                 });
             }
+            if look.is_none_or(|look| look.draws_body()) {
+                let page = (&xform, palette.value, document_family);
+                super::field_texts::push_field_texts(&mut elements, &value_scope, &drawn, page);
+            }
             layers.mark(
                 symbol_layer(sym, &not_fitted.in_variant),
                 symbol_start..elements.len(),

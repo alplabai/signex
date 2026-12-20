@@ -65,10 +65,7 @@ pub(super) fn clamp_oversize_text(sheet: &mut SchematicSheet) -> Vec<SheetLoadRe
     }
     for (i, symbol) in sheet.symbols.iter_mut().enumerate() {
         let name = symbol.reference.clone();
-        for prop in [symbol.ref_text.as_mut(), symbol.val_text.as_mut()]
-            .into_iter()
-            .flatten()
-        {
+        for prop in symbol.part_texts_mut() {
             clamp(
                 &mut prop.font_size,
                 || RepairedObject {
