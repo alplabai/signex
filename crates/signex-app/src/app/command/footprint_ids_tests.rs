@@ -83,8 +83,13 @@ fn position(app: &Signex, path: &Path, id: Uuid) -> Point {
 
 #[test]
 fn a_footprint_list_with_a_designator_is_text_and_a_uuid_list_stays_targets() {
-    // Only the `ids` parse is under test; the board path is never read.
-    let doc = "document=board.snxpcb";
+    // Only the `ids` parse is under test; the board path is never read, but
+    // `document` takes an absolute path on every platform.
+    let doc = format!(
+        "document={}",
+        std::env::temp_dir().join("board.snxpcb").display()
+    );
+    let doc = doc.as_str();
     let ids = format!("ids={R1},C3");
     let args = parsed("set_footprint_side", &[doc, "side=top", &ids]).expect("parses");
     assert_eq!(
