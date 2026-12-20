@@ -18,7 +18,7 @@ use signex_engine::pcb::route::{
     RoutedLeg, SEARCH_BUDGET, copper_under, end_via, gloss_skip, join_pads, pad_end,
     start_on_copper, via_pad_end,
 };
-use signex_engine::pcb::{BoardCommand, BoardItem, BoardItemId};
+use signex_engine::pcb::{BoardCommand, BoardEngine, BoardItem, BoardItemId};
 use signex_i18n::{Arg, Translatable, ids, t};
 use signex_types::corner::{CornerMode, CornerRule};
 use signex_types::net_class::NetClass;
@@ -70,6 +70,20 @@ pub(crate) struct RouteLanded {
     pub removed: Vec<BoardItemId>,
     pub glossed: Vec<Uuid>,
     pub gloss_skipped: Option<GlossSkip>,
+    /// For a dry run, the board as the route would leave it, for the
+    /// answer's DRC (`None` for a landed route, or when the step would not
+    /// apply).
+    pub preview: Option<PcbBoard>,
+}
+
+/// What a via order placed, or for a dry run would place: the via, the
+/// board revision after it (before it, for a dry run) and, for a dry run,
+/// the board as it would be (see [`RouteLanded::preview`]).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ViaLanded {
+    pub via: Via,
+    pub revision: u64,
+    pub preview: Option<PcbBoard>,
 }
 
 /// What an order made, or for a dry run would make.
@@ -123,7 +137,7 @@ impl Signex {
         &mut self,
         path: &Path,
         order: &ViaOrder,
-    ) -> Result<(Via, u64), Translatable> {
+    ) -> Result<ViaLanded, Translatable> {
         run_via_order(self, path, order)
     }
 
@@ -146,7 +160,7 @@ fn run_route_order(
     path: &Path,
     order: &RouteOrder,
 ) -> Result<RouteLanded, Translatable> {
-    let (made, commands, removed, glossed, gloss_skipped) = {
+    let (made, commands, removed, glossed, gloss_skipped, preview) = {
         let board = app
             .document_state
             .pcb_board(path)
@@ -201,7 +215,8 @@ fn run_route_order(
             })?;
             commands.push(join);
         }
-        (made, commands, removed, glossed, gloss_skipped)
+        let preview = dry_board(board, &commands, order.dry_run);
+        (made, commands, removed, glossed, gloss_skipped, preview)
     };
     let revision = app.land_order(path, order.tool, commands, order.dry_run)?;
     Ok(RouteLanded {
@@ -209,6 +224,7 @@ fn run_route_order(
         removed,
         glossed,
         gloss_skipped,
+        preview,
     })
 }
 
@@ -216,20 +232,41 @@ fn run_via_order(
     app: &mut Signex,
     path: &Path,
     order: &ViaOrder,
-) -> Result<(Via, u64), Translatable> {
+) -> Result<ViaLanded, Translatable> {
     let tool = BoardPlaceTool::Via;
-    let via = {
+    let (via, preview) = {
         let board = app
             .document_state
             .pcb_board(path)
             .ok_or_else(|| gone(tool))?;
-        plan_via(board, order)?
+        let via = plan_via(board, order)?;
+        let preview = dry_board(board, &[add_via(&via)], order.dry_run);
+        (via, preview)
     };
-    let command = BoardCommand::AddItems {
+    let revision = app.land_order(path, tool, vec![add_via(&via)], order.dry_run)?;
+    Ok(ViaLanded {
+        via,
+        revision,
+        preview,
+    })
+}
+
+fn add_via(via: &Via) -> BoardCommand {
+    BoardCommand::AddItems {
         items: vec![BoardItem::Via(via.clone())],
-    };
-    let revision = app.land_order(path, tool, vec![command], order.dry_run)?;
-    Ok((via, revision))
+    }
+}
+
+/// For a dry run, the board `commands` would leave of `board`, run on a
+/// copy so the answer can be checked; `None` for a run that lands, or
+/// when the commands would not apply.
+fn dry_board(board: &PcbBoard, commands: &[BoardCommand], dry_run: bool) -> Option<PcbBoard> {
+    if !dry_run {
+        return None;
+    }
+    let mut scratch = BoardEngine::new(board.clone(), 0);
+    scratch.execute_batch(commands.to_vec()).ok()?;
+    Some(scratch.into_board())
 }
 
 fn land_order(

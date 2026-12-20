@@ -14,6 +14,7 @@ mod checklist;
 mod courtyard;
 mod drawings;
 mod edge;
+pub mod edit_findings;
 mod explain;
 mod fab_floor;
 pub mod findings;
@@ -230,6 +231,8 @@ mod class_pair_tests;
 mod drawn_copper_tests;
 #[cfg(test)]
 mod edge_clearance_tests;
+#[cfg(test)]
+mod edit_findings_tests;
 #[cfg(test)]
 mod explain_tests;
 #[cfg(test)]

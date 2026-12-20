@@ -10,7 +10,8 @@
 //! are what the
 //! Component view's Rotation and Layer rows set. A locked footprint refuses
 //! the whole edit with the reason, and nothing changes. The answer is each
-//! footprint as it is after the edit.
+//! footprint as it is after the edit; a move's also lists the tracks it
+//! dragged (`dragged_tracks`).
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -204,12 +205,22 @@ fn run_footprint_step(
         .map_err(|error| error.to_string())
 }
 
+/// Whether an edit's answer lists the tracks it dragged (P6): only a
+/// move takes tracks along.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Drags {
+    Listed,
+    Unlisted,
+}
+
 /// The edit the operands name, run: the board, the footprints and whether
-/// it changed, or why not.
+/// it changed, or why not; with `drags` listed, the tracks it dragged
+/// (`dragged_tracks`).
 fn run(
     app: &mut Signex,
     args: &CommandArgs,
     label: MessageId,
+    drags: Drags,
     build: impl FnOnce(&Signex, &PcbBoard, &[Uuid]) -> Result<Vec<BoardCommand>, String>,
 ) -> Ran {
     let path = match app.editable_named_board(args) {
@@ -227,6 +238,7 @@ fn run(
         Ok(commands) => commands,
         Err(reason) => return refused(reason),
     };
+    let before = (drags == Drags::Listed).then(|| board.clone());
     let changed = match app.run_footprint_step(&path, label, commands) {
         Ok(changed) => changed,
         Err(reason) => return refused(reason),
@@ -242,6 +254,9 @@ fn run(
     };
     answer["document"] = json!(path.display().to_string());
     answer["changed"] = json!(changed);
+    if let Some(before) = &before {
+        super::dragged_tracks::answer_drag(app, &path, before, &mut answer);
+    }
     (CommandOutcome::Answered(answer), Task::none())
 }
 
@@ -266,6 +281,7 @@ pub(super) fn set_footprint_position(app: &mut Signex, args: &CommandArgs) -> Ra
         app,
         args,
         ids::PCB_COMPONENT_POSITION,
+        Drags::Listed,
         move |_, board, ids| {
             let corner = pcb_geom::stretch_rule(rule);
             let places = places(board, ids, args)?;
@@ -294,6 +310,7 @@ pub(super) fn set_footprint_rotation(app: &mut Signex, args: &CommandArgs) -> Ra
         app,
         args,
         ids::PCB_COMPONENT_ROTATION,
+        Drags::Unlisted,
         move |_, board, ids| {
             let field = LocationField::Rotation;
             component::location_commands_snapped(board, &id_set(ids), field, degrees, snap)
@@ -308,7 +325,7 @@ pub(super) fn set_footprint_side(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(side) = text(args, "side").and_then(side_of_id) else {
         return refused("`side` is `top` or `bottom`");
     };
-    run(app, args, ids::PCB_COMPONENT_LAYER, |_, board, ids| {
+    run(app, args, ids::PCB_COMPONENT_LAYER, Drags::Unlisted, |_, board, ids| {
         component::side_commands(board, &id_set(ids), side).map_err(|refusal| refusal.to_string())
     })
 }
@@ -316,3 +333,7 @@ pub(super) fn set_footprint_side(app: &mut Signex, args: &CommandArgs) -> Ran {
 #[cfg(test)]
 #[path = "footprint_rotation_snap_tests.rs"]
 mod rotation_snap_tests;
+
+#[cfg(test)]
+#[path = "footprint_drag_answer_tests.rs"]
+mod drag_answer_tests;

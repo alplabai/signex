@@ -45,6 +45,7 @@ pub(crate) mod bridge;
 mod change_component_operand_tests;
 mod change_component_operands;
 mod component_operand;
+mod copper_findings;
 #[cfg(test)]
 mod curve_operand_tests;
 mod curve_operands;
@@ -57,6 +58,7 @@ mod directive_operands;
 #[cfg(test)]
 mod document_operand_tests;
 mod document_operands;
+mod dragged_tracks;
 #[cfg(test)]
 mod edit_read_list_tests;
 #[cfg(test)]

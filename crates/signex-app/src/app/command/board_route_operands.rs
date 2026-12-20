@@ -3,9 +3,11 @@
 //! router, on the board `document` names. The points count from the board
 //! origin with Y up; a point also takes a pad as `<designator>.<pad>`. The
 //! route is planned and landed by `handlers::pcb_tool::route_order` as one
-//! undo step, and answered with the tracks, vias and pads it made. See
-//! `docs/CLI.md`, "Routing a board".
+//! undo step, and answered with the tracks, vias and pads it made and the
+//! DRC findings that copper made (`copper_findings`). See `docs/CLI.md`,
+//! "Routing a board".
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use iced::Task;
@@ -19,11 +21,14 @@ use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::board_copper_layers;
 use uuid::Uuid;
 
+use super::copper_findings;
 use super::operand_handlers::refused;
 use super::operand_mm::operand_mm;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
-use crate::app::handlers::pcb_tool::{RouteLanded, RouteMade, RouteOrder, ViaOrder, tool_refusal};
+use crate::app::handlers::pcb_tool::{
+    RouteLanded, RouteMade, RouteOrder, ViaLanded, ViaOrder, tool_refusal,
+};
 use crate::app::pcb_tools::BoardPlaceTool;
 
 use super::Ran;
@@ -73,11 +78,13 @@ fn route(app: &mut Signex, args: &CommandArgs, tool: BoardPlaceTool) -> Ran {
         Ok(order) => order,
         Err(why) => return disabled(why),
     };
+    let checked = copper_findings::board_findings(app, &path, board);
     let RouteLanded {
         made,
         removed,
         glossed,
         gloss_skipped,
+        preview,
     } = match app.run_route_order(&path, &order) {
         Ok(landed) => landed,
         Err(why) => return disabled(why),
@@ -86,6 +93,13 @@ fn route(app: &mut Signex, args: &CommandArgs, tool: BoardPlaceTool) -> Ran {
         return refused("the board is not open");
     };
     let mut answer = route_answer(board, &path, &order, &made);
+    let after = if order.dry_run {
+        preview.as_ref()
+    } else {
+        Some(board)
+    };
+    let found = copper_findings::route_findings(app, &path, checked, after, &route_copper(&made));
+    copper_findings::answer_drc(&mut answer, found);
     let removed: Vec<String> = removed.iter().map(|id| id.uuid().to_string()).collect();
     answer["removed"] = json!(removed);
     let ids = |uuids: &[Uuid]| uuids.iter().map(Uuid::to_string).collect::<Vec<_>>();
@@ -111,20 +125,41 @@ pub(super) fn place_board_via(app: &mut Signex, args: &CommandArgs) -> Ran {
         Ok(order) => order,
         Err(why) => return disabled(why),
     };
-    let (via, revision) = match app.run_via_order(&path, &order) {
+    let checked = copper_findings::board_findings(app, &path, board);
+    let ViaLanded {
+        via,
+        revision,
+        preview,
+    } = match app.run_via_order(&path, &order) {
         Ok(placed) => placed,
         Err(why) => return disabled(why),
     };
     let Some(board) = app.document_state.pcb_board(&path) else {
         return refused("the board is not open");
     };
-    let answer = json!({
+    let mut answer = json!({
         "document": path.display().to_string(),
         "dry_run": order.dry_run,
         "revision": revision,
         "vias": [via_json(board, &via)],
     });
+    let after = if order.dry_run {
+        preview.as_ref()
+    } else {
+        Some(board)
+    };
+    let copper = BTreeSet::from([via.uuid.to_string()]);
+    let found = copper_findings::route_findings(app, &path, checked, after, &copper);
+    copper_findings::answer_drc(&mut answer, found);
     (CommandOutcome::Answered(answer), Task::none())
+}
+
+/// The ids of the tracks and vias a route made, as a finding's `items`
+/// writes them.
+fn route_copper(made: &RouteMade) -> BTreeSet<String> {
+    let tracks = made.draft.tracks.iter().map(|track| track.uuid);
+    let vias = made.draft.vias.iter().map(|via| via.uuid);
+    tracks.chain(vias).map(|id| id.to_string()).collect()
 }
 
 /// The route the operands of `tool` ask for on `board`.
@@ -392,7 +427,7 @@ fn route_mode(name: &str) -> Result<RouteMode, Translatable> {
 }
 
 /// A net by name; `null` for no net.
-fn net_value(board: &PcbBoard, net: u32) -> Value {
+pub(super) fn net_value(board: &PcbBoard, net: u32) -> Value {
     (board.nets.iter())
         .find(|n| n.number == net && net != 0)
         .map_or(Value::Null, |n| json!(n.name))
@@ -450,3 +485,7 @@ fn route_answer(board: &PcbBoard, path: &Path, order: &RouteOrder, made: &RouteM
 #[cfg(test)]
 #[path = "board_route_loop_operand_tests.rs"]
 mod loop_operand_tests;
+
+#[cfg(test)]
+#[path = "route_drc_answer_tests.rs"]
+mod drc_answer_tests;

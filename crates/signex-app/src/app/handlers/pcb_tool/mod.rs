@@ -59,7 +59,7 @@ pub(crate) use form::has_form;
 pub use form::{BoardToolDefaults, PlacementPause};
 pub(crate) use free_form::precision_of;
 pub(crate) use route_options::RouteOptionsEdit;
-pub(crate) use route_order::{RouteLanded, RouteMade, RouteOrder, ViaOrder, tool_refusal};
+pub(crate) use route_order::{RouteLanded, RouteMade, RouteOrder, ViaLanded, ViaOrder, tool_refusal};
 pub use route_page::{
     RouteField, RouteOverrides, RoutePageState, RouteSection, RouteToggle, RouteToggles,
     RoutingPrefs,
