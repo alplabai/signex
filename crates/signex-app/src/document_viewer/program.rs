@@ -4,6 +4,7 @@
 
 use std::cell::Cell;
 
+use iced::advanced::graphics::geometry::Renderer as GeometryRenderer;
 use iced::widget::canvas::{self, Action, Frame, Geometry, Path, Stroke};
 use iced::{Color, Point, Rectangle, Renderer, Size, Theme, mouse};
 use signex_gfx::primitive::text::TextSizePolicy;
@@ -11,12 +12,17 @@ use signex_gfx::scene::{DirtyFlags, Scene};
 use signex_renderer::pcb::{PcbRenderer, PcbSnapshot};
 use signex_renderer::schematic::ViewRenderer;
 use signex_renderer::theme::ResolvedTheme;
+use signex_types::schematic::SchematicSheet;
 use signex_types::theme::CanvasColors;
 
 use super::highlight::{highlight_boxes, union};
+use super::sheet_frame::sheet_frame;
 use super::{ViewedDocument, ViewerMsg, ViewerState};
-use crate::canvas::WheelMode;
+use crate::canvas::grid::GRID_SIZES_MM;
+use crate::canvas::paper::{FrameInk, PaperLook, paint_paper_and_grid, paint_sheet_frame};
+use crate::canvas::{Camera, WheelMode};
 use crate::preview_gesture::{GestureInput, PreviewView};
+use crate::render_config::GridStyle;
 use crate::renderer_scene_canvas::{SceneDrawOptions, draw_scene_with_world_to_screen};
 use crate::schematic_runtime::{
     SceneOverrides, ScreenTransform, build_schematic_scene, draw_built_scene,
@@ -249,19 +255,16 @@ impl DocumentViewer<'_> {
         let boxes = highlight_boxes(self.document, &self.state.highlighted);
         let board = self.board_snapshot();
         let camera = self.camera_over(size, &boxes, board.as_ref());
-        frame.fill_rectangle(Point::ORIGIN, size, color(self.colors.background));
         let scene = self.scene_over(camera, size, board.as_ref());
         match self.document {
             ViewedDocument::Schematic(sheet) => {
-                let (w, h) = sheet.paper_mm();
-                let top_left = camera.to_screen(0.0, 0.0);
-                let paper = Size::new(w as f32 * camera.scale, h as f32 * camera.scale);
-                frame.fill_rectangle(top_left, paper, color(self.colors.paper));
+                paint_sheet_backdrop(frame, sheet, camera, &self.colors);
                 if let Some(scene) = &scene {
                     draw_built_scene(frame, scene, &transform(camera), Point::ORIGIN);
                 }
             }
             ViewedDocument::Board(_) => {
+                frame.fill_rectangle(Point::ORIGIN, size, color(self.colors.background));
                 if let Some(scene) = &scene {
                     let text = TextSizePolicy::UNCLAMPED;
                     let options = SceneDrawOptions {
@@ -294,6 +297,41 @@ impl DocumentViewer<'_> {
             frame.stroke(&Path::rectangle(corner, size), outline);
         }
     }
+}
+
+/// The sheet under its objects, as the schematic editor paints it: backdrop,
+/// paper, border, grid, then the sheet frame and title block.
+pub(super) fn paint_sheet_backdrop<R: GeometryRenderer>(
+    frame: &mut canvas::Frame<R>,
+    sheet: &SchematicSheet,
+    camera: ViewCamera,
+    colors: &CanvasColors,
+) {
+    let size = frame.size();
+    let bounds = Rectangle::new(Point::ORIGIN, size);
+    let editor_camera = Camera {
+        offset: camera.offset,
+        scale: camera.scale,
+    };
+    let (w, h) = sheet.paper_mm();
+    let (backdrop, paper) = (color(colors.background), color(colors.paper));
+    let look = PaperLook {
+        backdrop,
+        paper,
+        grid: color(colors.grid),
+        grid_visible: true,
+        grid_mm: GRID_SIZES_MM[1],
+        grid_style: GridStyle::default(),
+        device_px_per_logical_px: 1.0,
+        border: paper != backdrop,
+        fine_dots: true,
+    };
+    paint_paper_and_grid(frame, &editor_camera, bounds, (w as f32, h as f32), &look);
+    let ink = FrameInk {
+        line: color(colors.body),
+        text: color(colors.body),
+    };
+    paint_sheet_frame(frame, &editor_camera, bounds, &sheet_frame(sheet), ink, 1.0);
 }
 
 fn transform(camera: ViewCamera) -> ScreenTransform {

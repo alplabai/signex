@@ -270,6 +270,95 @@ fn the_centred_view_lasts_until_a_selection_or_the_whole_document_replaces_it() 
     }
 }
 
+fn titled_sheet() -> SchematicSheet {
+    SchematicSheet {
+        paper_size: "A4".to_string(),
+        title_block: std::collections::HashMap::from([(
+            "title".to_string(),
+            "Power supply".to_string(),
+        )]),
+        ..SchematicSheet::default()
+    }
+}
+
+/// The sheet's backdrop painted on a bare wgpu frame, as the solid vertex
+/// colours drawn and whether any text was emitted. No adapter needed.
+fn backdrop_of(
+    sheet: &SchematicSheet,
+    colors: &signex_types::theme::CanvasColors,
+) -> (Vec<[f32; 4]>, bool) {
+    use iced::advanced::graphics::Mesh;
+
+    use crate::canvas::grid_order_tests::MeshOnly;
+
+    let size = iced::Size::new(1600.0, 1200.0);
+    let (w, h) = sheet.paper_mm();
+    let camera = fit([0.0, 0.0, w, h], size);
+    let mut frame = iced::widget::canvas::Frame::<MeshOnly>::new(&MeshOnly, size);
+    super::program::paint_sheet_backdrop(&mut frame, sheet, camera, colors);
+    let iced_wgpu::Geometry::Live { sections } = frame.into_geometry() else {
+        panic!("a fresh frame is live geometry");
+    };
+    let text = sections.iter().any(|s| !s.text.is_empty());
+    let colors = sections
+        .iter()
+        .flat_map(|s| s.meshes.iter())
+        .filter_map(|mesh| match mesh {
+            Mesh::Solid { buffers, .. } => Some(buffers.vertices.iter()),
+            Mesh::Gradient { .. } => None,
+        })
+        .flatten()
+        .map(|v| v.color.components())
+        .collect();
+    (colors, text)
+}
+
+fn packed(c: signex_types::theme::Color) -> [f32; 4] {
+    iced::advanced::graphics::color::pack(crate::styles::ti(c)).components()
+}
+
+#[test]
+fn a_viewed_sheet_has_the_frame_zone_marks_and_title_block_of_the_editor() {
+    use signex_output::template::FramePrimitive;
+
+    let primitives = super::sheet_frame::sheet_frame(&titled_sheet());
+    let has_text = |wanted: &str| {
+        primitives
+            .iter()
+            .any(|p| matches!(p, FramePrimitive::Text { text, .. } if text == wanted))
+    };
+    assert!(has_text("Power supply"), "the title block shows its title");
+    for zone in ["1", "8", "A", "F"] {
+        assert!(has_text(zone), "zone mark {zone}");
+    }
+    assert!(
+        primitives
+            .iter()
+            .any(|p| !matches!(p, FramePrimitive::Text { .. })),
+        "the border and the title block's cells are drawn"
+    );
+}
+
+#[test]
+fn a_viewed_sheet_paints_the_grid_over_its_paper() {
+    let mut colors = canvas_colors(ThemeId::GraphiteLight);
+    colors.paper = colors.background;
+    let (grid, body) = (packed(colors.grid), packed(colors.body));
+    assert_ne!(grid, body, "the test tells the grid from the frame");
+    let (drawn, _) = backdrop_of(&titled_sheet(), &colors);
+    assert!(drawn.contains(&grid), "the grid dots are drawn");
+}
+
+#[test]
+fn a_viewed_sheet_paints_its_frame_lines_and_title_block_text() {
+    let colors = canvas_colors(ThemeId::GraphiteLight);
+    let body = packed(colors.body);
+    assert_ne!(body, packed(colors.paper), "the test tells the ink apart");
+    let (drawn, text) = backdrop_of(&titled_sheet(), &colors);
+    assert!(drawn.contains(&body), "the frame lines are drawn");
+    assert!(text, "the title block and zone text are emitted");
+}
+
 fn published(action: Option<Action<ViewerMsg>>) -> Option<ViewerMsg> {
     action?.into_inner().0
 }

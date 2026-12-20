@@ -10,6 +10,7 @@
 
 mod highlight;
 mod program;
+mod sheet_frame;
 
 #[cfg(test)]
 mod tests;
