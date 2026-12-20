@@ -6,6 +6,7 @@ use signex_i18n_ids::{MessageId, command_ids};
 
 pub use categories::{category_title_id, title_words};
 pub use closest::closest_command_ids;
+pub use footprint_operands::{IDS_TAKE_DESIGNATORS, ids_take_designators};
 pub use operands::{MAX_TARGETS, Operand, OperandKind};
 pub use path_keys::{PathKey, PathShape};
 

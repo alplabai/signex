@@ -78,8 +78,8 @@ pub(super) fn footprint_answer(board: &PcbBoard, id: Uuid) -> Value {
     })
 }
 
-/// The footprints the edit names: `ids`, `id` (a uuid) or `designator`,
-/// exactly one of them.
+/// The footprints the edit names: `ids` (uuids or designators), `id` (a
+/// uuid) or `designator`, exactly one of them.
 pub(super) fn named_footprints(
     app: &Signex,
     path: &Path,
@@ -92,8 +92,8 @@ pub(super) fn named_footprints(
     if given != 1 {
         return Err("name the footprints once: `id`, `designator` or `ids`".into());
     }
-    if let Some(list) = args.targets("ids") {
-        return Ok(list.to_vec());
+    if let Some(listed) = super::footprint_ids(app, path, args) {
+        return listed;
     }
     if let Some(id) = text(args, "id") {
         let id = Uuid::parse_str(id.trim()).map_err(|_| format!("`id` {id} is not a uuid"))?;

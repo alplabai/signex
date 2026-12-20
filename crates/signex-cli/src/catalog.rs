@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 use signex_app::command::catalog::{
-    CatalogTextExt, CommandMetadata, all_command_ids, metadata_for_str,
+    CatalogTextExt, CommandMetadata, all_command_ids, ids_take_designators, metadata_for_str,
 };
 
 use signex_app::keymap::capability::capability_of;
@@ -13,12 +13,17 @@ fn entry(command: &CommandMetadata) -> Value {
         .operands
         .iter()
         .map(|operand| {
-            json!({
+            let mut listed = json!({
                 "name": operand.name,
                 "kind": operand.kind.name(),
                 "required": operand.required,
                 "unit": operand.kind.unit(),
-            })
+            });
+            // A board footprint list names each footprint by uuid or designator.
+            if operand.name == "ids" && ids_take_designators(command.id) {
+                listed["designators"] = json!(true);
+            }
+            listed
         })
         .collect();
     let mut entry = json!({
@@ -89,6 +94,27 @@ mod tests {
             false
         );
         assert_eq!(find(&catalog, "route_options")["writes_user_config"], false);
+    }
+
+    /// A board footprint list says it takes designators; another `ids` does
+    /// not carry the flag.
+    #[test]
+    fn a_footprint_ids_list_is_listed_as_taking_designators() {
+        let catalog = catalog_json();
+        let ids_of = |id: &str| {
+            find(&catalog, id)["operands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|operand| operand["name"] == "ids")
+                .cloned()
+                .unwrap_or_else(|| panic!("{id} has no ids"))
+        };
+        for &id in signex_app::command::catalog::IDS_TAKE_DESIGNATORS {
+            assert_eq!(ids_of(id)["designators"], true, "{id}");
+            assert_eq!(ids_of(id)["kind"], "targets", "{id}");
+        }
+        assert!(ids_of("lock_board_items").get("designators").is_none());
     }
 
     #[test]

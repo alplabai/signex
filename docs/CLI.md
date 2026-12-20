@@ -312,7 +312,9 @@ The names, kinds and units of a command's arguments are in
 apply. Each entry there also gives its `capability`, `headless` (`runnable`
 or `gui_only`, with the `reason`) and `writes_user_config` (`true` for a row
 that writes the person's own config, which a run needs `save` for; #3686,
-"Capabilities" below). A relative `path` is read against the project folder.
+"Capabilities" below). A board command's `ids` that takes footprint
+designators as well as uuids is listed with `"designators": true` ("Placing
+footprints on a board"). A relative `path` is read against the project folder.
 
 A command that acts on a document (`undo`, `redo`, `save_document`,
 `save_document_as`, `close_active_document`, `color_net`,
@@ -342,10 +344,12 @@ to keep. A sheet takes `symbol`, `wire`, `bus`, `bus_entry`, `junction`,
 `text`. The plural of a kind reads as the kind (`labels`, `buses`,
 `bus_entries`). A word that is not a kind of the document read (`pins`, say, or
 `track` on a sheet), or a list that names no kind (`kinds=,`), is refused with
-the valid list, and `kinds` on a symbol,
-footprint or project is refused: those have no element kinds. A board is
-answered, and its `region` read, in the edit frame (see "Board
-coordinates").
+the valid list. A board's outline is no element kind: it is `header.outline`,
+in the header every read answers with, so `kinds=outline` on a board is
+refused saying so (ask for a kind the board takes, or leave `kinds` out).
+`kinds` on a symbol, footprint or project is refused: those have no element
+kinds. A board is answered, and its `region` read, in the edit frame (see
+"Board coordinates").
 `open_document` and `new_document` answer with the new document's
 `{id, path, kind}`. A wire or bus run from operands also answers (see "Wire
 intent").
@@ -2053,7 +2057,10 @@ fix_drc document=<board> [rule=<kind>] [dry_run=true] [libraries=<files>]
 finding of one rule kind, or of every kind when `rule` is left out (or
 `all`). The kinds with a fix are `clearance`, `track_width`,
 `annular_ring`, `hole_to_hole`, `silk_to_pad` and `mask_sliver`, written
-bare or as `builtin::<kind>`; any other `rule` is refused with that list.
+bare or as `builtin::<kind>` (the rule key `check_drc` prints); any other
+`rule` is refused with that list. A short has no automatic fix:
+`rule=short` (or `builtin::short`) is refused saying to remove the offending
+copper with `delete_selection document=<board> ids=<track or via ids>`.
 What each fix changes: `docs/DRC_RULES.md`, "Fixing findings" (#2940).
 
 The board must be open (`open_document` first in a headless run). The
@@ -3162,14 +3169,22 @@ Without operands, in a window, each command arms its tool, as before.
 
 These edits put a component of the board `document` names in place, by id
 (#2936). The footprint is named by `id` (its uuid), `designator`, or `ids`
-(a list), exactly one of them. Points are in the edit frame (see "Board
+(a list), exactly one of them. `ids` names each footprint by uuid or by
+designator, mixed in one list (`ids=J1,U1,<uuid>`), the designator found as
+`designator` finds it; a footprint named twice counts once. A designator no
+footprint carries is refused with its name (`no component on the board is
+named J9`), and one several footprints share with their uuids (`several
+components on the board are named R1 (<uuid>, <uuid>); name one by its
+uuid, or annotate the board first`). The same list form is taken by
+`change_footprint` and `arrange_in_box`; `commands --json` marks these `ids`
+with `"designators": true`. Points are in the edit frame (see "Board
 coordinates"). Each command is one board undo
 step; a locked footprint refuses the whole edit with the reason (`U2 is
 locked`) and nothing changes.
 
 ```text
 set_footprint_position document=<board> id=<uuid> at=x,y
-set_footprint_position document=<board> ids=<uuid>,<uuid> points=x,y;x,y
+set_footprint_position document=<board> ids=<uuid or designator>,.. points=x,y;x,y
 set_footprint_rotation document=<board> id=<uuid> degrees=<degrees> [snap=true|false]
 set_footprint_side document=<board> id=<uuid> side=top|bottom
 ```

@@ -73,6 +73,7 @@ mod find_similar_sheet_tests;
 #[cfg(test)]
 mod footprint_assign_operand_tests;
 mod footprint_assign_operands;
+mod footprint_ids;
 #[cfg(test)]
 mod footprint_pad_operand_tests;
 mod footprint_pad_operands;
@@ -241,6 +242,7 @@ pub(crate) use component_operand::component_by_uuid;
 pub use edit_reads::{EditReads, ReadsLoaded};
 pub(crate) use enablement::CommandContext;
 pub(crate) use enablement::{disabled_reason, is_enabled};
+pub(crate) use footprint_ids::footprint_ids;
 pub(crate) use opened::answers_with_the_new_document;
 pub(crate) use operand_handlers::runs_headless_without_operands;
 pub use operands::{OperandError, OperandValue};

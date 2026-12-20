@@ -173,6 +173,12 @@ impl Narrowing {
             .iter()
             .find(|word| !arrays.iter().any(|(kind, _)| names_kind(word, kind)))
         {
+            Some(word) if document == "board" && names_kind(word, "outline") => Err(format!(
+                "`kinds`: `{word}` is not a kind of board element: the board outline is \
+                 `header.outline`, in the header every read answers with; \
+                 ask for a kind the board takes ({}) or leave `kinds` out",
+                valid()
+            )),
             Some(word) => Err(format!(
                 "`kinds`: `{word}` is not a kind of {document} element; a {document} takes {}",
                 valid()
@@ -338,3 +344,7 @@ fn read_document(app: &Signex, args: &CommandArgs) -> Answer {
     }
     Ok(answer)
 }
+
+#[cfg(test)]
+#[path = "read_outline_tests.rs"]
+mod outline_tests;

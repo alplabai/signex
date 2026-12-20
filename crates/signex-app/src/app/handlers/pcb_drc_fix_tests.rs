@@ -220,6 +220,56 @@ fn a_rule_with_no_fix_is_refused_with_the_rules_that_have_one() {
     assert!(reason.contains("mask_sliver"), "{reason}");
 }
 
+fn refused_reason(outcome: CommandOutcome) -> String {
+    let CommandOutcome::Disabled { reason } = outcome else {
+        panic!("not refused: {outcome:?}");
+    };
+    signex_i18n::RenderTranslatable::render_en_us(&reason)
+}
+
+/// `check_drc` prints the rule key with its `builtin::` prefix; `fix_drc`
+/// takes it so, as it takes the bare kind.
+#[test]
+fn fix_drc_takes_the_rule_key_check_drc_prints() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir, false);
+    let got = answer(run(
+        &mut app,
+        "fix_drc",
+        &[&document(&path), "rule=builtin::clearance", "dry_run=true"],
+    ));
+    assert_eq!(got["fixed"].as_array().map(Vec::len), Some(1), "{got}");
+    assert_eq!(got["fixed"][0]["rule"], "builtin::clearance");
+    let unknown = refused_reason(run(
+        &mut app,
+        "fix_drc",
+        &[&document(&path), "rule=builtin::nonsense"],
+    ));
+    assert!(
+        unknown.contains("`builtin::nonsense` is not a rule with a fix"),
+        "{unknown}"
+    );
+    assert!(unknown.contains("mask_sliver"), "{unknown}");
+    assert!(!unknown.contains("delete_selection"), "{unknown}");
+}
+
+/// A short has no fix: the refusal says how to remove its copper instead,
+/// with or without the prefix.
+#[test]
+fn a_short_is_refused_naming_delete_selection() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir, false);
+    for rule in ["rule=short", "rule=builtin::short"] {
+        let reason = refused_reason(run(&mut app, "fix_drc", &[&document(&path), rule]));
+        assert!(reason.contains("A short has no automatic fix"), "{rule}: {reason}");
+        assert!(reason.contains("`delete_selection"), "{rule}: {reason}");
+        assert!(reason.contains("track or via ids"), "{rule}: {reason}");
+    }
+    assert_eq!(track_y(&app, &path, GND_TRACK), 0.0, "nothing changed");
+}
+
 /// The fixes are worked out off the UI thread: the run is deferred, the
 /// board is untouched until they land, and the answer comes then.
 #[test]
