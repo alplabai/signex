@@ -354,14 +354,15 @@ fn a_check_that_cannot_run_answers_null_with_the_reason() {
 }
 
 /// `place_board_quick_route` from P1 to P2 on the board at `path`, run
-/// through the operand path and stopped before its task runs: the ticket
-/// its answer waits on, and the task that runs its check.
+/// through the operand path as an agent's, and stopped before its task
+/// runs: the ticket its answer waits on, and the task that runs its check.
 fn route_dispatched(app: &mut Signex, path: &Path) -> (u64, Task<Message>) {
     let command = AppCommandId::new("place_board_quick_route").unwrap();
     let document = format!("document={}", path.display());
     let operands = [document.as_str(), "start=P1.1", "end=P2.1"];
     let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
-    match app.run_operands(&command, &args) {
+    let agent = crate::app::agent::Origin::agent(Some(4242));
+    match app.with_origin(agent, |app| app.run_operands(&command, &args)) {
         (CommandOutcome::Deferred { ticket }, task) => (ticket, task),
         (other, _) => panic!("the route waits for its check: {other:?}"),
     }

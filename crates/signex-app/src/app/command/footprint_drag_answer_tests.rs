@@ -261,7 +261,8 @@ fn move_dispatched(app: &mut Signex, path: &Path) -> (u64, Task<Message>, Vec<St
     let texts: Vec<&str> = operands.iter().map(String::as_str).collect();
     let args = CommandArgs::parse_operands(&command, &texts).expect("operands parse");
     let caught = crate::diagnostics::Capture::begin();
-    let ran = app.run_operands(&command, &args);
+    let agent = crate::app::agent::Origin::agent(Some(4242));
+    let ran = app.with_origin(agent, |app| app.run_operands(&command, &args));
     let lines = said(caught);
     match ran {
         (CommandOutcome::Deferred { ticket }, task) => (ticket, task, lines),
