@@ -1058,7 +1058,8 @@ mod tests {
     fn under_a_surface_the_bar_is_its_two_texts_and_nothing_of_the_editors() {
         let r = surface_readout(true, true, false, false);
         assert_eq!(segments(&r), [S::SurfaceLeft, S::Spacer, S::SurfaceRight]);
-        let (_, panels) = split_panels(&segments(&r));
+        let shown = segments(&r);
+        let (_, panels) = split_panels(&shown);
         assert!(panels.is_empty(), "no Panels button");
     }
 
