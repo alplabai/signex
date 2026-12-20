@@ -271,8 +271,9 @@ fn journaled(
     let started = app.journal_started(command, args);
     app.document_state.agent_edits.last_group = None;
     let (outcome, task) = run(app);
-    // An edit waiting for its reads is journaled when it runs (#2199).
-    if matches!(outcome, CommandOutcome::Deferred { .. }) {
+    // An edit waiting for its reads is journaled when it runs (#2199). One
+    // that landed and waits only for its DRC check is journaled now (#4114).
+    if matches!(outcome, CommandOutcome::Deferred { ticket } if !app.owes_copper_check(ticket)) {
         return (outcome, task);
     }
     let started = app.sheets_with_a_step(started);
@@ -402,7 +403,10 @@ fn journal_edit(
         super::super::Origin::Person => (None, None),
     };
     let (outcome, reason) = match outcome {
-        CommandOutcome::Ran | CommandOutcome::Answered(_) => ("ran", None),
+        // A deferred edit here landed and waits only for its check (#4114).
+        CommandOutcome::Ran | CommandOutcome::Answered(_) | CommandOutcome::Deferred { .. } => {
+            ("ran", None)
+        }
         CommandOutcome::Disabled { reason } => (
             "refused",
             Some(signex_i18n::RenderTranslatable::render_en_us(reason)),

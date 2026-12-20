@@ -99,6 +99,12 @@ fn with_landed_group(
             data,
             undo_group: app.landed_group(watch, surface),
         },
+        // A route or a drag landed and waits only for its answer's DRC check
+        // (#4114): its steps are grouped now, as an answer at once groups them.
+        RequestOutcome::Waiting { ticket } if app.owes_copper_check(ticket) => {
+            let _grouped = app.landed_group(watch, surface);
+            RequestOutcome::Waiting { ticket }
+        }
         other => other,
     }
 }
