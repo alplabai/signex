@@ -213,12 +213,16 @@ fn assert_unreached(app: &Signex, project: ProjectId, dir: &Path) {
         capability: Some(Capability::Save),
         session_wide: false,
     };
+    let key = folder_key(dir)
+        .and_then(|root| root.join("a.snxsch").ok())
+        .expect("a key");
     let admitted = app.document_state.admission.admit(
         &app.window_subject(),
         &row,
         None,
         Some(project),
         ScopeTarget::ProjectReference,
+        EffectTarget::Exact(key),
     );
     if admitted.is_ok() {
         let refused = save_into(app, project, dir, "a.snxsch");
