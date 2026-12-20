@@ -207,10 +207,17 @@ are variant-free.
   listed file already gone when Clear looked, a run that stops while Clear
   deletes reports the files deleted before the stop, and a file the person
   later puts at such a name is never removed by Clear. Clear deletes only
-  the files its find named and, on Unix, only when the file at that name is
-  still the one it found; a file put there since is left and not reported.
-  On Windows the listing gives no file identity, so a file put at a found
-  name between find and delete is deleted there. A list that cannot be
+  the files its find named and, on Unix, only when its own listing at
+  delete still gives the file it found; a file put there before that
+  listing is left and not reported. On Windows the listing gives no file
+  identity, so a file put at a found name between find and delete is
+  deleted there; on Unix a file replaced between delete's listing and the
+  removal is deleted, and so is a new file given the freed file's number,
+  which some file systems do often (FAT and exFAT on macOS, ext4). Files
+  left in the cleared folder once the list is written (not reached by a
+  run that stopped, skipped as replaced, or deeper than the one level
+  Clear walks) are no longer the job's: they keep their data and a later
+  Clear does not remove them. A list that cannot be
   written stops the run before Clear deletes anything, and Messages says
   why; a zip that fails stops the run before Clear deletes. Each run adds
   the files it wrote (and its zip) to the job's list when the list is
