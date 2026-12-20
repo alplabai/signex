@@ -21,7 +21,6 @@ use super::disk::{PackageDisk, io_failed, outside_project, read_failed};
 use crate::app::core::ports::effect::{Effect, EffectResult, NotPerformed, Performer};
 use crate::app::handlers::menu::export::job_outputs::JobFile;
 use crate::app::root_binding::folder_key;
-use crate::app::state::untranslated;
 use crate::app::store_failure::{OVERDUE, failure_text as store_failure_text};
 
 /// What a refused reference of the run is said to lie outside of.
@@ -89,10 +88,10 @@ impl<'p, 'a> SinkDisk<'p, 'a> {
     fn fence_below(&self, path: &Path) -> Result<Vec<Vec<u8>>, Translatable> {
         match self.placement(path) {
             Ok(placed) => Ok(placed.below),
-            Err(NotPlaced::Failed(Failure::NotBound)) => Err(untranslated(format!(
-                "the project folder {} is not bound for writing, so nothing was written; open the project again",
-                self.project.display()
-            ))),
+            Err(NotPlaced::Failed(Failure::NotBound)) => {
+                Err(Translatable::new(ids::OUTPUT_JOB_PACKAGE_ROOT_NOT_BOUND)
+                    .arg("path", self.project.display().to_string()))
+            }
             Err(
                 NotPlaced::Failed(Failure::RefusedReference)
                 | NotPlaced::OtherRoot(_)
@@ -206,10 +205,11 @@ impl PackageDisk for SinkDisk<'_, '_> {
         }
         match self.placement(folder) {
             Ok(_) => Ok(()),
-            Err(why @ NotPlaced::OutsideRun(_)) => Err(untranslated(format!(
-                "the output folder {} was not written: {why}",
-                folder.display()
-            ))),
+            Err(why @ NotPlaced::OutsideRun(_)) => {
+                Err(Translatable::new(ids::OUTPUT_JOB_PACKAGE_OUTSIDE_RUN)
+                    .arg("path", folder.display().to_string())
+                    .arg("why", why.to_string()))
+            }
             Err(_) => Err(outside_project(folder, project)),
         }
     }

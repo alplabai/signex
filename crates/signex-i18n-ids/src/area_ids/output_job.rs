@@ -237,4 +237,7 @@ define_ids! {
     OUTPUT_JOB_PACKAGE_UNFINISHED = "output-job-package-unfinished";
     OUTPUT_JOB_PACKAGE_WRITTEN_LIST_UNREAD = "output-job-package-written-list-unread";
     OUTPUT_JOB_PACKAGE_WRITTEN_LIST_UNSAVED = "output-job-package-written-list-unsaved";
+    OUTPUT_JOB_PACKAGE_NOT_ADMITTED = "output-job-package-not-admitted";
+    OUTPUT_JOB_PACKAGE_ROOT_NOT_BOUND = "output-job-package-root-not-bound";
+    OUTPUT_JOB_PACKAGE_OUTSIDE_RUN = "output-job-package-outside-run";
 }

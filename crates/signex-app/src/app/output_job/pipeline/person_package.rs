@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use signex_commands::admission::ScopeTarget;
-use signex_i18n::Translatable;
+use signex_i18n::{Translatable, ids};
 use signex_types::output_job::RunTrigger;
 
 use super::Layout;
@@ -21,7 +21,6 @@ use crate::app::core::ports::admission::{Action, Admitted, EffectTarget};
 use crate::app::core::ports::effect::{InstalledPorts, Performer};
 use crate::app::handlers::menu::export::job_outputs::JobFile;
 use crate::app::root_binding::folder_key;
-use crate::app::state::untranslated;
 
 /// The catalog row a person's run is admitted as.
 const RUN_OUTPUT_JOB: &str = "run_output_job";
@@ -76,47 +75,42 @@ pub(super) fn by_person(trigger: RunTrigger, waiting: bool) -> bool {
     !waiting && matches!(trigger, RunTrigger::Manual | RunTrigger::Selected)
 }
 
-impl Signex {
-    /// The package work of a run the person started: admitted over the
-    /// roots bound now, or refused with why (nothing is written then).
-    pub(super) fn admit_person_package(
-        &self,
-        layout: &Layout,
-    ) -> Result<PackageWork, Translatable> {
-        let refused =
-            |why: String| untranslated(format!("the outputs were not admitted for writing: {why}"));
-        let ports = self
-            .effect_ports
-            .clone()
-            .ok_or_else(|| refused("no ports are installed".to_string()))?;
-        let project = self
-            .document_state
-            .projects
-            .iter()
-            .find(|project| project.path.parent() == Some(layout.project_dir.as_path()))
-            .map(|project| project.id);
-        let bound = folder_key(&write_bound(layout))
-            .ok_or_else(|| refused("its output folder cannot be named as a store key".into()))?;
-        // The stamp names a folder under the project's own root key only, so
-        // no effect of the run can reach another bound root.
-        let in_project =
-            folder_key(&layout.project_dir).is_some_and(|root| bound.starts_with(&root));
-        if !in_project {
-            return Err(outside_project(&layout.folder, &layout.project_dir));
-        }
-        let action = Action::of(crate::command::catalog::metadata_for_str(RUN_OUTPUT_JOB));
-        let admitted = self
-            .document_state
-            .admission
-            .admit(
-                &self.window_subject(),
-                &action,
-                None,
-                project,
-                ScopeTarget::ProjectReference,
-                EffectTarget::Under(bound),
-            )
-            .map_err(|why| refused(why.to_string()))?;
-        Ok(PackageWork::Sink { ports, admitted })
+/// The package work of a run the person started: admitted over the roots
+/// bound now, or refused with why (nothing is written then).
+pub(super) fn admit_person_package(
+    app: &Signex,
+    layout: &Layout,
+) -> Result<PackageWork, Translatable> {
+    let refused =
+        |why: String| Translatable::new(ids::OUTPUT_JOB_PACKAGE_NOT_ADMITTED).arg("why", why);
+    let ports = app
+        .effect_ports
+        .clone()
+        .ok_or_else(|| refused("no ports are installed".to_string()))?;
+    let project = app
+        .document_state
+        .projects
+        .iter()
+        .find(|project| project.path.parent() == Some(layout.project_dir.as_path()))
+        .map(|project| project.id);
+    let bound = folder_key(&write_bound(layout))
+        .ok_or_else(|| refused("its output folder cannot be named as a store key".into()))?;
+    // The stamp names a folder under the project's own root key only, so
+    // no effect of the run can reach another bound root.
+    let in_project = folder_key(&layout.project_dir).is_some_and(|root| bound.starts_with(&root));
+    if !in_project {
+        return Err(outside_project(&layout.folder, &layout.project_dir));
     }
+    let action = Action::of(crate::command::catalog::metadata_for_str(RUN_OUTPUT_JOB));
+    let admitted = app
+        .document_state
+        .admit_person_command(
+            &app.window_subject(),
+            &action,
+            project,
+            ScopeTarget::ProjectReference,
+            EffectTarget::Under(bound),
+        )
+        .map_err(|why| refused(why.to_string()))?;
+    Ok(PackageWork::Sink { ports, admitted })
 }
