@@ -4,12 +4,13 @@
 
 use iced::widget::canvas::{Action, Program};
 use iced::{Point, Rectangle, keyboard, mouse};
+use signex_renderer::pcb::PcbSnapshot;
 use signex_types::pcb::{LayerDef, PcbBoard, Segment};
 use signex_types::schematic::{Point as SchPoint, SchematicSheet, Wire};
 use signex_types::theme::{ThemeId, canvas_colors};
 use uuid::Uuid;
 
-use super::program::{DocumentViewer, ViewerInput, fit};
+use super::program::{DocumentViewer, FramedCache, ViewerInput, fit};
 use super::{ViewedDocument, ViewerMsg, ViewerState, default_zoom, highlight_boxes};
 use crate::canvas::WheelMode;
 use crate::preview_gesture::PreviewGesture;
@@ -365,15 +366,93 @@ fn following_a_selection_frames_it_and_stopping_frames_the_document() {
     let document = ViewedDocument::Board(&board);
     let boxes = highlight_boxes(document, state.highlighted());
     let camera = viewer(document, &state).camera(BOX.size(), &boxes);
-    // The 20 x 10 mm track fits far above the default zoom, so it is shown
-    // centred at that zoom, with what is around it.
-    assert_eq!(camera.scale, default_zoom());
+    // The track is the whole board, so it is framed with its margin and is
+    // not shown closer than the board's own fit; it is centred.
+    let most = board_content_fit_scale(&board, &state, &boxes);
+    assert!(camera.scale <= most, "{} px/mm past {most}", camera.scale);
     let at = camera.to_screen(10.0, 5.0);
     assert!((at.x - BOX.width / 2.0).abs() < 0.01 && (at.y - BOX.height / 2.0).abs() < 0.01);
 
     state.stop_following();
     assert!(!state.follows_selection());
     assert_eq!(state.highlighted(), [track_id()], "the highlight stays");
+}
+
+/// The zoom the viewer's own fit of `board` has, px per mm.
+fn board_content_fit_scale(board: &PcbBoard, state: &ViewerState, boxes: &[[f64; 4]]) -> f32 {
+    let snapshot = PcbSnapshot::from_board(board);
+    viewer(ViewedDocument::Board(board), state)
+        .content_fit(BOX.size(), boxes, Some(&snapshot))
+        .scale
+}
+
+/// A followed track on a board with more elsewhere is shown at the board's
+/// own fit zoom, not closer and not at the editor's default zoom.
+#[test]
+fn a_followed_board_change_is_capped_at_the_boards_content_fit_zoom() {
+    let mut board = board();
+    board.segments.push(Segment {
+        uuid: Uuid::from_u128(10),
+        start: signex_types::pcb::Point::new(200.0, 200.0),
+        end: signex_types::pcb::Point::new(220.0, 210.0),
+        width: 0.5,
+        layer: "TopCopper".to_owned(),
+        net: 1,
+        unknown_columns: Default::default(),
+        attributes: Default::default(),
+        locked: false,
+    });
+    let mut state = ViewerState::new();
+    state.follow_selection([track_id()]);
+    let document = ViewedDocument::Board(&board);
+    let boxes = highlight_boxes(document, state.highlighted());
+    let camera = viewer(document, &state).camera(BOX.size(), &boxes);
+    let most = board_content_fit_scale(&board, &state, &boxes);
+    assert!(
+        (camera.scale - most).abs() < 1e-3,
+        "{} against {most}",
+        camera.scale
+    );
+    assert_ne!(
+        camera.scale,
+        default_zoom(),
+        "the cap is not the default zoom"
+    );
+}
+
+/// The nets a followed change touches are walked once per change: a camera
+/// built again for the same revision and ids reuses them, a new revision or
+/// new ids work them out again.
+#[test]
+fn the_neighbours_of_a_followed_change_are_worked_out_once_per_change() {
+    let (sheet, u2, _, junction) = supply_sheet();
+    let document = ViewedDocument::Schematic(&sheet);
+    let cache = FramedCache::default();
+    let mut state = ViewerState::new();
+    state.follow_selection([junction]);
+    let boxes = highlight_boxes(document, state.highlighted());
+    let camera = |viewer: &DocumentViewer<'_>, boxes: &[[f64; 4]]| {
+        viewer.camera_cached(BOX.size(), boxes, &cache)
+    };
+    let first = viewer(document, &state);
+    let kept = camera(&first, &boxes);
+    assert_eq!(cache.computed.get(), 1, "worked out once");
+    assert_eq!(camera(&first, &boxes), kept);
+    assert_eq!(
+        cache.computed.get(),
+        1,
+        "the same change is not worked out again"
+    );
+
+    let mut revised = viewer(document, &state);
+    revised.revision += 1;
+    camera(&revised, &boxes);
+    assert_eq!(cache.computed.get(), 2, "a new revision works it out again");
+
+    state.follow_selection([u2]);
+    let boxes = highlight_boxes(document, state.highlighted());
+    camera(&viewer(document, &state), &boxes);
+    assert_eq!(cache.computed.get(), 3, "new ids work it out again");
 }
 
 #[test]

@@ -2,7 +2,7 @@
 //! document fitted to its box under the state's zoom and pan, the
 //! highlighted objects outlined on top. Nothing here writes the document.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use iced::advanced::graphics::geometry::Renderer as GeometryRenderer;
 use iced::widget::canvas::{self, Action, Frame, Geometry, Path, Stroke};
@@ -80,12 +80,28 @@ fn path_key(path: Option<&std::path::Path>) -> u64 {
     hasher.finish()
 }
 
-/// The widget's own state: the gesture being read and the drawing cache.
+/// What a framed box was worked out from: the document, its revision and the
+/// followed uuids.
+type FramedKey = (usize, u64, u64);
+
+/// The box a followed change is framed in, kept per change: the nets it
+/// touches are walked once, not on every redraw of a pan or a zoom. Part of
+/// the widget's own state, like the drawing cache.
+#[derive(Default)]
+pub(super) struct FramedCache {
+    slot: RefCell<Option<(FramedKey, Option<[f64; 4]>)>>,
+    /// How many times the box was worked out.
+    #[cfg(test)]
+    pub(super) computed: Cell<usize>,
+}
+
+/// The widget's own state: the gesture being read and the drawing caches.
 #[derive(Default)]
 pub(super) struct ViewerInput {
     input: GestureInput,
     cache: canvas::Cache,
     drawn: Cell<Option<DrawnAt>>,
+    framed: FramedCache,
 }
 
 /// Pixels per mm and the screen point of the world origin.
@@ -195,7 +211,7 @@ impl DocumentViewer<'_> {
 
     /// The fit of the whole document in a box of `size`: what the viewer opens
     /// at, and what the Changes-tab preview shows the same content at.
-    fn content_fit(
+    pub(super) fn content_fit(
         &self,
         size: Size,
         highlights: &[[f64; 4]],
@@ -210,17 +226,46 @@ impl DocumentViewer<'_> {
 
     /// The box a followed change is framed in: the change with the items it
     /// touches; `None` when not following or when nothing is highlighted.
-    fn followed_extent(&self, highlights: &[[f64; 4]]) -> Option<[f64; 4]> {
+    fn followed_extent(&self, highlights: &[[f64; 4]], cache: &FramedCache) -> Option<[f64; 4]> {
         if !self.state.follows || union(highlights).is_none() {
             return None;
         }
-        union(&framed_boxes(self.document, &self.state.highlighted))
+        let key = (
+            self.document_key(),
+            self.revision,
+            highlight_key(&self.state.highlighted),
+        );
+        let kept = cache
+            .slot
+            .borrow()
+            .as_ref()
+            .filter(|(kept_key, _)| *kept_key == key)
+            .map(|(_, framed)| *framed);
+        if let Some(framed) = kept {
+            return framed;
+        }
+        #[cfg(test)]
+        cache.computed.set(cache.computed.get() + 1);
+        let framed = union(&framed_boxes(self.document, &self.state.highlighted));
+        *cache.slot.borrow_mut() = Some((key, framed));
+        framed
+    }
+
+    /// [`Self::camera_cached`] with a cache of its own.
+    #[cfg(test)]
+    pub(super) fn camera(&self, size: Size, highlights: &[[f64; 4]]) -> ViewCamera {
+        self.camera_cached(size, highlights, &FramedCache::default())
     }
 
     /// [`Self::camera_over`] with a board snapshot of its own.
     #[cfg(test)]
-    pub(super) fn camera(&self, size: Size, highlights: &[[f64; 4]]) -> ViewCamera {
-        self.camera_over(size, highlights, self.board_snapshot().as_ref())
+    pub(super) fn camera_cached(
+        &self,
+        size: Size,
+        highlights: &[[f64; 4]],
+        cache: &FramedCache,
+    ) -> ViewCamera {
+        self.camera_over(size, highlights, self.board_snapshot().as_ref(), cache)
     }
 
     /// The camera the view draws with in a box of `size`: the fit (of the
@@ -231,17 +276,14 @@ impl DocumentViewer<'_> {
         size: Size,
         highlights: &[[f64; 4]],
         board: Option<&PcbSnapshot>,
+        cache: &FramedCache,
     ) -> ViewCamera {
         let fitted = match self.state.centred_on {
             Some((bounds, zoom)) => centred(bounds, size, zoom),
-            None => match self.followed_extent(highlights) {
+            None => match self.followed_extent(highlights, cache) {
                 Some(selection) => {
-                    // A sheet's change is capped at the zoom of its content
-                    // fit; a board's keeps the default zoom.
-                    let most = match self.document {
-                        ViewedDocument::Board(_) => super::default_zoom(),
-                        _ => self.content_fit(size, highlights, board).scale,
-                    };
+                    // A change is never shown closer than the document's own fit.
+                    let most = self.content_fit(size, highlights, board).scale;
                     framed_selection(selection, size, most)
                 }
                 None => self.content_fit(size, highlights, board),
@@ -317,11 +359,11 @@ impl DocumentViewer<'_> {
 
     /// Draw the document and its highlights: run only when the cache is
     /// empty, so the board snapshot is built once per drawing.
-    fn paint(&self, frame: &mut Frame) {
+    fn paint(&self, frame: &mut Frame, framed: &FramedCache) {
         let size = frame.size();
         let boxes = highlight_boxes(self.document, &self.state.highlighted);
         let board = self.board_snapshot();
-        let camera = self.camera_over(size, &boxes, board.as_ref());
+        let camera = self.camera_over(size, &boxes, board.as_ref(), framed);
         let scene = self.scene_over(camera, size, board.as_ref());
         match self.document {
             ViewedDocument::Schematic(sheet) | ViewedDocument::SchematicAt(sheet, _) => {
@@ -456,11 +498,9 @@ impl canvas::Program<ViewerMsg> for DocumentViewer<'_> {
         if state.drawn.replace(Some(drawn)) != Some(drawn) {
             state.cache.clear();
         }
-        vec![
-            state
-                .cache
-                .draw(renderer, bounds.size(), |frame| self.paint(frame)),
-        ]
+        vec![state.cache.draw(renderer, bounds.size(), |frame| {
+            self.paint(frame, &state.framed)
+        })]
     }
 
     fn mouse_interaction(
