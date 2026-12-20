@@ -242,6 +242,14 @@ fn the_icon_label_and_count_read_in_that_order() {
     assert!(children[0].x < children[1].x && children[1].x < children[2].x);
     let plain = face_children(SubTab::new(label("Changes")).icon(glyph()), &s);
     assert!((plain[1].x - children[1].x).abs() < 0.01, "label moved");
+    // The second child is the label itself (its width), not the pill drawn
+    // where the label would start.
+    assert!(
+        (plain[1].width - children[1].width).abs() < 0.01,
+        "the second child is not the label: {:?} vs {:?}",
+        children[1],
+        plain[1]
+    );
 }
 
 /// A count is written in the locale's digits and capped as the chips cap it.
