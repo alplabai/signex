@@ -283,19 +283,22 @@ impl CheckReport {
         Self { gaps, ..self }
     }
 
-    /// What the run did not cover: [`Self::gaps`], or, for a report that
-    /// typed none, each of [`Self::skipped_warnings`] as an
-    /// [`UNCLASSIFIED_GAP`], so an untyped skip is never read as complete.
+    /// What the run did not cover: [`Self::gaps`], then each of
+    /// [`Self::skipped_warnings`] no gap types (each gap matching one equal
+    /// warning) as an [`UNCLASSIFIED_GAP`], so an untyped skip is never read
+    /// as complete and none is counted twice. A caution is never a gap.
     pub fn coverage_gaps(&self) -> Vec<CoverageGap> {
-        if !self.gaps.is_empty() {
-            return self.gaps.clone();
+        let mut untyped = self.skipped_warnings();
+        for gap in &self.gaps {
+            if let Some(at) = untyped.iter().position(|w| *w == gap.message) {
+                untyped.remove(at);
+            }
         }
-        (self.skipped_warnings().into_iter())
-            .map(|warning| CoverageGap {
-                code: UNCLASSIFIED_GAP.to_string(),
-                message: warning.to_string(),
-            })
-            .collect()
+        let unclassified = untyped.into_iter().map(|warning| CoverageGap {
+            code: UNCLASSIFIED_GAP.to_string(),
+            message: warning.to_string(),
+        });
+        self.gaps.iter().cloned().chain(unclassified).collect()
     }
 
     /// This report with one verdict per requirement.

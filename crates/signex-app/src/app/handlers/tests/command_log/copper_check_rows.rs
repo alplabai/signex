@@ -164,3 +164,64 @@ fn a_persons_route_with_an_incomplete_check_settles_its_row_as_a_warning() {
     let incomplete = LogOutcome::Warn("its DRC check is incomplete".to_string());
     assert_eq!(row.outcome, incomplete);
 }
+
+/// The Messages panel's lines since `mark` that say a check is incomplete.
+fn incomplete_lines_since(mark: Option<u64>) -> usize {
+    (crate::diagnostics::entries_since(mark).entries.into_iter())
+        .filter(|entry| entry.message.contains("is incomplete"))
+        .count()
+}
+
+fn route_operands(path: &Path) -> [String; 3] {
+    [
+        format!("document={}", path.display()),
+        "start=P1.1".to_string(),
+        "end=P2.1".to_string(),
+    ]
+}
+
+/// #4141: the person's route whose check missed a failed pour says so in
+/// the Messages panel once.
+#[test]
+fn a_persons_incomplete_route_says_so_once_in_messages() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().unwrap();
+    let board = crate::app::command::failed_pour_fixture::with_failed_pour(board_value(), false);
+    let (mut app, path) = app_with(dir.path(), board);
+    let mark = crate::diagnostics::newest_entry_id();
+    run_logged_and_landed(&mut app, "place_board_quick_route", &route_operands(&path));
+
+    assert_eq!(incomplete_lines_since(mark), 1);
+}
+
+/// #4141: the same route undone before its check lands says nothing in
+/// the Messages panel about coverage, and its row is not a warning.
+#[test]
+fn a_persons_stale_incomplete_route_says_nothing_in_messages() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().unwrap();
+    let board = crate::app::command::failed_pour_fixture::with_failed_pour(board_value(), false);
+    let (mut app, path) = app_with(dir.path(), board);
+    let mark = crate::diagnostics::newest_entry_id();
+    let command = AppCommandId::new("place_board_quick_route").expect("an id");
+    let operands = route_operands(&path);
+    let texts: Vec<&str> = operands.iter().map(String::as_str).collect();
+    let args = CommandArgs::parse_operands(&command, &texts).expect("operands parse");
+    let (outcome, task) = app.logged_command(&command, operands_of(&args), None, |app| {
+        app.run_operands(&command, &args)
+    });
+    assert!(
+        matches!(outcome, CommandOutcome::Deferred { .. }),
+        "{outcome:?}"
+    );
+    let seq = newest(&app).seq;
+    let undone = app.document_state.undo_board(&path).expect("undoes");
+    assert!(undone, "the route is taken back");
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, task)
+        .expect("the check lands");
+
+    assert_eq!(incomplete_lines_since(mark), 0);
+    let row = app.ui_state.command_log.log.row(seq).expect("the row");
+    assert_eq!(row.outcome, LogOutcome::Ok(None));
+}

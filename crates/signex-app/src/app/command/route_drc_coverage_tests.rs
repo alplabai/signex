@@ -13,7 +13,9 @@ use signex_types::check::CheckReport;
 use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
-use super::drc_answer_tests::{across, answered, board, open, pad, quick_route, track};
+use super::drc_answer_tests::{
+    across, answered, board, landed, open, pad, quick_route, route_dispatched, track,
+};
 use crate::app::command::copper_findings::{self, CheckFailure};
 use crate::app::command::failed_pour_fixture::with_failed_pour;
 
@@ -186,4 +188,68 @@ fn a_failed_check_before_keeps_the_after_findings_as_partial() {
         .expect("partial findings");
     let short = (partial.iter()).any(|f| f["rule"] == ViolationKind::Short.rule_id());
     assert!(short, "the after pass's short is kept: {answer}");
+}
+
+/// The Messages lines logged since `mark` that say a check is incomplete,
+/// as a headless run's result line carries them (`signex-cli`'s
+/// `messages_since` around the command).
+fn incomplete_lines_since(mark: Option<u64>) -> usize {
+    (crate::app::agent::messages_since(mark).into_iter())
+        .filter(|line| line.message.contains("is incomplete"))
+        .count()
+}
+
+/// A headless route beside a failed pour: its run's Messages carry the
+/// incomplete WARN line exactly once.
+#[test]
+fn a_headless_route_beside_a_failed_pour_says_incomplete_once() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open(dir.path(), with_failed_pour(board(vec![]), false));
+    let mark = crate::diagnostics::newest_entry_id();
+    let answer = quick_route(&mut app, &path, &[]);
+
+    assert_eq!(coverage(&answer)["status"], "incomplete", "{answer}");
+    assert_eq!(incomplete_lines_since(mark), 1);
+}
+
+/// The same route undone before its check lands, settled as a headless run
+/// settles its ticket (a headless run settles at once, so this is the
+/// operand path it runs, with the undo in between): stale, and nothing
+/// said about coverage.
+#[test]
+fn a_stale_headless_route_beside_a_failed_pour_says_nothing() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open(dir.path(), with_failed_pour(board(vec![]), false));
+    let mark = crate::diagnostics::newest_entry_id();
+    let (ticket, task) = route_dispatched(&mut app, &path);
+    let undone = app.document_state.undo_board(&path).expect("undoes");
+    assert!(undone, "the route is taken back");
+    let answer = landed(&mut app, ticket, task);
+
+    assert_eq!(coverage(&answer)["status"], "stale", "{answer}");
+    assert_eq!(incomplete_lines_since(mark), 0);
+}
+
+/// PENDING MAINTAINER DECISION (#4141): a board that sets no clearance, or
+/// sets it to 0, is checked at the default clearance, which DRC notes as
+/// an incomplete check (as Validate counts it), so the route answers
+/// incomplete. This test flips if the default clearance is ruled no gap.
+#[test]
+fn a_route_on_a_board_without_a_set_clearance_is_incomplete_pending_decision() {
+    let unset = json!({"grid_size": 0.5, "trace_width": 0.25});
+    let zero = json!({"grid_size": 0.5, "trace_width": 0.25, "clearance": 0.0});
+    for setup in [unset, zero] {
+        let mut value = board(vec![]);
+        value["setup"] = setup.clone();
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, path) = open(dir.path(), value);
+        let answer = quick_route(&mut app, &path, &[]);
+
+        assert_eq!(answer.get("drc"), Some(&Value::Null), "{setup}: {answer}");
+        assert_eq!(coverage(&answer)["status"], "incomplete", "{setup}");
+        let default = (json!("after"), json!("drc-note-default-clearance"));
+        assert_eq!(reasons(&answer), [default], "{setup}: {answer}");
+    }
 }
