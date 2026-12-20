@@ -156,6 +156,85 @@ fn objects_are_highlighted_by_their_uuid() {
     assert!(highlight_boxes(ViewedDocument::Schematic(&sheet), &[unknown]).is_empty());
 }
 
+/// A sheet holding only a junction at (60, 40) mm.
+fn junction_sheet(id: Uuid) -> SchematicSheet {
+    let mut sheet = SchematicSheet::default();
+    sheet.junctions.push(signex_types::schematic::Junction {
+        uuid: id,
+        position: SchPoint::new(60.0, 40.0),
+        ..Default::default()
+    });
+    sheet
+}
+
+/// A change that is one junction is framed as the editor's zoom-to-selection
+/// frames it, and never zoomed in past the default zoom: the view shows at
+/// least the editor's smallest framed box, centred on the junction.
+#[test]
+fn a_followed_junction_is_framed_no_closer_than_the_default_zoom() {
+    let id = Uuid::from_u128(11);
+    let sheet = junction_sheet(id);
+    let document = ViewedDocument::Schematic(&sheet);
+    let mut state = ViewerState::new();
+    state.follow_selection([id]);
+    let boxes = highlight_boxes(document, state.highlighted());
+    assert_eq!(boxes.len(), 1, "the junction has a box");
+    let camera = viewer(document, &state).camera(BOX.size(), &boxes);
+    assert!(
+        camera.scale <= default_zoom(),
+        "{} px/mm is past the default {}",
+        camera.scale,
+        default_zoom()
+    );
+    let least = crate::app::fit_rect(boxes[0]);
+    let (seen_w, seen_h) = (BOX.width / camera.scale, BOX.height / camera.scale);
+    assert!(
+        seen_w >= least.width && seen_h >= least.height,
+        "{seen_w} x {seen_h} mm shown, under the editor's {least:?}"
+    );
+    let at = camera.to_screen(60.0, 40.0);
+    assert!((at.x - BOX.width / 2.0).abs() < 0.5 && (at.y - BOX.height / 2.0).abs() < 0.5);
+}
+
+/// The cap only stops zooming in: a change wider than the default view is
+/// still fitted whole, below the default zoom.
+#[test]
+fn a_followed_change_wider_than_the_default_view_is_fitted_whole() {
+    let id = Uuid::from_u128(12);
+    let mut sheet = SchematicSheet::default();
+    sheet.wires.push(Wire {
+        uuid: id,
+        start: SchPoint::new(10.0, 100.0),
+        end: SchPoint::new(390.0, 100.0),
+        stroke_width: 0.25,
+        unknown_columns: Default::default(),
+        locked: false,
+        color: None,
+    });
+    let document = ViewedDocument::Schematic(&sheet);
+    let mut state = ViewerState::new();
+    state.follow_selection([id]);
+    let boxes = highlight_boxes(document, state.highlighted());
+    let camera = viewer(document, &state).camera(BOX.size(), &boxes);
+    assert!(camera.scale < default_zoom(), "{} px/mm", camera.scale);
+    // The box framed is the one the editor's zoom-to-selection frames.
+    let framed = crate::app::fit_rect(boxes[0]);
+    let editor_box = [
+        f64::from(framed.x),
+        f64::from(framed.y),
+        f64::from(framed.x + framed.width),
+        f64::from(framed.y + framed.height),
+    ];
+    assert_eq!(camera, fit(editor_box, BOX.size()));
+    for x in [10.0, 390.0] {
+        let end = camera.to_screen(x, 100.0);
+        assert!(
+            end.x >= 0.0 && end.x <= BOX.width,
+            "the wire's end at {x} mm is off the view: {end:?}"
+        );
+    }
+}
+
 #[test]
 fn following_a_selection_frames_it_and_stopping_frames_the_document() {
     let board = board();
@@ -165,7 +244,11 @@ fn following_a_selection_frames_it_and_stopping_frames_the_document() {
     let document = ViewedDocument::Board(&board);
     let boxes = highlight_boxes(document, state.highlighted());
     let camera = viewer(document, &state).camera(BOX.size(), &boxes);
-    assert_eq!(camera, fit([0.0, 0.0, 20.0, 10.0], BOX.size()));
+    // The 20 x 10 mm track fits far above the default zoom, so it is shown
+    // centred at that zoom, with what is around it.
+    assert_eq!(camera.scale, default_zoom());
+    let at = camera.to_screen(10.0, 5.0);
+    assert!((at.x - BOX.width / 2.0).abs() < 0.01 && (at.y - BOX.height / 2.0).abs() < 0.01);
 
     state.stop_following();
     assert!(!state.follows_selection());

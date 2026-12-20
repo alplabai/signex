@@ -124,6 +124,27 @@ pub(super) fn fit(extent: [f64; 4], size: Size) -> ViewCamera {
     }
 }
 
+/// The camera that frames a followed `selection` (mm) in a box of `size`:
+/// the box the editor's zoom-to-selection frames (`fit_rect`, so a lone
+/// item is not a dot), never zoomed in past [`super::default_zoom`], so a
+/// small change shows what is around it.
+pub(super) fn framed_selection(selection: [f64; 4], size: Size) -> ViewCamera {
+    let framed = crate::app::fit_rect(selection);
+    let extent = [
+        f64::from(framed.x),
+        f64::from(framed.y),
+        f64::from(framed.x + framed.width),
+        f64::from(framed.y + framed.height),
+    ];
+    let fitted = fit(extent, size);
+    let most = super::default_zoom();
+    if fitted.scale > most {
+        centred(extent, size, most)
+    } else {
+        fitted
+    }
+}
+
 /// The camera that centres `bounds` (mm) in a box of `size` at `zoom` px
 /// per mm. The zoom is the caller's: what lies past the box is cut off.
 pub(super) fn centred(bounds: [f64; 4], size: Size, zoom: f32) -> ViewCamera {
@@ -190,14 +211,16 @@ impl DocumentViewer<'_> {
     ) -> ViewCamera {
         let fitted = match self.state.centred_on {
             Some((bounds, zoom)) => centred(bounds, size, zoom),
-            None => {
-                let followed = self.state.follows.then(|| union(highlights)).flatten();
-                let extent = followed
-                    .or_else(|| self.document_extent(board))
-                    .or_else(|| union(highlights))
-                    .unwrap_or(EMPTY_EXTENT_MM);
-                fit(extent, size)
-            }
+            None => match self.state.follows.then(|| union(highlights)).flatten() {
+                Some(selection) => framed_selection(selection, size),
+                None => {
+                    let extent = self
+                        .document_extent(board)
+                        .or_else(|| union(highlights))
+                        .unwrap_or(EMPTY_EXTENT_MM);
+                    fit(extent, size)
+                }
+            },
         };
         let (scale, offset) = self.state.view().place(fitted.scale, fitted.offset);
         ViewCamera { scale, offset }
