@@ -2,15 +2,17 @@
 //! tracks and copper arcs it dragged, by id and net, and warns in Messages
 //! when dragged copper now touches copper of another net; a move that drags
 //! nothing answers as before, and the list form lists the drags of every
-//! footprint.
+//! footprint. A move that drags copper answers once its check lands off the
+//! UI thread, and warns of nothing when the board changed meanwhile (#4114).
 
 use std::path::{Path, PathBuf};
 
+use iced::Task;
 use serde_json::{Value, json};
 use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
-use crate::app::Signex;
+use crate::app::{Message, Signex};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::keymap::AppCommandId;
@@ -235,4 +237,87 @@ fn a_dragged_copper_arc_is_listed_and_warned_of() {
         warned.iter().any(|line| line.contains(&arc.to_string())),
         "a WARN line for the arc: {lines:?}"
     );
+}
+
+/// The Messages lines `caught` gathered.
+fn said(caught: crate::diagnostics::Capture) -> Vec<String> {
+    (caught.finish().into_iter())
+        .map(|line| line.message)
+        .collect()
+}
+
+/// R1 moved to (10, 4) through the operand path and stopped before its
+/// task runs: its dragged track then crosses net B's. The ticket the
+/// answer waits on, the task that runs the check, and the lines the move
+/// logged.
+fn move_dispatched(app: &mut Signex, path: &Path) -> (u64, Task<Message>, Vec<String>) {
+    let _ = crate::diagnostics::init_logging();
+    let command = AppCommandId::new("set_footprint_position").unwrap();
+    let operands = [
+        format!("document={}", path.display()),
+        format!("id={R1}"),
+        point(app, path, "at", 10.0, 4.0),
+    ];
+    let texts: Vec<&str> = operands.iter().map(String::as_str).collect();
+    let args = CommandArgs::parse_operands(&command, &texts).expect("operands parse");
+    let caught = crate::diagnostics::Capture::begin();
+    let ran = app.run_operands(&command, &args);
+    let lines = said(caught);
+    match ran {
+        (CommandOutcome::Deferred { ticket }, task) => (ticket, task, lines),
+        (other, _) => panic!("the move waits for its check: {other:?}"),
+    }
+}
+
+/// The answer waiting on `ticket` once `task` ran, and the lines its
+/// landing logged.
+fn landed(app: &mut Signex, ticket: u64, task: Task<Message>) -> (Value, Vec<String>) {
+    let caught = crate::diagnostics::Capture::begin();
+    let outcome = app.settle_deferred(ticket, task).0;
+    let lines = said(caught);
+    match outcome {
+        CommandOutcome::Answered(answer) => (answer, lines),
+        other => panic!("not answered: {other:?}"),
+    }
+}
+
+/// #4114: the dragged copper's new short is warned of once the move's
+/// check lands, not while the move runs.
+#[test]
+fn a_dragged_short_is_warned_of_once_the_check_lands() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let (ticket, task, ran) = move_dispatched(&mut app, &path);
+    assert!(touches(&ran).is_empty(), "no WARN line yet: {ran:?}");
+
+    let (answer, lines) = landed(&mut app, ticket, task);
+    assert!(
+        dragged_ids(&answer).contains(&TRACK.to_string()),
+        "{answer}"
+    );
+    assert!(!touches(&lines).is_empty(), "a WARN line: {lines:?}");
+}
+
+/// #4114 (docs/DECISIONS.md, 2026-12-20): a move undone before its check
+/// lands warns of nothing and answers `"drc": null` with the reason; its
+/// `dragged` still says what the move took along.
+#[test]
+fn a_move_undone_before_its_check_lands_warns_of_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let (ticket, task, _) = move_dispatched(&mut app, &path);
+    let undone = app.document_state.undo_board(&path).expect("the board undoes");
+    assert!(undone, "the move is taken back");
+
+    let (answer, lines) = landed(&mut app, ticket, task);
+    assert_eq!(answer.get("drc"), Some(&Value::Null), "{answer}");
+    assert_eq!(
+        answer["drc_reason"], "the board changed before the check finished",
+        "{answer}"
+    );
+    assert!(
+        dragged_ids(&answer).contains(&TRACK.to_string()),
+        "{answer}"
+    );
+    assert!(touches(&lines).is_empty(), "no WARN line: {lines:?}");
 }

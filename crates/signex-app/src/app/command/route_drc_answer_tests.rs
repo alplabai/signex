@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use iced::Task;
 use serde_json::{Value, json};
 use signex_drc::{DrcRules, ViolationKind};
 use signex_engine::pcb::route::RouteDraft;
@@ -14,7 +15,7 @@ use signex_types::pcb::{PcbBoard, Point, Segment};
 use signex_types::pcb_layer::CopperLayer;
 use uuid::Uuid;
 
-use crate::app::Signex;
+use crate::app::{Message, Signex};
 use crate::app::command::copper_findings;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
@@ -350,4 +351,85 @@ fn a_check_that_cannot_run_answers_null_with_the_reason() {
     assert_eq!(answer.get("drc"), Some(&Value::Null), "{answer}");
     let why = "DRC was not run on the new copper: the command would not apply: a reason";
     assert_eq!(answer["drc_summary"], why);
+}
+
+/// `place_board_quick_route` from P1 to P2 on the board at `path`, run
+/// through the operand path and stopped before its task runs: the ticket
+/// its answer waits on, and the task that runs its check.
+fn route_dispatched(app: &mut Signex, path: &Path) -> (u64, Task<Message>) {
+    let command = AppCommandId::new("place_board_quick_route").unwrap();
+    let document = format!("document={}", path.display());
+    let operands = [document.as_str(), "start=P1.1", "end=P2.1"];
+    let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
+    match app.run_operands(&command, &args) {
+        (CommandOutcome::Deferred { ticket }, task) => (ticket, task),
+        (other, _) => panic!("the route waits for its check: {other:?}"),
+    }
+}
+
+/// The answer waiting on `ticket`, once `task` ran and its check landed.
+fn landed(app: &mut Signex, ticket: u64, task: Task<Message>) -> Value {
+    match app.settle_deferred(ticket, task).0 {
+        CommandOutcome::Answered(answer) => answer,
+        other => panic!("not answered: {other:?}"),
+    }
+}
+
+/// #4114: the route lands at once; its command is answered, with the
+/// findings, only once its check lands, and the thread that runs `update`
+/// runs no DRC for it.
+#[test]
+fn a_route_is_answered_once_its_check_lands_off_the_ui_thread() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open(dir.path(), board(vec![across()]));
+    let tracks = app.document_state.pcb_board(&path).unwrap().segments.len();
+    let runs = copper_findings::report_runs();
+    let (ticket, task) = route_dispatched(&mut app, &path);
+
+    let now = app.document_state.pcb_board(&path).unwrap().segments.len();
+    assert!(now > tracks, "the route landed at once");
+    assert!(app.owes_copper_check(ticket), "its answer waits for the check");
+    assert_eq!(app.take_finished_edit(ticket), None, "no answer yet");
+    let answer = landed(&mut app, ticket, task);
+    let short = findings(&answer)
+        .iter()
+        .any(|f| f["rule"] == ViolationKind::Short.rule_id());
+    assert!(short, "the short the route made: {answer}");
+    assert!(!app.owes_copper_check(ticket), "answered once");
+    assert_eq!(copper_findings::report_runs(), runs, "no DRC on the UI thread");
+}
+
+/// The counter the test above reads counts a check on the thread that runs
+/// it: two for a check of the board before and after.
+#[test]
+fn the_check_counter_counts_a_run_on_its_own_thread() {
+    let board = crossing_board();
+    let rules = DrcRules::for_board(&board, &[]).expect("rules");
+    let copper = BTreeSet::from([Uuid::from_u128(21).to_string()]);
+    let runs = copper_findings::report_runs();
+    let path = Path::new("/b/board.snxpcb");
+    let found = copper_findings::findings_on(path, &rules, Some(&board), &board, &copper);
+    assert!(found.is_ok(), "{found:?}");
+    assert_eq!(copper_findings::report_runs(), runs + 2);
+}
+
+/// #4114 (docs/DECISIONS.md, 2026-12-20): an undo between the route and its
+/// check landing changes the board, so the answer lists no finding of
+/// either board: `"drc": null` with the reason, and the check is not run
+/// again.
+#[test]
+fn an_undo_before_the_check_lands_answers_null_with_the_reason() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open(dir.path(), board(vec![across()]));
+    let (ticket, task) = route_dispatched(&mut app, &path);
+    let undone = app.document_state.undo_board(&path).expect("the board undoes");
+    assert!(undone, "the route is taken back");
+
+    let answer = landed(&mut app, ticket, task);
+    let why = "the board changed before the check finished";
+    assert_eq!(answer.get("drc"), Some(&Value::Null), "{answer}");
+    assert_eq!(answer["drc_reason"], why, "{answer}");
+    let summary = answer["drc_summary"].as_str().expect("a summary line");
+    assert!(summary.contains(why), "{summary}");
+    assert!(!made_ids(&answer).is_empty(), "the route's own fields: {answer}");
 }

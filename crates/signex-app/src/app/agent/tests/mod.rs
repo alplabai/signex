@@ -41,6 +41,7 @@ mod network_grant;
 mod opened;
 mod opened_deferred;
 mod origin;
+mod owed_copper;
 mod owed_repaint;
 mod owed_sketch;
 mod owed_work;
