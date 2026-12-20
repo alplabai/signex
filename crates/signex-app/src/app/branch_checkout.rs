@@ -524,8 +524,9 @@ fn ui_during_checkout(message: &UiMsg) -> DuringCheckout {
 /// refused: a switch does not start while one is in flight, so one that
 /// lands now is stale, and applying it after the checkout would put the old
 /// branch's content into a reloaded document. The check a landed edit's
-/// answer waits for (#4114) is held: it changes nothing, and a board the
-/// checkout reloaded answers it with no findings. Every variant is named.
+/// answer waits for (#4114) is in flight too, so no checkout starts before
+/// it lands; holding it is only a guard, as it changes nothing. Every
+/// variant is named.
 fn agent_during_checkout(message: &AgentMsg) -> DuringCheckout {
     match message {
         AgentMsg::Request(_) => DuringCheckout::Run,
