@@ -169,10 +169,7 @@ fn a_zoom_and_a_fit_change_only_the_view() {
 const WIRE_BOX: [f64; 4] = [50.0, 50.0, 80.0, 50.25];
 
 fn centre(bounds: [f64; 4]) -> (f64, f64) {
-    (
-        (bounds[0] + bounds[2]) / 2.0,
-        (bounds[1] + bounds[3]) / 2.0,
-    )
+    ((bounds[0] + bounds[2]) / 2.0, (bounds[1] + bounds[3]) / 2.0)
 }
 
 /// The editor opens a document at the zoom of its own camera.

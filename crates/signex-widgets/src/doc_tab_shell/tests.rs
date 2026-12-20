@@ -186,7 +186,10 @@ fn an_icon_shifts_the_label_right_by_the_icon_and_the_gap() {
     );
     assert!((shifted.y - label_at.y).abs() < 0.01, "baseline moved");
     assert!((shifted.height - label_at.height).abs() < 0.01);
-    assert!((shifted.width - label_at.width).abs() < 0.01, "label resized");
+    assert!(
+        (shifted.width - label_at.width).abs() < 0.01,
+        "label resized"
+    );
 }
 
 /// Without an icon the face is as it was: the label at the left edge, the

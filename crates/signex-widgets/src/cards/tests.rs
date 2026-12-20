@@ -277,8 +277,14 @@ fn a_kind_sign_replaces_the_kind_glyph_only() {
 #[test]
 fn the_answers_keep_first_unless_told_otherwise() {
     assert_eq!(ActionOrder::default(), ActionOrder::KeepFirst);
-    assert_eq!(ActionOrder::KeepFirst.arrange("keep", "undo"), ["keep", "undo"]);
-    assert_eq!(ActionOrder::UndoFirst.arrange("keep", "undo"), ["undo", "keep"]);
+    assert_eq!(
+        ActionOrder::KeepFirst.arrange("keep", "undo"),
+        ["keep", "undo"]
+    );
+    assert_eq!(
+        ActionOrder::UndoFirst.arrange("keep", "undo"),
+        ["undo", "keep"]
+    );
 }
 
 /// The defaults are the look the change set always had.
@@ -307,7 +313,10 @@ fn a_group_counts_its_kinds_in_order_and_skips_none() {
     );
     let removed = ChangeGroup::new(sample("b.snxsch"), vec![change(ChangeKind::Removed)]);
     assert_eq!(removed.counts_text(), "−1");
-    assert_eq!(ChangeGroup::<u8>::new(sample("c"), Vec::new()).counts_text(), "");
+    assert_eq!(
+        ChangeGroup::<u8>::new(sample("c"), Vec::new()).counts_text(),
+        ""
+    );
 }
 
 #[test]

@@ -117,7 +117,15 @@ mod tests {
             area,
         );
         for (is_on, press) in [(false, Some(())), (true, Some(())), (false, None)] {
-            let e = icon_chip(&t, &i18n, glyph(), UserText::new("Nets"), None, is_on, press);
+            let e = icon_chip(
+                &t,
+                &i18n,
+                glyph(),
+                UserText::new("Nets"),
+                None,
+                is_on,
+                press,
+            );
             let size = root_size(e, area);
             assert!((size.height - 22.0).abs() < 0.5, "{is_on} {size:?}");
             assert!(size.width > plain.width + 4.0, "{is_on} {size:?} {plain:?}");

@@ -378,7 +378,10 @@ mod tests {
             });
             (window, sent)
         };
-        let (window, sent) = at(iced::Point::new(REGION.width - 20.0, PANEL_TITLE_HEIGHT / 2.0));
+        let (window, sent) = at(iced::Point::new(
+            REGION.width - 20.0,
+            PANEL_TITLE_HEIGHT / 2.0,
+        ));
         assert!(
             matches!(
                 sent.as_slice(),
