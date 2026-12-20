@@ -9,11 +9,39 @@
 //! coordinates".
 
 use crate::pcb::{PcbBoard, Point, RoomOutline};
+use crate::pcb_free::FreePrimitives;
 use crate::pcb_origin::BoardOrigin;
+use crate::pcb_sketch::BoardSketch;
 
 /// A copy of `board` with every board point in the edit frame, but what
 /// the module notes leave as stored.
 pub fn board_in_edit_frame(board: &PcbBoard) -> PcbBoard {
+    // Every field by name, with no `..`: a new field does not compile until
+    // its points are moved below or it is listed with those that have none.
+    let PcbBoard {
+        // Moved to the edit frame below.
+        outline: _,
+        footprints: _,
+        segments: _,
+        vias: _,
+        zones: _,
+        graphics: _,
+        texts: _,
+        free: _,
+        sketch: _,
+        rooms: _,
+        // No board points, or left as stored (`options`, see the module notes).
+        uuid: _,
+        version: _,
+        generator: _,
+        thickness: _,
+        layers: _,
+        setup: _,
+        nets: _,
+        options: _,
+        stackup: _,
+        unknown: _,
+    } = board;
     let origin = board.options.origin;
     let to = |p: &mut Point| *p = origin.to_user(*p);
     let mut out = board.clone();
@@ -51,6 +79,12 @@ pub fn board_in_edit_frame(board: &PcbBoard) -> PcbBoard {
 
 /// The free arcs, pads and dimensions of `board` moved to the edit frame.
 fn free_in_edit_frame(board: &mut PcbBoard, origin: BoardOrigin) {
+    // Every field by name, as in `board_in_edit_frame`.
+    let FreePrimitives {
+        arcs: _,
+        pads: _,
+        dimensions: _,
+    } = &board.free;
     let to = |p: &mut Point| *p = origin.to_user(*p);
     for arc in &mut board.free.arcs {
         to(&mut arc.start);
@@ -71,6 +105,15 @@ fn sketch_in_edit_frame(board: &mut PcbBoard, origin: BoardOrigin) {
     let Some(sketch) = board.sketch.as_mut() else {
         return;
     };
+    // Every field by name, as in `board_in_edit_frame`; `sketch` (the
+    // parametric sketch) stays as stored.
+    let BoardSketch {
+        sketch: _,
+        keepouts: _,
+        cutouts: _,
+        holes: _,
+        v_scores: _,
+    } = &*sketch;
     let to = |p: &mut Point| *p = origin.to_user(*p);
     for keepout in &mut sketch.keepouts {
         keepout.boundary.iter_mut().for_each(to);
