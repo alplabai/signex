@@ -77,8 +77,9 @@ pub(super) fn incomplete_summary(coverage: &EditCoverage, count: usize) -> Strin
              which findings are new is uncertain"
         }
         (false, false) => {
-            "neither the check before nor the one after the edit covered all of the board, \
-             so a finding may be missing and which are new is uncertain"
+            "the check of the board before the edit failed or did not cover all of it, and \
+             the one after the edit did not cover all of it either, so a finding may be \
+             missing and which are new is uncertain"
         }
     };
     let found = match count {
