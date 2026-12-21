@@ -3173,9 +3173,18 @@ must not take them for a full run.
 has no `drc`; its `drc_coverage` is the same object, and its WARN lines
 name the shorts of the copper the check covered.
 
-Awaiting maintainer confirmation: the `failed` and `stale` statuses, the
-drag answer's `drc_coverage`, the Messages and Command Log warnings, and
-counting a default or 0 clearance as incomplete.
+Decided: a complete answer is unchanged; an incomplete one answers
+`"drc": null` with `drc_coverage.partial_findings`; `novelty` is
+`uncertain` when the check before the edit failed or is incomplete; a stale
+check publishes no finding. Awaiting maintainer confirmation, everything
+else above: the `status`, `passes` and `reasons` fields; the `reasons`
+codes (the note's catalog id, `unclassified`, `before` with `check_failed`,
+the `failed` codes and the `stale` codes); the incomplete `drc_summary`
+text; a caution being no gap; the gaps staying out of `check_drc`'s JSON;
+`novelty` `certain` when no `before` pass ran because the edit pushed no
+tracks; the `failed` and `stale` statuses; the drag answer's
+`drc_coverage`; the Messages and Command Log warnings; and counting a
+default or 0 clearance as incomplete.
 
 Refused with the reason, nothing changed: a pad that is not on the board or
 names more than one pad, a layer the board does not have, a net it does not
