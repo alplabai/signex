@@ -518,7 +518,7 @@ pub(crate) fn write(
     folder: &Folder,
     _path: &Path,
     name: &OsStr,
-    bytes: &[u8],
+    bytes: &mut dyn io::Read,
     new: bool,
 ) -> Result<Written, Unwritten> {
     let mut notes = Vec::new();
@@ -582,7 +582,7 @@ fn replaced(folder: &Folder, name: &OsStr) -> Result<Option<(Dacl, OsString)>, C
 fn write_temp(
     folder: &Folder,
     name: &OsStr,
-    bytes: &[u8],
+    bytes: &mut dyn io::Read,
     dacl: Option<&Dacl>,
     notes: &mut Vec<io::Error>,
 ) -> Result<Temp, Unwritten> {
@@ -600,8 +600,8 @@ fn write_temp(
             None => Ok(()),
         })
         .and_then(|()| {
-            file.write_all(bytes)
-                .and_then(|()| file.sync_all())
+            io::copy(bytes, &mut file)
+                .and_then(|_| file.sync_all())
                 .map_err(ConfineError::from_io)
         });
     if let Err(cause) = written {

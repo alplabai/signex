@@ -376,7 +376,7 @@ pub(crate) fn write(
     folder: &Folder,
     path: &Path,
     name: &OsStr,
-    bytes: &[u8],
+    bytes: &mut dyn io::Read,
     new: bool,
 ) -> Result<Written, Unwritten> {
     let target = c_name(name)?;
@@ -565,16 +565,15 @@ fn same_file(stat: &libc::stat, id: Identity) -> bool {
 fn write_temp<'a>(
     folder: &'a Folder,
     name: &OsStr,
-    bytes: &[u8],
+    bytes: &mut dyn io::Read,
     mode: Option<FinalMode>,
     notes: &mut Vec<io::Error>,
     warnings: &mut Vec<WriteWarning>,
 ) -> Result<Temp<'a>, Unwritten> {
     let mut temp = create_temp(folder, name, PRIVATE)?;
     temp_created();
-    let written = temp
-        .file
-        .write_all(bytes)
+    let written = io::copy(bytes, &mut temp.file)
+        .map(drop)
         .map_err(ConfineError::from_io)
         .and_then(|()| give_mode(&temp.file, mode, warnings))
         .and_then(|()| temp.file.sync_all().map_err(ConfineError::from_io));
