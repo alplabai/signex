@@ -16,12 +16,9 @@ pub enum Journal {
 }
 
 impl Journal {
+    /// The journal's file name, as the port names it.
     pub const fn file_name(self) -> &'static str {
-        match self {
-            Self::Edits => "agent-edits.jsonl",
-            Self::Access => "agent-access.jsonl",
-            Self::Admission => "agent-admission.jsonl",
-        }
+        self.kind().file_name()
     }
 
     /// The journal the `JournalSink` port names for this one.

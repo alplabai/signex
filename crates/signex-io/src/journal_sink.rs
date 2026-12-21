@@ -42,6 +42,10 @@ impl JournalKind {
     }
 }
 
+/// The most bytes one journal line takes, its newline included. A longer
+/// line, or one holding a line break, is refused by the sink.
+pub const JOURNAL_MAX_LINE_BYTES: usize = 64 * 1024;
+
 /// One line for one journal of the project at `project`: appended whole,
 /// on a new line, and the journal kept to at most `max_lines` lines.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,8 +57,26 @@ pub struct JournalAppend {
     pub max_lines: u32,
 }
 
-/// A line appended, or why not.
-pub type JournalOutcome = Result<(), Failure>;
+/// A line appended, or why it is not known to be.
+pub type JournalOutcome = Result<Appended, NotAppended>;
+
+/// The line is in its journal. `rotation` is why the journal was then not
+/// kept to its cap, when it was not: the line stays written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Appended {
+    pub rotation: Option<Failure>,
+}
+
+/// Why a line is not known to be in its journal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotAppended {
+    /// Refused before any byte of the line was written: the journal is as
+    /// it was.
+    Refused(Failure),
+    /// The write of the line began and its end could not be confirmed: the
+    /// line, or part of it, may be in the journal.
+    Unconfirmed(Failure),
+}
 
 /// Appending to the agent's journals.
 pub trait JournalSink: Send + Sync {

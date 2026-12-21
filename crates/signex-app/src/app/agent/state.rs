@@ -70,8 +70,9 @@ pub(crate) struct AgentState {
     /// The projects whose bind is running.
     pub(crate) journal_binds_running: std::collections::HashSet<crate::app::ProjectId>,
     /// The lines not written since they were last said: the folder, the
-    /// lane and the Messages line.
-    pub(crate) journal_refused: Vec<(PathBuf, Lane, String)>,
+    /// project instance (none for a project not open), the lane and the
+    /// Messages line.
+    pub(crate) journal_refused: Vec<(PathBuf, Option<crate::app::ProjectId>, Lane, String)>,
     /// What each client process last said it may do on each project, so a
     /// change is recorded once and not at every request.
     pub(super) grants_seen: std::collections::BTreeMap<(Option<u32>, PathBuf), SeenGrants>,

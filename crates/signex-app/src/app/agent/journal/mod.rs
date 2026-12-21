@@ -27,6 +27,7 @@ pub(crate) mod queue;
 pub mod read;
 pub(crate) mod record;
 mod safe_fs;
+pub(crate) mod said;
 pub(crate) mod summary;
 
 pub use append::Journal;

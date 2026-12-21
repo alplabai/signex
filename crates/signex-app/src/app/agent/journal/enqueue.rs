@@ -15,7 +15,8 @@ use signex_commands::admission::Subject;
 use signex_io::JournalAppend;
 
 use super::append::Journal;
-use super::queue::{BindHold, Lane, Queued, not_written};
+use super::queue::{BindHold, Lane, Queued};
+use super::said::{UNCONFIRMED, not_written};
 use crate::app::agent::AgentMsg;
 use crate::app::core::ports::effect::Effect;
 use crate::app::{Message, ProjectId, Signex};
@@ -62,13 +63,7 @@ impl Signex {
         line: String,
         subject: Subject,
     ) -> Task<Message> {
-        match place(self, project_file, journal, line, subject) {
-            Placed::Stamped(project, folder, item) => {
-                let lane = Lane::of_journal(journal);
-                self.agent.queue_of(lane).push(project, &folder, *item)
-            }
-            Placed::Elsewhere => self.report_unwritten_journal_lines(),
-        }
+        enqueue_journal_line(self, project_file, journal, line, subject)
     }
 
     /// [`Self::enqueue_journal_line`] where no task can be returned: the
@@ -80,12 +75,7 @@ impl Signex {
         line: String,
         subject: Subject,
     ) {
-        if let Placed::Stamped(project, folder, item) =
-            place(self, project_file, journal, line, subject)
-        {
-            let lane = Lane::of_journal(journal);
-            self.agent.queue_of(lane).hold(project, &folder, *item);
-        }
+        hold_journal_line(self, project_file, journal, line, subject)
     }
 
     /// The lines waiting for `project`'s bind, now that it finished:
@@ -95,37 +85,7 @@ impl Signex {
         project: ProjectId,
         bound: bool,
     ) -> Task<Message> {
-        self.agent.journal_binds_running.remove(&project);
-        let Some(Waiting { lines, hold }) = self.agent.journal_waiting.remove(&project) else {
-            return Task::none();
-        };
-        for line in lines {
-            let (journal, folder) = (line.journal, line.folder.clone());
-            let stamped = if bound {
-                stamp(self, project, line)
-            } else {
-                Err(NOT_BOUND.to_string())
-            };
-            match stamped {
-                Ok(item) => {
-                    self.agent
-                        .queue_of(Lane::of_journal(journal))
-                        .hold(project, &folder, item);
-                }
-                Err(why) => refuse(self, &folder, journal, &why),
-            }
-        }
-        let started = [
-            self.agent.journal.start_idle(),
-            self.agent.admission_journal.start_idle(),
-        ];
-        // Released once its lines' writes are started (they count from here).
-        drop(hold);
-        Task::batch(
-            started
-                .into_iter()
-                .chain([self.report_unwritten_journal_lines()]),
-        )
+        journal_bind_finished(self, project, bound)
     }
 
     /// `project` closes: the task that writes its lines that had not
@@ -134,71 +94,157 @@ impl Signex {
     /// after this task (`release_project_root`). Lines still waiting for a
     /// bind are not written, and said. `None` when nothing is left.
     pub(crate) fn journal_close_flush(&mut self, project: ProjectId) -> Option<Task<Message>> {
-        self.agent.journal_binds_running.remove(&project);
-        let waiting = self.agent.journal_waiting.remove(&project);
-        for line in waiting.into_iter().flat_map(|waiting| waiting.lines) {
-            refuse(
-                self,
-                &line.folder,
-                line.journal,
-                "the project closed before its folder was bound",
-            );
-        }
-        let mut lines = self.agent.journal.take_project(project);
-        lines.extend(self.agent.admission_journal.take_project(project));
-        let flush = self.agent.journal.close_flush(project, lines);
-        if flush.is_none() && self.agent.journal_refused.is_empty() {
-            return None;
-        }
-        let report = self.report_unwritten_journal_lines();
-        let flush = flush.map(|flush| {
-            let folder = flush.folder().to_path_buf();
-            Task::perform(
-                async move {
-                    crate::io_ports::worker::run_job(move || flush.run())
-                        .await
-                        .unwrap_or_else(|error| {
-                            vec![format!(
-                                "the journal flush at close did not finish: {error}"
-                            )]
-                        })
-                },
-                move |failures| {
-                    Message::Agent(AgentMsg::JournalDrained {
-                        project: folder.clone(),
-                        queue: None,
-                        lane: Lane::Records,
-                        failures,
-                    })
-                },
-            )
-        });
-        match flush {
-            Some(flush) => Some(Task::batch([report, flush])),
-            None => Some(report),
-        }
+        journal_close_flush(self, project)
     }
 
     /// Say each line that was not written since this was last asked, as a
     /// drain's failure, so the admission journal's are said once per
     /// project as its write failures are.
     pub(crate) fn report_unwritten_journal_lines(&mut self) -> Task<Message> {
-        let refused = std::mem::take(&mut self.agent.journal_refused);
-        Task::batch(refused.into_iter().map(|(folder, lane, failure)| {
-            Task::done(Message::Agent(AgentMsg::JournalDrained {
-                project: folder,
-                queue: None,
-                lane,
-                failures: vec![failure],
-            }))
-        }))
+        report_unwritten_journal_lines(self)
     }
 
     /// `project`'s bind was issued and has not answered yet: its lines
     /// wait for it.
     pub(crate) fn journal_bind_started(&mut self, project: ProjectId) {
-        self.agent.journal_binds_running.insert(project);
+        journal_bind_started(self, project)
     }
+}
+
+fn enqueue_journal_line(
+    app: &mut Signex,
+    project_file: &Path,
+    journal: Journal,
+    line: String,
+    subject: Subject,
+) -> Task<Message> {
+    match place(app, project_file, journal, line, subject) {
+        Placed::Stamped(project, folder, item) => {
+            let lane = Lane::of_journal(journal);
+            app.agent.queue_of(lane).push(project, &folder, *item)
+        }
+        Placed::Elsewhere => report_unwritten_journal_lines(app),
+    }
+}
+
+fn hold_journal_line(
+    app: &mut Signex,
+    project_file: &Path,
+    journal: Journal,
+    line: String,
+    subject: Subject,
+) {
+    if let Placed::Stamped(project, folder, item) = place(app, project_file, journal, line, subject)
+    {
+        let lane = Lane::of_journal(journal);
+        app.agent.queue_of(lane).hold(project, &folder, *item);
+    }
+}
+
+fn journal_bind_finished(app: &mut Signex, project: ProjectId, bound: bool) -> Task<Message> {
+    app.agent.journal_binds_running.remove(&project);
+    let Some(Waiting { lines, hold }) = app.agent.journal_waiting.remove(&project) else {
+        return Task::none();
+    };
+    for line in lines {
+        let (journal, folder) = (line.journal, line.folder.clone());
+        let stamped = if bound {
+            stamp(app, project, line)
+        } else {
+            Err(NOT_BOUND.to_string())
+        };
+        match stamped {
+            // Counted when it began to wait.
+            Ok(item) => {
+                app.agent
+                    .queue_of(Lane::of_journal(journal))
+                    .hold_counted(project, &folder, item);
+            }
+            Err(why) => {
+                hold.line_refused();
+                refuse(app, &folder, Some(project), journal, &why);
+            }
+        }
+    }
+    let started = [
+        app.agent.journal.start_idle(),
+        app.agent.admission_journal.start_idle(),
+    ];
+    // Released once its lines' writes are started (they count from here).
+    drop(hold);
+    Task::batch(
+        started
+            .into_iter()
+            .chain([report_unwritten_journal_lines(app)]),
+    )
+}
+
+fn journal_close_flush(app: &mut Signex, project: ProjectId) -> Option<Task<Message>> {
+    app.agent.journal_binds_running.remove(&project);
+    if let Some(Waiting { lines, hold }) = app.agent.journal_waiting.remove(&project) {
+        for line in lines {
+            hold.line_refused();
+            refuse(
+                app,
+                &line.folder,
+                Some(project),
+                line.journal,
+                "the project closed before its folder was bound",
+            );
+        }
+    }
+    let mut lines = app.agent.journal.take_project(project);
+    lines.extend(app.agent.admission_journal.take_project(project));
+    let flush = app.agent.journal.close_flush(project, lines);
+    if flush.is_none() && app.agent.journal_refused.is_empty() {
+        return None;
+    }
+    let report = report_unwritten_journal_lines(app);
+    let flush = flush.map(|flush| {
+        let folder = flush.folder().to_path_buf();
+        Task::perform(
+            async move {
+                crate::io_ports::worker::run_job(move || flush.run())
+                    .await
+                    .unwrap_or_else(|error| {
+                        vec![format!(
+                            "{UNCONFIRMED}: the journal flush at close did not finish: \
+                                 {error}"
+                        )]
+                    })
+            },
+            move |failures| {
+                Message::Agent(AgentMsg::JournalDrained {
+                    project: folder.clone(),
+                    queue: None,
+                    owner: Some(project),
+                    lane: Lane::Records,
+                    failures,
+                })
+            },
+        )
+    });
+    match flush {
+        Some(flush) => Some(Task::batch([report, flush])),
+        None => Some(report),
+    }
+}
+
+fn report_unwritten_journal_lines(app: &mut Signex) -> Task<Message> {
+    let refused = std::mem::take(&mut app.agent.journal_refused);
+    Task::batch(refused.into_iter().map(|(folder, owner, lane, failure)| {
+        Task::done(Message::Agent(AgentMsg::JournalDrained {
+            project: folder,
+            queue: None,
+            owner,
+            lane,
+            failures: vec![failure],
+        }))
+    }))
+}
+
+fn journal_bind_started(app: &mut Signex, project: ProjectId) {
+    app.agent.journal_binds_running.insert(project);
 }
 
 fn place(
@@ -215,7 +261,7 @@ fn place(
         .iter()
         .find(|project| project.path == project_file)
     else {
-        refuse(app, &folder, journal, "its project is not open");
+        refuse(app, &folder, None, journal, "its project is not open");
         return Placed::Elsewhere;
     };
     let project = open.id;
@@ -236,19 +282,18 @@ fn place(
     // A line behind waiting ones waits too, so the order stays the events'.
     if waits || (!is_bound && app.agent.journal_binds_running.contains(&project)) {
         let agent = &mut app.agent;
-        (agent.journal_waiting.entry(project))
-            .or_insert_with(|| Waiting {
-                lines: Vec::new(),
-                hold: agent.journal.hold_for_bind(project),
-            })
-            .lines
-            .push(unstamped);
+        let waiting = (agent.journal_waiting.entry(project)).or_insert_with(|| Waiting {
+            lines: Vec::new(),
+            hold: agent.journal.hold_for_bind(project),
+        });
+        waiting.hold.count_line(&folder);
+        waiting.lines.push(unstamped);
         return Placed::Elsewhere;
     }
     match stamp(app, project, unstamped) {
         Ok(item) => Placed::Stamped(project, folder, Box::new(item)),
         Err(why) => {
-            refuse(app, &folder, journal, &why);
+            refuse(app, &folder, Some(project), journal, &why);
             Placed::Elsewhere
         }
     }
@@ -280,10 +325,12 @@ fn stamp(app: &Signex, project: ProjectId, line: Unstamped) -> Result<Queued, St
     Ok(Queued::new(line.journal, issued, ports))
 }
 
-/// Note a line of `journal` for `folder` that is not written, and why.
-fn refuse(app: &mut Signex, folder: &Path, journal: Journal, why: &str) {
+/// Note a line of `journal` of the project instance `owner` in `folder`
+/// that is not written, and why.
+fn refuse(app: &mut Signex, folder: &Path, owner: Option<ProjectId>, journal: Journal, why: &str) {
     app.agent.journal_refused.push((
         folder.to_path_buf(),
+        owner,
         Lane::of_journal(journal),
         not_written(folder, journal, why),
     ));

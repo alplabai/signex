@@ -56,8 +56,8 @@ impl signex_io::JournalSink for NoJournal {
         _append: signex_io::JournalAppend,
         reply: Reply<signex_io::JournalOutcome>,
     ) {
-        reply.send(Err(signex_io::Failure::Io(
-            "no journal in this test".into(),
+        reply.send(Err(signex_io::NotAppended::Refused(
+            signex_io::Failure::Io("no journal in this test".into()),
         )));
     }
 }

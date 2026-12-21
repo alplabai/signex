@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use signex_io::{Failure, JournalAppend, JournalKind};
+use signex_io::{Failure, JournalAppend, JournalKind, JournalOutcome, NotAppended};
 
 use super::super::Journal;
 use super::super::tests_support::{
@@ -53,7 +53,7 @@ fn stamped_append(app: &Signex, project: ProjectId, dir: &Path) -> Issued {
     .expect("an append within its stamp")
 }
 
-fn perform(app: &Signex, issued: Issued) -> Result<(), Failure> {
+fn perform(app: &Signex, issued: Issued) -> JournalOutcome {
     match futures::executor::block_on(run_effect(app.effect_ports.clone(), issued)) {
         Ok(EffectResult::JournalAppended(outcome)) => outcome,
         other => panic!("not a journal answer: {:?}", other.is_ok()),
@@ -79,7 +79,10 @@ fn a_closed_projects_old_stamp_is_refused_while_its_folder_mate_writes_on() {
 
     close(&mut app, a);
 
-    assert_eq!(perform(&app, old), Err(Failure::RefusedReference));
+    assert_eq!(
+        perform(&app, old),
+        Err(NotAppended::Refused(Failure::RefusedReference))
+    );
     let written = queue_line_for(&mut app, b, Journal::Edits, edit_line("b_works"));
     settle(&mut app, written);
     let kept = lines(dir.path(), Journal::Edits);
@@ -98,7 +101,10 @@ fn a_reopen_does_not_revive_the_old_stamp() {
     let again = loaded(&mut app, &file);
     super::super::tests_support::bind(&mut app, again, dir.path());
 
-    assert_eq!(perform(&app, old), Err(Failure::RefusedReference));
+    assert_eq!(
+        perform(&app, old),
+        Err(NotAppended::Refused(Failure::RefusedReference))
+    );
     let written = queue_line_for(&mut app, again, Journal::Edits, edit_line("reopened"));
     settle(&mut app, written);
     let kept = lines(dir.path(), Journal::Edits);
@@ -165,6 +171,11 @@ fn a_close_that_outwaits_its_write_in_flight_says_so() {
 
     assert_eq!(failures.len(), 1, "{failures:?}");
     assert!(failures[0].contains("still running"), "{failures:?}");
+    assert!(
+        failures[0].starts_with("Journal write could not be confirmed"),
+        "a write outwaited is not known either way: {failures:?}"
+    );
+    assert!(!failures[0].contains("not written"), "{failures:?}");
 }
 
 #[test]

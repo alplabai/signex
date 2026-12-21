@@ -54,7 +54,7 @@ impl SignexDir {
             .map_err(|error| format!("cannot look at {}: {error}", shown.display()))?;
         if !meta.is_file() || meta.file_type().is_symlink() {
             return Err(format!(
-                "{} is not a regular file; it was not written",
+                "{} is not a regular file; it was not read",
                 shown.display()
             ));
         }
@@ -62,12 +62,12 @@ impl SignexDir {
             .map_err(|error| format!("cannot look at {}: {error}", shown.display()))?;
         if links != 1 {
             return Err(format!(
-                "{} has {links} links, not one; it was not written",
+                "{} has {links} links, not one; it was not read",
                 shown.display()
             ));
         }
         imp::check_inside(self, file)
-            .map_err(|why| format!("{}: {why}; it was not written", shown.display()))
+            .map_err(|why| format!("{}: {why}; it was not read", shown.display()))
     }
 }
 

@@ -9,13 +9,14 @@
 //! which follows no link at a name and refuses a hard-linked file. See
 //! `docs/AGENT_JOURNALS.md`, "Append".
 
+use std::fs::File;
 use std::io::{self, Read as _, Seek as _, SeekFrom};
 use std::path::Path;
 use std::sync::Arc;
 
 use signex_io::{
-    EffectScope, Failure, JOURNAL_FOLDER, JOURNAL_LOCK_FILE, JOURNAL_MIN_LINE_BYTES, JournalAppend,
-    JournalOutcome, JournalSink, Reply,
+    Appended, EffectScope, Failure, JOURNAL_FOLDER, JOURNAL_LOCK_FILE, JOURNAL_MAX_LINE_BYTES,
+    JOURNAL_MIN_LINE_BYTES, JournalAppend, JournalOutcome, JournalSink, NotAppended, Reply,
 };
 use signex_io_platform_fs::{ConfineError, Landing, Links, PlaceKind, Root};
 
@@ -36,32 +37,74 @@ impl NativeJournalSink {
         Self { fs }
     }
 
+    /// Every step before the line's own write refuses (`NotAppended::Refused`);
+    /// a write that began and did not finish is `Unconfirmed`; a rotation
+    /// that fails after the line landed leaves it `Appended`, saying why.
     fn append_now(&self, scope: &EffectScope, append: &JournalAppend) -> JournalOutcome {
+        require_one_line(&append.line).map_err(NotAppended::Refused)?;
         let key = append
             .project
             .join(JOURNAL_FOLDER)
             .and_then(|folder| folder.join(append.kind.file_name()))
-            .map_err(|_| Failure::UnsupportedKey)?;
-        let scoped = self.fs.for_write_or_unbound(scope, &key)?;
+            .map_err(|_| NotAppended::Refused(Failure::UnsupportedKey))?;
+        let scoped = self
+            .fs
+            .for_write_or_unbound(scope, &key)
+            .map_err(NotAppended::Refused)?;
         let root = scoped.root();
         let journal = scoped.path();
-        let folder = journal.parent().ok_or(Failure::UnsupportedKey)?;
-        make_folder(root, folder)?;
-        let lock_path = folder.join(JOURNAL_LOCK_FILE);
-        append_racing(root, &lock_path, b"")?;
-        let lock = root.open_read_own(&lock_path).map_err(journal_failure)?;
-        lock.lock()
-            .map_err(|error| Failure::Io(format!("cannot lock the journals: {error}")))?;
-        let mut bytes = Vec::with_capacity(append.line.len() + 2);
-        if ends_mid_line(root, journal)? {
-            bytes.push(b'\n');
-        }
-        bytes.extend_from_slice(append.line.as_bytes());
-        bytes.push(b'\n');
-        append_racing(root, journal, &bytes)?;
-        rotate_if_over(root, journal, append.max_lines)
-        // `lock` is released when it drops, after the rotation.
+        let (lock, bytes) = prepare(root, journal, &append.line).map_err(NotAppended::Refused)?;
+        line_written(append_racing(root, journal, &bytes))?;
+        let rotation = rotate_if_over(root, journal, append.max_lines).err();
+        drop(lock);
+        Ok(Appended { rotation })
     }
+}
+
+/// One line, within [`JOURNAL_MAX_LINE_BYTES`] with its newline: a line
+/// break inside it would forge a second entry.
+pub(crate) fn require_one_line(line: &str) -> Result<(), Failure> {
+    if line.contains(['\n', '\r']) {
+        return Err(Failure::Io("the line holds a line break".into()));
+    }
+    if line.len() >= JOURNAL_MAX_LINE_BYTES {
+        return Err(Failure::Io(format!(
+            "the line is longer than {} bytes with its newline",
+            JOURNAL_MAX_LINE_BYTES
+        )));
+    }
+    Ok(())
+}
+
+/// The line's own write: refused while nothing was written, unconfirmed
+/// once its bytes may have landed.
+pub(crate) fn line_written(written: Result<(), ConfineError>) -> Result<(), NotAppended> {
+    match written {
+        Ok(()) => Ok(()),
+        Err(ConfineError::WriteUnconfirmed(cause)) => {
+            Err(NotAppended::Unconfirmed(Failure::Io(cause.to_string())))
+        }
+        Err(error) => Err(NotAppended::Refused(journal_failure(error))),
+    }
+}
+
+/// Everything before the line's own write: the `.signex` folder, the shared
+/// lock taken (returned, held until the append and its rotation are done),
+/// and the bytes to write, a newline first when a crash cut the last line.
+fn prepare(root: &Root, journal: &Path, line: &str) -> Result<(File, Vec<u8>), Failure> {
+    let folder = journal.parent().ok_or(Failure::UnsupportedKey)?;
+    make_folder(root, folder)?;
+    let lock_path = folder.join(JOURNAL_LOCK_FILE);
+    let lock = racing(|| root.open_lock(&lock_path)).map_err(journal_failure)?;
+    lock.lock()
+        .map_err(|error| Failure::Io(format!("cannot lock the journals: {error}")))?;
+    let mut bytes = Vec::with_capacity(line.len() + 2);
+    if ends_mid_line(root, journal)? {
+        bytes.push(b'\n');
+    }
+    bytes.extend_from_slice(line.as_bytes());
+    bytes.push(b'\n');
+    Ok((lock, bytes))
 }
 
 impl JournalSink for NativeJournalSink {
@@ -71,18 +114,20 @@ impl JournalSink for NativeJournalSink {
 }
 
 /// The `.signex` folder, made when it is missing. A link there, or anything
-/// but a folder, is refused: the journals are never written through one.
-fn make_folder(root: &Root, folder: &Path) -> JournalOutcome {
-    let probed = root.probe(folder).map_err(journal_failure)?;
+/// but a folder, is refused: the journals are never written through one. A
+/// link on the way to the journals is a refused reference, not a link at
+/// the journal's or the lock's name.
+fn make_folder(root: &Root, folder: &Path) -> Result<(), Failure> {
+    let probed = root.probe(folder).map_err(failure_of)?;
     if probed.link {
-        return Err(Failure::LinkAtName);
+        return Err(Failure::RefusedReference);
     }
     match probed.kind {
         PlaceKind::Folder => Ok(()),
         PlaceKind::Nothing => match root.create_folders(folder) {
             // Another append made it meanwhile: checked again, as found.
             Err(ConfineError::AlreadyExists) => require_folder(root, folder),
-            made => made.map_err(journal_failure),
+            made => made.map_err(failure_of),
         },
         PlaceKind::File | PlaceKind::Other => Err(not_a_folder(folder)),
     }
@@ -90,10 +135,10 @@ fn make_folder(root: &Root, folder: &Path) -> JournalOutcome {
 
 /// The `.signex` folder that is there now, refused when it is a link or
 /// not a folder.
-fn require_folder(root: &Root, folder: &Path) -> JournalOutcome {
-    let probed = root.probe(folder).map_err(journal_failure)?;
+fn require_folder(root: &Root, folder: &Path) -> Result<(), Failure> {
+    let probed = root.probe(folder).map_err(failure_of)?;
     match (probed.link, probed.kind) {
-        (true, _) => Err(Failure::LinkAtName),
+        (true, _) => Err(Failure::RefusedReference),
         (false, PlaceKind::Folder) => Ok(()),
         _ => Err(not_a_folder(folder)),
     }
@@ -103,18 +148,24 @@ fn not_a_folder(folder: &Path) -> Failure {
     Failure::Io(format!("{} is not a folder", folder.display()))
 }
 
-/// Append `bytes` to `path`. A new file is created exclusively, so another
-/// append that made it first answers `AlreadyExists`: then it is there, and
-/// the append is made to it once more.
-fn append_racing(root: &Root, path: &Path, bytes: &[u8]) -> JournalOutcome {
-    match root.append(path, bytes) {
-        Err(ConfineError::AlreadyExists) => root.append(path, bytes).map_err(journal_failure),
-        appended => appended.map_err(journal_failure),
+/// Append `bytes` to `path`, racing another append that creates it.
+fn append_racing(root: &Root, path: &Path, bytes: &[u8]) -> Result<(), ConfineError> {
+    racing(|| root.append(path, bytes))
+}
+
+/// `open` once more when it answered `AlreadyExists`: a new file is created
+/// exclusively, so another append that made it first answers that, and then
+/// it is there.
+fn racing<T>(open: impl Fn() -> Result<T, ConfineError>) -> Result<T, ConfineError> {
+    match open() {
+        Err(ConfineError::AlreadyExists) => open(),
+        opened => opened,
     }
 }
 
-/// A journal's failure: a link at a name, or a hard-linked file, is said
-/// as such, not as a reference out of the confine.
+/// A failure at the journal's or the lock's own name: a link there, or a
+/// file with a second name, is said as such, not as a reference out of the
+/// confine.
 fn journal_failure(error: ConfineError) -> Failure {
     match error {
         ConfineError::Link => Failure::LinkAtName,
@@ -151,7 +202,7 @@ pub const fn lines_kept_after_rotation(max_lines: u64) -> u64 {
 /// constant however large the journal is. It rotates down to 90 % of the
 /// cap, so the very next append does not rotate again. Lines of a newer
 /// version are kept as the bytes they are.
-pub(crate) fn rotate_if_over(root: &Root, journal: &Path, max_lines: u32) -> JournalOutcome {
+pub(crate) fn rotate_if_over(root: &Root, journal: &Path, max_lines: u32) -> Result<(), Failure> {
     let cap = u64::from(max_lines);
     let mut file = match root.open_read_own(journal) {
         Ok(file) => file,

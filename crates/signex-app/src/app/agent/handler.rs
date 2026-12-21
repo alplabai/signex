@@ -287,17 +287,18 @@ fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
         AgentMsg::JournalDrained {
             project,
             queue,
+            owner,
             lane,
             mut failures,
         } => {
             // The admission journal writes at every agent request, so the
-            // window says its failure once per project until it writes
-            // again (#3809 review); a headless run's reply says what its
-            // own request met. The edit and access journals say each one.
+            // window says its failure once per project instance until it
+            // writes again (#3809 review); a headless run's reply says what
+            // its own request met. The edit and access journals say each one.
             if lane == Lane::Admission {
                 failures.dedup();
                 let queue = &mut app.agent.admission_journal;
-                let newly = queue.newly_failing(&project, !failures.is_empty());
+                let newly = queue.newly_failing(owner, &project, !failures.is_empty());
                 if !newly && app.headless_answers().is_none() {
                     failures.clear();
                 }

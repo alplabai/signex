@@ -38,7 +38,13 @@ fn a_journal_that_is_a_hard_link_is_refused_and_its_target_untouched() {
 
     let refused = append(dir.path()).unwrap_err();
 
-    assert!(refused.contains("a link sits in its place"), "{refused}");
+    assert!(
+        refused.contains(
+            "was not written: the journal or its lock file is a symbolic link or \
+                          has multiple hard links"
+        ),
+        "{refused}"
+    );
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep me\n");
 }
 
@@ -51,10 +57,13 @@ fn a_lock_file_that_is_a_hard_link_is_refused() {
     std::fs::create_dir(dir.path().join(".signex")).unwrap();
     std::fs::hard_link(&target, dir.path().join(".signex/agent-journal.lock")).unwrap();
 
+    let refused = append(dir.path()).unwrap_err();
     assert!(
-        append(dir.path())
-            .unwrap_err()
-            .contains("a link sits in its place")
+        refused.contains(
+            "was not written: the journal or its lock file is a symbolic link or \
+                          has multiple hard links"
+        ),
+        "{refused}"
     );
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "x");
 }
@@ -85,7 +94,16 @@ fn a_signex_folder_that_is_a_symlink_is_refused_and_nothing_is_created_through_i
 
     let refused = append(dir.path()).unwrap_err();
 
-    assert!(refused.contains("a link in its path"), "{refused}");
+    assert!(
+        refused.contains(
+            "was not written: the journal cannot be reached within the permitted project folder"
+        ),
+        "{refused}"
+    );
+    assert!(
+        !refused.contains("bound"),
+        "no bind state is said: {refused}"
+    );
     assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0);
 }
 
@@ -160,5 +178,13 @@ fn a_read_only_folder_is_an_error_not_a_panic_and_creates_nothing() {
     }
     let refused = result.unwrap_err();
     assert!(refused.to_lowercase().contains("permission"), "{refused}");
+    assert!(
+        refused.contains(".signex/agent-edits.jsonl"),
+        "the path: {refused}"
+    );
+    assert!(
+        refused.contains("os error"),
+        "the system's cause: {refused}"
+    );
     assert!(!dir.path().join(".signex").exists(), "nothing was made");
 }

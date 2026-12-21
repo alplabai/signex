@@ -48,7 +48,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{File, OpenOptions};
-use std::io::{self, Write as _};
+use std::io;
 use std::os::windows::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 
@@ -56,6 +56,7 @@ use windows_sys::Wdk::Storage::FileSystem::{
     FILE_CREATE, FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE, FILE_OPEN, FILE_OPEN_IF,
 };
 
+use crate::files::WriteOpen;
 use crate::root::{
     Entry, Parent, Root, TEMP_ATTEMPTS, Unwritten, Written, before_hold, before_land,
     before_reopen, permission_copy_fault, temp_created, temp_name,
@@ -207,22 +208,27 @@ pub(crate) fn create_folder(
     Ok(Folder { resolved, held })
 }
 
-/// Append `bytes` to `name` in `folder`, opened or created relative to the
-/// held handle (the folder's inherited DACL for a new file), never through a
-/// link or to a file with another link, and sync them. The opened handle is
-/// checked to lie in the folder before any byte is written. A failed append
-/// may leave part of the bytes in the file.
-pub(crate) fn append(
+/// Open `name` in `folder` to write as `open` says, opened or created
+/// relative to the held handle (the folder's inherited DACL for a new file),
+/// never through a link or to a file with another link. The opened handle
+/// is checked to lie in the folder; nothing is written or synced here. An
+/// append shares the file for reading only; a lock's handle shares it with
+/// every opener, so concurrent appends each open it.
+pub(crate) fn open_to_write(
     _root: &Root,
     folder: &Folder,
     _path: &Path,
     name: &OsStr,
-    bytes: &[u8],
-) -> Result<(), ConfineError> {
+    open: WriteOpen,
+) -> Result<File, ConfineError> {
     before_land();
+    let (access, share) = match open {
+        WriteOpen::Append => (APPEND_ONLY, FILE_SHARE_READ),
+        WriteOpen::Lock => (GENERIC_READ_FILE | APPEND_ONLY, SHARE_ALL),
+    };
     let how = How {
-        access: APPEND_ONLY | FILE_READ_ATTRIBUTES,
-        share: FILE_SHARE_READ,
+        access: access | FILE_READ_ATTRIBUTES,
+        share,
         disposition: FILE_OPEN_IF,
         options: FILE_NON_DIRECTORY_FILE,
         as_itself: true,
@@ -241,16 +247,14 @@ pub(crate) fn append(
     // Another reparse point (a cloud-file placeholder) is opened again so the
     // system serves it, as `open_file` does: never created, and only the file
     // the first handle opened.
-    let mut file = if attributes & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
+    let file = if attributes & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
         itself
     } else {
         reopen_same(itself, folder, name, how)?
     };
     require_in(folder, &file)?;
     require_one_link(&file)?;
-    file.write_all(bytes)
-        .and_then(|()| file.sync_data())
-        .map_err(ConfineError::from_io)
+    Ok(file)
 }
 
 /// Open `name` in `folder` again relative to the held handle, following a

@@ -523,13 +523,17 @@ fn wait_for_journal_then(app: &mut Signex, next: Task<Message>) -> Task<Message>
             crate::io_ports::worker::run_job(move || flush.run())
                 .await
                 .unwrap_or_else(|error| {
-                    vec![format!("the journal flush at quit did not finish: {error}")]
+                    vec![format!(
+                        "{}: the journal flush at quit did not finish: {error}",
+                        super::said::UNCONFIRMED
+                    )]
                 })
         },
         |failures| {
             Message::Agent(super::super::AgentMsg::JournalDrained {
                 project: PathBuf::new(),
                 queue: None,
+                owner: None,
                 lane: super::Lane::Records,
                 failures,
             })

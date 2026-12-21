@@ -3,12 +3,21 @@
 //! decides on the folder handles held below the root, as [`Root::write`]
 //! does.
 
-use std::io::{self, Read as _};
+use std::io::{self, Read as _, Write as _};
 use std::path::Path;
 
 use crate::ConfineError;
 use crate::imp;
 use crate::root::{Entry, Parent, Root, Written, before_rename, require_plain_names};
+
+/// Why a file is opened to write: appended to, or held for its lock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WriteOpen {
+    /// Append only, shared for reading.
+    Append,
+    /// Read and write, shared with every other opener, for a lock.
+    Lock,
+}
 
 /// What a rename does with a file already at its target name; the caller
 /// decides.
@@ -42,23 +51,45 @@ impl Root {
     }
 
     /// Append `bytes` to the regular file at `target`, created owner-only
-    /// (Unix `0o600`) when nothing is there, and sync them (on Unix, a file
-    /// this call creates also has its folder synced). The folder must exist;
-    /// a link at the name is refused.
+    /// (Unix `0o600`) when nothing is there, in one write and without a
+    /// sync, as a log line is. The folder must exist; a link at the name, or
+    /// a file with another name, is refused.
     ///
     /// # Errors
     ///
     /// The bound root no longer at its path, a missing folder, a place
     /// outside the root, a link or anything but a regular file at the name,
-    /// or the platform's IO error. An append is not atomic: when the error
-    /// comes from writing or syncing (a full disk, say), part of the bytes
+    /// or the platform's IO error, all before any byte is written; once the
+    /// write began, `WriteUnconfirmed` (a full disk, say): part of the bytes
     /// may already be in the file.
     pub fn append(&self, target: &Path, bytes: &[u8]) -> Result<(), ConfineError> {
+        let mut file = self.open_to_write(target, WriteOpen::Append)?;
+        // From here on bytes may have landed: a failure is not a refusal.
+        file.write_all(bytes)
+            .map_err(ConfineError::WriteUnconfirmed)
+    }
+
+    /// Open, or create owner-only, the regular file at `path` to take a
+    /// lock on it, under [`Root::append`]'s checks. The handle can write, so
+    /// an exclusive lock holds on a network file system too; nothing is
+    /// written through it here, and every reader and writer of the file
+    /// shares it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Root::append`] before its write.
+    pub fn open_lock(&self, path: &Path) -> Result<std::fs::File, ConfineError> {
+        self.open_to_write(path, WriteOpen::Lock)
+    }
+
+    fn open_to_write(&self, target: &Path, open: WriteOpen) -> Result<std::fs::File, ConfineError> {
         require_plain_names(target)?;
         imp::root_in_place(self)?;
         let Parent { folder, name, held } = self.hold_parent(target)?;
         match imp::entry(&held, name)? {
-            Entry::Nothing | Entry::File { .. } => imp::append(self, &held, &folder, name, bytes),
+            Entry::Nothing | Entry::File { .. } => {
+                imp::open_to_write(self, &held, &folder, name, open)
+            }
             Entry::Link => Err(ConfineError::Link),
             Entry::Other => Err(ConfineError::NotAFile),
         }

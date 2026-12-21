@@ -11,7 +11,7 @@ pub const JOURNAL_VERSION: u64 = 1;
 
 /// The most bytes one line may take, newline included. A longer entry keeps
 /// its summary and drops its operands (`truncated`, not `replayable`).
-pub const MAX_ENTRY_BYTES: usize = 64 * 1024;
+pub const MAX_ENTRY_BYTES: usize = signex_io::JOURNAL_MAX_LINE_BYTES;
 
 /// No entry is shorter than this, so a journal of `n` bytes holds at most
 /// `n / MIN_LINE_BYTES` lines; the line count is only taken above that.

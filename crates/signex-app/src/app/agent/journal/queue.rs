@@ -11,15 +11,16 @@
 //! for every project (`take_for_quit`). See `docs/AGENT_JOURNALS.md`,
 //! "Writing".
 
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
 use iced::Task;
-use signex_io::{Failure, Lost, Reply};
+use signex_io::{Lost, Reply};
 
 use super::append::Journal;
+use super::said::{UNCONFIRMED, said_of_outcome, unconfirmed};
 use crate::app::Message;
 use crate::app::ProjectId;
 use crate::app::agent::AgentMsg;
@@ -79,6 +80,21 @@ struct Lines {
 }
 
 impl Gate {
+    /// One more line of `project` in `folder` put on a queue, or waiting
+    /// for its bind to be.
+    fn count_pushed(&self, project: ProjectId, folder: &Path) {
+        self.lines
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(project)
+            .or_insert_with(|| Lines {
+                folder: folder.to_path_buf(),
+                pushed: 0,
+                written: 0,
+            })
+            .pushed += 1;
+    }
+
     fn count_written(&self, project: ProjectId, lines: usize) {
         if let Some(counted) = self
             .lines
@@ -176,9 +192,10 @@ impl JournalMark {
 pub(crate) struct JournalQueue {
     projects: HashMap<ProjectId, ProjectQueue>,
     gate: Arc<Gate>,
-    /// The project folders whose last write failed and was said (the
-    /// admission queue's; the other queue says every failure).
-    failing: BTreeSet<PathBuf>,
+    /// The project instances (with their folder; no instance for a line of
+    /// none) whose last write failed and was said (the admission queue's;
+    /// the other queue says every failure).
+    failing: HashSet<(Option<ProjectId>, PathBuf)>,
 }
 
 /// Which queue a drain belongs to: the edit and access lines, or the
@@ -211,7 +228,20 @@ impl Lane {
 /// ([`JournalQueue::hold_for_bind`]); released when they are stamped and
 /// started, or refused.
 pub(crate) struct BindHold {
-    _running: Running,
+    running: Running,
+}
+
+impl BindHold {
+    /// A line of the held project in `folder` waits for its bind: counted
+    /// as queued, so a [`JournalMark`] taken now waits for it too.
+    pub(crate) fn count_line(&self, folder: &Path) {
+        self.running.gate.count_pushed(self.running.project, folder);
+    }
+
+    /// A waiting line was refused: it ends here, never written.
+    pub(crate) fn line_refused(&self) {
+        self.running.gate.count_written(self.running.project, 1);
+    }
 }
 
 /// What the quit path writes: the lines that had not started, after the
@@ -249,7 +279,7 @@ impl QuitFlush {
             .unwrap_or_else(PoisonError::into_inner);
         if wait.timed_out() {
             failures.push(format!(
-                "a journal write was still running after {} s at quit; its lines may be missing",
+                "{UNCONFIRMED}: a journal write was still running after {} s at quit",
                 QUIT_WAIT.as_secs()
             ));
         }
@@ -304,8 +334,8 @@ impl CloseFlush {
             .wait_written(&[(self.project, self.in_flight)], limit)
         {
             failures.push(format!(
-                "a journal write of the project in {} was still running after {} s at its \
-                 close; the folder is released now, and the lines of that write may be missing",
+                "{UNCONFIRMED} for the project in {}: a journal write was still running after \
+                 {} s at its close, and the folder is released now",
                 self.folder.display(),
                 limit.as_secs()
             ));
@@ -324,20 +354,28 @@ impl JournalQueue {
         Self {
             projects: HashMap::new(),
             gate: Arc::clone(&self.gate),
-            failing: BTreeSet::new(),
+            failing: HashSet::new(),
         }
     }
 
-    /// A write for `project_dir` ended, `failed` or not: whether its failure
-    /// is said. The first failure is; the next are not until a write of the
-    /// project's lines succeeds again, so the admission journal, written at
-    /// every request, does not flood Messages when it cannot be written.
-    pub(crate) fn newly_failing(&mut self, project_dir: &Path, failed: bool) -> bool {
+    /// A write of `owner`'s lines in `project_dir` ended, `failed` or not:
+    /// whether its failure is said. The first failure is; the next are not
+    /// until a write of that project instance's lines succeeds again, so
+    /// the admission journal, written at every request, does not flood
+    /// Messages when it cannot be written. Two projects in one folder each
+    /// have their own run of failures.
+    pub(crate) fn newly_failing(
+        &mut self,
+        owner: Option<ProjectId>,
+        project_dir: &Path,
+        failed: bool,
+    ) -> bool {
+        let key = (owner, project_dir.to_path_buf());
         if !failed {
-            self.failing.remove(project_dir);
+            self.failing.remove(&key);
             return false;
         }
-        self.failing.insert(project_dir.to_path_buf())
+        self.failing.insert(key)
     }
 
     /// Queue `item` for `project`, whose folder is `folder`. The task to
@@ -359,6 +397,13 @@ impl JournalQueue {
     /// Queue `item` for `project` without starting its task, for a line
     /// made where no task can be returned: [`Self::start_idle`] starts it.
     pub(crate) fn hold(&mut self, project: ProjectId, folder: &Path, item: Queued) {
+        self.hold_counted(project, folder, item);
+        self.gate.count_pushed(project, folder);
+    }
+
+    /// [`Self::hold`] for a line already counted while it waited for its
+    /// bind ([`BindHold::count_line`]).
+    pub(crate) fn hold_counted(&mut self, project: ProjectId, folder: &Path, item: Queued) {
         let queue = self
             .projects
             .entry(project)
@@ -368,17 +413,6 @@ impl JournalQueue {
                 draining: false,
             });
         queue.pending.push_back(item);
-        self.gate
-            .lines
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(project)
-            .or_insert_with(|| Lines {
-                folder: folder.to_path_buf(),
-                pushed: 0,
-                written: 0,
-            })
-            .pushed += 1;
     }
 
     /// The tasks for every project whose lines wait with none running.
@@ -460,7 +494,7 @@ impl JournalQueue {
     /// stamped and written, or said, before the app goes.
     pub(crate) fn hold_for_bind(&self, project: ProjectId) -> BindHold {
         BindHold {
-            _running: Running::enter(&self.gate, project, 0),
+            running: Running::enter(&self.gate, project, 0),
         }
     }
 
@@ -520,12 +554,17 @@ fn drain_task(
                 failures
             })
             .await
-            .unwrap_or_else(|error| vec![format!("the journal write did not finish: {error}")])
+            .unwrap_or_else(|error| {
+                vec![format!(
+                    "{UNCONFIRMED}: the journal write did not finish: {error}"
+                )]
+            })
         },
         move |failures| {
             Message::Agent(AgentMsg::JournalDrained {
                 project: reported.clone(),
                 queue: Some(project),
+                owner: Some(project),
                 lane,
                 failures,
             })
@@ -533,31 +572,42 @@ fn drain_task(
     )
 }
 
-/// Perform every line's append; what failed, said once each. A failure
-/// does not stop the lines after it.
+/// Perform every line's append; what is to be said of each, once. A
+/// failure does not stop the lines after it.
 pub(crate) fn write_batch(folder: &Path, batch: Vec<Queued>) -> Vec<String> {
     batch
         .into_iter()
         .filter_map(|item| {
             let journal = item.journal;
-            append_now(item)
-                .err()
-                .map(|why| not_written(folder, journal, &why))
+            said_of(folder, journal, append_now(item))
         })
         .collect()
 }
 
-/// The Messages line for a line of `journal` in `folder` that was not
-/// written, and why. Never worded as a record that was made.
-pub(crate) fn not_written(folder: &Path, journal: Journal, why: &str) -> String {
-    format!(
-        "a line for {} was not written: {why}",
-        folder.join(".signex").join(journal.file_name()).display()
-    )
+/// The sink's answer to one append, or why none came in time.
+pub(crate) type Answer = Result<Result<EffectResult, Lost>, mpsc::RecvTimeoutError>;
+
+/// What is said of one append's answer, if anything. No answer, a lost
+/// one or one of another kind says nothing of the line: not confirmed.
+pub(crate) fn said_of(folder: &Path, journal: Journal, answer: Answer) -> Option<String> {
+    let why = match answer {
+        Ok(Ok(EffectResult::JournalAppended(outcome))) => {
+            return said_of_outcome(folder, journal, outcome);
+        }
+        Ok(Ok(_)) => "the journal sink answered something else".to_string(),
+        Ok(Err(Lost)) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+            "the journal sink lost the write".to_string()
+        }
+        Err(mpsc::RecvTimeoutError::Timeout) => format!(
+            "the journal sink did not answer in {} s",
+            APPEND_WAIT.as_secs()
+        ),
+    };
+    Some(unconfirmed(folder, journal, &why))
 }
 
 /// Perform one stamped append and wait, bounded, for the sink's answer.
-fn append_now(item: Queued) -> Result<(), String> {
+fn append_now(item: Queued) -> Answer {
     let Queued { issued, ports, .. } = item;
     let (answer, answered) = mpsc::channel();
     perform(
@@ -568,31 +618,5 @@ fn append_now(item: Queued) -> Result<(), String> {
             answer.send(done).ok();
         }),
     );
-    match answered.recv_timeout(APPEND_WAIT) {
-        Ok(Ok(EffectResult::JournalAppended(Ok(())))) => Ok(()),
-        Ok(Ok(EffectResult::JournalAppended(Err(failure)))) => Err(failure_words(&failure)),
-        Ok(Ok(_)) => Err("the journal sink answered something else".into()),
-        Ok(Err(Lost)) | Err(mpsc::RecvTimeoutError::Disconnected) => {
-            Err("the journal sink lost the write".into())
-        }
-        Err(mpsc::RecvTimeoutError::Timeout) => Err(format!(
-            "the journal sink did not answer in {} s",
-            APPEND_WAIT.as_secs()
-        )),
-    }
-}
-
-pub(super) fn failure_words(failure: &Failure) -> String {
-    match failure {
-        Failure::LinkAtName => "a link sits in its place, so nothing was written through it".into(),
-        Failure::RefusedReference => "it is not reachable inside the project's bound folder now: \
-                                      a link in its path, or the folder's bind for this project \
-                                      has ended (refused reference)"
-            .into(),
-        other => crate::app::store_failure::failure_text(
-            other,
-            "the project's folder",
-            "the journal sink could not write it",
-        ),
-    }
+    answered.recv_timeout(APPEND_WAIT)
 }

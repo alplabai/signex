@@ -7,7 +7,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use signex_io::{
-    BindEpoch, EffectScope, Failure, JournalAppend, JournalKind, JournalOutcome, JournalSink, Reply,
+    Appended, BindEpoch, EffectScope, Failure, JournalAppend, JournalKind, JournalOutcome,
+    JournalSink, NotAppended, Reply,
 };
 
 use crate::tests::{root_key, scope_at};
@@ -36,12 +37,24 @@ fn append(
     text: &str,
     max_lines: u32,
 ) -> JournalOutcome {
+    append_raw(sink, scope, dir, kind, line(text), max_lines)
+}
+
+/// [`append`] of `raw` as given.
+fn append_raw(
+    sink: &NativeJournalSink,
+    scope: &EffectScope,
+    dir: &Path,
+    kind: JournalKind,
+    raw: String,
+    max_lines: u32,
+) -> JournalOutcome {
     let answer = Arc::new(Mutex::new(None));
     let kept = Arc::clone(&answer);
     let request = JournalAppend {
         project: root_key(dir),
         kind,
-        line: line(text),
+        line: raw,
         max_lines,
     };
     sink.append(
@@ -109,7 +122,10 @@ fn a_project_outside_the_scope_is_refused_and_nothing_is_made_there() {
 
     let refused = append(&sink, &scope, other.path(), JournalKind::Edits, "a", 100);
 
-    assert_eq!(refused, Err(Failure::RefusedReference));
+    assert_eq!(
+        refused,
+        Err(NotAppended::Refused(Failure::RefusedReference))
+    );
     assert!(names_in(other.path()).is_empty());
 }
 
@@ -168,7 +184,11 @@ fn a_signex_folder_that_is_a_link_is_refused_and_its_target_untouched() {
 
     let refused = append(&sink, &scope, dir.path(), JournalKind::Edits, "a", 100);
 
-    assert_eq!(refused, Err(Failure::LinkAtName));
+    assert_eq!(
+        refused,
+        Err(NotAppended::Refused(Failure::RefusedReference)),
+        "a link on the way to the journals is not one at their names"
+    );
     assert!(names_in(&inside).is_empty());
 }
 
@@ -212,7 +232,7 @@ fn a_journal_with_a_second_name_outside_is_read_and_written_by_nothing() {
 
     assert_eq!(cut, Err(Failure::LinkAtName));
     assert_eq!(rotated, Err(Failure::LinkAtName));
-    assert_eq!(appended, Err(Failure::LinkAtName));
+    assert_eq!(appended, Err(NotAppended::Refused(Failure::LinkAtName)));
     assert_eq!(std::fs::read_to_string(&kept).expect("read"), body);
 }
 
@@ -227,7 +247,10 @@ fn an_append_tied_to_a_released_bind_is_refused_while_the_co_holder_still_binds(
 
     let refused = append(&sink, &scope, dir.path(), JournalKind::Edits, "a", 100);
 
-    assert_eq!(refused, Err(Failure::RefusedReference));
+    assert_eq!(
+        refused,
+        Err(NotAppended::Refused(Failure::RefusedReference))
+    );
     assert!(names_in(dir.path()).is_empty(), "nothing was written");
     let live = scope_at(dir.path(), other).held_by(root_key(dir.path()), other);
     append(&sink, &live, dir.path(), JournalKind::Edits, "b", 100).expect("the co-holder");
@@ -241,6 +264,125 @@ fn an_append_to_an_unbound_project_is_not_bound() {
 
     let refused = append(&sink, &scope, dir.path(), JournalKind::Access, "a", 100);
 
-    assert_eq!(refused, Err(Failure::NotBound));
+    assert_eq!(refused, Err(NotAppended::Refused(Failure::NotBound)));
     assert!(names_in(dir.path()).is_empty());
+}
+
+/// A rotation refused after the line landed (the `.signex` folder takes no
+/// new file, so no temporary file for the rotation) leaves the line
+/// written: the outcome is `Appended`, carrying the rotation's failure.
+#[cfg(unix)]
+#[test]
+fn a_rotation_that_fails_after_the_append_leaves_the_line_written() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().expect("a folder");
+    let (_fs, sink, scope, _) = bound(dir.path());
+    for n in 0..20 {
+        append(
+            &sink,
+            &scope,
+            dir.path(),
+            JournalKind::Edits,
+            &n.to_string(),
+            100,
+        )
+        .expect("appended");
+    }
+    let folder = dir.path().join(".signex");
+    let mode = |bits| std::fs::Permissions::from_mode(bits);
+    std::fs::set_permissions(&folder, mode(0o555)).expect("read-only folder");
+    if std::fs::File::create(folder.join("probe")).is_ok() {
+        // shortcut: a user every permission is granted to (root) cannot
+        // see the refusal; the test passes vacuously there.
+        std::fs::set_permissions(&folder, mode(0o755)).expect("writable again");
+        return;
+    }
+
+    let answered = append(&sink, &scope, dir.path(), JournalKind::Edits, "new", 10);
+
+    std::fs::set_permissions(&folder, mode(0o755)).expect("writable again");
+    let Ok(Appended {
+        rotation: Some(failure),
+    }) = answered
+    else {
+        panic!("the line is written and the rotation failed: {answered:?}");
+    };
+    assert!(
+        matches!(failure, Failure::PermissionNeeded(_)),
+        "{failure:?}"
+    );
+    let text = std::fs::read_to_string(folder.join("agent-edits.jsonl")).expect("read");
+    assert!(text.ends_with(&format!("{}\n", line("new"))), "{text}");
+}
+
+/// The line's own write: a failure before any byte is a refusal, a failure
+/// once bytes may have landed is unconfirmed, never a refusal.
+#[test]
+fn a_write_that_began_is_unconfirmed_and_one_refused_before_is_refused() {
+    use signex_io_platform_fs::ConfineError;
+    let began = crate::journal_sink::line_written(Err(ConfineError::WriteUnconfirmed(
+        std::io::Error::other("disk gone"),
+    )));
+    let refused = crate::journal_sink::line_written(Err(ConfineError::Link));
+
+    assert!(
+        matches!(&began, Err(NotAppended::Unconfirmed(Failure::Io(why))) if why.contains("disk gone")),
+        "{began:?}"
+    );
+    assert_eq!(refused, Err(NotAppended::Refused(Failure::LinkAtName)));
+    assert_eq!(crate::journal_sink::line_written(Ok(())), Ok(()));
+}
+
+/// The port takes one line only: a line break inside it would forge a
+/// second entry, and a line over the cap is refused, before anything is
+/// made.
+#[test]
+fn a_line_with_a_break_or_over_the_cap_is_refused_and_nothing_is_made() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (_fs, sink, scope, _) = bound(dir.path());
+    let broken = format!("{}\n{}", line("a"), line("forged"));
+    let carriage = format!("{}\r{}", line("a"), line("forged"));
+    let long = "x".repeat(signex_io::JOURNAL_MAX_LINE_BYTES);
+
+    for raw in [broken, carriage, long] {
+        let refused = append_raw(&sink, &scope, dir.path(), JournalKind::Edits, raw, 100);
+        assert!(
+            matches!(refused, Err(NotAppended::Refused(Failure::Io(_)))),
+            "{refused:?}"
+        );
+    }
+
+    assert!(names_in(dir.path()).is_empty(), "nothing was made");
+    let longest = "x".repeat(signex_io::JOURNAL_MAX_LINE_BYTES - 1);
+    append_raw(&sink, &scope, dir.path(), JournalKind::Edits, longest, 100)
+        .expect("a line at the cap with its newline");
+}
+
+/// A reader holding the journal open (the agent log, the viewer) does not
+/// stop the rotation that replaces it.
+#[test]
+fn a_reader_holding_the_journal_open_does_not_stop_its_rotation() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (_fs, sink, scope, _) = bound(dir.path());
+    for n in 0..20 {
+        append(
+            &sink,
+            &scope,
+            dir.path(),
+            JournalKind::Edits,
+            &n.to_string(),
+            100,
+        )
+        .expect("appended");
+    }
+    let journal = dir.path().join(".signex/agent-edits.jsonl");
+    let reader = std::fs::File::open(&journal).expect("a reader");
+
+    let answered = append(&sink, &scope, dir.path(), JournalKind::Edits, "new", 10);
+
+    drop(reader);
+    assert_eq!(answered, Ok(Appended { rotation: None }));
+    let text = std::fs::read_to_string(&journal).expect("read");
+    assert!(text.lines().count() <= 10, "{text}");
+    assert!(text.ends_with(&format!("{}\n", line("new"))), "{text}");
 }

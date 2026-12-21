@@ -1,9 +1,11 @@
 //! #2253: the journal writer and reader, on real folders.
 
 mod append;
+mod bind_wait;
 mod concurrent;
 mod entries;
 mod journaled_commands;
+mod outcome_classes;
 mod queue_wait;
 mod quit_order;
 mod refusals;
@@ -88,14 +90,8 @@ pub(super) fn sink_append(
             let _sent = answer.send(done);
         }),
     );
-    match answered.recv().expect("answered").expect("not lost") {
-        Ok(()) => Ok(()),
-        Err(failure) => Err(super::queue::not_written(
-            dir,
-            journal,
-            &super::queue::failure_words(&failure),
-        )),
-    }
+    let outcome = answered.recv().expect("answered").expect("not lost");
+    super::said::said_of_outcome(dir, journal, outcome).map_or(Ok(()), Err)
 }
 
 /// The session of the entries `edit` makes.
