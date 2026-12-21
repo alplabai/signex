@@ -9,7 +9,7 @@ use iced::Task;
 
 use super::keymap_kept_draft_tests::{destroy_preferences_window, make_the_write_fail};
 use crate::app::agent::journal::append::Journal;
-use crate::app::agent::journal::test_support::hold_line;
+use crate::app::agent::journal::tests_support::hold_line;
 use crate::app::{Message, PreferencesMsg, ProjectCloseChoice, ProjectMsg, Signex, WindowMsg};
 use crate::config_root::isolated::IsolatedConfigRoot;
 use crate::preferences::{KeymapReloadMsg, PrefMsg};

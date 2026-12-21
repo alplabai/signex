@@ -69,7 +69,7 @@ pub(super) fn other_project(
     // Opened as the window opens a project: its folder bound, where the
     // journals are on.
     if f.app.agent.journals_on {
-        crate::app::agent::journal::test_support::journals_on(&mut f.app);
+        crate::app::agent::journal::tests_support::journals_on(&mut f.app);
     }
     id
 }

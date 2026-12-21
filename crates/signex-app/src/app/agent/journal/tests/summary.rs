@@ -363,7 +363,8 @@ fn an_edit_still_on_the_journal_queue_is_listed() {
     let root = tempfile::tempdir().unwrap();
     let (mut app, _task) = crate::app::Signex::new();
     let line = of(root.path(), "a.snxsch", "color_net", NEW).to_line();
-    let write = super::super::test_support::queue_line(&mut app, root.path(), Journal::Edits, line);
+    let write =
+        super::super::tests_support::queue_line(&mut app, root.path(), Journal::Edits, line);
     let mark = app.agent.journal.mark(root.path());
     let dir = root.path().to_path_buf();
     let worker = std::thread::spawn(move || {

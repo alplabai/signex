@@ -9,7 +9,7 @@ use iced::Task;
 
 use super::super::Journal;
 use super::super::summary::message_with_agent_summary;
-use super::super::test_support::queue_line;
+use super::super::tests_support::queue_line;
 use super::edit;
 use crate::app::{Message, Signex};
 

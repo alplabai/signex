@@ -258,7 +258,7 @@ fn reverting_the_agents_group_after_a_mid_typing_edit_keeps_the_persons_step() {
     let (mut app, b) = typing_on_b(dir.path());
     // A revert waits for a wire, so this probe's person draws nothing.
     end_the_wire(&mut app);
-    crate::app::agent::journal::test_support::journals_on(&mut app);
+    crate::app::agent::journal::tests_support::journals_on(&mut app);
     let depth = app.document_state.engines[&b].undo_position();
     let junctions = app.document_state.engines[&b].document().junctions.len();
     let doc = b.display().to_string();

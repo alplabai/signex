@@ -124,7 +124,7 @@ fn check_with_change_meanwhile(
 fn a_check_drc_request_is_answered_once_when_its_run_lands() {
     let mut view = None;
     let (reply, app, dir) = check_with_change_meanwhile(4261, |app| {
-        crate::app::agent::journal::test_support::journals_on(app);
+        crate::app::agent::journal::tests_support::journals_on(app);
         view = Some(snapshot(app));
     });
     assert_eq!(reply["status"], "answered", "{reply}");

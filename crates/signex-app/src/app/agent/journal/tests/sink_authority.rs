@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use signex_io::{Failure, JournalAppend, JournalKind};
 
 use super::super::Journal;
-use super::super::test_support::{
+use super::super::tests_support::{
     another_bound_project, bound_project, hold_line, loaded, queue_line_for, with_native_ports,
 };
 use super::edit;
@@ -96,7 +96,7 @@ fn a_reopen_does_not_revive_the_old_stamp() {
     close(&mut app, a);
 
     let again = loaded(&mut app, &file);
-    super::super::test_support::bind(&mut app, again, dir.path());
+    super::super::tests_support::bind(&mut app, again, dir.path());
 
     assert_eq!(perform(&app, old), Err(Failure::RefusedReference));
     let written = queue_line_for(&mut app, again, Journal::Edits, edit_line("reopened"));
@@ -202,7 +202,7 @@ fn a_line_for_a_project_with_no_bind_is_said_and_never_written() {
     let said = queue_line_for(&mut app, project, Journal::Edits, edit_line("lost"));
     settle(&mut app, said);
     // A later bind of the project does not write it either.
-    super::super::test_support::bind(&mut app, project, dir.path());
+    super::super::tests_support::bind(&mut app, project, dir.path());
 
     assert_eq!(crate::diagnostics::logged_count(&needle) - before, 1);
     assert!(lines(dir.path(), Journal::Edits).is_empty());

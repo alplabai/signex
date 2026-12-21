@@ -36,6 +36,6 @@ pub use queue::Lane;
 pub use read::{Report, read_journal};
 
 #[cfg(test)]
-pub(crate) mod test_support;
-#[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) mod tests_support;

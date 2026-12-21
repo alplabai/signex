@@ -271,7 +271,7 @@ fn a_dragging_move_on_the_socket_warns_in_its_reply_once_the_check_lands() {
 fn a_journaled_route_is_one_ran_line_and_one_undo_group() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with_board(dir.path());
-    crate::app::agent::journal::test_support::journals_on(&mut app);
+    crate::app::agent::journal::tests_support::journals_on(&mut app);
     let pending = call_pending(&mut app, "place_board_quick_route", route(&path));
     let engine = app.document_state.board_engine(&path).expect("the board");
     let group = engine

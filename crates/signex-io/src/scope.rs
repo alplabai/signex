@@ -186,7 +186,7 @@ pub struct EffectScope {
     actor: ActorId,
     confine: Confine,
     epoch: BindEpoch,
-    holder: Option<Holder>,
+    holder: Option<Box<Holder>>,
 }
 
 /// The one bind a project-scoped scope was stamped for: its root and the
@@ -214,10 +214,10 @@ impl EffectScope {
     #[must_use]
     pub fn held_by(self, root: StoreKey, holder: BindEpoch) -> Self {
         Self {
-            holder: Some(Holder {
+            holder: Some(Box::new(Holder {
                 root,
                 epoch: holder,
-            }),
+            })),
             ..self
         }
     }

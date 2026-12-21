@@ -235,7 +235,7 @@ fn the_commit_worker_is_given_the_journal_mark_of_its_project() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = git_app(dir.path(), true);
     let line = edit_line(dir.path(), "a.snxsch", "color_net");
-    let write = crate::app::agent::journal::test_support::queue_line(
+    let write = crate::app::agent::journal::tests_support::queue_line(
         &mut app,
         dir.path(),
         Journal::Edits,

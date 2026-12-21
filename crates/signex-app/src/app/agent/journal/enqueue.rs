@@ -39,7 +39,7 @@ pub(crate) struct Unstamped {
 /// Where a line went.
 enum Placed {
     /// Stamped, for the project and its folder.
-    Stamped(ProjectId, PathBuf, Queued),
+    Stamped(ProjectId, PathBuf, Box<Queued>),
     /// Waiting for its project's bind, or refused and said.
     Elsewhere,
 }
@@ -58,7 +58,7 @@ impl Signex {
         match place(self, project_file, journal, line, subject) {
             Placed::Stamped(project, folder, item) => {
                 let lane = Lane::of_journal(journal);
-                self.agent.queue_of(lane).push(project, &folder, item)
+                self.agent.queue_of(lane).push(project, &folder, *item)
             }
             Placed::Elsewhere => self.report_unwritten_journal_lines(),
         }
@@ -77,7 +77,7 @@ impl Signex {
             place(self, project_file, journal, line, subject)
         {
             let lane = Lane::of_journal(journal);
-            self.agent.queue_of(lane).hold(project, &folder, item);
+            self.agent.queue_of(lane).hold(project, &folder, *item);
         }
     }
 
@@ -238,7 +238,7 @@ fn place(
         return Placed::Elsewhere;
     }
     match stamp(app, project, unstamped) {
-        Ok(item) => Placed::Stamped(project, folder, item),
+        Ok(item) => Placed::Stamped(project, folder, Box::new(item)),
         Err(why) => {
             refuse(app, &folder, journal, &why);
             Placed::Elsewhere
