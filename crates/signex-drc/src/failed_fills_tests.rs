@@ -162,6 +162,10 @@ fn validate_fails_a_run_with_a_failed_fill() {
     assert!(check.findings.is_empty());
     assert_eq!(check.warnings.len(), 1, "{:?}", check.warnings);
     assert!(check.warnings[0].contains(&id(4001).to_string()));
+    // #4141: the same note, typed by its catalog id for an edit's answer.
+    assert_eq!(check.gaps.len(), 1, "{:?}", check.gaps);
+    assert_eq!(check.gaps[0].code, "drc-note-pour-not-filled");
+    assert_eq!(check.gaps[0].message, check.warnings[0]);
     let mut outcome = ValidateOutcome::default();
     outcome.add("drc", "DRC", check);
     outcome.finish();
