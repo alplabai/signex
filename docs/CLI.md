@@ -3173,6 +3173,10 @@ must not take them for a full run.
 has no `drc`; its `drc_coverage` is the same object, and its WARN lines
 name the shorts of the copper the check covered.
 
+Awaiting maintainer confirmation: the `failed` and `stale` statuses, the
+drag answer's `drc_coverage`, the Messages and Command Log warnings, and
+counting a default or 0 clearance as incomplete.
+
 Refused with the reason, nothing changed: a pad that is not on the board or
 names more than one pad, a layer the board does not have, a net it does not
 have, a leg with no way that keeps the clearance, a leg that ends on a pad

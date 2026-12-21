@@ -131,7 +131,7 @@ fn complete_answers() -> Vec<(&'static str, String)> {
 }
 
 /// The complete answers as `b9f5e9e8b`, before #4141, gave them: captured
-/// by running this test on b9f5e9e8b.
+/// from the same commands run on b9f5e9e8b.
 const BEFORE_4141: [(&str, &str); 7] = [
     (
         "route_clean",

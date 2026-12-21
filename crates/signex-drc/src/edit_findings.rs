@@ -104,6 +104,8 @@ pub fn edit_check(
 /// items, so `before` is needed only when `items` holds copper the board
 /// already had: copper the edit made has new ids, and no finding naming it
 /// can be in `before`.
+///
+/// It does not yet refuse an incomplete `before`; enforce that when #4139 is built.
 pub fn added_on(
     before: Option<&CheckReport>,
     after: &CheckReport,
