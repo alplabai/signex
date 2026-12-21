@@ -93,7 +93,37 @@ client name or a right.
 
 ## Append
 
-`append_line` (`app/agent/journal/append.rs`):
+Every line is written through the `JournalSink` port (IO grant series S4;
+ADR-0006, port table). The port takes a project root, one of the three
+journals and the line; it never takes a path, so nothing written through it
+lands anywhere but `.signex/agent-edits.jsonl`, `agent-access.jsonl`,
+`agent-admission.jsonl` and their lock file. The native adapter
+(`signex-io-native`, `NativeJournalSink`) reaches each file through the
+project's held root (`ScopedFs`, `signex-io-platform-fs`), under the scope
+admission stamped for the line:
+
+1. `.signex/` is made beneath the held root when it is missing; a link or
+   anything but a folder at that name is refused (`LinkAtName`), and nothing
+   is written through it.
+2. The sibling `agent-journal.lock` is made (owner-only, never through a link
+   or a hard link) and an exclusive advisory lock is taken on it
+   (`File::lock`). Every journal shares it.
+3. If the journal ends without a newline (a crash cut its last line), the
+   write starts with one.
+4. The line and its newline are appended in one write to the journal, made
+   owner-only when it is new; a link or a hard-linked file at its name is
+   refused and its target untouched.
+5. Still under the lock, the journal is rotated if it is over the cap.
+
+The caller gets no rename, delete or other write through the port: the
+rotation's temporary file and rename are the adapter's own.
+
+### The writer before S4
+
+The direct writer below (`append_line`, `app/agent/journal/append.rs`) is what
+wrote the journals before S4. No app path calls it now; it stays, with its
+tests, until the maintainer decides how those tests move to the port (S4
+report):
 
 1. `.signex/` is created with `create_dir`, never `create_dir_all`, and opened
    once. On Unix that is `O_DIRECTORY | O_NOFOLLOW`, so a link or a file of that
@@ -141,10 +171,9 @@ at most `n / 64` lines (no entry is shorter), so the lines are only counted
 above that. Over the cap, the journal is rotated down to 90 % of it (so a
 journal that was just rotated is not rewritten by the next append, only once it
 is past the cap again): two passes over the file in 64 KiB chunks, the first
-counting its lines, the second copying all but the oldest into a private
-temporary file (`agent-*.jsonl.<pid>-rot.tmp`, covered by the managed `*.tmp`
-rule) that is renamed over the journal, and the folder is synced after the
-rename (as `atomic_write` does). Memory stays constant, whatever the
+counting its lines, the second streaming all but the oldest into a private
+temporary file that is renamed over the journal (`Root::write_from` of
+`signex-io-platform-fs`, which syncs the folder after the rename). Memory stays constant, whatever the
 size, and there is no size at which rotation gives up. A reader sees the old
 file or the new one. Lines a reader does not understand are kept as the bytes
 they are while they are within the newest lines. Lines dropped stay in git
@@ -192,7 +221,30 @@ table and the problems on standard error; it writes nothing.
 ## Writing without blocking
 
 `update` only puts a line on an ordered per-project queue
-(`journal/queue.rs`). One task per project at a time appends what waits, on a
+(`journal/queue.rs`), stamped first (`journal/enqueue.rs`). Admission stamps
+each line for the project instance it belongs to (`admit_journal`): the
+stamp reaches that project's root alone, is tied to the project's own bind
+(ADR-0008 D4), issues nothing but the append, and is made for the subject
+the line is about (the agent for an edit or access line, the decision's
+subject for an admission line). Making it runs no decision and journals
+nothing, so writing an admission line never journals itself. Two projects
+open in one folder have a queue each: their lines, stamps and closes stay
+apart.
+
+- **While the project's bind runs**, its lines wait, in order, and are
+  stamped when it lands.
+- **A project with no bind** (the bind was refused, on a volume without a
+  stable identity for instance, or never made) gets no journal: each line is
+  not written, and that is said in Messages as a line that was not written.
+  It is not kept for a later open: a line is only ever written under the
+  stamp of the open it belongs to. Before S4 these lines were written by the
+  direct writer (DECISIONS, 2026-12-21).
+- **At a project's close** its lines that had not started are taken, its own
+  writes in flight are waited for (at most 10 s, said if it ran out), the
+  taken lines are written under the stamps they were queued with, and only
+  then is its folder released. Another project's writes are never waited for.
+
+One task per project at a time appends what waits, on a
 worker, in the order the events happened; the time of a line is taken in
 `update`, when the event happens, not by the task. An admission line is often
 decided where no task can be returned (a socket request's gate, owed work met
