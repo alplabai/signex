@@ -3160,8 +3160,8 @@ for a `failed` or `stale` check; `code` is the catalog id of the DRC note
 check `preview_not_applied`, `rules_not_compiled` or `check_failed`, and
 for a `stale` one `board_closed` or `board_changed`. `novelty`, for an
 `incomplete` check, is `certain`, or `uncertain` when the `before` pass
-was incomplete or did not run: the partial findings may then include ones
-the board already had. When the `before` pass did not run, the `after`
+was incomplete or failed (`check_failed`): the partial findings may then
+include ones the board already had. When the `before` pass failed, the `after`
 pass's findings on the edit's copper are all kept as partial findings. A
 caution (a rule that lowers a clearance, one below the fab floor) is no
 gap, as in Validate. An incomplete check is never a baseline: its
@@ -3180,7 +3180,8 @@ check publishes no finding. Awaiting maintainer confirmation, everything
 else above: the `status`, `passes` and `reasons` fields; the `reasons`
 codes (the note's catalog id, `unclassified`, `before` with `check_failed`,
 the `failed` codes and the `stale` codes); the incomplete `drc_summary`
-text; a caution being no gap; the gaps staying out of `check_drc`'s JSON;
+text; reading coverage from `drc_coverage.status`, never from the English
+of `drc_summary`; a caution being no gap; the gaps staying out of `check_drc`'s JSON;
 `novelty` `certain` when no `before` pass ran because the edit pushed no
 tracks; the `failed` and `stale` statuses; the drag answer's
 `drc_coverage`; the Messages and Command Log warnings; and counting a
