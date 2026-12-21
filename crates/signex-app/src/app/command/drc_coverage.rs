@@ -96,10 +96,30 @@ pub(super) fn incomplete_summary(coverage: &EditCoverage, count: usize) -> Strin
 pub(crate) fn checked_row_outcome(found: &CheckResult) -> LogOutcome {
     match found {
         Ok(checked) if checked.complete().is_some() => LogOutcome::Ok(None),
-        Ok(_) => LogOutcome::Warn("its DRC check is incomplete".to_string()),
-        Err(failure) => LogOutcome::Warn(format!("its DRC check did not run: {}", failure.why)),
+        Ok(_) => LogOutcome::Warn(INCOMPLETE_ROW.to_string()),
+        Err(failure) => LogOutcome::Warn(format!("{FAILED_ROW}{}", failure.why)),
     }
 }
+
+/// The Command Log outcome of the person's run answered at once, with no
+/// check in flight: a warning when its answer's `drc_coverage` says the
+/// check failed or is incomplete, read from `status`; `None` otherwise.
+pub(crate) fn answered_row_outcome(answer: &Value) -> Option<LogOutcome> {
+    let coverage = answer.get("drc_coverage")?;
+    match coverage.get("status")?.as_str()? {
+        "incomplete" => Some(LogOutcome::Warn(INCOMPLETE_ROW.to_string())),
+        "failed" => {
+            let why = coverage["reasons"][0]["message"]
+                .as_str()
+                .unwrap_or_default();
+            Some(LogOutcome::Warn(format!("{FAILED_ROW}{why}")))
+        }
+        _ => None,
+    }
+}
+
+const INCOMPLETE_ROW: &str = "its DRC check is incomplete";
+const FAILED_ROW: &str = "its DRC check did not run: ";
 
 /// The one WARN line of a route's check that is incomplete or failed.
 pub(super) fn warn_route(found: &CheckResult) {

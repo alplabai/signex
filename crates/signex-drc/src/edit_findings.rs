@@ -65,7 +65,7 @@ impl EditCoverage {
     }
 }
 
-/// [`edit_check`] when the check before the edit did not run (`failed`,
+/// [`edit_check`] when the check before the edit failed (`failed`,
 /// its one gap): the findings of `after` on `items`, partial, since none
 /// can be told new or old; the after pass's own findings are kept.
 pub fn edit_check_before_failed(
@@ -82,8 +82,9 @@ pub fn edit_check_before_failed(
     }
 }
 
-/// [`added_on`], with what each report did not cover
-/// ([`CheckReport::coverage_gaps`]); a caution is no gap.
+/// The findings of `after` on `items` the edit added (`added_on`: an
+/// incomplete `before` takes none away), with what each report did not
+/// cover ([`CheckReport::coverage_gaps`]); a caution is no gap.
 pub fn edit_check(
     before: Option<&CheckReport>,
     after: &CheckReport,
@@ -105,13 +106,16 @@ pub fn edit_check(
 /// already had: copper the edit made has new ids, and no finding naming it
 /// can be in `before`.
 ///
-/// It does not yet refuse an incomplete `before`; enforce that when #4139 is built.
-pub fn added_on(
+/// An incomplete `before` is no baseline (#4141, #4139): nothing is taken
+/// away by it, every finding on `items` is kept, and the caller's coverage
+/// makes their novelty uncertain.
+pub(crate) fn added_on(
     before: Option<&CheckReport>,
     after: &CheckReport,
     items: &BTreeSet<String>,
 ) -> Vec<Finding> {
-    let earlier: BTreeSet<&str> = (before.iter())
+    let baseline = before.filter(|report| report.coverage_gaps().is_empty());
+    let earlier: BTreeSet<&str> = (baseline.iter())
         .flat_map(|report| report.findings.iter())
         .map(|finding| finding.key.as_str())
         .collect();

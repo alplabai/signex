@@ -73,6 +73,9 @@ fn logged_outcome(app: &Signex, command: &AppCommandId, outcome: &CommandOutcome
         CommandOutcome::Deferred { ticket } if app.owes_copper_check(*ticket) => {
             LogOutcome::Warn("waiting for its DRC check".to_string())
         }
+        // A check that failed before its worker started (#4141).
+        CommandOutcome::Answered(answer) => crate::app::command::answered_row_outcome(answer)
+            .unwrap_or_else(|| dispatch_outcome(command.as_str(), outcome)),
         _ => dispatch_outcome(command.as_str(), outcome),
     }
 }

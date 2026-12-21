@@ -138,7 +138,7 @@ pub(super) fn warn_of(found: &CheckResult, dragged: &BTreeSet<String>) {
     match found {
         Ok(checked) => {
             let findings = checked.complete().unwrap_or_else(|| checked.partial());
-            warn_shorts(findings, dragged);
+            warn_shorts(findings, dragged, checked.coverage().is_novelty_certain());
             if let Some(gaps) = drc_coverage::gaps_said(checked.coverage()) {
                 crate::diagnostics::log_warning(format!(
                     "The check of the copper the footprint move dragged is incomplete: {gaps}"
@@ -152,15 +152,25 @@ pub(super) fn warn_of(found: &CheckResult, dragged: &BTreeSet<String>) {
     }
 }
 
-/// One WARN line per piece of dragged copper in each new short.
-fn warn_shorts(findings: &[Finding], moved: &BTreeSet<String>) {
+/// One WARN line per piece of dragged copper in each short; a short is
+/// said to be new only when the check before the move covered the board
+/// (`is_new`), since otherwise the board may have had it already (#4141).
+fn warn_shorts(findings: &[Finding], moved: &BTreeSet<String>, is_new: bool) {
     let shorts = (findings.iter()).filter(|f| f.rule == ViolationKind::Short.rule_id());
     for short in shorts {
         for track in short.items.iter().filter(|item| moved.contains(*item)) {
-            crate::diagnostics::log_warning(format!(
-                "Track {track}, dragged by the move, now touches another net's copper ({})",
-                short.message
-            ));
+            let message = &short.message;
+            crate::diagnostics::log_warning(if is_new {
+                format!(
+                    "Track {track}, dragged by the move, now touches another net's copper ({message})"
+                )
+            } else {
+                format!(
+                    "Track {track}, dragged by the move, touches another net's copper; whether \
+                     the move made this short is uncertain, the check before it was incomplete \
+                     ({message})"
+                )
+            });
         }
     }
 }

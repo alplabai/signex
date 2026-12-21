@@ -95,7 +95,7 @@ pub(super) fn quick_route(app: &mut Signex, path: &Path, extra: &[&str]) -> Valu
 }
 
 /// The ids of the tracks and vias the answer says the route made.
-fn made_ids(answer: &Value) -> Vec<String> {
+pub(super) fn made_ids(answer: &Value) -> Vec<String> {
     let listed = |key: &str| answer[key].as_array().cloned().unwrap_or_default();
     (listed("tracks").into_iter().chain(listed("vias")))
         .map(|item| item["id"].as_str().expect("an id").to_string())

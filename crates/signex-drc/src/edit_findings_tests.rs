@@ -103,6 +103,39 @@ fn a_gap_only_before_the_edit_makes_novelty_uncertain() {
     assert_eq!(checked.partial().len(), 1);
 }
 
+/// #4141, #4139: an incomplete check before the edit is no baseline. A
+/// finding it shares by key with the check after is kept, partial, with
+/// novelty uncertain, never taken away as old.
+#[test]
+fn an_incomplete_baseline_takes_away_no_finding_it_shares() {
+    let shared = finding("k", &["t1", "t9"]);
+    let before = skipped(vec![shared.clone()], "pour p not filled", POUR);
+    let after = report(vec![shared.clone()]);
+    let items = ids(&["t1"]);
+
+    assert_eq!(
+        added_on(Some(&before), &after, &items),
+        vec![shared.clone()]
+    );
+    let checked = edit_check(Some(&before), &after, &items);
+    assert_eq!(checked.complete(), None);
+    assert_eq!(checked.partial(), [shared]);
+    assert!(!checked.coverage().is_novelty_certain());
+}
+
+/// The control: the same finding in a complete check before the edit is
+/// old, and taken away.
+#[test]
+fn a_complete_baseline_takes_away_the_finding_it_shares() {
+    let shared = finding("k", &["t1", "t9"]);
+    let before = report(vec![shared.clone()]);
+    let after = report(vec![shared]);
+    let checked = edit_check(Some(&before), &after, &ids(&["t1"]));
+
+    assert_eq!(checked.complete(), Some(&[][..]));
+    assert!(checked.coverage().is_novelty_certain());
+}
+
 /// #4141: the check before the edit failed: the after pass's findings on
 /// the copper are kept, as partial ones whose novelty is uncertain.
 #[test]

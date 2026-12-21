@@ -64,12 +64,23 @@ fn a_dragging_move_beside_a_failed_pour_warns_in_its_reply() {
     let coverage = &reply["data"]["drc_coverage"];
     assert_eq!(coverage["status"], "incomplete", "{reply}");
     assert_eq!(coverage["passes"], json!(["after", "before"]), "{reply}");
+    assert_eq!(coverage["novelty"], "uncertain", "{reply}");
+    assert!(
+        reply["data"].get("drc").is_none(),
+        "a drag has no drc: {reply}"
+    );
     assert_eq!(incomplete_lines(&reply), 1, "{:?}", lines(&reply));
     let said = lines(&reply);
+    let short = (said.iter()).filter(|line| line.contains("touches another net's copper"));
+    let short: Vec<&String> = short.collect();
+    assert_eq!(short.len(), 1, "the short is still said once: {said:?}");
     assert!(
-        said.iter()
-            .any(|line| line.contains("now touches another net's copper")),
-        "the short is still said: {said:?}"
+        short[0].contains("whether the move made this short is uncertain"),
+        "the check before was incomplete, so the short is not called new: {said:?}"
+    );
+    assert!(
+        !said.iter().any(|line| line.contains("now touches")),
+        "{said:?}"
     );
     assert_settled(&app, in_flight);
 }

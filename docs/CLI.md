@@ -3143,16 +3143,26 @@ when it is there, never the English of `drc_summary`:
   `drc_coverage.partial_findings`, in the same finding shape. `drc_summary`
   says the check is incomplete. A Messages WARN line says it too, once per
   edit, with the reasons.
-- `failed`: the check did not run (a dry run whose commands would not
-  apply, rules that did not compile, a check that failed in its worker).
-  `drc` is `null`; the edit itself landed, once. A Messages WARN line says
-  why.
+- `failed`: the check did not run. `drc` is `null` and a Messages WARN
+  line says why. A failed check is never a failed edit: the answer is
+  still `answered`, and nothing is retried.
+  - After an applied edit (rules that did not compile,
+    `rules_not_compiled`; a check that failed in its worker,
+    `check_failed`) the edit landed, once, as one undo step.
+  - On a dry run (`preview_not_applied`: the dry run's commands would not
+    apply to a copy of the board) nothing was edited, as for every dry
+    run; there is no board after the edit to check.
 - `stale`: the board was closed or changed before the check landed, as
   above. No finding of any kind is published and no WARN line is said.
 
-`passes` lists the checks that ran: `after` (the board after the edit),
-then `before` when the edit moved copper the board already had (a pushed
-track, dragged copper). `reasons` lists what was not covered, each
+`passes` lists the checks that were attempted: `after` (the board after
+the edit), then `before` when the edit moved copper the board already had
+(a pushed track, dragged copper). A `before` pass that failed is still
+listed; its failure is its `reasons` entry (`pass` `before`, `code`
+`check_failed`), and `novelty` is `uncertain`. A route that pushed nothing
+attempts no `before` pass: every piece of copper it made has a new id, so
+no finding before the edit can name it, and `novelty` is `certain`.
+`reasons` lists what was not covered, each
 `{"pass", "code", "message"}`: `pass` is `after` or `before`, or `null`
 for a `failed` or `stale` check; `code` is the catalog id of the DRC note
 (`drc-note-pour-not-filled`, say), `unclassified` for a note without one,
@@ -3164,29 +3174,26 @@ was incomplete or failed (`check_failed`): the partial findings may then
 include ones the board already had. When the `before` pass failed, the `after`
 pass's findings on the edit's copper are all kept as partial findings. A
 caution (a rule that lowers a clearance, one below the fab floor) is no
-gap, as in Validate. An incomplete check is never a baseline: its
-findings are only ever read as partial, and a later comparison (#4139)
-must not take them for a full run.
+gap, as in Validate; a clearance taken from the default (none set, or 0)
+is a gap, so an assumed constraint stays visible. An incomplete check is
+never a baseline: an incomplete `before` pass takes no finding away from
+the `after` one, even one with the same key, so each is kept as partial
+with `novelty` `uncertain`. `check_drc`'s JSON is unchanged.
 
 `drc` is a list only for a complete check, so a client written before
 #4141 that reads `"drc": null` as "not checked" stays safe. A drag answer
-has no `drc`; its `drc_coverage` is the same object, and its WARN lines
-name the shorts of the copper the check covered.
+has no `drc`, except a stale one, which keeps the `"drc": null` and
+`drc_reason` it had before #4141; its `drc_coverage` is the same object.
+Its WARN lines name the shorts of the copper the check covered: "now
+touches another net's copper" only when `novelty` is `certain`, else that
+whether the move made the short is uncertain. A person's run whose check
+is incomplete or failed, whether it failed at once or in its worker,
+settles its Command Log row as a warning.
 
-Decided: a complete answer is unchanged; an incomplete one answers
-`"drc": null` with `drc_coverage.partial_findings`; `novelty` is
-`uncertain` when the check before the edit failed or is incomplete; when it
-failed, the after findings are kept as partial; a stale check publishes no
-finding; an incomplete check is never a baseline. Awaiting maintainer confirmation, everything
-else above: the `status`, `passes` and `reasons` fields; the `reasons`
-codes (the note's catalog id, `unclassified`, `before` with `check_failed`,
-the `failed` codes and the `stale` codes); the incomplete `drc_summary`
-text; reading coverage from `drc_coverage.status`, never from the English
-of `drc_summary`; a caution being no gap; the gaps staying out of `check_drc`'s JSON;
-`novelty` `certain` when no `before` pass ran because the edit pushed no
-tracks; the `failed` and `stale` statuses; the drag answer's
-`drc_coverage`; the Messages and Command Log warnings; and counting a
-default or 0 clearance as incomplete.
+These rules were decided by Hakan (2026-12-20 and 2026-12-21). No tagged
+release contains the ambiguous answer (28 remote tags checked,
+2026-12-21); untagged builds and independent backports are not covered by
+this check.
 
 Refused with the reason, nothing changed: a pad that is not on the board or
 names more than one pad, a layer the board does not have, a net it does not

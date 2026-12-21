@@ -14,7 +14,7 @@ use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
 use super::drc_answer_tests::{
-    across, answered, board, landed, open, pad, quick_route, route_dispatched, track,
+    across, answered, board, landed, made_ids, open, pad, quick_route, route_dispatched, track,
 };
 use crate::app::command::copper_findings::{self, CheckFailure};
 use crate::app::command::failed_pour_fixture::with_failed_pour;
@@ -190,11 +190,35 @@ fn a_failed_check_before_keeps_the_after_findings_as_partial() {
     assert!(short, "the after pass's short is kept: {answer}");
 }
 
-/// The Messages lines logged since `mark` that say a check is incomplete,
-/// as a headless run's result line carries them (`signex-cli`'s
-/// `messages_since` around the command).
-fn incomplete_lines_since(mark: Option<u64>) -> usize {
-    (crate::app::agent::messages_since(mark).into_iter())
+/// #4141 (Hakan, 2026-12-21): a route that pushed nothing runs no check
+/// before it, and its novelty is `certain`, only because every piece of
+/// copper it made has an id the board did not have, so no earlier finding
+/// can name it. This pins that identity invariant.
+#[test]
+fn a_route_that_pushes_nothing_makes_only_fresh_ids() {
+    let existing = track(77, (0.0, 5.0), (10.0, 5.0), 2);
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open(dir.path(), with_failed_pour(board(vec![existing]), false));
+    let before = app.document_state.pcb_board(&path).unwrap();
+    let had: BTreeSet<String> = (before.segments.iter().map(|t| t.uuid))
+        .chain(before.vias.iter().map(|v| v.uuid))
+        .chain(before.free.arcs.iter().map(|a| a.uuid))
+        .map(|id| id.to_string())
+        .collect();
+    let answer = quick_route(&mut app, &path, &[]);
+
+    let made = made_ids(&answer);
+    assert!(!made.is_empty(), "the route made copper: {answer}");
+    assert!(made.iter().all(|id| !had.contains(id)), "{made:?} {had:?}");
+    assert_eq!(coverage(&answer)["passes"], json!(["after"]), "{answer}");
+    assert_eq!(coverage(&answer)["novelty"], "certain", "{answer}");
+}
+
+/// The Messages lines this test's thread logged in `lines` that say a
+/// check is incomplete. Read from a `Capture`, not the shared ring, so a
+/// test running beside it on another thread adds none (#4130).
+fn incomplete_lines(lines: &[crate::diagnostics::DiagnosticEntry]) -> usize {
+    (lines.iter())
         .filter(|line| line.message.contains("is incomplete"))
         .count()
 }
@@ -206,11 +230,11 @@ fn a_headless_route_beside_a_failed_pour_says_incomplete_once() {
     let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = open(dir.path(), with_failed_pour(board(vec![]), false));
-    let mark = crate::diagnostics::newest_entry_id();
+    let capture = crate::diagnostics::Capture::begin();
     let answer = quick_route(&mut app, &path, &[]);
 
     assert_eq!(coverage(&answer)["status"], "incomplete", "{answer}");
-    assert_eq!(incomplete_lines_since(mark), 1);
+    assert_eq!(incomplete_lines(&capture.finish()), 1);
 }
 
 /// The same route undone before its check lands, settled as a headless run
@@ -222,22 +246,22 @@ fn a_stale_headless_route_beside_a_failed_pour_says_nothing() {
     let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = open(dir.path(), with_failed_pour(board(vec![]), false));
-    let mark = crate::diagnostics::newest_entry_id();
+    let capture = crate::diagnostics::Capture::begin();
     let (ticket, task) = route_dispatched(&mut app, &path);
     let undone = app.document_state.undo_board(&path).expect("undoes");
     assert!(undone, "the route is taken back");
     let answer = landed(&mut app, ticket, task);
 
     assert_eq!(coverage(&answer)["status"], "stale", "{answer}");
-    assert_eq!(incomplete_lines_since(mark), 0);
+    assert_eq!(incomplete_lines(&capture.finish()), 0);
 }
 
-/// PENDING MAINTAINER DECISION (#4141): a board that sets no clearance, or
-/// sets it to 0, is checked at the default clearance, which DRC notes as
-/// an incomplete check (as Validate counts it), so the route answers
-/// incomplete. This test flips if the default clearance is ruled no gap.
+/// #4141 (Hakan, 2026-12-21): a board that sets no clearance, or sets it
+/// to 0, is checked at the default clearance, which DRC notes as an
+/// incomplete check, as Validate counts it: an assumed constraint stays
+/// visible to the caller, so the route answers incomplete.
 #[test]
-fn a_route_on_a_board_without_a_set_clearance_is_incomplete_pending_decision() {
+fn a_route_on_a_board_without_a_set_clearance_is_incomplete() {
     let unset = json!({"grid_size": 0.5, "trace_width": 0.25});
     let zero = json!({"grid_size": 0.5, "trace_width": 0.25, "clearance": 0.0});
     for setup in [unset, zero] {

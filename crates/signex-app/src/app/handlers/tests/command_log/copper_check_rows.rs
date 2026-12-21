@@ -165,9 +165,11 @@ fn a_persons_route_with_an_incomplete_check_settles_its_row_as_a_warning() {
     assert_eq!(row.outcome, incomplete);
 }
 
-/// The Messages panel's lines since `mark` that say a check is incomplete.
-fn incomplete_lines_since(mark: Option<u64>) -> usize {
-    (crate::diagnostics::entries_since(mark).entries.into_iter())
+/// The Messages lines this test's thread logged in `lines` that say a
+/// check is incomplete. Read from a `Capture`, not the shared ring, so a
+/// test running beside it on another thread adds none (#4130).
+fn incomplete_lines(lines: &[crate::diagnostics::DiagnosticEntry]) -> usize {
+    (lines.iter())
         .filter(|entry| entry.message.contains("is incomplete"))
         .count()
 }
@@ -188,10 +190,40 @@ fn a_persons_incomplete_route_says_so_once_in_messages() {
     let dir = tempfile::tempdir().unwrap();
     let board = crate::app::command::failed_pour_fixture::with_failed_pour(board_value(), false);
     let (mut app, path) = app_with(dir.path(), board);
-    let mark = crate::diagnostics::newest_entry_id();
+    let capture = crate::diagnostics::Capture::begin();
     run_logged_and_landed(&mut app, "place_board_quick_route", &route_operands(&path));
 
-    assert_eq!(incomplete_lines_since(mark), 1);
+    assert_eq!(incomplete_lines(&capture.finish()), 1);
+}
+
+/// #4141: a person's route answered at once because its check could not
+/// start (no worker, nothing deferred) settles its row as a warning, not
+/// Ok; an answer without coverage stays Ok.
+#[test]
+fn a_persons_route_whose_check_failed_at_once_settles_its_row_as_a_warning() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let command = AppCommandId::new("place_board_quick_route").expect("an id");
+    let operands = route_operands(&path);
+    let texts: Vec<&str> = operands.iter().map(String::as_str).collect();
+    let args = CommandArgs::parse_operands(&command, &texts).expect("operands parse");
+    let failed = json!({"drc": null, "drc_coverage": {
+        "status": "failed", "passes": [],
+        "reasons": [{"pass": null, "code": "rules_not_compiled", "message": "a rule is wrong"}]
+    }});
+    let clean = json!({"drc": []});
+    for (answer, expected) in [
+        (
+            failed,
+            LogOutcome::Warn("its DRC check did not run: a rule is wrong".to_string()),
+        ),
+        (clean, LogOutcome::Ok(None)),
+    ] {
+        let _ = app.logged_command(&command, operands_of(&args), None, |_| {
+            (CommandOutcome::Answered(answer), iced::Task::none())
+        });
+        assert_eq!(newest(&app).outcome, expected);
+    }
 }
 
 /// #4141: the same route undone before its check lands says nothing in
@@ -202,7 +234,7 @@ fn a_persons_stale_incomplete_route_says_nothing_in_messages() {
     let dir = tempfile::tempdir().unwrap();
     let board = crate::app::command::failed_pour_fixture::with_failed_pour(board_value(), false);
     let (mut app, path) = app_with(dir.path(), board);
-    let mark = crate::diagnostics::newest_entry_id();
+    let capture = crate::diagnostics::Capture::begin();
     let command = AppCommandId::new("place_board_quick_route").expect("an id");
     let operands = route_operands(&path);
     let texts: Vec<&str> = operands.iter().map(String::as_str).collect();
@@ -221,7 +253,7 @@ fn a_persons_stale_incomplete_route_says_nothing_in_messages() {
         .settle(&mut app, task)
         .expect("the check lands");
 
-    assert_eq!(incomplete_lines_since(mark), 0);
+    assert_eq!(incomplete_lines(&capture.finish()), 0);
     let row = app.ui_state.command_log.log.row(seq).expect("the row");
     assert_eq!(row.outcome, LogOutcome::Ok(None));
 }
