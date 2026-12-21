@@ -102,7 +102,8 @@ pub(super) fn view_switch<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
     container(switch).width(TS.body * SWITCH_WIDTH_EM).boxed()
 }
 
-/// Run DRC: off while a check runs or the project's board is not open.
+/// Run DRC: off while a Run DRC runs or the project's board is not open;
+/// a `check_drc` in flight is superseded (#4093).
 pub(super) fn run_drc<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
     let (i18n, tokens, id) = (frame.i18n, frame.tokens, frame.id);
     let r = resolve(tokens);

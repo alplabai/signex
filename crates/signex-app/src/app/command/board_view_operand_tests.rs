@@ -204,6 +204,26 @@ fn used_on_and_the_active_layer_run_from_the_panel_and_the_commands() {
     assert_eq!(app.pcb_layer_view(&path).active(), BOTTOM);
 }
 
+/// #4120: `set_active_layer` refuses a name that is no layer, or a layer
+/// the board does not have, naming the board's layers; the active layer
+/// stays.
+#[test]
+fn an_active_layer_the_board_lacks_is_refused_naming_its_layers() {
+    let (mut app, path) = open();
+    for layer in ["layer=Inner1Copper", "layer=Top Layer"] {
+        let outcome = run(&mut app, &path, "set_active_layer", &[layer]);
+        let CommandOutcome::Disabled { reason } = &outcome else {
+            panic!("{layer}: {outcome:?}");
+        };
+        let why = signex_i18n::RenderTranslatable::render_en_us(reason);
+        assert!(
+            why.contains("is not a layer of this board; its layers are TopCopper, BottomCopper"),
+            "{layer}: {why}"
+        );
+        assert_eq!(app.pcb_layer_view(&path).active(), TOP, "{layer}");
+    }
+}
+
 #[test]
 fn single_layer_mode_leaves_only_the_active_layer() {
     let (mut app, _path) = open();

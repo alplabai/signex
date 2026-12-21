@@ -14,7 +14,7 @@ use signex_engine::{BlockingStep, StepRevertRefusal, UndoGroupId};
 use signex_types::schematic::SchematicSheet;
 
 use super::apply::file_name;
-use super::land::land_sheets;
+use super::land::{land_sheets, revision_now};
 use crate::app::Signex;
 
 use super::super::operand_handlers::refused;
@@ -122,7 +122,7 @@ pub(super) fn revert_older(
     let plan: Vec<(PathBuf, Vec<UndoGroupId>)> = (members.iter())
         .map(|member| (member.clone(), vec![group]))
         .collect();
-    let label = format!("Agent: revert of {label}");
+    let label = super::step_label::revert_of(label);
     take_back_as_new_step(app, path, &plan, label, ("group", json!(group.get())))
 }
 
@@ -148,13 +148,15 @@ pub(super) fn take_back_as_new_step(
     if let Some(reason) = app.refuse_if_any_leased(&members, crate::extension::EditKind::Undo) {
         return refused(reason);
     }
+    // A sheet the take-back leaves as it is (a change and its undoing taken
+    // back together) gets no step and keeps its revision.
+    let engines = &app.document_state.engines;
+    sheets.retain(|(member, sheet)| (engines.get(member)).is_none_or(|e| !e.holds_sheet(sheet)));
     let (step, revisions) = match land_sheets(app, sheets, label) {
         Ok(landed) => landed,
         Err(reason) => return refused(reason),
     };
-    let revision = (revisions.iter())
-        .find(|(member, _)| member == path)
-        .map_or(0, |(_, revision)| *revision);
+    let revision = revision_now(app, path);
     let mut answer = json!({
         "reverted": true,
         "step": step.get(),
@@ -163,14 +165,14 @@ pub(super) fn take_back_as_new_step(
     if let Some(object) = answer.as_object_mut() {
         object.insert(named.0.to_string(), named.1);
     }
-    add_landed_sheets(&mut answer, &revisions);
+    add_landed_sheets(&mut answer, path, &revisions);
     (CommandOutcome::Answered(answer), Task::none())
 }
 
-/// A take-back that landed on more than one sheet lists each with the
-/// revision it left, under `sheets`.
-pub(super) fn add_landed_sheets(answer: &mut Value, revisions: &[(PathBuf, u64)]) {
-    if revisions.len() > 1
+/// A take-back that landed on a sheet other than the call's own, `path`,
+/// lists each sheet it landed on with the revision it left, under `sheets`.
+pub(super) fn add_landed_sheets(answer: &mut Value, path: &Path, revisions: &[(PathBuf, u64)]) {
+    if revisions.iter().any(|(member, _)| member != path)
         && let Some(object) = answer.as_object_mut()
     {
         let sheets: Vec<Value> = (revisions.iter())

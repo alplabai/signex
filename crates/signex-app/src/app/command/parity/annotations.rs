@@ -240,14 +240,15 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         Operand,
         &[ActiveDocument],
     ),
-    // The DRC results act on the board in view only (`drc_results_board`,
-    // handlers/pcb_drc_results.rs); Show also centres that window's camera
-    // (`center_on_world` reads the canvas `viewport`). The last DRC run
+    // Show acts on the board in view only (`drc_results_board`,
+    // handlers/pcb_drc_results.rs) and centres that window's camera
+    // (`center_on_world` reads the canvas `viewport`). Filter reads the named
+    // open board, in view or not (#4119). The last DRC run
     // (`document_state.pcb_drc`, `PcbDrc` in app/core/checks/drc.rs) is
     // core-bound session state, check results being an ADR-0006 core
     // category listed in scripts/uifree-state.txt, so it is no implicit input.
     (&["show_drc_violation"], Operand, &[ActiveDocument, Window]),
-    (&["filter_drc_results"], Operand, &[ActiveDocument]),
+    (&["filter_drc_results"], Operand, &[]),
     // The routing options (#2719) are the router's tool state (conflict and
     // corner mode, the route being drawn) and the tool form's width and via
     // size (`pcb_tool_defaults`).
@@ -448,6 +449,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // `drc_inputs`). The parts' 3D bodies are read from the open libraries
     // (`session_library_roots`, #3032).
     (&["run_drc"], Bridge, &[ActiveDocument, Settings]),
+    // #4123: the same run on the named board (`run_drc_on`), or with no
+    // `document` the board in view, as the bridge runs it.
+    (&["run_drc"], Operand, &[Settings]),
     // Checks read from memory, the active tab's render snapshot not used
     // (`erc_check_inputs`), confined by the origin. A project without rules
     // is checked with the machine's ERC overrides (`erc_rule_settings_quiet`)
@@ -499,7 +503,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "find_similar_items",
             // #1116: the named sheet's project, scanned off the UI thread.
             "list_image_assets",
-            // #2952: the named project's open sheets and classes.
+            // #2952: the named project's sheets (read off the UI thread,
+            // #4112) and classes.
             "list_diff_pairs",
             "layout_plan_get",
             "layout_plan_status",
@@ -537,6 +542,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "list_annotations",
             // #3067: the histories of the named sheet or project.
             "query_provenance",
+            // #4147: what holds the named document.
+            "query_document_holders",
             // #3522: the named sheet's timing diagrams; the lanes' nets
             // from the open sheets and the project's index in hand.
             "query_timing_diagrams",

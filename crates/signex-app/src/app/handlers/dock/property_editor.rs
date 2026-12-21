@@ -123,7 +123,10 @@ fn handle_dock_property_editor_message(
         crate::panels::PanelMsg::EditSymbolDesignator(uuid, new_value) => {
             // On a tab opened through a placement, this edits that
             // placement's designator (#1151).
-            let commands = app.designator_edit_commands(*uuid, new_value.clone());
+            // A refusal is already in Messages; nothing to apply.
+            let commands = app
+                .designator_edit_commands(*uuid, new_value.clone())
+                .unwrap_or_default();
             app.apply_engine_commands(commands, true, true);
         }
         crate::panels::PanelMsg::EditSymbolValue(uuid, new_value) => {

@@ -48,7 +48,7 @@ impl<'a> FootprintPreview<'a> {
     /// Paint on the board ground with the board palette, as the PCB canvas
     /// does in every theme.
     pub fn with_theme_tokens(mut self, tokens: &signex_types::theme::ThemeTokens) -> Self {
-        self.graphite = Some((graphite_look_for(tokens).bg, LayerPalette::Board));
+        self.graphite = Some(board_look(tokens));
         self
     }
 
@@ -285,64 +285,81 @@ impl FootprintPreview<'_> {
         if state.shown_view.replace(view) != view {
             state.cache.clear();
         }
-        let snap = SnapOptions::default();
         let bg = self.graphite.map_or(BACKDROP_BG, |(bg, _)| bg);
         if state.shown_bg.replace(Some(bg)) != Some(bg) {
             state.cache.clear();
         }
         let geometry = state.cache.draw(renderer, bounds.size(), |frame| {
             let area = Rectangle::new(Point::ORIGIN, bounds.size());
-            let look = BackdropLook {
-                bg,
-                grid: backdrop_grid(),
-                sketch: false,
-                snap: &snap,
-                grids: &[],
-                grid_origin: None,
-                board_grids: &[],
-                grid_shown: true,
-            };
-            draw_backdrop(frame, &camera, area, look);
-            // The legacy yellow crosshair does not read on the paper ground.
-            if self.graphite.is_none() {
-                draw_origin(frame, &camera);
-            }
-            let mut layers = self.model.layer_input();
-            if let Some((_, palette)) = self.graphite {
-                layers.palette = palette;
-            }
-            draw_layer_graphics(
-                frame,
-                &camera,
-                self.model.layer_graphics(),
-                Default::default(),
-                layers.palette,
-            );
-            draw_back_layers(
-                frame,
-                &camera,
-                self.model.silk_b(),
-                self.model.fab_b(),
-                layers.palette,
-            );
-            draw_fab(frame, &camera, self.model.fab_f(), layers.palette);
-            draw_silk(frame, &camera, &layers);
-            draw_courtyard(frame, &camera, &layers);
-            crate::renderer_scene_canvas::draw_scene_with_world_to_screen(
-                frame,
-                self.model.board_pads(),
-                |p| camera.world_to_screen((f64::from(p[0]), f64::from(p[1]))),
-                board_pad_options(camera.scale),
-            );
-            let mut unheld = layers;
-            unheld.pads = self.model.unheld_pads();
-            draw_pad_bodies(frame, &camera, &unheld);
-            // Numbers last so no pad covers a neighbour's number.
-            draw_pad_numbers(frame, &camera, &layers);
+            paint_footprint(frame, self.model, &camera, area, self.graphite);
             footprint_scale::draw_readouts(frame, area, camera.scale, self.model.bbox_mm());
         });
         vec![geometry]
     }
+}
+
+/// The board ground colour and palette a preview paints with in the theme
+/// of `tokens`, as the PCB canvas does in every theme.
+pub(crate) fn board_look(tokens: &signex_types::theme::ThemeTokens) -> (Color, LayerPalette) {
+    (graphite_look_for(tokens).bg, LayerPalette::Board)
+}
+
+/// The footprint preview's drawing of `model` in `area`, through `camera`,
+/// without the size readout and the scale bar: backdrop, the other layers'
+/// graphics, back side, fab, silk, courtyard, pads, then pad numbers.
+/// `graphite` is the ground and palette of [`board_look`]; `None` paints the
+/// paper ground with the origin cross. The document viewer draws a
+/// footprint with it too.
+pub(crate) fn paint_footprint(
+    frame: &mut canvas::Frame,
+    model: &PreviewFootprint,
+    camera: &FootprintCanvasState,
+    area: Rectangle,
+    graphite: Option<(Color, LayerPalette)>,
+) {
+    let snap = SnapOptions::default();
+    let look = BackdropLook {
+        bg: graphite.map_or(BACKDROP_BG, |(bg, _)| bg),
+        grid: backdrop_grid(),
+        sketch: false,
+        snap: &snap,
+        grids: &[],
+        grid_origin: None,
+        board_grids: &[],
+        grid_shown: true,
+    };
+    draw_backdrop(frame, camera, area, look);
+    // The legacy yellow crosshair does not read on the paper ground.
+    if graphite.is_none() {
+        draw_origin(frame, camera);
+    }
+    let mut layers = model.layer_input();
+    if let Some((_, palette)) = graphite {
+        layers.palette = palette;
+    }
+    let palette = layers.palette;
+    draw_layer_graphics(
+        frame,
+        camera,
+        model.layer_graphics(),
+        Default::default(),
+        palette,
+    );
+    draw_back_layers(frame, camera, model.silk_b(), model.fab_b(), palette);
+    draw_fab(frame, camera, model.fab_f(), palette);
+    draw_silk(frame, camera, &layers);
+    draw_courtyard(frame, camera, &layers);
+    crate::renderer_scene_canvas::draw_scene_with_world_to_screen(
+        frame,
+        model.board_pads(),
+        |p| camera.world_to_screen((f64::from(p[0]), f64::from(p[1]))),
+        board_pad_options(camera.scale),
+    );
+    let mut unheld = layers;
+    unheld.pads = model.unheld_pads();
+    draw_pad_bodies(frame, camera, &unheld);
+    // Numbers last so no pad covers a neighbour's number.
+    draw_pad_numbers(frame, camera, &layers);
 }
 
 /// The preview with its view held in the model: gestures are published, the

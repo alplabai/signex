@@ -432,6 +432,7 @@ query_block_diagram	-	f2929686b07ef725
 query_board_nets	-	f2929686b07ef725
 query_bom	-	f2929686b07ef725
 query_cross_references	-	f2929686b07ef725
+query_document_holders	-	f2929686b07ef725
 query_footprint_assignments	-	f2929686b07ef725
 query_library	-	f2929686b07ef725
 query_net_ties	-	f2929686b07ef725
@@ -526,6 +527,7 @@ send_to_back_of	-	4e7c417219dca1bf
 set_active_layer	Pcb	119d310e454dd5e4
 set_board_graphic	Pcb	0cb63c9a2aad9cbf
 set_board_origin	EditablePcb	22ecd9f10a206528
+set_board_outline	Pcb	0cb63c9a2aad9cbf
 set_board_panel	Pcb	0cb63c9a2aad9cbf
 set_board_room	Pcb	0cb63c9a2aad9cbf
 set_diff_pair_width	Pcb	0cb63c9a2aad9cbf
@@ -562,6 +564,7 @@ set_object_visible	Pcb	119d310e454dd5e4
 set_pad_shape	Pcb	0cb63c9a2aad9cbf
 set_pad_teardrop	Pcb	0cb63c9a2aad9cbf
 set_pad_thermal_relief	Pcb	0cb63c9a2aad9cbf
+set_part_text	-	4e7c417219dca1bf
 set_pour_corners	Pcb	0cb63c9a2aad9cbf
 set_pour_fill	Pcb	0cb63c9a2aad9cbf
 set_pour_properties	Pcb	0cb63c9a2aad9cbf

@@ -91,6 +91,12 @@ pub enum PlacedEditMsg {
         name: String,
         shown: bool,
     },
+    /// A pick in the Font row of a parameter text selected on its own
+    /// (#4070): `None` is the sheet's font.
+    ParameterFontPicked {
+        text_id: uuid::Uuid,
+        family: Option<String>,
+    },
 }
 
 /// What a text note's Rotation, Format and Justify rows set.

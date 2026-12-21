@@ -77,7 +77,7 @@ fn an_agent_applies_one_step_against_its_revision_and_reverts_only_that_step() {
     assert_eq!(applied["data"]["changed"], true);
     assert_eq!(
         applied["data"]["label"],
-        "Agent: place_junction, place_no_connect, place_net_label"
+        "Command client: place_junction, place_no_connect, place_net_label"
     );
     assert!(names_the_sheet(&applied["changed"]), "{applied}");
     let group = applied["data"]["group"].as_u64().expect("a group id");

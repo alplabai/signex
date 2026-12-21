@@ -55,6 +55,7 @@ mod cross_refs;
 mod documents;
 mod elements;
 mod find;
+mod holders;
 mod images;
 mod library;
 pub(crate) use library::{library_json, row_json, rows_answer};
@@ -142,6 +143,8 @@ const QUERY_IDS: &[&str] = &[
     "render_view",
     // #3067: the applied undo steps since a revision and who made them.
     "query_provenance",
+    // #4147: whether a document is editable here, and what holds it.
+    "query_document_holders",
     // #3666: the project's layout rules and modules.
     "get_schematic_layout_rules",
     "list_modules",
@@ -243,6 +246,10 @@ fn run_query(
             return Some(app.check_board_against_schematic(command, args));
         }
         "board_status" => return Some(app.board_status_query(command, args)),
+        // Waits for the board job when its counts are not kept yet.
+        "query_unrouted_connections" => {
+            return Some(app.query_unrouted_connections(command, args));
+        }
         // The project's rails against its parts, read off the UI thread.
         "query_rail_budget" => return Some(app.query_rail_budget(command, args)),
         // A sheet or a board drawn off the UI thread (#3075).
@@ -270,13 +277,14 @@ fn run_query(
             };
             return Some((outcome, Task::none()));
         }
-        // The Project tab's sections (#1689-#1693) and the project's
-        // differential pairs (#2952).
-        "project_settings" | "compare_variants" | "variant_bom" | "list_diff_pairs" => {
+        // The project's differential pairs (#2952), answered once its sheets
+        // that are not open are read (#4112).
+        "list_diff_pairs" => return Some(app.list_diff_pairs(command, args)),
+        // The Project tab's sections (#1689-#1693).
+        "project_settings" | "compare_variants" | "variant_bom" => {
             let answer = match id {
                 "compare_variants" => app.compare_variants(args),
                 "variant_bom" => app.variant_bom(args),
-                "list_diff_pairs" => app.list_diff_pairs(args),
                 _ => app.project_settings(args),
             };
             let outcome = match answer {
@@ -331,7 +339,6 @@ fn run_query(
         "bom_lines" => app.bom_lines(args),
         "measure_board" => app.measure_board(args),
         "query_board_nets" => app.query_board_nets(args),
-        "query_unrouted_connections" => app.query_unrouted_connections(args),
         "find_similar_items" => app.find_similar_items(args),
         "board_panel" => app.board_panel_query(args),
         "query_footprint_assignments" => app.query_footprint_assignments(args),
@@ -339,6 +346,7 @@ fn run_query(
         "search_parts" => app.search_parts_query(args),
         "query_library" => app.query_library(args),
         "query_provenance" => app.query_provenance(args),
+        "query_document_holders" => app.query_document_holders(args),
         "query_timing_diagrams" => {
             super::document_operands::named_sheet(app, args, "`query_timing_diagrams`")
                 .and_then(|sheet| app.query_timing_diagrams(&sheet))

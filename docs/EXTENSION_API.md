@@ -70,6 +70,8 @@ A test or a binary with its own runtime can install a set itself with
 | `name(&self) -> &str` | At install. | none, required |
 | `register(&mut self, points: &mut ExtensionPoints)` | Once, at install, in the order the binary listed the extensions. | adds nothing |
 | `update(&mut self, message: ExtensionMsg) -> Task<Message>` | For each `Message::Extension` addressed to this extension, and no other message. | does nothing |
+| `unreviewed_work_later(&self, closing: &Closing, reply: UnreviewedWorkReply)` | When a project closes or the application quits (see "Unreviewed work on close"). | answers what `unreviewed_work` returns |
+| `unreviewed_work(&self, closing: &Closing) -> Option<UnreviewedWork>` | Deprecated: by the default `unreviewed_work_later`, at once. | holds nothing |
 
 The extension object is its state. It lives in the application model, and
 after install only the update loop calls into it, so `update` is its one
@@ -255,6 +257,171 @@ if let Some(read) = cx.documents.read(self.document) {
   again, so a view reads the few ids it shows, not every document each
   frame.
 
+## Writing documents {#writing-documents}
+
+An extension changes a document by returning an ask from `update` (#4043,
+#4045). Each ask is a `Message::Extension` made by one of the functions
+below; the host runs it under the permissions of whoever started the
+request (see "Who asked") and answers with one reply message to the
+extension's own `update`. Nothing is written behind the application's back:
+every write goes through the path the application's own edits and saves
+take.
+
+| Ask | What it does | Reply |
+|---|---|---|
+| `submit_board_commands(owner, BoardCommandsRequest)` | Applies engine commands (`signex_engine::pcb::BoardCommand`) to one open board, named by its `DocumentId`, as one undo step labelled `label`, through `Signex::execute_board_commands` with a `CheckedStep`: the document lease, the read-only state and `expected_revision` are checked as for the application's own board edits. All commands apply, or none do. | `BoardCommandsApplied`: the board's new revision, or the refusal. |
+| `open_document_from_content(owner, path, LibraryContent)` | Opens a symbol (`SymbolFile`) or footprint (`FootprintFile`) as a normal editor tab at `path`: unwritten (nothing is on disk until a save), with undo and a revision. The read API and the catalog's read and edit commands see it, and it reads as unsaved until a save. | `DocumentOpened`: the document's revision, or the refusal. |
+| `replace_document_content(owner, path, LibraryContent, expected_revision)` | Replaces the whole content of a document the extension opened, as one undo step, keeping the document's own file id. Refused when the document moved past `expected_revision`, so the person's own edits are never overwritten. | `DocumentContentReplaced`: the new revision, or the refusal. |
+| `save_document(owner, path)` | Saves a document the extension opened through the normal save path: the library write target, confinement, server libraries and the project-local rule. A command client's save meets the rules a command client's save meets (an unlisted library is refused, not just warned about), also when the extension asks from a deferred task. | `DocumentSaved`, sent once the write has finished (not when it starts). |
+
+- **Refusals.** `WriteRefused` (`#[non_exhaustive]`) is `NotPermitted`
+  (the request was let in for less than the write needs), `Board` (the
+  board's own refusal, unchanged: a stale revision, a read-only or leased
+  board, an outline the board sketch owns, a command that fails) or
+  `Refused` (any other refusal; its text names the path). A refused write
+  changes nothing and adds no undo step; a refused save writes no file.
+- **Boards only take engine commands.** A command that replaces the whole
+  board (`ReplaceBoard`) is refused: it skips the engine's own checks. A
+  schematic sheet does not take engine commands from an extension in this
+  version: its edits are a different command set (`signex_engine::Command`)
+  with its own checks, so they are left to a later version.
+- **Opening refuses**, naming the path: a path that is not absolute, a path
+  whose extension does not match the content (`.snxsym`, `.snxfpt`),
+  content with no symbol or footprint, a file or folder already at the path,
+  a path another open or listed document holds, and the stock library.
+- **Revisions of a library document.** The revision of a symbol or footprint
+  document comes in the replies (`DocumentOpened`,
+  `DocumentContentReplaced`); `DocumentReader` reports it for sheets and
+  boards only.
+- **Only the extension's own documents.** A replace or a save names a
+  document the same extension opened from content; any other path, and a
+  document another extension opened, is refused. When the document's last
+  tab closes the extension no longer owns it, even when its unsaved draft
+  stays in the background: what opens at the path later is not the
+  extension's. The same holds when the person moves the document (a rename
+  or a Save As): what opens at either path afterwards is not the
+  extension's.
+- **The first save looks first.** A document no save of the extension has
+  written yet is saved only while nothing is at its path, so the write
+  never merges into a file that appeared since the open. A save while
+  another save of the same document is running is refused. A document the
+  person saved first with their own Save is refused too (the file at its
+  path is the person's); this version does not tell the two apart.
+
+### Who asked {#requester}
+
+`ExtensionMsg::requester()` says who started the request a message belongs
+to: `Requester::Person`, or `Requester::CommandClient { admitted }` for a
+request on the local socket or a headless run, where `admitted` is the
+`PermissionClass` its command was let in for (`Read`, `Edit` or
+`DiskWrite`, from the command's catalog row, as the permission mode or the
+person's answer let it in).
+
+- A message an extension makes carries the person. The host stamps the
+  requester on every `Message::Extension` an `update` returns, and on every
+  extension message inside another message that runs it (a dock message,
+  also one scoped to a window, and a row menu pick), at once or from a
+  deferred task, so a request the extension
+  passes to itself, through any number of its own messages, keeps the
+  original requester. A stamp is never looser than what the message
+  carried.
+- A write needs `Edit` (a board step, an open, a replace) or `DiskWrite` (a
+  save). A command client's request let in for less is refused with
+  `WriteRefused::NotPermitted`; it never asks the person a second time.
+- An extension command's message carries the requester of the run that
+  dispatched it. A message that arrives while a command client's request
+  runs and carries the person is that client's, for reads.
+
+### Adding a part to a library {#adding-a-part}
+
+`add_library_part(owner, NewPartRequest)` adds a new part to an open,
+writable project library as one library write (#4126): a symbol file, a
+footprint file and the row that binds both. The request names the library
+by its `.snxlib` file (`library`), an existing `table`, the new row's
+`part_number`, its `class` (empty is `generic`) and `description`, and the
+two files: `symbol`, a `SymbolFile` holding exactly one symbol, and
+`footprint`, a `FootprintFile` holding exactly one footprint. The reply,
+`LibraryPartAdded`, comes once the write has finished, with the library,
+the part number and either a `NewPart` (the table, the new row's `RowId`,
+its part number, the two files written and the row's revision) or the
+refusal.
+
+- **One write.** The write takes the library's write queue, after every
+  earlier write of that library, as the Library Browser's own row writes do.
+  The adapter writes the symbol file at `symbols/<symbol uuid>.snxsym` and
+  the footprint file at `footprints/<footprint uuid>.snxfpt` under the
+  library's write lock, inside the row write, and one commit takes the
+  row and both files. The new row is a draft bound to the part's symbol and
+  footprint, at their versions. As for every library save, the files on disk
+  are the write: when the commit fails after the `.snxlib` is written, the
+  part has still landed and its three files stay listed as uncommitted
+  changes until a later commit takes them. Once the part has landed, a
+  revision that cannot be read back gives a `NewPart` whose `revision` is
+  `None`, never a refusal.
+- **Capability.** The write needs `library-write`, which is
+  `PermissionClass::DiskWrite`. A command client's request let in for less
+  is refused with `WriteRefused::NotPermitted`; the reply carries the
+  original requester, as every reply does.
+- **Refusals**, each a `WriteRefused::Refused` whose text names the
+  `.snxlib` file and the reason: a library that is not open, the stock
+  library, a read-only library, an empty part number, a part number a row of
+  the library already holds, a table the library does not have, a symbol or
+  footprint file that does not hold exactly one, a library that keeps no
+  files (a library on a server), and, from the write itself, a symbol the
+  library already holds, a symbol an unreadable symbol file may hold (the
+  same check a symbol save makes) or a file already at either path.
+- **No half part.** A refused write changes nothing on disk. A write that
+  fails part way (a file, the `.snxlib`) removes every file and folder it
+  made before it answers, while it still holds the library's write lock
+  when the failure comes before the `.snxlib` is encoded; the reply names
+  any file it could not remove.
+
+## Revealing objects {#revealing-objects}
+
+```rust
+// in update:
+Task::done(reveal_objects(&owner, sheet_id, vec![part, wire]))
+```
+
+An extension moves the view to objects of a sheet or a board (#3896).
+`reveal_objects(owner, document, objects)` makes the ask: `document` is the
+`DocumentId` `DocumentReader` reads it by, `objects` the ids of its objects
+(a sheet object, or any object a board can select, as for canvas marks).
+The host focuses the document's tab, or opens the document when an open
+project only lists it, and frames its canvas so every object is in view.
+The framing is Jump to's: a box 2 mm larger than the objects on every
+side and at least 16 mm on a side, centred on them, so one sheet object
+is framed exactly as Jump to frames it (a 16 mm square on the point Jump
+to centres on). Several sheet objects count with their outlines, as the
+selection draws them, so a part's body is not cut off at the edge; a
+sheet object with no single point (a sheet symbol, bus entry, drawing or
+harness part) counts with its outline also when it is the only one. On a
+board an item counts with its outline, as its mark draws it. The
+selection is not changed. The owner's `update` receives one
+`ObjectsRevealed`, naming the document and the objects, with `Ok(())` or
+the refusal.
+
+- **Gone objects.** Every object is looked up before anything moves. When
+  the document does not hold one of them (any more), the reply is
+  `RevealRefused::Gone` with those ids in the order the request named them,
+  and the view stays where it was, also for the objects that are still
+  there.
+- **Refusals.** `RevealRefused` (`#[non_exhaustive]`) is also
+  `UnknownDocument` (no open or listed document has the id), `NotACanvas`
+  (a symbol, footprint, project, component row or block diagram),
+  `NoObjects` (an empty list) and `NotShown` (the document cannot be shown
+  in the main window now, for example while a window shows another sheet,
+  or an open it started did not finish in time, or the objects have no
+  extent to frame; its text says why).
+- **A document that is not open** is opened through the normal open path,
+  and the objects are looked up once it shows. When the read is not done
+  by then (another route was already opening the file), the reply is
+  `NotShown`; ask again once the document shows. A sheet or a board whose
+  tab was closed with unsaved edits gets its tab back with those edits,
+  and is revealed.
+- **Any requester.** A reveal only moves the view, so it needs no
+  permission class: a command client's request let in for reads may reveal.
+
 ## Extension points
 
 `register` fills one `ExtensionPoints` per extension, kept apart from every
@@ -271,6 +438,7 @@ other extension's. Each point is a field with a file of its own under
 | Message files | `messages: Messages` | GUI adapter, outside `app/core/` | open, see "Messages an extension ships" |
 | Canvas marks | `canvas_marks: CanvasMarks` | GUI adapter, outside `app/core/` | open, see "Canvas marks" |
 | Canvas overlays | `canvas_overlays: CanvasOverlays` | GUI adapter, outside `app/core/` | open, see "Canvas overlays" |
+| Canvas legend | `canvas_legend: CanvasLegends` | GUI adapter, outside `app/core/` | open, see "Canvas legend" |
 | Full-window surfaces | `full_window: FullWindowSurfaces` | GUI adapter, outside `app/core/` | open, see "Full-window surfaces" |
 | Title bar items | `title_bar: TitleBarItems` | GUI adapter, outside `app/core/` | open, see "Title bar item" |
 | New Project steps | `new_project: NewProjectSteps` | GUI adapter, outside `app/core/` | open, see "New Project steps and Project Options sections" |
@@ -296,6 +464,8 @@ in #2495:
   canvas draws them, no document, history or file ever holds them.
 - **Canvas overlays.** The same for free geometry: view state the host keeps
   and the canvas draws, never in a document, history or file.
+- **Canvas legend.** One small legend per extension in a canvas's
+  bottom-left corner: view state too, anchored to the screen (#4150).
 
 Text an extension shows goes through the `.ftl` catalogs like the rest of the
 application, its own messages included (see "Messages an extension ships");
@@ -319,6 +489,7 @@ that is the surface's state:
 | `is_hidden(&self, cx: ViewContext) -> bool` | A Start-screen section only, each time the Start screen is drawn (#3890). Pure, like `view`. | `false`, shown |
 | `escape(&self, cx: ViewContext) -> Option<ExtensionMsg>` | On Esc, and only for a full-window surface on screen or a shown dock panel; a Start-screen section is never asked (#4039; see "Esc in a surface"). Pure, like `view`. | `None`, the Esc goes on |
 | `file_dropped(&self, cx: ViewContext, path: &Path) -> Option<ExtensionMsg>` | For each file dropped on a window, and only for the view in front: a full-window surface on screen, else a shown dock panel (see "Files dropped on a surface"). Pure, like `view`. | `None`, the Gerber Viewer gets the file |
+| `key_pressed(&self, cx: ViewContext, press: &KeyPress) -> Option<ExtensionMsg>` | For a key press nothing else took, and only for the view that has the keyboard: a full-window surface on screen, a shown dock panel under the pointer, or a panel in its own window (#4151; see "Keys in a view"). Pure, like `view`. | `None`, the key goes on to the keymap |
 
 `ViewContext` carries the theme tokens and the language the window draws in,
 and the active context (`cx.context`, see "The active context"). It also
@@ -450,6 +621,41 @@ iced 0.14, so a view cannot tell where on the window the file landed: it
 takes the file for the whole window or not at all. The hover that comes
 before a drop is not forwarded; the Gerber Viewer keeps counting it.
 
+#### Keys in a view {#surface-keys}
+
+`ExtensionView::key_pressed` lets the view that has the keyboard act on a
+key, F2 to rename its open row for example (#4151). The host asks once per
+key press, and only one view has the keyboard:
+
+1. In the main window, the full-window surface on screen, if any.
+2. With none, the extension panel whose body the pointer is over, while
+   the main window shows it (docked in front of an expanded region, or
+   floating). The panel's header and tab are not its body; the whole area
+   between them is, below a short scrolled content too. A panel hidden,
+   closed or covered by a full-window surface loses the keyboard until the
+   pointer enters its body again.
+3. A key typed in a panel's own window asks that panel. A key typed in any
+   other window of its own (an undocked tab, a detached dialog, a Component
+   Preview) asks no view.
+
+Only a key nothing else took is asked, after the host's own keys and
+before the keymap: a focused text field keeps the keys it captures, as
+before; Esc goes to `escape` (see "Esc in a surface"); F1, Ctrl/Alt+1-8,
+the keys of an open dialog, menu or picker and the host panels' own keys
+(the Modules panel's F2, the Components table's arrows) come first. In the
+main window no view is asked while a dialog, card or menu is open over it.
+A bare modifier is never asked, nor the key that finishes a pending
+multi-key shortcut. `KeyPress` carries the key with the layout applied,
+the modifiers held and whether the press is a key repeat. It is
+`#[non_exhaustive]`, so it can grow: an extension's own test builds one
+with `KeyPress::new(key, modifiers).with_repeat(repeat)`.
+
+`Some(message)` uses the key: it is routed as a message the view sent
+(make it with `ExtensionMsg::for_view(owner, key, payload)`) and the keymap
+does not see the key. `None`, the default, leaves it to the keymap, so a
+view that does not implement the method changes nothing. A Start-screen
+section, a title bar item and a Project Options section are not asked.
+
 ### Dock panels
 
 ```rust
@@ -551,6 +757,60 @@ panel. The tab strip of the dock is unchanged. `with_chrome` and `set`
 work like `with_body`; the chrome is not part of the panel's identity, and
 the dock reads it from the registered kind. `PanelChrome` is
 `#[non_exhaustive]`.
+
+**The tab strip of a lone panel (`PanelTabStrip`, #4151).** By default
+(`PanelTabStrip::Always`) the dock draws the tab strip under a region
+whatever it holds. A panel that fills its region by itself registers
+`PanelTabStrip::HiddenWhenAlone`:
+
+```rust
+let chat = points.panels.add("ext.sample.chat", title_id, PanelPosition::Right, ChatView::default())?;
+points.panels.set(chat.with_tab_strip(PanelTabStrip::HiddenWhenAlone))?;
+```
+
+While it is the only panel docked in its region, the region draws no tab
+strip, and the body takes the strip's height. As soon as a second panel
+joins the region the strip is drawn again, with both tabs, and it goes
+again once the panel is alone. The title bar (or the panel's own header)
+keeps its collapse and close. While alone the panel has no tab, so it is
+not dragged out by its tab nor offered the tab's right-click menu. A
+collapsed region keeps its rail, and a floating card and a panel window
+have no strip to hide. Every other panel's region, and the default, draw
+the strip as before. `with_tab_strip` and `set` work like `with_body`; the
+option is not part of the panel's identity, and the dock reads it from the
+registered kind.
+`PanelTabStrip` is `#[non_exhaustive]`.
+
+**The side dock's opening width (#4152).** A panel that reads best wider
+than the side dock's default (a conversation, say) asks for a width in
+body text sizes:
+
+```rust
+let chat = points.panels.add("ext.sample.chat", title_id, PanelPosition::Right, ChatView::default())?;
+points.panels.set(chat.with_preferred_width_em(40.0))?;
+```
+
+The width is the number times the body text size the window draws with,
+so at the default 12 px text size `40.0` is 480 px, and it follows the
+Text size preference (and its preview). The dock opens the side at it
+only while the side has no width of the person's own: the side's width is
+still the fresh-layout default (left 240 px, right 320 px), on a first
+run, in a saved layout that never moved it, and after Window ▸ Layouts ▸
+Reset or applying a built-in layout as shipped, which store the default.
+Once the person drags the side, or a layout stored another width, that
+width wins. A drag to any width, the default included, is the person's
+own for the rest of the session; restoring a workspace snapshot, leaving
+a full-window surface included, brings that back as it was when the
+snapshot was taken. Panels sharing a side that ask different
+widths open it at the widest; a side with no such panel keeps its
+default, so Properties alone keeps 320 px, and closing, floating or
+detaching the last panel that asks a width returns the side to its
+default. The asked width is never stored: the saved layout keeps the
+default, and a layout saved before this loads and writes back unchanged.
+The window still fits the side to its size, as for any width. A width that
+is not a positive number is ignored. `with_preferred_width_em` and `set`
+work like `with_body`; the width is not part of the panel's identity, and
+the dock reads it from the registered kind.
 
 Every installed extension's panels are listed in the status bar's panel
 list, in an Extensions group after the built-in groups, and in the View menu,
@@ -753,12 +1013,38 @@ so those two behave as before.
   left; it shrinks from 400 px to 330 px; the items sized to their content
   drop their text, all of them together, and fall back to their squares (a
   split item keeps its arrow); the field shrinks further, never wider than
-  330 px again; and below its minimum it becomes the search button. So an
-  item shows its text while the search field keeps at least 330 px beside
-  it. The field never runs under the menu row or the window controls. On a
-  1400 px window and wider, two such items with a short text each keep
-  their text and the search field. The items stay inside the strip down to
-  a 480 px window.
+  330 px again; and below its minimum it becomes the search button. While
+  the search is the field, an item shows its text while the room for the
+  field beside it is at least 330 px. The search collapses on its own: its
+  minimum is the field's measured content at the current text size (its
+  whole placeholder, its key cap, padding, icon and gaps), and wherever
+  the room is below that the search is its button, at whichever step the
+  window is. Once the search is its button, the items are measured against
+  the room left beside the button: they show their text wherever the
+  button, its gap and the items with their text still clear the menu row,
+  and drop it only below that. Each window width has one layout. At the
+  default English text size the field's minimum is above 330 px, so the
+  search becomes its button while the items still show
+  their text, the "shrinks further" step does not happen, and the items
+  keep their text beside the button until it no longer fits; at a 1024 px
+  window with two such items and two squares the search is the button and
+  the items keep their text. Where the minimum is below 330 px (a smaller
+  text size), the items drop their text for the field first, and the text
+  comes back beside the button once the field collapses. Once the search
+  is its button it never comes back as a field on a narrower window, and
+  the field never widens as the window narrows. The field never runs
+  under the menu row or the window controls. On a 1400 px window and
+  wider, two such items with a short text each keep their text and the
+  search field. The items stay inside the strip down to a 480 px window.
+- **Search field and button lengths.** At the default text size the
+  field's icon sits 8 px inside its 1 px border and its key cap 4 px
+  inside it at the other end, with 6 px between icon, input and key cap,
+  and the key cap's text sits 5 px inside the cap's own 1 px border; the
+  button it collapses to is 28 px wide, as tall as the field (26 px), faced
+  like the field (its fill, border and corner radius) with the field's
+  icon colour, 12 px left of the next control. Every length scales with
+  the text size (the 1 px borders stay 1 px), and the field's minimum is
+  the sum of the lengths it is drawn with, borders included.
 - **Item budget and the menu row.** With items on the bar, the budget
   measures the menu row: the visible root titles in the current language,
   in the font and at the size they are drawn with, plus the mark, the
@@ -932,6 +1218,43 @@ read and refuses every store. In code it is `ProjectData::extensions`
 (`signex_types::project::ExtensionData`), changed through
 `ProjectData::set_extension_data`.
 
+#### Opening its own section {#project-options-request}
+
+```rust
+// in Extension::update, for the press of a notice's action:
+return Task::done(project_options_request(&self.owner, "ext.sample.options"));
+```
+
+`project_options_request(owner, section)` makes the message that opens
+Project Options at one of the extension's own sections (#3902). `owner` is
+the id from `ExtensionPoints::owner`; `section` is a key the extension
+added with `ProjectOptionsSections::add`. The application opens or focuses
+the Project tab of the project in front (the one the document in front
+belongs to, else the active project) and selects the section. Nothing in
+the project changes, and nothing is saved. The extension's `update` does
+not receive the message. A key the extension did not add, another
+extension's section among them, opens nothing, as does a request while no
+project is open.
+
+#### When a save writes the data {#project-data-saved}
+
+```rust
+// in Extension::update:
+if let Some(saved) = message.payload::<ProjectDataSaved>() {
+    self.shown = saved.value.clone();
+}
+```
+
+Once a Project Options section of the extension has stored a value in a
+project, each save of that project that writes a different value of the
+extension's data than the file held tells the extension, once, with a
+`Message::Extension` carrying a `ProjectDataSaved` (#3901): `project` is
+the `.snxprj` written, `value` the extension's value the file now holds
+(`None` when it holds none, after an undo for example). A save that writes
+the value the file already held tells nothing, a failed save tells nothing,
+and another extension's data never tells it. Only the application makes a
+`ProjectDataSaved`.
+
 ### Preferences
 
 ```rust
@@ -1041,11 +1364,22 @@ A `CanvasMark` has an anchor, a style and a tone:
   board can select (a footprint, pad, track, via, zone, text, arc,
   dimension, drawing or room); a mark on an id the
   document does not hold is not drawn. `MarkAnchor::Point { x_mm, y_mm }`: a
-  point of the document.
+  point of the document. `MarkAnchor::Ghost { min_x_mm, min_y_mm,
+  max_x_mm, max_y_mm }` (#3896): where a removed object was, its last
+  outline as a box in document mm (see "Ghost marks").
 - **Style.** `Outline` (a line around the object, a ring around a point),
   `Tint` (a wash over the object, a dot on a point), `Badge(text)` (a pill at
   the object's top right) and `Note(text)` (a pin and the text in a box
   beside it). Texts are `Translatable`s, rendered in the window's language.
+  `Group` (#4150) draws a faint wash of the tone (about 9 % alpha) inside a
+  1 px box in the tone, dashed 4 on 3 off (finer than the 5 / 3 of the
+  other dashed marks), with rounded corners (8 px at the default Text
+  size). Its box stands well clear of the object, about 17 px at the
+  default Text size, and on a part it takes in the shown designator, value
+  and parameter texts with the body, so it frames the part rather than
+  tracing the body; both grow with the Text size preference.
+  It marks a group of objects, such as edits a command client made that
+  the person has not kept yet. On a point it is a ring.
 - **Tone.** `Accent` (the default), `Info`, `Warning`, `Error` or
   `Success` (#4039): the Graphite theme's status tokens, so marks follow
   the theme. `Success` is the theme's `success` ink with its soft fill
@@ -1062,6 +1396,33 @@ the marks are read, so a case probe that answers later keeps them. Marks follow 
 document through a rename or a Save As, and go when its last tab closes, so
 a file opened again starts unmarked; the extension is not told (version 1
 has no document events).
+
+#### Ghost marks {#ghost-marks}
+
+```rust
+// before the part is removed: its outline, from the board it is on
+let r = pcb_geom::item_box(board, part)?;
+let gone = MarkAnchor::Ghost {
+    min_x_mm: pcb_geom::nm_to_mm(r.min.x),
+    min_y_mm: pcb_geom::nm_to_mm(r.min.y),
+    max_x_mm: pcb_geom::nm_to_mm(r.max.x),
+    max_y_mm: pcb_geom::nm_to_mm(r.max.y),
+};
+let mark = CanvasMark::new(gone, MarkStyle::Outline, MarkTone::Warning);
+```
+
+A ghost mark shows where an object was before it was removed (#3896). Its
+anchor is the object's last outline, which the extension keeps from a read
+made before the removal: the document no longer holds the object, so the
+host has nothing to look up. An `Outline` or a `Tint` on a ghost draws the
+ghost: a dashed box crossed corner to corner over a faint wash of the
+tone's soft ink, with square corners, so it never reads as a mark on a live
+object (a solid rounded line, or a wash with no edge). A `Badge` or a
+`Note` on a ghost sits at the box's top right, as on an object. A ghost is
+one of its layer's marks: `set` replaces it, and `clear`, `clear_all` and
+the document's last tab closing remove it with the layer's other marks. A
+box given with its corners in any order frames the same area; a box with a
+non-finite corner is not drawn.
 
 ### Canvas overlays
 
@@ -1130,6 +1491,47 @@ that ends a task early clears its own layers with `clear_all()`.
 viewer") draw the same list above the document and its highlights, with the
 viewer's own camera; an empty list clears them. The viewer shows pointer
 labels in English, as it holds no language.
+
+### Canvas legend
+
+```rust
+let legend = points.canvas_legend.add("ext.sample.legend")?;
+// later, in update:
+let pending = CanvasLegend::new(LegendIcon::Swatch, Translatable::new(PENDING), MarkTone::Info);
+Task::done(legend.set(sheet_path, pending))
+```
+
+A short legend in the bottom-left corner of a sheet or board canvas, such as
+"Added by the sample extension, not kept yet" next to a swatch in the look
+of the `Group` marks it explains (#4150). Marks anchor to objects and
+overlays to millimetres; a legend anchors to the screen, so it stays in the
+corner through zoom and pan. `add` registers the extension's one legend
+slot: a second `add` is refused with `RegisterError::SlotTaken`, and its
+key shares the key space of the extension's panels, sections, title bar
+items, mark and overlay layers and full-window surfaces. The returned
+`CanvasLegendSlot` makes the messages that change it: `set(document,
+legend)` shows `legend` on the canvas of the document at that path (a sheet
+or a board file), replacing the one shown there, and `clear(document)` and
+`clear_all()` remove it. As for marks, the extension returns them from
+`update` as `Task::done`; the host applies them and the extension's `update`
+never receives them.
+
+A `CanvasLegend` has an icon, a text and a tone. `LegendIcon::Swatch` is a
+small box, a little wider than tall with slightly rounded corners, with the
+faint wash and the dashed line of a `Group` mark;
+`LegendIcon::Svg(bytes)` is a monochrome SVG glyph. Both are drawn in the
+tone's ink (`MarkTone`, as for marks); the text is a `Translatable`, in the
+window's language and the theme's secondary text colour, at the caption
+size of the Text size preference. The card is the canvas chrome's raised
+fill and hairline at the small (chip) radius, 6 px, with its gaps taken
+from the spacing scale. With several extensions showing a legend
+on one canvas, their cards stack upwards in install order, the first on
+top. Nothing in a legend takes a press: a click falls through to the canvas.
+
+A legend is view state, like marks and overlays: never in the document,
+its undo history or any file. It follows its document through a rename or a
+Save As, goes when the document's last tab closes, and goes when the
+extension stops (`ExtensionHost::extension_stopped`, see "Canvas overlays").
 
 ### Messages an extension ships
 
@@ -1213,7 +1615,10 @@ key space with the extension's panels and Start-screen sections.
   included). A value it leaves out is not on the bar, and a surface that
   returns `None` (the default) gets an empty bar. Leaving the surface gives
   the editor's bar back unchanged. `StatusReadout` is `#[non_exhaustive]`, so
-  it can grow.
+  it can grow. Work the app runs is not the editor's and stays on the bar
+  (#4143): a save in progress, and a running import or STEP export, which a
+  click cancels, come after the cursor and before the left text, so a long
+  text never hides them. With no work running the bar is as above.
 
 #### A surface without the header {#full-window-chrome}
 
@@ -1259,7 +1664,8 @@ does.
 ### Document viewer {#document-viewer}
 
 `signex_app::document_viewer` is a read-only view of a schematic sheet or a
-board (#3071), for a full-window surface, a panel or a dialog:
+board (#3071), or of a library symbol or a footprint (#4127, see "A library
+symbol or a footprint"), for a full-window surface, a panel or a dialog:
 
 ```rust
 use signex_app::document_viewer::{self, ViewedDocument, ViewerState};
@@ -1295,9 +1701,14 @@ without its ratsnest, DRC markers or board texts. The drawing is kept until
 the view, the highlight, the overlays or the `revision` argument changes: a
 caller showing a document that changes passes its revision.
 `ViewerState::set_highlight_style(HighlightStyle::AwaitingReview)` draws the
-highlights as a dashed outline over a light tint of the outline colour (the
-dash of the canvas marks), for items waiting for review; the default,
+highlights as a dashed 1 px outline over a light tint of the outline colour
+(the dash of the canvas marks), for items waiting for review; the default,
 `HighlightStyle::Selected`, is the solid outline.
+`ViewerState::set_highlight_tint_alpha(alpha)` sets that tint's alpha, 0 to
+1 (#4150): 0.09 draws the review highlight as faintly as a canvas `Group`
+mark. Until it is set the tint is the canvas marks' (0.35); a value outside
+0 to 1 is held to it, and one that is not a number changes nothing.
+`ViewerState::highlight_tint_alpha` reads it.
 `ViewerState::set_sheet_style(SheetStyle::Plain)` draws a sheet without its
 frame, zone marks and title block, over a dotted grid; the default,
 `SheetStyle::Framed`, is the sheet as above. A board ignores it.
@@ -1310,6 +1721,39 @@ stays under it. One message holds `factor` to 0.5 to 2.0, as a pinch does; a
 value that is not a number changes nothing.
 `ViewerState::set_overlay` draws a list of canvas overlays (see "Canvas
 overlays") above the document and its highlights.
+
+#### A library symbol or a footprint {#document-viewer-parts}
+
+The viewer also draws a library symbol, `ViewedDocument::Symbol(&LibSymbol)`,
+and a footprint, `ViewedDocument::Footprint(&PreviewFootprint)` (#4127), with
+the same zoom, pan, highlight, overlays and `revision` as a sheet. Each is
+drawn by the Components panel preview's own drawing: a symbol as the Symbol
+preview draws it (unit 1, normal body, placed near the middle of a default
+paper, over the grid at the editor's default pitch, in the grid style of the
+`SheetStyle`), and a footprint as the footprint preview draws it, on the
+board ground with the board palette, without the preview's size readout and
+scale bar. The fit frames a symbol's body with its pins, and a footprint's
+pads, courtyard, silk and fab; an empty footprint is shown at the empty
+extent a sheet with nothing to fit is.
+
+The content comes from a file or from what the caller holds. The viewer
+reads no file: the caller reads a `.snxsym` or a `.snxfpt` in a `Task` and
+passes the text to `document_viewer::symbols_from_file_text` or
+`document_viewer::footprints_from_file_text`, which give every symbol or
+footprint of the file in its order, or the library's error for a file it
+refuses. A symbol the caller holds and has not saved is passed as it is; a
+footprint (`signex_library::primitive::Footprint`) is built once with
+`PreviewFootprint::build` and kept in the caller's state, so it is not
+rebuilt on every draw. `PreviewFootprint` is re-exported from
+`signex_app::document_viewer`. A caller that changes the content it holds
+passes a new `revision`, as for a sheet.
+
+A footprint's own uuid (the one in its file) highlights the whole footprint;
+no other uuid names anything in it. A library symbol's pins and graphics
+carry no uuid, so nothing in a symbol highlights; `centre_on` and the
+overlays work on both. The viewer still has no method that changes a
+document: every case is a shared borrow, and no public function takes or
+returns a mutable one.
 
 ## One request path
 
@@ -1463,6 +1907,123 @@ path writes a project file (a diagram is not listed in `.snxprj`).
 
 Load-time repairs the app makes when a sheet opens go through the gateway,
 so a held sheet opens as it is on disk.
+
+## Document holders
+
+`query_document_holders document=<id or path>` (#4147) is a read-only
+catalog command (capability `read`, so its admission class is a read): it
+says whether the document is editable here and, when it is not, what holds
+it. It asks the facts an edit of the document meets, the way the edit asks
+them, and changes nothing: no Messages line, no lease note.
+
+```json
+{"id": "…", "name": "power", "kind": "schematic", "loaded": true,
+ "editable": false,
+ "holders": [{"kind": "lease", "by": "acme_pdm", "reason": "Not changed: …"}]}
+```
+
+| `kind` | Source | Fields |
+|---|---|---|
+| `lease` | An installed extension's lease hook refuses an edit of the document: another editor's checkout or lock. Asked under the spelling the app holds the document by, as an edit asks it | `by` (the extension's name), `reason` (the edit's refusal line) |
+| `newer_format` | A loaded sheet or board written by a newer format, which this build opens read-only | `format` (the token), `reason` |
+| `read_only` | A loaded library device sheet (edited in its library), or a sheet whose symbol bodies wait for its project | `library` for a device sheet, `reason` |
+
+A document that is not loaded is listed with `loaded: false`; its format is
+not read until it opens, so only a lease can hold it then. From a command
+client the document must belong to an open project, as for any request.
+
+## Opening a document from a command client
+
+From a command client, `open_document path=<absolute path>
+[behind=true|false]` (#4147) opens an existing sheet or board of an open
+project. The path is resolved as a `document` is: it must be a sheet or a
+board the open project lists or holds, so a path with a `.` or `..`
+segment, a path outside every open project, a file the project does not
+list and a loose sheet are refused before anything is read. The open then
+reads the resolved document's own path, never the client's spelling of it.
+It never creates, saves or closes anything; the open runs the open path the
+person's File ▸ Open runs, and its capability stays `read`, the admission
+class of the catalog row.
+
+`behind` defaults to `true` for a command client: the document loads with
+its tab behind the person's tab, and the active tab, the view, the
+selection, the text being typed and focus stay as they are. Another
+spelling of a document the app holds (letter case on a volume that folds
+it) is that document. A document that already has a tab is left where it
+is. A board or a sheet parked by its closed dirty tab gets its tab back
+behind, nothing read. `behind=false` brings the document to the front, as
+the person's open does.
+
+A sheet opened behind skips the Library Updates scan, which may open a
+dialog; the library drift check still runs. The Library Updates offer for
+that sheet comes when one of its libraries mounts or the sheet is opened
+again after its tab closed, not when its tab is first shown.
+
+The request answers `ran` once the read has started; the document appears
+in `list_documents` as loaded when its read lands. A refusal before the
+read is the request's `refused` reason; a read that fails afterwards is a
+Messages line. Neither raises the Open Failed card over the person's work.
+On the command line and in a headless run `behind` defaults to `false`.
+
+## Unreviewed work on close {#unreviewed-work}
+
+`Extension::unreviewed_work_later(&self, closing: &Closing, reply: UnreviewedWorkReply)`
+is asked when a project closes and when the application quits (#3897,
+#4149). `Closing::Project { name, folder, .. }` names the closing project;
+`Closing::App` is a quit. `Closing` and its `Project` variant are
+`#[non_exhaustive]`, so a match needs a `_` arm and a `..` in the project
+pattern.
+The extension answers with `reply.send(answer)`, before the hook returns or
+later: `Some(UnreviewedWork::new(reason))` says it holds work the person
+has not reviewed, `None` that it holds none. The reason is a short line
+("3 suggested edits on Power.snxsch"), of which the first line is shown,
+cut at 160 characters. `UnreviewedWorkReply` is `Send`, so the extension
+can keep it (behind a `Mutex`, since the hook has `&self`) and send it from
+`Extension::update` or from a worker of its own once the answer is known.
+
+- **One prompt, in the close prompt's place.** Every installed extension is
+  asked, in install order. When one or more answer `Some`, the Close Project
+  or Exit prompt opens on their reasons first, each beside its extension's
+  name, with Close anyway (at the left), Cancel and Review. Nothing closes
+  until the person picks one.
+- **Close anyway always closes.** It waives the listed reasons and the close
+  or quit goes on as if no extension had objected: unsaved edits are asked
+  about next, in the same prompt, as always. The listed extensions are not
+  asked again during that close, even when their reason would read
+  differently now; a new close (a Close Project the person starts again, or
+  a quit started after the last one ended without exiting) asks afresh.
+- **Review** cancels the close or quit and sends each listed extension a
+  `CloseReviewRequested` (the reason it gave, and whether it was a quit) in
+  an `ExtensionMsg` addressed to the extension itself, so it can show the
+  work. **Cancel** cancels and sends nothing.
+- **An extension never blocks closing by itself.** It only answers; the
+  person decides. An extension whose hook panics, whose reply is dropped
+  unanswered, or whose answer comes more than 200 ms after the ask is
+  ignored, the close goes on as if it had answered `None`, and Messages
+  says so for a panic or a late answer.
+- **The host waits at most 200 ms** (#4149). Answers sent before the hook
+  returns are read at once. When one is still owed, the close waits for it
+  off the update loop, through a `Task` with a 200 ms deadline from the
+  ask; the application stays responsive meanwhile, and no prompt shows
+  until the wait ends. An answer in time can still stop the close (the
+  prompt opens on its reason); at the deadline the close goes on with the
+  answers that came, and a reply sent after it is dropped. A second close
+  of the same project, or a second quit, during the wait waits with it
+  (the before-close Export Jobs do not run again). A wait whose answers
+  never reach the application is taken as lost 5 s past the deadline, and
+  the next close asks afresh.
+- **Asked once per close.** An extension that answered `None`, or did not
+  answer in time, is not asked again in the steps of the same close or
+  quit (after Close anyway, Save All, a wait); a new close asks afresh.
+- **`&self`, inside the update loop.** Never block in the hook: hand the
+  reply to whatever knows the answer and return.
+- **The synchronous hook is deprecated.** `Extension::unreviewed_work(&self,
+  closing: &Closing) -> Option<UnreviewedWork>`, the version 1 hook, still
+  works: the default `unreviewed_work_later` calls it and sends what it
+  returns. It is unbounded: the host can ignore an answer that returns
+  after 200 ms, but cannot stop a call that never returns, and the
+  application waits with it. An extension that implements
+  `unreviewed_work_later` is not asked through `unreviewed_work`.
 
 ## Catalog commands
 
@@ -1733,6 +2294,32 @@ sees every event unchanged. It is a widget, not an extension point, and does
 not change `API_VERSION`; the unit tests in
 `crates/signex-widgets/src/composing_watch.rs` pin it.
 
+## Data table
+
+`signex_widgets::data_table::data_table(table, tokens, scale)` draws a
+read-only table (#4128): a header band over body rows, the rows in a
+vertical scroller under a header that stays in place. `scale` is the
+`TextScale` a view reads from `ViewContext::text_scale`; the sizes come from
+it (`DataTableMetrics`) and the colours from the theme tokens
+(`DataTableStyle`), so a panel sets no size or colour of its own.
+
+- `DataTable::new(columns)` takes the columns; `DataTable::row(cells)` adds
+  a body row. A row holds one cell per column: a short row ends in
+  `Cell::Empty`, cells past the last column are dropped.
+- `TableColumn::content(header)` is as wide as the widest of its header and
+  cells, in the header and the rows alike. `TableColumn::fixed(header, ems)`
+  is `ems` body text sizes wide (`ColumnWidth::Fixed`), so it follows the
+  Text size preference; text too long for it ends in an ellipsis.
+- `Cell::text(label)` is one line of text, `Cell::link(label, message)` is
+  text in the link colour that sends `message` when pressed, and
+  `Cell::pill(label, tone)` is a read-only pill in a `chips::ChipTone`,
+  drawn by `chips::kind_chip`.
+
+The table fills the room it is given; columns wider than it are cut at its
+right edge. It is a widget, not an extension point, and does not change
+`API_VERSION`; the unit tests in `crates/signex-widgets/src/data_table/`
+pin its widths, presses and scrolling.
+
 ## Graphite kit pieces
 
 An extension draws its lists, notices and choices with the app's own
@@ -1775,6 +2362,12 @@ behaviour:
   its unit.
 - `signex_app::extension::kit::form_face::checkbox_face`: the face of a
   form checkbox.
+- `signex_app::extension::kit::button_faces::tab_close(tokens)`: the face
+  of the editor tab's close button (#4125), the one the tab bar draws its
+  cross with: no fill at rest, the theme's hover fill while hovered or
+  pressed, at the small radius. An extension's own tab strip puts it on its
+  close button so its tabs look like the editor's; a unit test of the tab
+  bar checks every style value against the tab bar's own.
 - `signex_app::extension::styles::{DialogIcon, PillTone}`: a notice's icon
   and a pill's tone.
 - `signex_app::extension::styles::{TextScale, TypeScale, Spacing}`: the
@@ -1800,8 +2393,11 @@ change.
 `InstallError`, `MenuRoot` and `PcbBarGroup` are `#[non_exhaustive]`, like
 the enums `signex_app::extension` defines itself (`StartScreenSlot`,
 `RegisterError`, `EditKind`, `SelectedObject`, `NewProjectClosed`,
-`TitleBarItemPart`, `SurfaceChrome`, `PanelChrome`, the canvas mark enums) and `DocumentContent`, which it re-exports, so a new
-variant is an addition: a `match` on one of them from another crate needs a
+`TitleBarItemPart`, `SurfaceChrome`, `PanelChrome`, the canvas mark enums,
+`PanelTabStrip`, `LegendIcon`,
+`Requester`, `LibraryContent`, `WriteRefused`, `Closing`) and
+`DocumentContent`, which it re-exports, so a new variant is an addition: a
+`match` on one of them from another crate needs a
 `_` arm, and one without it does not compile. (The repository has no
 `compile_fail` doctest for this; the attribute is the guard.)
 
@@ -1827,6 +2423,14 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
 ```
 
 ## Changes by version
+
+### v-next
+
+Additions since version 1; none raises `API_VERSION`.
+
+- `signex_widgets::data_table`: a read-only data table with text, link and
+  pill cells, content or fixed column widths, and a header that stays in
+  place over scrolling rows (#4128, see "Data table").
 
 ### Version 1
 
@@ -2033,6 +2637,90 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   document viewer on given bounds at a given zoom, `ViewerState::centre_on`,
   and the editor's opening zoom, `document_viewer::default_zoom` (#4090; see
   "Document viewer").
+
+### v-next
+
+Additions in the next release; none raises the version.
+
+- The document viewer draws a library symbol and a footprint
+  (`ViewedDocument::Symbol`, `ViewedDocument::Footprint`,
+  `document_viewer::{PreviewFootprint, symbols_from_file_text,
+  footprints_from_file_text}`, #4127; see "A library symbol or a
+  footprint"). An extension that matches `ViewedDocument` already has a `_`
+  arm (see "Versioning").
+- The face of the editor tab's close button,
+  `signex_app::extension::kit::button_faces::tab_close(tokens)` (#4125; see
+  "Graphite kit pieces").
+- Who started a request: `ExtensionMsg::requester`, `Requester` and the
+  re-exported `PermissionClass` (#4045; see "Who asked"). Behaviour change:
+  every `Message::Extension` an `update` returns now carries the requester
+  that `update` ran for, so a message a command client's request led to is
+  that client's when it comes back, also through several of the extension's
+  own messages and from a deferred task. `agent_connections_request` sent
+  from such a message is refused as one sent from the first `update`.
+- Engine commands submitted to an open board as one undo step:
+  `submit_board_commands`, `BoardCommandsRequest`, `BoardCommandsApplied`
+  (#4045; see "Writing documents"). Sheets are not covered yet.
+- A symbol or footprint document opened from content, its content replaced
+  against a revision, and a save through the normal save path:
+  `open_document_from_content`, `replace_document_content`, `save_document`,
+  `LibraryContent`, `DocumentOpened`, `DocumentContentReplaced`,
+  `DocumentSaved` (#4043; see "Writing documents").
+- Why a write was refused: `WriteRefused` (#4043, #4045).
+- A new part (symbol file, footprint file and binding row) added to a
+  project library as one library write: `add_library_part`,
+  `NewPartRequest`, `NewPart`, `LibraryPartAdded` (#4126; see "Adding a
+  part to a library"). In `signex-library`, `LibraryAdapter::insert_part`
+  (refused by default and by a read-only mount), `NewPartFiles` and
+  `part_primitives`.
+- Moving the view to objects of a sheet or a board, with Jump to's
+  framing: `reveal_objects`, `ObjectsRevealed`, `RevealRefused` (#3896;
+  see "Revealing objects").
+- Ghost marks, where a removed object was: `MarkAnchor::Ghost` (#3896; see
+  "Ghost marks"). `MarkAnchor` is `#[non_exhaustive]`, so an extension that
+  matches it already has a `_` arm.
+- Opening Project Options at one of the extension's own sections:
+  `project_options_request` (#3902; see "Opening its own section").
+- Being told when a save writes the extension's project data:
+  `ProjectDataSaved` (#3901; see "When a save writes the data").
+- The close and quit hook: `Extension::unreviewed_work` (a default method
+  that holds nothing), `Closing`, `UnreviewedWork` and
+  `CloseReviewRequested` (#3897; see "Unreviewed work on close").
+- The deferred close and quit hook, `Extension::unreviewed_work_later`
+  (a default method that answers what `unreviewed_work` returns), and
+  `UnreviewedWorkReply` (#4149). The host waits for an owed answer at most
+  200 ms, then the close goes on. `Extension::unreviewed_work` is
+  `#[deprecated]`: an extension that implements it still builds, and only
+  a call to it warns.
+- The dock tab strip of a lone panel: `PanelTabStrip`,
+  `ExtensionPanelKind::with_tab_strip` and `ExtensionPanelKind::tab_strip`
+  (#4151; see "Dock panels"). The default, `PanelTabStrip::Always`, draws
+  every region as before.
+- Keys in a view: `ExtensionView::key_pressed` (a default method that
+  leaves every key to the keymap) and `KeyPress` (#4151; see "Keys in a
+  view").
+- The group mark, `MarkStyle::Group`: a faint wash inside a dashed 1 px box
+  around an object (#4150; see "Canvas marks"). `MarkStyle` is
+  `#[non_exhaustive]`, so an extension that matches it already has a `_`
+  arm.
+- The canvas legend, one per extension in a canvas's bottom-left corner:
+  `ExtensionPoints::canvas_legend`, `CanvasLegends`, `CanvasLegendSlot`,
+  `CanvasLegend`, `LegendIcon` (#4150; see "Canvas legend").
+- The document viewer's review tint alpha:
+  `ViewerState::set_highlight_tint_alpha` and `highlight_tint_alpha`
+  (#4150; see "Document viewer"). Behaviour change: the
+  `HighlightStyle::AwaitingReview` outline is 1 px wide, was 2 px; its tint
+  stays 0.35 until the alpha is set.
+- A panel's preferred side dock width, in body text sizes:
+  `ExtensionPanelKind::with_preferred_width_em` and
+  `ExtensionPanelKind::preferred_width_em` (#4152; see "Dock panels"). A
+  panel that asks none opens its side as before.
+- A command client opens a sheet or a board of the open project with
+  `open_document path=<path> [behind=…]`, behind the person's tab by
+  default, and asks what holds a document with `query_document_holders`
+  (#4147; see "Opening a document from a command client" and "Document
+  holders"). Behaviour change: `open_document` is no longer refused for a
+  command client, and the catalog row gains the optional `behind` operand.
 
 ## Implementation notes (version 1 defaults)
 

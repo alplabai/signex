@@ -54,6 +54,31 @@ pub(crate) fn set_parameter_shown(
     })
 }
 
+/// Set the font of the parameter text `text_id` (#4070), selected on its
+/// own; `None` is the sheet's font. One engine edit and one undo step.
+pub(crate) fn set_parameter_font(
+    app: &mut Signex,
+    text_id: Uuid,
+    family: Option<String>,
+) -> Result<(), PlacedRefusal> {
+    let engine = app
+        .document_state
+        .edit_engine()
+        .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
+    let (symbol, field) = engine
+        .document()
+        .field_text_by_id(text_id)
+        .ok_or_else(|| PlacedRefusal::new("the text is no longer on this sheet"))?;
+    let mut text = field.clone();
+    text.text.font_family = family.filter(|f| !f.trim().is_empty());
+    let command = Command::SetSymbolFieldText {
+        symbol_id: symbol.uuid,
+        name: text.name.clone(),
+        text: Some(text),
+    };
+    app.apply_placed_edit(command)
+}
+
 #[cfg(test)]
 #[path = "field_text_tests.rs"]
 mod tests;

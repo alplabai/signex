@@ -1,11 +1,18 @@
 //! The agent channel's document gate (#1924): a command that is not a query
 //! names an open project's document, never the person's active one, and a
 //! close never moves the person's tab. A writer's `path` is checked here by
-//! its text (`write_target`, #2470). See `docs/AGENT_SOCKET.md`.
+//! its text (`write_target`, #2470); an open's `path` is resolved as a
+//! `document` is and replaced by that document's path (#4147). See
+//! `docs/AGENT_SOCKET.md`.
+
+use std::path::PathBuf;
+
+use signex_commands::DocumentTarget;
 
 use super::allow;
 use crate::app::command::queries::is_query;
 use crate::app::command::{CommandArgs, OperandValue};
+use crate::app::document_ids::DocumentKind;
 use crate::app::{DocumentKey, Signex};
 use crate::keymap::AppCommandId;
 
@@ -28,6 +35,12 @@ fn check_agent_document(
     args: &CommandArgs,
 ) -> Result<(), String> {
     let id = command.as_str();
+    // An open was gated by `open_by_resolved_path` before this, and its
+    // `path` is the resolved document's own, which a project may list with
+    // a `..` (a sibling folder): it is not resolved or gated again.
+    if allow::opens_in_project(id) {
+        return Ok(());
+    }
     app.reconcile_document_ids();
     let target = match args.operand("document") {
         Some(OperandValue::Document(target)) => target,
@@ -98,4 +111,75 @@ fn check_agent_document(
         }
     }
     Ok(())
+}
+
+/// The operands `texts` of an open (#4147) with `path` replaced by the
+/// path of the document it resolves to ([`open_target`]), so the open
+/// reads the file the gate admitted, never another one the client's
+/// spelling reaches. The client's text may hold no `.` or `..` segment: the
+/// key a path is matched under folds one away, while the disk follows a
+/// link before it (as for a diagram named by path, `unopened_block_diagram`).
+/// The resolved path is the project's own and is not held to that rule.
+pub(super) fn open_by_resolved_path(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    texts: &[String],
+) -> Result<CommandArgs, String> {
+    let Some(OperandValue::Path(text)) = args.operand("path") else {
+        return Err("`open_document` needs the operand `path`".to_string());
+    };
+    if text
+        .split(['/', '\\'])
+        .any(|segment| segment == "." || segment == "..")
+    {
+        return Err(format!(
+            "`path` {text} holds a `.` or `..` segment: name the file by its plain path"
+        ));
+    }
+    let resolved = open_target(app, text)?;
+    let Some(resolved) = resolved.to_str() else {
+        return Err(format!("{} is not a UTF-8 path", resolved.display()));
+    };
+    let path = format!("path={resolved}");
+    let texts: Vec<&str> = texts
+        .iter()
+        .map(|text| {
+            if text.starts_with("path=") {
+                path.as_str()
+            } else {
+                text.as_str()
+            }
+        })
+        .collect();
+    CommandArgs::parse_operands(command, &texts).map_err(|error| error.render_en_us())
+}
+
+/// The file an open on the channel opens (#4147): the client's `text`
+/// resolved as a `document` is (#2172), to a sheet or a board an open
+/// project lists or holds, and answered as that document's own path, never
+/// the client's spelling. A path outside every open project, a loose sheet
+/// and any other kind are refused.
+fn open_target(app: &mut Signex, text: &str) -> Result<PathBuf, String> {
+    app.reconcile_document_ids();
+    let target = match DocumentTarget::parse(text) {
+        Ok(target @ DocumentTarget::Path(_)) => target,
+        _ => return Err(format!("`path` {text} is not an absolute file path")),
+    };
+    let entry = app.resolve_document_target(&target)?;
+    if entry.project.is_none() {
+        return Err(format!(
+            "{} is not part of a project open in this app",
+            entry.name
+        ));
+    }
+    if !matches!(entry.kind, DocumentKind::Schematic | DocumentKind::Pcb) {
+        return Err(format!(
+            "{} is not a sheet or a board: a command client opens only those",
+            entry.name
+        ));
+    }
+    entry
+        .path
+        .ok_or_else(|| format!("{} has no file to open", entry.name))
 }

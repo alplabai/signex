@@ -100,10 +100,16 @@ pub(crate) fn junction_command(at: Point) -> signex_engine::Command {
 /// Whether `sheet` has a junction on `at` (the net builder's 1 um key): a
 /// Junction click there places nothing.
 pub(crate) fn junction_exists(sheet: &SchematicSheet, at: Point) -> bool {
+    junction_on(sheet, at).is_some()
+}
+
+/// The junction of `sheet` on `at` (the net builder's 1 um key), if any.
+fn junction_on(sheet: &SchematicSheet, at: Point) -> Option<uuid::Uuid> {
     sheet
         .junctions
         .iter()
-        .any(|j| signex_net::pt_key(&j.position) == signex_net::pt_key(&at))
+        .find(|j| signex_net::pt_key(&j.position) == signex_net::pt_key(&at))
+        .map(|j| j.uuid)
 }
 
 impl Signex {
@@ -134,6 +140,12 @@ impl Signex {
     /// is not placed.
     pub(crate) fn place_junction_at(&mut self, at: Point) -> bool {
         place_junction_at(self, at)
+    }
+
+    /// The junction already at `at` on the sheet the edit targets, by the
+    /// net builder's 1 um key (#4059).
+    pub(crate) fn junction_already_at(&self, at: Point) -> Option<uuid::Uuid> {
+        junction_already_at(self, at)
     }
 
     pub(crate) fn place_no_erc_directive_at(&mut self, at: Point) -> bool {
@@ -177,12 +189,12 @@ fn place_no_connect_at(app: &mut Signex, at: Point) -> bool {
     app.apply_engine_command(no_connect_command(at), false, false)
 }
 
+fn junction_already_at(app: &Signex, at: Point) -> Option<uuid::Uuid> {
+    junction_on(app.document_state.edit_engine()?.document(), at)
+}
+
 fn place_junction_at(app: &mut Signex, at: Point) -> bool {
-    let already_there = app
-        .document_state
-        .edit_engine()
-        .is_some_and(|engine| junction_exists(engine.document(), at));
-    if already_there {
+    if junction_already_at(app, at).is_some() {
         return false;
     }
     app.apply_engine_command(junction_command(at), false, false)

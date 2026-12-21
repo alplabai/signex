@@ -89,8 +89,8 @@ pub use template::{Template, TemplateError, TemplateId, TitleBlockField};
 pub use variant_fit::{
     ChannelFit, CompareProblem, ComparedPart, DrawnValueMap, DrawnValues, FittedCounts,
     MatrixChannels, PartChange, PartInVariant, PlacedFits, RowChannel, VariantComparison,
-    VariantCost, VariantMatrix, VariantRow, board_quantity, drawn_symbol, is_fitted,
-    not_fitted_symbols, part_is_fitted, placed_part_fitted, project_fit, variant_matrix,
+    VariantCost, VariantMatrix, VariantRow, board_quantity, drawn_field_symbol, drawn_symbol,
+    is_fitted, not_fitted_symbols, part_is_fitted, placed_part_fitted, project_fit, variant_matrix,
     variant_matrix_in_channels, variant_value,
 };
 

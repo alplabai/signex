@@ -9,7 +9,7 @@ use super::graphite;
 use super::measure;
 use super::tab_fit;
 use super::types::*;
-use crate::extension::points::{PanelBodyMode, PanelChrome};
+use crate::extension::points::{PanelBodyMode, PanelChrome, PanelTabStrip};
 use crate::icons;
 use crate::kit::{Panel, PanelBody, PanelTabs, TabsEdge, inset};
 use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
@@ -349,11 +349,20 @@ impl DockArea {
             .map(|line| line.map(DockMessage::Panel).boxed());
         // A panel with its own header gets one row: its content, then the
         // host's controls. Without a header the title row is the host's.
+        // A lone panel registered `HiddenWhenAlone` drops the strip (#4151).
+        let tabs = if shows_tab_strip(&region.panels, extensions) {
+            PanelTabs::Strip(tab_strip)
+        } else {
+            PanelTabs::None
+        };
         let mut panel = match header {
             Some(content) => Panel::untitled(actions, body).header(content),
             None => Panel::new(active_title, body).actions(actions),
         }
-        .tabs(PanelTabs::Strip(tab_strip), TabsEdge::Bottom);
+        .tabs(tabs, TabsEdge::Bottom);
+        if let Some(active) = region.panels.get(region.active) {
+            panel = with_pointer(panel, *active);
+        }
         if let Some(footer) = footer {
             panel = panel.footer(footer);
         }
@@ -497,6 +506,7 @@ impl DockArea {
             DockMessage::StartDragFloating(idx),
             fp.dragging.then_some(DockMessage::FloatingDragEnd(idx)),
         );
+        let panel = with_pointer(panel, kind);
         let card = container(crate::kit::panel(&ctx.tokens, panel))
             .width(fp.width)
             .height(fp.height + graphite::TITLE_H)
@@ -558,6 +568,32 @@ pub(crate) fn has_own_header(
         .panel(panel.key())
         .map_or(panel.chrome(), |registered| registered.chrome());
     chrome == PanelChrome::OwnHeader
+}
+
+/// `panel` with its body reporting the pointer when `kind` is an extension
+/// panel (#4151): the panel under the pointer is the one keys go to.
+fn with_pointer(panel: Panel<'_, DockMessage>, kind: PanelKind) -> Panel<'_, DockMessage> {
+    let PanelKind::Extension(extension) = kind else {
+        return panel;
+    };
+    panel.on_body_hover(
+        DockMessage::ExtensionPanelPointerEntered(extension.key()),
+        DockMessage::ExtensionPanelPointerLeft(extension.key()),
+    )
+}
+
+/// Whether an expanded region holding `panels` draws its tab strip: always,
+/// unless its one panel is an extension panel registered
+/// `PanelTabStrip::HiddenWhenAlone`, whichever copy of the kind the dock
+/// holds (#4151).
+fn shows_tab_strip(panels: &[PanelKind], extensions: &crate::extension::ExtensionHost) -> bool {
+    let [PanelKind::Extension(panel)] = panels else {
+        return true;
+    };
+    let tab_strip = extensions
+        .panel(panel.key())
+        .map_or(panel.tab_strip(), |registered| registered.tab_strip());
+    tab_strip != PanelTabStrip::HiddenWhenAlone
 }
 
 /// The name of a collapsed panel on the side rail, in `i18n`'s language.

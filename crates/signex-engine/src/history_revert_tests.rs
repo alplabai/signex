@@ -1,7 +1,7 @@
 //! #3895: an older step is taken back on its own when no later step touches
 //! its objects; #3894: the sheet as it was at a revision.
 
-use signex_types::schematic::{FillType, NoConnect, Point, SchDrawing};
+use signex_types::schematic::{FillType, NoConnect, Point, SchDrawing, SelectedItem, SelectedKind};
 
 use super::*;
 use crate::Command;
@@ -225,4 +225,57 @@ fn a_list_that_leaves_out_a_dependent_is_refused_naming_it() {
     };
     assert_eq!(blocking.group, Some(later));
     assert_eq!(blocking.revision, engine.revision());
+}
+
+/// PR #4148 review: step 1 draws, step 2 deletes that drawing, step 3 is
+/// unrelated. Returns the three groups.
+fn a_change_and_its_undoing(engine: &mut Engine) -> [UndoGroupId; 3] {
+    let drawing = uuid::Uuid::now_v7();
+    let place = Command::PlaceSchDrawing {
+        drawing: rect(drawing, 20.0),
+    };
+    let placed = grouped(engine, place, 21);
+    let delete = Command::DeleteSelection {
+        items: vec![SelectedItem::new(drawing, SelectedKind::Drawing)],
+    };
+    let deleted = grouped(engine, delete, 22);
+    let unrelated = grouped(engine, no_connect_at(5.0), 23);
+    [placed, deleted, unrelated]
+}
+
+#[test]
+fn a_take_back_that_leaves_the_sheet_as_it_is_is_held_and_lands_no_step() {
+    let mut engine = engine();
+    let [placed, deleted, _] = a_change_and_its_undoing(&mut engine);
+    assert!(engine.holds_sheet(engine.document()), "itself");
+    let (position, revision) = (engine.undo_position(), engine.revision());
+    let sheet = engine
+        .sheet_without_steps(&[placed, deleted])
+        .expect("together");
+    assert!(engine.holds_sheet(&sheet), "the take-back changes nothing");
+    assert_eq!(engine.undo_position(), position, "no step landed");
+    assert_eq!(engine.revision(), revision, "the revision kept");
+}
+
+#[test]
+fn a_take_back_that_changes_the_sheet_is_not_held_and_lands_one_step() {
+    let mut engine = engine();
+    let [_, _, unrelated] = a_change_and_its_undoing(&mut engine);
+    let mut wider = engine.document().clone();
+    wider.paper_size = "A3".to_string();
+    assert!(!engine.holds_sheet(&wider), "a changed setting");
+    let sheet = engine.sheet_without_step(unrelated).expect("independent");
+    assert!(sheet.no_connects.is_empty());
+    assert!(
+        !engine.holds_sheet(&sheet),
+        "the take-back changes the sheet"
+    );
+    let (position, revision) = (engine.undo_position(), engine.revision());
+    engine
+        .execute(Command::ReplaceDocument {
+            document: Box::new(sheet),
+        })
+        .unwrap();
+    assert_eq!(engine.undo_position(), position + 1, "one step landed");
+    assert_ne!(engine.revision(), revision);
 }

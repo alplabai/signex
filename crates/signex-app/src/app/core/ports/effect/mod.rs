@@ -2,8 +2,9 @@
 //! "The effect contract (N10)"). Each 5a slice adds its effect, its result
 //! and its port member. The root binds of a project open are the first
 //! effects a front end issues; a project tree's symbol open is the first
-//! document read, issued through a [`Performer`]; the document write of
-//! write-ledger.md Stage C is issued by no command yet.
+//! document read, issued through a [`Performer`]; an Export Job package run
+//! by a person is the first output written (IO grant series S3); the
+//! document write of write-ledger.md Stage C is issued by no command yet.
 
 use signex_commands::admission::RuleId;
 use signex_commands::capability::Capability;
@@ -11,8 +12,8 @@ use std::fmt;
 use std::time::{Duration, Instant};
 
 use signex_io::{
-    DocumentStore, DocumentWrite, EffectScope, ReadOutcome, Reply, StoreKey, StoreRoots,
-    Unsupported, WriteOutcome,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, DocumentStore, DocumentWrite, EffectScope,
+    ProbeOutcome, ReadOutcome, Reply, StoreKey, StoreRoots, Unsupported, WriteOutcome,
 };
 
 use super::admission::{Admitted, BindCompletion, BindHolder, Purpose, effect_refusal};
@@ -47,6 +48,12 @@ pub(crate) enum Effect {
     WriteDocument(DocumentWrite),
     /// Read the whole document at a key.
     ReadDocument(StoreKey),
+    /// Land one output file.
+    WriteArtifact(ArtifactWrite),
+    /// Make an output folder and the missing folders above it.
+    MakeArtifactFolder(StoreKey),
+    /// Where an output's place really lies and what is there.
+    ProbeArtifact(StoreKey),
     /// Bind a store root for `holder` at a trusted open or a run's start.
     BindRoot { root: StoreKey, holder: BindHolder },
     /// Release a store root when what bound it closes.
@@ -67,7 +74,6 @@ pub(crate) enum Effect {
 /// What one effect completed with. `Lost` arrives as the reply's error.
 pub(crate) enum EffectResult {
     /// The effect names an optional port the shell did not install.
-    #[cfg_attr(not(test), expect(dead_code, reason = "no optional port yet"))]
     Unsupported(Unsupported),
     #[cfg_attr(
         not(test),
@@ -76,6 +82,10 @@ pub(crate) enum EffectResult {
     WriteDocument(WriteOutcome),
     /// A document read's bytes, or why the store could not read them.
     ReadDocument(ReadOutcome),
+    /// An output written or its folder made, or why not.
+    ArtifactWritten(ArtifactOutcome),
+    /// An output place's placement, or why it cannot be named.
+    ArtifactProbed(ProbeOutcome),
     /// A bind or rebind's answer, which only `perform` records.
     RootBound(BindCompletion),
     RootReleased(bool),
@@ -113,6 +123,7 @@ impl std::error::Error for MissingPort {}
 pub struct PortSet {
     document_store: Option<Box<dyn DocumentStore>>,
     store_roots: Option<Box<dyn StoreRoots>>,
+    artifact_sink: Option<Box<dyn ArtifactSink>>,
 }
 
 impl PortSet {
@@ -131,6 +142,15 @@ impl PortSet {
             ..self
         }
     }
+
+    /// The optional `ArtifactSink` (ADR-0006, port table: "Required: no").
+    #[must_use]
+    pub fn with_artifact_sink(self, sink: Box<dyn ArtifactSink>) -> Self {
+        Self {
+            artifact_sink: Some(sink),
+            ..self
+        }
+    }
 }
 
 /// The ports the configurator installed; the runner passes them to each
@@ -140,6 +160,7 @@ impl PortSet {
 pub(crate) struct InstalledPorts {
     document_store: Box<dyn DocumentStore>,
     store_roots: Box<dyn StoreRoots>,
+    artifact_sink: Option<Box<dyn ArtifactSink>>,
     #[cfg(test)]
     probe: Option<Box<dyn tests::ProbePort>>,
 }
@@ -150,10 +171,12 @@ impl InstalledPorts {
         let PortSet {
             document_store,
             store_roots,
+            artifact_sink,
         } = set;
         Ok(Self {
             document_store: document_store.ok_or(MissingPort(RequiredPort::DocumentStore))?,
             store_roots: store_roots.ok_or(MissingPort(RequiredPort::StoreRoots))?,
+            artifact_sink,
             #[cfg(test)]
             probe: None,
         })
@@ -205,8 +228,10 @@ impl Effect {
     pub(crate) const fn needs(&self) -> Capability {
         match *self {
             Self::WriteDocument(_) => Capability::Save,
+            Self::WriteArtifact(_) | Self::MakeArtifactFolder(_) => Capability::Export,
             // A read; holding a folder open reads and writes nothing.
             Self::ReadDocument(_)
+            | Self::ProbeArtifact(_)
             | Self::BindRoot { .. }
             | Self::ReleaseRoot(_)
             | Self::RebindRoot { .. } => Capability::Read,
@@ -225,7 +250,11 @@ impl Effect {
             Self::BindRoot { .. } | Self::ReleaseRoot(_) | Self::RebindRoot { .. } => {
                 Purpose::RootLifecycle
             }
-            Self::WriteDocument(_) | Self::ReadDocument(_) => Purpose::Command,
+            Self::WriteDocument(_)
+            | Self::ReadDocument(_)
+            | Self::WriteArtifact(_)
+            | Self::MakeArtifactFolder(_)
+            | Self::ProbeArtifact(_) => Purpose::Command,
             #[cfg(test)]
             Self::Probe(_) | Self::ProbeWrite(_) => Purpose::Command,
         }
@@ -235,7 +264,11 @@ impl Effect {
     fn keys(&self) -> Vec<&StoreKey> {
         match self {
             Self::WriteDocument(write) => vec![&write.key],
-            Self::ReadDocument(key) | Self::ReleaseRoot(key) => vec![key],
+            Self::WriteArtifact(write) => vec![&write.key],
+            Self::ReadDocument(key)
+            | Self::MakeArtifactFolder(key)
+            | Self::ProbeArtifact(key)
+            | Self::ReleaseRoot(key) => vec![key],
             Self::BindRoot { root, .. } => vec![root],
             Self::RebindRoot { from, to, .. } => vec![from, to],
             #[cfg(test)]
@@ -284,6 +317,18 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
                 .document_store
                 .read(scope, key, reply.map(EffectResult::ReadDocument));
         }
+        Effect::WriteArtifact(write) => match &ports.artifact_sink {
+            Some(sink) => sink.write(scope, write, reply.map(EffectResult::ArtifactWritten)),
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
+        Effect::MakeArtifactFolder(folder) => match &ports.artifact_sink {
+            Some(sink) => sink.make_folder(scope, folder, reply.map(EffectResult::ArtifactWritten)),
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
+        Effect::ProbeArtifact(key) => match &ports.artifact_sink {
+            Some(sink) => sink.probe(scope, key, reply.map(EffectResult::ArtifactProbed)),
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
         Effect::BindRoot { root, holder } => {
             let reply = bind_reply(reply, holder, root.clone());
             ports.store_roots.bind(scope, root, reply);

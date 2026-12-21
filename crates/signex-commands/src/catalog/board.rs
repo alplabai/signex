@@ -195,6 +195,18 @@ pub(super) const BOARD: &[CommandMetadata] = &[
         operands: super::operands::BOARD_ITEMS,
         ..CommandMetadata::DEFAULT
     },
+    // #4092: the outline from typed corners or a rectangle, one undo step.
+    CommandMetadata {
+        id: "set_board_outline",
+        category: "design",
+        label: command_ids::CMD_SET_BOARD_OUTLINE,
+        menu_label: None,
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::MUTATES,
+        operands: super::operands::SET_BOARD_OUTLINE,
+        ..CommandMetadata::DEFAULT
+    },
     CommandMetadata {
         id: "keepout_from_selection",
         category: "design",

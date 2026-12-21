@@ -3,7 +3,8 @@
 
 use serde_json::{Value, json};
 use signex_app::command::catalog::{
-    CatalogTextExt, CommandMetadata, all_command_ids, ids_take_designators, metadata_for_str,
+    CatalogTextExt, CommandMetadata, all_command_ids, ids_take_designators, ids_take_item_refs,
+    metadata_for_str,
 };
 
 use signex_app::keymap::capability::capability_of;
@@ -19,8 +20,10 @@ fn entry(command: &CommandMetadata) -> Value {
                 "required": operand.required,
                 "unit": operand.kind.unit(),
             });
-            // A board footprint list names each footprint by uuid or designator.
-            if operand.name == "ids" && ids_take_designators(command.id) {
+            // A board footprint list names each footprint by uuid or designator;
+            // an item list also takes pad references (#4107).
+            let named = ids_take_designators(command.id) || ids_take_item_refs(command.id);
+            if operand.name == "ids" && named {
                 listed["designators"] = json!(true);
             }
             listed

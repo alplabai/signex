@@ -44,6 +44,23 @@ pub fn washed(
     }
 }
 
+/// The face of an editor tab's close button (#4125): no fill at rest, the
+/// theme's hover fill while hovered or pressed, at the small radius. The
+/// tab bar draws its cross with this face, and an extension's own tabs take
+/// it from `signex_app::extension::kit::button_faces::tab_close`.
+pub fn tab_close(
+    tokens: &ThemeTokens,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    tab_close_with_hover(ti(tokens.hover))
+}
+
+/// [`tab_close`] with its `hover` fill given directly.
+pub fn tab_close_with_hover(
+    hover: Color,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    washed(hover, hover, None, Radii::GRAPHITE.small)
+}
+
 /// A field-filled button with a hairline edge at the button radius whose
 /// fill becomes the hover token while the pointer is on it or it is pressed
 /// (the empty card's Open…). Ink is the text token.
@@ -168,6 +185,28 @@ mod tests {
             face(&Theme::Light, button::Status::Pressed).background,
             wash(Color::WHITE)
         );
+    }
+
+    /// The tab close face is bare at rest and takes the theme's hover fill
+    /// at the small radius when hovered or pressed, in every built-in theme.
+    #[test]
+    fn the_tab_close_face_washes_with_the_hover_token() {
+        use signex_types::theme::{ThemeId, theme_tokens};
+        for &id in ThemeId::BUILTINS {
+            let t = theme_tokens(id);
+            let face = tab_close(&t);
+            let rest = face(&Theme::Dark, button::Status::Active);
+            assert_eq!(rest.background, None, "{id:?}");
+            assert_eq!(
+                rest.border.radius,
+                iced::border::Radius::from(Radii::GRAPHITE.small),
+                "{id:?}"
+            );
+            for status in [button::Status::Hovered, button::Status::Pressed] {
+                let lit = face(&Theme::Dark, status);
+                assert_eq!(lit.background, wash(ti(t.hover)), "{id:?} {status:?}");
+            }
+        }
     }
 
     /// A small outlined button (the library row's Pick…) keeps its hairline

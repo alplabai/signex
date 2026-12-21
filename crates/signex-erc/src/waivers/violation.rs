@@ -328,6 +328,8 @@ fn object_content(sheet: &SchematicSheet, item: &SelectedItem, scope: Scope) -> 
         SelectedKind::Symbol | SelectedKind::SymbolRefField | SelectedKind::SymbolValField => {
             symbol_view(sheet.symbols.iter().find(|s| s.uuid == id)?, scope)?
         }
+        // A parameter text (#4070) reads as its part.
+        SelectedKind::SymbolParamField => symbol_view(sheet.field_text_by_id(id)?.0, scope)?,
         SelectedKind::Wire => {
             let w = sheet.wires.iter().find(|w| w.uuid == id)?;
             json!({"start": to_value(&w.start)?, "end": to_value(&w.end)?})

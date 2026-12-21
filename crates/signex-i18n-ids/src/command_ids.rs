@@ -24,6 +24,7 @@ define_ids! {
         CMD_QUERY_PART_HEIGHTS = "cmd-query-part-heights";
         CMD_QUERY_LIBRARY = "cmd-query-library";
         CMD_QUERY_PROVENANCE = "cmd-query-provenance";
+        CMD_QUERY_DOCUMENT_HOLDERS = "cmd-query-document-holders";
         CMD_CHECK_ERC = "cmd-check-erc";
         CMD_CHECK_REQUIREMENTS = "cmd-check-requirements";
         CMD_QUERY_RAIL_BUDGET = "cmd-query-rail-budget";
@@ -702,6 +703,7 @@ define_ids! {
         CMD_MENU_GLOSS_SELECTED_ROUTES = "cmd-menu-gloss-selected-routes";
         CMD_BOARD_SHAPE_FROM_SELECTION = "cmd-board-shape-from-selection";
         CMD_MENU_BOARD_SHAPE_FROM_SELECTION = "cmd-menu-board-shape-from-selection";
+        CMD_SET_BOARD_OUTLINE = "cmd-set-board-outline";
         CMD_KEEPOUT_FROM_SELECTION = "cmd-keepout-from-selection";
         CMD_MENU_KEEPOUT_FROM_SELECTION = "cmd-menu-keepout-from-selection";
         CMD_ARRANGE_IN_BOX = "cmd-arrange-in-box";
@@ -1019,5 +1021,6 @@ define_ids! {
         CMD_ADD_MODULE_MEMBERS = "cmd-add-module-members";
         CMD_REMOVE_MODULE_MEMBERS = "cmd-remove-module-members";
         CMD_DELETE_MODULE = "cmd-delete-module";
+        CMD_SET_PART_TEXT = "cmd-set-part-text";
     }
 }

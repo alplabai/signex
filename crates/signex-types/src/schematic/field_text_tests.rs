@@ -89,3 +89,59 @@ fn show_name_puts_the_name_in_front() {
     text.show_name = true;
     assert_eq!(text.drawn_words("1%"), "Tolerance: 1%");
 }
+
+/// A parameter text selected on its own names its part by its own id.
+#[test]
+fn a_text_id_finds_its_part() {
+    let mut symbol = part();
+    symbol.uuid = Uuid::from_u128(7);
+    let text = symbol.new_field_text("Tolerance", Uuid::from_u128(9));
+    symbol.field_texts.push(text.clone());
+    let sheet = SchematicSheet {
+        symbols: vec![symbol],
+        ..Default::default()
+    };
+    let (owner, found) = sheet.field_text_by_id(Uuid::from_u128(9)).unwrap();
+    assert_eq!((owner.uuid, found), (Uuid::from_u128(7), &text));
+    let item = SelectedItem::new(Uuid::from_u128(9), SelectedKind::SymbolParamField);
+    assert_eq!(sheet.part_of_item(&item), Some(Uuid::from_u128(7)));
+    let value = SelectedItem::new(Uuid::from_u128(7), SelectedKind::SymbolValField);
+    assert_eq!(sheet.part_of_item(&value), Some(Uuid::from_u128(7)));
+    assert!(sheet.field_text_by_id(Uuid::from_u128(7)).is_none());
+}
+
+/// A part with its shown parameter text selected counts as one object, as
+/// a part with its designator does.
+#[test]
+fn a_part_and_its_parameter_text_count_as_one_object() {
+    let mut symbol = part();
+    symbol.uuid = Uuid::from_u128(7);
+    let text = symbol.new_field_text("Tolerance", Uuid::from_u128(9));
+    symbol.field_texts.push(text);
+    let sheet = SchematicSheet {
+        symbols: vec![symbol],
+        ..Default::default()
+    };
+    let items = [
+        SelectedItem::new(Uuid::from_u128(7), SelectedKind::Symbol),
+        SelectedItem::new(Uuid::from_u128(9), SelectedKind::SymbolParamField),
+    ];
+    let objects = crate::schematic::selected_objects(&sheet.texts_with_their_parts(&items));
+    assert_eq!(objects, vec![items[0]]);
+    let alone = crate::schematic::selected_objects(&sheet.texts_with_their_parts(&items[1..]));
+    assert_eq!(alone.len(), 1);
+}
+
+#[test]
+fn a_renamed_text_keeps_its_id_and_never_takes_a_name_in_use() {
+    let mut symbol = part();
+    let tolerance = symbol.new_field_text("Tolerance", Uuid::from_u128(1));
+    let power = symbol.new_field_text("Power", Uuid::from_u128(2));
+    symbol.field_texts = vec![tolerance.clone(), power];
+    assert!(!symbol.rename_field_text("Tolerance", "Power"));
+    assert!(symbol.rename_field_text("Tolerance", "Tol"));
+    let renamed = symbol.field_text("Tol").unwrap();
+    assert_eq!(renamed.uuid, tolerance.uuid);
+    assert_eq!(renamed.text, tolerance.text);
+    assert!(symbol.field_text("Tolerance").is_none());
+}

@@ -915,6 +915,79 @@ fn a_project_a_failed_rollback_left_behind_is_marked() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// #4082: a failed rollback that lost only a sheet marks the project that
+/// owns it, so no project-wide job mixes the branches; the open clean copy
+/// of the lost sheet is dropped to be read from disk again, and the reads
+/// already running count as stale.
+#[test]
+fn a_failed_rollback_that_lost_only_a_sheet_marks_its_project() {
+    let (mut app, id, root) = app();
+    let sheet = root.join("a.snxsch");
+    open_with(&mut app.document_state, &sheet, SchematicSheet::default());
+    app.document_state.branch_switch = Some(root.clone());
+    let epoch = app.document_state.documents_epoch;
+
+    let _ = app.finish_branch_switch(
+        SwitchSurface::ProjectTab(id),
+        Err(SwitchRefusal::NotRestored(vec!["a.snxsch".to_string()])),
+    );
+
+    assert!(
+        app.document_state.branch_switch.is_none(),
+        "the guard is off"
+    );
+    assert!(
+        app.document_state.projects_behind_disk.contains(&id),
+        "the project owning the lost sheet is behind its files"
+    );
+    assert!(
+        !app.document_state.engines.contains_key(&sheet),
+        "the clean tabless copy is dropped, to be read from disk"
+    );
+    assert_ne!(
+        app.document_state.documents_epoch, epoch,
+        "reads started before the switch are stale"
+    );
+}
+
+/// #4079: a landed switch that changed files moves the documents epoch, so
+/// a held read started before it (a power port rename's, say) is stale and
+/// reads again.
+#[test]
+fn a_landed_switch_that_changed_files_makes_earlier_reads_stale() {
+    let (mut app, id, root) = app();
+    app.document_state.branch_switch = Some(root.clone());
+    let epoch = app.document_state.documents_epoch;
+    let done = SwitchDone {
+        root,
+        branch: "other".into(),
+        changed: vec![PathBuf::from("a.snxsch")],
+        reopen: Vec::new(),
+        projects: Vec::new(),
+    };
+
+    let _ = app.finish_branch_switch(SwitchSurface::ProjectTab(id), Ok(done));
+
+    assert_ne!(
+        app.document_state.documents_epoch, epoch,
+        "a read started before the switch is stale"
+    );
+}
+
+/// A refusal that moved nothing marks no project.
+#[test]
+fn a_refusal_that_moved_nothing_marks_no_project() {
+    let (mut app, id, root) = app();
+    app.document_state.branch_switch = Some(root.clone());
+
+    let _ = app.finish_branch_switch(
+        SwitchSurface::ProjectTab(id),
+        Err(SwitchRefusal::WouldOverwrite),
+    );
+
+    assert!(!app.document_state.projects_behind_disk.contains(&id));
+}
+
 /// The projects the switch captured when it started are marked by id: one
 /// renamed while the switch ran, so its path no longer names the changed
 /// file, is still marked when the switch lands.

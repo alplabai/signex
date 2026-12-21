@@ -228,6 +228,9 @@ pub enum ProjectMsg {
         project_id: crate::app::ProjectId,
         result: Result<Box<crate::app::state::sheet_refs::SheetRefs>, String>,
     },
+    /// The extensions' answers a Close Project or quit waited for arrived,
+    /// or their 200 ms deadline passed (#4149); the close goes on.
+    UnreviewedWorkAnswered(crate::extension::close_check::UnreviewedWorkAnswers),
     /// The off-thread probe of a freshly loaded project's volume finished
     /// (#694): the volume ignores case, is case-sensitive, could not be
     /// decided, or the worker failed.

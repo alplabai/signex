@@ -250,7 +250,7 @@ fn undo_landed(app: &mut Signex, landed: &[(PathBuf, bool)], group: UndoGroupId)
             let error = anyhow::Error::new(error);
             crate::diagnostics::log_error(
                 &format!(
-                    "Agent edit: could not take back {} after a failed commit",
+                    "Command client edit: could not take back {} after a failed commit",
                     file_name(path)
                 ),
                 &error,
@@ -314,7 +314,7 @@ fn run_listed(
             if sheets.len() > 1 {
                 // Past the readiness check this does not happen.
                 crate::diagnostics::log_error(
-                    "Agent edit: a commit failed after every sheet was ready; sheets already committed were taken back and may have lost their redo history",
+                    "Command client edit: a commit failed after every sheet was ready; sheets already committed were taken back and may have lost their redo history",
                     &anyhow::anyhow!(why.clone()),
                 );
                 debug_assert!(false, "a commit failed after the readiness check: {why}");

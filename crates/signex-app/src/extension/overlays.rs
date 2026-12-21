@@ -51,20 +51,21 @@ impl ExtensionHost {
     }
 
     /// The extension `id` was turned off or faulted: every overlay its
-    /// layers hold goes, on every document. `false` when no extension with
-    /// that id is installed.
+    /// layers hold and its canvas legend (#4150) go, on every document.
+    /// `false` when no extension with that id is installed.
     pub fn extension_stopped(&mut self, id: &ExtensionId) -> bool {
         let Some(entry) = self.installed.iter_mut().find(|entry| entry.id == *id) else {
             return false;
         };
         entry.points.canvas_overlays.clear_every_layer();
+        entry.points.canvas_legend.clear_every_document();
         true
     }
 }
 
 impl crate::app::Signex {
-    /// The extension `id` was turned off or faulted: its canvas overlays go
-    /// from every document (`ExtensionHost::extension_stopped`).
+    /// The extension `id` was turned off or faulted: its canvas overlays and
+    /// legend go from every document (`ExtensionHost::extension_stopped`).
     pub fn extension_stopped(&mut self, id: &ExtensionId) -> bool {
         extension_stopped(self, id)
     }

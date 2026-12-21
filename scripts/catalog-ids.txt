@@ -434,6 +434,7 @@ query_block_diagram
 query_board_nets
 query_bom
 query_cross_references
+query_document_holders
 query_footprint_assignments
 query_library
 query_net_ties
@@ -528,6 +529,7 @@ send_to_back_of
 set_active_layer
 set_board_graphic
 set_board_origin
+set_board_outline
 set_board_panel
 set_board_room
 set_diff_pair_width
@@ -564,6 +566,7 @@ set_object_visible
 set_pad_shape
 set_pad_teardrop
 set_pad_thermal_relief
+set_part_text
 set_pour_corners
 set_pour_fill
 set_pour_properties

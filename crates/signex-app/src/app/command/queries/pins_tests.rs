@@ -378,6 +378,28 @@ fn a_reused_sheet_answers_each_placements_designator_with_the_same_tips() {
     assert!(bare.contains("no part `R1`"), "{bare}");
 }
 
+/// A board's parts have pads: the refusal names the board read that gives
+/// them and the pad reference a board command takes.
+#[test]
+fn a_board_is_refused_naming_the_read_for_its_pads() {
+    let mut app = app();
+    let board_path = path("board.snxpcb");
+    let board = signex_types::project::SetupProfile::Standard
+        .pcb(2)
+        .new_board();
+    app.open_pcb_tab(board_path.clone(), "board.snxpcb".into(), board);
+    let document = format!("document={}", board_path.display());
+
+    let reason = refusal(&mut app, &[&document, "designator=U1"]);
+
+    assert!(reason.contains("this is a board"), "{reason}");
+    assert!(
+        reason.contains("`read_document kinds=footprint`"),
+        "{reason}"
+    );
+    assert!(reason.contains("`U1.3`"), "{reason}");
+}
+
 #[test]
 fn what_cannot_be_named_is_refused_with_the_reason() {
     let mut app = app();

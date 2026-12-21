@@ -107,6 +107,11 @@ pub(super) fn shift_snapshot_for_selection(
             {
                 vt.position = shift(vt.position);
             }
+            for field in &mut sym.field_texts {
+                if is_selected(field.uuid, SelectedKind::SymbolParamField) {
+                    field.text.position = shift(field.text.position);
+                }
+            }
         }
     }
     for cs in out.child_sheets.iter_mut() {
@@ -274,5 +279,29 @@ mod tests {
         let (sheet, selected) = sheet_with_pairs();
         let out = shift_snapshot_for_selection(&sheet, &selected, 1.0, 1.0);
         assert!(out.lib_symbols.shares_storage_with(&sheet.lib_symbols));
+    }
+
+    /// A parameter text dragged on its own (#4070): its ghost moves, the part
+    /// and its other texts stay.
+    #[test]
+    fn a_dragged_parameter_text_moves_alone() {
+        let mut symbol = Symbol {
+            uuid: uuid::Uuid::from_u128(1),
+            position: Point::new(10.0, 10.0),
+            ..Symbol::default()
+        };
+        symbol.fields.insert("Tolerance".into(), "1%".into());
+        let text = symbol.new_field_text("Tolerance", uuid::Uuid::from_u128(2));
+        let at = text.text.position;
+        symbol.field_texts.push(text);
+        let sheet = SchematicSheet {
+            symbols: vec![symbol],
+            ..SchematicSheet::default()
+        };
+        let item = SelectedItem::new(uuid::Uuid::from_u128(2), SelectedKind::SymbolParamField);
+        let out = shift_snapshot_for_selection(&sheet, &[item], 3.0, -2.0);
+        let moved = out.symbols[0].field_texts[0].text.position;
+        assert_eq!(moved, Point::new(at.x + 3.0, at.y - 2.0));
+        assert_eq!(out.symbols[0].position, Point::new(10.0, 10.0));
     }
 }

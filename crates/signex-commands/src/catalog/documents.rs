@@ -676,7 +676,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "project_settings",
-        path_keys: super::path_keys::SHEETS,
+        path_keys: super::path_keys::PROJECT_SETTINGS,
         category: "design",
         label: command_ids::CMD_PROJECT_SETTINGS,
         menu_label: None,

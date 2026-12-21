@@ -6,10 +6,15 @@
 //! sheet millimetres, rotation and justification relative to the part.
 //! Format: `docs/FORMAT_VERSIONS.md`, `snxsch/1.14`.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{HAlign, Point, SCHEMATIC_TEXT_MM, Symbol, TextProp, VAlign};
+use super::{
+    HAlign, Point, SCHEMATIC_TEXT_MM, SchematicSheet, SelectedItem, SelectedKind, Symbol, TextProp,
+    VAlign,
+};
 
 /// The text of one parameter of a placed part, keyed by the parameter's name.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -77,6 +82,26 @@ impl Symbol {
             .chain(self.field_texts.iter_mut().map(|t| &mut t.text))
     }
 
+    /// The parameter text whose own id is `id`, to edit.
+    pub fn field_text_by_id_mut(&mut self, id: Uuid) -> Option<&mut SymbolFieldText> {
+        self.field_texts.iter_mut().find(|t| t.uuid == id)
+    }
+
+    /// Move the parameter `from`'s text to the parameter `to` (a rename),
+    /// keeping its id and every setting. Returns whether anything moved.
+    pub fn rename_field_text(&mut self, from: &str, to: &str) -> bool {
+        if from == to || self.field_text(to).is_some() {
+            return false;
+        }
+        match self.field_texts.iter_mut().find(|t| t.name == from) {
+            Some(text) => {
+                text.name = to.to_string();
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Put `text` in place of the parameter `name`'s text, or take it away
     /// with `None`. Returns whether anything changed.
     pub fn set_field_text(&mut self, name: &str, text: Option<SymbolFieldText>) -> bool {
@@ -129,6 +154,67 @@ impl Symbol {
                 justify_v: like.map_or(VAlign::Center, |t| t.justify_v),
                 hidden: false,
             },
+        }
+    }
+}
+
+impl SchematicSheet {
+    /// The part that holds the parameter text `id`, and the text: what a
+    /// `SelectedKind::SymbolParamField` item names.
+    #[must_use]
+    pub fn field_text_by_id(&self, id: Uuid) -> Option<(&Symbol, &SymbolFieldText)> {
+        self.symbols
+            .iter()
+            .find_map(|s| s.field_texts.iter().find(|t| t.uuid == id).map(|t| (s, t)))
+    }
+
+    /// The part that holds the parameter text `id`, to edit.
+    pub fn field_text_owner_mut(&mut self, id: Uuid) -> Option<&mut Symbol> {
+        self.symbols
+            .iter_mut()
+            .find(|s| s.field_texts.iter().any(|t| t.uuid == id))
+    }
+
+    /// `items` with each parameter text standing as its part's value field,
+    /// so a count by object (`selected_objects`) counts it with its part.
+    #[must_use]
+    pub fn texts_with_their_parts(&self, items: &[SelectedItem]) -> Vec<SelectedItem> {
+        if !items
+            .iter()
+            .any(|i| i.kind == SelectedKind::SymbolParamField)
+        {
+            return items.to_vec();
+        }
+        let parts = self.field_text_parts();
+        (items.iter())
+            .map(|item| match item.kind {
+                SelectedKind::SymbolParamField => (parts.get(&item.uuid)).map_or(*item, |part| {
+                    SelectedItem::new(*part, SelectedKind::SymbolValField)
+                }),
+                _ => *item,
+            })
+            .collect()
+    }
+
+    /// Each parameter text's id with its part's, in one pass over the parts,
+    /// for a caller that asks of many texts.
+    #[must_use]
+    pub fn field_text_parts(&self) -> HashMap<Uuid, Uuid> {
+        (self.symbols.iter())
+            .flat_map(|s| s.field_texts.iter().map(move |t| (t.uuid, s.uuid)))
+            .collect()
+    }
+
+    /// The part `item` belongs to: the part itself, or the owner of its
+    /// designator, value or parameter text. `None` for any other kind.
+    #[must_use]
+    pub fn part_of_item(&self, item: &SelectedItem) -> Option<Uuid> {
+        match item.kind {
+            SelectedKind::Symbol | SelectedKind::SymbolRefField | SelectedKind::SymbolValField => {
+                Some(item.uuid)
+            }
+            SelectedKind::SymbolParamField => self.field_text_by_id(item.uuid).map(|(s, _)| s.uuid),
+            _ => None,
         }
     }
 }

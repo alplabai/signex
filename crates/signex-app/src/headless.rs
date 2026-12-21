@@ -225,6 +225,13 @@ impl Signex {
         self.document_state.confine_to_project();
     }
 
+    /// The configurator's step for the host clock: a test pins it here
+    /// (`Clock::Fixed`) instead of writing the port's field (ADR-0006 N12).
+    #[cfg(test)]
+    pub(crate) fn configure_clock(&mut self, clock: crate::io_ports::Clock) {
+        configure_clock(self, clock)
+    }
+
     /// Whether the confine rule keeps every person and agent inside the
     /// project folder, as [`Self::configure_headless`] leaves it.
     pub fn confines_every_subject_to_project(&self) -> bool {
@@ -553,6 +560,15 @@ impl Signex {
             .flatten();
         let opening = crate::app::command::answers_with_the_new_document(command)
             .then(|| self.open_snapshot(&args));
+        // A command client's open of a library is refused before it opens
+        // anything (#4062).
+        if let Some(refused) = opening
+            .as_ref()
+            .and_then(|snapshot| snapshot.refused_up_front(command))
+        {
+            self.clear_command_refusal();
+            return (refused, Task::none());
+        }
         // A headless run is an agent's: this process is its pid.
         let origin = crate::app::agent::Origin::agent(Some(std::process::id()));
         let result = self.with_origin(origin, |app| {
@@ -586,11 +602,18 @@ impl Signex {
             (_, (CommandOutcome::Deferred { ticket }, task)) => self.settle_deferred(ticket, task),
             (_, result) => result,
         };
+        // A refusal slot the snapshot armed never outlives the request (#4064).
+        self.clear_command_refusal();
         // No `update` runs here, so a history the command created gets its
         // depth now.
         self.sync_undo_depth();
         result
     }
+}
+
+#[cfg(test)]
+fn configure_clock(app: &mut Signex, clock: crate::io_ports::Clock) {
+    app.ui_state.io.clock = clock;
 }
 
 fn scope_libraries_to_run(app: &mut Signex, project: PathBuf) {

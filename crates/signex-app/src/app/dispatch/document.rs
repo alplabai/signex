@@ -319,6 +319,7 @@ fn dispatch_file_message(app: &mut Signex, msg: FileMsg) -> Task<Message> {
         } => {
             // #478 review — same in-flight guard clear as above.
             let behind = app.document_state.pending_opens.is_behind(&path);
+            let quiet = app.document_state.pending_opens.is_quiet(&path);
             app.document_state.pending_opens.remove_untracked(&path);
             let reopened_stack = app.ui_state.project_git.take_reopened_stack(&path);
             if app.is_open_result_superseded(&path, &result) {
@@ -358,7 +359,10 @@ fn dispatch_file_message(app: &mut Signex, msg: FileMsg) -> Task<Message> {
                         app.restore_layer_stack_tab(path.clone(), takes_focus);
                     }
                 }
-                Err(message) => app.report_open_failure(message),
+                Err(message) => {
+                    app.note_command_refusal(&path, &message);
+                    app.report_open_failure_of(message, quiet);
+                }
             }
             // A room row clicked while the board was closed (#3381).
             app.resume_tree_room(&path);

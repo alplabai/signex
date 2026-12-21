@@ -25,6 +25,8 @@ mod drawn;
 mod drawn_tests;
 mod drawn_values;
 #[cfg(test)]
+mod drawn_values_field_tests;
+#[cfg(test)]
 mod drawn_values_tests;
 mod fields;
 mod matrix;
@@ -43,7 +45,9 @@ pub use channels::{ChannelFit, MatrixChannels, RowChannel};
 pub use compare::{CompareProblem, ComparedPart, PartChange, PartInVariant, VariantComparison};
 pub use cost::{VariantCost, board_quantity};
 pub use drawn::{PlacedFits, not_fitted_symbols};
-pub use drawn_values::{DrawnValueMap, DrawnValues, drawn_symbol, variant_value};
+pub use drawn_values::{
+    DrawnValueMap, DrawnValues, drawn_field_symbol, drawn_symbol, variant_value,
+};
 #[cfg(test)]
 pub(crate) use fields::field_value_ci;
 pub(crate) use fields::{

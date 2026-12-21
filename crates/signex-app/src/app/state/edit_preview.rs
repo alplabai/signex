@@ -1,6 +1,7 @@
 //! The edit preview of a sheet (`preview_edits`): what an agent's edit list
 //! would add, change and remove, held beside the sheet and never in it. It
-//! lasts until the sheet changes or `clear_preview` takes it away. See
+//! lasts until the sheet changes, its engine is dropped (a close) or
+//! `clear_preview` takes it away; a rename moves it. See
 //! `docs/AGENT_EDITS.md`, "Previews".
 
 use std::path::Path;
@@ -40,6 +41,26 @@ impl DocumentState {
     /// Take the preview of the sheet at `path` away; whether one was shown.
     pub(crate) fn clear_preview_at(&mut self, path: &Path) -> bool {
         self.agent_edits.previews.remove(path).is_some()
+    }
+
+    /// Drop the preview of every sheet whose path satisfies `gone`: the
+    /// sheets' engines were dropped, so no canvas can show them again.
+    pub(crate) fn forget_previews_where(&mut self, gone: impl Fn(&Path) -> bool) {
+        self.agent_edits.previews.retain(|path, _| !gone(path));
+    }
+
+    /// The sheet at `old` is now at `new` and is the same sheet: its preview
+    /// goes with it. One left at `new` by another sheet would show on this
+    /// one, so it goes.
+    pub(crate) fn rekey_preview(&mut self, old: &Path, new: &Path) {
+        if old == new {
+            return;
+        }
+        let moved = self.agent_edits.previews.remove(old);
+        self.agent_edits.previews.remove(new);
+        if let Some(preview) = moved {
+            self.agent_edits.previews.insert(new.to_path_buf(), preview);
+        }
     }
 
     /// The preview of the sheet at `path`, while the sheet is still at the

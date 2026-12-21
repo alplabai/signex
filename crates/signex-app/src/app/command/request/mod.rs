@@ -212,6 +212,15 @@ fn run_admitted_request(
     // Every step the request records carries its command (#3067) and
     // the rule admission let it go on by (D7), and its client's name.
     let provenance = step_provenance(&command, &args, (origin, &peer), rule);
+    // #4075: what a client's step is called, read before the run moves
+    // `args`, and whose it is, from the peer admission read (ADR-0008 D3).
+    let client_step = (matches!(surface, RequestSurface::Agent(_))
+        && origin != signex_engine::StepOrigin::Window)
+        .then(|| {
+            let (pid, client) = peer.clone();
+            let label = app.client_step_label(&command, &args);
+            (label, crate::app::agent::Origin::Agent { pid, client })
+        });
     let watch = app.watch_run();
     let (outcome, task) = app.stamped(&provenance, |app| match surface {
         RequestSurface::Gui { window } => {
@@ -224,7 +233,11 @@ fn run_admitted_request(
         }
         RequestSurface::Agent(_) => app.run_agent_request(&command, &args),
     });
-    (app.with_landed_group(outcome, watch, surface), task)
+    let outcome = app.with_landed_group(outcome, watch, surface);
+    if let (Some((label, origin)), Some(group)) = (client_step, outcome.undo_group()) {
+        app.record_client_step(group, label, &origin);
+    }
+    (outcome, task)
 }
 
 fn run_window_drag_tick(

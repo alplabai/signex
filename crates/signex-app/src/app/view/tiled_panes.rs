@@ -224,12 +224,14 @@ fn pane_schematic<'a>(
     };
     let marks = app.canvas_mark_layer(Some(path));
     let overlays = app.canvas_overlay_layer(Some(path));
-    crate::canvas::SchematicSurface::new(
+    let surface = crate::canvas::SchematicSurface::new(
         crate::canvas::SchematicCanvas::new(slot, prefs)
             .with_marks(marks)
             .with_overlays(overlays),
     )
-    .boxed()
+    .boxed();
+    // An extension's legend in the pane's bottom-left corner (#4150).
+    stack![surface, app.canvas_legend(Some(path))].boxed()
 }
 
 fn pane_board<'a>(
@@ -265,7 +267,8 @@ fn pane_board<'a>(
     let outline = canvas(board.highlight_layer())
         .width(Length::Fill)
         .height(Length::Fill);
-    stack![base, content, texts, marks, overlays, outline].boxed()
+    let legend = app.canvas_legend(Some(path));
+    stack![base, content, texts, marks, overlays, outline, legend].boxed()
 }
 
 #[cfg(test)]

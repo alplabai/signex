@@ -261,6 +261,41 @@ fn reverting_a_wired_parts_edit_is_refused_naming_the_wire_edit() {
     assert_eq!(s.undo_position(), position);
 }
 
+/// Review of #4148: a wire drawn from a junction an earlier edit placed uses
+/// it, so taking the junction back alone is refused and nothing changes. A
+/// wire from operands may not run over a lone junction (#2199, "Wire
+/// intent"), so the wire starts on it; the run-over order is pinned in
+/// `signex_engine::sub_steps_tests`.
+#[test]
+fn reverting_a_junction_a_later_wire_starts_on_is_refused_naming_the_wire() {
+    let mut s = scene();
+    let edits = json!([
+        {"id": "place_junction", "args": {"at": "25.4,25.4"}},
+        {"id": "place_wire", "args": {"start": "25.4,25.4", "end": "38.1,25.4", "allow_open": true}},
+    ]);
+    let path = s.path.clone();
+    let group = answered(apply(&mut s.app, &path, edits))["group"]
+        .as_u64()
+        .expect("a group");
+    let sheet = |s: &Scene| {
+        let held = s.app.document_state.engines[&s.path].document();
+        serde_json::to_value(held).expect("the sheet encodes")
+    };
+    let revision = |s: &Scene| s.app.document_state.engines[&s.path].revision();
+    let (before, at, position) = (sheet(&s), revision(&s), s.undo_position());
+    let reason = refusal(s.revert(&group.to_string(), &[format!("{group}.0")], &[]));
+    assert_eq!(
+        reason,
+        format!(
+            "Edit {group}.0 made or changed objects that later edits in this group use: {group}.1. Revert those edits too, or pass with_dependents."
+        )
+    );
+    assert_eq!(s.code(), Some("edit_has_dependents"));
+    assert_eq!(sheet(&s), before, "nothing changed");
+    assert_eq!(revision(&s), at);
+    assert_eq!(s.undo_position(), position);
+}
+
 #[test]
 fn with_dependents_reverts_the_wire_edit_too_and_lists_both() {
     let mut s = scene();

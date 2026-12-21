@@ -32,7 +32,8 @@ impl Signex {
     }
 
     /// The last tab of the document at `path` closed: extension marks on it
-    /// go, so a later open of the file starts unmarked (#3068).
+    /// go, so a later open of the file starts unmarked (#3068), and so does
+    /// the record of the extension that opened it from content (#4043).
     pub(crate) fn drop_canvas_marks(&mut self, path: &std::path::Path) {
         drop_canvas_marks(self, path)
     }
@@ -102,6 +103,8 @@ fn rekey_document(app: &mut Signex, old_path: &std::path::Path, new_path: &std::
     {
         live.path = new_path.to_path_buf();
     }
+    // Before the engine moves: dropping it at the old path drops its preview.
+    app.document_state.rekey_preview(old_path, new_path);
     if let Some(mut engine) = app.document_state.remove_engine(old_path) {
         // `Engine::save` writes to its own path; leaving the old one
         // would write the renamed sheet back under its old filename.
@@ -178,6 +181,11 @@ fn rekey_canvas_marks(app: &mut Signex, old_path: &std::path::Path, new_path: &s
         .move_canvas_marks(old_path, new_path, &|path| docs.document_path_key(path));
     app.extensions
         .move_canvas_overlays(old_path, new_path, &|path| docs.document_path_key(path));
+    app.extensions
+        .move_canvas_legends(old_path, new_path, &|path| docs.document_path_key(path));
+    // The person moved the document: no extension owns what opens at
+    // either path now (#4043).
+    app.extensions.written.forget(old_path);
 }
 
 fn drop_canvas_marks(app: &mut Signex, path: &std::path::Path) {
@@ -186,12 +194,27 @@ fn drop_canvas_marks(app: &mut Signex, path: &std::path::Path) {
         .drop_canvas_marks(path, &|path| docs.document_path_key(path));
     app.extensions
         .drop_canvas_overlays(path, &|path| docs.document_path_key(path));
+    app.extensions
+        .drop_canvas_legends(path, &|path| docs.document_path_key(path));
+    app.extensions.written.forget(path);
 }
 
 fn route_extension_message(
     app: &mut Signex,
     message: crate::extension::ExtensionMsg,
 ) -> iced::Task<crate::app::Message> {
+    // A write an extension asks for is the host's to run (#4043, #4045).
+    if let Some(task) = app.run_extension_write(&message) {
+        return task;
+    }
+    // So is a reveal (#3896).
+    if let Some(task) = app.run_extension_reveal(&message) {
+        return task;
+    }
+    // So is opening its Project Options section (#3902).
+    if let Some(task) = app.run_project_options_request(&message) {
+        return task;
+    }
     let docs = &app.document_state;
     let task = app
         .extensions

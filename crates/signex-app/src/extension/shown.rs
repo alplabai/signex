@@ -77,6 +77,8 @@ fn sync_extension_chrome(app: &mut Signex) {
         hidden_items: Vec::new(),
         page,
     });
+    // A panel hidden under the pointer sends no exit (#4151).
+    app.extensions.forget_pointer_off_screen();
     // The items read the panels and the surface just kept.
     let hidden = hidden_title_bar_items(app);
     app.extensions.observe_hidden_items(hidden);

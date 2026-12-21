@@ -213,6 +213,14 @@ impl Engine {
             }
         })
     }
+
+    /// Whether `sheet` is this sheet as it is now, objects, settings, id and
+    /// embedded library symbols alike: landing it would change nothing, so a
+    /// take-back that answers it lands nothing (#4148 review).
+    pub fn holds_sheet(&self, sheet: &SchematicSheet) -> bool {
+        let value = |sheet: &SchematicSheet| serde_json::to_value(sheet).ok();
+        matches!((value(&self.document), value(sheet)), (Some(a), Some(b)) if a == b)
+    }
 }
 
 #[cfg(test)]

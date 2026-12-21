@@ -1,7 +1,9 @@
 //! #4132: which later edit of one call uses an object an earlier edit made,
 //! and taking chosen edits back while the others stay.
 
-use signex_types::schematic::{Junction, Point, SchematicSheet, Symbol, Wire};
+use signex_types::schematic::{
+    HAlign, Junction, Point, SchUnion, SchematicSheet, Symbol, TextNote, VAlign, Wire,
+};
 use uuid::Uuid;
 
 use super::*;
@@ -92,6 +94,112 @@ fn a_part_on_the_same_net_through_another_path_is_not_a_dependent() {
     );
 }
 
+/// Review of #4148: a junction placed first and a wire laid over it after
+/// are in contact as the netlist joins them, so the wire uses the junction
+/// whichever edit came first.
+#[test]
+fn a_later_wire_laid_over_an_earlier_junction_uses_it() {
+    let base = test_sheet();
+    let (dotted, dot) = step(&base, |s| s.junctions.push(junction(10.0)));
+    let (_, wired) = step(&dotted, |s| s.wires.push(wire((0.0, 0.0), (20.0, 0.0))));
+    assert!(uses(&wired, &dot), "the junction sits on the later wire");
+    let (laid, run) = step(&base, |s| s.wires.push(wire((0.0, 0.0), (20.0, 0.0))));
+    let (_, dotted) = step(&laid, |s| s.junctions.push(junction(10.0)));
+    assert!(uses(&dotted, &run), "the other order");
+}
+
+/// Two wires that only cross, with no junction, are not in contact.
+#[test]
+fn wires_that_only_cross_do_not_use_each_other() {
+    let base = test_sheet();
+    let across = || wire((0.0, 0.0), (20.0, 0.0));
+    let upright = || wire((10.0, -10.0), (10.0, 10.0));
+    let (first, a) = step(&base, |s| s.wires.push(across()));
+    let (_, b) = step(&first, |s| s.wires.push(upright()));
+    assert!(!uses(&b, &a));
+    let (first, a) = step(&base, |s| s.wires.push(upright()));
+    let (_, b) = step(&first, |s| s.wires.push(across()));
+    assert!(!uses(&b, &a), "the other order");
+}
+
+/// The wire laid over the earlier junction is its dependent, so a partial
+/// revert of the junction names it and `with_dependents` takes it too.
+#[test]
+fn a_wire_laid_over_an_earlier_junction_is_its_dependent() {
+    let base = test_sheet();
+    let (dotted, dot) = step(&base, |s| s.junctions.push(junction(10.0)));
+    let (_, wired) = step(&dotted, |s| s.wires.push(wire((0.0, 0.0), (20.0, 0.0))));
+    let call = on_one_sheet(vec![dot, wired]);
+    let steps: Vec<&SubStep> = call.iter().collect();
+    assert_eq!(users_of(&steps, 0, &[0]), [1]);
+    assert_eq!(with_dependents(&steps, &[0]), [0, 1]);
+}
+
+/// `parts`, in call order, as the edits of one call on one sheet.
+fn on_one_sheet(parts: Vec<SubStepSheet>) -> Vec<SubStep> {
+    let sheet = std::path::PathBuf::from("a.snxsch");
+    (parts.into_iter().enumerate())
+        .map(|(index, part)| SubStep {
+            index,
+            command: "edit".into(),
+            sheets: vec![(sheet.clone(), part)],
+        })
+        .collect()
+}
+
+/// A note at (100, 100) whose prose reads `text`.
+fn note(text: String) -> TextNote {
+    TextNote {
+        uuid: Uuid::now_v7(),
+        text,
+        position: Point::new(100.0, 100.0),
+        rotation: 0.0,
+        font_size: 1.27,
+        font_family: None,
+        justify_h: HAlign::Left,
+        justify_v: VAlign::Bottom,
+        locked: false,
+        format: Default::default(),
+        rich: Default::default(),
+    }
+}
+
+/// Review of #4148: a note whose prose spells an earlier junction's uuid
+/// holds no reference to it, so it neither uses the junction nor is taken
+/// back with it.
+#[test]
+fn a_uuid_in_a_notes_text_is_no_reference() {
+    let base = test_sheet();
+    let dot = junction(10.0);
+    let prose = format!("Inspection log, old identifier {}", dot.uuid);
+    let (dotted, placed) = step(&base, |s| s.junctions.push(dot));
+    let (_, noted) = step(&dotted, |s| s.text_notes.push(note(prose)));
+    assert!(!uses(&noted, &placed));
+    let call = on_one_sheet(vec![placed, noted]);
+    let steps: Vec<&SubStep> = call.iter().collect();
+    assert_eq!(with_dependents(&steps, &[0]), [0]);
+}
+
+/// The opposite control: a union that holds an earlier junction as a
+/// member is a typed reference, so it uses the junction.
+#[test]
+fn a_union_holding_an_earlier_object_uses_it() {
+    let base = test_sheet();
+    let dot = junction(10.0);
+    let id = dot.uuid;
+    let (dotted, placed) = step(&base, |s| s.junctions.push(dot));
+    let (_, grouped) = step(&dotted, |s| {
+        s.unions.push(SchUnion {
+            uuid: Uuid::now_v7(),
+            name: "Union 1".into(),
+            tags: Vec::new(),
+            members: vec![id],
+            locked: false,
+        });
+    });
+    assert!(uses(&grouped, &placed));
+}
+
 #[test]
 fn taking_back_a_sub_step_restores_only_its_objects() {
     let mut base = test_sheet();
@@ -107,6 +215,80 @@ fn taking_back_a_sub_step_restores_only_its_objects() {
         [kept.uuid, b.uuid],
         "only the first edit's dot is gone"
     );
+}
+
+/// The junction ids of `sheet`, in order.
+fn dots(sheet: &SchematicSheet) -> Vec<Uuid> {
+    sheet.junctions.iter().map(|j| j.uuid).collect()
+}
+
+/// An edit that deletes the junctions `ids`.
+fn without(ids: Vec<Uuid>) -> impl FnOnce(&mut SchematicSheet) {
+    move |s: &mut SchematicSheet| s.junctions.retain(|j| !ids.contains(&j.uuid))
+}
+
+/// Review of #4148: junctions [A, B, C]; one edit deletes B, the next A.
+/// Taking back only B's deletion leaves what deleting A alone leaves,
+/// [B, C], not B after C at its old index.
+#[test]
+fn taking_back_an_earlier_deletion_keeps_the_order_against_surviving_neighbours() {
+    let mut base = test_sheet();
+    let [a, b, c] = [1.0, 2.0, 3.0].map(junction);
+    base.junctions = vec![a.clone(), b.clone(), c.clone()];
+    let (without_b, delete_b) = step(&base, without(vec![b.uuid]));
+    let (mut last, _) = step(&without_b, without(vec![a.uuid]));
+    take_back_sub_steps(&[&delete_b], &mut last);
+    assert_eq!(dots(&last), [b.uuid, c.uuid]);
+}
+
+/// Two neighbours one edit deleted come back between their neighbours, in
+/// their order, alone or with a later deletion taken back too.
+#[test]
+fn taking_back_adjacent_deletions_puts_each_back_between_its_neighbours() {
+    let mut base = test_sheet();
+    let [a, b, c, d] = [1.0, 2.0, 3.0, 4.0].map(junction);
+    base.junctions = vec![a.clone(), b.clone(), c.clone(), d.clone()];
+    let (middle, delete_bc) = step(&base, without(vec![b.uuid, c.uuid]));
+    let (last, delete_a) = step(&middle, without(vec![a.uuid]));
+    let mut one = last.clone();
+    take_back_sub_steps(&[&delete_bc], &mut one);
+    assert_eq!(dots(&one), [b.uuid, c.uuid, d.uuid]);
+    let mut all = last;
+    take_back_sub_steps(&[&delete_bc, &delete_a], &mut all);
+    assert_eq!(dots(&all), [a.uuid, b.uuid, c.uuid, d.uuid]);
+}
+
+/// The landed take-back saves the bytes deleting A alone saves, and keeps
+/// them through undo and redo.
+#[test]
+fn a_landed_take_back_of_an_earlier_deletion_saves_the_retained_edits_bytes() {
+    let mut base = test_sheet();
+    let [a, b, c] = [1.0, 2.0, 3.0].map(junction);
+    base.junctions = vec![a.clone(), b.clone(), c];
+    let (without_b, delete_b) = step(&base, without(vec![b.uuid]));
+    let (call, _) = step(&without_b, without(vec![a.uuid]));
+    let replace = |sheet: SchematicSheet| crate::Command::ReplaceDocument {
+        document: Box::new(sheet),
+    };
+    let mut engine = Engine::new(base.clone()).unwrap();
+    let group = UndoGroupId::new(7);
+    engine
+        .execute_batch_grouped([replace(call)], Some(group))
+        .unwrap();
+    let taken = engine.sheet_without_sub_steps(group, &[&delete_b]).unwrap();
+    engine
+        .execute_batch_grouped([replace(taken)], Some(UndoGroupId::new(8)))
+        .unwrap();
+    let (retained, _) = step(&base, without(vec![a.uuid]));
+    let mut never = Engine::new(base).unwrap();
+    never
+        .execute_batch_grouped([replace(retained)], Some(group))
+        .unwrap();
+    let saved = never.serialize().unwrap();
+    assert_eq!(engine.serialize().unwrap(), saved);
+    engine.undo().unwrap();
+    engine.redo().unwrap();
+    assert_eq!(engine.serialize().unwrap(), saved, "after undo and redo");
 }
 
 #[test]

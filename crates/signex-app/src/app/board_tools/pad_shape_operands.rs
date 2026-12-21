@@ -7,13 +7,14 @@ use std::collections::BTreeSet;
 use signex_engine::pcb::board_tools::{
     PadShapeKinds, PadShapeScope, remove_unused_pad_shapes, restore_pad_shapes,
 };
-use signex_types::format::parse_pcb_layer;
+use signex_i18n::RenderTranslatable;
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layer::CopperLayer;
 use uuid::Uuid;
 
 use super::operands::{Ran, run};
 use crate::app::Signex;
+use crate::app::command::board_layers::board_copper_layer;
 use crate::app::command::{CommandArgs, OperandValue};
 
 /// `remove_unused_pad_shapes document=.. ids=? nets=? kinds=? include_outer=?`.
@@ -32,7 +33,7 @@ pub(crate) fn remove_unused_pad_shapes_by_operands(app: &mut Signex, args: &Comm
 pub(crate) fn restore_pad_shapes_by_operands(app: &mut Signex, args: &CommandArgs) -> Ran {
     run(app, args, false, |board, _| {
         let scope = scope(board, args)?;
-        let layers = layers(args)?;
+        let layers = layers(board, args)?;
         restore_pad_shapes(board, &scope, layers.as_deref()).map_err(|r| r.to_string())
     })
 }
@@ -92,17 +93,15 @@ fn names_ring_item(board: &PcbBoard, id: Uuid) -> bool {
             .any(|f| f.uuid == id || f.pads.iter().any(|p| p.uuid == id))
 }
 
-/// The copper layers `layers` names, by token; `None` when left out.
-fn layers(args: &CommandArgs) -> Result<Option<Vec<CopperLayer>>, String> {
+/// The copper layers of `board` that `layers` names, by token; `None` when
+/// left out. A name the board has no copper layer of is refused with the
+/// ones it has (#4120).
+fn layers(board: &PcbBoard, args: &CommandArgs) -> Result<Option<Vec<CopperLayer>>, String> {
     let Some(tokens) = text(args, "layers") else {
         return Ok(None);
     };
     parts(tokens)
-        .map(|token| {
-            parse_pcb_layer(token)
-                .and_then(|layer| layer.copper())
-                .ok_or_else(|| format!("{token} is not a copper layer"))
-        })
+        .map(|token| board_copper_layer(board, token).map_err(|why| why.render_en_us()))
         .collect::<Result<Vec<_>, _>>()
         .map(Some)
 }

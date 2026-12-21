@@ -831,9 +831,11 @@ pub use bus_entry::*;
 mod bus_name;
 pub use bus_name::*;
 mod bus_style;
+mod field_anchor;
 mod field_style;
 mod field_text;
 mod instance_path;
+pub use field_anchor::FieldAnchors;
 pub use field_style::{field_effective_style, readable_text_style};
 pub use field_text::SymbolFieldText;
 pub use instance_path::InstancePath;
@@ -849,6 +851,8 @@ mod lib_symbol_version_tests;
 mod row_stamp;
 #[cfg(test)]
 mod row_stamp_tests;
+#[cfg(test)]
+mod um_key_tests;
 pub use row_stamp::{
     LinkStamp, RowStamp, StampField, StampValues, Theirs, Verdict, base_of, resolve,
 };
@@ -856,6 +860,8 @@ mod label_name;
 pub use label_name::{join_key_or_self, net_join_key, net_label_name, same_net_name};
 mod library_sheet;
 pub use library_sheet::LibrarySheetLink;
+mod port_flag;
+pub use port_flag::*;
 mod net_params;
 mod pin_map;
 mod pin_token;
@@ -905,6 +911,8 @@ mod border;
 pub use border::LAYOUT_TOUCH_MM;
 mod sheet;
 pub use sheet::*;
+mod sheet_entry_shape;
+pub use sheet_entry_shape::*;
 mod font_uses;
 pub use font_uses::FontUses;
 #[cfg(test)]

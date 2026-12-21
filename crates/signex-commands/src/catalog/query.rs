@@ -144,6 +144,20 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
+    // #4147: whether a document is editable here and, if not, what holds
+    // it. Changes nothing.
+    CommandMetadata {
+        id: "query_document_holders",
+        category: "file",
+        label: command_ids::CMD_QUERY_DOCUMENT_HOLDERS,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::NONE,
+        operands: operands::DOCUMENT,
+        capability: Some(crate::capability::Capability::Read),
+        ..CommandMetadata::DEFAULT
+    },
     // #2944: the rows of an open library as the app holds them; reads no
     // file and reaches no library server, so it does not need the network.
     CommandMetadata {

@@ -420,6 +420,18 @@ impl LibraryAdapter for LocalGitAdapter {
         )
     }
 
+    fn insert_part(
+        &self,
+        table: &str,
+        row: ComponentRow,
+        symbol: &SymbolFile,
+        footprint: &crate::primitive::FootprintFile,
+        msg: &str,
+    ) -> Result<(), LibraryError> {
+        self.insert_part_files(table, row, symbol, footprint, msg)
+            .map(drop)
+    }
+
     fn table_pricing(
         &self,
         table: &str,

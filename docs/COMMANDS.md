@@ -117,7 +117,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `add_module_members` | Add parts to a module | design | — | — |
 | `add_sheet_keepout` | Add a keepout area to a kind of sheet | design | — | — |
 | `apply_board_schematic_differences` | Apply board and schematic differences by id | pcb_sync | — | — |
-| `apply_edits` | Apply edits (agent) | edit | — | — |
+| `apply_edits` | Apply edits (command client) | edit | — | — |
 | `apply_layout_board` | Workspace layout: Layout | window | — | — |
 | `apply_layout_notebook` | Workspace layout: Notebook | window | — | — |
 | `apply_layout_review` | Workspace layout: Review | window | — | — |
@@ -316,6 +316,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `query_block_diagram` | Query a block diagram | search | — | — |
 | `query_bom` | Query the priced BOM | design | — | — |
 | `query_cross_references` | Query off-sheet cross references | file | — | — |
+| `query_document_holders` | Query what holds a document | file | — | — |
 | `query_library` | Query a library | library | — | — |
 | `query_net_ties` | Query net ties | file | — | — |
 | `query_pins` | Query pins | file | — | — |
@@ -342,7 +343,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `resolve` | Resolve id | file | — | — |
 | `restore_revisions` | Restore documents to a revision | edit | — | — |
 | `restore_workspace_snapshot` | Restore the saved workspace snapshot | window | — | — |
-| `revert` | Revert an agent's edit step | edit | — | — |
+| `revert` | Revert a command client's edit step | edit | — | — |
 | `rotate_clockwise` | Rotate clockwise by 90 degrees | modify | `Shift+Space` | `Shift+R` |
 | `rotate_counterclockwise` | Rotate counterclockwise by 90 degrees | modify | `Space` | `R` |
 | `rubber_stamp_copy` | Rubber-stamp copy / repeated paste | edit | `Mod+R` | — |
@@ -561,6 +562,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_object_position` | Set the position of a placed object (a wire's or bus's start) | edit | — | — |
 | `set_object_rotation` | Set the rotation of a placed part or label | edit | — | — |
 | `set_object_text` | Set a part's designator or value, a label's name or a text note's text | edit | — | — |
+| `set_part_text` | Show, hide or place a part's designator, value or parameter text | edit | — | — |
 | `set_selection_filters` | Set the schematic selection filter | select | — | — |
 | `set_sheet_symbol_size` | Set the size of a sheet symbol | edit | — | — |
 | `set_sheet_variable` | Set a sheet variable | edit | — | — |
@@ -720,6 +722,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_active_layer` | Make one layer the active layer | view | — | — |
 | `set_board_graphic` | Set one field of a board drawing | edit | — | — |
 | `set_board_origin` | Set the board origin at a clicked point | edit | `E O S` | `Shift+O` |
+| `set_board_outline` | Set the board outline from its corners or a rectangle | design | — | — |
 | `set_board_panel` | Change a setting of the board's panel | pcb | — | — |
 | `set_board_room` | Move or reshape a room of the board, or lock it; a move carries its parts | design | — | — |
 | `set_diff_pair_width` | Set the width of a differential pair's tracks, both nets at once | modify | — | — |

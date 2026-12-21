@@ -1,6 +1,7 @@
-//! A read-only view of a schematic sheet or a board (#3071), for extension
-//! surfaces and dialogs: zoom, pan, highlighted objects, and a view that
-//! follows a selection. It borrows the document immutably and publishes only
+//! A read-only view of a schematic sheet, a board (#3071), a library symbol
+//! or a footprint (#4127), for extension surfaces and dialogs: zoom, pan,
+//! highlighted objects, and a view that follows a selection. It borrows the
+//! document immutably and publishes only
 //! view gestures, so it can never change the document: a click, a drag or a
 //! key that would edit on the editor canvas is a pan here, or nothing.
 //!
@@ -10,10 +11,13 @@
 
 mod highlight;
 mod overlays;
+mod parts;
 mod program;
 mod sheet_frame;
 mod style;
 
+#[cfg(test)]
+mod parts_tests;
 #[cfg(test)]
 mod style_tests;
 #[cfg(test)]
@@ -22,7 +26,7 @@ mod tests;
 use iced::widget::canvas;
 use iced::{Element, Length, Widget as _};
 use signex_types::pcb::PcbBoard;
-use signex_types::schematic::SchematicSheet;
+use signex_types::schematic::{LibSymbol, SchematicSheet};
 use signex_types::theme::CanvasColors;
 use uuid::Uuid;
 
@@ -30,7 +34,9 @@ use crate::canvas::WheelMode;
 use crate::extension::points::CanvasOverlay;
 use crate::preview_gesture::{PreviewGesture, PreviewView};
 
+pub use crate::library::editor::footprint::PreviewFootprint;
 pub use highlight::highlight_boxes;
+pub use parts::{footprints_from_file_text, symbols_from_file_text};
 pub use style::{HighlightStyle, SheetStyle};
 
 /// The document a viewer draws. Borrowed: the viewer only reads it.
@@ -40,24 +46,34 @@ pub enum ViewedDocument<'a> {
     /// A sheet and the file it was read from; see [`ViewedDocument::with_path`].
     SchematicAt(&'a SchematicSheet, &'a std::path::Path),
     Board(&'a PcbBoard),
+    /// A library symbol, drawn as the Components panel's Symbol preview
+    /// draws it: unit 1, normal body, on the paper over the grid. From a
+    /// `.snxsym` file through [`symbols_from_file_text`], or one the caller
+    /// holds and has not saved.
+    Symbol(&'a LibSymbol),
+    /// A footprint, drawn as the Components panel's footprint preview draws
+    /// it, without its size readout and scale bar. From a `.snxfpt` file
+    /// through [`footprints_from_file_text`], or built from one the caller
+    /// holds with [`PreviewFootprint::build`].
+    Footprint(&'a PreviewFootprint),
 }
 
 impl<'a> ViewedDocument<'a> {
     /// The document with the path of its file, so a sheet's title block shows
-    /// its file name as the editor's does. A board has no title block and
-    /// stays as it is.
+    /// its file name as the editor's does. A board, a symbol and a footprint
+    /// have no title block and stay as they are.
     #[must_use]
     pub fn with_path(self, path: &'a std::path::Path) -> Self {
         match self {
             Self::Schematic(sheet) | Self::SchematicAt(sheet, _) => Self::SchematicAt(sheet, path),
-            board @ Self::Board(_) => board,
+            other @ (Self::Board(_) | Self::Symbol(_) | Self::Footprint(_)) => other,
         }
     }
 
     fn path(self) -> Option<&'a std::path::Path> {
         match self {
             Self::SchematicAt(_, path) => Some(path),
-            Self::Schematic(_) | Self::Board(_) => None,
+            Self::Schematic(_) | Self::Board(_) | Self::Symbol(_) | Self::Footprint(_) => None,
         }
     }
 }
@@ -101,6 +117,8 @@ pub struct ViewerState {
     /// The bounds (mm) and zoom (px per mm) of [`Self::centre_on`], if set.
     centred_on: Option<([f64; 4], f32)>,
     highlight_style: HighlightStyle,
+    /// The review tint's alpha [`Self::set_highlight_tint_alpha`] set.
+    highlight_tint_alpha: Option<f32>,
     sheet_style: SheetStyle,
     /// The overlays [`Self::set_overlay`] drew, in document mm.
     overlays: Vec<CanvasOverlay>,
@@ -137,6 +155,24 @@ impl ViewerState {
     /// Draw the highlights in `style`; the objects and the view stay.
     pub fn set_highlight_style(&mut self, style: HighlightStyle) {
         self.highlight_style = style;
+    }
+
+    /// The alpha of the tint an [`HighlightStyle::AwaitingReview`]
+    /// highlight fills its box with: the one set, else the canvas marks'
+    /// tint (0.35).
+    pub fn highlight_tint_alpha(&self) -> f32 {
+        self.highlight_tint_alpha
+            .unwrap_or(crate::canvas_marks::TINT_ALPHA)
+    }
+
+    /// Fill review highlights with their colour at `alpha` (0 to 1; about
+    /// 0.09 matches the canvas group mark, #4150). A value outside 0 to 1
+    /// is held to it; one that is not a number changes nothing. The objects
+    /// and the view stay.
+    pub fn set_highlight_tint_alpha(&mut self, alpha: f32) {
+        if alpha.is_finite() {
+            self.highlight_tint_alpha = Some(alpha.clamp(0.0, 1.0));
+        }
     }
 
     /// How a viewed sheet is drawn.

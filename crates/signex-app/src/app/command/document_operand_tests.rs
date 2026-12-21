@@ -479,6 +479,8 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
         "set_object_position",
         "set_object_rotation",
         "set_object_text",
+        // #4070: a part's designator, value or parameter text.
+        "set_part_text",
         "set_sheet_symbol_size",
         "set_symbol_parameter",
         "set_sheet_variable",
@@ -541,6 +543,8 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     // #1988: the BOM lines of the named sheet's project.
                     "bom_lines",
                     "query_provenance",
+                    // #4147: what holds the named document.
+                    "query_document_holders",
                     "check_erc",
                     "check_drc",
                     "check_requirements",
@@ -626,6 +630,8 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "remove_board_panel",
                     "set_board_panel",
                     "set_board_room",
+                    // #4092: the outline of the board it names.
+                    "set_board_outline",
                     "board_panel",
                     // #2942: the layout plan of the board they name.
                     "layout_plan_get",
@@ -794,6 +800,9 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "generate_design_notebook",
                     // #2216: Repour All on the named board.
                     "repour_all",
+                    // #4123: Run DRC on the named board (left out: the
+                    // board in view).
+                    "run_drc",
                     // #2389: length tuning on the named board.
                     "tune_net_length",
                     "tune_diff_pair",

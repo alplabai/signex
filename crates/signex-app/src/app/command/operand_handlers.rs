@@ -241,6 +241,8 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("set_sheet_symbol_size", placed::set_sheet_symbol_size),
     ("set_symbol_parameter", placed::set_symbol_parameter),
     ("set_object_text", placed::set_object_text),
+    // #4070: a part's designator, value or parameter text on the sheet.
+    ("set_part_text", placed::set_part_text),
     ("set_sheet_variable", placed::set_sheet_variable),
     ("set_text_note_format", placed::set_text_note_format),
     // #1114, mockup row 203: a rich text note and its in-place editor.
@@ -422,6 +424,8 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("unwaive_drc_violation", board::unwaive_drc_violation),
     ("fix_drc_violation", board::fix_drc_violation),
     ("fix_drc", board::fix_drc),
+    // #4123: Run DRC on the named board.
+    ("run_drc", board::run_drc),
     ("filter_drc_results", board::filter_drc_results),
     ("add_net_class", board::add_net_class),
     ("rename_net_class", board::rename_net_class),
@@ -459,6 +463,7 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("set_pour_properties", board_rule::set_pour_properties),
     ("gloss_selected_routes", tools::gloss_by_operands),
     ("board_shape_from_selection", tools::board_shape_by_operands),
+    ("set_board_outline", tools::set_board_outline_by_operands),
     ("keepout_from_selection", tools::keepout_by_operands),
     ("arrange_in_box", tools::arrange_in_box_by_operands),
     // #2470: the routing tools and the via, net by net on a named board.

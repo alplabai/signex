@@ -26,6 +26,7 @@ mod owed_solve;
 mod permission;
 mod registry;
 mod reply;
+mod save_settled;
 mod state;
 mod token;
 mod transport;
@@ -55,6 +56,7 @@ pub use reply::{
     ChangeSnapshot, MessageLine, RequestMessages, Status, changed_between, messages_since,
     outcome_verdict,
 };
+pub use save_settled::SaveSettled;
 pub(crate) use state::AgentState;
 // A rendered view must fit one reply line (#3075).
 pub(crate) use wire::MAX_REPLY_BYTES;
@@ -105,6 +107,9 @@ pub enum AgentMsg {
     /// `query_rail_budget`, #2943; `query_power_tree`, #1313): answer its
     /// caller (the socket, or a headless run).
     QueryAnswered(Box<QueryAnswered>),
+    /// The write of a save a socket request waited on settled (#4035):
+    /// answer its caller with what the write came to.
+    SaveSettled(Box<SaveSettled>),
     /// A client connected and passed the peer check (#2253).
     ConnectionOpened { pid: Option<u32> },
     /// A connection ended: the client left, idled out or was dropped.

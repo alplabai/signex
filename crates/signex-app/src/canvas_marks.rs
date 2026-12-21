@@ -5,6 +5,7 @@
 //! for [`draw`]; nothing here reaches a document. Rules: `docs/EXTENSION_API.md`,
 //! "Canvas marks".
 
+use iced::advanced::graphics::geometry::Renderer as GeometryRenderer;
 use iced::widget::canvas::{self, Frame, Path, Stroke};
 use iced::{Color, Point, Rectangle, Size};
 use signex_i18n::I18n;
@@ -14,6 +15,8 @@ use uuid::Uuid;
 use crate::extension::points::{CanvasMark, MarkAnchor, MarkStyle, MarkTone};
 use crate::render_config::to_iced;
 use crate::styles::tokens::resolve;
+use crate::styles::typography::DEFAULT_BASE_SIZE;
+use crate::styles::{Radii, TextScale};
 
 /// Space between an object and its outline, in screen px.
 pub(crate) const PAD_PX: f32 = 4.0;
@@ -27,6 +30,14 @@ pub(crate) const DASH_PX: [f32; 2] = [5.0, 3.0];
 const RADIUS_PX: f32 = 3.0;
 /// Alpha of a tint over its object, so the object still reads.
 pub(crate) const TINT_ALPHA: f32 = 0.35;
+/// Alpha of a ghost's wash: fainter than a tint, as nothing is under it.
+pub(crate) const GHOST_WASH_ALPHA: f32 = 0.2;
+/// Alpha of a group's wash (#4150): faint, so the objects read through it.
+pub(crate) const GROUP_FILL_ALPHA: f32 = 0.09;
+/// The width of a group's dashed line, px.
+pub(crate) const GROUP_LINE_PX: f32 = 1.0;
+/// Dash and gap of a group's line: finer than an outline's [`DASH_PX`].
+pub(crate) const GROUP_DASH_PX: [f32; 2] = [4.0, 3.0];
 /// The text size of a badge and a note, from the type scale.
 const TEXT_PX: f32 = crate::styles::TypeScale::DEFAULT.caption;
 /// The width of the library book before a device sheet symbol's link.
@@ -35,9 +46,37 @@ const BOOK_PX: f32 = TEXT_PX;
 /// A box in document mm: `[min_x, min_y, max_x, max_y]`.
 pub(crate) type WorldBox = [f64; 4];
 
-/// The Graphite inks a mark is drawn in.
+/// The box of a group mark at one text size, in screen px: the room it
+/// leaves around its object (the body and its designator and value) and its
+/// corner radius.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct GroupLook {
+    pub(crate) pad: f32,
+    pub(crate) radius: f32,
+}
+
+impl GroupLook {
+    /// The look before a text size is given: an outline's pad and a tint's
+    /// corners. A canvas layer sets the live one with [`MarkInk::at_scale`].
+    const UNSIZED: Self = Self {
+        pad: PAD_PX,
+        radius: RADIUS_PX,
+    };
+
+    /// The look at `scale`: the widest spacing step around the object, and
+    /// the button radius grown with the text.
+    pub(crate) fn at(scale: TextScale) -> Self {
+        Self {
+            pad: scale.spacing.xl,
+            radius: Radii::GRAPHITE.button * scale.base() / DEFAULT_BASE_SIZE,
+        }
+    }
+}
+
+/// The Graphite inks a mark is drawn in, and the group box's look.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct MarkInk {
+    group: GroupLook,
     accent: (Color, Color),
     info: (Color, Color),
     warn: (Color, Color),
@@ -52,6 +91,7 @@ impl MarkInk {
     pub(crate) fn from_tokens(tokens: &ThemeTokens) -> Self {
         let r = resolve(tokens);
         Self {
+            group: GroupLook::UNSIZED,
             // An accent mark is drawn copper on the canvas, like the canvas
             // highlights, not a selected row or a chip (#3245).
             // ast-grep-ignore: no-copper-wash
@@ -63,6 +103,15 @@ impl MarkInk {
             note_fill: r.raised,
             note_text: to_iced(&tokens.text),
             badge_text: r.accent_text,
+        }
+    }
+
+    /// These inks with the group box sized for `scale`.
+    #[must_use]
+    pub(crate) fn at_scale(self, scale: TextScale) -> Self {
+        Self {
+            group: GroupLook::at(scale),
+            ..self
         }
     }
 
@@ -93,6 +142,8 @@ pub(crate) enum MarkKind {
     Tint,
     Badge(String),
     Note(String),
+    /// A faint wash in a dashed box around the object (#4150).
+    Group,
     /// A line above the object's left edge with the library book before
     /// it: a device sheet symbol's link (#3511). Extensions do not draw it.
     Link(String),
@@ -125,17 +176,19 @@ pub(crate) struct MarkLayer {
 }
 
 impl MarkLayer {
-    /// The marks `marks` hold, in `i18n`'s language and `tokens`' inks;
-    /// `None` when there are none, so a canvas with no mark draws no layer.
+    /// The marks `marks` hold, in `i18n`'s language, `tokens`' inks and the
+    /// sizes of `scale`; `None` when there are none, so a canvas with no
+    /// mark draws no layer.
     pub(crate) fn of<'a>(
         marks: impl IntoIterator<Item = &'a CanvasMark>,
         i18n: &I18n,
         tokens: &ThemeTokens,
+        scale: TextScale,
     ) -> Option<Self> {
         let inputs = inputs(marks, i18n);
         (!inputs.is_empty()).then(|| Self {
             inputs,
-            ink: MarkInk::from_tokens(tokens),
+            ink: MarkInk::from_tokens(tokens).at_scale(scale),
             pending: None,
         })
     }
@@ -154,6 +207,7 @@ pub(crate) fn inputs<'a>(
                 MarkStyle::Tint => MarkKind::Tint,
                 MarkStyle::Badge(text) => MarkKind::Badge(text.render(i18n)),
                 MarkStyle::Note(text) => MarkKind::Note(text.render(i18n)),
+                MarkStyle::Group => MarkKind::Group,
                 _ => MarkKind::Outline,
             },
             tone: mark.tone,
@@ -175,6 +229,13 @@ pub(crate) enum ScreenMark {
     Tint {
         rect: Rectangle,
         ink: Color,
+    },
+    /// A wash of `ink` at [`GROUP_FILL_ALPHA`] in a dashed box of `ink`
+    /// with corners of `radius`.
+    Group {
+        rect: Rectangle,
+        ink: Color,
+        radius: f32,
     },
     Ring {
         at: Point,
@@ -210,6 +271,13 @@ pub(crate) enum ScreenMark {
         fill: Color,
         ink: Color,
     },
+    /// Where a removed object was (#3896): a dashed, crossed box in `edge`
+    /// over a faint `wash`.
+    Ghost {
+        rect: Rectangle,
+        edge: Color,
+        wash: Color,
+    },
 }
 
 /// Place `marks`: an object anchor by `object_box` (`None`: the document
@@ -221,23 +289,55 @@ pub(crate) fn place(
     to_screen: impl Fn(f64, f64) -> Point,
     ink: &MarkInk,
 ) -> Vec<ScreenMark> {
+    place_with_group_boxes(marks, &object_box, &object_box, to_screen, ink)
+}
+
+/// [`place`], a group mark framing its object by `group_box`: the object
+/// with the texts that belong to it (a part's designator, value and shown
+/// parameters), where `object_box` is the object alone.
+pub(crate) fn place_with_group_boxes(
+    marks: &[MarkInput],
+    object_box: impl Fn(Uuid) -> Option<WorldBox>,
+    group_box: impl Fn(Uuid) -> Option<WorldBox>,
+    to_screen: impl Fn(f64, f64) -> Point,
+    ink: &MarkInk,
+) -> Vec<ScreenMark> {
     marks
         .iter()
         .filter_map(|mark| {
             let (strong, soft) = ink.of(mark.tone);
+            let pad = match mark.kind {
+                MarkKind::Group => ink.group.pad,
+                _ => PAD_PX,
+            };
+            let framed = |id| match mark.kind {
+                MarkKind::Group => group_box(id),
+                _ => object_box(id),
+            };
             let rect = match mark.anchor {
-                MarkAnchor::Object(id) => Some(screen_rect(object_box(id)?, &to_screen)),
+                MarkAnchor::Object(id) => Some(screen_box(framed(id)?, &to_screen, pad)),
+                MarkAnchor::Ghost { .. } => {
+                    Some(screen_box(ghost_box(mark.anchor)?, &to_screen, pad))
+                }
                 _ => None,
             };
             let at = match mark.anchor {
                 MarkAnchor::Point { x_mm, y_mm } => to_screen(x_mm, y_mm),
                 _ => rect.map(|r| Point::new(r.x + r.width, r.y))?,
             };
+            if let Some(ghost) = place_ghost(mark, rect, (strong, soft)) {
+                return Some(ghost);
+            }
             Some(match (&mark.kind, rect) {
                 (MarkKind::Outline, Some(rect)) => ScreenMark::Outline { rect, ink: strong },
-                (MarkKind::Outline | MarkKind::DashedOutline, None) => {
+                (MarkKind::Outline | MarkKind::DashedOutline | MarkKind::Group, None) => {
                     ScreenMark::Ring { at, ink: strong }
                 }
+                (MarkKind::Group, Some(rect)) => ScreenMark::Group {
+                    rect,
+                    ink: strong,
+                    radius: ink.group.radius,
+                },
                 (MarkKind::DashedOutline, Some(rect)) => {
                     ScreenMark::DashedOutline { rect, ink: strong }
                 }
@@ -284,9 +384,46 @@ pub(crate) fn place(
         .collect()
 }
 
-/// The screen box around `world`, padded: all four corners go through
-/// `to_screen`, since a turned board view turns the box.
+/// The box a ghost anchor holds; `None` for any other anchor and for a box
+/// with a non-finite corner, which is not drawn.
+fn ghost_box(anchor: MarkAnchor) -> Option<WorldBox> {
+    let MarkAnchor::Ghost {
+        min_x_mm,
+        min_y_mm,
+        max_x_mm,
+        max_y_mm,
+    } = anchor
+    else {
+        return None;
+    };
+    let world = [min_x_mm, min_y_mm, max_x_mm, max_y_mm];
+    world.iter().all(|v| v.is_finite()).then_some(world)
+}
+
+/// An `Outline` or `Tint` on a ghost anchor, placed at `rect`: the ghost;
+/// `None` for any other mark, which places as on a live object.
+fn place_ghost(
+    mark: &MarkInput,
+    rect: Option<Rectangle>,
+    (strong, soft): (Color, Color),
+) -> Option<ScreenMark> {
+    let ghostly = matches!(mark.kind, MarkKind::Outline | MarkKind::Tint);
+    let rect = rect.filter(|_| ghostly && matches!(mark.anchor, MarkAnchor::Ghost { .. }))?;
+    Some(ScreenMark::Ghost {
+        rect,
+        edge: strong,
+        wash: soft,
+    })
+}
+
+/// The screen box around `world`, padded by [`PAD_PX`].
 pub(crate) fn screen_rect(world: WorldBox, to_screen: &impl Fn(f64, f64) -> Point) -> Rectangle {
+    screen_box(world, to_screen, PAD_PX)
+}
+
+/// The screen box around `world`, `pad` px out on every side: all four
+/// corners go through `to_screen`, since a turned board view turns the box.
+fn screen_box(world: WorldBox, to_screen: &impl Fn(f64, f64) -> Point, pad: f32) -> Rectangle {
     let [x0, y0, x1, y1] = world;
     let corners = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)].map(|(x, y)| to_screen(x, y));
     let min_x = corners.iter().map(|p| p.x).fold(f32::INFINITY, f32::min);
@@ -300,8 +437,8 @@ pub(crate) fn screen_rect(world: WorldBox, to_screen: &impl Fn(f64, f64) -> Poin
         .map(|p| p.y)
         .fold(f32::NEG_INFINITY, f32::max);
     Rectangle::new(
-        Point::new(min_x - PAD_PX, min_y - PAD_PX),
-        Size::new(max_x - min_x + 2.0 * PAD_PX, max_y - min_y + 2.0 * PAD_PX),
+        Point::new(min_x - pad, min_y - pad),
+        Size::new(max_x - min_x + 2.0 * pad, max_y - min_y + 2.0 * pad),
     )
 }
 
@@ -317,15 +454,9 @@ pub(crate) fn draw(frame: &mut Frame, marks: &[ScreenMark]) {
             }
             ScreenMark::DashedOutline { rect, ink } => {
                 let path = Path::rectangle(rect.position(), rect.size());
-                let dashed = Stroke {
-                    line_dash: canvas::LineDash {
-                        segments: &DASH_PX,
-                        offset: 0,
-                    },
-                    ..line(*ink)
-                };
-                frame.stroke(&path, dashed);
+                frame.stroke(&path, dashed(*ink, OUTLINE_PX));
             }
+            ScreenMark::Group { rect, ink, radius } => draw_group(frame, *rect, *ink, *radius),
             ScreenMark::Tint { rect, ink } => {
                 let path = Path::rounded_rectangle(rect.position(), rect.size(), RADIUS_PX.into());
                 frame.fill(
@@ -383,7 +514,73 @@ pub(crate) fn draw(frame: &mut Frame, marks: &[ScreenMark]) {
                 frame.fill(&pill, *fill);
                 frame.fill_text(label(text, top_left, *ink, font));
             }
+            ScreenMark::Ghost { rect, edge, wash } => draw_ghost(frame, *rect, *edge, *wash),
         }
+    }
+}
+
+/// A ghost: a faint wash, a dashed box and its two diagonals, so it reads
+/// as gone next to a live object's solid, rounded outline.
+fn draw_ghost(frame: &mut Frame, rect: Rectangle, edge: Color, wash: Color) {
+    let box_path = Path::rectangle(rect.position(), rect.size());
+    frame.fill(
+        &box_path,
+        Color {
+            a: GHOST_WASH_ALPHA,
+            ..wash
+        },
+    );
+    let dashed = dashed(edge, OUTLINE_PX);
+    let (x0, y0) = (rect.x, rect.y);
+    let (x1, y1) = (rect.x + rect.width, rect.y + rect.height);
+    let cross = Path::new(|p| {
+        p.move_to(Point::new(x0, y0));
+        p.line_to(Point::new(x1, y1));
+        p.move_to(Point::new(x1, y0));
+        p.line_to(Point::new(x0, y1));
+    });
+    frame.stroke(&box_path, dashed);
+    frame.stroke(&cross, dashed);
+}
+
+/// A group: its faint wash over `rect`, then the thin dashed line around
+/// it, both with corners of `radius`.
+pub(crate) fn draw_group<R: GeometryRenderer>(
+    frame: &mut canvas::Frame<R>,
+    rect: Rectangle,
+    ink: Color,
+    radius: f32,
+) {
+    let path = Path::rounded_rectangle(rect.position(), rect.size(), radius.into());
+    frame.fill(&path, group_wash(ink));
+    frame.stroke(&path, group_line(ink));
+}
+
+/// A `width` px line of `ink` in the marks' dash ([`DASH_PX`]).
+pub(crate) fn dashed(ink: Color, width: f32) -> Stroke<'static> {
+    dashed_in(ink, width, &DASH_PX)
+}
+
+/// A group's line: [`GROUP_LINE_PX`] of `ink` in [`GROUP_DASH_PX`].
+pub(crate) fn group_line(ink: Color) -> Stroke<'static> {
+    dashed_in(ink, GROUP_LINE_PX, &GROUP_DASH_PX)
+}
+
+fn dashed_in(ink: Color, width: f32, dash: &'static [f32]) -> Stroke<'static> {
+    Stroke {
+        line_dash: canvas::LineDash {
+            segments: dash,
+            offset: 0,
+        },
+        ..Stroke::default().with_color(ink).with_width(width)
+    }
+}
+
+/// The wash a group mark fills its box with: `ink` at [`GROUP_FILL_ALPHA`].
+pub(crate) fn group_wash(ink: Color) -> Color {
+    Color {
+        a: GROUP_FILL_ALPHA,
+        ..ink
     }
 }
 

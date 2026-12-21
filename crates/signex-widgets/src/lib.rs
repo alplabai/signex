@@ -16,6 +16,7 @@ pub mod compact_group;
 pub mod composing_watch;
 pub mod constraint_grid;
 pub mod dashed_frame;
+pub mod data_table;
 pub mod dimension_label;
 pub mod doc_tab_shell;
 pub mod dropdown_style;

@@ -123,11 +123,16 @@ fn write_object_list_cell(app: &mut Signex) -> Result<(), String> {
         ));
         return Err("its sheet is no longer in view".to_string());
     }
+    // A person's rename that joins or splits nets is applied, and said (#4068).
+    let regroup = app.rename_regroup_warning(editing.text, &editing.draft);
     if let Err(refusal) = app.set_object_text(editing.target.item, editing.text, &editing.draft) {
         if !refusal.logged {
             crate::diagnostics::log_warning(format!("Object List: {}", refusal.reason));
         }
         return Err(refusal.reason);
+    }
+    if let Some(warning) = regroup {
+        crate::diagnostics::log_warning(warning);
     }
     app.ui_state.object_list.editing = None;
     Ok(())

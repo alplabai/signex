@@ -10,7 +10,7 @@ use pcb_geom::{FailedFill, GeomError, ItemRef, NM_PER_MM, PointNm, Rejected, cop
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use signex_i18n_ids::{MessageId, MessageRenderer, Translatable, ids};
-use signex_types::check::{CheckReport, Finding, WaivedFinding};
+use signex_types::check::{CheckReport, CoverageGap, Finding, UNCLASSIFIED_GAP, WaivedFinding};
 use signex_types::format::pcb_layer_token;
 use signex_types::pcb::{PcbBoard, Point};
 use signex_types::pcb_layer::PcbLayer;
@@ -29,7 +29,8 @@ pub const DRC_CHECK: &str = "drc";
 /// `warnings`, then what the rule text and the setup said, then one per item
 /// the run could not check (keepouts, then items), the run's own rendered
 /// by `i18n` (#3675); a remark is not a warning, and the cautions are also
-/// in `cautions` ([`NoteLevel`], #3919). `rule_set` gets the clearance the
+/// in `cautions` ([`NoteLevel`], #3919). Each warning that is not a caution
+/// is also a typed gap (`gaps`, #4141). `rule_set` gets the clearance the
 /// run used.
 /// The board's own waivers (`options.drc_waivers`, #2307) move a waived
 /// finding to `waived`; a lapsed one stays a finding and its waiver goes to
@@ -77,6 +78,17 @@ pub fn check_report<R: MessageRenderer + ?Sized>(
             .collect()
     };
     let cautions = rendered(|level| level == NoteLevel::Caution);
+    let unclassified = (warnings.iter()).map(|warning| CoverageGap {
+        code: UNCLASSIFIED_GAP.to_string(),
+        message: warning.clone(),
+    });
+    let gaps = unclassified
+        .chain(
+            (said.iter())
+                .filter(|(level, _)| *level == NoteLevel::Incomplete)
+                .map(|(_, note)| coverage_gap(note, i18n)),
+        )
+        .collect();
     let warnings = warnings
         .into_iter()
         .chain(rendered(|level| level != NoteLevel::Remark))
@@ -86,7 +98,17 @@ pub fn check_report<R: MessageRenderer + ?Sized>(
     rule_set.insert("from_default".into(), json!(report.rules.from_default));
     CheckReport::new(DRC_CHECK, findings, waived, lapsed, warnings)
         .with_cautions(cautions)
+        .with_gaps(gaps)
         .with_rule_set(Value::Object(rule_set))
+}
+
+/// `note`, one the run could not check, as a gap: coded by its catalog id.
+fn coverage_gap<R: MessageRenderer + ?Sized>(note: &Translatable, i18n: &R) -> CoverageGap {
+    let code = note.id().map_or(UNCLASSIFIED_GAP, MessageId::as_str);
+    CoverageGap {
+        code: code.to_string(),
+        message: note.render(i18n),
+    }
 }
 
 /// What `report`'s run says beside its findings, in Run DRC's order:
@@ -250,7 +272,8 @@ fn gap_text(what: &str, v: &Violation) -> String {
 /// What broke and what it involves, followed by `rule`: a part outside its
 /// room names the part and the room (#2457, #3058), a height or 3D
 /// clearance finding its parts (#2939), a part outside the board the part,
-/// any other finding its two nets.
+/// a courtyard finding its two parts and the overlap (#4116), any other
+/// finding its two nets.
 /// Without `pcb` every finding is named by its nets.
 fn worded(
     pcb: Option<&PcbBoard>,
@@ -262,6 +285,7 @@ fn worded(
         crate::rooms::describe_on(pcb, v)
             .or_else(|| crate::bodies::describe_on(pcb, v))
             .or_else(|| crate::outside_board::describe_on(pcb, v))
+            .or_else(|| crate::courtyard::describe_on(pcb, v))
     })
     .map(|named| format!("{named}{rule}"))
     .unwrap_or_else(|| {
@@ -276,7 +300,9 @@ fn worded(
 
 /// Run DRC's Messages line for `v`, a finding on `pcb`: what broke, the
 /// written rule, the nets (or the part and its room) and where, as
-/// `DRC: <describe> (<rule>), <a> / <b> at (x, y) mm`.
+/// `DRC: <describe> (<rule>), <a> / <b> at (x, y) mm`. The place is in the
+/// edit frame, as the status bar shows the cursor (#4104): from `pcb`'s
+/// origin, else the model's zero, with Y up.
 pub fn messages_line(
     v: &Violation,
     pcb: Option<&PcbBoard>,
@@ -286,12 +312,23 @@ pub fn messages_line(
         .rule
         .as_ref()
         .map_or_else(String::new, |id| format!(" ({id})"));
+    let origin = pcb.map_or_else(BoardOrigin::default, |pcb| pcb.options.origin);
+    let (x, y) = edit_frame_nm(v.at, origin);
     format!(
         "DRC: {} at ({}, {}) mm",
         worded(pcb, v, net_names, &rule),
-        mm(v.at.x),
-        mm(v.at.y)
+        mm(x),
+        mm(y)
     )
+}
+
+/// The stored point `at` in the edit frame, in nm: from `origin`, Y up
+/// (#4104). Counted in whole nm, so a round place reads round whatever the
+/// origin.
+pub fn edit_frame_nm(at: PointNm, origin: BoardOrigin) -> (i64, i64) {
+    let nm = |mm: f64| (mm * NM_PER_MM as f64).round() as i64;
+    let (ox, oy) = (nm(origin.at.x), nm(origin.at.y));
+    (at.x.saturating_sub(ox), oy.saturating_sub(at.y))
 }
 
 fn size_text(what: &str, v: &Violation) -> String {

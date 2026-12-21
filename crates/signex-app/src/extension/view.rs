@@ -8,6 +8,7 @@ use signex_i18n::{I18n, Localized, Translatable};
 use signex_types::theme::ThemeTokens;
 
 use super::context::{EMPTY, ExtensionContext};
+use super::keys::KeyPress;
 use super::points::NewProjectDraft;
 use super::{DocumentReader, ExtensionId, ExtensionMsg};
 use crate::app::Message;
@@ -283,6 +284,20 @@ pub trait ExtensionView: Send + 'static {
     /// `None`, the default, gives an empty bar, never the readouts of the
     /// editor the surface covers.
     fn status_readout(&self, _cx: ViewContext<'_>) -> Option<StatusReadout> {
+        None
+    }
+
+    /// The message a key press sends to this surface while it has the
+    /// keyboard (#4151), asked once per press: a full-window surface on
+    /// screen, a dock panel of the main window while the pointer is over
+    /// its body and no full-window surface is up, or a panel in a window of
+    /// its own for a key typed there. Only keys nothing else took are
+    /// asked: a focused text field keeps its keys, Esc goes to
+    /// [`Self::escape`], and the host's fixed keys and open dialogs and
+    /// menus come first. `Some` uses the key, routed as a message the view
+    /// sent, and the keymap does not see it. Pure, like [`Self::view`].
+    /// `None` by default: the key goes on to the keymap as before.
+    fn key_pressed(&self, _cx: ViewContext<'_>, _press: &KeyPress) -> Option<ExtensionMsg> {
         None
     }
 }

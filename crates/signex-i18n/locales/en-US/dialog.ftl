@@ -456,6 +456,8 @@ dialog-dpc-locked-by-pairs = { $count ->
 dialog-dpc-locked-by-closed-sheets = Some sheets of the project are not open, so their pairs cannot be counted. Open every sheet to rename or delete a class.
 # The name a new class starts with (a net-class style name, not a sentence).
 dialog-dpc-new-class-name = DIFF
+# A refused list_diff_pairs command. $why is the reason, in English.
+dialog-dpc-list-refused = Differential pairs not listed: { $why }
 
 ## Smart Paste (mockup row 155).
 

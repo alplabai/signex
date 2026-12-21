@@ -28,6 +28,7 @@ mod images;
 #[cfg(test)]
 mod images_tests;
 mod labels;
+pub(crate) use labels::port_flag_area;
 mod layout_text;
 mod markers;
 mod not_fitted;
@@ -35,6 +36,7 @@ mod placed_image;
 mod repeat_stack;
 mod rich_note;
 mod sch_table;
+mod sheet_entries;
 mod symbols;
 mod text;
 mod timing;
@@ -44,7 +46,7 @@ mod wire_style;
 pub(crate) use drawings::annotation_extent;
 pub(crate) use images::decode_rgba;
 pub use images::{ExportImages, SvgPicture};
-pub(crate) use layout_text::{label_box, reference_box, value_box};
+pub(crate) use layout_text::{label_box, parameter_box, reference_box, value_box};
 pub use placed_image::{FILE_NOT_THERE, placed_image_path, verify_placed_image};
 #[cfg(test)]
 mod annotation_drawing_tests;

@@ -134,6 +134,10 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "`set_object_text` needs the operands `id` and `field` — \
              use Properties or double-click the cell in the Object List",
         ),
+        "set_part_text" => Some(
+            "`set_part_text` needs the operands `id` and `text` — \
+             use the eye of a part's Parameters row in Properties",
+        ),
         "set_sheet_variable" => Some(
             "`set_sheet_variable` needs the operand `name` — \
              use the Sheet Variables rows in Properties",
@@ -354,6 +358,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         "set_layer_sizes" => Some(
             "`set_layer_sizes` needs the operands `document`, `ids` and `sizes` — \
              use the stack rows of the Via or Pad panel in Properties",
+        ),
+        "set_board_outline" => Some(
+            "`set_board_outline` needs the operands `document` and `corners`, or \
+             `document`, `start` and `end` — use Board Shape from Selection on \
+             closed lines",
         ),
         "set_pad_shape" => Some(
             "`set_pad_shape` needs the operands `document`, `ids` and `shape`, \

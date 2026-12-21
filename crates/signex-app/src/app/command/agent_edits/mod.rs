@@ -19,6 +19,7 @@ mod revert_edits;
 mod revert_older;
 mod revert_several;
 mod single;
+mod step_label;
 mod sub_steps;
 mod wire;
 

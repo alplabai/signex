@@ -14,10 +14,10 @@ use signex_engine::{StepRevertRefusal, SubStep, SubStepSheet, UndoGroupId};
 use signex_types::schematic::SchematicSheet;
 
 use super::apply::file_name;
-use super::land::land_sheets;
-use super::revert::{cover_refusal, members_of};
+use super::land::{land_sheets, revision_now};
+use super::revert::cover_refusal;
 use super::revert_older::{add_landed_sheets, new_step_blocked, step_refusal_text};
-use crate::app::Signex;
+use crate::app::{Signex, UndoGroupKind};
 
 use super::super::operand_handlers::refused;
 use super::super::{CommandArgs, CommandOutcome, OperandValue, Ran};
@@ -51,8 +51,12 @@ pub(super) fn revert_edits(
         Some(OperandValue::Bool(true))
     );
     let chosen = chosen_edits(app, groups, list, with).and_then(|(group, listed)| {
-        let members = members_of(app, group, path);
-        match cover_refusal(app, args, path, group, &members) {
+        let members = call_members(app, group);
+        // No sheet to name: the plan is empty too, and refused as such.
+        let refusal = (!members.is_empty())
+            .then(|| cover_refusal(app, args, path, group, &members))
+            .flatten();
+        match refusal {
             Some(reason) => Err(Refusal::Plain(reason)),
             None => Ok((group, listed)),
         }
@@ -61,6 +65,26 @@ pub(super) fn revert_edits(
         Ok((group, listed)) => take_back(app, path, group, &listed),
         Err(refusal) => answer_refusal(app, refusal),
     }
+}
+
+/// The sheets of `group`'s call, the one set the request is checked against
+/// and the plan is drawn from: those its cross-sheet record holds, then every
+/// sheet one of its edits changed. A one-sheet call is on the sheet its edits
+/// changed, never on the sheet the request names.
+fn call_members(app: &Signex, group: UndoGroupId) -> Vec<PathBuf> {
+    let mut members = match app.document_state.undo_groups.get(&group) {
+        Some(record) if record.kind == UndoGroupKind::AgentEdit => record.live.clone(),
+        _ => Vec::new(),
+    };
+    let Some(call) = app.document_state.agent_edits.sub_steps.get(&group) else {
+        return members;
+    };
+    for (sheet, _) in call.steps.iter().flat_map(|step| &step.sheets) {
+        if !members.contains(sheet) {
+            members.push(sheet.clone());
+        }
+    }
+    members
 }
 
 /// The group `groups` names and the edits of it to take back, by index, in
@@ -80,7 +104,7 @@ fn chosen_edits(
     let state = &app.document_state.agent_edits;
     if !state.labels.contains_key(&group) {
         return Err(Refusal::Plain(format!(
-            "group {} is not a step an agent made in this session; only those can be reverted",
+            "group {} is not a step a command client made in this session; only those can be reverted",
             group.get()
         )));
     }
@@ -207,7 +231,9 @@ fn sheets_of(
 }
 
 /// Each sheet of `plan` with its sub-steps taken back, or why not. Every
-/// sheet is judged before any is touched.
+/// sheet is judged before any is touched. The plan is drawn from the
+/// call's sub-steps, which [`call_members`] holds every sheet of, so each
+/// is one the request was checked against.
 fn judged(
     app: &Signex,
     group: UndoGroupId,
@@ -276,25 +302,19 @@ fn take_back(app: &mut Signex, path: &Path, group: UndoGroupId, listed: &[usize]
         return refused(reason);
     }
     let label = app.document_state.agent_edits.labels.get(&group).cloned();
-    let label = format!(
-        "Agent: revert of edits {} of {}",
-        ids.join(", "),
-        label.unwrap_or_default()
-    );
+    let label = super::step_label::revert_of_edits(&ids.join(", "), &label.unwrap_or_default());
     let (step, revisions) = match land_sheets(app, sheets, label) {
         Ok(landed) => landed,
         Err(reason) => return refused(reason),
     };
     app.document_state.mark_edits_reverted(group, listed, step);
-    let revision = (revisions.iter())
-        .find(|(member, _)| member == path)
-        .map_or(0, |(_, revision)| *revision);
+    let revision = revision_now(app, path);
     let mut answer = json!({
         "reverted": ids,
         "group": group.get(),
         "step": step.get(),
         "revision": revision,
     });
-    add_landed_sheets(&mut answer, &revisions);
+    add_landed_sheets(&mut answer, path, &revisions);
     (CommandOutcome::Answered(answer), Task::none())
 }

@@ -61,6 +61,7 @@ fn canvas_mark_layer(app: &Signex, path: Option<&Path>) -> Option<MarkLayer> {
             app.extensions.canvas_marks_on(path, &document_key),
             &app.ui_state.i18n,
             &app.document_view.panel_ctx.tokens,
+            app.ui_state.text_scale,
         )
     };
     match extension {
@@ -72,7 +73,8 @@ fn canvas_mark_layer(app: &Signex, path: Option<&Path>) -> Option<MarkLayer> {
         }
         None => (!host.is_empty() || pending.is_some()).then(|| MarkLayer {
             inputs: host,
-            ink: MarkInk::from_tokens(&app.document_view.panel_ctx.tokens),
+            ink: MarkInk::from_tokens(&app.document_view.panel_ctx.tokens)
+                .at_scale(app.ui_state.text_scale),
             pending,
         }),
     }

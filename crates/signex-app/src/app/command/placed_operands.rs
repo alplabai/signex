@@ -9,7 +9,10 @@
 //! placed objects". `set_object_text` (#2953) is in `text`.
 
 pub(crate) mod field_text;
+mod part_text;
 mod text;
+mod text_nets;
+pub(super) use part_text::set_part_text;
 pub(super) use text::set_object_text;
 
 use serde_json::{Value, json};
@@ -181,9 +184,10 @@ fn kind_word(item: &SelectedItem, power: bool) -> &'static str {
         SelectedKind::HarnessEntry => "harness_entry",
         SelectedKind::HarnessWire => "harness_wire",
         SelectedKind::TextNote => "text",
-        SelectedKind::SymbolRefField | SelectedKind::SymbolValField | SelectedKind::Drawing => {
-            "other"
-        }
+        SelectedKind::SymbolRefField
+        | SelectedKind::SymbolValField
+        | SelectedKind::SymbolParamField
+        | SelectedKind::Drawing => "other",
     }
 }
 

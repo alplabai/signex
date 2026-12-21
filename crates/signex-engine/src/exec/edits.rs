@@ -636,6 +636,16 @@ impl Engine {
                 name,
                 text,
             } => self.set_symbol_field_text(before, symbol_id, name, text),
+            Command::SetSymbolTextProp {
+                symbol_id,
+                field,
+                text,
+            } => self.set_symbol_text_prop(before, symbol_id, field, text),
+            Command::RenameSymbolField {
+                symbol_id,
+                from,
+                to,
+            } => self.rename_symbol_field(before, symbol_id, &from, &to),
             _ => unreachable!(),
         }
     }

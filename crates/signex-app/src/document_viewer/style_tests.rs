@@ -246,3 +246,59 @@ fn zoom_at_scales_about_the_point_so_it_stays_under_itself() {
     let under = after.to_screen(world.0, world.1);
     assert!((under.x - point.x).abs() < 1e-2 && (under.y - point.y).abs() < 1e-2);
 }
+
+/// #4150: the review tint's alpha is the state's: the canvas marks' tint
+/// until set, the value set after, held to 0..1, and a value that is not a
+/// number changes nothing. The review line is 1 px and the solid one stays
+/// 2 px; a new alpha redraws.
+#[test]
+fn the_review_tint_alpha_is_set_on_the_state_and_reaches_the_marks() {
+    let sheet = SchematicSheet::default();
+    let viewer = |state: &ViewerState| {
+        let viewer = DocumentViewer {
+            document: ViewedDocument::Schematic(&sheet),
+            state,
+            colors: canvas_colors(ThemeId::GraphiteLight),
+            wheel_mode: WheelMode::Zoom,
+            revision: 0,
+        };
+        (
+            viewer.marks(camera(), &[[10.0, 10.0, 60.0, 40.0]]),
+            viewer.drawn_at(BOX),
+        )
+    };
+    let mut state = ViewerState::new();
+    state.set_highlight_style(HighlightStyle::AwaitingReview);
+    assert_eq!(state.highlight_tint_alpha(), TINT_ALPHA, "the default");
+    let (before, key_before) = viewer(&state);
+    assert_eq!(before[0].tint.map(|t| t.a), Some(TINT_ALPHA));
+    assert_eq!(before[0].width, 1.0, "a 1 px dashed line");
+    assert_eq!(before[0].dash, DASH_PX.as_slice());
+
+    state.set_highlight_tint_alpha(0.09);
+    let (faint, key_faint) = viewer(&state);
+    let tint = faint[0].tint.expect("a tint");
+    assert!((tint.a - 0.09).abs() < 1e-6, "{}", tint.a);
+    assert_eq!((tint.r, tint.g, tint.b), (ink().r, ink().g, ink().b));
+    assert_ne!(key_faint, key_before, "a new alpha redraws");
+    let drawn = {
+        let mut frame = iced::widget::canvas::Frame::<MeshOnly>::new(&MeshOnly, BOX);
+        paint_highlights(&mut frame, &faint);
+        recorded(frame).0
+    };
+    assert!(drawn.contains(&packed(tint)), "the faint fill is drawn");
+
+    state.set_highlight_tint_alpha(f32::NAN);
+    assert!(
+        (state.highlight_tint_alpha() - 0.09).abs() < 1e-6,
+        "NaN is ignored"
+    );
+    state.set_highlight_tint_alpha(4.0);
+    assert_eq!(state.highlight_tint_alpha(), 1.0, "held to 1");
+
+    assert_eq!(
+        marks(HighlightStyle::Selected)[0].width,
+        2.0,
+        "solid stays 2 px"
+    );
+}

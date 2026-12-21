@@ -1,7 +1,7 @@
 //! #2462 — Compare Board with Schematic driven through UI messages on a
 //! project read from disk: both change lists as one report with their
-//! default directions, Apply as one board undo step and one schematic undo
-//! group, a stale board refused with nothing applied, the confirmation
+//! default directions, Apply as one undo group over board and schematic
+//! (#4146), a stale board refused with nothing applied, the confirmation
 //! before a board deletion, and Export report… through the file port.
 
 use std::path::{Path, PathBuf};
@@ -275,7 +275,7 @@ fn the_board_right_click_row_opens_the_same_report() {
 }
 
 #[test]
-fn apply_is_one_board_step_and_one_schematic_undo_group() {
+fn apply_is_one_undo_group_over_board_and_schematic() {
     let mut rig = rig();
     open(&mut rig);
     pick(
@@ -301,7 +301,8 @@ fn apply_is_one_board_step_and_one_schematic_undo_group() {
         "the schematic kept its value"
     );
 
-    // One undo on the sheet takes the schematic side back, and only it.
+    // #4146: one undo on the sheet takes the whole Apply back, the board
+    // step with the schematic side, and one redo brings both back.
     let index = rig
         .app
         .document_state
@@ -319,6 +320,13 @@ fn apply_is_one_board_step_and_one_schematic_undo_group() {
     );
     settle(&mut rig.app, Message::Edit(EditMsg::Undo));
     assert_eq!(sheet_symbol(&rig, R2).reference, "R2", "one undo group");
+    assert_eq!(
+        board_footprint(&rig, FP_R1).unwrap().value,
+        "22k",
+        "the board step is in the same group"
+    );
+    settle(&mut rig.app, Message::Edit(EditMsg::Redo));
+    assert_eq!(sheet_symbol(&rig, R2).reference, "R7", "one redo");
     assert_eq!(board_footprint(&rig, FP_R1).unwrap().value, "10k");
 }
 

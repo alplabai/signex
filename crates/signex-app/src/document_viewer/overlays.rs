@@ -20,15 +20,21 @@ pub(super) fn placed(
     camera: ViewCamera,
     colors: &CanvasColors,
 ) -> Vec<ScreenOverlay> {
-    let theme = if colors.paper == canvas_colors(ThemeId::GraphiteDark).paper {
-        ThemeId::GraphiteDark
-    } else {
-        ThemeId::GraphiteLight
-    };
+    let theme = theme_of(colors);
     let Some(layer) = OverlayLayer::of(overlays, &I18n::en_us(), &theme_tokens(theme)) else {
         return Vec::new();
     };
     let object_box = |id: uuid::Uuid| highlight_boxes(document, &[id]).into_iter().next();
     let to_screen = |x: f64, y: f64| camera.to_screen(x, y);
     crate::canvas_overlays::place(&layer.inputs, object_box, to_screen, &layer.ink)
+}
+
+/// The theme the canvas `colors` belong to: the dark one when its paper is,
+/// else the light one.
+pub(super) fn theme_of(colors: &CanvasColors) -> ThemeId {
+    if colors.paper == canvas_colors(ThemeId::GraphiteDark).paper {
+        ThemeId::GraphiteDark
+    } else {
+        ThemeId::GraphiteLight
+    }
 }

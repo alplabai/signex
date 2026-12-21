@@ -88,14 +88,10 @@ fn board_status_now(
 }
 
 /// The connection counts of `board` at `path`: the status bar's, when they
-/// were computed for the board's revision; else the same functions run now.
-/// `query_unrouted_connections` reads the same counts, so its lines are the
-/// ones the canvas draws.
-pub(super) fn connection_counts_of(
-    app: &Signex,
-    path: &Path,
-    board: &PcbBoard,
-) -> pcb_geom::ConnectionCounts {
+/// were computed for the board's revision; else the board job's work run
+/// now. `query_unrouted_connections` reads the same kept counts and waits
+/// for the job instead.
+fn connection_counts_of(app: &Signex, path: &Path, board: &PcbBoard) -> pcb_geom::ConnectionCounts {
     let revision = app.board_revision(path);
     match app
         .interaction_state
@@ -103,10 +99,7 @@ pub(super) fn connection_counts_of(
         .counts_for(path, revision)
     {
         Some(counts) => counts.clone(),
-        None => {
-            let fills = pcb_geom::zone_fills(board);
-            pcb_geom::connection_counts(board, &pcb_geom::ratsnest_with_fills(board, &fills))
-        }
+        None => pcb_geom::fills_and_rats(board, None).counts,
     }
 }
 
@@ -119,7 +112,13 @@ fn board_status_json(app: &Signex, path: &Path, board: &PcbBoard) -> Value {
     });
     let drc = match app.drc_run_for(path) {
         None => {
-            json!({ "ran": false, "violations": 0, "waived": 0, "edits_since": Value::Null })
+            json!({
+                "ran": false,
+                "violations": 0,
+                "waived": 0,
+                "edits_since": Value::Null,
+                "finished_at": Value::Null,
+            })
         }
         Some(run) => {
             let done = run.done;
@@ -146,6 +145,9 @@ fn board_status_json(app: &Signex, path: &Path, board: &PcbBoard) -> Value {
                 "waived": waived,
                 "edits_since": run.edits_since,
                 "stale": run.stale,
+                // Which run this is, Run DRC's or `check_drc`'s (#4093).
+                "finished_at": chrono::DateTime::<chrono::Utc>::from(done.finished_at)
+                    .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
             })
         }
     };

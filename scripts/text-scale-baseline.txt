@@ -684,7 +684,7 @@ scale_const_use crates/signex-app/src/app/view/board_sketch_dxf/check.rs 14
 scale_const_use crates/signex-app/src/app/view/board_sketch_dxf/mod.rs 24
 scale_const_use crates/signex-app/src/app/view/board_sketch_dxf/preview.rs 13
 scale_const_use crates/signex-app/src/app/view/checkout_overlay.rs 5
-scale_const_use crates/signex-app/src/app/view/chrome/graphite.rs 8
+scale_const_use crates/signex-app/src/app/view/chrome/graphite.rs 1
 scale_const_use crates/signex-app/src/app/view/chrome/item_faces.rs 1
 scale_const_use crates/signex-app/src/app/view/chrome/item_sizes.rs 2
 scale_const_use crates/signex-app/src/app/view/chrome/items.rs 3
@@ -1088,7 +1088,7 @@ scale_const_use crates/signex-app/src/panels/length_matching/tab_grid.rs 44
 scale_const_use crates/signex-app/src/panels/length_matching/topology.rs 15
 scale_const_use crates/signex-app/src/panels/length_matching/view.rs 38
 scale_const_use crates/signex-app/src/panels/library_row.rs 39
-scale_const_use crates/signex-app/src/panels/messages_view.rs 42
+scale_const_use crates/signex-app/src/panels/messages_view.rs 40
 scale_const_use crates/signex-app/src/panels/modules.rs 19
 scale_const_use crates/signex-app/src/panels/multi_selection/controls.rs 24
 scale_const_use crates/signex-app/src/panels/multi_selection/view.rs 21
@@ -1303,7 +1303,6 @@ scale_derived_const crates/signex-app/src/app/project_tab/table.rs 4
 scale_derived_const crates/signex-app/src/app/project_tab/version_control/view.rs 1
 scale_derived_const crates/signex-app/src/app/view/board_3d/legend.rs 1
 scale_derived_const crates/signex-app/src/app/view/board_3d/mod.rs 1
-scale_derived_const crates/signex-app/src/app/view/chrome/graphite.rs 1
 scale_derived_const crates/signex-app/src/app/view/chrome/item_sizes.rs 2
 scale_derived_const crates/signex-app/src/app/view/chrome/items.rs 2
 scale_derived_const crates/signex-app/src/app/view/chrome/unsaved_pill.rs 5

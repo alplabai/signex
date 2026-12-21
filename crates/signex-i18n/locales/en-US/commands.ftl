@@ -2,7 +2,7 @@
 # the palette and the menus. A command id maps to `cmd-<id>`, its terse menu wording
 # (where one exists) to `cmd-menu-<id>`, a category to `cmd-category-<id>`.
 
-cmd-apply-edits = Apply edits (agent)
+cmd-apply-edits = Apply edits (command client)
 cmd-preview-edits = Preview edits
 cmd-clear-preview = Clear the edit preview
 cmd-autoplace-fields = Autoplace fields
@@ -23,6 +23,7 @@ cmd-check-drc = Check design rules
 cmd-query-part-heights = Query part heights
 cmd-query-library = Query a library
 cmd-query-provenance = Query who made each undo step
+cmd-query-document-holders = Query what holds a document
 cmd-check-erc = Check electrical rules
 cmd-check-requirements = Check project requirements
 cmd-query-rail-budget = Query the project's rail budget
@@ -128,7 +129,7 @@ cmd-report-manager-bom = Report Manager / BOM
 cmd-reset-local-coordinates = Reset local coordinates
 cmd-resolve = Resolve id
 cmd-restore-revisions = Restore documents to a revision
-cmd-revert = Revert an agent's edit step
+cmd-revert = Revert a command client's edit step
 cmd-rotate-clockwise = Rotate clockwise by 90 degrees
 cmd-menu-rotate-clockwise = Rotate Clockwise
 cmd-rotate-counterclockwise = Rotate counterclockwise by 90 degrees
@@ -736,6 +737,7 @@ cmd-gloss-selected-routes = Shorten the selected routes by cutting their corners
 cmd-menu-gloss-selected-routes = Gloss Selected Routes
 cmd-board-shape-from-selection = Make the selected closed lines the board outline
 cmd-menu-board-shape-from-selection = Board Shape from Selection
+cmd-set-board-outline = Set the board outline from its corners or a rectangle
 cmd-keepout-from-selection = Turn the selected area or closed lines into a keepout on its layer
 cmd-menu-keepout-from-selection = Keepout from Selection
 cmd-arrange-in-box = Arrange the selected components inside a box drawn on the board
@@ -1087,3 +1089,4 @@ cmd-set-module-core = Set or clear the core part of a module
 cmd-add-module-members = Add parts to a module
 cmd-remove-module-members = Remove parts from a module
 cmd-delete-module = Delete a module
+cmd-set-part-text = Show, hide or place a part's designator, value or parameter text

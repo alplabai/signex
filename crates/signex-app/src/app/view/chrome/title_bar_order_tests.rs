@@ -11,9 +11,11 @@ use signex_i18n::{MessageId, ids, t};
 use signex_widgets::text;
 
 use super::graphite::{
-    RIGHT_CLUSTER_W, SEARCH_MAX_W, SEARCH_TEXT_MIN_W, SearchSlot, search_geometry,
+    RIGHT_CLUSTER_W, SEARCH_MAX_W, SEARCH_TEXT_MIN_W, SearchSlot, search_button_clears_menu,
+    search_geometry,
 };
 use super::item_sizes::{ItemMeasure, ItemSizes};
+use super::search_field::SearchButton;
 use super::unsaved_pill::PillSize;
 use crate::app::view::{CHROME_SEARCH_LEFT_GAP, CHROME_SEARCH_RIGHT_GAP};
 use crate::app::{Message, PreferencesMsg, Signex, WindowMsg};
@@ -29,6 +31,9 @@ use crate::preferences::PrefMsg;
 const LEADING: f32 = 0.0;
 const TRAILING: f32 = 138.0;
 const MENU: f32 = 420.0;
+/// The search field's minimum in the step tests: the app measures its own
+/// (`Signex::search_field_min_w`, #4153).
+const FIELD_MIN: f32 = 160.0;
 
 const FACE: MessageId = ids::PANELS_KIND_ERC;
 const TIP: MessageId = ids::MENU_BAR_SEARCH_BUTTON;
@@ -65,7 +70,8 @@ struct Frame {
 impl Frame {
     fn at(window_w: f32) -> Self {
         let sizes = ItemSizes::fit(&items(), window_w, LEADING, TRAILING, MENU);
-        let slot = sizes.search_slot(window_w, LEADING, TRAILING, MENU);
+        let button = SearchButton::at(crate::styles::TextScale::DEFAULT);
+        let slot = sizes.search_slot(window_w, LEADING, TRAILING, MENU, FIELD_MIN, button);
         Self {
             window_w,
             sizes,
@@ -227,7 +233,7 @@ fn nothing_runs_under_the_menu_or_the_window_controls_at_any_width() {
             }
             // While the strip has room for it, the button clears the menu
             // row; it sits in the right cluster, left of the toggle.
-            SearchSlot::Button { x } => {
+            SearchSlot::Button { x, .. } => {
                 let (_, w) = f.slot.anchor();
                 if f.right_limit() - MENU_END >= w {
                     assert!(x >= LEADING + MENU, "under the menu at {}", f.window_w);
@@ -291,7 +297,7 @@ fn app_with(host: ExtensionHost, width: f32) -> Signex {
     app
 }
 
-fn four(width: f32) -> Signex {
+pub(super) fn four(width: f32) -> Signex {
     app_with(
         ExtensionHost::install(vec![Box::new(Four)]).expect("installs"),
         width,
@@ -299,7 +305,7 @@ fn four(width: f32) -> Signex {
 }
 
 /// The unsaved pill for one document.
-fn pill(app: &Signex) -> Option<PillSize> {
+pub(super) fn pill(app: &Signex) -> Option<PillSize> {
     PillSize::of(&app.ui_state.i18n, 1, app.chrome_ui_font())
 }
 
@@ -343,17 +349,64 @@ fn with_the_pill_and_four_items_the_labels_stay_at_1440() {
             } else {
                 assert!(w <= SEARCH_TEXT_MIN_W, "{slot:?} at {width}");
             }
-        } else {
+        } else if text_fits_beside_the_button(&app, pill) {
+            // #4153: the button and the labels together while they fit.
             assert!(
-                !sizes.with_text(),
-                "the button beside the labels at {width}"
+                sizes.with_text(),
+                "the labels dropped beside the button at {width}"
             );
         }
     }
+    // Below the floor the labels go. The floor is derived from the app's
+    // own measures, so no font margin is needed; 24 px under it.
+    let wide = four(1440.0);
+    let width = text_floor_beside_the_button(&wide, pill(&wide)) - 24.0;
+    let app = four(width);
+    let pill = pill(&app);
+    assert!(!text_fits_beside_the_button(&app, pill), "fixture: {width}");
+    assert!(
+        !app.title_bar_item_sizes(pill).with_text(),
+        "the labels stayed below the floor at {width}"
+    );
+}
+
+/// The window width from which the search button, its gap and the items
+/// with their text clear the menu row (`ItemSizes::lay_out`).
+fn text_floor_beside_the_button(app: &Signex, pill: Option<PillSize>) -> f32 {
+    let (leading, controls) = extents(app);
+    let button = SearchButton::at(app.ui_state.text_scale);
+    let items = ItemSizes::of(&super::title_bar_item_measures(app), true).total();
+    leading
+        + menu_w(app)
+        + CHROME_SEARCH_LEFT_GAP
+        + controls
+        + PillSize::room(pill)
+        + items
+        + RIGHT_CLUSTER_W
+        + button.gap
+        + button.w
+}
+
+/// Whether the items keep their text beside the search button in `app`'s
+/// window, as `ItemSizes::lay_out` decides it.
+fn text_fits_beside_the_button(app: &Signex, pill: Option<PillSize>) -> bool {
+    let (leading, controls) = extents(app);
+    let button = SearchButton::at(app.ui_state.text_scale);
+    let items = ItemSizes::of(&super::title_bar_item_measures(app), true).total();
+    let beside = controls + PillSize::room(pill) + items;
+    search_button_clears_menu(
+        app.ui_state.window_size.0,
+        leading,
+        beside,
+        menu_w(app),
+        button,
+    )
 }
 
 /// The old layout: the search slot as public Signex computed it before the
-/// menu row was measured, with no items.
+/// menu row was measured, with no items, at the search field's measured
+/// minimum (#4153) as the app uses it, so both sides compare the menu row
+/// alone.
 fn old_slot(app: &Signex, width: f32) -> SearchSlot {
     let (leading, trailing) = extents(app);
     let menu_w = if app.native_menu.hides_in_window_menu() {
@@ -364,7 +417,15 @@ fn old_slot(app: &Signex, width: f32) -> SearchSlot {
             app.ui_state.branding.edition(),
         )
     };
-    search_geometry(width, leading, trailing, menu_w)
+    let button = SearchButton::at(app.ui_state.text_scale);
+    search_geometry(
+        width,
+        leading,
+        trailing,
+        menu_w,
+        app.search_field_min_w(),
+        button,
+    )
 }
 
 #[test]
@@ -448,9 +509,12 @@ fn the_search_budget_counts_the_menu_row_only_where_it_is_drawn() {
         let (leading, controls) = extents(&app);
         let trailing = controls + PillSize::room(pill);
         let measures = super::title_bar_item_measures(&app);
+        let field_min = app.search_field_min_w();
+        let button = SearchButton::at(app.ui_state.text_scale);
         let budget = |menu_w: f32| {
-            let sizes = ItemSizes::fit(&measures, width, leading, trailing, menu_w);
-            let slot = sizes.search_slot(width, leading, trailing, menu_w);
+            let (sizes, slot) = ItemSizes::lay_out(
+                &measures, width, leading, trailing, menu_w, field_min, button,
+            );
             (sizes.total(), slot)
         };
         let row_w = app.ui_state.menu_row_width();

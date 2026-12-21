@@ -134,6 +134,7 @@ fn handle_selection_rotate_requested(app: &mut Signex, clockwise: bool) {
     if let Some(item) = app
         .lone_symbol(&selected)
         .or_else(|| app.lone_bus_entry(&selected))
+        .or_else(|| only_part_texts(app, &selected))
     {
         app.apply_engine_command(
             Command::RotateSelection {
@@ -204,6 +205,26 @@ fn mirror_selection(app: &mut Signex, axis: MirrorAxis) {
     app.transform_selection_about_centre(selected, SelectionTransform::Mirror(axis));
 }
 
+/// The selection when it is only part texts (designators, values, parameter
+/// texts, #4070): each turns on its own, in place, as the text's own turn,
+/// not about a centre (`TransformSelection` leaves a text alone). A power
+/// port's text is fixed to the port, so a selection holding one is not.
+fn only_part_texts(
+    app: &Signex,
+    selected: &[signex_types::schematic::SelectedItem],
+) -> Option<Vec<signex_types::schematic::SelectedItem>> {
+    use signex_types::schematic::SelectedKind;
+    let sheet = app.document_state.active_engine()?.document();
+    let is_port = |id: uuid::Uuid| (sheet.symbols.iter()).any(|s| s.uuid == id && s.is_power);
+    let texts = !selected.is_empty()
+        && selected.iter().all(|i| match i.kind {
+            SelectedKind::SymbolRefField | SelectedKind::SymbolValField => !is_port(i.uuid),
+            SelectedKind::SymbolParamField => true,
+            _ => false,
+        });
+    texts.then(|| selected.to_vec())
+}
+
 fn lone_bus_entry(
     app: &Signex,
     selected: &[signex_types::schematic::SelectedItem],
@@ -230,14 +251,10 @@ fn lone_symbol(
     if symbols.next().is_some() {
         return None;
     }
-    let only_own_fields = selected.iter().all(|i| {
-        i.kind == SelectedKind::Symbol
-            || (matches!(
-                i.kind,
-                SelectedKind::SymbolRefField | SelectedKind::SymbolValField
-            ) && i.uuid == symbol.uuid)
-    });
     let engine = app.document_state.active_engine()?;
+    // The part and its own designator, value and parameter texts (#4070).
+    let sheet = engine.document();
+    let only_own_fields = (selected.iter()).all(|i| sheet.part_of_item(i) == Some(symbol.uuid));
     (only_own_fields && engine.selection_is_single_symbol(&[symbol])).then(|| vec![symbol])
 }
 
@@ -323,3 +340,7 @@ pub(crate) fn grid_pivot(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "selection_transform_text_tests.rs"]
+mod text_tests;

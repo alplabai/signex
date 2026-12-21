@@ -122,6 +122,7 @@ pub(crate) mod reserved_variables;
 mod root_binding;
 #[cfg(test)]
 mod root_binding_tests;
+mod store_failure;
 mod tree_symbol_read;
 #[cfg(test)]
 mod tree_symbol_read_tests;
@@ -334,6 +335,7 @@ pub use signex_history::History;
 pub(crate) use signex_history::SavePoint;
 #[cfg(test)]
 pub(crate) use state::BoardSketchSession;
+pub(crate) use state::SheetReadOnly;
 pub(crate) use state::WindowKind;
 pub use state::net_class_styles::{ResolveFailed, ResolvedStyles};
 pub use state::pcb_edit::{BoardEditError, CheckedStep};

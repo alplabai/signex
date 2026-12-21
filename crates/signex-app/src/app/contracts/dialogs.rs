@@ -74,6 +74,10 @@ pub enum ParameterManagerMsg {
     /// Delete the parameter `key` from every listed symbol, as one undo
     /// step across the listed sheets.
     ParameterRemoved { key: String },
+    /// Rename the parameter `from` to `to` on every listed symbol that has
+    /// it and not `to`, its text on the sheet with it (#4070), as one undo
+    /// step across the listed sheets.
+    ParameterRenamed { from: String, to: String },
     /// The "new parameter" name box changed.
     NewKeyChanged(String),
     /// Add the typed parameter as a column on every listed symbol, empty,

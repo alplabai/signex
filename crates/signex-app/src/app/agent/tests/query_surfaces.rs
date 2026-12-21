@@ -14,17 +14,18 @@
 //! (`check_erc`, `check_drc`, `check_requirements`) have their own modules
 //! beside this one. A palette, key or menu call of any query is refused.
 
+use iced::Task;
 use serde_json::{Value, json};
 use signex_i18n::RenderTranslatable;
 use signex_types::pcb::{NetDef, PcbBoard, Point as BoardPoint, Segment};
 use signex_types::project::{DrcRuleSet, ProjectRules};
 use uuid::Uuid;
 
-use super::{SHEET_A, app_at_work, app_in, call, snapshot};
-use crate::app::Signex;
+use super::{SHEET_A, app_at_work, app_in, call_pending, settle_pending, snapshot};
 use crate::app::agent::Origin;
 use crate::app::command::queries::tests::{WIRE_A, path, sheet, uid};
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
 fn doc(file: &str) -> String {
@@ -54,10 +55,53 @@ fn parsed(id: &str, args: &Value) -> (AppCommandId, CommandArgs) {
     (command, args)
 }
 
+/// `outcome` driven to its end: a query that waits (the unrouted
+/// connections without counts kept, PR #4148 review) is answered once
+/// `task` lands; any other outcome is as given.
+fn driven(app: &mut Signex, outcome: CommandOutcome, task: Task<Message>) -> CommandOutcome {
+    match outcome {
+        CommandOutcome::Deferred { ticket } => app.settle_deferred(ticket, task).0,
+        outcome => outcome,
+    }
+}
+
+/// [`driven`] for a query that must wait: it is answered `Deferred` first.
+fn waited(app: &mut Signex, outcome: CommandOutcome, task: Task<Message>) -> CommandOutcome {
+    assert!(
+        matches!(outcome, CommandOutcome::Deferred { .. }),
+        "it waits: {outcome:?}"
+    );
+    driven(app, outcome, task)
+}
+
+/// The headless entry's end for a query that waits: the entry settles a
+/// waiting command before it returns (#2285), so it hands back the answer,
+/// never `Deferred`.
+fn settled_in_the_entry(
+    _: &mut Signex,
+    outcome: CommandOutcome,
+    _: Task<Message>,
+) -> CommandOutcome {
+    assert!(
+        !matches!(outcome, CommandOutcome::Deferred { .. }),
+        "the headless entry settles what waits: {outcome:?}"
+    );
+    outcome
+}
+
+/// How a surface's first outcome is taken to its end: [`driven`],
+/// [`waited`] or [`settled_in_the_entry`].
+type Finish = fn(&mut Signex, CommandOutcome, Task<Message>) -> CommandOutcome;
+
 /// The headless entry `signex-cli` runs.
 fn by_cli(app: &mut Signex, id: &str, args: &Value) -> CommandOutcome {
+    cli_then(app, id, args, driven)
+}
+
+fn cli_then(app: &mut Signex, id: &str, args: &Value, finish: Finish) -> CommandOutcome {
     let (command, args) = parsed(id, args);
-    app.run_headless_command_in_test(&command, args).0
+    let (outcome, task) = app.run_headless_command_in_test(&command, args);
+    finish(app, outcome, task)
 }
 
 /// The person port. It mirrors `TestAdapter::query` and must follow it: the
@@ -66,12 +110,15 @@ fn by_cli(app: &mut Signex, id: &str, args: &Value) -> CommandOutcome {
 /// adapter's `query`, change this too;
 /// `the_test_adapter_and_this_mirror_answer_alike` asks both.
 fn by_port(app: &mut Signex, id: &str, args: &Value) -> CommandOutcome {
+    port_then(app, id, args, driven)
+}
+
+fn port_then(app: &mut Signex, id: &str, args: &Value, finish: Finish) -> CommandOutcome {
     let (command, args) = parsed(id, args);
     app.with_origin(Origin::Person, |app| {
-        app.run_query_headless(&command, &args)
+        let (outcome, task) = app.run_query_headless(&command, &args).expect("a query");
+        finish(app, outcome, task)
     })
-    .expect("a query")
-    .0
 }
 
 fn answered(outcome: CommandOutcome) -> Value {
@@ -89,9 +136,23 @@ fn refused(outcome: CommandOutcome) -> (String, bool) {
     }
 }
 
-/// The socket's answer, or its refusal reason, for `id`.
+/// The socket's answer, or its refusal reason, for `id`: the reply sent
+/// in `update`, else the one sent once the request's task is driven (a
+/// query that waits, as [`driven`]).
 fn by_socket(app: &mut Signex, id: &str, args: &Value) -> Result<Value, String> {
-    let reply = call(app, id, args.clone());
+    socket_then(app, id, args, false)
+}
+
+/// [`by_socket`]; with `waits`, the reply must not be sent in `update`.
+fn socket_then(app: &mut Signex, id: &str, args: &Value, waits: bool) -> Result<Value, String> {
+    let mut pending = call_pending(app, id, args.clone());
+    let reply: Value = match pending.answer.try_recv() {
+        Ok(Some(line)) => {
+            assert!(!waits, "{id} {args}: answered in `update`: {line}");
+            serde_json::from_str(&line).expect("a reply is JSON")
+        }
+        _ => settle_pending(app, pending),
+    };
     assert_eq!(reply["id"], id, "{reply}");
     assert_eq!(
         reply["changed"],
@@ -265,7 +326,6 @@ fn asked_of_the_board(finding: usize) -> Vec<(&'static str, Value)> {
             json!({"document": board(), "start": "0,0", "end": "3,4"}),
         ),
         ("query_board_nets", json!({"document": board()})),
-        ("query_unrouted_connections", json!({"document": board()})),
         (
             "find_similar_items",
             json!({"document": board(), "id": seed}),
@@ -280,20 +340,83 @@ fn asked_of_the_board(finding: usize) -> Vec<(&'static str, Value)> {
             "rules_explain",
             json!({"document": sheet(), "violation": finding.to_string()}),
         ),
+        // Last: it is asked with no counts kept (see [`miss_the_kept_counts`]).
+        (UNROUTED, json!({"document": board()})),
     ]
+}
+
+const UNROUTED: &str = "query_unrouted_connections";
+
+/// PR #4148 review: move the board's revision on with no edit, so no
+/// connection counts are kept for it and the next [`UNROUTED`] waits for
+/// the board job instead of answering in `update`.
+fn miss_the_kept_counts(app: &mut Signex) {
+    let board = path("board.snxpcb");
+    *app.document_state
+        .pcb_revisions
+        .entry(board.clone())
+        .or_default() += 1;
+    let revision = app.board_revision(&board);
+    let ratsnest = &app.interaction_state.pcb_ratsnest;
+    assert!(
+        ratsnest.counts_for(&board, revision).is_none(),
+        "a cache miss"
+    );
+}
+
+/// What the headless entry leaves behind once it settled [`UNROUTED`] on a
+/// cache miss (#2285): the one board job it waited for ran, nothing waits,
+/// the job's counts are kept for the board's revision, and the window,
+/// asked now, answers at once from those counts as the entry did.
+fn the_entry_ran_the_board_job(app: &mut Signex, started: u64, cli: &Result<Value, String>) {
+    let board = path("board.snxpcb");
+    let revision = app.board_revision(&board);
+    let ratsnest = &app.interaction_state.pcb_ratsnest;
+    assert_eq!(ratsnest.jobs_started(), started + 1, "one board job ran");
+    assert_eq!(ratsnest.waiting_counts(), 0, "nothing waits");
+    assert!(
+        ratsnest.counts_for(&board, revision).is_some(),
+        "the job's counts are kept for the revision"
+    );
+    let (command, args) = parsed(UNROUTED, &json!({"document": doc("board.snxpcb")}));
+    let kept = app.with_origin(Origin::Person, |app| {
+        app.run_query_headless(&command, &args).expect("a query").0
+    });
+    assert!(
+        matches!(kept, CommandOutcome::Answered(_)),
+        "the kept counts answer at once: {kept:?}"
+    );
+    assert_eq!(&said(kept), cli, "the window and the CLI");
 }
 
 /// #2865 item 3: the board queries and the board-needing Rules reads,
 /// pinned before slice 6 moves their handlers: every surface answers alike,
-/// and each answer is what the board holds.
+/// and each answer is what the board holds. [`UNROUTED`], asked on a cache
+/// miss, is answered `Deferred` on the socket and the person port and
+/// driven to its answer; the headless entry settles it before it returns.
 #[test]
 fn every_surface_gets_the_same_answer_to_each_board_query() {
     let (mut app, finding) = app_with_board();
     let mut answers = std::collections::BTreeMap::new();
     for (id, args) in asked_of_the_board(finding) {
-        let socket = by_socket(&mut app, id, &args);
-        let cli = said(by_cli(&mut app, id, &args));
-        let port = said(by_port(&mut app, id, &args));
+        let waits = id == UNROUTED;
+        let finish: Finish = if waits { waited } else { driven };
+        let fresh = |app: &mut Signex| {
+            if waits {
+                miss_the_kept_counts(app);
+            }
+        };
+        fresh(&mut app);
+        let socket = socket_then(&mut app, id, &args, waits);
+        fresh(&mut app);
+        let started = app.interaction_state.pcb_ratsnest.jobs_started();
+        let cli_finish: Finish = if waits { settled_in_the_entry } else { driven };
+        let cli = said(cli_then(&mut app, id, &args, cli_finish));
+        if waits {
+            the_entry_ran_the_board_job(&mut app, started, &cli);
+        }
+        fresh(&mut app);
+        let port = said(port_then(&mut app, id, &args, finish));
         assert_eq!(socket, cli, "{id} {args}: socket and CLI");
         assert_eq!(cli, port, "{id} {args}: CLI and the person port");
         let answer = socket.unwrap_or_else(|reason| panic!("{id} {args}: refused: {reason}"));
@@ -324,6 +447,9 @@ fn every_surface_gets_the_same_answer_to_each_board_query() {
         "{flags:?}"
     );
     assert_eq!(answers["rules_explain"]["rule"], "user::sig_b");
+    let unrouted = &answers[UNROUTED];
+    assert_eq!(unrouted["count"], 0, "no pads, no lines: {unrouted}");
+    assert_eq!(unrouted["coverage_complete"], true, "{unrouted}");
 }
 
 #[test]

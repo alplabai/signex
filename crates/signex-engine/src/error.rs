@@ -91,6 +91,13 @@ pub enum EngineError {
     TimingDiagramMirrorRefused,
     #[error("the selection holds a coordinate that is not a finite number; it was not copied")]
     NonFiniteCoordinate,
+    /// A move whose result a sheet could not store (#4028): an offset that
+    /// is not a finite number, or one that takes a coordinate past the
+    /// file's integer nanometre range. Refused before anything moves.
+    #[error(
+        "move refused, the offset would take the selection outside the range a sheet can store (about ±9.2e12 mm); nothing was moved"
+    )]
+    CoordinateOutOfRange,
     #[error("a wire width must be a finite number of at least 0 mm, got {0}")]
     InvalidWireWidth(f64),
     #[error("a bus width must be a finite number of at least 0 mm, got {0}")]

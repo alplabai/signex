@@ -6,7 +6,9 @@
 //!   (B7), shared by the native ports.
 //! - [`NativeRoots`]: the `StoreRoots` port, which binds and releases them.
 //! - [`NativeDocumentStore`]: the `DocumentStore` port under them.
+//! - [`NativeArtifactSink`]: the `ArtifactSink` port under them.
 
+mod artifact_sink;
 mod document_store;
 mod roots;
 mod scoped_fs;
@@ -14,8 +16,11 @@ mod scoped_fs;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_artifacts;
+#[cfg(test)]
 mod tests_ports;
 
+pub use artifact_sink::NativeArtifactSink;
 pub use document_store::{NativeDocumentStore, token_of};
 pub use roots::NativeRoots;
 pub use scoped_fs::{RootRefused, Scoped, ScopedFs};

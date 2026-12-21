@@ -260,6 +260,9 @@ fn primary_anchor_world(
             .iter()
             .find(|s| s.uuid == item.uuid)
             .and_then(|s| s.val_text.as_ref().map(|vt| (vt.position.x, vt.position.y))),
+        SelectedKind::SymbolParamField => snap
+            .field_text_by_id(item.uuid)
+            .map(|(_, t)| (t.text.position.x, t.text.position.y)),
         _ => None,
     }
 }

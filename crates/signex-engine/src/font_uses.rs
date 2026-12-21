@@ -109,7 +109,7 @@ pub fn text_uses(sheet: &SchematicSheet) -> Vec<TextUse<'_>> {
             }
         }
         for text in symbol.drawn_field_texts() {
-            let item = SelectedItem::new(symbol.uuid, SelectedKind::Symbol);
+            let item = SelectedItem::new(text.uuid, SelectedKind::SymbolParamField);
             let target = FamilySource::OwnFieldText {
                 symbol: symbol.uuid,
                 text: text.uuid,

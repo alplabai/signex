@@ -165,6 +165,7 @@ define_ids! {
     DIALOG_DPC_LOCKED_BY_PAIRS = "dialog-dpc-locked-by-pairs";
     DIALOG_DPC_LOCKED_BY_CLOSED_SHEETS = "dialog-dpc-locked-by-closed-sheets";
     DIALOG_DPC_NEW_CLASS_NAME = "dialog-dpc-new-class-name";
+    DIALOG_DPC_LIST_REFUSED = "dialog-dpc-list-refused";
     // the Smart Paste dialog (mockup row 155).
     SMART_PASTE_TITLE = "dialog-smart-paste-title";
     SMART_PASTE_SUBTITLE = "dialog-smart-paste-subtitle";

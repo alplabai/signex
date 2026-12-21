@@ -372,7 +372,8 @@ fn apply_by_id_makes_what_the_dialogs_apply_makes() {
     }
     assert_eq!(applied["revision"], revisions(&by_id).0.unwrap());
 
-    // One undo on the sheet takes the schematic side back, and only it.
+    // #4146: one undo on the sheet takes the whole Apply back, the board
+    // step with the schematic side, and one redo brings both back.
     let index = by_id
         .app
         .document_state
@@ -387,7 +388,31 @@ fn apply_by_id_makes_what_the_dialogs_apply_makes() {
     });
     let _ = by_id.app.update(Message::Edit(crate::app::EditMsg::Undo));
     assert_eq!(sheet_symbol(&by_id, R2).reference, "R2", "one undo group");
+    assert_eq!(
+        board_footprint(&by_id, FP_R1).unwrap().value,
+        "22k",
+        "the board step is in the same group"
+    );
+    let _ = by_id.app.update(Message::Edit(crate::app::EditMsg::Redo));
+    assert_eq!(sheet_symbol(&by_id, R2).reference, "R7", "one redo");
     assert_eq!(board_footprint(&by_id, FP_R1).unwrap().value, "10k");
+}
+
+/// #4146 review: the grouped board step of an Apply still hands its edit to
+/// the command log, as the ungrouped step did.
+#[test]
+fn a_grouped_apply_still_records_its_board_step() {
+    let mut rig = rig();
+    settle(&mut rig, CompareBoardMsg::Requested);
+    let recorded = rig.app.board_edits_recorded_in_test(|app| {
+        let task = app.update(Message::from(CompareBoardMsg::ApplyRequested));
+        crate::task_driver::TaskDriver::new()
+            .settle(app, task)
+            .expect("the Apply lands");
+    });
+    assert!(rig.app.ui_state.compare_board.is_none(), "applied");
+    assert_eq!(board_footprint(&rig, FP_R1).unwrap().value, "10k");
+    assert!(recorded >= 1, "the board step is recorded");
 }
 
 #[test]
@@ -509,7 +534,8 @@ fn a_board_only_part_named_to_schematic_is_added_to_the_root_sheet() {
 /// #3509 review: the board link of a part added under a new uuid is made
 /// only once the schematic side has landed. Here R1's value goes to the
 /// board, then the root sheet refuses the write (read-only): TP3's
-/// footprint keeps the link it had and the board holds only R1's step.
+/// footprint keeps the link it had, and (#4146) R1's board step is taken
+/// back too, with nothing left in the board's history.
 #[test]
 fn a_refused_schematic_side_leaves_the_boards_links_as_they_were() {
     let mut on_board = board();
@@ -539,10 +565,57 @@ fn a_refused_schematic_side_leaves_the_boards_links_as_they_were() {
         before,
         "TP3's link is as it was"
     );
-    assert_eq!(board_undo_len(&rig), 1, "only R1's board step");
-    assert_eq!(board_footprint(&rig, FP_R1).unwrap().value, "10k");
+    assert!(why.contains("taken back"), "{why}");
+    assert_eq!(board_undo_len(&rig), 0, "no partial step is left");
+    let engine = rig.app.document_state.board_engine(&rig.board).unwrap();
+    assert!(!engine.can_redo(), "nor anything to redo");
+    assert_eq!(board_footprint(&rig, FP_R1).unwrap().value, "22k");
     let sheet = rig.app.document_state.engines[&rig.root].document();
     assert!(sheet.symbols.iter().all(|s| s.reference != "TP3"));
+}
+
+/// #4146 review: the links step refused after the schematic side landed (a
+/// lease taken on the board between the read and the Apply) takes the
+/// sheet's entries back, with nothing left to undo or redo on either side.
+#[test]
+fn a_refused_links_step_takes_the_schematic_side_back() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+    let mut on_board = board();
+    let below = InstancePath::root().child(Uuid::from_u128(0x77));
+    on_board.footprints[2].schematic_link = Some(SymbolLink::new(below, [GONE]));
+    let mut rig = rig_on(on_board, true);
+    let (host, book) = holder_host();
+    rig.app.install_extensions(host);
+    let before = board_footprint(&rig, FP_TP3).unwrap().schematic_link;
+    let answer = check(&mut rig);
+    let tp3 = id_of(&answer, "extra_on_board", "TP3");
+    hold(&book, &rig.board);
+    let board = document(&rig.board);
+    let to_schematic = format!("to_schematic={tp3}");
+    let why = refusal(run(
+        &mut rig,
+        "apply_board_schematic_differences",
+        &[&board, &to_schematic],
+    ));
+    assert!(why.contains(HELD_REASON), "{why}");
+    let asked_sheet = (book.lock().expect("the book").asked.iter()).any(|(p, _)| *p == rig.root);
+    assert!(asked_sheet, "the schematic side ran before the links step");
+    let sheet = &rig.app.document_state.engines[&rig.root];
+    assert!(
+        sheet
+            .document()
+            .symbols
+            .iter()
+            .all(|s| s.reference != "TP3")
+    );
+    assert!(!sheet.has_document_step(true), "no sheet entry is left");
+    assert!(!sheet.can_redo(), "nor anything to redo");
+    assert!(rig.app.document_state.undo_groups.is_empty(), "no group");
+    assert_eq!(
+        board_footprint(&rig, FP_TP3).unwrap().schematic_link,
+        before
+    );
+    assert_eq!(board_undo_len(&rig), 0);
 }
 
 #[test]
@@ -567,6 +640,14 @@ fn after_every_row_goes_to_the_board_the_project_matches() {
     assert_eq!(applied["removed_from_board"][0], tp3.as_str());
     assert!(board_footprint(&rig, FP_TP3).is_none(), "removed");
     assert_eq!(board_undo_len(&rig), 1, "one board undo step");
+    // #4146 review: a board-only Apply names itself, not Back Annotate.
+    let group = (rig.app.document_state.board_engine(&rig.board))
+        .and_then(|engine| engine.next_undo_group())
+        .expect("the Apply's group");
+    assert_eq!(
+        rig.app.document_state.undo_groups[&group].kind,
+        crate::app::UndoGroupKind::CompareBoard
+    );
 
     let again = check(&mut rig);
     assert_eq!(again["matches"], true, "{again}");

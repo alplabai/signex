@@ -817,6 +817,25 @@ pub enum Command {
     BreakUnion {
         uuid: Uuid,
     },
+    /// Put `text` in place of a part's designator or value text (#4070):
+    /// shown or hidden, its position, rotation, size, font and
+    /// justification, as [`Command::SetSymbolFieldText`] sets a parameter's.
+    /// One undo step; a power port's text stays fixed to the port and takes
+    /// none, and a non-finite number is refused.
+    SetSymbolTextProp {
+        symbol_id: Uuid,
+        field: SymbolTextField,
+        text: signex_types::schematic::TextProp,
+    },
+    /// Rename the part's parameter `from` to `to` (#4070): its value and its
+    /// text on the sheet move to the new name in one undo step, the text
+    /// keeping its id, place and style. A reserved key on either side, a
+    /// missing `from` or a `to` the part already has changes nothing.
+    RenameSymbolField {
+        symbol_id: Uuid,
+        from: String,
+        to: String,
+    },
 }
 
 /// How [`Command::ArrangeDrawings`] moves the selected drawings. The list is
@@ -983,6 +1002,9 @@ impl Command {
             Command::UpdateUnion { .. } => CommandKind::UpdateUnion,
             Command::SetUnionMembers { .. } => CommandKind::SetUnionMembers,
             Command::BreakUnion { .. } => CommandKind::BreakUnion,
+            Command::SetSymbolTextProp { .. } | Command::RenameSymbolField { .. } => {
+                CommandKind::UpdateSymbolFields
+            }
         }
     }
 }

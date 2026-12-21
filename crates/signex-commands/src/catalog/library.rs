@@ -153,16 +153,22 @@ const LIBRARY_ADD_ROW: &[Operand] = &[
     optional("description", OperandKind::Text),
     optional("manufacturer", OperandKind::Text),
     optional("mpn", OperandKind::Text),
+    optional("symbol", OperandKind::Text),
+    optional("footprint", OperandKind::Text),
 ];
 
 /// Set one `field` of a row to `value`, as a cell commit does; a `value`
-/// left out or empty clears a field that may be empty.
+/// left out or empty clears a field that may be empty. `symbol` and
+/// `footprint` link a primitive of the same library (#4044); one of
+/// `field`, `symbol` and `footprint` is needed.
 const LIBRARY_SET_ROW: &[Operand] = &[
     required("library", OperandKind::Text),
     required("part", OperandKind::Text),
-    required("field", OperandKind::Text),
+    optional("field", OperandKind::Text),
     optional("value", OperandKind::Text),
     optional("revision", OperandKind::Text),
+    optional("symbol", OperandKind::Text),
+    optional("footprint", OperandKind::Text),
 ];
 
 /// Remove a row.

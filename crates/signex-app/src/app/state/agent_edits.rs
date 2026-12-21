@@ -54,7 +54,7 @@ pub struct AgentEdits {
     /// What the edits so far changed on the target sheet, refreshed once at
     /// the end.
     pub(crate) owed: DocumentPatch,
-    /// The Undo label of each undo step an agent made ("Agent: ...").
+    /// The Undo label of each undo step an agent made ("Command client: ...").
     pub(crate) labels: HashMap<UndoGroupId, String>,
     /// Who made each of those steps, for the steps an agent made.
     pub(crate) origins: HashMap<UndoGroupId, Origin>,
@@ -67,7 +67,8 @@ pub struct AgentEdits {
     /// has one (#4132); the reply line carries it as `code`.
     pub(crate) refusal_code: Option<&'static str>,
     /// The pending ghost of each sheet an agent previewed edits on
-    /// (`state/edit_preview.rs`); a sheet change drops its entry.
+    /// (`state/edit_preview.rs`); a sheet change or the drop of the sheet's
+    /// engine drops its entry, a rename moves it.
     pub(crate) previews: HashMap<PathBuf, crate::app::core::edit_preview::EditPreview>,
 }
 
@@ -88,8 +89,9 @@ impl AgentEdits {
         self.sub_steps.remove(&group);
     }
 
-    /// The label and origin of `group` as Messages says them, "Agent: x on
-    /// y (agent, pid 12)"; `None` when it is not an agent's step.
+    /// The label and origin of `group` as Messages says them, "Command
+    /// client: x on y (command client, pid 12)"; `None` when it is not an
+    /// agent's step.
     pub(crate) fn step_text(&self, group: UndoGroupId) -> Option<String> {
         let label = self.labels.get(&group)?;
         Some(match self.origins.get(&group).and_then(Origin::describe) {
@@ -111,6 +113,16 @@ impl DocumentState {
             reverted: Vec::new(),
         };
         self.agent_edits.sub_steps.insert(group, call);
+    }
+
+    /// The document at `old` moved to `new`: the edits each call recorded on
+    /// it follow, so a partial revert and the provenance query find them at
+    /// the new path, and a sheet that later opens at `old` has none.
+    pub(crate) fn rekey_call_steps(&mut self, old: &Path, new: &Path) {
+        let calls = self.agent_edits.sub_steps.values_mut();
+        for step in calls.flat_map(|call| call.steps.iter_mut()) {
+            step.move_sheet(old, new);
+        }
     }
 
     /// Mark the edits `listed` of `group` as taken back by `step` (#4132).

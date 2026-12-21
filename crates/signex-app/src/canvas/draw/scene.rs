@@ -287,6 +287,11 @@ impl SchematicCanvas<'_> {
                             push_pt(s.position.x, s.position.y, 8.0);
                         }
                     }
+                    SelectedKind::SymbolParamField => {
+                        if let Some((s, _)) = snapshot.field_text_by_id(item.uuid) {
+                            push_pt(s.position.x, s.position.y, 8.0);
+                        }
+                    }
                     SelectedKind::Wire => {
                         if let Some(w) = snapshot.wires.iter().find(|w| w.uuid == item.uuid) {
                             push_pt(w.start.x, w.start.y, 1.0);

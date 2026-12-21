@@ -176,7 +176,11 @@ fn refusals() {
     std::fs::write(taken.path().join("Old.snxprj"), b"").expect("old project");
     let location = format!("location={}", taken.path().display());
     match session.run(&["name=New", &location, "make_folder=false"]) {
-        CommandOutcome::Disabled { .. } => {}
+        // The worker's reason is the answer, not a pointer to Messages (#4064).
+        CommandOutcome::Disabled { reason } => {
+            let reason = signex_i18n::RenderTranslatable::render_en_us(&reason);
+            assert!(reason.contains("a project already exists in"), "{reason}");
+        }
         other => panic!("a project folder was not refused: {other:?}"),
     }
     assert!(!taken.path().join("New.snxprj").exists());

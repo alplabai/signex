@@ -2165,6 +2165,11 @@
     "category": "file"
   },
   {
+    "id": "query_document_holders",
+    "group": "General",
+    "category": "file"
+  },
+  {
     "id": "query_footprint_assignments",
     "group": "Schematic",
     "category": "design"
@@ -2635,6 +2640,11 @@
     "category": "edit"
   },
   {
+    "id": "set_board_outline",
+    "group": "Pcb",
+    "category": "design"
+  },
+  {
     "id": "set_board_panel",
     "group": "Pcb",
     "category": "pcb"
@@ -2813,6 +2823,11 @@
     "id": "set_pad_thermal_relief",
     "group": "Pcb",
     "category": "modify"
+  },
+  {
+    "id": "set_part_text",
+    "group": "Schematic",
+    "category": "edit"
   },
   {
     "id": "set_pour_corners",

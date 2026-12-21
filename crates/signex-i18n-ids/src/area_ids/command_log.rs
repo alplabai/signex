@@ -75,6 +75,11 @@ define_ids! {
     COMMAND_LOG_CLIENT_WINDOW = "command-log-client-window";
     COMMAND_LOG_CLIENT_UNDOCKED = "command-log-client-undocked";
     COMMAND_LOG_CLIENT_PID = "command-log-client-pid";
+    COMMAND_LOG_CLIENT_STEP = "command-log-client-step";
+    COMMAND_LOG_CLIENT_STEP_BARE = "command-log-client-step-bare";
+    COMMAND_LOG_CLIENT_STEP_SUMMARY = "command-log-client-step-summary";
+    COMMAND_LOG_CLIENT_STEP_REVERT = "command-log-client-step-revert";
+    COMMAND_LOG_CLIENT_STEP_REVERT_EDITS = "command-log-client-step-revert-edits";
     COMMAND_LOG_FOOTER_LISTENING = "command-log-footer-listening";
     COMMAND_LOG_FOOTER_OFF = "command-log-footer-off";
     COMMAND_LOG_FOOTER_PAUSED = "command-log-footer-paused";

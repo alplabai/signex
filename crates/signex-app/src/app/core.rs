@@ -8,6 +8,7 @@ pub(crate) mod call_steps;
 pub(crate) mod case_probe;
 pub(crate) mod check_runs;
 pub(crate) mod checks;
+pub(crate) mod command_refusal;
 pub(crate) mod compiled_design;
 pub(crate) mod dir_case;
 pub(crate) mod dirty_documents;

@@ -46,6 +46,8 @@ mod directives_tests;
 #[cfg(test)]
 mod drawings_tests;
 #[cfg(test)]
+mod field_text_select_tests;
+#[cfg(test)]
 mod field_text_tests;
 #[cfg(test)]
 mod font_family_tests;
@@ -77,5 +79,7 @@ mod sheet_page_tests;
 mod sheet_variable_tests;
 #[cfg(test)]
 mod symbol_body_tests;
+#[cfg(test)]
+mod text_prop_tests;
 #[cfg(test)]
 mod unions_tests;

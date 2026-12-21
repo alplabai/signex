@@ -270,6 +270,7 @@ fn dispatch_project_message(app: &mut Signex, msg: ProjectMsg) -> Task<Message> 
         ProjectMsg::CloseRefsResolved { project_id, result } => {
             app.handle_close_refs_resolved(project_id, result)
         }
+        ProjectMsg::UnreviewedWorkAnswered(answers) => app.handle_unreviewed_work_answered(answers),
         ProjectMsg::CaseProbed {
             project_id,
             outcome,

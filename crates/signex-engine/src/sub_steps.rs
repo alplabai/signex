@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::history_revert::{same_settings, touched};
 use crate::provenance::{
-    ObjectChanges, ObjectRef, SheetCollections, kept_objects, object_indexes, sheet_changes,
+    ObjectChanges, ObjectRef, SheetCollections, kept_objects, order_around, sheet_changes,
     take_back_objects_at,
 };
 use crate::transform::symbol_pin_tips;
@@ -29,9 +29,10 @@ pub struct SubStepSheet {
     before: SchematicSheet,
     /// The same objects as the edit left them.
     after: SchematicSheet,
-    /// Each removed object's index in its collection before the edit, so a
-    /// take-back puts it back where it stood.
-    removed_at: HashMap<Uuid, usize>,
+    /// The order of each collection the edit removed an object from, as
+    /// it stood before the edit, so a take-back puts a removed object back
+    /// between the same surviving neighbours.
+    order_before: HashMap<Uuid, usize>,
     /// Whether the edit changed the sheet's settings (net colours,
     /// variables, paper, ...), which a take-back cannot put back.
     changed_settings: bool,
@@ -47,15 +48,15 @@ impl SubStepSheet {
         let removed: HashSet<Uuid> = (changes.removed.iter())
             .filter_map(|object| Uuid::parse_str(&object.id).ok())
             .collect();
-        let removed_at = if removed.is_empty() {
+        let order_before = if removed.is_empty() {
             HashMap::new()
         } else {
-            object_indexes(before, &removed)
+            order_around(before, &removed)
         };
         Self {
             before: kept_objects(before, &ids),
             after: kept_objects(after, &ids),
-            removed_at,
+            order_before,
             changed_settings: !same_settings(before, after),
             changes,
         }
@@ -74,9 +75,10 @@ impl SubStepSheet {
 
     /// Put the objects the edit touched back on `onto` as they were before
     /// it: one it added goes, one it changed comes back in place, one it
-    /// removed comes back at the index it had in its collection.
+    /// removed comes back between the surviving neighbours it stood
+    /// between in its collection.
     pub fn take_back(&self, onto: &mut SchematicSheet) {
-        take_back_objects_at(&self.before, &self.after, onto, &self.removed_at);
+        take_back_objects_at(&self.before, &self.after, onto, &self.order_before);
         // A part that comes back finds its embedded library symbol.
         for (key, symbol) in self.before.lib_symbols.iter() {
             if !onto.lib_symbols.contains_key(key) {
@@ -101,9 +103,10 @@ fn made(step: &SubStepSheet) -> impl Iterator<Item = &ObjectRef> {
 
 /// Whether `later`, an edit after `earlier` on the same sheet, uses an
 /// object `earlier` added or changed: it changes or removes it, an object it
-/// added or changed meets one of that object's connection points (a pin
-/// tip, a wire end, a label's spot) as the netlist joins them, or it names
-/// that object's id. The same net reached another way does not count.
+/// added or changed is in direct contact with it (a connection point of
+/// one, such as a pin tip, a wire end or a junction, on a connection point,
+/// wire or bus of the other, whichever came first), or it names that
+/// object's id. The same net reached another way does not count.
 pub fn uses(later: &SubStepSheet, earlier: &SubStepSheet) -> bool {
     let mine: HashSet<&ObjectRef> = made(earlier).collect();
     let again = (later.changes.changed.iter())
@@ -112,35 +115,60 @@ pub fn uses(later: &SubStepSheet, earlier: &SubStepSheet) -> bool {
     again || meets(later, earlier) || names(later, earlier)
 }
 
-/// Whether an object `later` made sits on a connection point of an object
-/// `earlier` made, or on a wire or bus `earlier` made.
+/// Whether an object `later` made and an object `earlier` made are in direct
+/// contact, whichever of the two came first: a connection point of one sits
+/// on a connection point of the other, or on a wire or bus the other made.
 fn meets(later: &SubStepSheet, earlier: &SubStepSheet) -> bool {
-    let mut points: HashSet<Key> = HashSet::new();
-    let mut runs: Vec<(Key, Key)> = Vec::new();
-    for id in made(earlier).filter_map(|object| Uuid::parse_str(&object.id).ok()) {
-        let ends = contact_points(&earlier.after, id);
-        points.extend(ends.iter().map(pt_key));
-        if let Some(run) = run_of(&earlier.after, id) {
-            runs.push(run);
-        }
-    }
-    (made(later).filter_map(|object| Uuid::parse_str(&object.id).ok()))
-        .flat_map(|id| contact_points(&later.after, id))
-        .map(|at| pt_key(&at))
-        .any(|key| points.contains(&key) || runs.iter().any(|&(a, b)| point_on_segment(key, a, b)))
+    let (theirs, ours) = (Contacts::of(later), Contacts::of(earlier));
+    theirs.lands_on(&ours) || ours.lands_on(&theirs)
 }
 
-/// Whether an object `later` made holds the id of an object `earlier` made
-/// (a union's member, a reference by uuid).
+/// The connection points and the wire and bus runs of the objects one edit
+/// added or changed, as the edit left them.
+struct Contacts {
+    points: HashSet<Key>,
+    runs: Vec<(Key, Key)>,
+}
+
+impl Contacts {
+    fn of(step: &SubStepSheet) -> Self {
+        let mut contacts = Self {
+            points: HashSet::new(),
+            runs: Vec::new(),
+        };
+        for id in made(step).filter_map(|object| Uuid::parse_str(&object.id).ok()) {
+            let ends = contact_points(&step.after, id);
+            contacts.points.extend(ends.iter().map(pt_key));
+            contacts.runs.extend(run_of(&step.after, id));
+        }
+        contacts
+    }
+
+    /// Whether one of these points is one of `other`'s points or lies on
+    /// one of its runs.
+    fn lands_on(&self, other: &Contacts) -> bool {
+        self.points.iter().any(|&key| {
+            other.points.contains(&key)
+                || (other.runs.iter()).any(|&(a, b)| point_on_segment(key, a, b))
+        })
+    }
+}
+
+/// Whether an object `later` made holds a typed reference to an object
+/// `earlier` made ([`references`]). Text that happens to spell an object's
+/// uuid, such as a note's prose, is no reference.
 fn names(later: &SubStepSheet, earlier: &SubStepSheet) -> bool {
-    let objects = SchematicSheet {
-        lib_symbols: Default::default(),
-        ..later.after.clone()
-    };
-    let Ok(text) = serde_json::to_string(&objects) else {
-        return false;
-    };
-    made(earlier).any(|object| text.contains(&object.id))
+    let mine: HashSet<Uuid> = made(earlier)
+        .filter_map(|object| Uuid::parse_str(&object.id).ok())
+        .collect();
+    references(&later.after).any(|id| mine.contains(&id))
+}
+
+/// The ids of other sheet objects the objects of `sheet` hold as typed
+/// references: a union's members. No other object of a sheet collection
+/// refers to another by id.
+fn references(sheet: &SchematicSheet) -> impl Iterator<Item = Uuid> + '_ {
+    (sheet.unions.iter()).flat_map(|union| union.members.iter().copied())
 }
 
 /// Where the object `id` of `sheet` connects: a part's pin tips, both ends
@@ -197,6 +225,14 @@ impl SubStep {
     /// Its id within `group`: `"<group>.<index>"`.
     pub fn step_id(&self, group: UndoGroupId) -> String {
         format!("{}.{}", group.get(), self.index)
+    }
+
+    /// The sheet at `old` moved to `new` (a rename or a Save As): what it
+    /// changed there is keyed by the new path.
+    pub fn move_sheet(&mut self, old: &Path, new: &Path) {
+        for (sheet, _) in self.sheets.iter_mut().filter(|(sheet, _)| sheet == old) {
+            *sheet = new.to_path_buf();
+        }
     }
 
     /// What it changed on the sheet at `path`.

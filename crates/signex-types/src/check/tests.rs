@@ -208,6 +208,27 @@ fn a_finding_waiver_has_the_shared_fields_and_the_check_s_own() {
     );
 }
 
+/// #4141: a skipped warning no gap types is an unclassified gap even when
+/// another one is typed; a typed one is not counted twice, a caution never.
+#[test]
+fn an_untyped_skip_beside_a_typed_gap_is_an_unclassified_gap() {
+    let (typed, untyped, caution) = ("pour p not filled", "sheet b unread", "rule lowers");
+    let warnings = vec![typed.into(), untyped.into(), caution.into()];
+    let gap = CoverageGap {
+        code: "drc-note-pour-not-filled".into(),
+        message: typed.into(),
+    };
+    let report = CheckReport::new("drc", Vec::new(), Vec::new(), Vec::new(), warnings)
+        .with_cautions(vec![caution.into()])
+        .with_gaps(vec![gap.clone()]);
+
+    let unclassified = CoverageGap {
+        code: UNCLASSIFIED_GAP.into(),
+        message: untyped.into(),
+    };
+    assert_eq!(report.coverage_gaps(), vec![gap, unclassified]);
+}
+
 #[test]
 fn a_report_lists_passed_rules_only_when_given_some() {
     let plain = serde_json::to_value(report(&["k1"])).unwrap();

@@ -41,6 +41,9 @@ const TIME_CHARS: usize = 8;
 const DOCUMENT_PORTION: u16 = 2;
 const SOURCE_PORTION: u16 = 2;
 const MESSAGE_PORTION: u16 = 4;
+/// The least width, in em of the body size, the Message text keeps beside
+/// the row's links; a narrower cell puts the links under the text.
+const MESSAGE_TEXT_MIN_EM: f32 = 16.0;
 
 /// A level chip: every visible message, or one level.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -518,17 +521,22 @@ fn show_message(entry: &DiagnosticEntry) -> Option<MessagesPanelMsg> {
 
 /// The Message cell of a Messages row: the text, then the actions the row
 /// offers, if any (`messages_row::row_actions`), and Show when the row names
-/// a sheet.
+/// a sheet. Sizes come from `scale`, the live text scale.
 fn message_text<'a>(
     tokens: &ThemeTokens,
     i18n: &I18n,
     entry: &'a DiagnosticEntry,
     ink: iced::Color,
+    scale: crate::styles::TextScale,
 ) -> Element<'a, PanelMsg> {
     use super::messages_row::RowAction;
-    let line = text(UserText::new(entry.message.as_str()))
-        .size(TS.body)
-        .color(ink);
+    let (ts, sp) = (scale.type_scale, scale.spacing);
+    let line = move || {
+        text(UserText::new(entry.message.as_str()))
+            .size(ts.body)
+            .color(ink)
+            .width(Length::Fill)
+    };
     let mut actions = super::messages_row::row_actions(entry);
     if let Some(msg) = show_message(entry) {
         actions.push(RowAction::Button(
@@ -537,28 +545,44 @@ fn message_text<'a>(
         ));
     }
     if actions.is_empty() {
-        return line.boxed();
+        return line().boxed();
     }
     // The row's links read as accent, underlined, medium (mockup row 86).
     let accent = super::validation_kit::link_ink(tokens);
-    // The message takes what the links leave and wraps in it, so the links
-    // end at the cell's edge rather than past it.
-    let mut cell: Row<Element<'a, PanelMsg>> = Row::new()
-        .push(line.width(Length::Fill).boxed())
-        .width(Length::Fill)
-        .spacing(SP.s)
-        .align_y(iced::Alignment::Center);
-    for action in actions {
-        cell = cell.push(match action {
-            RowAction::Button(press, label) => {
-                super::validation_kit::link(t!(i18n, label), press, accent)
-            }
-            RowAction::ReplaceFont { document, family } => {
-                replace_font_list(i18n, document, family)
-            }
-        });
-    }
-    cell.boxed()
+    let links = || {
+        let mut links: Row<Element<'a, PanelMsg>> =
+            Row::new().spacing(sp.s).align_y(iced::Alignment::Center);
+        for action in actions.clone() {
+            links = links.push(match action {
+                RowAction::Button(press, label) => {
+                    super::validation_kit::link(t!(i18n, label), press, accent)
+                }
+                RowAction::ReplaceFont { document, family } => {
+                    replace_font_list(i18n, document, family)
+                }
+            });
+        }
+        links
+    };
+    // The text wraps in what the links leave beside it while it keeps at
+    // least `MESSAGE_TEXT_MIN_EM`; a narrower cell puts the links on their
+    // own line under the text, so they never run past the cell's edge
+    // (#4108). Measured at layout time (`FitBar`).
+    let stacked = column![
+        line().boxed(),
+        links().wrap().vertical_spacing(sp.xs).boxed(),
+    ]
+    .spacing(sp.xs)
+    .width(Length::Fill);
+    signex_widgets::FitBar::new(
+        line().boxed(),
+        links().boxed(),
+        Space::new().boxed(),
+        stacked.boxed(),
+    )
+    .field_width(ts.body * MESSAGE_TEXT_MIN_EM, f32::INFINITY)
+    .spacing(sp.s)
+    .into()
 }
 
 /// Replace with another font... (#3401): the project and installed families
@@ -691,7 +715,7 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                         .wrapping(iced::widget::text::Wrapping::None)
                         .boxed(),
                 )),
-                TableCell::Element(cell(message_text(tokens, i18n, entry, ink))),
+                TableCell::Element(cell(message_text(tokens, i18n, entry, ink, ctx.text_scale))),
                 TableCell::Element(cell(
                     text(UserText::new(clock_time(entry.at)))
                         .size(TS.body)

@@ -19,6 +19,16 @@ impl Signex {
         handle_app_quit_requested(self)
     }
 
+    /// A quit the person or the system starts (File ▸ Exit, the main
+    /// window's close, a system quit request), as opposed to a step of a
+    /// quit already running (`handle_app_quit_requested` after Save All or
+    /// a wait). With no Exit prompt up it starts afresh: extensions waived
+    /// with Close anyway in an earlier quit that did not exit are asked
+    /// again (#3897).
+    pub(crate) fn handle_app_quit_started(&mut self) -> Task<Message> {
+        handle_app_quit_started(self)
+    }
+
     /// The app stays open: answer a pending system quit request with a
     /// cancel, and say so in the Messages panel (it does nothing when no
     /// request is pending).
@@ -71,6 +81,16 @@ impl Signex {
     }
 }
 
+fn handle_app_quit_started(app: &mut Signex) -> Task<Message> {
+    // An open prompt is raised by the request below, its stage kept.
+    // A quit waiting for the extensions' answers keeps what it learned.
+    let waiting = close_check::is_waiting(app, CloseTarget::App);
+    if app.ui_state.app_quit_confirm.is_none() && !waiting {
+        close_check::forget(app, CloseTarget::App);
+    }
+    handle_app_quit_requested(app)
+}
+
 fn handle_app_quit_requested(app: &mut Signex) -> Task<Message> {
     if !app.prepare_quit() {
         return Signex::decline_quit();
@@ -89,11 +109,17 @@ fn handle_app_quit_requested(app: &mut Signex) -> Task<Message> {
     if app.ask_before_quitting_with_held_drafts() {
         return Signex::decline_quit();
     }
+    // An extension holding unreviewed work asks first, in this prompt (#3897),
+    // once the answers still owed arrived or their deadline passed (#4149).
+    if let Some(wait) = close_check::wait_for_answers(app, CloseTarget::App) {
+        return wait;
+    }
+    let unreviewed = close_check::hold_for_unreviewed_work(app, CloseTarget::App);
     // A keyboard shortcuts draft kept from a failed write is listed too
     // (#3325); Save All cannot write it.
     let unsaved = app.unsaved_set();
     let keymap_draft = app.has_kept_keymap_draft();
-    if unsaved.is_empty() && !keymap_draft {
+    if unsaved.is_empty() && !keymap_draft && !unreviewed {
         return app.close_main_window_now();
     }
     app.ui_state.app_quit_confirm = Some(crate::app::AppQuitConfirmState {
@@ -118,13 +144,18 @@ fn prune_settled_quit_confirm(app: &mut Signex) -> Task<Message> {
     let live = app.unsaved_set();
     let live_paths = live.paths();
     let live_keymap_draft = app.has_kept_keymap_draft();
+    // The extension stage stays up with nothing unsaved (#3897).
+    let unreviewed = app.extensions.close_check.shown(CloseTarget::App).is_some();
     let Some(confirm) = app.ui_state.app_quit_confirm.as_mut() else {
         return Task::none();
     };
     confirm.dirty_paths.retain(|p| live_paths.contains(p));
     confirm.dirty_rows.retain(|r| live.rows.contains(r));
     confirm.keymap_draft &= live_keymap_draft;
-    if confirm.dirty_paths.is_empty() && confirm.dirty_rows.is_empty() && !confirm.keymap_draft {
+    let settled =
+        confirm.dirty_paths.is_empty() && confirm.dirty_rows.is_empty() && !confirm.keymap_draft;
+    if settled && !unreviewed {
+        close_check::forget(app, CloseTarget::App);
         app.ui_state.app_quit_confirm = None;
         app.ui_state.quit_confirm_refreshed = false;
         app.ui_state.quit_prompt_unsaved = None;
@@ -182,11 +213,18 @@ fn handle_app_quit_confirm(
     choice: crate::app::ProjectCloseChoice,
 ) -> Task<Message> {
     use crate::app::ProjectCloseChoice;
+    // The extension stage answers its own buttons (#3897).
+    if let Some(answer) = super::unreviewed::answer_quit_prompt(app, choice) {
+        return answer;
+    }
     // A move may have started behind a prompt that was already open; the
     // prompt stays up so the choice can be made again.
     let declines = matches!(
         choice,
-        ProjectCloseChoice::Cancel | ProjectCloseChoice::SaveProjectAs
+        ProjectCloseChoice::Cancel
+            | ProjectCloseChoice::SaveProjectAs
+            | ProjectCloseChoice::Review
+            | ProjectCloseChoice::CloseAnyway
     );
     if !declines && app.hold_quit_while_path_op() {
         return Task::none();
@@ -199,6 +237,7 @@ fn handle_app_quit_confirm(
         // declines the quit like Cancel.
         ProjectCloseChoice::Cancel | ProjectCloseChoice::SaveProjectAs => {
             app.ui_state.quit_prompt_unsaved = None;
+            close_check::forget(app, CloseTarget::App);
             Signex::decline_quit()
         }
         ProjectCloseChoice::DiscardAll => {
@@ -260,5 +299,10 @@ fn handle_app_quit_confirm(
             )
         }
         ProjectCloseChoice::DiscardReadOnly => app.discard_read_only_then_quit(&state),
+        // The extension stage's buttons are not this stage's: it stays up.
+        ProjectCloseChoice::Review | ProjectCloseChoice::CloseAnyway => {
+            app.ui_state.app_quit_confirm = Some(state);
+            Task::none()
+        }
     }
 }

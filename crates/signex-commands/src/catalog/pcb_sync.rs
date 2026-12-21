@@ -55,7 +55,8 @@ pub(super) const PCB_SYNC: &[CommandMetadata] = &[
         ..CommandMetadata::DEFAULT
     },
     // #2462: the dialog's Apply for the rows named by id, each to the board
-    // or to the schematic: one board undo step and one schematic undo group.
+    // or to the schematic: one undo group over the board and the schematic
+    // (#4146).
     CommandMetadata {
         id: "apply_board_schematic_differences",
         category: "pcb_sync",

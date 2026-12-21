@@ -24,12 +24,12 @@ use crate::app::{DocumentKey, Message, Signex};
 
 pub(super) type Ran = (CommandOutcome, Task<Message>);
 
-fn refused(reason: impl Into<String>) -> Ran {
+pub(super) fn refused(reason: impl Into<String>) -> Ran {
     (CommandOutcome::disabled(reason), Task::none())
 }
 
 /// The loaded board `document` names.
-fn named_board(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String> {
+pub(super) fn named_board(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String> {
     let Some(OperandValue::Document(target)) = args.operand("document") else {
         return Err("the operand `document` is needed".to_string());
     };
@@ -108,7 +108,7 @@ fn is_track(board: &PcbBoard, id: Uuid) -> bool {
 }
 
 /// The board point the operand `name` gives, if any.
-fn point(args: &CommandArgs, name: &str) -> Result<Option<Point>, String> {
+pub(super) fn point(args: &CommandArgs, name: &str) -> Result<Option<Point>, String> {
     match args.operand(name) {
         None => Ok(None),
         Some(OperandValue::Point(x, y)) => Ok(Some(Point::new(*x, *y))),

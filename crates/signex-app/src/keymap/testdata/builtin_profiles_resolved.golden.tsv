@@ -227,6 +227,7 @@ signex_standard	hint	-	-	query_cross_references
 signex_standard	hint	-	-	query_power_tree
 signex_standard	hint	-	-	query_net_ties
 signex_standard	hint	-	-	query_provenance
+signex_standard	hint	-	-	query_document_holders
 signex_standard	hint	-	-	query_library
 signex_standard	hint	-	-	resolve
 signex_standard	hint	-	-	list_annotations
@@ -259,6 +260,7 @@ signex_standard	hint	-	-	export_parameters
 signex_standard	hint	-	-	import_parameters
 signex_standard	hint	-	-	set_symbol_parameter
 signex_standard	hint	-	-	set_object_text
+signex_standard	hint	-	-	set_part_text
 signex_standard	hint	-	-	set_sheet_variable
 signex_standard	hint	-	-	set_text_note_format
 signex_standard	hint	-	-	set_text_note_frame
@@ -524,6 +526,7 @@ signex_standard	hint	-	-	set_pour_properties
 signex_standard	hint	-	-	unfill_selected
 signex_standard	hint	-	-	polygon_manager
 signex_standard	hint	-	-	board_shape_from_selection
+signex_standard	hint	-	-	set_board_outline
 signex_standard	hint	-	-	keepout_from_selection
 signex_standard	hint	-	-	panelize_board
 signex_standard	hint	-	-	remove_board_panel
@@ -1017,6 +1020,7 @@ classic	hint	-	-	query_cross_references
 classic	hint	-	-	query_power_tree
 classic	hint	-	-	query_net_ties
 classic	hint	-	-	query_provenance
+classic	hint	-	-	query_document_holders
 classic	hint	-	-	query_library
 classic	hint	-	-	resolve
 classic	hint	-	-	list_annotations
@@ -1049,6 +1053,7 @@ classic	hint	-	-	export_parameters
 classic	hint	-	-	import_parameters
 classic	hint	-	-	set_symbol_parameter
 classic	hint	-	-	set_object_text
+classic	hint	-	-	set_part_text
 classic	hint	-	-	set_sheet_variable
 classic	hint	-	-	set_text_note_format
 classic	hint	-	-	set_text_note_frame
@@ -1314,6 +1319,7 @@ classic	hint	-	-	set_pour_properties
 classic	hint	-	-	unfill_selected
 classic	hint	-	-	polygon_manager
 classic	hint	-	-	board_shape_from_selection
+classic	hint	-	-	set_board_outline
 classic	hint	-	-	keepout_from_selection
 classic	hint	-	-	panelize_board
 classic	hint	-	-	remove_board_panel

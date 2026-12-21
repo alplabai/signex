@@ -156,8 +156,9 @@ fn close_button(tokens: &ThemeTokens, index: usize, ink: Color) -> Element<'stat
 }
 
 /// The close button's fill: none at rest, `hover` while hovered or pressed.
+/// The shared tab close face (#4125), the one extensions take.
 fn close_style(hover: Color) -> impl Fn(&iced::Theme, button::Status) -> button::Style + 'static {
-    button_faces::washed(hover, hover, None, Radii::GRAPHITE.small)
+    button_faces::tab_close_with_hover(hover)
 }
 
 fn dirty_dot(tokens: &ThemeTokens) -> Element<'static, TabMessage> {
@@ -395,6 +396,32 @@ mod tests {
             );
             assert_ne!(hovered.background, active.background, "{id:?}");
             assert_ne!(pressed.background, active.background, "{id:?}");
+        }
+    }
+
+    /// #4125: the tab close face extensions take is the one the tab bar
+    /// draws its cross with, every style value in every state and theme.
+    #[test]
+    fn the_extension_tab_close_face_is_the_tab_bars() {
+        use crate::extension::kit::button_faces::tab_close;
+        use iced::widget::button::Status;
+        let states = [
+            Status::Active,
+            Status::Hovered,
+            Status::Pressed,
+            Status::Disabled,
+        ];
+        for &id in ThemeId::BUILTINS {
+            let tokens = theme_tokens(id);
+            let (public, bar) = (tab_close(&tokens), close_style(ti(tokens.hover)));
+            for status in states {
+                let theme = iced::Theme::Dark;
+                assert_eq!(
+                    public(&theme, status),
+                    bar(&theme, status),
+                    "{id:?} {status:?}"
+                );
+            }
         }
     }
 

@@ -8,8 +8,10 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use signex_types::project::LibraryEntry;
 use uuid::Uuid;
 
+use super::library_named::{Base, library_base_in_scope};
 use super::{CommandArgs, OperandValue};
 use crate::app::Signex;
 use crate::app::project_sheets::lexically_normalize;
@@ -32,17 +34,24 @@ pub(crate) fn outside_project(named: &str) -> String {
 /// Whether `project` lists `library`: by its id, or by the path of its
 /// `.snxlib` file or folder (a relative one read from the project folder).
 fn project_lists(project: &LoadedProject, library: &OpenLibrary) -> bool {
+    project
+        .data
+        .libraries
+        .iter()
+        .any(|entry| entry_names(project, entry, library))
+}
+
+/// Whether the library `entry` of `project` is `library`: by its id, or by
+/// the path of its `.snxlib` file or folder (a relative one read from the
+/// project folder).
+fn entry_names(project: &LoadedProject, entry: &LibraryEntry, library: &OpenLibrary) -> bool {
+    if entry.library_id == Some(library.library_id) {
+        return true;
+    }
     let fold = fold_of(Some(project));
     let key = |path: &Path| path_key_with(&lexically_normalize(path), fold);
-    let root = key(&library.root);
-    let folder = library.root.parent().map(key);
-    project.data.libraries.iter().any(|entry| {
-        if entry.library_id == Some(library.library_id) {
-            return true;
-        }
-        let listed = key(&project.dir().join(&entry.path));
-        listed == root || Some(&listed) == folder.as_ref()
-    })
+    let listed = key(&project.dir().join(&entry.path));
+    listed == key(&library.root) || library.root.parent().is_some_and(|f| key(f) == listed)
 }
 
 impl Signex {
@@ -105,6 +114,43 @@ impl Signex {
     pub(crate) fn scoped_open_library_roots(&self, args: &CommandArgs) -> Vec<(Uuid, PathBuf)> {
         scoped_open_library_roots(self, args)
     }
+
+    /// Whether the request `args` may be told the libraries `project`
+    /// declares (#4054): for a command client on the socket only for the
+    /// request's scoping project, in a headless run only for the project it
+    /// was started on, in the window for every project.
+    pub(crate) fn project_libraries_in_scope(
+        &self,
+        project: &LoadedProject,
+        args: &CommandArgs,
+    ) -> bool {
+        project_libraries_in_scope(self, project, args)
+    }
+
+    /// The open library the library `entry` of `project` names, if it is
+    /// open.
+    pub(crate) fn declared_library(
+        &self,
+        project: &LoadedProject,
+        entry: &LibraryEntry,
+    ) -> Option<&OpenLibrary> {
+        declared_library(self, project, entry)
+    }
+}
+
+fn declared_library<'app>(
+    app: &'app Signex,
+    project: &LoadedProject,
+    entry: &LibraryEntry,
+) -> Option<&'app OpenLibrary> {
+    app.library
+        .open_libraries
+        .iter()
+        .find(|library| entry_names(project, entry, library))
+}
+
+fn project_libraries_in_scope(app: &Signex, project: &LoadedProject, args: &CommandArgs) -> bool {
+    library_base_in_scope(app, &Base::Project(project), Some(args))
 }
 
 fn library_scope_project<'app>(

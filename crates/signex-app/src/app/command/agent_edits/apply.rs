@@ -214,7 +214,8 @@ pub(in crate::app::command) fn listed_edits(
     Some(edits.into_iter().map(|e| (e.id, e.args, e.path)).collect())
 }
 
-/// The undo label: "Agent: " and the summary, or the ids of the edits.
+/// The undo label: "Command client: " and the summary, or the ids of the
+/// edits.
 fn label_for(summary: Option<&str>, specs: &[EditSpec]) -> String {
     let summary = summary.map_or_else(
         || {
@@ -224,7 +225,7 @@ fn label_for(summary: Option<&str>, specs: &[EditSpec]) -> String {
         str::to_string,
     );
     let short: String = summary.chars().take(LABEL_CHARS).collect();
-    format!("Agent: {short}")
+    super::step_label::summary(&short)
 }
 
 /// The revision each sheet of the call must be at: `expect_revision` for the

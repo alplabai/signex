@@ -12,7 +12,9 @@ use std::path::Path;
 
 use iced::Task;
 use serde_json::{Value, json};
-use signex_engine::pcb::route::{GlossEffort, LoopRemoval, RouteGloss, RouteMode};
+use signex_engine::pcb::route::{
+    GlossEffort, LoopRemoval, PadAt, RouteGloss, RouteMode, pads_touched,
+};
 use signex_i18n::{Translatable, ids};
 use signex_types::corner::{CornerMode, CornerRule};
 use signex_types::format::{mm_as_stored_nm, parse_pcb_layer, pcb_layer_token};
@@ -21,7 +23,8 @@ use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::board_copper_layers;
 use uuid::Uuid;
 
-use super::copper_findings::{self, CheckedAnswer, CopperCheck};
+use super::board_layers::{board_copper_layer, board_copper_names};
+use super::copper_findings::{self, CheckFailure, CheckedAnswer, CopperCheck};
 use super::operand_handlers::refused;
 use super::operand_mm::operand_mm;
 use super::{CommandArgs, CommandOutcome, OperandValue};
@@ -194,7 +197,7 @@ fn route_drc(
     check: RouteCheck,
     board: &PcbBoard,
     made: &RouteMade,
-) -> Result<CopperCheck, String> {
+) -> Result<CopperCheck, CheckFailure> {
     let RouteCheck {
         rules,
         before,
@@ -218,9 +221,9 @@ fn via_drc(
     board: &PcbBoard,
     preview: Option<&Result<PcbBoard, String>>,
     via: &Via,
-) -> Result<CopperCheck, String> {
+) -> Result<CopperCheck, CheckFailure> {
     let after = copper_findings::checked_board(board, preview)?;
-    let (rules, _) = app.board_design_rules(path, after)?;
+    let rules = copper_findings::board_rules(app, path, after)?;
     let copper = BTreeSet::from([via.uuid.to_string()]);
     Ok(CopperCheck::new(path, rules, None, after, copper))
 }
@@ -250,7 +253,7 @@ fn route_order(
     let mut points = vec![board_point(board, args, "start").map_err(refuse)?];
     points.extend(through(board, args).map_err(refuse)?);
     points.push(board_point(board, args, "end").map_err(refuse)?);
-    let layer = (text(args, "layer").map(|name| copper_layer(board, name)))
+    let layer = (text(args, "layer").map(|name| board_copper_layer(board, name)))
         .transpose()
         .map_err(refuse)?;
     let width_mm = (text(args, "width").map(|value| length("width", value)))
@@ -383,15 +386,16 @@ fn flag(args: &CommandArgs, name: &str) -> bool {
 fn board_point(board: &PcbBoard, args: &CommandArgs, name: &str) -> Result<Point, Translatable> {
     match args.operand(name) {
         Some(OperandValue::Point(x, y)) => {
-            stored(board.options.origin.from_user(Point::new(*x, *y)))
+            storable_point(board.options.origin.from_user(Point::new(*x, *y)))
         }
         Some(OperandValue::PinRef { designator, pin }) => pad_point(board, designator, pin),
         _ => Err(Translatable::new(ids::PCB_ROUTE_ORDER_POINTS)),
     }
 }
 
-/// `p` when the board file can store it (#2985).
-fn stored(p: Point) -> Result<Point, Translatable> {
+/// `p` (a board point) when the board file can store it (#2985); the
+/// outline's corners are checked the same way (#4092).
+pub(crate) fn storable_point(p: Point) -> Result<Point, Translatable> {
     let fits = mm_as_stored_nm(p.x).is_some() && mm_as_stored_nm(p.y).is_some();
     fits.then_some(p)
         .ok_or_else(|| Translatable::new(ids::PCB_ROUTE_ORDER_RANGE))
@@ -427,16 +431,8 @@ fn through(board: &PcbBoard, args: &CommandArgs) -> Result<Vec<Point>, Translata
         super::mm_points(list).ok_or_else(|| Translatable::new(ids::PCB_ROUTE_ORDER_POINTS))?;
     points
         .into_iter()
-        .map(|p| stored(origin.from_user(p)))
+        .map(|p| storable_point(origin.from_user(p)))
         .collect()
-}
-
-/// The copper layer `name` names, when the board has it.
-fn copper_layer(board: &PcbBoard, name: &str) -> Result<CopperLayer, Translatable> {
-    parse_pcb_layer(name.trim())
-        .and_then(PcbLayer::copper)
-        .filter(|layer| board_copper_layers(&board.layers).contains(layer))
-        .ok_or_else(|| Translatable::new(ids::PCB_ROUTE_ORDER_LAYER).arg("layer", name.to_string()))
 }
 
 /// The two copper layers of the board a via joins, `TopCopper,Inner2Copper`.
@@ -447,7 +443,10 @@ fn via_span(board: &PcbBoard, names: &str) -> Result<(CopperLayer, CopperLayer),
         .collect();
     match layers.as_deref() {
         Some(&[a, b]) if a != b && copper.contains(&a) && copper.contains(&b) => Ok((a, b)),
-        _ => Err(Translatable::new(ids::PCB_ROUTE_ORDER_SPAN)),
+        _ => {
+            Err(Translatable::new(ids::PCB_ROUTE_ORDER_SPAN)
+                .arg("layers", board_copper_names(board)))
+        }
     }
 }
 
@@ -481,14 +480,13 @@ fn net_list(board: &PcbBoard, names: &str) -> Result<Vec<u32>, Translatable> {
     Ok(nets)
 }
 
-/// How each leg bends: `90`, `45_start`, `45_end` or `free`.
+/// How each leg bends: a corner mode as `route_options` names it (`90`,
+/// `45_start`, `45_end`, `any_angle`; #4105), or `free` for any angle.
 pub(super) fn corner_rule(name: &str) -> Result<CornerRule, Translatable> {
-    let mode = match name.trim() {
-        "90" => CornerMode::Ortho90,
-        "45_start" => CornerMode::Angle45Start,
-        "45_end" => CornerMode::Angle45End,
-        "free" => CornerMode::FreeAngle,
-        _ => return Err(Translatable::new(ids::PCB_ROUTE_ORDER_CORNER)),
+    let mode = match CornerMode::from_token(name) {
+        Some(mode) => mode,
+        None if name.trim() == "free" => CornerMode::FreeAngle,
+        None => return Err(Translatable::new(ids::PCB_ROUTE_ORDER_CORNER)),
     };
     Ok(CornerRule {
         mode,
@@ -553,11 +551,27 @@ fn route_answer(board: &PcbBoard, path: &Path, order: &RouteOrder, made: &RouteM
         "tracks": draft.tracks.iter().map(|t| track_json(board, t)).collect::<Vec<_>>(),
         "vias": draft.vias.iter().map(|v| via_json(board, v)).collect::<Vec<_>>(),
         "pushed": draft.shoved.iter().map(|t| t.uuid.to_string()).collect::<Vec<_>>(),
-        "joined_pads": made.joined.iter().map(|(pad, net)| json!({
-            "pad": pad.label(),
-            "net": net_value(board, *net),
-        })).collect::<Vec<_>>(),
+        "joined_pads": joined_pads(board, made),
     })
+}
+
+/// Every pad the route's copper lands on (#4106), as `{"pad", "net"}`: a pad
+/// of no net the route joins answers the net it joins (a dry run leaves
+/// the board's pad without it), every other pad its own net.
+fn joined_pads(board: &PcbBoard, made: &RouteMade) -> Vec<Value> {
+    let joined_net = |pad: &PadAt| {
+        (made.joined.iter())
+            .find(|(joined, _)| joined.pad == pad.pad)
+            .map(|(_, net)| *net)
+    };
+    (pads_touched(board, &made.draft).iter())
+        .map(|pad| {
+            json!({
+                "pad": pad.label(),
+                "net": net_value(board, joined_net(pad).unwrap_or(pad.net)),
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -567,3 +581,19 @@ mod loop_operand_tests;
 #[cfg(test)]
 #[path = "route_drc_answer_tests.rs"]
 mod drc_answer_tests;
+
+#[cfg(test)]
+#[path = "route_joined_pads_tests.rs"]
+mod joined_pads_tests;
+
+#[cfg(test)]
+#[path = "route_corner_tests.rs"]
+mod corner_tests;
+
+#[cfg(test)]
+#[path = "route_drc_coverage_tests.rs"]
+mod drc_coverage_tests;
+
+#[cfg(test)]
+#[path = "route_drc_golden.rs"]
+mod drc_golden_tests;

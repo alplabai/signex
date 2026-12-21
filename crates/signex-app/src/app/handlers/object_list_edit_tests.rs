@@ -174,6 +174,47 @@ fn esc_and_an_unchanged_draft_write_nothing() {
     assert!(!can_undo(&app), "nothing changed, no step");
 }
 
+/// #4068: a person's rename in the cell that splits a net is applied, and a
+/// Messages warning names the net and the two it becomes.
+#[test]
+fn a_cell_rename_that_splits_a_net_is_applied_and_warned() {
+    use signex_net::join_cases::label_port_join::{LABEL_R3_2, one_sheet};
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, _task) = Signex::new();
+    let path = dir.path().join("main.snxsch");
+    add_sheet_with(&mut app, &path, one_sheet());
+    let rows = || sheet_rows(&one_sheet(), &path, &SheetLook::default(), &|_: Uuid| None);
+    app.ui_state.object_list.source.rows = Arc::new(rows());
+    let target = rows()
+        .into_iter()
+        .find(|r| r.target.item.uuid == LABEL_R3_2)
+        .expect("the label's row")
+        .target;
+    send(
+        &mut app,
+        CellEditMsg::Opened {
+            target,
+            column: ObjectColumn::Name,
+        },
+    );
+    send(&mut app, CellEditMsg::DraftChanged("AGND".into()));
+    send(&mut app, CellEditMsg::Committed);
+    let label = doc(&app).labels.iter().find(|l| l.uuid == LABEL_R3_2);
+    assert_eq!(label.expect("the label").text, "AGND", "applied");
+    assert!(
+        crate::diagnostics::recent_entries().iter().any(|entry| {
+            entry
+                .message
+                .contains("Object List: the label is renamed to AGND")
+                && entry
+                    .message
+                    .contains("split the net {GND} into {AGND} and {GND}")
+        }),
+        "a warning names the nets"
+    );
+}
+
 /// A cell with no single text, or of a sheet not in view, does not open: it
 /// zooms to the object as the row's double click does.
 #[test]

@@ -215,6 +215,12 @@ fn handle_dock_placed_edit_message(app: &mut Signex, panel_msg: &crate::panels::
                 say_refusal(&refusal);
             }
         }
+        PlacedEditMsg::ParameterFontPicked { text_id, family } => {
+            let family = family.clone();
+            if let Err(refusal) = crate::app::command::set_parameter_font(app, *text_id, family) {
+                say_refusal(&refusal);
+            }
+        }
     }
     true
 }

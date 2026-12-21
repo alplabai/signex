@@ -3,7 +3,8 @@
 //! selection only while there is a mark.
 
 use signex_types::schematic::{
-    Point as SheetPoint, SchematicSheet, SelectedItem, SelectedKind, Wire,
+    HAlign, Point as SheetPoint, SchematicSheet, SelectedItem, SelectedKind, Symbol, TextProp,
+    VAlign, Wire,
 };
 use signex_types::theme::{ThemeId, theme_tokens};
 
@@ -90,6 +91,89 @@ fn an_object_mark_is_drawn_around_it_and_follows_zoom_and_pan() {
         "pan and zoom: {far:?}"
     );
     assert!(far.width > near.width, "zooming in widens the outline");
+}
+
+fn field(at: SheetPoint, justify_v: VAlign) -> TextProp {
+    TextProp {
+        position: at,
+        rotation: 0.0,
+        font_size: 1.27,
+        font_family: None,
+        justify_h: HAlign::Left,
+        justify_v,
+        hidden: false,
+    }
+}
+
+/// A part at (50, 50) mm, no library body (a placeholder box 5.6 mm tall),
+/// its designator ending 10 mm above it and its value starting 10 mm below.
+fn part_slot(id: uuid::Uuid, designator_hidden: bool) -> CanvasSlot {
+    let mut designator = field(SheetPoint::new(50.0, 40.0), VAlign::Bottom);
+    designator.hidden = designator_hidden;
+    let sheet = SchematicSheet {
+        symbols: vec![Symbol {
+            uuid: id,
+            reference: "R1".into(),
+            value: "10k".into(),
+            position: SheetPoint::new(50.0, 50.0),
+            ref_text: Some(designator),
+            val_text: Some(field(SheetPoint::new(50.0, 60.0), VAlign::Top)),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut slot = CanvasSlot::new();
+    slot.set_render_cache(Some(
+        crate::schematic_runtime::SchematicRenderCache::from_sheet(&sheet),
+    ));
+    slot
+}
+
+/// #4150: a group mark on a part frames its designator and value with its
+/// body; an outline on it frames the body alone; a hidden text is left out.
+#[test]
+fn a_group_mark_on_a_part_frames_its_designator_and_value() {
+    let id = uuid::Uuid::from_u128(11);
+    let slot = part_slot(id, false);
+    let (overrides, filters) = Default::default();
+    let canvas = SchematicCanvas::new(&slot, test_prefs(&overrides, &filters));
+    let snapshot = slot.active_snapshot();
+
+    let Some(body) = canvas.object_world_box(id, snapshot) else {
+        panic!("the part has a box");
+    };
+    assert!(body[1] > 45.0 && body[3] < 55.0, "the body alone: {body:?}");
+    let Some(group) = canvas.object_group_box(id, snapshot) else {
+        panic!("the part has a group box");
+    };
+    assert!(group[1] < 41.0, "the designator above is inside: {group:?}");
+    assert!(group[3] > 59.0, "the value below is inside: {group:?}");
+    assert!(group[0] <= body[0] && group[2] >= body[2], "{group:?}");
+
+    set_camera(&slot, 0.0, 0.0, 4.0);
+    let group_mark = canvas.place_marks(&layer(MarkAnchor::Object(id), MarkKind::Group), snapshot);
+    let outline_mark =
+        outline(&canvas.place_marks(&layer(MarkAnchor::Object(id), MarkKind::Outline), snapshot));
+    let [ScreenMark::Group { rect, .. }] = group_mark.as_slice() else {
+        panic!("one group: {group_mark:?}");
+    };
+    // Both pads are an outline's here (the layer is not sized), so only the
+    // framed box differs: at least the 12 mm the texts add, at 4 px per mm.
+    assert!(
+        rect.height > outline_mark.height + 4.0 * 12.0,
+        "{rect:?} vs {outline_mark:?}"
+    );
+
+    let hidden = part_slot(id, true);
+    let canvas = SchematicCanvas::new(&hidden, test_prefs(&overrides, &filters));
+    let Some(group) = canvas.object_group_box(id, hidden.active_snapshot()) else {
+        panic!("the part has a group box");
+    };
+    assert!(
+        group[1] > 45.0,
+        "a hidden designator is left out: {group:?}"
+    );
+    assert!(group[3] > 59.0, "the value stays in: {group:?}");
 }
 
 #[test]

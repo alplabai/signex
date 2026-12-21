@@ -48,6 +48,7 @@ fn pass_of(kind: SelectedKind) -> Option<Pass> {
         | SelectedKind::Directive
         | SelectedKind::SymbolRefField
         | SelectedKind::SymbolValField
+        | SelectedKind::SymbolParamField
         | SelectedKind::HarnessConnector
         | SelectedKind::HarnessEntry
         | SelectedKind::HarnessWire => None,

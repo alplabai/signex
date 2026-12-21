@@ -694,17 +694,10 @@ fn focus_world_point(
             .clear_overlay_cache();
     }
     // Stage a tighter fit target around the target point so
-    // navigation jumps both center and zoom in to the issue.
-    let half = 8.0_f32;
-    app.interaction_state
-        .canvas
-        .pending_fit
-        .set(Some(iced::Rectangle {
-            x: world_x as f32 - half,
-            y: world_y as f32 - half,
-            width: half * 2.0,
-            height: half * 2.0,
-        }));
+    // navigation jumps both center and zoom in to the issue: the
+    // smallest fit box, the framing an extension's reveal shares (#3896).
+    let target = crate::app::fit_rect([world_x, world_y, world_x, world_y]);
+    app.interaction_state.canvas.pending_fit.set(Some(target));
 }
 
 fn handle_toggle_auto_focus(app: &mut Signex) -> Task<Message> {

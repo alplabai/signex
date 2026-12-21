@@ -753,6 +753,70 @@ fn measuring_one_item_named_twice_is_refused() {
     assert_eq!(reason, "`ids` names two items, comma separated");
 }
 
+/// #4107, bench B4: one `ids` part measures that item alone: where it is,
+/// its box and its gap to the outline, in the edit frame. A part is a uuid,
+/// a designator or a pad reference; two parts of those forms measure edge
+/// to edge as before.
+#[test]
+fn one_item_measures_its_place_size_and_outline_gap() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut outlined = board();
+    outlined.outline = vec![
+        Point::new(0.0, 0.0),
+        Point::new(40.0, 0.0),
+        Point::new(40.0, 40.0),
+        Point::new(0.0, 40.0),
+    ];
+    let (mut app, path) = app_with(dir.path(), outlined);
+    let doc = document(&path);
+    let shown = |app: &Signex, x: f64, y: f64| {
+        let board = app.document_state.pcb_board(&path).expect("board");
+        let p = board.options.origin.to_user(Point::new(x, y));
+        serde_json::json!([p.x, p.y])
+    };
+
+    // R1's pad 1: 1 mm square, centred one mm above R1's origin.
+    let pad = answer(&mut app, "measure_board", &[doc.as_str(), "ids=R1.1"]);
+    assert_eq!(pad["kind"], "item", "{pad}");
+    assert_eq!(pad["pad"], "R1.1", "{pad}");
+    assert_eq!(pad["id"], Uuid::from_u128(0x11).to_string(), "{pad}");
+    assert_eq!(pad["at"], shown(&app, 10.0, 9.0), "{pad}");
+    assert_eq!(pad["size_mm"], serde_json::json!([1.0, 1.0]), "{pad}");
+    // Its top edge, y = 8.5, is the nearest to the outline's y = 0 edge.
+    let gap = pad["to_outline"]["distance_mm"].as_f64().expect("a gap");
+    assert!(close(gap, 8.5), "{pad}");
+
+    // A footprint by designator sits at its origin; a via by uuid at its centre.
+    let part = answer(&mut app, "measure_board", &[doc.as_str(), "ids=R2"]);
+    assert_eq!(part["id"], R2.to_string(), "{part}");
+    assert_eq!(part["at"], shown(&app, 20.0, 10.0), "{part}");
+    let via = format!("ids={V1}");
+    let via = answer(&mut app, "measure_board", &[doc.as_str(), via.as_str()]);
+    assert_eq!(via["at"], shown(&app, 0.0, 30.0), "{via}");
+    let gap = via["to_outline"]["distance_mm"].as_f64().expect("a gap");
+    assert!(close(gap, 0.0), "the via straddles the left edge: {via}");
+
+    // Two pad references measure edge to edge: 9 mm between the pads.
+    let pair = answer(&mut app, "measure_board", &[doc.as_str(), "ids=R1.1,R2.1"]);
+    assert_eq!(pair["kind"], "edge_to_edge", "{pair}");
+    assert!(close(pair["distance_mm"].as_f64().unwrap(), 9.0), "{pair}");
+
+    // No outline: no gap. A reference naming nothing is refused.
+    let bare_dir = tempfile::tempdir().unwrap();
+    let (mut bare, bare_path) = app_with(bare_dir.path(), board());
+    let bare_doc = document(&bare_path);
+    let pad = answer(&mut bare, "measure_board", &[bare_doc.as_str(), "ids=R1.1"]);
+    assert_eq!(pad["to_outline"], serde_json::Value::Null, "{pad}");
+    let refusal = crate::app::command::queries::tests::refusal;
+    let why = refusal(&mut bare, "measure_board", &[bare_doc.as_str(), "ids=R1.7"]);
+    assert_eq!(why, "`ids`: R1.7 names no pad on this board");
+    let why = refusal(&mut bare, "measure_board", &[bare_doc.as_str(), "ids=Q9"]);
+    assert!(
+        why.contains("no component on the board is named Q9"),
+        "{why}"
+    );
+}
+
 fn drawn_ratsnest_px(app: &Signex) -> Option<f32> {
     let snapshot = app.interaction_state.pcb_canvas.active_renderer_snapshot();
     snapshot.map(|snapshot| snapshot.paint.ratsnest_width_px())

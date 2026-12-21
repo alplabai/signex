@@ -915,6 +915,8 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "rules_set_apply",
     "rules_set_create",
     "rules_set_edit",
+    // #4123: the named board's last DRC run, check results.
+    "run_drc",
     // #2977: a run writes a label into an unlabelled cell (Q71) and the
     // project's cell results.
     "run_notebook_cells",
@@ -926,6 +928,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "send_drawings_backward",
     "send_drawings_to_back",
     "set_board_graphic",
+    "set_board_outline",
     "set_board_panel",
     "set_board_room",
     "set_diff_pair_width",
@@ -954,6 +957,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "set_pad_shape",
     "set_pad_teardrop",
     "set_pad_thermal_relief",
+    "set_part_text",
     "set_pour_corners",
     "set_pour_fill",
     "set_pour_properties",

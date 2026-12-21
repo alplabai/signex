@@ -51,27 +51,30 @@ macro_rules! sheet_objects {
             take_back_objects_at(before, after, onto, &HashMap::new());
         }
 
-        /// [`take_back_objects`], a removed object put back at the index
-        /// `at` holds for it (#4132), else at its index in `before`.
+        /// [`take_back_objects`], a removed object `order` places put back
+        /// between the same surviving neighbours it stood between there
+        /// (#4132), else at its index in `before`.
         pub(crate) fn take_back_objects_at(
             before: &SchematicSheet,
             after: &SchematicSheet,
             onto: &mut SchematicSheet,
-            at: &HashMap<Uuid, usize>,
+            order: &HashMap<Uuid, usize>,
         ) {
-            $(take_back_collection(&before.$field, &after.$field, &mut onto.$field, at);)+
+            $(take_back_collection(&before.$field, &after.$field, &mut onto.$field, order);)+
         }
 
-        /// The index of each object of `sheet` whose id is in `ids`, in its
-        /// own collection (#4132).
-        pub(crate) fn object_indexes(
+        /// The index of every object of `sheet` in its own collection, for
+        /// each collection that holds one of `ids` (#4132): the order a
+        /// removed object's neighbours stood in.
+        pub(crate) fn order_around(
             sheet: &SchematicSheet,
             ids: &HashSet<Uuid>,
         ) -> HashMap<Uuid, usize> {
             let mut indexes = HashMap::new();
-            $(indexes.extend((sheet.$field.iter().enumerate())
-                .map(|(index, object)| (object.object_id(), index))
-                .filter(|(id, _)| ids.contains(id)));)+
+            $(if sheet.$field.iter().any(|object| ids.contains(&object.object_id())) {
+                indexes.extend((sheet.$field.iter().enumerate())
+                    .map(|(index, object)| (object.object_id(), index)));
+            })+
             indexes
         }
 
@@ -167,13 +170,14 @@ fn diff_collection<T: SheetObject>(
 }
 
 /// [`take_back_objects_at`] for one collection. An object `before` held
-/// comes back at its index in `at`, else at its index in `before`, or at
-/// the end of a shorter `onto`.
+/// comes back between the neighbours `order` places it among
+/// ([`between_neighbours`]), else at its index in `before`, or at the end
+/// of a shorter `onto`.
 fn take_back_collection<T: SheetObject + Clone>(
     before: &[T],
     after: &[T],
     onto: &mut Vec<T>,
-    at: &HashMap<Uuid, usize>,
+    order: &HashMap<Uuid, usize>,
 ) {
     if std::ptr::eq(before, after) || before == after {
         return;
@@ -198,8 +202,30 @@ fn take_back_collection<T: SheetObject + Clone>(
     for (index, old) in before.iter().enumerate() {
         let id = old.object_id();
         if !now.contains_key(&id) && !onto.iter().any(|o| o.object_id() == id) {
-            let index = at.get(&id).copied().unwrap_or(index);
-            onto.insert(index.min(onto.len()), old.clone());
+            let index = match order.get(&id) {
+                Some(&stood) => between_neighbours(onto, stood, order),
+                None => index.min(onto.len()),
+            };
+            onto.insert(index, old.clone());
         }
     }
+}
+
+/// Where an object that stood at `stood` in the order `order` records goes
+/// back on `onto`: right after the last object of `onto` that stood before
+/// it, else right before the first one that stood after it, else at `stood`
+/// (or the end of a shorter `onto`). An object `order` does not know, one
+/// added since, is no neighbour.
+fn between_neighbours<T: SheetObject>(
+    onto: &[T],
+    stood: usize,
+    order: &HashMap<Uuid, usize>,
+) -> usize {
+    let stood_at = |object: &T| order.get(&object.object_id()).copied();
+    if let Some(last) = (onto.iter()).rposition(|o| stood_at(o).is_some_and(|at| at < stood)) {
+        return last + 1;
+    }
+    (onto.iter())
+        .position(|o| stood_at(o).is_some_and(|at| at > stood))
+        .unwrap_or(stood.min(onto.len()))
 }

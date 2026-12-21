@@ -106,3 +106,51 @@ fn a_hidden_parameter_or_one_on_a_power_port_prints_nothing() {
         "power port"
     );
 }
+
+/// The face each printed text of `symbol` is drawn in, by its words.
+fn faces(symbol: Symbol) -> Vec<(String, &'static str)> {
+    let sheet = SheetSnapshot {
+        path: PathBuf::from("/p/a.snxsch"),
+        schematic: SchematicSheet {
+            symbols: vec![symbol],
+            ..Default::default()
+        },
+        sheet_name: "A".into(),
+        sheet_number: 1,
+        sheet_count: 1,
+        placement: Default::default(),
+    };
+    let opts = PdfOptions::default();
+    let ctx = SvgRenderContext::from_sheet(&sheet, &opts, 297.0, 210.0, 1.0, None);
+    (ctx.elements.into_iter())
+        .filter_map(|e| match e {
+            SvgElement::Text {
+                text, font_alias, ..
+            } => Some((text, font_alias)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// #4070: a parameter text picks its export face as the value does: its own
+/// family when bundled, the bundled default for a missing one, and the
+/// value's face when it names none; the layout box measures that face.
+#[test]
+fn a_parameter_text_prints_in_the_face_the_value_prints_in() {
+    for family in [None, Some("Roboto"), Some("No Such Face")] {
+        let mut symbol = resistor();
+        let family = family.map(str::to_string);
+        if let Some(val) = symbol.val_text.as_mut() {
+            val.font_family.clone_from(&family);
+        }
+        symbol.field_texts[0].text.font_family.clone_from(&family);
+        let printed = faces(symbol);
+        let face = |words: &str| {
+            (printed.iter())
+                .find(|(t, _)| t == words)
+                .map(|(_, f)| *f)
+                .unwrap_or_else(|| panic!("{words} not printed: {printed:?}"))
+        };
+        assert_eq!(face("Tolerance: 1%"), face("10k"), "{family:?}");
+    }
+}

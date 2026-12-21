@@ -258,6 +258,25 @@ fn the_picked_keepout_is_the_only_area_mark_in_the_picked_tone() {
     assert_eq!(picked_areas, 1, "the canvas finds the pick by this look");
 }
 
+/// #4150: with no extension installed, the host's own marks are inked and
+/// sized at the window's text size, as an extension's are.
+#[test]
+fn host_marks_alone_take_the_group_look_of_the_text_size() {
+    use crate::canvas_marks::MarkInk;
+    use crate::styles::TextScale;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_keepout(&dir);
+    assert!(app.extensions.is_empty(), "the host's marks only");
+    app.ui_state.text_scale = TextScale::from_base(16.0);
+    let layer = app.canvas_mark_layer(Some(path.as_path())).expect("marks");
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let bare = MarkInk::from_tokens(tokens);
+    let sized = bare.at_scale(TextScale::from_base(16.0));
+    assert_ne!(sized, bare, "the text size changes the group look");
+    assert_eq!(layer.ink, sized);
+}
+
 #[test]
 fn escape_drops_a_shown_keepout_pick_and_leaves_the_rules_alone() {
     let dir = tempfile::tempdir().unwrap();

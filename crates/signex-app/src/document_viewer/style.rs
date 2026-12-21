@@ -6,11 +6,15 @@ use iced::widget::canvas::{self, LineDash, Path, Stroke};
 use iced::{Color, Point, Rectangle, Size};
 
 use super::program::{HIGHLIGHT_PAD, ViewCamera};
-use crate::canvas_marks::{DASH_PX, TINT_ALPHA};
+#[cfg(test)]
+use crate::canvas_marks::TINT_ALPHA;
+use crate::canvas_marks::{DASH_PX, GROUP_LINE_PX};
 use crate::render_config::GridStyle;
 
-/// The highlight outline's width, px.
+/// The solid highlight outline's width, px.
 const HIGHLIGHT_STROKE: f32 = 2.0;
+/// The review highlight's dashed line, px: a group mark's (#4150).
+const REVIEW_STROKE: f32 = GROUP_LINE_PX;
 
 /// How the highlighted objects are drawn.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -18,8 +22,8 @@ pub enum HighlightStyle {
     /// A solid outline in the selection colour.
     #[default]
     Selected,
-    /// A dashed outline over a light tint of its colour: an object waiting
-    /// for review.
+    /// A dashed 1 px outline over a tint of its colour: an object waiting
+    /// for review. The tint's alpha is `ViewerState::set_highlight_tint_alpha`'s.
     AwaitingReview,
 }
 
@@ -48,31 +52,46 @@ impl SheetStyle {
     }
 }
 
-/// One highlight on screen: its box, the outline ink and dash (empty for a
-/// solid line) and the tint filling it, if any.
+/// One highlight on screen: its box, the outline ink, width and dash (empty
+/// for a solid line) and the tint filling it, if any.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct HighlightMark {
     pub(super) rect: Rectangle,
     pub(super) ink: Color,
+    pub(super) width: f32,
     pub(super) dash: &'static [f32],
     pub(super) tint: Option<Color>,
 }
 
-/// The marks of `boxes` (mm) under `camera`, outlined in `ink`.
+/// The marks of `boxes` (mm) under `camera`, outlined in `ink`, a review
+/// tint at the default alpha.
+#[cfg(test)]
 pub(super) fn highlight_marks(
     boxes: &[[f64; 4]],
     camera: ViewCamera,
     style: HighlightStyle,
     ink: Color,
 ) -> Vec<HighlightMark> {
-    let dash: &'static [f32] = match style {
-        HighlightStyle::Selected => &[],
-        HighlightStyle::AwaitingReview => &DASH_PX,
+    highlight_marks_tinted(boxes, camera, style, ink, TINT_ALPHA)
+}
+
+/// The marks of `boxes` (mm) under `camera`, outlined in `ink`; a review
+/// highlight's tint is `ink` at `tint_alpha`.
+pub(super) fn highlight_marks_tinted(
+    boxes: &[[f64; 4]],
+    camera: ViewCamera,
+    style: HighlightStyle,
+    ink: Color,
+    tint_alpha: f32,
+) -> Vec<HighlightMark> {
+    let (dash, width): (&'static [f32], f32) = match style {
+        HighlightStyle::Selected => (&[], HIGHLIGHT_STROKE),
+        HighlightStyle::AwaitingReview => (&DASH_PX, REVIEW_STROKE),
     };
     let tint = match style {
         HighlightStyle::Selected => None,
         HighlightStyle::AwaitingReview => Some(Color {
-            a: TINT_ALPHA,
+            a: tint_alpha,
             ..ink
         }),
     };
@@ -90,6 +109,7 @@ pub(super) fn highlight_marks(
                     ),
                 ),
                 ink,
+                width,
                 dash,
                 tint,
             }
@@ -113,7 +133,7 @@ pub(super) fn paint_highlights<R: GeometryRenderer>(
                 offset: 0,
             },
             ..Stroke::default()
-                .with_width(HIGHLIGHT_STROKE)
+                .with_width(mark.width)
                 .with_color(mark.ink)
         };
         frame.stroke(&path, stroke);
