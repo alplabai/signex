@@ -84,6 +84,16 @@ fn a_dragging_move_beside_a_failed_pour_warns_in_its_reply() {
         !said.iter().any(|line| line.contains("now touches")),
         "{said:?}"
     );
+    // Both lines reach Messages whole, past a log record's 160-byte cut.
+    assert!(
+        short[0].contains("the check before it was incomplete") && short[0].ends_with(')'),
+        "the short line is whole: {said:?}"
+    );
+    let reason = (coverage["reasons"][0]["message"].as_str()).expect("the reason's message");
+    assert!(reason.ends_with("widen the hatch width or gap"), "{reason}");
+    let dragged = (said.iter()).find(|line| line.contains("dragged is incomplete: "));
+    let dragged = dragged.expect("the drag's coverage line");
+    assert!(dragged.contains(reason), "the whole reason: {dragged}");
     assert_settled(&app, in_flight);
 }
 
