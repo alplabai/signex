@@ -1,11 +1,11 @@
 //! A planted link, folder or device is a refusal that is reported: nothing is
 //! written through it and the target is untouched.
 
+use super::sink_append;
 use super::{CAP, Journal, edit};
-use crate::app::agent::journal::append_line;
 
 fn append(dir: &std::path::Path) -> Result<(), String> {
-    append_line(dir, Journal::Edits, &edit("a", 1).to_line(), CAP)
+    sink_append(dir, Journal::Edits, &edit("a", 1).to_line(), CAP)
 }
 
 #[cfg(unix)]
@@ -38,7 +38,7 @@ fn a_journal_that_is_a_hard_link_is_refused_and_its_target_untouched() {
 
     let refused = append(dir.path()).unwrap_err();
 
-    assert!(refused.contains("links"), "{refused}");
+    assert!(refused.contains("a link sits in its place"), "{refused}");
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep me\n");
 }
 
@@ -51,7 +51,11 @@ fn a_lock_file_that_is_a_hard_link_is_refused() {
     std::fs::create_dir(dir.path().join(".signex")).unwrap();
     std::fs::hard_link(&target, dir.path().join(".signex/agent-journal.lock")).unwrap();
 
-    assert!(append(dir.path()).unwrap_err().contains("links"));
+    assert!(
+        append(dir.path())
+            .unwrap_err()
+            .contains("a link sits in its place")
+    );
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "x");
 }
 
@@ -81,7 +85,7 @@ fn a_signex_folder_that_is_a_symlink_is_refused_and_nothing_is_created_through_i
 
     let refused = append(dir.path()).unwrap_err();
 
-    assert!(refused.contains("link or not a folder"), "{refused}");
+    assert!(refused.contains("a link in its path"), "{refused}");
     assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0);
 }
 
@@ -154,5 +158,7 @@ fn a_read_only_folder_is_an_error_not_a_panic_and_creates_nothing() {
         eprintln!("skipped: directory permissions are not enforced here (running as root?)");
         return;
     }
-    assert!(result.unwrap_err().contains("cannot create"));
+    let refused = result.unwrap_err();
+    assert!(refused.to_lowercase().contains("permission"), "{refused}");
+    assert!(!dir.path().join(".signex").exists(), "nothing was made");
 }

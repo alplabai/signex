@@ -118,47 +118,22 @@ admission stamped for the line:
 The caller gets no rename, delete or other write through the port: the
 rotation's temporary file and rename are the adapter's own.
 
-### The writer before S4
+The lock, the cut-line check and the rotation open the journal and the lock
+the way the append does (`Root::open_read_own`): no link at the name and a
+file with one link only, so a hard link to a file kept elsewhere is neither
+written nor read. The lock is a sibling because rotation renames the
+journal, which would orphan a lock on the old file; it is in the managed
+`.gitignore` block always. Each step reaches `.signex/` through the held
+root's folder handles (`signex-io-platform-fs`), so a folder swapped for a
+link is refused, never followed. A new file or `.signex/` made at the same
+moment by another writer is not an error: the append checks again, or
+appends once more.
 
-The direct writer below (`append_line`, `app/agent/journal/append.rs`) is what
-wrote the journals before S4. No app path calls it now; it stays, with its
-tests, until the maintainer decides how those tests move to the port (S4
-report):
-
-1. `.signex/` is created with `create_dir`, never `create_dir_all`, and opened
-   once. On Unix that is `O_DIRECTORY | O_NOFOLLOW`, so a link or a file of that
-   name is refused by the open itself; every file below is then opened with
-   `openat` relative to that handle, and the rotation's rename is a `renameat`
-   on it. A folder swapped for a link after it was opened therefore changes
-   nothing: the files are reached through the handle, not the path. On Windows
-   the folder is opened with the reparse-point flag, without
-   `FILE_SHARE_DELETE` (so it cannot be renamed or replaced while the handle is
-   held) and its final path (`GetFinalPathNameByHandleW`) is kept; each file,
-   and the rotation's temporary file before anything is written to it, must
-   resolve under it. The rename goes by path: Windows has no `renameat`, and the
-   held handle with those checks gives what a rename by handle would. This is
-   verified by CI only (it cannot be run where it was written).
-2. The sibling `.signex/agent-journal.lock` is opened, and an exclusive advisory
-   lock is taken on it (`File::lock`: `flock` on Unix, `LockFileEx` on
-   Windows). It is a sibling because rotation renames the journal, which would
-   orphan a lock on the old file. Every journal shares it. It is in the managed
-   `.gitignore` block always.
-3. The journal is opened `O_NOFOLLOW` (Windows: `FILE_FLAG_OPEN_REPARSE_POINT`),
-   created with mode 0600, and refused unless it is a regular file with exactly
-   one link (`nlink`; Windows `nNumberOfLinks`), so a hard link to a file that
-   lives elsewhere is not written through. The same check holds for the lock
-   file and for the rotation's and the reader's open. The refusal is reported.
-   On Unix a new file is made by an exclusive create (`O_CREAT | O_EXCL`, an
-   existing file is fine) and then opened *without* `O_CREAT`: on macOS a plain
-   create-open raced by another creator of the same new name can fail with
-   ENOENT (reproduced with six threads appending to a fresh project), and this
-   form has no such race. On Windows the folder handle is also checked for
-   `FILE_ATTRIBUTE_DIRECTORY` and not `FILE_ATTRIBUTE_REPARSE_POINT` before any
-   file is created.
-4. If the file ends without a newline (a crash cut its last line), the write
-   starts with one, so the new line is never fused with the cut one.
-5. The whole line and its newline are written by one `write`.
-6. Still under the lock, the journal is rotated if it is over the cap.
+The direct writer the app used before S4 (`append_line`, `rotate.rs` and the
+write half of `safe_fs.rs`) is removed (maintainer decision, 2026-12-21);
+its tests run against the adapter now (`app/agent/journal/tests/`, through
+the `NativeJournalSink` the app installs). The read-only `.signex/` handle
+(`safe_fs.rs`) stays for the reader until the reads move to a port.
 
 Two processes (a window and a headless run) append safely: the lock is the
 operating system's, so it holds across processes, and the #1924 project hold

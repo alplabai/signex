@@ -1,18 +1,15 @@
-//! How the journal touches the disk (#2253): the `.signex/` folder opened once,
-//! without following a link, and every journal file opened relative to that
-//! handle, created private, and refused unless it is a plain file with one
-//! link. A planted link, device or hard link is a refusal that is reported,
-//! never a write through it; and a folder swapped for a link after it was
-//! opened changes nothing, because the files are opened through the handle,
-//! not through the path. See `docs/AGENT_JOURNALS.md`, "Append".
+//! How the journal reader touches the disk (#2253): the `.signex/` folder
+//! opened without following a link, and a journal file opened relative to
+//! that handle and refused unless it is a plain file with one link. A planted
+//! link, device or hard link is a refusal that is reported, never a read
+//! through it. Read-only: every journal write goes through the
+//! `JournalSink` adapter (IO grant series S4); the reads move in a later
+//! slice. See `docs/AGENT_JOURNALS.md`, "Append".
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
-/// The folder of a project's agent files.
-pub(super) const SIGNEX_DIR: &str = ".signex";
-
-/// An opened `.signex/` folder: the one seam every journal file goes through.
+/// An opened `.signex/` folder: the one seam every journal read goes through.
 pub(crate) struct SignexDir {
     /// The folder as a path, for messages (and, off Unix, to open files).
     path: PathBuf,
@@ -26,91 +23,25 @@ pub(crate) struct SignexDir {
     /// Windows: the folder's own handle, held for as long as this value lives
     /// and opened without `FILE_SHARE_DELETE`, so the folder cannot be renamed
     /// or replaced (by a junction, say) while it is held. Windows has no
-    /// `openat`; this plus the final-path check on every file opened, and on the
-    /// temporary file before anything is written to it, is the equivalent. The
-    /// rename of the temporary file goes by path (`SetFileInformationByHandle`
-    /// would rename by handle, but adds unsafe code for no more than the held
-    /// handle already gives). See `docs/AGENT_JOURNALS.md`, "Append".
+    /// `openat`; this plus the final-path check on every file opened is the
+    /// equivalent.
     #[cfg(windows)]
     _folder: File,
 }
 
 impl SignexDir {
-    /// `<project_dir>/.signex`, made if missing and opened. A link or a file
-    /// of that name is refused: the folder is created, never followed.
-    pub(crate) fn create(project_dir: &Path) -> Result<Self, String> {
-        let folder = project_dir.join(SIGNEX_DIR);
-        match std::fs::create_dir(&folder) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(format!("cannot create {}: {error}", folder.display())),
-        }
-        Self::open_folder(&folder)?
-            .ok_or_else(|| format!("{} disappeared while it was opened", folder.display()))
-    }
-
     /// The folder at `folder` (a `.signex`), `Ok(None)` when it is not there.
     pub(crate) fn open_folder(folder: &Path) -> Result<Option<Self>, String> {
         imp::open_folder(folder)
     }
 
-    /// The folder as a path, for messages.
-    pub(crate) fn path(&self) -> &Path {
-        &self.path
-    }
-
-    /// Open `name` to append to and to read the end of, creating it private.
-    pub(crate) fn append_file(&self, name: &str) -> Result<File, String> {
-        let file = imp::open_file(self, name, imp::Mode::Append)?;
-        self.require_plain(&file, name)?;
-        Ok(file)
-    }
-
-    /// Open the lock file `name`, creating it private; its content is unused.
-    pub(crate) fn lock_file(&self, name: &str) -> Result<File, String> {
-        let file = imp::open_file(self, name, imp::Mode::Lock)?;
-        self.require_plain(&file, name)?;
-        Ok(file)
-    }
-
     /// Open `name` to read; `Ok(None)` when it is not there.
     pub(crate) fn read_file(&self, name: &str) -> Result<Option<File>, String> {
-        match imp::open_file(self, name, imp::Mode::Read) {
+        match imp::open_file(self, name) {
             Ok(file) => self.require_plain(&file, name).map(|()| Some(file)),
             Err(_) if !imp::exists(self, name) => Ok(None),
             Err(error) => Err(error),
         }
-    }
-
-    /// A new private file `name` that must not exist yet, to be renamed over a
-    /// journal.
-    pub(crate) fn create_temp(&self, name: &str) -> Result<File, String> {
-        let file = imp::open_file(self, name, imp::Mode::Temp)?;
-        // Before anything is written to it: it must lie inside the folder.
-        if let Err(why) = imp::check_inside(self, &file) {
-            drop(file);
-            self.remove(name);
-            return Err(format!(
-                "{}: {why}; no temporary file was written",
-                self.path.join(name).display()
-            ));
-        }
-        Ok(file)
-    }
-
-    /// Rename `from` over `to`, inside the folder, in one step.
-    pub(crate) fn rename(&self, from: &str, to: &str) -> Result<(), String> {
-        imp::rename(self, from, to).map_err(|error| {
-            format!(
-                "cannot rename {from} over {to} in {}: {error}",
-                self.path.display()
-            )
-        })
-    }
-
-    /// Remove `name` if it is there.
-    pub(crate) fn remove(&self, name: &str) {
-        imp::remove(self, name).ok();
     }
 
     /// Refuse a handle that is not a plain file with one link (a link opened
@@ -150,13 +81,6 @@ mod imp {
 
     use super::SignexDir;
 
-    pub(super) enum Mode {
-        Append,
-        Lock,
-        Read,
-        Temp,
-    }
-
     fn c_string(text: &str) -> std::io::Result<CString> {
         CString::new(text)
             .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "a NUL in a name"))
@@ -188,64 +112,12 @@ mod imp {
         }))
     }
 
-    pub(super) fn open_file(dir: &SignexDir, name: &str, mode: Mode) -> Result<File, String> {
+    pub(super) fn open_file(dir: &SignexDir, name: &str) -> Result<File, String> {
         let shown = dir.path.join(name);
         let fail = |error: std::io::Error| format!("cannot open {}: {error}", shown.display());
         let c = c_string(name).map_err(fail)?;
-        let base = libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC;
-        // The file is made by an exclusive create (EEXIST is fine) and then
-        // opened without `O_CREAT`: a create-open raced by another creator of
-        // the same new name can fail with ENOENT on macOS (see
-        // `docs/AGENT_JOURNALS.md`, "Append").
-        let (flags, creates_first) = match mode {
-            Mode::Append => (libc::O_RDWR | libc::O_APPEND, true),
-            Mode::Lock => (libc::O_WRONLY, true),
-            Mode::Read => (libc::O_RDONLY, false),
-            Mode::Temp => (libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL, false),
-        };
-        if creates_first {
-            match openat(
-                dir,
-                &c,
-                libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | base,
-            ) {
-                Ok(created) => drop(created),
-                Err(error) if error.raw_os_error() == Some(libc::EEXIST) => {}
-                Err(error) => return Err(fail(error)),
-            }
-        }
-        openat(dir, &c, flags | base).map_err(fail)
-    }
-
-    /// `openat` on the folder handle, with the private mode.
-    fn openat(dir: &SignexDir, name: &CString, flags: libc::c_int) -> std::io::Result<File> {
-        crate::app::handle_fs::openat(&dir.handle, name, flags, 0o600)
-    }
-
-    pub(super) fn rename(dir: &SignexDir, from: &str, to: &str) -> std::io::Result<()> {
-        let (from, to) = (c_string(from)?, c_string(to)?);
-        let fd = dir.handle.as_raw_fd();
-        // SAFETY: the folder handle is open and both names are valid C strings.
-        let done = unsafe { libc::renameat(fd, from.as_ptr(), fd, to.as_ptr()) };
-        if done != 0 {
-            return Err(std::io::Error::last_os_error());
-        }
-        // Make the rename itself durable, as `atomic_write` does; the data was
-        // synced before. Best effort: the rename has happened.
-        // SAFETY: the folder handle is open.
-        unsafe { libc::fsync(fd) };
-        Ok(())
-    }
-
-    pub(super) fn remove(dir: &SignexDir, name: &str) -> std::io::Result<()> {
-        let c = c_string(name)?;
-        // SAFETY: the folder handle is open and `c` is a valid C string.
-        let done = unsafe { libc::unlinkat(dir.handle.as_raw_fd(), c.as_ptr(), 0) };
-        if done == 0 {
-            Ok(())
-        } else {
-            Err(std::io::Error::last_os_error())
-        }
+        let flags = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC;
+        crate::app::handle_fs::openat(&dir.handle, &c, flags, 0o600).map_err(fail)
     }
 
     pub(super) fn exists(dir: &SignexDir, name: &str) -> bool {
@@ -289,13 +161,6 @@ mod imp {
 
     use super::SignexDir;
 
-    pub(super) enum Mode {
-        Append,
-        Lock,
-        Read,
-        Temp,
-    }
-
     pub(super) fn open_folder(folder: &Path) -> Result<Option<SignexDir>, String> {
         let meta = match std::fs::symlink_metadata(folder) {
             Ok(meta) => meta,
@@ -317,8 +182,7 @@ mod imp {
             .open(folder)
             .map_err(|error| format!("cannot open {}: {error}", folder.display()))?;
         // The handle's own attributes: a folder, and not a reparse point (a
-        // junction or symlink swapped in after the check above). Before any
-        // file is created.
+        // junction or symlink swapped in after the check above).
         let attributes = information(&handle)
             .map_err(|error| format!("cannot look at {}: {error}", folder.display()))?
             .dwFileAttributes;
@@ -339,27 +203,13 @@ mod imp {
         }))
     }
 
-    pub(super) fn open_file(dir: &SignexDir, name: &str, mode: Mode) -> Result<File, String> {
+    pub(super) fn open_file(dir: &SignexDir, name: &str) -> Result<File, String> {
         let path = dir.path.join(name);
-        let mut options = OpenOptions::new();
-        match mode {
-            Mode::Append => options.read(true).append(true).create(true),
-            Mode::Lock => options.write(true).create(true).truncate(false),
-            Mode::Read => options.read(true),
-            Mode::Temp => options.write(true).create_new(true),
-        };
-        options
+        OpenOptions::new()
+            .read(true)
             .custom_flags(OPEN_REPARSE_POINT)
             .open(&path)
             .map_err(|error| format!("cannot open {}: {error}", path.display()))
-    }
-
-    pub(super) fn rename(dir: &SignexDir, from: &str, to: &str) -> std::io::Result<()> {
-        std::fs::rename(dir.path.join(from), dir.path.join(to))
-    }
-
-    pub(super) fn remove(dir: &SignexDir, name: &str) -> std::io::Result<()> {
-        std::fs::remove_file(dir.path.join(name))
     }
 
     pub(super) fn exists(dir: &SignexDir, name: &str) -> bool {

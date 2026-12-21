@@ -5,9 +5,11 @@
 //! line, every line `"v": 1`.
 //!
 //! - [`entry`]: the line types, their size cap, the replay check.
-//! - [`append`], [`rotate`], [`safe_fs`]: the safe write (lock, one `write`,
-//!   no links followed, private files, rotation at the line cap).
-//! - [`read`]: the reader the viewer and the tests use.
+//! - [`append`]: the three journals. The write itself (lock, one `write`,
+//!   no links followed, private files, rotation at the line cap) is the
+//!   `JournalSink` adapter's (`signex-io-native`, IO grant series S4).
+//! - [`read`], `safe_fs`: the reader the viewer and the tests use, over the
+//!   read-only `.signex/` folder handle.
 //! - [`queue`], [`record`], [`admission`], `enqueue`: the app side: the lines
 //!   built from what `update` knows, each stamped by admission for its
 //!   project instance and queued in order, performed off the update thread
@@ -24,11 +26,10 @@ pub mod entry;
 pub(crate) mod queue;
 pub mod read;
 pub(crate) mod record;
-mod rotate;
 mod safe_fs;
 pub(crate) mod summary;
 
-pub use append::{Journal, LOCK_FILE, append_line};
+pub use append::Journal;
 pub use entry::{
     AccessEntry, AdmissionEntry, EditEntry, JOURNAL_VERSION, MAX_ENTRY_BYTES, MIN_LINE_BYTES,
 };

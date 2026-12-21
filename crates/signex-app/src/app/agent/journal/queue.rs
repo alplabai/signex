@@ -585,9 +585,10 @@ fn append_now(item: Queued) -> Result<(), String> {
 pub(super) fn failure_words(failure: &Failure) -> String {
     match failure {
         Failure::LinkAtName => "a link sits in its place, so nothing was written through it".into(),
-        Failure::RefusedReference => {
-            "the project's folder is not bound for this project now (refused reference)".into()
-        }
+        Failure::RefusedReference => "it is not reachable inside the project's bound folder now: \
+                                      a link in its path, or the folder's bind for this project \
+                                      has ended (refused reference)"
+            .into(),
         other => crate::app::store_failure::failure_text(
             other,
             "the project's folder",

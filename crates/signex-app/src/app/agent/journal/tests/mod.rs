@@ -8,7 +8,7 @@ mod queue_wait;
 mod quit_order;
 mod refusals;
 mod rotation;
-mod seam;
+
 mod sink_authority;
 mod summary;
 
