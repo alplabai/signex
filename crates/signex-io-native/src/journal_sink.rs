@@ -49,7 +49,7 @@ impl NativeJournalSink {
         make_folder(root, folder)?;
         let lock_path = folder.join(JOURNAL_LOCK_FILE);
         append_racing(root, &lock_path, b"")?;
-        let lock = root.open_read(&lock_path).map_err(journal_failure)?;
+        let lock = root.open_read_own(&lock_path).map_err(journal_failure)?;
         lock.lock()
             .map_err(|error| Failure::Io(format!("cannot lock the journals: {error}")))?;
         let mut bytes = Vec::with_capacity(append.line.len() + 2);
@@ -123,8 +123,8 @@ fn journal_failure(error: ConfineError) -> Failure {
 }
 
 /// Does the journal end without a newline (a crash cut its last line)?
-fn ends_mid_line(root: &Root, journal: &Path) -> Result<bool, Failure> {
-    let mut file = match root.open_read(journal) {
+pub(crate) fn ends_mid_line(root: &Root, journal: &Path) -> Result<bool, Failure> {
+    let mut file = match root.open_read_own(journal) {
         Ok(file) => file,
         Err(ConfineError::NotFound) => return Ok(false),
         Err(error) => return Err(journal_failure(error)),
@@ -151,9 +151,9 @@ pub const fn lines_kept_after_rotation(max_lines: u64) -> u64 {
 /// constant however large the journal is. It rotates down to 90 % of the
 /// cap, so the very next append does not rotate again. Lines of a newer
 /// version are kept as the bytes they are.
-fn rotate_if_over(root: &Root, journal: &Path, max_lines: u32) -> JournalOutcome {
+pub(crate) fn rotate_if_over(root: &Root, journal: &Path, max_lines: u32) -> JournalOutcome {
     let cap = u64::from(max_lines);
-    let mut file = match root.open_read(journal) {
+    let mut file = match root.open_read_own(journal) {
         Ok(file) => file,
         Err(ConfineError::NotFound) => return Ok(()),
         Err(error) => return Err(journal_failure(error)),

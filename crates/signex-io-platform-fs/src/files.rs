@@ -64,6 +64,32 @@ impl Root {
         }
     }
 
+    /// Open for reading the regular file at `path` under the checks
+    /// [`Root::append`] makes: the folder held below the root, no link at
+    /// the name, and the file's only name (a link count of one).
+    ///
+    /// # Errors
+    ///
+    /// `NotFound` when nothing is at `path`; `Link` for a link at the name or
+    /// a file with another name; otherwise as [`Root::append`].
+    pub fn open_read_own(&self, path: &Path) -> Result<std::fs::File, ConfineError> {
+        require_plain_names(path)?;
+        imp::root_in_place(self)?;
+        let Parent { name, held, .. } = self.hold_parent(path)?;
+        match imp::entry(&held, name)? {
+            Entry::File { .. } => {}
+            Entry::Nothing => return Err(ConfineError::NotFound),
+            Entry::Link => return Err(ConfineError::Link),
+            Entry::Other => return Err(ConfineError::NotAFile),
+        }
+        let file = imp::open_file(&held, name)?;
+        if !file.metadata().map_err(ConfineError::from_io)?.is_file() {
+            return Err(ConfineError::NotAFile);
+        }
+        imp::require_one_link(&file)?;
+        Ok(file)
+    }
+
     /// Rename the regular file at `from` to `to`, both inside the root, as
     /// `landing` says. The folders must exist; a link at either name is
     /// refused.

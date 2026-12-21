@@ -189,6 +189,33 @@ fn a_journal_that_is_a_link_is_refused_and_its_target_untouched() {
     assert_eq!(std::fs::read_to_string(&target).expect("read"), "keep me\n");
 }
 
+/// A journal name that is a second name of a file kept outside the project:
+/// the cut-line check, the rotation and the append all refuse it, and the
+/// outside file keeps its bytes.
+#[test]
+fn a_journal_with_a_second_name_outside_is_read_and_written_by_nothing() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let outside = tempfile::tempdir().expect("another folder");
+    let kept = outside.path().join("notes.txt");
+    let body = format!("{}cut", "an outside line of some length\n".repeat(200));
+    std::fs::write(&kept, &body).expect("a file");
+    std::fs::create_dir(dir.path().join(".signex")).expect("the folder");
+    let journal_name = dir.path().join(".signex/agent-edits.jsonl");
+    std::fs::hard_link(&kept, &journal_name).expect("a second name");
+    let (fs, sink, scope, _) = bound(dir.path());
+    let key = crate::tests::key_in(dir.path(), &[".signex", "agent-edits.jsonl"]);
+    let scoped = fs.for_write_or_unbound(&scope, &key).expect("in scope");
+
+    let cut = crate::journal_sink::ends_mid_line(scoped.root(), scoped.path());
+    let rotated = crate::journal_sink::rotate_if_over(scoped.root(), scoped.path(), 10);
+    let appended = append(&sink, &scope, dir.path(), JournalKind::Edits, "a", 10);
+
+    assert_eq!(cut, Err(Failure::LinkAtName));
+    assert_eq!(rotated, Err(Failure::LinkAtName));
+    assert_eq!(appended, Err(Failure::LinkAtName));
+    assert_eq!(std::fs::read_to_string(&kept).expect("read"), body);
+}
+
 #[test]
 fn an_append_tied_to_a_released_bind_is_refused_while_the_co_holder_still_binds() {
     let dir = tempfile::tempdir().expect("a folder");

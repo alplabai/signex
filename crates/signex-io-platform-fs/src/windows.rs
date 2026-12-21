@@ -286,7 +286,7 @@ pub(crate) fn reopen_same(
 
 /// Refuse a file with more than one name: a hard link can name a file kept
 /// outside the root.
-fn require_one_link(file: &File) -> Result<(), ConfineError> {
+pub(crate) fn require_one_link(file: &File) -> Result<(), ConfineError> {
     let links = information(file)
         .map_err(ConfineError::from_io)?
         .nNumberOfLinks;

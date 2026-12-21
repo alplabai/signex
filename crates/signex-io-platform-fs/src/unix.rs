@@ -141,10 +141,7 @@ pub(crate) fn append(
     if !meta.is_file() {
         return Err(ConfineError::NotAFile);
     }
-    // A second name can be a hard link to a file kept outside the root.
-    if meta.nlink() != 1 {
-        return Err(ConfineError::Link);
-    }
+    require_one_link(&file)?;
     file.write_all(bytes)
         .and_then(|()| file.sync_data())
         .map_err(ConfineError::from_io)?;
@@ -346,6 +343,16 @@ fn walks_up_to(folder: &File, root: Identity) -> io::Result<bool> {
 }
 
 /// Open `name` in `folder` to read, never through a link.
+/// Refuse a file with a second name: it can be a hard link to a file kept
+/// outside the root.
+pub(crate) fn require_one_link(file: &File) -> Result<(), ConfineError> {
+    if file.metadata().map_err(ConfineError::from_io)?.nlink() == 1 {
+        Ok(())
+    } else {
+        Err(ConfineError::Link)
+    }
+}
+
 pub(crate) fn open_file(folder: &Folder, name: &OsStr) -> Result<File, ConfineError> {
     let c = c_name(name)?;
     let flags = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC;
