@@ -140,12 +140,12 @@ pub(super) fn warn_of(found: &CheckResult, dragged: &BTreeSet<String>) {
             let findings = checked.complete().unwrap_or_else(|| checked.partial());
             warn_shorts(findings, dragged, checked.coverage().is_novelty_certain());
             if let Some(gaps) = drc_coverage::gaps_said(checked.coverage()) {
-                crate::diagnostics::log_warning(format!(
+                crate::diagnostics::log_worded_warning(format!(
                     "The check of the copper the footprint move dragged is incomplete: {gaps}"
                 ));
             }
         }
-        Err(failure) => crate::diagnostics::log_warning(format!(
+        Err(failure) => crate::diagnostics::log_worded_warning(format!(
             "The copper the footprint move dragged was not checked: {}",
             failure.why
         )),
@@ -160,7 +160,8 @@ fn warn_shorts(findings: &[Finding], moved: &BTreeSet<String>, is_new: bool) {
     for short in shorts {
         for track in short.items.iter().filter(|item| moved.contains(*item)) {
             let message = &short.message;
-            crate::diagnostics::log_warning(if is_new {
+            // Worded, so Messages keeps the uncertainty and the short whole.
+            crate::diagnostics::log_worded_warning(if is_new {
                 format!(
                     "Track {track}, dragged by the move, now touches another net's copper ({message})"
                 )

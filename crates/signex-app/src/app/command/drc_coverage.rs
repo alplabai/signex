@@ -73,8 +73,8 @@ pub(super) fn incomplete_summary(coverage: &EditCoverage, count: usize) -> Strin
              be missing"
         }
         (true, _) => {
-            "the check of the board before the edit did not cover all of it, so which \
-             findings are new is uncertain"
+            "the check of the board before the edit failed or did not cover all of it, so \
+             which findings are new is uncertain"
         }
         (false, false) => {
             "neither the check before nor the one after the edit covered all of the board, \
@@ -131,8 +131,9 @@ pub(super) fn warn_route(found: &CheckResult) {
             failure.why
         )),
     };
+    // Worded, so Messages keeps the whole reason, its fix included.
     if let Some(line) = line {
-        crate::diagnostics::log_warning(line);
+        crate::diagnostics::log_worded_warning(line);
     }
 }
 

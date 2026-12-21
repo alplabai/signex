@@ -85,6 +85,11 @@ pub fn edit_check_before_failed(
 /// The findings of `after` on `items` the edit added (`added_on`: an
 /// incomplete `before` takes none away), with what each report did not
 /// cover ([`CheckReport::coverage_gaps`]); a caution is no gap.
+///
+/// `before: None` is only right when every item in `items` has a freshly
+/// allocated id the board before the edit did not have: no earlier finding
+/// can then name it, so novelty is certain. An edit touching existing
+/// copper must pass its `before` report.
 pub fn edit_check(
     before: Option<&CheckReport>,
     after: &CheckReport,

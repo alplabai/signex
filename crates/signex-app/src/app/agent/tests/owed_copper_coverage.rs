@@ -23,9 +23,11 @@ fn lines(reply: &Value) -> Vec<String> {
         .collect()
 }
 
+/// The coverage lines of the reply: "… is incomplete: <reasons>". A drag's
+/// short line that says its novelty is uncertain is not one.
 fn incomplete_lines(reply: &Value) -> usize {
     (lines(reply).iter())
-        .filter(|line| line.contains("incomplete"))
+        .filter(|line| line.contains("is incomplete: "))
         .count()
 }
 

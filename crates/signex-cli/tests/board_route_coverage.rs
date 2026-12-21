@@ -93,15 +93,26 @@ fn a_route_beside_a_failed_pour_answers_incomplete() {
         .any(|r| r["pass"] == "after" && r["code"] == "drc-note-pour-not-filled");
     assert!(pour, "the failed pour is a reason: {route}");
     assert!(coverage["partial_findings"].is_array(), "{route}");
-    let said = (route["messages"].as_array().expect("messages").iter())
+    let reason = (coverage["reasons"][0]["message"].as_str()).expect("the reason's message");
+    assert!(reason.ends_with(HATCH_FIX), "{reason}");
+    let said: Vec<&Value> = (route["messages"].as_array().expect("messages").iter())
         .filter(|m| {
             m["message"]
                 .as_str()
                 .is_some_and(|text| text.contains("DRC of the new copper is incomplete"))
         })
-        .count();
-    assert_eq!(said, 1, "one WARN line: {}", route["messages"]);
+        .collect();
+    assert_eq!(said.len(), 1, "one line: {}", route["messages"]);
+    assert_eq!(said[0]["level"], "WARN", "{}", route["messages"]);
+    let line = said[0]["message"].as_str().unwrap_or_default();
+    assert!(
+        line.contains(reason),
+        "the whole reason, its fix included, is said: {line}"
+    );
 }
+
+/// The end of the failed hatch's reason: what to do about it.
+const HATCH_FIX: &str = "widen the hatch width or gap";
 
 #[test]
 fn a_route_beside_a_shelved_pour_answers_as_before() {
