@@ -8,9 +8,10 @@
 //! - [`append`], [`rotate`], [`safe_fs`]: the safe write (lock, one `write`,
 //!   no links followed, private files, rotation at the line cap).
 //! - [`read`]: the reader the viewer and the tests use.
-//! - [`queue`], [`record`], [`admission`]: the app side: ordered queues
-//!   drained off the update thread, and the lines built from what `update`
-//!   knows.
+//! - [`queue`], [`record`], [`admission`], `enqueue`: the app side: the lines
+//!   built from what `update` knows, each stamped by admission for its
+//!   project instance and queued in order, performed off the update thread
+//!   through the `JournalSink` port (IO grant series S4).
 //! - [`summary`]: the per-file edit list a save commit carries in its body.
 //!
 //! The rules, the formats and the failure handling are in
@@ -18,6 +19,7 @@
 
 mod admission;
 pub mod append;
+pub(crate) mod enqueue;
 pub mod entry;
 pub(crate) mod queue;
 pub mod read;
@@ -33,5 +35,7 @@ pub use entry::{
 pub use queue::Lane;
 pub use read::{Report, read_journal};
 
+#[cfg(test)]
+pub(crate) mod test_support;
 #[cfg(test)]
 mod tests;

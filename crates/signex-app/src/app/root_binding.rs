@@ -129,6 +129,10 @@ fn bind_project_root(app: &mut Signex, project: ProjectId, folder: &Path) -> Tas
         root.clone(),
         BindHolder::Project(project),
     );
+    if issued.is_ok() {
+        // Its journal lines wait for the bind's answer (IO grant series S4).
+        app.journal_bind_started(project);
+    }
     owed.chain(bind_off_thread(app, project, &root, issued))
 }
 
@@ -216,6 +220,18 @@ fn bind_off_thread(
 }
 
 fn handle_root_bound(
+    app: &mut Signex,
+    project: ProjectId,
+    result: Result<BindCompletion, String>,
+) -> Task<Message> {
+    let recorded = record_root_bound(app, project, result);
+    // The project's journal lines that waited for this bind: stamped under
+    // it when it is the project's now, else not written, and said.
+    let is_bound = app.document_state.admission.project_root(project).is_some();
+    Task::batch([recorded, app.journal_bind_finished(project, is_bound)])
+}
+
+fn record_root_bound(
     app: &mut Signex,
     project: ProjectId,
     result: Result<BindCompletion, String>,
@@ -373,11 +389,19 @@ fn bind_inline(app: &Signex, root: StoreKey) -> Result<BindCompletion, String> {
 
 fn release_project_root(app: &mut Signex, project: ProjectId) -> Option<Task<Message>> {
     app.effect_ports.as_ref()?;
+    // The project's journal lines are taken while its bind is still the
+    // project's, and written before its release runs: the release is the
+    // step that cannot be undone, so it comes last (Hakan, 2026-12-21).
+    let journal = app.journal_close_flush(project);
     let owed = retry_owed_releases(app);
     let closed = app
         .document_state
         .close_project_root(&app.window_subject(), project)
         .map(|release| run_release(app, release));
+    let closed = match (journal, closed) {
+        (Some(journal), Some(release)) => Some(journal.chain(release)),
+        (journal, release) => journal.or(release),
+    };
     if owed.is_none() && closed.is_none() {
         return None;
     }

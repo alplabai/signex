@@ -5,23 +5,22 @@ use std::convert::Infallible;
 use std::path::Path;
 use std::time::Duration;
 
+use iced::Task;
+
 use super::super::Journal;
-use super::super::queue::Queued;
 use super::super::summary::message_with_agent_summary;
+use super::super::test_support::queue_line;
 use super::edit;
-use crate::app::Signex;
+use crate::app::{Message, Signex};
 
 const NEW: &str = "2099-01-01T00:00:00.000Z";
 
-fn line(dir: &Path, file: &str) -> Queued {
+/// Queue an edit line of `file` in the project at `dir` (bound first).
+fn push(app: &mut Signex, dir: &Path, file: &str) -> Task<Message> {
     let mut entry = edit("color_net", 1);
     entry.path = Some(dir.join(file).display().to_string());
     entry.ts = NEW.into();
-    Queued {
-        journal: Journal::Edits,
-        line: entry.to_line(),
-        max_lines: 10_000,
-    }
+    queue_line(app, dir, Journal::Edits, entry.to_line())
 }
 
 /// P's line is queued and not written; Q's line is written first. Q's write
@@ -31,9 +30,9 @@ fn a_later_line_of_another_project_does_not_release_the_wait() {
     let p = tempfile::tempdir().unwrap();
     let q = tempfile::tempdir().unwrap();
     let (mut app, _task) = Signex::new();
-    let write_p = app.agent.journal.push(p.path(), line(p.path(), "a.snxsch"));
+    let write_p = push(&mut app, p.path(), "a.snxsch");
     let mark_p = app.agent.journal.mark(p.path());
-    let write_q = app.agent.journal.push(q.path(), line(q.path(), "b.snxsch"));
+    let write_q = push(&mut app, q.path(), "b.snxsch");
     let dir = p.path().to_path_buf();
     let worker = std::thread::spawn(move || {
         message_with_agent_summary(
@@ -61,9 +60,9 @@ fn an_unrun_write_in_another_project_does_not_delay_a_commit() {
     let p = tempfile::tempdir().unwrap();
     let q = tempfile::tempdir().unwrap();
     let (mut app, _task) = Signex::new();
-    let write_p = app.agent.journal.push(p.path(), line(p.path(), "a.snxsch"));
+    let write_p = push(&mut app, p.path(), "a.snxsch");
     crate::app::handlers::menu::export::settle(&mut app, write_p);
-    let _unrun = app.agent.journal.push(q.path(), line(q.path(), "b.snxsch"));
+    let _unrun = push(&mut app, q.path(), "b.snxsch");
     let mark_p = app.agent.journal.mark(p.path());
 
     assert!(
@@ -79,7 +78,7 @@ fn an_unrun_write_in_another_project_does_not_delay_a_commit() {
 fn a_drain_dropped_without_writing_does_not_hold_the_wait() {
     let p = tempfile::tempdir().unwrap();
     let (mut app, _task) = Signex::new();
-    let write = app.agent.journal.push(p.path(), line(p.path(), "a.snxsch"));
+    let write = push(&mut app, p.path(), "a.snxsch");
     let mark = app.agent.journal.mark(p.path());
 
     drop(write);

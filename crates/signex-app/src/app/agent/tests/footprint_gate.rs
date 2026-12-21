@@ -66,6 +66,11 @@ pub(super) fn other_project(
     other.data.libraries = libraries;
     let id = other.id;
     docs.projects.push(other);
+    // Opened as the window opens a project: its folder bound, where the
+    // journals are on.
+    if f.app.agent.journals_on {
+        crate::app::agent::journal::test_support::journals_on(&mut f.app);
+    }
     id
 }
 

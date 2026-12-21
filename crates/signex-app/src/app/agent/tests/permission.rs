@@ -403,7 +403,7 @@ fn a_closed_connection_drops_its_session_allowances() {
 fn asks_answers_timeouts_and_mode_changes_are_access_lines() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
-    app.agent.journals_on = true;
+    crate::app::agent::journal::test_support::journals_on(&mut app);
     let project = app.document_state.projects[0].path.clone();
     app.agent
         .permission

@@ -235,13 +235,11 @@ fn the_commit_worker_is_given_the_journal_mark_of_its_project() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = git_app(dir.path(), true);
     let line = edit_line(dir.path(), "a.snxsch", "color_net");
-    let write = app.agent.journal.push(
+    let write = crate::app::agent::journal::test_support::queue_line(
+        &mut app,
         dir.path(),
-        crate::app::agent::journal::queue::Queued {
-            journal: Journal::Edits,
-            line: line.trim_end().to_string(),
-            max_lines: 10_000,
-        },
+        Journal::Edits,
+        line.trim_end().to_string(),
     );
     queue_save(&mut app, dir.path(), "a.snxsch", "Save A", "one");
     let commit = app.drain_pending_git_commits();

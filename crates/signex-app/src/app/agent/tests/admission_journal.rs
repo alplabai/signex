@@ -21,7 +21,7 @@ pub(super) struct Fixture {
 pub(super) fn fixture() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
-    app.agent.journals_on = true;
+    crate::app::agent::journal::test_support::journals_on(&mut app);
     Fixture {
         dir,
         app,

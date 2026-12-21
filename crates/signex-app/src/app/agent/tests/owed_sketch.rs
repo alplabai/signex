@@ -88,8 +88,11 @@ pub(super) fn ceiling_trusts_at_most(
     let person = signex_io::ActorId::opaque("member-a").expect("an opaque id");
     app.configured_person = person.clone();
     let membership = Membership::new([(person, ceiling)]).expect("one member");
-    app.document_state.admission =
-        crate::app::core::ports::admission::Admission::desktop(membership).0;
+    let admission = crate::app::core::ports::admission::Admission::desktop(membership).0;
+    let old = std::mem::replace(&mut app.document_state.admission, admission);
+    // A policy change keeps the binds the store holds (IO grant series S4:
+    // a journal line is stamped over its project's recorded bind).
+    app.document_state.admission.keep_binds_of(old);
 }
 
 /// Whether Messages got a line since `mark` holding every one of `parts`.

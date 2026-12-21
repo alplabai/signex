@@ -15,7 +15,7 @@ pub const MAX_ENTRY_BYTES: usize = 64 * 1024;
 
 /// No entry is shorter than this, so a journal of `n` bytes holds at most
 /// `n / MIN_LINE_BYTES` lines; the line count is only taken above that.
-pub const MIN_LINE_BYTES: usize = 64;
+pub const MIN_LINE_BYTES: usize = signex_io::JOURNAL_MIN_LINE_BYTES;
 
 /// The longest path, reason or client name an entry keeps, in characters.
 const FIELD_CHARS: usize = 1024;

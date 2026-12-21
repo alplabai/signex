@@ -45,6 +45,23 @@ impl StoreRoots for AnyRoots {
     }
 }
 
+/// A journal sink for tests that journal nothing: it answers every append
+/// `Unsupported`, so a test that did journal sees it fail.
+pub(crate) struct NoJournal;
+
+impl signex_io::JournalSink for NoJournal {
+    fn append(
+        &self,
+        _scope: &EffectScope,
+        _append: signex_io::JournalAppend,
+        reply: Reply<signex_io::JournalOutcome>,
+    ) {
+        reply.send(Err(signex_io::Failure::Io(
+            "no journal in this test".into(),
+        )));
+    }
+}
+
 /// The installed ports with `document_store` and, when given, the probe.
 fn ports_with(
     document_store: Box<dyn DocumentStore>,
@@ -53,7 +70,8 @@ fn ports_with(
     let mut ports = InstalledPorts::install(
         PortSet::default()
             .with_document_store(document_store)
-            .with_store_roots(Box::new(AnyRoots)),
+            .with_store_roots(Box::new(AnyRoots))
+            .with_journal_sink(Box::new(NoJournal)),
     )
     .expect("every required port is given");
     ports.probe = probe;
@@ -175,6 +193,7 @@ enum Seen {
     Released(bool),
     Artifact(ArtifactOutcome),
     Placed(ProbeOutcome),
+    Journaled(signex_io::JournalOutcome),
     Lost,
 }
 
@@ -234,6 +253,7 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             Ok(EffectResult::RootReleased(held)) => Seen::Released(held),
             Ok(EffectResult::ArtifactWritten(outcome)) => Seen::Artifact(outcome),
             Ok(EffectResult::ArtifactProbed(outcome)) => Seen::Placed(outcome),
+            Ok(EffectResult::JournalAppended(outcome)) => Seen::Journaled(outcome),
             Err(Lost) => Seen::Lost,
         };
         sink.lock().expect("seen lock").push(seen);
@@ -696,7 +716,8 @@ fn sink_ports() -> InstalledPorts {
         PortSet::default()
             .with_document_store(Box::new(store))
             .with_store_roots(Box::new(AnyRoots))
-            .with_artifact_sink(Box::new(TestSink)),
+            .with_artifact_sink(Box::new(TestSink))
+            .with_journal_sink(Box::new(NoJournal)),
     )
     .expect("every required port is given")
 }

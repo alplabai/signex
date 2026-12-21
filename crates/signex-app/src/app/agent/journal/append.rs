@@ -34,6 +34,15 @@ impl Journal {
             Self::Admission => "agent-admission.jsonl",
         }
     }
+
+    /// The journal the `JournalSink` port names for this one.
+    pub(crate) const fn kind(self) -> signex_io::JournalKind {
+        match self {
+            Self::Edits => signex_io::JournalKind::Edits,
+            Self::Access => signex_io::JournalKind::Access,
+            Self::Admission => signex_io::JournalKind::Admission,
+        }
+    }
 }
 
 /// Append `line` (no newline in it) to `journal` of the project in

@@ -286,6 +286,7 @@ fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
         }
         AgentMsg::JournalDrained {
             project,
+            queue,
             lane,
             mut failures,
         } => {
@@ -304,7 +305,10 @@ fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
             for failure in failures {
                 crate::diagnostics::log_warning(format!("Agent journal: {failure}"));
             }
-            app.agent.queue_of(lane).drained(&project)
+            match queue {
+                Some(drained) => app.agent.queue_of(lane).drained(drained),
+                None => Task::none(),
+            }
         }
         AgentMsg::ListenerStarted { boot_id, endpoint } => {
             // A start that lands after the setting went off, or from a

@@ -1,35 +1,60 @@
 //! The ordered per-project queue of journal lines (#2253). `update` only puts
-//! a line on it; one task per project at a time appends what is waiting, off
-//! the update thread, in the order the events happened. What the task reports
-//! comes back as `AgentMsg::JournalDrained`; the admission queue's failure
-//! reaches Messages once until it writes again (`newly_failing`). The quit
-//! path takes what has not started and waits for what has (`take_for_quit`).
-//! See `docs/AGENT_JOURNALS.md`, "Writing".
+//! a line on it, stamped by admission for the project instance it belongs to
+//! (IO grant series S4); one task per project instance at a time performs
+//! what is waiting through the `JournalSink` port, off the update thread, in
+//! the order the events happened. Two projects in one folder have a queue
+//! each, so neither's lines, stamps or close wait on the other's. What the
+//! task reports comes back as `AgentMsg::JournalDrained`; the admission
+//! queue's failure reaches Messages once until it writes again
+//! (`newly_failing`). A project's close takes what has not started and
+//! waits for what has (`take_project`, `close_flush`), as the quit path does
+//! for every project (`take_for_quit`). See `docs/AGENT_JOURNALS.md`,
+//! "Writing".
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
 use iced::Task;
+use signex_io::{Failure, Lost, Reply};
 
-use super::append::{Journal, append_line};
+use super::append::Journal;
 use crate::app::Message;
+use crate::app::ProjectId;
 use crate::app::agent::AgentMsg;
+use crate::app::core::ports::effect::{EffectResult, InstalledPorts, Issued, perform};
 
 /// How long the quit path waits for a write in flight.
 pub(crate) const QUIT_WAIT: Duration = Duration::from_secs(10);
 
-/// One line waiting to be appended.
-#[derive(Debug, Clone)]
+/// How long a project's close waits for its writes in flight before its
+/// folder is released.
+pub(crate) const CLOSE_WAIT: Duration = Duration::from_secs(10);
+
+/// How long one append may go unanswered by the journal sink.
+const APPEND_WAIT: Duration = Duration::from_secs(30);
+
+/// One line waiting to be appended: the append admission stamped for it,
+/// and the ports it is performed through.
 pub(crate) struct Queued {
     pub(crate) journal: Journal,
-    pub(crate) line: String,
-    pub(crate) max_lines: u32,
+    issued: Issued,
+    ports: Arc<InstalledPorts>,
 }
 
-#[derive(Default)]
+impl Queued {
+    pub(crate) fn new(journal: Journal, issued: Issued, ports: Arc<InstalledPorts>) -> Self {
+        Self {
+            journal,
+            issued,
+            ports,
+        }
+    }
+}
+
 struct ProjectQueue {
+    folder: PathBuf,
     pending: VecDeque<Queued>,
     /// A task is appending this project's lines now.
     draining: bool,
@@ -40,16 +65,48 @@ struct ProjectQueue {
 struct Gate {
     running: Mutex<usize>,
     idle: Condvar,
-    /// Per project folder: lines put on the queue, and lines whose write has
-    /// ended (done, failed or abandoned). What [`JournalMark`] waits on.
-    lines: Mutex<BTreeMap<PathBuf, Lines>>,
+    /// Per project instance: lines put on the queue, and lines whose write
+    /// has ended (done, failed or abandoned). What [`JournalMark`] and a
+    /// close wait on.
+    lines: Mutex<HashMap<ProjectId, Lines>>,
     written: Condvar,
 }
 
-#[derive(Default)]
 struct Lines {
+    folder: PathBuf,
     pushed: u64,
     written: u64,
+}
+
+impl Gate {
+    fn count_written(&self, project: ProjectId, lines: usize) {
+        if let Some(counted) = self
+            .lines
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(&project)
+        {
+            counted.written += lines as u64;
+        }
+        self.written.notify_all();
+    }
+
+    /// Wait, at most `limit`, until each of `targets` has that many lines
+    /// written. `false` when the time ran out first.
+    fn wait_written(&self, targets: &[(ProjectId, u64)], limit: Duration) -> bool {
+        let lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
+        let (_lines, wait) = self
+            .written
+            .wait_timeout_while(lines, limit, |lines| {
+                targets.iter().any(|(project, target)| {
+                    lines
+                        .get(project)
+                        .is_some_and(|lines| lines.written < *target)
+                })
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+        !wait.timed_out()
+    }
 }
 
 /// Counts a drain task for as long as it lives, and its lines as ended when
@@ -57,71 +114,24 @@ struct Lines {
 /// was never run.
 struct Running {
     gate: Arc<Gate>,
-    project: PathBuf,
+    project: ProjectId,
     lines: usize,
 }
 
 impl Running {
-    fn enter(gate: &Arc<Gate>, project: &Path, lines: usize) -> Self {
+    fn enter(gate: &Arc<Gate>, project: ProjectId, lines: usize) -> Self {
         *gate.running.lock().unwrap_or_else(PoisonError::into_inner) += 1;
         Self {
             gate: Arc::clone(gate),
-            project: project.to_path_buf(),
+            project,
             lines,
         }
     }
 }
 
-/// Every line of one project queued up to the moment it was taken. A commit
-/// worker waits on it so that the edits of an agent that has just run are in
-/// the journal before it reads it (#2253, "Commit message summary"). Other
-/// projects' lines are neither waited for nor counted.
-pub(crate) struct JournalMark {
-    gate: Option<Arc<Gate>>,
-    project: PathBuf,
-    target: u64,
-}
-
-impl JournalMark {
-    /// A mark with nothing to wait for.
-    #[cfg(test)]
-    pub(crate) fn settled() -> Self {
-        Self {
-            gate: None,
-            project: PathBuf::new(),
-            target: 0,
-        }
-    }
-
-    /// Wait, at most `limit`, until every line of the project queued by then
-    /// has been written. `false` when the time ran out first.
-    pub(crate) fn wait(&self, limit: Duration) -> bool {
-        let Some(gate) = &self.gate else {
-            return true;
-        };
-        let lines = gate.lines.lock().unwrap_or_else(PoisonError::into_inner);
-        let (_lines, wait) = gate
-            .written
-            .wait_timeout_while(lines, limit, |lines| {
-                lines
-                    .get(&self.project)
-                    .is_some_and(|lines| lines.written < self.target)
-            })
-            .unwrap_or_else(PoisonError::into_inner);
-        !wait.timed_out()
-    }
-}
-
 impl Drop for Running {
     fn drop(&mut self) {
-        self.gate
-            .lines
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(self.project.clone())
-            .or_default()
-            .written += self.lines as u64;
-        self.gate.written.notify_all();
+        self.gate.count_written(self.project, self.lines);
         let mut running = self
             .gate
             .running
@@ -132,10 +142,39 @@ impl Drop for Running {
     }
 }
 
-/// The lines waiting to be written, by the project folder they belong to.
+/// Every line queued, up to the moment it was taken, for the projects in
+/// one folder. A commit worker waits on it so that the edits of an agent
+/// that has just run are in the journal before it reads it (#2253, "Commit
+/// message summary"). Other folders' lines are neither waited for nor
+/// counted.
+pub(crate) struct JournalMark {
+    gate: Option<Arc<Gate>>,
+    targets: Vec<(ProjectId, u64)>,
+}
+
+impl JournalMark {
+    /// A mark with nothing to wait for.
+    #[cfg(test)]
+    pub(crate) fn settled() -> Self {
+        Self {
+            gate: None,
+            targets: Vec::new(),
+        }
+    }
+
+    /// Wait, at most `limit`, until every line of the folder queued by then
+    /// has been written. `false` when the time ran out first.
+    pub(crate) fn wait(&self, limit: Duration) -> bool {
+        self.gate
+            .as_ref()
+            .is_none_or(|gate| gate.wait_written(&self.targets, limit))
+    }
+}
+
+/// The lines waiting to be written, by the project instance they belong to.
 #[derive(Default)]
 pub(crate) struct JournalQueue {
-    projects: BTreeMap<PathBuf, ProjectQueue>,
+    projects: HashMap<ProjectId, ProjectQueue>,
     gate: Arc<Gate>,
     /// The project folders whose last write failed and was said (the
     /// admission queue's; the other queue says every failure).
@@ -154,9 +193,16 @@ pub enum Lane {
 impl Lane {
     /// The lane of the queue `batch` was taken from.
     fn of(batch: &[Queued]) -> Self {
-        match batch.first().map(|item| item.journal) {
-            Some(Journal::Admission) => Self::Admission,
-            _ => Self::Records,
+        batch
+            .first()
+            .map_or(Self::Records, |item| Self::of_journal(item.journal))
+    }
+
+    /// The lane a line of `journal` waits on.
+    pub(crate) fn of_journal(journal: Journal) -> Self {
+        match journal {
+            Journal::Admission => Self::Admission,
+            Journal::Edits | Journal::Access => Self::Records,
         }
     }
 }
@@ -201,8 +247,8 @@ impl QuitFlush {
             ));
         }
         drop(running);
-        for (dir, batch) in &self.lines {
-            failures.extend(write_batch(dir, batch));
+        for (dir, batch) in self.lines {
+            failures.extend(write_batch(&dir, batch));
         }
         failures
     }
@@ -216,12 +262,60 @@ impl QuitFlush {
     }
 }
 
+/// What one project's close writes before its folder is released: the
+/// project's lines that had not started, after its own writes in flight
+/// are done. Another project's writes are neither waited for nor counted.
+pub(crate) struct CloseFlush {
+    gate: Arc<Gate>,
+    project: ProjectId,
+    folder: PathBuf,
+    /// The lines written once those in flight are: every line queued
+    /// before the close but the ones taken here.
+    in_flight: u64,
+    lines: Vec<Queued>,
+}
+
+impl CloseFlush {
+    /// The folder of the project closing.
+    pub(crate) fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    /// Wait (bounded by [`CLOSE_WAIT`]) for the project's writes in flight,
+    /// then write its lines that had not started, in order, under the
+    /// stamps they were queued with. What could not be written, each said
+    /// once; a wait that ran out is said too.
+    pub(crate) fn run(self) -> Vec<String> {
+        self.run_within(CLOSE_WAIT)
+    }
+
+    /// [`Self::run`], waiting at most `limit` for the writes in flight.
+    pub(crate) fn run_within(self, limit: Duration) -> Vec<String> {
+        let mut failures = Vec::new();
+        if !self
+            .gate
+            .wait_written(&[(self.project, self.in_flight)], limit)
+        {
+            failures.push(format!(
+                "a journal write of the project in {} was still running after {} s at its \
+                 close; the folder is released now, and the lines of that write may be missing",
+                self.folder.display(),
+                limit.as_secs()
+            ));
+        }
+        let taken = self.lines.len();
+        failures.extend(write_batch(&self.folder, self.lines));
+        self.gate.count_written(self.project, taken);
+        failures
+    }
+}
+
 impl JournalQueue {
     /// An empty queue whose writes count on this queue's gate: the quit path
     /// waits for both, and a [`JournalMark`] counts both queues' lines.
     pub(crate) fn sharing_gate(&self) -> Self {
         Self {
-            projects: BTreeMap::new(),
+            projects: HashMap::new(),
             gate: Arc::clone(&self.gate),
             failing: BTreeSet::new(),
         }
@@ -239,25 +333,44 @@ impl JournalQueue {
         self.failing.insert(project_dir.to_path_buf())
     }
 
-    /// Queue `item` for `project_dir`. The task to start when none is running
-    /// for it already; its lines are then appended in order.
-    pub(crate) fn push(&mut self, project_dir: &Path, item: Queued) -> Task<Message> {
-        self.hold(project_dir, item);
-        let queue = self.projects.entry(project_dir.to_path_buf()).or_default();
-        Self::start_if_idle(&self.gate, project_dir, queue)
+    /// Queue `item` for `project`, whose folder is `folder`. The task to
+    /// start when none is running for it already; its lines are then
+    /// appended in order.
+    pub(crate) fn push(
+        &mut self,
+        project: ProjectId,
+        folder: &Path,
+        item: Queued,
+    ) -> Task<Message> {
+        self.hold(project, folder, item);
+        match self.projects.get_mut(&project) {
+            Some(queue) => Self::start_if_idle(&self.gate, project, queue),
+            None => Task::none(),
+        }
     }
 
-    /// Queue `item` for `project_dir` without starting its task, for a line
+    /// Queue `item` for `project` without starting its task, for a line
     /// made where no task can be returned: [`Self::start_idle`] starts it.
-    pub(crate) fn hold(&mut self, project_dir: &Path, item: Queued) {
-        let queue = self.projects.entry(project_dir.to_path_buf()).or_default();
+    pub(crate) fn hold(&mut self, project: ProjectId, folder: &Path, item: Queued) {
+        let queue = self
+            .projects
+            .entry(project)
+            .or_insert_with(|| ProjectQueue {
+                folder: folder.to_path_buf(),
+                pending: VecDeque::new(),
+                draining: false,
+            });
         queue.pending.push_back(item);
         self.gate
             .lines
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .entry(project_dir.to_path_buf())
-            .or_default()
+            .entry(project)
+            .or_insert_with(|| Lines {
+                folder: folder.to_path_buf(),
+                pushed: 0,
+                written: 0,
+            })
             .pushed += 1;
     }
 
@@ -265,40 +378,74 @@ impl JournalQueue {
     pub(crate) fn start_idle(&mut self) -> Task<Message> {
         let Self { projects, gate, .. } = self;
         let tasks: Vec<_> = (projects.iter_mut())
-            .map(|(dir, queue)| Self::start_if_idle(gate, dir, queue))
+            .map(|(project, queue)| Self::start_if_idle(gate, *project, queue))
             .collect();
         Task::batch(tasks)
     }
 
-    /// The lines of `project_dir` queued so far, to be waited for by a worker
-    /// that reads its journal.
-    pub(crate) fn mark(&self, project_dir: &Path) -> JournalMark {
-        let pushed = self
+    /// The lines of the projects in `folder` queued so far, to be waited
+    /// for by a worker that reads its journal.
+    pub(crate) fn mark(&self, folder: &Path) -> JournalMark {
+        let targets = self
             .gate
             .lines
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .get(project_dir)
-            .map_or(0, |lines| lines.pushed);
+            .iter()
+            .filter(|(_, lines)| lines.folder == folder)
+            .map(|(project, lines)| (*project, lines.pushed))
+            .collect();
         JournalMark {
             gate: Some(Arc::clone(&self.gate)),
-            project: project_dir.to_path_buf(),
-            target: pushed,
+            targets,
         }
     }
 
-    /// A task for `project_dir` ended: the task for what has waited since, if
+    /// A task for `project` ended: the task for what has waited since, if
     /// any; the project's queue is dropped when it is empty.
-    pub(crate) fn drained(&mut self, project_dir: &Path) -> Task<Message> {
-        let Some(queue) = self.projects.get_mut(project_dir) else {
+    pub(crate) fn drained(&mut self, project: ProjectId) -> Task<Message> {
+        let Some(queue) = self.projects.get_mut(&project) else {
             return Task::none();
         };
         queue.draining = false;
         if queue.pending.is_empty() {
-            self.projects.remove(project_dir);
+            self.projects.remove(&project);
             return Task::none();
         }
-        Self::start_if_idle(&self.gate, project_dir, queue)
+        Self::start_if_idle(&self.gate, project, queue)
+    }
+
+    /// `project` closes: take its lines that have not started, so no task
+    /// starts for them; [`Self::close_flush`] writes them.
+    pub(crate) fn take_project(&mut self, project: ProjectId) -> Vec<Queued> {
+        self.projects
+            .remove(&project)
+            .map(|queue| queue.pending.into_iter().collect())
+            .unwrap_or_default()
+    }
+
+    /// What `project`'s close writes: `lines`, the lines taken from every
+    /// queue that shares this gate, after the project's writes in flight.
+    /// `None` when the project has nothing taken and nothing in flight.
+    pub(crate) fn close_flush(&self, project: ProjectId, lines: Vec<Queued>) -> Option<CloseFlush> {
+        let (folder, pushed, written) = self
+            .gate
+            .lines
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&project)
+            .map(|lines| (lines.folder.clone(), lines.pushed, lines.written))?;
+        let in_flight = pushed - lines.len() as u64;
+        if lines.is_empty() && written >= in_flight {
+            return None;
+        }
+        Some(CloseFlush {
+            gate: Arc::clone(&self.gate),
+            project,
+            folder,
+            in_flight,
+            lines,
+        })
     }
 
     /// The quit path: take every line that has not started (so no task starts
@@ -306,9 +453,9 @@ impl JournalQueue {
     pub(crate) fn take_for_quit(&mut self) -> QuitFlush {
         let lines = self
             .projects
-            .iter_mut()
-            .filter(|(_, queue)| !queue.pending.is_empty())
-            .map(|(dir, queue)| (dir.clone(), queue.pending.drain(..).collect()))
+            .values_mut()
+            .filter(|queue| !queue.pending.is_empty())
+            .map(|queue| (queue.folder.clone(), queue.pending.drain(..).collect()))
             .collect();
         QuitFlush {
             gate: Arc::clone(&self.gate),
@@ -327,7 +474,7 @@ impl JournalQueue {
 
     fn start_if_idle(
         gate: &Arc<Gate>,
-        project_dir: &Path,
+        project: ProjectId,
         queue: &mut ProjectQueue,
     ) -> Task<Message> {
         if queue.draining || queue.pending.is_empty() {
@@ -335,19 +482,24 @@ impl JournalQueue {
         }
         queue.draining = true;
         let batch: Vec<Queued> = queue.pending.drain(..).collect();
-        let running = Running::enter(gate, project_dir, batch.len());
-        drain_task(project_dir.to_path_buf(), batch, running)
+        let running = Running::enter(gate, project, batch.len());
+        drain_task(project, queue.folder.clone(), batch, running)
     }
 }
 
 /// Append `batch` to the project's journals, in order, on a worker.
-fn drain_task(project_dir: PathBuf, batch: Vec<Queued>, running: Running) -> Task<Message> {
-    let reported = project_dir.clone();
+fn drain_task(
+    project: ProjectId,
+    folder: PathBuf,
+    batch: Vec<Queued>,
+    running: Running,
+) -> Task<Message> {
+    let reported = folder.clone();
     let lane = Lane::of(&batch);
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
-                let failures = write_batch(&project_dir, &batch);
+                let failures = write_batch(&folder, batch);
                 drop(running);
                 failures
             })
@@ -357,6 +509,7 @@ fn drain_task(project_dir: PathBuf, batch: Vec<Queued>, running: Running) -> Tas
         move |failures| {
             Message::Agent(AgentMsg::JournalDrained {
                 project: reported.clone(),
+                queue: Some(project),
                 lane,
                 failures,
             })
@@ -364,11 +517,65 @@ fn drain_task(project_dir: PathBuf, batch: Vec<Queued>, running: Running) -> Tas
     )
 }
 
-/// Append every line; what failed, said once each. A failure does not stop
-/// the lines after it.
-pub(crate) fn write_batch(project_dir: &Path, batch: &[Queued]) -> Vec<String> {
+/// Perform every line's append; what failed, said once each. A failure
+/// does not stop the lines after it.
+pub(crate) fn write_batch(folder: &Path, batch: Vec<Queued>) -> Vec<String> {
     batch
-        .iter()
-        .filter_map(|item| append_line(project_dir, item.journal, &item.line, item.max_lines).err())
+        .into_iter()
+        .filter_map(|item| {
+            let journal = item.journal;
+            append_now(item)
+                .err()
+                .map(|why| not_written(folder, journal, &why))
+        })
         .collect()
+}
+
+/// The Messages line for a line of `journal` in `folder` that was not
+/// written, and why. Never worded as a record that was made.
+pub(crate) fn not_written(folder: &Path, journal: Journal, why: &str) -> String {
+    format!(
+        "a line for {} was not written: {why}",
+        folder.join(".signex").join(journal.file_name()).display()
+    )
+}
+
+/// Perform one stamped append and wait, bounded, for the sink's answer.
+fn append_now(item: Queued) -> Result<(), String> {
+    let Queued { issued, ports, .. } = item;
+    let (answer, answered) = mpsc::channel();
+    perform(
+        &ports,
+        issued,
+        Reply::new(move |done: Result<EffectResult, Lost>| {
+            // The receiver is gone only once this write stopped waiting.
+            answer.send(done).ok();
+        }),
+    );
+    match answered.recv_timeout(APPEND_WAIT) {
+        Ok(Ok(EffectResult::JournalAppended(Ok(())))) => Ok(()),
+        Ok(Ok(EffectResult::JournalAppended(Err(failure)))) => Err(failure_words(&failure)),
+        Ok(Ok(_)) => Err("the journal sink answered something else".into()),
+        Ok(Err(Lost)) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+            Err("the journal sink lost the write".into())
+        }
+        Err(mpsc::RecvTimeoutError::Timeout) => Err(format!(
+            "the journal sink did not answer in {} s",
+            APPEND_WAIT.as_secs()
+        )),
+    }
+}
+
+fn failure_words(failure: &Failure) -> String {
+    match failure {
+        Failure::LinkAtName => "a link sits in its place, so nothing was written through it".into(),
+        Failure::RefusedReference => {
+            "the project's folder is not bound for this project now (refused reference)".into()
+        }
+        other => crate::app::store_failure::failure_text(
+            other,
+            "the project's folder",
+            "the journal sink could not write it",
+        ),
+    }
 }

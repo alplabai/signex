@@ -19,7 +19,7 @@ struct Fixture {
 fn fixture() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
-    app.agent.journals_on = true;
+    crate::app::agent::journal::test_support::journals_on(&mut app);
     Fixture {
         dir,
         app,
@@ -566,6 +566,8 @@ fn open_second_project(f: &mut Fixture) -> tempfile::TempDir {
             case_probed: false,
             case_decided: false,
         });
+    // Opened as the window opens a project: its folder bound.
+    crate::app::agent::journal::test_support::journals_on(&mut f.app);
     dir
 }
 

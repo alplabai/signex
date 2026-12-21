@@ -9,7 +9,7 @@ use iced::Task;
 
 use super::keymap_kept_draft_tests::{destroy_preferences_window, make_the_write_fail};
 use crate::app::agent::journal::append::Journal;
-use crate::app::agent::journal::queue::Queued;
+use crate::app::agent::journal::test_support::hold_line;
 use crate::app::{Message, PreferencesMsg, ProjectCloseChoice, ProjectMsg, Signex, WindowMsg};
 use crate::config_root::isolated::IsolatedConfigRoot;
 use crate::preferences::{KeymapReloadMsg, PrefMsg};
@@ -283,12 +283,7 @@ fn a_quit_that_asks_has_torn_nothing_down() {
     let _root = IsolatedConfigRoot::new();
     let (mut driver, mut app, save) = saving_a_keyboard_change();
     let project = tempfile::tempdir().unwrap();
-    let line = Queued {
-        journal: Journal::Edits,
-        line: "{}".to_string(),
-        max_lines: 100,
-    };
-    app.agent.journal.hold(project.path(), line);
+    hold_line(&mut app, project.path(), Journal::Edits, "{}".to_string());
     let lists_projects = app.agent.lists_projects;
     make_the_write_fail();
     let quit = app.update(quit());

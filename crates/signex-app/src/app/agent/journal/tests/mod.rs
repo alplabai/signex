@@ -8,6 +8,7 @@ mod queue_wait;
 mod refusals;
 mod rotation;
 mod seam;
+mod sink_authority;
 mod summary;
 
 use std::collections::BTreeMap;

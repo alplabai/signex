@@ -11,6 +11,7 @@ mod admitted;
 mod bind_completion;
 mod bound_roots;
 mod consent;
+mod journal_grant;
 mod root_grants;
 mod stamp;
 mod tickets;
@@ -228,6 +229,14 @@ impl Admission {
         self.subject_step(subject).err()
     }
 
+    /// The bound roots `old` recorded, kept by this admission: a test's
+    /// policy change mid-session, which replaces the admission but not the
+    /// binds the store holds.
+    #[cfg(test)]
+    pub(crate) fn keep_binds_of(&mut self, old: Self) {
+        self.roots = old.roots;
+    }
+
     /// A core that never got its policy, or a restarted one before its
     /// first snapshot (D21).
     #[cfg(test)]
@@ -283,6 +292,8 @@ mod fact_space_tests;
 mod golden_tests;
 #[cfg(test)]
 mod holder_tests;
+#[cfg(test)]
+mod journal_grant_tests;
 #[cfg(test)]
 mod monotonicity_tests;
 #[cfg(test)]
