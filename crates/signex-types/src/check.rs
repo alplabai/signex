@@ -390,4 +390,6 @@ fn unique_keys<'a>(findings: impl Iterator<Item = &'a mut Finding>) {
 }
 
 #[cfg(test)]
+mod baseline_tests;
+#[cfg(test)]
 mod tests;
