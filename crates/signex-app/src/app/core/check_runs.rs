@@ -1,13 +1,14 @@
 //! The last few runs of the on-demand checks (#2199, decision
 //! https://github.com/alplabai/signex/issues/2199#issuecomment-6798772157),
 //! kept in memory so a later run can be compared with one of them (its
-//! `baseline`). Only the finding keys are kept. See `docs/CLI.md`, "Checks
-//! on demand".
+//! `baseline`). Each keeps its finding keys and what it did not cover
+//! (#4158), so a comparison with an incomplete run is never read as exact.
+//! See `docs/CLI.md`, "Checks on demand".
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
-use signex_types::check::CheckReport;
+use signex_types::check::{CheckReport, KeptBaseline};
 
 /// How many runs are kept; an older one is forgotten.
 pub(crate) const KEPT_CHECK_RUNS: usize = 8;
@@ -19,7 +20,8 @@ struct KeptRun {
     check: String,
     /// What it checked: the project file, or a loose sheet.
     scope: PathBuf,
-    keys: Vec<String>,
+    /// Its finding keys and what it did not cover.
+    baseline: KeptBaseline,
 }
 
 #[derive(Debug, Default)]
@@ -34,8 +36,9 @@ pub struct CheckRuns {
 }
 
 impl CheckRuns {
-    /// Keep a new run of `check` over `scope` and return its id.
-    pub(crate) fn record(&mut self, check: &str, scope: &Path, keys: Vec<String>) -> u64 {
+    /// Keep a new run of `check` over `scope`, as `baseline` (its keys and
+    /// gaps, `CheckReport::kept_baseline`), and return its id.
+    pub(crate) fn record(&mut self, check: &str, scope: &Path, baseline: KeptBaseline) -> u64 {
         self.last += 1;
         if self.runs.len() == KEPT_CHECK_RUNS {
             self.runs.pop_front();
@@ -44,7 +47,7 @@ impl CheckRuns {
             run: self.last,
             check: check.to_string(),
             scope: scope.to_path_buf(),
-            keys,
+            baseline,
         });
         self.last
     }
@@ -74,9 +77,14 @@ impl CheckRuns {
             .map(|(_, report)| report)
     }
 
-    /// The finding keys of run `run`, when it is kept and was a run of the
-    /// same check over the same scope; the refusal otherwise.
-    pub(crate) fn keys_of(&self, run: u64, check: &str, scope: &Path) -> Result<&[String], String> {
+    /// Run `run` as a baseline, when it is kept and was a run of the same
+    /// check over the same scope; the refusal otherwise.
+    pub(crate) fn baseline_of(
+        &self,
+        run: u64,
+        check: &str,
+        scope: &Path,
+    ) -> Result<&KeptBaseline, String> {
         let Some(kept) = self.runs.iter().find(|kept| kept.run == run) else {
             let why = if run == 0 || run > self.last {
                 "there is no such run"
@@ -94,7 +102,7 @@ impl CheckRuns {
                 kept.scope.display()
             ));
         }
-        Ok(&kept.keys)
+        Ok(&kept.baseline)
     }
 }
 
@@ -102,8 +110,10 @@ impl CheckRuns {
 mod tests {
     use super::*;
 
-    fn keys(names: &[&str]) -> Vec<String> {
-        names.iter().map(|n| n.to_string()).collect()
+    use signex_types::check::{CoverageGap, Finding, Severity};
+
+    fn keys(names: &[&str]) -> KeptBaseline {
+        KeptBaseline::new(names.iter().map(|n| n.to_string()).collect(), Vec::new())
     }
 
     #[test]
@@ -112,8 +122,44 @@ mod tests {
         let scope = Path::new("/p/demo.snxprj");
         assert_eq!(runs.record("erc", scope, keys(&["a"])), 1);
         assert_eq!(runs.record("erc", scope, keys(&["b"])), 2);
-        assert_eq!(runs.keys_of(1, "erc", scope).unwrap(), ["a"]);
-        assert_eq!(runs.keys_of(2, "erc", scope).unwrap(), ["b"]);
+        assert_eq!(runs.baseline_of(1, "erc", scope).unwrap().keys(), ["a"]);
+        assert_eq!(runs.baseline_of(2, "erc", scope).unwrap().keys(), ["b"]);
+    }
+
+    /// #4158: a kept run remembers what it did not cover, so a later run
+    /// compared with it knows it was incomplete.
+    #[test]
+    fn a_kept_run_keeps_what_it_did_not_cover() {
+        let mut runs = CheckRuns::default();
+        let scope = Path::new("/p/demo.snxprj");
+        let finding = Finding {
+            rule: "rule::x".into(),
+            severity: Severity::Error,
+            message: "x".into(),
+            evidence: serde_json::json!({}),
+            items: Vec::new(),
+            sheet: String::new(),
+            key: "k1".into(),
+        };
+        let skipped = "ERC: sheet /p/child.snxsch was not read";
+        let report = CheckReport::new(
+            "erc",
+            vec![finding],
+            Vec::new(),
+            Vec::new(),
+            vec![skipped.into()],
+        );
+        let run = runs.record("erc", scope, report.kept_baseline());
+        let kept = runs.baseline_of(run, "erc", scope).unwrap();
+        assert_eq!(kept.keys(), ["k1"]);
+        assert!(!kept.is_complete());
+        assert_eq!(
+            kept.gaps(),
+            [CoverageGap {
+                code: signex_types::check::UNCLASSIFIED_GAP.into(),
+                message: skipped.into()
+            }]
+        );
     }
 
     #[test]
@@ -121,20 +167,20 @@ mod tests {
         let mut runs = CheckRuns::default();
         let scope = Path::new("/p/demo.snxprj");
         for _ in 0..=KEPT_CHECK_RUNS {
-            runs.record("erc", scope, Vec::new());
+            runs.record("erc", scope, KeptBaseline::default());
         }
-        let why = runs.keys_of(1, "erc", scope).unwrap_err();
+        let why = runs.baseline_of(1, "erc", scope).unwrap_err();
         assert!(why.contains("no longer kept"), "{why}");
-        assert!(runs.keys_of(2, "erc", scope).is_ok());
+        assert!(runs.baseline_of(2, "erc", scope).is_ok());
     }
 
     #[test]
     fn an_unknown_run_is_refused() {
         let mut runs = CheckRuns::default();
         let scope = Path::new("/p/demo.snxprj");
-        runs.record("erc", scope, Vec::new());
+        runs.record("erc", scope, KeptBaseline::default());
         for run in [0, 2, 99] {
-            let why = runs.keys_of(run, "erc", scope).unwrap_err();
+            let why = runs.baseline_of(run, "erc", scope).unwrap_err();
             assert!(why.contains("no such run"), "{run}: {why}");
         }
     }
@@ -142,12 +188,15 @@ mod tests {
     #[test]
     fn a_run_of_another_project_or_check_is_refused() {
         let mut runs = CheckRuns::default();
-        runs.record("erc", Path::new("/p/a.snxprj"), Vec::new());
+        runs.record("erc", Path::new("/p/a.snxprj"), KeptBaseline::default());
         let why = runs
-            .keys_of(1, "erc", Path::new("/p/b.snxprj"))
+            .baseline_of(1, "erc", Path::new("/p/b.snxprj"))
             .unwrap_err();
         assert!(why.contains("/p/a.snxprj"), "{why}");
-        assert!(runs.keys_of(1, "drc", Path::new("/p/a.snxprj")).is_err());
+        assert!(
+            runs.baseline_of(1, "drc", Path::new("/p/a.snxprj"))
+                .is_err()
+        );
     }
 
     fn report(check: &str, run: u64) -> CheckReport {

@@ -4,17 +4,17 @@
 //! records the run (`CheckRuns`) and compares it with the kept one, so each
 //! case runs once per check through that path with a report it is handed.
 //!
-//! Shape-neutral, as the wire contract is not decided: a key "reads as new"
-//! or "reads as fixed" only while `baseline` is today's unqualified `{run,
-//! new, gone}` object, no `baseline*` sibling qualifies it, and its `new` or
-//! `gone` lists the key. Any decided shape (qualified, refused, or a list
-//! that leaves an unobserved key out) passes.
+//! Each case checks two things: the shape-neutral rule (a key "reads as new"
+//! or "reads as fixed" while `baseline` is a plain `{run, new, gone}` object
+//! listing it), and the decided shape (Hakan, 2026-12-21, option A): an
+//! uncertain side is `null`, its keys are under `unconfirmed` or
+//! `unobserved`, and `baseline.coverage` says why.
 
 use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
-use signex_types::check::{CheckReport, Finding, Severity};
+use signex_types::check::{CheckReport, Finding, Severity, UNCLASSIFIED_GAP};
 
 use super::check_run::{CheckFinished, CheckRequested};
 use crate::app::Signex;
@@ -156,7 +156,13 @@ fn an_incomplete_baseline_never_establishes_a_finding_as_new() {
             report(check.0, &["k1"], false),
             report(check.0, &["k1", "k2"], true),
         );
-        reads_as_new(&now, "k2").then(|| format!("{}: {now}", check.1))
+        let expected = json!({
+            "run": 1, "new": null, "gone": [], "unconfirmed": ["k2"],
+            "coverage": {"status": "incomplete", "novelty": "uncertain", "resolution": "certain",
+                "reasons": [{"pass": "baseline", "code": UNCLASSIFIED_GAP, "message": SKIPPED}]}
+        });
+        (reads_as_new(&now, "k2") || now["baseline"] != expected)
+            .then(|| format!("{}: {now}", check.1))
     });
     assert!(
         failed.is_empty(),
@@ -175,7 +181,13 @@ fn an_incomplete_run_never_reads_an_unobserved_finding_as_fixed() {
             report(check.0, &["k1", "k2"], true),
             report(check.0, &["k1"], false),
         );
-        reads_as_fixed(&now, "k2").then(|| format!("{}: {now}", check.1))
+        let expected = json!({
+            "run": 1, "new": [], "gone": null, "unobserved": ["k2"],
+            "coverage": {"status": "incomplete", "novelty": "certain", "resolution": "uncertain",
+                "reasons": [{"pass": "current", "code": UNCLASSIFIED_GAP, "message": SKIPPED}]}
+        });
+        (reads_as_fixed(&now, "k2") || now["baseline"] != expected)
+            .then(|| format!("{}: {now}", check.1))
     });
     assert!(
         failed.is_empty(),
@@ -194,7 +206,15 @@ fn two_incomplete_runs_establish_neither_new_nor_fixed() {
             report(check.0, &["k1"], false),
             report(check.0, &["k2"], false),
         );
-        (reads_as_new(&now, "k2") || reads_as_fixed(&now, "k1"))
+        let expected = json!({
+            "run": 1, "new": null, "gone": null, "unconfirmed": ["k2"], "unobserved": ["k1"],
+            "coverage": {"status": "incomplete", "novelty": "uncertain", "resolution": "uncertain",
+                "reasons": [
+                    {"pass": "baseline", "code": UNCLASSIFIED_GAP, "message": SKIPPED},
+                    {"pass": "current", "code": UNCLASSIFIED_GAP, "message": SKIPPED}
+                ]}
+        });
+        (reads_as_new(&now, "k2") || reads_as_fixed(&now, "k1") || now["baseline"] != expected)
             .then(|| format!("{}: {now}", check.1))
     });
     assert!(

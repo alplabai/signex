@@ -16,6 +16,7 @@ mod board_areas;
 mod board_route;
 mod board_route_coverage;
 mod bom;
+mod check_baseline_coverage;
 mod check_drc;
 mod check_erc;
 mod check_requirements;
