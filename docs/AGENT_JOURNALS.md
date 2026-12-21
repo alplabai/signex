@@ -102,18 +102,50 @@ lands anywhere but `.signex/agent-edits.jsonl`, `agent-access.jsonl`,
 project's held root (`ScopedFs`, `signex-io-platform-fs`), under the scope
 admission stamped for the line:
 
+0. The line must be one line: a line break in it, or a line of 64 KiB or
+   more with its newline, is refused before anything is made (the port
+   checks it, whatever the caller checked).
 1. `.signex/` is made beneath the held root when it is missing; a link or
-   anything but a folder at that name is refused (`LinkAtName`), and nothing
-   is written through it.
-2. The sibling `agent-journal.lock` is made (owner-only, never through a link
-   or a hard link) and an exclusive advisory lock is taken on it
-   (`File::lock`). Every journal shares it.
+   anything but a folder at that name is refused as out of reach of the
+   permitted project folder (`RefusedReference`), and nothing is written
+   through it.
+2. The sibling `agent-journal.lock` is opened, or made owner-only, never
+   through a link or a hard link (`Root::open_lock`), and an exclusive
+   advisory lock is taken on it (`File::lock`). Its handle is open to
+   write, so the lock holds on a network file system too, and it shares
+   the file with every other opener, so two writers each open it. Nothing
+   is written to it. Every journal shares it.
 3. If the journal ends without a newline (a crash cut its last line), the
    write starts with one.
 4. The line and its newline are appended in one write to the journal, made
    owner-only when it is new; a link or a hard-linked file at its name is
-   refused and its target untouched.
+   refused and its target untouched. The append is not synced, as the
+   journal writer before S4 did not sync it either.
 5. Still under the lock, the journal is rotated if it is over the cap.
+
+### Failures
+
+What Messages says of a line follows what is known of it (Hakan,
+2026-12-21; `journal/said.rs`):
+
+- **Refused before any byte was written**: "a line for
+  `<folder>/.signex/<journal>` was not written: `<why>`". Only this class
+  says "was not written".
+- **Written, then the rotation failed**: "a line for `<path>` was written,
+  but the journal was not kept to its line limit: `<why>`". The line is in
+  the journal.
+- **Not known either way** (a write that began and did not finish, a lost
+  or late answer from the sink, a write still running when the quit or a
+  close stopped waiting, a worker that did not finish): "Journal write
+  could not be confirmed for `<path>`: `<why>`", or "Journal write could
+  not be confirmed: `<what was running>`" where no one line is named.
+
+Two reasons have their own words: a link or a second name at the journal's
+or the lock's name is "the journal or its lock file is a symbolic link or
+has multiple hard links"; a journal out of reach is "the journal cannot be
+reached within the permitted project folder", which names no bind, so it
+says nothing of whether a folder is bound. A missing permission keeps the
+path and the operating system's reason.
 
 The caller gets no rename, delete or other write through the port: the
 rotation's temporary file and rename are the adapter's own.
@@ -148,7 +180,11 @@ journal that was just rotated is not rewritten by the next append, only once it
 is past the cap again): two passes over the file in 64 KiB chunks, the first
 counting its lines, the second streaming all but the oldest into a private
 temporary file that is renamed over the journal (`Root::write_from` of
-`signex-io-platform-fs`, which syncs the folder after the rename). Memory stays constant, whatever the
+`signex-io-platform-fs`, which syncs the folder after the rename). On
+Windows the rename replaces with POSIX semantics where the file system has
+them, so a reader holding the journal open (the agent log, the viewer) does
+not stop the rotation, as on Unix. A temporary file a crash left behind is
+not removed (see "Not covered"). Memory stays constant, whatever the
 size, and there is no size at which rotation gives up. A reader sees the old
 file or the new one. Lines a reader does not understand are kept as the bytes
 they are while they are within the newest lines. Lines dropped stay in git
@@ -227,12 +263,14 @@ again), so it waits unstarted on a queue of its own until the update, or the
 request of a headless run, ends and starts it; its time comes from the app's
 clock port. The two queues share one gate, so the quit path waits for and
 flushes both, and a commit's summary waits (at most 5 s) for the project's
-admission lines too. A failure (a read-only folder, a refused link, a lock
-error) is said in Messages as "Agent journal: ...", and on standard error for
-the CLI, each time. The admission journal, which writes at every agent
-request, is the one exception in the window: its failure is said once per
-project (a failure repeated within one write once), then not again until a
-write of that project's admission lines succeeds, so it does not flood
+admission lines too, and for lines still waiting for their project's bind.
+A failure (a read-only folder, a refused link, a lock error) is said in
+Messages as "Agent journal: ..." in the words of "Failures" above, and on
+standard error for the CLI, each time. The admission journal, which writes
+at every agent request, is the one exception in the window: its failure is
+said once per project instance (a failure repeated within one write once;
+two projects open in one folder each have their own), then not again until
+a write of that project's admission lines succeeds, so it does not flood
 Messages; a headless run says it in the reply of every request that met it.
 A failure never stops the command, which answers as it would without a
 journal.
@@ -330,3 +368,9 @@ it is a record, not a tamper-proof log. A link planted in a parent of the
 project folder is out of scope, as in `docs/CLI.md`, "Residual race"; the
 `.signex/` folder itself and what is in it are checked and opened through one
 handle, as above.
+
+A rotation that a crash stopped can leave its temporary file
+(`agent-*.jsonl.<pid>-<n>.tmp`) in `.signex/`; nothing removes it. The
+writer before S4 removed one left by a process with the same id; S4 does
+not, since removing a file is not in the adapter's reach (open, needs a
+maintainer decision).
