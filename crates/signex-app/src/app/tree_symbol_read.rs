@@ -22,12 +22,10 @@ use crate::app::document_read::{LoadedDocument, OpenFailure, parse_symbol, tree_
 use crate::app::{Message, Signex};
 
 use super::root_binding::folder_key;
+use super::store_failure::{self, OVERDUE};
 
 /// The catalog row a project tree open is admitted as.
 const OPEN_DOCUMENT: &str = "open_document";
-
-/// What a read the store did not answer in time says.
-const OVERDUE: &str = "the store did not answer in time";
 
 /// What a tree open needs to run its read: the ports, the stamp and the
 /// file's key.
@@ -120,17 +118,9 @@ pub(super) fn read_symbol(
 
 /// Why the store could not read a document, in the words of a Messages line.
 fn failure_text(failure: &Failure) -> String {
-    match failure {
-        Failure::NotFound => "it is not there".into(),
-        Failure::MissingParentDir => "its folder is not there".into(),
-        Failure::PermissionNeeded(cause) => format!("permission is needed ({cause})"),
-        Failure::ReadOnly(cause) => format!("it is read-only ({cause})"),
-        Failure::UnsupportedKey => "this platform cannot name it".into(),
-        Failure::RefusedReference => {
-            "it lies outside the folders this open may reach (refused reference)".into()
-        }
-        Failure::TimedOut => OVERDUE.into(),
-        Failure::Io(cause) => cause.clone(),
-        _ => "the store could not read it".into(),
-    }
+    store_failure::failure_text(
+        failure,
+        "the folders this open may reach",
+        "the store could not read it",
+    )
 }

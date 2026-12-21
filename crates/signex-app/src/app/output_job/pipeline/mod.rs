@@ -5,8 +5,12 @@
 //! Nothing is written unless every output builds. The run's state is the
 //! flow the tab shows (`view/flow.rs`). Rules: docs/OUTPUT_JOBS.md, "Runs".
 
+mod clear_disk;
+mod disk;
 mod finish;
 mod package;
+mod person_package;
+mod sink_disk;
 mod stages;
 mod start;
 mod validate;
@@ -27,7 +31,7 @@ pub(crate) fn package_for_parity(
     layout: &Layout,
     files: Vec<crate::app::handlers::menu::export::job_outputs::JobFile>,
 ) -> Result<Packaged, signex_i18n::Translatable> {
-    package::write_package(layout, files)
+    package::write_package(&disk::LocalDisk, &disk::LocalDisk, layout, files)
 }
 
 pub use package::Packaged;

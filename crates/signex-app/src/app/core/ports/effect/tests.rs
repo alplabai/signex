@@ -5,8 +5,9 @@ use std::time::{Duration, Instant};
 use signex_commands::admission::RuleId;
 use signex_commands::capability::Capability;
 use signex_io::{
-    ActorId, BindEpoch, BindOutcome, Confine, DocumentStore, DocumentWrite, EffectScope, Expect,
-    Lost, OriginClass, ReadOutcome, Reply, StoreCapabilities, StoreKey, StoreRoots, VersionToken,
+    ActorId, ArtifactOutcome, ArtifactSink, ArtifactWrite, BindEpoch, BindOutcome, Confine,
+    DocumentStore, DocumentWrite, EffectScope, Expect, Lost, OriginClass, PlaceKind, Placement,
+    ProbeOutcome, ReadOutcome, Reply, StoreCapabilities, StoreKey, StoreRoots, VersionToken,
     WriteOutcome,
 };
 
@@ -172,6 +173,8 @@ enum Seen {
     Read(ReadOutcome),
     Bound(BindCompletion),
     Released(bool),
+    Artifact(ArtifactOutcome),
+    Placed(ProbeOutcome),
     Lost,
 }
 
@@ -229,6 +232,8 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             Ok(EffectResult::ReadDocument(outcome)) => Seen::Read(outcome),
             Ok(EffectResult::RootBound(outcome)) => Seen::Bound(outcome),
             Ok(EffectResult::RootReleased(held)) => Seen::Released(held),
+            Ok(EffectResult::ArtifactWritten(outcome)) => Seen::Artifact(outcome),
+            Ok(EffectResult::ArtifactProbed(outcome)) => Seen::Placed(outcome),
             Err(Lost) => Seen::Lost,
         };
         sink.lock().expect("seen lock").push(seen);
@@ -656,4 +661,130 @@ pub(crate) fn a_document_write_is_issued_only_from_a_save_row(now: Instant) {
             assert_eq!(issued.err(), Some(exceeds()), "{row}");
         }
     }
+}
+
+/// An artifact sink that writes nothing: it answers each write `Ok` and
+/// each probe with a placement under the test root, once it saw the scope
+/// `perform` passed.
+struct TestSink;
+
+impl ArtifactSink for TestSink {
+    fn write(&self, scope: &EffectScope, _write: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
+        assert_eq!(scope, &test_scope(), "perform passes the stamped scope");
+        reply.send(Ok(()));
+    }
+
+    fn make_folder(&self, scope: &EffectScope, _folder: StoreKey, reply: Reply<ArtifactOutcome>) {
+        assert_eq!(scope, &test_scope(), "perform passes the stamped scope");
+        reply.send(Ok(()));
+    }
+
+    fn probe(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ProbeOutcome>) {
+        assert_eq!(scope, &test_scope(), "perform passes the stamped scope");
+        reply.send(Ok(Placement {
+            root: StoreKey::root("/").expect("a root"),
+            below: key.names().map(<[u8]>::to_vec).collect(),
+            kind: PlaceKind::Nothing,
+            link: false,
+        }));
+    }
+}
+
+fn sink_ports() -> InstalledPorts {
+    let (store, _) = TestStore::new(StoreAnswer::Written);
+    InstalledPorts::install(
+        PortSet::default()
+            .with_document_store(Box::new(store))
+            .with_store_roots(Box::new(AnyRoots))
+            .with_artifact_sink(Box::new(TestSink)),
+    )
+    .expect("every required port is given")
+}
+
+fn output_write() -> ArtifactWrite {
+    ArtifactWrite {
+        key: document_key("a.gbr"),
+        bytes: b"G04*".to_vec(),
+    }
+}
+
+/// ADR-0008 D7: an output write or folder needs `export`; any other row is
+/// refused when it issues. The probe only reads, so every row issues it.
+#[test]
+fn an_output_write_is_issued_only_from_an_export_row_and_a_probe_from_any() {
+    for row in Capability::ALL {
+        let write = Effect::WriteArtifact(output_write()).issue(&admitted(row));
+        let folder = Effect::MakeArtifactFolder(document_key("out")).issue(&admitted(row));
+        let probe = Effect::ProbeArtifact(document_key("out")).issue(&admitted(row));
+        assert!(probe.is_ok(), "{row}");
+        if row == Capability::Export {
+            assert!(write.is_ok() && folder.is_ok(), "{row}");
+        } else {
+            assert_eq!(write.err(), Some(exceeds()), "{row}");
+            assert_eq!(folder.err(), Some(exceeds()), "{row}");
+        }
+    }
+}
+
+/// A run stamped `Under` its output folder issues no output effect, probe
+/// included, on a key outside that folder.
+#[test]
+fn output_effects_outside_the_runs_folder_are_refused_when_issued() {
+    let out = document_key("out");
+    let stamp = admitted_on(Capability::Export, EffectTarget::Under(out.clone()));
+    let inside = out.join("a.gbr").expect("a key");
+    let beside = document_key("a.gbr");
+    let write = |key: &StoreKey| {
+        Effect::WriteArtifact(ArtifactWrite {
+            key: key.clone(),
+            bytes: Vec::new(),
+        })
+    };
+    assert!(write(&inside).issue(&stamp).is_ok());
+    assert!(Effect::ProbeArtifact(out.clone()).issue(&stamp).is_ok());
+    let outside = Some(IssueRefused::OutsideTarget(beside.clone()));
+    assert_eq!(write(&beside).issue(&stamp).err(), outside);
+    let made = Effect::MakeArtifactFolder(beside.clone()).issue(&stamp);
+    assert_eq!(made.err(), outside);
+    let probed = Effect::ProbeArtifact(beside.clone()).issue(&stamp);
+    assert_eq!(probed.err(), outside);
+}
+
+/// The sink gets the stamped scope and its answers come back once each; a
+/// shell without the sink answers `Unsupported`.
+#[test]
+fn output_effects_reach_the_installed_sink_or_complete_unsupported() {
+    let ports = sink_ports();
+    let wrote = run(
+        &ports,
+        Effect::WriteArtifact(output_write()),
+        Capability::Export,
+    );
+    assert_eq!(wrote, [Seen::Artifact(Ok(()))]);
+    let made = run(
+        &ports,
+        Effect::MakeArtifactFolder(document_key("out")),
+        Capability::Export,
+    );
+    assert_eq!(made, [Seen::Artifact(Ok(()))]);
+    let placed = run(
+        &ports,
+        Effect::ProbeArtifact(document_key("out")),
+        Capability::Read,
+    );
+    let placement = Placement {
+        root: StoreKey::root("/").expect("a root"),
+        below: vec![b"out".to_vec()],
+        kind: PlaceKind::Nothing,
+        link: false,
+    };
+    assert_eq!(placed, [Seen::Placed(Ok(placement))]);
+
+    let bare = probe_ports(None);
+    let unsupported = run(
+        &bare,
+        Effect::WriteArtifact(output_write()),
+        Capability::Export,
+    );
+    assert_eq!(unsupported, [Seen::Unsupported]);
 }

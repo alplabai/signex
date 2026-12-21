@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use super::super::Layout;
+use super::super::disk::LocalDisk;
 use super::super::package::write_package;
 use crate::app::handlers::menu::export::job_outputs::JobFile;
 
@@ -33,7 +34,7 @@ fn run(layout: &Layout, files: &[&str]) -> Vec<String> {
             bytes: b"%PDF".to_vec(),
         })
         .collect();
-    let packaged = write_package(layout, files).expect("written");
+    let packaged = write_package(&LocalDisk, &LocalDisk, layout, files).expect("written");
     assert!(packaged.warnings.is_empty(), "{:?}", packaged.warnings);
     packaged.removed
 }
