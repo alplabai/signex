@@ -18,6 +18,8 @@ mod tests;
 #[cfg(test)]
 mod tests_artifacts;
 #[cfg(test)]
+mod tests_holders;
+#[cfg(test)]
 mod tests_ports;
 
 pub use artifact_sink::NativeArtifactSink;

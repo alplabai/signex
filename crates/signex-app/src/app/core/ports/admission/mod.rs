@@ -282,6 +282,8 @@ mod fact_space_tests;
 #[cfg(test)]
 mod golden_tests;
 #[cfg(test)]
+mod holder_tests;
+#[cfg(test)]
 mod monotonicity_tests;
 #[cfg(test)]
 mod refusal_table_tests;
