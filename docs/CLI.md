@@ -3156,7 +3156,7 @@ track, dragged copper). `reasons` lists what was not covered, each
 `{"pass", "code", "message"}`: `pass` is `after` or `before`, or `null`
 for a `failed` or `stale` check; `code` is the catalog id of the DRC note
 (`drc-note-pour-not-filled`, say), `unclassified` for a note without one,
-`check_failed` for a `before` pass that did not run, or for a `failed`
+`check_failed` for a `before` pass that failed, or for a `failed`
 check `preview_not_applied`, `rules_not_compiled` or `check_failed`, and
 for a `stale` one `board_closed` or `board_changed`. `novelty`, for an
 `incomplete` check, is `certain`, or `uncertain` when the `before` pass
@@ -3175,8 +3175,9 @@ name the shorts of the copper the check covered.
 
 Decided: a complete answer is unchanged; an incomplete one answers
 `"drc": null` with `drc_coverage.partial_findings`; `novelty` is
-`uncertain` when the check before the edit failed or is incomplete; a stale
-check publishes no finding. Awaiting maintainer confirmation, everything
+`uncertain` when the check before the edit failed or is incomplete; when it
+failed, the after findings are kept as partial; a stale check publishes no
+finding; an incomplete check is never a baseline. Awaiting maintainer confirmation, everything
 else above: the `status`, `passes` and `reasons` fields; the `reasons`
 codes (the note's catalog id, `unclassified`, `before` with `check_failed`,
 the `failed` codes and the `stale` codes); the incomplete `drc_summary`
