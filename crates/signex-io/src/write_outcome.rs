@@ -52,6 +52,17 @@ pub enum Failure {
     /// The key leaves the effect's confine, through a link out of it or a
     /// dangling link included (decided 2026-12-16, Hakan).
     RefusedReference,
+    /// A link sits at the key's name, where the operation follows none (an
+    /// `ArtifactSink` write): nothing was written and the link's target is
+    /// untouched.
+    LinkAtName,
+    /// The key lies under a root the scope's confine grants, and no bind
+    /// holds that root now (an `ArtifactSink` effect; Hakan 2026-12-20). A
+    /// key outside the confine, or under a granted root held only by a
+    /// newer bind, stays `RefusedReference`, so a caller learns nothing of
+    /// a root it is not granted. `NativeDocumentStore` answers
+    /// `RefusedReference` for an unbound key, as before.
+    NotBound,
     /// The deadline passed before the store could do the write.
     TimedOut,
     /// Any other store failure.

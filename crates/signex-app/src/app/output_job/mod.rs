@@ -41,6 +41,8 @@ mod pipeline_tests;
 #[cfg(test)]
 mod png_tests;
 #[cfg(test)]
+mod sink_package_tests;
+#[cfg(test)]
 mod tab_tests;
 #[cfg(test)]
 mod tests;

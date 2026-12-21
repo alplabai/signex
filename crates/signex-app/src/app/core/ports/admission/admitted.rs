@@ -33,10 +33,6 @@ pub(crate) enum EffectTarget {
     /// The one key of the operation, such as the document a read opens.
     Exact(StoreKey),
     /// Any key under one folder, such as a package run's outputs.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "S3's package run is the first folder target")
-    )]
     Under(StoreKey),
 }
 
