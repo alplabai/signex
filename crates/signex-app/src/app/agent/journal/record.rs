@@ -506,12 +506,17 @@ fn journal_access_to(
 fn wait_for_journal_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
     // Every connection still open ends with the app: its `closed` line is
     // queued first, so the flush below writes it.
-    let closed = app.journal_connections_closed_at_quit();
+    // Lines not written and not said yet are said before the app goes.
+    let closed = Task::batch([
+        app.journal_connections_closed_at_quit(),
+        app.report_unwritten_journal_lines(),
+    ]);
     // The admission queue shares the journal's gate: one wait, both queues.
     let admission = app.agent.admission_journal.take_for_quit();
     let flush = app.agent.journal.take_for_quit().and(admission);
+    // What the quit queued or said goes first; `next` only after it.
     if flush.is_idle() {
-        return Task::batch([closed, next]);
+        return closed.chain(next);
     }
     let flushed = Task::perform(
         async move {
@@ -531,7 +536,7 @@ fn wait_for_journal_then(app: &mut Signex, next: Task<Message>) -> Task<Message>
         },
     )
     .chain(next);
-    Task::batch([closed, flushed])
+    closed.chain(flushed)
 }
 
 fn journal_connections_closed_at_quit(app: &mut Signex) -> Task<Message> {

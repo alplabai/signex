@@ -66,7 +66,7 @@ pub(crate) struct AgentState {
     /// The journal lines of projects whose bind has not answered yet, in
     /// order: stamped when it lands, not written when it does not.
     pub(crate) journal_waiting:
-        std::collections::HashMap<crate::app::ProjectId, Vec<super::journal::enqueue::Unstamped>>,
+        std::collections::HashMap<crate::app::ProjectId, super::journal::enqueue::Waiting>,
     /// The projects whose bind is running.
     pub(crate) journal_binds_running: std::collections::HashSet<crate::app::ProjectId>,
     /// The lines not written since they were last said: the folder, the

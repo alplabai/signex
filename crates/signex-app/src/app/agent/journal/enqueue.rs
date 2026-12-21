@@ -15,7 +15,7 @@ use signex_commands::admission::Subject;
 use signex_io::JournalAppend;
 
 use super::append::Journal;
-use super::queue::{Lane, Queued, not_written};
+use super::queue::{BindHold, Lane, Queued, not_written};
 use crate::app::agent::AgentMsg;
 use crate::app::core::ports::effect::Effect;
 use crate::app::{Message, ProjectId, Signex};
@@ -34,6 +34,13 @@ pub(crate) struct Unstamped {
     line: String,
     max_lines: u32,
     subject: Subject,
+}
+
+/// A project's lines waiting for its bind, in order, and the hold that
+/// keeps the quit path waiting for them.
+pub(crate) struct Waiting {
+    lines: Vec<Unstamped>,
+    hold: BindHold,
 }
 
 /// Where a line went.
@@ -89,10 +96,10 @@ impl Signex {
         bound: bool,
     ) -> Task<Message> {
         self.agent.journal_binds_running.remove(&project);
-        let Some(waiting) = self.agent.journal_waiting.remove(&project) else {
+        let Some(Waiting { lines, hold }) = self.agent.journal_waiting.remove(&project) else {
             return Task::none();
         };
-        for line in waiting {
+        for line in lines {
             let (journal, folder) = (line.journal, line.folder.clone());
             let stamped = if bound {
                 stamp(self, project, line)
@@ -112,6 +119,8 @@ impl Signex {
             self.agent.journal.start_idle(),
             self.agent.admission_journal.start_idle(),
         ];
+        // Released once its lines' writes are started (they count from here).
+        drop(hold);
         Task::batch(
             started
                 .into_iter()
@@ -126,12 +135,8 @@ impl Signex {
     /// bind are not written, and said. `None` when nothing is left.
     pub(crate) fn journal_close_flush(&mut self, project: ProjectId) -> Option<Task<Message>> {
         self.agent.journal_binds_running.remove(&project);
-        for line in self
-            .agent
-            .journal_waiting
-            .remove(&project)
-            .unwrap_or_default()
-        {
+        let waiting = self.agent.journal_waiting.remove(&project);
+        for line in waiting.into_iter().flat_map(|waiting| waiting.lines) {
             refuse(
                 self,
                 &line.folder,
@@ -230,10 +235,13 @@ fn place(
     let waits = app.agent.journal_waiting.contains_key(&project);
     // A line behind waiting ones waits too, so the order stays the events'.
     if waits || (!is_bound && app.agent.journal_binds_running.contains(&project)) {
-        app.agent
-            .journal_waiting
-            .entry(project)
-            .or_default()
+        let agent = &mut app.agent;
+        (agent.journal_waiting.entry(project))
+            .or_insert_with(|| Waiting {
+                lines: Vec::new(),
+                hold: agent.journal.hold_for_bind(project),
+            })
+            .lines
             .push(unstamped);
         return Placed::Elsewhere;
     }

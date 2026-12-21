@@ -207,6 +207,13 @@ impl Lane {
     }
 }
 
+/// Held while a project's lines wait for its bind
+/// ([`JournalQueue::hold_for_bind`]); released when they are stamped and
+/// started, or refused.
+pub(crate) struct BindHold {
+    _running: Running,
+}
+
 /// What the quit path writes: the lines that had not started, after the
 /// writes in flight are done.
 pub(crate) struct QuitFlush {
@@ -448,6 +455,15 @@ impl JournalQueue {
         })
     }
 
+    /// A hold on the gate while `project`'s lines wait for its bind: the
+    /// quit path waits for it as for a write in flight, so those lines are
+    /// stamped and written, or said, before the app goes.
+    pub(crate) fn hold_for_bind(&self, project: ProjectId) -> BindHold {
+        BindHold {
+            _running: Running::enter(&self.gate, project, 0),
+        }
+    }
+
     /// The quit path: take every line that has not started (so no task starts
     /// for them), to be written after the writes in flight.
     pub(crate) fn take_for_quit(&mut self) -> QuitFlush {
@@ -566,7 +582,7 @@ fn append_now(item: Queued) -> Result<(), String> {
     }
 }
 
-fn failure_words(failure: &Failure) -> String {
+pub(super) fn failure_words(failure: &Failure) -> String {
     match failure {
         Failure::LinkAtName => "a link sits in its place, so nothing was written through it".into(),
         Failure::RefusedReference => {
