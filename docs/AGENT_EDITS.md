@@ -657,7 +657,8 @@ preview off.
   handlers), on a throwaway copy of the sheet's engine that stands in the
   engines for the length of the call. The call never commits it: the copy is
   dropped, the sheet's own engine goes back untouched, and the Info lines and
-  tasks the handlers raised are dropped with it.
+  tasks the handlers raised are dropped with it. A timing Source the person is
+  typing stays their draft: the preview runs without it, on the stored text.
 - Both commands are reads (capability `read`, no `mutates_doc`): the sheet,
   its history, its revision, its dirty mark and its files never change, and
   neither needs the edit permission. The edits of a preview are not admitted

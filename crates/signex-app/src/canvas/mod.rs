@@ -140,6 +140,8 @@ pub struct CanvasState {
     timing_drag: Option<timing_grip::TimingScaleDrag>,
     /// Set while a drag holds a resize grip of a selected object (#4142).
     grip_drag: Option<grips::GripDrag>,
+    /// Where on screen the press took `grip_drag`, until it is a drag.
+    grip_press: Option<iced::Point>,
     // ─── Double-click detection ───
     /// Timestamp of last left-click (for double-click detection).
     last_click_time: Option<std::time::Instant>,

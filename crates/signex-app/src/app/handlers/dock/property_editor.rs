@@ -48,6 +48,28 @@ impl Signex {
     }
 }
 
+/// The Properties mirror toggles: the part in place, as the mirror keys do
+/// on it alone.
+fn mirror_part(app: &mut Signex, uuid: uuid::Uuid, axis: signex_engine::MirrorAxis) {
+    let part = signex_types::schematic::SelectedItem::new(
+        uuid,
+        signex_types::schematic::SelectedKind::Symbol,
+    );
+    let mirror = signex_engine::SelectionTransform::Mirror(axis);
+    if app.transform_part_with_placed_texts(part, mirror) {
+        return;
+    }
+    app.apply_engine_command(
+        signex_engine::Command::MirrorSelection {
+            items: vec![part],
+            axis,
+            keep_wires: app.ui_state.move_keeps_wires,
+        },
+        true,
+        true,
+    );
+}
+
 fn active_symbol(app: &Signex, uuid: uuid::Uuid) -> Option<&signex_types::schematic::Symbol> {
     app.document_state
         .active_engine()?
@@ -150,32 +172,10 @@ fn handle_dock_property_editor_message(
             );
         }
         crate::panels::PanelMsg::ToggleSymbolMirrorX(uuid) => {
-            app.apply_engine_command(
-                signex_engine::Command::MirrorSelection {
-                    items: vec![signex_types::schematic::SelectedItem::new(
-                        *uuid,
-                        signex_types::schematic::SelectedKind::Symbol,
-                    )],
-                    axis: signex_engine::MirrorAxis::Vertical,
-                    keep_wires: app.ui_state.move_keeps_wires,
-                },
-                true,
-                true,
-            );
+            mirror_part(app, *uuid, signex_engine::MirrorAxis::Vertical);
         }
         crate::panels::PanelMsg::ToggleSymbolMirrorY(uuid) => {
-            app.apply_engine_command(
-                signex_engine::Command::MirrorSelection {
-                    items: vec![signex_types::schematic::SelectedItem::new(
-                        *uuid,
-                        signex_types::schematic::SelectedKind::Symbol,
-                    )],
-                    axis: signex_engine::MirrorAxis::Horizontal,
-                    keep_wires: app.ui_state.move_keeps_wires,
-                },
-                true,
-                true,
-            );
+            mirror_part(app, *uuid, signex_engine::MirrorAxis::Horizontal);
         }
         crate::panels::PanelMsg::ToggleSymbolLocked(uuid) => {
             if let Some(locked) = app.active_symbol(*uuid).map(|s| s.locked) {

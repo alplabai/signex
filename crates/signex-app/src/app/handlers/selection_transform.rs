@@ -74,6 +74,18 @@ impl Signex {
         lone_symbol(self, selected)
     }
 
+    /// Turn or mirror the one part `item` about its own origin when its texts
+    /// stand where the user put them (#4070), so they go round with it as a
+    /// selection's do; false, with nothing done, for any other part, whose
+    /// texts the engine autoplaces. A power port's text is fixed to the port.
+    pub(crate) fn transform_part_with_placed_texts(
+        &mut self,
+        item: signex_types::schematic::SelectedItem,
+        transform: SelectionTransform,
+    ) -> bool {
+        transform_part_with_placed_texts(self, item, transform)
+    }
+
     /// Turn `selected` about its bounding-box centre, moved to a pivot
     /// ([`grid_pivot`]) that keeps on-grid pins, wire ends and labels on the
     /// grid; a single-anchor selection turns in place. An
@@ -131,6 +143,16 @@ fn handle_selection_rotate_requested(app: &mut Signex, clockwise: bool) {
         return;
     }
     let selected = app.interaction_state.active_canvas().selected.clone();
+    let transform = if clockwise {
+        SelectionTransform::RotateClockwise
+    } else {
+        SelectionTransform::RotateCounterclockwise
+    };
+    if let Some([part]) = app.lone_symbol(&selected).as_deref()
+        && app.transform_part_with_placed_texts(*part, transform)
+    {
+        return;
+    }
     if let Some(item) = app
         .lone_symbol(&selected)
         .or_else(|| app.lone_bus_entry(&selected))
@@ -147,11 +169,6 @@ fn handle_selection_rotate_requested(app: &mut Signex, clockwise: bool) {
         );
         return;
     }
-    let transform = if clockwise {
-        SelectionTransform::RotateClockwise
-    } else {
-        SelectionTransform::RotateCounterclockwise
-    };
     app.transform_selection_about_centre(selected, transform);
 }
 
@@ -187,6 +204,11 @@ fn handle_selection_mirror_y_requested(app: &mut Signex) {
 
 fn mirror_selection(app: &mut Signex, axis: MirrorAxis) {
     let selected = app.interaction_state.active_canvas().selected.clone();
+    if let Some([part]) = app.lone_symbol(&selected).as_deref()
+        && app.transform_part_with_placed_texts(*part, SelectionTransform::Mirror(axis))
+    {
+        return;
+    }
     if let Some(item) = app
         .lone_symbol(&selected)
         .or_else(|| app.lone_bus_entry(&selected))
@@ -256,6 +278,32 @@ fn lone_symbol(
     let sheet = engine.document();
     let only_own_fields = (selected.iter()).all(|i| sheet.part_of_item(i) == Some(symbol.uuid));
     (only_own_fields && engine.selection_is_single_symbol(&[symbol])).then(|| vec![symbol])
+}
+
+fn transform_part_with_placed_texts(
+    app: &mut Signex,
+    item: signex_types::schematic::SelectedItem,
+    transform: SelectionTransform,
+) -> bool {
+    let Some(engine) = app.document_state.active_engine() else {
+        return false;
+    };
+    let part = (engine.document().symbols.iter())
+        .find(|s| s.uuid == item.uuid && s.fields_user_placed && !s.is_power);
+    let Some(centre) = part.map(|s| s.position) else {
+        return false;
+    };
+    app.apply_engine_command(
+        Command::TransformSelection {
+            items: vec![item],
+            centre,
+            transform,
+            keep_wires: app.ui_state.move_keeps_wires,
+        },
+        true,
+        true,
+    );
+    true
 }
 
 fn transform_selection_about_centre(

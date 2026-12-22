@@ -133,6 +133,33 @@ fn a_tip_drag_commits_the_snapped_width_and_one_undo_restores_the_connector() {
     assert_eq!(placed(&app), c, "one undo puts the connector back");
 }
 
+/// A press beside the grip's centre with a pointer that shakes by a pixel is
+/// a click: the end does not jump to the cursor's grid point.
+#[test]
+fn a_click_on_a_grip_resizes_nothing() {
+    let mut c = connector(0.0);
+    // The tip off the grid, so a drag to any grid point would change it.
+    c.width += 0.4 * GRID_MM;
+    let mut app = app_with_selected(&c);
+    let px = 1.0 / f64::from(app.interaction_state.active_canvas().live_camera().2);
+    let from = Point::new(c.tip_point().x + 3.0 * px, c.tip_point().y);
+    let shaken = Point::new(from.x + px, from.y + px);
+    let left = mouse::Button::Left;
+    let mut state = CanvasState::default();
+    let hover = moved_to(&app, from);
+    let _ = deliver(&mut app, &mut state, hover, from);
+    let _ = deliver(&mut app, &mut state, press(left), from);
+    let shake = moved_to(&app, shaken);
+    let _ = deliver(&mut app, &mut state, shake, shaken);
+    let released = deliver(&mut app, &mut state, release(left), shaken);
+    assert!(released.is_none(), "nothing is dropped: {released:?}");
+    assert_eq!(placed(&app), c, "the connector is as it was");
+
+    // The control: the same press dragged further takes the end along.
+    assert_dropped(drag(&mut app, from, grid(55.0, 42.0)));
+    assert_near(placed(&app).tip_point(), grid(55.0, 42.0), "tip follows");
+}
+
 #[test]
 fn a_tip_left_connector_resizes_from_its_left_end() {
     let c = connector(180.0);

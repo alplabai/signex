@@ -20,7 +20,7 @@ use uuid::Uuid;
 use super::{Asker, WriteRefused};
 use crate::app::engine_ids::next_app_id;
 use crate::app::{Message, Signex};
-use crate::extension::{ExtensionId, ExtensionMsg};
+use crate::extension::{EditKind, ExtensionId, ExtensionMsg};
 use crate::library::commands::{NewComponentRow, RowStamp, build_stamped_row};
 use crate::library::edit_row_modal::pn_conflict;
 use crate::library::messages::LibraryMessage;
@@ -108,8 +108,12 @@ pub(super) fn run(app: &mut Signex, message: &ExtensionMsg) -> Option<Task<Messa
 fn add(app: &mut Signex, asker: &Asker, request: NewPartRequest) -> Task<Message> {
     let library = request.library.clone();
     let part_number = request.part_number.trim().to_string();
-    let started =
-        check(app, asker, &request).and_then(|checked| start(app, asker, request, checked));
+    let started = check(app, asker, &request).and_then(|checked| {
+        if let Some(line) = app.refuse_if_leased(&library, EditKind::Edit) {
+            return Err(WriteRefused::Refused(line));
+        }
+        start(app, asker, request, checked)
+    });
     started.unwrap_or_else(|refused| {
         asker.reply(LibraryPartAdded {
             library,

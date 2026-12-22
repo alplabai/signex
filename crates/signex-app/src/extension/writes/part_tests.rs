@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use iced::Task;
+use signex_i18n_ids::{Translatable, UserText};
 use signex_library::adapters::local_git::{LibraryInitOptions, LocalGitAdapter};
 use signex_library::library_file::{FORMAT_TOKEN, LibrarySection, SnxlibManifest};
 use signex_library::manifest::{LibraryMode, UsersConfig, WorkflowConfig};
@@ -21,7 +22,8 @@ use super::part::PartWrite;
 use super::{LibraryPartAdded, NewPart, NewPartRequest, WriteRefused, add_library_part};
 use crate::app::{Message, Signex};
 use crate::extension::{
-    Extension, ExtensionHost, ExtensionId, ExtensionMsg, PermissionClass, Requester,
+    EditRequest, Extension, ExtensionHost, ExtensionId, ExtensionMsg, LeaseRefused,
+    PermissionClass, Requester,
 };
 use crate::library::component_preview::test_row;
 use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
@@ -33,13 +35,26 @@ const TABLE: &str = "R";
 /// The replies the parts extension got, with the requester each carried.
 type Replies = Arc<Mutex<Vec<(LibraryPartAdded, Requester)>>>;
 
+/// The documents the parts extension's lease hook refuses.
+type Held = Arc<Mutex<Vec<PathBuf>>>;
+
 struct Parts {
     replies: Replies,
+    held: Held,
 }
 
 impl Extension for Parts {
     fn name(&self) -> &str {
         "parts"
+    }
+
+    fn document_lease(&self, request: &EditRequest<'_>) -> Result<(), LeaseRefused> {
+        let held = self.held.lock().expect("the held documents");
+        if held.iter().any(|path| path == request.document) {
+            let reason = UserText::new("held by another editor");
+            return Err(LeaseRefused::new(Translatable::verbatim(reason)));
+        }
+        Ok(())
     }
 
     fn update(&mut self, message: ExtensionMsg) -> Task<Message> {
@@ -59,6 +74,7 @@ struct Fixture {
     app: Signex,
     file: PathBuf,
     replies: Replies,
+    held: Held,
     _dir: tempfile::TempDir,
 }
 
@@ -97,8 +113,10 @@ fn fixture(read_only: bool) -> Fixture {
     let cached = adapter.read_table(TABLE).expect("the table");
     let (app, _boot) = Signex::new();
     let replies = Replies::default();
+    let held = Held::default();
     let parts: Box<dyn Extension> = Box::new(Parts {
         replies: Arc::clone(&replies),
+        held: Arc::clone(&held),
     });
     let host = ExtensionHost::install(vec![parts]).expect("the extension installs");
     let mut app = app.with_extensions(host);
@@ -131,6 +149,7 @@ fn fixture(read_only: bool) -> Fixture {
         app,
         file,
         replies,
+        held,
         _dir: dir,
     }
 }
@@ -279,6 +298,25 @@ fn a_read_only_library_is_refused_and_the_library_is_unchanged() {
     let text = refusal(&fx, result);
     assert!(text.contains("read-only"), "{text}");
     assert_eq!(disk(fx.root()), before);
+}
+
+/// The lease hook is asked about the library before anything is written.
+#[test]
+fn a_library_a_lease_hook_holds_is_refused_and_unchanged() {
+    let mut fx = fixture(false);
+    let before = disk(fx.root());
+    fx.held.lock().expect("held").push(fx.file.clone());
+    let request = fx.request("U-1");
+    let (result, _) = fx.add(Requester::Person, request);
+    let text = result.expect_err("refused").to_string();
+    assert!(text.contains("Lib.snxlib"), "{text}");
+    assert!(text.contains("held by another editor"), "{text}");
+    assert_eq!(disk(fx.root()), before);
+    // Once it is free the same part lands.
+    fx.held.lock().expect("held").clear();
+    let request = fx.request("U-1");
+    let (result, _) = fx.add(Requester::Person, request);
+    assert!(result.is_ok(), "{result:?}");
 }
 
 #[test]

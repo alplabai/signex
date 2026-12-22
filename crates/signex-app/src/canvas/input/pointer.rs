@@ -177,6 +177,7 @@ impl SchematicCanvas<'_> {
                 && let Some(drag) = self.grip_drag_at(cursor_pos, bounds)
             {
                 state.grip_drag = Some(drag);
+                state.grip_press = Some(cursor_pos);
                 state.wire_grip = None;
                 state.click_on_selected = false;
                 state.move_origin = None;

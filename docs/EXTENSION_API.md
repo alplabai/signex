@@ -367,7 +367,8 @@ refusal.
   library, a read-only library, an empty part number, a part number a row of
   the library already holds, a table the library does not have, a symbol or
   footprint file that does not hold exactly one, a library that keeps no
-  files (a library on a server), and, from the write itself, a symbol the
+  files (a library on a server), a library a document lease hook holds (its
+  reason, as for an edit), and, from the write itself, a symbol the
   library already holds, a symbol an unreadable symbol file may hold (the
   same check a symbol save makes) or a file already at either path.
 - **No half part.** A refused write changes nothing on disk. A write that

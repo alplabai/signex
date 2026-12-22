@@ -45,7 +45,11 @@ fn run_on_copy(
         }
     };
     app.document_state.swap_engine(path, copy);
+    // A timing edit lands the typed Source drafts of its sheet first; here
+    // that sheet is the copy, so the drafts stay out of the run.
+    let timing = app.set_timing_panels_aside();
     let ran = run_uncommitted(app, &[path.to_path_buf()], edits);
+    app.put_timing_panels_back(timing);
     let copy = (app.document_state.swap_engine(path, real))
         .ok_or("the sheet's engine was lost during the preview")?;
     ran.map(|(results, nets)| (copy, results, nets))

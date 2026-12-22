@@ -17,6 +17,9 @@ use keepout::PlacedKeepout;
 
 /// How near (screen px) a press must land to a grip to take it.
 const GRIP_HIT_PX: f32 = 7.0;
+/// How far (screen px) the pointer must leave the press before a held grip
+/// follows it, so a click on a grip resizes nothing.
+const GRIP_DRAG_PX: f32 = 3.0;
 /// Half the side of the grip square, screen px.
 const GRIP_HALF_PX: f32 = 6.0;
 
@@ -373,7 +376,8 @@ impl SchematicCanvas<'_> {
         })
     }
 
-    /// Follow the cursor, snapped as a click snaps, while a grip is held.
+    /// Follow the cursor, snapped as a click snaps, while a grip is held,
+    /// once it has left the press by [`GRIP_DRAG_PX`].
     pub(in crate::canvas) fn update_grip_drag(
         &self,
         state: &mut CanvasState,
@@ -389,7 +393,12 @@ impl SchematicCanvas<'_> {
             self.prefs.snap_enabled,
             self.prefs.snap_grid_mm,
         );
-        drag.follow(SheetPoint::new(x, y), grid_mm);
+        let still_a_click = (state.grip_press)
+            .is_some_and(|press| (at.x - press.x).hypot(at.y - press.y) <= GRIP_DRAG_PX);
+        if !still_a_click {
+            state.grip_press = None;
+            drag.follow(SheetPoint::new(x, y), grid_mm);
+        }
         let event = CanvasEvent::CursorAt {
             x: world.x,
             y: world.y,

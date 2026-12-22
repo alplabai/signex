@@ -158,6 +158,25 @@ impl Signex {
     pub(crate) fn rekey_timing_drafts(&mut self, old: &Path, new: &Path) {
         rekey_timing_drafts(self, old, new)
     }
+
+    /// Every Properties' timing state, taken out for a run on a copy of a
+    /// sheet: the edits of a preview land the drafts they find, and would
+    /// lose them with the copy. [`Self::put_timing_panels_back`] returns it.
+    pub(crate) fn set_timing_panels_aside(&mut self) -> Vec<(Origin, TimingPanelState)> {
+        timing_panels_mut(self)
+            .map(|(origin, panel)| (origin, std::mem::take(panel)))
+            .collect()
+    }
+
+    /// The timing state [`Self::set_timing_panels_aside`] took, as it was.
+    pub(crate) fn put_timing_panels_back(&mut self, aside: Vec<(Origin, TimingPanelState)>) {
+        for (origin, state) in aside {
+            let mut panels = timing_panels_mut(self);
+            if let Some((_, panel)) = panels.find(|(held, _)| *held == origin) {
+                *panel = state;
+            }
+        }
+    }
 }
 
 fn timing_panels_mut(app: &mut Signex) -> impl Iterator<Item = (Origin, &mut TimingPanelState)> {
