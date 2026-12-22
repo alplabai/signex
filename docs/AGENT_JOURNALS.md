@@ -262,7 +262,11 @@ apart.
   commit there waits for them.
 - **A project with no bind** (the bind was refused, on a volume without a
   stable identity for instance, or never made) gets no journal: each line is
-  not written, and that is said in Messages as a line that was not written.
+  not written, and that is said in Messages as a line that was not written,
+  in the words of a journal out of reach ("the journal cannot be reached
+  within the permitted project folder"), which say nothing of the bind, in
+  the window and in a headless reply alike; a line taken at a close is "the
+  project closed before the line was written" (DECISIONS, 2026-12-22).
   It is not kept for a later open: a line is only ever written under the
   stamp of the open it belongs to. Before S4 these lines were written by the
   direct writer (DECISIONS, 2026-12-21).
