@@ -5,3 +5,4 @@ pub(crate) mod drc;
 pub(crate) mod erc;
 pub(crate) mod machine_rules;
 pub(crate) mod profile_writes;
+pub(crate) mod rule_edit;

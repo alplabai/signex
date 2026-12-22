@@ -1,0 +1,53 @@
+//! Writes to the rule-profile write order (`DocumentState::profile_writes`,
+//! `app/core/checks/profile_writes.rs`; #4197). The writes are plain data;
+//! the shell joins one to its gate only when it runs it.
+
+use super::DocumentState;
+use crate::app::core::checks::profile_writes::{
+    OrderedWrite, ProfileWriteDecision, ProfileWriteEnd, ProfileWriteTarget, QueuedWrite,
+};
+
+impl DocumentState {
+    /// Queue `write` for the profile `name`; returns the write to start now
+    /// when none is running (`ProfileWriteOrder::submit`).
+    pub(crate) fn order_profile_write(
+        &mut self,
+        name: &str,
+        write: QueuedWrite,
+    ) -> Option<OrderedWrite> {
+        self.profile_writes.submit(name, write)
+    }
+
+    /// The running write ended; returns the next one to start, if any.
+    pub(crate) fn finish_profile_write(&mut self) -> Option<OrderedWrite> {
+        self.profile_writes.finished()
+    }
+
+    /// What the end of the write `seq` of the profile `key` changes; a
+    /// failure older than a landed write of that profile changes nothing
+    /// (`ProfileWriteOrder::end`).
+    pub(crate) fn decide_profile_write_end(
+        &mut self,
+        target: ProfileWriteTarget,
+        key: &str,
+        seq: u64,
+        end: ProfileWriteEnd<'_>,
+    ) -> ProfileWriteDecision {
+        self.profile_writes.end(target, key, seq, end)
+    }
+
+    /// The write handed to a worker that has not reported yet.
+    pub(crate) fn running_profile_write(&self) -> Option<&OrderedWrite> {
+        self.profile_writes.running()
+    }
+
+    /// The running profile write and every waiting one, oldest first.
+    pub(crate) fn queued_profile_writes(&self) -> Vec<OrderedWrite> {
+        self.profile_writes.pending()
+    }
+
+    /// No profile write is running or waiting.
+    pub(crate) fn profile_writes_idle(&self) -> bool {
+        self.profile_writes.is_idle()
+    }
+}

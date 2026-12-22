@@ -1,26 +1,32 @@
 //! What the end of a rule-profile write changes on screen (#4197). The core
-//! decides it (`ProfileWriteTarget::decide`); this applies the decision to
-//! the ERC dialog's machine-rules problem and the Rule Profiles page. A
-//! write the queue's worker ran and one New Project or the quit ran end
-//! here alike.
+//! decides it (`DocumentState::decide_profile_write_end`); this applies the
+//! decision to the ERC dialog's machine-rules problem and the Rule Profiles
+//! page. A write the queue's worker ran and one New Project or the quit ran
+//! end here alike. The shell's side of the writes is here too: the core
+//! holds them as plain data, and the gate every runner shares is joined to a
+//! write only when one runs.
 
 use crate::app::Signex;
 use crate::app::core::checks::machine_rules::MachineRulesOrigin;
 use crate::app::core::checks::profile_writes::{
-    ProfileWriteDecision, ProfileWriteEnd, ProfileWriteTarget,
+    OrderedWrite, ProfileWriteDecision, ProfileWriteEnd, ProfileWriteTarget,
 };
-use crate::app::rule_profile_ui::FailedWrites;
+use crate::app::rule_profile_ui::{Dispatch, FailedWrites};
 
 impl Signex {
-    /// Apply what the end of a write of `target`, for the profile `key`,
-    /// changes.
+    /// Apply what the end of the write `seq` of `target`, for the profile
+    /// `key`, changes.
     pub(crate) fn end_profile_write(
         &mut self,
         target: ProfileWriteTarget,
         key: &str,
+        seq: u64,
         end: ProfileWriteEnd<'_>,
     ) {
-        apply_profile_write_decision(self, target.decide(key, end));
+        let decision = self
+            .document_state
+            .decide_profile_write_end(target, key, seq, end);
+        apply_profile_write_decision(self, decision);
     }
 
     /// The writes that failed while New Project or the quit ran the queue,
@@ -30,9 +36,23 @@ impl Signex {
             self.end_profile_write(
                 write.target,
                 &write.key,
+                write.seq,
                 ProfileWriteEnd::Failed(&write.why),
             );
         }
+    }
+
+    /// `write` of the core's order, joined to the gate it runs behind.
+    pub(crate) fn join_profile_write(&self, write: OrderedWrite) -> Dispatch {
+        Dispatch::join(write, &self.profile_write_gate)
+    }
+
+    /// The write handed to the worker, ready to run, for tests that run it
+    /// in the worker's place.
+    #[cfg(test)]
+    pub(crate) fn running_profile_write(&self) -> Option<Dispatch> {
+        let write = self.document_state.running_profile_write()?.clone();
+        Some(self.join_profile_write(write))
     }
 }
 

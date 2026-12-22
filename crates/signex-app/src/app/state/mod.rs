@@ -71,6 +71,7 @@ mod pdf_preview_raster;
 mod placement;
 mod preview;
 mod profile_update;
+mod profile_writes;
 pub(crate) mod project_board_rooms;
 mod project_bodies;
 pub(crate) mod project_case;
@@ -194,6 +195,9 @@ pub struct Signex {
     /// configurator set up (a unit test). Never core state.
     pub(crate) effect_ports:
         Option<std::sync::Arc<crate::app::core::ports::effect::InstalledPorts>>,
+    /// What every runner of a rule-profile write shares while it runs (#4197);
+    /// joined to a write only when one runs. Never core state.
+    pub(crate) profile_write_gate: std::sync::Arc<rule_profile_ui::WriteGate>,
 }
 
 /// Role of a non-main window opened by Signex. Phase 2 adds detached
@@ -634,6 +638,9 @@ pub struct DocumentState {
     /// The board DRC run in flight and the last report (#2222); written
     /// through `state/pcb_drc.rs`.
     pub pcb_drc: crate::app::core::checks::drc::PcbDrc,
+    /// The rule-profile file writes in order (#4197); written through
+    /// `state/profile_writes.rs`.
+    pub profile_writes: crate::app::core::checks::profile_writes::ProfileWriteOrder,
     /// Each open project's design reuse blocks, read or saved (#2410).
     pub(crate) reuse_blocks: crate::app::board_reuse::ReuseBlockStore,
     pub compiled_design: crate::app::core::compiled_design::CompiledDesigns,

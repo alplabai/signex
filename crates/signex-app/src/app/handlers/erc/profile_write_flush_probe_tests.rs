@@ -118,10 +118,7 @@ fn is_quit_end(message: &Message) -> bool {
 fn queue_failing_write(app: &mut Signex, name: &str) -> Dispatch {
     let _worker = app.submit_profile_write(name, cell_edit(name));
     let running = app
-        .ui_state
-        .profile_writes
-        .running()
-        .cloned()
+        .running_profile_write()
         .expect("setup: the write was not queued");
     assert_eq!(
         running.key,

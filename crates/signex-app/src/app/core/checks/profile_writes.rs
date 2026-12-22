@@ -1,10 +1,14 @@
 //! The order of the rule-profile file writes (#4197, ADR-0006 slice 4b): one
 //! write at a time, in the order they were made, each with a sequence number
 //! its profile's writes are ordered by, and what the end of a write changes.
-//! Running a write (the file, the worker, the record of what ran) stays in
-//! the shell (`app/state/rule_profile_ui.rs`).
+//! The writes are plain data. Running one (the file, the worker, the record
+//! of what ran) stays in the shell (`app/state/rule_profile_ui.rs`).
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
+
+use signex_types::project::ErcRules;
+
+use super::rule_edit::RuleEdit;
 
 /// Which file a profile write goes to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,50 +19,62 @@ pub enum ProfileWriteTarget {
     LibraryProfile,
 }
 
-/// A write's place in the order. Two spellings of one profile name are one
-/// profile: the key is the lower-cased name.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProfileWriteTicket {
+/// One profile file write waiting its turn.
+#[derive(Debug, Clone)]
+pub enum QueuedWrite {
+    /// The machine's rule set (`User Default`): the full snapshot of the
+    /// in-memory rules, keeping what the file holds that this build does not
+    /// know.
+    UserDefault(ErcRules),
+    /// One change to a library profile, applied to the file as it is when the
+    /// write runs.
+    ProfileEdit { name: String, edit: RuleEdit },
+}
+
+impl QueuedWrite {
+    /// Which file the write goes to.
+    pub fn target(&self) -> ProfileWriteTarget {
+        match self {
+            QueuedWrite::UserDefault(_) => ProfileWriteTarget::MachineRules,
+            QueuedWrite::ProfileEdit { .. } => ProfileWriteTarget::LibraryProfile,
+        }
+    }
+}
+
+/// A write in the order. Two spellings of one profile name are one profile:
+/// the key is the lower-cased name.
+#[derive(Debug, Clone)]
+pub struct OrderedWrite {
     pub key: String,
     /// Grows with every write made; a profile's newer write has the larger one.
     pub seq: u64,
+    pub write: QueuedWrite,
 }
 
 /// Profile file writes, one at a time and in the order they were made. Two
 /// quick edits would otherwise run on two workers in either order, and the
 /// older one could land last. Nothing is merged: two writes of one profile
-/// both stay queued. `W` is the shell's handle for running one write.
-#[derive(Debug)]
-pub struct ProfileWriteOrder<W> {
-    running: Option<W>,
-    waiting: VecDeque<W>,
+/// both stay queued.
+#[derive(Debug, Default)]
+pub struct ProfileWriteOrder {
+    running: Option<OrderedWrite>,
+    waiting: VecDeque<OrderedWrite>,
     next_seq: u64,
+    /// The newest write that landed, per profile key: a failure older than it
+    /// is stale.
+    landed: HashMap<String, u64>,
 }
 
-impl<W> Default for ProfileWriteOrder<W> {
-    fn default() -> Self {
-        Self {
-            running: None,
-            waiting: VecDeque::new(),
-            next_seq: 0,
-        }
-    }
-}
-
-impl<W: Clone> ProfileWriteOrder<W> {
-    /// Queue a write of the profile `name`; `handle` makes the shell's handle
-    /// from the write's ticket. Returns the write to start now when nothing
-    /// is running, else keeps it for [`Self::finished`].
-    pub fn submit(
-        &mut self,
-        name: &str,
-        handle: impl FnOnce(ProfileWriteTicket) -> W,
-    ) -> Option<W> {
+impl ProfileWriteOrder {
+    /// Queue `write` for the profile `name`. Returns the write to start now
+    /// when nothing is running, else keeps it for [`Self::finished`].
+    pub fn submit(&mut self, name: &str, write: QueuedWrite) -> Option<OrderedWrite> {
         self.next_seq += 1;
-        let write = handle(ProfileWriteTicket {
+        let write = OrderedWrite {
             key: name.to_lowercase(),
             seq: self.next_seq,
-        });
+            write,
+        };
         if self.running.is_some() {
             self.waiting.push_back(write);
             None
@@ -69,7 +85,7 @@ impl<W: Clone> ProfileWriteOrder<W> {
     }
 
     /// The running write ended; returns the next one to start, if any.
-    pub fn finished(&mut self) -> Option<W> {
+    pub fn finished(&mut self) -> Option<OrderedWrite> {
         self.running = None;
         let next = self.waiting.pop_front()?;
         self.running = Some(next.clone());
@@ -77,12 +93,12 @@ impl<W: Clone> ProfileWriteOrder<W> {
     }
 
     /// The write handed to a worker that has not reported yet.
-    pub fn running(&self) -> Option<&W> {
+    pub fn running(&self) -> Option<&OrderedWrite> {
         self.running.as_ref()
     }
 
     /// The running write and every waiting one, oldest first.
-    pub fn pending(&self) -> Vec<W> {
+    pub fn pending(&self) -> Vec<OrderedWrite> {
         self.running
             .iter()
             .chain(self.waiting.iter())
@@ -92,6 +108,28 @@ impl<W: Clone> ProfileWriteOrder<W> {
 
     pub fn is_idle(&self) -> bool {
         self.running.is_none() && self.waiting.is_empty()
+    }
+
+    /// The write `seq` of the profile `key`, to `target`, ended: what that
+    /// changes. A failure older than a write of the same profile that landed
+    /// changes nothing, so a late report ends as the worker's in-order
+    /// reports would.
+    pub fn end(
+        &mut self,
+        target: ProfileWriteTarget,
+        key: &str,
+        seq: u64,
+        end: ProfileWriteEnd<'_>,
+    ) -> ProfileWriteDecision {
+        let landed = self.landed.get(key).copied().unwrap_or(0);
+        match end {
+            ProfileWriteEnd::Failed(_) if seq < landed => ProfileWriteDecision::Unchanged,
+            ProfileWriteEnd::Landed => {
+                self.landed.insert(key.to_string(), landed.max(seq));
+                target.decide(key, end)
+            }
+            _ => target.decide(key, end),
+        }
     }
 }
 
@@ -152,8 +190,15 @@ impl ProfileWriteTarget {
 mod tests {
     use super::*;
 
-    fn submit(order: &mut ProfileWriteOrder<ProfileWriteTicket>, name: &str) -> Option<u64> {
-        order.submit(name, |ticket| ticket).map(|ticket| ticket.seq)
+    fn edit(name: &str) -> QueuedWrite {
+        QueuedWrite::ProfileEdit {
+            name: name.into(),
+            edit: RuleEdit::ResetToShipped,
+        }
+    }
+
+    fn submit(order: &mut ProfileWriteOrder, name: &str) -> Option<u64> {
+        order.submit(name, edit(name)).map(|write| write.seq)
     }
 
     #[test]
@@ -165,7 +210,7 @@ mod tests {
         let pending: Vec<(String, u64)> = order
             .pending()
             .into_iter()
-            .map(|t| (t.key, t.seq))
+            .map(|w| (w.key, w.seq))
             .collect();
         assert_eq!(
             pending,
@@ -176,10 +221,10 @@ mod tests {
             ],
             "running first, then waiting oldest first; nothing merged"
         );
-        assert_eq!(order.finished().map(|t| t.seq), Some(2));
-        assert_eq!(order.running().map(|t| t.seq), Some(2));
-        assert_eq!(order.finished().map(|t| t.seq), Some(3));
-        assert_eq!(order.finished(), None);
+        assert_eq!(order.finished().map(|w| w.seq), Some(2));
+        assert_eq!(order.running().map(|w| w.seq), Some(2));
+        assert_eq!(order.finished().map(|w| w.seq), Some(3));
+        assert!(order.finished().is_none());
         assert!(order.is_idle());
         assert_eq!(
             submit(&mut order, "P"),
@@ -218,6 +263,44 @@ mod tests {
             assert_eq!(
                 target.decide("company", ProfileWriteEnd::RanElsewhere),
                 D::Unchanged
+            );
+        }
+    }
+
+    /// New Project's drain fails write 1 of a profile, write 2 of it lands,
+    /// and only then does the drain's report arrive: it changes nothing. A
+    /// failure of another profile, or one newer than the landed write, still
+    /// shows.
+    #[test]
+    fn a_failure_older_than_a_landed_write_of_its_profile_changes_nothing() {
+        use ProfileWriteDecision as D;
+        use ProfileWriteTarget::{LibraryProfile, MachineRules};
+        for (target, name) in [(LibraryProfile, "Company"), (MachineRules, "User Default")] {
+            let mut order = ProfileWriteOrder::default();
+            let first = order.submit(name, edit(name)).unwrap();
+            let _ = order.finished();
+            let second = order.submit(name, edit(name)).unwrap();
+            assert!(second.seq > first.seq);
+
+            assert_ne!(
+                order.end(target, &second.key, second.seq, ProfileWriteEnd::Landed),
+                D::Unchanged
+            );
+            let late = ProfileWriteEnd::Failed("disk full");
+            assert_eq!(
+                order.end(target, &first.key, first.seq, late),
+                D::Unchanged,
+                "{name}: the stale failure"
+            );
+            assert_ne!(
+                order.end(target, "other", first.seq, late),
+                D::Unchanged,
+                "{name}: another profile's failure"
+            );
+            assert_ne!(
+                order.end(target, &second.key, second.seq + 1, late),
+                D::Unchanged,
+                "{name}: a newer failure"
             );
         }
     }

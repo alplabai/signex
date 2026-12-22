@@ -5,7 +5,8 @@
 //! profile, not in `prefs.json`. `DocumentState::machine_rules` is the
 //! in-memory copy the ERC run and the dialog read; every edit updates it and
 //! queues a write of the profile. File IO
-//! runs in a `Task`, one write at a time (see `ProfileWriteQueue`), and the
+//! runs in a `Task`, one write at a time (`DocumentState::profile_writes`
+//! holds their order), and the
 //! quit path waits for the queue (`wait_for_profile_writes_then`).
 
 use std::sync::Arc;
@@ -293,8 +294,8 @@ fn submit_profile_write(app: &mut Signex, key: &str, write: QueuedWrite) -> Task
         }
         return Task::none();
     }
-    match app.ui_state.profile_writes.submit(key, write) {
-        Some(dispatch) => run_profile_write(dispatch),
+    match app.document_state.order_profile_write(key, write) {
+        Some(write) => run_profile_write(app.join_profile_write(write)),
         None => Task::none(),
     }
 }
@@ -308,11 +309,10 @@ fn handle_profile_write_finished(
         crate::diagnostics::log_warning(why);
     }
     let ended = app
-        .ui_state
-        .profile_writes
-        .running()
-        .map(|d| (d.target(), d.key.clone()));
-    if let Some((target, key)) = ended {
+        .document_state
+        .running_profile_write()
+        .map(|w| (w.write.target(), w.key.clone(), w.seq));
+    if let Some((target, key, seq)) = ended {
         let end = match result {
             Err(why) => ProfileWriteEnd::Failed(why),
             // Another runner already ran this write; that says nothing
@@ -320,15 +320,15 @@ fn handle_profile_write_finished(
             Ok(WriteOutcome::Skipped) => ProfileWriteEnd::RanElsewhere,
             Ok(WriteOutcome::Done(_)) => ProfileWriteEnd::Landed,
         };
-        app.end_profile_write(target, &key, end);
+        app.end_profile_write(target, &key, seq, end);
     }
     if let Ok(WriteOutcome::Done(Some(profile))) = result {
         app.ui_state
             .profile_manager
             .replace_profile(profile.as_ref().clone());
     }
-    match app.ui_state.profile_writes.finished() {
-        Some(next) => run_profile_write(next),
+    match app.document_state.finish_profile_write() {
+        Some(next) => run_profile_write(app.join_profile_write(next)),
         None => {
             let manager = &mut app.ui_state.profile_manager;
             // A listing held back (even the first one, before the pane
@@ -342,7 +342,7 @@ fn handle_profile_write_finished(
 }
 
 fn wait_for_profile_writes_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
-    let pending = app.ui_state.profile_writes.pending();
+    let pending = pending_profile_writes(app);
     let Some(dir) = rule_profiles::profiles_dir().filter(|_| !pending.is_empty()) else {
         return next;
     };
@@ -360,7 +360,8 @@ fn wait_for_profile_writes_then(app: &mut Signex, next: Task<Message>) -> Task<M
 }
 
 fn pending_profile_writes(app: &Signex) -> Vec<Dispatch> {
-    app.ui_state.profile_writes.pending()
+    let writes = app.document_state.queued_profile_writes().into_iter();
+    writes.map(|write| app.join_profile_write(write)).collect()
 }
 
 fn insert_rule_source(
