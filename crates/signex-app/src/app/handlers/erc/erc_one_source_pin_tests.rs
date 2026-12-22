@@ -3,12 +3,15 @@
 //! after a full run, a live check, a tab switch, an edit and a clear, each
 //! driven through `update`. The ignored probes ask candidates 3 to 5 and Q3
 //! of the ERC readers map (`perf/hex/erc-readers.md`) for the behaviour a
-//! person expects; they are run on their own.
+//! person expects; they are run on their own. The last section covers the
+//! rest of #4198's "Done when": no run yet, a run with zero findings, a late
+//! result after a project close or switch or a Clear, and the panel against
+//! `check_erc`.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use signex_erc::{LocationSpace, RuleKind, Violation};
+use signex_erc::{LocationSpace, RuleKind, Severity, Violation};
 use signex_types::format::SnxSchematic;
 use signex_types::schematic::{
     ChildSheet, FillType, HarnessConnector, HarnessEntry, HarnessWire, Label, LabelType, Point,
@@ -18,11 +21,13 @@ use uuid::Uuid;
 
 use super::LiveErcMsg;
 use super::erc_page_frame_tests::run_erc;
+use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::document_files::restore_commit_tests::collect_messages;
-use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::handlers::menu::export::tests::{add_project, app_workspace};
 use crate::app::state::WindowKind;
 use crate::app::{EditMsg, ErcMsg, Message, ProjectMsg, Signex, UiMsg, WindowMsg};
 use crate::dock::DockMessage;
+use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
 use crate::panels::{ErcDiagnosticEntry, ErcWaiverMsg, HarnessPanelMsg, PanelMsg};
 use crate::tab_bar::TabMessage;
@@ -150,6 +155,24 @@ impl Rig {
         let opened = WindowMsg::UndockedTabOpened { path, id };
         let _ = self.app.update(Message::Window(opened));
         id
+    }
+
+    /// Close the rig's project, as File > Close Project does, with its sheets.
+    fn close_the_project(&mut self) {
+        let project_id = self.app.document_state.projects[0].id;
+        let _ = self.app.update(Message::Menu(MenuMessage::CloseProject));
+        let result = self.app.resolve_sheet_refs_blocking();
+        let resolved = ProjectMsg::CloseRefsResolved { project_id, result };
+        let _ = self.app.update(Message::Project(resolved));
+        assert!(
+            self.app.document_state.projects.is_empty(),
+            "the project closed"
+        );
+        let open = |p: &PathBuf| (self.app.document_state.tabs.iter()).any(|t| &t.path == p);
+        assert!(
+            !open(&self.a) && !open(&self.b),
+            "its sheets closed with it"
+        );
     }
 
     /// The findings the core holds for the sheet at `path`.
@@ -485,18 +508,7 @@ fn closing_the_project_leaves_no_findings_of_its_sheets() {
     let mut rig = rig();
     run_erc(&mut rig.app);
     assert!(!rig.rows().is_empty());
-    let project_id = rig.app.document_state.projects[0].id;
-
-    let _ = rig.app.update(Message::Menu(MenuMessage::CloseProject));
-    let result = rig.app.resolve_sheet_refs_blocking();
-    let resolved = ProjectMsg::CloseRefsResolved { project_id, result };
-    let _ = rig.app.update(Message::Project(resolved));
-    assert!(
-        rig.app.document_state.projects.is_empty(),
-        "the project closed"
-    );
-    let open = |p: &PathBuf| (rig.app.document_state.tabs.iter()).any(|t| &t.path == p);
-    assert!(!open(&rig.a) && !open(&rig.b), "its sheets closed with it");
+    rig.close_the_project();
 
     let cache = &rig.app.document_state.erc.violations_by_path;
     assert!(!cache.contains_key(&rig.a), "a's findings went");
@@ -710,4 +722,243 @@ fn the_main_windows_harness_rows_stay_on_its_sheet_after_an_edit_in_a_detached_w
     assert!(!in_window.is_empty());
     assert_eq!(in_window, rig.drawable(&rig.b, |v| !involves(v, loose_b)));
     assert_eq!(rig.markers(), rig.drawable(&rig.a, |_| true), "main: a's");
+}
+
+// ---- #4198 "Done when": no run, zero findings, late results, parity ----
+
+/// Select `connector` on the main canvas, as a click does, and build the
+/// main window's Harness panel for it.
+fn select_connector(app: &mut Signex, connector: Uuid) {
+    app.interaction_state.canvas.selected =
+        vec![SelectedItem::new(connector, SelectedKind::HarnessConnector)];
+    app.update_selection_info();
+    rebuild_main_harness_panel(app);
+    let panel = &app.document_view.panel_ctx.harness;
+    assert_eq!(panel.connector.as_ref().map(|c| c.uuid), Some(connector));
+}
+
+/// Whether the main window's Harness panel lists no far-side mismatch.
+fn no_harness_rows(app: &Signex) -> bool {
+    app.document_view.panel_ctx.harness.mismatches.is_empty()
+}
+
+#[test]
+fn before_any_run_no_surface_shows_a_finding_and_nothing_says_a_run_happened() {
+    let mut rig = harness_rig();
+    let app = &rig.app;
+    assert!(app.document_state.erc.violations_by_path.is_empty());
+    assert!(app.document_state.erc.rule_set.is_none());
+    assert!(rig.rows().is_empty(), "no panel row");
+    assert!(rig.markers().is_empty(), "no canvas marker");
+    assert!(app.ui_state.validation_panels.erc_checked.is_none());
+    assert!(!app.erc_results_stale());
+    let panel = &app.document_view.panel_ctx;
+    assert!(!panel.erc_ran, "the panel says no run");
+    assert!(!panel.erc_running);
+    assert!(!panel.erc_results_stale);
+
+    let connector_a = rig.kept;
+    select_connector(&mut rig.app, connector_a);
+    assert!(no_harness_rows(&rig.app), "no harness row");
+}
+
+#[test]
+fn a_run_that_finds_nothing_clears_every_surface_and_still_counts_as_a_run() {
+    let mut rig = harness_rig();
+    let connector_a = rig.kept;
+    run_erc(&mut rig.app);
+    select_connector(&mut rig.app, connector_a);
+    assert!(!no_harness_rows(&rig.app), "the first run's harness rows");
+    assert!(!rig.rows().is_empty());
+    assert!(!rig.markers().is_empty());
+
+    // The project stores no rules, so this machine's are the ones a run
+    // uses: every rule off.
+    let project = rig.app.document_state.active_document_project();
+    assert!(project.is_some_and(|p| p.data.rules.is_none()));
+    let severity = &mut rig.app.document_state.machine_rules.severity;
+    for kind in RuleKind::ALL {
+        severity.insert(kind, Severity::Off);
+    }
+    run_erc(&mut rig.app);
+
+    let erc = &rig.app.document_state.erc;
+    assert!(!erc.running);
+    assert!(
+        erc.violations_by_path.values().all(Vec::is_empty),
+        "the fixture: with every rule off the run finds nothing"
+    );
+    assert!(
+        erc.violations_by_path.contains_key(&rig.a),
+        "the run filed a, with no finding"
+    );
+    assert!(erc.rule_set.is_some(), "the run's rule set");
+    assert!(rig.rows().is_empty(), "no panel row");
+    assert!(rig.markers().is_empty(), "no canvas marker");
+    let app = &rig.app;
+    assert!(!app.erc_results_stale());
+    assert!(app.ui_state.validation_panels.erc_checked.is_some());
+    let panel = &app.document_view.panel_ctx;
+    assert!(panel.erc_ran, "a run with zero findings is a run");
+    assert!(!panel.erc_running);
+    assert!(!panel.erc_results_stale);
+
+    select_connector(&mut rig.app, connector_a);
+    assert!(no_harness_rows(&rig.app), "no harness row");
+}
+
+/// What every surface shows after a late result for a project no longer in
+/// view: nothing filed, no row, no marker, no run.
+fn assert_nothing_landed(rig: &Rig) {
+    let cache = &rig.app.document_state.erc.violations_by_path;
+    assert!(cache.is_empty(), "the late result was refused");
+    assert!(rig.rows().is_empty(), "no panel row");
+    assert!(rig.markers().is_empty(), "no canvas marker");
+    assert!(!rig.app.document_view.panel_ctx.erc_ran);
+}
+
+#[test]
+#[ignore = "probe: #4198, closing the project does not refuse the result of a run that was out"]
+fn a_run_out_when_its_project_closes_lands_nowhere() {
+    let mut rig = rig();
+    let run = rig.app.update(Message::Erc(ErcMsg::Run));
+    assert!(rig.app.document_state.erc.running);
+
+    rig.close_the_project();
+    for message in collect_messages(run) {
+        let _ = rig.app.update(message);
+    }
+
+    assert_nothing_landed(&rig);
+}
+
+#[test]
+#[ignore = "probe: #4198, another project coming into view does not refuse a run that was out"]
+fn a_run_out_when_another_project_comes_into_view_lands_nowhere() {
+    let mut rig = rig();
+    let run = rig.app.update(Message::Erc(ErcMsg::Run));
+    assert!(rig.app.document_state.erc.running);
+
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    add_project(
+        &mut rig.app,
+        &elsewhere.path().to_string_lossy(),
+        &["x.snxsch"],
+    );
+    let other = rig.app.document_state.projects[1].id;
+    let x = elsewhere.path().join("x.snxsch");
+    let loose = wire((0.0, 0.0), (10.0, 0.0));
+    (rig.app).open_schematic_tab(x.clone(), "x".into(), sheet_of(&[&loose]));
+    rig.select_tab(x);
+    let in_view = rig.app.document_state.active_document_project();
+    assert_eq!(in_view.map(|p| p.id), Some(other), "the other project");
+
+    for message in collect_messages(run) {
+        let _ = rig.app.update(message);
+    }
+
+    assert_nothing_landed(&rig);
+}
+
+#[test]
+fn after_a_clear_and_after_a_late_result_a_selected_connector_lists_no_mismatch() {
+    let mut rig = harness_rig();
+    let connector_a = rig.kept;
+    run_erc(&mut rig.app);
+    select_connector(&mut rig.app, connector_a);
+    assert!(!no_harness_rows(&rig.app), "a's rows from the run");
+
+    rig.clear();
+    select_connector(&mut rig.app, connector_a);
+    assert!(no_harness_rows(&rig.app), "none after Clear");
+
+    run_erc(&mut rig.app);
+    select_connector(&mut rig.app, connector_a);
+    assert!(!no_harness_rows(&rig.app), "a new run's rows");
+    let run = rig.app.update(Message::Erc(ErcMsg::Run));
+    rig.clear();
+    for message in collect_messages(run) {
+        let _ = rig.app.update(message);
+    }
+    select_connector(&mut rig.app, connector_a);
+    assert!(no_harness_rows(&rig.app), "the late result brought none");
+    assert!(rig.app.document_state.erc.violations_by_path.is_empty());
+    assert!(rig.rows().is_empty());
+    assert!(rig.markers().is_empty());
+}
+
+#[test]
+#[ignore = "probe: #4198, Clear rebuilds no Harness panel, so the rows shown outlive it"]
+fn clearing_empties_the_harness_rows_of_the_connector_already_selected() {
+    let mut rig = harness_rig();
+    let connector_a = rig.kept;
+    run_erc(&mut rig.app);
+    select_connector(&mut rig.app, connector_a);
+    assert!(!no_harness_rows(&rig.app), "a's rows from the run");
+
+    rig.clear();
+
+    assert!(no_harness_rows(&rig.app), "the panel in view lists none");
+}
+
+/// A finding as both sides can name it: rule id, sheet file, message.
+type FindingKey = (String, String, String);
+
+fn panel_keys(rows: &[ErcDiagnosticEntry]) -> Vec<FindingKey> {
+    let mut keys: Vec<FindingKey> = (rows.iter())
+        .map(|r| {
+            let sheet = r.sheet_path.display().to_string();
+            (r.rule_id.clone(), sheet, r.message.clone())
+        })
+        .collect();
+    keys.sort();
+    keys
+}
+
+/// What `check_erc document=<sheet>` answers, run to its end, as keys.
+fn check_erc_keys(app: &mut Signex, sheet: &Path) -> Vec<FindingKey> {
+    let id = AppCommandId::new("check_erc").expect("a catalog id");
+    let document = format!("document={}", sheet.display());
+    let args = CommandArgs::parse_operands(&id, &[document.as_str()]).expect("operands parse");
+    let outcome = match app.run_query(&id, &args).expect("a query") {
+        (CommandOutcome::Deferred { ticket }, task) => app.settle_deferred(ticket, task).0,
+        (outcome, _) => outcome,
+    };
+    let report = match outcome {
+        CommandOutcome::Answered(report) => report,
+        other => panic!("not answered: {other:?}"),
+    };
+    let text = |f: &serde_json::Value, field: &str| {
+        let value = f[field].as_str();
+        value
+            .unwrap_or_else(|| panic!("{field} missing: {f}"))
+            .to_string()
+    };
+    let findings = report["findings"].as_array().expect("findings");
+    let mut keys: Vec<FindingKey> = (findings.iter())
+        .map(|f| (text(f, "rule"), text(f, "sheet"), text(f, "message")))
+        .collect();
+    keys.sort();
+    keys
+}
+
+/// Run ERC, then `check_erc` on `a` for the same sheets and rules: the
+/// panel lists what the check answers.
+fn assert_panel_matches_check_erc(mut rig: Rig) {
+    run_erc(&mut rig.app);
+    let shown = panel_keys(rig.rows());
+    assert!(!shown.is_empty(), "the run found something");
+    let a = rig.a.clone();
+    let checked = check_erc_keys(&mut rig.app, &a);
+    assert_eq!(shown, checked, "the panel and check_erc agree");
+}
+
+#[test]
+fn the_panel_after_a_run_lists_what_check_erc_answers_for_two_open_sheets() {
+    assert_panel_matches_check_erc(rig());
+}
+
+#[test]
+fn the_panel_after_a_run_lists_what_check_erc_answers_with_a_closed_child() {
+    assert_panel_matches_check_erc(harness_rig());
 }
