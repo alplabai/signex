@@ -306,8 +306,8 @@ app/core/            (src/ of signex-core after slice 9)
 ├── ports/           what the core's own ports carry that no front end names
 │   ├── effect/      Effect / EffectResult and perform, the single dispatcher (N10)
 │   ├── admission    admission logic only (N12); EffectScope is in signex-io
-│   ├── settings.rs  CoreSettings (slice 4c), later kept in PersonalStore (N11, 5e)
 │   └── mutation_outcome
+├── settings.rs      CoreSettings (slice 4c), later kept in PersonalStore (N11, 5e)
 ├── project/         project_id, loaded_project, pending_library
 ├── document/        document_key, document_ids, dirty_documents, document_times,
 │                    undo_groups; the DocumentKind contract and the boundary
@@ -1053,7 +1053,7 @@ Two items waited for a maintainer decision. One is decided (*amended 2026-11-29*
 - **The 2026-11-02 `docs/DECISIONS.md` row ("an `AppCommandId` behaves the same on every surface").** Its operand clause says operands are filled only by a CLI and no GUI caller sets one. Under this record a front end fills in the document, the targets and the form defaults as operands before `execute`. The rest of the row stays. The supersession takes effect at slice 6, which updates the CONTRIBUTING "Commands" bullet and `docs/COMMANDS.md`. It is recorded in `docs/DECISIONS.md` (2026-11-15).
 - **The 2026-11-07 row "one crate owns internationalisation"** stays true for the rendering crate. `signex-i18n-ids` holds ids and arguments only and imports no Fluent or ICU4X.
 - **The accepted host text of "Driven ports"** ("A *host* implements them, owns the adapters and runs `perform(Effect) -> EffectResult`") is superseded by N10 (2026-12-02): `perform` is the core's single dispatcher and calls the ports, the `signex-io-<env>` adapters do the IO, and the shell's effect runner only picks where `perform` runs. Needs its `docs/DECISIONS.md` row.
-- **Epic D7, "`CoreSettings` passed in by every adapter"**, is amended by N11 (2026-12-02): core settings and grants live in the core-owned `PersonalStore`. The core still never reads `prefs.json`. Needs its `docs/DECISIONS.md` row.
+- **Epic D7, "`CoreSettings` passed in by every adapter"**, is amended by N11 (2026-12-02): core settings and grants live in the core-owned `PersonalStore`. The core still never reads `prefs.json`.
 - **"Formatting moves to the adapter"** for `DocumentTimes` (2026-11-27) is amended (2026-12-02): document date fields are formatted in the core or `signex-output`.
 
 ## Maintainer acks (Caner, 2026-12-02)
