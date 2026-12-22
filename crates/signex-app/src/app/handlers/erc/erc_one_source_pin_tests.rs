@@ -1,25 +1,30 @@
 //! Today's ERC result copies, pinned before `DocumentState::erc` becomes the
 //! one source: the panel rows, the canvas markers and the stale-result guards
 //! after a full run, a live check, a tab switch, an edit and a clear, each
-//! driven through `update`. The ignored probes ask candidates 3 to 5 of the
-//! ERC readers map (`perf/hex/erc-readers.md`) for the behaviour a person
-//! expects; they are run on their own.
+//! driven through `update`. The ignored probes ask candidates 3 to 5 and Q3
+//! of the ERC readers map (`perf/hex/erc-readers.md`) for the behaviour a
+//! person expects; they are run on their own.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use signex_erc::{LocationSpace, Violation};
-use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind, Wire};
+use signex_erc::{LocationSpace, RuleKind, Violation};
+use signex_types::format::SnxSchematic;
+use signex_types::schematic::{
+    ChildSheet, FillType, HarnessConnector, HarnessEntry, HarnessWire, Label, LabelType, Point,
+    SchematicSheet, SelectedItem, SelectedKind, SheetPin, Wire,
+};
 use uuid::Uuid;
 
 use super::LiveErcMsg;
 use super::erc_page_frame_tests::run_erc;
 use crate::app::handlers::document_files::restore_commit_tests::collect_messages;
 use crate::app::handlers::menu::export::tests::app_workspace;
-use crate::app::{EditMsg, ErcMsg, Message, ProjectMsg, Signex, WindowMsg};
+use crate::app::state::WindowKind;
+use crate::app::{EditMsg, ErcMsg, Message, ProjectMsg, Signex, UiMsg, WindowMsg};
 use crate::dock::DockMessage;
 use crate::menu_bar::MenuMessage;
-use crate::panels::{ErcDiagnosticEntry, PanelMsg};
+use crate::panels::{ErcDiagnosticEntry, HarnessPanelMsg, PanelMsg};
 use crate::tab_bar::TabMessage;
 
 /// Two open sheets of one project, `a` in view. `a` holds the dangling wires
@@ -451,4 +456,211 @@ fn closing_the_project_leaves_no_findings_of_its_sheets() {
     assert!(!cache.contains_key(&rig.b), "b's findings went");
     assert!(rig.rows().is_empty(), "the panel lists nothing");
     assert!(!rig.app.document_view.panel_ctx.erc_ran);
+}
+
+// ---- Q3: an edit in a detached window and the main window's harness rows ----
+
+fn connector(ty: &str, at: Point, names: &[&str]) -> HarnessConnector {
+    HarnessConnector {
+        uuid: Uuid::now_v7(),
+        harness_type: ty.into(),
+        position: at,
+        width: 10.16,
+        entry_pitch: 2.54,
+        rotation: 0.0,
+        entries: (names.iter())
+            .map(|n| HarnessEntry {
+                uuid: Uuid::now_v7(),
+                name: (*n).into(),
+            })
+            .collect(),
+        locked: false,
+    }
+}
+
+fn harness_wire(from: Point, to: Point) -> HarnessWire {
+    HarnessWire {
+        uuid: Uuid::now_v7(),
+        start: from,
+        end: to,
+        locked: false,
+    }
+}
+
+/// On `sheet`, a connector of `names` at `at` whose harness runs to the
+/// typed entry `ty` of the sheet symbol `child` (name, file). Its id.
+fn harness_to_child(
+    sheet: &mut SchematicSheet,
+    ty: &str,
+    names: &[&str],
+    at: Point,
+    child: (&str, &str),
+) -> Uuid {
+    let c = connector(ty, at, names);
+    let symbol_at = Point::new(at.x + 50.0, at.y);
+    let to = Point::new(symbol_at.x, symbol_at.y + 10.0);
+    sheet.harness.wires.push(harness_wire(c.tip_point(), to));
+    let pin = SheetPin {
+        uuid: Uuid::now_v7(),
+        name: ty.into(),
+        direction: String::new(),
+        position: to,
+        rotation: 0.0,
+        auto_generated: false,
+        user_moved: false,
+    };
+    sheet.harness.entry_types.insert(pin.uuid, ty.into());
+    sheet.child_sheets.push(ChildSheet {
+        uuid: Uuid::now_v7(),
+        name: child.0.into(),
+        filename: child.1.into(),
+        position: symbol_at,
+        size: (20.0, 20.0),
+        stroke_width: 0.0,
+        fill: FillType::None,
+        stroke_color: None,
+        fill_color: None,
+        fields_autoplaced: false,
+        pins: vec![pin],
+        instances: Vec::new(),
+        library_sheet: None,
+    });
+    let id = c.uuid;
+    sheet.harness.connectors.push(c);
+    id
+}
+
+/// On `sheet`, the port `ty` at `port` on a harness to a connector of `names`.
+fn port_to_connector(sheet: &mut SchematicSheet, ty: &str, names: &[&str], port: Point) {
+    let c = connector(ty, Point::new(port.x + 25.0, port.y + 5.0), names);
+    sheet.harness.wires.push(harness_wire(port, c.tip_point()));
+    sheet
+        .labels
+        .push(Label::new(ty, port, LabelType::Hierarchical));
+    sheet.harness.connectors.push(c);
+}
+
+/// `a -> b -> c`, `a` and `b` open with `a` in view, `c` only on disk. Each
+/// parent's connector has `CS` where its child's port expects another name,
+/// so a run finds a far-side entry mismatch on `a` and one on `b`. `b` also
+/// holds a loose wire. In the returned rig `kept` is `a`'s connector, `spare`
+/// `b`'s loose wire and `other` `b`'s connector.
+fn harness_rig() -> Rig {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().to_string_lossy().into_owned();
+    let mut app = app_workspace(&root, &["a.snxsch", "b.snxsch", "c.snxsch"]);
+    app.ui_state.first_run_tour_open = false;
+
+    let mut c = sheet_of(&[]);
+    port_to_connector(&mut c, "I2C_BUS", &["SDA", "CS_X"], Point::new(5.0, 5.0));
+    let text = SnxSchematic::new(c).write_string().expect("serialize");
+    std::fs::write(dir.path().join("c.snxsch"), text).expect("write c");
+
+    let loose = wire((150.0, 150.0), (160.0, 150.0));
+    let mut b = sheet_of(&[&loose]);
+    port_to_connector(&mut b, "SPI_BUS", &["SCK", "CS_ADC"], Point::new(5.0, 5.0));
+    let b_connector = harness_to_child(
+        &mut b,
+        "I2C_BUS",
+        &["SDA", "CS"],
+        Point::new(10.0, 100.0),
+        ("c", "c.snxsch"),
+    );
+
+    let mut a = sheet_of(&[]);
+    let a_connector = harness_to_child(
+        &mut a,
+        "SPI_BUS",
+        &["SCK", "CS"],
+        Point::new(10.0, 10.0),
+        ("b", "b.snxsch"),
+    );
+
+    let (a_path, b_path) = (dir.path().join("a.snxsch"), dir.path().join("b.snxsch"));
+    app.open_schematic_tab(a_path.clone(), "a".into(), a);
+    app.open_schematic_tab(b_path.clone(), "b".into(), b);
+    let mut rig = Rig {
+        _dir: dir,
+        app,
+        a: a_path,
+        b: b_path,
+        kept: a_connector,
+        spare: loose.uuid,
+        other: b_connector,
+    };
+    rig.select_tab(rig.a.clone());
+    rig
+}
+
+fn far_mismatch(v: &Violation) -> bool {
+    v.builtin_kind() == Some(RuleKind::HarnessEntryMismatch)
+        && v.tag.as_deref().is_some_and(|t| t.starts_with("far:"))
+}
+
+/// The main window's Harness panel, built again for its selection.
+fn rebuild_main_harness_panel(app: &mut Signex) {
+    let msg = PanelMsg::Harness(HarnessPanelMsg::DefinitionsClosed);
+    let _ = app.update(Message::Dock(DockMessage::Panel(msg)));
+}
+
+#[test]
+#[ignore = "probe: Q3 of the ERC map; expected to fail if the disagreement is real"]
+fn the_main_windows_harness_rows_stay_on_its_sheet_after_an_edit_in_a_detached_window() {
+    let mut rig = harness_rig();
+    let (connector_a, loose_b) = (rig.kept, rig.spare);
+    run_erc(&mut rig.app);
+    assert!(rig.filed(&rig.a).iter().any(far_mismatch), "a's mismatch");
+    assert!(rig.filed(&rig.b).iter().any(far_mismatch), "b's mismatch");
+
+    // The main window's Harness panel shows a's connector and its rows.
+    rig.app.interaction_state.canvas.selected = vec![SelectedItem::new(
+        connector_a,
+        SelectedKind::HarnessConnector,
+    )];
+    rig.app.update_selection_info();
+    rebuild_main_harness_panel(&mut rig.app);
+    let panel = &rig.app.document_view.panel_ctx.harness;
+    assert_eq!(panel.connector.as_ref().map(|c| c.uuid), Some(connector_a));
+    let rows_of_a = panel.mismatches.clone();
+    assert!(!rows_of_a.is_empty(), "a's rows, from a's findings");
+
+    let window = rig.undock(rig.b.clone());
+    let a_revision = rig.app.document_state.engines[&rig.a].revision();
+    let slot = (rig.app.interaction_state.canvases.get_mut(&window)).expect("b's canvas");
+    slot.selected = vec![SelectedItem::new(loose_b, SelectedKind::Wire)];
+    let msg = MenuMessage::command("delete_selection");
+    let _ = rig
+        .app
+        .update(Message::Ui(UiMsg::MenuInWindow { window, msg }));
+
+    let app = &rig.app;
+    let shows_b = matches!(
+        app.ui_state.windows.get(&window),
+        Some(WindowKind::UndockedTab { path, .. }) if path == &rig.b
+    );
+    assert!(shows_b, "b is detached");
+    let b_wires = &app.document_state.engines[&rig.b].document().wires;
+    assert!(b_wires.iter().all(|w| w.uuid != loose_b), "the edit hit b");
+    assert_eq!(
+        app.document_state.engines[&rig.a].revision(),
+        a_revision,
+        "and left a alone"
+    );
+    let main_tab = app.document_state.tabs.get(app.document_state.active_tab);
+    assert_eq!(main_tab.map(|t| &t.path), Some(&rig.a), "a is main's tab");
+    assert_eq!(app.document_state.active_path.as_ref(), Some(&rig.a));
+
+    rebuild_main_harness_panel(&mut rig.app);
+    let panel = &rig.app.document_view.panel_ctx.harness;
+    assert_eq!(panel.connector.as_ref().map(|c| c.uuid), Some(connector_a));
+    assert_eq!(
+        panel.mismatches, rows_of_a,
+        "a's rows come from a's findings"
+    );
+
+    let in_window = &rig.app.interaction_state.canvases[&window].erc_markers;
+    let in_window = sorted(in_window.iter().map(|m| (m.x, m.y)));
+    assert!(!in_window.is_empty());
+    assert_eq!(in_window, rig.drawable(&rig.b, |v| !involves(v, loose_b)));
+    assert_eq!(rig.markers(), rig.drawable(&rig.a, |_| true), "main: a's");
 }
