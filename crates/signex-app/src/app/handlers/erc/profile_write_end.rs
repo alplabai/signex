@@ -23,10 +23,7 @@ impl Signex {
         seq: u64,
         end: ProfileWriteEnd<'_>,
     ) {
-        let decision = self
-            .document_state
-            .decide_profile_write_end(target, key, seq, end);
-        apply_profile_write_decision(self, decision);
+        end_profile_write(self, target, key, seq, end)
     }
 
     /// The writes New Project ran itself or found failed by another runner,
@@ -35,31 +32,18 @@ impl Signex {
     /// landed write changes nothing, and a write already ended changes
     /// nothing again.
     pub(crate) fn end_ran_profile_writes(&mut self, ended: &EndedWrites) {
-        for write in &ended.0 {
-            let end = match &write.failed {
-                Some(why) => ProfileWriteEnd::Failed(why),
-                None => ProfileWriteEnd::Landed,
-            };
-            self.end_profile_write(write.target, &write.key, write.seq, end);
-        }
+        end_ran_profile_writes(self, ended)
     }
 
     /// The writes that failed while the quit ran the queue, each ended as a
     /// failed write of the queue's own worker is.
     pub(crate) fn end_failed_profile_writes(&mut self, failed: &FailedWrites) {
-        for write in &failed.0 {
-            self.end_profile_write(
-                write.target,
-                &write.key,
-                write.seq,
-                ProfileWriteEnd::Failed(&write.why),
-            );
-        }
+        end_failed_profile_writes(self, failed)
     }
 
     /// `write` of the core's order, joined to the gate it runs behind.
     pub(crate) fn join_profile_write(&self, write: OrderedWrite) -> Dispatch {
-        Dispatch::join(write, &self.profile_write_gate)
+        join_profile_write(self, write)
     }
 
     /// The write handed to the worker, ready to run, for tests that run it
@@ -69,6 +53,44 @@ impl Signex {
         let write = self.document_state.running_profile_write()?.clone();
         Some(self.join_profile_write(write))
     }
+}
+
+fn end_profile_write(
+    app: &mut Signex,
+    target: ProfileWriteTarget,
+    key: &str,
+    seq: u64,
+    end: ProfileWriteEnd<'_>,
+) {
+    let decision = app
+        .document_state
+        .decide_profile_write_end(target, key, seq, end);
+    apply_profile_write_decision(app, decision);
+}
+
+fn end_ran_profile_writes(app: &mut Signex, ended: &EndedWrites) {
+    for write in &ended.0 {
+        let end = match &write.failed {
+            Some(why) => ProfileWriteEnd::Failed(why),
+            None => ProfileWriteEnd::Landed,
+        };
+        app.end_profile_write(write.target, &write.key, write.seq, end);
+    }
+}
+
+fn end_failed_profile_writes(app: &mut Signex, failed: &FailedWrites) {
+    for write in &failed.0 {
+        app.end_profile_write(
+            write.target,
+            &write.key,
+            write.seq,
+            ProfileWriteEnd::Failed(&write.why),
+        );
+    }
+}
+
+fn join_profile_write(app: &Signex, write: OrderedWrite) -> Dispatch {
+    Dispatch::join(write, &app.profile_write_gate)
 }
 
 fn apply_profile_write_decision(app: &mut Signex, decision: ProfileWriteDecision) {
