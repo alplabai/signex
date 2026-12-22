@@ -592,7 +592,7 @@ CI installs ast-grep 0.51.3 (`.github/workflows/ci.yml`); another grammar
 version can change the counts, so the script warns when `ast-grep --version`
 differs, and a local run should use the same version.
 
-**On every run (PRs, the merge queue, trunk pushes): Linux** (*decided
+**On every run (PRs and trunk pushes): Linux** (*decided
 2026-12-05*, Hakan: the per-PR cost of three OSes and a base run was too
 high). `check · ubuntu-latest` collects the Linux facts (the workspace and
 the cell worker) of the base and of the head, uploads the head's as
@@ -604,8 +604,8 @@ part of `check`, so `ci · required` stands for it.
   the base's tree and trunk's commit has the head's census rules, lint and
   `dylint.toml` (`verify_facts.sh --same-rules-as`; no lint run at all, the
   common case for a PR). Otherwise (a change to the rules, the lint or its
-  config; a merge-queue entry after the first; a base whose trunk run is not
-  done or not green) the base is checked out in place and linted with
+  config; a base whose trunk run is not done or not green, as when a PR's
+  run starts right after another PR merged) the base is checked out in place and linted with
   the head's tools and shell-own list (`IO_CENSUS_SHELL_OWN`) and `--reuse`
   of trunk's facts, so only the crates that differ between trunk's facts
   and the base are linted. Without usable trunk facts that is a full run.
@@ -663,8 +663,9 @@ the census's name listing), cold about 100 s plus dependencies. On a CI
 runner (4 cores) expect per PR, Linux only: warm cache about 2 to 4 min
 (the nightly download, the base's facts from trunk with no lint run, the
 head's lint run, the census's head and base runs), plus about 1 to 2 min
-when the base's facts must be linted (a merge-queue entry after the first;
-only the crates that differ from trunk's facts), cold about 10 to 15 min
+when the base's facts must be linted (a change to the rules, the lint or its
+config, or a base whose trunk run is not done or not green; only the crates
+that differ from trunk's facts), cold about 10 to 15 min
 (the nightly download, every dependency checked once with the nightly).
 Every run also rebuilds the dylint driver (`~/.dylint_drivers` is not
 cached); it builds into the cached target directory, so a warm run redoes
