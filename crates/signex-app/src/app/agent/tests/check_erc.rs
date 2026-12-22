@@ -101,7 +101,7 @@ fn no_run_kept(app: &crate::app::Signex, dir: &tempfile::TempDir) {
     let why = app
         .document_state
         .check_runs
-        .keys_of(1, "erc", &project)
+        .baseline_of(1, "erc", &project)
         .unwrap_err();
     assert!(why.contains("no such run"), "{why}");
 }
