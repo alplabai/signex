@@ -21,17 +21,10 @@ use super::super::super::state::rule_profile_ui::{
 };
 use super::super::super::*;
 use super::rule_profiles::blocking;
-use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+use crate::app::core::checks::machine_rules::{MachineRulesOrigin, MachineRulesRefused};
 use crate::rule_profiles::{self, ProfileKind, USER_DEFAULT_PROFILE_NAME};
 
 impl Signex {
-    /// Whether the machine's rules may be edited now. They may not while the
-    /// boot task is still reading them: a write would store defaults over the
-    /// user's file. The ERC dialog says so (`machine_rules_issue`).
-    fn machine_rules_editable(&self) -> bool {
-        machine_rules_editable(self)
-    }
-
     /// Why edits of the machine's rules are not being saved, for the ERC
     /// dialog and the Rule Profiles page.
     pub(crate) fn machine_rules_issue(&self) -> Option<MachineRulesIssue<'_>> {
@@ -187,21 +180,22 @@ impl Signex {
     }
 }
 
-fn machine_rules_editable(app: &Signex) -> bool {
-    if let Some(why) = &app.document_state.machine_rules.locked {
-        crate::diagnostics::log_warning(format!(
-            "The machine's ERC rules are read-only this session: {why}"
-        ));
-        return false;
-    }
-    if app.document_state.machine_rules.loading {
-        crate::diagnostics::log_warning(
-            "The machine's ERC rules are still loading from the User Default profile; \
+/// Log why the core refused an edit of the machine's rules (#3603). The ERC
+/// dialog says so too (`machine_rules_issue`).
+fn log_machine_rules_refused(refused: &MachineRulesRefused) {
+    match refused {
+        MachineRulesRefused::ReadOnly(why) => {
+            crate::diagnostics::log_warning(format!(
+                "The machine's ERC rules are read-only this session: {why}"
+            ));
+        }
+        MachineRulesRefused::Loading => {
+            crate::diagnostics::log_warning(
+                "The machine's ERC rules are still loading from the User Default profile; \
                  try the change again in a moment.",
-        );
-        return false;
+            );
+        }
     }
-    true
 }
 
 fn machine_rules_issue(app: &Signex) -> Option<MachineRulesIssue<'_>> {
@@ -223,27 +217,32 @@ fn set_machine_severity(
     rule: signex_erc::RuleKind,
     severity: signex_erc::Severity,
 ) -> Task<Message> {
-    if !app.machine_rules_editable() {
-        return Task::none();
-    }
-    app.document_state.set_machine_rule_severity(rule, severity);
-    app.persist_machine_rules()
+    let edited = app.document_state.set_machine_rule_severity(rule, severity);
+    persist_machine_rules_edit(app, edited)
 }
 
 fn cycle_machine_pin_cell(app: &mut Signex, row: u8, col: u8) -> Task<Message> {
-    if !app.machine_rules_editable() {
-        return Task::none();
-    }
-    app.document_state.cycle_machine_pin_pair(row, col);
-    app.persist_machine_rules()
+    let edited = app.document_state.cycle_machine_pin_pair(row, col);
+    persist_machine_rules_edit(app, edited)
 }
 
 fn reset_machine_rules(app: &mut Signex) -> Task<Message> {
-    if !app.machine_rules_editable() {
-        return Task::none();
+    let edited = app.document_state.reset_machine_erc_rules();
+    persist_machine_rules_edit(app, edited)
+}
+
+/// Queue the write of an edit the core made, or log why it refused one.
+fn persist_machine_rules_edit(
+    app: &mut Signex,
+    edited: Result<(), MachineRulesRefused>,
+) -> Task<Message> {
+    match edited {
+        Ok(()) => app.persist_machine_rules(),
+        Err(refused) => {
+            log_machine_rules_refused(&refused);
+            Task::none()
+        }
     }
-    app.document_state.reset_machine_erc_rules();
-    app.persist_machine_rules()
 }
 
 fn persist_machine_rules(app: &mut Signex) -> Task<Message> {

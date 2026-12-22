@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="510" viewBox="0 0 960 510" role="img" aria-labelledby="title desc">
+  <title id="title">What action does the evidence justify?</title>
+  <desc id="desc">Principles 1 and 2 define purpose and coverage. Principles 3 through 5 address physical meaning, uncertainty and fitness for purpose. Principles 6 and 7 connect a result to its origin and carry its limits forward. All three inform the engineering decision. Principles 8 through 10 protect user control, recovery and responsibility after delivery throughout the work.</desc>
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; fill: #163047 }
+    .decision { fill: #92e4d8 }
+    .duty { fill: #005e5a }
+    .heading { font-weight: 700; font-size: 22px }
+    .label { font-size: 19px }
+    .num { fill: #006d69; font-size: 17px; font-weight: 700 }
+    .icon { fill: none; stroke: #006d69; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round }
+    .line { fill: none; stroke: #518985; stroke-width: 2.5 }
+    .link { fill: #006d69 }
+    .main { font-size: 29px; font-weight: 700; text-anchor: middle; fill: #ffffff }
+    .kicker { font-size: 15px; font-weight: 700; letter-spacing: 1.6px; text-anchor: middle }
+    .obligation { font-size: 19px; text-anchor: middle; font-weight: 700 }
+  </style>
+
+  <rect width="960" height="510" rx="16" fill="#f4f8fa"/>
+  <g fill="#fff" stroke="#cbdadf" stroke-width="1.5">
+    <rect x="20" y="20" width="296" height="202" rx="12"/>
+    <rect x="332" y="20" width="296" height="202" rx="12"/>
+    <rect x="644" y="20" width="296" height="202" rx="12"/>
+  </g>
+
+  <!-- The three aspects of a decision. Numbers refer to the doctrine. -->
+  <g class="icon" transform="translate(60 58)">
+    <circle r="18"/><circle r="10"/><path d="M0 0 17 -17h6m-6 0v-6"/>
+    <circle r="2.7" class="link" stroke="none"/>
+  </g>
+  <text x="94" y="65" class="heading">Scope</text>
+  <g class="icon" transform="translate(372 58)">
+    <path d="M-18 15V-14M-18 15H20M-12 6 0-5 14-11M0-15V5M-5-15H5M-5 5H5"/>
+    <circle cx="0" cy="-5" r="3" fill="#fff"/>
+  </g>
+  <text x="405" y="65" class="heading">Evidence</text>
+  <g class="icon" transform="translate(684 58)">
+    <path d="M-12-18H5L14-9V18H-12ZM5-18V-9H14M-5-2H7M-5 5H7M-5 12H2"/>
+  </g>
+  <text x="716" y="65" class="heading">Interpretation</text>
+  <path d="M42 91H294M354 91H606M666 91H918" stroke="#d9e4e7"/>
+
+  <g class="num">
+    <text x="42" y="124">01</text><text x="42" y="159">02</text>
+    <text x="354" y="124">03</text><text x="354" y="159">04</text><text x="354" y="194">05</text>
+    <text x="666" y="124">06</text><text x="666" y="159">07</text>
+  </g>
+  <g class="label">
+    <text x="78" y="124">Intended use</text>
+    <text x="78" y="159">Coverage and findings</text>
+    <text x="390" y="124">Physical meaning</text>
+    <text x="390" y="159">Uncertainty</text>
+    <text x="390" y="194">Fitness for purpose</text>
+    <text x="702" y="124">Traceability</text>
+    <text x="702" y="159">Limits on interpretation</text>
+  </g>
+
+  <path class="line" d="M168 222V236Q168 246 178 246H782Q792 246 792 236V222M480 222V268"/>
+  <g class="link">
+    <circle cx="168" cy="222" r="4"/><circle cx="480" cy="222" r="4"/><circle cx="792" cy="222" r="4"/>
+    <path d="M472 261H488L480 271Z"/>
+  </g>
+  <rect x="20" y="272" width="920" height="92" rx="12" fill="#153248"/>
+  <text class="kicker decision" x="480" y="301">ENGINEERING DECISION</text>
+  <text class="main" x="480" y="341">What action does the evidence justify?</text>
+
+  <rect x="20" y="380" width="920" height="110" rx="12" fill="#deefec"/>
+  <text class="kicker duty" x="480" y="414">RESPONSIBILITIES THROUGHOUT THE WORK</text>
+  <path d="M324 435V469M636 435V469" stroke="#9ec7c3" stroke-width="1.5"/>
+  <g class="obligation">
+    <text x="172" y="459"><tspan class="num">08</tspan><tspan dx="10">User control</tspan></text>
+    <text x="480" y="459"><tspan class="num">09</tspan><tspan dx="10">Safe recovery</tspan></text>
+    <text x="788" y="459"><tspan class="num">10</tspan><tspan dx="10">Duty after delivery</tspan></text>
+  </g>
+</svg>
