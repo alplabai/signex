@@ -545,18 +545,48 @@ them, so the rest is on the author.
   document or tab switch) runs the ADR-0003 D2 flush first (the `finish_pending` contract; in code,
   `settle_pending_solve` in the footprint editor and the `SaveBarrier` wait
   for document writes), and undo snapshots are only of finished states.
-- **Persistence:** document writes go through
-  `signex_types::atomic_io::atomic_write`. External input is never
-  `unwrap`ped. Failures reach the Messages panel.
+- **Persistence.** A document write goes through its storage port or, on a
+  path not yet migrated, through `signex_types::atomic_io`. A save of an
+  existing document uses `atomic_write_existing_dir`, which keeps a symlink
+  and refuses a missing folder
+  ([external change](docs/architecture/external-change.md)). Follow the [write ledger](docs/architecture/write-ledger.md) for the
+  current migration stage. New or edited core-scope IO goes through a port
+  under [ADR-0006](docs/architecture/adr-0006-application-core.md) and the
+  [IO census](docs/architecture/io-census.md). Never unwrap external input.
+  Report failures in Messages and through the calling interface.
 - **Files:** production files stay under the god-file cap
   (`scripts/check_file_size.sh`). Split by domain into a folder (`foo/mod.rs`
   plus `foo/<concern>.rs`) without a redundant prefix. One decision, one
   helper.
 
+## Engineering reliability
+
+The [Engineering Reliability Doctrine](docs/ENGINEERING_RELIABILITY.md)
+applies to all contributions. For a change that affects an engineering
+result or user work, follow the result to the person or system that acts on
+it. Check what that recipient would conclude if a required input were
+missing, a calculation failed or the underlying design changed.
+
+- State what the result covers and carry material limitations through
+  summaries, exports and automation. Zero findings alone cannot establish
+  that every required check ran.
+- Preserve the original work on failure. If external effects can be partial,
+  report what changed and what remains uncertain.
+- Test the consequence at the affected boundary. A regression test must
+  detect the loss of the protection it covers.
+
+Use the [review checklist](docs/ENGINEERING_RELIABILITY_GUIDE.md#review-checklist)
+for the relevant cases. The [trunk snapshot](docs/ENGINEERING_RELIABILITY_GUIDE.md#where-trunk-stands)
+distinguishes current behaviour from planned safeguards.
+
 ## Code Style
 
 - Follow existing patterns in the codebase
-- Use `?` for error propagation, not `unwrap()` / `expect()` in production code
+- Propagate recoverable errors with `?` where possible. Never unwrap external
+  input. Production code must not add an unjustified `unwrap`, `expect`,
+  `panic!`, `unreachable!` or process exit. A panic site that expresses a
+  genuine internal invariant must state why it holds. Give each new lint
+  exception a `reason`. See [panic prevention and recovery](docs/ENGINEERING_RELIABILITY_GUIDE.md#panic-prevention-and-recovery).
 - Altium Designer UX is the reference for all user-facing interactions
 - If you're unsure about a design choice, open a draft PR and ask
 - A new `impl Signex` method is one call of a free function of its own module,
