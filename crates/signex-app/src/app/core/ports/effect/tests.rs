@@ -45,6 +45,24 @@ impl StoreRoots for AnyRoots {
     }
 }
 
+/// A journal sink for tests that journal nothing: it refuses every append
+/// (`NotAppended::Refused` with an IO failure), so a test that did journal
+/// sees it fail.
+pub(crate) struct NoJournal;
+
+impl signex_io::JournalSink for NoJournal {
+    fn append(
+        &self,
+        _scope: &EffectScope,
+        _append: signex_io::JournalAppend,
+        reply: Reply<signex_io::JournalOutcome>,
+    ) {
+        reply.send(Err(signex_io::NotAppended::Refused(
+            signex_io::Failure::Io("no journal in this test".into()),
+        )));
+    }
+}
+
 /// The installed ports with `document_store` and, when given, the probe.
 fn ports_with(
     document_store: Box<dyn DocumentStore>,
@@ -53,7 +71,8 @@ fn ports_with(
     let mut ports = InstalledPorts::install(
         PortSet::default()
             .with_document_store(document_store)
-            .with_store_roots(Box::new(AnyRoots)),
+            .with_store_roots(Box::new(AnyRoots))
+            .with_journal_sink(Box::new(NoJournal)),
     )
     .expect("every required port is given");
     ports.probe = probe;
@@ -175,6 +194,7 @@ enum Seen {
     Released(bool),
     Artifact(ArtifactOutcome),
     Placed(ProbeOutcome),
+    Journaled(signex_io::JournalOutcome),
     Lost,
 }
 
@@ -234,6 +254,7 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             Ok(EffectResult::RootReleased(held)) => Seen::Released(held),
             Ok(EffectResult::ArtifactWritten(outcome)) => Seen::Artifact(outcome),
             Ok(EffectResult::ArtifactProbed(outcome)) => Seen::Placed(outcome),
+            Ok(EffectResult::JournalAppended(outcome)) => Seen::Journaled(outcome),
             Err(Lost) => Seen::Lost,
         };
         sink.lock().expect("seen lock").push(seen);
@@ -262,8 +283,9 @@ fn an_absent_optional_port_completes_unsupported_once() {
 }
 
 /// ADR-0006 port table: `DocumentStore` is required, so a set without it,
-/// or without the root store, is refused at install and the shell does not
-/// start (it replaces the `Unsupported` an absent store answered).
+/// or without the root store or the journal sink, is refused at install
+/// and the shell does not start (it replaces the `Unsupported` an absent
+/// store answered).
 #[test]
 fn a_set_without_a_required_port_is_refused_at_install() {
     let no_store = PortSet::default().with_store_roots(Box::new(AnyRoots));
@@ -276,6 +298,14 @@ fn a_set_without_a_required_port_is_refused_at_install() {
     assert_eq!(
         InstalledPorts::install(no_roots).err(),
         Some(MissingPort(RequiredPort::StoreRoots))
+    );
+    let (store, _) = TestStore::new(StoreAnswer::Written);
+    let no_journal = PortSet::default()
+        .with_document_store(Box::new(store))
+        .with_store_roots(Box::new(AnyRoots));
+    assert_eq!(
+        InstalledPorts::install(no_journal).err(),
+        Some(MissingPort(RequiredPort::JournalSink))
     );
     assert!(InstalledPorts::install(PortSet::default()).is_err());
 }
@@ -696,7 +726,8 @@ fn sink_ports() -> InstalledPorts {
         PortSet::default()
             .with_document_store(Box::new(store))
             .with_store_roots(Box::new(AnyRoots))
-            .with_artifact_sink(Box::new(TestSink)),
+            .with_artifact_sink(Box::new(TestSink))
+            .with_journal_sink(Box::new(NoJournal)),
     )
     .expect("every required port is given")
 }

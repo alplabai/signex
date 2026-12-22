@@ -136,9 +136,15 @@ pub enum AgentMsg {
     AnswerGuardEnded { guard: u64 },
     /// The task that appended a project's queued journal lines, from the
     /// queue of `lane`, is done; `failures` is what could not be written, to
-    /// be said in Messages.
+    /// be said in Messages. `project` is the project's folder; `queue` the
+    /// project instance whose queue drained, `None` for a write no queue
+    /// task made (a close, the quit, a line refused before it was queued).
+    /// `owner` is the project instance whose lines these are, `None` when
+    /// no one instance's (the quit, a line of a project not open).
     JournalDrained {
         project: std::path::PathBuf,
+        queue: Option<crate::app::ProjectId>,
+        owner: Option<crate::app::ProjectId>,
         lane: journal::Lane,
         failures: Vec<String>,
     },

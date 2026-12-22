@@ -291,17 +291,19 @@ fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
         }
         AgentMsg::JournalDrained {
             project,
+            queue,
+            owner,
             lane,
             mut failures,
         } => {
             // The admission journal writes at every agent request, so the
-            // window says its failure once per project until it writes
-            // again (#3809 review); a headless run's reply says what its
-            // own request met. The edit and access journals say each one.
+            // window says its failure once per project instance until it
+            // writes again (#3809 review); a headless run's reply says what
+            // its own request met. The edit and access journals say each one.
             if lane == Lane::Admission {
                 failures.dedup();
                 let queue = &mut app.agent.admission_journal;
-                let newly = queue.newly_failing(&project, !failures.is_empty());
+                let newly = queue.newly_failing(owner, &project, !failures.is_empty());
                 if !newly && app.headless_answers().is_none() {
                     failures.clear();
                 }
@@ -309,7 +311,10 @@ fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
             for failure in failures {
                 crate::diagnostics::log_warning(format!("Agent journal: {failure}"));
             }
-            app.agent.queue_of(lane).drained(&project)
+            match queue {
+                Some(drained) => app.agent.queue_of(lane).drained(drained),
+                None => Task::none(),
+            }
         }
         AgentMsg::ListenerStarted { boot_id, endpoint } => {
             // A start that lands after the setting went off, or from a
