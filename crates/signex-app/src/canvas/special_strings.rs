@@ -25,6 +25,26 @@ pub struct SpecialStrings {
 }
 
 impl SpecialStrings {
+    /// The strings of the sheet in the file at `path`: its file name and its
+    /// name (the file stem) come from the path, empty for a path with none.
+    pub fn of_file(
+        metadata: ProjectMetadata,
+        path: &std::path::Path,
+        sheet_number: Option<usize>,
+        sheet_count: usize,
+    ) -> Self {
+        let name =
+            |part: Option<&std::ffi::OsStr>| part.unwrap_or_default().to_string_lossy().to_string();
+        Self {
+            metadata,
+            path: path.to_path_buf(),
+            filename: name(path.file_name()),
+            sheet_name: name(path.file_stem()),
+            sheet_number,
+            sheet_count,
+        }
+    }
+
     /// `text` with its `${TOKEN}`s replaced (title-block template text).
     pub fn resolve(&self, text: &str) -> String {
         signex_output::resolve(text, &self.context())

@@ -6,7 +6,9 @@
 //! board without such rooms gets the report it got before. See
 //! `docs/PCB_ROOMS.md`, "Design rule".
 
-use pcb_geom::{GeomError, ItemRef, PointNm, Polygon, Rejected, checked_body, mm_to_nm};
+use pcb_geom::{
+    GeomError, ItemRef, PointNm, Polygon, Rejected, checked_body, distance_to_ring, mm_to_nm,
+};
 use signex_types::pcb::{Footprint, PcbBoard, Room};
 
 use crate::findings::mm;
@@ -40,27 +42,6 @@ pub fn overhang_nm(room: &Room, footprint: &Footprint) -> Result<i64, GeomError>
         .max()
         .unwrap_or(0);
     Ok(worst.max(0))
-}
-
-/// The distance from `p` to the nearest edge of the closed `ring`, whole nm
-/// rounded up so a part a hair outside never reads as on the edge.
-fn distance_to_ring(ring: &[PointNm], p: PointNm) -> i64 {
-    (0..ring.len())
-        .map(|i| segment_distance(ring[i], ring[(i + 1) % ring.len()], p))
-        .fold(f64::INFINITY, f64::min)
-        .ceil() as i64
-}
-
-fn segment_distance(a: PointNm, b: PointNm, p: PointNm) -> f64 {
-    let (dx, dy) = ((b.x - a.x) as f64, (b.y - a.y) as f64);
-    let (px, py) = ((p.x - a.x) as f64, (p.y - a.y) as f64);
-    let length_sq = dx * dx + dy * dy;
-    let t = if length_sq > 0.0 {
-        ((px * dx + py * dy) / length_sq).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    ((px - t * dx).powi(2) + (py - t * dy).powi(2)).sqrt()
 }
 
 /// Every part outside its room on `board`, unsorted, and the parts whose

@@ -387,7 +387,8 @@ what a headless run reports. A logged violation is worded by
 `signex_drc::findings` (`messages_line`, `describe`), the same words as a
 `check_drc` finding, with lengths divided into mm so a round value reads
 round (`0.2`, #2334). A part outside its room is named by the part and the
-room, and a height or 3D body finding by its parts, in both (#3058). A
+room, a part outside the board (`builtin::part_outside_board`) by the part,
+and a height or 3D body finding by its parts, in both (#3058). A
 report is marked stale when the board's revision moved after it.
 
 The DRC panel's four count tiles are clearance, short, unconnected and

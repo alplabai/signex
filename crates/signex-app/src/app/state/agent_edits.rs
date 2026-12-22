@@ -126,6 +126,12 @@ impl DocumentState {
         self.agent_edits.target.is_some()
     }
 
+    /// An answer that waits on work off the UI thread started (#4114): one
+    /// more in flight, taken back by `agent_edit_landed`.
+    pub(crate) fn agent_edit_started(&mut self) {
+        self.agent_edits.in_flight += 1;
+    }
+
     /// An agent edit's reads or a check's run landed (or was refused): one
     /// fewer in flight.
     pub(crate) fn agent_edit_landed(&mut self) {

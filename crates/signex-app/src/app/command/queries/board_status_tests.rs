@@ -132,3 +132,69 @@ fn violations_leave_out_the_findings_of_a_rule_switched_off() {
     assert_eq!(answer["drc"]["violations"], 1, "{answer}");
     assert_eq!(answer["drc"]["waived"], 0, "{answer}");
 }
+
+/// #4099: a part whose origin is on the board but whose courtyard crosses
+/// the edge is off the board, as `builtin::part_outside_board` finds it.
+#[test]
+fn off_board_counts_a_courtyard_across_the_edge() {
+    use signex_types::pcb::{Footprint, FpGraphic, Point};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    app.ui_state.first_run_tour_open = false;
+    let path = dir.path().join("board.snxpcb");
+    let mut board = signex_types::project::SetupProfile::Standard
+        .pcb(2)
+        .new_board();
+    board.outline = [(0.0, 40.0), (50.0, 40.0), (50.0, 80.0), (0.0, 80.0)]
+        .into_iter()
+        .map(|(x, y)| Point::new(x, y))
+        .collect();
+    let courtyard = FpGraphic {
+        graphic_type: "poly".into(),
+        layer: "TopCourtyard".into(),
+        width: 0.05,
+        start: None,
+        end: None,
+        center: None,
+        mid: None,
+        radius: 0.0,
+        points: [(-2.0, -1.0), (2.0, -1.0), (2.0, 1.0), (-2.0, 1.0)]
+            .into_iter()
+            .map(|(x, y)| Point::new(x, y))
+            .collect(),
+        text: String::new(),
+        font_size: 0.0,
+        position: None,
+        rotation: 0.0,
+        fill: String::new(),
+    };
+    let part = |n: u128, x: f64| -> Footprint {
+        let mut fp: Footprint = serde_json::from_value(serde_json::json!({
+            "uuid": uuid::Uuid::from_u128(n), "reference": format!("U{n}"),
+            "value": "", "footprint_id": "", "position": {"x": x, "y": 60.0},
+            "layer": "TopCopper", "pads": []
+        }))
+        .expect("a footprint");
+        fp.graphics.push(courtyard.clone());
+        fp
+    };
+    // U1 inside; U2's origin at x = 49 is on the board, its courtyard
+    // reaches x = 51.
+    board.footprints = vec![part(1, 25.0), part(2, 49.0)];
+    app.open_pcb_tab(path.clone(), "board.snxpcb".into(), board);
+
+    let id = AppCommandId::new("board_status").expect("a catalog id");
+    let document = format!("document={}", path.display());
+    let args = CommandArgs::parse_operands(&id, &[&document]).expect("operands parse");
+    let answer = match app.run_headless_command_in_test(&id, args).0 {
+        CommandOutcome::Answered(answer) => answer,
+        other => panic!("not answered: {other:?}"),
+    };
+    let off = &answer["parts"]["off_board"];
+    assert_eq!(off["count"], 1, "{answer}");
+    assert_eq!(
+        off["ids"][0],
+        uuid::Uuid::from_u128(2).to_string(),
+        "{answer}"
+    );
+}

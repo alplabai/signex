@@ -274,11 +274,12 @@ pub enum ReadJob {
     ChildSchematic {
         title: String,
     },
+    /// A symbol opened from outside the project tree, read directly from
+    /// disk: the library panel, File > Open, an agent's `open_document`,
+    /// Edit Symbol on a placed part, among others.
+    DirectSymbol,
     /// `from_tree` also checks the file exists first, with the project
     /// tree's own message.
-    Symbol {
-        from_tree: bool,
-    },
     Footprint {
         from_tree: bool,
     },
@@ -295,10 +296,9 @@ impl ReadJob {
             Self::ChildSchematic { title } => {
                 child_checked(path).and_then(|()| read_schematic(path, title))
             }
-            Self::Symbol { from_tree } => {
-                if from_tree {
-                    tree_checked(path)?;
-                }
+            Self::DirectSymbol => {
+                // A failed direct read is this job's own card ("could not read …"); a
+                // project tree open reports through its admitted command (`tree_symbol_read.rs`).
                 read_symbol(path)
             }
             Self::Footprint { from_tree } => {
@@ -316,10 +316,15 @@ fn tree_checked(path: &Path) -> Result<(), OpenFailure> {
     if path.exists() {
         return Ok(());
     }
-    Err(OpenFailure::LogOnly(format!(
+    Err(tree_file_missing(path))
+}
+
+/// What a project tree open says of a file that is not there.
+pub(crate) fn tree_file_missing(path: &Path) -> OpenFailure {
+    OpenFailure::LogOnly(format!(
         "project tree file does not exist: {}",
         path.display()
-    )))
+    ))
 }
 
 fn child_checked(path: &Path) -> Result<(), OpenFailure> {
@@ -368,8 +373,14 @@ fn read_symbol(path: &Path) -> Result<LoadedDocument, OpenFailure> {
     let card = |why: String| OpenFailure::Card(why);
     let bytes =
         std::fs::read(path).map_err(|e| card(format!("could not read {}: {e}", path.display())))?;
+    parse_symbol(path, &bytes)
+}
+
+/// The symbol container `bytes`, read from `path`, as an open document.
+pub(crate) fn parse_symbol(path: &Path, bytes: &[u8]) -> Result<LoadedDocument, OpenFailure> {
+    let card = |why: String| OpenFailure::Card(why);
     // v0.18.4 — auto-detect TOML vs legacy JSON.
-    let (file, repairs) = signex_library::SymbolFile::from_bytes_repairing(&bytes)
+    let (file, repairs) = signex_library::SymbolFile::from_bytes_repairing(bytes)
         .map_err(|e| card(format!("could not parse {}: {e}", path.display())))?;
     // Reported, not ignored: a container that decodes but holds nothing is a
     // different problem from a corrupt one (#532).

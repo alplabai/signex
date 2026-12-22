@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 use signex_app::app::Signex;
+use signex_app::configure::PortSet;
 use signex_app::diagnostics;
 use signex_app::headless::{
     ChangeSnapshot as Snapshot, CommandArgs, CommandRequest, LibraryWriteTarget, RequestSurface,
@@ -42,12 +43,15 @@ impl Session {
     /// checking a project that stores no rules with `rules`, the profile the
     /// run named with `--rules`, else the built-in defaults (#3625: hermetic,
     /// no other profile of the person's is read), and wait until it is
-    /// loaded.
+    /// loaded. `ports` are the configurator's; the run's folder and its
+    /// `--allow-path` roots are bound through them before anything opens, and
+    /// a folder that cannot be bound refuses the run.
     pub fn start(
         project: PathBuf,
         policy: Policy,
         run_id: String,
         rules: Option<&RunRuleProfile>,
+        ports: PortSet,
     ) -> Result<Self, String> {
         let (project_dir, roots) = folder_and_roots(&project)?;
         let paths = vec![project.clone()];
@@ -58,6 +62,9 @@ impl Session {
         .map_err(|error| error.to_string())?;
         // Relative library paths are read against this project alone (#4048).
         app.scope_libraries_to_run(project.clone());
+        app.configure_ports(ports)
+            .map_err(|missing| missing.to_string())?;
+        app.bind_run_roots(&project_dir, &policy.allow_paths)?;
         let mut driver = TaskDriver::new();
         driver
             .settle(&mut app, boot)

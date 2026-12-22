@@ -28,6 +28,9 @@ enum Surface<'a> {
     /// A Component Preview, Library Browser or Project tab: it has no camera
     /// of its own, so it has no zoom or cursor to report (#1818).
     NoCamera,
+    /// A full-window surface covers the window (#4109): the zoom and cursor
+    /// are the ones it says of its own view, else the no-camera values.
+    Extension(Option<crate::extension::StatusReadout>),
     Pcb,
     Schematic,
 }
@@ -112,6 +115,15 @@ impl Signex {
         status_tool(self, window_id)
     }
 
+    /// What a full-window surface covering `window_id` puts on its status
+    /// bar, written out (#4109); `None` while no surface covers it.
+    pub(crate) fn status_extension(
+        &self,
+        window_id: iced::window::Id,
+    ) -> Option<crate::status_bar::ExtensionReadout> {
+        status_extension(self, window_id)
+    }
+
     /// The zoom, in percent, of the canvas `window_id` is showing.
     pub(crate) fn status_zoom(&self, window_id: iced::window::Id) -> f64 {
         status_zoom(self, window_id)
@@ -127,7 +139,28 @@ impl Signex {
     }
 }
 
+/// What the full-window surface on screen says of its own view, if one
+/// covers `window_id` (the main window): `Some(None)` is a surface that says
+/// nothing; `None` is no surface.
+fn surface_status_readout(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Option<Option<crate::extension::StatusReadout>> {
+    if app.ui_state.main_window_id != Some(window_id) {
+        return None;
+    }
+    let kind = app.full_window_surface()?;
+    let ctx = &app.document_view.panel_ctx;
+    let cx = crate::extension::ViewContext::new(&ctx.tokens, &ctx.i18n)
+        .with_documents(crate::extension::DocumentReader::of(app))
+        .with_text_scale(ctx.text_scale);
+    Some(app.extensions.status_readout_full_window(kind, cx))
+}
+
 fn status_surface(app: &Signex, window_id: iced::window::Id) -> Surface<'_> {
+    if let Some(readout) = surface_status_readout(app, window_id) {
+        return Surface::Extension(readout);
+    }
     let docs = &app.document_state;
     if let Some(tab) = docs.tab_shown_in_window(window_id, &app.ui_state) {
         if tab.kind.as_component_editor().is_some()
@@ -159,6 +192,23 @@ fn status_surface(app: &Signex, window_id: iced::window::Id) -> Surface<'_> {
     } else {
         Surface::Schematic
     }
+}
+
+fn status_extension(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Option<crate::status_bar::ExtensionReadout> {
+    let Surface::Extension(readout) = app.status_surface(window_id) else {
+        return None;
+    };
+    let readout = readout.unwrap_or_default();
+    let i18n = &app.ui_state.i18n;
+    Some(crate::status_bar::ExtensionReadout {
+        left: readout.left.as_ref().map(|text| text.render(i18n)),
+        right: readout.right.as_ref().map(|text| text.render(i18n)),
+        has_cursor: readout.cursor_mm.is_some(),
+        has_zoom: readout.zoom_percent.is_some(),
+    })
 }
 
 fn status_symbol_editor(app: &Signex, window_id: iced::window::Id) -> Option<&SymbolDocument> {
@@ -233,7 +283,7 @@ fn status_grid(app: &Signex, window_id: iced::window::Id) -> StatusGrid {
                 extra: false,
             };
         }
-        Surface::NoCamera | Surface::Pcb | Surface::Schematic => {}
+        Surface::NoCamera | Surface::Extension(_) | Surface::Pcb | Surface::Schematic => {}
     }
     let owner = (ui.main_window_id != Some(window_id)).then_some(window_id);
     let (size_mm, extra) =
@@ -273,6 +323,9 @@ fn status_zoom(app: &Signex, window_id: iced::window::Id) -> f64 {
         Surface::SymbolEditor(editor) => editor.gui.camera.zoom_percent(),
         Surface::FootprintEditor(editor) => editor.gui.state.zoom_percent(),
         Surface::NoCamera => NO_CAMERA_ZOOM_PERCENT,
+        Surface::Extension(readout) => readout
+            .and_then(|readout| readout.zoom_percent)
+            .unwrap_or(NO_CAMERA_ZOOM_PERCENT),
         Surface::Pcb => app
             .interaction_state
             .pcb_canvas_for_window(window_id)
@@ -290,6 +343,9 @@ fn status_cursor(app: &Signex, window_id: iced::window::Id) -> (f64, f64) {
         Surface::SymbolEditor(editor) => editor.gui.cursor_mm.unwrap_or_default(),
         Surface::FootprintEditor(editor) => editor.gui.state.cursor_mm.unwrap_or_default(),
         Surface::NoCamera => (0.0, 0.0),
+        Surface::Extension(readout) => readout
+            .and_then(|readout| readout.cursor_mm)
+            .unwrap_or((0.0, 0.0)),
         // On a board, from its origin with Y up (#2384).
         Surface::Pcb => app.pcb_for_window(window_id).map_or((x, y), |board| {
             // The sketch canvas keeps its own cursor (main window only).

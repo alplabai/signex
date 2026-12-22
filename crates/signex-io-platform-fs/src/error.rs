@@ -143,7 +143,7 @@ impl fmt::Display for ConfineError {
             Self::Outside => f.write_str("it is outside the confined folder, or a link out of it"),
             Self::Link => f.write_str("it is a link, or changed since it was checked"),
             Self::NotAFile => f.write_str("it is not a regular file"),
-            Self::TooLarge { max_bytes } => write!(f, "it is larger than {max_bytes} bytes"),
+            Self::TooLarge { max_bytes } => write!(f, "it is larger than {}", size(*max_bytes)),
             Self::AlreadyExists => f.write_str("something is already there"),
             Self::ReadOnly(cause) => write!(f, "it is read-only: {cause}"),
             Self::PermissionNeeded(cause) => write!(f, "access was not granted: {cause}"),
@@ -162,6 +162,19 @@ impl fmt::Display for ConfineError {
             Self::Io(cause) => cause.fmt(f),
         }
     }
+}
+
+/// `bytes` in the largest binary unit that holds it exactly ("1 GiB",
+/// "512 KiB"), else in bytes, so a message never rounds a limit.
+fn size(bytes: u64) -> String {
+    const UNITS: [(u64, &str); 3] = [(1 << 30, "GiB"), (1 << 20, "MiB"), (1 << 10, "KiB")];
+    UNITS
+        .iter()
+        .find(|(unit, _)| bytes >= *unit && bytes.is_multiple_of(*unit))
+        .map_or_else(
+            || format!("{bytes} bytes"),
+            |(unit, name)| format!("{} {name}", bytes / unit),
+        )
 }
 
 impl std::error::Error for ConfineError {

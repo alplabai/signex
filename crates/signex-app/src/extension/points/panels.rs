@@ -28,9 +28,27 @@ pub enum PanelBodyMode {
     Fill,
 }
 
+/// Who draws an extension panel's header row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum PanelChrome {
+    /// The host draws the title bar: the panel's name, its actions and the
+    /// controls of the place it is in.
+    #[default]
+    Host,
+    /// The panel gives its header content (`ExtensionView::view_with_header`)
+    /// and the host draws one row with it in the dock, a floating card or a
+    /// panel window: the content, then the host's controls, with the row as
+    /// the handle that moves a floating card or panel window. There is no
+    /// title bar and no second row. A panel that gives no header gets the
+    /// title bar. A collapsed panel is a tab on the rail, which has no title
+    /// bar either.
+    OwnHeader,
+}
+
 /// One extension panel, as the dock holds it: its layout key, the catalog
-/// id of its tab title, the dock region it opens into and how its body is
-/// mounted. `Copy`, so it travels in [`PanelKind::Extension`] like a
+/// id of its tab title, the dock region it opens into, how its body is
+/// mounted and who draws its header. `Copy`, so it travels in [`PanelKind::Extension`] like a
 /// built-in kind. Two kinds are the same panel when their key, title and
 /// home are; the body mode is the registration's, which the dock reads back
 /// from the host.
@@ -40,6 +58,7 @@ pub struct ExtensionPanelKind {
     title: MessageId,
     home: PanelPosition,
     body: PanelBodyMode,
+    chrome: PanelChrome,
 }
 
 impl PartialEq for ExtensionPanelKind {
@@ -68,6 +87,18 @@ impl ExtensionPanelKind {
     /// How the host mounts the body.
     pub fn body(self) -> PanelBodyMode {
         self.body
+    }
+
+    /// This panel with its header drawn by `chrome`. Register the result
+    /// with [`Panels::set`]; [`PanelChrome::Host`] is the default.
+    #[must_use]
+    pub const fn with_chrome(self, chrome: PanelChrome) -> Self {
+        Self { chrome, ..self }
+    }
+
+    /// Who draws the panel's header row.
+    pub fn chrome(self) -> PanelChrome {
+        self.chrome
     }
 
     /// The stable layout key (`ext.<name>.<local>`), saved in the dock
@@ -175,6 +206,7 @@ impl Panels {
             title,
             home,
             body: PanelBodyMode::Scrolled,
+            chrome: PanelChrome::Host,
         };
         self.entries.push(PanelEntry {
             kind,

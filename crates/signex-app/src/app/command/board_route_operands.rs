@@ -3,9 +3,11 @@
 //! router, on the board `document` names. The points count from the board
 //! origin with Y up; a point also takes a pad as `<designator>.<pad>`. The
 //! route is planned and landed by `handlers::pcb_tool::route_order` as one
-//! undo step, and answered with the tracks, vias and pads it made. See
-//! `docs/CLI.md`, "Routing a board".
+//! undo step, and answered with the tracks, vias and pads it made and the
+//! DRC findings that copper made (`copper_findings`), once that check lands
+//! off the UI thread (#4114). See `docs/CLI.md`, "Routing a board".
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use iced::Task;
@@ -19,12 +21,17 @@ use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::board_copper_layers;
 use uuid::Uuid;
 
+use super::copper_findings::{self, CheckFailure, CheckedAnswer, CopperCheck};
 use super::operand_handlers::refused;
 use super::operand_mm::operand_mm;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
-use crate::app::handlers::pcb_tool::{RouteLanded, RouteMade, RouteOrder, ViaOrder, tool_refusal};
+use crate::app::agent::CheckedEdit;
+use crate::app::handlers::pcb_tool::{
+    RouteCheck, RouteLanded, RouteMade, RouteOrder, ViaLanded, ViaOrder, tool_refusal,
+};
 use crate::app::pcb_tools::BoardPlaceTool;
+use crate::keymap::AppCommandId;
 
 use super::Ran;
 
@@ -35,33 +42,55 @@ fn disabled(reason: Translatable) -> Ran {
 /// `place_board_track document=.. start=.. end=.. [through=..] [layer=..]
 /// [width=..] [net=..] [corner=..] [dry_run=..]`.
 pub(super) fn place_board_track(app: &mut Signex, args: &CommandArgs) -> Ran {
-    route(app, args, BoardPlaceTool::Track)
+    route(app, args, (BoardPlaceTool::Track, "place_board_track"))
 }
 
 /// `place_board_quick_route`, as `place_board_track`: straight legs at the
 /// rule width, other nets not avoided.
 pub(super) fn place_board_quick_route(app: &mut Signex, args: &CommandArgs) -> Ran {
-    route(app, args, BoardPlaceTool::QuickRoute)
+    route(
+        app,
+        args,
+        (BoardPlaceTool::QuickRoute, "place_board_quick_route"),
+    )
 }
 
 /// `place_board_route`, as `place_board_track` with `mode=walkaround|shove`.
 pub(super) fn place_board_route(app: &mut Signex, args: &CommandArgs) -> Ran {
-    route(app, args, BoardPlaceTool::InteractiveRouting)
+    route(
+        app,
+        args,
+        (BoardPlaceTool::InteractiveRouting, "place_board_route"),
+    )
 }
 
 /// `place_board_diff_pair document=.. net=.. start=.. end=.. [through=..]
 /// [layer=..] [corner=..] [dry_run=..]`.
 pub(super) fn place_board_diff_pair(app: &mut Signex, args: &CommandArgs) -> Ran {
-    route(app, args, BoardPlaceTool::DiffPairRouting)
+    route(
+        app,
+        args,
+        (BoardPlaceTool::DiffPairRouting, "place_board_diff_pair"),
+    )
 }
 
 /// `place_board_multi_route document=.. nets=a,b,.. start=.. end=..
 /// [through=..] [layer=..] [corner=..] [dry_run=..]`.
 pub(super) fn place_board_multi_route(app: &mut Signex, args: &CommandArgs) -> Ran {
-    route(app, args, BoardPlaceTool::MultiRoute)
+    route(
+        app,
+        args,
+        (BoardPlaceTool::MultiRoute, "place_board_multi_route"),
+    )
 }
 
-fn route(app: &mut Signex, args: &CommandArgs, tool: BoardPlaceTool) -> Ran {
+/// The route command `id` with the tool `tool`: it lands at once and is
+/// answered once the check of its copper lands (`copper_findings`).
+fn route(app: &mut Signex, args: &CommandArgs, (tool, id): (BoardPlaceTool, &str)) -> Ran {
+    let command = match copper_findings::checked_command(id) {
+        Ok(command) => command,
+        Err(refusal) => return refusal,
+    };
     let path = match app.editable_named_board(args) {
         Ok(path) => path,
         Err(reason) => return refused(reason),
@@ -78,6 +107,7 @@ fn route(app: &mut Signex, args: &CommandArgs, tool: BoardPlaceTool) -> Ran {
         removed,
         glossed,
         gloss_skipped,
+        check,
     } = match app.run_route_order(&path, &order) {
         Ok(landed) => landed,
         Err(why) => return disabled(why),
@@ -86,6 +116,7 @@ fn route(app: &mut Signex, args: &CommandArgs, tool: BoardPlaceTool) -> Ran {
         return refused("the board is not open");
     };
     let mut answer = route_answer(board, &path, &order, &made);
+    let check = route_drc(&path, check, board, &made);
     let removed: Vec<String> = removed.iter().map(|id| id.uuid().to_string()).collect();
     answer["removed"] = json!(removed);
     let ids = |uuids: &[Uuid]| uuids.iter().map(Uuid::to_string).collect::<Vec<_>>();
@@ -94,12 +125,33 @@ fn route(app: &mut Signex, args: &CommandArgs, tool: BoardPlaceTool) -> Ran {
     if let Some(skip) = gloss_skipped {
         answer["gloss_skipped"] = json!(skip);
     }
-    (CommandOutcome::Answered(answer), Task::none())
+    let edit = route_edit((&command, args), &path, answer);
+    copper_findings::answer_route(app, edit, check)
+}
+
+/// What a route or via command's answer waits on: the command run with
+/// `args` on the board at `path`, and its `answer` so far.
+fn route_edit<'a>(
+    (command, args): (&'a AppCommandId, &'a CommandArgs),
+    path: &'a Path,
+    answer: Value,
+) -> CheckedEdit<'a> {
+    CheckedEdit {
+        command,
+        args,
+        board: path,
+        answer,
+        shape: CheckedAnswer::Route,
+    }
 }
 
 /// `place_board_via document=.. at=.. [net=..] [layers=..]
 /// [via_diameter=..] [via_drill=..] [dry_run=..]`.
 pub(super) fn place_board_via(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let command = match copper_findings::checked_command("place_board_via") {
+        Ok(command) => command,
+        Err(refusal) => return refusal,
+    };
     let path = match app.editable_named_board(args) {
         Ok(path) => path,
         Err(reason) => return refused(reason),
@@ -111,7 +163,11 @@ pub(super) fn place_board_via(app: &mut Signex, args: &CommandArgs) -> Ran {
         Ok(order) => order,
         Err(why) => return disabled(why),
     };
-    let (via, revision) = match app.run_via_order(&path, &order) {
+    let ViaLanded {
+        via,
+        revision,
+        preview,
+    } = match app.run_via_order(&path, &order) {
         Ok(placed) => placed,
         Err(why) => return disabled(why),
     };
@@ -124,7 +180,64 @@ pub(super) fn place_board_via(app: &mut Signex, args: &CommandArgs) -> Ran {
         "revision": revision,
         "vias": [via_json(board, &via)],
     });
-    (CommandOutcome::Answered(answer), Task::none())
+    let found = via_drc(app, &path, board, preview.as_ref(), &via);
+    let edit = route_edit((&command, args), &path, answer);
+    copper_findings::answer_route(app, edit, found)
+}
+
+/// The check of a route's copper: on the board after it (as a dry run
+/// would leave it), with the rules it was planned with; compared with the
+/// board before it only when it pushed existing tracks. Why not, when the
+/// dry run's board could not be made.
+fn route_drc(
+    path: &Path,
+    check: RouteCheck,
+    board: &PcbBoard,
+    made: &RouteMade,
+) -> Result<CopperCheck, CheckFailure> {
+    let RouteCheck {
+        rules,
+        before,
+        preview,
+    } = check;
+    let after = copper_findings::checked_board(board, preview.as_ref())?;
+    Ok(CopperCheck::new(
+        path,
+        rules,
+        before,
+        after,
+        route_copper(made),
+    ))
+}
+
+/// The check of a new via: on the board after it (as a dry run would leave
+/// it). The via is new copper, so no check before it is needed.
+fn via_drc(
+    app: &Signex,
+    path: &Path,
+    board: &PcbBoard,
+    preview: Option<&Result<PcbBoard, String>>,
+    via: &Via,
+) -> Result<CopperCheck, CheckFailure> {
+    let after = copper_findings::checked_board(board, preview)?;
+    let rules = copper_findings::board_rules(app, path, after)?;
+    let copper = BTreeSet::from([via.uuid.to_string()]);
+    Ok(CopperCheck::new(path, rules, None, after, copper))
+}
+
+/// The ids of the copper a route made or moved, as a finding's `items`
+/// writes them: its tracks and vias, and the tracks of other nets it
+/// pushed, which keep their ids.
+fn route_copper(made: &RouteMade) -> BTreeSet<String> {
+    let draft = &made.draft;
+    let tracks = draft.tracks.iter().map(|track| track.uuid);
+    let vias = draft.vias.iter().map(|via| via.uuid);
+    let pushed = draft.shoved.iter().map(|track| track.uuid);
+    tracks
+        .chain(vias)
+        .chain(pushed)
+        .map(|id| id.to_string())
+        .collect()
 }
 
 /// The route the operands of `tool` ask for on `board`.
@@ -392,7 +505,7 @@ fn route_mode(name: &str) -> Result<RouteMode, Translatable> {
 }
 
 /// A net by name; `null` for no net.
-fn net_value(board: &PcbBoard, net: u32) -> Value {
+pub(super) fn net_value(board: &PcbBoard, net: u32) -> Value {
     (board.nets.iter())
         .find(|n| n.number == net && net != 0)
         .map_or(Value::Null, |n| json!(n.name))
@@ -450,3 +563,15 @@ fn route_answer(board: &PcbBoard, path: &Path, order: &RouteOrder, made: &RouteM
 #[cfg(test)]
 #[path = "board_route_loop_operand_tests.rs"]
 mod loop_operand_tests;
+
+#[cfg(test)]
+#[path = "route_drc_answer_tests.rs"]
+mod drc_answer_tests;
+
+#[cfg(test)]
+#[path = "route_drc_coverage_tests.rs"]
+mod drc_coverage_tests;
+
+#[cfg(test)]
+#[path = "route_drc_golden.rs"]
+mod drc_golden_tests;

@@ -105,6 +105,19 @@ pub(crate) struct SurfaceReadout {
     /// What a sheet's bar says about the Design Notebook (#3470, mockup
     /// row 197); `None` off a sheet or with nothing to say.
     pub notebook: Option<NotebookReadout>,
+    /// A full-window surface covers the window (#4109): the bar is what the
+    /// surface supplies and nothing of the editor's.
+    pub extension: Option<ExtensionReadout>,
+}
+
+/// What a full-window surface supplies to the bar: its texts, written out,
+/// and whether the zoom and the cursor it gave are shown.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct ExtensionReadout {
+    pub left: Option<String>,
+    pub right: Option<String>,
+    pub has_cursor: bool,
+    pub has_zoom: bool,
 }
 
 /// The notebook segment of a sheet's bar: the blocks about the one

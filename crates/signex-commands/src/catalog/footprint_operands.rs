@@ -1,12 +1,31 @@
 //! The operands of the board footprint placement edits (#2936) and of the
 //! footprint assignment commands (#2937). A footprint, or a part, is named
 //! by `id` (a uuid), `designator` or `ids` (a list), exactly one of them.
+//! On a board, `ids` takes designators as well as uuids
+//! ([`IDS_TAKE_DESIGNATORS`]).
 
 use super::operands::{Operand, OperandKind, optional, required};
 
+/// The board commands whose `ids` names footprints and takes each one by
+/// uuid or by designator, mixed in one list, as `designator` names one.
+/// The command catalog lists their `ids` with `"designators": true`.
+pub const IDS_TAKE_DESIGNATORS: &[&str] = &[
+    "set_footprint_position",
+    "set_footprint_rotation",
+    "set_footprint_side",
+    "change_footprint",
+    "arrange_in_box",
+];
+
+/// Whether the `ids` of `command` takes designators ([`IDS_TAKE_DESIGNATORS`]).
+pub fn ids_take_designators(command: &str) -> bool {
+    IDS_TAKE_DESIGNATORS.contains(&command)
+}
+
 /// `set_footprint_position`: the footprint goes to `at` (`x,y` in mm from
-/// the board origin, Y up); with `ids`, `points` holds one `x,y` per id,
-/// `;` separated, and the list is one undo step. `corner` (90, 45_start,
+/// the board origin, Y up); with `ids` (uuids or designators), `points`
+/// holds one `x,y` per footprint, `;` separated, and the list is one undo
+/// step. `corner` (90, 45_start,
 /// 45_end or free; 45_end when left out, #3495) is how the tracks on the moved pads
 /// bend, as for the route commands (#2987).
 pub const FOOTPRINT_POSITION: &[Operand] = &[
@@ -47,10 +66,11 @@ pub const FOOTPRINT_CHOICE: &[Operand] = &[
     optional("ids", OperandKind::Targets),
     required("footprint", OperandKind::Text),
 ];
-/// `change_footprint` on the board `document`: the footprints named take
-/// `footprint`, as for [`FOOTPRINT_CHOICE`]; `unmatched` is what an old pad
-/// no new pad takes over does: `refuse` the swap (the default) or `keep`
-/// swapping and list it, as the footprint picker does.
+/// `change_footprint` on the board `document`: the footprints named (`ids`
+/// by uuid or designator) take `footprint`, as for [`FOOTPRINT_CHOICE`];
+/// `unmatched` is what an old pad no new pad takes over does: `refuse` the
+/// swap (the default) or `keep` swapping and list it, as the footprint
+/// picker does.
 pub const FOOTPRINT_SWAP: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("id", OperandKind::Text),
@@ -59,3 +79,27 @@ pub const FOOTPRINT_SWAP: &[Operand] = &[
     required("footprint", OperandKind::Text),
     optional("unmatched", OperandKind::Text),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::{DocumentKind, Enablement, metadata_for_str};
+
+    /// Each command whose `ids` takes designators is a board command with a
+    /// targets `ids`; a sheet command's `ids` does not take them.
+    #[test]
+    fn the_designator_ids_commands_are_board_commands_with_a_targets_ids() {
+        for &id in IDS_TAKE_DESIGNATORS {
+            let meta = metadata_for_str(id).unwrap_or_else(|| panic!("{id} is no command"));
+            let ids = meta.operands.iter().find(|op| op.name == "ids");
+            assert_eq!(ids.map(|op| op.kind), Some(OperandKind::Targets), "{id}");
+            assert_eq!(
+                meta.enable,
+                Enablement::RequiresDocument(DocumentKind::Pcb),
+                "{id}"
+            );
+        }
+        assert!(!ids_take_designators("assign_footprint"));
+        assert!(!ids_take_designators("lock_board_items"));
+    }
+}

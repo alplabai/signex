@@ -3,6 +3,7 @@
 //! builds for wasm32-unknown-unknown. The adapters that do the IO live in the
 //! `signex-io-<env>` crates.
 
+mod artifact_sink;
 mod content_hash;
 mod document_store;
 mod expect;
@@ -10,15 +11,20 @@ mod extension_id;
 mod reply;
 mod scope;
 mod store_key;
+mod store_roots;
 mod version_token;
 mod write_outcome;
 
+pub use artifact_sink::{
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, PlaceKind, Placement, ProbeOutcome,
+};
 pub use content_hash::ContentHash;
-pub use document_store::{DocumentStore, DocumentWrite, StoreCapabilities};
+pub use document_store::{DocumentStore, DocumentWrite, ReadOutcome, StoreCapabilities};
 pub use expect::Expect;
 pub use extension_id::{EXTENSION_NAME_MAX_LEN, ExtensionId, ExtensionIdError, ExtensionNamespace};
 pub use reply::{Lost, Reply, Unsupported};
-pub use scope::{ActorId, Confine, ConfineError, EffectScope, OriginClass};
+pub use scope::{ActorId, BindEpoch, Confine, ConfineError, EffectScope, OriginClass};
 pub use store_key::{SeparatorRule, StoreKey, StoreKeyError};
+pub use store_roots::{BindOutcome, BindRefusal, StoreRoots};
 pub use version_token::VersionToken;
 pub use write_outcome::{Failure, WriteOutcome};

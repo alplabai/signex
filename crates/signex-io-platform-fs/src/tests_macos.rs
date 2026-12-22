@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::{ConfineError, Root};
+use crate::{ConfineError, Landing, Links, Root};
 
 /// A disk image attached at a folder, detached when dropped.
 struct Attached {
@@ -69,6 +69,30 @@ fn a_fat32_volume_binds_no_root() {
         matches!(opened, Err(ConfineError::NoStableIdentity)),
         "{opened:?}"
     );
+}
+
+/// Fail-closed below a root too: a write into a FAT32 volume mounted under
+/// an APFS root is refused (`NoStableIdentity`), and nothing is left there.
+#[test]
+fn a_write_into_a_fat32_mount_under_a_root_is_refused() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let volume = Attached::new(dir.path(), "MS-DOS FAT32");
+    let root = Root::open(dir.path()).expect("the APFS root opens");
+    let file = volume.mount.join("a.txt");
+
+    let write = root.write(&file, b"bytes", Landing::Replace, Links::FollowInside);
+
+    assert!(
+        matches!(write, Err(ref e) if matches!(e.cause, ConfineError::NoStableIdentity)),
+        "{write:?}"
+    );
+    let left: Vec<_> = std::fs::read_dir(&volume.mount)
+        .expect("the mount lists")
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name())
+        .filter(|name| !name.to_string_lossy().starts_with('.'))
+        .collect();
+    assert!(left.is_empty(), "nothing is left in the mount: {left:?}");
 }
 
 /// The capability is read on the volume, not assumed: the temp folder's

@@ -216,7 +216,8 @@ impl Signex {
             .map(|done| done.ran.as_slice())
             .unwrap_or(&[]);
         for (scope, report) in ran.iter().chain(made) {
-            let run = runs.record(&report.check, scope, report.keys());
+            // Its gaps too: a later `baseline=` names this run (#4158).
+            let run = runs.record(&report.check, scope, report.kept_baseline());
             let numbered = CheckReport {
                 run,
                 ..report.clone()

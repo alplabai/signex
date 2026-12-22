@@ -66,6 +66,20 @@ pub(crate) fn dispatch_outcome(id: &str, outcome: &CommandOutcome) -> LogOutcome
     }
 }
 
+/// [`dispatch_outcome`] as a row shows it: an edit that landed and whose
+/// answer waits for its DRC check says so (#4114).
+fn logged_outcome(app: &Signex, command: &AppCommandId, outcome: &CommandOutcome) -> LogOutcome {
+    match outcome {
+        CommandOutcome::Deferred { ticket } if app.owes_copper_check(*ticket) => {
+            LogOutcome::Warn("waiting for its DRC check".to_string())
+        }
+        // A check that failed before its worker started (#4141).
+        CommandOutcome::Answered(answer) => crate::app::command::answered_row_outcome(answer)
+            .unwrap_or_else(|| dispatch_outcome(command.as_str(), outcome)),
+        _ => dispatch_outcome(command.as_str(), outcome),
+    }
+}
+
 /// What an agent reply reads as in the log: its reason as the text.
 fn verdict_outcome(status: crate::app::agent::Status, reason: Option<String>) -> LogOutcome {
     use crate::app::agent::Status;
@@ -187,6 +201,13 @@ impl Signex {
     /// (#2692); nothing when it says none of it.
     fn note_result_line(&mut self, seq: u64, answer: Option<&Value>) {
         note_result_line(self, seq, answer)
+    }
+
+    /// Row `seq`, the person's run that waited for its DRC check (#4114),
+    /// ran: it takes `outcome` (a warning when its check was incomplete or
+    /// failed, #4141) and the result line of `answer`.
+    pub(crate) fn settle_checked_row(&mut self, seq: u64, outcome: LogOutcome, answer: &Value) {
+        settle_checked_row(self, seq, outcome, answer)
     }
 
     /// Who a dispatch came from: the person in the main window or an
@@ -384,7 +405,7 @@ fn logged_command_on(
         None
     };
     if let Some(took) = app.command_log_leave(ticket) {
-        let logged = dispatch_outcome(command.as_str(), &outcome);
+        let logged = logged_outcome(app, command, &outcome);
         let ran = !logged.is_failed();
         // An extension's own command is a source of its own (#2692).
         let source = LogSource::of_extension_command(command.as_str())
@@ -398,6 +419,9 @@ fn logged_command_on(
         if let Some(seq) = seq {
             if let CommandOutcome::Answered(answer) = &outcome {
                 app.note_result_line(seq, Some(answer));
+            } else if let CommandOutcome::Deferred { ticket } = outcome {
+                // Settled when its check lands (#4114).
+                app.note_copper_check_row(ticket, seq);
             } else if ran && let Some(acted) = targets.as_ref().filter(|t| !t.is_empty()) {
                 // A replay-safe command run on the selection says how
                 // many items it acted on, as its operand run's answer
@@ -489,6 +513,12 @@ fn note_placement_committed(app: &mut Signex, designator: &str, at: [f64; 2]) {
 
 fn note_placement_cancelled(app: &mut Signex) {
     app.ui_state.command_log.log.cancel_placement();
+}
+
+fn settle_checked_row(app: &mut Signex, seq: u64, outcome: LogOutcome, answer: &Value) {
+    app.ui_state.command_log.log.settle(seq, outcome);
+    app.note_result_line(seq, Some(answer));
+    app.sync_command_log_panel_ctx();
 }
 
 fn note_result_line(app: &mut Signex, seq: u64, answer: Option<&Value>) {

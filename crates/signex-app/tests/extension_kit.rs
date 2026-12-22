@@ -119,6 +119,9 @@ fn the_further_kit_pieces_build_from_the_public_path() {
     let _: Element<'_, ()> = kit::callout(&tokens, DialogIcon::Warn, label());
     let _: Element<'_, ()> = kit::card(&tokens, kit::key_cap::<()>(&tokens, label()));
     let _: Element<'_, ()> = kit::chip(&tokens, &i18n, label(), Some(2), true, Some(()));
+    let glyph = iced::widget::svg::Handle::from_memory(&b"<svg/>"[..]);
+    let _: Element<'_, ()> =
+        kit::icon_chip(&tokens, &i18n, glyph, label(), Some(2), false, Some(()));
     let _: Element<'_, ()> = kit::icon_button_of(
         &tokens,
         iced::widget::svg(iced::widget::svg::Handle::from_memory(&b"<svg/>"[..])),

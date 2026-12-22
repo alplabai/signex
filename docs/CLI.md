@@ -312,7 +312,9 @@ The names, kinds and units of a command's arguments are in
 apply. Each entry there also gives its `capability`, `headless` (`runnable`
 or `gui_only`, with the `reason`) and `writes_user_config` (`true` for a row
 that writes the person's own config, which a run needs `save` for; #3686,
-"Capabilities" below). A relative `path` is read against the project folder.
+"Capabilities" below). A board command's `ids` that takes footprint
+designators as well as uuids is listed with `"designators": true` ("Placing
+footprints on a board"). A relative `path` is read against the project folder.
 
 A command that acts on a document (`undo`, `redo`, `save_document`,
 `save_document_as`, `close_active_document`, `color_net`,
@@ -342,8 +344,12 @@ to keep. A sheet takes `symbol`, `wire`, `bus`, `bus_entry`, `junction`,
 `text`. The plural of a kind reads as the kind (`labels`, `buses`,
 `bus_entries`). A word that is not a kind of the document read (`pins`, say, or
 `track` on a sheet), or a list that names no kind (`kinds=,`), is refused with
-the valid list, and `kinds` on a symbol,
-footprint or project is refused: those have no element kinds.
+the valid list. A board's outline is no element kind: it is `header.outline`,
+in the header every read answers with, so `kinds=outline` on a board is
+refused saying so (ask for a kind the board takes, or leave `kinds` out).
+`kinds` on a symbol, footprint or project is refused: those have no element
+kinds. A board is answered, and its `region` read, in the edit frame (see
+"Board coordinates").
 `open_document` and `new_document` answer with the new document's
 `{id, path, kind}`. A wire or bus run from operands also answers (see "Wire
 intent").
@@ -503,6 +509,49 @@ reason above. The one reader is `signex_types::typed_point::split_typed_point`.
 In a shell, quote the bracket and space forms: `[...]` is a glob pattern in
 zsh and a space splits the argument (`at="[5.08 10.16]"`). The JSON Lines
 CLI takes a real array.
+
+## Board coordinates {#board-coordinates}
+
+A board point a command takes or answers is in the **edit frame** (#4098): mm from
+the board origin, X to the right and Y up, as the status bar and Properties
+show it. A new board's origin is the bottom-left corner of its area, so a
+board with the outline stored as (0, 40)-(50, 80) and its origin at (0, 80)
+reads (0, 0)-(50, 40). The file and the model store points with Y down from
+the model's zero; that frame is never answered, so a point read from one
+command is the point another takes.
+
+- Answered in the edit frame: `read_document` of a board (every element
+  kind, the header's `outline`, its free arcs, pads and dimensions, the
+  rooms, and what the board sketch baked: keepouts, cutouts, holes and
+  V-scores; `region` reads the elements there too), `resolve` and
+  `find_items` on a board, the `evidence.at` of a `check_drc` finding, the
+  `at_mm` of `show_drc_violation`, `filter_drc_results`, `fix_drc` and
+  `fix_drc_violation`, `measure_board`, the route, area, graphic and room
+  commands, and the footprint commands.
+- Not moved, still in the stored frame:
+  - a footprint's own pads and drawings (in the footprint's frame, about
+    its origin);
+  - every angle and rotation (as stored, as Properties shows it; Y is
+    mirrored, so an arc or a turn that runs counter-clockwise on disk
+    reads clockwise here);
+  - the header's `options`, which hold the origin itself
+    (`options.origin.at`), the guides (`options.guides[].at`) and the
+    extra grids (`options.grids[].origin`);
+  - a dimension's `offset` side and its `text_at`, which are relative to
+    its line: its points move, so the side the offset names reads
+    mirrored;
+  - the board sketch's own parametric data (`sketch.sketch`).
+- `render_view` is the one exception: on a board its `region` operand and
+  its `region` and `bounds` answers are in the stored frame, and the answer
+  says so with `"frame": "stored"` (see "Rendering a view"; moving it to
+  the edit frame is #4103). With the
+  origin stored at (`ox`, `oy`) (`options.origin.at`), a stored point
+  (`xs`, `ys`) is the edit point `x = xs - ox`, `y = oy - ys`, and back
+  `xs = ox + x`, `ys = oy - y`. A rectangle's `min` and `max` swap their y
+  on the way.
+- Run DRC's Messages lines and the DRC panel's Location column are in the
+  stored frame, unlike the status bar, which shows the edit frame.
+- `board_status` answers no points.
 
 ## Wire intent
 
@@ -1708,7 +1757,13 @@ too):
  "incomplete": true,
  "rule_set": {"source": "project", "profile": "...", "sha256": "<64 hex>",
    "rule_source": "project"},
- "baseline": {"run": 1, "new": ["<key>"], "gone": ["<key>"]}}
+ "baseline": {"run": 1, "new": ["<key>"], "gone": null, "unobserved": ["<key>"],
+   "coverage": {"status": "incomplete", "novelty": "certain",
+     "resolution": "uncertain", "reasons": [
+       {"pass": "current", "code": "unclassified",
+        "message": "ERC: sheet /abs/x.snxsch could not be read (<error>)"},
+       {"pass": "current", "code": "unclassified",
+        "message": "ERC: sheet /abs/../y.snxsch is not read: <reason>"}]}}}
 ```
 
 - `rule`, `severity` (`error`, `warning`, `info`), `message`, `items` (the
@@ -1785,14 +1840,48 @@ too):
   from memory. A loose sheet (in no project) is held to its own folder the
   same way, and a loose board's `check_drc` too (#3886). Run ERC is not
   limited this way.
-- `run`: this run's number. The app keeps the last 8 runs' keys in memory
-  (`KEPT_CHECK_RUNS`). With `baseline=<run>` the answer also has `baseline`:
+- `run`: this run's number. The app keeps the last 8 runs in memory
+  (`KEPT_CHECK_RUNS`), each with its finding keys and what it did not cover.
+  The count of runs is bounded; the number and size of each run's coverage
+  reasons is not. With `baseline=<run>` the answer also has `baseline`:
   `new` lists the keys of this run that run did not have, `gone` the keys only
   it had. A baseline that is not kept (never made, or older than the last 8)
   or that checked another project is refused with the reason, and the refused
   run is not numbered or kept. The runs are kept by the process: a headless
   `run` keeps them for its own command lines, a running Signex for every
-  agent request until it quits.
+  agent request until it quits. A run a design notebook made
+  (`generate_design_notebook`) is kept the same way and can be named as a
+  baseline.
+- A comparison with an incomplete run (#4158) says only what both runs
+  observed. `new` is established only when the earlier run was complete,
+  and `gone` only when this run is. A side that is not established is
+  `null`, even when it would be empty, and the keys it would list are under
+  `unconfirmed` (in this run, not in an incomplete earlier run: it may have
+  missed them) or `unobserved` (in the earlier run, not in this incomplete
+  one: it may not have looked). `baseline.coverage` is then present:
+  `status` `incomplete`, `novelty` (`new`) and `resolution` (`gone`), each
+  `certain` or `uncertain`, and `reasons`, each `{"pass", "code",
+  "message"}` with `pass` `baseline` (the earlier run) or `current` (this
+  one), the earlier run's first. `code` is the note's catalog id where the
+  check types it (DRC, as in `drc_coverage`), else `unclassified`; a
+  caution is no reason. Read `baseline.coverage`, never `warnings`. The
+  findings, `warnings` and `incomplete` of this run are unchanged. When
+  both runs are complete, `baseline` is `{"run", "new", "gone"}` exactly as
+  before, with no `coverage`. `check_drc` and `check_requirements` compare
+  the same way.
+
+  | earlier | this run | `new` | `gone` |
+  |---|---|---|---|
+  | complete | complete | list | list |
+  | incomplete | complete | `null`, `unconfirmed` | list |
+  | complete | incomplete | list | `null`, `unobserved` |
+  | incomplete | incomplete | `null`, `unconfirmed` | `null`, `unobserved` |
+
+  No check reuses an earlier run's results today. When incremental checks
+  come (#4139), they must ask
+  `signex_types::check::KeptBaseline::is_reuse_eligible` before reusing a
+  kept run, which is true only for a complete one, and run in full
+  otherwise.
 
 Known limits:
 
@@ -1917,7 +2006,7 @@ The answer is a check report (above), `"check": "drc"`:
  "findings": [{"rule": "builtin::clearance", "severity": "error",
    "message": "clearance 0.15 mm, needs 0.2 mm, GND / VCC",
    "evidence": {"nets": ["GND", "VCC"], "layers": ["TopCopper"],
-     "at": [0.0, 0.2], "measured_nm": 150000, "required_nm": 200000,
+     "at": [0.0, -0.2], "measured_nm": 150000, "required_nm": 200000,
      "waiver_key": "<32 hex>", "rule_source": "board_setup"},
    "items": ["<track uuid>", "<track uuid>"], "sheet": "/abs/demo.snxpcb",
    "key": "<32 hex>"}],
@@ -1939,7 +2028,9 @@ The answer is a check report (above), `"check": "drc"`:
   (a pad's own uuid repeats across placements of one footprint).
 - `evidence`: `nets` (two names; the same net twice for an unconnected link
   or a keepout, `net <n>` for a net with no name), `layers` (copper layer
-  names), `at` (mm, board coordinates), `measured_nm` and `required_nm` (as
+  names), `at` (mm, in the edit frame: see "Board coordinates"; the place
+  `set_footprint_position` and the route commands take), `measured_nm` and
+  `required_nm` (as
   Run DRC's panel shows them), `waiver_key` (`signex_drc::waiver_key`, the
   id `waive_drc_violation` and the DRC panel name the finding by), `keepout`
   (the keepout's uuid) and `rule_source` (`written`, `net_class`,
@@ -1981,7 +2072,10 @@ The answer is a check report (above), `"check": "drc"`:
   text=<note> [author=<name>]` after a Run DRC of the board; it is refused when the board
   changed since that run (`docs/architecture/pcb-drc.md`, "Waivers").
 - The baseline is scoped to the board file: a run of another board, or an
-  ERC run, is refused as a baseline.
+  ERC run, is refused as a baseline. A comparison with an incomplete run
+  (a pour whose fill failed, say) is qualified as for `check_erc` above
+  (#4158): `baseline.coverage.reasons` carry the DRC note's catalog id
+  (`drc-note-pour-not-filled`), the codes `drc_coverage` uses.
 
 Known limits:
 
@@ -2006,7 +2100,10 @@ fix_drc document=<board> [rule=<kind>] [dry_run=true] [libraries=<files>]
 finding of one rule kind, or of every kind when `rule` is left out (or
 `all`). The kinds with a fix are `clearance`, `track_width`,
 `annular_ring`, `hole_to_hole`, `silk_to_pad` and `mask_sliver`, written
-bare or as `builtin::<kind>`; any other `rule` is refused with that list.
+bare or as `builtin::<kind>` (the rule key `check_drc` prints); any other
+`rule` is refused with that list. A short has no automatic fix:
+`rule=short` (or `builtin::short`) is refused saying to remove the offending
+copper with `delete_selection document=<board> ids=<track or via ids>`.
 What each fix changes: `docs/DRC_RULES.md`, "Fixing findings" (#2940).
 
 The board must be open (`open_document` first in a headless run). The
@@ -2055,7 +2152,8 @@ The answer:
 - `fixed`: each finding fixed (for a dry run, each it would fix), in report
   order. `id` is its waiver key, `rule` its rule id (`user::<name>` for a
   written rule), `kind` the built-in kind, `items` what the finding names
-  (a pad as `<footprint uuid>/<pad uuid>`), `changed` the items the fix
+  (a pad as `<footprint uuid>/<pad uuid>`), `at_mm` where it is (in the
+  edit frame, see "Board coordinates"), `changed` the items the fix
   changed. A finding an earlier fix of the same run cleared has an empty
   `changed` and that fix's key in `cleared_by`.
 - `left`: each finding left as it is, with `reason` (`no_fix`, `waived`,
@@ -2159,7 +2257,9 @@ The report:
 - `check` is `requirements`; the run is numbered and kept like the other
   checks, and `baseline=` compares with an earlier run of the same project
   (any document of the project names it). A run of another check is refused
-  as a baseline.
+  as a baseline. A comparison with an incomplete run (a requirement note, an
+  ERC or DRC run it made that skipped a part) is qualified as for
+  `check_erc` (#4158).
 - A finding's `rule` is `req::<id>`, its `severity` the requirement's.
   `evidence` holds the `kind` and what was measured: the board's
   `width_mm`/`height_mm` and the limits; a part's `designator`, `library_row`
@@ -2555,8 +2655,8 @@ find_similar_items document=<board or sheet> id=<uuid> [fields=kind,value,...]
 - `measure_board` answers `kind` (`point_to_point`, or `edge_to_edge` for
   `ids`: the closest approach of the two items' copper, footprint body or
   area outline), `distance_mm`, `dx_mm`, `dy_mm`, and `from` / `to` in mm.
-  `start`, `end`, `from` and `to` count from the board origin with Y up, and
-  `dy_mm` is positive when `to` is above `from`.
+  `start`, `end`, `from` and `to` are in the edit frame (see "Board
+  coordinates"), and `dy_mm` is positive when `to` is above `from`.
 - `query_board_nets` answers `count` and `nets`, by name: `net`, `name`,
   `routed_length_mm` (the tracks' centre lines), `tracks`, `vias`, `pads`,
   `unrouted` (connections still to route) and `routed`.
@@ -2974,8 +3074,8 @@ place_board_via document=<board> at=<pt> [net=..] [layers=<from>,<to>]
                   [via_diameter=..] [via_drill=..] [dry_run=..]
 ```
 
-- A point is `x,y` in mm from the board origin with Y up, as the status bar
-  shows it, or a pad as `<designator>.<pad number>` (`U1.3`), its centre.
+- A point is `x,y` in mm in the edit frame (see "Board coordinates"), or a
+  pad as `<designator>.<pad number>` (`U1.3`), its centre.
   `through` lists the corners between `start` and `end`, in order; each one
   ends a leg, as a click does.
 - `layer` is a copper layer of the board (`TopCopper`, `Inner1Copper`);
@@ -3038,14 +3138,109 @@ A route answers `{"document", "dry_run", "revision", "layer", "width_mm",
 run at all (see Gloss above): the nets by name
 (`null` for no net); each track as `{"id", "start", "end", "width_mm",
 "layer", "net"}` and each via as `{"id", "at", "layers", "via_type",
-"diameter_mm", "drill_mm", "net"}`, points as `[x, y]` from the origin; the
+"diameter_mm", "drill_mm", "net"}`, points as `[x, y]` in the edit frame; the
 ids of the other nets' tracks it pushed; each pad that joined a net as
 `{"pad", "net"}`; the ids of the tracks, arcs and vias loop removal
 took off (or would, for a dry run); and the ids of the tracks gloss moved
 and of the pushed tracks it merged away (the tracks listed are the glossed
 ones). A via answers `{"document", "dry_run", "revision",
-"vias"}`. The design rule check is not run by the command; `check_drc`
-reports the board's findings.
+"vias"}`.
+
+Every route command and the via also answer with the design rule findings
+their own copper made (docs/DECISIONS.md, 2026-12-20). DRC runs on the
+board after the command (for a dry run, on a copy with the route applied),
+and `drc` lists each finding that names the route's copper, in
+`check_drc`'s finding shape (`rule`, `severity`, `message`, `evidence`,
+`items`, `sheet`, `key`). The route's copper is the tracks and vias it
+added and the tracks of other nets it pushed (`mode=shove`, which keep
+their ids). A finding the board had before the command is not listed: new
+copper has new ids, so no older finding names it, and when the route
+pushed tracks the board before it is checked too and a pushed track's
+findings from before are left out. `drc_summary` says it in one line: `DRC:
+no new finding on the new copper`, or how many are listed. `check_drc`
+reports the whole board. The board in memory is checked with the rules the
+route was planned with (Run DRC's), without reading a library, so a part's
+3D body is its stored height. When the check cannot run (for a dry run
+whose commands would not apply, say), `drc` is `null` and `drc_summary`
+gives the reason.
+
+The check is a full DRC run, so it runs off the UI thread, as `check_drc`
+does (#4114). The route lands at once, one undo step as before, and the
+command answers once, when the check lands, with the fields above and
+`drc`. A socket client waits for that one reply; a headless run waits for
+it before the next line. When the board was closed or changed by the time
+the check lands (an undo, another edit), the answer lists no finding:
+`drc` is `null`, `drc_reason` says why (`the board was closed before the
+check finished`, `the board changed before the check finished`) and
+`drc_summary` repeats it. The check is not run again. A save or a switch
+to another document changes nothing of the answer.
+
+When the check did not cover the whole board, one of these answers, and
+the answer of a `set_footprint_position` that dragged copper, says so in
+`drc_coverage` (#4141). A complete check has no `drc_coverage`: its answer
+is exactly as described above, byte for byte. Read `drc_coverage.status`
+when it is there, never the English of `drc_summary`:
+
+- `incomplete`: a pass skipped part of the board (a pour whose fill failed,
+  an item or keepout that did not convert, the board edge, a rule not
+  applied, a clearance taken from the default). `drc` is `null`, since its
+  findings are not the whole answer; what the check did find is under
+  `drc_coverage.partial_findings`, in the same finding shape. `drc_summary`
+  says the check is incomplete. A Messages WARN line says it too, once per
+  edit, with the reasons.
+- `failed`: the check did not run. `drc` is `null` and a Messages WARN
+  line says why. A failed check is never a failed edit: the answer is
+  still `answered`, and nothing is retried.
+  - After an applied edit (rules that did not compile,
+    `rules_not_compiled`; a check that failed in its worker,
+    `check_failed`) the edit landed, once, as one undo step.
+  - On a dry run (`preview_not_applied`: the dry run's commands would not
+    apply to a copy of the board) nothing was edited, as for every dry
+    run; there is no board after the edit to check.
+- `stale`: the board was closed or changed before the check landed, as
+  above. No finding of any kind is published and no WARN line is said.
+
+`passes` lists the checks that were attempted: `after` (the board after
+the edit), then `before` when the edit moved copper the board already had
+(a pushed track, dragged copper). A `before` pass that failed is still
+listed; its failure is its `reasons` entry (`pass` `before`, `code`
+`check_failed`), and `novelty` is `uncertain`. A route that pushed nothing
+attempts no `before` pass: every piece of copper it made has a new id, so
+no finding before the edit can name it, and `novelty` is `certain`.
+`reasons` lists what was not covered, each
+`{"pass", "code", "message"}`: `pass` is `after` or `before`, or `null`
+for a `failed` or `stale` check; `code` is the catalog id of the DRC note
+(`drc-note-pour-not-filled`, say), `unclassified` for a note without one,
+`check_failed` for a `before` pass that failed, or for a `failed`
+check `preview_not_applied`, `rules_not_compiled` or `check_failed`, and
+for a `stale` one `board_closed` or `board_changed`. `novelty`, for an
+`incomplete` check, is `certain`, or `uncertain` when the `before` pass
+was incomplete or failed (`check_failed`): the partial findings may then
+include ones the board already had. When the `before` pass failed, the `after`
+pass's findings on the edit's copper are all kept as partial findings. A
+caution (a rule that lowers a clearance, one below the fab floor) is no
+gap, as in Validate; a clearance taken from the default (none set, or 0)
+is a gap, so an assumed constraint stays visible. An incomplete check is
+never a baseline: an incomplete `before` pass takes no finding away from
+the `after` one, even one with the same key, so each is kept as partial
+with `novelty` `uncertain`. `check_drc`'s findings are unchanged by this;
+its `baseline=` comparison with an incomplete run is qualified (#4158,
+"Checks on demand").
+
+`drc` is a list only for a complete check, so a client written before
+#4141 that reads `"drc": null` as "not checked" stays safe. A drag answer
+has no `drc`, except a stale one, which keeps the `"drc": null` and
+`drc_reason` it had before #4141; its `drc_coverage` is the same object.
+Its WARN lines name the shorts of the copper the check covered: "now
+touches another net's copper" only when `novelty` is `certain`, else that
+whether the move made the short is uncertain. A person's run whose check
+is incomplete or failed, whether it failed at once or in its worker,
+settles its Command Log row as a warning.
+
+These rules were decided by Hakan (2026-12-20 and 2026-12-21). No tagged
+release contains the ambiguous answer (28 remote tags checked,
+2026-12-21); untagged builds and independent backports are not covered by
+this check.
 
 Refused with the reason, nothing changed: a pad that is not on the board or
 names more than one pad, a layer the board does not have, a net it does not
@@ -3073,8 +3268,8 @@ place_board_keepout document=<board> layer=<copper or keep-out> corners=..
 place_board_pour_cutout document=<board> layer=<copper> corners=..
 ```
 
-- Points and corners are mm from the board origin with Y up, as the status
-  bar shows them, and are not moved onto the grid. A Fill is the rectangle
+- Points and corners are mm in the edit frame (see "Board coordinates"),
+  and are not moved onto the grid. A Fill is the rectangle
   between `start` and `end`; the other areas take three or more `corners`.
 - `layer` is a layer name (`TopCopper`, `Inner1Copper`, `TopKeepout`). A
   copper area or a cutout takes one of the board's copper layers; a keepout
@@ -3097,14 +3292,22 @@ Without operands, in a window, each command arms its tool, as before.
 
 These edits put a component of the board `document` names in place, by id
 (#2936). The footprint is named by `id` (its uuid), `designator`, or `ids`
-(a list), exactly one of them. Points count from the board origin with Y up,
-as `measure_board` and Properties read them. Each command is one board undo
+(a list), exactly one of them. `ids` names each footprint by uuid or by
+designator, mixed in one list (`ids=J1,U1,<uuid>`), the designator found as
+`designator` finds it; a footprint named twice counts once. A designator no
+footprint carries is refused with its name (`no component on the board is
+named J9`), and one several footprints share with their uuids (`several
+components on the board are named R1 (<uuid>, <uuid>); name one by its
+uuid, or annotate the board first`). The same list form is taken by
+`change_footprint` and `arrange_in_box`; `commands --json` marks these `ids`
+with `"designators": true`. Points are in the edit frame (see "Board
+coordinates"). Each command is one board undo
 step; a locked footprint refuses the whole edit with the reason (`U2 is
 locked`) and nothing changes.
 
 ```text
 set_footprint_position document=<board> id=<uuid> at=x,y
-set_footprint_position document=<board> ids=<uuid>,<uuid> points=x,y;x,y
+set_footprint_position document=<board> ids=<uuid or designator>,.. points=x,y;x,y
 set_footprint_rotation document=<board> id=<uuid> degrees=<degrees> [snap=true|false]
 set_footprint_side document=<board> id=<uuid> side=top|bottom
 ```
@@ -3140,6 +3343,19 @@ anything changed; with `ids` the footprints are listed under `footprints`.
 {"id": "<uuid>", "designator": "R1", "position": {"x": 20.0, "y": -15.0},
  "rotation": 90.0, "side": "bottom", "document": "<board path>", "changed": true}
 ```
+
+When `set_footprint_position` drags copper (docs/DECISIONS.md,
+2026-12-20), its answer adds `dragged`: each track and copper arc the move
+moved or bent, for every footprint named, as `{"id", "net"}` (`null` for no
+net). Dragged copper that now touches copper of another net (a new DRC
+short on it: the board is checked before and after the move, since the
+dragged copper keeps its ids) is said as a WARN line in Messages, one per
+track or arc and short, naming it and the nets. A move that drags nothing
+answers as above, without `dragged`. The check runs off the UI thread
+(#4114): the move lands at once, and a move that drags copper answers once
+the check lands, with `dragged`, its WARN lines in that reply's Messages.
+When the board was closed or changed by then, no WARN line is said and the
+answer adds `"drc": null` and `drc_reason`, as the route commands' do.
 
 Without operands (the palette, a key) each says to drag the footprint or to
 use the Component view.
@@ -3193,8 +3409,8 @@ with those pads (`R1.1, R1.2`) unless `unmatched=keep`; nothing changes.
 The rooms of a board (#2457, `docs/PCB_ROOMS.md`) and Auto Place in Rooms
 (#2941) run from operands on the open board `document` names. Each is one
 board undo step and needs the `edit` capability; none writes a file.
-Coordinates are board mm from the board origin with Y up, as the footprint,
-area and route commands read and answer them (#2985); a point is
+Coordinates are board mm in the edit frame (see "Board coordinates",
+#2985); a point is
 `[x, y]`, and a rectangle's outline is answered by its lower-left corner.
 A refusal names what is wrong (`room` not on the board, `side` not top, bottom
 or both, an outline without area) and changes nothing.
@@ -3405,12 +3621,15 @@ changes nothing. Capability `read`.
   needs one connection fewer than its pad islands; a connection a pour will
   make counts as unrouted). `unrouted_nets` is the number of nets with an
   unrouted connection.
-- `parts.off_board`: the footprints whose origin is not inside the board
-  outline (Update PCB stages a new part beside the board); `null` for a
-  board without an outline. It is not the layout plan's "placed"
-  (`layout_plan_status`, "Layout plan"), which asks that a part's whole
-  body box lie inside the outline, or inside its room for the rooms the
-  plan names: a part can be on the board here and not placed there.
+- `parts.off_board`: the footprints whose body (the courtyard outline, else
+  the box of the pads) reaches outside the board outline, the parts the DRC
+  rule `builtin::part_outside_board` reports, one function deciding both
+  (`docs/DRC_RULES.md`); Update PCB stages a new part beside the board, so
+  it counts here until placed. A part whose body cannot be measured counts
+  too. `null` for a board without an outline. The layout plan's "placed"
+  (`layout_plan_status`, "Layout plan") makes the same test against the
+  outline, and also takes a part inside its room for the rooms the plan
+  names.
 - `drc` is the last Run DRC of the board: `violations` counts every
   finding of the report whose rule is on, the waived ones too, not only
   the rows the DRC panel lists; `waived` how many of those are waived
@@ -3852,8 +4071,10 @@ through a running Signex, and answers with the image itself. Without
 window's camera, so a run and a window give the same image); on the agent
 socket too it reads the person's active tab for this, and only reads it.
 `region` is a rectangle in mm in
-the document's own coordinates, as `read_document`'s `region` reads it
-(on a board that is the model's, not the board origin's Y-up readout);
+the document's stored coordinates (on a board that is the stored frame, the
+one exception to the edit frame of "Board coordinates", which gives the
+conversion; `bounds` and `region` answer in it too, and a board's answer
+carries `"frame": "stored"`, a sheet's no `frame`);
 without it the whole document is drawn with a small margin. `width` and
 `height` are pixels, 1024 x 768 when left out (each side on its own: a
 call that names only one keeps the other's default) and at most 4096 on a side;

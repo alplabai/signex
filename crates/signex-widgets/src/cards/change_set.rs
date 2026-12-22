@@ -8,9 +8,11 @@
 
 use std::rc::Rc;
 
+use iced::alignment::Horizontal;
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Row, Space, container};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Shadow, Theme, Widget};
+use signex_i18n::UserText;
 use signex_types::theme::ThemeTokens;
 
 use super::glyph::{Glyph, glyph};
@@ -39,6 +41,77 @@ impl ChangeKind {
             Self::Changed => Glyph::Tilde,
             Self::Removed => Glyph::Minus,
         }
+    }
+
+    /// The kind's sign as text, the same three: `+`, `~`, `−`.
+    pub fn sign(self) -> &'static str {
+        match self {
+            Self::Added => "+",
+            Self::Changed => "~",
+            Self::Removed => "−",
+        }
+    }
+}
+
+/// How a row shows what its change did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum KindMark {
+    /// The kind's glyph in its colour on a tinted square.
+    #[default]
+    Box,
+    /// The kind's sign as text in its colour, with no square: a denser row.
+    Sign,
+}
+
+/// The order of a row's two answers, left to right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ActionOrder {
+    /// Keep, then Undo.
+    #[default]
+    KeepFirst,
+    /// Undo, then Keep.
+    UndoFirst,
+}
+
+impl ActionOrder {
+    /// `keep` and `undo` in this order.
+    pub fn arrange<T>(self, keep: T, undo: T) -> [T; 2] {
+        match self {
+            Self::KeepFirst => [keep, undo],
+            Self::UndoFirst => [undo, keep],
+        }
+    }
+}
+
+/// What a change set draws beyond its rows. The default is the look the
+/// change set always had.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ChangeSetOptions {
+    pub kind_mark: KindMark,
+    pub action_order: ActionOrder,
+    /// In a [`super::change_groups`] header, the number of changes of each
+    /// kind after the title (`+8 ~1`). A change set without groups has no
+    /// header.
+    pub header_counts: bool,
+}
+
+impl ChangeSetOptions {
+    #[must_use]
+    pub fn kind_mark(mut self, kind_mark: KindMark) -> Self {
+        self.kind_mark = kind_mark;
+        self
+    }
+
+    #[must_use]
+    pub fn action_order(mut self, action_order: ActionOrder) -> Self {
+        self.action_order = action_order;
+        self
+    }
+
+    #[must_use]
+    pub fn header_counts(mut self, header_counts: bool) -> Self {
+        self.header_counts = header_counts;
+        self
     }
 }
 
@@ -90,7 +163,17 @@ impl<'a, M> ChangeRow<'a, M> {
     /// The glyphs the row draws, in order: the kind's, then `!` when
     /// unverified. The view draws exactly these.
     pub fn glyphs(&self) -> Vec<Glyph> {
-        let mut glyphs = vec![self.kind.glyph()];
+        self.glyphs_with(KindMark::Box)
+    }
+
+    /// The glyphs the row draws with `kind_mark`: the kind's only as a
+    /// [`KindMark::Box`], then `!` when unverified. A [`KindMark::Sign`]
+    /// draws the kind as text, so it is not here.
+    pub fn glyphs_with(&self, kind_mark: KindMark) -> Vec<Glyph> {
+        let mut glyphs = match kind_mark {
+            KindMark::Box => vec![self.kind.glyph()],
+            KindMark::Sign => Vec::new(),
+        };
         if self.unverified {
             glyphs.push(Glyph::Bang);
         }
@@ -135,17 +218,32 @@ fn mark<'a, M: 'a>(kind: ChangeKind, style: CardStyle, metrics: CardMetrics) -> 
         .boxed()
 }
 
+/// A kind's sign as text, in the kind's colour, as wide as a [`mark`].
+fn sign<'a, M: 'a>(kind: ChangeKind, style: CardStyle, metrics: CardMetrics) -> Element<'a, M> {
+    text(Label::from(UserText::new(kind.sign().to_owned())))
+        .size(metrics.body_size)
+        .font(crate::ui_font::mono())
+        .color(style.kind_color(kind))
+        .width(metrics.mark)
+        .align_x(Horizontal::Center)
+        .boxed()
+}
+
 fn row<'a, M: Clone + 'a>(
     change: ChangeRow<'a, M>,
     faces: &ButtonFaces,
     style: CardStyle,
     metrics: CardMetrics,
+    options: ChangeSetOptions,
 ) -> Element<'a, M> {
     let mut line: Row<Element<'a, M>> = Row::new()
         .spacing(metrics.gap)
         .align_y(Alignment::Center)
         .width(Length::Fill);
-    for g in change.glyphs() {
+    if options.kind_mark == KindMark::Sign {
+        line = line.push(sign(change.kind, style, metrics));
+    }
+    for g in change.glyphs_with(options.kind_mark) {
         line = line.push(match g {
             Glyph::Bang => glyph(g, metrics.body_size, style.warn),
             _ => mark(change.kind, style, metrics),
@@ -153,6 +251,10 @@ fn row<'a, M: Clone + 'a>(
     }
     let (keep, keep_message) = change.keep;
     let (undo, undo_message) = change.undo;
+    let answers = options.action_order.arrange(
+        label_button(keep, &faces.secondary, keep_message, metrics),
+        label_button(undo, &faces.secondary, undo_message, metrics),
+    );
     line = line
         .push(
             text(change.label)
@@ -163,16 +265,7 @@ fn row<'a, M: Clone + 'a>(
                 .width(Length::Fill)
                 .boxed(),
         )
-        .push(
-            answer_row(
-                vec![
-                    label_button(keep, &faces.secondary, keep_message, metrics),
-                    label_button(undo, &faces.secondary, undo_message, metrics),
-                ],
-                metrics.gap,
-            )
-            .boxed(),
-        );
+        .push(answer_row(answers.into(), metrics.gap).boxed());
     line.boxed()
 }
 
@@ -215,7 +308,7 @@ where
 }
 
 /// A hairline between two rows.
-fn divider<'a, M: 'a>(color: Color) -> Element<'a, M> {
+pub(super) fn divider<'a, M: 'a>(color: Color) -> Element<'a, M> {
     container(Space::new())
         .width(Length::Fill)
         .height(HAIRLINE)
@@ -234,19 +327,50 @@ pub fn change_set<'a, M: Clone + 'a>(
     tokens: &ThemeTokens,
     body: f32,
 ) -> Element<'a, M> {
+    change_set_with(changes, faces, tokens, body, ChangeSetOptions::default())
+}
+
+/// [`change_set`] drawn as `options` say.
+pub fn change_set_with<'a, M: Clone + 'a>(
+    changes: Vec<ChangeRow<'a, M>>,
+    faces: &ButtonFaces,
+    tokens: &ThemeTokens,
+    body: f32,
+    options: ChangeSetOptions,
+) -> Element<'a, M> {
     let style = CardStyle::from_tokens(tokens);
     let metrics = CardMetrics::from_text_size(body);
     let mut list: Column<Element<'a, M>> = Column::new().width(Length::Fill);
-    for (i, mut change) in changes.into_iter().enumerate() {
+    list = push_rows(list, changes, (faces, style, metrics), options);
+    framed_list(list, style, metrics)
+}
+
+/// `rows` after what `list` holds, a hairline between two rows.
+pub(super) fn push_rows<'a, M: Clone + 'a>(
+    mut list: Column<Element<'a, M>>,
+    rows: Vec<ChangeRow<'a, M>>,
+    (faces, style, metrics): (&ButtonFaces, CardStyle, CardMetrics),
+    options: ChangeSetOptions,
+) -> Column<Element<'a, M>> {
+    for (i, mut change) in rows.into_iter().enumerate() {
         if i > 0 {
             list = list.push(divider(style.edge));
         }
         let on_press = change.on_press.take();
-        let line = container(row(change, faces, style, metrics))
+        let line = container(row(change, faces, style, metrics, options))
             .padding(Padding::from([metrics.gap / 2.0, 0.0]))
             .boxed();
         list = list.push(pressable_row(line, on_press, &faces.secondary));
     }
+    list
+}
+
+/// `list` in the change set's card.
+pub(super) fn framed_list<'a, M: 'a>(
+    list: Column<Element<'a, M>>,
+    style: CardStyle,
+    metrics: CardMetrics,
+) -> Element<'a, M> {
     framed(
         list.boxed(),
         (style.fill, style.edge),

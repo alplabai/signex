@@ -21,13 +21,86 @@ use std::fmt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use signex_io::{EffectScope, Failure, StoreKey};
+use signex_io::{BindEpoch, EffectScope, Failure, StoreKey};
 use signex_io_platform_fs::{ConfineError, ConfineKind, Root};
 
-/// The confine roots the configurator opened and holds, each under its key.
+/// The confine roots the configurator opened and holds, each under its key
+/// with the epoch it was bound at.
 #[derive(Debug, Default)]
 pub struct ScopedFs {
-    roots: RwLock<Vec<(StoreKey, Arc<Root>)>>,
+    roots: RwLock<Held>,
+}
+
+/// The held roots and the last epoch handed out.
+#[derive(Debug, Default)]
+struct Held {
+    last: u64,
+    roots: Vec<HeldRoot>,
+}
+
+/// One key's root and the epoch of each bind still holding it: two projects
+/// in one folder each hold it, and it goes only when the last holder
+/// releases it. A scope reaches it when stamped at or after its oldest live
+/// holder, so a scope from before the key was last unheld never does.
+#[derive(Debug)]
+struct HeldRoot {
+    key: StoreKey,
+    root: Arc<Root>,
+    holders: BTreeSet<BindEpoch>,
+}
+
+impl HeldRoot {
+    /// Whether a scope stamped at `epoch` reaches this root.
+    fn reached_at(&self, epoch: BindEpoch) -> bool {
+        self.holders.first().is_some_and(|oldest| *oldest <= epoch)
+    }
+}
+
+impl Held {
+    /// Hold `root` under `key` for a new holder at a new epoch. A key held
+    /// already keeps the folder it holds: a bind that opened another folder
+    /// there (one moved in after the first bind) is refused, so it never
+    /// takes over the other holders' root.
+    fn hold(&mut self, key: StoreKey, root: Root) -> Result<BindEpoch, RootRefused> {
+        if let Some(held) = self.roots.iter().find(|held| held.key == key)
+            && !held.root.is_same_folder(&root)
+        {
+            return Err(RootRefused::another_folder(key));
+        }
+        self.last += 1;
+        let epoch = BindEpoch::new(self.last);
+        match self.roots.iter_mut().find(|held| held.key == key) {
+            Some(held) => {
+                held.holders.insert(epoch);
+            }
+            None => self.roots.push(HeldRoot {
+                key,
+                root: Arc::new(root),
+                holders: BTreeSet::from([epoch]),
+            }),
+        }
+        Ok(epoch)
+    }
+
+    /// Drop the holder bound at `epoch` from `key`; the root goes with its
+    /// last holder. Whether `epoch` held `key`.
+    fn drop_holder(&mut self, key: &StoreKey, epoch: BindEpoch) -> bool {
+        let Some(at) = self
+            .roots
+            .iter()
+            .position(|held| held.key == *key && held.holders.contains(&epoch))
+        else {
+            return false;
+        };
+        let emptied = self.roots.get_mut(at).is_some_and(|held| {
+            held.holders.remove(&epoch);
+            held.holders.is_empty()
+        });
+        if emptied {
+            self.roots.swap_remove(at);
+        }
+        true
+    }
 }
 
 /// A root the configurator could not open or move: its key and why.
@@ -40,6 +113,9 @@ pub struct RootRefused {
     /// The block's own kind when it refused the folder, kept typed where
     /// `failure` has no variant for it (`NoStableIdentity`, `NotAFile`, ..).
     pub cause: Option<ConfineKind>,
+    /// Another holder holds this key, and a different folder now sits at
+    /// it than the one held.
+    pub another_folder: bool,
 }
 
 impl RootRefused {
@@ -48,6 +124,15 @@ impl RootRefused {
             key,
             failure,
             cause: None,
+            another_folder: false,
+        }
+    }
+
+    /// A different folder at a key another holder holds.
+    fn another_folder(key: StoreKey) -> Self {
+        Self {
+            another_folder: true,
+            ..Self::new(key, Failure::RefusedReference)
         }
     }
 }
@@ -64,10 +149,44 @@ impl fmt::Display for RootRefused {
 
 impl std::error::Error for RootRefused {}
 
+/// Why no held root of a scope's confine holds a key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Miss {
+    /// The key lies under no root the confine grants, or under a granted
+    /// root held only by a bind newer than the scope.
+    Outside,
+    /// The key lies under a root the confine grants, and no bind holds it.
+    Unbound,
+    /// Any other failure.
+    Failed(Failure),
+}
+
+impl Miss {
+    /// The failure the document store says: an unbound root is not told
+    /// apart from a key outside the confine.
+    fn refused(self) -> Failure {
+        match self {
+            Self::Outside | Self::Unbound => Failure::RefusedReference,
+            Self::Failed(failure) => failure,
+        }
+    }
+
+    /// The failure the artifact sink says: an unbound granted root is
+    /// `NotBound`.
+    fn named(self) -> Failure {
+        match self {
+            Self::Outside => Failure::RefusedReference,
+            Self::Unbound => Failure::NotBound,
+            Self::Failed(failure) => failure,
+        }
+    }
+}
+
 /// The held root a key is confined to, and the key's path.
 #[derive(Debug, Clone)]
 pub struct Scoped {
     root: Arc<Root>,
+    root_key: StoreKey,
     path: PathBuf,
 }
 
@@ -76,6 +195,12 @@ impl Scoped {
     #[must_use]
     pub fn root(&self) -> &Root {
         &self.root
+    }
+
+    /// The key the held root was bound under.
+    #[must_use]
+    pub fn root_key(&self) -> &StoreKey {
+        &self.root_key
     }
 
     /// The path the key names.
@@ -108,46 +233,53 @@ impl ScopedFs {
     ///
     /// [`RootRefused`] names the key and why: a key with no local path, or
     /// a folder that cannot be resolved, opened or identified.
-    pub fn bind(&self, key: StoreKey) -> Result<(), RootRefused> {
+    ///
+    /// The epoch the root is bound at: a scope stamped before it does not
+    /// reach the root, so a stale scope never uses a new binding.
+    pub fn bind(&self, key: StoreKey) -> Result<BindEpoch, RootRefused> {
         let root = open_root(&key)?;
-        let mut roots = self.write_roots();
-        roots.retain(|(held, _)| *held != key);
-        roots.push((key, Arc::new(root)));
-        Ok(())
+        self.write_roots().hold(key, root)
     }
 
-    /// Release the root bound for `key`: later reads and writes under it
-    /// are refused. A [`Scoped`] handed out before keeps its root until it
-    /// is dropped. Whether a root was bound for `key`.
-    pub fn release(&self, key: &StoreKey) -> bool {
-        let mut roots = self.write_roots();
-        let before = roots.len();
-        roots.retain(|(held, _)| held != key);
-        roots.len() != before
+    /// Release the bind of `key` made at `epoch`: when it was the last bind
+    /// holding `key`, later reads and writes under it are refused; another
+    /// holder's bind keeps it. A [`Scoped`] handed out before keeps its root
+    /// until it is dropped. Whether the bind at `epoch` held `key`; a stale
+    /// or unknown epoch releases nothing.
+    pub fn release(&self, key: &StoreKey, epoch: BindEpoch) -> bool {
+        self.write_roots().drop_holder(key, epoch)
     }
 
-    /// Move the root bound for `from` to `to` after a rename the
+    /// Move the bind of `from` made at `epoch` to `to` after a rename the
     /// configurator authorized: the folder at `to` is opened and taken only
-    /// when it is the folder bound for `from` (same identity), and `from` is
-    /// released.
+    /// when it is the folder bound for `from` (same identity), and that bind
+    /// of `from` is released (another holder's bind of `from` stays).
     ///
     /// # Errors
     ///
-    /// [`RootRefused`] for `to`: no root bound for `from`, or another folder
-    /// at `to` (`RefusedReference`); a key with no local path, or a folder
-    /// that cannot be opened, as [`ScopedFs::bind`] says. Nothing changes.
-    pub fn rebind(&self, from: &StoreKey, to: StoreKey) -> Result<(), RootRefused> {
+    /// [`RootRefused`] for `to`: no bind of `from` at `epoch`, or another
+    /// folder at `to` (`RefusedReference`); a key with no local path, or a
+    /// folder that cannot be opened, as [`ScopedFs::bind`] says. Nothing
+    /// changes.
+    ///
+    /// The epoch `to` is bound at, as [`ScopedFs::bind`] hands out.
+    pub fn rebind(
+        &self,
+        from: &StoreKey,
+        epoch: BindEpoch,
+        to: StoreKey,
+    ) -> Result<BindEpoch, RootRefused> {
         let moved = open_root(&to)?;
-        let mut roots = self.write_roots();
-        let same = roots
-            .iter()
-            .any(|(held, root)| held == from && root.is_same_folder(&moved));
+        let mut held = self.write_roots();
+        let same = held.roots.iter().any(|root| {
+            root.key == *from && root.holders.contains(&epoch) && root.root.is_same_folder(&moved)
+        });
         if !same {
             return Err(RootRefused::new(to, Failure::RefusedReference));
         }
-        roots.retain(|(held, _)| held != from && *held != to);
-        roots.push((to, Arc::new(moved)));
-        Ok(())
+        let moved_at = held.hold(to, moved)?;
+        held.drop_holder(from, epoch);
+        Ok(moved_at)
     }
 
     /// The held root of `scope`'s read confine that holds `key`.
@@ -156,7 +288,43 @@ impl ScopedFs {
     ///
     /// As [`ScopedFs::for_write`], for the read confine.
     pub fn for_read(&self, scope: &EffectScope, key: &StoreKey) -> Result<Scoped, Failure> {
-        self.under(scope.confine().read(), key)
+        self.under(scope.confine().read(), scope.epoch(), key)
+            .map_err(Miss::refused)
+    }
+
+    /// As [`ScopedFs::for_read`], but `NotBound` for a key under a root the
+    /// scope's read confine grants that no bind holds now; any other miss
+    /// stays `RefusedReference`, so nothing is said about a root outside
+    /// the confine.
+    ///
+    /// # Errors
+    ///
+    /// As [`ScopedFs::for_write_or_unbound`], for the read confine.
+    pub fn for_read_or_unbound(
+        &self,
+        scope: &EffectScope,
+        key: &StoreKey,
+    ) -> Result<Scoped, Failure> {
+        self.under(scope.confine().read(), scope.epoch(), key)
+            .map_err(Miss::named)
+    }
+
+    /// As [`ScopedFs::for_write`], but `NotBound` for a key under a root the
+    /// scope's write confine grants that no bind holds now (Hakan
+    /// 2026-12-20, write-ledger.md "Why a write failed").
+    ///
+    /// # Errors
+    ///
+    /// `NotBound` as above; `RefusedReference` for a key outside the
+    /// confine, or under a granted root held only by a bind newer than the
+    /// scope; `UnsupportedKey` for one this platform cannot name.
+    pub fn for_write_or_unbound(
+        &self,
+        scope: &EffectScope,
+        key: &StoreKey,
+    ) -> Result<Scoped, Failure> {
+        self.under(scope.confine().write(), scope.epoch(), key)
+            .map_err(Miss::named)
     }
 
     /// The held root of `scope`'s write confine that holds `key`.
@@ -164,34 +332,56 @@ impl ScopedFs {
     /// # Errors
     ///
     /// `RefusedReference` for a key under none of the confine's roots the
-    /// configurator opened; `UnsupportedKey` for one this platform cannot
-    /// name.
+    /// configurator opened at or before the scope's epoch; `UnsupportedKey`
+    /// for one this platform cannot name.
     pub fn for_write(&self, scope: &EffectScope, key: &StoreKey) -> Result<Scoped, Failure> {
-        self.under(scope.confine().write(), key)
+        self.under(scope.confine().write(), scope.epoch(), key)
+            .map_err(Miss::refused)
     }
 
     /// The held root, among `granted`, that holds `key`: the deepest of the
-    /// granted roots the key lies under that the configurator opened.
-    fn under(&self, granted: &BTreeSet<StoreKey>, key: &StoreKey) -> Result<Scoped, Failure> {
-        let roots = self.read_roots();
-        let root = granted
+    /// granted roots the key lies under that the configurator opened at or
+    /// before `epoch`.
+    fn under(
+        &self,
+        granted: &BTreeSet<StoreKey>,
+        epoch: BindEpoch,
+        key: &StoreKey,
+    ) -> Result<Scoped, Miss> {
+        let held = self.read_roots();
+        let covering: Vec<&StoreKey> = granted
             .iter()
             .filter(|root| key.starts_with(root))
-            .filter_map(|root| roots.iter().find(|(held, _)| held == root))
-            .max_by_key(|(held, _)| held.names().len())
-            .map(|(_, root)| Arc::clone(root))
-            .ok_or(Failure::RefusedReference)?;
-        let path = path_of(key).ok_or(Failure::UnsupportedKey)?;
-        Ok(Scoped { root, path })
+            .collect();
+        let bound: Vec<&HeldRoot> = covering
+            .iter()
+            .filter_map(|root| held.roots.iter().find(|bound| bound.key == **root))
+            .collect();
+        let (root, root_key) = bound
+            .iter()
+            .filter(|bound| bound.reached_at(epoch))
+            .max_by_key(|bound| bound.key.names().len())
+            .map(|bound| (Arc::clone(&bound.root), bound.key.clone()))
+            .ok_or(match (covering.is_empty(), bound.is_empty()) {
+                // Granted, and no bind holds any granted root over the key.
+                (false, true) => Miss::Unbound,
+                _ => Miss::Outside,
+            })?;
+        let path = path_of(key).ok_or(Miss::Failed(Failure::UnsupportedKey))?;
+        Ok(Scoped {
+            root,
+            root_key,
+            path,
+        })
     }
 
     // A poisoned lock only means a panic elsewhere while it was held; the
     // list it guards is whole after every step, so it is used as it is.
-    fn read_roots(&self) -> RwLockReadGuard<'_, Vec<(StoreKey, Arc<Root>)>> {
+    fn read_roots(&self) -> RwLockReadGuard<'_, Held> {
         self.roots.read().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn write_roots(&self) -> RwLockWriteGuard<'_, Vec<(StoreKey, Arc<Root>)>> {
+    fn write_roots(&self) -> RwLockWriteGuard<'_, Held> {
         self.roots.write().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -205,6 +395,7 @@ fn open_root(key: &StoreKey) -> Result<Root, RootRefused> {
         key: key.clone(),
         cause: Some(error.kind()),
         failure: failure_of(error),
+        another_folder: false,
     })
 }
 

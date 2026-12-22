@@ -46,6 +46,7 @@ mod imp;
 mod imp;
 #[cfg(target_os = "macos")]
 mod macos_volume;
+mod probe;
 mod root;
 #[cfg(all(test, target_os = "macos"))]
 mod tests_macos;
@@ -69,6 +70,7 @@ mod unix_landing_tests;
 
 pub use error::{ConfineError, ConfineKind};
 pub use files::RenameLanding;
+pub use probe::{PlaceKind, Probed};
 pub use root::{Landing, Links, Root, Unwritten, WriteWarning, Written};
 
 /// Whether a Windows handle opened as itself (`FILE_FLAG_OPEN_REPARSE_POINT`)
