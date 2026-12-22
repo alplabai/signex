@@ -194,10 +194,10 @@ fn dispatch_file_message(app: &mut Signex, msg: FileMsg) -> Task<Message> {
         FileMsg::NewProjectWritten {
             path,
             result,
-            profile_failures,
+            profile_writes,
         } => {
-            if let Some(failed) = &profile_failures {
-                app.end_failed_profile_writes(failed);
+            if let Some(ended) = &profile_writes {
+                app.end_ran_profile_writes(ended);
             }
             let task = app.handle_new_project_written(path, result);
             Task::batch([task, app.finish_update()])

@@ -188,19 +188,17 @@ impl ProfileManager {
     }
 }
 
-/// The file side of a write: the type and its order are the core's
-/// (`app/core/checks/profile_writes.rs`), the IO stays here.
-impl QueuedWrite {
-    /// Do the file IO. Returns the profile the file now holds, for a
-    /// library-profile edit.
-    pub fn execute(&self, dir: &Path) -> Result<Option<RuleProfile>, String> {
-        match self {
-            QueuedWrite::UserDefault(erc) => {
-                crate::rule_profiles::write_user_default(dir, erc.clone()).map(|()| None)
-            }
-            QueuedWrite::ProfileEdit { name, edit } => {
-                crate::rule_profiles::edit_profile_in_place(dir, name, *edit).map(Some)
-            }
+/// Do the file IO of `write`, the file side of a write whose type and order
+/// are the core's (`app/core/checks/profile_writes.rs`). A free function of
+/// the shell, so no core code can reach it. Returns the profile the file now
+/// holds, for a library-profile edit.
+fn execute(write: &QueuedWrite, dir: &Path) -> Result<Option<RuleProfile>, String> {
+    match write {
+        QueuedWrite::UserDefault(erc) => {
+            crate::rule_profiles::write_user_default(dir, erc.clone()).map(|()| None)
+        }
+        QueuedWrite::ProfileEdit { name, edit } => {
+            crate::rule_profiles::edit_profile_in_place(dir, name, *edit).map(Some)
         }
     }
 }
@@ -209,8 +207,29 @@ impl QueuedWrite {
 /// lock every profile write holds while it runs. It lets the quit path (and a
 /// New Project that must read the library) run the writes still queued
 /// without any of them being applied twice or out of order.
+///
+/// Test builds add the writes a test makes fail, by sequence number: within
+/// one run of the queue a disk failure cannot fail one write of a profile and
+/// let the next land, since a failed write leaves the disk as it was.
 #[derive(Debug, Default)]
-pub struct WriteGate(Mutex<HashMap<String, u64>>);
+pub struct WriteGate(
+    Mutex<HashMap<String, u64>>,
+    #[cfg(test)] Mutex<HashMap<u64, String>>,
+);
+
+#[cfg(test)]
+impl WriteGate {
+    /// The write `seq` fails for `why` when it runs, as a disk error would.
+    pub fn fail_write(&self, seq: u64, why: &str) {
+        let mut failing = self.1.lock().unwrap_or_else(|p| p.into_inner());
+        failing.insert(seq, why.to_string());
+    }
+
+    fn failing_now(&self, seq: u64) -> Option<String> {
+        let mut failing = self.1.lock().unwrap_or_else(|p| p.into_inner());
+        failing.remove(&seq)
+    }
+}
 
 /// What running a queued write did.
 #[derive(Debug, Clone, PartialEq)]
@@ -257,9 +276,11 @@ impl Dispatch {
             return Ok(WriteOutcome::Skipped);
         }
         *newest = self.seq;
-        self.write
-            .execute(dir)
-            .map(|profile| WriteOutcome::Done(profile.map(Box::new)))
+        #[cfg(test)]
+        if let Some(why) = self.gate.failing_now(self.seq) {
+            return Err(why);
+        }
+        execute(&self.write, dir).map(|profile| WriteOutcome::Done(profile.map(Box::new)))
     }
 
     /// Which file the write goes to.
@@ -313,19 +334,70 @@ impl FailedWrites {
     }
 }
 
+/// How one write a runner ran itself ended.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EndedWrite {
+    /// The write-queue key of its profile.
+    pub key: String,
+    pub seq: u64,
+    pub target: ProfileWriteTarget,
+    /// Why it failed; `None` when it landed.
+    pub failed: Option<String>,
+}
+
+/// The end of every write one run of the queued writes ran itself, in order,
+/// landed or failed. A write another runner ran is left to that runner's
+/// report.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct EndedWrites(pub Vec<EndedWrite>);
+
+impl EndedWrites {
+    /// The failures among them, in order.
+    pub fn failures(&self) -> Result<(), FailedWrites> {
+        let failed: Vec<FailedWrite> = self
+            .0
+            .iter()
+            .filter_map(|ended| {
+                Some(FailedWrite {
+                    key: ended.key.clone(),
+                    seq: ended.seq,
+                    target: ended.target,
+                    why: ended.failed.clone()?,
+                })
+            })
+            .collect();
+        if failed.is_empty() {
+            Ok(())
+        } else {
+            Err(FailedWrites(failed))
+        }
+    }
+}
+
+/// Run `writes` in order on the calling (blocking) thread and return how
+/// each one it ran ended. A failure does not stop the writes after it.
+pub fn run_in_order(dir: &Path, writes: &[Dispatch]) -> EndedWrites {
+    let ended = writes.iter().filter_map(|write| {
+        let failed = match write.run(dir) {
+            Ok(WriteOutcome::Skipped) => return None,
+            Ok(WriteOutcome::Done(_)) => None,
+            Err(why) => Some(why),
+        };
+        Some(EndedWrite {
+            key: write.key.clone(),
+            seq: write.seq,
+            target: write.target(),
+            failed,
+        })
+    });
+    EndedWrites(ended.collect())
+}
+
 /// Run `writes` in order on the calling (blocking) thread and report every
 /// failure, in order. A failure does not stop the writes after it, and a
 /// write another runner ran comes back as that runner left it.
 pub fn drain(dir: &Path, writes: &[Dispatch]) -> Result<(), FailedWrites> {
-    let failed: Vec<FailedWrite> = writes
-        .iter()
-        .filter_map(|write| Some(FailedWrite::of(write, write.run(dir).err()?)))
-        .collect();
-    if failed.is_empty() {
-        Ok(())
-    } else {
-        Err(FailedWrites(failed))
-    }
+    run_in_order(dir, writes).failures()
 }
 
 /// The core's order of the writes with one gate, joined as the app joins them

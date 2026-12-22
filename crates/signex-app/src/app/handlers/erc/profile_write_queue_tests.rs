@@ -13,6 +13,7 @@ use crate::app::state::rule_profile_ui::{QueuedWrite, WriteOutcome};
 use crate::app::{ErcMsg, FileMsg, Message, Signex};
 use crate::persist::run_task::outputs;
 use crate::rule_profiles::RuleEdit;
+use crate::test_scope::TestScope;
 
 fn app() -> Signex {
     let (mut app, _) = Signex::new();
@@ -340,8 +341,8 @@ fn a_new_project_failure_older_than_a_landed_write_of_its_profile_marks_nothing(
         .expect("started");
     let written = take_new_project_written(outputs(create));
     assert!(
-        matches!(&written, Message::File(FileMsg::NewProjectWritten { profile_failures: Some(f), .. })
-            if f.contains(&name)),
+        matches!(&written, Message::File(FileMsg::NewProjectWritten { profile_writes: Some(ended), .. })
+            if ended.failures().is_err_and(|failed| failed.contains(&name))),
         "setup: the drain reports write 1: {written:?}"
     );
     let dir = crate::rule_profiles::profiles_dir().expect("the test config root");
@@ -367,38 +368,38 @@ fn a_new_project_failure_older_than_a_landed_write_of_its_profile_marks_nothing(
 }
 
 /// As above for the machine's rules: the old failure neither says they are
-/// not saving nor marks them unsaved.
+/// not saving nor marks them unsaved. The writes run on the test's own
+/// library; write 1 fails through the gate (`WriteGate::fail_write`), since a
+/// disk failure that fails one write of a profile and lets the next land
+/// cannot be set up within one run of the queue.
 #[test]
 fn a_new_project_failure_older_than_a_landed_write_of_the_machine_rules_marks_nothing() {
+    let _scope = TestScope::begin();
     let tmp = tempfile::tempdir().unwrap();
     let mut app = app();
-    let create = app
-        .start_new_project(tmp.path().join("Stale machine.snxprj"), Default::default())
-        .expect("started");
+    let lib = crate::rule_profiles::profiles_dir().expect("the test's config root");
     let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
     let first = app.running_profile_write().unwrap();
+    app.profile_write_gate.fail_write(first.seq, "disk full");
 
-    // 1. New Project's drain fails write 1: its report carries that failure.
-    let failed = crate::app::state::rule_profile_ui::FailedWrites::all(
-        std::slice::from_ref(&first),
-        "disk full",
-    );
-    let written = match take_new_project_written(outputs(create)) {
-        Message::File(FileMsg::NewProjectWritten { path, result, .. }) => {
-            Message::File(FileMsg::NewProjectWritten {
-                path,
-                result,
-                profile_failures: Some(failed),
-            })
-        }
-        _ => unreachable!(),
-    };
-    let _ = app.handle_profile_write_finished(&Ok(WriteOutcome::Skipped));
+    // 1. New Project's drain runs write 1, which fails.
+    let written = new_project_report(&mut app, tmp.path(), "Stale machine");
+    assert_eq!(ran_writes(&written), [(first.seq, false)], "setup");
+    let worker = first.run(&lib);
+    assert_eq!(worker, Ok(WriteOutcome::Skipped), "setup: the drain ran it");
+    let _ = app.handle_profile_write_finished(&worker);
 
     // 2. The person edits them again; write 2 lands.
     let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Info);
-    assert!(app.running_profile_write().unwrap().seq > first.seq);
-    let _ = app.handle_profile_write_finished(&Ok(WriteOutcome::Done(None)));
+    let second = app.running_profile_write().unwrap();
+    assert!(second.seq > first.seq);
+    let landed = second.run(&lib);
+    assert_eq!(
+        landed,
+        Ok(WriteOutcome::Done(None)),
+        "setup: write 2 landed"
+    );
+    let _ = app.handle_profile_write_finished(&landed);
     assert_eq!(app.ui_state.machine_rules_problem, None);
 
     // 3. New Project reports.
@@ -409,5 +410,137 @@ fn a_new_project_failure_older_than_a_landed_write_of_the_machine_rules_marks_no
         app.document_state.machine_rules.rule_source(false),
         "user_default",
         "the rules that run are the saved ones"
+    );
+}
+
+// ---- one New Project drain that lands one write and fails another ----
+
+/// New Project, started now and run to its report: its drain runs every
+/// profile write queued so far.
+fn new_project_report(app: &mut Signex, dir: &std::path::Path, name: &str) -> Message {
+    let create = app
+        .start_new_project(dir.join(format!("{name}.snxprj")), Default::default())
+        .expect("started");
+    take_new_project_written(outputs(create))
+}
+
+/// The writes New Project's drain ran, in order: `(seq, landed)`.
+fn ran_writes(message: &Message) -> Vec<(u64, bool)> {
+    match message {
+        Message::File(FileMsg::NewProjectWritten {
+            profile_writes: Some(ended),
+            ..
+        }) => ended
+            .0
+            .iter()
+            .map(|w| (w.seq, w.failed.is_none()))
+            .collect(),
+        other => panic!("no New Project report of profile writes: {other:?}"),
+    }
+}
+
+/// The sequence numbers of the profile writes queued now, oldest first.
+fn queued_seqs(app: &Signex) -> Vec<u64> {
+    app.pending_profile_writes().iter().map(|d| d.seq).collect()
+}
+
+/// Two writes of the library profile "Company" in the test's own library,
+/// the `failing` one (0 or 1) made to fail through the gate. Returns the app
+/// after New Project's drain ran both and its report was applied.
+fn new_project_runs_two_company_writes(failing: usize) -> Signex {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let lib = crate::rule_profiles::profiles_dir().expect("the test's config root");
+    std::fs::create_dir_all(&lib).unwrap();
+    crate::rule_profiles::save_named_profile(&lib, "Company", "1.0", Default::default(), false)
+        .unwrap();
+    let _ = app.submit_profile_write("Company", cell_edit("Company"));
+    let _ = app.submit_profile_write("Company", cell_edit("Company"));
+    let seqs = queued_seqs(&app);
+    app.profile_write_gate
+        .fail_write(seqs[failing], "disk full");
+
+    let written = new_project_report(&mut app, tmp.path(), "Company writes");
+    let landed = [failing != 0, failing != 1];
+    assert_eq!(
+        ran_writes(&written),
+        [(seqs[0], landed[0]), (seqs[1], landed[1])],
+        "setup: the drain ran both"
+    );
+    let _ = app.update(written);
+    app
+}
+
+/// Two writes of the machine's rules, the `failing` one (0 or 1) made to
+/// fail through the gate. Returns the app after New Project's drain ran both
+/// and its report was applied.
+fn new_project_runs_two_machine_writes(failing: usize) -> Signex {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Info);
+    let seqs = queued_seqs(&app);
+    assert_eq!(seqs.len(), 2, "setup: both writes are queued");
+    app.profile_write_gate
+        .fail_write(seqs[failing], "disk full");
+
+    let written = new_project_report(&mut app, tmp.path(), "Machine writes");
+    let landed = [failing != 0, failing != 1];
+    assert_eq!(
+        ran_writes(&written),
+        [(seqs[0], landed[0]), (seqs[1], landed[1])],
+        "setup: the drain ran both"
+    );
+    let _ = app.update(written);
+    app
+}
+
+/// The drain fails write 1 and lands write 2 of a library profile: the
+/// profile ends saved, as the worker's reports in that order leave it.
+#[test]
+fn a_new_project_drain_that_fails_a_profile_write_then_lands_a_newer_one_leaves_it_saved() {
+    let _scope = TestScope::begin();
+    let app = new_project_runs_two_company_writes(0);
+    assert_eq!(app.ui_state.profile_manager.failed_write, None);
+}
+
+/// The drain lands write 1 and fails write 2 of a library profile: the
+/// profile shows "not saved".
+#[test]
+fn a_new_project_drain_that_lands_a_profile_write_then_fails_a_newer_one_shows_it_not_saved() {
+    let _scope = TestScope::begin();
+    let app = new_project_runs_two_company_writes(1);
+    let manager = &app.ui_state.profile_manager;
+    assert_eq!(manager.failed_write.as_deref(), Some("company"));
+    assert_eq!(manager.status, Some((true, "disk full".to_string())));
+}
+
+/// The drain fails write 1 and lands write 2 of the machine's rules: they
+/// are saved, and the rules that run are the profile's.
+#[test]
+fn a_new_project_drain_that_fails_a_machine_rules_write_then_lands_a_newer_one_leaves_them_saved() {
+    let _scope = TestScope::begin();
+    let app = new_project_runs_two_machine_writes(0);
+    assert_eq!(app.ui_state.machine_rules_problem, None);
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "user_default"
+    );
+}
+
+/// The drain lands write 1 and fails write 2 of the machine's rules: they
+/// are not saving, and the edited rules run unsaved.
+#[test]
+fn a_new_project_drain_that_lands_a_machine_rules_write_then_fails_a_newer_one_shows_them_not_saving()
+ {
+    let _scope = TestScope::begin();
+    let app = new_project_runs_two_machine_writes(1);
+    assert_eq!(
+        app.ui_state.machine_rules_problem.as_deref(),
+        Some("disk full")
+    );
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "edited_unsaved"
     );
 }

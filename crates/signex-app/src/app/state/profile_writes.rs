@@ -1,6 +1,8 @@
 //! Writes to the rule-profile write order (`DocumentState::profile_writes`,
 //! `app/core/checks/profile_writes.rs`; #4197). The writes are plain data;
-//! the shell joins one to its gate only when it runs it.
+//! the shell joins one to its gate only when it runs it. The gate,
+//! `Signex::profile_write_gate`, is what every runner of a write shares while
+//! it runs (`rule_profile_ui::WriteGate`); it is never core state.
 
 use super::DocumentState;
 use crate::app::core::checks::profile_writes::{

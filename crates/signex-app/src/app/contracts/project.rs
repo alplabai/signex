@@ -20,8 +20,8 @@ pub enum FileMsg {
         path: PathBuf,
         /// The `.snxprj` actually written (inside the project folder).
         result: Result<PathBuf, String>,
-        /// The queued rule-profile writes the worker ran first that failed.
-        profile_failures: Option<crate::app::rule_profile_ui::FailedWrites>,
+        /// How each queued rule-profile write the worker ran first ended.
+        profile_writes: Option<crate::app::rule_profile_ui::EndedWrites>,
     },
     /// Completion of the off-thread sample-project unpack kicked off by
     /// Help > Open Sample Project. Carries the directory the sample

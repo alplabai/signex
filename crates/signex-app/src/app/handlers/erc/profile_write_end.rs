@@ -11,7 +11,7 @@ use crate::app::core::checks::machine_rules::MachineRulesOrigin;
 use crate::app::core::checks::profile_writes::{
     OrderedWrite, ProfileWriteDecision, ProfileWriteEnd, ProfileWriteTarget,
 };
-use crate::app::rule_profile_ui::{Dispatch, FailedWrites};
+use crate::app::rule_profile_ui::{Dispatch, EndedWrites, FailedWrites};
 
 impl Signex {
     /// Apply what the end of the write `seq` of `target`, for the profile
@@ -29,8 +29,21 @@ impl Signex {
         apply_profile_write_decision(self, decision);
     }
 
-    /// The writes that failed while New Project or the quit ran the queue,
-    /// each ended as a failed write of the queue's own worker is.
+    /// The writes New Project ran itself, in order, each ended as the queue's
+    /// own worker ends it: a landed one clears an older "not saved" of its
+    /// profile, a failure older than a landed write changes nothing.
+    pub(crate) fn end_ran_profile_writes(&mut self, ended: &EndedWrites) {
+        for write in &ended.0 {
+            let end = match &write.failed {
+                Some(why) => ProfileWriteEnd::Failed(why),
+                None => ProfileWriteEnd::Landed,
+            };
+            self.end_profile_write(write.target, &write.key, write.seq, end);
+        }
+    }
+
+    /// The writes that failed while the quit ran the queue, each ended as a
+    /// failed write of the queue's own worker is.
     pub(crate) fn end_failed_profile_writes(&mut self, failed: &FailedWrites) {
         for write in &failed.0 {
             self.end_profile_write(

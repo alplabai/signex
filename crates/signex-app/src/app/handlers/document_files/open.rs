@@ -303,14 +303,14 @@ fn start_new_project(
                     }
                 }),
                 move |done| {
-                    let (result, profile_failures) = match done {
-                        Ok((written, failed)) => (Ok(written), failed),
+                    let (result, profile_writes) = match done {
+                        Ok((written, ended)) => (Ok(written), ended),
                         Err(why) => (Err(why), None),
                     };
                     Message::File(FileMsg::NewProjectWritten {
                         path,
                         result,
-                        profile_failures,
+                        profile_writes,
                     })
                 },
             ))
