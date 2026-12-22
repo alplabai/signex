@@ -102,8 +102,8 @@ lands anywhere but `.signex/agent-edits.jsonl`, `agent-access.jsonl`,
 project's held root (`ScopedFs`, `signex-io-platform-fs`), under the scope
 admission stamped for the line:
 
-0. The line must be one line: a line break in it, or a line of 64 KiB or
-   more with its newline, is refused before anything is made (the port
+0. The line must be one line: a line break in it, or a line of 65,536
+   bytes or more before its newline (so over 64 KiB with it), is refused before anything is made (the port
    checks it, whatever the caller checked).
 1. `.signex/` is made beneath the held root when it is missing; a link or
    anything but a folder at that name is refused as out of reach of the

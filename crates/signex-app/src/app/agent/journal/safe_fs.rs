@@ -98,7 +98,7 @@ mod imp {
             return match error.raw_os_error() {
                 Some(libc::ENOENT) => Ok(None),
                 Some(libc::ELOOP | libc::ENOTDIR) => Err(format!(
-                    "{} is a link or not a folder; no agent journal was written",
+                    "{} is a link or not a folder; it was not read",
                     folder.display()
                 )),
                 _ => Err(format!("cannot open {}: {error}", folder.display())),
@@ -169,7 +169,7 @@ mod imp {
         };
         if !meta.file_type().is_dir() {
             return Err(format!(
-                "{} is a link or not a folder; no agent journal was written",
+                "{} is a link or not a folder; it was not read",
                 folder.display()
             ));
         }
@@ -190,7 +190,7 @@ mod imp {
             || attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
         {
             return Err(format!(
-                "{} is a link or not a folder; no agent journal was written",
+                "{} is a link or not a folder; it was not read",
                 folder.display()
             ));
         }
