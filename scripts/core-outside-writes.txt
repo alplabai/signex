@@ -175,7 +175,9 @@ field admission consents
 # evidence: 17 on 1246d2831, five of them in the `impl DocumentState` blocks of
 #   app/parked_sheets.rs and app/undo_groups.rs, which are outside app/state/.
 #   The `undo_depth` field became `settings.undo_depth` with the same single
-#   write, so the count stays 17.
+#   write, so the count stays 17. The chosen rule profile (`settings.
+#   default_rule_profile`, #4200) is changed only by the `impl DocumentState`
+#   method of app/state/default_rule_profile.rs, so it adds none either.
 # principle: histories are core state (ADR-0006 slice table, #2975).
 group histories 17
 field histories rules_history

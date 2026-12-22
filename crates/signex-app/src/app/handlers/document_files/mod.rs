@@ -29,6 +29,8 @@ mod instance_note;
 #[cfg(test)]
 mod lfs_skipped_tests;
 pub(crate) mod new_project;
+#[cfg(test)]
+mod new_project_selection_tests;
 mod open;
 mod open_behind;
 mod open_read;
