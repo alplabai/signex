@@ -75,17 +75,22 @@ fn a_placement_run_with_no_schematic_open_is_refused_and_never_runs_the_edit() {
 }
 
 /// Pins inventory row 23, the command path in front of `run_on_target`: with
-/// no sheet open a placement run from operands is refused by the enablement
-/// gate of `run_operands`, with the gate's reason and not the run's own.
+/// no schematic open a placement run from operands is refused by the
+/// enablement gate of `run_operands` (`place_junction` needs a schematic),
+/// with the gate's reason and not the run's own lowercase one.
 #[test]
-fn a_placement_command_with_no_sheet_open_is_refused_by_the_enablement_gate() {
+fn a_placement_command_with_no_schematic_open_is_refused_by_the_enablement_gate() {
     let (mut app, _task) = Signex::new();
     let reason = refusal(run(
         &mut app,
         "place_junction",
         &["at=50.8,50.8".to_string()],
     ));
-    assert_eq!(reason, "No sheet is open");
+    assert_eq!(reason, "No schematic is open");
+    assert_ne!(
+        reason, "no schematic is open",
+        "the gate answers, not the run"
+    );
     assert!(app.document_state.agent_edits.target.is_none());
 }
 
