@@ -545,8 +545,10 @@ them, so the rest is on the author.
   `settle_pending_solve` in the footprint editor and the `SaveBarrier` wait
   for document writes), and undo snapshots are only of finished states.
 - **Persistence.** A document write goes through its storage port or, on a
-  path not yet migrated, through `signex_types::atomic_io::atomic_write`.
-  Follow the [write ledger](docs/architecture/write-ledger.md) for the
+  path not yet migrated, through `signex_types::atomic_io`. A save of an
+  existing document uses `atomic_write_existing_dir`, which keeps a symlink
+  and refuses a missing folder
+  ([external change](docs/architecture/external-change.md)). Follow the [write ledger](docs/architecture/write-ledger.md) for the
   current migration stage. New or edited core-scope IO goes through a port
   under [ADR-0006](docs/architecture/adr-0006-application-core.md) and the
   [IO census](docs/architecture/io-census.md). Never unwrap external input.
