@@ -60,8 +60,8 @@ fn two_sheets(visible: &str) -> Signex {
 
 /// Pins inventory row 23, `run_on_target`: with no schematic open the run is
 /// refused with that reason and the edit is never called. (The enablement
-/// gate of `run_operands` stands in front of this on the command path, so the
-/// run is made here, where the refusal is.)
+/// gate of `run_operands` stands in front of this on the command path, see
+/// the next test, so this run is made here, where the refusal is.)
 #[test]
 fn a_placement_run_with_no_schematic_open_is_refused_and_never_runs_the_edit() {
     let (mut app, _task) = Signex::new();
@@ -71,6 +71,21 @@ fn a_placement_run_with_no_schematic_open_is_refused_and_never_runs_the_edit() {
         |_| -> Result<CommandOutcome, String> { panic!("the edit must not run") },
     );
     assert_eq!(refusal(outcome), "no schematic is open");
+    assert!(app.document_state.agent_edits.target.is_none());
+}
+
+/// Pins inventory row 23, the command path in front of `run_on_target`: with
+/// no sheet open a placement run from operands is refused by the enablement
+/// gate of `run_operands`, with the gate's reason and not the run's own.
+#[test]
+fn a_placement_command_with_no_sheet_open_is_refused_by_the_enablement_gate() {
+    let (mut app, _task) = Signex::new();
+    let reason = refusal(run(
+        &mut app,
+        "place_junction",
+        &["at=50.8,50.8".to_string()],
+    ));
+    assert_eq!(reason, "No sheet is open");
     assert!(app.document_state.agent_edits.target.is_none());
 }
 
