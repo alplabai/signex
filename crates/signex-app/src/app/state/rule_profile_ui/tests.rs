@@ -548,3 +548,37 @@ fn a_failed_write_of_one_profile_neither_blocks_nor_fails_another_profiles_write
         "P's write landed in the same drain"
     );
 }
+
+/// A snapshot (New Project) holds write 1 of P. The worker fails it, logs
+/// it and the queue ends it; then more logged failures end than the gate
+/// remembers, so the gate alone would log write 1 again. The snapshot's
+/// copy reads the logged mark from its own end and does not.
+#[test]
+fn a_late_copy_keeps_the_logged_mark_after_the_gate_forgot_it() {
+    let dir = library_with_p();
+    let mut queue = ProfileWriteQueue::default();
+    let worker = queue.submit("P", cell_edit("P")).unwrap();
+    let snapshot = queue.pending();
+    queue.gate.fail_write(worker.seq, "disk full");
+    assert_eq!(worker.run(dir.path()), Err("disk full".to_string()));
+    assert!(worker.claim_log(), "setup: the worker logs it");
+    assert!(queue.finished().is_none(), "setup: the queue ended it");
+
+    for _ in 0..=LOGGED_ENDED_KEPT {
+        let gone = queue.submit("Gone", cell_edit("Gone")).unwrap();
+        assert!(gone.run(dir.path()).is_err(), "setup: no such profile");
+        assert!(gone.claim_log(), "setup");
+        assert!(queue.finished().is_none(), "setup");
+    }
+    assert!(
+        queue.gate.claim_log(worker.seq),
+        "setup: the gate no longer remembers write 1 as logged"
+    );
+
+    assert_eq!(snapshot[0].run(dir.path()), Err("disk full".to_string()));
+    assert!(!snapshot[0].claim_log(), "logged once, by the worker");
+    assert!(
+        stored_p(dir.path()).erc.pin_matrix.is_empty(),
+        "not run again"
+    );
+}

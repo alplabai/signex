@@ -238,25 +238,29 @@ pub struct WriteGate {
 /// `None` until a runner ran it, then [`RunEnd`].
 type SharedEnd = Arc<Mutex<Option<RunEnd>>>;
 
-/// Why the write failed (`None`: it landed, or a newer machine-rules write
-/// replaced its failure while the gate held it), and whether a runner has
-/// logged that failure.
-type RunEnd = (Option<String>, bool);
+/// Why the write failed (`None`: it landed), whether a runner has logged
+/// that failure, and whether a newer machine-rules write replaced it while
+/// the gate held it. A replaced failure keeps its reason and logged mark.
+type RunEnd = (Option<String>, bool, bool);
 
 fn lock_end(end: &SharedEnd) -> std::sync::MutexGuard<'_, Option<RunEnd>> {
     end.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Why the write of `end` failed, if a runner ran it and it failed.
+/// Why the write of `end` failed, if a runner ran it, it failed and no newer
+/// write replaced it.
 fn failure_of(end: &SharedEnd) -> Option<String> {
-    lock_end(end).as_ref().and_then(|(why, _)| why.clone())
+    match lock_end(end).as_ref() {
+        Some((Some(why), _, false)) => Some(why.clone()),
+        _ => None,
+    }
 }
 
-/// Whether the caller is the first to log the failure of `end`; `None` when
-/// it holds no failure.
+/// Whether the caller is the first to log the failure of `end`, replaced or
+/// not; `None` when it holds no failure.
 fn claim_end(end: &SharedEnd) -> Option<bool> {
     match lock_end(end).as_mut() {
-        Some((Some(_), logged)) => Some(!std::mem::replace(logged, true)),
+        Some((Some(_), logged, _)) => Some(!std::mem::replace(logged, true)),
         _ => None,
     }
 }
@@ -276,7 +280,7 @@ impl WriteGate {
         let Some((_, end)) = self.held().remove(&seq) else {
             return;
         };
-        if !matches!(*lock_end(&end), Some((Some(_), true))) {
+        if !matches!(*lock_end(&end), Some((Some(_), true, _))) {
             return;
         }
         let mut logged = self.logged_ended();
@@ -299,7 +303,8 @@ impl WriteGate {
     }
 
     /// The end of the write `seq` of `key`, shared with every other dispatch
-    /// joined to it while the gate holds it.
+    /// joined to it while the gate holds it. Join a write only before the
+    /// queue ends it: a join after `forget` would hold a fresh end forever.
     fn end_of(&self, key: &str, seq: u64) -> SharedEnd {
         let mut held = self.held();
         let (_, end) = held
@@ -328,12 +333,12 @@ impl WriteGate {
 
     /// Keep how `write` ended in its shared end. A landed machine-rules write
     /// is the whole rule set, so it replaces every older failed one the gate
-    /// still holds (a runner then gets `Skipped`); one the gate has let go
-    /// keeps its failure, and the report leaves it out
-    /// ([`Dispatch::replaced`]). A library-profile edit is one change on the
-    /// file, so a later landed edit does not hold a failed one.
+    /// still holds (a runner then gets `Skipped`, and its logged mark stays);
+    /// one the gate has let go keeps its failure, and the report leaves it
+    /// out ([`Dispatch::replaced`]). A library-profile edit is one change on
+    /// the file, so a later landed edit does not hold a failed one.
     fn record(&self, write: &Dispatch, result: &Result<WriteOutcome, String>) {
-        *lock_end(&write.end) = Some((result.as_ref().err().cloned(), false));
+        *lock_end(&write.end) = Some((result.as_ref().err().cloned(), false, false));
         if result.is_err() || !supersedes_older_failures(write.target()) {
             return;
         }
@@ -344,9 +349,9 @@ impl WriteGate {
         for (older, (key, end)) in self.held().iter() {
             if *key == write.key
                 && *older < write.seq
-                && let Some((why, _)) = lock_end(end).as_mut()
+                && let Some((Some(_), _, replaced)) = lock_end(end).as_mut()
             {
-                *why = None;
+                *replaced = true;
             }
         }
     }

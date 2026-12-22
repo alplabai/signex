@@ -1352,6 +1352,8 @@ fn a_late_quit_drain_meets_a_replaced_machine_rules_failure_and_reports_none() {
     );
     assert_eq!(stored_unused_pin(&lib), stored, "write 1 not run again");
     assert_eq!(reports_of(&reason), before + 1, "one Messages line");
+    // The quit's `Ok` report ends nothing; the New Project twin below is the
+    // check that a late end changes nothing on screen (`ended`).
     assert_eq!(app.ui_state.machine_rules_problem, None);
     assert_eq!(
         app.document_state.machine_rules.rule_source(false),
@@ -1383,6 +1385,49 @@ fn a_late_new_project_drain_meets_a_replaced_machine_rules_failure_and_reports_n
     let _ = app.update(written);
     assert_eq!(stored_unused_pin(&lib), stored, "write 1 not run again");
     assert_eq!(reports_of(&reason), before + 1, "one Messages line");
+    assert_eq!(app.ui_state.machine_rules_problem, None);
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "user_default"
+    );
+}
+
+/// The worker fails machine-rules write 1 and its completion waits. New
+/// Project's drain meets write 1 as failed, then lands write 2, which
+/// replaces write 1 while the gate still holds it. New Project logs write
+/// 1's failure; the worker's late completion of write 1 adds no second
+/// line, as the replaced failure keeps its logged mark. The rules end
+/// saved, and the worker meets write 2 as already landed.
+#[test]
+fn a_machine_rules_failure_new_project_replaced_before_the_workers_report_is_logged_once() {
+    let _scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, lib, reason) = write_1_will_fail(true);
+    let before = reports_of(&reason);
+    let worker = app.running_profile_write().unwrap().run(&lib);
+    assert_eq!(worker, Err(reason.clone()), "setup: write 1 failed");
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Info);
+    let seqs = queued_seqs(&app);
+    assert_eq!(seqs.len(), 2, "setup: write 2 waits behind write 1");
+
+    let create = app
+        .start_new_project(tmp.path().join("Replaced.snxprj"), Default::default())
+        .expect("started");
+    let written = take_new_project_written(outputs(create));
+    let (met, failures) = late_report(&written);
+    assert_eq!(
+        met,
+        [(seqs[0], Some(reason.clone())), (seqs[1], None)],
+        "setup: New Project met write 1 failed and landed write 2"
+    );
+    assert_eq!(failures, Ok(()), "setup: write 2 replaced write 1");
+    assert_eq!(reports_of(&reason), before + 1, "New Project logged it");
+    let _ = app.update(written);
+
+    let _ = app.handle_profile_write_finished(&worker);
+    assert_eq!(reports_of(&reason), before + 1, "one Messages line");
+    let seen = work_off(&mut app, &lib);
+    assert_eq!(seen, [Ok(WriteOutcome::Skipped)], "write 2 not run again");
     assert_eq!(app.ui_state.machine_rules_problem, None);
     assert_eq!(
         app.document_state.machine_rules.rule_source(false),
