@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="290" viewBox="0 0 1000 290" role="img" aria-labelledby="title desc">
+  <title id="title">Rounding twice changes the schematic point key</title>
+  <desc id="desc">An input of 0.0004996 millimetres equals 499.6 nanometres. It falls below the 500 nanometre boundary and rounds directly to zero micrometres. Rounding to nanometres first moves the input to the boundary. With ties away from zero the key becomes one micrometre.</desc>
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; font-size: 19px; fill: #163047 }
+    .head { font-size: 21px; font-weight: 700 }
+    .good { fill: #00635f; font-weight: 700 }
+    .warn { fill: #933a14; font-weight: 700 }
+    .tick { font-size: 17px; text-anchor: middle }
+  </style>
+  <rect width="1000" height="290" rx="16" fill="#f4f8fa"/>
+  <text x="24" y="38" class="head">One input, two point keys</text>
+  <text x="976" y="38" style="text-anchor:end">0.0004996 mm = 499.6 nm</text>
+  <!-- The inset spans 499 to 501 nm. x = 280 + (nanometres - 499) × 250. -->
+  <rect x="280" y="83" width="250" height="136" fill="#dcefea"/>
+  <rect x="530" y="83" width="250" height="136" fill="#ffebdc"/>
+  <text x="530" y="71" class="tick" font-weight="700">Halfway to 1 µm</text>
+  <path d="M530 78V229" stroke="#933a14" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="24" y="123" class="good">Direct to µm</text>
+  <text x="24" y="193" class="warn">Via whole nm</text>
+  <path d="M280 117H780M280 187H780" stroke="#8197a6" stroke-width="2"/>
+  <circle cx="430" cy="117" r="9" fill="#006d69"/>
+  <text x="412" y="107" class="good" style="text-anchor:end">499.6</text>
+  <circle cx="430" cy="187" r="8" fill="#fff" stroke="#933a14" stroke-width="3"/>
+  <path d="M438 187H517" stroke="#933a14" stroke-width="3"/>
+  <path d="M530 187l-15 -8v16Z" fill="#933a14"/>
+  <text x="546" y="177" class="warn">500</text>
+  <text x="830" y="123" class="head good">Key 0 µm</text>
+  <text x="830" y="193" class="head warn">Key 1 µm</text>
+  <path d="M280 219H780M280 219v9M405 219v9M530 219v9M655 219v9M780 219v9" stroke="#607787" stroke-width="2"/>
+  <g class="tick">
+    <text x="280" y="253" class="tick">499</text>
+    <text x="405" y="253" class="tick">499.5</text>
+    <text x="530" y="253" class="tick">500</text>
+    <text x="655" y="253" class="tick">500.5</text>
+    <text x="780" y="253" class="tick">501</text>
+    <text x="824" y="253" class="tick">nm</text>
+  </g>
+</svg>
