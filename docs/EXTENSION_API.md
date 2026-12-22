@@ -1024,16 +1024,17 @@ so those two behave as before.
   the room left beside the button: they show their text wherever the
   button, its gap and the items with their text still clear the menu row,
   and drop it only below that. Each window width has one layout. At the
-  default English text size the field's minimum is above 330 px, so the
-  search becomes its button while the items still show
+  default English text size with a `Ctrl+K` key cap the field's minimum is
+  above 330 px, so the search becomes its button while the items still show
   their text, the "shrinks further" step does not happen, and the items
   keep their text beside the button until it no longer fits; at a 1024 px
   window with two such items and two squares the search is the button and
-  the items keep their text. Where the minimum is below 330 px (a smaller
-  text size), the items drop their text for the field first, and the text
-  comes back beside the button once the field collapses. Once the search
-  is its button it never comes back as a field on a narrower window, and
-  the field never widens as the window narrows. The field never runs
+  the items keep their text. Where the minimum is at most 330 px (a smaller
+  text size, or the narrower `⌃K` key cap on macOS), the items drop their
+  text for the field first, and the text comes back beside the button once
+  the field collapses. Once the search is its button it never comes back
+  as a field on a narrower window, and the field never widens as the
+  window narrows. The field never runs
   under the menu row or the window controls. On a 1400 px window and
   wider, two such items with a short text each keep their text and the
   search field. The items stay inside the strip down to a 480 px window.
