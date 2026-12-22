@@ -383,13 +383,13 @@ impl QuitFlush {
     /// for this flush), then wait for every write still running. What could
     /// not be written, each said once.
     pub(crate) fn run(self) -> Vec<String> {
-        let deadline = std::time::Instant::now() + QUIT_WAIT;
+        let deadline = crate::io_ports::TimeLimit::starting(QUIT_WAIT);
         let mut timed_out = false;
         let mut written = Vec::new();
         let mut waiting = self.lines;
         while !waiting.is_empty() {
             let projects: Vec<ProjectId> = waiting.iter().map(|(project, ..)| *project).collect();
-            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            let left = deadline.left();
             let ended = self.gate.wait_any_ended(&projects, &self.live, left);
             timed_out |= ended.is_empty();
             let (ready, rest) = (waiting.into_iter())
@@ -402,7 +402,7 @@ impl QuitFlush {
             waiting = rest;
         }
         let running = (self.gate.running.lock()).unwrap_or_else(PoisonError::into_inner);
-        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        let left = deadline.left();
         let (_running, wait) = (self.gate.idle)
             .wait_timeout_while(running, left, |running| *running > 0)
             .unwrap_or_else(PoisonError::into_inner);
