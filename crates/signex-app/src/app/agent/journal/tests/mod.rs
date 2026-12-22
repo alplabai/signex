@@ -35,6 +35,7 @@ pub(super) fn edit(command: &str, revision: u64) -> EditEntry {
         reason: None,
         truncated: false,
         replayable: true,
+        sub_steps: Vec::new(),
     }
 }
 

@@ -41,4 +41,7 @@ pub struct ResolvedPlacement {
     /// part's with all of them.
     pub datasheet: String,
     pub fields: Vec<(String, String)>,
+    /// Where the library symbol puts the designator and value (#4157): the
+    /// placed part starts with them there instead of autoplaced.
+    pub field_anchors: signex_types::schematic::FieldAnchors,
 }

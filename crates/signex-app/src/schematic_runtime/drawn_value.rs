@@ -11,7 +11,7 @@ use std::borrow::Cow;
 
 use signex_output::DrawnValueMap;
 use signex_types::designator::{DesignatorStandard, display_reference};
-use signex_types::schematic::{InstancePath, Symbol};
+use signex_types::schematic::{InstancePath, Symbol, SymbolFieldText};
 
 use crate::canvas::SpecialStrings;
 
@@ -35,6 +35,32 @@ pub(crate) fn drawn_value(
                 ..signex_output::ValueScope::of_sheet(symbols, None)
             };
             signex_output::shown_value(&scope, &symbol).text
+        }
+    }
+}
+
+/// The words the parameter text `field` of `symbol` draws (#4070), by the
+/// rule the exports print it by (`signex_output::shown_field_text`), with
+/// the active variant's own parameter value (`variant`) when it gives one;
+/// `None` when it draws nothing.
+pub(crate) fn drawn_field_text(
+    symbols: &[Symbol],
+    symbol: &Symbol,
+    field: &SymbolFieldText,
+    special: Option<&SpecialStrings>,
+    standard: Option<DesignatorStandard>,
+    variant: Option<&DrawnValueMap>,
+) -> Option<String> {
+    let symbol = signex_output::drawn_field_symbol(symbol, variant);
+    let signed = standard.is_some_and(DesignatorStandard::shows_product_aspect_sign);
+    match special {
+        Some(special) => special.resolve_field_text(symbols, &symbol, field, signed),
+        None => {
+            let scope = signex_output::ValueScope {
+                signed,
+                ..signex_output::ValueScope::of_sheet(symbols, None)
+            };
+            signex_output::shown_field_text(&scope, &symbol, field)
         }
     }
 }

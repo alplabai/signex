@@ -291,6 +291,34 @@ fn the_block_button_opens_its_menu_and_a_row_inserts_its_block() {
     );
 }
 
+/// Mockup row 195 (#3479 T11): the insert tools and Export PDF… lead with
+/// their 12 px glyphs, so each label starts at least a glyph in from the
+/// face around it.
+#[test]
+fn the_toolbar_tools_lead_with_their_glyphs() {
+    use crate::layout_probe::{find, frame_around, lay_out_frames};
+    let dir = tempfile::tempdir().unwrap();
+    let (app, id) = app_with_notebook(dir.path(), NOTEBOOK);
+    let texts = lay_out_texts(app.view_notebook_tab(id), window());
+    let frames = lay_out_frames(app.view_notebook_tab(id), window());
+    for label in [
+        "Insert reference",
+        "Calculation",
+        "Measurement",
+        "Figure",
+        "Block",
+        "Export PDF…",
+    ] {
+        let words = find(&texts, label).bounds;
+        let face = frame_around(&frames, words);
+        assert!(
+            words.x - face.x >= crate::kit::metrics::BUTTON_GLYPH,
+            "{label} starts {} in from its face",
+            words.x - face.x
+        );
+    }
+}
+
 #[test]
 fn save_is_greyed_until_the_text_changes() {
     let dir = tempfile::tempdir().unwrap();

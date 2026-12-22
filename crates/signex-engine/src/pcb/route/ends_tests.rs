@@ -2,7 +2,7 @@
 //! via's span, whatever the board's order, free pads included.
 
 use serde_json::json;
-use signex_types::pcb::{Pad, Point};
+use signex_types::pcb::{Pad, Point, Segment};
 use signex_types::pcb_layer::{CopperLayer, InnerCopper};
 use uuid::Uuid;
 
@@ -189,4 +189,48 @@ fn board_with_unnetted_pad_between() -> PcbBoard {
         ],
         Vec::new(),
     )
+}
+
+/// #4106: a track from pad to pad of its own net touches both pads; the
+/// pad of no net it passes over mid-track is not an end, and a track that
+/// ends on bare board touches none.
+#[test]
+fn a_track_from_pad_to_pad_touches_both_pads() {
+    let board = board_with_unnetted_pad_between();
+    let track: Segment =
+        serde_json::from_value(super::tests::track(11, (0.0, 0.0), (10.0, 0.0), A.0)).unwrap();
+    let draft = RouteDraft {
+        tracks: vec![track],
+        ..RouteDraft::default()
+    };
+    let touched: Vec<String> = pads_touched(&board, &draft)
+        .iter()
+        .map(PadAt::label)
+        .collect();
+    assert_eq!(touched, ["P1.1", "P2.1"]);
+
+    let bare: Segment =
+        serde_json::from_value(super::tests::track(12, (0.0, 5.0), (10.0, 5.0), A.0)).unwrap();
+    let draft = RouteDraft {
+        tracks: vec![bare],
+        ..RouteDraft::default()
+    };
+    assert!(pads_touched(&board, &draft).is_empty());
+}
+
+/// #4106: an end via on a bottom pad touches it, though the track runs on
+/// Top.
+#[test]
+fn an_end_via_touches_the_pad_on_its_span() {
+    let board = board(vec![part(1, "BottomCopper", A)], Vec::new());
+    let via = new_via(&board, Uuid::from_u128(9), AT);
+    let draft = RouteDraft {
+        vias: vec![via],
+        ..RouteDraft::default()
+    };
+    let touched: Vec<String> = pads_touched(&board, &draft)
+        .iter()
+        .map(PadAt::label)
+        .collect();
+    assert_eq!(touched, ["P1.1"]);
 }

@@ -1,9 +1,10 @@
 //! Rule: TextOverlap (#3665). A label's or a part field's (reference,
-//! value) text box overlaps a symbol body, or another label's or part
-//! field's text box, as drawn. Boxes that only touch do not overlap.
+//! value, a shown parameter text, #4070) text box overlaps a symbol body, or
+//! another label's or part field's text box, as drawn. Boxes that only touch
+//! do not overlap.
 //!
-//! Scope: a part's own reference and value are never checked against its own
-//! body or against each other; they sit on or beside it by design. Every
+//! Scope: a part's own fields are never checked against its own body or
+//! against each other; they sit on or beside it by design. Every
 //! other pair is: a label over any body, a field over another part's body, a
 //! text over a text of another owner. Each pair is one finding, at the first
 //! text's anchor (a label's, a field's part's), the first being the one
@@ -45,7 +46,7 @@ pub(crate) fn text_overlap(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
                 text_box,
                 other,
                 peer,
-                text_tag(other_key.1),
+                &text_tag(other_key.1),
             ));
         }
     }

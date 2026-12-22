@@ -1,4 +1,5 @@
-//! The read-only design-rule check of the board in view (#2222).
+//! The read-only design-rule check of the board in view (#2222), or of the
+//! open board `run_drc document=..` names (#4123).
 //!
 //! The check is `signex_drc::run`; it runs in `spawn_blocking` on a copy of
 //! the board, so a large board never holds the UI thread, and its report is
@@ -26,8 +27,18 @@ impl Signex {
         handle_pcb_drc_requested(self)
     }
 
-    /// Whether a check of the board at `path` is in flight; said in
-    /// Messages, since a run asked for now starts nothing.
+    /// Start a check of the open board at `path`, in view or not
+    /// (`run_drc document=..`, #4123); refused when the board is not open
+    /// or a Run DRC of it is already in flight (a `check_drc` in flight is
+    /// superseded, #4093).
+    pub(crate) fn run_drc_on(&mut self, path: std::path::PathBuf) -> Result<Task<Message>, String> {
+        run_drc_on(self, path)
+    }
+
+    /// Whether a Run DRC of the board at `path` is in flight (a `check_drc`
+    /// in flight is superseded, #4093); said in Messages, since a run asked
+    /// for now starts nothing. The DRC panel's and the Rules tab's Run DRC
+    /// buttons wait on the same answer.
     pub(crate) fn pcb_drc_running(&self, path: &std::path::Path) -> bool {
         pcb_drc_running(self, path)
     }
@@ -99,8 +110,20 @@ impl Signex {
 
     /// [`Self::pcb_drc_panel`] with every finding as a row, for an answer
     /// to a command: the panel lists a capped number, an answer does not.
+    /// Only tests read the board in view this way since #4119.
+    #[cfg(test)]
     pub(crate) fn pcb_drc_panel_all(&self) -> Option<crate::panels::DrcPanel> {
         pcb_drc_panel_all(self)
+    }
+
+    /// [`Self::pcb_drc_panel_all`] of the open board at `path`, in view or
+    /// not: a command names the board whose results it reads (#4119).
+    pub(crate) fn pcb_drc_panel_all_for(
+        &self,
+        path: &std::path::Path,
+        pcb: &signex_types::pcb::PcbBoard,
+    ) -> crate::panels::DrcPanel {
+        pcb_drc_panel_all_for(self, path, pcb)
     }
 
     /// [`Self::pcb_drc_panel_for`] listing at most `max_rows` findings.
@@ -136,11 +159,26 @@ fn handle_pcb_drc_requested(app: &mut Signex) -> Task<Message> {
     app.start_pcb_drc(path, board)
 }
 
+fn run_drc_on(app: &mut Signex, path: std::path::PathBuf) -> Result<Task<Message>, String> {
+    let Some(board) = app.document_state.pcb_board(&path) else {
+        return Err(format!("{} is not open; open it first", path.display()));
+    };
+    if app.document_state.pcb_drc.is_run_drc_running_for(&path) {
+        return Err(format!(
+            "a DRC run of {} is already running; its result is the one kept",
+            path.display()
+        ));
+    }
+    let board = board.clone();
+    Ok(app.start_pcb_drc(path, board))
+}
+
 fn pcb_drc_running(app: &Signex, path: &std::path::Path) -> bool {
-    let running = app.document_state.pcb_drc.is_running_for(path);
+    // One Run DRC per board at a time; a check in flight is superseded
+    // instead (#4093), its result refused when it lands.
+    let running = app.document_state.pcb_drc.is_run_drc_running_for(path);
     if running {
-        // One run per board at a time: its result is what the panel will show.
-        crate::diagnostics::log_info("DRC: a check of this board is already running");
+        crate::diagnostics::log_info("DRC: a Run DRC of this board is already running");
     }
     running
 }
@@ -305,10 +343,19 @@ fn pcb_drc_panel_for(
     app.pcb_drc_panel_limited(path, pcb, crate::panels::DRC_MAX_ROWS)
 }
 
+#[cfg(test)]
 fn pcb_drc_panel_all(app: &Signex) -> Option<crate::panels::DrcPanel> {
     let path = app.active_tab_path()?;
     let pcb = app.active_pcb()?;
     Some(app.pcb_drc_panel_limited(&path, pcb, usize::MAX))
+}
+
+fn pcb_drc_panel_all_for(
+    app: &Signex,
+    path: &std::path::Path,
+    pcb: &signex_types::pcb::PcbBoard,
+) -> crate::panels::DrcPanel {
+    app.pcb_drc_panel_limited(path, pcb, usize::MAX)
 }
 
 fn pcb_drc_panel_limited(
@@ -322,6 +369,7 @@ fn pcb_drc_panel_limited(
     let drc = &app.document_state.pcb_drc;
     let mut panel = crate::panels::DrcPanel {
         running: drc.is_running_for(&path),
+        by_check: drc.is_running_for(&path) && !drc.is_run_drc_running_for(&path),
         filter: app.interaction_state.pcb_drc_filter.clone(),
         view: app.ui_state.validation_panels.drc.clone(),
         waive_draft: app.interaction_state.pcb_drc_waive_draft.clone(),
@@ -377,6 +425,8 @@ fn pcb_drc_panel_limited(
         .take(max_rows)
         .map(|(index, v)| {
             let layers = pcb_geom::copper_layers(v.layers);
+            // Location reads as the status bar does: the edit frame (#4104).
+            let (x, y) = findings::edit_frame_nm(v.at, pcb.options.origin);
             crate::panels::DrcRow {
                 index,
                 kind: v.kind,
@@ -387,8 +437,8 @@ fn pcb_drc_panel_limited(
                 // A kind with a maximum broke it when over the limit.
                 over_maximum: v.kind.limits().iter().any(|k| k.is_maximum())
                     && v.measured_nm > v.required_nm,
-                x_mm: mm(v.at.x),
-                y_mm: mm(v.at.y),
+                x_mm: mm(x),
+                y_mm: mm(y),
                 layer: layers.first().copied(),
                 layers,
                 key: signex_drc::waiver_key(v),

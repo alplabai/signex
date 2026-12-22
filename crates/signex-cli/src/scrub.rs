@@ -6,10 +6,13 @@
 //! document is outside is dropped, a `resolve` of such an id answers
 //! "unknown", as for an id that does not exist).
 
+use std::path::{Component, Path};
+
 use serde_json::{Map, Value, json};
 use signex_app::command::catalog::{
     CommandMetadata, PathKey, PathShape, all_command_ids, metadata_for_str,
 };
+use signex_types::lexical_path::resolve_declared;
 
 /// Whether a listed object may be shown, given what is inside.
 type Judge = fn(&Map<String, Value>, &dyn Fn(&str) -> bool) -> bool;
@@ -34,8 +37,10 @@ pub fn scrub_data(data: Value, inside: &dyn Fn(&str) -> bool) -> Option<Value> {
 /// `inside` does not accept, or `None` when the answer itself is such a
 /// document or element. Only the keys the command's catalog row declares in
 /// `path_keys` are judged; everything else is the answer's own data and is
-/// left whole: a `path` inside it (an instance path, a library's relative
-/// path) is not a file.
+/// left whole: a `path` inside an undeclared key (an instance path) is not a
+/// file. `document_info` answers each library's `path` resolved and has it
+/// judged like a sheet's; `project_settings` answers it as stored and has it
+/// judged where it resolves (see [`library_ok`]).
 pub fn scrub_command(
     command: &CommandMetadata,
     data: Value,
@@ -62,6 +67,13 @@ fn scrub_keys(keys: &[PathKey], data: Value, inside: &dyn Fn(&str) -> bool) -> O
             return None;
         }
     }
+    // The folder a stored library path is read against: the answer's own
+    // project file's.
+    let project_dir = map
+        .get("project")
+        .and_then(Value::as_str)
+        .and_then(|project| Path::new(project).parent())
+        .map(Path::to_path_buf);
     // Fail closed: a listed document or element is kept only if it says whose
     // it is, and what it says is then proven.
     for PathKey { key, shape } in keys {
@@ -78,6 +90,9 @@ fn scrub_keys(keys: &[PathKey], data: Value, inside: &dyn Fn(&str) -> bool) -> O
                     .is_some_and(|object| element_ok(object, inside))
             }),
             PathShape::Files => items.retain(|item| item.as_str().is_some_and(inside)),
+            PathShape::Libraries => {
+                items.retain(|item| library_ok(item, project_dir.as_deref(), inside));
+            }
             PathShape::Document | PathShape::Element => {}
         }
     }
@@ -119,6 +134,31 @@ fn document_ok(document: &Map<String, Value>, inside: &dyn Fn(&str) -> bool) -> 
         None => false,
     };
     own && project.is_none_or(inside)
+}
+
+/// Whether a library object may be shown. Its `path` is as the project stores
+/// it and is judged where the app resolves it: an absolute one as it is, a
+/// relative one against the project's folder `dir` only when its `kind` is
+/// `project_local` ([`resolve_declared`]; the app reads a relative shared or
+/// global one from its working folder, `ProjectData::resolve_library_path`).
+/// Fail closed: a path that does not resolve to an absolute one with no `..`
+/// left (no `path`, an empty one, a relative one of another kind or with no
+/// project folder) is hidden.
+fn library_ok(library: &Value, dir: Option<&Path>, inside: &dyn Fn(&str) -> bool) -> bool {
+    let Some(stored) = library.get("path").and_then(Value::as_str) else {
+        return false;
+    };
+    if stored.is_empty() {
+        return false;
+    }
+    let project_local = library.get("kind").and_then(Value::as_str) == Some("project_local");
+    let base = dir.filter(|_| project_local).unwrap_or(Path::new(""));
+    let resolved = resolve_declared(base, Path::new(stored));
+    resolved.is_absolute()
+        && !resolved
+            .components()
+            .any(|part| part == Component::ParentDir)
+        && resolved.to_str().is_some_and(inside)
 }
 
 /// The files a `changed` list names that `inside` accepts.
@@ -285,7 +325,13 @@ mod tests {
             ("list_documents", vec![PathKey::documents("documents")]),
             (
                 "document_info",
-                vec![document("project"), sheets, PathKey::files("save_writes")],
+                vec![
+                    document("project"),
+                    sheets,
+                    PathKey::files("save_writes"),
+                    // #4054: the libraries a project declares.
+                    PathKey::sheets("libraries"),
+                ],
             ),
             (
                 "resolve",
@@ -305,7 +351,11 @@ mod tests {
             ("apply_edits", vec![sheets]),
             ("revert", vec![sheets]),
             ("relink_image", vec![sheets]),
-            ("project_settings", vec![sheets]),
+            (
+                "project_settings",
+                // #4054: the libraries the project declares, as stored.
+                vec![sheets, PathKey::libraries("libraries")],
+            ),
             // #3568: the library every library row answers names.
             ("query_library", vec![document("library")]),
             ("library_add_row", vec![document("library")]),
@@ -507,6 +557,119 @@ mod tests {
         let kept = scrub_command(command("find_items"), data, &inside).unwrap();
         assert_eq!(kept["count"], 1);
         assert_eq!(kept["not_loaded"], json!(["/a/p"]));
+    }
+
+    /// The run's folder for the library cases: absolute on every host.
+    fn run_folder() -> std::path::PathBuf {
+        std::env::temp_dir().join("signex-scrub-run")
+    }
+
+    /// `project_settings` with the project file `project` and one library of
+    /// `kind` at `stored`, scrubbed with `inside`: the libraries it keeps.
+    fn scrubbed_libraries(
+        project: &Path,
+        kind: &str,
+        stored: &str,
+        inside: &dyn Fn(&str) -> bool,
+    ) -> Value {
+        let data = json!({"project": project.to_str().unwrap(),
+            "libraries": [{"name": "l", "path": stored, "kind": kind}]});
+        let kept = scrub_command(command("project_settings"), data, inside).unwrap();
+        kept["libraries"].clone()
+    }
+
+    /// [`scrubbed_libraries`] of a `project_local` library, the project file
+    /// in the run's folder, for a run that may use that folder.
+    fn settings_libraries(stored: &str) -> Value {
+        let folder = run_folder();
+        let inside = |path: &str| Path::new(path).starts_with(&folder);
+        scrubbed_libraries(&folder.join("P.snxprj"), "project_local", stored, &inside)
+    }
+
+    /// A relative project-local library inside the project's folder is
+    /// shown, its path left as stored.
+    #[test]
+    fn a_relative_library_inside_the_project_folder_is_shown_as_stored() {
+        let stored = json!([{"name": "l", "path": "libs/mine.snxlib", "kind": "project_local"}]);
+        assert_eq!(settings_libraries("libs/mine.snxlib"), stored);
+        let dotted = "./libs/../libs/mine.snxlib";
+        assert_eq!(settings_libraries(dotted)[0]["path"], dotted);
+    }
+
+    /// The app reads a relative shared or global library from its working
+    /// folder, not the project's: such a path is hidden even when it would
+    /// lie inside the project folder.
+    #[test]
+    fn a_relative_library_that_is_not_project_local_is_hidden() {
+        let folder = run_folder();
+        let inside = |path: &str| Path::new(path).starts_with(&folder);
+        let project = folder.join("P.snxprj");
+        for kind in ["shared", "global"] {
+            let kept = scrubbed_libraries(&project, kind, "libs/mine.snxlib", &inside);
+            assert_eq!(kept, json!([]), "{kind}");
+        }
+        let absolute = folder.join("libs").join("mine.snxlib");
+        let absolute = absolute.to_str().unwrap();
+        let kept = scrubbed_libraries(&project, "shared", absolute, &inside);
+        assert_eq!(kept[0]["path"], absolute);
+    }
+
+    /// A `../` path that leaves the project's folder is hidden.
+    #[test]
+    fn a_relative_library_that_leaves_the_project_folder_is_hidden() {
+        assert_eq!(settings_libraries("../shared/theirs.snxlib"), json!([]));
+        assert_eq!(settings_libraries("libs/../../theirs.snxlib"), json!([]));
+        // A `..` left above the root is hidden whatever `inside` says.
+        let root = std::env::temp_dir();
+        let root = root.ancestors().last().unwrap().join("P.snxprj");
+        let kept = scrubbed_libraries(&root, "project_local", "../x.snxlib", &|_| true);
+        assert_eq!(kept, json!([]));
+    }
+
+    /// A relative project-local library of a project outside the run's
+    /// folders resolves outside them and is hidden.
+    #[test]
+    fn a_library_of_a_project_outside_the_runs_folders_is_hidden() {
+        let folder = run_folder();
+        let inside = |path: &str| Path::new(path).starts_with(&folder);
+        let project = std::env::temp_dir().join("elsewhere").join("Q.snxprj");
+        let kept = scrubbed_libraries(&project, "project_local", "libs/x.snxlib", &inside);
+        assert_eq!(kept, json!([]));
+    }
+
+    /// An absolute path is judged where it is: outside hidden (also when it
+    /// names the run's folder and then leaves it), inside shown.
+    #[test]
+    fn an_absolute_library_is_judged_where_it_is() {
+        let outside = std::env::temp_dir().join("elsewhere").join("t.snxlib");
+        assert_eq!(settings_libraries(outside.to_str().unwrap()), json!([]));
+        let leaving = run_folder().join("..").join("elsewhere").join("x.snxlib");
+        assert_eq!(settings_libraries(leaving.to_str().unwrap()), json!([]));
+        let inside = run_folder().join("libs").join("mine.snxlib");
+        let inside = inside.to_str().unwrap();
+        assert_eq!(settings_libraries(inside)[0]["path"], inside);
+    }
+
+    /// A path that cannot be resolved is hidden: none, an empty one, not a
+    /// string, or a relative one with no project folder to read it against.
+    #[test]
+    fn a_library_path_that_cannot_be_resolved_is_hidden() {
+        assert_eq!(settings_libraries(""), json!([]));
+        let folder = run_folder();
+        let inside = |path: &str| Path::new(path).starts_with(&folder);
+        let data = json!({"project": folder.join("P.snxprj").to_str().unwrap(),
+            "libraries": [{"name": "none", "kind": "project_local"},
+                {"path": 7, "kind": "project_local"}, "libs/x.snxlib"]});
+        let kept = scrub_command(command("project_settings"), data, &inside).unwrap();
+        assert_eq!(kept["libraries"], json!([]));
+        let unrooted = json!({"project": null,
+            "libraries": [{"path": "libs/mine.snxlib", "kind": "project_local"}]});
+        let kept = scrub_command(command("project_settings"), unrooted, &inside).unwrap();
+        assert_eq!(kept["libraries"], json!([]));
+        let relative_project = json!({"project": "P.snxprj",
+            "libraries": [{"path": "libs/mine.snxlib", "kind": "project_local"}]});
+        let kept = scrub_command(command("project_settings"), relative_project, &|_| true);
+        assert_eq!(kept.unwrap()["libraries"], json!([]));
     }
 
     #[test]

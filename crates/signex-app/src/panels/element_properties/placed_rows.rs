@@ -251,12 +251,47 @@ pub(super) fn push_rotation_row<'a>(
     ))
 }
 
+/// One Parameters row: the name, the value, and whether its text is shown on
+/// the sheet (#4070).
+pub(super) type PartParameterRow = (String, String, bool);
+
+/// The eye of a Parameters row: open while the parameter's text is shown on
+/// the sheet; a press shows or hides it (inert while the part is locked).
+fn parameter_eye<'a>(
+    ctx: &'a PanelContext,
+    item: SelectedItem,
+    name: String,
+    shown: bool,
+) -> Element<'a, PanelMsg> {
+    let glyph = crate::panels::pcb_layers::eye_handle(!shown);
+    let press = ctx.placed.locked.is_none().then(|| {
+        PanelMsg::PlacedEdit(PlacedEditMsg::ParameterShownToggled {
+            item,
+            name,
+            shown: !shown,
+        })
+    });
+    let tip = if shown {
+        ids::PANELS_PLACED_PARAMETER_SHOWN
+    } else {
+        ids::PANELS_PLACED_PARAMETER_HIDDEN
+    };
+    let eye = crate::kit::icon_button(&ctx.tokens, glyph, press);
+    crate::kit::tooltip(
+        eye,
+        t!(ctx.i18n, tip),
+        &ctx.tokens,
+        iced::widget::tooltip::Position::Left,
+    )
+}
+
 /// The Parameters section of a placed part: one editable row per custom
-/// parameter, committed on Enter (read-only while the part is locked).
+/// parameter, committed on Enter, with the eye of its text on the sheet
+/// (read-only while the part is locked).
 pub(super) fn push_parameters_section<'a>(
     col: Column<Element<'a, PanelMsg>>,
     ctx: &'a PanelContext,
-    params: Vec<(String, String)>,
+    params: Vec<PartParameterRow>,
     look: RowLook,
 ) -> Column<Element<'a, PanelMsg>> {
     let header = if params.is_empty() {
@@ -283,16 +318,21 @@ pub(super) fn push_parameters_section<'a>(
                     );
                 }
                 let Some(item) = placed.item.filter(|i| i.kind == SelectedKind::Symbol) else {
-                    for (name, value) in &params {
+                    for (name, value, _) in &params {
                         let name = UserText::new(name.clone());
                         c = c.push(form_input_row(name, value, look.muted, look.input_bg));
                     }
                     return c;
                 };
-                for (name, value) in params {
+                for (name, value, shown) in params {
                     let field = PlacedField::Parameter(name.clone());
+                    let eye = parameter_eye(ctx, item, name.clone(), shown);
                     let label = UserText::new(name).into();
-                    c = c.push(edit_box(label, item, field, value, placed, look));
+                    let edit = edit_box(label, item, field, value, placed, look);
+                    let row = iced::widget::row![edit, eye]
+                        .spacing(crate::kit::metrics::FIELD_ROW_UNIT_GAP)
+                        .align_y(iced::Alignment::Center);
+                    c = c.push(row.boxed());
                 }
                 c
             },

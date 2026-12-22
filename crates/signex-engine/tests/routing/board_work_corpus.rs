@@ -24,7 +24,7 @@ fn inline(board: &PcbBoard, base: Option<(&PcbBoard, &ZoneFills)>) -> FillsAndRa
         None => zone_fills(board),
     };
     let lines = ratsnest_with_fills(board, &fills);
-    let counts = connection_counts(board, &lines);
+    let counts = connection_counts(board, &fills, &lines);
     FillsAndRats {
         fills,
         lines,

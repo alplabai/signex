@@ -50,18 +50,25 @@ impl Signex {
     /// Start the job the board in view owes, if none for that board is in
     /// flight; nothing where the work runs inline.
     pub(crate) fn sync_board_work(&mut self) -> Task<Message> {
-        sync_board_work(self)
+        sync_board_work(self, None)
+    }
+
+    /// Start the job of `key` (a board and its revision, in view or not),
+    /// if none for that board is in flight: a query waits for its counts.
+    pub(crate) fn start_board_work_for(&mut self, key: RatsnestKey) -> Task<Message> {
+        start_board_work_for(self, key)
     }
 
     /// Land job `job` of `key`: installed and drawn when that revision is
     /// still in view, else only its counts kept. A failed job says so once
-    /// in Messages and keeps the last fills; Repour tries again.
+    /// in Messages and keeps the last fills; Repour tries again. The
+    /// queries waiting on the board are answered or wait on.
     pub(crate) fn handle_board_work_done(
         &mut self,
         key: RatsnestKey,
         job: u64,
         result: Result<Arc<BoardWorked>, String>,
-    ) {
+    ) -> Task<Message> {
         handle_board_work_done(self, key, job, result)
     }
 
@@ -115,8 +122,12 @@ fn panel_board_work_pending(app: &Signex) -> bool {
         .is_some_and(|key| ratsnest.is_pending(&key) && ratsnest.job_runs_for(&key))
 }
 
-fn sync_board_work(app: &mut Signex) -> Task<Message> {
-    let Some(key) = app.active_board_work_key() else {
+fn start_board_work_for(app: &mut Signex, key: RatsnestKey) -> Task<Message> {
+    sync_board_work(app, Some(key))
+}
+
+fn sync_board_work(app: &mut Signex, wanted: Option<RatsnestKey>) -> Task<Message> {
+    let Some(key) = wanted.or_else(|| app.active_board_work_key()) else {
         return Task::none();
     };
     let ratsnest = &mut app.interaction_state.pcb_ratsnest;
@@ -156,10 +167,16 @@ fn handle_board_work_done(
     key: RatsnestKey,
     job: u64,
     result: Result<Arc<BoardWorked>, String>,
-) {
+) -> Task<Message> {
     let active = app.active_board_work_key();
     let ratsnest = &mut app.interaction_state.pcb_ratsnest;
-    match ratsnest.land_job(active.as_ref(), key.clone(), job, result) {
+    let landed = ratsnest.land_job(active.as_ref(), key.clone(), job, result);
+    let failure = match &landed {
+        Landed::Failed(reason) => Some(reason.as_str()),
+        Landed::Installed | Landed::Dropped => None,
+    };
+    let answered = app.answer_unrouted_queries(&key, failure);
+    match landed {
         Landed::Dropped => {}
         Landed::Installed => {
             app.after_board_work_landed();
@@ -171,10 +188,10 @@ fn handle_board_work_done(
             if active.as_ref() != Some(&key) {
                 // A revision no longer in view: the job of the one in
                 // view runs next, and a report owed waits for it.
-                return;
+                return answered;
             }
             // A report owed for this board: its fills are unavailable.
-            let owed = ratsnest.take_owed_report(&key.0);
+            let owed = (app.interaction_state.pcb_ratsnest).take_owed_report(&key.0);
             let board = key.0.display().to_string();
             let line = t!(
                 app.ui_state.i18n,
@@ -189,6 +206,7 @@ fn handle_board_work_done(
             }
         }
     }
+    answered
 }
 
 fn after_board_work_landed(app: &mut Signex) {

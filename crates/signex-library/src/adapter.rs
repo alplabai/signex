@@ -18,6 +18,7 @@ use crate::library_file::LibraryFile;
 use crate::lifecycle::LifecycleState;
 use crate::manifest::Manifest;
 use crate::primitive::{Footprint, PrimitiveKind, SimModel, Symbol};
+use crate::primitive::{FootprintFile, SymbolFile};
 
 #[derive(Debug, thiserror::Error)]
 pub enum LibraryError {
@@ -624,6 +625,23 @@ pub trait LibraryAdapter: Send + Sync {
     ) -> Result<(), LibraryError> {
         Err(LibraryError::Backend(
             "delete_row not implemented for this adapter".into(),
+        ))
+    }
+
+    /// Add a new part in one write (#4126): the one symbol of `symbol`, the
+    /// one footprint of `footprint` and `row`, which binds both, into the
+    /// existing `table`. A refusal or failure leaves no file of the part.
+    /// Only a library that keeps files can; the default refuses.
+    fn insert_part(
+        &self,
+        _table: &str,
+        _row: ComponentRow,
+        _symbol: &SymbolFile,
+        _footprint: &FootprintFile,
+        _msg: &str,
+    ) -> Result<(), LibraryError> {
+        Err(LibraryError::Backend(
+            "this library keeps no part files, so it takes no new part in one write".into(),
         ))
     }
 

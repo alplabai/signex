@@ -11,8 +11,6 @@ use signex_types::schematic::{
 
 /// How near (screen px) a press must land to the grip to take it.
 pub(in crate::canvas) const TIMING_GRIP_HIT_PX: f32 = 7.0;
-/// Half the side of the grip square, screen px.
-const GRIP_HALF_PX: f32 = 6.0;
 /// The outline of the box a drag would give, screen px.
 const DRAG_LINE_PX: f32 = 1.2;
 
@@ -113,23 +111,19 @@ impl SchematicCanvas<'_> {
     ) -> Option<TimingScaleDrag> {
         let sheet = self.active_snapshot()?;
         let camera = self.camera();
-        let mut best: Option<(f32, TimingScaleDrag)> = None;
-        for diagram in selected_timing_diagrams(sheet, &self.selected) {
+        let candidates = selected_timing_diagrams(sheet, &self.selected).map(|diagram| {
             let (lo, hi) = self.timing_box(diagram);
             let grip = camera.world_to_screen(iced::Point::new(hi.0 as f32, hi.1 as f32), bounds);
-            let distance = (grip.x - at.x).hypot(grip.y - at.y);
-            if distance <= TIMING_GRIP_HIT_PX && best.is_none_or(|(d, _)| distance < d) {
-                let drag = TimingScaleDrag {
-                    diagram: diagram.uuid,
-                    anchor: lo,
-                    from_size: (hi.0 - lo.0, hi.1 - lo.1),
-                    from_percent: diagram.scale_percent,
-                    percent: diagram.scale_percent,
-                };
-                best = Some((distance, drag));
-            }
-        }
-        best.map(|(_, drag)| drag)
+            let drag = TimingScaleDrag {
+                diagram: diagram.uuid,
+                anchor: lo,
+                from_size: (hi.0 - lo.0, hi.1 - lo.1),
+                from_percent: diagram.scale_percent,
+                percent: diagram.scale_percent,
+            };
+            (grip, drag)
+        });
+        super::grips::nearest_grip(at, TIMING_GRIP_HIT_PX, candidates)
     }
 
     /// Follow the cursor while the grip is held.
@@ -173,7 +167,7 @@ impl SchematicCanvas<'_> {
                 }
                 None => self.timing_box(diagram).1,
             };
-            self.draw_timing_grip(frame, corner, bounds);
+            self.draw_grip_square(frame, corner, bounds);
         }
     }
 
@@ -193,23 +187,6 @@ impl SchematicCanvas<'_> {
             canvas::Stroke::default()
                 .with_color(self.handle_ink())
                 .with_width(DRAG_LINE_PX),
-        );
-    }
-
-    /// The accent square with the paper outline, as #m231 draws it.
-    fn draw_timing_grip(&self, frame: &mut canvas::Frame, corner: (f64, f64), bounds: Rectangle) {
-        let at = self
-            .camera()
-            .world_to_screen(iced::Point::new(corner.0 as f32, corner.1 as f32), bounds);
-        let square = canvas::Path::rectangle(
-            iced::Point::new(at.x - GRIP_HALF_PX, at.y - GRIP_HALF_PX),
-            iced::Size::new(2.0 * GRIP_HALF_PX, 2.0 * GRIP_HALF_PX),
-        );
-        frame.fill(&square, self.handle_ink());
-        let paper = crate::render_config::to_iced(&self.prefs.canvas_colors.paper);
-        frame.stroke(
-            &square,
-            canvas::Stroke::default().with_color(paper).with_width(1.0),
         );
     }
 }

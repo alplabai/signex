@@ -24,6 +24,7 @@ pub mod read;
 pub(crate) mod record;
 mod rotate;
 mod safe_fs;
+mod sub_steps;
 pub(crate) mod summary;
 
 pub use append::{Journal, LOCK_FILE, append_line};

@@ -358,7 +358,9 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   Tools edits (#2408, #2409, #3499) `stitch_vias`, `add_teardrops`,
   `remove_teardrops`, `remove_unused_pad_shapes`, `restore_pad_shapes`,
   `gloss_selected_routes`, `board_shape_from_selection`,
-  `keepout_from_selection` and `arrange_in_box`, each one board undo step
+  `keepout_from_selection` and `arrange_in_box`, and `set_board_outline`
+  (#4092, the outline from typed corners, [CLI.md](CLI.md), "Board
+  outline"), each one board undo step
   answered with the uuids it added, removed and changed (the pad shape
   tools also with `pad_shapes`, the rings per copper layer)
   ([PCB_TOOLS.md](PCB_TOOLS.md), "Board Tools"), the board rule edits
@@ -400,7 +402,11 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   the named sheet as Annotate Schematics Quietly does, answered with each
   designator it changed once the project's sheets are read; also kept
   required by hand in `DOCUMENT_NAMED_ON_CHANNEL`; the Annotate dialog
-  `annotate_schematic` is refused with a reason that names this form), and the
+  `annotate_schematic` is refused with a reason that names this form), and
+  `run_drc` (#4123; Run DRC on the named open board, in view or not, its
+  result kept as that board's last run; answered `ran` when the run starts,
+  with no findings: `check_drc` answers them; also kept required by hand in
+  `DOCUMENT_NAMED_ON_CHANNEL`), and the
   routing tools `place_board_route`, `place_board_track`,
   `place_board_quick_route`, `place_board_diff_pair`,
   `place_board_multi_route` and `place_board_via` (#2470; one undo step on
@@ -438,7 +444,8 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   `project_set_rail` (#2943; one undo step of the project's history,
   [CLI.md](CLI.md), "Rail budgets"), and the schematic layout edits
   `set_net_drawing_policy`, `set_sheet_rule`, `add_sheet_keepout`,
-  `remove_sheet_keepout`, `create_module`, `rename_module`,
+  `remove_sheet_keepout`, `resize_sheet_keepout`, `create_module`,
+  `rename_module`,
   `set_module_core`, `add_module_members`, `remove_module_members` and
   `delete_module` with the queries `get_schematic_layout_rules` and
   `list_modules` (#3666; each edit one undo step of the project, `dry_run`
@@ -478,7 +485,9 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   A headless run counts as an agent (ADR-0008 D3), so its save is
   refused the same way and its line fails with the reason
   ([CLI.md](CLI.md)). A person's save goes through, with a warning in
-  Messages. The check runs before the library is opened, since opening a
+  Messages. A symbol save is checked the same way (#4034), its owning
+  project found by the footprint rule above, with no IO. The check runs
+  before the library is opened, since opening a
   library with a repository writes its Git settings. The save
   reads the ambient origin for this when it is asked for, and a save
   queued behind a running write of the file keeps it, until SS-1 threads
@@ -647,22 +656,41 @@ rows in Properties still follow their preference.
 Refused with a reason: `undo` and `redo` (`PERSON_ONLY`, the one hand-kept
 constant, checked against the catalog by a test; the agent takes back its own
 step with `revert`), a command with a file path operand (`save_document_as`,
-`open_document`, `new_document`) other than the board writers above, a
+`new_document`) other than the board writers above and `open_document`, a
 window-only command (`headless_refusal`, #2170) other than the window-layout
 commands, `annotate_schematic` (the dialog; its reason names
 `annotate_schematic_quietly`), and every tool, selection or view command,
 which names no document.
 
-`open_document` and `new_document` are refused on this channel: they take a
-path, and opening a tab changes what the person sees. `new_pcb_document`
-stays off it too: its board tab is brought to the front, which moves the
-person's tab. All three are left for a later form that opens behind the
-person's tab (#2470). A document that is not
+`new_document` is refused on this channel: it takes a path and creates a
+project. `new_pcb_document` stays off it too: its board tab is brought to
+the front, which moves the person's tab (#2470). A document that is not
 part of a project open in this app (a loose sheet) is refused too
 (`query_provenance` alone may name an open project file itself, #3067), and while
 an agent's request runs `document_entries` lists only project-owned documents,
 so `list_documents`, `find_items` and `resolve` never show a loose sheet
 either. A person's own view and the headless run are not filtered.
+
+### Opening a document
+
+`open_document path=<absolute path> [behind=true|false]` opens an existing
+sheet or board of an open project (#4147). The gate resolves `path` as it
+resolves a `document` (#2172): a sheet or a board the open project lists or
+holds, so a path with a `.` or `..` segment, a path outside every open
+project, a file the project does not list, a loose sheet and any other kind
+are refused before anything is read, and the open reads the resolved
+document's own path, never the client's spelling
+(`app::agent::document_gate`, `open_target`). It creates, saves and
+closes nothing; its catalog capability is `read`, so a permission mode
+classes it as a read. `behind` defaults to `true` on this channel (the
+channel adds it when the request leaves it out): the document loads with
+its tab behind the person's tab, and the active tab, the view, the
+selection, the text being typed and focus stay as they are. A document
+with a tab already is left where it is. `behind=false` brings it to the
+front. The request answers `ran` once the read has started. Rules:
+[EXTENSION_API.md](EXTENSION_API.md), "Opening a document from a command
+client". `query_document_holders` says whether a document is editable and
+what holds it ([EXTENSION_API.md](EXTENSION_API.md), "Document holders").
 
 ## Security
 
@@ -924,7 +952,9 @@ of `query_footprint_assignments`, and the library sweeps of `check_drc`,
 library that does not exist, get one refusal: "library `X` is not a library of
 the document's project". The window keeps every open library (#3571). On the
 channel a relative library path is read only against that project's folder;
-with no project in scope nothing is looked up (#4048). The headless CLI names
+with no project in scope nothing is looked up (#4048). A library's own name
+names it when exactly one of the project's libraries has it (#4077); another
+project's library name gets the same refusal. The headless CLI names
 any open library by its id or absolute path, and reads a relative path only
 against the project or sheet the run was started on ([CLI.md](CLI.md),
 "Library rows").
@@ -962,6 +992,12 @@ reason that names a file outside its folders with the generic refusal.
   version sweeps the folder.
 - A query on a project sheet that is not loaded reads it on the update thread,
   as the headless run does (#665 tracks synchronous reads).
-- `save_document` answers `ran` when the save has started; its result reaches
+- `save_document` of a symbol or footprint is answered once its write has
+  settled (#4035): `ran` when the file was written, `refused` with the reason
+  when nothing was (the project-local check of #3835, a write error, the same
+  primitive changed on disk), so `signex-cli run --attach` exits non-zero. A
+  save queued behind a running write of the file still answers `ran` at
+  once. A sheet, board or project save, `save_all` and a close that saves
+  still answer `ran` when the save has started; their result reaches
   Messages when the write finishes. It writes that sheet's unsaved work,
   including edits the person made; the `--save` gate is the CLI's (PR B).

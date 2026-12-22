@@ -884,6 +884,134 @@ fn an_attached_project_save_is_refused_when_a_pending_library_is_outside() {
     assert!(!Path::new(outside).exists());
 }
 
+/// #4054: the libraries a project's `document_info` lists are judged by their
+/// `.snxlib` path as its sheets are: an attached run is told only those
+/// inside its folders.
+#[test]
+fn an_attached_document_info_lists_only_the_libraries_inside() {
+    let w = world();
+    let inside = w.fx.dir.join("libs").join("mine.snxlib");
+    let outside = w.dir.join("elsewhere").join("theirs.snxlib");
+    let library = |name: &str, path: &Path| {
+        json!({"name": name, "id": null, "path": path.to_str().unwrap(),
+            "scope": "shared", "loaded": false})
+    };
+    let app = w.app_answering(
+        &[],
+        json!({"libraries": [library("mine", &inside), library("theirs", &outside)]}),
+    );
+    let info = w.cli(
+        &[
+            "run",
+            w.project(),
+            "document_info",
+            "--arg",
+            &format!("document={PROJECT_DOC}"),
+        ],
+        "",
+    );
+    app.finish();
+    assert_eq!(info.lines[0]["status"], "answered", "{}", info.stdout);
+    assert_eq!(
+        info.lines[0]["data"]["libraries"],
+        json!([library("mine", &inside)]),
+        "{}",
+        info.stdout
+    );
+    assert!(!info.stdout.contains("theirs.snxlib"), "{}", info.stdout);
+}
+
+/// #4054: `project_settings` lists the project's libraries too, each by its
+/// path as stored; an attached run is told only those inside its folders.
+#[test]
+fn an_attached_project_settings_lists_only_the_libraries_inside() {
+    let w = world();
+    let inside = w.fx.dir.join("libs").join("mine.snxlib");
+    let outside = w.dir.join("elsewhere").join("theirs.snxlib");
+    let library = |name: &str, path: &Path| {
+        json!({"name": name, "path": path.to_str().unwrap(),
+            "kind": "shared", "state": "not_mounted"})
+    };
+    // The stand-in answers `project_settings` itself (from `replies`), with
+    // one library inside the run's folders and one outside.
+    let app = w.app(&[answered(
+        json!({"libraries": [library("mine", &inside), library("theirs", &outside)]}),
+        &[],
+    )]);
+    let settings = w.cli(
+        &[
+            "run",
+            w.project(),
+            "project_settings",
+            "--arg",
+            &format!("document={PROJECT_DOC}"),
+        ],
+        "",
+    );
+    let sent = app.finish();
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0]["id"], "project_settings", "{sent:?}");
+    assert_eq!(
+        settings.lines[0]["status"], "answered",
+        "{}",
+        settings.stdout
+    );
+    assert_eq!(
+        settings.lines[0]["data"]["libraries"],
+        json!([library("mine", &inside)]),
+        "{}",
+        settings.stdout
+    );
+    assert!(
+        !settings.stdout.contains("theirs.snxlib"),
+        "{}",
+        settings.stdout
+    );
+}
+
+/// `project_settings` answers a library's path as the project stores it; an
+/// attached run judges it where it resolves against the project's folder: a
+/// relative one inside is shown as stored, one that leaves the folder is not.
+#[test]
+fn an_attached_project_settings_shows_a_relative_library_inside_as_stored() {
+    let w = world();
+    let library = |name: &str, path: &str| json!({"name": name, "path": path, "kind": "project_local", "state": "not_mounted"});
+    let app = w.app(&[answered(
+        json!({"project": w.project(), "libraries": [
+            library("mine", "libs/mine.snxlib"),
+            library("theirs", "../elsewhere/theirs.snxlib"),
+        ]}),
+        &[],
+    )]);
+    let settings = w.cli(
+        &[
+            "run",
+            w.project(),
+            "project_settings",
+            "--arg",
+            &format!("document={PROJECT_DOC}"),
+        ],
+        "",
+    );
+    app.finish();
+    assert_eq!(
+        settings.lines[0]["status"], "answered",
+        "{}",
+        settings.stdout
+    );
+    assert_eq!(
+        settings.lines[0]["data"]["libraries"],
+        json!([library("mine", "libs/mine.snxlib")]),
+        "{}",
+        settings.stdout
+    );
+    assert!(
+        !settings.stdout.contains("theirs.snxlib"),
+        "{}",
+        settings.stdout
+    );
+}
+
 /// An answer that does not say what a save writes is not trusted: a project
 /// with no `save_writes`, a document with no `kind`, and one of a kind this
 /// CLI does not know are each refused before anything is sent.

@@ -77,6 +77,7 @@ pub fn placed_geometry(sheet: &SchematicSheet, item: &SelectedItem) -> Option<Pl
         // harness entry sits in its connector's slot.
         SelectedKind::SymbolRefField
         | SelectedKind::SymbolValField
+        | SelectedKind::SymbolParamField
         | SelectedKind::Drawing
         | SelectedKind::Directive
         | SelectedKind::HarnessEntry => None,

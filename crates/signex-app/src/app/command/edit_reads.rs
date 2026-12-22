@@ -614,7 +614,7 @@ fn read_plan(
         Some(_) => named_sheet(app, args, "the edit").ok()?,
         None => app.document_state.edit_path()?.to_path_buf(),
     };
-    let edits = if command.as_str() == "apply_edits" {
+    let edits = if matches!(command.as_str(), "apply_edits" | "preview_edits") {
         super::agent_edits::listed_edits(app, args)?
     } else {
         vec![(command.clone(), args.clone(), target.clone())]

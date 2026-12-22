@@ -15,6 +15,7 @@ use super::SheetSyncMsg;
 use super::open::previews_of;
 use crate::app::sheet_hierarchy::{SheetHierarchy, SheetNode, SheetNodeKind};
 use crate::app::{Message, Signex, TabInfo, TabKind};
+use crate::test_scope::TestScope;
 
 const SYMBOL: u128 = 5;
 
@@ -785,16 +786,15 @@ fn apply_after_closing_the_parent(mut rig: Rig) -> PathBuf {
     parent
 }
 
-/// The Messages lines that say the dialog for `child` has no preview; the
-/// line names the sheet by its file name.
-fn no_preview_lines(child: &std::path::Path, mark: Option<u64>) -> Vec<String> {
+/// The Messages lines this test's thread logged after `mark` that say the
+/// dialog for `child` has no preview. The line names the sheet by its file
+/// name, the same in every test, so only the scope's own lines are read.
+fn no_preview_lines(scope: &TestScope, child: &std::path::Path, mark: Option<u64>) -> Vec<String> {
     let prefix = format!(
         "Synchronize Sheet Entries and Ports: no preview for {}:",
         child.file_name().unwrap_or_default().to_string_lossy()
     );
-    crate::diagnostics::entries_since(mark)
-        .entries
-        .into_iter()
+    (scope.lines_since(mark).into_iter())
         .map(|e| e.message)
         .filter(|m| m.starts_with(&prefix))
         .collect()
@@ -805,11 +805,11 @@ fn no_preview_lines(child: &std::path::Path, mark: Option<u64>) -> Vec<String> {
 /// the next refresh.
 #[test]
 fn a_stale_preview_at_the_child_read_is_said_once() {
+    let scope = TestScope::begin();
     let mut rig = rig(
         vec![pin("GONE", "passive", 2.54, true)],
         vec![hierarchical("SDA", "input", 10.0)],
     );
-    let _ = crate::diagnostics::init_logging();
     let mark = crate::diagnostics::newest_entry_id();
     let task = rig.app.update(Message::from(SheetSyncMsg::Requested));
     rig.app.document_state.documents_epoch += 1;
@@ -818,7 +818,7 @@ fn a_stale_preview_at_the_child_read_is_said_once() {
     let state = rig.app.ui_state.sheet_sync.as_ref().expect("dialog open");
     assert_eq!(state.problem, Some(super::SheetSyncProblem::Stale));
     rig.app.refresh_sheet_sync_previews();
-    let said = no_preview_lines(&rig.child, mark);
+    let said = no_preview_lines(&scope, &rig.child, mark);
     assert_eq!(said.len(), 1, "said once: {said:?}");
     assert!(
         said[0].ends_with("the sheet, the sheet symbol or the open sheets changed"),
@@ -831,11 +831,11 @@ fn a_stale_preview_at_the_child_read_is_said_once() {
 /// leaves no preview, and the Messages panel says why.
 #[test]
 fn a_symbol_deleted_before_the_child_read_is_said() {
+    let scope = TestScope::begin();
     let mut rig = rig(
         vec![pin("GONE", "passive", 2.54, true)],
         vec![hierarchical("SDA", "input", 10.0)],
     );
-    let _ = crate::diagnostics::init_logging();
     let mark = crate::diagnostics::newest_entry_id();
     let task = rig.app.update(Message::from(SheetSyncMsg::Requested));
     let symbol = SelectedItem::new(Uuid::from_u128(SYMBOL), SelectedKind::ChildSheet);
@@ -854,7 +854,7 @@ fn a_symbol_deleted_before_the_child_read_is_said() {
     let state = rig.app.ui_state.sheet_sync.as_ref().expect("dialog open");
     assert_eq!(state.problem, Some(super::SheetSyncProblem::Stale));
     assert!(state.preview().is_none(), "no preview");
-    assert_eq!(no_preview_lines(&rig.child, mark).len(), 1);
+    assert_eq!(no_preview_lines(&scope, &rig.child, mark).len(), 1);
 }
 
 /// `symbol` linked to a library device sheet (#3511).

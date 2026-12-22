@@ -93,7 +93,8 @@ pub(crate) use fonts::{project_add_font, project_remove_font, project_set_font_l
 pub use general::ProjectGeneralFacts;
 pub(crate) use layout::{
     add_module_members, add_sheet_keepout, create_module, delete_module, remove_module_members,
-    remove_sheet_keepout, rename_module, set_module_core, set_net_drawing_policy, set_sheet_rule,
+    remove_sheet_keepout, rename_module, resize_sheet_keepout, set_module_core,
+    set_net_drawing_policy, set_sheet_rule,
 };
 pub use parameters::ParameterGroup;
 #[cfg(test)]

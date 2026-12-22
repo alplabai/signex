@@ -11,19 +11,23 @@ use signex_types::schematic::{
 
 use super::super::super::*;
 use super::shape_tool::ClickKind;
+use crate::app::engine_ids::next_app_id;
 use crate::canvas::ShapePreviewKind;
 use crate::ignore::IgnoreResult;
 use crate::panels::{BlanketEdit, NetParametersEdit, NetRule, OutlineField};
 
-/// A Net Blanket over the region `start`..`end`.
+/// A Net Blanket with id `uuid` over the region `start`..`end`. Each builder
+/// here takes the new directive's id: a click or a command passes one from
+/// the app's id source, a preview the nil id (#4142).
 pub(crate) fn blanket_directive(
+    uuid: uuid::Uuid,
     start: Point,
     end: Point,
     net_class: Option<String>,
     erc_exclusions: Vec<String>,
 ) -> SchDirective {
     SchDirective::Blanket {
-        uuid: uuid::Uuid::now_v7(),
+        uuid,
         start,
         end,
         net_class: net_class.filter(|c| !c.trim().is_empty()),
@@ -37,18 +41,14 @@ pub(crate) fn blanket_directive(
 }
 
 /// A Compile Mask over the region `start`..`end`.
-pub(crate) fn compile_mask_directive(start: Point, end: Point) -> SchDirective {
-    SchDirective::CompileMask {
-        uuid: uuid::Uuid::now_v7(),
-        start,
-        end,
-    }
+pub(crate) fn compile_mask_directive(uuid: uuid::Uuid, start: Point, end: Point) -> SchDirective {
+    SchDirective::CompileMask { uuid, start, end }
 }
 
 /// A Differential Pair directive at `position`.
-pub(crate) fn diff_pair_directive(position: Point) -> SchDirective {
+pub(crate) fn diff_pair_directive(uuid: uuid::Uuid, position: Point) -> SchDirective {
     SchDirective::DiffPair {
-        uuid: uuid::Uuid::now_v7(),
+        uuid,
         position,
         class: None,
         display: DirectiveDisplay::Box,
@@ -56,9 +56,9 @@ pub(crate) fn diff_pair_directive(position: Point) -> SchDirective {
 }
 
 /// A Net Parameters directive at `position` with nothing set yet.
-pub(crate) fn net_parameters_directive(position: Point) -> SchDirective {
+pub(crate) fn net_parameters_directive(uuid: uuid::Uuid, position: Point) -> SchDirective {
     SchDirective::NetParameters {
-        uuid: uuid::Uuid::now_v7(),
+        uuid,
         position,
         net_class: None,
         diff_pair_class: None,
@@ -311,15 +311,20 @@ impl Signex {
 fn directive_region_point(app: &mut Signex, tool: Tool, p: Point, kind: ClickKind) {
     match app.interaction_state.shape_anchor.take() {
         None if kind == ClickKind::Click => {
-            app.set_shape_anchor(Some((p, ShapePreviewKind::Rect)));
+            let preview = if tool == Tool::Blanket {
+                ShapePreviewKind::Blanket
+            } else {
+                ShapePreviewKind::CompileMask
+            };
+            app.set_shape_anchor(Some((p, preview)));
         }
         None => {}
         Some(start) => {
             app.set_shape_anchor(None);
             let directive = if tool == Tool::Blanket {
-                blanket_directive(start, p, None, Vec::new())
+                blanket_directive(next_app_id(), start, p, None, Vec::new())
             } else {
-                compile_mask_directive(start, p)
+                compile_mask_directive(next_app_id(), start, p)
             };
             // The gateway logs a refusal itself.
             app.place_directive(directive)
@@ -330,7 +335,7 @@ fn directive_region_point(app: &mut Signex, tool: Tool, p: Point, kind: ClickKin
 
 fn diff_pair_click(app: &mut Signex, at: Point) {
     // The gateway logs a refusal itself.
-    app.place_directive(diff_pair_directive(at))
+    app.place_directive(diff_pair_directive(next_app_id(), at))
         .ignore("the gateway logs a refusal itself");
 }
 
@@ -345,7 +350,7 @@ fn net_parameters_click(app: &mut Signex, at: Point) {
         return;
     }
     // The gateway logs a refusal itself.
-    app.place_net_parameters(net_parameters_directive(at))
+    app.place_net_parameters(net_parameters_directive(next_app_id(), at))
         .ignore("the gateway logs a refusal itself");
 }
 

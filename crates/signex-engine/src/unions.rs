@@ -78,11 +78,21 @@ pub fn expand_to_unions(sheet: &SchematicSheet, items: &[SelectedItem]) -> Vec<S
     let mut seen: HashSet<SelectedItem> = HashSet::new();
     let mut grown: HashSet<Uuid> = HashSet::new();
     let mut kinds: Option<HashMap<Uuid, SelectedKind>> = None;
+    let mut text_parts: Option<HashMap<Uuid, Uuid>> = None;
     for item in items {
         if seen.insert(*item) {
             out.push(*item);
         }
-        let Some(union) = union_of(sheet, item.uuid) else {
+        // A part's text (a parameter text by its own id, #4070) is in its
+        // part's union; the texts' parts are read once per call.
+        let part = match item.kind {
+            SelectedKind::SymbolParamField => (text_parts
+                .get_or_insert_with(|| sheet.field_text_parts()))
+            .get(&item.uuid)
+            .copied(),
+            _ => sheet.part_of_item(item),
+        };
+        let Some(union) = union_of(sheet, part.unwrap_or(item.uuid)) else {
             continue;
         };
         if !grown.insert(union.uuid) {
@@ -93,10 +103,7 @@ pub fn expand_to_unions(sheet: &SchematicSheet, items: &[SelectedItem]) -> Vec<S
             let Some(kind) = kinds.get(id) else { continue };
             let member = SelectedItem::new(*id, *kind);
             // The symbol itself stands for its fields.
-            let field_of_it = matches!(
-                item.kind,
-                SelectedKind::SymbolRefField | SelectedKind::SymbolValField
-            ) && item.uuid == *id;
+            let field_of_it = item.kind != SelectedKind::Symbol && part == Some(*id);
             if !field_of_it && seen.insert(member) {
                 out.push(member);
             }

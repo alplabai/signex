@@ -533,3 +533,19 @@ fn polygon_closes_explicitly_when_converted_to_polyline() {
     assert_eq!((points[0].x, points[0].y), (0.0, 0.0));
     assert_eq!((points[3].x, points[3].y), (0.0, 0.0));
 }
+
+/// #4157: the stored designator and value spots carry over unflipped, and a
+/// field the author never moved has none.
+#[test]
+fn field_anchors_carry_the_stored_spots_unflipped() {
+    let mut s = Symbol::empty("U");
+    assert!(s.field_anchors().is_empty(), "no spot stored");
+    s.designator_pos = Some([-5.08, 7.62]);
+    let only_ref = s.field_anchors();
+    let at = only_ref.reference.expect("designator spot");
+    assert_eq!((at.x, at.y), (-5.08, 7.62));
+    assert_eq!(only_ref.value, None);
+    s.comment_pos = Some([1.27, 7.62]);
+    let value = s.field_anchors().value.expect("value spot");
+    assert_eq!((value.x, value.y), (1.27, 7.62));
+}

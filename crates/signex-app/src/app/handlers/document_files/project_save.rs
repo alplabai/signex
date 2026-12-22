@@ -316,6 +316,9 @@ fn apply_project_save_done(app: &mut Signex, done: ProjectSaveDone) -> Task<Mess
     // created is on disk, so the project must list it and drop it from
     // the pending set, or the next save would fail on "already exists".
     let (mounts, failed) = app.apply_created_libraries(project_id, &path, libraries);
+    // An extension whose project data this write changed is told (#3901).
+    let landed = matches!(result, Ok(SaveOutcome::Written));
+    let told = app.notify_extension_data_saved(project_id, &path, &bytes, landed);
     let cleanup = app.settle_project_write(project_id, &path, sequence, bytes, result);
     if !failed.is_empty() {
         let error = unmaterialised_error(&path, &failed);
@@ -326,7 +329,7 @@ fn apply_project_save_done(app: &mut Signex, done: ProjectSaveDone) -> Task<Mess
         app.report_save_failure("Failed to save project file", &error);
     }
     app.refresh_panel_ctx();
-    Task::batch([mounts, cleanup])
+    Task::batch([mounts, cleanup, told])
 }
 
 fn apply_created_libraries(

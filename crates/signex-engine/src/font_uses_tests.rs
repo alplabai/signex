@@ -2,8 +2,8 @@
 //! with another font... as one undo step.
 
 use signex_types::schematic::{
-    HAlign, Label, LabelType, Point, SchematicSheet, SelectedItem, SelectedKind, Symbol, TextNote,
-    TextProp, VAlign,
+    HAlign, Label, LabelType, Point, SchematicSheet, SelectedItem, SelectedKind, Symbol,
+    SymbolFieldText, TextNote, TextProp, VAlign,
 };
 use uuid::Uuid;
 
@@ -166,6 +166,57 @@ fn replace_rewrites_every_text_of_the_family_and_the_default_as_one_undo_step() 
     assert_eq!(doc.labels[0].font_family.as_deref(), Some("Carrier Sans"));
     let reference = doc.symbols[0].ref_text.as_ref().unwrap();
     assert_eq!(reference.font_family.as_deref(), Some("carrier sans"));
+    assert!(!engine.can_undo(), "the whole replace was one step");
+}
+
+/// A locked part whose designator names the family and whose shown
+/// parameter text names it too.
+fn sheet_with_a_parameter_text(part: Uuid, text: Uuid) -> SchematicSheet {
+    let mut symbol = Symbol {
+        uuid: part,
+        reference: "R1".into(),
+        ref_text: Some(prop(Some("Ghost"), false)),
+        locked: true,
+        ..Default::default()
+    };
+    symbol.fields.insert("Tolerance".into(), "1%".into());
+    symbol.field_texts.push(SymbolFieldText {
+        uuid: text,
+        name: "Tolerance".into(),
+        show_name: false,
+        text: prop(Some("ghost"), false),
+    });
+    let mut sheet = test_sheet();
+    sheet.symbols = vec![symbol];
+    sheet
+}
+
+#[test]
+fn a_shown_parameter_text_is_walked_and_replaced_on_a_locked_part() {
+    let (part, text) = (Uuid::now_v7(), Uuid::now_v7());
+    let sheet = sheet_with_a_parameter_text(part, text);
+    let sources: Vec<FamilySource> = texts_asking_for(&sheet, "Ghost")
+        .into_iter()
+        .map(|t| t.source)
+        .collect();
+    assert_eq!(
+        sources,
+        vec![
+            FamilySource::Own(TextTarget::SymbolReference(part)),
+            FamilySource::OwnFieldText { symbol: part, text },
+        ]
+    );
+    let mut engine = Engine::new(sheet).unwrap();
+    let commands = replace_family_commands(engine.document(), "Ghost", "Inter");
+    assert!(engine.execute_batch(commands).unwrap().changed);
+    let doc = engine.document();
+    let shown = &doc.symbols[0].field_texts[0].text;
+    assert_eq!(shown.font_family.as_deref(), Some("Inter"));
+    assert!(doc.symbols[0].locked, "the part stays locked");
+    assert!(texts_asking_for(doc, "Ghost").is_empty());
+    engine.undo().unwrap();
+    let back = &engine.document().symbols[0].field_texts[0].text;
+    assert_eq!(back.font_family.as_deref(), Some("ghost"));
     assert!(!engine.can_undo(), "the whole replace was one step");
 }
 

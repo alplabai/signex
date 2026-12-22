@@ -839,6 +839,9 @@ fn retarget_primitive(
     // of a failed Save As runs through here too.
     if from != to {
         app.rekey_undocked_windows(from, to);
+        // The person moved the draft: no extension owns what opens at
+        // either path now (#4043).
+        app.extensions.written.forget(from);
     }
     // So does a footprint's open Import DXF card (#2818).
     app.rekey_footprint_dxf(from, to);

@@ -17,6 +17,11 @@ impl DocumentState {
         self.pcb_drc.begin(input)
     }
 
+    /// [`PcbDrc::begin_check`](crate::app::core::checks::drc::PcbDrc::begin_check).
+    pub(crate) fn begin_pcb_drc_check(&mut self, input: DrcInput) -> u64 {
+        self.pcb_drc.begin_check(input)
+    }
+
     /// [`PcbDrc::finish`](crate::app::core::checks::drc::PcbDrc::finish).
     pub(crate) fn finish_pcb_drc(
         &mut self,

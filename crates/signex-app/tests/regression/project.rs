@@ -1434,6 +1434,7 @@ fn fixture_schematic_with_symbol_and_child_sheet()
             is_power: false,
             ref_text: None,
             val_text: None,
+            field_texts: Vec::new(),
             fields_autoplaced: false,
             fields_user_placed: false,
             dnp: false,

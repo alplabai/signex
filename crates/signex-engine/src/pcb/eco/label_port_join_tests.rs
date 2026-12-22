@@ -116,3 +116,52 @@ fn update_pcb_lists_the_join_of_a_local_label_and_its_port_for_review() {
     }
     assert!(!design.board.nets.iter().any(|n| n.name == TWIN));
 }
+
+/// #4066: a pad moving between two nets of one name reads with the net
+/// numbers; a row whose names differ keeps its plain text.
+#[test]
+fn a_pad_row_between_two_same_name_nets_shows_the_net_numbers() {
+    let mut design = Design::new(placed(), parts(), split());
+    let list = design.diff();
+    execute(&mut design, &list);
+    design.netlist = joined();
+    let gnd = number_of(&design.board, GND);
+    let twin = number_of(&design.board, TWIN);
+    let text = report_text(&design.diff());
+    assert!(
+        text.contains(&format!("Pad R1.2: {GND} ({gnd}) -> {GND} ({twin})")),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!("Pad R2.2: {TWIN} -> {GND}\n")),
+        "{text}"
+    );
+    assert!(
+        !text.contains(&format!("Pad R1.2: {GND} -> {GND}")),
+        "{text}"
+    );
+}
+
+#[test]
+fn pad_net_texts_add_numbers_only_for_one_name_on_two_nets() {
+    use signex_types::pcb::PadNet;
+    let net = |number: u32, name: &str| {
+        Some(PadNet {
+            number,
+            name: name.to_string(),
+        })
+    };
+    let texts = |from, to| pad_net_texts(&from, &to, "(no net)");
+    assert_eq!(
+        texts(net(2, "GND"), net(3, "GND")),
+        ("GND (2)".to_string(), "GND (3)".to_string())
+    );
+    assert_eq!(
+        texts(net(3, "GND_3"), net(3, "GND")),
+        ("GND_3".to_string(), "GND".to_string())
+    );
+    assert_eq!(
+        texts(None, net(3, "GND")),
+        ("(no net)".to_string(), "GND".to_string())
+    );
+}

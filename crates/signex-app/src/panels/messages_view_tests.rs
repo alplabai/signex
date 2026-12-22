@@ -521,6 +521,58 @@ fn the_fixed_columns_fit_their_values_and_message_takes_the_rest() {
     assert!(time.x + time.width <= narrow.width + 1.0, "{time:?}");
 }
 
+/// The missing-junction warning of #4108 with its Repair Pin Junctions link.
+fn linked_warning_ctx() -> PanelContext {
+    let mut ctx = toolbar_ctx();
+    let mut linked = entry(
+        1,
+        DiagnosticLevel::Warning,
+        "SIGNEX-PIN_JUNCTIONS",
+        "sensor-node.snxsch: 1 pin touches a wire without a junction; \
+         Repair Pin Junctions adds the dots",
+    );
+    linked.link = Some(crate::diagnostics::MessageLink::RepairPinJunctions(
+        PathBuf::from("/w/p/sensor-node.snxsch"),
+    ));
+    ctx.diagnostics = vec![linked];
+    ctx
+}
+
+/// #4108: in a narrow dock the Message text keeps the cell's whole width
+/// and the row's link goes on its own line under it, inside the cell; in a
+/// wide dock the link stays beside the text.
+#[test]
+fn a_narrow_message_cell_puts_the_link_under_the_text() {
+    let ctx = linked_warning_ctx();
+    let message = ctx.diagnostics[0].message.clone();
+    let narrow = iced::Size::new(450.0, 1200.0);
+    let laid = lay_out_texts(view_messages(&ctx), narrow);
+    let at = |label: &str| crate::layout_probe::find(&laid, label).bounds;
+    let (line, link, time) = (at(&message), at("Repair Pin Junctions"), at("TIME"));
+    assert!(
+        link.y >= line.y + line.height - 1.0,
+        "the link is under the text: line {line:?} link {link:?}"
+    );
+    assert!(
+        link.x + link.width <= time.x + 1.0,
+        "the link ends inside the Message cell: link {link:?} TIME {time:?}"
+    );
+    assert!(
+        line.width + 1.0 >= link.width,
+        "the text takes the cell's width, not what the link leaves: {line:?}"
+    );
+
+    let wide = iced::Size::new(1440.0, 600.0);
+    let laid = lay_out_texts(view_messages(&ctx), wide);
+    let at = |label: &str| crate::layout_probe::find(&laid, label).bounds;
+    let (line, link, time) = (at(&message), at("Repair Pin Junctions"), at("TIME"));
+    assert!(
+        link.x >= line.x + line.width - 1.0 && link.y < line.y + line.height,
+        "the link sits beside the text when it fits: line {line:?} link {link:?}"
+    );
+    assert!(link.x + link.width <= time.x + 1.0, "{link:?} {time:?}");
+}
+
 /// #3995, mockup row 86: the sheet name is mono at full ink, the source in
 /// muted ink.
 #[test]

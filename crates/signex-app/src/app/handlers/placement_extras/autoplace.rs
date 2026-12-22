@@ -12,20 +12,20 @@ impl Signex {
     /// The parts in the active selection; a selected reference or value field
     /// stands for its part.
     fn selected_part_ids(&self) -> Vec<Uuid> {
+        // A parameter text stands for its part too (#4070).
+        let sheet = self.document_state.active_engine().map(|e| e.document());
         let mut ids: Vec<Uuid> = self
             .interaction_state
             .active_canvas()
             .selected
             .iter()
-            .filter(|item| {
-                matches!(
-                    item.kind,
-                    SelectedKind::Symbol
-                        | SelectedKind::SymbolRefField
-                        | SelectedKind::SymbolValField
-                )
+            .filter_map(|item| match item.kind {
+                SelectedKind::Symbol
+                | SelectedKind::SymbolRefField
+                | SelectedKind::SymbolValField => Some(item.uuid),
+                SelectedKind::SymbolParamField => sheet.and_then(|s| s.part_of_item(item)),
+                _ => None,
             })
-            .map(|item| item.uuid)
             .collect();
         ids.sort();
         ids.dedup();

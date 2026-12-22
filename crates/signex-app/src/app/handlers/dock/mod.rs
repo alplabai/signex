@@ -87,6 +87,16 @@ fn handle_dock_message(app: &mut Signex, msg: DockMessage) -> Task<Message> {
     if let DockMessage::Extension(extension_msg) = msg {
         return app.route_extension_message(extension_msg);
     }
+    // The pointer crossing an extension panel's body changes nothing else
+    // (#4151).
+    if let DockMessage::ExtensionPanelPointerEntered(key) = msg {
+        app.extensions.pointer_entered(key);
+        return Task::none();
+    }
+    if let DockMessage::ExtensionPanelPointerLeft(key) = msg {
+        app.extensions.pointer_left(key);
+        return Task::none();
+    }
     if let Some(task) = app.handle_dock_title_menu_message(&msg) {
         return Task::batch([task, app.finish_update()]);
     }

@@ -365,14 +365,10 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
                             app.document_view.netlist_incomplete_prompt = None
                         }
                         ModalId::AutosaveRecovery => app.note_recovery_window_vanished(),
-                        ModalId::ProjectCloseConfirm => app.ui_state.project_close_confirm = None,
+                        ModalId::ProjectCloseConfirm => app.project_close_prompt_vanished(),
                         // A prompt window that vanished is a Cancel: the
                         // pending system quit request is answered too.
-                        ModalId::AppQuitConfirm => {
-                            if app.ui_state.app_quit_confirm.take().is_some() {
-                                quit_answer = Signex::decline_quit();
-                            }
-                        }
+                        ModalId::AppQuitConfirm => quit_answer = app.app_quit_prompt_vanished(),
                         // A window that vanished without a close request
                         // is a Cancel: nothing is written or deleted.
                         ModalId::LibraryPicker => app.library.picker = None,
@@ -638,7 +634,7 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
             Some(id) => iced::window::toggle_maximize(id),
             None => Task::none(),
         },
-        WindowMsg::CloseMainWindow => app.handle_app_quit_requested(),
+        WindowMsg::CloseMainWindow => app.handle_app_quit_started(),
         WindowMsg::LockedWindowClicked => match app.locking_confirm_window() {
             Some(id) => iced::window::gain_focus(id),
             None => Task::none(),
@@ -661,7 +657,7 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
         WindowMsg::NativeMenuFailed(reason) => app.handle_native_menu_failed(&reason),
         WindowMsg::QuitRequested => {
             crate::diagnostics::log_info("Quit: the system asked Signex to quit");
-            app.handle_app_quit_requested()
+            app.handle_app_quit_started()
         }
         WindowMsg::ControlsLayoutDetected(layout) => app.handle_controls_layout_detected(layout),
         WindowMsg::MainWindowMonitorSizeRead(size) => {
@@ -683,7 +679,7 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
             if app.ui_state.main_window_id == Some(id) {
                 // The window is gone before another read could finish.
                 app.persist_main_geometry_on_close();
-                app.handle_app_quit_requested()
+                app.handle_app_quit_started()
             } else if let Some(super::state::WindowKind::DetachedModal(modal)) =
                 app.ui_state.windows.get(&id).cloned()
                 && let Some(close) = app.window_close_message(id, modal)

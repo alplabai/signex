@@ -130,7 +130,8 @@ fn board(footprints: Vec<Footprint>, segments: Vec<Segment>, zones: Vec<Zone>) -
 }
 
 fn counts(board: &PcbBoard) -> ConnectionCounts {
-    connection_counts(board, &crate::ratsnest(board))
+    let fills = crate::zone_fills(board);
+    connection_counts(board, &fills, &crate::ratsnest_with_fills(board, &fills))
 }
 
 fn name(designator: &str, pad: &str) -> PadName {
@@ -217,6 +218,7 @@ fn a_pad_outside_the_pour_is_unrouted_and_the_pour_will_connect_it() {
     assert_eq!((c.total, c.unrouted, c.routed()), (2, 1, 1));
     let net = &c.per_net[&1];
     assert!(net.pour_will_connect);
+    assert!(net.failed_pours.is_empty());
     assert_eq!(net.pads, vec![(name("U1", "2"), name("J1", "3"))]);
 }
 
@@ -235,6 +237,78 @@ fn a_shelved_pour_will_not_connect_a_pad_outside_it() {
     let c = counts(&board(three_pads(), Vec::new(), vec![zone]));
     assert_eq!((c.total, c.unrouted, c.routed()), (2, 2, 0));
     assert!(!c.per_net[&1].pour_will_connect);
+    assert!(c.per_net[&1].failed_pours.is_empty(), "shelved, not failed");
+}
+
+/// The pour of the tests above hatched finer than the fill draws: its fill
+/// fails with `Unfilled::Hatch` (#4012).
+fn too_fine(zone: Zone) -> Zone {
+    Zone {
+        fill_mode: signex_types::zone_pour_shape::PourFillMode::Hatched,
+        hatch_width: 0.000_001,
+        hatch_gap: 0.000_001,
+        ..zone
+    }
+}
+
+/// PR #4148 review: a same-net pour whose fill failed holds no copper, so
+/// it predicts no connection; the net names it with its reason instead.
+#[test]
+fn a_pour_whose_fill_failed_will_not_connect_and_is_named() {
+    let c = counts(&board(three_pads(), Vec::new(), vec![too_fine(pour())]));
+    assert_eq!((c.total, c.unrouted, c.routed()), (2, 2, 0));
+    let net = &c.per_net[&1];
+    assert!(!net.pour_will_connect, "a failed fill connects nothing");
+    let failed = crate::FailedFill {
+        zone: Uuid::from_u128(4000),
+        why: crate::Unfilled::Hatch,
+    };
+    assert_eq!(net.failed_pours, vec![failed]);
+}
+
+/// PR #4148 review: a failed fill on a net with no unrouted line, here
+/// fully routed by tracks, is still named for its net, so the coverage
+/// reads incomplete. A pour with no net joins no pads and is not named.
+#[test]
+fn a_failed_pour_of_a_routed_net_is_still_named() {
+    let tracks = vec![track(1, 0.0, 10.0, 1), track(2, 10.0, 20.0, 1)];
+    let no_net = Zone {
+        uuid: Uuid::from_u128(4002),
+        net: 0,
+        ..too_fine(pour())
+    };
+    let zones = vec![too_fine(pour()), no_net];
+    let c = counts(&board(three_pads(), tracks, zones));
+    assert_eq!((c.total, c.unrouted, c.routed()), (2, 0, 2));
+    assert!(c.per_net.is_empty());
+    let failed = crate::FailedFill {
+        zone: Uuid::from_u128(4000),
+        why: crate::Unfilled::Hatch,
+    };
+    assert_eq!(c.failed_pours, BTreeMap::from([(1, vec![failed])]));
+}
+
+/// A pour that fills still predicts its connection beside a same-net pour
+/// whose fill failed, and the failed one is still named.
+#[test]
+fn a_filled_pour_still_connects_beside_a_failed_one() {
+    let mut filled = pour();
+    filled.holes = vec![vec![
+        Point::new(18.0, -2.0),
+        Point::new(22.0, -2.0),
+        Point::new(22.0, 2.0),
+        Point::new(18.0, 2.0),
+    ]];
+    let failed = Zone {
+        uuid: Uuid::from_u128(4001),
+        ..too_fine(pour())
+    };
+    let c = counts(&board(three_pads(), Vec::new(), vec![filled, failed]));
+    assert_eq!((c.total, c.unrouted), (2, 1));
+    let net = &c.per_net[&1];
+    assert!(net.pour_will_connect);
+    assert_eq!(net.failed_pours.len(), 1);
+    assert_eq!(net.failed_pours[0].zone, Uuid::from_u128(4001));
 }
 
 /// #3499: a pad is every piece of its copper. A through pad 1 mm on top
@@ -269,6 +343,7 @@ fn routed_never_exceeds_total() {
         total: 1,
         unrouted: 3,
         per_net: BTreeMap::new(),
+        failed_pours: BTreeMap::new(),
     };
     assert_eq!(c.routed(), 0);
 }

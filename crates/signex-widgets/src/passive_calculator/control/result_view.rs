@@ -20,7 +20,7 @@ use crate::passive_calculator::network_drawing::network_illustration;
 use crate::passive_calculator::widgets::{
     RADII, SP, TS, data, medium, metric_cell, metric_strip, metric_value, pill,
 };
-use crate::property_illustration::property_illustration;
+use crate::property_illustration::inert_illustration;
 use crate::text;
 use crate::theme_ext::HAIRLINE;
 
@@ -212,13 +212,12 @@ impl CalculatorControl {
         }
 
         let box_width = TS.body * DRAWING_BOX_EM;
-        let drawing = property_illustration(
+        // The drawing follows no pointer, so it publishes nothing.
+        let drawing: Element<'a, CalculatorMessage> = inert_illustration(
             network_illustration(result, self.kind, box_width - 2.0 * SP.l, TS.caption),
-            &self.drawing_hover,
             tokens,
             TS.caption,
-        )
-        .map(CalculatorMessage::DrawingHovered);
+        );
         let drawing_box = container(drawing)
             .padding(SP.l)
             .width(if is_narrow {

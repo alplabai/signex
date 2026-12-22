@@ -57,7 +57,9 @@ pub use erc::{
     ErcReportError, ErcReportExporter, ErcReportFormat, ErcReportOptions, ErcReportOutput,
     ErcReportRow, ErcReportRuleSet, ErcReportSeverity, report as erc_report,
 };
-pub use field_value::{ShownValue, ValueScope, sheet_context, shown_value};
+pub use field_value::{
+    ShownValue, ValueScope, sheet_context, shown_field_text, shown_field_value, shown_value,
+};
 pub use netlist::{NetlistExporter, NetlistFormat, NetlistOptions, NetlistOutput};
 pub use pdf::block_diagram::{
     BlockDiagramPage, BlockDiagramPdfOptions, BlockDiagramPdfOutput, BlockDiagramPdfText,
@@ -87,8 +89,8 @@ pub use template::{Template, TemplateError, TemplateId, TitleBlockField};
 pub use variant_fit::{
     ChannelFit, CompareProblem, ComparedPart, DrawnValueMap, DrawnValues, FittedCounts,
     MatrixChannels, PartChange, PartInVariant, PlacedFits, RowChannel, VariantComparison,
-    VariantCost, VariantMatrix, VariantRow, board_quantity, drawn_symbol, is_fitted,
-    not_fitted_symbols, part_is_fitted, placed_part_fitted, project_fit, variant_matrix,
+    VariantCost, VariantMatrix, VariantRow, board_quantity, drawn_field_symbol, drawn_symbol,
+    is_fitted, not_fitted_symbols, part_is_fitted, placed_part_fitted, project_fit, variant_matrix,
     variant_matrix_in_channels, variant_value,
 };
 

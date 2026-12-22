@@ -589,6 +589,8 @@ mod library_named_symbol_file;
 mod library_part_follows_row;
 #[path = "regression/library_place_designator_standard.rs"]
 mod library_place_designator_standard;
+#[path = "regression/library_place_field_anchors.rs"]
+mod library_place_field_anchors;
 #[path = "regression/library_place_footprint.rs"]
 mod library_place_footprint;
 #[path = "regression/library_place_symbol.rs"]

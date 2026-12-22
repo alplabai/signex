@@ -27,7 +27,7 @@ pub(in crate::app::view) use layout_rows::policy_label;
 mod menus;
 mod part_menu;
 mod placement;
-pub(in crate::app::view) use placement::clamp_menu_origin;
+pub(in crate::app::view) use placement::{clamp_menu_origin, metrics_at_least};
 // The editors' Active Bar and sketch menus dim the window with it too.
 pub(crate) use placement::{menu_scrim, menu_scrim_fill};
 mod project_tree;

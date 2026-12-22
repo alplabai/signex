@@ -1239,7 +1239,9 @@ another tool may have pins that touch a wire with no dot, which are not
 connected. Signex leaves them as they are when it opens the sheet, and
 Messages says how many there are. Choose **Tools ▸ Repair Pin Junctions** for
 the sheet in view, or the link on that Messages row for the sheet it names, to
-add their dots in one undo step.
+add their dots in one undo step. The Messages row follows the sheet: it goes
+once no such pin is left, however the dots were added, and states the new
+count when some are left.
 
 Where two wires end on the same pin end, a part's or a power port's, Signex
 adds a junction dot too, as it does where wires meet in a T. One wire on a pin
@@ -1606,8 +1608,10 @@ The palette opens in the title bar's search field: you type in the field
 itself, its key cap reads `Esc` while the palette is open, and the results hang
 just under it. A typed query lists the group with the best match first (a net
 name puts **NETS** first); with nothing typed, commands come first. The footer
-says how many rows matched. On a narrow window the field becomes a square
-search button beside the theme toggle; click it, or press the palette's
+says how many rows matched. When the window is too narrow to show the field
+with its whole placeholder and key cap at the current text size, the field
+becomes a search icon button beside the theme toggle, so a larger text size
+switches to the button on a wider window; click it, or press the palette's
 shortcut, and type in the box at the top of the results.
 
 ## 9. Run ERC

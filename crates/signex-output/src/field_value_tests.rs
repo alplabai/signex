@@ -62,3 +62,42 @@ fn a_power_port_value_is_a_net_name() {
     assert_eq!(shown_value(&scope, &symbols[0]).text, "${VCC}");
     assert_eq!(shown_value(&scope, &symbols[1]).text, "= VCC");
 }
+
+/// #4070: a parameter text reads by the value's rule, its name in front
+/// when asked, and draws nothing hidden, without its parameter or on a
+/// power port.
+#[test]
+fn a_parameter_text_reads_as_the_value_does() {
+    let metadata = project();
+    let special = sheet_context(&metadata);
+    let mut resistor = part("R1", "10k");
+    resistor
+        .fields
+        .insert("Note".to_string(), "${TITLE}".to_string());
+    resistor
+        .fields
+        .insert("Current".to_string(), "= VCC / 10mA".to_string());
+    let note = resistor.new_field_text("Note", uuid::Uuid::from_u128(1));
+    let mut current = resistor.new_field_text("Current", uuid::Uuid::from_u128(2));
+    current.show_name = true;
+    let symbols = vec![resistor];
+    let scope = ValueScope::of_sheet(&symbols, Some(&special));
+    let r1 = &symbols[0];
+    assert_eq!(
+        shown_field_text(&scope, r1, &note).as_deref(),
+        Some("Supply")
+    );
+    assert_eq!(
+        shown_field_text(&scope, r1, &current).as_deref(),
+        Some("Current: 500Ω")
+    );
+
+    let mut hidden = note.clone();
+    hidden.text.hidden = true;
+    assert_eq!(shown_field_text(&scope, r1, &hidden), None);
+    let gone = r1.new_field_text("Gone", uuid::Uuid::from_u128(3));
+    assert_eq!(shown_field_text(&scope, r1, &gone), None);
+    let mut port = r1.clone();
+    port.is_power = true;
+    assert_eq!(shown_field_text(&scope, &port, &note), None);
+}

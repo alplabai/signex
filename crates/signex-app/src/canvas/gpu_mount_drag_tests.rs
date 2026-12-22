@@ -733,6 +733,21 @@ fn a_dragging_slot_and_an_idle_one_do_not_collide_on_the_idle_generation() {
     });
 }
 
+/// The camera the drawing drag tests use: at 16 px per mm the fixture's
+/// rectangle, outlined from world (22, 12) to (25, 15), is 48 px wide, so a
+/// point of its top edge lies more than a grip's reach from its corner and
+/// edge-middle resize grips (#4142) and a press there moves the drawing. The
+/// offset puts the rectangle's top-left corner at pixel (100, 100), inside
+/// [`BOUNDS`] (pixel = world x 16 + offset).
+fn zoom_on_rectangle(slot: &mut CanvasSlot) {
+    let mut camera = slot.camera_mut();
+    camera.scale = 16.0;
+    camera.offset = iced::Point::new(-252.0, -92.0);
+}
+/// World (22.75, 12.0), on the rectangle's top edge between its top-left and
+/// top-middle grips, under [`zoom_on_rectangle`].
+const EDGE_PRESS: mouse::Cursor = mouse::Cursor::Available(iced::Point::new(112.0, 100.0));
+
 /// A drawing placed above the circuit stays above it while it is dragged, in
 /// the moving layer, and is not in the static layer's front bucket (#1583).
 #[test]
@@ -746,13 +761,14 @@ fn a_dragged_above_drawing_keeps_its_placement_in_both_layers() {
         .drawing_placements
         .insert(uuid, DrawingPlacement::Above);
     let mut slot = slot_with(&sheet);
+    zoom_on_rectangle(&mut slot);
     slot.selected = vec![SelectedItem::new(uuid, SelectedKind::Drawing)];
     rig(&slot, |p| {
         let mut state = CanvasState::default();
         assert_eq!(content(p).scene.drawings_front.len(), 1, "idle: above");
 
         let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
-        send(&p.overlay, &mut state, press, at(208.0, 116.0));
+        send(&p.overlay, &mut state, press, EDGE_PRESS);
         drag_to(&p.overlay, &mut state, 240.0);
         assert!(state.move_dragging);
 
@@ -772,8 +788,7 @@ fn a_dragged_above_drawing_keeps_its_placement_in_both_layers() {
 fn a_dragged_drawing_moves_from_the_static_bucket_to_the_moving_one() {
     let sheet = fixture();
     let mut slot = slot_with(&sheet);
-    // The fixture's rectangle drawing, outlined from world (22, 12) to
-    // (25, 15): its top edge at world (23.5, 12.0) is pixel (208, 116).
+    zoom_on_rectangle(&mut slot);
     let SchDrawing::Rect { uuid, .. } = sheet.drawings[0] else {
         panic!("the fixture's first drawing is a rectangle");
     };
@@ -784,7 +799,7 @@ fn a_dragged_drawing_moves_from_the_static_bucket_to_the_moving_one() {
         assert!(all > 0, "the fixture draws drawings");
 
         let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
-        send(&p.overlay, &mut state, press, at(208.0, 116.0));
+        send(&p.overlay, &mut state, press, EDGE_PRESS);
         drag_to(&p.overlay, &mut state, 240.0);
         assert!(state.move_dragging, "pressing the drawing starts a drag");
 

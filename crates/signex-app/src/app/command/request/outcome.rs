@@ -118,6 +118,29 @@ impl RequestOutcome {
         }
     }
 
+    /// [`Self::into_verdict`] as the command channel replies (#4075): an edit
+    /// that landed in an undo group names it as `group`, the whole number
+    /// `apply_edits` answers and `revert` takes. A run answers
+    /// `{"group": N}`; an answer gains the key unless it has its own
+    /// `group`. A run that changed nothing names none.
+    pub fn into_channel_verdict(self) -> (Status, Option<String>, Option<Value>) {
+        let group = self.undo_group();
+        let (status, reason, data) = self.into_verdict();
+        let Some(group) = group else {
+            return (status, reason, data);
+        };
+        let number = Value::from(group.get());
+        let data = match data {
+            None => Some(serde_json::json!({ "group": number })),
+            Some(Value::Object(mut answer)) => {
+                answer.entry("group").or_insert(number);
+                Some(Value::Object(answer))
+            }
+            Some(other) => Some(other),
+        };
+        (status, reason, data)
+    }
+
     /// A run that landed in no undo group.
     pub const fn ran() -> Self {
         Self::Ran { undo_group: None }

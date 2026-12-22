@@ -195,6 +195,18 @@ pub(super) const BOARD: &[CommandMetadata] = &[
         operands: super::operands::BOARD_ITEMS,
         ..CommandMetadata::DEFAULT
     },
+    // #4092: the outline from typed corners or a rectangle, one undo step.
+    CommandMetadata {
+        id: "set_board_outline",
+        category: "design",
+        label: command_ids::CMD_SET_BOARD_OUTLINE,
+        menu_label: None,
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::MUTATES,
+        operands: super::operands::SET_BOARD_OUTLINE,
+        ..CommandMetadata::DEFAULT
+    },
     CommandMetadata {
         id: "keepout_from_selection",
         category: "design",
@@ -338,6 +350,20 @@ pub(super) const BOARD: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: operands::AUTO_PLACE,
+        ..CommandMetadata::DEFAULT
+    },
+    // A room moved or reshaped, or locked or unlocked, from its operands;
+    // a move carries the room's unlocked parts as a drag does. One undo
+    // step. No menu row, no default key.
+    CommandMetadata {
+        id: "set_board_room",
+        category: "design",
+        label: command_ids::CMD_SET_BOARD_ROOM,
+        menu_label: None,
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::MUTATES,
+        operands: operands::SET_BOARD_ROOM,
         ..CommandMetadata::DEFAULT
     },
 ];

@@ -15,7 +15,6 @@ use signex_i18n::{I18n, Localized, ids, t};
 use super::network::{Network, format_number, format_value};
 use super::rkm_encoder::{RkmEncoder, RkmEncoderMessage};
 use super::solver::{MAX_PARTS, SolveOptions, solve};
-use crate::property_illustration::{IllustrationHover, IllustrationMsg};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CalculatorTab {
@@ -34,8 +33,6 @@ pub enum CalculatorMessage {
     MaxComponentsChanged(usize),
     Calculate,
     ToleranceChanged(usize, Tolerance),
-    /// The pointer moved onto or off a part in the network drawing.
-    DrawingHovered(IllustrationMsg),
 }
 
 /// Why a target cannot be solved; the view words it from the catalog.
@@ -58,8 +55,6 @@ pub struct CalculatorControl {
     pub active_tab: CalculatorTab,
     pub modes: [CalculatorModeState; 3],
     pub rkm_encoder: RkmEncoder,
-    /// The part under the pointer in the network drawing, if any.
-    pub drawing_hover: IllustrationHover,
 }
 
 #[derive(Debug, Clone)]
@@ -83,7 +78,6 @@ impl Default for CalculatorControl {
                 CalculatorModeState::new(ComponentKind::Inductor),
             ],
             rkm_encoder: RkmEncoder::default(),
-            drawing_hover: IllustrationHover::default(),
         }
     }
 }
@@ -167,7 +161,6 @@ impl CalculatorControl {
                     result.set_tolerance(index, tolerance);
                 }
             }
-            CalculatorMessage::DrawingHovered(message) => self.drawing_hover.update(message),
         }
     }
 

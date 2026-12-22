@@ -1,0 +1,254 @@
+//! Board edit operands: DXF import, length tuning, drawings and footprint
+//! text, pin and gate swaps, reuse blocks, routing options, the board Tools,
+//! the layer stack, and edits of items by uuid.
+
+use super::{Operand, OperandKind, optional, required};
+
+/// DXF import onto a layer (#2410): the file, the layer token (the active
+/// layer when left out) and the board.
+pub const IMPORT_DXF: &[Operand] = &[
+    required("path", OperandKind::Path),
+    optional("layer", OperandKind::Text),
+    optional("document", OperandKind::Document),
+];
+/// DXF import as the board outline (#2410): the file and the board.
+pub const IMPORT_DXF_OUTLINE: &[Operand] = &[
+    required("path", OperandKind::Path),
+    optional("document", OperandKind::Document),
+];
+/// Length tuning on the named board (#2389): `net` names the net to tune
+/// (else the nets of the selected tracks), `value` the target length in mm
+/// (else the longest of those nets).
+pub const TUNE_LENGTH: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("net", OperandKind::Text),
+    optional("value", OperandKind::Text),
+];
+
+/// Match a differential pair's lengths on the named board (#2389): `net`
+/// names either net of the pair (else the selected track's).
+pub const TUNE_PAIR: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("net", OperandKind::Text),
+];
+
+/// The width of a differential pair's tracks (#2585): `net` names either
+/// net of the pair (every track of both nets), else the selected tracks
+/// and the tracks coupled to them; `width` in mm.
+pub const SET_PAIR_WIDTH: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("net", OperandKind::Text),
+    required("width", OperandKind::Text),
+];
+
+/// A length-matching group of the named board (#2797), made when the board
+/// has none of that `name`: `target` and `tolerance` in mm (both needed to
+/// make one), `topology` (`star`, `chain`, `fly_by`, `t`), `members` the
+/// net names, comma separated, and `rename` its new name.
+pub const LENGTH_GROUP: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("name", OperandKind::Text),
+    optional("rename", OperandKind::Text),
+    optional("target", OperandKind::Text),
+    optional("tolerance", OperandKind::Text),
+    optional("topology", OperandKind::Text),
+    optional("members", OperandKind::Text),
+];
+
+/// The length-matching group `name` of the named board (#2797).
+pub const REMOVE_LENGTH_GROUP: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("name", OperandKind::Text),
+];
+/// `add_board_graphic` (#2424): a drawing of `kind` (`line`, `arc`,
+/// `circle`, `rectangle`, `text_frame`) on the board `document` names. A
+/// line, rectangle or text frame takes `start` and `end`; an arc its centre
+/// `at`, `start` and `end`; a circle its centre `at` and a point `end` on it.
+/// `layer` is a layer name (`TopSilkscreen`), else the active layer;
+/// `text` is a text frame's text.
+pub const BOARD_GRAPHIC_ADD: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("kind", OperandKind::Text),
+    optional("at", OperandKind::Point),
+    optional("start", OperandKind::Point),
+    optional("end", OperandKind::Point),
+    optional("layer", OperandKind::Text),
+    optional("text", OperandKind::Text),
+];
+/// `set_board_graphic` (#2424): one `field` (`layer`, `width`, `start_x`,
+/// `start_y`, `end_x`, `end_y`, `center_x`, `center_y`, `radius`, `text`,
+/// `text_height`) of the drawing `id` set to `value`; lengths in mm, X and
+/// Y from the board origin with Y up, as Properties shows them.
+pub const BOARD_GRAPHIC_SET: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("id", OperandKind::Text),
+    required("field", OperandKind::Text),
+    required("value", OperandKind::Text),
+];
+/// `set_footprint_text` (#2368): one `field` (`x`, `y`, `rotation`,
+/// `height`, `justify`) of the `text` (`designator` or `comment`) of the
+/// component `designator` set to `value`; X and Y in mm from the board origin
+/// with Y up, as Properties shows them, `justify` one of `left`, `center`,
+/// `right`.
+pub const FOOTPRINT_TEXT_SET: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("designator", OperandKind::Text),
+    required("text", OperandKind::Text),
+    required("field", OperandKind::Text),
+    required("value", OperandKind::Text),
+];
+/// `swap_pins` (#2410): two pins of one component on the board `document`,
+/// as `pins` = `a,b` (pad numbers). The component is named by `ids` (its
+/// uuid) or by `designator`, exactly one of them (#2326). `swap_schematic_pins`
+/// (#1261) reads the same on a sheet: `ids` is a placed unit of the part.
+pub const SWAP_PINS: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("ids", OperandKind::Targets),
+    optional("designator", OperandKind::Text),
+    required("pins", OperandKind::Text),
+];
+/// `swap_gates` (#2410): two gates of one component, named as for
+/// `swap_pins`, as `units` = `a,b` (unit numbers).
+pub const SWAP_GATES: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("ids", OperandKind::Targets),
+    optional("designator", OperandKind::Text),
+    required("units", OperandKind::Text),
+];
+/// `save_board_reuse_block` (#2410): the block `name` made of `ids`
+/// (designators, or footprint, track and via ids, comma separated).
+pub const SAVE_REUSE_BLOCK: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("name", OperandKind::Text),
+    required("ids", OperandKind::Text),
+];
+/// `place_board_reuse_block` (#2410): the block `name` around one component,
+/// named by `ids` (its uuid) or by `designator` (exactly one, #2326), turned
+/// by `degrees`.
+pub const PLACE_REUSE_BLOCK: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("name", OperandKind::Text),
+    optional("ids", OperandKind::Targets),
+    optional("designator", OperandKind::Text),
+    optional("degrees", OperandKind::Turn),
+];
+/// `route_options` (#2719): the Interactive Routing options for the named
+/// board; each one given is set first. `conflict_mode` is
+/// `ignore_obstacles`, `walkaround`, `push_and_shove` or `stop_at_obstacle`
+/// (#3497), `corner_mode` `90`, `45_start`, `45_end` or `any_angle`.
+/// `remove_loops`, `loop_vias` and `net_antennas` are refused with the
+/// reason (#3498): loop removal is the person's setting, and a routing
+/// command takes it per call. So are `gloss_route` and `gloss_pushed`.
+pub const ROUTE_OPTIONS: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("conflict_mode", OperandKind::Text),
+    optional("corner_mode", OperandKind::Text),
+    optional("width", OperandKind::Text),
+    optional("via_diameter", OperandKind::Text),
+    optional("via_hole", OperandKind::Text),
+    optional("remove_loops", OperandKind::Text),
+    optional("loop_vias", OperandKind::Text),
+    optional("net_antennas", OperandKind::Text),
+    optional("gloss_route", OperandKind::Text),
+    optional("gloss_pushed", OperandKind::Text),
+];
+/// `stitch_vias` (#2408): the area as a zone (`id`) or a rectangle (`start`,
+/// `end`), the net by name (the zone's when left out) and the grid step
+/// (`pitch`, the default step when left out).
+pub const STITCH: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("id", OperandKind::Text),
+    optional("start", OperandKind::Point),
+    optional("end", OperandKind::Point),
+    optional("net", OperandKind::Text),
+    optional("pitch", OperandKind::Length),
+];
+/// Add or remove teardrops (#2408): on the net named, or on every net.
+pub const TEARDROPS: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("net", OperandKind::Text),
+];
+/// `arrange_in_box` (#2409): the components (uuids or designators) and the box's corners.
+pub const ARRANGE_BOX: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("ids", OperandKind::Targets),
+    required("start", OperandKind::Point),
+    required("end", OperandKind::Point),
+];
+/// `set_board_panel` (#2410): one setting of the named board's panel, by its
+/// name (`columns`, `spacing_x`, `separation`, ...) and its value: a whole
+/// number, a length in mm, or `mouse_bites` / `v_score`.
+pub const SET_BOARD_PANEL: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("field", OperandKind::Text),
+    required("value", OperandKind::Text),
+];
+
+/// `set_layer_stack` (#2401): the named board's whole stack, top to bottom,
+/// as JSON rows (`{"layers": [...]}` or the list); a copper row names the
+/// board layer it was, or none for a new layer.
+pub const SET_LAYER_STACK: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("stack", OperandKind::Text),
+];
+/// `lock_board_items` and `unlock_board_items` (#2407), and the board Tools
+/// edits (#2408, #2409: the tracks to gloss, the lines to close, the area or
+/// lines to make a keepout): items of the named board by uuid, comma
+/// separated.
+pub const BOARD_ITEMS: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("ids", OperandKind::Targets),
+];
+/// The drawing order commands (#1583) and `delete_selection` (#2326): items
+/// of the named sheet (for a delete, of the sheet or board) by uuid, comma
+/// separated. The person's menu row, key and palette fill both in from the
+/// document in view and its selection.
+pub const DOCUMENT_ITEMS: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("ids", OperandKind::Targets),
+];
+/// `set_via_span` (#2407): vias by uuid and the two copper layers they join,
+/// `TopCopper,Inner2Copper`.
+pub const SET_VIA_SPAN: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("ids", OperandKind::Targets),
+    required("layers", OperandKind::Text),
+];
+/// `set_layer_sizes` (#2401): vias or pads by uuid and their per-layer sizes
+/// in mm: `simple`, `top=..;middle=..;bottom=..` or `<copper layer>=..;..`,
+/// a via size one number, a pad size `<x>x<y>`.
+pub const SET_LAYER_SIZES: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("ids", OperandKind::Targets),
+    required("sizes", OperandKind::Text),
+];
+/// `set_pad_shape` (#2242): pads by uuid and their `shape` (`circle`, `rect`,
+/// `oval`, `roundrect`, `trapezoid` or `custom`); a trapezoid's `delta`
+/// `<x>,<y>` and a custom pad's `corners` `<x>,<y>;<x>,<y>;..`, in mm in the
+/// pad's own frame.
+pub const SET_PAD_SHAPE: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("ids", OperandKind::Targets),
+    required("shape", OperandKind::Text),
+    optional("delta", OperandKind::Text),
+    optional("corners", OperandKind::Text),
+];
+/// `set_pour_thermal_relief` (#2580): polygon pours by uuid, the switch and
+/// the spoke width and air gap in mm; at least one of the three.
+pub const SET_POUR_THERMAL_RELIEF: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("ids", OperandKind::Targets),
+    optional("on", OperandKind::Bool),
+    optional("spoke_width", OperandKind::Text),
+    optional("air_gap", OperandKind::Text),
+];
+/// `set_pad_thermal_relief` (#2593): footprint pads by uuid; each of
+/// `air_gap` and `spoke_width` is `rule` or mm, `spokes` is `rule` or a count
+/// from 1 to 4; at least one of the three.
+pub const SET_PAD_THERMAL_RELIEF: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("ids", OperandKind::Targets),
+    optional("air_gap", OperandKind::Text),
+    optional("spoke_width", OperandKind::Text),
+    optional("spokes", OperandKind::Text),
+];

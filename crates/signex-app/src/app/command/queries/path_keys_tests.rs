@@ -130,6 +130,7 @@ const BOARD_QUERIES: &[&str] = &[
     "rules_conflicts",
     "measure_board",
     "query_board_nets",
+    "query_unrouted_connections",
     "board_panel",
     "check_board_against_schematic",
     "board_status",

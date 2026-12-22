@@ -1,19 +1,20 @@
 //! The stack legend under the view cube (mockup row 109, decision of
 //! 2026-11-21): the board's layers from the laminate out, each in the
-//! material the scene draws it in. It sits on a card so it reads on every
-//! lighting preset.
+//! material the scene draws it in. It is the only key to the scene's
+//! materials, so it stays (#2891); it is drawn as plain caption text on
+//! the canvas, as the mockup draws it, with no card over the board.
 
 use iced::widget::text::Wrapping;
 use iced::widget::{Space, column, container, row};
-use iced::{Alignment, Color, Element, Padding, Widget as _};
+use iced::{Alignment, Color, Element, Widget as _};
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_renderer::board3d::{Board3dColors, mask_over_copper};
 use signex_widgets::text;
 
-use super::{Look, M, TS, card_style, shadow};
+use super::{Look, M, TS};
 use crate::app::Message;
+use crate::kit::view_faces::BOARD_3D_CAPTION;
 use crate::pcb_canvas::layer_style::board_3d_colors;
-use crate::styles::Radii;
 
 /// One mockup pixel at the current type scale.
 const EM: f32 = TS.body / 12.0;
@@ -79,24 +80,17 @@ pub(super) fn legend_fits(height: f32) -> bool {
     height >= M.cube_top() + M.cube + M.popover_gap * 2.0 + LEGEND_HEIGHT + HINT_ROOM
 }
 
-/// The legend card.
+/// The legend: a title and one row per entry, in the canvas caption ink.
 pub(super) fn stack_legend<'a>(i18n: &I18n, look: &Look) -> Element<'a, Message> {
     let title = text(t!(i18n, ids::PCB_3D_LEGEND_TITLE))
         .size(TS.caption)
-        .color(look.text)
+        .color(BOARD_3D_CAPTION)
         .wrapping(Wrapping::None);
     let mut rows = column![title].spacing(M.bar_gap);
     for entry in entries(&board_3d_colors()) {
         rows = rows.push(entry_row(i18n, entry, look));
     }
-    container(rows)
-        .padding(Padding::from([M.pill_pad_v, M.pill_pad_h]))
-        .style(card_style(
-            look,
-            Radii::GRAPHITE.small,
-            shadow(look, M.bar_shadow),
-        ))
-        .boxed()
+    rows.boxed()
 }
 
 fn entry_row<'a>(i18n: &I18n, entry: Entry, look: &Look) -> Element<'a, Message> {
@@ -104,7 +98,7 @@ fn entry_row<'a>(i18n: &I18n, entry: Entry, look: &Look) -> Element<'a, Message>
         swatch(entry, look),
         text(t!(i18n, entry.name))
             .size(TS.caption)
-            .color(look.ink2)
+            .color(BOARD_3D_CAPTION)
             .wrapping(Wrapping::None),
     ]
     .spacing(M.button_gap)
@@ -170,5 +164,26 @@ mod tests {
         }
         assert!(legend_fits(600.0));
         assert!(!legend_fits(200.0));
+    }
+
+    /// #2891, mockup row 109: the legend is plain text on the canvas, with
+    /// no card under it, so beside its short title the canvas shows through.
+    #[test]
+    fn the_legend_draws_no_card_over_the_board() {
+        use crate::layout_probe::draw_pixels;
+
+        let window = Size::new(400.0, 400.0);
+        use iced::Widget as _;
+        let empty = draw_pixels::<Message>(Space::new().boxed(), window);
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = theme_tokens(id);
+            let look = Look::of(&tokens);
+            let size = root_size(stack_legend(I18n::en_us_ref(), &look), window);
+            let pixels = draw_pixels(stack_legend(I18n::en_us_ref(), &look), window);
+            // Right of the title, at the top of its line.
+            let (x, y) = ((size.width - 10.0) as usize, 2usize);
+            let at = (y * window.width as usize + x) * 4;
+            assert_eq!(pixels[at..at + 4], empty[at..at + 4], "{id:?}");
+        }
     }
 }

@@ -189,6 +189,45 @@ fn an_apply_edits_line_carries_the_edit_list_and_its_group() {
     assert!(entry.replayable);
 }
 
+/// #4132: the call's line lists its edits as sub-steps, each with the
+/// objects it touched on the line's sheet.
+#[test]
+fn the_groups_journal_line_carries_its_sub_steps() {
+    let mut f = fixture();
+    let doc = f.doc("b.snxsch");
+    let revision = f.revision("b.snxsch");
+    let edits = json!([
+        {"id": "place_junction", "args": {"at": [20, 20]}},
+        {"id": "place_junction", "args": {"at": [30, 30]}}
+    ]);
+    let args = json!({"document": doc, "expect_revision": revision.to_string(), "edits": edits});
+    let reply = f.ask("apply_edits", args);
+    assert_eq!(reply["status"], "answered", "{reply}");
+    let entry = f.edits().entries.remove(0);
+    let answered = reply["data"]["edit_steps"].as_array().expect("edit_steps");
+    assert_eq!(entry.sub_steps.len(), 2, "{entry:?}");
+    for (sub, edit) in entry.sub_steps.iter().zip(answered) {
+        assert_eq!(sub.step_id, edit["step_id"].as_str().expect("a step id"));
+        assert_eq!(sub.command, "place_junction");
+        assert_eq!(json!(sub.added), edit["added"]);
+        assert!(sub.changed.is_empty() && sub.removed.is_empty());
+    }
+}
+
+/// A line written before #4132 has no `sub_steps`: it still reads, with none.
+#[test]
+fn a_journal_line_without_sub_steps_still_reads() {
+    let line = json!({
+        "v": 1, "ts": "2026-12-01T00:00:00.000Z", "session": "s", "pid": 1,
+        "client": null, "document": null, "path": null, "command": "apply_edits",
+        "operands": {}, "revision_before": 1, "revision_after": 2, "group": 3,
+        "outcome": "ran", "reason": null, "truncated": false, "replayable": true
+    });
+    let entry: EditEntry = serde_json::from_value(line).expect("an older line reads");
+    assert!(entry.sub_steps.is_empty());
+    assert_eq!(entry.group, Some(3));
+}
+
 /// #2178: a call across sheets is one line per sheet it touched, each with its
 /// own path and revisions and all with the one group; one line alone cannot
 /// replay the all-or-nothing group, so none is replayable.

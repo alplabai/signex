@@ -383,7 +383,7 @@ fn frame_with(gpu: &mut Gpu, layer: Layer, sheet: &SchematicSheet, look: &Look) 
     prefs.grid_visible = false;
     prefs.auto_focus = look.auto_focus;
     let element = match layer {
-        Layer::Stack => gpu_mount::view(&slot, prefs, None),
+        Layer::Stack => gpu_mount::view(&slot, prefs, None, None),
         Layer::Backdrop => fill(gpu_mount::SchematicBackdrop::new(&slot, prefs)),
         Layer::Overlay => fill(SchematicCanvas::new(&slot, prefs).gpu_overlay()),
         Layer::Shaders => shaders(&slot, prefs),

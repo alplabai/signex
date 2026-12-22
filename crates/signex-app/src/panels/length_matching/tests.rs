@@ -409,6 +409,61 @@ fn the_esc_ladder_reads_the_confirm_the_tab_paints() {
     assert!(!delete_confirm_shown(&ctx));
 }
 
+/// #3479 S64, mockup row 107: with no groups the tab's hint card is centred
+/// and at most 440 mockup px wide, not a full-width card at the left.
+#[test]
+fn the_tabs_no_groups_hint_is_centred_and_capped() {
+    use crate::layout_probe::find;
+
+    let mut empty = facts();
+    empty.groups.clear();
+    let ctx = context(Some(empty));
+    let window = iced::Size::new(1200.0, 900.0);
+    let laid = lay_out_texts(tab_view(&ctx), window);
+    let widest = super::view::EMPTY_MAX;
+    let (left, right) = ((window.width - widest) / 2.0, (window.width + widest) / 2.0);
+    // The scroller's bar room shifts the centre by a few px.
+    let slack = 20.0;
+    let title = find(&laid, "No length-matching groups").bounds;
+    assert!(title.x >= left - slack, "{title:?} starts left of {left}");
+    let body = laid
+        .iter()
+        .find(|t| {
+            t.text
+                .starts_with("This board has no length-matching groups")
+        })
+        .expect("the hint's body")
+        .bounds;
+    assert!(
+        body.x + body.width <= right + slack,
+        "{body:?} ends right of {right}"
+    );
+}
+
+/// #3479 S64, mockup row 107: the toolbar's out-of-band count is a pill,
+/// the kit's status pill height, not a bare caption in the toolbar.
+#[test]
+fn the_toolbars_out_of_band_count_is_a_pill() {
+    use crate::kit::list_box::PILL_HEIGHT;
+    use crate::layout_probe::{frame_around, lay_out_frames};
+
+    let ctx = context(Some(facts()));
+    let window = iced::Size::new(1200.0, 900.0);
+    let frames = lay_out_frames(tab_view(&ctx), window);
+    // The toolbar's count is the topmost one; the group rows repeat it.
+    let count = lay_out_texts(tab_view(&ctx), window)
+        .into_iter()
+        .filter(|t| t.text.replace(['\u{2068}', '\u{2069}'], "") == "1 out of band")
+        .min_by(|a, b| a.bounds.y.total_cmp(&b.bounds.y))
+        .expect("the toolbar's out-of-band count")
+        .bounds;
+    let pill = frame_around(&frames, count);
+    assert!(
+        (pill.height - PILL_HEIGHT).abs() < 0.5,
+        "{pill:?} around {count:?}"
+    );
+}
+
 /// #3529: the dock panel scrolls its groups in one scroller, the full width
 /// of the panel with only the bar's room kept: no pane scroller around it
 /// and no second side inset, so the group bands and rules reach both edges.

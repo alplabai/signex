@@ -15,6 +15,7 @@ mod branch_switch_holds;
 #[cfg(test)]
 mod case_fold_tests;
 mod channel_views;
+mod command_refusal;
 mod confine;
 mod consent;
 #[cfg(test)]
@@ -29,11 +30,13 @@ pub(crate) mod document_memos;
 mod document_view;
 #[cfg(test)]
 mod draft_ownership_tests;
+mod edit_preview;
 mod erc_run;
 mod error_notice;
 #[cfg(test)]
 mod error_notice_tests;
 mod exclude_saves;
+mod extension_drafts;
 mod fast_grids;
 mod footprint_owner;
 mod history_restore;
@@ -103,8 +106,9 @@ mod window_tab;
 
 pub(crate) use crate::app::core::checks::drc::{DrcDone, DrcInput};
 pub use crate::app::core::document_times::DocumentTimes;
+pub(crate) use crate::app::core::edit_preview::EditPreview;
 pub use agent_edits::AgentEdits;
-pub(crate) use agent_edits::{JoinedSheet, PlacedRun};
+pub(crate) use agent_edits::{CallSteps, JoinedSheet, PlacedRun};
 pub use benches::Benches;
 pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, MatteBackdrop};
 pub use board_net_classes::BoardNetClassPanelState;
@@ -118,6 +122,7 @@ pub use bom_columns::{
     stored_expression,
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
+pub(crate) use document::SheetReadOnly;
 pub(crate) use document_load::SheetInstall;
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};
@@ -702,6 +707,8 @@ pub struct DocumentState {
     /// New Projects whose folder and files a worker is still writing, by the
     /// chosen `.snxprj`. A quit is held until they land (#2280).
     pub new_project_writes: std::collections::HashSet<PathBuf>,
+    /// Why a command request's open or create made no document (#4064).
+    pub(crate) command_refusal: crate::app::core::command_refusal::CommandRefusal,
     /// Save All passes whose volume probes still run: their writes start when
     /// `FileMsg::SaveAllProbed` lands, so a branch switch does not start
     /// meanwhile (#3076).

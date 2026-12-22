@@ -157,6 +157,93 @@ fn the_assignment_query_lists_each_part_and_whether_it_resolves() {
     assert_eq!(parts[0]["resolves"], true, "{answer}");
 }
 
+/// The Stock 5-pin header row offers one footprint, its default.
+const HEADER_FOOTPRINT: &str = "01a229f1-28de-78b8-998e-6f9b2e64e60a";
+/// The Stock resistor row's default, Chip-0805.
+const CHIP_0805: &str = "019df45d-af63-7823-b5c3-01594028ccef";
+
+/// The assignment query's answer for `designator`, on `sheet`.
+fn assignment_of(app: &mut Signex, sheet: &Path, designator: &str) -> serde_json::Value {
+    let document = format!("document={}", sheet.display());
+    let answer = answered(run(app, "query_footprint_assignments", &[&document]));
+    let parts = answer["parts"].as_array().expect("parts").clone();
+    parts
+        .into_iter()
+        .find(|p| p["designator"] == designator)
+        .unwrap_or_else(|| panic!("{designator} not answered: {answer}"))
+}
+
+/// #4076: a part whose row offers exactly one footprint is answered with
+/// that footprint and resolves, as a part whose row offers several is.
+#[test]
+fn a_part_whose_row_offers_one_footprint_is_bound_to_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, sheet) = app_with_resistor(dir.path());
+    let library = format!("library={}", stock_path().display());
+    let placed = run(
+        &mut app,
+        "place_component",
+        &[
+            &library,
+            "part=STOCK-Conn_1x05",
+            "at=508,254",
+            "designator=J1",
+        ],
+    );
+    assert!(matches!(placed, CommandOutcome::Answered(_)), "{placed:?}");
+    let j1 = assignment_of(&mut app, &sheet, "J1");
+    assert_eq!(j1["binding"], format!("{STOCK}:{HEADER_FOOTPRINT}"), "{j1}");
+    assert_eq!(j1["resolves"], true, "{j1}");
+    // A row with several footprints is answered as before.
+    let r1 = assignment_of(&mut app, &sheet, "R1");
+    assert_eq!(r1["binding"], format!("{STOCK}:{CHIP_0805}"), "{r1}");
+    assert_eq!(r1["resolves"], true, "{r1}");
+
+    // Footprint text typed over the header's: no binding, as documented.
+    let id = (app.document_state.engines[&sheet].document().symbols.iter())
+        .find(|s| s.reference == "J1")
+        .expect("J1")
+        .uuid;
+    let typed = signex_engine::Command::SetSymbolFootprintBinding {
+        symbol_id: id,
+        footprint: "Typed-Over".to_string(),
+        binding: None,
+    };
+    assert!(app.apply_engine_commands(vec![typed], true, true));
+    let j1 = assignment_of(&mut app, &sheet, "J1");
+    assert_eq!(j1["footprint"], "Typed-Over", "{j1}");
+    assert!(j1["binding"].is_null(), "{j1}");
+    assert_eq!(j1["resolves"], false, "{j1}");
+}
+
+/// #4077: a project sheet that is not loaded, and a board, are refused
+/// with the command, the document and what to do.
+#[test]
+fn the_assignment_query_says_why_a_document_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch", "b.snxsch"]);
+    app.ui_state.first_run_tour_open = false;
+    let closed = format!("document={}", dir.path().join("b.snxsch").display());
+    let why = refusal(run(&mut app, "query_footprint_assignments", &[&closed]));
+    assert!(why.starts_with("`query_footprint_assignments`: "), "{why}");
+    assert!(
+        why.contains(
+            "is referenced by a project but not loaded; open it first, or name the \
+             project to list its open sheets"
+        ),
+        "{why}"
+    );
+
+    let board = open_board(&mut app, dir.path());
+    let on_board = format!("document={}", board.display());
+    let why = refusal(run(&mut app, "query_footprint_assignments", &[&on_board]));
+    assert_eq!(
+        why,
+        "`query_footprint_assignments`: `document` names a board (board.snxpcb); \
+         name a project or a schematic sheet"
+    );
+}
+
 /// R1 with pads 1 and 2, at (10, 10) turned 90 degrees on the bottom, on a
 /// board open beside the sheet.
 fn open_board(app: &mut Signex, dir: &Path) -> PathBuf {

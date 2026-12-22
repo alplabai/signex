@@ -103,6 +103,35 @@ pub fn edge_gap(board: &PcbBoard, a: ItemRef, b: ItemRef) -> Option<Span> {
     Some(Span::between(from.to_mm(), to.to_mm()))
 }
 
+/// The gap between item `item` of `board` and the nearest edge of the board
+/// outline (#4107), from the item's copper, body or outline edges as
+/// [`edge_gap`] reads them; zero where the item crosses an edge. `None`
+/// when the board has no outline of three corners, an outline corner does
+/// not convert, or the item is not on the board.
+pub fn outline_gap(board: &PcbBoard, item: ItemRef) -> Option<Span> {
+    if board.outline.len() < 3 {
+        return None;
+    }
+    let corners = (board.outline.iter())
+        .map(|p| PointNm::from_mm(*p, "outline"))
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    let edges: Vec<Shape> = (0..corners.len())
+        .map(|i| Shape::Capsule {
+            a: corners[i],
+            b: corners[(i + 1) % corners.len()],
+            radius: 0,
+        })
+        .collect();
+    let index = BoardIndex::build_selectable(board);
+    let closest = (index.items())
+        .filter(|indexed| indexed.item == item)
+        .flat_map(|indexed| edges.iter().map(|edge| shape_gap(&indexed.shape, edge)))
+        .min_by_key(|(gap, ..)| *gap)?;
+    let (_, from, to) = closest;
+    Some(Span::between(from.to_mm(), to.to_mm()))
+}
+
 #[cfg(test)]
 #[path = "measure_tests.rs"]
 mod tests;

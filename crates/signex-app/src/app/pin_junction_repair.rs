@@ -11,7 +11,10 @@ use std::path::Path;
 use signex_types::schematic::SchematicSheet;
 
 use super::Signex;
+use crate::app::core::event::ChangeCause;
 use crate::app::mutation_gateway::MutationOutcome;
+use crate::diagnostics::MessageLink;
+use crate::panels::messages_row::PIN_JUNCTIONS_TARGET;
 
 /// The Messages line for `count` bare contacts in the file `file`.
 pub(crate) fn bare_taps_line(file: &str, count: usize) -> String {
@@ -32,12 +35,17 @@ pub(crate) fn report_bare_pin_taps(path: &Path, sheet: &SchematicSheet) -> usize
     if count > 0 {
         let file = path.file_name().unwrap_or_default().to_string_lossy();
         crate::diagnostics::log_warning_with_link(
-            crate::panels::messages_row::PIN_JUNCTIONS_TARGET,
+            PIN_JUNCTIONS_TARGET,
             bare_taps_line(&file, count),
-            crate::diagnostics::MessageLink::RepairPinJunctions(path.to_path_buf()),
+            repair_link(path),
         );
     }
     count
+}
+
+/// The link a missing-junction row about the sheet at `path` offers.
+fn repair_link(path: &Path) -> MessageLink {
+    MessageLink::RepairPinJunctions(path.to_path_buf())
 }
 
 impl Signex {
@@ -94,6 +102,15 @@ impl Signex {
         Ok(count)
     }
 
+    /// #4110: the open sheet at `path` changed, so its missing-junction row
+    /// is recounted. The row goes when no bare contact is left and states
+    /// the new count when it changed, whichever way the dots came. A sheet
+    /// with no row gets one only from a history step (an undo can bring the
+    /// contacts back); an edit dots its own. A closed sheet keeps its row.
+    pub(crate) fn recount_bare_pin_taps(&mut self, path: &Path, cause: ChangeCause) {
+        recount_bare_pin_taps(self, path, cause)
+    }
+
     /// The Messages links that act on the document at `from` follow it to
     /// `to` after a rename or a Save As (#2684): the logged ring and the
     /// panel's copy of it.
@@ -101,6 +118,34 @@ impl Signex {
         crate::diagnostics::rekey_links(from, to);
         let shown = self.document_view.panel_ctx.diagnostics.iter_mut();
         crate::diagnostics::rekey_entry_links(shown, from, to);
+    }
+}
+
+fn recount_bare_pin_taps(app: &mut Signex, path: &Path, cause: ChangeCause) {
+    let link = repair_link(path);
+    let shown = crate::diagnostics::newest_linked_row(PIN_JUNCTIONS_TARGET, &link);
+    if shown.is_none() && cause != ChangeCause::Step {
+        return;
+    }
+    let Some(engine) = app.document_state.engines.get(path) else {
+        return;
+    };
+    let count = signex_engine::bare_pin_taps(engine.document()).len();
+    let file = path.file_name().unwrap_or_default().to_string_lossy();
+    let line = bare_taps_line(&file, count);
+    let unchanged = |row: &crate::diagnostics::DiagnosticEntry| {
+        count > 0 && row.message.split_whitespace().eq(line.split_whitespace())
+    };
+    match &shown {
+        Some(row) if unchanged(row) => return,
+        None if count == 0 => return,
+        _ => {}
+    }
+    crate::diagnostics::retire_linked_rows(PIN_JUNCTIONS_TARGET, &link);
+    (app.document_view.panel_ctx.diagnostics)
+        .retain(|row| !crate::diagnostics::is_linked_row(row, PIN_JUNCTIONS_TARGET, &link));
+    if count > 0 {
+        crate::diagnostics::log_warning_with_link(PIN_JUNCTIONS_TARGET, line, link);
     }
 }
 

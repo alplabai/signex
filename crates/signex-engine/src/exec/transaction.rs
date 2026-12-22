@@ -95,6 +95,12 @@ impl Engine {
         self.transaction.is_some()
     }
 
+    /// The sheet as it was when the open transaction began; `None` without
+    /// one. A sheet that joins a call midway is compared with it (#4132).
+    pub fn transaction_start(&self) -> Option<&SchematicSheet> {
+        self.transaction.as_ref().map(|tx| &tx.before)
+    }
+
     /// Whether [`Self::commit_transaction`] would succeed: a transaction is
     /// open and no command inside it failed. A caller that commits several
     /// engines as one group checks every engine first, as a commit cannot be

@@ -4,8 +4,8 @@
 //! of the bundled faces, so no installed font changes a box.
 
 use signex_types::schematic::{
-    Aabb, HAlign, Label, SCHEMATIC_TEXT_MM, SchematicSheet, Symbol, VAlign, field_effective_style,
-    text_aabb_lines, text_height_mm,
+    Aabb, HAlign, Label, SCHEMATIC_TEXT_MM, SchematicSheet, Symbol, SymbolFieldText, VAlign,
+    field_effective_style, text_aabb_lines, text_height_mm,
 };
 use signex_types::variables::TextTable;
 
@@ -81,9 +81,9 @@ fn drawn_box(
 /// measured in the bundled face too, where the page asks the shaper.
 pub(crate) fn label_box(sheet: &SchematicSheet, label: &Label) -> Aabb {
     let document_family = sheet.font_family.as_deref();
-    let (alias, _) = export_face(label.font_family.as_deref(), document_family, "F3");
+    let (alias, family) = export_face(label.font_family.as_deref(), document_family, "F3");
     let flag_width = |shown: &str, unit: f64| bundled_width_mm(shown, alias, unit);
-    let (anchor, align, valign, rot) = label_text_place(label, &flag_width);
+    let (anchor, align, valign, rot) = label_text_place(label, family, &flag_width);
     drawn_box(
         &normalize_standard_text(&label.text),
         alias,
@@ -136,4 +136,22 @@ pub(crate) fn value_box(sheet: &SchematicSheet, sym: &Symbol) -> Option<Aabb> {
     };
     let text = crate::shown_value(&scope, sym).text;
     Some(drawn_box(&text, alias, SCHEMATIC_TEXT_MM, at, rot, (h, v)))
+}
+
+/// Box of the parameter text `field` of `sym` (#4070); `None` when it draws
+/// none. Read as the value is (no project special strings), in the face and
+/// at the text's own size, as `field_texts.rs` prints it.
+pub(crate) fn parameter_box(
+    sheet: &SchematicSheet,
+    sym: &Symbol,
+    field: &SymbolFieldText,
+) -> Option<Aabb> {
+    let scope = crate::ValueScope::of_sheet(&sheet.symbols, None);
+    let text = crate::shown_field_text(&scope, sym, field)?;
+    let prop = &field.text;
+    let document_family = sheet.font_family.as_deref();
+    let (alias, _) = export_face(prop.font_family.as_deref(), document_family, "F1");
+    let (rot, h, v) = field_effective_style(prop, sym);
+    let at = (prop.position.x, prop.position.y);
+    Some(drawn_box(&text, alias, prop.font_size, at, rot, (h, v)))
 }

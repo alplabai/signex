@@ -36,6 +36,16 @@ pub const BOARD_NETLESS_AREA: &[Operand] = &[
     required("corners", OperandKind::Text),
 ];
 
+/// `set_board_outline` (#4092): the outline's `corners` `<x>,<y>;<x>,<y>;..`
+/// in order, closed implicitly, or a rectangle by its opposite corners
+/// `start` and `end` (mm from the board origin, Y up); one form per call.
+pub const SET_BOARD_OUTLINE: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("start", OperandKind::Point),
+    optional("end", OperandKind::Point),
+    optional("corners", OperandKind::Text),
+];
+
 /// The Fabrication Outputs dialog's Generate (#2470): which board and the
 /// folder; `kinds` lists the files (the project's ticks when left out),
 /// `name` the file-name stem, `whole_panel` whether a panel is written.

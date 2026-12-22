@@ -190,6 +190,25 @@ pub fn framed(
     }
 }
 
+/// The shell of the chrome that floats on a canvas: the raised fill inside
+/// a hairline at the button radius. The zoom pill and the orientation tile
+/// wear it (mockup row 194).
+pub fn canvas_shell(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
+    canvas_shell_at(tokens, Radii::GRAPHITE.button)
+}
+
+/// [`canvas_shell`] at the small (chip) radius: the canvas legend's card.
+pub fn canvas_chip_shell(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
+    canvas_shell_at(tokens, Radii::GRAPHITE.small)
+}
+
+fn canvas_shell_at(
+    tokens: &ThemeTokens,
+    radius: f32,
+) -> impl Fn(&Theme) -> container::Style + 'static {
+    framed(Some(resolve(tokens).raised), ti(tokens.border), radius)
+}
+
 /// A small page: `fill` inside a `line` hairline at the small radius (the
 /// file tile a list row leads with).
 pub fn tile(fill: Color, line: Color) -> impl Fn(&Theme) -> container::Style + 'static {

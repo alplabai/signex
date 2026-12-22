@@ -365,7 +365,10 @@ fn commit_text_edit(app: &mut Signex, state: TextEditState) {
     let commands = match state.kind {
         SelectedKind::Label => vec![text_command(signex_engine::TextTarget::Label(uuid))],
         SelectedKind::TextNote => vec![text_command(signex_engine::TextTarget::TextNote(uuid))],
-        SelectedKind::SymbolRefField => app.designator_edit_commands(uuid, state.text.clone()),
+        // A refusal is already in Messages; nothing to apply.
+        SelectedKind::SymbolRefField => app
+            .designator_edit_commands(uuid, state.text.clone())
+            .unwrap_or_default(),
         SelectedKind::SymbolValField => {
             // A power port's value is its rail's name (mockup row 45).
             let sheet = app.document_state.active_path.clone();

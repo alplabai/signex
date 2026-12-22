@@ -16,6 +16,7 @@
 
 mod arrange_box;
 mod operands;
+mod outline_operands;
 mod pad_shape_operands;
 
 use std::collections::BTreeSet;
@@ -38,6 +39,7 @@ pub(crate) use operands::{
     add_teardrops_by_operands, arrange_in_box_by_operands, board_shape_by_operands,
     gloss_by_operands, keepout_by_operands, remove_teardrops_by_operands, stitch_by_operands,
 };
+pub(crate) use outline_operands::set_board_outline_by_operands;
 pub(crate) use pad_shape_operands::{
     remove_unused_pad_shapes_by_operands, restore_pad_shapes_by_operands,
 };
@@ -422,6 +424,8 @@ fn stitch_selection<F: Fn(u32, u32) -> i64 + Copy>(
 
 #[cfg(test)]
 mod copper_tests;
+#[cfg(test)]
+mod outline_operand_tests;
 #[cfg(test)]
 mod placement_tests;
 #[cfg(test)]

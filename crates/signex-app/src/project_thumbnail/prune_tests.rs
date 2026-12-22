@@ -121,6 +121,8 @@ fn no_cache_folder_is_nothing_to_prune() {
 /// project is no longer kept, while a pinned project is.
 #[test]
 fn the_app_keeps_what_its_recent_and_pinned_lists_hold() {
+    // Booted from this thread's own prefs: no other test's pins (#4133).
+    let _scope = crate::test_scope::TestScope::begin();
     let (mut app, _task) = crate::app::Signex::new();
     let (a, b, pin) = (
         PathBuf::from("/work/a.snxprj"),

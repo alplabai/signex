@@ -476,3 +476,330 @@ fn an_outline_is_storable_only_when_every_saved_length_and_far_corner_fits() {
     assert!(storable(&triangle(5.0)));
     assert!(!storable(&triangle(1e13)), "a far corner");
 }
+
+/// Room `dcdc` over the sheet-A parts R1 (10, 10) and R2 (14, 12): 20 x 15
+/// mm, its lower-left corner at (5, -20) in the board's frame.
+fn place_dcdc(app: &mut Signex, path: &Path) {
+    let sheet = format!("sheet=/{}", id(SHEET_A));
+    let operands = ["start=5,-5", "end=25,-20", "name=dcdc", &sheet];
+    answered(headless(app, path, "place_board_room", &operands));
+}
+
+/// Each part's origin, by designator.
+fn origins(app: &Signex, path: &Path) -> Vec<(String, f64, f64)> {
+    let board = live(app, path);
+    let part =
+        |fp: &signex_types::pcb::Footprint| (fp.reference.clone(), fp.position.x, fp.position.y);
+    board.footprints.iter().map(part).collect()
+}
+
+fn designators(moved: &Value) -> Vec<&str> {
+    let list = moved.as_array().expect("a list");
+    list.iter()
+        .map(|m| m["designator"].as_str().unwrap_or_default())
+        .collect()
+}
+
+#[test]
+fn set_board_room_moves_the_room_and_carries_its_unlocked_parts_as_one_step() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with(dir.path());
+    place_dcdc(&mut app, &path);
+    let before = origins(&app, &path);
+    let steps = undo_len(&app, &path);
+    let answer = answered(headless(
+        &mut app,
+        &path,
+        "set_board_room",
+        &["room=dcdc", "start=30,-5", "end=50,-20"],
+    ));
+    assert_eq!(
+        (answer["changed"].as_bool(), answer["dry_run"].as_bool()),
+        (Some(true), Some(false))
+    );
+    assert_eq!(answer["room"]["outline"]["x"], 30.0, "{answer}");
+    assert_eq!(answer["room"]["outline"]["width"], 20.0, "{answer}");
+    assert_eq!(designators(&answer["moved"]), ["R1", "R2"]);
+    assert_eq!(answer["moved"][0]["to"], json!([35.0, -10.0]), "{answer}");
+    let after = origins(&app, &path);
+    let moved_by = |name: &str| {
+        let pos = |list: &Vec<(String, f64, f64)>| {
+            list.iter()
+                .find(|p| p.0 == name)
+                .map(|p| (p.1, p.2))
+                .expect(name)
+        };
+        (
+            pos(&after).0 - pos(&before).0,
+            pos(&after).1 - pos(&before).1,
+        )
+    };
+    assert_eq!(moved_by("R1"), (25.0, 0.0));
+    assert_eq!(moved_by("R2"), (25.0, 0.0));
+    assert_eq!(moved_by("R3"), (0.0, 0.0), "a part of another sheet stays");
+    assert_eq!(undo_len(&app, &path), steps + 1, "one undo step");
+    run_menu(&mut app, "undo");
+    assert_eq!(
+        origins(&app, &path),
+        before,
+        "one undo takes the parts back"
+    );
+    assert_eq!(undo_len(&app, &path), steps);
+}
+
+#[test]
+fn set_board_room_reshapes_without_carrying_the_parts() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with(dir.path());
+    place_dcdc(&mut app, &path);
+    let before = origins(&app, &path);
+    let steps = undo_len(&app, &path);
+    let answer = answered(headless(
+        &mut app,
+        &path,
+        "set_board_room",
+        &["room=dcdc", "start=5,-5", "end=40,-30"],
+    ));
+    assert_eq!(answer["room"]["outline"]["width"], 35.0, "{answer}");
+    assert_eq!(answer["room"]["outline"]["height"], 25.0, "{answer}");
+    assert_eq!(answer["moved"], json!([]));
+    assert_eq!(origins(&app, &path), before);
+    assert_eq!(undo_len(&app, &path), steps + 1);
+
+    // A polygon moved as it is takes its corners along: the same shape
+    // 20 mm further down the board's Y.
+    answered(headless(
+        &mut app,
+        &path,
+        "place_board_room",
+        &["corners=30,0;40,0;35,-10", "name=tri"],
+    ));
+    let steps = undo_len(&app, &path);
+    let tri = answered(headless(
+        &mut app,
+        &path,
+        "set_board_room",
+        &["room=tri", "corners=30,-20;40,-20;35,-30"],
+    ));
+    let corners = &tri["room"]["outline"]["corners"];
+    assert_eq!(
+        corners,
+        &json!([[30.0, -20.0], [40.0, -20.0], [35.0, -30.0]])
+    );
+    assert_eq!(undo_len(&app, &path), steps + 1);
+}
+
+#[test]
+fn set_board_room_honours_the_lock() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with(dir.path());
+    place_dcdc(&mut app, &path);
+    let locked = answered(headless(
+        &mut app,
+        &path,
+        "set_board_room",
+        &["room=dcdc", "locked=true"],
+    ));
+    assert_eq!(locked["room"]["locked"], true);
+    assert_eq!(locked["moved"], json!([]));
+
+    let before = serde_json::to_value(live(&app, &path)).expect("json");
+    let steps = undo_len(&app, &path);
+    let refused = headless(
+        &mut app,
+        &path,
+        "set_board_room",
+        &["room=dcdc", "start=30,-5", "end=50,-20"],
+    );
+    assert!(
+        matches!(refused, CommandOutcome::Disabled { .. }),
+        "{refused:?}"
+    );
+    assert_eq!(
+        serde_json::to_value(live(&app, &path)).expect("json"),
+        before
+    );
+    assert_eq!(undo_len(&app, &path), steps, "a refused move makes no step");
+
+    answered(headless(
+        &mut app,
+        &path,
+        "set_board_room",
+        &["room=dcdc", "locked=false"],
+    ));
+    let moved = answered(headless(
+        &mut app,
+        &path,
+        "set_board_room",
+        &["room=dcdc", "start=30,-5", "end=50,-20"],
+    ));
+    assert_eq!(
+        designators(&moved["moved"]),
+        ["R1", "R2"],
+        "unlocked, it moves"
+    );
+}
+
+#[test]
+fn set_board_room_dry_run_changes_nothing_and_says_what_a_run_does() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with(dir.path());
+    place_dcdc(&mut app, &path);
+    let before = serde_json::to_value(live(&app, &path)).expect("json");
+    let steps = undo_len(&app, &path);
+    let operands = ["room=dcdc", "start=30,-5", "end=50,-20"];
+    let dry = answered(headless(
+        &mut app,
+        &path,
+        "set_board_room",
+        &[operands[0], operands[1], operands[2], "dry_run=true"],
+    ));
+    assert_eq!(dry["dry_run"], true);
+    assert_eq!(designators(&dry["moved"]), ["R1", "R2"]);
+    assert_eq!(
+        serde_json::to_value(live(&app, &path)).expect("json"),
+        before
+    );
+    assert_eq!(undo_len(&app, &path), steps, "a dry run makes no step");
+
+    let run = answered(headless(&mut app, &path, "set_board_room", &operands));
+    assert_eq!(run["moved"], dry["moved"], "moved as the dry run said");
+    assert_eq!(run["room"], dry["room"]);
+    let again = answered(headless(&mut app, &path, "set_board_room", &operands));
+    assert_eq!(again["changed"], false, "the room is already there");
+    assert_eq!(undo_len(&app, &path), steps + 1, "a repeat makes no step");
+}
+
+/// R1 and R2 as `auto_place` left them, in the board's frame, by designator.
+fn placed_at(answer: &Value) -> Vec<(String, f64, f64)> {
+    let moved = answer["moved"].as_array().expect("moved");
+    let at = |m: &Value| {
+        let to = &m["to"];
+        let name = m["designator"].as_str().unwrap_or_default();
+        (
+            name.to_string(),
+            to[0].as_f64().unwrap_or(0.0),
+            to[1].as_f64().unwrap_or(0.0),
+        )
+    };
+    let mut parts: Vec<_> = moved.iter().map(at).collect();
+    parts.sort_by(|a, b| a.0.cmp(&b.0));
+    parts
+}
+
+fn apart(parts: &[(String, f64, f64)]) -> f64 {
+    let (a, b) = (&parts[0], &parts[1]);
+    (a.1 - b.1).hypot(a.2 - b.2)
+}
+
+#[test]
+fn auto_place_marks_count_as_the_thermal_weight_says_and_write_no_property() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with(dir.path());
+    let sheet = format!("sheet=/{}", id(SHEET_A));
+    let room = ["start=30,-5", "end=55,-30", "name=dcdc", &sheet];
+    answered(headless(&mut app, &path, "place_board_room", &room));
+    let thermal =
+        |weight: &str| format!("weights=connection:0,thermal:{weight},separation:0,edges:0");
+    let run = |app: &mut Signex, extra: &[&str]| {
+        let mut operands = vec!["dry_run=true"];
+        operands.extend_from_slice(extra);
+        answered(headless(app, &path, "auto_place", &operands))
+    };
+    let (on, off) = (thermal("1"), thermal("0"));
+    let (on, off) = (on.as_str(), off.as_str());
+    let plain = run(&mut app, &[on]);
+    let marked = run(&mut app, &[on, "marks=R1:hot,R2:hot"]);
+    assert_eq!(marked["marks"][0]["designator"], "R1", "{marked}");
+    assert_eq!(marked["marks"][0]["roles"], json!(["hot"]));
+    let (close, far) = (apart(&placed_at(&plain)), apart(&placed_at(&marked)));
+    assert!(
+        far > close,
+        "the marks push the hot parts apart: {far} > {close}"
+    );
+    // Two hot bodies of 2 mm keep the 5 mm thermal gap.
+    assert!(far >= 7.0 - 1e-6, "{far}");
+    let weightless = run(&mut app, &[off, "marks=R1:hot,R2:hot"]);
+    assert_eq!(
+        placed_at(&weightless),
+        placed_at(&run(&mut app, &[off])),
+        "weight 0"
+    );
+
+    // The run moves the parts as its dry run said and writes no property.
+    let before = live(&app, &path);
+    let steps = undo_len(&app, &path);
+    let ran = answered(headless(
+        &mut app,
+        &path,
+        "auto_place",
+        &[on, "marks=R1:hot,R2:hot"],
+    ));
+    assert_eq!(
+        placed_at(&ran),
+        placed_at(&marked),
+        "placed as the dry run said"
+    );
+    let after = live(&app, &path);
+    let properties = |board: &PcbBoard| {
+        let each = board.footprints.iter().map(|fp| &fp.properties);
+        serde_json::to_value(each.collect::<Vec<_>>()).expect("json")
+    };
+    assert_eq!(
+        properties(&after),
+        properties(&before),
+        "the properties are as they were"
+    );
+    assert!(after.footprints.iter().all(|fp| fp.properties.is_empty()));
+    assert_eq!(undo_len(&app, &path), steps + 1, "one undo step");
+}
+
+#[test]
+fn auto_place_marks_take_quiet_for_sensitive_and_refuse_what_they_cannot_read() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with(dir.path());
+    let sheet = format!("sheet=/{}", id(SHEET_A));
+    let room = ["start=30,-5", "end=55,-30", &sheet];
+    answered(headless(&mut app, &path, "place_board_room", &room));
+    let ok = answered(headless(
+        &mut app,
+        &path,
+        "auto_place",
+        &["dry_run=true", "marks=R1:noisy, R2:quiet,R2:hot"],
+    ));
+    assert_eq!(ok["marks"][1]["roles"], json!(["hot", "sensitive"]), "{ok}");
+    let before = serde_json::to_value(live(&app, &path)).expect("json");
+    for bad in ["marks=R1", "marks=R1:loud", "marks=R9:hot", "marks=:hot"] {
+        let refused = headless(&mut app, &path, "auto_place", &[bad]);
+        assert!(matches!(refused, CommandOutcome::Disabled { .. }), "{bad}");
+    }
+    assert_eq!(
+        serde_json::to_value(live(&app, &path)).expect("json"),
+        before
+    );
+}
+
+#[test]
+fn set_board_room_refuses_what_it_cannot_do() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with(dir.path());
+    place_dcdc(&mut app, &path);
+    let before = serde_json::to_value(live(&app, &path)).expect("json");
+    for operands in [
+        vec!["room=dcdc"],
+        vec!["room=dcdc", "start=1,1"],
+        vec!["room=dcdc", "start=1,1", "end=1,9"],
+        vec!["room=dcdc", "corners=0,0;1,1"],
+        vec!["room=nowhere", "locked=true"],
+    ] {
+        let outcome = headless(&mut app, &path, "set_board_room", &operands);
+        assert!(
+            matches!(outcome, CommandOutcome::Disabled { .. }),
+            "{operands:?}"
+        );
+    }
+    assert_eq!(
+        serde_json::to_value(live(&app, &path)).expect("json"),
+        before
+    );
+}

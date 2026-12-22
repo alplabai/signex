@@ -78,8 +78,13 @@ impl Engine {
         let doc = &self.document;
         let at = |p: &signex_types::schematic::Point| format!("({:.2}, {:.2})", p.x, p.y);
         let mut out = HashMap::new();
-        for s in doc.symbols.iter().filter(|s| s.locked && wanted(s.uuid)) {
-            out.insert(s.uuid, s.reference.clone());
+        // A locked part freezes its parameter texts with it (#4070): a text
+        // selected on its own carries its own id.
+        for s in doc.symbols.iter().filter(|s| s.locked) {
+            let ids = std::iter::once(s.uuid).chain(s.field_texts.iter().map(|t| t.uuid));
+            for id in ids.filter(|id| wanted(*id)) {
+                out.insert(id, s.reference.clone());
+            }
         }
         for w in doc.wires.iter().filter(|w| w.locked && wanted(w.uuid)) {
             out.insert(w.uuid, format!("wire {}", at(&w.start)));
@@ -197,7 +202,10 @@ fn locked_targets(cmd: &Command) -> Option<(Vec<Uuid>, &'static str)> {
         | Command::UpdateSymbolFields { symbol_id, .. }
         | Command::SetSymbolBodyStyle { symbol_id, .. }
         | Command::SetSymbolField { symbol_id, .. }
-        | Command::RemoveSymbolField { symbol_id, .. } => (vec![*symbol_id], "edited"),
+        | Command::RemoveSymbolField { symbol_id, .. }
+        | Command::SetSymbolFieldText { symbol_id, .. }
+        | Command::SetSymbolTextProp { symbol_id, .. }
+        | Command::RenameSymbolField { symbol_id, .. } => (vec![*symbol_id], "edited"),
         // A locked symbol's designator is part of what the lock freezes, on
         // a sheet placed once or many times alike.
         Command::SetSymbolDesignatorIn { symbol, .. } => (vec![*symbol], "edited"),
@@ -246,6 +254,7 @@ fn locked_targets(cmd: &Command) -> Option<(Vec<Uuid>, &'static str)> {
         | Command::ModifyChildSheet { .. }
         | Command::SetChildSheetInstances { .. }
         | Command::ResizeChildSheet { .. }
+        | Command::SetChildSheetBounds { .. }
         | Command::SetPaperSize { .. }
         | Command::SetSheetFrame { .. }
         | Command::SetSheetColor { .. }

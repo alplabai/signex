@@ -116,8 +116,14 @@ fn fit_side_docks_to_window(app: &mut Signex) {
     if w <= 0.0 || h <= 0.0 {
         return;
     }
+    // A side with no width of the person's own opens at the widest width
+    // its extension panels ask for (#4152).
+    let asked = |kind: crate::panels::PanelKind| {
+        app.extensions
+            .preferred_dock_width(kind, app.ui_state.text_scale)
+    };
     let preferred = |side: PanelPosition| DockExtent {
-        size: app.document_view.dock.preferred_width(side),
+        size: app.document_view.dock.opening_width(side, asked),
         ..app.side_dock_extent(side)
     };
     let (left, right) = fit_side_docks(
@@ -238,13 +244,13 @@ fn handle_layout_drag_moved(app: &mut Signex, x: f32, y: f32) {
                         app.ui_state.left_width = new_val;
                         app.document_view
                             .dock
-                            .set_preferred_width(PanelPosition::Left, new_val);
+                            .set_dragged_width(PanelPosition::Left, new_val);
                     }
                     DragTarget::RightPanel => {
                         app.ui_state.right_width = new_val;
                         app.document_view
                             .dock
-                            .set_preferred_width(PanelPosition::Right, new_val);
+                            .set_dragged_width(PanelPosition::Right, new_val);
                     }
                     DragTarget::BottomPanel => app.ui_state.bottom_height = new_val,
                     DragTarget::ComponentsSplit => {

@@ -95,13 +95,15 @@ impl Signex {
     ///   not: safe, at the cost of a less simple file;
     /// - with no placement shown (or the root chain), `reference`, except on
     ///   a project's sheet whose hierarchy is not known yet: it may be placed
-    ///   more than once, so the edit is refused and the Messages panel says
-    ///   why (`designator_write_refusal`, #2021).
+    ///   more than once, so the edit is refused: `Err` carries the reason
+    ///   (`designator_write_refusal`, #2021), also logged to Messages (#4063).
+    ///
+    /// `Ok(vec![])` means no schematic is active.
     pub(crate) fn designator_edit_commands(
         &self,
         symbol: uuid::Uuid,
         value: String,
-    ) -> Vec<signex_engine::Command> {
+    ) -> Result<Vec<signex_engine::Command>, String> {
         designator_edit_commands(self, symbol, value)
     }
 
@@ -260,29 +262,29 @@ fn designator_edit_commands(
     app: &Signex,
     symbol: uuid::Uuid,
     value: String,
-) -> Vec<signex_engine::Command> {
+) -> Result<Vec<signex_engine::Command>, String> {
     let active = app.document_state.active_path.as_deref();
     let placement = active.and_then(|path| app.shown_placement(path));
     let known_single = active.is_some_and(|path| app.known_single_placement(path));
     let Some(engine) = app.document_state.active_engine() else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     if let Some(path) = active.filter(|_| placement.is_none())
         && let Some(why) = app.designator_write_refusal(path)
     {
         crate::diagnostics::log_warning(format!("Designator edit refused: {why}."));
-        return Vec::new();
+        return Err(why.to_string());
     }
     // A `-` typed as the reference is shown is not stored (#1416).
     let standard = active.and_then(|path| app.document_state.designator_standard_for(path));
     let value = signex_types::designator::stored_reference(standard, &value).to_owned();
-    signex_engine::designator_commands(
+    Ok(signex_engine::designator_commands(
         engine.document(),
         symbol,
         placement.as_ref(),
         known_single,
         value,
-    )
+    ))
 }
 
 fn shared_with_another_open_project(app: &Signex, path: &std::path::Path) -> bool {

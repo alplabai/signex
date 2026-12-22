@@ -94,7 +94,7 @@ setup-project-closed = Project { $project } was closed, so its New PCB or New Sc
 # Messages panel; $why is why a free Sheet<n> name could not be found.
 setup-sheet-name-failed = New schematic sheet: no free sheet name could be found, so nothing was made: { $why }
 
-# Messages panel after Edit profile... on a built-in (#2536); $name is the card name.
+# Messages panel after Edit profile… on a built-in (#2536); $name is the card name.
 setup-profile-edited = Saved your edits to the built-in profile "{ $name }". Reset to default drops them.
 
 # Messages panel after Reset to default; $name is the card name.
@@ -223,7 +223,7 @@ setup-template-kind-library = Library template
 setup-template-note-project = Files are copied into the new project folder and the board is named after the project. Nothing is written until you click Create project.
 setup-template-note-sheet = The sheet opens unsaved, as a new board does.
 
-# Title of Add New ▸ Schematic from template...
+# Title of Add New ▸ Schematic from template…
 setup-sheet-template-title = New Schematic from template
 # Its Create button: the sheet opens unsaved, no file dialog follows.
 setup-create-sheet-from-template = Create schematic
