@@ -50,7 +50,8 @@ impl Signex {
     /// in the worker's place.
     #[cfg(test)]
     pub(crate) fn running_profile_write(&self) -> Option<Dispatch> {
-        running_profile_write(self)
+        let write = self.document_state.running_profile_write()?.clone();
+        Some(self.join_profile_write(write))
     }
 }
 
@@ -90,12 +91,6 @@ fn end_failed_profile_writes(app: &mut Signex, failed: &FailedWrites) {
 
 fn join_profile_write(app: &Signex, write: OrderedWrite) -> Dispatch {
     Dispatch::join(write, &app.profile_write_gate)
-}
-
-#[cfg(test)]
-fn running_profile_write(app: &Signex) -> Option<Dispatch> {
-    let write = app.document_state.running_profile_write()?.clone();
-    Some(app.join_profile_write(write))
 }
 
 fn apply_profile_write_decision(app: &mut Signex, decision: ProfileWriteDecision) {
