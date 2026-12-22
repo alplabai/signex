@@ -15,6 +15,11 @@ use super::project_rename_fs::{
 use super::*;
 use crate::app::contracts::ProjectFileRenameJob;
 
+/// Why a folder rename is refused when the project's journal writes in
+/// flight did not end in time: nothing has moved.
+const JOURNAL_BUSY: &str =
+    "An agent journal write is still running. Rename the project once it has finished.";
+
 impl Signex {
     /// Project-root rename — `state.target_path` is the project's
     /// `.snxprj`; the buffer is the new *stem*. Companion schematic / pcb
@@ -245,6 +250,8 @@ impl Signex {
             loaded.path = job.new_project_file();
             loaded.data.dir = job.new_dir.to_string_lossy().into_owned();
         }
+        self.agent
+            .journal_folder_moved(job.project_id, &job.new_dir);
     }
 
     /// Run the commits asked for while `job` moved the folder. `moved` is
@@ -656,6 +663,10 @@ fn begin_project_folder_rename(app: &mut Signex, job: ProjectRenameJob) -> Task<
         .insert(job.project_id);
     // A sheet read already in flight must not land in the old folder.
     app.document_state.note_document_written_behind_engines();
+    // The project's journal lines wait until the rename ends; its writes in
+    // flight end before anything moves (docs/AGENT_JOURNALS.md, "Writing").
+    let journal = app.journal_rename_started(job.project_id);
+    let journal_wait = app.agent.rename_journal_wait;
     let run = job.clone();
     let recovery = app.document_state.autosave.dir().map(Path::to_path_buf);
     let open = app.open_document_paths();
@@ -663,6 +674,9 @@ fn begin_project_folder_rename(app: &mut Signex, job: ProjectRenameJob) -> Task<
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
+                if !journal.wait(journal_wait) {
+                    return Err(JOURNAL_BUSY.to_string());
+                }
                 let journalled = recovery.as_deref().map(|recovery| {
                     journal_closed_copies(recovery, &run.old_dir, &run.new_dir, &open, fold)
                 });
@@ -741,7 +755,9 @@ fn handle_project_folder_renamed(
         }
         app.run_deferred_git_commits(job, None);
         app.set_rename_error(&reason);
-        return recent_task;
+        // The folder is where it was: its journal lines go on there.
+        let journal = app.journal_rename_ended(job.project_id);
+        return Task::batch([recent_task, journal]);
     }
     let old_file = job.old_project_file();
     let new_file = job.new_project_file();
@@ -772,7 +788,10 @@ fn handle_project_folder_renamed(
     app.refresh_panel_ctx();
     // The person authorised this rename: its store root follows the folder.
     let rebind = app.rebind_project_root(job.project_id, &job.new_dir);
-    Task::batch([recent_task, app.autosave_flush_moves(), rebind])
+    // A rebind issued keeps the journal lines waiting for its answer; one
+    // not issued ends the wait here (refused, said).
+    let journal = app.journal_rename_ended(job.project_id);
+    Task::batch([recent_task, app.autosave_flush_moves(), rebind, journal])
 }
 
 fn run_deferred_git_commits(

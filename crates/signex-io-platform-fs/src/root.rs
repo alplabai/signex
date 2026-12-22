@@ -228,6 +228,23 @@ impl Root {
         landing: Landing,
         links: Links,
     ) -> Result<Written, Unwritten> {
+        self.write_from(target, &mut &bytes[..], landing, links)
+    }
+
+    /// [`Root::write`] of what `source` reads, streamed into the temporary
+    /// file, so a large file is written without holding it in memory.
+    ///
+    /// # Errors
+    ///
+    /// As [`Root::write`]; an error reading `source` is the platform's IO
+    /// error, and nothing lands.
+    pub fn write_from(
+        &self,
+        target: &Path,
+        bytes: &mut dyn io::Read,
+        landing: Landing,
+        links: Links,
+    ) -> Result<Written, Unwritten> {
         require_plain_names(target)?;
         imp::root_in_place(self)?;
         let Parent { folder, name, held } = self.hold_parent(target)?;
@@ -245,7 +262,7 @@ impl Root {
                 // a link found there again is refused, so this recurses once.
                 let lead = self.resolve_inside(&folder.join(name), ConfineError::NotFound)?;
                 drop(held);
-                return self.write(&lead, bytes, landing, Links::Refuse);
+                return self.write_from(&lead, bytes, landing, Links::Refuse);
             }
             Entry::Other => return Err(ConfineError::NotAFile.into()),
             Entry::File { read_only: true } => {

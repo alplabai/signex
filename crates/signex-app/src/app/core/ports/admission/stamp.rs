@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use signex_commands::admission::{Decision, ScopeRefusal, ScopeTarget, Subject};
+use signex_commands::admission::{ConfineReach, Decision, ScopeRefusal, ScopeTarget, Subject};
 use signex_commands::permission::PermissionVerdict;
 use signex_io::EffectScope;
 
@@ -68,7 +68,30 @@ impl Admission {
             .confine(subject, target, &self.roots.confine_roots(project))
             .map_err(NotAdmitted::Scope)?;
         let scope = EffectScope::new(subject.origin(), actor.clone(), confine, self.roots.epoch());
+        let scope = self.held_by_project(scope, subject, project);
         Ok(Admitted::stamp(scope, capability, on))
+    }
+
+    /// `scope` tied to `project`'s own bind when its reach is narrower than
+    /// the whole store, so it never reaches the folder through another
+    /// project's bind once `project` closed (ADR-0008 D4, the co-holder
+    /// criterion). A whole-store scope is left as it is.
+    fn held_by_project(
+        &self,
+        scope: EffectScope,
+        subject: &Subject,
+        project: Option<ProjectId>,
+    ) -> EffectScope {
+        if self.confine.reach(subject) == ConfineReach::WholeStore {
+            return scope;
+        }
+        match project.and_then(|project| self.roots.project_binding(project)) {
+            Some((root, epoch)) if scope.confine().read().contains(root) => {
+                let root = root.clone();
+                scope.held_by(root, epoch)
+            }
+            _ => scope,
+        }
     }
 
     /// The store roots bound so far, read-only: only admission changes

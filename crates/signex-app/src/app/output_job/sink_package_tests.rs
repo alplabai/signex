@@ -14,7 +14,9 @@ use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, ProbeOutcome, Reply,
     StoreKey,
 };
-use signex_io_native::{NativeArtifactSink, NativeDocumentStore, NativeRoots, ScopedFs};
+use signex_io_native::{
+    NativeArtifactSink, NativeDocumentStore, NativeJournalSink, NativeRoots, ScopedFs,
+};
 use signex_types::output_job::{JobOutput, JobProfile, OutputJob, OutputKind, RunTrigger};
 
 use signex_i18n::RenderTranslatable;
@@ -278,6 +280,7 @@ fn ports_failing_the_second_write() -> PortSet {
     PortSet::default()
         .with_document_store(Box::new(NativeDocumentStore::new(Arc::clone(&held))))
         .with_artifact_sink(Box::new(sink))
+        .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
         .with_store_roots(Box::new(NativeRoots::new(held)))
 }
 
@@ -314,6 +317,7 @@ fn ports_counting_sink_calls(calls: &Arc<AtomicUsize>) -> PortSet {
     PortSet::default()
         .with_document_store(Box::new(NativeDocumentStore::new(Arc::clone(&held))))
         .with_artifact_sink(Box::new(sink))
+        .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
         .with_store_roots(Box::new(NativeRoots::new(held)))
 }
 
