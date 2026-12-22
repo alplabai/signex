@@ -76,7 +76,7 @@ pub fn refused_message(error: &FabError) -> FabMessage {
 }
 
 /// Solid zones the geometry cannot hold (#4211) as one message: each zone's
-/// id and layer, nested as [`failed_fills_list`] nests the pours. Empty for
+/// id and layer (its stack name, #2569), nested as [`failed_fills_list`] nests the pours. Empty for
 /// no zone.
 pub fn failed_zones_list(failed: &[FailedZone]) -> Arg {
     let list = (failed.iter().rev()).fold(None, |rest: Option<Translatable>, failed| {
@@ -86,7 +86,7 @@ pub fn failed_zones_list(failed: &[FailedZone]) -> Arg {
         };
         let item = Translatable::new(id)
             .arg("zone", failed.zone.to_string())
-            .arg("layer", failed.layer.as_str());
+            .arg("layer", copper_layer_name(failed.copper, failed.number));
         Some(match rest {
             None => item,
             Some(rest) => item.arg("rest", rest),

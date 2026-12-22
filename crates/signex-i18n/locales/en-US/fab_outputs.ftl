@@ -95,12 +95,13 @@ fab-outputs-pour-not-filled-then = pour { $pour }: { $reason ->
    *[hatch] { pcb-pour-unfilled-hatch }
 }; { $rest }
 # Solid copper zones the geometry cannot hold (#4211); $zones is the list of
-# fab-outputs-zone-not-held items.
-fab-outputs-zones-failed = Nothing was written: the copper of { $count } solid zone(s) could not be computed, and the files would leave it out: { $zones }. Move the corners of each zone back within 1 km of the origin, or delete the zone.
+# fab-outputs-zone-not-held items. The canvas does not index such a zone, so
+# it cannot be picked there; delete_selection takes its id.
+fab-outputs-zones-failed = Nothing was written: the copper of { $count } solid zone(s) could not be computed, and the files would leave it out: { $zones }. The canvas cannot select such a zone: delete it by its id with the delete_selection command, or correct its corners in the board file.
 # One zone of that list: its id and layer; the -then form is followed by the
 # next zones, $rest.
-fab-outputs-zone-not-held = zone { $zone } on { $layer }: its outline has a corner the board geometry cannot hold
-fab-outputs-zone-not-held-then = zone { $zone } on { $layer }: its outline has a corner the board geometry cannot hold; { $rest }
+fab-outputs-zone-not-held = zone { $zone } on { $layer }: its outline has a corner more than 1 km from the board file's zero point
+fab-outputs-zone-not-held-then = zone { $zone } on { $layer }: its outline has a corner more than 1 km from the board file's zero point; { $rest }
 fab-outputs-write-failed = The files were not written: { $why }
 # The whole-panel checkbox (#2410) in the info banner at the top, shown when
 # the board has a panel.

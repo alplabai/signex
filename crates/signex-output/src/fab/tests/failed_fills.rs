@@ -5,7 +5,7 @@
 use pcb_geom::{FailedFill, Unfilled};
 use signex_i18n_ids::{Arg, Translatable, ids};
 use signex_types::output_job::GerberSettings;
-use signex_types::pcb::{PcbBoard, Zone};
+use signex_types::pcb::{LayerDef, PcbBoard, Zone};
 use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_panel::BoardPanel;
 use signex_types::project::FabOutputKinds;
@@ -315,8 +315,10 @@ fn an_unconvertible_solid_zone_refuses_each_copper_output() {
     ] {
         assert_eq!(generated(&board, &options), zone_refusal(), "{options:?}");
     }
-    let drill = generated(&board, &only(|o| o.drill = true)).expect("drill is written");
-    assert!(!drill.files.is_empty());
+    for options in [only(|o| o.drill = true), only(|o| o.centroid = true)] {
+        let set = generated(&board, &options).expect("a set without copper is written");
+        assert!(!set.files.is_empty(), "{options:?}");
+    }
 }
 
 /// What a set that would write [`with_unconvertible_solid_zone`]'s top
@@ -325,7 +327,7 @@ fn zone_refusal() -> Result<FabSet, FabError> {
     Err(FabError::ZoneOutlinesFailed(vec![FailedZone {
         zone: Uuid::from_u128(96),
         copper: CopperLayer::Top,
-        layer: "TopCopper".into(),
+        number: 1,
     }]))
 }
 
@@ -340,11 +342,34 @@ fn an_unconvertible_solid_zone_alone_refuses_naming_its_layer() {
     assert_eq!(message.id(), ids::FAB_OUTPUTS_ZONES_FAILED);
     let named = Translatable::new(ids::FAB_OUTPUTS_ZONE_NOT_HELD)
         .arg("zone", Uuid::from_u128(96).to_string())
-        .arg("layer", "TopCopper");
+        .arg(
+            "layer",
+            Translatable::new(ids::PCB_LAYER_COPPER_TOP).arg("number", 1_u32),
+        );
     assert_eq!(
         message.args(),
         [("count", Arg::from(1_usize)), ("zones", Arg::from(named))]
     );
+}
+
+/// #2569: the refusal numbers an inner layer by its place in the stack, not
+/// by its token.
+#[test]
+fn an_unconvertible_solid_zone_is_named_by_its_layers_stack_place() {
+    let mut board = with_unconvertible_solid_zone();
+    let layer = |name: &str| LayerDef {
+        id: 0,
+        name: name.into(),
+        layer_type: "signal".into(),
+        display_name: String::new(),
+    };
+    board.layers = ["TopCopper", "Inner1Copper", "Inner5Copper", "BottomCopper"]
+        .map(layer)
+        .to_vec();
+    board.zones.last_mut().expect("a zone").layer = "Inner5Copper".into();
+    let failed = FabExtras::of_board(&board).failed_zones;
+    assert_eq!(failed.len(), 1);
+    assert_eq!(failed[0].number, 3);
 }
 
 #[test]

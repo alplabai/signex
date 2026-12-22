@@ -459,7 +459,7 @@ fn a_board_with_an_unconvertible_solid_zone_is_refused_naming_it() {
     let zone = signex_output::fab::FailedZone {
         zone: failed.zones[0].uuid,
         copper: signex_types::pcb_layer::CopperLayer::Top,
-        layer: "TopCopper".into(),
+        number: 1,
     };
     assert_eq!(
         refused,

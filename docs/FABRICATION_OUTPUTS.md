@@ -530,6 +530,7 @@ computed but holds no copper is no failure and is not refused.
 A solid copper zone (one that is not a pour) whose outline has a corner
 beyond 1 km, which the geometry cannot hold, is refused by the same rule
 (#4211, `FabError::ZoneOutlinesFailed`): the same outputs, the same layer
-test, the zone named by id and layer, a panel's copies once. Move its corners
-back or delete it. A board that also has failed pours reports the pours
-first.
+test, the zone named by id and layer (its stack name, #2569), a panel's
+copies once. The canvas does not index such a zone, so it cannot be picked
+there: delete it by its id with `delete_selection`, or correct its corners in
+the board file. A board that also has failed pours reports the pours first.

@@ -573,7 +573,7 @@ fn a_board_file_with_an_unconvertible_solid_zone_is_refused_naming_it() {
 
     assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
     let said = stderr(&outcome).replace(['\u{2068}', '\u{2069}'], "");
-    let named = format!("zone {} on TopCopper", Uuid::from_u128(0x4211));
+    let named = format!("zone {} on L1 (Top)", Uuid::from_u128(0x4211));
     assert!(said.contains(&named), "{said}");
     let good = Uuid::from_u128(0x4210).to_string();
     assert!(!said.contains(&good), "{said}");

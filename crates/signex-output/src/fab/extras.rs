@@ -4,6 +4,7 @@
 
 use pcb_geom::{PointNm, Polygon, ZoneFills, zone_area, zone_fills};
 use signex_types::pcb::{PcbBoard, Point, Zone};
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::PcbLayer;
 
 use super::{FabExtras, FailedZone, FilledRegion};
@@ -16,17 +17,21 @@ impl FabExtras {
     /// (#4211); either refuses the copper outputs.
     pub fn of_board(board: &PcbBoard) -> Self {
         let fills = zone_fills(board);
+        let order = board.copper_order();
         FabExtras {
             zone_fills: zone_regions(board, &fills),
             strokes: Vec::new(),
             failed_fills: fills.failed_fills(),
-            failed_zones: board.zones.iter().filter_map(failed_zone).collect(),
+            failed_zones: (board.zones.iter())
+                .filter_map(|zone| failed_zone(zone, &order))
+                .collect(),
         }
     }
 }
 
-/// `zone` when it is solid copper with no area [`zone_regions`] can draw.
-fn failed_zone(zone: &Zone) -> Option<FailedZone> {
+/// `zone` when it is solid copper with no area [`zone_regions`] can draw,
+/// its layer numbered by `order`.
+fn failed_zone(zone: &Zone, order: &CopperOrder) -> Option<FailedZone> {
     let copper = zone.pcb_layer()?.copper()?;
     if zone.is_rule_area() || zone.is_pour() || zone_area(zone).is_some() {
         return None;
@@ -34,7 +39,7 @@ fn failed_zone(zone: &Zone) -> Option<FailedZone> {
     Some(FailedZone {
         zone: zone.uuid,
         copper,
-        layer: zone.layer.clone(),
+        number: order.number(copper),
     })
 }
 

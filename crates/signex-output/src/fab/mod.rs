@@ -165,8 +165,8 @@ pub struct FabExtras {
 pub struct FailedZone {
     pub zone: Uuid,
     pub copper: CopperLayer,
-    /// The layer as the board names it.
-    pub layer: String,
+    /// The stack number of `copper` on the board (#2569).
+    pub number: u32,
 }
 
 /// What a file holds.

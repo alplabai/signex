@@ -218,7 +218,7 @@ fn a_board_with_an_unconvertible_solid_zone_is_refused_and_the_bar_names_it() {
     ));
     send(&mut app, CompareMsg::Compared { job, result });
     assert!(compare(&app).comparison.is_none(), "nothing compared");
-    let named = format!("zone {zone} on TopCopper: its outline has a corner");
+    let named = format!("zone {zone} on L1 (Top): its outline has a corner");
     assert!(shows(&app, &named), "the bar names the zone and its layer");
 }
 
