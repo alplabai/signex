@@ -21,6 +21,7 @@ mod consent;
 #[cfg(test)]
 mod consent_tests;
 pub(crate) mod cross_select;
+mod default_rule_profile;
 mod dirty;
 #[cfg(test)]
 mod dirty_tests;
@@ -526,6 +527,8 @@ pub struct DocumentState {
     /// The settings the core runs on, supplied by the shell. `undo_depth` is how
     /// many undo steps every history keeps; see
     /// [`Signex::set_undo_depth`](crate::app::Signex::set_undo_depth).
+    /// `default_rule_profile` names the profile new projects start from; see
+    /// [`Signex::set_default_rule_profile`](crate::app::Signex::set_default_rule_profile).
     pub settings: crate::app::core::settings::CoreSettings,
     /// Engines (`Engine::instance_id`) already told, once per open, that an
     /// edit was refused because the sheet is read-only (#1402).
