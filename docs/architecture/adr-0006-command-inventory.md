@@ -1,6 +1,6 @@
 # ADR-0006 slice 6: command inventory
 
-- **Tree:** `05ab23a97` (`origin/trunk` after #4164, 2026-12-22). Every count and every file:line reference below was taken there. #4164 (the command client's journals through the `JournalSink` port) changed no count: its files hold none of the wrapper call sites and no read of `active_path`. It moved one cited line (the `active_path` write of the project rename, now `project_rename.rs:212`) and it made the command client's journal appends the third production effect that runs through admission and `perform` (section 2.1).
+- **Tree:** `e33264217` (`origin/trunk` after #4196, 2026-12-22). Every count and every file:line reference below was taken there. #4196 (the board job warnings and the title-bar tests) touched none of the cited files and none of the counted names. A later commit that changes only documentation leaves every count and line as it is. #4164 (the command client's journals through the `JournalSink` port) changed no count: its files hold none of the wrapper call sites and no read of `active_path`. It moved one cited line (the `active_path` write of the project rename, now `project_rename.rs:212`) and it made the command client's journal appends the third production effect that runs through admission and `perform` (section 2.1).
 - **Where it differs from the slice 6 row of ADR-0006:** it adds no command id where none exists, because #4203 sends the missing ids through catalog review (question 3).
 - **Kind:** an inventory. It moves no handler, adds no command id, and changes no `gui_only` flag, guard list or command behaviour. With it comes the call-site count ratchet the slice 6 row asks for (`scripts/check_wrapper_call_sites.sh`, section 1.2).
 - **Record:** [ADR-0006](adr-0006-application-core.md), slice 6; issue #4203 (this inventory); tracking issues #2326 and #2704.
@@ -32,8 +32,8 @@ Issue #4203 asks for each production caller's source path and function, wrapper,
     - **no id**: no catalog command reaches the site.
   - *Operand source*: where the site's target and values come from today: operands, the selection, the click and the pre-placement form, a message payload, a dialog's state, the active tab.
   - *Area*: the module of `crates/signex-commands/src/catalog/` that holds the ids (the area names of #2447, which slice 6 uses for the handler areas). For a site with no id, or a shared tail with no single owner, the area is *proposed*.
-  - *Test*: one existing test whose body calls the site's function, sends its message or runs its id. It was found by a search over the test bodies at `05ab23a97` and read for the rows whose note traces the path; "none" means no test body names the function, the message or the id. It is evidence that a test reaches the site, not a coverage measurement. 33 of the 199 rows say "none" (row 23 among them). A missing reference does not show that the site has no coverage: a test can reach it through a path the search did not follow (a shared tail, a message sent by a helper), and a named test can still leave its behaviour unchecked. Test paths are relative to `crates/signex-app/`: `tests/…` is its integration-test folder, `src/…` its library outside `src/app/`, and any other path is under `src/app/`.
-- **The mapping is a static reading** of the code at `05ab23a97`: the entry message, the caller list (`git grep` of the function name, followed through forwarding methods) and the module documentation. Every row was traced to the end; where the path from the entry to the site is not obvious, the row's note gives it.
+  - *Test*: one existing test whose body calls the site's function, sends its message or runs its id. It was found by a search over the test bodies at `e33264217` and read for the rows whose note traces the path; "none" means no test body names the function, the message or the id. It is evidence that a test reaches the site, not a coverage measurement. 33 of the 199 rows say "none" (row 23 among them). A missing reference does not show that the site has no coverage: a test can reach it through a path the search did not follow (a shared tail, a message sent by a helper), and a named test can still leave its behaviour unchecked. Test paths are relative to `crates/signex-app/`: `tests/…` is its integration-test folder, `src/…` its library outside `src/app/`, and any other path is under `src/app/`.
+- **The mapping is a static reading** of the code at `e33264217`: the entry message, the caller list (`git grep` of the function name, followed through forwarding methods) and the module documentation. Every row was traced to the end; where the path from the entry to the site is not obvious, the row's note gives it.
 - **Field reads** (section 4) are `.active_path`, `.active_project` and `.picks_own_project` on the owning struct, outside test code. Writes and the fields of the same name on other structs are listed and set apart. "What it decides" is a mechanical pattern class (below), not a per-site trace.
 
 ## 1. Edit-tail and load wrappers
@@ -75,7 +75,7 @@ All paths are under `crates/signex-app/src/app/`.
 
 ### 1.2 Totals
 
-Per name, at `05ab23a97`. "grep" is what the per-name command of section 5 prints; "test" is the lines of section 1.5; "production" is grep minus test; "inside" is section 1.4; "outside" is the 1.3 rows.
+Per name, at `e33264217`. "grep" is what the per-name command of section 5 prints; "test" is the lines of section 1.5; "production" is grep minus test; "inside" is section 1.4; "outside" is the 1.3 rows.
 
 | Name | grep | test | production | inside the set | **outside (1.3)** |
 |---|---|---|---|---|---|
@@ -489,11 +489,11 @@ Of the 65, six have an existing operand command that makes the same edit (rows 1
 
 An area is a module of `crates/signex-commands/src/catalog/` (#2447), the unit slice 6 moves: "Per area, the area's ids are no longer flagged `gui_only` and have no bridge arm" (ADR-0006, slice 6 exit check). This section groups 197 of the 199 rows of 1.3 by the area column (rows 8 and 22: question 9). Every removal criterion and parity test below is *proposed*.
 
-### 2.1 Prerequisites at `05ab23a97`
+### 2.1 Prerequisites at `e33264217`
 
-| Prerequisite | Where it is required | State at `05ab23a97` |
+| Prerequisite | Where it is required | State at `e33264217` |
 |---|---|---|
-| **The open registry** (ADR-0006, "Contexts register; boundaries iterate a contract": decided GO 2026-12-02, "together with the registry open at construction, before slice 6"; slice graph "S7 → needs the open registry → S6") | every area: a moved handler is registered by its context, and the golden test checks each built-in id is registered once, in a context or in the GUI-only table | **not on trunk**: no `registry.rs`, no `DocumentKind` contract and no GUI-only table under `app/core/` (`git grep -n 'trait DocumentKind' 05ab23a97 -- crates` prints nothing) |
+| **The open registry** (ADR-0006, "Contexts register; boundaries iterate a contract": decided GO 2026-12-02, "together with the registry open at construction, before slice 6"; slice graph "S7 → needs the open registry → S6") | every area: a moved handler is registered by its context, and the golden test checks each built-in id is registered once, in a context or in the GUI-only table | **not on trunk**: no `registry.rs`, no `DocumentKind` contract and no GUI-only table under `app/core/` (`git grep -n 'trait DocumentKind' e33264217 -- crates` prints nothing) |
 | **Slice 7, the Core/Ui split of `Needs`** | every area: `run_operands` gates through enablement | **landed**: `app/command/needs.rs` sorts each need into `is_met_from_core` or `is_met_with_ui`; `CommandOutcome` is in `signex-commands` (`outcome.rs`) |
 | **Admission** (ADR-0006 N12; ADR-0008 D3, D6, D7) | an area whose commands a non-Person origin runs (every area with an operand handler) and every area whose commands issue an effect | **partly**: the vocabulary (`signex-commands/src/admission/`) and the core decision with its golden table (`app/core/ports/admission/`) exist; production uses it for a project-tree symbol read (`app/tree_symbol_read.rs`), root binds, a library primitive write, the Export Job package and the command client's journal appends (`admit_journal`, `app/core/ports/admission/journal_grant.rs`). `execute` is not admitted per catalog row yet; the command client is gated by `app/agent/allow.rs` |
 | **SS-4, footprint classes** (ADR-0008 table: "per area, with ADR-0006 slice 6") | every area: each moved row gets a class in the golden file; the post-`execute` check reports until the census is green | **not started** (#2326: SS-1 … SS-9 not started). It lands with each area, so it is part of an area's PR, not a precondition |
@@ -503,9 +503,9 @@ An area is a module of `crates/signex-commands/src/catalog/` (#2447), the unit s
 | **The seam guard rule** (`scripts/check_sheet_change_seam.sh`) | every area whose moved handler calls a core half of `app/state/sheet_change/` directly | today only the nine listed wrappers may call the core halves, so the first moved handler needs that rule changed (question 14; the list itself only shrinks) |
 | **The completed `DocumentKind` contract** (ADR-0006, "Contexts register; boundaries iterate a contract") | the slice 6 gate, so every area | **not on trunk** |
 
-### 2.2 Tracking issues checked against `05ab23a97`
+### 2.2 Tracking issues checked against `e33264217`
 
-| Issue | What it asks | State in the code (counts and `state/mod.rs` lines at `05ab23a97`) | Bears on |
+| Issue | What it asks | State in the code (counts and `state/mod.rs` lines at `e33264217`) | Bears on |
 |---|---|---|---|
 | #2448 (open): ERC on the core | step 1 ERC types UI-free; step 2 Run ERC reads the engine; step 3 results into core state; step 4 one handler for `run_erc` and `check_erc` | steps 1-3 done: `ErcRunOutcome`, `WaivedFinding`, `PageFrames` are in `app/core/checks/erc.rs`; ERC reads the engines (`handlers/erc/erc_run.rs`, every tab has an engine); results are `DocumentState::erc` (`state/mod.rs:632`), `UiState::erc_violations` is a projection. Step 4 open: `run_erc` bridges to `ErcMsg::Run` (`command/bridge.rs:496`), `check_erc` is a query (`command/queries/check_erc.rs`) | area `erc` (rows 143-145, 175, 176): not movable as an area until step 4 |
 | #2449 (open): DRC on the core | step 1 board out of its tab; step 2 `PcbDrc` core state; step 3 one handler for `run_drc` and the headless check | steps 1-2 done: `DocumentState::boards` and `pcb_drc` (`state/mod.rs:615`, `:638`). Step 3 open: `run_drc` has an operand handler since #4148 (`operand_handlers.rs:428`) and still a bridge arm (`bridge.rs:430`) | area `drc`; no wrapper row of this inventory (board edit tails are not wrappers) |
@@ -542,7 +542,7 @@ Rows 174 and 178 (tab switch) and 188 (the shared multi-sheet tail) are listed u
 
 ### 2.4 The smallest area to move first (conditional pilot)
 
-**No area has every prerequisite met at `05ab23a97`.** The open registry, which ADR-0006 requires before slice 6, is not on trunk, and neither is the completed `DocumentKind` contract, a prerequisite of the slice and so of every area (2.1). The smallest area by call sites is **`timing_lanes`**, the pilot once its prerequisites below are met (question 2, decided). It goes after the shared core work of question 9(b). Its path depends on the decisions of questions 6, 9, 14 and 15.
+**No area has every prerequisite met at `e33264217`.** The open registry, which ADR-0006 requires before slice 6, is not on trunk, and neither is the completed `DocumentKind` contract, a prerequisite of the slice and so of every area (2.1). The smallest area by call sites is **`timing_lanes`**, the pilot once its prerequisites below are met (question 2, decided). It goes after the shared core work of question 9(b). Its path depends on the decisions of questions 6, 9, 14 and 15.
 
 What it has:
 - two catalog ids: `bind_timing_lane` [O] and the query `query_timing_diagrams` (a query moves with slice 8, not here); neither is `gui_only` and neither has a bridge arm, so the area already passes the flag half of the per-area exit check;
@@ -880,10 +880,10 @@ Paths under `crates/signex-app/src/app/`. "What it decides" is read from the pat
 
 ## 5. Reproducing the counts
 
-Run from the repository root, in bash (git built with PCRE). The commands read the named revision through `git grep <rev>`, so no checkout is needed; each line they print starts with `05ab23a97:`, which the filters allow for.
+Run from the repository root, in bash (git built with PCRE). The commands read the named revision through `git grep <rev>`, so no checkout is needed; each line they print starts with `e33264217:`, which the filters allow for.
 
 ```sh
-R=05ab23a97                              # 05ab23a9703fd45f746f1900e03c5882c2e3d784
+R=e33264217                              # e332642175e4e1862eee30ce7af7bc5b128cde37
 N='apply_engine_commands_reporting|apply_engine_command_recording|finish_schematic_mutation|apply_engine_step|mark_active_document_dirty|execute_on_sheet|step_sheet_on|after_sheet_change|refuse_if_read_only_at|apply_engine_command|apply_engine_command_checked|apply_engine_command_reporting|apply_engine_command_unrecorded|apply_engine_command_noticing|apply_engine_commands|apply_engine_commands_checked|apply_engine_undo|apply_engine_redo|refuse_if_active_read_only|open_schematic_tab|restore_loaded|install_reloaded_schematic|apply_loaded_schematic|attach_parked_schematic_tab|sync_visible_document_from_active_tab|clear_schematic_ui_state|open_schematic_tab_behind|attach_parked_schematic_tab_behind'
 X=(':!**/tests/**' ':!**/*_tests.rs' ':!**/tests.rs' ':!**/*_tests/**')
 
@@ -943,7 +943,7 @@ The path rules in `X` do not see `#[cfg(test)]` items inside production files or
 Against the slice 6 row and "Consequences" of ADR-0006, and the scope of #4203:
 
 - **No ids were added.** The row says the inventory PR maps sites to a catalog command "adding ids where none exists". This inventory adds none: 65 sites in 39 functions are "no id", each with a *proposed* destination (section 1.6), and no catalog row was added. By question 3 the missing ids go to catalog review, and their delivery sequence is reconciled with ADR-0006 before the inventory is said to satisfy that requirement; until then it does not.
-- **No GUI-only table entries.** No table of GUI-only entries that call `execute` exists at `05ab23a97`; rows with only `gui_only` ids are mapped to those ids as they resolve through the bridge today. The flag is evidence of today's route only (question 1, decided): each built-in id ends up exactly once, in a context or in the GUI-only table.
+- **No GUI-only table entries.** No table of GUI-only entries that call `execute` exists at `e33264217`; rows with only `gui_only` ids are mapped to those ids as they resolve through the bridge today. The flag is evidence of today's route only (question 1, decided): each built-in id ends up exactly once, in a context or in the GUI-only table.
 - **No change to `gui_only`, the guard lists or command behaviour**, and no handler moved. Those stay in the owning area PRs.
 - **`signex-cli` verbs not mapped to catalog commands.** None of `check`, `render` and `token` has a catalog command to map to (section 3).
 - **"What it decides" for `active_path` is a pattern class, not a per-site trace**, for the 256 reads outside the core-side table of 4.5.
@@ -955,7 +955,7 @@ Against the slice 6 row and "Consequences" of ADR-0006, and the scope of #4203:
 
 Each question of the inventory has its decision below it, marked *Decided*. Source of all 15: proposed by Hakan (#2704, issuecomment-7959482861), agreed by Caner on 2026-12-22. Questions 1 to 7 are the ones needed before any area can move; questions 8 to 13 are settled as the areas move; questions 14 and 15 come from the first area (section 2.4) and are needed before it moves. A decision fixes the rule, not the work: nothing here has moved a handler, and each area PR carries its own parity tests.
 
-1. **What a "GUI-only table entry" is.** At `05ab23a97`, `gui_only` is a catalog flag (242 rows), and a `gui_only` id reaches its handler through the bridge (`core_to_message`), not through `execute`. Does a `gui_only` id routed through the bridge count as the mapping, or does slice 6 need a separate table, and does each entry carry an id?
+1. **What a "GUI-only table entry" is.** At `e33264217`, `gui_only` is a catalog flag (242 rows), and a `gui_only` id reaches its handler through the bridge (`core_to_message`), not through `execute`. Does a `gui_only` id routed through the bridge count as the mapping, or does slice 6 need a separate table, and does each entry carry an id?
    *Decided:* the existing flag is evidence of today's route only, not the mapping. Each built-in id ends up exactly once, in a context or in the GUI-only table. A dialog may collect input; a design change goes through `execute`, including one that the dialog starts.
 2. **The first area.** No area has every prerequisite met while the open registry is not on trunk (section 2.4). Is `timing_lanes` (proposed) the first area once the registry lands, or does the first area wait for an area with a GUI-only id, so the GUI-only table is exercised from the start?
    *Decided:* `timing_lanes` is a conditional pilot. It needs the open registry, the completed `DocumentKind` contract, the shared edit path, the guard and the net data (question 15) first, and its move includes admission and the SS-4 footprint. The single commit site alone does not make it ready. It moves one wrapper site with no IO and no `gui_only` id. The GUI-only table gets its first entries with `nets`: of its 14 `gui_only` ids, 13 open panels or dialogs or move a highlight and change no document (`clear_net_highlighting`, `go_to_net_partner`, `highlight_net_under_cursor`, `highlight_related_net_objects`, `next_highlighted_net_item`, `previous_highlighted_net_item`, `open_compiled_design`, `open_diff_pair_classes`, `open_harness_definitions`, `open_net_classes`, `open_net_classes_panel`, `open_net_color_palette`, `open_net_inspector`); `clear_net_color` clears net colours on a sheet (row 140), so it gets an id with operands instead. Both `gui_only` ids of `annotate` change documents and leave `gui_only` (section 2.3).

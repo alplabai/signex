@@ -15,16 +15,16 @@
 # docs/architecture/adr-0006-command-inventory.md.
 
 # what: calls of open_schematic_tab (5) and of its behind form (1).
-# evidence: 6 on trunk 05ab23a97 (inventory 1.2).
+# evidence: 6 on trunk e33264217 (inventory 1.2).
 # principle: removed in slice 5b; that slice deletes this line and the wrapper's IO_FORMS entry in the script together.
 open_schematic_tab 6
 
 # what: calls of restore_loaded.
-# evidence: 1 on trunk 05ab23a97 (inventory 1.2).
+# evidence: 1 on trunk e33264217 (inventory 1.2).
 # principle: removed in slice 5b; that slice deletes this line and the wrapper's IO_FORMS entry in the script together.
 restore_loaded 1
 
 # what: calls of install_reloaded_schematic.
-# evidence: 1 on trunk 05ab23a97 (inventory 1.2).
+# evidence: 1 on trunk e33264217 (inventory 1.2).
 # principle: removed in slice 5c; that slice deletes this line and the wrapper's IO_FORMS entry in the script together.
 install_reloaded_schematic 1

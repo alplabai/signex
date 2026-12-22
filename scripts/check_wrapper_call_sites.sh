@@ -60,7 +60,7 @@
 # loaded through `#[path]` is found only if its file name is test-named; the
 # inside-the-set exemption matches the
 # enclosing function by name only, so a fn of any type named like one of those
-# is exempt too. None occurs at 05ab23a97.
+# is exempt too. None occurs at e33264217.
 #
 # Usage: scripts/check_wrapper_call_sites.sh                    # check
 #        scripts/check_wrapper_call_sites.sh --no-growth <ref>  # check, and no baseline above <ref>'s (CI)
