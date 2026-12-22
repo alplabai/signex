@@ -55,7 +55,9 @@ pub(crate) fn update_pcb_from_schematic(app: &mut Signex, args: &CommandArgs) ->
         Ok(command) => command,
         Err(why) => return refused(did_not_run(why)),
     };
-    let libraries = app.project_library_ids(app.document_state.project_by_id(project));
+    // The footprints it copies onto the board come only from libraries its
+    // caller may read (a headless run's command client: inside its folders).
+    let libraries = app.client_project_library_ids(app.document_state.project_by_id(project));
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
     let job = UpdatePcbJob {

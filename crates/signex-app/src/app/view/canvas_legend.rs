@@ -5,14 +5,15 @@
 
 use std::path::Path;
 
-use iced::Element;
 use iced::widget::{Widget as _, svg};
+use iced::{Element, Rectangle, Size};
 use signex_i18n::RenderTranslatable;
 
+use super::overlays::corner_cluster_rects;
 use crate::app::{Message, Signex};
 use crate::canvas_marks::MarkInk;
 use crate::extension::points::LegendIcon;
-use crate::kit::canvas_legend::{LegendGlyph, LegendRow, canvas_legend};
+use crate::kit::canvas_legend::{LegendGlyph, LegendRow, canvas_legend, canvas_legend_clear_of};
 
 impl Signex {
     /// The legend cards on the document at `path`, in the window's language
@@ -72,16 +73,51 @@ fn canvas_legend_layer<'a>(app: &'a Signex, path: Option<&Path>) -> Element<'a, 
     canvas_legend(tokens, app.ui_state.text_scale, rows)
 }
 
+/// The legend layer of `window_id`'s canvas showing `path`. Where the
+/// window shows the corner cluster (the zoom pill and Home left of it: the
+/// main window's sheet or 2D board, `view_orientation`), the cards keep
+/// clear of it (#4191); elsewhere they are laid out as
+/// [`canvas_legend_layer`] lays them out. A tiled main window's focused
+/// pane is drawn by `view_center` and so takes this layer, against its own
+/// canvas.
+fn legend_on_canvas<'a>(
+    app: &'a Signex,
+    window_id: iced::window::Id,
+    path: Option<&Path>,
+) -> Element<'a, Message> {
+    if app.view_orientation(window_id).is_none() {
+        return canvas_legend_layer(app, path);
+    }
+    let rows = app.canvas_legend_rows(path);
+    if rows.is_empty() {
+        return iced::widget::Space::new().boxed();
+    }
+    let tokens = &app.document_view.panel_ctx.tokens;
+    canvas_legend_clear_of(tokens, app.ui_state.text_scale, rows, corner_cluster_in)
+}
+
+/// The corner cluster on a canvas of `canvas` px, in the canvas's own
+/// coordinates: one box from the Home button's left edge to the zoom
+/// pill's right edge, where `cluster_rects` places the two.
+fn corner_cluster_in(canvas: Size) -> Rectangle {
+    let rects = corner_cluster_rects(Rectangle::with_size(canvas), None);
+    rects.home.union(&rects.pill)
+}
+
 fn sheet_canvas_legend(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
     let path = app
         .document_state
         .sheet_path_for_window(window_id, &app.ui_state);
-    app.canvas_legend(path.map(|p| p.as_path()))
+    legend_on_canvas(app, window_id, path.map(|p| p.as_path()))
 }
 
 fn board_canvas_legend(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
     let path = app
         .undocked_pcb_path(window_id)
         .or_else(|| app.active_tab_path());
-    app.canvas_legend(path.as_deref())
+    legend_on_canvas(app, window_id, path.as_deref())
 }
+
+#[cfg(test)]
+#[path = "canvas_legend_pill_tests.rs"]
+mod pill_tests;

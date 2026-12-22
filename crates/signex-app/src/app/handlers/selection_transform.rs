@@ -288,21 +288,16 @@ fn transform_part_with_placed_texts(
     let Some(engine) = app.document_state.active_engine() else {
         return false;
     };
-    let part = (engine.document().symbols.iter())
-        .find(|s| s.uuid == item.uuid && s.fields_user_placed && !s.is_power);
-    let Some(centre) = part.map(|s| s.position) else {
+    let keep_wires = app.ui_state.move_keeps_wires;
+    let Some(command) = signex_engine::placed_texts_transform_command(
+        engine.document(),
+        &item,
+        transform,
+        keep_wires,
+    ) else {
         return false;
     };
-    app.apply_engine_command(
-        Command::TransformSelection {
-            items: vec![item],
-            centre,
-            transform,
-            keep_wires: app.ui_state.move_keeps_wires,
-        },
-        true,
-        true,
-    );
+    app.apply_engine_command(command, true, true);
     true
 }
 

@@ -358,7 +358,7 @@ pub(in crate::app::command) fn apply_edits(app: &mut Signex, args: &CommandArgs)
             .map_or(0, signex_engine::Engine::revision);
         return (
             CommandOutcome::Answered(
-                json!({"changed": false, "revision": revision, "group": null, "edits": 0, "results": []}),
+                json!({"changed": false, "revision": revision, "group": null, "edits": 0, "results": [], "edit_steps": []}),
             ),
             Task::none(),
         );

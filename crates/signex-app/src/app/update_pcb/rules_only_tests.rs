@@ -14,13 +14,13 @@ use crate::app::document_lease::tests::{hold, holder_host};
 use crate::app::{Message, Signex};
 use crate::extension::{EditKind, EditRequest, Extension, ExtensionHost, LeaseRefused};
 
-const BOARD: &str =
+pub(super) const BOARD: &str =
     include_str!("../../../../signex-types/tests/corpus/pcb/real/linear-regulator.snxpcb");
 
 /// The sample sheet with a Net Parameters directive on its first wire: net
 /// class HS with a 0.3 mm width, so one class and one rule are pending and
 /// no board row differs.
-fn class_and_rule_sheet() -> SchematicSheet {
+pub(super) fn class_and_rule_sheet() -> SchematicSheet {
     let mut sheet = SnxSchematic::parse(crate::sample_project::SHEET_SOURCE)
         .expect("the sample sheet parses")
         .sheet;
@@ -215,4 +215,95 @@ fn a_class_half_failing_after_the_rules_were_stored_rolls_them_back() {
         "no step of the rolled-back rules is left"
     );
     assert!(validation_failed(&app), "the dialog reports a failure");
+}
+
+/// The start of the note an earlier build gave an apply that wrote net
+/// classes or design rules, retired with #4078 part (b): `revert` takes
+/// them back.
+const REVERT_LEAVES_START: &str = "`revert` of this run's group";
+
+fn answered(outcome: crate::app::command::CommandOutcome) -> serde_json::Value {
+    match outcome {
+        crate::app::command::CommandOutcome::Answered(value) => value,
+        other => panic!("answered: {other:?}"),
+    }
+}
+
+fn says_revert_leaves(answer: &serde_json::Value) -> bool {
+    let notes = answer["notes"].as_array().expect("notes");
+    notes.iter().any(|note| {
+        note.as_str()
+            .is_some_and(|text| text.starts_with(REVERT_LEAVES_START))
+    })
+}
+
+/// #4078 part (b): an `update_pcb_from_schematic` apply that
+/// writes net classes and rules no longer says `revert` leaves them (it
+/// takes them back now), and with its board already open it names nothing
+/// in `left_in_place`; neither does a dry run, nor an apply that writes
+/// neither. Fails on b793564e2, whose apply adds that note.
+#[test]
+fn an_apply_writing_classes_and_rules_has_no_revert_note() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let mut app = fixture(tmp.path());
+    let document = super::tests::document(tmp.path());
+
+    let dry = answered(super::tests::run(&mut app, &[&document, "dry_run=true"]));
+    assert!(!says_revert_leaves(&dry), "{dry}");
+    assert!(dry.get("left_in_place").is_none(), "{dry}");
+
+    let rules_before = app.document_state.projects[0].data.rules.clone();
+    let applied = answered(super::tests::run(&mut app, &[&document, "apply=true"]));
+    assert!(has_class(&app, "HS"), "the class was written");
+    let rules_after = &app.document_state.projects[0].data.rules;
+    assert_ne!(rules_after, &rules_before, "the rules were written");
+    assert!(!says_revert_leaves(&applied), "no note: {applied}");
+    assert!(
+        applied.get("left_in_place").is_none(),
+        "the board was open: {applied}"
+    );
+
+    let plain = tempfile::tempdir().expect("tmp");
+    let mut app = super::tests::headless_project(plain.path());
+    let document = super::tests::document(plain.path());
+    let neither = answered(super::tests::run(&mut app, &[&document, "apply=true"]));
+    assert_eq!(neither["dry_run"], false, "{neither}");
+    assert!(!says_revert_leaves(&neither), "{neither}");
+    assert!(neither.get("left_in_place").is_none(), "{neither}");
+}
+
+/// #4078 part (a): an apply read as a command client's run that changes a
+/// board value and writes a net class and a rule lands in one group whose
+/// record names the board and the project's net-class and rules histories,
+/// and the step of each history carries the group. Fails on the code before
+/// part (a): the record names the board alone and neither project step has
+/// a group.
+#[test]
+fn an_applys_group_records_its_net_classes_and_rules() {
+    use crate::app::command::{RequestOutcome, RequestSurface};
+    let tmp = tempfile::tempdir().expect("tmp");
+    let mut sheet = class_and_rule_sheet();
+    let r1 = sheet.symbols.iter_mut().find(|s| s.reference == "R1");
+    let r1 = r1.expect("R1 on the sample sheet");
+    r1.value = format!("{}0", r1.value);
+    let board = SnxPcb::parse(BOARD).expect("the corpus board parses").board;
+    let mut app = super::tests::headless_project_with_sheet(tmp.path(), board, sheet);
+    let document = super::tests::document(tmp.path());
+
+    let watch = app.watch_run();
+    let outcome = super::tests::run(&mut app, &[&document, "apply=true"]);
+    let outcome = RequestOutcome::of("update_pcb_from_schematic", outcome);
+    let landed = app.with_landed_group(outcome, watch, RequestSurface::Headless);
+
+    let group = landed.undo_group().expect("the apply lands in a group");
+    assert!(has_class(&app, "HS"), "the class was written");
+    let docs = &app.document_state;
+    let project = docs.projects[0].id;
+    let record = &docs.undo_groups[&group];
+    assert_eq!(record.boards, [tmp.path().join("demo.snxpcb")]);
+    assert_eq!(record.classes, [project], "the net-class history");
+    assert_eq!(record.rules, [project], "the rules history");
+    let classes = &docs.net_class_history[&project];
+    assert_eq!(classes.next_undo_group(), Some(group));
+    assert_eq!(docs.rules_history[&project].next_undo_group(), Some(group));
 }

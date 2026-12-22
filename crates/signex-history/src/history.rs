@@ -170,6 +170,22 @@ impl<S> History<S> {
         self.push_undo(step)
     }
 
+    /// Make the newest `count` undo steps one step, built by `merge` from
+    /// them (oldest first). The current state does not move; the states
+    /// between the merged steps are gone, and a save point on one of them is
+    /// forgotten. Changes nothing, and returns false, for fewer than two
+    /// steps or more than the stack holds.
+    pub fn merge_newest(&mut self, count: usize, merge: impl FnOnce(Vec<S>) -> S) -> bool {
+        let undo_len = self.undo.len();
+        if count < 2 || count > undo_len {
+            return false;
+        }
+        let merged = merge(self.undo.split_off(undo_len - count));
+        self.undo.push(merged);
+        self.point.merged_newest(undo_len, count);
+        true
+    }
+
     /// First half of an Undo or Redo: take the state to show. The caller
     /// captures the current state, then hands it to [`Self::finish_step`].
     pub fn begin_step(&mut self, undo: bool) -> Option<S> {
@@ -357,6 +373,39 @@ mod tests {
         let s = h.begin_step(true).unwrap();
         h.finish_step(s, true);
         assert!(!h.is_dirty(), "undoing the real step is back at the save");
+    }
+
+    /// #4166: merged steps are one step of the depth, and a save between
+    /// them is forgotten: neither the merged state nor the one under it
+    /// reads saved.
+    #[test]
+    fn merging_the_newest_steps_makes_one_step_and_forgets_a_save_between() {
+        let mut h = History::at_start(CAP);
+        h.record(10);
+        h.record(20);
+        h.mark_saved(); // between the two
+        h.record(30);
+        assert!(h.merge_newest(2, |steps| steps.iter().sum()));
+        assert_eq!(h.undo_steps(), &[10, 50], "one step for the two");
+        assert_eq!(h.position(), 2);
+        assert!(h.is_dirty(), "the merged state is not the saved one");
+        assert_eq!(h.step(99, true), Some(50));
+        assert!(h.is_dirty(), "nor the state under it");
+        assert!(!h.merge_newest(1, |steps| steps[0]), "one step is no merge");
+        assert!(!h.merge_newest(3, |steps| steps[0]), "more than it holds");
+        assert_eq!(h.undo_steps(), &[10]);
+
+        // The cap counts the merged step once: nothing older is pushed out.
+        let mut h = History::at_start(2);
+        h.record(1);
+        h.record(2);
+        h.mark_saved();
+        assert!(h.merge_newest(2, |steps| steps.iter().sum()));
+        h.record(4);
+        assert_eq!(h.undo_steps(), &[3, 4]);
+        assert!(h.is_dirty());
+        assert_eq!(h.step(9, true), Some(4));
+        assert!(!h.is_dirty(), "a save on the newest state moves with it");
     }
 
     #[test]

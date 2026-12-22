@@ -13,7 +13,8 @@ use uuid::Uuid;
 
 use crate::app::document_ids::DocumentTarget;
 use crate::command::catalog::{
-    Operand, OperandKind, ids_take_designators, ids_take_item_refs, metadata_for,
+    JOIN_GROUP, Operand, OperandKind, ids_take_designators, ids_take_item_refs, metadata_for,
+    takes_join_group,
 };
 use crate::keymap::AppCommandId;
 
@@ -261,14 +262,17 @@ impl CommandArgs {
             let (name, text) = arg
                 .split_once('=')
                 .ok_or_else(|| OperandError::Malformed((*arg).to_string()))?;
-            let operand =
-                schema
-                    .iter()
-                    .find(|op| op.name == name)
-                    .ok_or_else(|| OperandError::Unknown {
-                        command: command.as_str().to_string(),
-                        operand: name.to_string(),
-                    })?;
+            // #4166: `join_group` is shared by the board edits that take it.
+            let joins = (name == JOIN_GROUP.name && takes_join_group(command.as_str()))
+                .then_some(&JOIN_GROUP);
+            let operand = schema
+                .iter()
+                .find(|op| op.name == name)
+                .or(joins)
+                .ok_or_else(|| OperandError::Unknown {
+                    command: command.as_str().to_string(),
+                    operand: name.to_string(),
+                })?;
             let named =
                 ids_take_designators(command.as_str()) || ids_take_item_refs(command.as_str());
             let value = if operand.name == "ids" && named {

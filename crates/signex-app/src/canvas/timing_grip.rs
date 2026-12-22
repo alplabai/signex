@@ -41,14 +41,18 @@ impl TimingScaleDrag {
     }
 
     /// What the release does: one edit when the scale changed, else
-    /// nothing.
+    /// nothing. It carries the scale at the press and as the drag left it,
+    /// so the drop lands on the diagram as it is then.
     pub(in crate::canvas) fn dropped(self) -> canvas::Action<Message> {
         if self.percent == self.from_percent {
             return canvas::Action::capture();
         }
         canvas::Action::publish(Message::from(crate::app::TimingMsg::ScaleDropped {
             id: self.diagram,
-            scale_percent: self.percent,
+            moved: super::GripMove {
+                from: self.from_percent,
+                now: self.percent,
+            },
         }))
     }
 }
@@ -126,7 +130,8 @@ impl SchematicCanvas<'_> {
         super::grips::nearest_grip(at, TIMING_GRIP_HIT_PX, candidates)
     }
 
-    /// Follow the cursor while the grip is held.
+    /// Follow the cursor while the grip is held, once it has left the press
+    /// (`grips::left_the_press`).
     pub(in crate::canvas) fn update_timing_drag(
         &self,
         state: &mut CanvasState,
@@ -136,7 +141,9 @@ impl SchematicCanvas<'_> {
         let drag = state.timing_drag.as_mut()?;
         let at = cursor.position_in(bounds)?;
         let world = self.camera().screen_to_world(at, bounds);
-        drag.follow((f64::from(world.x), f64::from(world.y)));
+        if super::grips::left_the_press(&mut state.grip_press, at) {
+            drag.follow((f64::from(world.x), f64::from(world.y)));
+        }
         let event = CanvasEvent::CursorAt {
             x: world.x,
             y: world.y,
@@ -234,7 +241,10 @@ mod tests {
                 sent,
                 Some(Message::Edit(crate::app::EditMsg::Timing(
                     crate::app::TimingMsg::ScaleDropped {
-                        scale_percent: 200,
+                        moved: GripMove {
+                            from: 100,
+                            now: 200
+                        },
                         ..
                     }
                 )))

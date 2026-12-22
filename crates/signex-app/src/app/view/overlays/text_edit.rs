@@ -110,8 +110,9 @@ fn text_edit_overlay(app: &Signex, window_id: iced::window::Id) -> Option<Elemen
             crate::app::handlers::canvas::next_part_field(engine.document(), edit_state).is_some(),
         );
         let hint = app.ui_state.i18n.message_plain(hint_id, &[]);
-        let hint_w =
-            signex_types::font::estimate_text_width_px(&hint, TS.caption, None) + 2.0 * SP.m + 2.0;
+        let hint_w = signex_widgets::ui_font::estimate_ui_text_width_px(&hint, TS.caption, None)
+            + 2.0 * SP.m
+            + 2.0;
         layers.push(positioned(
             hint_left(left, hint_w, bounds),
             top - hint_h - SP.xs,

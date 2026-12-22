@@ -130,3 +130,38 @@ fn the_query_names_the_text_the_canvas_draws() {
     let text = answer["labels"][0]["placements"][0]["cross_reference"].clone();
     assert_eq!(marks(&p), [text.as_str().expect("text").to_string()]);
 }
+
+/// In a headless run a project with a sheet outside the run's folders gets
+/// no cross references: the query is refused whole, naming that sheet and
+/// none of its pages or labels, and changes no open sheet. With nothing
+/// outside it answers as before.
+#[test]
+fn the_query_in_a_run_with_a_sheet_outside_is_refused_whole() {
+    use signex_i18n::RenderTranslatable;
+    let mut p = project();
+    let third = p.third.clone();
+    let name = third.file_name().expect("a file name").to_owned();
+    let inside = move |path: &std::path::Path| path.file_name() != Some(name.as_os_str());
+    p.app.limit_reads_to_run_folders(inside);
+    let before = p.app.document_state.open_documents_snapshot();
+    let root = p.root.clone();
+
+    let why = match query(&mut p, &root) {
+        CommandOutcome::Disabled { reason } => reason.render_en_us(),
+        other => panic!("not refused: {other:?}"),
+    };
+
+    let sheet = third.file_name().expect("a file name").to_string_lossy();
+    assert!(
+        why.contains(&format!("{sheet} is outside the folders")),
+        "{why}"
+    );
+    assert!(!why.contains("[2/") && !why.contains("VCC"), "{why}");
+    assert_eq!(p.app.document_state.open_documents_snapshot(), before);
+
+    let mut p = project();
+    p.app.limit_reads_to_run_folders(|_| true);
+    let root = p.root.clone();
+    let answer = answered(&mut p, &root);
+    assert_eq!(pages_of(&answer, ROOT_VCC), [vec![2, 3]], "{answer}");
+}

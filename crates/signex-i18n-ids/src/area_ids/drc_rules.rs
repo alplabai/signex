@@ -23,6 +23,8 @@ define_ids! {
     DRC_KIND_PART_OUTSIDE_BOARD = "drc-kind-part-outside-board";
     DRC_DETAIL_OUTSIDE_BOARD = "drc-detail-outside-board";
     DRC_DETAIL_CROSSES_BOARD = "drc-detail-crosses-board";
+    DRC_KIND_MISSING_BOARD_OUTLINE = "drc-kind-missing-board-outline";
+    DRC_DETAIL_MISSING_BOARD_OUTLINE = "drc-detail-missing-board-outline";
     DRC_DETAIL_HEIGHT = "drc-detail-height";
     DRC_DETAIL_GAP = "drc-detail-gap";
     DRC_DETAIL_OVERLAP = "drc-detail-overlap";

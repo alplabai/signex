@@ -187,3 +187,36 @@ fn a_preset_waits_while_the_text_view_holds_typed_text() {
     assert!(dsl(&app).contains("rule fab_via"), "{}", dsl(&app));
     assert!(app.document_view.project_tabs[&id].rules.preview.is_none());
 }
+
+/// A command client's `undo` of the project file, refused while
+/// the text view holds typed text, names the project file before the
+/// words the Rules tab gives; the tab's own refusal keeps them unnamed.
+/// Fails without the fix: the reason is the tab's words alone.
+#[test]
+fn an_operand_undo_held_by_typed_rules_text_names_the_project_file() {
+    use signex_i18n::RenderTranslatable;
+
+    use crate::app::command::{CommandArgs, CommandOutcome};
+    use crate::keymap::AppCommandId;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_board(&dir);
+    app.seed_tier_rules(id, signex_types::project::FabTemplate::Advanced);
+    let stored = dsl(&app);
+    text_view_on(&mut app, id);
+    type_hash(&mut app, id);
+    assert!(typed_text_kept(&app, id), "typed, not applied");
+
+    let project = app.document_state.projects[0].path.clone();
+    let document = format!("document={}", project.display());
+    let command = AppCommandId::new("undo").expect("a catalog id");
+    let args = CommandArgs::parse_operands(&command, &[document.as_str()]);
+    let args = args.expect("operands parse");
+    let reason = match app.run_operands(&command, &args).0 {
+        CommandOutcome::Disabled { reason } => reason.render_en_us(),
+        other => panic!("not refused: {other:?}"),
+    };
+    assert_eq!(reason, format!("ProjectA.snxprj: {TEXT_UNAPPLIED}"));
+    assert_eq!(dsl(&app), stored, "the stored rules stay");
+    assert!(typed_text_kept(&app, id), "the typed text stays");
+}

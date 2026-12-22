@@ -247,3 +247,21 @@ fn a_groups_top_run_is_counted_past_dead_markers() {
     assert_eq!(past, 1, "one entry above the later step");
     assert_eq!(engine.undo_group_len(group), 2, "so the group is split");
 }
+
+/// #4078: `revert` of a command's group takes its pick marker off the
+/// timeline as if the pick never happened: nothing to redo, the edit below
+/// is the next undo, and the save point is where it was. Fails on
+/// b793564e2, which has no `discard_class_pick`.
+#[test]
+fn a_discarded_marker_leaves_no_redo() {
+    let mut engine = saved();
+    edit(&mut engine, 1);
+    engine.mark_saved();
+    engine.record_class_pick(MARK);
+    assert!(engine.discard_class_pick());
+    assert_eq!(engine.next_class_pick(true), None);
+    assert_eq!(engine.next_class_pick(false), None, "no redo of the marker");
+    assert!(!engine.can_redo());
+    assert!(engine.is_at_save_point());
+    assert!(!engine.discard_class_pick(), "an edit is on top now");
+}

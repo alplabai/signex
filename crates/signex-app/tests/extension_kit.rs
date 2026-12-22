@@ -46,6 +46,50 @@ fn the_row_button_face_is_the_apps() {
     }
 }
 
+/// A row button with rounded corners from the public path is the app's
+/// face, and the default stays square.
+#[test]
+fn the_rounded_row_button_face_is_the_apps() {
+    let tokens = theme_tokens(ThemeId::GraphiteDark);
+    let theme = Theme::Dark;
+    let status = button::Status::Hovered;
+    for selected in [false, true] {
+        let public = row_button::style_with_radius(&tokens, selected, 6.0)(&theme, status);
+        let app =
+            signex_app::kit::row_button::style_with_radius(&tokens, selected, 6.0)(&theme, status);
+        assert_eq!(public, app, "selected {selected}");
+        let square = row_button::style(&tokens, selected)(&theme, status);
+        assert_eq!(
+            square.border.radius,
+            row_button::DEFAULT_RADIUS.into(),
+            "selected {selected}"
+        );
+    }
+}
+
+/// The canvas legend builds from its public path alone, as an extension's
+/// own view would draw it.
+#[test]
+fn the_canvas_legend_builds_from_the_public_path() {
+    use signex_app::extension::kit::canvas_legend::{LegendGlyph, LegendRow, canvas_legend};
+    use signex_app::extension::styles::TextScale;
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let glyph = iced::widget::svg::Handle::from_memory(&b"<svg/>"[..]);
+    let rows = vec![
+        LegendRow {
+            glyph: LegendGlyph::Swatch,
+            text: UserText::new("Pending").into(),
+            ink: iced::Color::BLACK,
+        },
+        LegendRow {
+            glyph: LegendGlyph::Svg(glyph),
+            text: UserText::new("Checked").into(),
+            ink: iced::Color::BLACK,
+        },
+    ];
+    let _: Element<'_, ()> = canvas_legend(&tokens, TextScale::DEFAULT, rows);
+}
+
 #[test]
 fn the_button_faces_are_the_apps() {
     let tokens = theme_tokens(ThemeId::GraphiteDark);
@@ -63,6 +107,31 @@ fn the_button_faces_are_the_apps() {
         danger(&tokens)(&theme, status).background,
         signex_app::kit::button::danger(&tokens)(&theme, status).background
     );
+}
+
+/// #4171: the small primary face reached through the public path
+/// is the app's, every style value in every state, in both themes.
+#[test]
+fn the_small_primary_face_is_the_apps() {
+    use signex_app::extension::kit::button::small_primary;
+    for (id, theme) in [
+        (ThemeId::GraphiteLight, Theme::Light),
+        (ThemeId::GraphiteDark, Theme::Dark),
+    ] {
+        let tokens = theme_tokens(id);
+        for status in [
+            button::Status::Active,
+            button::Status::Hovered,
+            button::Status::Pressed,
+            button::Status::Disabled,
+        ] {
+            assert_eq!(
+                small_primary(&tokens)(&theme, status),
+                signex_app::kit::button::small_primary(&tokens)(&theme, status),
+                "{id:?} {status:?}"
+            );
+        }
+    }
 }
 
 /// #4125: the tab close face reached through the public path is the app's,
@@ -108,6 +177,72 @@ fn the_sheet_canvas_colours_are_the_apps() {
             signex_app::project_thumbnail::sheet_canvas(&tokens)
         );
     }
+}
+
+/// #4171: the canvas chip shell at the kit's root is the app's, the canvas
+/// legend card's shell, in both themes.
+#[test]
+fn the_canvas_chip_shell_is_the_apps() {
+    use signex_app::extension::kit::canvas_chip_shell;
+    for (id, theme) in [
+        (ThemeId::GraphiteLight, Theme::Light),
+        (ThemeId::GraphiteDark, Theme::Dark),
+    ] {
+        let tokens = theme_tokens(id);
+        assert_eq!(
+            canvas_chip_shell(&tokens)(&theme),
+            signex_app::kit::surface::canvas_chip_shell(&tokens)(&theme),
+            "{id:?}"
+        );
+        let _: Element<'_, ()> = iced::Widget::boxed(
+            iced::widget::container(iced::widget::Space::new()).style(canvas_chip_shell(&tokens)),
+        );
+    }
+}
+
+/// #4190: the floating card at the kit's root is the app's floating card
+/// face, the one its menus and popovers wear, in both themes, and it builds
+/// a container through its public path.
+#[test]
+fn the_floating_card_is_the_apps_floating_card_face() {
+    use signex_app::extension::kit::floating_card;
+    use signex_app::kit::chrome_faces::strips::floating_card_face;
+    for (id, theme) in [
+        (ThemeId::GraphiteLight, Theme::Light),
+        (ThemeId::GraphiteDark, Theme::Dark),
+    ] {
+        let tokens = theme_tokens(id);
+        assert_eq!(
+            floating_card(&tokens)(&theme),
+            floating_card_face(&tokens)(&theme),
+            "{id:?}"
+        );
+        let _: Element<'_, ()> = iced::Widget::boxed(
+            iced::widget::container(iced::widget::Space::new()).style(floating_card(&tokens)),
+        );
+    }
+}
+
+/// #4190: a theme switch changes the extension's floating card as it
+/// changes the app's: the light and dark faces differ, the same way.
+#[test]
+fn a_theme_switch_changes_the_floating_card_with_the_apps() {
+    use signex_app::extension::kit::floating_card;
+    use signex_app::kit::chrome_faces::strips::floating_card_face;
+    use signex_types::theme::ThemeTokens;
+    let (light, dark) = (
+        theme_tokens(ThemeId::GraphiteLight),
+        theme_tokens(ThemeId::GraphiteDark),
+    );
+    let theme = Theme::Light;
+    let face = |tokens: &ThemeTokens| floating_card(tokens)(&theme);
+    let app = |tokens: &ThemeTokens| floating_card_face(tokens)(&theme);
+    assert_ne!(face(&light), face(&dark), "the theme reaches the face");
+    assert_eq!(
+        (face(&light), face(&dark)),
+        (app(&light), app(&dark)),
+        "the same change as the app's"
+    );
 }
 
 /// #4084: the editor's text scale and its steps are the app's own types,

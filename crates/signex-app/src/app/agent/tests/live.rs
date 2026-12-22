@@ -890,6 +890,7 @@ fn a_late_registry_failure_of_a_gone_listener_does_not_hide_the_next_ones() {
     // A failure from the listener that is gone arrives late.
     let _t = app.update(Message::Agent(AgentMsg::RegistrySynced {
         boot_id: "0000000000000000".into(),
+        seq: app.agent.registry_seq,
         result: Err("late failure of the old one".into()),
     }));
     assert!(!app.agent.registry_retry, "a stale result is ignored");
@@ -903,6 +904,7 @@ fn a_late_registry_failure_of_a_gone_listener_does_not_hide_the_next_ones() {
     let logged = crate::diagnostics::logged_count(said);
     let _t = app.update(Message::Agent(AgentMsg::RegistrySynced {
         boot_id,
+        seq: app.agent.registry_seq,
         result: Err(said.into()),
     }));
     assert_eq!(crate::diagnostics::logged_count(said), logged + 1);
@@ -934,6 +936,7 @@ fn a_retry_tick_waits_for_a_registry_write_still_running() {
     // Once it has finished, the tick works again.
     let _t = app.update(Message::Agent(AgentMsg::RegistrySynced {
         boot_id,
+        seq: app.agent.registry_seq,
         result: Err("a project is held".into()),
     }));
     assert!(!app.agent.registry_in_flight);

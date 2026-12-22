@@ -31,6 +31,7 @@ fn update_pcb_puts_the_directive_classes_and_their_rules_on_the_board() {
         open_revisions: Vec::new(),
         previous: None,
         naming: SavedChannelNaming::of(&app.document_state.projects[0].data),
+        run: None,
     })
     .expect("the design reads");
     let snapshot = &computed.snapshot;
@@ -99,6 +100,7 @@ fn execute_in_the_dialog_applies_classes_alone() {
         open_revisions,
         previous: None,
         naming: SavedChannelNaming::of(&app.document_state.projects[0].data),
+        run: None,
     })
     .expect("the design reads");
 

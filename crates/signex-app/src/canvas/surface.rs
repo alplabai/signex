@@ -82,6 +82,9 @@ impl SchematicCanvas<'_> {
             // Layer 1.5: images behind the circuit (#1116); a GPU-mounted
             // sheet draws them on its backdrop.
             layers.extend(self.draw_images(renderer, bounds, self.active_snapshot(), BEHIND));
+            // Layer 1.75: group marks' washes, under the content (#4189); a
+            // GPU-mounted sheet draws them on its backdrop.
+            layers.extend(self.draw_mark_washes(renderer, bounds, self.active_snapshot()));
         }
 
         let drag_offset = self.drag_delta(state);

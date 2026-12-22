@@ -105,6 +105,18 @@ fn answered(outcome: CommandOutcome) -> Value {
     }
 }
 
+/// The answer of a point placement given `allow_merge=true` that joins the
+/// nets {VCC} and {GND} on a loose sheet (#4052, docs/CLI.md "Name changes in
+/// the answer"): `before` the joined named nets in net-root order (the
+/// smallest point key of each net), `after` the names the result carries,
+/// the shown name first (GND: by priority, then byte order).
+fn joined_vcc_and_gnd() -> CommandOutcome {
+    CommandOutcome::Answered(json!({
+        "dry_run": false,
+        "name_changes": [{"kind": "net", "before": [["VCC"], ["GND"]], "after": ["GND", "VCC"]}],
+    }))
+}
+
 fn refusal(outcome: CommandOutcome) -> String {
     match outcome {
         CommandOutcome::Disabled { reason } => reason.render_en_us(),
@@ -229,7 +241,7 @@ fn a_label_that_would_rename_the_net_at_its_point_is_refused_unless_allowed() {
         }
         let before = sheet_shape(&app);
         let outcome = run(&mut app, id, &["at=R1.2", "text=GND", "allow_merge=true"]);
-        assert_eq!(outcome, CommandOutcome::Ran, "{id}");
+        assert_eq!(outcome, joined_vcc_and_gnd(), "{id}");
         assert_ne!(sheet_shape(&app), before, "{id}");
     }
     // A hierarchical label is a port, not a name of the net: on a loose sheet
@@ -287,7 +299,7 @@ fn a_power_port_that_would_rename_the_net_is_refused_unless_allowed() {
         "place_power_symbol",
         &["at=R1.2", gnd[0], gnd[1], "allow_merge=true"],
     );
-    assert_eq!(outcome, CommandOutcome::Ran);
+    assert_eq!(outcome, joined_vcc_and_gnd());
     let mut app = app_with(two_named_nets());
     let outcome = run(
         &mut app,
@@ -730,7 +742,7 @@ fn a_junction_that_joins_two_named_nets_is_a_short_unless_allowed() {
         "place_junction",
         &["at=12.7,25.4", "allow_merge=true"],
     );
-    assert_eq!(outcome, CommandOutcome::Ran);
+    assert_eq!(outcome, joined_vcc_and_gnd());
     // One named net and one unnamed: what a junction is for.
     let mut app = app_with(crossing_nets(false));
     let outcome = run(&mut app, "place_junction", &["at=12.7,25.4"]);
@@ -785,11 +797,18 @@ fn a_bus_between_two_differently_named_buses_is_a_merge_unless_allowed() {
         &[ends[0], ends[1], "allow_merge=true"],
     ));
     assert_eq!(report["merged"], json!(["D[0..7]", "A[0..15]"]));
+    // #4052: the same merge as data, each run with its names.
+    assert_eq!(
+        report["name_changes"],
+        json!([{"kind": "bus", "before": [["D[0..7]"], ["A[0..15]"]], "after": report["bus"]}]),
+        "{report}"
+    );
     // One name and one unnamed run: allowed, and the report names the result.
     let mut app = app_with(two_named_buses(false));
     let report = answered(run(&mut app, "draw_bus", &ends));
     assert_eq!(report["bus"], json!(["D[0..7]"]));
     assert_eq!(report["merged"], json!([]));
+    assert_eq!(report["name_changes"], json!([]), "{report}");
     // A coordinate end carries its point only.
     assert_eq!(report["ends"][0], json!({"at": [25.4, 38.1]}));
 }
@@ -876,7 +895,8 @@ fn a_junction_or_label_that_ties_a_loose_port_to_a_net_is_refused_unless_allowed
         refused_with(&mut app, id, &operands, "pass allow_merge=true");
         let mut allowed = operands.clone();
         allowed.push("allow_merge=true");
-        assert_eq!(run(&mut app, id, &allowed), CommandOutcome::Ran, "{id}");
+        // The VCC net and the port's GND net join, either way.
+        assert_eq!(run(&mut app, id, &allowed), joined_vcc_and_gnd(), "{id}");
     }
 }
 
@@ -932,7 +952,12 @@ fn a_label_that_gives_a_bus_run_another_runs_name_is_refused_unless_allowed() {
         "place_net_label",
         &["at=57.15,38.1", "text=D[0..7]", "allow_merge=true"],
     );
-    assert_eq!(outcome, CommandOutcome::Ran);
+    // A rename of the one run (runs join by geometry, not by a label's name).
+    let rename = json!({"kind": "bus", "before": [["A[0..15]"]], "after": ["A[0..15]", "D[0..7]"]});
+    assert_eq!(
+        outcome,
+        CommandOutcome::Answered(json!({"dry_run": false, "name_changes": [rename]}))
+    );
     // Its own name is no change.
     let mut app = app_with(two_named_buses(true));
     let outcome = run(

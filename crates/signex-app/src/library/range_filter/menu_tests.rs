@@ -133,3 +133,30 @@ fn closing_the_menu_reports_whether_one_was_open() {
     assert!(filters.close_prefix_menu());
     assert_eq!(filters.open_prefix_menu(KEY), None);
 }
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in a bound
+/// of the bar the Library Browser and Place Component draw.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_a_bound() {
+    let (tokens, i18n) = (theme_tokens(ThemeId::GraphiteLight), I18n::en_us());
+    let mut filters = filter_on(Unit::Ohm);
+    filters.apply(RangeFilterMsg::NumberEdited {
+        key: KEY.into(),
+        bound: RangeBound::Low,
+        text: "77".into(),
+    });
+    let cols = columns(Unit::Ohm);
+    let bar = || {
+        range_filter_bar(&filters, &cols, &BTreeMap::new(), &tokens, &i18n, |m| m).expect("a bar")
+    };
+    let messages = crate::keypad_probe::keypad_decimal_in(bar, WINDOW, "77");
+    let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+        RangeFilterMsg::NumberEdited {
+            bound: RangeBound::Low,
+            text,
+            ..
+        } => Some(text),
+        _ => None,
+    });
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}

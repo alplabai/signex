@@ -89,13 +89,19 @@ pub struct BezierDrag {
 
 impl BezierDrag {
     /// What the release does: one edit when a point moved, else nothing.
+    /// The edit carries the points the drag began with, so it writes only
+    /// the moved ones over the curve as it is then.
     pub(in crate::canvas) fn dropped(self) -> canvas::Action<Message> {
         if self.points == self.from {
             return canvas::Action::capture();
         }
+        let moved = super::GripMove {
+            from: self.from,
+            now: self.points,
+        };
         canvas::Action::publish(Message::CanvasEvent(CanvasEvent::BezierPointsDragged {
             drawing: self.drawing,
-            points: self.points,
+            moved,
         }))
     }
 }
@@ -182,8 +188,9 @@ impl SchematicCanvas<'_> {
         best.map(|(_, drag)| drag)
     }
 
-    /// Follow the cursor while a handle is held: the delta steps on the snap
-    /// grid, so a handle on the grid stays on it.
+    /// Follow the cursor while a handle is held, once it has left the press
+    /// (`grips::left_the_press`): the delta steps on the snap grid, so a
+    /// handle on the grid stays on it.
     pub(in crate::canvas) fn update_bezier_drag(
         &self,
         state: &mut CanvasState,
@@ -194,6 +201,15 @@ impl SchematicCanvas<'_> {
         let drag = state.bezier_drag.as_mut()?;
         let at = cursor.position_in(bounds)?;
         let world = self.camera().screen_to_world(at, bounds);
+        let event = CanvasEvent::CursorAt {
+            x: world.x,
+            y: world.y,
+            zoom_pct: self.camera().zoom_percent(),
+        };
+        let cursor_at = canvas::Action::publish(Message::CanvasEvent(event)).and_capture();
+        if !super::grips::left_the_press(&mut state.grip_press, at) {
+            return Some(cursor_at);
+        }
         let mut delta = (
             f64::from(world.x) - drag.origin.0,
             f64::from(world.y) - drag.origin.1,
@@ -206,12 +222,7 @@ impl SchematicCanvas<'_> {
             );
         }
         drag.points = dragged_points(drag.from, drag.point, delta, mirrored);
-        let event = CanvasEvent::CursorAt {
-            x: world.x,
-            y: world.y,
-            zoom_pct: self.camera().zoom_percent(),
-        };
-        Some(canvas::Action::publish(Message::CanvasEvent(event)).and_capture())
+        Some(cursor_at)
     }
 
     /// The handles of every selected, unlocked Bezier, drawn on the overlay

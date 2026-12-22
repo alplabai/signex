@@ -217,7 +217,9 @@ fn custom_row<'a>(
             .size(TS.body)
             .color(ink),
         Space::new().width(Length::Fill),
-        field,
+        // A grid in mm: the keypad's decimal key types `.` on a comma layout
+        // too (#2182).
+        signex_widgets::numpad_point::numpad_point(iced::Widget::boxed(field)),
         text(t!(i18n, ids::BOARD_STATUS_GRID_UNIT))
             .size(TS.body)
             .font(mono_font())

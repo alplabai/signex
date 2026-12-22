@@ -639,3 +639,28 @@ fn the_fill_and_cap_cells_send_their_pick() {
         );
     }
 }
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in a via's
+/// own Diameter and Drill, the bold fields.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_own_diameter_and_drill() {
+    use crate::panels::PanelMsg;
+    use crate::panels::pcb_primitive_properties::{PcbPrimitiveMsg, PrimitiveField};
+    let ctx = context();
+    let f = via(ViaType::Through, false);
+    for field in [PrimitiveField::Diameter, PrimitiveField::HoleSize] {
+        let messages = crate::keypad_probe::keypad_decimal_into(|| {
+            super::bold_mm_field(Look::of(&ctx), &f, field, Some(77.0))
+        });
+        let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+            PanelMsg::PcbPrimitive(PcbPrimitiveMsg::FieldTyped {
+                field: got, text, ..
+            }) if got == field => Some(text),
+            _ => None,
+        });
+        assert!(
+            typed.contains('.') && !typed.contains(','),
+            "{field:?}: {typed:?}"
+        );
+    }
+}

@@ -205,7 +205,10 @@ fn tolerance_field<'a>(
     } else {
         look.t(ids::GERBER_COMPARE_BAR_TOLERANCE_TIP)
     };
-    let field = hint_tooltip(field.boxed(), tip, look.tokens, tip_below());
+    // A length: the keypad's decimal key types `.` on a comma layout too
+    // (#2182).
+    let field = signex_widgets::numpad_point::numpad_point(field.boxed());
+    let field = hint_tooltip(field, tip, look.tokens, tip_below());
     row![
         field,
         text(look.t(tolerance::unit_id(unit)))

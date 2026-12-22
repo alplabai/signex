@@ -16,5 +16,11 @@ define_ids! {
     NEW_PCB_CHECK_FAILED = "new-pcb-check-failed";
     NEW_PCB_NO_PROJECT = "new-pcb-no-project";
     NEW_PCB_CREATED = "new-pcb-created";
+    NEW_PCB_CREATED_BEHIND = "new-pcb-created-behind";
+    NEW_PCB_BEHIND_READ_ONLY = "new-pcb-behind-read-only";
+    NEW_PCB_BEHIND_NAME_ON_DISK = "new-pcb-behind-name-on-disk";
+    NEW_PCB_BEHIND_NAME_OPEN = "new-pcb-behind-name-open";
+    NEW_PCB_BEHIND_NOT_MADE = "new-pcb-behind-not-made";
+    NEW_PCB_BEHIND_PROJECT_CLOSED = "new-pcb-behind-project-closed";
     NEW_PCB_CREATED_FROM_SETUP = "new-pcb-created-from-setup";
 }

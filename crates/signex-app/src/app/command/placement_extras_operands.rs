@@ -53,6 +53,7 @@ pub(super) fn place_design_block(app: &mut Signex, args: &CommandArgs) -> Ran {
     run_edit(app, args, |app| {
         let path = path_operand(args)?;
         let at = app.grid_point(args, "at")?;
+        refuse_outside_numbers(app)?;
         let sheet = app
             .prefetched_sheet(&path)?
             .ok_or_else(|| format!("there is no file at {}", path.display()))?;
@@ -64,6 +65,19 @@ pub(super) fn place_design_block(app: &mut Signex, args: &CommandArgs) -> Ran {
             "skipped_sheet_symbols": block.skipped_sheet_symbols,
         })))
     })
+}
+
+/// In a headless run, a design block or a snippet onto a project sheet is
+/// refused whole when the project has a sheet outside the run's folders, as
+/// Annotate and a paste are: its parts are numbered beside designators it
+/// cannot see.
+pub(super) fn refuse_outside_numbers(app: &Signex) -> Result<(), String> {
+    let target = app.document_state.edit_path();
+    let in_project = target.filter(|t| app.document_state.document_project(t).is_some());
+    match in_project {
+        Some(target) if app.run_folders().is_some() => app.edit_project_numbers(target).map(drop),
+        _ => Ok(()),
+    }
 }
 
 /// `import_graphics path=<.dxf> at=x,y [document=..]`: answers with how

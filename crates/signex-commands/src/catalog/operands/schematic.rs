@@ -76,10 +76,12 @@ pub const WIRE: &[Operand] = &[
     optional("dry_run", OperandKind::Bool),
     optional("document", OperandKind::Document),
 ];
-/// A junction: `allow_merge` lets it join two differently named nets (#2199).
+/// A junction: `allow_merge` lets it join two differently named nets (#2199);
+/// `dry_run` answers the name changes it makes and changes nothing (#4052).
 pub const JUNCTION: &[Operand] = &[
     required("at", OperandKind::Point),
     optional("allow_merge", OperandKind::Bool),
+    optional("dry_run", OperandKind::Bool),
     optional("document", OperandKind::Document),
 ];
 /// A bus run: as [`WIRE`]; `allow_merge` lets it join two differently named
@@ -93,12 +95,13 @@ pub const BUS: &[Operand] = &[
     optional("document", OperandKind::Document),
 ];
 /// A label: its text at a point. `allow_merge` lets it name a net that already
-/// has another name (#2199).
+/// has another name (#2199); `dry_run` as for a junction.
 pub const LABEL: &[Operand] = &[
     required("at", OperandKind::Point),
     required("text", OperandKind::Text),
     optional("rotation", OperandKind::Angle),
     optional("allow_merge", OperandKind::Bool),
+    optional("dry_run", OperandKind::Bool),
     optional("document", OperandKind::Document),
 ];
 /// A text note at a point.
@@ -107,12 +110,14 @@ pub const TEXT: &[Operand] = &[
     required("text", OperandKind::Text),
     optional("document", OperandKind::Document),
 ];
-/// A power port: the net it names and its library symbol.
+/// A power port: the net it names and its library symbol; `dry_run` as for a
+/// junction.
 pub const POWER: &[Operand] = &[
     required("at", OperandKind::Point),
     required("net_name", OperandKind::Text),
     required("lib_id", OperandKind::Text),
     optional("allow_merge", OperandKind::Bool),
+    optional("dry_run", OperandKind::Bool),
     optional("document", OperandKind::Document),
 ];
 /// A library part (#2199): the row of an open library, where, and which unit;

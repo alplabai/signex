@@ -1753,6 +1753,10 @@ rotate_selection_cw	in_window_rewrite	document_window	gui	window	routing
 rotate_selection_cw	refusal_needs	Turn	split	active document,window,selection,tool state,in-progress edit	routing
 rotate_selection_cw	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,in-progress edit	handler
 rotate_selection_cw	split_core_command	the core command after the router	core	active document,selection,tool state	declared
+route_net	operand_handler	run_operands: named document	core	origin,settings	handler
+route_net	refusal_needs	Pcb	core	active document,window	routing
+route_net	refusal_needs_operands	needs_operands_reason	gui	none	routing
+route_net	headless_missing_operand	needs `document`	core	none	routing
 route_options	operand_handler	run_operands: named document	gui	tool state,pre-placement form,origin	handler
 route_options	refusal_needs_operands	needs_operands_reason	gui	none	routing
 route_options	headless_missing_operand	needs `document`	gui	none	routing
@@ -1806,6 +1810,7 @@ run_drc	operand_handler	run_operands: active-tab gate unless a document is named
 run_drc	in_window_rewrite	document_window	gui	window	routing
 run_drc	refusal_needs	Pcb	core	active document	routing
 run_erc	bridge	Erc(Run)	core	active document,settings	handler
+run_erc	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin,settings	handler
 run_erc	in_window_rewrite	document_window	gui	window	routing
 run_erc	refusal_needs	Sheets	core	active document	routing
 run_notebook_cells	operand_handler	run_operands: named document	core	origin,settings	handler

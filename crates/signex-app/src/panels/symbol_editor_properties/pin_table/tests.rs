@@ -288,3 +288,23 @@ fn an_empty_paste_box_offers_nothing_to_apply() {
     let apply = word(&fx, ids::EDITORS_PIN_TABLE_PASTE_APPLY);
     assert!(messages_on_click(tab_view(&sym, &ui, &fx), TAB, &apply).is_empty());
 }
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in the bulk
+/// bar's Length.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_bulk_length() {
+    use crate::keypad_probe::{keypad_decimal_in, last_typed};
+    let fx = Fixture::new();
+    let sym = ctx(opamp_pins(), SymbolEditorSelection::None);
+    let mut ui = PinTableUi::default();
+    ui.checked.extend([1]);
+    ui.bulk.length = "77".into();
+    let messages = keypad_decimal_in(|| tab_view(&sym, &ui, &fx), TAB, "77");
+    let typed = last_typed(messages, |m| match m {
+        PanelMsg::SymbolProps(SymbolPropsMsg::PinTable(PinTableMsg::BulkLengthChanged(text))) => {
+            Some(text)
+        }
+        _ => None,
+    });
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}

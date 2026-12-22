@@ -38,6 +38,7 @@ fn land(app: &mut Signex, path: &Path, revision: u64) {
         sequence: 0,
         result: Ok(SaveOutcome::Written),
         recovery_hold: None,
+        run_inside: None,
     })));
 }
 

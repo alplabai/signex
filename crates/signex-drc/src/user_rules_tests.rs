@@ -664,6 +664,7 @@ fn position(kind: ViolationKind) -> usize {
         ViolationKind::PocketOverlap => 21,
         ViolationKind::PocketCopper => 22,
         ViolationKind::PartOutsideBoard => 23,
+        ViolationKind::MissingBoardOutline => 24,
     }
 }
 
@@ -694,6 +695,7 @@ fn all_lists_every_kind_in_declaration_order() {
         ViolationKind::PocketOverlap,
         ViolationKind::PocketCopper,
         ViolationKind::PartOutsideBoard,
+        ViolationKind::MissingBoardOutline,
     ];
     assert_eq!(ViolationKind::ALL.len(), every.len());
     for (i, kind) in every.into_iter().enumerate() {

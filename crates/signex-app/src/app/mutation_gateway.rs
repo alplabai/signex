@@ -59,26 +59,32 @@ impl Signex {
         clear_overlay_cache: bool,
         update_selection_info: bool,
     ) -> (MutationOutcome, Option<String>) {
-        // A channel tab of a repeated sheet is a compiled view (#1279).
-        if !commands.is_empty()
-            && let Some(reason) = self.refuse_if_channel_view()
-        {
-            return (MutationOutcome::Failed, Some(reason));
-        }
-        if !commands.is_empty()
-            && let Some(reason) = self.refuse_edit_path_if_leased()
-        {
-            return (MutationOutcome::Failed, Some(reason));
-        }
-        let recorded = self.sheet_edit_to_record(&commands);
-        let edit = self.document_state.execute_batch_on_edit_path(commands);
-        let done = self.project_sheet_edit(edit, clear_overlay_cache, update_selection_info);
-        if done.0 == MutationOutcome::Changed
-            && let Some(commands) = recorded
-        {
-            self.note_sheet_edit(commands);
-        }
-        done
+        // The bare call is this module's free fn of the same name.
+        let (outcome, refusal, _) = apply_engine_commands_reporting(
+            self,
+            commands,
+            clear_overlay_cache,
+            update_selection_info,
+        );
+        (outcome, refusal)
+    }
+
+    /// [`Self::apply_engine_commands_reporting`] that also hands back the
+    /// engine notices the batch raised, as
+    /// [`Self::apply_engine_command_noticing`] does for one command. Its body
+    /// calls the module's free fn `apply_engine_commands_reporting`, not the
+    /// method.
+    pub(crate) fn apply_engine_commands_noticing(
+        &mut self,
+        commands: Vec<signex_engine::Command>,
+        clear_overlay_cache: bool,
+        update_selection_info: bool,
+    ) -> (
+        MutationOutcome,
+        Option<String>,
+        Vec<signex_engine::EngineNotice>,
+    ) {
+        apply_engine_commands_reporting(self, commands, clear_overlay_cache, update_selection_info)
     }
 
     /// Project an edit's events on the active canvas; its outcome and refusal.
@@ -375,6 +381,48 @@ impl Signex {
             docs.active_path,
         );
     }
+}
+
+/// The body of both batch methods: [`Signex::apply_engine_commands_reporting`]
+/// drops the notices, [`Signex::apply_engine_commands_noticing`] keeps them.
+/// Its name is the listed edit-tail wrapper's (scripts/sheet-change-wrappers.txt).
+fn apply_engine_commands_reporting(
+    app: &mut Signex,
+    commands: Vec<signex_engine::Command>,
+    clear_overlay_cache: bool,
+    update_selection_info: bool,
+) -> (
+    MutationOutcome,
+    Option<String>,
+    Vec<signex_engine::EngineNotice>,
+) {
+    // A channel tab of a repeated sheet is a compiled view (#1279).
+    if !commands.is_empty()
+        && let Some(reason) = app.refuse_if_channel_view()
+    {
+        return (MutationOutcome::Failed, Some(reason), Vec::new());
+    }
+    if !commands.is_empty()
+        && let Some(reason) = app.refuse_edit_path_if_leased()
+    {
+        return (MutationOutcome::Failed, Some(reason), Vec::new());
+    }
+    let recorded = app.sheet_edit_to_record(&commands);
+    let mark = app.document_state.edit_engine().map(|e| e.notice_mark());
+    let edit = app.document_state.execute_batch_on_edit_path(commands);
+    // An open transaction holds the notices until its commit (no event).
+    let notices = match (app.document_state.edit_engine(), mark) {
+        (Some(engine), Some(mark)) if engine.in_transaction() => engine.notices_since(mark),
+        _ => engine_notices_of(&edit.events),
+    };
+    let (outcome, refusal) =
+        app.project_sheet_edit(edit, clear_overlay_cache, update_selection_info);
+    if outcome == MutationOutcome::Changed
+        && let Some(commands) = recorded
+    {
+        app.note_sheet_edit(commands);
+    }
+    (outcome, refusal, notices)
 }
 
 /// The engine's own notices among an edit's events, in order.

@@ -29,7 +29,8 @@ fn track(n: u128, y: f64, net: u32) -> Segment {
 }
 
 /// Two tracks 0.4 mm apart centre to centre: a 0.15 mm gap, under the
-/// default 0.2 mm; a third 5 mm away.
+/// default 0.2 mm; a third 5 mm away. An outline clear of the copper, so no
+/// run here is about a missing outline (#4095).
 fn board() -> PcbBoard {
     PcbBoard {
         sketch: None,
@@ -40,7 +41,12 @@ fn board() -> PcbBoard {
         version: 1,
         generator: "signex-test".into(),
         thickness: 1.6,
-        outline: Vec::new(),
+        outline: vec![
+            Point::new(-20.0, -20.0),
+            Point::new(30.0, -20.0),
+            Point::new(30.0, 30.0),
+            Point::new(-20.0, 30.0),
+        ],
         layers: Vec::new(),
         setup: None,
         nets: Vec::new(),

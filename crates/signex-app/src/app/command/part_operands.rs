@@ -209,7 +209,7 @@ fn part_designator(
     // the cached scan a person's drop may wait on is left alone.
     let docs = &app.document_state;
     let project = match docs.document_project(sheet).map(|p| p.id) {
-        Some(id) => Some((id, app.edit_project_set(sheet)?)),
+        Some(id) => Some((id, app.edit_project_numbers(sheet)?)),
         None => None,
     };
     let scan = project.as_ref().map(|(id, set)| {

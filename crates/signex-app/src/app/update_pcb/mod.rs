@@ -16,6 +16,8 @@ mod execute;
 mod fix;
 mod headless;
 mod new_pcb;
+// #4168: a command client's board, made behind the person's tab.
+mod new_pcb_behind;
 // #1489: the rules the schematic's Net Parameters directives ask for.
 pub(crate) mod rules_from_schematic;
 mod state;
@@ -26,11 +28,15 @@ mod update;
 pub(crate) use command::update_pcb_from_schematic;
 pub(crate) use design::DesignSnapshot;
 pub(crate) use new_pcb::new_board_path;
+pub use new_pcb_behind::NewPcbBehindChecked;
+use new_pcb_behind::NewPcbTab;
 pub use state::UpdatePcbState;
 pub(crate) use state::{BoardStatus, Phase, UpdatePcbCore, UpdatePcbRun, file_name};
 pub use table::{RowAction, RowFilter, TableGroup};
 pub(crate) use target::PcbSyncLabel;
 
+#[cfg(test)]
+mod dialog_group_tests;
 #[cfg(test)]
 mod in_sync_tests;
 #[cfg(test)]
@@ -38,7 +44,11 @@ mod layer_notice_tests;
 #[cfg(test)]
 mod operand_tests;
 #[cfg(test)]
+mod operand_undo_group_tests;
+#[cfg(test)]
 mod rules_only_tests;
+#[cfg(test)]
+mod run_scope_tests;
 #[cfg(test)]
 mod tests;
 
@@ -177,4 +187,8 @@ pub enum UpdatePcbMsg {
         /// setup's summary line, which the board's toast names (#3475).
         setup_summary: Option<String>,
     },
+    /// The disk check of a board made behind the person's tab finished
+    /// (#4168): the board is made or refused, and the command client that
+    /// asked is answered.
+    NewPcbBehindChecked(Box<NewPcbBehindChecked>),
 }

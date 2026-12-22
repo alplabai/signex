@@ -85,6 +85,8 @@ pub fn run_with_bodies(
         skipped_drawings: super::drawings::skipped_drawings(board),
         edge_unchecked,
         failed_fills: fills.failed_fills(),
+        // A full run notes a missing outline (`missing_outline`, #4095).
+        edge_rules_unchecked: Vec::new(),
     }
 }
 

@@ -250,11 +250,14 @@ fn a_headless_run_is_an_agent_with_this_process_as_its_pid() {
     assert_eq!(app.agent.origin, Origin::Person, "put back");
 }
 
-/// The pick marker of a net-class assignment carries no group (#2171), so an
-/// agent's `assign_net_class` is not an agent step yet: it has no label and
-/// `revert` cannot name it. `docs/AGENT_EDITS.md`, "Known limits".
+/// The pick marker of a net-class assignment carries no group of the sheet
+/// (#2171): it stays a pick. Its class step is the command client's step by
+/// #4078 part (b): a run that stepped only the project's histories gets a
+/// group of its own, labelled with the client's origin, whose one document
+/// is the project file, so `revert` takes it back by that file.
+/// `docs/AGENT_EDITS.md`, "Known limits".
 #[test]
-fn an_agents_net_class_pick_stays_a_pick_with_no_group_or_label() {
+fn an_agents_net_class_pick_stays_a_pick_and_its_class_step_is_the_clients_group() {
     let mut app = app_at_work();
     app.document_state.projects[0].data.net_classes =
         vec![signex_types::net_class::NetClass::named("Power")];
@@ -269,8 +272,19 @@ fn an_agents_net_class_pick_stays_a_pick_with_no_group_or_label() {
 
     assert_eq!(reply["status"], "ran", "{reply}");
     assert_eq!(top_group(&app, "a.snxsch"), None);
-    assert!(app.document_state.agent_edits.labels.is_empty());
-    assert!(app.document_state.agent_edits.origins.is_empty());
+    let group = reply["data"]["group"].as_u64().expect("a group");
+    let group = signex_engine::UndoGroupId::new(group);
+    let edits = &app.document_state.agent_edits;
+    let labelled: Vec<_> = edits.labels.keys().copied().collect();
+    assert_eq!(labelled, [group], "exactly one group, the reply's");
+    let origins: Vec<_> = edits.origins.iter().collect();
+    assert_eq!(origins, [(&group, &Origin::agent(Some(4242)))]);
+    let project = app.document_state.projects[0].path.clone();
+    assert_eq!(
+        app.document_state.recorded_group_documents(group),
+        Some(vec![project]),
+        "its only member is the project file"
+    );
 }
 
 /// The reason the person's own run of `name` on sheet `a` is refused with.

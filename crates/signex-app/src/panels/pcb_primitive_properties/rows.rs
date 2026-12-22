@@ -309,12 +309,27 @@ pub(super) fn field<'a>(
     look: Look<'a>,
 ) -> Element<'a, PanelMsg> {
     let input = input(common, field, value, look).style(form_look::text_input_style);
-    match unit {
+    let line = match unit {
         Some(unit) => row![input, text(unit).size(TS.dense).color(look.muted)]
             .spacing(SP.s)
             .align_y(iced::Alignment::Center)
             .boxed(),
         None => input.boxed(),
+    };
+    keypad_point(field, line)
+}
+
+/// `line` with the keypad's decimal key typing `.` on a comma layout when
+/// `field` takes a decimal number (#2182); text and whole numbers as they
+/// are.
+pub(super) fn keypad_point<'a>(
+    field: PrimitiveField,
+    line: Element<'a, PanelMsg>,
+) -> Element<'a, PanelMsg> {
+    if field.takes_decimal() {
+        signex_widgets::numpad_point::numpad_point(line)
+    } else {
+        line
     }
 }
 

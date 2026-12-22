@@ -2,14 +2,14 @@
 //! written rule, and the board objects a rule applies to (its scope
 //! preview).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use signex_types::pcb::PcbBoard;
 
 use pcb_geom::{ItemRef, collect_copper};
 
 use crate::user_rules::{CopperObject, LimitKind};
-use crate::{DrcReport, DrcRules};
+use crate::{DrcReport, DrcRules, UserRule};
 
 /// What one run found for one written rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -42,6 +42,22 @@ impl DrcReport {
             if entry.worst.is_none_or(|(m, r)| past > (m - r).abs()) {
                 entry.worst = Some((v.measured_nm, v.required_nm));
             }
+        }
+        out
+    }
+
+    /// The ids of the rules this run could not check, so their lack of
+    /// findings is no pass: the edge rules a board with no outline left
+    /// unchecked (#4095), and every written board-edge rule when the edge
+    /// check was skipped for an outline point that did not convert (#3764).
+    pub fn rules_not_checked(&self) -> BTreeSet<String> {
+        let mut out: BTreeSet<String> = self.edge_rules_unchecked.iter().cloned().collect();
+        if self.edge_unchecked.is_some() {
+            out.extend(
+                (self.rules.user_rules())
+                    .filter(|rule| rule.limit(LimitKind::MinEdgeClearance).is_some())
+                    .map(UserRule::id),
+            );
         }
         out
     }

@@ -17,6 +17,7 @@ use signex_types::document_id::DocumentId;
 use signex_types::project::ChannelNaming;
 use signex_types::schematic::SchematicSheet;
 
+use crate::app::agent::{RunFolders, assemble_project_sheets_for_run};
 use crate::app::block_diagram::SyncFound;
 use crate::app::design_read::DesignGraph;
 use crate::app::engine_ids::app_ids;
@@ -60,6 +61,9 @@ pub(crate) struct SyncJob {
     /// A regenerate marks unlinked a block whose sheet left the project
     /// (`unlink=apply`); with `false` it is listed as skipped instead.
     pub(crate) unlink: bool,
+    /// A headless run's folders: a sheet outside them is not read, and the
+    /// run is refused whole as for any sheet that cannot be read.
+    pub(crate) run: Option<RunFolders>,
 }
 
 impl SyncJob {
@@ -117,12 +121,11 @@ impl SyncJob {
     }
 
     fn derive(&self) -> Result<DerivedDiagram, Translatable> {
-        let mut set = project_sheets::assemble_project_sheets_from(
-            &self.open,
-            &self.pages,
-            &self.root,
-            self.fold,
-        );
+        let (open, pages, root) = (&self.open, &self.pages, &self.root);
+        let mut set = match &self.run {
+            Some(run) => assemble_project_sheets_for_run(open, pages, root, self.fold, Some(run)),
+            None => project_sheets::assemble_project_sheets_from(open, pages, root, self.fold),
+        };
         if let Some((path, why)) = set.unreadable.first() {
             return Err(
                 Translatable::new(ids::PROJECT_BLOCK_DIAGRAM_SHEET_UNREADABLE)

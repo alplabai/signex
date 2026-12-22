@@ -154,18 +154,21 @@ impl Signex {
         self.extensions.observe_context(now);
     }
 
-    /// One frame tick while a context change is owed, so changes made
-    /// within a frame reach the extensions as one message.
+    /// One frame tick while a context change or an agent connections
+    /// change (#4179) is owed, so changes made within a frame reach the
+    /// extensions as one message.
     pub(crate) fn extension_context_subscription(&self) -> Subscription<Message> {
-        if self.extensions.is_context_owed() {
+        if self.extensions.is_context_owed() || self.extensions.is_agent_connections_owed() {
             iced::window::frames().map(|_| Message::Ui(UiMsg::ExtensionContextTicked))
         } else {
             Subscription::none()
         }
     }
 
-    /// The frame tick: deliver the owed change.
+    /// The frame tick: deliver the owed context change, then the owed agent
+    /// connections change.
     pub(crate) fn deliver_extension_context(&mut self) -> Task<Message> {
-        self.extensions.deliver_context()
+        let context = self.extensions.deliver_context();
+        Task::batch([context, self.extensions.deliver_agent_connections()])
     }
 }

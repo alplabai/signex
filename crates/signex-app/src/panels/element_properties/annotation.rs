@@ -325,7 +325,14 @@ impl<'a> Rows<'a> {
     /// A box showing `value` or its draft; typing applies once it parses.
     pub fn input(&self, field: AnnotationField, value: String) -> Element<'a, PanelMsg> {
         // On whole pixels, so the 1 px refused border is drawn crisp.
-        crate::styles::pixel_snap(self.input_box(field, value, String::new()).boxed())
+        let input = crate::styles::pixel_snap(self.input_box(field, value, String::new()).boxed());
+        // Every field but the override text is a number: the keypad's
+        // decimal key types `.` on a comma layout too (#2182).
+        if field == AnnotationField::OverrideText {
+            input
+        } else {
+            signex_widgets::numpad_point::numpad_point(input)
+        }
     }
 
     /// The paused tool's Override box: empty until typed in, with the
@@ -556,5 +563,46 @@ impl<'a> Rows<'a> {
             .padding([SP.s, SP.l])
             .width(Length::Fill)
             .boxed()
+    }
+}
+
+#[cfg(test)]
+mod keypad_tests {
+    use super::*;
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in each
+    /// number box of an annotation drawing, each its own case; the
+    /// override text is left out (it is text).
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_each_number_box() {
+        let (app, _boot) = crate::app::Signex::new();
+        let id = uuid::Uuid::from_u128(5);
+        for field in [
+            AnnotationField::BezierPoint(0, Axis::X),
+            AnnotationField::DimensionPoint(false, Axis::Y),
+            AnnotationField::TableTextSize,
+            AnnotationField::TableCellPadding,
+            AnnotationField::CurveCenter(Axis::X),
+            AnnotationField::CurveRadius(Axis::Y),
+            AnnotationField::CurveAngle(true),
+            AnnotationField::CurveCorner(false, Axis::X),
+            AnnotationField::CornerRadius,
+        ] {
+            let mut ctx = app.document_view.panel_ctx.clone();
+            ctx.annotation.draft = Some((id, field, "77".into()));
+            let rows = Rows { ctx: &ctx, id };
+            let messages =
+                crate::keypad_probe::keypad_decimal_into(|| rows.input(field, String::new()));
+            let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+                PanelMsg::Annotation(AnnotationPanelMsg::FieldTyped(f, text)) if f == field => {
+                    Some(text)
+                }
+                _ => None,
+            });
+            assert!(
+                typed.contains('.') && !typed.contains(','),
+                "{field:?}: {typed:?}"
+            );
+        }
     }
 }

@@ -100,7 +100,7 @@ fn substituted_font_marks(app: &Signex, path: &Path) -> Vec<MarkInput> {
     for text in texts.iter() {
         let anchor = MarkAnchor::Object(text.item);
         marks.push(MarkInput {
-            anchor,
+            anchor: anchor.clone(),
             kind: MarkKind::DashedOutline,
             tone: MarkTone::Warning,
         });
@@ -144,7 +144,7 @@ fn device_sheet_marks(app: &Signex, path: &Path) -> Vec<MarkInput> {
             "name" => facts.sheet_name.as_str()
         );
         marks.push(MarkInput {
-            anchor,
+            anchor: anchor.clone(),
             kind: MarkKind::Link(link.into_string()),
             tone: MarkTone::Accent,
         });

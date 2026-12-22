@@ -3,8 +3,10 @@
 
 use crate::support;
 
+use std::path::PathBuf;
+
 use serde_json::{Value, json};
-use support::{fixture, jsonl, run_cli, snapshot, temp_root};
+use support::{fixture, jsonl, list_sheets, run_cli, snapshot, temp_root};
 
 fn statuses(lines: &[Value]) -> Vec<&str> {
     lines
@@ -367,4 +369,133 @@ fn a_document_given_as_a_path_is_confined_but_an_id_is_not() {
     // An id reaches the app untouched: it names no open document, and says so.
     let unknown = out.lines[2]["reason"].as_str().unwrap();
     assert!(unknown.contains("no document has the id"), "{unknown}");
+}
+
+/// The `path`s of the `sheets` a `document_info` line answers.
+fn sheet_paths(line: &Value) -> Vec<&str> {
+    line["data"]["sheets"]
+        .as_array()
+        .unwrap_or_else(|| panic!("a sheet list: {line}"))
+        .iter()
+        .filter_map(|sheet| sheet["path"].as_str())
+        .collect()
+}
+
+/// #4186: `document_info` on a project lists its sheets, though the call
+/// names only the project file.
+#[test]
+fn a_projects_document_info_lists_its_sheet() {
+    let (_guard, root) = temp_root();
+    let fx = fixture(&root);
+
+    let line = project_info(&fx, &[]);
+
+    let sheet = fx.sheet.display().to_string();
+    assert_eq!(sheet_paths(&line), [sheet.as_str()], "{line}");
+}
+
+/// The answer line of the project's `document_info` in a headless run on
+/// `fx`, with the run's `flags`.
+fn project_info(fx: &support::Fixture, flags: &[&str]) -> Value {
+    project_answer(fx, "document_info", flags)
+}
+
+/// The answer line of query `id` on the project in a headless run on `fx`,
+/// with the run's `flags`.
+fn project_answer(fx: &support::Fixture, id: &str, flags: &[&str]) -> Value {
+    let info = json!({"id": id, "args": {"document": "demo.snxprj"}});
+    let mut args = vec!["run", fx.project.to_str().unwrap()];
+    args.extend_from_slice(flags);
+    let out = run_cli(&args, jsonl(&[info]));
+    assert_eq!(statuses(&out.lines), ["answered"], "{}", out.stderr);
+    out.lines[0].clone()
+}
+
+/// A valid sheet, a copy of the fixture's, in a folder outside the run's.
+fn outside_sheet(fx: &support::Fixture) -> (tempfile::TempDir, PathBuf) {
+    let (guard, other) = temp_root();
+    let outside = other.join("outside.snxsch");
+    std::fs::copy(&fx.sheet, &outside).expect("copy");
+    (guard, outside)
+}
+
+/// #4186: a project's sheet list is limited by the run's folders: a sheet the
+/// project lists outside them is not in `document_info`'s `sheets`, and is
+/// once its folder is allowed.
+#[test]
+fn a_projects_document_info_lists_no_sheet_outside_the_runs_folders() {
+    let (_guard, root) = temp_root();
+    let fx = fixture(&root);
+    let (_other, outside) = outside_sheet(&fx);
+    list_sheets(&fx, &[&outside]);
+    let folder = outside.parent().expect("a folder").display().to_string();
+    let outside = outside.display().to_string();
+
+    let line = project_info(&fx, &[]);
+    let allowed = project_info(&fx, &["--allow-path", &folder]);
+
+    let sheet = fx.sheet.display().to_string();
+    assert_eq!(sheet_paths(&line), [sheet.as_str()], "{line}");
+    let data = line["data"].to_string();
+    assert!(!data.contains("outside.snxsch"), "{line}");
+    let listed = sheet_paths(&allowed);
+    assert!(listed.contains(&outside.as_str()), "{allowed}");
+    assert!(listed.contains(&sheet.as_str()), "{allowed}");
+}
+
+/// #4186: a link inside the run's folder to a sheet outside them is judged
+/// where it leads, and is not listed.
+#[cfg(unix)]
+#[test]
+fn a_projects_document_info_lists_no_link_to_a_sheet_outside() {
+    let (_guard, root) = temp_root();
+    let fx = fixture(&root);
+    let (_other, outside) = outside_sheet(&fx);
+    let link = fx.dir.join("linked.snxsch");
+    std::os::unix::fs::symlink(&outside, &link).expect("link");
+    list_sheets(&fx, &[&link]);
+
+    let line = project_info(&fx, &[]);
+
+    let sheet = fx.sheet.display().to_string();
+    assert_eq!(sheet_paths(&line), [sheet.as_str()], "{line}");
+}
+
+/// #4187: `project_settings` lists the project's sheet by its stored `file`
+/// and its `path` read from the project folder, though the call names only
+/// the project file.
+#[test]
+fn project_settings_lists_the_projects_sheet() {
+    let (_guard, root) = temp_root();
+    let fx = fixture(&root);
+
+    let line = project_answer(&fx, "project_settings", &[]);
+
+    let sheet = fx.sheet.display().to_string();
+    assert_eq!(sheet_paths(&line), [sheet.as_str()], "{line}");
+    assert_eq!(line["data"]["sheets"][0]["file"], "main.snxsch", "{line}");
+}
+
+/// #4187: `project_settings` lists no sheet outside the run's folders, and
+/// lists it once its folder is allowed.
+#[test]
+fn project_settings_lists_no_sheet_outside_the_runs_folders() {
+    let (_guard, root) = temp_root();
+    let fx = fixture(&root);
+    let (_other, outside) = outside_sheet(&fx);
+    list_sheets(&fx, &[&outside]);
+    let folder = outside.parent().expect("a folder").display().to_string();
+    let outside = outside.display().to_string();
+
+    let line = project_answer(&fx, "project_settings", &[]);
+    let allowed = project_answer(&fx, "project_settings", &["--allow-path", &folder]);
+
+    let sheet = fx.sheet.display().to_string();
+    assert_eq!(sheet_paths(&line), [sheet.as_str()], "{line}");
+    assert!(
+        !line["data"].to_string().contains("outside.snxsch"),
+        "{line}"
+    );
+    let listed = sheet_paths(&allowed);
+    assert_eq!(listed, [sheet.as_str(), outside.as_str()], "{allowed}");
 }

@@ -386,7 +386,7 @@ fn readmit_stock_copies(app: &mut Signex, path: &std::path::Path) -> Task<Messag
     if copies.is_empty() {
         return Task::none();
     }
-    crate::library::mount::spawn_pending_mounts(copies)
+    app.spawn_library_mounts(copies)
 }
 
 fn handle_close_library(app: &mut Signex, path: std::path::PathBuf) -> Task<Message> {

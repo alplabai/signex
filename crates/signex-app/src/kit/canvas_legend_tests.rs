@@ -162,6 +162,37 @@ fn the_card_has_the_chip_radius() {
     assert_eq!(card.border.color, pill.border.color);
 }
 
+/// The legend an extension reaches under `extension::kit::canvas_legend`
+/// is the app's: built from those paths alone, its cards lay out where the
+/// app's own do, in both Graphite themes.
+#[test]
+fn the_extension_path_draws_the_apps_legend() {
+    use crate::extension::kit::canvas_legend as public;
+    let size = iced::Size::new(900.0, 600.0);
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let tokens = theme_tokens(id);
+        let rows: Vec<public::LegendRow<'static>> = vec![
+            public::LegendRow {
+                glyph: public::LegendGlyph::Swatch,
+                text: UserText::new("Added, not kept yet").into(),
+                ink: Color::BLACK,
+            },
+            public::LegendRow {
+                glyph: public::LegendGlyph::Swatch,
+                text: UserText::new("Second").into(),
+                ink: Color::BLACK,
+            },
+        ];
+        let theirs = public::canvas_legend::<()>(&tokens, TextScale::DEFAULT, rows);
+        let ours = canvas_legend::<()>(&tokens, TextScale::DEFAULT, self::rows());
+        assert_eq!(
+            lay_out_frames(theirs, size),
+            lay_out_frames(ours, size),
+            "{id:?}"
+        );
+    }
+}
+
 #[test]
 fn a_click_on_the_legend_publishes_nothing() {
     let tokens = theme_tokens(ThemeId::GraphiteLight);

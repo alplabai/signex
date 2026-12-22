@@ -40,6 +40,7 @@ pub(super) const REUSE: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::NONE,
         operands: SAVE_SNIPPET,
+        path_keys: super::path_keys::SAVED_SNIPPET,
         ..CommandMetadata::DEFAULT
     },
     // A snippet placed as a design block: one undo step.
@@ -52,6 +53,7 @@ pub(super) const REUSE: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::MUTATES,
         operands: PLACE_SNIPPET,
+        path_keys: super::path_keys::PLACED_SNIPPET,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -64,6 +66,7 @@ pub(super) const REUSE: &[CommandMetadata] = &[
         // A query with no operands: it answers headless too.
         flags: CommandFlags::RUNS_HEADLESS,
         capability: Some(crate::capability::Capability::Read),
+        path_keys: super::path_keys::SNIPPET_LIST,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -76,6 +79,7 @@ pub(super) const REUSE: &[CommandMetadata] = &[
         flags: CommandFlags::NONE,
         operands: LIST_TEMPLATES,
         capability: Some(crate::capability::Capability::Read),
+        path_keys: super::path_keys::TEMPLATE_LIST,
         ..CommandMetadata::DEFAULT
     },
 ];

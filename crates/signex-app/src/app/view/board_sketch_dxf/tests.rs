@@ -249,3 +249,19 @@ fn the_layer_pickers_word_each_target_once() {
     let worded = super::TARGET_LABELS.with(std::cell::Cell::get);
     assert_eq!(worded, dialog.target_choices().len());
 }
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in Scale.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_scale() {
+    let mut dialog = lid();
+    dialog.scale = "77".into();
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let i18n = I18n::en_us();
+    let messages =
+        crate::keypad_probe::keypad_decimal_into(|| super::scale_input(&dialog, &tokens, &i18n));
+    let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+        SketchDxfMsg::ScaleEdited(text) => Some(text),
+        _ => None,
+    });
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}

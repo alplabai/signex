@@ -15,7 +15,11 @@ use uuid::Uuid;
 use super::edit::ImageFieldEdit;
 use super::relink::RelinkScope;
 use crate::app::{Message, Signex};
+use crate::canvas::GripMove;
 use crate::panels::{ImagePanelField, ImagePanelState};
+
+/// An image's box as its handles drag it: top-left corner and size.
+type ImageBox = (signex_types::schematic::Point, (f64, f64));
 
 /// What happened in Properties ▸ Image.
 #[derive(Debug, Clone)]
@@ -74,14 +78,14 @@ impl Signex {
         remove_image(self, id)
     }
 
-    /// A handle drag dropped the image `id` with this box: one edit.
+    /// A handle drag dropped the image `id`: one edit of the box, over the
+    /// image as it is now; a cancelled drop shows why.
     pub(super) fn image_handle_dropped(
         &mut self,
         id: Uuid,
-        position: signex_types::schematic::Point,
-        size: (f64, f64),
-    ) {
-        image_handle_dropped(self, id, position, size)
+        moved: GripMove<ImageBox>,
+    ) -> Task<Message> {
+        image_handle_dropped(self, id, moved)
     }
 
     /// The Projects tree's `assets/images/` row of `file` was pressed.
@@ -219,16 +223,21 @@ fn remove_image(app: &mut Signex, id: Uuid) {
     }
 }
 
-fn image_handle_dropped(
-    app: &mut Signex,
-    id: Uuid,
-    position: signex_types::schematic::Point,
-    size: (f64, f64),
-) {
-    app.panel_image_edit(
-        id,
-        ImageFieldEdit::Image(ImageEdit::Bounds { position, size }),
-    );
+/// Only the box values the drag changed are written, over the image as it
+/// is at the release (`GripMove::onto`): a move or a typed size made while
+/// the handle was held stays, or the drop is cancelled when it touched what
+/// the drag changes or the image is gone.
+fn image_handle_dropped(app: &mut Signex, id: Uuid, moved: GripMove<ImageBox>) -> Task<Message> {
+    let current = (app.image_on_edit_sheet(id).ok())
+        .map(|image| (image.position, (image.width, image.height)));
+    match moved.onto(current.as_ref()) {
+        Ok((position, size)) => {
+            let edit = ImageFieldEdit::Image(ImageEdit::Bounds { position, size });
+            app.panel_image_edit(id, edit);
+            Task::none()
+        }
+        Err(why) => app.grip_drop_cancelled(why),
+    }
 }
 
 fn pick_project_asset(app: &mut Signex, file: &str) -> Task<Message> {

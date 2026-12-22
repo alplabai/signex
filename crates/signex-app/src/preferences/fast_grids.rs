@@ -139,11 +139,14 @@ fn mm_field<'a>(
         .width(Length::Fill)
         .style(crate::kit::form::frameless_input(ink4, ink, ink));
     let frame = styles::field(t, false);
-    container(input)
+    let field = container(input)
         .padding([SP.s, SP.m])
         .width(Length::Fixed(FIELD_W))
         .style(edged(frame, refused, err))
-        .boxed()
+        .boxed();
+    // A grid in mm: the keypad's decimal key types `.` on a comma layout too
+    // (#2182).
+    signex_widgets::numpad_point::numpad_point(field)
 }
 
 #[cfg(test)]
@@ -161,5 +164,24 @@ mod tests {
         assert_eq!(plain(mil_readout("2.54", &en)), "100 mil");
         assert_eq!(plain(mil_readout("0.0000001", &en)), "—");
         assert_eq!(plain(mil_readout("abc", &en)), "—");
+    }
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in each
+    /// fast grid field.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_each_fast_grid() {
+        let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+        for index in 0..FAST_GRIDS_MM.len() {
+            let messages =
+                crate::keypad_probe::keypad_decimal_into(|| mm_field(index, "77", false, &tokens));
+            let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+                PrefMsg::DraftFastGrid(i, text) if i == index => Some(text),
+                _ => None,
+            });
+            assert!(
+                typed.contains('.') && !typed.contains(','),
+                "grid {index}: {typed:?}"
+            );
+        }
     }
 }

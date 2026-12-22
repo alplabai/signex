@@ -123,6 +123,10 @@ pub enum RuleKind {
     /// connection (ADR-0002 D5.1), so the netlist keeps them apart; this rule
     /// tells the user to add the wire.
     PinsTouchNotConnected,
+    /// A pin under a no-connect marker that a wire end, junction or label
+    /// also puts on a net: the marker says open, the wiring says connected
+    /// (#4162).
+    NoConnectOnConnectedPin,
     /// A wire fed through a bus entry carries no member label, so it joins no
     /// member net of the bus.
     BusEntryUnlabeled,
@@ -255,6 +259,7 @@ impl RuleKind {
             RuleKind::AmbiguousLabelAnchor => "Ambiguous label anchor",
             RuleKind::PinTypeConflict => "Pin type conflict",
             RuleKind::PinsTouchNotConnected => "Pins touch but are not connected",
+            RuleKind::NoConnectOnConnectedPin => "No-connect marker on a connected pin",
             RuleKind::BusEntryUnlabeled => "Bus entry without a member label",
             RuleKind::BusMemberNotInBus => "Label is not a member of its bus",
             RuleKind::BusUnnamed => "Bus name missing or invalid",
@@ -318,7 +323,7 @@ impl RuleKind {
     }
 
     /// Every built-in rule, in the order the ERC dialog lists them.
-    pub const ALL: [RuleKind; 54] = [
+    pub const ALL: [RuleKind; 55] = [
         RuleKind::UnusedPin,
         RuleKind::DuplicateRefDesignator,
         RuleKind::HierPortDisconnected,
@@ -333,6 +338,7 @@ impl RuleKind {
         RuleKind::AmbiguousLabelAnchor,
         RuleKind::PinTypeConflict,
         RuleKind::PinsTouchNotConnected,
+        RuleKind::NoConnectOnConnectedPin,
         RuleKind::BusEntryUnlabeled,
         RuleKind::BusMemberNotInBus,
         RuleKind::BusUnnamed,
@@ -399,6 +405,7 @@ impl RuleKind {
             | RuleKind::OrphanLabel
             | RuleKind::AmbiguousLabelAnchor
             | RuleKind::PinsTouchNotConnected
+            | RuleKind::NoConnectOnConnectedPin
             | RuleKind::BusEntryUnlabeled
             | RuleKind::BusMemberNotInBus
             | RuleKind::BusUnnamed

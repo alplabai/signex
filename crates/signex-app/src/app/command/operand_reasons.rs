@@ -364,6 +364,10 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
              `document`, `start` and `end` — use Board Shape from Selection on \
              closed lines",
         ),
+        "route_net" => Some(
+            "`route_net` needs the operands `document` and `net` — route the \
+             net's connections with Interactive Routing",
+        ),
         "set_pad_shape" => Some(
             "`set_pad_shape` needs the operands `document`, `ids` and `shape`, \
              with `delta` for a trapezoid or `corners` for a custom pad — \

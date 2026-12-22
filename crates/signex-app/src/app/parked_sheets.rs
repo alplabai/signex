@@ -90,10 +90,16 @@ impl DocumentState {
                 &mut sheets.clean_before,
                 &mut sheets.dropped,
                 &mut sheets.boards,
+                &mut sheets.pick_sheets,
             ] {
                 for sheet in list.iter_mut().filter(|sheet| sheet.as_path() == old) {
                     *sheet = new.to_path_buf();
                 }
+            }
+            // #4175: the renamed board's Undo still reaches its Update PCB.
+            let reach = sheets.board_reach.as_mut();
+            if let Some(reach) = reach.filter(|reach| reach.board.as_path() == old) {
+                reach.board = new.to_path_buf();
             }
         }
     }

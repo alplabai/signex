@@ -10,7 +10,9 @@ is done.
 
 The mount is a stack of six layers, bottom to top:
 
-1. **Backdrop** (`SchematicBackdrop`) - paper, grid and sheet frame. It has no
+1. **Backdrop** (`SchematicBackdrop`) - paper, grid and sheet frame, images
+   behind the circuit, and the `Group` marks' washes, which lie under the
+   content (#4189); their dashed lines stay on the overlay. It has no
    `update`: `stack!` hands every event to every child, so a second handler
    would place two symbols per click.
 2. **Content shader** (`SchematicShaderProgram`) - the sheet content on the

@@ -166,13 +166,15 @@ fn rule_list<'a>(
         }
     };
     let mm = || unit(t!(i18n, ids::PANELS_NP_UNIT_MM), muted);
+    // Every rule value is a length or a current: the keypad's decimal key
+    // types `.` on a comma layout too (#2182).
     let boxed = |rule: NetRule, value: Option<f64>, width: f32| {
-        value_input(
+        signex_widgets::numpad_point::numpad_point(value_input(
             panel.shown(DraftField::Rule(rule), value),
             typed(rule),
             width,
             panel.refused_ink(DraftField::Rule(rule), ctx),
-        )
+        ))
     };
     let head = iced::widget::row![
         text(t!(i18n, ids::PANELS_NP_RULE))

@@ -59,6 +59,26 @@ impl CornerMode {
             .into_iter()
             .find(|m| m.token().eq_ignore_ascii_case(token))
     }
+
+    /// Every mode's token, in [`Self::ALL`] order: the names a command
+    /// lists and a refused corner names (#4161).
+    pub const TOKENS: [&'static str; 4] = [
+        Self::Ortho90.token(),
+        Self::Angle45Start.token(),
+        Self::Angle45End.token(),
+        Self::FreeAngle.token(),
+    ];
+
+    /// The second name a command takes for [`Self::FreeAngle`] (#4105).
+    pub const FREE_ANGLE_ALIAS: &'static str = "free";
+
+    /// The mode a command operand names: a [`Self::token`] or
+    /// [`Self::FREE_ANGLE_ALIAS`], any case. Every command that takes a
+    /// corner mode reads it here, so they take one set of names (#4161).
+    pub fn from_command_name(name: &str) -> Option<Self> {
+        let is_alias = name.trim().eq_ignore_ascii_case(Self::FREE_ANGLE_ALIAS);
+        Self::from_token(name).or(is_alias.then_some(Self::FreeAngle))
+    }
 }
 
 /// The leg order a rule draws, once its flip is applied.
@@ -265,6 +285,25 @@ mod tests {
             assert_eq!(mode.next(), CornerMode::ALL[(i + 1) % 4]);
         }
         assert_eq!(CornerMode::from_token("arc"), None);
+    }
+
+    /// #4161: a command takes every listed token, any case, and `free` for
+    /// any angle; nothing else, `direct` included.
+    #[test]
+    fn a_command_takes_the_listed_tokens_and_free() {
+        assert_eq!(CornerMode::TOKENS, CornerMode::ALL.map(CornerMode::token));
+        for mode in CornerMode::ALL {
+            let upper = mode.token().to_ascii_uppercase();
+            assert_eq!(CornerMode::from_command_name(mode.token()), Some(mode));
+            assert_eq!(CornerMode::from_command_name(&upper), Some(mode));
+        }
+        for alias in ["free", " FREE "] {
+            let mode = CornerMode::from_command_name(alias);
+            assert_eq!(mode, Some(CornerMode::FreeAngle), "{alias}");
+        }
+        for name in ["direct", "arc", "", "45"] {
+            assert_eq!(CornerMode::from_command_name(name), None, "{name}");
+        }
     }
 
     /// #2516: a drag mode bends by the drawing rule, and falls back to its

@@ -102,20 +102,26 @@ pub fn check_report<R: MessageRenderer + ?Sized>(
         .with_rule_set(Value::Object(rule_set))
 }
 
-/// `note`, one the run could not check, as a gap: coded by its catalog id.
+/// `note`, one the run could not check, as a gap: coded by [`gap_code`].
 fn coverage_gap<R: MessageRenderer + ?Sized>(note: &Translatable, i18n: &R) -> CoverageGap {
-    let code = note.id().map_or(UNCLASSIFIED_GAP, MessageId::as_str);
     CoverageGap {
-        code: code.to_string(),
+        code: gap_code(note).to_string(),
         message: note.render(i18n),
     }
+}
+
+/// The code of the gap `note` says: its catalog id, or
+/// [`UNCLASSIFIED_GAP`] for a note with none.
+fn gap_code(note: &Translatable) -> &'static str {
+    note.id().map_or(UNCLASSIFIED_GAP, MessageId::as_str)
 }
 
 /// What `report`'s run says beside its findings, in Run DRC's order:
 /// [`rule_notes`], then each keepout and each item it could not check,
 /// then each footprint copper drawing left out (#2912), then the
 /// board-edge check when it was skipped (#3764), then each pour whose fill
-/// could not be computed (#4013). The remarks included:
+/// could not be computed (#4013), then the edge rules a board with no
+/// outline left unchecked (#4095). The remarks included:
 /// `signex-batch`'s Validate says the same notes (#3675).
 pub fn run_notes(report: &DrcReport) -> Vec<Translatable> {
     (run_notes_by_level(report).into_iter())
@@ -123,33 +129,39 @@ pub fn run_notes(report: &DrcReport) -> Vec<Translatable> {
         .collect()
 }
 
-/// [`run_notes`], each with its [`NoteLevel`]: what the run could not
-/// check is incomplete.
+/// [`run_notes`], each with its [`NoteLevel`]: [`rule_notes`], then
+/// [`unchecked_notes`], each incomplete.
 pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> {
     let incomplete = |note| (NoteLevel::Incomplete, note);
     let mut out = rule_notes(&report.rules);
-    out.extend(
-        (report.skipped_keepouts.iter())
-            .map(skipped_keepout_warning)
-            .map(incomplete),
-    );
-    out.extend(report.skipped.iter().map(skipped_warning).map(incomplete));
-    out.extend(
-        (report.skipped_drawings.iter())
-            .map(skipped_drawing_warning)
-            .map(incomplete),
-    );
-    out.extend(
-        (report.edge_unchecked.as_ref())
-            .map(edge_skipped_warning)
-            .map(incomplete),
-    );
-    out.extend(
-        (report.failed_fills.iter())
-            .map(failed_fill_warning)
-            .map(incomplete),
-    );
+    out.extend(unchecked_notes(report).into_iter().map(incomplete));
     out
+}
+
+/// What `report`'s run could not check on the board, in Run DRC's order:
+/// each keepout and each item, each footprint copper drawing left out
+/// (#2912), the board-edge check when it was skipped (#3764), each pour
+/// whose fill could not be computed (#4013), then the edge rules a board
+/// with no outline left unchecked (#4095). The rules' own notes are
+/// [`rule_notes`]. A DRC fix is verified only by a run with none (#4165).
+pub fn unchecked_notes(report: &DrcReport) -> Vec<Translatable> {
+    let mut out: Vec<Translatable> = (report.skipped_keepouts.iter())
+        .map(skipped_keepout_warning)
+        .collect();
+    out.extend(report.skipped.iter().map(skipped_warning));
+    out.extend(report.skipped_drawings.iter().map(skipped_drawing_warning));
+    out.extend(report.edge_unchecked.as_ref().map(edge_skipped_warning));
+    out.extend(report.failed_fills.iter().map(failed_fill_warning));
+    out.extend(no_outline_warning(report));
+    out
+}
+
+/// The edge rules a board with no outline left unchecked (#4095), a gap
+/// whatever the missing-outline finding's waiver; `None` when there are
+/// none. Shared with Run DRC's Messages.
+pub fn no_outline_warning(report: &DrcReport) -> Option<Translatable> {
+    let rules = &report.edge_rules_unchecked;
+    (!rules.is_empty()).then(|| notes::edge_rules_not_checked(&rules.join(", ")))
 }
 
 /// A pour whose fill could not be computed (#4013); shared with Run DRC's
@@ -257,6 +269,7 @@ pub fn describe(v: &Violation) -> String {
         ViolationKind::PartOutsideBoard => {
             format!("part {} mm outside the board outline", mm(v.measured_nm))
         }
+        ViolationKind::MissingBoardOutline => "the board has no outline".to_string(),
     }
 }
 
@@ -287,6 +300,8 @@ fn worded(
             .or_else(|| crate::outside_board::describe_on(pcb, v))
             .or_else(|| crate::courtyard::describe_on(pcb, v))
     })
+    // A board with no outline names no net (#4095).
+    .or_else(|| crate::missing_outline::describe_on(v))
     .map(|named| format!("{named}{rule}"))
     .unwrap_or_else(|| {
         format!(
@@ -302,7 +317,8 @@ fn worded(
 /// written rule, the nets (or the part and its room) and where, as
 /// `DRC: <describe> (<rule>), <a> / <b> at (x, y) mm`. The place is in the
 /// edit frame, as the status bar shows the cursor (#4104): from `pcb`'s
-/// origin, else the model's zero, with Y up.
+/// origin, else the model's zero, with Y up. A finding that names no item
+/// (a board with no outline, #4095) has no place, so its line names none.
 pub fn messages_line(
     v: &Violation,
     pcb: Option<&PcbBoard>,
@@ -312,6 +328,9 @@ pub fn messages_line(
         .rule
         .as_ref()
         .map_or_else(String::new, |id| format!(" ({id})"));
+    if v.items.is_empty() {
+        return format!("DRC: {}", worded(pcb, v, net_names, &rule));
+    }
     let origin = pcb.map_or_else(BoardOrigin::default, |pcb| pcb.options.origin);
     let (x, y) = edit_frame_nm(v.at, origin);
     format!(

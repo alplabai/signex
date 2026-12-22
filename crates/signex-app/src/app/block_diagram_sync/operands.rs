@@ -191,6 +191,7 @@ impl Signex {
             fold,
             naming: project.data.schematic_design.channel_naming.clone(),
             unlink,
+            run: self.run_folders().cloned(),
         };
         Ok(Planned {
             job,
@@ -245,6 +246,7 @@ impl Signex {
             fold,
             naming: project.data.schematic_design.channel_naming.clone(),
             unlink: true,
+            run: self.run_folders().cloned(),
         })
     }
 }

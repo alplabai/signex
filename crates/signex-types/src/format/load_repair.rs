@@ -12,6 +12,8 @@ use uuid::Uuid;
 /// re-minted id needs the designators placed under it annotated again.
 pub(in crate::format) mod kind {
     pub const SYMBOL: &str = "symbol";
+    /// A parameter text on a symbol (`Symbol::field_texts`).
+    pub const FIELD_TEXT: &str = "field text";
     pub const WIRE: &str = "wire";
     pub const JUNCTION: &str = "junction";
     pub const LABEL: &str = "label";
@@ -66,7 +68,8 @@ pub enum SheetLoadRepair {
         /// What the first holder of `old` is: another kind means the entries
         /// keyed by `old` belonged to this object, not to the holder.
         holder: &'static str,
-        /// The sheet symbol a sheet pin, or the footprint a pad, belongs to.
+        /// The sheet symbol a sheet pin, the symbol a field text, or the
+        /// footprint a pad belongs to.
         owner: Option<String>,
     },
     /// A text size no schematic uses was clamped to `new` (mm).
@@ -176,10 +179,10 @@ impl SheetLoadRepair {
             } => {
                 let mut text = format!("{} repeated uuid {old}; new uuid {new}", object.label());
                 if let Some(owner) = owner {
-                    let noun = if object.kind == kind::PAD {
-                        kind::FOOTPRINT
-                    } else {
-                        kind::SHEET_SYMBOL
+                    let noun = match object.kind {
+                        kind::PAD => kind::FOOTPRINT,
+                        kind::FIELD_TEXT => kind::SYMBOL,
+                        _ => kind::SHEET_SYMBOL,
                     };
                     text.push_str(&format!(" on {noun} {owner}"));
                 }

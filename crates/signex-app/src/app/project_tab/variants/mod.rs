@@ -45,6 +45,8 @@ mod manager_tests;
 mod matrix;
 mod part_commands;
 #[cfg(test)]
+mod part_commands_run_tests;
+#[cfg(test)]
 mod part_commands_tests;
 mod parts_read_error;
 mod read;

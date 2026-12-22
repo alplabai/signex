@@ -26,7 +26,7 @@ impl Signex {
         let tokens = &ctx.tokens;
         let i18n = &ctx.i18n;
         // The surface reads the open documents read-only (#3891).
-        let cx = ViewContext::new(tokens, i18n)
+        let cx = ViewContext::new(tokens, i18n, self.extensions.agent_connections())
             .with_documents(DocumentReader::of(self))
             .with_text_scale(ctx.text_scale);
         let body = container(

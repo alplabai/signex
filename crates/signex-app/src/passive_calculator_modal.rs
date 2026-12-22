@@ -172,4 +172,73 @@ mod tests {
             assert_eq!(inputs, ["4.7"], "{id:?}: the inputs on the RKM page");
         }
     }
+
+    /// The calculator opened from the menu, with `typed` sent to it, and
+    /// the text the field showing `shown` gets when the keypad's decimal
+    /// key is pressed on a comma layout (#2182), read by `text_of`.
+    fn keypad_decimal_in_calculator(
+        typed: &[signex_widgets::passive_calculator::CalculatorMessage],
+        shown: &str,
+        text_of: impl Fn(Message) -> Option<String>,
+    ) -> String {
+        use crate::app::Signex;
+        use crate::keypad_probe::{keypad_decimal_in, last_typed};
+
+        const WINDOW: iced::Size = iced::Size::new(1400.0, 900.0);
+        let i18n = I18n::en_us_ref();
+        let tokens = theme_tokens(ThemeId::GraphiteLight);
+        let (mut app, _startup) = Signex::new();
+        let _ = app.update(Message::Overlay(OverlayMsg::OpenPassiveCalculator));
+        assert!(app.ui_state.passive_calculator_open);
+        for message in typed {
+            let _ = app.update(Message::PassiveCalculator(message.clone()));
+        }
+        let messages = keypad_decimal_in(
+            || view(i18n, &tokens, &app.ui_state.passive_calculator),
+            WINDOW,
+            shown,
+        );
+        last_typed(messages, text_of)
+    }
+
+    /// #2182: the keypad's decimal key types `.` in the network page's
+    /// Target on a comma layout.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_the_target() {
+        use signex_widgets::passive_calculator::CalculatorMessage;
+        let typed = keypad_decimal_in_calculator(
+            &[CalculatorMessage::TargetChanged("77".to_string())],
+            "77",
+            |m| match m {
+                Message::PassiveCalculator(CalculatorMessage::TargetChanged(text)) => Some(text),
+                _ => None,
+            },
+        );
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+    }
+
+    /// #2182: the keypad's decimal key types `.` in the RKM encoder's
+    /// Value on a comma layout.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_the_rkm_value() {
+        use signex_widgets::passive_calculator::{
+            CalculatorMessage, CalculatorTab, RkmEncoderMessage,
+        };
+        let typed = keypad_decimal_in_calculator(
+            &[
+                CalculatorMessage::TabChanged(CalculatorTab::RkmEncoder),
+                CalculatorMessage::RkmEncoder(RkmEncoderMessage::ValueInputChanged(
+                    "77".to_string(),
+                )),
+            ],
+            "77",
+            |m| match m {
+                Message::PassiveCalculator(CalculatorMessage::RkmEncoder(
+                    RkmEncoderMessage::ValueInputChanged(text),
+                )) => Some(text),
+                _ => None,
+            },
+        );
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+    }
 }

@@ -146,3 +146,52 @@ fn the_grid_table_is_framed_with_upper_case_heads_and_one_line_names() {
         );
     }
 }
+
+/// #2182: what the keypad's decimal key types, on a comma layout, into the
+/// Snap Grid page's field showing `shown`, as `typed` reads it.
+fn keypad_typed(app: &Signex, shown: &str, typed: impl Fn(PanelMsg) -> Option<String>) -> String {
+    let mut fp = panel_ctx(app);
+    fp.props_page = Some(crate::panels::FootprintPropsPage::SnapGrid);
+    let messages = crate::keypad_probe::keypad_decimal_in(
+        || super::tests::body(app, &fp),
+        iced::Size::new(300.0, 4000.0),
+        shown,
+    );
+    crate::keypad_probe::last_typed(messages, typed)
+}
+
+/// Origin X and Y each their own case.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_each_origin_field() {
+    let mut app = app_with_eight_pads();
+    grid(&mut app, FpGridMsg::Added);
+    grid(&mut app, FpGridMsg::OriginToggled(0));
+    grid(&mut app, FpGridMsg::OriginXTyped(0, "71".into()));
+    grid(&mut app, FpGridMsg::OriginYTyped(0, "72".into()));
+    let x = keypad_typed(&app, "71", |m| match m {
+        PanelMsg::FpEditorGrid(FpGridMsg::OriginXTyped(0, text)) => Some(text),
+        _ => None,
+    });
+    assert!(x.contains('.') && !x.contains(','), "{x:?}");
+    let y = keypad_typed(&app, "72", |m| match m {
+        PanelMsg::FpEditorGrid(FpGridMsg::OriginYTyped(0, text)) => Some(text),
+        _ => None,
+    });
+    assert!(y.contains('.') && !y.contains(','), "{y:?}");
+}
+
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_active_step() {
+    let app = app_with_eight_pads();
+    let fp = panel_ctx(&app);
+    let step = format!("{:.3}", fp.grids[fp.active_grid_idx].step_mm);
+    let typed = keypad_typed(&app, &step, |m| match m {
+        PanelMsg::FpEditorSetSnapGridStep(text) => Some(text),
+        _ => None,
+    });
+    // The field already holds a point; the key adds a second, not a comma.
+    assert!(
+        typed.matches('.').count() == 2 && !typed.contains(','),
+        "{typed:?}"
+    );
+}

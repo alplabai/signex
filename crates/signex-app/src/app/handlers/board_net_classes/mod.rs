@@ -122,6 +122,10 @@ impl Signex {
         let Ok(id) = self.board_net_class_project(board) else {
             return false;
         };
+        // #4078: a step of a command's group moves the whole group.
+        if let Some(group) = self.grouped_class_step(id, !redo) {
+            return self.step_board_undo_group(group, !redo);
+        }
         let kind = crate::app::document_lease::step_kind(!redo);
         if self.refuse_if_project_leased(id, kind).is_some() {
             return false;

@@ -86,6 +86,9 @@ pub struct DrcPanel {
     /// The run skipped the board-edge check: an outline point did not
     /// convert (#3764).
     pub edge_unchecked: bool,
+    /// The board has no outline, so its edge rules were not checked
+    /// (#4095); a waiver of the missing-outline finding leaves this.
+    pub outline_missing: bool,
     pub rows: Vec<DrcRow>,
     /// Violations past [`MAX_ROWS`].
     pub hidden: usize,
@@ -200,6 +203,8 @@ pub(crate) fn row_text(i18n: &I18n, row: &DrcRow) -> (Localized, Localized, Loca
         ViolationKind::PartOutsideBoard => t!(
             i18n, ids::DRC_DETAIL_OUTSIDE_BOARD, "measured" => row.measured_mm.clone()
         ),
+        // #4095: no outline, so no measure and no net.
+        ViolationKind::MissingBoardOutline => t!(i18n, ids::DRC_DETAIL_MISSING_BOARD_OUTLINE),
         _ if row.over_maximum => limit(ids::DRC_DETAIL_AT_MOST),
         ViolationKind::TrackWidth
         | ViolationKind::ViaDiameter
@@ -241,6 +246,7 @@ pub(super) fn kind_label(kind: ViolationKind) -> signex_i18n::MessageId {
         ViolationKind::PocketOverlap => ids::DRC_KIND_POCKET_OVERLAP,
         ViolationKind::PocketCopper => ids::DRC_KIND_POCKET_COPPER,
         ViolationKind::PartOutsideBoard => ids::DRC_KIND_PART_OUTSIDE_BOARD,
+        ViolationKind::MissingBoardOutline => ids::DRC_KIND_MISSING_BOARD_OUTLINE,
     }
 }
 

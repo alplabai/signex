@@ -161,6 +161,19 @@ fn an_empty_board_needs_no_connection() {
     assert_eq!((c.total, c.unrouted, c.routed()), (0, 0, 0));
 }
 
+/// #4118: `route_net` answers the connections of its one net.
+#[test]
+fn each_net_counts_its_own_connections() {
+    let mut parts = three_pads();
+    parts.push(part("R1", 4, vec![pad(4, 40.0, 2)]));
+    parts.push(part("R2", 5, vec![pad(5, 50.0, 2)]));
+    let c = counts(&board(parts, vec![track(1, 0.0, 10.0, 1)], Vec::new()));
+    assert_eq!(c.of_net(1), (2, 1));
+    assert_eq!(c.of_net(2), (1, 1));
+    assert_eq!(c.of_net(7), (0, 0));
+    assert_eq!(c.net_totals.values().sum::<usize>(), c.total);
+}
+
 #[test]
 fn a_fully_routed_net_counts_as_routed() {
     let tracks = vec![track(1, 0.0, 10.0, 1), track(2, 10.0, 20.0, 1)];
@@ -337,6 +350,43 @@ fn a_pad_joins_through_any_of_its_per_layer_pieces() {
     assert_eq!((c.total, c.unrouted), (0, 0));
 }
 
+/// #4118: `route_net` takes a net's lines the shortest first, lines of one
+/// length in ratsnest order, each with the pads it joins.
+#[test]
+fn a_nets_lines_come_shortest_first_with_their_pads() {
+    let line = |x: i64, length: i64| RatLine {
+        net: 1,
+        from: PointNm::new(x, 0),
+        to: PointNm::new(x + length, 0),
+    };
+    let name = |pad: &str| PadName {
+        designator: "U1".into(),
+        pad: pad.into(),
+    };
+    let unrouted = NetUnrouted {
+        lines: vec![line(0, 9), line(100, 2), line(200, 5), line(300, 2)],
+        pads: vec![
+            (name("1"), name("2")),
+            (name("3"), name("4")),
+            (name("5"), name("6")),
+            (name("7"), name("8")),
+        ],
+        ..NetUnrouted::default()
+    };
+    let order: Vec<(i64, String)> = (unrouted.shortest_first().into_iter())
+        .map(|(line, (from, _))| (line.from.x, from.pad))
+        .collect();
+    assert_eq!(
+        order,
+        [
+            (100, "3".to_string()),
+            (300, "7".to_string()),
+            (200, "5".to_string()),
+            (0, "1".to_string()),
+        ]
+    );
+}
+
 #[test]
 fn routed_never_exceeds_total() {
     let c = ConnectionCounts {
@@ -344,6 +394,7 @@ fn routed_never_exceeds_total() {
         unrouted: 3,
         per_net: BTreeMap::new(),
         failed_pours: BTreeMap::new(),
+        net_totals: BTreeMap::new(),
     };
     assert_eq!(c.routed(), 0);
 }

@@ -83,6 +83,12 @@ pub use bus::{BusAnalysis, BusGeometry, BusGroup, BusLabelName, EntryAttachment,
 mod incremental;
 pub use incremental::{NetBase, NetDelta, point_is_occupied};
 
+mod netlist_changes;
+/// The nets one edit joined, split or renamed on a sheet (#4074).
+pub use netlist_changes::{
+    JoinedNets, NetlistChanges, RenamedNet, SplitNet, netlist_changes, sheet_net_changes,
+};
+
 mod signature;
 pub use signature::{NetSignature, net_members, net_signatures, net_signatures_at};
 

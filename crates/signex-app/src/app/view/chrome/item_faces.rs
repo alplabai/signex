@@ -5,7 +5,8 @@
 //! opens and closes the popover.
 //!
 //! The item is one framed control, like a text field: the field fill inside
-//! a hairline of the field border, or the selected fill while it is on. A
+//! a hairline of the field border, or the selected fill alone, with no
+//! outline, while it is on (#4171). A
 //! split item's body and arrow share that one frame, a hairline between
 //! them; each part keeps its own hover and press inside it. The parts fill
 //! the whole frame, so every pixel of it takes a press; the outline and the
@@ -17,9 +18,10 @@ use signex_i18n::t;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
 
-use super::TS;
 use super::graphite::chrome_tooltip;
-use super::item_sizes::{ARROW_W, ITEM_TEXT_SIZE, control_w};
+use super::item_sizes::{
+    ARROW_GLYPH, ARROW_W, ITEM_TEXT_SIZE, TEXT_CELL_LEAD, control_w, text_cell_w,
+};
 use crate::app::{Message, Signex, UiMsg};
 use crate::extension::TitleBarItem;
 use crate::kit::{inset, surface};
@@ -91,11 +93,26 @@ pub(super) fn shaped_fill(
 }
 
 /// The outline of a shaped item: the text fields' hairline at
-/// [`SHAPED_RADIUS`], no fill.
+/// [`SHAPED_RADIUS`], no fill; none while the item is `on`, which shows the
+/// selected fill alone (#4171).
 pub(super) fn shaped_outline(
     tokens: &ThemeTokens,
+    on: bool,
 ) -> impl Fn(&iced::Theme) -> container::Style + 'static {
-    surface::framed(None, input_border(tokens), SHAPED_RADIUS)
+    let framed = surface::framed(None, input_border(tokens), SHAPED_RADIUS);
+    move |theme: &iced::Theme| {
+        if on {
+            container::Style::default()
+        } else {
+            framed(theme)
+        }
+    }
+}
+
+/// The font size the arrow's chevron is drawn for: the one whose box is
+/// [`ARROW_GLYPH`] (#4171).
+pub(super) fn arrow_chevron_font() -> f32 {
+    ARROW_GLYPH / signex_widgets::chevron::SIDE_EM
 }
 
 /// `base` drawn on while `on` (#4039): the selected fill and ink of the
@@ -110,10 +127,11 @@ pub(super) fn on_look(
     crate::kit::button::lit(base, on, resolved.selected, resolved.selected_ink)
 }
 
-/// The layer over a shaped item's parts: its outline, and a split item's
-/// divider on the arrow's first column, inside the outline's top and bottom
-/// hairlines. It holds no control, so every press goes to the parts below.
-fn shaped_overlay<'a>(tokens: &ThemeTokens, split: bool) -> Element<'a, Message> {
+/// The layer over a shaped item's parts: its outline while not `on`, and a
+/// split item's divider on the arrow's first column, inside the outline's
+/// top and bottom hairlines. It holds no control, so every press goes to
+/// the parts below.
+fn shaped_overlay<'a>(tokens: &ThemeTokens, split: bool, on: bool) -> Element<'a, Message> {
     let inside: Element<'a, Message> = if split {
         row![
             Space::new().width(Length::Fill),
@@ -129,7 +147,7 @@ fn shaped_overlay<'a>(tokens: &ThemeTokens, split: bool) -> Element<'a, Message>
         .width(Length::Fill)
         .height(Length::Fill)
         .padding(inset::vertical(HAIRLINE))
-        .style(shaped_outline(tokens))
+        .style(shaped_outline(tokens, on))
         .boxed()
 }
 
@@ -156,16 +174,24 @@ fn title_bar_shaped_item<'a>(
     let part_fill = part_hover(tokens, on);
     // The control's own presses are not delivered (`TitleBarView`).
     let face = item.control(cx).map(|_| Message::Ui(UiMsg::Noop));
-    let icon_w = control_w(item.shape);
+    // The text as the view words it now, the one the width was measured on.
+    let shown = if with_text { item.text(cx) } else { None };
+    // With its text the control sits in the narrower cell after a lead,
+    // so its icon is 8 from the frame and 5 from the text (#4171).
+    let (lead, icon_w) = if shown.is_some() {
+        (TEXT_CELL_LEAD, text_cell_w(item.shape))
+    } else {
+        (0.0, control_w(item.shape))
+    };
     let icon = container(face)
         .width(icon_w)
         .height(Length::Fill)
         .center_x(icon_w)
         .center_y(Length::Fill)
         .clip(true);
-    let mut content = row![icon.boxed()].align_y(Alignment::Center);
-    // The text as the view words it now, the one the width was measured on.
-    if with_text && let Some(shown) = item.text(cx) {
+    let mut content =
+        row![Space::new().width(lead).boxed(), icon.boxed()].align_y(Alignment::Center);
+    if let Some(shown) = shown {
         content = content.push(
             text(shown)
                 .size(ITEM_TEXT_SIZE)
@@ -194,16 +220,18 @@ fn title_bar_shaped_item<'a>(
             body_corners,
         ));
     let parts: Element<'a, Message> = if split {
-        let chevron = signex_widgets::chevron::chevron(true, TS.caption, part_ink);
+        let chevron = signex_widgets::chevron::chevron(true, arrow_chevron_font(), part_ink);
         let arrow = button(
             container(chevron)
                 .width(Length::Fill)
                 .height(Length::Fill)
+                .padding(iced::Padding::ZERO.left(HAIRLINE))
                 .center_x(Length::Fill)
                 .center_y(Length::Fill),
         )
         // The arrow fills the last `ARROW_W` of the item, the divider's
-        // column and the outline's right hairline included.
+        // column and the outline's right hairline included; the glyph is
+        // centred right of the divider, `ARROW_PAD` either side.
         .width(ARROW_W)
         .height(Length::Fill)
         .padding(iced::Padding::ZERO)
@@ -233,7 +261,7 @@ fn title_bar_shaped_item<'a>(
         .height(SHAPED_H)
         .style(shaped_fill(tokens, on))
         .clip(true);
-    stack![ground.boxed(), shaped_overlay(tokens, split)]
+    stack![ground.boxed(), shaped_overlay(tokens, split, on)]
         .width(width)
         .height(SHAPED_H)
         .boxed()

@@ -13,6 +13,7 @@ use pcb_geom::{Side, nm_to_mm};
 use serde_json::{Value, json};
 use signex_drc::{BodyModels, part_body};
 use signex_i18n::{RenderTranslatable, Translatable, ids};
+use uuid::Uuid;
 
 use super::document_operands::named;
 use super::operand_handlers::refused;
@@ -63,9 +64,24 @@ pub(crate) fn query_part_heights(app: &mut Signex, args: &CommandArgs) -> Ran {
         return refused("the command id is not valid");
     };
     let project = app.document_state.board_project(&path, None);
-    let libraries = match app.drc_library_roots(args, project.map(|p| p.dir()), &path) {
+    // The heights are library content: a headless run's command client
+    // reads none from a library outside the run's folders, and is told
+    // which it left out (`run_outside_reasons`). A rule check keeps them.
+    let libraries = match app.client_body_library_roots(args, project.map(|p| p.dir()), &path) {
         Ok(libraries) => libraries,
         Err(reason) => return (CommandOutcome::Disabled { reason }, Task::none()),
+    };
+    // Only the libraries the board's parts came from.
+    let used = |id: &Uuid| {
+        let mut sources = board.footprints.iter().flat_map(|f| &f.library_ref);
+        sources.any(|source| source.library == *id)
+    };
+    let left_out: Vec<String> = match args.operand("libraries") {
+        Some(_) => Vec::new(),
+        None => (app.run_outside_reasons().into_iter())
+            .filter(|(id, _)| used(id))
+            .map(|(_, why)| why)
+            .collect(),
     };
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
@@ -77,10 +93,11 @@ pub(crate) fn query_part_heights(app: &mut Signex, args: &CommandArgs) -> Ran {
             .await
             .map(|(models, unread)| {
                 // A query's answer: en-US, as Run DRC's Messages say it.
-                let unread: Vec<String> = unread
+                let mut unread: Vec<String> = unread
                     .iter()
                     .map(RenderTranslatable::render_en_us)
                     .collect();
+                unread.extend(left_out);
                 (models, unread)
             })
             .unwrap_or_else(|e| {

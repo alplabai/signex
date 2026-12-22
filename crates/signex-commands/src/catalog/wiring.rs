@@ -286,6 +286,19 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         operands: super::route_operands::BOARD_MULTI_ROUTE,
         ..CommandMetadata::DEFAULT
     },
+    // #4118: every unrouted connection of a net on the board `document`
+    // names, routed as Interactive Routing routes one, one undo step. No
+    // menu row and no default key.
+    CommandMetadata {
+        id: "route_net",
+        category: "pcb",
+        label: command_ids::CMD_ROUTE_NET,
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::MUTATES,
+        operands: super::route_operands::ROUTE_NET,
+        ..CommandMetadata::DEFAULT
+    },
     // #2389: the Tune group. Without operands they tune the selected
     // tracks' nets on the board in view; an agent names the board and the
     // net. One undo step each.

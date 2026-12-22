@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use iced::alignment::Vertical;
-use iced::widget::{Column, Row, Space, container, row, scrollable, svg};
+use iced::widget::{Column, Row, Space, container, row, svg};
 use iced::{Alignment, Color, Element, Length, Padding, Widget as _};
 use signex_i18n::Localized;
 use signex_types::theme::ThemeTokens;
@@ -16,7 +16,7 @@ use signex_widgets::tree_view::TreeIcon;
 use signex_widgets::{Label, text};
 
 use super::tokens::{relative_luminance, resolve};
-use super::{HAIRLINE, Radii, TypeScale, scrollbar_style, thin_vertical, ti};
+use super::{HAIRLINE, Radii, TypeScale, ti};
 use crate::kit::chrome_faces::dialog_faces::{
     VIOLET_ON_DARK, VIOLET_ON_LIGHT, callout_ground, head_row_ground,
 };
@@ -192,17 +192,10 @@ pub fn dialog_rows<'a, M: 'a>(
         }
         list = list.push(r);
     }
-    let body: Element<'a, M> = match max_height {
-        Some(max) => container(
-            scrollable(list)
-                .direction(thin_vertical())
-                .style(scrollbar_style(tokens))
-                .width(Length::Fill)
-                .height(Length::Shrink),
-        )
-        .height(Length::Fit.max(max))
-        .boxed(),
-        None => list.boxed(),
+    let list: Element<'a, M> = list.boxed();
+    let body = match max_height {
+        Some(max) => crate::kit::capped_scroll(tokens, list, max),
+        None => list,
     };
     let mut outer: Column<Element<'a, M>> = Column::new().width(Length::Fill);
     if let Some(head) = head {

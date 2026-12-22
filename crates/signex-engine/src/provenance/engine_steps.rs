@@ -3,9 +3,34 @@
 
 use std::sync::Arc;
 
+use signex_types::schematic::SchematicSheet;
+
 use super::{AppliedStep, SheetCollections, StepMark, StepProvenance, sheet_changes};
 use crate::Engine;
 use crate::history::HistoryStep;
+
+/// The kinds of sheet object whose change can change the netlist: parts,
+/// wires, junctions, labels, sheet symbols, buses, bus entries and the
+/// directives (a Compile Mask among them).
+const NET_KINDS: &[&str] = &[
+    "symbol",
+    "wire",
+    "junction",
+    "label",
+    "sheet_symbol",
+    "bus",
+    "bus_entry",
+    "directive",
+];
+
+/// One applied step's sheet right before and right after it (#4074).
+#[derive(Debug, Clone)]
+pub struct StepSheets {
+    /// The revision the step left the sheet at.
+    pub revision: u64,
+    pub before: SchematicSheet,
+    pub after: SchematicSheet,
+}
 
 impl Engine {
     /// Give `provenance` to every step recorded after `mark` that has none
@@ -70,5 +95,41 @@ impl Engine {
                 }
             })
             .collect()
+    }
+
+    /// The sheet right before and right after each step
+    /// [`Self::applied_steps_since`] lists that added, changed or removed an
+    /// object that can change the netlist (#4074); a step that touched none
+    /// is left out. Copies two sheets per such step: for a read made when
+    /// it is asked for, never kept.
+    pub fn net_steps_since(&self, since: u64) -> Vec<StepSheets> {
+        let edits = self.applied_edits();
+        let now = self.committed_document();
+        let now_collections = SheetCollections::of(now);
+        let mut out = Vec::new();
+        for (at, entry) in edits.iter().enumerate() {
+            if entry.stamp.applied_at() <= since {
+                continue;
+            }
+            let next = edits.get(at + 1);
+            let after = next.map(|next| next.snapshot.collections());
+            let changes = sheet_changes(
+                &entry.snapshot.collections(),
+                after.as_ref().unwrap_or(&now_collections),
+            );
+            let touched = (changes.added.iter())
+                .chain(&changes.changed)
+                .chain(&changes.removed)
+                .any(|object| NET_KINDS.contains(&object.kind));
+            if !touched {
+                continue;
+            }
+            out.push(StepSheets {
+                revision: entry.stamp.applied_at(),
+                before: entry.snapshot.to_sheet(),
+                after: next.map_or_else(|| now.clone(), |next| next.snapshot.to_sheet()),
+            });
+        }
+        out
     }
 }

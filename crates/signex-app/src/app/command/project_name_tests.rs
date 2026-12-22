@@ -93,6 +93,12 @@ fn write(path: &Path, sheet: SchematicSheet) {
 /// An app with the project open and its parent sheet the edit target; the
 /// child sheet stays closed.
 pub(crate) fn project_app(dir: &tempfile::TempDir) -> Signex {
+    project_app_listing(dir, &["top.snxsch"])
+}
+
+/// [`project_app`] with a project file that lists the sheets `listed`
+/// (`top.snxsch`, the root, first).
+pub(crate) fn project_app_listing(dir: &tempfile::TempDir, listed: &[&str]) -> Signex {
     let _ = crate::diagnostics::init_logging();
     // A grid both the whole-mm and the 1.27 mm points the tests place on sit
     // on (#2874).
@@ -100,7 +106,7 @@ pub(crate) fn project_app(dir: &tempfile::TempDir) -> Signex {
         sheet.grid_mm = 0.01;
         write(&dir.path().join(name), sheet);
     }
-    let mut app = app_workspace(&dir.path().to_string_lossy(), &["top.snxsch"]);
+    let mut app = app_workspace(&dir.path().to_string_lossy(), listed);
     app.ui_state.snap_enabled = false;
     app.open_or_focus_sheet_path(dir.path().join("top.snxsch"));
     app.refresh_panel_ctx();
@@ -131,12 +137,65 @@ fn a_label_that_gives_a_net_a_name_from_another_sheet_a_third_is_refused() {
         &["at=5.08,0", "text=GND"],
     ));
     assert!(reason.contains("reach it from other sheets"), "{reason}");
-    let outcome = run(
+    // #4052: a dry run names the change through the other sheet as data,
+    // and lands nothing; the real edit answers the same.
+    let label = ["at=5.08,0", "text=GND", "allow_merge=true"];
+    let sheet_before = top_sheet(&app);
+    let dry = merged_answer(run(
         &mut app,
         "place_global_label",
-        &["at=5.08,0", "text=GND", "allow_merge=true"],
-    );
-    assert_eq!(outcome, CommandOutcome::Ran);
+        &[label[0], label[1], label[2], "dry_run=true"],
+    ));
+    assert_eq!(dry["dry_run"], true, "{dry}");
+    assert_eq!(top_sheet(&app), sheet_before, "a dry run lands nothing");
+    let landed = merged_answer(run(&mut app, "place_global_label", &label));
+    assert_eq!(landed["dry_run"], false, "{landed}");
+    for answer in [&dry, &landed] {
+        let changes = answer["name_changes"].as_array().expect("name_changes");
+        assert_eq!(changes.len(), 1, "{answer}");
+        assert_eq!(changes[0]["kind"], "net", "{answer}");
+        assert_eq!(
+            changes[0]["before"],
+            serde_json::json!([["SIG", "VCC"]]),
+            "{answer}"
+        );
+        assert_eq!(
+            changes[0]["after"],
+            serde_json::json!(["GND", "SIG", "VCC"]),
+            "{answer}"
+        );
+        assert!(answer.get("names_unchecked").is_none(), "{answer}");
+    }
+}
+
+/// The answer of a placement given `allow_merge` (#4052).
+fn merged_answer(outcome: CommandOutcome) -> serde_json::Value {
+    match outcome {
+        CommandOutcome::Answered(answer) => answer,
+        other => panic!("not answered: {other:?}"),
+    }
+}
+
+/// The edit target as it stands, for "nothing changed".
+fn top_sheet(app: &Signex) -> serde_json::Value {
+    let engine = app.document_state.edit_engine().expect("a sheet");
+    serde_json::to_value(engine.document()).expect("the sheet serializes")
+}
+
+/// A placement given `allow_merge` in a project missing `child.snxsch`: its
+/// answer never reads as "no change" for the names it could not check.
+fn assert_unchecked(outcome: CommandOutcome) {
+    let answer = merged_answer(outcome);
+    let why = answer["names_unchecked"].as_str().unwrap_or_default();
+    assert!(why.contains("child.snxsch is missing"), "{answer}");
+}
+
+/// The `name_changes` of a placement given `allow_merge`, refused without it
+/// for names from other sheets: not empty (#4052).
+fn assert_names_a_change(outcome: CommandOutcome, what: &str) {
+    let answer = merged_answer(outcome);
+    let changes = answer["name_changes"].as_array().expect("name_changes");
+    assert!(!changes.is_empty(), "{what}: {answer}");
 }
 
 #[test]
@@ -178,13 +237,14 @@ fn an_unreadable_project_refuses_what_reaches_other_sheets_and_allows_the_rest()
     let reason = refusal(run(&mut app, "place_global_label", &label));
     assert!(reason.contains("cannot be read completely"), "{reason}");
     assert!(reason.contains("child.snxsch is missing"), "{reason}");
-    // The maintainer's decision: allow_merge places it anyway.
+    // The maintainer's decision: allow_merge places it anyway. The answer
+    // says the names on other sheets went unchecked (#4052).
     let outcome = run(
         &mut app,
         "place_global_label",
         &[label[0], label[1], "allow_merge=true"],
     );
-    assert_eq!(outcome, CommandOutcome::Ran);
+    assert_unchecked(outcome);
     // A power port reaches other sheets by its name: refused, then allowed.
     let port = ["at=5.08,40.64", "net_name=GND", "lib_id=power:GND"];
     let reason = refusal(run(&mut app, "place_power_symbol", &port));
@@ -194,7 +254,7 @@ fn an_unreadable_project_refuses_what_reaches_other_sheets_and_allows_the_rest()
         "place_power_symbol",
         &[port[0], port[1], port[2], "allow_merge=true"],
     );
-    assert_eq!(outcome, CommandOutcome::Ran);
+    assert_unchecked(outcome);
     // A no-connect never joins nets or adds a name: it is not judged here.
     let outcome = run(&mut app, "place_no_connect", &["at=2.54,0"]);
     assert_eq!(outcome, CommandOutcome::Ran);
@@ -378,7 +438,7 @@ fn a_hierarchical_label_whose_entry_the_parent_wired_to_another_rail_is_a_short(
             "place_hierarchical_label",
             &[label[0], label[1], "allow_merge=true"],
         );
-        assert_eq!(outcome, CommandOutcome::Ran, "{local}");
+        assert_names_a_change(outcome, &local.to_string());
     }
 }
 
@@ -500,7 +560,7 @@ fn on_the_child_its_own_local_names_behind_a_port_stay_names() {
         "place_net_label",
         &[label[0], label[1], "allow_merge=true"],
     );
-    assert_eq!(outcome, CommandOutcome::Ran);
+    assert_names_a_change(outcome, "FOO");
 }
 
 #[test]
@@ -598,7 +658,7 @@ fn a_parents_local_name_behind_its_port_is_a_name_seen_from_the_child() {
         "place_net_label",
         &[label[0], label[1], "allow_merge=true"],
     );
-    assert_eq!(outcome, CommandOutcome::Ran);
+    assert_names_a_change(outcome, "Y");
 }
 
 #[test]
@@ -617,6 +677,14 @@ fn an_incomplete_project_passed_with_allow_merge_reports_the_sheets_merged_names
     let merged = report["merged"].as_array().cloned().unwrap_or_default();
     assert!(merged.contains(&serde_json::json!("X")), "{report}");
     assert!(merged.contains(&serde_json::json!("Y")), "{report}");
+    // #4052: the same join as data, and the names it could not check.
+    let changes = report["name_changes"].as_array().expect("name_changes");
+    assert_eq!(changes.len(), 1, "{report}");
+    let after = changes[0]["after"].as_array().cloned().unwrap_or_default();
+    assert!(after.contains(&serde_json::json!("X")), "{report}");
+    assert!(after.contains(&serde_json::json!("Y")), "{report}");
+    let why = report["names_unchecked"].as_str().unwrap_or_default();
+    assert!(why.contains("child.snxsch is missing"), "{report}");
 }
 
 #[test]
@@ -649,7 +717,7 @@ fn a_parent_label_named_like_a_hidden_child_name_is_a_rename() {
         "place_net_label",
         &[label[0], label[1], "allow_merge=true"],
     );
-    assert_eq!(outcome, CommandOutcome::Ran);
+    assert_names_a_change(outcome, "SDA_INT");
 }
 
 #[test]

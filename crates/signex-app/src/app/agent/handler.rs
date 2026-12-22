@@ -21,6 +21,10 @@ use crate::keymap::AppCommandId;
 /// What running one request came to: the status, its reason and its data.
 pub(super) type Verdict = (Status, Option<String>, Option<Value>);
 
+/// A [`Verdict`] with the name its own run gave the refusal, if any
+/// (#4132): the reply line's `code` comes from here alone.
+pub(super) type CodedVerdict = (Verdict, Option<&'static str>);
+
 /// The longest reason or command text the Messages line repeats.
 const LOGGED_TEXT_CHARS: usize = 200;
 
@@ -147,7 +151,7 @@ impl Signex {
         pid: Option<u32>,
         caught: RequestMessages,
         before: &super::ChangeSnapshot,
-        verdict: Verdict,
+        verdict: CodedVerdict,
         reply: &super::AgentReply,
     ) {
         send_agent_reply(self, id, pid, caught, before, verdict, reply)
@@ -160,10 +164,10 @@ impl Signex {
         pid: Option<u32>,
         caught: RequestMessages,
         before: &super::ChangeSnapshot,
-        (status, reason, data): Verdict,
+        verdict: CodedVerdict,
         reply: &super::AgentReply,
     ) {
-        answer_agent(self, id, pid, caught, before, (status, reason, data), reply)
+        answer_agent(self, id, pid, caught, before, verdict, reply)
     }
 
     /// Read, check and run one request. The id is returned only once the
@@ -322,7 +326,7 @@ fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
                 return Task::none();
             }
             crate::diagnostics::log_info(format!("Agent connections: listening on {endpoint}"));
-            app.agent.endpoint = Some(endpoint);
+            app.agent.listener_started(endpoint);
             app.agent.registered = None;
             // The last listener's registry trouble is not this one's.
             app.agent.registry_retry = false;
@@ -369,14 +373,21 @@ fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
             }
             Task::none()
         }
-        AgentMsg::RegistrySynced { boot_id, result } => {
+        AgentMsg::RegistrySynced {
+            boot_id,
+            seq,
+            result,
+        } => {
             // The result of a listener that is gone is not this one's.
             if app.agent.boot_id() != Some(boot_id.as_str()) {
                 return Task::none();
             }
             app.agent.registry_in_flight = false;
             match result {
-                Ok(()) => app.agent.registry_retry = false,
+                Ok(()) => {
+                    app.agent.registry_retry = false;
+                    app.agent.registry_written(seq);
+                }
                 Err(why) => {
                     // Said once per run of failures, not at every retry.
                     if !app.agent.registry_retry {
@@ -525,6 +536,7 @@ fn sync_agent_registry(app: &mut Signex) -> Option<Task<Message>> {
         move |result| {
             Message::Agent(AgentMsg::RegistrySynced {
                 boot_id: boot_id.clone(),
+                seq,
                 result,
             })
         },
@@ -639,6 +651,9 @@ fn handle_agent_request(app: &mut Signex, call: AgentCall) -> Task<Message> {
         let (id, verdict, task, read) = app.agent_verdict(&call.input);
         (id, verdict, task, app.agent_peer(), read)
     });
+    // #4132: the code goes with this verdict; one that waits answers later
+    // with the code its own run gives then.
+    let code = app.document_state.take_refusal_code();
     let (status, reason, _) = &verdict;
     let (status, reason) = (*status, reason.clone());
     // A request turned away before its command was looked at is an access
@@ -685,7 +700,7 @@ fn handle_agent_request(app: &mut Signex, call: AgentCall) -> Task<Message> {
         call.pid,
         caught,
         &before,
-        verdict,
+        (verdict, code),
         &call.reply,
     );
     Task::batch([task, turned_away])
@@ -714,11 +729,12 @@ fn send_agent_reply(
     pid: Option<u32>,
     caught: RequestMessages,
     before: &super::ChangeSnapshot,
-    verdict: Verdict,
+    verdict: CodedVerdict,
     reply: &super::AgentReply,
 ) {
     if let Some(id) = id {
-        app.settle_agent_log_row(pid, id, verdict.0, verdict.1.as_deref(), verdict.2.as_ref());
+        let (status, reason, data) = &verdict.0;
+        app.settle_agent_log_row(pid, id, *status, reason.as_deref(), data.as_ref());
     }
     app.answer_agent(id, pid, caught, before, verdict, reply);
 }
@@ -729,7 +745,7 @@ fn answer_agent(
     pid: Option<u32>,
     caught: RequestMessages,
     before: &super::ChangeSnapshot,
-    (status, reason, data): Verdict,
+    ((status, reason, data), code): CodedVerdict,
     reply: &super::AgentReply,
 ) {
     let changed = changed_between(before, &app.change_snapshot());
@@ -754,10 +770,7 @@ fn answer_agent(
         crate::diagnostics::log_warning(line);
     }
     // #4132: a refusal with a name carries it.
-    let code = app
-        .document_state
-        .refusal_code()
-        .filter(|_| status == Status::Refused);
+    let code = code.filter(|_| status == Status::Refused);
     reply.send(wire::reply_line(
         id,
         status,
@@ -861,7 +874,9 @@ fn run_agent_command(app: &mut Signex, request: &Request) -> (Verdict, Task<Mess
     let Ok(command) = AppCommandId::new(request.id.as_str()) else {
         return (refused("not a command id"), none());
     };
-    if let Some(why) = allow::refusal(&command) {
+    // #4168: New PCB is on the channel only with `behind=true`.
+    let behind = allow::asks_behind(&command, &request.operands);
+    if let Some(why) = allow::refusal_for(&command, behind) {
         return (refused(why), none());
     }
     if let Some(why) = crate::command::catalog::metadata_for(&command)
@@ -921,8 +936,9 @@ fn run_agent_command(app: &mut Signex, request: &Request) -> (Verdict, Task<Mess
             });
             (refused("waiting for its reads"), task)
         }
-        // #4075: an edit's reply names the undo group it made.
-        (outcome, task) => (outcome.into_channel_verdict(), task),
+        // #4075: an edit's reply names the undo group it made, and (#4167)
+        // every document of that group.
+        (outcome, task) => (app.channel_verdict(outcome), task),
     }
 }
 

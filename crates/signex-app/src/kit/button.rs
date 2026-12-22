@@ -70,6 +70,22 @@ pub const PRIMARY_DISABLED_ALPHA: f32 = 0.45;
 /// fill toward black; disabled fades the fill and the ink to
 /// [`PRIMARY_DISABLED_ALPHA`].
 pub fn primary(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    filled_primary(tokens, Radii::GRAPHITE.button)
+}
+
+/// [`primary`]'s fill and ink, every state, with the radius of [`small`]:
+/// the primary choice beside small buttons (#4171).
+pub fn small_primary(
+    tokens: &ThemeTokens,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    filled_primary(tokens, Radii::GRAPHITE.small)
+}
+
+/// The body of [`primary`] and [`small_primary`] at `radius`.
+fn filled_primary(
+    tokens: &ThemeTokens,
+    radius: f32,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let r = resolve(tokens);
     let (base, ink) = (r.primary, r.primary_ink);
     let black = |a: f32| composite_over(Color { a, ..Color::BLACK }, base);
@@ -100,7 +116,7 @@ pub fn primary(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> butto
         } else {
             ink
         },
-        border: rounded(Radii::GRAPHITE.button),
+        border: rounded(radius),
         ..button::Style::default()
     }
 }
@@ -648,6 +664,38 @@ mod tests {
         let dark = resolve(&theme_tokens(ThemeId::GraphiteDark)).primary;
         assert!(light.r < 0.2, "light primary is near black");
         assert!(dark.r > 0.8, "dark primary is near white");
+    }
+
+    /// #4171: small primary is primary's fill and ink in every state, at
+    /// small's radius; primary keeps the button radius.
+    #[test]
+    fn small_primary_has_primarys_fill_and_smalls_radius() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            for status in [
+                button::Status::Active,
+                button::Status::Hovered,
+                button::Status::Pressed,
+                button::Status::Disabled,
+            ] {
+                let s = small_primary(&t)(&Theme::Dark, status);
+                let p = primary(&t)(&Theme::Dark, status);
+                assert_eq!(s.background, p.background, "{id:?} {status:?}");
+                assert_eq!(s.text_color, p.text_color, "{id:?} {status:?}");
+                let sm = small(&t)(&Theme::Dark, status);
+                assert_eq!(s.border.radius, sm.border.radius, "{id:?} {status:?}");
+                assert_eq!(s.border.width, 0.0, "{id:?} {status:?}: no edge");
+            }
+            let s = active(small_primary(&t));
+            assert_eq!(s.background, fill(resolve(&t).primary), "{id:?}");
+            assert_eq!(s.border.radius, Radii::GRAPHITE.small.into(), "{id:?}");
+            assert_eq!(
+                active(primary(&t)).border.radius,
+                Radii::GRAPHITE.button.into(),
+                "{id:?}: primary unchanged"
+            );
+        }
+        assert_ne!(Radii::GRAPHITE.small, Radii::GRAPHITE.button);
     }
 
     /// Secondary is the field fill with a border-token edge at the button

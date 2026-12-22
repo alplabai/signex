@@ -7,24 +7,35 @@ use iced::advanced::layout::{Layout, Limits};
 use iced::advanced::widget::{self, Tree, Widget};
 use iced::advanced::{Overlay, Shell, overlay, renderer};
 use iced::mouse::{self, Cursor};
-use iced::{Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector};
+use iced::{Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector, Widget as _};
+use signex_widgets::measured_width::{natural_limits, resolved_width};
 
 /// `field`, with `card` floating under it.
 pub(crate) struct FieldDropdown<'a, Message> {
-    /// The field, then the card.
-    children: [Element<'a, Message>; 2],
+    /// The field, the card, then what a full-width card measures its
+    /// content by (never drawn).
+    children: [Element<'a, Message>; 3],
     gap: f32,
     on_outside_press: Option<Message>,
 }
 
-impl<'a, Message> FieldDropdown<'a, Message> {
+impl<'a, Message: 'a> FieldDropdown<'a, Message> {
     /// `card` opens `gap` under `field`.
     pub(crate) fn new(field: Element<'a, Message>, card: Element<'a, Message>, gap: f32) -> Self {
         Self {
-            children: [field, card],
+            children: [field, card, iced::widget::Space::new().boxed()],
             gap,
             on_outside_press: None,
         }
+    }
+
+    /// A full-width card grows past the field's width to `measure`'s
+    /// natural width: `measure` holds the card's content at its natural
+    /// size (no fill parts), and is never drawn. A fixed or shrinking card
+    /// ignores it.
+    pub(crate) fn card_measure(mut self, measure: Element<'a, Message>) -> Self {
+        self.children[2] = measure;
+        self
     }
 
     /// Publishes `message` on a press outside both the card and the field
@@ -54,6 +65,27 @@ fn menu_origin(field: Rectangle, card: Size, gap: f32, window: Size) -> Point {
     Point::new(x, y.min(window.height - card.height).max(0.0))
 }
 
+/// The unbounded limits a card is laid out in, and its measure measured in.
+const LOOSE: Limits = Limits::new(Size::ZERO, Size::INFINITE);
+
+/// The card's limits. A card that fills its width is as wide as the field,
+/// or as `natural` (its measured content) when that is wider: a finite
+/// width, so its fill rows take the whole card. A field with no finite
+/// width sets no floor. Any other card (fixed or shrinking) is laid out
+/// unbounded, at its own width.
+fn card_limits(card_width: Length, field: Size, natural: f32) -> Limits {
+    if card_width.fill_factor() == 0 {
+        return LOOSE;
+    }
+    let floor = if field.width.is_finite() {
+        field.width
+    } else {
+        0.0
+    };
+    let width = resolved_width(natural, floor, &LOOSE);
+    Limits::new(Size::ZERO, Size::new(width, f32::INFINITY))
+}
+
 fn is_pointer_press(event: &Event) -> bool {
     matches!(
         event,
@@ -74,10 +106,15 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for FieldDropdown<'_, Mess
     }
 
     fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &Limits) {
-        let [field, card] = &mut self.children;
+        let [field, card, measure] = &mut self.children;
         field.layout(&mut tree.children[0], renderer, limits);
-        let loose = Limits::new(Size::ZERO, Size::INFINITE);
-        card.layout(&mut tree.children[1], renderer, &loose);
+        measure.layout(&mut tree.children[2], renderer, &natural_limits(&LOOSE));
+        let card_limits = card_limits(
+            card.size().width,
+            tree.children[0].size,
+            tree.children[2].size.width,
+        );
+        card.layout(&mut tree.children[1], renderer, &card_limits);
         tree.size = tree.children[0].size;
     }
 
@@ -172,7 +209,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for FieldDropdown<'_, Mess
         window: Size,
     ) -> Vec<overlay::Element<'b, Message, Theme, Renderer>> {
         let field_bounds = layout.bounds() + translation;
-        let [field, card] = &mut self.children;
+        let [field, card, _] = &mut self.children;
         let mut laid_out = layout.iter_mut(&mut tree.children);
         let (Some((field_layout, field_tree)), Some((card_layout, card_tree))) =
             (laid_out.next(), laid_out.next())
@@ -288,7 +325,7 @@ mod tests {
     use super::*;
     use crate::layout_probe::{headless_renderer, lay_out_texts};
     use iced::advanced::shell::{Bus, Waker};
-    use iced::widget::{Column, Space, Widget as _, container, row};
+    use iced::widget::{Column, Space, container, row};
     use iced_runtime::UserInterface;
     use iced_runtime::user_interface::Cache;
     use signex_i18n::UserText;
@@ -492,5 +529,23 @@ mod tests {
             clicked(Point::new(4.0, WINDOW.height - 4.0)),
             vec![Hit::Closed]
         );
+    }
+
+    /// A full-width card is as wide as the field or its measured content,
+    /// whichever is wider; a field with no finite width (a fill field in an
+    /// unbounded parent) sets no floor, so the card is its content's width,
+    /// never infinite. A fixed card is laid out unbounded, as before.
+    #[test]
+    fn a_full_width_card_is_never_infinitely_wide() {
+        let field = |w: f32| Size::new(w, FIELD_H);
+        let width = |field_w: f32, natural: f32| {
+            card_limits(Length::Fill, field(field_w), natural).max.width
+        };
+        assert_eq!(width(160.0, 90.0), 160.0);
+        assert_eq!(width(60.0, 120.4), 121.0);
+        assert_eq!(width(f32::INFINITY, 120.4), 121.0);
+        let fixed = card_limits(Length::Fixed(80.0), field(f32::INFINITY), 120.0);
+        assert_eq!(fixed.max, Size::INFINITE);
+        assert_eq!(fixed.infinite, Size::new(false, false));
     }
 }

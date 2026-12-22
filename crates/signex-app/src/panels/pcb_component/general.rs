@@ -190,7 +190,9 @@ fn prefixed<'a>(
         .spacing(SP.xs)
         .align_y(iced::Alignment::Center)
         .boxed();
-    rows::framed(form, content)
+    // X and Y are lengths: the keypad's decimal key types `.` on a comma
+    // layout too (#2182).
+    signex_widgets::numpad_point::numpad_point(rows::framed(form, content))
 }
 
 /// The text a field's input shows: the user's unsubmitted draft, else the
@@ -247,7 +249,26 @@ pub(super) fn draft_input_with<'a>(
     mixed: Option<Localized>,
 ) -> Element<'a, PanelMsg> {
     let shown = shown_value(facts, &field, stored);
-    rows::input_with(shown, mixed, draft_edit(facts, field))
+    let takes_decimal = takes_decimal(&field);
+    let input = rows::input_with(shown, mixed, draft_edit(facts, field));
+    // The keypad's decimal key types `.` on a comma layout too (#2182).
+    if takes_decimal {
+        signex_widgets::numpad_point::numpad_point(input)
+    } else {
+        input
+    }
+}
+
+/// A field typed as a decimal number: the location, Height and Opacity.
+/// Parameters, the comment and the description are text; Channel Offset is
+/// a whole number.
+fn takes_decimal(field: &ComponentField) -> bool {
+    use signex_engine::pcb::component_edit::TypedSetting;
+    matches!(
+        field,
+        ComponentField::Location(_)
+            | ComponentField::Setting(TypedSetting::Height | TypedSetting::BodyOpacity)
+    )
 }
 
 fn properties<'a>(

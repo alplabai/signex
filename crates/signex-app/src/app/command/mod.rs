@@ -12,6 +12,12 @@ pub(crate) mod active_bar;
 #[cfg(test)]
 mod agent_edit_cross_sheet_tests;
 #[cfg(test)]
+mod agent_edit_group_documents_tests;
+#[cfg(test)]
+mod agent_edit_join_fold_tests;
+#[cfg(test)]
+pub(crate) mod agent_edit_join_group_tests;
+#[cfg(test)]
 mod agent_edit_restore_board_tests;
 #[cfg(test)]
 pub(crate) mod agent_edit_restore_busy_tests;
@@ -23,6 +29,8 @@ mod agent_edit_restore_tests;
 mod agent_edit_revert_board_tests;
 #[cfg(test)]
 mod agent_edit_revert_older_tests;
+#[cfg(test)]
+mod agent_edit_revert_order_tests;
 #[cfg(test)]
 mod agent_edit_revert_several_tests;
 #[cfg(test)]
@@ -121,6 +129,7 @@ mod library_row_lock_tests;
 #[cfg(test)]
 mod library_row_operand_tests;
 mod library_row_operands;
+mod library_run_scope;
 mod library_scope;
 #[cfg(test)]
 mod library_update_operand_tests;
@@ -128,6 +137,7 @@ mod library_update_operands;
 #[cfg(test)]
 mod live_erc_operand_tests;
 mod live_erc_operands;
+mod name_report;
 mod need_context;
 mod needs;
 #[cfg(test)]
@@ -151,6 +161,8 @@ mod operand_handler_tests;
 mod operand_handlers;
 pub(crate) mod operand_mm;
 mod operand_reasons;
+#[cfg(test)]
+mod operand_undo_board_busy_tests;
 mod operands;
 #[cfg(test)]
 mod parity;
@@ -178,6 +190,9 @@ mod placement_defaults_tests;
 #[cfg(test)]
 mod placement_extras_operand_tests;
 mod placement_extras_operands;
+// #4052: the name changes a placement or a run answers.
+#[cfg(test)]
+mod placement_name_report_tests;
 #[cfg(test)]
 mod placement_operand_tests;
 mod placement_operands;
@@ -194,8 +209,12 @@ mod replay;
 pub mod request;
 mod reuse_operands;
 mod rich_note_operands;
+mod route_net_answer;
 mod routing;
 pub(crate) use routing::steps_the_erc_rule_history;
+#[cfg(test)]
+mod run_erc_operand_tests;
+mod run_erc_operands;
 #[cfg(test)]
 mod schematic_pdf_operand_tests;
 #[cfg(test)]

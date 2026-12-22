@@ -122,6 +122,7 @@ fn update_pcb_reads_the_saved_naming_on_parts_and_terminals() {
         open_revisions: Vec::new(),
         previous: None,
         naming: alpha_naming().into(),
+        run: None,
     })
     .expect("the design reads");
 
@@ -170,6 +171,7 @@ fn update_pcb_read(app: &Signex, dir: &str) -> Result<(), String> {
         open_revisions: Vec::new(),
         previous: None,
         naming: SavedChannelNaming::of(&app.document_state.projects[0].data),
+        run: None,
     })
     .map(|_| ())
 }
@@ -204,6 +206,7 @@ fn an_unreadable_naming_refuses_back_annotate_on_a_project_with_channels() {
         open_revisions: Vec::new(),
         previous: None,
         naming: SavedChannelNaming::of(&app.document_state.projects[0].data),
+        run: None,
     });
 
     assert_eq!(read.err(), Some(banner()));

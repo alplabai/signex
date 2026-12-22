@@ -45,7 +45,19 @@ editing UI does not have to decide it.
   drops a parked one.
 - A failed rollback (`RollbackFailed`, unreachable by construction) takes a
   new revision and forgets the save point, so caches rebuild and the board
-  reads unsaved.
+  reads unsaved. The app follows the engine's revision, not the result
+  (#4170): `state/pcb_edit.rs` (`with_board_engine`) and
+  `handlers/pcb_edit.rs` (`repaint_if_moved`) compare it around every edit,
+  undo, redo and take-back, and on any move, an error too, update the
+  revision map and the unsaved mark and repaint the board. So a part-edited
+  board is shown, marked unsaved, saved by autosave and asked about at
+  close and quit. Tests plant the failure with
+  `BoardEngine::fail_next_rollback`, built only for tests (the engine's
+  `test-support` feature, enabled from dev-dependencies). Sheets follow the
+  same rule on a take-back (#4176): `DocumentState::discard_sheet_group_top`
+  reports whether the revision moved and the callers settle the sheet on
+  any move; `Engine::fail_next_discard` is the sheet's test seam
+  (`docs/AGENT_EDITS.md`).
 - After any board change every window that shows the board repaints: the
   main canvas when it is the active tab, and each undocked window showing
   that path, with its ratsnest (`PcbRatsnest::snapshot_of`). Repainting does

@@ -18,9 +18,12 @@
 //! diagonal after the bend is refused. Wires
 //! and buses are checked before they land and answer with a report
 //! (`wire_runs`); they still commit through the click's `apply_engine_commands`.
+//! A label, power port or junction with `dry_run` or `allow_merge` answers the
+//! name changes it makes (`name_report`, #4052).
 
 use crate::app::engine_ids::app_ids;
 use iced::Task;
+use serde_json::Value;
 use signex_engine::DocumentPatch;
 use signex_net::NameChange;
 use signex_types::schematic::{
@@ -28,6 +31,7 @@ use signex_types::schematic::{
     snap_to_hotspot,
 };
 
+use super::name_report::NameReport;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::handlers::canvas::{
@@ -315,6 +319,7 @@ impl Signex {
     /// By pin reference, anything not on the pin's net that would end up on it
     /// is refused with no escape; a name change (two named nets or buses made
     /// one, or a named one gaining a name) is refused unless `allow_merge=true`.
+    /// What passes answers the name changes it makes (#4052).
     /// Rules: `docs/CLI.md`, "Labels, power ports, junctions and no-connects".
     fn check_placement(
         &self,
@@ -322,7 +327,7 @@ impl Signex {
         at: Point,
         commands: &[signex_engine::Command],
         what: &str,
-    ) -> Result<(), String> {
+    ) -> Result<NameReport, String> {
         check_placement(self, args, at, commands, what)
     }
 
@@ -334,12 +339,12 @@ impl Signex {
         place_from_operands(self, placement, args)
     }
 
-    /// The placements at one point.
+    /// The placements at one point; the answer, when it has one.
     fn place_at_from_operands(
         &mut self,
         placement: Placement,
         args: &CommandArgs,
-    ) -> Result<(), String> {
+    ) -> Result<Option<Value>, String> {
         place_at_from_operands(self, placement, args)
     }
 
@@ -436,9 +441,9 @@ fn check_placement(
     at: Point,
     commands: &[signex_engine::Command],
     what: &str,
-) -> Result<(), String> {
+) -> Result<NameReport, String> {
     let Some(engine) = app.document_state.edit_engine() else {
-        return Ok(());
+        return Ok(NameReport::default());
     };
     let before = engine.document();
     let after = Signex::sheet_after(before, commands)?;
@@ -458,11 +463,14 @@ fn check_placement(
     // A no-connect or a power flag never joins nets or adds a name:
     // nothing to judge, and no project to read.
     let power_flag = text(args, "lib_id").is_ok_and(|id| signex_net::is_power_flag(&id));
-    if what == "no-connect"
-        || power_flag
-        || matches!(args.operand("allow_merge"), Some(OperandValue::Bool(true)))
-    {
-        return Ok(());
+    if what == "no-connect" || power_flag {
+        return Ok(NameReport::default());
+    }
+    // With `allow_merge` nothing is refused for names: the answer says
+    // what the placement changes (#4052).
+    if flag(args, "allow_merge") {
+        let project = app.project_names(&after, &[at])?;
+        return Ok(NameReport::of(&intent.changes, &project));
     }
     // Net names reaching other sheets are the project check's alone; the
     // per-sheet verdict judges bus names and the rest.
@@ -480,8 +488,28 @@ fn check_placement(
             at,
             &change.names,
         )),
-        None => Ok(()),
+        None => Ok(NameReport::default()),
     }
+}
+
+fn flag(args: &CommandArgs, name: &str) -> bool {
+    matches!(args.operand(name), Some(OperandValue::Bool(true)))
+}
+
+/// Land a checked point placement with `place`, unless `dry_run`, and its
+/// answer: the report for a dry run or an edit passed with `allow_merge`
+/// (#4052), else none (the command answers `ran`).
+fn land(
+    app: &mut Signex,
+    args: &CommandArgs,
+    report: NameReport,
+    place: impl FnOnce(&mut Signex) -> bool,
+) -> Result<Option<Value>, String> {
+    let dry_run = flag(args, "dry_run");
+    if !dry_run {
+        placed(place(app))?;
+    }
+    Ok((dry_run || flag(args, "allow_merge")).then(|| report.answer(dry_run)))
 }
 
 fn place_from_operands(
@@ -493,14 +521,14 @@ fn place_from_operands(
         return app.place_segment_from_operands(placement, args);
     }
     app.place_at_from_operands(placement, args)
-        .map(|()| CommandOutcome::Ran)
+        .map(|answer| answer.map_or(CommandOutcome::Ran, CommandOutcome::Answered))
 }
 
 fn place_at_from_operands(
     app: &mut Signex,
     placement: Placement,
     args: &CommandArgs,
-) -> Result<(), String> {
+) -> Result<Option<Value>, String> {
     match placement {
         Placement::Label(kind, shape) => {
             let at = app.grid_point(args, "at")?;
@@ -509,8 +537,9 @@ fn place_at_from_operands(
             if let Some(OperandValue::Angle(degrees)) = args.operand("rotation") {
                 spec.rotation = *degrees;
             }
-            app.check_placement(args, at, &[label_command(at, spec.clone())], "label")?;
-            placed(app.place_label_at(at, spec))
+            let report =
+                app.check_placement(args, at, &[label_command(at, spec.clone())], "label")?;
+            land(app, args, report, |app| app.place_label_at(at, spec))
         }
         Placement::Power => {
             let at = app.grid_point(args, "at")?;
@@ -526,13 +555,15 @@ fn place_at_from_operands(
             app.refuse_unconnected_pin(args, at, "power port")?;
             // A power flag never names a net, so the check finds no rename.
             let commands = power_commands(at, &net_name, &lib_id, &mut app_ids());
-            app.check_placement(args, at, &commands, "power port")?;
-            placed(app.place_power_at(at, &net_name, &lib_id))
+            let report = app.check_placement(args, at, &commands, "power port")?;
+            land(app, args, report, |app| {
+                app.place_power_at(at, &net_name, &lib_id)
+            })
         }
         Placement::NoConnect => {
             let at = app.grid_point(args, "at")?;
-            app.check_placement(args, at, &[no_connect_command(at)], "no-connect")?;
-            placed(app.place_no_connect_at(at))
+            let report = app.check_placement(args, at, &[no_connect_command(at)], "no-connect")?;
+            land(app, args, report, |app| app.place_no_connect_at(at))
         }
         Placement::Junction => {
             let at = app.grid_point(args, "at")?;
@@ -543,20 +574,21 @@ fn place_at_from_operands(
                     "place_junction: junction {id} is already at {},{}; nothing was added",
                     at.x, at.y
                 ));
-                return Ok(());
+                return land(app, args, NameReport::default(), |_| true);
             }
-            app.check_placement(args, at, &[junction_command(at)], "junction")?;
-            placed(app.place_junction_at(at))
+            let report = app.check_placement(args, at, &[junction_command(at)], "junction")?;
+            land(app, args, report, |app| app.place_junction_at(at))
         }
         Placement::NoErc => {
             let at = app.grid_point(args, "at")?;
             let rules = super::directive_operands::rule_ids(args, "rules")?;
             let mut directive = NoErcDirective::new(uuid::Uuid::now_v7(), at);
             directive.rules = rules.unwrap_or_default();
-            placed(app.place_no_erc_directive(directive))
+            placed(app.place_no_erc_directive(directive)).map(|()| None)
         }
         Placement::Text => {
             placed(app.place_text_at(app.grid_point(args, "at")?, text(args, "text")?))
+                .map(|()| None)
         }
         Placement::Wire | Placement::Bus | Placement::Line | Placement::Rectangle => {
             Err("a segment placement is not a point placement".to_string())

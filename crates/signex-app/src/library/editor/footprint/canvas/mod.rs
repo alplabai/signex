@@ -420,6 +420,7 @@ impl<'a> canvas::Program<LibraryMessage> for FootprintCanvas<'a> {
                 modifiers,
                 text.as_ref().and_then(|s| s.chars().next()),
                 *repeat,
+                signex_widgets::numpad_point::as_point_key(event).is_some(),
             ),
             _ => None,
         }

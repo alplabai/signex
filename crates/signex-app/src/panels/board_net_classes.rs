@@ -340,7 +340,7 @@ fn hinted_cell<'a>(
     };
     let hint = t!(&*ctx.i18n, hint);
     let name = class.name.clone();
-    text_input(hint, value)
+    let input = text_input(hint, value)
         .on_input(move |text| {
             msg(BoardNetClassMsg::CellEdited {
                 class: name.clone(),
@@ -353,7 +353,14 @@ fn hinted_cell<'a>(
         .padding(SP.xs)
         .style(super::form_look::text_input_style)
         .width(Length::Fixed(width))
-        .boxed()
+        .boxed();
+    // A rule is a length: the keypad's decimal key types `.` on a comma
+    // layout too (#2182). Name and Color are text.
+    if BoardNetClassField::RULES.contains(&field) {
+        signex_widgets::numpad_point::numpad_point(input)
+    } else {
+        input
+    }
 }
 
 /// The member nets as chips (a press takes one out), a note of the glob

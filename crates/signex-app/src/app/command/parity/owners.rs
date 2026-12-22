@@ -906,6 +906,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "restore_pad_shapes",
     "restore_revisions",
     "revert",
+    "route_net",
     "rules_add",
     "rules_enable",
     "rules_matrix_set",
@@ -917,6 +918,8 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "rules_set_edit",
     // #4123: the named board's last DRC run, check results.
     "run_drc",
+    // #4008: the ERC results of the named sheet's project, check results.
+    "run_erc",
     // #2977: a run writes a label into an unlabelled cell (Q71) and the
     // project's cell results.
     "run_notebook_cells",

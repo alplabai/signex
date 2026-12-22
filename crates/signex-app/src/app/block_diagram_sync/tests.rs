@@ -79,6 +79,7 @@ pub(super) fn job(dir: &Path, mode: SyncMode) -> SyncJob {
         fold: Default::default(),
         naming: Default::default(),
         unlink: true,
+        run: None,
     }
 }
 
@@ -229,6 +230,30 @@ fn a_hierarchy_of_sheets_without_ids_refuses_and_with_ids_gives_its_blocks() {
 /// A refusal in en-US without the isolation marks around its arguments.
 pub(super) fn plain(why: &signex_i18n::Translatable) -> String {
     why.render_en_us().replace(['\u{2068}', '\u{2069}'], "")
+}
+
+/// In a headless run a project with a sheet outside the run's folders is
+/// refused whole, naming that sheet and no block, and nothing is written;
+/// with nothing outside the diagram is generated as without a run.
+#[test]
+fn a_run_with_a_sheet_outside_its_folders_generates_nothing() {
+    use crate::app::agent::RunFolders;
+    let dir = tempfile::tempdir().expect("dir");
+    write_hierarchy(dir.path(), &[("Alpha", "a.snxsch"), ("Beta", "b.snxsch")]);
+    let generate = SyncMode::Generate { overwrite: true };
+    let in_run = |outside: &'static str| SyncJob {
+        run: Some(RunFolders::new(move |path: &Path| !path.ends_with(outside))),
+        ..job(dir.path(), generate)
+    };
+
+    let refused = in_run("b.snxsch").run().expect_err("refused whole");
+
+    let why = plain(&refused);
+    assert!(why.contains("b.snxsch is outside the folders"), "{why}");
+    assert!(!why.contains("Alpha") && !why.contains("Beta"), "{why}");
+    assert!(!dir.path().join("demo.snxblk").exists(), "nothing written");
+    let answer = in_run("none.snxsch").run().expect("generated");
+    assert_eq!(answer["summary"]["blocks"], 2, "{answer}");
 }
 
 /// An app with the project of `dir` (root `top.snxsch`) active.

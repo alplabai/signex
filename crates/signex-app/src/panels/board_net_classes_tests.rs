@@ -126,3 +126,63 @@ fn a_padded_member_is_its_board_net_by_join_key() {
     );
     assert_eq!(member_facts(&rows, "V CC"), None);
 }
+
+/// `table()` with "77" typed into `field` of Power.
+fn typing(field: BoardNetClassField) -> BoardNetClassView {
+    BoardNetClassView {
+        draft: Some(BoardNetClassDraft {
+            class: "Power".into(),
+            field,
+            text: "77".into(),
+        }),
+        ..table()
+    }
+}
+
+/// The text the keypad's decimal key types into `field` among `messages`.
+fn typed_into(messages: Vec<PanelMsg>, field: BoardNetClassField) -> String {
+    crate::keypad_probe::last_typed(messages, |m| match m {
+        PanelMsg::BoardNetClass(BoardNetClassMsg::CellEdited { field: f, text, .. })
+            if f == field =>
+        {
+            Some(text)
+        }
+        _ => None,
+    })
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in each
+/// rule cell of the table.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_each_rule_cell() {
+    use crate::keypad_probe::keypad_decimal_in;
+    for field in BoardNetClassField::RULES {
+        let ctx = context(Some(typing(field)));
+        let typed = typed_into(keypad_decimal_in(|| view(&ctx), WINDOW, "77"), field);
+        assert!(
+            typed.contains('.') && !typed.contains(','),
+            "{field:?}: {typed:?}"
+        );
+    }
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in each
+/// rule field of the PCB panel's class detail.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_each_rule_of_the_class_detail() {
+    use crate::keypad_probe::keypad_decimal_in;
+    for field in BoardNetClassField::RULES {
+        let ctx = context(Some(typing(field)));
+        let board = ctx.net_classes.board.as_ref().unwrap();
+        let messages = keypad_decimal_in(
+            || class_detail(&ctx, board, &board.classes[0], &[]),
+            WINDOW,
+            "77",
+        );
+        let typed = typed_into(messages, field);
+        assert!(
+            typed.contains('.') && !typed.contains(','),
+            "{field:?}: {typed:?}"
+        );
+    }
+}

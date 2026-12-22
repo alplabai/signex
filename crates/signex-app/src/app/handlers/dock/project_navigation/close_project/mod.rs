@@ -530,6 +530,7 @@ fn execute_close_project(
     app.document_view.bom_studio_tabs.remove(&target_id);
     app.forget_notebook(target_id);
     app.document_state.rules_history.remove(&target_id);
+    app.document_state.forget_project_group_members(target_id);
     app.document_state.general_history.remove(&target_id);
     app.document_state.profile_drift_noted.remove(&target_id);
     app.document_state.active_project = app

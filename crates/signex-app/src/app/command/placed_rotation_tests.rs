@@ -3,13 +3,13 @@
 //! comment 7167743982); the Properties Rotation row still passes it.
 
 use serde_json::Value;
-use signex_types::schematic::{SchematicSheet, SelectedItem, SelectedKind, Wire};
+use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind, Wire};
 use uuid::Uuid;
 
 use super::operands::OperandError;
 use super::placed_move_tests::{app_with, doc, resistor_with, shape, wire};
 use super::{CommandArgs, CommandOutcome};
-use crate::app::Signex;
+use crate::app::{EditMsg, Message, Signex};
 use crate::keymap::AppCommandId;
 
 /// R1 at (50, 50) with a wire into pin 1 at (45, 50).
@@ -171,4 +171,96 @@ fn a_refused_rotation_names_the_lock_and_changes_nothing() {
     assert!(!refusal.logged, "{refusal:?}");
     assert_eq!(rotation_of(&app, r1), 0.0);
     assert_eq!(doc(&app).wires, sheet.wires);
+}
+
+/// R1 of [`wired_resistor`] with a parameter text the user placed at (4, 1)
+/// from it, or the same text left to the autoplacer.
+fn resistor_with_text(user_placed: bool) -> (SchematicSheet, Uuid) {
+    let (mut sheet, r1) = wired_resistor();
+    let part = &mut sheet.symbols[0];
+    part.fields.insert("Tolerance".into(), "1%".into());
+    let mut text = part.new_field_text("Tolerance", Uuid::now_v7());
+    text.text.position = Point::new(54.0, 51.0);
+    part.field_texts.push(text);
+    part.fields_user_placed = user_placed;
+    part.fields_autoplaced = !user_placed;
+    (sheet, r1)
+}
+
+/// A part with placed texts set to 90 by its Rotation row or by
+/// `set_object_rotation` ends as the counter-clockwise key leaves it, its
+/// text gone round (#4070, every route, UX edge ruling 2026-12-22). Its
+/// wires are as today with `keep_wires` on and off: the shape a part without
+/// placed texts gets, byte-equal when off.
+#[test]
+fn a_part_with_placed_texts_set_to_an_angle_turns_as_the_key_with_its_wires() {
+    let (sheet, r1) = resistor_with_text(true);
+    let (plain_sheet, plain_r1) = resistor_with_text(false);
+    let text_of = |app: &Signex| doc(app).symbols[0].field_texts[0].text.position;
+    for keeps in [false, true] {
+        let (mut keyed, _k) = app_with(sheet.clone());
+        keyed.ui_state.move_keeps_wires = keeps;
+        keyed.interaction_state.active_canvas_mut().selected =
+            vec![SelectedItem::new(r1, SelectedKind::Symbol)];
+        let _ = keyed.update(Message::Edit(EditMsg::RotateSelectedCounterclockwise));
+        assert_ne!(text_of(&keyed), Point::new(54.0, 51.0), "keeps {keeps}");
+        // Today's wires: the same turn of a part without placed texts.
+        let (mut today, _t) = app_with(plain_sheet.clone());
+        today.ui_state.move_keeps_wires = keeps;
+        pick_rotation(&mut today, plain_r1);
+
+        let (mut row, _r) = app_with(sheet.clone());
+        row.ui_state.move_keeps_wires = keeps;
+        pick_rotation(&mut row, r1);
+        let (mut agent, _a) = app_with(sheet.clone());
+        let keep = format!("keep_wires={keeps}");
+        agent_turn(&mut agent, r1, &[keep.as_str()]);
+
+        for (said, app) in [("row", &row), ("command", &agent)] {
+            let at = format!("{said}, keeps {keeps}");
+            assert_eq!(text_of(app), text_of(&keyed), "{at}: the text");
+            assert_eq!(rotation_of(app, r1), rotation_of(&keyed, r1), "{at}");
+            assert_eq!(shape(doc(app)), shape(doc(&keyed)), "{at}: as the key");
+            assert_eq!(shape(doc(app)), shape(doc(&today)), "{at}: as today");
+            assert_eq!(doc(app).wires == sheet.wires, !keeps, "{at}");
+        }
+    }
+}
+
+/// The Rotation row's and `set_object_rotation`'s half turn of a part with
+/// placed texts is one undo step, though it is two quarter turns.
+#[test]
+fn a_half_turn_of_a_part_with_placed_texts_is_one_undo_step() {
+    use crate::panels::{PanelMsg, PlacedEditMsg};
+    let (sheet, r1) = resistor_with_text(true);
+    let item = SelectedItem::new(r1, SelectedKind::Symbol);
+    for by_command in [false, true] {
+        let (mut app, _d) = app_with(sheet.clone());
+        app.ui_state.move_keeps_wires = true;
+        let before = doc(&app).clone();
+        if by_command {
+            let command = AppCommandId::new("set_object_rotation").expect("a catalog id");
+            let id = format!("id={r1}");
+            let args = CommandArgs::parse_operands(&command, &[id.as_str(), "rotation=180"])
+                .expect("operands");
+            let ran = app.run_operands_settled(&command, &args).0;
+            assert!(matches!(ran, CommandOutcome::Answered(_)), "{ran:?}");
+        } else {
+            let msg = PlacedEditMsg::RotationPicked {
+                item,
+                degrees: 180.0,
+            };
+            let _ = app.update(Message::Dock(crate::dock::DockMessage::Panel(
+                PanelMsg::PlacedEdit(msg),
+            )));
+        }
+        let text = doc(&app).symbols[0].field_texts[0].text.position;
+        assert_eq!(text, Point::new(46.0, 49.0), "command {by_command}");
+        assert_ne!(doc(&app).wires, before.wires, "command {by_command}");
+
+        let _ = app.update(Message::Edit(EditMsg::Undo));
+        let at = format!("command {by_command}: one undo");
+        assert_eq!(doc(&app).symbols, before.symbols, "{at}");
+        assert_eq!(doc(&app).wires, before.wires, "{at}");
+    }
 }

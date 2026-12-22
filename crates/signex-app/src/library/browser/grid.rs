@@ -457,9 +457,18 @@ pub(super) fn view_grid<'a>(
                     .padding(cell_pad(SP.xs))
                     .font(look::cell_font(&c.kind))
                     .size(BROWSER_TEXT_SIZE);
-                let input = input.style(look::plain_cell_input(tokens, is_selected));
+                let input = input
+                    .style(look::plain_cell_input(tokens, is_selected))
+                    .boxed();
+                // A number parameter: the keypad's decimal key types `.` on
+                // a comma layout too (#2182). Text cells keep the key's own.
+                let input = if c.kind.holds_number(r) {
+                    signex_widgets::numpad_point::numpad_point(input)
+                } else {
+                    input
+                };
                 data_row = data_row.push(
-                    container(super::lock_mark::beside(input.boxed(), lock_icon))
+                    container(super::lock_mark::beside(input, lock_icon))
                         .padding([SP.xs, SP.xs])
                         .width(Length::Fixed(c.width))
                         .clip(true)

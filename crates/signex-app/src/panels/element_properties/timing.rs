@@ -77,6 +77,7 @@ pub(super) fn view_timing_properties<'a>(
     {
         col = col.push(super::timing_lanes::lanes_and_nets(
             &ctx.tokens,
+            ctx.text_scale,
             &ctx.i18n,
             lanes,
             ctx.collapsed_sections.contains(LANES_SECTION),
@@ -142,7 +143,9 @@ fn input<'a>(rows: &Rows<'a>, field: TimingField, value: String) -> Element<'a, 
             .on_input(move |s| msg(TimingPanelMsg::FieldTyped(field, s)))
             .on_submit(msg(TimingPanelMsg::FieldSubmitted(field)));
     }
-    input.boxed()
+    // X, Y and Scale are numbers: the keypad's decimal key types `.` on a
+    // comma layout too (#2182).
+    signex_widgets::numpad_point::numpad_point(input.boxed())
 }
 
 /// A box with a caption before it (X, Y) and a unit after it (mm, %).
@@ -355,7 +358,7 @@ fn template_menu<'a>(rows: &Rows<'a>, text_now: &str) -> Element<'a, PanelMsg> {
         on_toggle: toggle,
         on_close: msg(TimingPanelMsg::TemplateClosed),
     };
-    crate::kit::dropdown_menu(&ctx.tokens, menu, |id| {
+    crate::kit::dropdown_menu(&ctx.tokens, ctx.text_scale, menu, |id| {
         msg(TimingPanelMsg::TemplatePicked(id))
     })
 }
@@ -380,4 +383,35 @@ fn locked_row<'a>(rows: &Rows<'a>, locked: bool) -> Element<'a, PanelMsg> {
     .padding([SP.xs, SP.l])
     .width(Length::Fill)
     .boxed()
+}
+
+#[cfg(test)]
+mod keypad_tests {
+    use super::*;
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in each
+    /// box of Properties ▸ Timing Diagram: X, Y and Scale.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_each_box() {
+        let (app, _boot) = crate::app::Signex::new();
+        let id = uuid::Uuid::from_u128(11);
+        for field in [TimingField::X, TimingField::Y, TimingField::Scale] {
+            let mut ctx = app.document_view.panel_ctx.clone();
+            ctx.annotation.timing.field = Some((id, field, "77".into()));
+            let rows = Rows { ctx: &ctx, id };
+            let messages =
+                crate::keypad_probe::keypad_decimal_into(|| input(&rows, field, String::new()));
+            let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+                PanelMsg::Annotation(AnnotationPanelMsg::Timing(TimingPanelMsg::FieldTyped(
+                    f,
+                    text,
+                ))) if f == field => Some(text),
+                _ => None,
+            });
+            assert!(
+                typed.contains('.') && !typed.contains(','),
+                "{field:?}: {typed:?}"
+            );
+        }
+    }
 }

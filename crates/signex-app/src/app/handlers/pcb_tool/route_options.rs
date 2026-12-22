@@ -154,7 +154,7 @@ fn route_options_json(app: &Signex, path: &Path) -> Value {
         "conflict_mode": interaction.route_mode.token(),
         "conflict_modes": RouteMode::ALL.map(RouteMode::token),
         "corner_mode": corner.mode.token(),
-        "corner_modes": CornerMode::ALL.map(CornerMode::token),
+        "corner_modes": CornerMode::TOKENS,
         "corner_flipped": corner.is_flipped,
         "layer": pcb_layer_token(app.pcb_layer_view(path).active()),
         "width_mm": width_mm,

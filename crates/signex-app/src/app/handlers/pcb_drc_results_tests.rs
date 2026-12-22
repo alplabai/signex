@@ -40,11 +40,17 @@ fn track(id: Uuid, net: u32, a: (f64, f64), b: (f64, f64)) -> Segment {
 }
 
 /// Two violations on the Standard setup (0.15 mm clearance): GND and VCC
-/// 0.1 mm apart (a clearance), AUX across GND (a short).
+/// 0.1 mm apart (a clearance), AUX across GND (a short). An outline clear
+/// of the copper (the many-tracks board's too), so no run here is about a
+/// missing outline (#4095).
 fn board() -> PcbBoard {
     let mut board = signex_types::project::SetupProfile::Standard
         .pcb(2)
         .new_board();
+    board.outline = [(-20.0, -20.0), (30.0, -20.0), (30.0, 200.0), (-20.0, 200.0)]
+        .into_iter()
+        .map(|(x, y)| Point::new(x, y))
+        .collect();
     board.nets = [(1, "GND"), (2, "VCC"), (4, "AUX")]
         .into_iter()
         .map(|(number, name)| NetDef {
@@ -288,6 +294,7 @@ fn an_unchecked_board_edge_is_said_and_never_shown_clean() {
         skipped_drawings: Vec::new(),
         edge_unchecked: Some(pcb_geom::GeomError::Unrepresentable("board outline")),
         failed_fills: Vec::new(),
+        edge_rules_unchecked: Vec::new(),
     };
     assert!(!report.is_clean());
     assert!(drc.finish(
@@ -333,6 +340,7 @@ fn a_failed_fill_is_an_item_not_checked_and_never_shown_clean() {
             zone: uuid::Uuid::from_u128(0x4013),
             why: pcb_geom::Unfilled::Hatch,
         }],
+        edge_rules_unchecked: Vec::new(),
     };
     assert!(!report.is_clean());
     let summary = super::pcb_drc::summary_line(&report);

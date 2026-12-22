@@ -234,6 +234,14 @@ impl Policy {
             .map(|_| ())
     }
 
+    /// Whether an answer may show `path`, a file the app named: it resolves
+    /// (links followed) inside the run's folders (`roots`) or the allowed
+    /// ones. Visibility only: a listing does not hang on the file's size.
+    /// Every scrub of an answer by folder asks this.
+    pub fn shows(&self, path: &str, roots: &[PathBuf]) -> bool {
+        confine(Path::new(path), &self.allowed(roots)).is_ok()
+    }
+
     fn allowed(&self, roots: &[PathBuf]) -> Vec<PathBuf> {
         roots.iter().chain(&self.allow_paths).cloned().collect()
     }

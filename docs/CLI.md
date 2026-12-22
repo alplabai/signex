@@ -50,9 +50,9 @@ Signex".
 | `--keep-going` | run the rest after a refused or failed command (default: stop at the first) |
 | `--mode <mode>` | what the run may do without a person's yes (#2274): `plan` (reads only), `manual` (edits and writes ask the person of a running Signex; refused headless), `auto-edit` (the default: reads and edits) or `full-auto` (also saves). See "Permission modes" |
 | `--save` | the same as `--mode full-auto`: also allow commands that write files (capability `save`) |
-| `--dry-run` | run every command with `dry_run=true`: a wire or bus run reports and changes nothing. A read-only query and `open_document` run as given; any other command without that operand is refused, and so is `--dry-run` together with `--save` or `--allow save`. `--dry-run` cannot dry-run a placement in an attached run (placements reach a running Signex only through `apply_edits`, which has no `dry_run` operand); put `dry_run=true` on a wire or bus edit inside `apply_edits` instead (the other placements take no `dry_run`) |
+| `--dry-run` | run every command with `dry_run=true`: a wire or bus run, a label, a power port or a junction reports and changes nothing. A read-only query and `open_document` run as given; any other command without that operand is refused, and so is `--dry-run` together with `--save` or `--allow save`. `--dry-run` cannot dry-run a placement in an attached run (placements reach a running Signex only through `apply_edits`, which has no `dry_run` operand); put `dry_run=true` on a wire, bus, label, power port or junction edit inside `apply_edits` instead (the other placements take no `dry_run`) |
 | `--allow <caps>` | also allow capabilities (comma list) |
-| `--allow-path <dir>` | also allow paths inside `<dir>` (repeatable) |
+| `--allow-path <dir>` | also allow paths inside `<dir>` (repeatable); headless, also the project sheets inside `<dir>` a command reads (see "Only this run's folders are shown") |
 | `--trust-origin <origin>` | trust the library server `scheme://host[:port]` for a library on a server (repeatable, headless runs only; an attached run is refused it). See "Libraries on a server" |
 | `--max-line-bytes`, `--max-commands`, `--max-file-bytes` | tighten or raise the input limits |
 
@@ -305,6 +305,16 @@ undo it from the sheet it was run on`. Undo the run in the app window, where
 Ctrl+Z restores every sheet until you save. Given `document=<sheet>`, they
 number that sheet's project and answer with each change; see "Numbering and a
 new board".
+In the app, `undo` and `redo document=..` wait for the person's work under
+way on what the step moves, as `revert` does (#4182): on a board, a shape or
+route being drawn, text typed into Properties or the Polygons panel, a move
+armed or the board's sketch open, and the members of a grouped step; on a
+project, text typed in the Project tab that the step would clear, and the
+Rules tab for a design-rules or fab tier step. The line is refused with the
+reason, which names the file (e.g. `demo.snxpcb: the person is drawing on
+this board; try again when the shape is done`), and nothing changes. See
+[AGENT_EDITS.md](AGENT_EDITS.md), "Undo and redo by document wait for the
+person".
 
 An argument is a string, a number, a boolean, or `[x, y]` for a point (mm).
 The names, kinds and units of a command's arguments are in
@@ -324,8 +334,24 @@ document id (the hyphenated uuid, as `list_documents` prints it) or a path. A
 `path`; an id is not a path and is never confined. A run never falls back to
 the active document. `list_documents`, `document_info`, `resolve`,
 `find_items`, `read_document` and `query_pins` are queries: their result line is
-`answered` with the answer in `data`. `document_info` on a project answers
-its `sheets` (each with `loaded`), its `net_classes` and, beside them,
+`answered` with the answer in `data`. `resolve id=<uuid>` answers what the id
+is: `{"found": true, "what": "document", "document"}` for a document, or
+`{"found": true, "what": "element", "element"}` for an object on an open
+document or on a sheet of an open project (#4067). An element, in `resolve`
+and in `find_items`, has its `kind` (`symbol` for a part, `power_port`,
+`label` with its `label_kind` (`net`, `global`, `hierarchical` for a port,
+`power`), `text` for a text note, `sheet_entry`, `sheet_pin`, `pin`, `wire`,
+`footprint`, …), its document, its human fields, `known_as`, the text a person
+knows it by (a part's or footprint's designator, a power port's or label's
+net name, a note's text, a sheet entry's or sheet pin's name, a pin as
+`U3.1`; `null` for a wire, a junction and the other objects with no text of
+their own), and `names_net`, `true` for a power port and a label, whose text
+is a net name. An id nothing has answers `{"found": false, "what":
+"unknown", "id", "reason"}`, the reason saying no open document has it. `document_info` on a project answers
+its `sheets` (each with `loaded`; a run, headless or attached, lists only
+those whose `path` is inside its folders (the project folder and
+`--allow-path`), a link judged where it leads, and not a sheet never saved
+(`path: null`), #4186), its `net_classes` and, beside them,
 `libraries` (#4054): every library the project file declares, in its order,
 each with `name`, `id` (`null` when not open), `path` (the full path, a
 relative one as declared read from the project folder), `scope`
@@ -420,11 +446,40 @@ its reads names it too. The group is recorded as the client's step, so
 `revert` takes it back, on a board as on a sheet: `document` may be a
 board, `documents` names the group's other sheets and boards, and every one
 goes back or none does, under the same checks (the newest step on each,
-nothing to redo, the person busy on none, each lease asked). If one call
+nothing to redo, the person busy on none, each lease asked; a refusal for
+the person busy names the document's file, as a lease refusal does). If one call
 left several steps on a document, all of them go back together. The answer's
 `sheets` lists every document taken back, boards included. `edits`, a list
 of groups and `allow_older=true` stay sheets only; on a board they are
 refused with the reason.
+
+A board edit of a command client may take `join_group` (#4166): the whole
+number an earlier board command of the same client answered as `group`. Its
+steps join that group, and its answer's `group` is that number, so several
+board commands are one step for the person's Undo and Redo and for one
+`revert`. The join is accepted only when the group is this client's, held by
+the named board alone, its newest step, with nothing the person could redo;
+otherwise the command is refused before anything changes, with a `code`
+(`join_needs_client`, `join_bad_group`, `join_unknown_group`,
+`join_other_client`, `join_not_a_board`, `join_board_closed`,
+`join_other_document`, `join_group_undone`, `join_group_gone`,
+`join_group_trimmed`, `join_not_newest`, `join_would_drop_redo`). A joined
+command refused or failed part-way takes back what it did, so the group is
+as it was, unless a board could not take its step back: the reason then
+ends with "the board may still hold the command's change on <file>; read
+the board again", and a joined command that would wait for its reads is
+refused instead (see AGENT_EDITS.md). One whose steps landed but the
+board would not fold into the group is refused with `join_not_folded`, its
+steps taken back. `revert` of
+a group the undo depth trimmed (older steps gone, newer ones kept) is
+refused with `group_trimmed`. A dry run whose join would be accepted
+answers `join_group`. The commands that take it and the rules:
+[AGENT_EDITS.md](AGENT_EDITS.md), "Joining an undo group". A route, track
+or via that waits for its DRC check names its `group` too. An answer that
+names the `group` its edit landed in also names `group_documents` (#4167),
+the path of every sheet and board of that group, the list `revert` takes in
+`document` and `documents`; a `revert` answer, whose `group` is the one it
+took back, names none.
 
 `preview_edits` takes the `document`, `expect_revision` and `edits` of an
 `apply_edits` call and runs the list on a throwaway copy of the sheet, which
@@ -446,7 +501,7 @@ another sheet is refused. See [AGENT_EDITS.md](AGENT_EDITS.md), "Previews".
 | `mode` | where the command ran: `headless` (this process, no window) or `attached` (a running Signex, below) |
 | `id` | the command id, `null` when the line was not a command |
 | `status` | `ran`, `answered` (a query, or a wire or bus run; the answer is in `data`), `refused` (nothing ran; `reason` says why) or `failed` (it ran and did not succeed; `reason`) |
-| `code` | on a `refused` line only, the name of a refusal that has one, for a client to match on (#4132: the `revert` of chosen edits, [AGENT_EDITS.md](AGENT_EDITS.md) "Edits within a call"); absent on every other line |
+| `code` | on a `refused` line only, the name of a refusal that has one, for a client to match on (#4132: the `revert` of chosen edits, [AGENT_EDITS.md](AGENT_EDITS.md) "Edits within a call"; #4166: a refused `join_group`, "Joining an undo group"); absent on every other line |
 | `messages` | what the app logged to its Messages panel during the command |
 | `changed` | documents whose content or unsaved state differs after the command |
 
@@ -551,8 +606,14 @@ The rule lives in one helper, `signex_types::measure::parse_engineering_number`.
 
 In the window, the numeric keypad's decimal key types `.` in a numeric
 field even on a layout that gives it `,` (Turkish, German)
-(`signex_widgets::numpad_point`, #2182). The fields it covers are listed in
-the 2026-12-17 #2182 row of DECISIONS.md.
+(`signex_widgets::numpad_point`, #2182). It covers every field that holds an
+engineering number and refuses a comma decimal; a field where `,` means
+something (a point, a list, a page range, an expression, CSV), a text field
+and a whole-number field are left as they are. The value typed on the
+footprint editor's canvas while placing is covered too: it takes digits, `.`
+and `-`, the keypad's decimal key types `.` there, and a `,` typed on the
+main keys is dropped. The fields are listed in the 2026-12-17 #2182 row of
+DECISIONS.md and the two 2026-12-22 #2182 rows after it.
 
 ## Points {#points}
 
@@ -752,7 +813,9 @@ run that lands answers
 `{"dry_run": false, "ends": [{"ref": "R1.2", "at": [x, y]}, {"at": [x, y]}],
 "segments": [[x1,y1,x2,y2],...], "net": {"name": "N$3", "pins":
 ["C1.1","R1.2"]} | null, "merged": [names], "aliases": [names],
-"joins_ports": [{"port": "#PWR01", "net": "GND", "at": "R1.2"}]}`;
+"joins_ports": [{"port": "#PWR01", "net": "GND", "at": "R1.2"}],
+"name_changes": [changes]}`, with `"names_unchecked": "<why>"` when the
+project could not be read ([Name changes in the answer](#name-changes-in-the-answer));
 `joins_ports` lists the power ports an end's pin joins (rule 3), empty when
 none; `net` is
 `null` when no pin is on the run's net, and in an `apply_edits` list it is the
@@ -763,8 +826,42 @@ only for an end given as one) and the point it resolved to (`at`), so a
 journal of the run holds both; it carries no file path. `dry_run` is in every
 answer, dry or not. A bus answers the same with `"bus": [names]` for `net`.
 `place_wire`, `draw_wire`, `place_bus` and `draw_bus` answer `answered`, not
-`ran`; the point placements (label, power port, junction, no-connect) still
-answer `ran`.
+`ran`; the point placements (label, power port, junction, no-connect) answer
+`ran` unless they are given `dry_run=true` or `allow_merge=true` (see
+"Labels, power ports, junctions and no-connects").
+
+## Name changes in the answer
+
+A command client that wants to show "this joins GND and AGND" before it asks
+the person reads it from the answer, not from a refusal's sentence (#4052).
+A wire or bus run, and a label, power port or junction given `dry_run=true`
+or `allow_merge=true`, answer `name_changes`: one entry per net or bus run
+whose names the edit changes by the name rule of "Wire intent" (a short or
+a rename, the changes `allow_merge` is for):
+
+```json
+"name_changes": [
+  {"kind": "net", "before": [["AGND"], ["GND"]], "after": ["AGND", "GND"]}
+]
+```
+
+- `kind` is `net` or `bus`.
+- `before` lists the named nets (or bus runs) that end up as one, each as
+  the sorted list of its names; one entry for a rename.
+- `after` lists the names the result carries.
+- Where the project check judges the names (the sheet is in a project and
+  the net reaches another sheet), a net's entry is the project's: names
+  that reach it from other sheets count. Bus names are judged on the
+  edited sheet only, as for the refusal.
+- An edit that changes no names answers an empty list.
+- When the project cannot be read completely and the net reaches another
+  sheet, the edit is refused as before; with `allow_merge=true` it runs,
+  `name_changes` lists what the edited sheet alone shows, and
+  `names_unchecked` says why the names on other sheets are unknown. An
+  answer without `names_unchecked` checked every sheet it needed.
+
+In an `apply_edits` list each edit answers its own changes in `results`.
+`merged` stays in a run's answer as before.
 
 ## Why `allow_merge`
 
@@ -804,9 +901,15 @@ netlist's own connectivity and by the bus analysis (`signex_net::placement_inten
   intent", applied to the tip. A coordinate has no extra check: it is the
   caller's own T.
 
-There is no `dry_run` for these commands, and they answer `ran`.
+A label, a power port and a junction take `dry_run=true`: the same checks
+run, a refusal is the same, and what passes answers
+`{"dry_run": true, "name_changes": [..]}` and changes nothing: no undo step,
+no dirty flag ([Name changes in the answer](#name-changes-in-the-answer)).
+Given `allow_merge=true`, the placement lands and answers the same with
+`"dry_run": false`, so the caller can record what it joined. Without either
+they answer `ran`, as does a no-connect, which takes no `dry_run`.
 `place_junction` on a point that already has a junction also answers `ran`
-and adds nothing: its Messages line names the junction that is there, no
+(with `dry_run` or `allow_merge`, an empty `name_changes`) and adds nothing: its Messages line names the junction that is there, no
 undo step is made and the sheet is not marked changed, so an `apply_edits`
 list applies its other items (#4059). The
 other refusals of `place_junction` stay. The
@@ -845,9 +948,10 @@ to the sheet before and after the run (`signex_net::bus_intent`):
 
 There is no net diff: bus connectivity is the bus analysis, not the netlist.
 `dry_run` works as for a wire; the answer is `{"dry_run", "ends", "segments",
-"bus": [names of the run], "merged": [names], "aliases": [names]}`, `aliases`
+"bus": [names of the run], "merged": [names], "aliases": [names],
+"name_changes": [changes]}`, `aliases`
 as for a wire (the member nets' names that reach them only through a child's
-hierarchical label).
+hierarchical label), `name_changes` as in [Name changes in the answer](#name-changes-in-the-answer).
 
 ## Placing parts and hierarchy
 
@@ -1126,7 +1230,10 @@ set_symbol_parameter id=<uuid> name=Manufacturer [value=..] [document=..]
   operand, never the person's "keep wires" preference, decides (#2326). The
   answer has no wire fields. A power port takes the absolute angle its
   Rotation row always set. Any other kind is refused. The Rotation row in
-  Properties makes the same turn with the "keep wires" preference.
+  Properties makes the same turn with the "keep wires" preference. A part
+  whose texts the user placed turns as the rotate keys turn it, its texts
+  going round with it, in one undo step; a turn that is not whole quarter
+  turns turns the body only, and the angle the part already has is no edit.
 - `set_sheet_symbol_size` keeps the top-left corner; entries on the right and
   bottom edges travel with them. Refused with the reason, nothing changed,
   when an edge is under 5.08 mm, an entry would fall off its shortened edge,
@@ -1235,7 +1342,10 @@ On a project sheet whose hierarchy is not known yet, a designator edit is
 refused with `the designator cannot be written on this sheet: <why>` (#4063).
 A field the object does not have is refused with the reason. The answer is the
 object's `{"id", "kind", "position", …}` plus `"text": {"field", "value"}`,
-the text as stored after the edit.
+the text as stored after the edit. To learn what an id is before editing it,
+`resolve id=<uuid>` answers its `kind`, `known_as` and `names_net` (see
+"JSON Lines"): a `names_net` object's text is a net name, so a change of it
+can join or split nets (#4067).
 
 Renaming a label (`text`) or a power port (`value`) renames that one object
 only. When the new name joins two nets of the sheet (another net already has
@@ -1848,12 +1958,13 @@ the pin matrix, the project's `erc.dsl`, its waivers and
 the project-wide passes. Open sheets are checked as they are in memory, unsaved
 edits included; closed ones are read from disk off the UI thread, and the
 answer comes when the run lands. It is read-only: the check itself writes
-nothing to the ERC panel, the ERC results or Messages, and `run_erc` (F8, the
-panel) is unchanged. Two lines that are not the check's can still appear in
-Messages: over the agent socket, the `Agent request (pid N): ... -> answered`
-line every request gets ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Security",
-Visibility), and the repair of a duplicated document id that every query runs
-first (`reconcile_document_ids`).
+nothing to the ERC panel, the ERC results or Messages; `run_erc
+document=<sheet>` (below, #4008) is the run that does. Two lines that are
+not the check's can still appear in Messages: over the agent socket, the
+`Agent request (pid N): ... -> answered` line every request gets
+([AGENT_SOCKET.md](AGENT_SOCKET.md), "Security", Visibility), and the
+repair of a duplicated document id that every query runs first
+(`reconcile_document_ids`).
 Unlike Run ERC it does not check loose tabs outside the project. It is a query
 (no edit journal line) and is on the agent channel; a palette or key call is
 refused, as for every query.
@@ -2084,6 +2195,33 @@ signex-cli run demo.snxprj toggle_live_erc --arg enabled=false
 {"enabled": false, "changed": true}
 ```
 
+### `run_erc`
+
+```text
+run_erc [document=<sheet>]
+```
+
+`run_erc` is Run ERC (F8, the ERC panel's button). With `document` (#4008)
+it runs from that sheet, in view or not: the sheet's project (a loose sheet
+on its own) with its stored rules, as F8 runs from the sheet in view. The
+result lands as F8's does: the ERC panel and its counts, the canvas markers
+of each open sheet (shown when the sheet is in view) and Messages; the sheet
+in view does not change. So after a command client fixed what `check_erc`
+found, `run_erc document=<sheet>` brings the person's canvas up to date
+with it: the crosses of findings that are gone go too. Without `document`
+it runs from the sheet in view, as F8 does. A document that is not a sheet,
+or that is not open or referenced by an open project, is refused, in the
+words `check_erc` uses. A closed sheet is referenced when the project file
+names it (its root or its sheet list); a closed child reached only through
+a sheet symbol is not, so name its parent instead. It changes no sheet and
+takes no undo step. It answers `ran` when the run starts, with no findings:
+`check_erc` answers with them. On the command channel `document` is
+required.
+
+```bash
+signex-cli run demo.snxprj run_erc --arg document=main.snxsch
+```
+
 ### `run_drc`
 
 ```text
@@ -2201,7 +2339,15 @@ The answer is a check report (above), `"check": "drc"`:
   its rules in Messages, in its words: unrecognised severity entries, the
   rule text's notes, rule text or rules not applied, a clearance taken from
   the default; then one line per keepout and per item the run could not
-  check (#2300). A remark (a rule scoped to a net the board lacks, or to a
+  check (#2300), and, for a board with no outline (#4095), one line naming
+  the edge rules in force it left unchecked ("DRC: the board has no
+  outline, so these edge rules were not checked: <ids>", gap code
+  `drc-note-no-outline`). A board with no outline that holds any copper or
+  any part also has one finding of `builtin::missing_board_outline` ("the
+  board has no outline", no items), edge rule or not; an empty board has
+  neither. The finding can be waived; its waiver leaves the line, which
+  goes only when a run on the board with an outline checks those rules.
+  The other findings are reported as on any board. A remark (a rule scoped to a net the board lacks, or to a
   net class with no net on this board) is info and not here (#3919); a
   rule for a net class that does not exist is. A note that a rule lowers a clearance or
   asks below the fab floor is here, and Validate counts it as a warning,
@@ -2311,20 +2457,33 @@ The answer:
   changed. A finding an earlier fix of the same run cleared has an empty
   `changed` and that fix's key in `cleared_by`.
 - `left`: each finding left as it is, with `reason` (`no_fix`, `waived`,
-  `locked`, `cannot_change`, `new_violation`, `not_cleared` or
-  `refused`) and `why` in words. `fix_drc` with no `rule` lists the
-  findings of the kinds with no fix here too, as `no_fix`.
+  `locked`, `cannot_change`, `new_violation`, `not_cleared`, `refused` or
+  `not_verified`) and `why` in words. `fix_drc` with no `rule` lists the
+  findings of the kinds with no fix here too, as `no_fix`. `not_verified`
+  means the check of the board the fix would leave could not check all of
+  it (an item or keepout that did not convert, a footprint copper drawing
+  left out, the board-edge check skipped, a pour whose fill failed), so
+  whether the fix cleared the finding and made nothing new is not known:
+  the fix is not made, `why` names the first part left unchecked in the
+  words of its warning and how many more (`... was not made: DRC: pour
+  <uuid> was not checked, its fill could not be computed: ... (and 1
+  more)`), and `warnings` says each (#4165). A gap anywhere on the board
+  counts. The rules' own notes (below) and a part judged on its stored
+  height do not leave a fix unverified.
 - `remaining`: a check of the board after the fixes (for a dry run, of the
   board the fixes would leave): the open findings in the same shape, their
   `count`, and how many are `waived`. A rule switched `off` is not listed.
   When a part's 3D model could not be read, that part was judged on its
   stored height; when the rule text was not applied (a syntax error) or a
-  written rule was not applied, those rules were not checked. Either way
-  `complete` is `false` and `count` is `null`, never a 0 the check could
-  not vouch for (#2986, #3044).
+  written rule was not applied, those rules were not checked; when the
+  check left part of the board unchecked (as for `not_verified` above),
+  that part was not checked. In each case `complete` is `false` and
+  `count` is `null`, never a 0 the check could not vouch for (#2986,
+  #3044, #4165).
 - `warnings`: what the check behind the fixes could not judge, in Run
   DRC's words: the rule text's notes, rule text not applied (a syntax
-  error), written rules not applied, and each 3D model it could not read.
+  error), written rules not applied, each part of the board it left
+  unchecked, and each 3D model it could not read.
   A remark (a rule scoped to a net the board lacks, or to a net class with
   no net on this board) is not here; Run DRC says it as info (#3919).
 
@@ -2889,6 +3048,10 @@ route_options document=<board>
   [via_diameter=<mm>] [via_hole=<mm>]
 ```
 
+`corner_mode` takes the names the route commands' `corner` takes, any case,
+`free` read as `any_angle` (#4161); a name it does not take is refused
+naming the four modes, and nothing is set.
+
 The answer:
 
 - `conflict_mode` and the `conflict_modes` there are; `corner_mode`, the
@@ -3140,6 +3303,10 @@ update_pcb_from_schematic [document=<project, one of its sheets or its board>] a
   list; the dialog does not open over a run that waits. An open Update PCB
   dialog does not refuse it (#3688): the run reads its own list, and an
   apply leaves the dialog's list stale until Refresh.
+- In the window the command opens the Update PCB dialog and takes no
+  operands: `apply=true` is ignored there and nothing is applied. The
+  operand form runs headless, on the command channel, or from the Command
+  Log's Replay.
 - The project's board is opened when it is not; a project with no board is
   refused (make one with `new_pcb_document`).
 - It needs `edit` (`apply=true` changes the board). The answer comes once
@@ -3200,6 +3367,24 @@ The answer:
   ([SCHEMATIC_DIRECTIVES.md](SCHEMATIC_DIRECTIVES.md), "Update PCB classes").
 - A dry run adds `execute_blocked` when an apply would be refused now (the
   board closed with unsaved edits, or read-only).
+- An apply's group holds the net classes and design rules it wrote to the
+  project as well as its board steps, and `group_documents` names the
+  project file after the board: a `revert` of the group takes all of them
+  back (#4078; rules in [AGENT_EDITS.md](AGENT_EDITS.md), "Net classes and
+  design rules").
+- An apply from a command client that would write net classes is refused
+  before anything changes while the person has typed into the project's
+  net classes and not committed it, with the reason `revert` gives for that
+  draft; so are the net-class commands (`assign_net_class`,
+  `add_net_class` and the rest) (#4180; [AGENT_EDITS.md](AGENT_EDITS.md),
+  "A net-class edit waits for the person's typed draft"). A dry run that
+  would write net classes reports that same reason in `execute_blocked`
+  and changes nothing; a board or list reason, which the apply checks
+  first, is reported instead when there is one.
+- An apply that opened the project's closed board behind the person's tab
+  names it in `left_in_place`, `[{"kind": "document_opened", "what":
+  "<board path>"}]`, and so does the `revert` of its group: the tab stays
+  open, and the client may close it. The key is absent otherwise.
 
 ## Numbering and a new board
 
@@ -3209,7 +3394,7 @@ needs `edit`, never `save` (see the numbering paragraph under "JSON Lines" for
 keeping the result).
 
 ```text
-new_pcb_document [document=<project or a document of it>] [profile=<token>] [name=<file>]
+new_pcb_document [document=<project or a document of it>] [profile=<token>] [name=<file>] [behind=true]
 annotate_schematic_quietly document=<sheet>
 force_annotate_all_schematics document=<sheet>
 reannotate_board document=<board> [order=x_then_y|y_then_x] [bottom=after_top|with_top] [dry_run=true]
@@ -3222,7 +3407,11 @@ back_annotate_schematics document=<project, its board or a sheet> [dry_run=true]
   view; `name` is the board's file in the project folder (`.snxpcb` added when
   missing), else `<project>.snxpcb`. A project that already names a board makes
   that board, and a `name` other than it is refused. It answers with the new
-  board's `{id, path, kind}`, as `new_document` does.
+  board's `{id, path, kind}`, as `new_document` does. With `behind=true`
+  (#4168) the board's tab opens behind the active tab and the answer is the
+  command channel's: `{id, path, kind, revision, unsaved, undoable}`
+  ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Making a board"); on the command
+  channel `behind=true` is required.
 - `annotate_schematic_quietly` numbers the parts whose designator ends in `?`,
   `force_annotate_all_schematics` resets and renumbers every part, across the
   whole project of the sheet named, whatever tab is active. The run is the
@@ -3263,7 +3452,8 @@ The routing tools and the Via tool run from operands on the board
 `document` names (#2470), so a board is routed net by net from the command
 line through the same interactive router a person drives with clicks. There
 is no autorouter: each command routes the nets it names, along the points
-it is given. Each is one undo step and changes the board in memory only
+it is given (`route_net` routes one net's unrouted connections from pad to
+pad; see "Routing a whole net"). Each is one undo step and changes the board in memory only
 (capability `edit`); `save_document` writes it.
 
 ```text
@@ -3298,7 +3488,8 @@ place_board_via document=<board> at=<pt> [net=..] [layers=<from>,<to>]
 - `corner` bends each leg: `90`, `45_start`, `45_end` (the default, a
   straight leg then a 45° one, as a click with no corner picked; #3495) or
   `any_angle`: the corner modes `route_options` lists, under the same names
-  (#4105; `free` is read as `any_angle` too). `mode` is Interactive
+  (#4105; `free` is read as `any_angle` too, by `route_options` as well,
+  #4161). A refused `corner` names the four modes. `mode` is Interactive
   Routing's: `walkaround` (the default) goes around other nets' copper at
   the rule clearance, `shove` pushes their tracks aside. The person's own
   corner rule, route mode and tool form are never read.
@@ -3461,6 +3652,70 @@ of another net, a net in no differential pair, fewer than two nets for
 Multi-Route, a via hole wider than its copper, and a read-only board. A
 headless run without operands is asked for `document`; in a window, the
 same ids with no operands arm the tool, as before.
+
+## Routing a whole net
+
+`route_net` (#4118) routes every unrouted connection of one net on the
+board `document` names, in one command and one undo step, instead of one
+`place_board_route` per connection with its pads found first.
+
+```text
+route_net document=<board> net=<name> [layer=<copper layer>] [width=<mm>]
+          [dry_run=..] [join_group=<group>]
+```
+
+- A command client may name `join_group` (#4166): the routed connections
+  join that undo group as the other single-board edits do, so the earlier
+  commands and this one are one step for Undo, Redo and `revert`. A run
+  that routes nothing is refused and leaves the group as it was. See
+  "Joining an undo group" in [AGENT_EDITS.md](AGENT_EDITS.md).
+- The connections are the net's ratsnest lines, read from the board's
+  computed connectivity: tracks, vias and the fills of its pours. A
+  connection a same-net pour already makes is not routed. A pour whose fill
+  failed connects nothing, so the connections it would make are routed by
+  track, and the answer names the pour.
+- They are routed the shortest first (lines of one length in ratsnest
+  order), each from the pad at one end to the pad at the other, as
+  `place_board_route` routes `start=<pad> end=<pad>`: the same router and
+  rules, around other nets' copper (`walkaround`), the default corner rule,
+  no loop removal and no gloss. Each is routed on the board the ones before
+  it leave. `layer` and `width` apply to every connection; left out, each
+  takes the layer of the copper under its first pad and its net class's
+  width.
+- A connection that cannot be routed does not stop the others: the answer
+  lists it with the reason. The routed ones land as one undo step, labelled
+  Interactive Routing, all or none: when the step cannot be applied,
+  nothing lands. The command is refused, changing nothing, only when the
+  net had connections to route and none was routed; the reason is the
+  first connection's.
+- `dry_run=true` answers the same plan and changes nothing; the ids in its
+  answer are not on the board.
+
+The answer is `{"document", "dry_run", "revision", "net",
+"nothing_to_route", "routed", "not_routed", "connections",
+"unrouted_before", "coverage_complete", "failed_pours", "fully_routed"}`:
+
+- `routed` lists each connection routed, in the order routed, as `{"from",
+  "to", "from_at_mm", "to_at_mm", "length_mm", "layers", "tracks",
+  "vias"}`: the pads as `<designator>.<pad>` (a free pad by its number) and
+  their centres as `[x, y]` in the edit frame, the length of its tracks,
+  the copper layers they are on, and the ids of its tracks and vias.
+- `not_routed` lists each connection not routed as `{"from", "to",
+  "from_at_mm", "to_at_mm", "reason"}`.
+- `connections` is the net's `{"total", "routed", "unrouted"}` after the
+  command (for a dry run, as the command would leave it); `unrouted_before`
+  the net's unrouted count before it. `nothing_to_route` is `true` when the
+  net had no unrouted connection: nothing is routed and the board is
+  unchanged.
+- `failed_pours` lists the net's pours whose fill failed, as `{"zone",
+  "reason"}`, and `coverage_complete` is `false` when there is one: the
+  counts may miss a connection such a pour would make. `fully_routed` is
+  `true` only when no connection is unrouted and the coverage is complete.
+
+Refused with the reason, nothing changed: a net the board does not have, a
+layer it does not have, a width that is not a length above zero, every
+connection refused, and a read-only board. No DRC runs for the answer; run
+`check_drc` after it.
 
 ## Board areas
 
@@ -4017,8 +4272,13 @@ layout_plan_status document=<board>
     it is now (`drc_current`; a `check_drc` of the open board or Run DRC,
     `run_drc`, makes one). Each open
     finding of a rule in scope (a waived finding is not open, a lapsed one
-    is) fails the stage. A requirement named keeps the stage from `done`:
-    the status does not run `check_requirements`; run that for them.
+    is) fails the stage. An edge rule in scope that the run left unchecked
+    because the board has no outline (#4095) fails it too, with the reason
+    "the board has no outline, so these edge rules were not checked: <ids>",
+    even when the `builtin::missing_board_outline` finding is waived; it
+    clears only when a run on the board with an outline checks them. A
+    requirement named keeps the stage from `done`: the status does not run
+    `check_requirements`; run that for them.
 - Setting the plan, and the window's Undo or Redo of that step, keeps the
   board's DRC run current: DRC does not check the plan.
 - The board must be open. `layout_plan_get` and `layout_plan_status` are
@@ -4123,7 +4383,8 @@ lists a line's alternates.
 
 ### `search_parts`
 
-The rows of every open library that match: `query` is read as the
+The rows of the open libraries the run may read that match: `query`
+is read as the
 Components panel reads its search words (`100n`, `4k7` and `16V` match a
 parameter of that value, other words the part numbers, manufacturer and
 description; case folds by the same rules whatever the window's language,
@@ -4206,8 +4467,7 @@ refused saying whether that project declares it. In a headless run a `document`
 in any other project it opened, or a loose sheet outside the folder of the file
 it was started on, is out of scope for a relative path: the refusal says
 "library `X` is not a library of the run's project", and nothing of the other
-project is looked up or told. An id or an absolute path still names any open
-library; the scope is not an access limit. On the agent
+project is looked up or told. On the agent
 channel the base is the request's scoping project alone (see
 [AGENT_SOCKET.md](AGENT_SOCKET.md), "Library scope").
 Without `part` or `text` every row is listed, table by table in name order;
@@ -4454,8 +4714,11 @@ that gave none), the admission rule the request
 was allowed by (ADR-0008 D7; `null` for a step no request made) and the
 objects it added, changed and removed. With `since` only the steps applied after that revision are
 listed; `revision` in the answer is the one to pass next time. An undone step is not listed, and comes back
-with its command when it is redone. A board in sketch mode also answers
-`sketch_steps`, the steps of the sketch's working copy. A document that is
+with its command when it is redone. A board lists one row per command,
+also for commands that joined one undo group (#4166), and each board row
+names its undo `label` and `group` when it has them. A board in sketch
+mode also answers `sketch_steps`, the steps of the sketch's working copy.
+A document that is
 not loaded is refused. It reads the histories only. The rules are in
 [PROVENANCE.md](PROVENANCE.md).
 
@@ -4804,7 +5067,11 @@ in the middle of continues.
   `../` leaves the folder, an absolute one outside, a relative `shared` or
   `global` one (the app reads it from its working folder) and one that does
   not resolve (no or an empty `path`, or no project folder to read a
-  relative one from) are not.
+  relative one from) are not. The `sheets` of `project_settings` follow the
+  folder rule of `document_info`'s (#4187): each entry carries the stored
+  `file` and its `path` read from the project folder, and a run, headless
+  or attached, lists the sheets whose `path` is inside its folders, though
+  the call names only the project.
   Every query whose answer names a document as an object declares it, among
   them `render_view` and `query_provenance` (#3516). A test runs every query
   on one fixture and fails for an answer with an undeclared top-level
@@ -4818,7 +5085,7 @@ in the middle of continues.
   instances and libraries, comes back whole, because a `path` inside it is
   not a file. `count` is recomputed.
   `resolve` of an id outside answers `{"found": false, "what": "unknown"}`,
-  the same as for an id that does not exist. `changed` keeps only files
+  the same as for an id that does not exist, `reason` included (#4067). `changed` keeps only files
   inside. The app's log lines (`messages`) are shown for no command, queries
   or edits: they are free text that may name any open project's files (the
   app's own Messages panel keeps them all). The filter fails
@@ -4828,6 +5095,43 @@ in the middle of continues.
   So a never-saved sheet of this project shows in `list_documents`, but its
   elements (their `document` names no project) are hidden from `find_items`
   and `resolve` until the sheet is saved.
+  A headless run judges the project sheets the commands below read
+  against the same folders, by the same judgement (links followed, `..` resolved, a path not there yet judged by the folder
+  above it, a path that is not absolute refused). Each open sheet's path is
+  judged once, off the app's update loop: when the run starts, and by the
+  worker that reads an opened sheet or writes a Save As. A sheet with no
+  verdict (one opened another way) counts as outside. Update PCB from operands,
+  `back_annotate_schematics` and `check_board_against_schematic` (with
+  `apply_board_schematic_differences` and `board_status`, which read the
+  same comparison) refuse the whole command, with the reason, when a sheet
+  of the project is outside the folders: none answers a
+  change list or a difference list that leaves its parts out.
+  `create_rooms_from_sheets`, `generate_block_diagram`,
+  `regenerate_block_diagram`, the sync check of `query_block_diagram` and
+  `query_cross_references` refuse the whole command when a sheet of the
+  project is outside the folders. The
+  project walks a command's answer is built from (an edit's net name and
+  designator checks, the variant part commands, `list_image_assets`, the
+  lane nets of `query_timing_diagrams` and `bind_timing_lane`) read no
+  sheet outside the folders either, open or closed: such a sheet counts as
+  one that could not be read. The variant part writes that set parts such
+  a read may not list refuse the whole command when a sheet of the project
+  is outside the folders:
+  `project_set_variant_fit`, `project_set_variant_alternate` and
+  `project_set_variant_override` with `scope=channels`, whose copies placed
+  through that sheet would not be set, and `project_duplicate_variant` of a
+  variant other than Base, whose copy would fit that sheet's parts as Base.
+  A command that hands out designators refuses
+  the whole command when its project has a sheet outside the folders, as a
+  number counted without that sheet could be one it already uses: Annotate
+  (`annotate_schematic_quietly`, `force_annotate_all_schematics`, Reset
+  Duplicate Designators, Re-prefix to standard), a paste that numbers from
+  the project (`smart_paste` too), a design block (`place_design_block`), a
+  snippet (`place_snippet`), a sheet from a template
+  (`new_schematic_sheet` with `template`) and `place_component`'s
+  designator. The refusal is given before any sheet is numbered, so no
+  sheet changes and no draft is opened. A desktop session and an attached
+  run keep their own rules.
 - **Policy first, the app's allowlist on top.** Capabilities, `--save`,
   `--allow-path` and the input limits are applied to every command, and to
   every edit inside `apply_edits`, before anything is sent. The app then

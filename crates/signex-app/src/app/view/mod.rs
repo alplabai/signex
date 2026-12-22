@@ -59,7 +59,8 @@ pub(in crate::app) const TAB_DRAG_THRESHOLD_PX: f32 = 6.0;
 
 impl Signex {
     /// Every window's content; covered by the busy overlay while a branch
-    /// switch's checkout runs (#3076).
+    /// switch's checkout runs (#3076). Text boxes in it, an extension's too,
+    /// show the window's text pointer (#4194).
     pub fn view(&self, window_id: iced::window::Id) -> Element<'_, Message> {
         view(self, window_id)
     }
@@ -117,7 +118,19 @@ impl Signex {
 }
 
 fn view(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
-    app.with_checkout_overlay(app.view_window(window_id))
+    let content = app.with_checkout_overlay(app.view_window(window_id));
+    with_window_text_pointer(app, window_id, content)
+}
+
+/// `content` of the window `window_id`, its text boxes showing that window's
+/// text pointer (#4194).
+pub(crate) fn with_window_text_pointer<'a>(
+    app: &Signex,
+    window_id: iced::window::Id,
+    content: Element<'a, Message>,
+) -> Element<'a, Message> {
+    let cursor = app.ui_state.text_pointer_for(window_id);
+    crate::chrome::text_pointer::with_text_pointer(content, cursor)
 }
 
 fn view_window(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
@@ -823,6 +836,8 @@ fn collect_overlays<'a>(
 mod active_bar_dismiss_tests;
 #[cfg(test)]
 mod active_bar_span_tests;
+#[cfg(test)]
+mod agent_connections_views_tests;
 #[cfg(test)]
 mod board_hover_tests;
 #[cfg(test)]

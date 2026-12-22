@@ -33,6 +33,10 @@ pub(crate) use field_edit::{editor_placeholder, next_part_field};
 pub(crate) mod fit_view;
 mod grip_drop;
 #[cfg(test)]
+mod grip_drop_tests;
+#[cfg(test)]
+mod handle_click_tests;
+#[cfg(test)]
 mod harness_grip_tests;
 mod layout_drag;
 mod measure_tool;
@@ -395,11 +399,8 @@ fn handle_canvas_interaction_event(app: &mut Signex, event: CanvasEvent) -> Task
                 true,
             );
         }
-        CanvasEvent::BezierPointsDragged { drawing, points } => {
-            app.apply_annotation_edit_to(
-                drawing,
-                &crate::app::sch_tables::AnnotationEdit::BezierPoints(points),
-            );
+        CanvasEvent::BezierPointsDragged { drawing, moved } => {
+            return grip_drop::bezier_points_dropped(app, drawing, &moved);
         }
         CanvasEvent::DoubleClicked {
             world_x,

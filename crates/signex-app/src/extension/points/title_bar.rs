@@ -39,7 +39,17 @@ pub struct TitleBarItemShape {
     min_text: Option<MessageId>,
     control_width: Option<u16>,
     round: bool,
-    bare_popover: bool,
+    popover: PopoverFrame,
+}
+
+/// How the popover card frames its content: padded, bare and clipped, or
+/// padded for a list of menu rows (#4171).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum PopoverFrame {
+    #[default]
+    Padded,
+    Bare,
+    Menu,
 }
 
 impl TitleBarItemShape {
@@ -60,24 +70,43 @@ impl TitleBarItemShape {
         min_text: None,
         control_width: None,
         round: false,
-        bare_popover: false,
+        popover: PopoverFrame::Padded,
     };
 
     /// This shape with a popover card that adds no padding of its own: the
     /// popover's content sits against the card's edge and gives its own
     /// padding (a full-width strip, say). The card clips the content to its
-    /// bounds. Without it the card pads its content as before.
+    /// bounds. Without it the card pads its content as before. Replaces
+    /// [`Self::with_menu_popover`].
     #[must_use]
     pub const fn without_popover_padding(self) -> Self {
         Self {
-            bare_popover: true,
+            popover: PopoverFrame::Bare,
             ..self
         }
     }
 
-    /// Whether the popover card pads its content.
+    /// Whether the popover card pads its content: true but for
+    /// [`Self::without_popover_padding`].
     pub fn has_popover_padding(self) -> bool {
-        !self.bare_popover
+        !matches!(self.popover, PopoverFrame::Bare)
+    }
+
+    /// This shape with a popover that is a list of menu rows (#4171): the
+    /// card pads its content by 4 px on every side, the inset of a menu's
+    /// rows, instead of the padding the card gives other content. The card
+    /// does not clip. Replaces [`Self::without_popover_padding`].
+    #[must_use]
+    pub const fn with_menu_popover(self) -> Self {
+        Self {
+            popover: PopoverFrame::Menu,
+            ..self
+        }
+    }
+
+    /// Whether the popover is a list of menu rows.
+    pub fn is_menu_popover(self) -> bool {
+        matches!(self.popover, PopoverFrame::Menu)
     }
 
     /// This shape drawn round: a bare control's hover and open fill is a

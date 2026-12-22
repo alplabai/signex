@@ -20,10 +20,13 @@ pub const UPDATE_PCB: &[Operand] = &[
 /// the project's own setup), a built-in token or a saved user profile.
 /// `document` is the project (or a document of it) the board joins, else the
 /// project in view; `name` is the board's file in the project folder (#2470).
+/// `behind=true` opens the board's tab behind the person's tab, and is what
+/// lets a command client make the board (#4168).
 pub const NEW_PCB: &[Operand] = &[
     optional("profile", OperandKind::Text),
     optional("document", OperandKind::Document),
     optional("name", OperandKind::Text),
+    optional("behind", OperandKind::Bool),
 ];
 
 /// Positional Re-Annotate of a board (#2470): `order` is `x_then_y` (the

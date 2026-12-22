@@ -80,8 +80,9 @@ fn start_reprefix_plan_read(
         crate::diagnostics::log_info(format!("{LABEL}: no sheet is open, nothing to do"));
         return Task::none();
     };
+    let run = app.run_folders().cloned();
     Task::perform(
-        crate::app::path_op_jobs::run_blocking(move || SheetsRead::assemble(&plan)),
+        crate::app::path_op_jobs::run_blocking(move || SheetsRead::assemble(&plan, run.as_ref())),
         move |sheets| {
             Message::Annotate(AnnotateMsg::ReprefixSheetsRead {
                 generation,

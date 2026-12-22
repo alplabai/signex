@@ -6,6 +6,10 @@
 //! admission (ADR-0008 D7), the `if_revision` check and the reading of the
 //! outcome. See `docs/EXTENSION_API.md`, "One request path".
 
+mod join_group;
+mod joined_run;
+#[cfg(test)]
+mod joined_run_tests;
 mod outcome;
 mod provenance;
 mod subject;
@@ -18,6 +22,8 @@ mod undo_group_tests;
 use iced::Task;
 use signex_commands::admission::Subject;
 
+#[cfg(test)]
+pub(crate) use join_group::with_join_answer;
 pub use outcome::{RefusalCause, RequestOutcome};
 use provenance::step_provenance;
 pub(crate) use subject::admission_reason;
@@ -221,7 +227,13 @@ fn run_admitted_request(
             let label = app.client_step_label(&command, &args);
             (label, crate::app::agent::Origin::Agent { pid, client })
         });
-    let watch = app.watch_run();
+    // #4166: a join is checked before anything runs.
+    let client = client_step.as_ref().map(|(_, origin)| origin);
+    let join = match app.join_target(&args, client) {
+        Ok(join) => join,
+        Err(refusal) => return (refusal, Task::none()),
+    };
+    let watch = app.watch_run().joining(join);
     let (outcome, task) = app.stamped(&provenance, |app| match surface {
         RequestSurface::Gui { window } => {
             let (outcome, task) = app.dispatch_command_reporting(&command, args, window);
@@ -234,10 +246,15 @@ fn run_admitted_request(
         RequestSurface::Agent(_) => app.run_agent_request(&command, &args),
     });
     let outcome = app.with_landed_group(outcome, watch, surface);
-    if let (Some((label, origin)), Some(group)) = (client_step, outcome.undo_group()) {
+    // A route that waits for its check (#4114) landed in its group already.
+    let group = outcome.undo_group().or_else(|| match outcome {
+        RequestOutcome::Waiting { ticket } => app.copper_check_group(ticket),
+        _ => None,
+    });
+    if let (Some((label, origin)), Some(group)) = (client_step, group) {
         app.record_client_step(group, label, &origin);
     }
-    (outcome, task)
+    (join_group::with_join_answer(outcome, join), task)
 }
 
 fn run_window_drag_tick(

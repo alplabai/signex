@@ -244,6 +244,17 @@ pub(super) fn num_field<'a>(
     }
 }
 
+/// A numeric field that takes a fraction (mm, degrees): the keypad's
+/// decimal key types `.` on a comma layout too (#2182). Whole percents and
+/// the hex colour stay [`num_field`].
+pub(super) fn decimal_field<'a>(
+    value: &str,
+    width: Length,
+    on_input: Option<fn(String) -> PrintPreviewMsg>,
+) -> Element<'a, Message> {
+    signex_widgets::numpad_point::numpad_point(num_field(value, width, on_input))
+}
+
 /// A unit after a field ("mm", "%", "°").
 pub(super) fn unit<'a>(label: impl Into<Label<'a>>, look: &Look) -> Element<'a, Message> {
     text(label).size(TS.caption).color(look.ink4).boxed()

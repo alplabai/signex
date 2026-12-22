@@ -129,15 +129,18 @@ impl RkmEncoder {
         .on_select(Msg::KindChanged)
         .width(Length::Fill)
         .boxed();
-        // A plain text input, the same as Target (mockup row 17, #2992).
-        let value = text_input(data("4.7"), &self.value_input)
-            .on_input(Msg::ValueInputChanged)
-            .font(mono)
-            .size(TS.body)
-            .padding(0.0)
-            .width(Length::Fill)
-            .style(bare_input_style(palette))
-            .boxed();
+        // A plain text input, the same as Target (mockup row 17, #2992);
+        // the keypad's decimal key types `.` on a comma layout (#2182).
+        let value = crate::numpad_point::numpad_point(
+            text_input(data("4.7"), &self.value_input)
+                .on_input(Msg::ValueInputChanged)
+                .font(mono)
+                .size(TS.body)
+                .padding(0.0)
+                .width(Length::Fill)
+                .style(bare_input_style(palette))
+                .boxed(),
+        );
         let value_field = composite_field(
             vec![
                 value,

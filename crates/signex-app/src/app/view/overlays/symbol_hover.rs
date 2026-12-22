@@ -195,7 +195,8 @@ pub(super) fn hover_card<'a>(
 }
 
 /// A hover card's title row: `glyph`, `title` in the semibold UI face, and
-/// `trailing` (a pill) at the right end.
+/// `trailing` (a pill) at the right end. A blank `ui_font_name` is the UI
+/// family, the one the card's width is measured in (#4171).
 pub(super) fn hover_card_title<'a>(
     glyph: Element<'a, Message>,
     title: signex_i18n::UserText,
@@ -205,7 +206,10 @@ pub(super) fn hover_card_title<'a>(
 ) -> Element<'a, Message> {
     let font = iced::Font {
         weight: iced::font::Weight::Semibold,
-        ..crate::fonts::iced_font_for_family(ui_font_name)
+        ..crate::fonts::iced_font_for_family(
+            signex_types::font::nonblank_family(ui_font_name)
+                .unwrap_or(signex_widgets::ui_font::family_name()),
+        )
     };
     let mut line = iced::widget::row![
         glyph,
@@ -247,11 +251,10 @@ fn symbol_card_width(
     ui_family: &str,
     value_family: &str,
 ) -> f32 {
-    let ui = signex_types::font::nonblank_family(ui_family);
     let values = signex_types::font::nonblank_family(value_family);
     let title_w = HOVER_GLYPH
         + HOVER_TITLE_GAP
-        + signex_types::font::estimate_text_width_px(title, TS.body, ui);
+        + signex_widgets::ui_font::estimate_ui_text_width_px(title, TS.body, Some(ui_family));
     let value_w = fields
         .iter()
         .map(|(_, value)| signex_types::font::estimate_text_width_px(value, TS.body, values))
@@ -336,6 +339,34 @@ mod tests {
             hidden: false,
         });
         assert_eq!(super::value_family(&sheet, &symbol), None, "its own wins");
+    }
+
+    /// #4171: with a blank UI family name the title draws in the UI face,
+    /// the face its width is measured in, so it lays out exactly as wide as
+    /// with the UI family named.
+    #[test]
+    fn a_blank_ui_family_draws_the_card_title_in_the_ui_face() {
+        const TITLE: &str = "sensor-node.snxsch";
+        let width_in = |family: &str| {
+            let glyph: iced::Element<'_, crate::app::Message> = iced::Widget::boxed(
+                iced::widget::Space::new()
+                    .width(super::HOVER_GLYPH)
+                    .height(super::HOVER_GLYPH),
+            );
+            let title = signex_i18n::UserText::new(TITLE.to_string());
+            let row = super::hover_card_title(glyph, title, None, family, iced::Color::BLACK);
+            let texts = crate::layout_probe::lay_out_texts(row, iced::Size::new(1400.0, 200.0));
+            texts
+                .iter()
+                .find(|laid| laid.text == TITLE)
+                .unwrap_or_else(|| panic!("the title in {texts:?}"))
+                .bounds
+                .width
+        };
+        let ui = width_in(signex_widgets::ui_font::family_name());
+        for blank in ["", "  "] {
+            assert_eq!(width_in(blank), ui, "{blank:?}");
+        }
     }
 
     /// The card is never narrower than the mockup row 10 minimum nor wider than the cap.

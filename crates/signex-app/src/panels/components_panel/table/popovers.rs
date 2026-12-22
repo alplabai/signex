@@ -690,7 +690,11 @@ fn bound<'a>(
     let shown = (!b.any_prefix).then_some(b.prefix);
     let picker = filter_prefix_menu(menu, shown, on_prefix, tokens, i18n)
         .unwrap_or_else(|| unit_label(unit.glyph(), tokens));
-    container(measurement_slot(number, Some(picker), tokens))
+    // The bound is a number: the keypad's decimal key types `.` on a comma
+    // layout too (#2182).
+    let slot =
+        signex_widgets::numpad_point::numpad_point(measurement_slot(number, Some(picker), tokens));
+    container(slot)
         .width(ROW_TEXT_SIZE * BOUND_WIDTH_EM)
         .boxed()
 }

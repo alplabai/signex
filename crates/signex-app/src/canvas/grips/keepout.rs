@@ -9,7 +9,7 @@ use iced::widget::canvas;
 use signex_types::project::Keepout;
 use signex_types::schematic::{Aabb, Point as SheetPoint, SchematicSheet, ShapeGrip};
 
-use super::{GripDrag, GripDrop, Grippable, Held};
+use super::{GripDrag, GripDrop, GripMove, Grippable, Held};
 use crate::app::schematic_layout::PICKED_KEEPOUT_TONE;
 use crate::canvas::SchematicCanvas;
 use crate::canvas_marks::{MarkInput, MarkKind};
@@ -26,15 +26,15 @@ impl PlacedKeepout {
     /// `the_picked_keepout_is_the_only_area_mark_in_the_picked_tone` pins it.
     fn of_mark(mark: &MarkInput) -> Option<Self> {
         let (MarkAnchor::Point { x_mm, y_mm }, MarkKind::Area { w_mm, h_mm }) =
-            (mark.anchor, &mark.kind)
+            (&mark.anchor, &mark.kind)
         else {
             return None;
         };
         (mark.tone == PICKED_KEEPOUT_TONE).then(|| {
             Self(Keepout {
                 name: String::new(),
-                x: x_mm,
-                y: y_mm,
+                x: *x_mm,
+                y: *y_mm,
                 w: *w_mm,
                 h: *h_mm,
                 unknown: Default::default(),
@@ -81,8 +81,9 @@ impl Grippable for PlacedKeepout {
         SchematicSheet::default()
     }
 
-    fn dropped(self) -> GripDrop {
-        let k = self.0;
+    /// The area as the drag left it: a keepout rule is written whole.
+    fn dropped(moved: GripMove<Self>) -> GripDrop {
+        let k = moved.now.0;
         GripDrop::Keepout(Aabb::new(k.x, k.y, k.x + k.w, k.y + k.h))
     }
 

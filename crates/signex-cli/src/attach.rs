@@ -15,15 +15,18 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use signex_app::headless::agent_client::{Connection, Reply};
-use signex_app::headless::names_document_on_channel;
+use signex_app::headless::{asks_behind, names_document_on_channel};
 
 use signex_app::command::catalog::OperandKind;
 
-use crate::edits::{authorize_edits, named_document_paths, scrub_sheets};
+use crate::edits::{authorize_edits, named_document_paths, scrub_answer_sheets};
 use crate::policy::{Approved, Policy};
 use crate::protocol::{Mode, Request, ResultLine, Status};
 use crate::roots::folder_and_roots;
-use crate::scrub::{OUTSIDE_REASON, scrub_changed, scrub_command, scrub_reason, unknown_id};
+use crate::scrub::{
+    OUTSIDE_REASON, scrub_changed, scrub_command, scrub_edit_results, scrub_group_documents,
+    scrub_left_in_place, scrub_reason, unknown_id,
+};
 use signex_app::keymap::capability::{Capability, capability_of};
 
 pub struct Attached {
@@ -133,7 +136,7 @@ impl Attached {
             .map_err(|why| (Status::Failed, why))?;
         // The app answers across every project it has open: this run sees only
         // what lies inside its own folders.
-        let inside = |text: &str| policy.check_resolved(Path::new(text), roots, false).is_ok();
+        let inside = |text: &str| policy.shows(text, roots);
         reply.changed = scrub_changed(reply.changed, &inside);
         // Log lines are free text that may name any open project's files (a
         // duplicate document id, another thread's line in the shared log), so
@@ -144,9 +147,19 @@ impl Attached {
         // refusal (#3568).
         reply.reason = scrub_reason(reply.reason.take(), &inside);
         if let Some(mut data) = reply.data.take() {
-            // First: a `sheets` entry outside the call's named files is dropped
+            // First: a `sheets` entry outside the call's named files (for a
+            // project's sheet list, outside the run's folders) is dropped
             // here, not left to make the whole answer refused below.
-            scrub_sheets(&mut data, &named_by_call);
+            let command = approved.command.as_str();
+            scrub_answer_sheets(command, &mut data, &named_by_call, &inside);
+            scrub_group_documents(&mut data, &inside);
+            scrub_left_in_place(&mut data, &inside);
+            let edits = approved
+                .operands
+                .iter()
+                .find(|(name, _)| name == "edits")
+                .map(|(_, text)| text.as_str());
+            scrub_edit_results(command, edits, &mut data, &inside);
             reply.data = match scrub_command(approved.meta, data, &inside) {
                 // `save_writes` is for this check alone (made on the raw reply):
                 // it can list files outside the run's folders, so it is never printed.
@@ -196,9 +209,11 @@ fn names_its_document(approved: &Approved) -> Result<(), String> {
     // The placements (an optional `document`, and they change it) are not on
     // the app's agent channel: they reach it only as edits of `apply_edits`.
     // A command the channel takes only with its optional `document` named
-    // (`update_pcb_from_schematic`, `annotate_schematic_quietly`) is not one.
+    // (`update_pcb_from_schematic`, `annotate_schematic_quietly`) is not one,
+    // nor is `new_pcb_document behind=true` (#4168).
     let is_placement = approved.meta.flags.mutates_doc
         && !names_document_on_channel(approved.command.as_str())
+        && !asks_behind(&approved.command, &approved.operands)
         && approved
             .meta
             .operands
@@ -381,5 +396,22 @@ mod tests {
         );
         let why = names_its_document(&label).unwrap_err();
         assert!(why.contains("only through `apply_edits`"), "{why}");
+    }
+
+    /// #4168: `new_pcb_document behind=true` naming its project's document is
+    /// sent as a command; without `behind=true` it stays off the attached run.
+    #[test]
+    fn a_board_made_behind_is_sent_as_a_command() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let root = canonical(dir.path()).expect("canonical");
+        let sheet = format!("document={}", root.join("a.snxsch").display());
+        let behind = [sheet.clone(), "behind=true".to_string()];
+        let made = approved(&root, "new_pcb_document", &behind);
+        assert_eq!(names_its_document(&made), Ok(()));
+        for args in [vec![sheet.clone()], vec![sheet, "behind=false".to_string()]] {
+            let front = approved(&root, "new_pcb_document", &args);
+            let why = names_its_document(&front).unwrap_err();
+            assert!(why.contains("only through `apply_edits`"), "{why}");
+        }
     }
 }

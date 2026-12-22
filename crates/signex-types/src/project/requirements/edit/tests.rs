@@ -430,3 +430,18 @@ fn a_waiver_is_set_on_any_kind_kept_beside_its_other_keys_and_cleared() {
     assert!(!data.requirements[0].has_waiver());
     assert!(data.requirements[1].has_waiver());
 }
+
+/// #2182: a field that takes a decimal reads `0.5` and refuses `0,5`, so
+/// the editor's numeric keypad types its point there.
+#[test]
+fn a_decimal_field_takes_a_point_and_refuses_a_comma() {
+    let decimal: Vec<RequirementField> = RequirementField::ALL
+        .into_iter()
+        .filter(|field| field.takes_decimal())
+        .collect();
+    assert_eq!(decimal.len(), 9, "{decimal:?}");
+    for field in decimal {
+        assert!(field_value(field, "0.5").is_ok(), "{field:?} takes 0.5");
+        assert!(field_value(field, "0,5").is_err(), "{field:?} refuses 0,5");
+    }
+}

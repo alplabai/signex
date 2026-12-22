@@ -316,9 +316,15 @@ impl GuiPeer {
 }
 
 /// One open connection to a running app. Replies are read by a thread of
-/// their own, so a wait for one is bounded on every platform.
+/// their own, so a wait for one is bounded on every platform. That thread
+/// reads only once a request is written: Windows runs the calls on one pipe
+/// one at a time, copies of its handle included, so a read already waiting
+/// would hold the write back for ever.
 pub struct Connection {
     writer: Stream,
+    /// One message per request written: read its reply. Dropping it ends the
+    /// reading thread, and with it the connection.
+    sent: mpsc::Sender<()>,
     replies: mpsc::Receiver<Result<String, String>>,
     token: String,
     timeout: Duration,
@@ -338,10 +344,16 @@ impl Connection {
             .try_clone()
             .map_err(|error| format!("cannot read from the running Signex: {error}"))?;
         let (sender, replies) = mpsc::channel();
+        let (sent, requests) = mpsc::channel();
+        let reader = ReplyReader {
+            stream: reader,
+            requests,
+        };
         // ast-grep-ignore: no-raw-spawn (the client runs in signex-cli, not in update())
         std::thread::spawn(move || read_replies(reader, &sender));
         Ok(Self {
             writer: stream,
+            sent,
             replies,
             token,
             timeout: REPLY_TIMEOUT,
@@ -398,6 +410,9 @@ impl Connection {
             .and_then(|()| self.writer.write_all(b"\n"))
             .and_then(|()| self.writer.flush())
             .map_err(|error| format!("sending to the running Signex: {error}"))?;
+        self.sent
+            .send(())
+            .map_err(|_| "the connection to the running Signex ended".to_string())?;
         let reply = match self.replies.recv_timeout(self.timeout) {
             Ok(reply) => parse_reply(reply?.trim_end())?,
             Err(mpsc::RecvTimeoutError::Timeout) => {
@@ -420,10 +435,19 @@ impl Connection {
     }
 }
 
-/// Send each reply line of `stream` until it ends or the connection is dropped.
-fn read_replies(stream: Stream, sender: &mpsc::Sender<Result<String, String>>) {
+/// The reading side of a [`Connection`]: its stream, and one message per
+/// request written, each a reply line to read.
+struct ReplyReader {
+    stream: Stream,
+    requests: mpsc::Receiver<()>,
+}
+
+/// Read one reply line of the stream for each request written and send it,
+/// until the stream ends or the connection is dropped.
+fn read_replies(replies: ReplyReader, sender: &mpsc::Sender<Result<String, String>>) {
+    let ReplyReader { stream, requests } = replies;
     let mut reader = BufReader::new(stream);
-    loop {
+    while requests.recv().is_ok() {
         let mut line = String::new();
         let read = (&mut reader).take(MAX_REPLY_BYTES).read_line(&mut line);
         let item = match read {
@@ -693,6 +717,112 @@ mod tests {
         assert!(slow.unwrap_err().contains("timed out"));
         let fast = within(Duration::from_secs(5), || 7);
         assert_eq!(fast, Ok(7));
+    }
+
+    /// The client's own exchange over a real pipe. The app's side reads the
+    /// request before it answers, as the listener does.
+    #[cfg(windows)]
+    #[test]
+    fn requests_on_a_windows_pipe_are_sent_and_answered_in_turn() {
+        let name = format!(r"\\.\pipe\signex-client-test-{}", std::process::id());
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        let _entered = runtime.enter();
+        let server = tokio::net::windows::named_pipe::ServerOptions::new()
+            .first_pipe_instance(true)
+            .create(&name)
+            .expect("a pipe");
+        let (done, finished) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut asked = Connection::new(open_stream(&name).expect("opened"), "t".into())
+                .expect("a connection")
+                .with_reply_timeout(Duration::from_secs(10));
+            // Time for a reader that does not wait to block the pipe.
+            std::thread::sleep(Duration::from_millis(200));
+            for _ in 0..2 {
+                let reply = asked.ask("list_documents", &[]);
+                done.send(reply.map(|reply| reply.id)).ok();
+            }
+        });
+        runtime.block_on(async {
+            use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _};
+            let served = async {
+                server.connect().await.expect("connected");
+                let mut server = tokio::io::BufReader::new(server);
+                for _ in 0..2 {
+                    let mut line = String::new();
+                    server.read_line(&mut line).await.expect("a request");
+                    assert!(line.contains("list_documents"), "{line}");
+                    let reply = concat!(
+                        r#"{"id":"list_documents","status":"answered","messages":[],"changed":[]}"#,
+                        "\n"
+                    );
+                    let sent = server.get_mut().write_all(reply.as_bytes()).await;
+                    sent.expect("sent");
+                }
+                let mut rest = String::new();
+                let read = server.read_line(&mut rest).await;
+                assert!(
+                    matches!(read, Ok(0) | Err(_)),
+                    "dropping it closes the pipe"
+                );
+            };
+            tokio::time::timeout(Duration::from_secs(20), served)
+                .await
+                .expect("the request arrived, and the dropped connection closed");
+        });
+        for _ in 0..2 {
+            let reply = finished
+                .recv_timeout(Duration::from_secs(5))
+                .expect("asked");
+            assert_eq!(reply, Ok(Some("list_documents".to_string())));
+        }
+    }
+
+    /// The same exchange on a unix socket, and dropping the connection closes
+    /// it at once: no reading thread keeps a copy of the socket open.
+    #[cfg(unix)]
+    #[test]
+    fn requests_on_a_unix_socket_are_answered_in_turn_and_a_drop_closes_it() {
+        use std::io::{BufRead as _, Write as _};
+        let (client, server) = Stream::pair().expect("a socket pair");
+        server
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .expect("a read timeout");
+        let mut asked = Connection::new(client, "t".into())
+            .expect("a connection")
+            .with_reply_timeout(Duration::from_secs(10));
+        let (done, served) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut server = BufReader::new(server);
+            for _ in 0..2 {
+                let mut line = String::new();
+                server.read_line(&mut line).expect("a request");
+                assert!(line.contains("list_documents"), "{line}");
+                let reply = concat!(
+                    r#"{"id":"list_documents","status":"answered","messages":[],"changed":[]}"#,
+                    "\n"
+                );
+                server.get_mut().write_all(reply.as_bytes()).expect("sent");
+            }
+            let mut rest = String::new();
+            done.send(server.read_line(&mut rest).map_err(|error| error.kind()))
+                .ok();
+        });
+        for _ in 0..2 {
+            let reply = asked.ask("list_documents", &[]);
+            assert_eq!(
+                reply.map(|reply| reply.id),
+                Ok(Some("list_documents".to_string()))
+            );
+        }
+        drop(asked);
+        let closed = served
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the server read on");
+        assert_eq!(closed, Ok(0), "dropping the connection closes the socket");
     }
 
     #[test]

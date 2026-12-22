@@ -16,6 +16,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::Value;
+use signex_library::adapters::local_git::{LibraryInitOptions, LocalGitAdapter};
+use signex_library::library_file::{FORMAT_TOKEN, LibrarySection, SnxlibManifest};
+use signex_library::manifest::{LibraryMode, UsersConfig, WorkflowConfig};
+use signex_library::{
+    ComponentClass, ComponentRow, DatasheetRef, InternalPn, LibraryAdapter, LifecycleState,
+    ManufacturerPart, ParamMap, PlmReserved, PrimitiveRef,
+};
 use signex_types::net_class::NetClass;
 use signex_types::project::{
     LibraryEntry, LibraryEntryKind, ProjectData, SheetEntry, write_project,
@@ -212,6 +219,24 @@ pub fn enable_git(fx: &Fixture) {
     write_project(&fx.project, &data).expect("rewrite project");
 }
 
+/// A two-layer board with nothing on it, written at `path`.
+pub fn write_empty_board(path: &Path) {
+    let board = signex_types::project::SetupProfile::Standard
+        .pcb(2)
+        .new_board();
+    let text = signex_types::format::SnxPcb::new(board)
+        .write_string()
+        .expect("encode");
+    std::fs::write(path, text).expect("write board");
+}
+
+/// List `filename` as the board of the project file `project`.
+pub fn set_board(project: &Path, filename: &str) {
+    let mut data = signex_types::project::parse_project(project).expect("project");
+    data.pcb_file = Some(filename.into());
+    write_project(project, &data).expect("project");
+}
+
 /// Rewrite the fixture's project file listing `paths` as shared libraries.
 pub fn list_libraries(fx: &Fixture, paths: &[&Path]) {
     let libraries = paths
@@ -224,6 +249,78 @@ pub fn list_libraries(fx: &Fixture, paths: &[&Path]) {
         })
         .collect();
     write_project(&fx.project, &project_data(&fx.dir, libraries)).expect("rewrite project");
+}
+
+/// A library file at `path`, named `parts`, holding the row `R-1` in table
+/// `R`; its library id and the row's id.
+pub fn library_at(path: &Path) -> (uuid::Uuid, uuid::Uuid) {
+    let manifest = SnxlibManifest {
+        format: FORMAT_TOKEN.into(),
+        library_id: uuid::Uuid::now_v7(),
+        library: LibrarySection {
+            name: "parts".into(),
+            description: None,
+            ..Default::default()
+        },
+        mode: LibraryMode::default(),
+        workflow: WorkflowConfig::default(),
+        users: UsersConfig::default(),
+        classes: Vec::new(),
+    };
+    let options = LibraryInitOptions {
+        enable_git: false,
+        use_lfs: false,
+    };
+    let adapter = LocalGitAdapter::init(path, manifest, options).expect("init library");
+    let now = chrono::Utc::now();
+    let row_id = uuid::Uuid::now_v7();
+    let row = ComponentRow {
+        row_id,
+        internal_pn: InternalPn::new("R-1"),
+        class: ComponentClass::generic(),
+        datasheet: DatasheetRef::default(),
+        datasheet_label: String::new(),
+        description: String::new(),
+        more_datasheets: Vec::new(),
+        state: LifecycleState::Draft,
+        symbol_ref: PrimitiveRef::new(adapter.library_id(), uuid::Uuid::now_v7()),
+        alternate_symbols: Vec::new(),
+        footprint_ref: None,
+        alternate_footprints: Vec::new(),
+        sim_ref: None,
+        pin_map_overrides: Vec::new(),
+        primary_mpn: ManufacturerPart::draft("Acme", "RC0603"),
+        alternates: Vec::new(),
+        supply: Vec::new(),
+        parameters: ParamMap::new(),
+        plm: PlmReserved::default(),
+        version: "0.0.1".into(),
+        released: false,
+        symbol_version: "0.0.1".into(),
+        footprint_version: String::new(),
+        sim_version: String::new(),
+        created: now,
+        updated: now,
+        content_hash: [0u8; 32],
+        server_revision: None,
+    };
+    adapter.insert_row("R", row, "seed").expect("insert row");
+    (adapter.library_id(), row_id)
+}
+
+/// Rewrite the fixture's project file listing `paths` as sheets after its
+/// own `main.snxsch`, each by the path as given.
+pub fn list_sheets(fx: &Fixture, paths: &[&Path]) {
+    let mut data = project_data(&fx.dir, Vec::new());
+    data.sheets.extend(paths.iter().map(|path| SheetEntry {
+        name: "Other".into(),
+        filename: path.to_string_lossy().into_owned(),
+        symbols_count: 0,
+        wires_count: 0,
+        labels_count: 0,
+        unknown: Default::default(),
+    }));
+    write_project(&fx.project, &data).expect("rewrite project");
 }
 
 /// A running `signex-cli run`: send a line, read its result line, repeat.

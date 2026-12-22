@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use iced::Task;
 
+use crate::app::agent::RunFolders;
 use crate::app::images::reencode::{Reencode, ReencodedWrite};
 use crate::app::{FileMsg, Message, Signex, TabKind};
 use crate::persist::{DocumentSaveDone, SaveOutcome};
@@ -99,25 +100,34 @@ impl Signex {
     }
 
     /// Run `job` off the UI thread. When the save's copies renamed one, the
-    /// job's sheet is encoded again there and written instead (#3275).
+    /// job's sheet is encoded again there and written instead (#3275). With
+    /// a headless run's folders (`run`, a Save As) the worker also judges
+    /// whether `target` is inside them.
     fn spawn_document_write(
         job: ReencodedWrite,
         target: PathBuf,
         revision: u64,
         save_as_from: Option<PathBuf>,
         hold: crate::autosave::SaveHold,
+        run: Option<RunFolders>,
     ) -> Task<Message> {
         let sequence = job.sequence();
         let handed = job.bytes();
+        let judged = target.clone();
+        let write = move || {
+            let inside = run.map(|run| run.holds(&judged));
+            (job.run(), inside)
+        };
         Task::perform(
             async move {
-                crate::io_ports::worker::run_job(move || job.run())
+                crate::io_ports::worker::run_job(write)
                     .await
                     .unwrap_or_else(|join_error| {
-                        (Err(format!("the save task failed: {join_error}")), handed)
+                        let failed = Err(format!("the save task failed: {join_error}"));
+                        ((failed, handed), None)
                     })
             },
-            move |(result, bytes)| {
+            move |((result, bytes), run_inside)| {
                 Message::File(FileMsg::DocumentSaved(DocumentSaveDone {
                     path: target.clone(),
                     revision,
@@ -126,6 +136,7 @@ impl Signex {
                     sequence,
                     result,
                     recovery_hold: Some(hold.clone()),
+                    run_inside,
                 }))
             },
         )
@@ -342,7 +353,10 @@ fn begin_schematic_save_checked(
     let job = ReencodedWrite::new(job, reencode);
     let image_copies = app.begin_image_copies(&source, &target);
     let image_copies = Signex::noting_renamed_copies(image_copies, renamed);
-    let write = Signex::spawn_document_write(job, target, revision, save_as_from, hold);
+    // A Save As target is judged against a headless run's folders.
+    let run = app.run_folders().cloned();
+    let run = run.filter(|_| save_as_from.is_some());
+    let write = Signex::spawn_document_write(job, target, revision, save_as_from, hold, run);
     Ok(image_copies.chain(write))
 }
 
@@ -403,7 +417,7 @@ fn begin_pcb_save_checked(
     // A board has no pictures to copy, so nothing is re-encoded.
     let job = ReencodedWrite::new(job, None);
     Ok(Some(Signex::spawn_document_write(
-        job, path, revision, None, hold,
+        job, path, revision, None, hold, None,
     )))
 }
 
@@ -422,6 +436,7 @@ fn handle_document_saved(app: &mut Signex, done: DocumentSaveDone) -> Task<Messa
         // Dropped when this function returns, i.e. after the copy
         // removal below was registered with the quit barrier.
         recovery_hold: _recovery_hold,
+        run_inside,
     } = done;
     let saved = crate::app::state::CommitBytes { bytes, sequence };
     // The copies a Save As landed, released whether or not it wrote.
@@ -489,6 +504,8 @@ fn handle_document_saved(app: &mut Signex, done: DocumentSaveDone) -> Task<Messa
             let rekeyed = app.document_state.engines.contains_key(&path)
                 && !app.document_state.engines.contains_key(&from);
             if rekeyed {
+                // The worker's verdict on the new path, in a headless run.
+                app.document_state.record_run_sheet(&path, run_inside);
                 // The document left `from`; a failure recorded for it
                 // (a save refused over a changed file) is not its own now.
                 app.document_state.document_saves.clear_failure(&from);

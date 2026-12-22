@@ -141,10 +141,50 @@ impl DocumentState {
     pub(crate) fn group_steps_after(&mut self, mark: StepMark) -> Option<UndoGroupId> {
         self.prune_command_groups();
         let group = UndoGroupId::new(self.next_undo_group);
-        let mut sheets = UndoGroupSheets {
+        let sheets = UndoGroupSheets {
             kind: UndoGroupKind::Command,
             ..UndoGroupSheets::default()
         };
+        self.group_documents_after(mark, group, sheets)
+    }
+
+    /// The person's Update PCB Execute on `board` (#4175): when it put a
+    /// step in a project's net-class or rules history after `mark`, that
+    /// step and the board step it made go into one new group the board's
+    /// Undo and Redo reach. `None` (no id spent) when it stepped neither: a
+    /// board-only Execute stays a plain board step.
+    pub(crate) fn group_update_pcb_steps(
+        &mut self,
+        mark: StepMark,
+        board: &std::path::Path,
+    ) -> Option<UndoGroupId> {
+        self.prune_command_groups();
+        let group = UndoGroupId::new(self.next_undo_group);
+        if !self.group_project_steps_after(mark, group) {
+            return None;
+        }
+        let reach = crate::app::core::undo_groups::BoardReach {
+            board: board.to_path_buf(),
+            mark,
+            undone_at: None,
+        };
+        let sheets = UndoGroupSheets {
+            kind: UndoGroupKind::UpdatePcb,
+            board_reach: Some(reach),
+            ..UndoGroupSheets::default()
+        };
+        self.group_documents_after(mark, group, sheets)
+    }
+
+    /// Put the plain steps every sheet and board recorded after `mark` into
+    /// `group` and record it as `sheets`, with the project histories that
+    /// hold it. `None` when no history took it.
+    fn group_documents_after(
+        &mut self,
+        mark: StepMark,
+        group: UndoGroupId,
+        mut sheets: UndoGroupSheets,
+    ) -> Option<UndoGroupId> {
         for (path, engine) in &mut self.engines {
             if engine.group_steps_after(mark, group) > 0 {
                 sheets.live.push(path.clone());
@@ -155,9 +195,16 @@ impl DocumentState {
                 sheets.boards.push(path.clone());
             }
         }
-        if sheets.live.is_empty() && sheets.boards.is_empty() {
+        // A run that stepped only a project history (a net-class or rules
+        // edit) gets a group of its own too (#4078), so its client can
+        // revert it. The id is new, so a history holds it only when this
+        // run's steps took it, here or in the caller first (#4175).
+        self.group_project_steps_after(mark, group);
+        let project_steps = self.project_history_holds(group);
+        if !sheets.has_documents() && !project_steps {
             return None;
         }
+        self.note_project_members(group, &mut sheets);
         self.next_undo_group += 1;
         self.record_undo_group(group, sheets);
         Some(group)
@@ -166,7 +213,9 @@ impl DocumentState {
     /// Put the plain steps every sheet and board recorded after `mark` into
     /// `group`, the group the run minted itself (#4146), and record every
     /// sheet and board that holds it. Nothing changes when there are none.
-    pub(crate) fn fold_steps_into(&mut self, mark: StepMark, group: UndoGroupId) {
+    /// Whether any step joined it; a command joining a group its client
+    /// named (#4166) folds its steps the same way.
+    pub(crate) fn fold_steps_into(&mut self, mark: StepMark, group: UndoGroupId) -> bool {
         let mut folded = false;
         for engine in self.engines.values_mut() {
             folded |= engine.group_steps_after(mark, group) > 0;
@@ -174,8 +223,9 @@ impl DocumentState {
         for board in self.boards.values_mut() {
             folded |= board.group_steps_after(mark, group) > 0;
         }
+        folded |= self.group_project_steps_after(mark, group);
         if !folded {
-            return;
+            return false;
         }
         let kind = if self.agent_edits.labels.contains_key(&group) {
             UndoGroupKind::AgentEdit
@@ -196,17 +246,26 @@ impl DocumentState {
                 record.boards.push(path.clone());
             }
         }
+        self.note_project_members(group, &mut record);
         self.record_undo_group(group, record);
+        true
     }
 
-    /// Drop the record of every command group no sheet or board history
-    /// holds any more, on its undo or redo side (#3573): no step reaches it.
+    /// Drop the record of every command group (and person's Update PCB
+    /// group, #4175) no sheet or board history holds any more, on its undo
+    /// or redo side (#3573): no step reaches it.
     /// A group one history still holds keeps its record even when another
-    /// member was saved and closed, so its step refuses (#2760).
+    /// member was saved and closed, so its step refuses (#2760). A record
+    /// first loses the projects whose history no longer holds the group
+    /// (#4078).
     fn prune_command_groups(&mut self) {
+        self.forget_unheld_project_members();
         let unheld: Vec<UndoGroupId> = (self.undo_groups.iter())
             .filter(|(group, record)| {
-                record.kind == UndoGroupKind::Command && !self.history_holds(**group)
+                matches!(
+                    record.kind,
+                    UndoGroupKind::Command | UndoGroupKind::UpdatePcb
+                ) && !self.record_held(**group, record)
             })
             .map(|(group, _)| *group)
             .collect();
@@ -215,8 +274,18 @@ impl DocumentState {
         }
     }
 
+    /// Whether a history keeps `record`'s group within reach: a sheet or
+    /// board history, or, for a record that names a project's net-class or
+    /// rules history, one of those (#4078). A record whose board closed
+    /// stays while its project step does, so the step refuses as out of
+    /// reach instead of losing its group.
+    fn record_held(&self, group: UndoGroupId, record: &UndoGroupSheets) -> bool {
+        self.history_holds(group)
+            || (record.has_project_members() && self.project_history_holds(group))
+    }
+
     /// Whether an open or parked sheet or board history holds `group`.
-    fn history_holds(&self, group: UndoGroupId) -> bool {
+    pub(super) fn history_holds(&self, group: UndoGroupId) -> bool {
         self.engines
             .values()
             .any(|engine| engine.holds_group(group))

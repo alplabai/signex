@@ -272,7 +272,10 @@ fn field<'a>(tag: LabelTag, draft: &'a str, c: &PreviewColours) -> Element<'a, P
             ink,
             selection,
         ));
-    Translate::new(input.boxed(), (x, bounds.y)).boxed()
+    // A pitch in mm: the keypad's decimal key types `.` on a comma layout
+    // too (#2182).
+    let input = signex_widgets::numpad_point::numpad_point(input.boxed());
+    Translate::new(input, (x, bounds.y)).boxed()
 }
 
 /// The ● handle that drags a pitch along the arrow.
@@ -326,5 +329,34 @@ mod tests {
         let bad = label_tag(1, None, Point::new(200.0, 30.0), &en);
         assert!(!bad.valid);
         assert_eq!(plain(bad.text), "Fast grid 2 · invalid");
+    }
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in an
+    /// open pitch label of the snap preview.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_an_open_pitch_label() {
+        let en = I18n::en_us();
+        let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+        let drafts = ["1.27".to_string(), "2.54".to_string()];
+        let mut state = PagesViewState::default();
+        let _ = state.snap_label_event(DimensionLabelMessage::LabelPressed(0), &drafts, &en);
+        let _ = state.snap_label_event(
+            DimensionLabelMessage::DraftEdited("77".into()),
+            &drafts,
+            &en,
+        );
+        let window = Size::new(480.0, 300.0);
+        let messages = crate::keypad_probe::keypad_decimal_in(
+            || drawing(window, &drafts, &state, &tokens, &en),
+            window,
+            "77",
+        );
+        let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+            PrefMsg::PagesView(PagesViewMsg::SnapLabel(DimensionLabelMessage::DraftEdited(
+                text,
+            ))) => Some(text),
+            _ => None,
+        });
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
     }
 }

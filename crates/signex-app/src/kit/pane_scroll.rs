@@ -13,7 +13,7 @@ use signex_types::theme::ThemeTokens;
 
 pub use super::metrics::PANE_SCROLL_ROOM;
 use super::metrics::{PANE_SCROLL_GUTTER, PANEL_SIDE_INSET};
-use crate::styles::{scrollbar_style, thin_scrollbar};
+use crate::styles::{scrollbar_style, thin_scrollbar, thin_vertical};
 
 /// `content` in a full-size vertical scroller with the thin bar, padded by
 /// the side inset on both sides; while it overflows the bar takes
@@ -100,6 +100,24 @@ pub fn pane_scroll_x<'a, M: 'a>(
         ))
         .style(scrollbar_style(tokens))
         .width(Length::Fill)
+}
+
+/// `content` as tall as it is, up to `max`; past that it scrolls under the
+/// thin floating bar. Content that fits shows no bar and takes no extra room.
+pub fn capped_scroll<'a, M: 'a>(
+    tokens: &ThemeTokens,
+    content: impl Into<Element<'a, M>>,
+    max: f32,
+) -> Element<'a, M> {
+    container(
+        scrollable(content.into())
+            .direction(thin_vertical())
+            .style(scrollbar_style(tokens))
+            .width(Length::Fill)
+            .height(Length::Shrink),
+    )
+    .height(Length::Fit.max(max))
+    .boxed()
 }
 
 /// What a floating bar covers: [`PANE_SCROLL_ROOM`].

@@ -234,8 +234,11 @@ fn a_box_selection_of_several_parts_moves_each_text_once() {
     }
 }
 
-/// A user-placed text is not turned by its part's turn (the autoplacer skips
-/// it), so its own item still turns it, once.
+/// A user-placed text is not turned by its part's plain `RotateSelection`
+/// (the autoplacer skips it), so its own item still turns it, once. The
+/// app's routes that turn such a part alone (the keys, the Rotation row,
+/// `set_object_rotation`) send `TransformSelection` instead, which carries
+/// the texts round (`placed_edit::rotate_to_commands`).
 #[test]
 fn a_user_placed_text_still_turns_once_with_its_part() {
     let mut engine = engine();

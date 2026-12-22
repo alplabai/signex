@@ -167,10 +167,11 @@ pub fn move_to_command(
     })
 }
 
-/// The edit that turns `item` to `degrees` (stored, counter-clockwise): a
-/// part turns in place with its wires following (`keep_wires`); a power
-/// port and a label take the absolute angle their Rotation
-/// rows always set. `None` for a kind without a rotation.
+/// The edit that turns `item` to `degrees` (stored, counter-clockwise),
+/// leaving texts the user placed where they stand ([`rotate_to_commands`]
+/// carries them round): a part turns in place with its wires following
+/// (`keep_wires`); a power port and a label take the absolute angle their
+/// Rotation rows always set. `None` for a kind without a rotation.
 #[must_use]
 pub fn rotate_to_command(
     sheet: &SchematicSheet,
@@ -215,6 +216,84 @@ pub fn rotate_to_command(
         }
         _ => None,
     }
+}
+
+/// The edits that turn `item` to `degrees` (stored, counter-clockwise), one
+/// undo step together: [`rotate_to_command`]'s edit, except for a part whose
+/// texts stand where the user put them. That part turns as the rotate keys
+/// turn it ([`placed_texts_transform_command`]), a quarter turn at a time, so
+/// its texts go round with it whichever way the angle is set (#4070). A turn
+/// that is not whole quarter turns turns the body only, as
+/// `place_component`'s `rotation` does.
+#[must_use]
+pub fn rotate_to_commands(
+    sheet: &SchematicSheet,
+    item: &SelectedItem,
+    degrees: f64,
+    keep_wires: bool,
+) -> Option<Vec<Command>> {
+    placed_texts_quarter_turns(sheet, item, degrees, keep_wires)
+        .or_else(|| rotate_to_command(sheet, item, degrees, keep_wires).map(|c| vec![c]))
+}
+
+/// The quarter turns that bring a part with placed texts to `degrees`;
+/// `None` when it is already there, the turn is not whole quarter turns, or
+/// the part's texts are not placed by the user.
+fn placed_texts_quarter_turns(
+    sheet: &SchematicSheet,
+    item: &SelectedItem,
+    degrees: f64,
+    keep_wires: bool,
+) -> Option<Vec<Command>> {
+    use crate::SelectionTransform::{RotateClockwise, RotateCounterclockwise};
+    let s = sheet.symbols.iter().find(|s| s.uuid == item.uuid)?;
+    let stored_delta = (degrees.rem_euclid(360.0) - s.rotation).rem_euclid(360.0);
+    // Counter-clockwise on screen: one mirror axis runs the stored angle the
+    // other way (`rotate_selected_item`).
+    let on_screen = if s.mirror_x != s.mirror_y {
+        -stored_delta
+    } else {
+        stored_delta
+    };
+    let quarters = (on_screen / 90.0).round();
+    if (on_screen - quarters * 90.0).abs() > 1e-6 {
+        return None;
+    }
+    let turn = |transform| placed_texts_transform_command(sheet, item, transform, keep_wires);
+    match (quarters as i64).rem_euclid(4) {
+        1 => Some(vec![turn(RotateCounterclockwise)?]),
+        2 => Some(vec![
+            turn(RotateCounterclockwise)?,
+            turn(RotateCounterclockwise)?,
+        ]),
+        3 => Some(vec![turn(RotateClockwise)?]),
+        _ => None,
+    }
+}
+
+/// The edit that turns or mirrors the part `item` about its own origin when
+/// its texts stand where the user put them (`fields_user_placed`, #4070), so
+/// they go round with it as a selection's do. `None` for any other item: the
+/// engine autoplaces such a part's texts, and a power port's text is fixed to
+/// the port.
+#[must_use]
+pub fn placed_texts_transform_command(
+    sheet: &SchematicSheet,
+    item: &SelectedItem,
+    transform: crate::SelectionTransform,
+    keep_wires: bool,
+) -> Option<Command> {
+    if item.kind != SelectedKind::Symbol {
+        return None;
+    }
+    let s = (sheet.symbols.iter())
+        .find(|s| s.uuid == item.uuid && s.fields_user_placed && !s.is_power)?;
+    Some(Command::TransformSelection {
+        items: vec![*item],
+        centre: s.position,
+        transform,
+        keep_wires,
+    })
 }
 
 /// The start and end of the wire or bus `item` on `sheet`; `None` for any
@@ -480,5 +559,71 @@ mod tests {
         ));
         let junction = SelectedItem::new(item.uuid, SelectedKind::Junction);
         assert!(rotate_to_command(&sheet, &junction, 90.0, false).is_none());
+    }
+
+    /// A part with placed texts is set to an angle by quarter turns about its
+    /// origin, the rotate keys' edit (#4070), mirrored or not, and lands on
+    /// the angle asked, from a turned start too.
+    #[test]
+    fn a_part_with_placed_texts_turns_to_the_angle_by_quarter_turns() {
+        let turns = [
+            (0.0, 90.0, 1),
+            (0.0, 180.0, 2),
+            (0.0, 270.0, 1),
+            (90.0, 0.0, 1),
+            (90.0, 180.0, 1),
+            (90.0, 270.0, 2),
+            (270.0, 0.0, 1),
+            (270.0, 180.0, 1),
+            (270.0, 90.0, 2),
+        ];
+        for mirror_x in [false, true] {
+            for (from, to, steps) in turns {
+                let mut s = part(from, mirror_x);
+                s.fields_user_placed = true;
+                let item = SelectedItem::new(s.uuid, SelectedKind::Symbol);
+                let mut engine = Engine::new(SchematicSheet {
+                    symbols: vec![s],
+                    ..Default::default()
+                })
+                .expect("engine");
+                let cmds = rotate_to_commands(engine.document(), &item, to, true).expect("a turn");
+                assert_eq!(cmds.len(), steps, "mirror {mirror_x}: {from} -> {to}");
+                assert!(cmds.iter().all(|c| matches!(
+                    c,
+                    Command::TransformSelection { centre, keep_wires: true, .. }
+                        if *centre == Point::new(10.0, 10.0)
+                )));
+                engine.execute_batch(cmds).expect("turned");
+                let now = engine.document().symbols[0].rotation;
+                let off = (now - to).rem_euclid(360.0);
+                assert!(
+                    !(1e-6..=360.0 - 1e-6).contains(&off),
+                    "mirror {mirror_x}: {from} -> {to} ended at {now}"
+                );
+            }
+        }
+    }
+
+    /// A power port, a turn that is not whole quarter turns and the angle the
+    /// part already has take `rotate_to_command`'s one edit, placed texts or
+    /// not.
+    #[test]
+    fn other_turns_of_a_part_with_placed_texts_are_the_plain_edit() {
+        let mut port = part(0.0, false);
+        port.is_power = true;
+        let mut placed = part(90.0, false);
+        placed.fields_user_placed = true;
+        for (s, to) in [(port, 90.0), (placed.clone(), 135.0), (placed, 90.0)] {
+            let item = SelectedItem::new(s.uuid, SelectedKind::Symbol);
+            let sheet = SchematicSheet {
+                symbols: vec![s],
+                ..Default::default()
+            };
+            let cmds = rotate_to_commands(&sheet, &item, to, false).expect("an edit");
+            let plain = rotate_to_command(&sheet, &item, to, false).expect("an edit");
+            assert_eq!(cmds.len(), 1, "{to}");
+            assert_eq!(format!("{:?}", cmds[0]), format!("{plain:?}"), "{to}");
+        }
     }
 }

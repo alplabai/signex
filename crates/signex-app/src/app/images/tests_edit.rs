@@ -2,13 +2,17 @@
 //! (`set_image`) and the GUI path (Properties ▸ Image, the resize handles),
 //! each one edit and one undo step, and Show in folder.
 
-use signex_types::schematic::{DrawingPlacement, Point, SelectedItem, SelectedKind};
+use signex_i18n::{MessageId, Translatable, ids};
+use signex_types::schematic::{
+    DrawingPlacement, Point, SchDrawing, SchImage, SelectedItem, SelectedKind,
+};
 
 use super::ImagesMsg;
 use super::tests::{
     answered, app_in, empty_sheet, images, place, png, refusal, run_id, undo, write,
 };
 use crate::app::{EditMsg, Message, Signex};
+use crate::canvas::GripMove;
 use crate::panels::{AnnotationPanelMsg, ImagePanelField, PanelMsg};
 
 /// An app with one 200 × 100 px image placed 50.8 mm wide; its id.
@@ -142,23 +146,121 @@ fn the_properties_rows_edit_the_selected_image_on_enter() {
     assert_eq!(images(&app).len(), 1, "as one undo step");
 }
 
+/// An image's box as its handles drag it: top-left and size.
+type ImageBox = (Point, (f64, f64));
+
+/// The first image's box.
+fn image_box(app: &Signex) -> ImageBox {
+    let image = &images(app)[0];
+    (image.position, (image.width, image.height))
+}
+
+/// A handle drop of the first image from the box `from` to `now`.
+fn handle_dropped(app: &mut Signex, from: ImageBox, now: ImageBox) {
+    let id = images(app)[0].uuid;
+    let moved = GripMove { from, now };
+    let _ = app.update(Message::Edit(EditMsg::Images(ImagesMsg::HandleDropped {
+        id,
+        moved,
+    })));
+}
+
+/// Where the active sheet's edit history stands.
+fn steps(app: &Signex) -> usize {
+    let engine = app.document_state.active_engine().expect("engine");
+    engine.undo_position()
+}
+
+/// Another edit of the first image while a handle is held: one undo step.
+fn edit_meanwhile(app: &mut Signex, edit: impl FnOnce(&mut SchImage)) {
+    let mut image = images(app)[0].clone();
+    edit(&mut image);
+    let drawing = SchDrawing::Image(image);
+    let command = signex_engine::Command::UpdateSchDrawing { drawing };
+    assert!(app.apply_engine_command(command, true, true), "edited");
+}
+
+/// The newest notice says `why`.
+fn assert_notice(app: &Signex, why: MessageId) {
+    let notice = app.ui_state.toasts.shown().last().map(|t| t.text.clone());
+    assert_eq!(notice, Some(Translatable::from(why)), "the notice says why");
+}
+
 #[test]
 fn a_handle_drop_is_one_edit_of_the_box() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, _id) = app_with_image(dir.path());
-    let id = images(&app)[0].uuid;
 
-    let _ = app.update(Message::Edit(EditMsg::Images(ImagesMsg::HandleDropped {
-        id,
-        position: Point::new(12.7, 12.7),
-        size: (60.96, 30.48),
-    })));
+    let from = image_box(&app);
+    handle_dropped(&mut app, from, (Point::new(12.7, 12.7), (60.96, 30.48)));
 
     let image = &images(&app)[0];
     assert_eq!(image.position, Point::new(12.7, 12.7));
     assert_eq!((image.width, image.height), (60.96, 30.48));
     undo(&mut app);
     assert!((images(&app)[0].width - 50.8).abs() < 1e-9);
+}
+
+/// The image is moved while its bottom-right handle is held: the drop
+/// writes the new size and keeps the move, as one more undo step.
+#[test]
+fn a_handle_drop_keeps_a_move_made_while_the_handle_was_held() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _id) = app_with_image(dir.path());
+    let from = image_box(&app);
+    let moved_to = Point::new(from.0.x + 12.7, from.0.y + 25.4);
+    edit_meanwhile(&mut app, |image| image.position = moved_to);
+    let step = steps(&app);
+
+    handle_dropped(&mut app, from, (from.0, (60.96, 30.48)));
+
+    assert_eq!(image_box(&app), (moved_to, (60.96, 30.48)));
+    assert_eq!(steps(&app), step + 1, "one undo step");
+}
+
+/// The image is resized by another edit while a handle is held (a typed
+/// width, an undo): the drop is cancelled with a notice and no undo step.
+#[test]
+fn a_handle_drop_on_a_box_resized_meanwhile_is_cancelled() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _id) = app_with_image(dir.path());
+    let from = image_box(&app);
+    edit_meanwhile(&mut app, |image| {
+        image.width = 40.64;
+        image.height = 20.32;
+    });
+    let (before, step) = (image_box(&app), steps(&app));
+
+    handle_dropped(&mut app, from, (from.0, (60.96, 30.48)));
+
+    assert_eq!(image_box(&app), before, "the drop changed nothing");
+    assert_eq!(steps(&app), step, "the drop added no undo step");
+    assert_notice(&app, ids::OVERLAY_GRIP_DROP_CHANGED);
+}
+
+#[test]
+fn a_handle_drop_on_an_image_deleted_meanwhile_is_cancelled() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _id) = app_with_image(dir.path());
+    let from = image_box(&app);
+    let id = images(&app)[0].uuid;
+    let items = vec![SelectedItem::new(id, SelectedKind::Drawing)];
+    let command = signex_engine::Command::DeleteSelection { items };
+    assert!(app.apply_engine_command(command, true, true), "deleted");
+    let step = steps(&app);
+
+    let moved = GripMove {
+        from,
+        now: (from.0, (60.96, 30.48)),
+    };
+    let _ = app.update(Message::Edit(EditMsg::Images(ImagesMsg::HandleDropped {
+        id,
+        moved,
+    })));
+
+    assert!(images(&app).is_empty(), "still deleted");
+    assert_eq!(steps(&app), step, "the drop added no undo step");
+    assert_notice(&app, ids::OVERLAY_GRIP_DROP_GONE);
 }
 
 #[test]

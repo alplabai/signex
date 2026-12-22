@@ -53,6 +53,7 @@ fn published_on(
         &keyboard::Modifiers::COMMAND,
         None,
         false,
+        false,
     )?;
     match action.into_inner().0? {
         LibraryMessage::EditorEvent {

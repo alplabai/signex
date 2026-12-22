@@ -178,11 +178,9 @@ fn write(path: &Path, sheet: SchematicSheet) {
     std::fs::write(path, text).expect("write sheet");
 }
 
-/// A closed project sheet is read before the paste runs: its D0_2 stops the
-/// default rewrite, and with another Start its R7 numbers the copy R8.
-#[test]
-fn a_closed_project_sheet_is_read_first_and_counts() {
-    let dir = tempfile::tempdir().expect("tempdir");
+/// A project in `dir`: `top` open with everything on it copied, and the
+/// closed `child` holding R7 and the net D0_2.
+fn copied_beside_a_closed_child(dir: &Path) -> Signex {
     let mut child = SchematicSheet::default();
     child.symbols.push(Symbol {
         uuid: Uuid::now_v7(),
@@ -195,14 +193,20 @@ fn a_closed_project_sheet_is_read_first_and_counts() {
     child
         .labels
         .push(Label::new("D0_2", Point::new(20.32, 10.16), LabelType::Net));
-    write(&dir.path().join("top.snxsch"), sheet_to_copy());
-    write(&dir.path().join("child.snxsch"), child);
-    let mut app = app_workspace(
-        &dir.path().to_string_lossy(),
-        &["top.snxsch", "child.snxsch"],
-    );
-    app.open_or_focus_sheet_path(dir.path().join("top.snxsch"));
+    write(&dir.join("top.snxsch"), sheet_to_copy());
+    write(&dir.join("child.snxsch"), child);
+    let mut app = app_workspace(&dir.to_string_lossy(), &["top.snxsch", "child.snxsch"]);
+    app.open_or_focus_sheet_path(dir.join("top.snxsch"));
     copy_everything(&mut app);
+    app
+}
+
+/// A closed project sheet is read before the paste runs: its D0_2 stops the
+/// default rewrite, and with another Start its R7 numbers the copy R8.
+#[test]
+fn a_closed_project_sheet_is_read_first_and_counts() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = copied_beside_a_closed_child(dir.path());
     let command = AppCommandId::new("smart_paste").expect("a catalog id");
     let args = CommandArgs::parse_operands(&command, &["copies=1"]).expect("operands");
     let (outcome, task) = app.run_operands(&command, &args);
@@ -216,4 +220,32 @@ fn a_closed_project_sheet_is_read_first_and_counts() {
     let answer = answered(run(&mut app, &["copies=1", "net_start=3"]));
     assert_eq!(answer["designators"][0]["to"], serde_json::json!(["R8"]));
     assert_eq!(answer["nets"][0]["after"], serde_json::json!(["D0_3"]));
+}
+
+/// A headless run whose project has a sheet outside its folders refuses the
+/// paste, as a number counted without that sheet could be one it already
+/// uses: the reason names the sheet and its folder, none of its content
+/// (R7, D0_2), and no open sheet changes. With every folder given the copy
+/// is numbered past R7.
+#[test]
+fn a_paste_numbered_beside_a_sheet_outside_the_run_is_refused() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = copied_beside_a_closed_child(dir.path());
+    app.limit_reads_to_run_folders(|path| !path.ends_with("child.snxsch"));
+    let before = app.document_state.open_documents_snapshot();
+
+    let reason = refusal(run(&mut app, &["copies=1", "net_start=3"]));
+
+    assert!(
+        reason.contains("child.snxsch is outside the folders"),
+        "{reason}"
+    );
+    assert!(reason.contains("--allow-path"), "{reason}");
+    let told = reason.replace(&dir.path().display().to_string(), "");
+    assert!(!told.contains("R7") && !told.contains("D0_2"), "{reason}");
+    assert_eq!(app.document_state.open_documents_snapshot(), before);
+
+    app.limit_reads_to_run_folders(|_| true);
+    let answer = answered(run(&mut app, &["copies=1", "net_start=3"]));
+    assert_eq!(answer["designators"][0]["to"], serde_json::json!(["R8"]));
 }

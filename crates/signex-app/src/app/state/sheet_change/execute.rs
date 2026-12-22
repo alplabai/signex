@@ -231,6 +231,8 @@ impl DocumentState {
         // before the grouping: the step leaves its group (so its redo is
         // plain too) and the sheet leaves the group's record, whose other
         // members stay. The window's Ctrl+Z moves the whole group instead.
+        // A record that still names a project's net-class or rules step
+        // stays while it does (#4078).
         if let Some(group) = group
             && self
                 .undo_groups
@@ -242,7 +244,7 @@ impl DocumentState {
             }
             if let Some(record) = self.undo_groups.get_mut(&group) {
                 record.live.retain(|live| live != path);
-                if record.live.is_empty() && record.boards.is_empty() {
+                if !record.has_members() {
                     self.undo_groups.remove(&group);
                 }
             }

@@ -17,7 +17,7 @@ use signex_app::headless::{
 use signex_app::io_ports::HeadlessAnswers;
 use signex_app::task_driver::TaskDriver;
 
-use crate::edits::{authorize_edits, named_document_paths, scrub_sheets};
+use crate::edits::{authorize_edits, named_document_paths, scrub_answer_sheets};
 use crate::policy::{Approved, Policy};
 use crate::protocol::{Mode, Request, ResultLine, Status};
 use crate::roots::folder_and_roots;
@@ -62,6 +62,14 @@ impl Session {
         .map_err(|error| error.to_string())?;
         // Relative library paths are read against this project alone (#4048).
         app.scope_libraries_to_run(project.clone());
+        // The command client reads no library or sheet outside the run's
+        // folders, judged as an answer is (`Policy::shows`). A project file
+        // that lists one does not widen them.
+        let (judge, folders) = (policy.clone(), roots.clone());
+        app.limit_reads_to_run_folders(move |path| {
+            path.to_str()
+                .is_some_and(|text| judge.shows(text, &folders))
+        });
         app.configure_ports(ports)
             .map_err(|missing| missing.to_string())?;
         app.bind_run_roots(&project_dir, &policy.allow_paths)?;
@@ -127,6 +135,8 @@ impl Session {
         let windows_before = self.driver.dropped_window_actions();
         let dialogs_before = self.dialog_refusals();
         let (status, reason, data) = self.run(request);
+        // The run cleared the slot and noted its code, then settled its task:
+        // nothing in that settle may clear the slot before this take.
         let code = self.app.take_refusal_code();
         let windows_dropped = self.driver.dropped_window_actions() > windows_before;
         let dialog_refused = self.dialog_refusals() > dialogs_before;
@@ -248,7 +258,8 @@ impl Session {
         }
         let (status, reason, mut data) = outcome.after_notice(notice).into_verdict();
         if let Some(data) = data.as_mut() {
-            scrub_sheets(data, &named_by_call);
+            let inside = |text: &str| self.policy.shows(text, &self.roots);
+            scrub_answer_sheets(approved.command.as_str(), data, &named_by_call, &inside);
         }
         (status, reason, data)
     }

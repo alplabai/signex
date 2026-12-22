@@ -151,7 +151,8 @@ fn surface_status_readout(
     }
     let kind = app.full_window_surface()?;
     let ctx = &app.document_view.panel_ctx;
-    let cx = crate::extension::ViewContext::new(&ctx.tokens, &ctx.i18n)
+    let now = app.extensions.agent_connections();
+    let cx = crate::extension::ViewContext::new(&ctx.tokens, &ctx.i18n, now)
         .with_documents(crate::extension::DocumentReader::of(app))
         .with_text_scale(ctx.text_scale);
     Some(app.extensions.status_readout_full_window(kind, cx))

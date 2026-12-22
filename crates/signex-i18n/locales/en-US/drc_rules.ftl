@@ -24,6 +24,9 @@ drc-detail-pocket-copper = Cuts copper on the face it is milled from
 drc-kind-part-outside-board = Part outside board
 drc-detail-outside-board = { $measured } mm outside the board outline
 drc-detail-crosses-board = Crosses the board outline
+# A board with no outline whose edge rules had something to check (#4095).
+drc-kind-missing-board-outline = Missing board outline
+drc-detail-missing-board-outline = The board has no outline; its edge rules were not checked
 # A part taller than a rule's maximum (#2939).
 drc-detail-height = { $measured } mm tall, needs at most { $required } mm
 

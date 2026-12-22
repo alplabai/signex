@@ -153,7 +153,7 @@ impl Signex {
     /// Run `commands` on the board at `path` as one step labelled with
     /// `tool`'s name, as a click lands; nothing for a dry run. The revision
     /// after it.
-    fn land_order(
+    pub(super) fn land_order(
         &mut self,
         path: &Path,
         tool: BoardPlaceTool,
@@ -177,53 +177,13 @@ fn run_route_order(
         let (rules, classes) = app
             .board_design_rules(path, board)
             .map_err(|why| Translatable::new(ids::PCB_ROUTE_NO_RULES).arg("why", why))?;
-        let mut made = match order.tool {
-            BoardPlaceTool::DiffPairRouting | BoardPlaceTool::MultiRoute => {
-                super::bus_order::plan_bus(board, &rules, &classes, order)?
-            }
-            _ => plan_single(board, &rules, &classes, order)?,
-        };
-        // Glossed and checked here, with no drawn copy (#3498, B).
-        let laid: BTreeMap<Uuid, CornerMode> = (made.draft.tracks.iter())
-            .map(|t| (t.uuid, order.corner.mode))
-            .collect();
-        let inputs = GlossInputs {
-            board,
-            rules: &rules,
-            classes: &classes,
-            efforts: if glosses(order.tool) {
-                order.gloss
-            } else {
-                RouteGloss::default()
-            },
-            frozen: order.corner.mode,
-            laid: &laid,
-            pinned: first_and_last(&order.points),
-        };
-        let gloss_skipped = gloss_skip(board, &made.draft, inputs.efforts, &classes);
-        let glossed = match checked_route_gloss(&inputs, &made.draft) {
-            Some(landing) => {
-                let moved = moved_by_gloss(&made.draft, &landing);
-                made.draft = landing;
-                moved
-            }
-            None => Vec::new(),
-        };
-        let loops = if removes_loops(order.tool) {
-            order.loops
-        } else {
-            LoopRemoval::default()
-        };
-        let (mut commands, removed) = route_commands(board, &made.draft, &made.nets, loops);
-        let joins: Vec<(Uuid, Uuid, u32)> = (made.joined.iter())
-            .map(|(pad, net)| (pad.footprint, pad.pad, *net))
-            .collect();
-        if !joins.is_empty() {
-            let join = join_pads(board, &joins).ok_or_else(|| {
-                tool_refusal(order.tool, Translatable::new(ids::PCB_ROUTE_JOIN_GONE))
-            })?;
-            commands.push(join);
-        }
+        let PlannedRoute {
+            made,
+            commands,
+            removed,
+            glossed,
+            gloss_skipped,
+        } = plan_route(board, rules.clone(), classes, order)?;
         let check = route_check(board, &made, &commands, rules, order.dry_run);
         (made, commands, removed, glossed, gloss_skipped, check)
     };
@@ -235,6 +195,95 @@ fn run_route_order(
         gloss_skipped,
         check,
     })
+}
+
+/// An order planned on a board, not landed yet: the route made, the
+/// commands that land it, the items of the old runs they take off, the
+/// tracks gloss moved and why a gloss asked for did not run.
+pub(super) struct PlannedRoute {
+    pub made: RouteMade,
+    pub commands: Vec<BoardCommand>,
+    pub removed: Vec<BoardItemId>,
+    pub glossed: Vec<Uuid>,
+    pub gloss_skipped: Option<GlossSkip>,
+}
+
+/// Plan `order` on `board` with the board's `rules` and net `classes`: the
+/// route, glossed and with its loops taken off as the order's own operands
+/// ask, and the commands that land it. What a route order lands, and what
+/// `route_net` lands for each connection (#4118).
+pub(super) fn plan_route(
+    board: &PcbBoard,
+    rules: DrcRules,
+    classes: Vec<NetClass>,
+    order: &RouteOrder,
+) -> Result<PlannedRoute, Translatable> {
+    let mut made = match order.tool {
+        BoardPlaceTool::DiffPairRouting | BoardPlaceTool::MultiRoute => {
+            super::bus_order::plan_bus(board, &rules, &classes, order)?
+        }
+        _ => plan_single(board, &rules, &classes, order)?,
+    };
+    // Glossed and checked here, with no drawn copy (#3498, B).
+    let laid: BTreeMap<Uuid, CornerMode> = (made.draft.tracks.iter())
+        .map(|t| (t.uuid, order.corner.mode))
+        .collect();
+    let inputs = GlossInputs {
+        board,
+        rules: &rules,
+        classes: &classes,
+        efforts: if glosses(order.tool) {
+            order.gloss
+        } else {
+            RouteGloss::default()
+        },
+        frozen: order.corner.mode,
+        laid: &laid,
+        pinned: first_and_last(&order.points),
+    };
+    let gloss_skipped = gloss_skip(board, &made.draft, inputs.efforts, &classes);
+    let glossed = match checked_route_gloss(&inputs, &made.draft) {
+        Some(landing) => {
+            let moved = moved_by_gloss(&made.draft, &landing);
+            made.draft = landing;
+            moved
+        }
+        None => Vec::new(),
+    };
+    let loops = if removes_loops(order.tool) {
+        order.loops
+    } else {
+        LoopRemoval::default()
+    };
+    let (commands, removed) = landing_commands(board, &made, loops, order.tool)?;
+    Ok(PlannedRoute {
+        made,
+        commands,
+        removed,
+        glossed,
+        gloss_skipped,
+    })
+}
+
+/// The commands that land `made` on `board`, with the old runs `loops`
+/// takes off, and the pads of no net it ends on joined to its net; the
+/// items of those runs. Refused when such a pad is gone.
+pub(super) fn landing_commands(
+    board: &PcbBoard,
+    made: &RouteMade,
+    loops: LoopRemoval,
+    tool: BoardPlaceTool,
+) -> Result<(Vec<BoardCommand>, Vec<BoardItemId>), Translatable> {
+    let (mut commands, removed) = route_commands(board, &made.draft, &made.nets, loops);
+    let joins: Vec<(Uuid, Uuid, u32)> = (made.joined.iter())
+        .map(|(pad, net)| (pad.footprint, pad.pad, *net))
+        .collect();
+    if !joins.is_empty() {
+        let join = join_pads(board, &joins)
+            .ok_or_else(|| tool_refusal(tool, Translatable::new(ids::PCB_ROUTE_JOIN_GONE)))?;
+        commands.push(join);
+    }
+    Ok((commands, removed))
 }
 
 /// What the answer's DRC of `made` reads (`RouteCheck`): the board before
@@ -328,12 +377,12 @@ fn land_order(
     revision(app)
 }
 
-fn not_placed(tool: BoardPlaceTool, why: String) -> Translatable {
+pub(super) fn not_placed(tool: BoardPlaceTool, why: String) -> Translatable {
     let why = Translatable::new(ids::PCB_ROUTE_ORDER_NOT_PLACED).arg("why", why);
     tool_refusal(tool, why)
 }
 
-fn gone(tool: BoardPlaceTool) -> Translatable {
+pub(super) fn gone(tool: BoardPlaceTool) -> Translatable {
     not_placed(tool, "the board is not open".to_string())
 }
 
@@ -364,7 +413,7 @@ fn other_net(tool: BoardPlaceTool, board: &PcbBoard, pad: &PadAt, route_net: u32
 /// A one-net route: Track, Quick Route or Interactive Routing. The start
 /// takes the click's style (`route::start_on_copper`, the width by the
 /// tool's rule), each later point one leg as that tool's click adds it.
-fn plan_single(
+pub(super) fn plan_single(
     board: &PcbBoard,
     rules: &DrcRules,
     classes: &[NetClass],

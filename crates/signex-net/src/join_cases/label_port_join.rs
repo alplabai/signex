@@ -182,6 +182,18 @@ pub fn labels_only() -> SchematicSheet {
     sheet
 }
 
+/// The stub on R3.1 of [`labels_only_r3_1_wired`].
+pub const WIRE_R3_1: Uuid = id(0x26);
+
+/// [`labels_only`] with a stub from R3.1 to x = 5, so R3.1 stays wired
+/// without [`WIRE_PIN1_B`]: that wire bridges R1.1 and R2.1 to R3.1 (#4074).
+#[must_use]
+pub fn labels_only_r3_1_wired() -> SchematicSheet {
+    let mut sheet = labels_only();
+    wire(&mut sheet, WIRE_R3_1, pt(15.0, 60.0), pt(5.0, 60.0));
+    sheet
+}
+
 /// Sheet A, the issue's sheet: a GND port on R1.2 and local GND labels on
 /// R2.2 and R3.2, all one net GND.
 #[must_use]

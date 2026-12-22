@@ -6,7 +6,7 @@ use signex_types::schematic::{SchematicSheet, SelectedItem};
 use uuid::Uuid;
 
 use super::ViewedDocument;
-use crate::schematic_runtime::selection::selection_boxes;
+use crate::schematic_runtime::selection::{part_group_items, selection_bounds, selection_boxes};
 use crate::schematic_runtime::{Designators, WireWidths};
 
 /// The smallest side a highlight box has, mm: a pad's or a via's extent is
@@ -51,6 +51,28 @@ pub fn highlight_boxes(document: ViewedDocument<'_>, ids: &[Uuid]) -> Vec<[f64; 
         ViewedDocument::Footprint(model) => super::parts::footprint_boxes(model, ids),
     };
     boxes.into_iter().map(at_least_min_side).collect()
+}
+
+/// The box of each object `ids` names with the texts that belong to it, as
+/// the editor's group mark frames it: a part on a sheet with its shown
+/// designator, value and parameter texts, any other object its own box.
+pub(super) fn group_boxes(document: ViewedDocument<'_>, ids: &[Uuid]) -> Vec<[f64; 4]> {
+    let sheet = match document {
+        ViewedDocument::Schematic(sheet) | ViewedDocument::SchematicAt(sheet, _) => sheet,
+        ViewedDocument::Board(_) | ViewedDocument::Symbol(_) | ViewedDocument::Footprint(_) => {
+            return highlight_boxes(document, ids);
+        }
+    };
+    let mut boxes = Vec::with_capacity(ids.len());
+    for &id in ids {
+        let Some(items) = part_group_items(sheet, id) else {
+            boxes.extend(highlight_boxes(document, &[id]));
+            continue;
+        };
+        let found = selection_bounds(sheet, &items, &Designators::new(), WireWidths::default());
+        boxes.extend(found.map(|b| at_least_min_side([b.min_x, b.min_y, b.max_x, b.max_y])));
+    }
+    boxes
 }
 
 /// The boxes a followed change is framed with: its own, and for a sheet those
@@ -107,12 +129,5 @@ fn at_least_min_side(b: [f64; 4]) -> [f64; 4] {
 
 /// The box around every box of `boxes`.
 pub(super) fn union(boxes: &[[f64; 4]]) -> Option<[f64; 4]> {
-    boxes.iter().copied().reduce(|a, b| {
-        [
-            a[0].min(b[0]),
-            a[1].min(b[1]),
-            a[2].max(b[2]),
-            a[3].max(b[3]),
-        ]
-    })
+    crate::canvas_marks::union_box(boxes.iter().copied())
 }

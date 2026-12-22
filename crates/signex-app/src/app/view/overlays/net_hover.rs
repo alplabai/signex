@@ -175,9 +175,11 @@ fn directive_line(card: &HoverCard, i18n: &signex_i18n::I18n) -> Option<String> 
 /// class line and the pin lines, plus the padding, held between
 /// [`HOVER_CARD_MIN_W`] and [`HOVER_CARD_MAX_W`].
 fn card_width_estimate(card: &HoverCard, ui_family: &str, i18n: &signex_i18n::I18n) -> f32 {
-    let ui = signex_types::font::nonblank_family(ui_family);
+    let ui = Some(ui_family);
     let mono = Some(crate::fonts::CHROME_MONO_FONT);
-    let width = signex_types::font::estimate_text_width_px;
+    // UI text in the UI family, a blank name included (#4171).
+    let width = signex_widgets::ui_font::estimate_ui_text_width_px;
+    let mono_width = signex_types::font::estimate_text_width_px;
     let pill = i18n.message_plain(
         signex_i18n::ids::OVERLAY_NET_CARD_PIN_COUNT,
         &[("count", ((card.pins.len() + card.hidden) as i64).into())],
@@ -199,7 +201,8 @@ fn card_width_estimate(card: &HoverCard, ui_family: &str, i18n: &signex_i18n::I1
         widest = widest.max(width(&line, TS.caption, ui));
     }
     for pin in &card.pins {
-        widest = widest.max(width(&format!("{}{}", pin.pin, pin.sheet), TS.caption, mono) + SP.s);
+        let pin_w = mono_width(&format!("{}{}", pin.pin, pin.sheet), TS.caption, mono);
+        widest = widest.max(pin_w + SP.s);
     }
     (widest + HOVER_CARD_PAD_W)
         .ceil()

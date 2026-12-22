@@ -21,11 +21,11 @@ use crate::panels::pcb_primitive_properties::{PrimitiveField, PrimitiveTarget};
 use crate::panels::{PanelMsg, PcbPrimitiveMsg};
 use crate::pcb_canvas::PcbCanvasMsg;
 
-const U1: Uuid = Uuid::from_u128(0x10);
-const U1_PAD: Uuid = Uuid::from_u128(0x11);
+pub(super) const U1: Uuid = Uuid::from_u128(0x10);
+pub(super) const U1_PAD: Uuid = Uuid::from_u128(0x11);
 
 /// U1 at (10, 10) with one SMD pad on its origin.
-fn board() -> PcbBoard {
+pub(super) fn board() -> PcbBoard {
     serde_json::from_value(json!({
         "uuid": Uuid::from_u128(1),
         "layers": [{"id": 0, "name": "TopCopper", "layer_type": "signal"}],
@@ -42,7 +42,7 @@ fn board() -> PcbBoard {
 }
 
 /// The project app with the board open in front.
-fn app_with_board(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
+pub(super) fn app_with_board(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
     let mut app = project_app(dir);
     app.ui_state.first_run_tour_open = false;
     let path = dir.path().join("board.snxpcb");
@@ -50,7 +50,7 @@ fn app_with_board(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
     (app, path)
 }
 
-fn held_board(app: &Signex, path: &Path) -> PcbBoard {
+pub(super) fn held_board(app: &Signex, path: &Path) -> PcbBoard {
     app.document_state.pcb_board(path).expect("board").clone()
 }
 
@@ -61,20 +61,20 @@ fn revision(app: &Signex, path: &Path) -> u64 {
         .revision()
 }
 
-fn undo_len(app: &Signex, path: &Path) -> usize {
+pub(super) fn undo_len(app: &Signex, path: &Path) -> usize {
     app.document_state
         .board_engine(path)
         .expect("engine")
         .undo_len()
 }
 
-fn u1_x(app: &Signex, path: &Path) -> f64 {
+pub(super) fn u1_x(app: &Signex, path: &Path) -> f64 {
     let board = app.document_state.pcb_board(path).expect("board");
     board.footprints[0].position.x
 }
 
 /// The person moves U1 to `x`: one board undo step.
-fn move_u1(app: &mut Signex, path: &Path, x: f64) {
+pub(super) fn move_u1(app: &mut Signex, path: &Path, x: f64) {
     let to = Point { x, y: 10.0 };
     let command = BoardCommand::MoveFootprint { footprint: U1, to };
     app.execute_board_commands(path, vec![command], None)
@@ -174,14 +174,14 @@ fn a_board_already_at_the_revision_is_left_alone() {
 }
 
 /// The refusal's text; panics when the restore was not refused.
-fn refusal(outcome: CommandOutcome) -> String {
+pub(super) fn refusal(outcome: CommandOutcome) -> String {
     match outcome {
         CommandOutcome::Disabled { reason } => reason.render_en_us(),
         other => panic!("not refused: {other:?}"),
     }
 }
 
-fn typed_x(app: &Signex) -> Option<String> {
+pub(super) fn typed_x(app: &Signex) -> Option<String> {
     let panel = &app.interaction_state.pcb_primitive;
     panel.drafts.get(&PrimitiveField::X).cloned()
 }
@@ -223,12 +223,9 @@ fn a_value_typed_in_board_properties_stops_a_restore_and_stays_typed() {
     assert_eq!(panel.draft_target.as_ref(), Some(&target));
 }
 
-#[test]
-fn a_route_being_drawn_on_the_board_stops_a_restore() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut app, path) = app_with_board(&dir);
-    let before = revision(&app, &path);
-    move_u1(&mut app, &path, 20.0);
+/// The person arms Place Track and clicks once: a route run under way on
+/// the board in front.
+pub(super) fn begin_track_run(app: &mut Signex) {
     let track = AppCommandId::new("place_board_track").expect("a catalog id");
     let _ = app.update(Message::Menu(MenuMessage::Command(track)));
     let _ = app.update(Message::PcbCanvas(PcbCanvasMsg::Clicked {
@@ -236,6 +233,15 @@ fn a_route_being_drawn_on_the_board_stops_a_restore() {
         tolerance_mm: 0.05,
         mode: ClickMode::Replace,
     }));
+}
+
+#[test]
+fn a_route_being_drawn_on_the_board_stops_a_restore() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(&dir);
+    let before = revision(&app, &path);
+    move_u1(&mut app, &path, 20.0);
+    begin_track_run(&mut app);
     let run = |app: &Signex| {
         let session = app.interaction_state.pcb_tool.as_ref();
         session.map(|s| (s.path.clone(), s.points.clone()))
@@ -251,4 +257,24 @@ fn a_route_being_drawn_on_the_board_stops_a_restore() {
     assert_eq!(held_board(&app, &path), held, "the board is unchanged");
     assert_eq!(undo_len(&app, &path), steps);
     assert_eq!(run(&app), Some(drawn), "the run goes on where it was");
+}
+
+/// A restore refused for the person busy on a board names the
+/// board's file before the busy words, as the lease refusal names it.
+/// Fails without the fix: the reason is the busy words alone.
+#[test]
+fn a_board_busy_refusal_names_the_board() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(&dir);
+    let before = revision(&app, &path);
+    move_u1(&mut app, &path, 20.0);
+    begin_track_run(&mut app);
+    let held = held_board(&app, &path);
+
+    let reason = refusal(restore(&mut app, &path, before, true));
+    assert_eq!(
+        reason,
+        "board.snxpcb: the person is drawing on this board; try again when the shape is done"
+    );
+    assert_eq!(held_board(&app, &path), held, "the board is unchanged");
 }

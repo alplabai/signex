@@ -111,7 +111,9 @@ pub fn view_card<'a>(
         row![
             container(text(t!(i18n, label)).size(ts.body).color(text_muted))
                 .width(Length::Fixed(ts.body * LABEL_EM)),
-            input,
+            // An offset in mm: the keypad's decimal key types `.` on a comma
+            // layout too (#2182).
+            signex_widgets::numpad_point::numpad_point(input.boxed()),
         ]
         .spacing(sp.s)
         .align_y(iced::Alignment::Center)
@@ -174,5 +176,63 @@ mod tests {
         assert_eq!(text(signex_i18n::ids::DIALOG_MOVE_BY_X), "X (mm)");
         assert_eq!(text(signex_i18n::ids::DIALOG_MOVE_BY_Y), "Y (mm)");
         assert_eq!(text(signex_i18n::ids::DIALOG_BUTTON_MOVE), "Move");
+    }
+
+    /// The footprint message the keypad's decimal key sends on a comma
+    /// layout from the footprint editor's dialog field showing `shown`
+    /// (#2182).
+    fn keypad_decimal_sent(shown: &str) -> Vec<crate::library::messages::FootprintEditorMsg> {
+        use crate::library::messages::{LibraryMessage, PrimitiveEdit};
+        let file =
+            signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("t"));
+        let mut editor =
+            crate::app::FootprintDocument::new(std::path::PathBuf::from("t.snxfpt"), file);
+        editor.gui.state.move_by_modal = Some(super::MoveByModal {
+            dx_buf: "77".into(),
+            dy_buf: "78".into(),
+        });
+        let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+        let i18n = signex_i18n::I18n::en_us_ref();
+        let card = || {
+            crate::library::editor::footprint::move_by_modal::view_move_by_modal(
+                &editor,
+                &tokens,
+                i18n,
+                crate::styles::TextScale::DEFAULT,
+            )
+            .expect("the dialog is open")
+        };
+        crate::keypad_probe::keypad_decimal_in(card, iced::Size::new(600.0, 400.0), shown)
+            .into_iter()
+            .filter_map(|m| match m {
+                LibraryMessage::PrimitiveEditorEvent {
+                    msg: PrimitiveEdit::Footprint(msg),
+                    ..
+                } => Some(msg),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in X.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_x() {
+        use crate::library::messages::FootprintEditorMsg;
+        let typed = crate::keypad_probe::last_typed(keypad_decimal_sent("77"), |m| match m {
+            FootprintEditorMsg::MoveBySetX(text) => Some(text),
+            _ => None,
+        });
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+    }
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in Y.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_y() {
+        use crate::library::messages::FootprintEditorMsg;
+        let typed = crate::keypad_probe::last_typed(keypad_decimal_sent("78"), |m| match m {
+            FootprintEditorMsg::MoveBySetY(text) => Some(text),
+            _ => None,
+        });
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
     }
 }

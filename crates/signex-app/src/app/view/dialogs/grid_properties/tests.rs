@@ -331,3 +331,48 @@ fn the_drawn_scale_pad_is_filled_copper_in_both_themes() {
         );
     }
 }
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in the
+/// Step field.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_step_field() {
+    use crate::app::Message;
+    use crate::keypad_probe::{keypad_decimal_in, last_typed};
+    use signex_types::theme::ThemeId;
+    let mut app = app_with_grid_properties(ThemeId::GraphiteLight);
+    let _ = app.update(Message::GridProperties(GridPropertiesMsg::SetStep(
+        "77".into(),
+    )));
+    let window = iced::Size::new(1000.0, 900.0);
+    let messages = keypad_decimal_in(|| app.view_grid_properties_dialog_body(), window, "77");
+    let typed = last_typed(messages, |m| match m {
+        Message::GridProperties(GridPropertiesMsg::SetStep(text)) => Some(text),
+        _ => None,
+    });
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}
+
+/// #2182: the preview's open length label (the shared dimension-label
+/// field) takes the keypad's decimal key as `.` too.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_a_preview_label() {
+    use crate::app::Message;
+    use crate::keypad_probe::{keypad_decimal_in, last_typed};
+    use signex_types::theme::ThemeId;
+    use signex_widgets::dimension_label::DimensionLabelMessage as L;
+    let mut app = app_with_grid_properties(ThemeId::GraphiteLight);
+    for event in [L::LabelPressed(0), L::DraftEdited("78".into())] {
+        let _ = app.update(Message::GridProperties(
+            GridPropertiesMsg::PreviewLabelEdited(event),
+        ));
+    }
+    let window = iced::Size::new(1000.0, 900.0);
+    let messages = keypad_decimal_in(|| app.view_grid_properties_dialog_body(), window, "78");
+    let typed = last_typed(messages, |m| match m {
+        Message::GridProperties(GridPropertiesMsg::PreviewLabelEdited(L::DraftEdited(text))) => {
+            Some(text)
+        }
+        _ => None,
+    });
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}

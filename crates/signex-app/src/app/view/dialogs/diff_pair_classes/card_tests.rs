@@ -86,3 +86,34 @@ fn the_card_builds_in_both_graphite_themes_with_its_kit_chrome() {
         }
     }
 }
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in each
+/// value field of the class: impedance, tolerance, width and gap.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_each_value_field() {
+    use crate::app::Message;
+    use crate::app::diff_pair_classes::{DiffPairClassesMsg, PairClassField};
+    use crate::keypad_probe::{keypad_decimal_in, last_typed};
+    for field in [
+        PairClassField::Impedance,
+        PairClassField::Tolerance,
+        PairClassField::Width,
+        PairClassField::Gap,
+    ] {
+        let mut app = opened(ThemeId::GraphiteLight);
+        if let Some(state) = app.ui_state.diff_pair_classes.as_deref_mut() {
+            state.drafts = vec![(field, "77".to_string())];
+        }
+        let messages = keypad_decimal_in(|| app.view_diff_pair_classes_dialog(), WINDOW, "77");
+        let typed = last_typed(messages, |m| match m {
+            Message::DiffPairClasses(DiffPairClassesMsg::FieldEdited(f, text)) if f == field => {
+                Some(text)
+            }
+            _ => None,
+        });
+        assert!(
+            typed.contains('.') && !typed.contains(','),
+            "{field:?}: {typed:?}"
+        );
+    }
+}

@@ -128,6 +128,9 @@ pub struct DocumentSaveDone {
     /// unhandled releases it instead of hanging the quit. `None` for a
     /// completion not made by a save task.
     pub recovery_hold: Option<crate::autosave::SaveHold>,
+    /// In a headless run, whether a Save As target is inside the run's
+    /// folders, judged by the write's worker; `None` otherwise.
+    pub run_inside: Option<bool>,
 }
 
 /// The newest snapshot written to one file under a ledger key, and the exact

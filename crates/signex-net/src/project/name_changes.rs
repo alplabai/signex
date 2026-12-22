@@ -120,6 +120,9 @@ pub struct ProjectNetChange {
     /// The names it carries only through a child's hierarchical label, read
     /// the same way.
     pub aliases: Vec<String>,
+    /// The named nets it was before the edit, each net's names sorted and
+    /// read as `names` is (#4052).
+    pub before: Vec<Vec<String>>,
     /// Whether the edit needs `allow_merge`: see [`project_name_changes`].
     pub needs_allow_merge: bool,
 }
@@ -226,6 +229,9 @@ fn judged_changes(
                     .aliases
                     .difference(&net.shown.own)
                     .cloned()
+                    .collect(),
+                before: (absorbed.iter())
+                    .map(|&i| before[i].shown.all().into_iter().collect())
                     .collect(),
             })
         })

@@ -241,7 +241,8 @@ fn update_pcb_during_checkout(message: &crate::app::UpdatePcbMsg) -> DuringCheck
         M::Computed { .. }
         | M::NetsRefreshed { .. }
         | M::ReportWritten(_)
-        | M::NewPcbPathChecked { .. } => DuringCheckout::Hold,
+        | M::NewPcbPathChecked { .. }
+        | M::NewPcbBehindChecked(_) => DuringCheckout::Hold,
         _ => DuringCheckout::Refuse,
     }
 }
@@ -624,9 +625,9 @@ fn erc_during_checkout(message: &crate::app::ErcMsg) -> DuringCheckout {
     }
 }
 
-/// A window's size, place, scale, focus and opening run, so the overlay
-/// keeps its window's shape; a close or a quit is held and runs, with its
-/// unsaved-changes prompt, once the checkout has reported back; the result
+/// A window's size, place, scale, focus, opening and text pointer run, so the
+/// overlay keeps its window's shape; a close or a quit is held and runs, with
+/// its unsaved-changes prompt, once the checkout has reported back; the result
 /// of a window or geometry task is held; a person's window action (a
 /// detach, an undock, a menu row, a drag) is refused.
 fn window_during_checkout(message: &WindowMsg) -> DuringCheckout {
@@ -636,7 +637,8 @@ fn window_during_checkout(message: &WindowMsg) -> DuringCheckout {
         | WindowMsg::WindowScaleChanged(..)
         | WindowMsg::WindowFocused(_)
         | WindowMsg::WindowUnfocused(_)
-        | WindowMsg::MainWindowOpened(_) => DuringCheckout::Run,
+        | WindowMsg::MainWindowOpened(_)
+        | WindowMsg::TextPointer(_) => DuringCheckout::Run,
         WindowMsg::WindowCloseRequested(_)
         | WindowMsg::SecondaryWindowClosed(_)
         | WindowMsg::CloseMainWindow

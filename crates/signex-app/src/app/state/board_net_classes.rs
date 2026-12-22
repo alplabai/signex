@@ -25,6 +25,11 @@ impl BoardNetClassPanelState {
         self
     }
 
+    /// The board with a cell typed and not applied yet, if any (#4078).
+    pub fn typed_board(&self) -> Option<&Path> {
+        self.board.as_deref().filter(|_| self.draft.is_some())
+    }
+
     /// The draft and notice, when they are `board`'s.
     pub fn of(&self, board: &Path) -> (Option<BoardNetClassDraft>, Option<String>) {
         if self.board.as_deref() == Some(board) {

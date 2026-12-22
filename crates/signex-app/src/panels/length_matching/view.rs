@@ -523,8 +523,16 @@ fn field<'a>(
         .style(form_look::text_input_style)
         .width(Length::Fixed(TS.body * FIELD_EM))
         .on_input(move |text| msg(LengthMatchingMsg::FieldTyped { field: which, text }))
-        .on_submit(msg(LengthMatchingMsg::FieldSubmitted(which)));
-    labelled(ctx, label, input.boxed())
+        .on_submit(msg(LengthMatchingMsg::FieldSubmitted(which)))
+        .boxed();
+    // Target and Tolerance are lengths: the keypad's decimal key types `.`
+    // on a comma layout too (#2182). Names are text.
+    let input = if matches!(which, LengthField::Name | LengthField::NewName) {
+        input
+    } else {
+        signex_widgets::numpad_point::numpad_point(input)
+    };
+    labelled(ctx, label, input)
 }
 
 fn labelled<'a>(

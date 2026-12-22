@@ -149,6 +149,18 @@ impl ColumnKind {
         })
     }
 
+    /// Whether this column's cell of `r` holds a plain number (a `Number`
+    /// parameter), which its commit reads with a `.` decimal only.
+    pub(super) fn holds_number(&self, r: &ComponentRow) -> bool {
+        let ColumnKind::Parameter(key) = self else {
+            return false;
+        };
+        matches!(
+            r.parameters.get(key),
+            Some(signex_library::ParamValue::Number(_))
+        )
+    }
+
     /// Extract the row's cell value for this column. Empty string when
     /// the row has no value for the underlying field. For
     /// [`ColumnKind::Rev`], the value is the bare semver string (the

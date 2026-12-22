@@ -287,7 +287,7 @@ fn each_phase_b_mode_is_its_own_greyed_row_with_its_reason() {
     let window = iced::Size::new(320.0, 400.0);
     let list = |ctx: &PanelContext| {
         let items = super::sections::conflict_items(ctx, &f.modes);
-        crate::kit::dropdown::menu_list(&ctx.tokens, items, |m| m)
+        crate::kit::dropdown::menu_list(&ctx.tokens, ctx.text_scale, items, |m| m)
     };
     let laid = lay_out_texts(list(&ctx), window);
     for row in [

@@ -113,6 +113,24 @@ impl SavePoint {
         }
     }
 
+    /// The newest `count` steps of an undo stack of `undo_len` steps became
+    /// one step: the states between them are gone. A point on one of those
+    /// is forgotten; one on the state under them stays, one on the current
+    /// state or ahead of it moves down with it.
+    pub fn merged_newest(&mut self, undo_len: usize, count: usize) {
+        let Some(saved) = self.saved else {
+            return;
+        };
+        let depth = self.depth(undo_len);
+        let base = depth.saturating_sub(count as u64);
+        let gone = (count as u64).saturating_sub(1);
+        self.saved = match saved {
+            saved if saved <= base => Some(saved),
+            saved if saved < depth => None,
+            saved => Some(saved - gone),
+        };
+    }
+
     /// The oldest undo step was dropped to keep the stack within its cap.
     pub fn evicted_oldest(&mut self) {
         self.evicted += 1;
@@ -188,6 +206,22 @@ mod tests {
         assert!(point.is_at(2));
         point.forget_if_at(2);
         assert!(!point.is_at(2));
+    }
+
+    #[test]
+    fn merging_the_newest_steps_forgets_a_point_between_them_only() {
+        // Three steps merged on a stack of four: depths 2 and 3 are gone.
+        let at = |saved: usize| {
+            let mut point = SavePoint::unknown();
+            point.mark_saved(saved);
+            point.merged_newest(4, 3);
+            point
+        };
+        assert!(at(1).is_at(1), "under the merged steps: kept");
+        assert_eq!(at(2), SavePoint::unknown(), "between them: forgotten");
+        assert_eq!(at(3), SavePoint::unknown(), "between them: forgotten");
+        assert!(at(4).is_at(2), "the current state moves down with it");
+        assert!(at(6).is_at(4), "a point ahead moves down too");
     }
 
     #[test]

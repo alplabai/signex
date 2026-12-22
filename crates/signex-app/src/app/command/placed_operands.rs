@@ -414,12 +414,13 @@ fn set_placed_rotation(
     degrees: f64,
     keep_wires: bool,
 ) -> Placed {
-    let command = app
+    // A part with placed texts turns as the rotate keys turn it (#4070).
+    let commands = app
         .document_state
         .edit_engine()
-        .and_then(|e| signex_engine::rotate_to_command(e.document(), &item, degrees, keep_wires))
+        .and_then(|e| signex_engine::rotate_to_commands(e.document(), &item, degrees, keep_wires))
         .ok_or_else(|| PlacedRefusal::new("only a part or a label has a rotation to set"))?;
-    app.apply_reporting_wires(item, command)
+    app.apply_reporting_wires(item, commands)
 }
 
 fn set_sheet_symbol_size_body(app: &mut Signex, item: SelectedItem, size: (f64, f64)) -> Placed {

@@ -69,6 +69,14 @@ impl Signex {
         update_pcb_execute_block_in(self, slot, i18n)
     }
 
+    /// Why an apply of `slot` waits for the person's typed net-class draft
+    /// (#4180): a run from operands whose apply writes net classes, while
+    /// the person has typed into that project's net classes. Execute
+    /// refuses with it and a dry run reports it. `None` for the dialog.
+    pub(super) fn update_pcb_draft_refusal(&self, slot: UpdatePcbSlot) -> Option<String> {
+        update_pcb_draft_refusal(self, slot)
+    }
+
     /// Why `board` cannot take a change list's step, in `i18n`: parked,
     /// read-only or not loaded. `None` when it is editable.
     pub(crate) fn board_block_in(
@@ -246,6 +254,17 @@ fn update_pcb_execute_block_in(
         .then(|| t!(i18n, ids::UPDATE_PCB_STALE).into_string())
 }
 
+fn update_pcb_draft_refusal(app: &Signex, slot: UpdatePcbSlot) -> Option<String> {
+    // The person's own Execute in the dialog is not held.
+    if slot != UpdatePcbSlot::Run {
+        return None;
+    }
+    let state = app.update_pcb_core(slot)?;
+    let board = state.board.as_deref()?;
+    app.update_pcb_class_edit(board, state.snapshot.as_deref()?)?;
+    app.board_net_class_draft_refusal(board)
+}
+
 fn board_block_in(
     app: &Signex,
     board: &std::path::Path,
@@ -323,14 +342,23 @@ fn execute_update_pcb(app: &mut Signex, slot: UpdatePcbSlot) -> Task<Message> {
         app.refuse_execute_as(slot, &logged, why);
         return Task::none();
     }
+    // #4180: a run from operands that writes net classes would reload what
+    // the person typed into them and has not committed; it waits, before
+    // anything moves. The person's own Execute in the dialog is not held.
+    if let Some(why) = app.update_pcb_draft_refusal(slot) {
+        app.refuse_execute(slot, why);
+        return Task::none();
+    }
+    // #4175: the person's Execute (the dialog's, or a Replay's apply=true)
+    // that writes net classes or rules is one undo group with its board
+    // step; a command client's run is grouped by its request instead.
+    let persons = app.update_pcb_is_persons(slot);
+    let mark = signex_engine::step_mark();
     if ticked == 0 {
-        return app.execute_rules_and_classes(
-            slot,
-            project,
-            &rule_rows,
-            &board,
-            snapshot.as_deref(),
-        );
+        let task =
+            app.execute_rules_and_classes(slot, project, &rule_rows, &board, snapshot.as_deref());
+        group_persons_execute(app, persons, mark, &board);
+        return task;
     }
     if app.document_state.board_engine(&board).is_none() {
         return Task::none();
@@ -357,6 +385,7 @@ fn execute_update_pcb(app: &mut Signex, slot: UpdatePcbSlot) -> Task<Message> {
             {
                 crate::diagnostics::log_warning(why);
             }
+            group_persons_execute(app, persons, mark, &board);
             app.end_update_pcb_for(slot);
             crate::diagnostics::log_info(
                 t!(
@@ -380,6 +409,21 @@ fn execute_update_pcb(app: &mut Signex, slot: UpdatePcbSlot) -> Task<Message> {
         Err(why) => app.refuse_execute(slot, why),
     }
     Task::none()
+}
+
+/// The steps the person's Execute made after `mark` go into one group the
+/// board's Undo reaches, when one of them is a net-class or rules step
+/// (`DocumentState::group_update_pcb_steps`). Nothing was stepped after a
+/// refusal or a rolled-back failure, so nothing is grouped.
+fn group_persons_execute(
+    app: &mut Signex,
+    persons: bool,
+    mark: signex_engine::StepMark,
+    board: &std::path::Path,
+) {
+    if persons {
+        app.document_state.group_update_pcb_steps(mark, board);
+    }
 }
 
 fn execute_eco_list_in_group(

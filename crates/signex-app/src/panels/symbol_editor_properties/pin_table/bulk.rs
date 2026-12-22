@@ -74,12 +74,14 @@ pub(super) fn view<'a>(ui: &'a PinTableUi, count: usize, form: &Form<'_>) -> Ele
         ui.bulk.part.as_str(),
         on.then_some(|s: String| table(PinTableMsg::BulkPartChanged(s))),
     );
+    // Length is a length: the keypad's decimal key types `.` on a comma
+    // layout too (#2182). Part is a whole number.
     let length = row![
-        number(
+        signex_widgets::numpad_point::numpad_point(number(
             keep(),
             ui.bulk.length.as_str(),
             on.then_some(|s: String| table(PinTableMsg::BulkLengthChanged(s))),
-        ),
+        )),
         text(t!(i18n, ids::EDITORS_SYMPROPS_UNIT_MM))
             .size(TS.caption)
             .color(ink)

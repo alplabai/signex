@@ -52,6 +52,21 @@ pub(crate) fn keypad_decimal_in<'a, M: 'a>(
     keypad_decimal_at(view(), window, input.bounds.center())
 }
 
+/// [`keypad_decimal_in`] for the last text input showing `shown`, when a
+/// second input of the same field (a value typed on a drawing) follows the
+/// form's own.
+pub(crate) fn keypad_decimal_in_last<'a, M: 'a>(
+    view: impl Fn() -> Element<'a, M, Theme, iced::Renderer>,
+    window: Size,
+    shown: &str,
+) -> Vec<M> {
+    let input = lay_out_inputs(view(), window)
+        .into_iter()
+        .rfind(|input| input.text == shown)
+        .unwrap_or_else(|| panic!("no text input shows {shown:?}"));
+    keypad_decimal_at(view(), window, input.bounds.center())
+}
+
 fn keypad_decimal_at<'a, M: 'a>(
     view: Element<'a, M, Theme, iced::Renderer>,
     window: Size,

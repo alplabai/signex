@@ -169,6 +169,9 @@ pub(super) fn view<'a>(
                 },
             ))
             .boxed();
+        // A cell holds a length: the keypad's decimal key types `.` on a
+        // comma layout too (#2182).
+        let input = signex_widgets::numpad_point::numpad_point(input);
         return container(input)
             .width(m.cell_width)
             .height(m.row_height)

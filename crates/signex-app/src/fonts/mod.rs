@@ -777,6 +777,8 @@ mod pcb_bar;
 #[cfg(test)]
 mod ratsnest_width_tests;
 #[cfg(test)]
+mod ui_width_tests;
+#[cfg(test)]
 pub(crate) use ordered_write::pref_slots_taken_on_this_thread;
 mod library_origins;
 mod prefs_file;

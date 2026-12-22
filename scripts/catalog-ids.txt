@@ -485,6 +485,7 @@ rotate_clockwise
 rotate_counterclockwise
 rotate_selection
 rotate_selection_cw
+route_net
 route_options
 rubber_stamp_copy
 rules_add

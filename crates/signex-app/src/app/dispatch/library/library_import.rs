@@ -14,7 +14,7 @@ use crate::app::state::ErrorNotice;
 use crate::ignore::IgnoreResult as _;
 use crate::library::import_dialog::result::{Mounted, RequiredLibrary};
 use crate::library::messages::LibraryImportMsg;
-use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
+use crate::library::mount::{MountIntent, MountRequest};
 use crate::library::refresh::{RefreshFollowUp, refresh_task};
 use crate::library::writes::QUIT_WAIT;
 use crate::library_import::run_state::{ImportFinished, ImportRun, MountTarget};
@@ -563,7 +563,7 @@ fn mount_imported_library(
     app.log_import_result(outcome, &file, shown);
     tasks.push(
         match app.library.request_mount(&file, MountIntent::Silent) {
-            MountRequest::Spawn => spawn_pending_mounts(vec![file]),
+            MountRequest::Spawn => app.spawn_library_mounts(vec![file]),
             MountRequest::AlreadyMounted => {
                 refresh_task(&mut app.library, &file, RefreshFollowUp::Nothing)
             }

@@ -51,6 +51,7 @@ impl RuleKind {
             RuleKind::UnusedPin
             | RuleKind::PinTypeConflict
             | RuleKind::PinsTouchNotConnected
+            | RuleKind::NoConnectOnConnectedPin
             | RuleKind::OffGrid => RuleGroup::Pins,
             RuleKind::DanglingWire
             | RuleKind::NetMultipleNames
@@ -170,7 +171,7 @@ mod tests {
     #[test]
     fn every_group_holds_its_rules() {
         let sizes: Vec<usize> = RuleGroup::ALL.iter().map(|g| g.rules().count()).collect();
-        assert_eq!(sizes, [4, 10, 6, 6, 7, 15, 6]);
+        assert_eq!(sizes, [5, 10, 6, 6, 7, 15, 6]);
     }
 
     #[test]
@@ -191,6 +192,7 @@ mod tests {
             (RuleKind::AmbiguousLabelAnchor, Labels),
             (RuleKind::PinTypeConflict, Pins),
             (RuleKind::PinsTouchNotConnected, Pins),
+            (RuleKind::NoConnectOnConnectedPin, Pins),
             (RuleKind::BusEntryUnlabeled, Buses),
             (RuleKind::BusMemberNotInBus, Buses),
             (RuleKind::BusUnnamed, Buses),

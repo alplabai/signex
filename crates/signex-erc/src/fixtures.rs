@@ -253,6 +253,23 @@ pub(crate) fn context_for(kind: RuleKind) -> ErcContext {
                 c.symbols.push(s);
             }
         }
+        RuleKind::NoConnectOnConnectedPin => {
+            // A marked pin with a wire from it.
+            let mut s = symbol("R1", pt(10.0, 10.0));
+            s.pins.push(ErcPin {
+                world_pos: pt(10.0, 10.0),
+                local_pos: pt(0.0, 0.0),
+                number: "1".into(),
+                electrical_type: PinDirection::Passive,
+                required: true,
+                connected: true,
+            });
+            c.symbols.push(s);
+            c.wires.push(wire(pt(10.0, 10.0), pt(20.0, 10.0)));
+            c.no_connects.push(crate::context::ErcNoConnect {
+                position: pt(10.0, 10.0),
+            });
+        }
         RuleKind::NetMultipleNames => {
             c.wires.push(wire(pt(0.0, 0.0), pt(10.0, 0.0)));
             c.labels.push(label("A", pt(0.0, 0.0), LabelType::Net));

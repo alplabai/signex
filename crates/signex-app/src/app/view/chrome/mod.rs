@@ -18,6 +18,8 @@ mod edition_tests;
 mod graphite;
 #[cfg(test)]
 mod hardware_acceleration_tests;
+#[cfg(test)]
+mod item_face_tests;
 mod item_faces;
 #[cfg(test)]
 mod item_frame_tests;

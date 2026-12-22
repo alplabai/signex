@@ -13,7 +13,7 @@ use crate::app::path_ops::settle_task;
 use crate::app::{AnnotateMsg, Message, Signex, TabInfo, TabKind};
 use crate::keymap::AppCommandId;
 
-fn show_root_tab(app: &mut Signex, dir: &Path) {
+pub(super) fn show_root_tab(app: &mut Signex, dir: &Path) {
     app.document_state.tabs.push(TabInfo {
         title: "a_root.snxsch".into(),
         path: dir.join("a_root.snxsch"),
@@ -24,7 +24,7 @@ fn show_root_tab(app: &mut Signex, dir: &Path) {
 }
 
 /// Run `id` headless on the sheet `sheet`, its task chain to the end.
-fn run_named(app: &mut Signex, id: &str, sheet: &Path) -> CommandOutcome {
+pub(super) fn run_named(app: &mut Signex, id: &str, sheet: &Path) -> CommandOutcome {
     let command = AppCommandId::new(id).expect("a command id");
     let document = format!("document={}", sheet.display());
     let args = CommandArgs::parse_operands(&command, &[document.as_str()]).expect("operands parse");
@@ -47,7 +47,7 @@ fn held_refs(app: &Signex, path: &Path) -> Vec<String> {
 }
 
 /// Each change of the answer as (sheet file name, old, new).
-fn changes(outcome: &CommandOutcome) -> Vec<(String, String, String)> {
+pub(super) fn changes(outcome: &CommandOutcome) -> Vec<(String, String, String)> {
     let CommandOutcome::Answered(answer) = outcome else {
         panic!("the run answers with its changes: {outcome:?}");
     };
@@ -67,7 +67,7 @@ fn changes(outcome: &CommandOutcome) -> Vec<(String, String, String)> {
         .collect()
 }
 
-fn triple(sheet: &str, old: &str, new: &str) -> (String, String, String) {
+pub(super) fn triple(sheet: &str, old: &str, new: &str) -> (String, String, String) {
     (sheet.to_string(), old.to_string(), new.to_string())
 }
 

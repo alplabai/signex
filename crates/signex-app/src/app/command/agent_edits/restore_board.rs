@@ -18,22 +18,6 @@ pub(super) enum BoardRestoreRefusal {
     Other(String),
 }
 
-/// Why the person's work under way on the board at `path` stops a restore:
-/// a board sketch open on it would write its copy over the board put back,
-/// and a restore would drop what is typed or drawn and not yet on the board
-/// (`person_busy_on_board`), as the sheet and row restores refuse.
-pub(super) fn board_busy(app: &Signex, path: &Path, name: &str) -> Option<String> {
-    let sketch = app.interaction_state.board_sketch.as_ref();
-    sketch
-        .filter(|session| session.board_path == path)
-        .map(|_| {
-            format!(
-                "{name} has its board sketch open; nothing was changed. Ask the person to close it"
-            )
-        })
-        .or_else(|| app.person_busy_on_board(path).map(str::to_string))
-}
-
 /// Put the board at `path` back to `revision`. `Ok(false)` when it is
 /// still in that state, so nothing was done.
 pub(super) fn restore_board(
@@ -49,6 +33,11 @@ pub(super) fn restore_board(
         Ok(Some(board)) => board,
         Ok(None) => return Ok(false),
         Err(BoardAtRevisionError::Dropped) => return Err(BoardRestoreRefusal::Dropped),
+        Err(BoardAtRevisionError::Folded) => {
+            return Err(BoardRestoreRefusal::Other(format!(
+                "{name}: revision {revision} lies between commands joined into one undo step, and no step holds it; nothing was changed"
+            )));
+        }
         Err(BoardAtRevisionError::Replay(why)) => {
             return Err(BoardRestoreRefusal::Other(format!(
                 "{name}: {why}; nothing was changed"
@@ -65,7 +54,7 @@ pub(super) fn restore_board(
     };
     app.execute_board_commands(path, vec![command], Some(step))
         .map_err(|why| BoardRestoreRefusal::Other(format!("{why}; nothing was changed")))?;
-    // Typed text was refused (`board_busy`); as after an undo, any draft
+    // Typed text was refused (`board_busy_refusal`); as after an undo, any draft
     // state left of the old board goes with it.
     app.drop_pcb_footprint_draft_of(path);
     app.interaction_state.pcb_primitive.drop_drafts_of(path);

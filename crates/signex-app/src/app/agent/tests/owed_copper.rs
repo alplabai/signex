@@ -16,7 +16,7 @@ use crate::app::agent::journal::{EditEntry, Journal, Report, read_journal};
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
 
 /// A footprint `P<n>` holding one round 1 mm top pad of net A at `x`.
-fn pad(n: u128, x: f64) -> Value {
+pub(super) fn pad(n: u128, x: f64) -> Value {
     json!({
         "uuid": Uuid::from_u128(0x100 + n), "reference": format!("P{n}"), "value": "",
         "footprint_id": "Pad", "layer": "TopCopper", "rotation": 0.0,

@@ -6,11 +6,12 @@
 
 use serde_json::{Value, json};
 use signex_net::{
-    BusExtra, BusExtraKind, EndSpec, ExtraItem, ExtraKind, JoinedPort, RunEnd, WireIntent,
-    bus_intent, dangling_bus_ends, wire_intent,
+    BusExtra, BusExtraKind, EndSpec, ExtraItem, ExtraKind, JoinedPort, NameChange, RunEnd,
+    WireIntent, bus_intent, dangling_bus_ends, wire_intent,
 };
 use signex_types::schematic::{Point, SchematicSheet, symbol_crossed_by};
 
+use super::name_report::NameReport;
 use super::project_names::{aliases_of, needing_merge, project_change_refusal};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
@@ -268,6 +269,7 @@ fn plan_wire(
     let sheet_short = intent.short();
     let short = sheet_short && !app.project_judges_names(&after, &[start, end]);
     let names = intent.merged_names();
+    let sheet_change: Vec<NameChange> = intent.name_change().into_iter().collect();
     let end_names = intent.end_names.clone();
     let WireIntent {
         extra,
@@ -302,7 +304,9 @@ fn plan_wire(
         ));
     }
     // Names on other sheets: a name that reaches the net from there counts.
-    let judged = app.project_name_changes(&after, &[start, end], flag(args, "allow_merge"))?;
+    let project_names = app.project_names(&after, &[start, end])?;
+    let name_report = NameReport::of(&sheet_change, &project_names);
+    let judged = project_names.allowing(flag(args, "allow_merge"))?;
     let project_judged = judged.is_some();
     let project = judged.unwrap_or_default();
     let rename = needing_merge(&project);
@@ -333,7 +337,7 @@ fn plan_wire(
         (false, _) if sheet_short => names,
         _ => Vec::new(),
     };
-    let report = json!({
+    let mut report = json!({
         "ends": ends_json(args, start, end),
         "segments": segments_json(&segments),
         "net": net.map(|n| json!({ "name": n.name, "pins": n.pins })),
@@ -344,6 +348,9 @@ fn plan_wire(
             .map(|p| json!({"port": p.port, "net": p.net, "at": p.at}))
             .collect::<Vec<_>>(),
     });
+    if let Value::Object(map) = &mut report {
+        name_report.add_to(map);
+    }
     Ok((commands, report, placed))
 }
 
@@ -404,8 +411,11 @@ fn plan_bus(
         ));
     }
     // Member nets joined across sheets by the run, with names that differ.
-    let project = app
-        .project_name_changes(&after, &[start, end], flag(args, "allow_merge"))?
+    let sheet_change: Vec<NameChange> = intent.name_change().into_iter().collect();
+    let project_names = app.project_names(&after, &[start, end])?;
+    let name_report = NameReport::of(&sheet_change, &project_names);
+    let project = project_names
+        .allowing(flag(args, "allow_merge"))?
         .unwrap_or_default();
     if let Some(change) = needing_merge(&project)
         && !flag(args, "allow_merge")
@@ -421,13 +431,16 @@ fn plan_bus(
             "a bus, bus entry, label or sheet entry",
         ));
     }
-    let report = json!({
+    let mut report = json!({
         "ends": ends_json(args, start, end),
         "segments": segments_json(&segments),
         "bus": intent.resulting,
         "merged": if merge { intent.names } else { Vec::new() },
         "aliases": aliases_of(&project),
     });
+    if let Value::Object(map) = &mut report {
+        name_report.add_to(map);
+    }
     Ok((commands, report))
 }
 

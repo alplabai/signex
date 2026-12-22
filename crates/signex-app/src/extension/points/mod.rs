@@ -34,7 +34,9 @@ pub use canvas_overlays::{
 };
 pub use commands::{CatalogCommands, ExtensionCommand};
 pub use error::RegisterError;
-pub use full_window::{FullWindowSurfaceKind, FullWindowSurfaces, SurfaceChrome};
+pub use full_window::{
+    FullWindowSurfaceKind, FullWindowSurfaceLeft, FullWindowSurfaces, SurfaceChrome,
+};
 pub use menu_rows::{ActiveBarRow, MenuRoot, MenuRow, MenuRows, PcbBarGroup};
 pub use messages::Messages;
 pub use new_project::{NewProjectClosed, NewProjectDraft, NewProjectSteps};

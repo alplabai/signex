@@ -169,6 +169,21 @@ rule reports the label instead.
 Behaviour change: a design with such a label passed `signex-batch erc
 --fail-on warning` before this rule and now exits 1.
 
+## No-connect markers
+
+Added for #4162. A no-connect marker on a pin says the pin is left open on
+purpose. The marker makes the pin count as connected (`unused_pin` is quiet)
+and keeps it out of its net's members (the net rules above do not count it),
+so a pin that is also wired was reported by no rule. The shipped profile
+`Signex Default` went to 1.11 for it.
+
+| Rule (key) | Default | What fires |
+|---|---|---|
+| `no_connect_on_connected_pin` | Warning | A pin of a part (not a power port) under a no-connect marker, with a wire end, a junction or a label on the same point: the connection gate `build_netlist` uses, less the markers. One finding per such pin, at the pin, the part as its primary: `Pin R1.1 has a no-connect marker but is wired to net 'SIG' — remove the marker or the connection` (`an unnamed net` when no name reaches it). The finding carries the pin (`anchor_pin`, `pin` in the check evidence) and the net it is wired to with that net's other pins (`net`). A pin only crossed mid-wire, with no junction there, is not wired, and a marker that ends a wire away from any pin is no finding. A No-ERC directive on the pin, a Compile Mask or a Blanket that excludes the rule silences it. Group Pins. |
+
+Behaviour change: a design with such a pin passed `signex-batch erc
+--fail-on warning` before this rule and now exits 1.
+
 ## Blankets and Compile Masks
 
 Added for #2420. ERC never sees what a Compile Mask covers, and drops a
@@ -222,6 +237,9 @@ until the user runs ERC (`docs/RENDERING_RULES.md`, "ERC markers").
   banner still says the results come from before the last edit, since only
   the touched nets were checked again.
 - **Where.** Only with a window; a headless run checks with `check_erc`.
+  With live ERC off, a command client that fixed findings brings the
+  window's ERC panel and canvas markers up to date with `run_erc
+  document=<sheet>` (#4008, `docs/CLI.md`, "`run_erc`").
 - **On and off.** `toggle_live_erc` flips the preference; `toggle_live_erc
   enabled=true` or `enabled=false` sets it (`docs/CLI.md`, "Checks on demand"). Preferences ▸
   Rule Profiles shows it as "Check nets as you edit" above the profile list

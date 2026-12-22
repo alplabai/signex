@@ -1009,3 +1009,42 @@ fn a_seeded_tier_stores_its_min_slot_and_undo_drops_it() {
     assert!(app.step_rules_of(id, true));
     assert_eq!(min_slot(&app), None);
 }
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in a matrix
+/// cell's own editor (the shared constraint-grid length input).
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_a_matrix_cell() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_board(&dir);
+    open(&mut app);
+    send(
+        &mut app,
+        RulesTabMsg::ClearanceViewPicked {
+            project_id: id,
+            view: ClearanceView::Matrix,
+        },
+    );
+    let _ = app.view_rules_tab(id);
+    act(
+        &mut app,
+        id,
+        MatrixMessage::CellPressed(ClassPair { row: 1, col: 0 }),
+    );
+    act(&mut app, id, MatrixMessage::EditTextChanged("77".into()));
+    let window = iced::Size::new(1400.0, 760.0);
+    // The pair's detail row may show the same text; whichever input comes
+    // first, only the cell's own editor sends `MatrixActed`.
+    let view = || app.view_rules_tab(id);
+    let mut messages = crate::keypad_probe::keypad_decimal_in(view, window, "77");
+    messages.extend(crate::keypad_probe::keypad_decimal_in_last(
+        view, window, "77",
+    ));
+    let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+        Message::Project(ProjectMsg::Rules(RulesTabMsg::MatrixActed {
+            msg: MatrixMessage::EditTextChanged(text),
+            ..
+        })) => Some(text),
+        _ => None,
+    });
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}

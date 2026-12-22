@@ -543,6 +543,7 @@ fn save_as_completion(f: &Fixture, to: &Path) -> Message {
             sequence: 0,
             result: Ok(crate::persist::SaveOutcome::Written),
             recovery_hold: None,
+            run_inside: None,
         },
     ))
 }

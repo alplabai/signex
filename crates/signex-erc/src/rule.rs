@@ -32,6 +32,7 @@ impl RuleId {
             RuleKind::AmbiguousLabelAnchor => "builtin::ambiguous_label_anchor",
             RuleKind::PinTypeConflict => "builtin::pin_type_conflict",
             RuleKind::PinsTouchNotConnected => "builtin::pins_touch_but_are_not_connected",
+            RuleKind::NoConnectOnConnectedPin => "builtin::no_connect_on_connected_pin",
             RuleKind::BusEntryUnlabeled => "builtin::bus_entry_without_a_member_label",
             RuleKind::BusMemberNotInBus => "builtin::label_is_not_a_member_of_its_bus",
             RuleKind::BusUnnamed => "builtin::bus_name_missing_or_invalid",
@@ -189,7 +190,7 @@ mod tests {
 
     /// Every built-in id string is persisted in saved profiles and project
     /// rule sets, so it must never follow a label rewording.
-    const PINNED_IDS: [(RuleKind, &str); 54] = [
+    const PINNED_IDS: [(RuleKind, &str); 55] = [
         (RuleKind::UnusedPin, "builtin::unused_pin"),
         (
             RuleKind::DuplicateRefDesignator,
@@ -224,6 +225,10 @@ mod tests {
         (
             RuleKind::PinsTouchNotConnected,
             "builtin::pins_touch_but_are_not_connected",
+        ),
+        (
+            RuleKind::NoConnectOnConnectedPin,
+            "builtin::no_connect_on_connected_pin",
         ),
         (
             RuleKind::BusEntryUnlabeled,

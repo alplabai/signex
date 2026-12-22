@@ -72,8 +72,9 @@ pub(crate) fn panel_body_with<'a>(
     let PanelKind::Extension(panel) = kind else {
         return (panel_body(kind, ctx, library, extensions, grid), None);
     };
-    let cx =
-        crate::extension::ViewContext::new(&ctx.tokens, &ctx.i18n).with_text_scale(ctx.text_scale);
+    let now = extensions.agent_connections();
+    let cx = crate::extension::ViewContext::new(&ctx.tokens, &ctx.i18n, now)
+        .with_text_scale(ctx.text_scale);
     let (header, content) = if has_own_header(extensions, kind) {
         extensions.view_panel_header(panel, cx)
     } else {

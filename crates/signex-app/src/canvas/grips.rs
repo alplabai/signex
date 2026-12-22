@@ -13,7 +13,9 @@ use signex_types::schematic::{
 };
 
 mod keepout;
+mod merge;
 use keepout::PlacedKeepout;
+pub use merge::{DropCancelled, GripMove};
 
 /// How near (screen px) a press must land to a grip to take it.
 const GRIP_HIT_PX: f32 = 7.0;
@@ -23,18 +25,21 @@ const GRIP_DRAG_PX: f32 = 3.0;
 /// Half the side of the grip square, screen px.
 const GRIP_HALF_PX: f32 = 6.0;
 
-/// What a grip drag commits: the object as the drag left it.
+/// What a grip drag commits: the object when the drag began and as the drag
+/// left it, applied to the object as it is at the release
+/// ([`GripMove::onto`]). Each move is boxed: it holds two copies of its
+/// object, and the edit message carries it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GripDrop {
-    HarnessConnector(HarnessConnector),
+    HarnessConnector(Box<GripMove<HarnessConnector>>),
     /// A graphic shape: rectangle, round rectangle, circle, ellipse, arc or
     /// polygon.
-    Drawing(SchDrawing),
+    Drawing(Box<GripMove<SchDrawing>>),
     /// A sheet symbol: its top-left corner and size, committed as its new
     /// bounds.
-    ChildSheet(ChildSheet),
+    ChildSheet(Box<GripMove<ChildSheet>>),
     /// A Net Blanket or Compile Mask region.
-    Directive(SchDirective),
+    Directive(Box<GripMove<SchDirective>>),
     /// The picked sheet keepout: its area on the sheet, sheet mm.
     Keepout(Aabb),
 }
@@ -53,8 +58,8 @@ pub(in crate::canvas) trait Grippable:
     fn dragged(&self, grip: Self::Grip, to: SheetPoint, grid_mm: f64) -> Self;
     /// A sheet holding only the object, drawn as the drag's preview.
     fn preview(&self) -> SchematicSheet;
-    /// What a release sends.
-    fn dropped(self) -> GripDrop;
+    /// What a release of `moved` sends.
+    fn dropped(moved: GripMove<Self>) -> GripDrop;
     /// The held grip of `drag`, when it holds this kind.
     fn held(drag: &GripDrag) -> Option<&Held<Self>>;
 }
@@ -81,8 +86,8 @@ impl Grippable for HarnessConnector {
         super::draw::one_connector_sheet(self.clone())
     }
 
-    fn dropped(self) -> GripDrop {
-        GripDrop::HarnessConnector(self)
+    fn dropped(moved: GripMove<Self>) -> GripDrop {
+        GripDrop::HarnessConnector(Box::new(moved))
     }
 
     fn held(drag: &GripDrag) -> Option<&Held<Self>> {
@@ -114,8 +119,8 @@ impl Grippable for SchDrawing {
         sheet
     }
 
-    fn dropped(self) -> GripDrop {
-        GripDrop::Drawing(self)
+    fn dropped(moved: GripMove<Self>) -> GripDrop {
+        GripDrop::Drawing(Box::new(moved))
     }
 
     fn held(drag: &GripDrag) -> Option<&Held<Self>> {
@@ -148,8 +153,8 @@ impl Grippable for ChildSheet {
         sheet
     }
 
-    fn dropped(self) -> GripDrop {
-        GripDrop::ChildSheet(self)
+    fn dropped(moved: GripMove<Self>) -> GripDrop {
+        GripDrop::ChildSheet(Box::new(moved))
     }
 
     fn held(drag: &GripDrag) -> Option<&Held<Self>> {
@@ -181,8 +186,8 @@ impl Grippable for SchDirective {
         sheet
     }
 
-    fn dropped(self) -> GripDrop {
-        GripDrop::Directive(self)
+    fn dropped(moved: GripMove<Self>) -> GripDrop {
+        GripDrop::Directive(Box::new(moved))
     }
 
     fn held(drag: &GripDrag) -> Option<&Held<Self>> {
@@ -219,7 +224,10 @@ impl<K: Grippable> Held<K> {
         if self.now == self.from {
             return canvas::Action::capture();
         }
-        let drop = self.now.dropped();
+        let drop = K::dropped(GripMove {
+            from: self.from,
+            now: self.now,
+        });
         canvas::Action::publish(Message::Edit(crate::app::EditMsg::GripDropped(drop)))
     }
 }
@@ -255,6 +263,19 @@ impl GripDrag {
             Self::Keepout(held) => held.dropped(),
         }
     }
+}
+
+/// Whether a held grip or handle follows the pointer at `at` (screen px):
+/// once it has left the press point by [`GRIP_DRAG_PX`], and from then on.
+/// Every grip and handle drag shares the one press point, so a click on any
+/// of them changes nothing.
+pub(in crate::canvas) fn left_the_press(press: &mut Option<iced::Point>, at: iced::Point) -> bool {
+    let still_a_click =
+        press.is_some_and(|press| (at.x - press.x).hypot(at.y - press.y) <= GRIP_DRAG_PX);
+    if !still_a_click {
+        *press = None;
+    }
+    !still_a_click
 }
 
 /// Of `candidates` (a grip's screen point and what a press there takes), the
@@ -393,10 +414,7 @@ impl SchematicCanvas<'_> {
             self.prefs.snap_enabled,
             self.prefs.snap_grid_mm,
         );
-        let still_a_click = (state.grip_press)
-            .is_some_and(|press| (at.x - press.x).hypot(at.y - press.y) <= GRIP_DRAG_PX);
-        if !still_a_click {
-            state.grip_press = None;
+        if left_the_press(&mut state.grip_press, at) {
             drag.follow(SheetPoint::new(x, y), grid_mm);
         }
         let event = CanvasEvent::CursorAt {

@@ -9,6 +9,8 @@ mod board_size_tests;
 mod card;
 mod findings;
 #[cfg(test)]
+mod keypad_tests;
+#[cfg(test)]
 mod part_lifecycle_tests;
 mod summary;
 

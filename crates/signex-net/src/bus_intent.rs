@@ -38,6 +38,33 @@ pub struct BusIntent {
     pub merge: bool,
     /// The bus names the new run carries after the run.
     pub resulting: Vec<String>,
+    /// The named runs the ends attach to, each run's names sorted.
+    named_runs: Vec<Vec<String>>,
+}
+
+impl BusIntent {
+    /// The run's merge as a name change (#4052), in the shape a placement
+    /// reports one: the named runs the ends attach to and the names the new
+    /// run carries. `None` when the run needs no `allow_merge`.
+    pub fn name_change(&self) -> Option<crate::build::NameChange> {
+        self.merge.then(|| crate::build::NameChange {
+            before: self.named_runs.clone(),
+            after: self.resulting.clone(),
+            bus: true,
+        })
+    }
+}
+
+/// The distinct name sets of the named runs among `splits`.
+fn named_runs(splits: &[NetNames]) -> Vec<Vec<String>> {
+    let mut out: Vec<Vec<String>> = Vec::new();
+    for names in splits.iter().filter(|s| s.is_named()) {
+        let names: Vec<String> = names.all().into_iter().collect();
+        if !out.contains(&names) {
+            out.push(names);
+        }
+    }
+    out
 }
 
 /// One sheet's bus geometry and its analysis.
@@ -255,6 +282,7 @@ pub fn bus_intent(
     let refs: Vec<&NetNames> = splits.iter().collect();
     let own = splits.iter().flat_map(|s| s.own.iter().cloned()).collect();
     let merge = needs_allow_merge(&refs, &own);
+    let named_runs = named_runs(&splits);
 
     let before_ids: HashSet<_> = before.buses.iter().map(|x| x.uuid).collect();
     let new_group = after
@@ -268,6 +296,7 @@ pub fn bus_intent(
             names,
             merge,
             resulting: Vec::new(),
+            named_runs,
         };
     };
 
@@ -335,6 +364,7 @@ pub fn bus_intent(
         names,
         merge,
         resulting,
+        named_runs,
     }
 }
 

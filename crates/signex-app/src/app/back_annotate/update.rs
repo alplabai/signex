@@ -212,6 +212,10 @@ impl Signex {
         let Some(root) = project_root_sheet_path(project) else {
             return Err(t!(self.ui_state.i18n, ids::UPDATE_PCB_NO_SCHEMATIC).into_string());
         };
+        // A headless run's command client reads no sheet or library outside
+        // the run's folders: the worker refuses the read whole if it meets one.
+        let folders = self.run_folders().cloned();
+        let run = folders.map(|folders| (folders, self.run_outside_reasons()));
         Ok(BackRequest {
             naming: crate::app::saved_channel_naming::SavedChannelNaming::of(&project.data),
             plan: plan_project_sheets_for(&self.document_state, &root),
@@ -226,6 +230,7 @@ impl Signex {
                 .map(|(path, engine)| (path.clone(), engine.revision()))
                 .collect(),
             previous,
+            run,
         })
     }
 

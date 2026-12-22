@@ -377,6 +377,60 @@ fn resolve_an_unknown_uuid_is_answered_as_unknown() {
     assert!(refusal(&mut app, "resolve", &["id=not-a-uuid"]).contains("not an id"));
 }
 
+/// #4067: an unknown id is answered with the reason it is not known, the
+/// words the command-line tool answers for an id outside its folders.
+#[test]
+fn resolve_an_unknown_uuid_says_why() {
+    let mut app = app_with(&[("a.snxsch", SHEET)]);
+    let found = answer(&mut app, "resolve", &[&format!("id={}", uid(999))]);
+    assert_eq!(found["found"], false, "{found}");
+    assert_eq!(found["id"], uid(999).to_string());
+    assert_eq!(
+        found["reason"],
+        crate::command::UNKNOWN_ID_REASON,
+        "{found}"
+    );
+}
+
+/// #4067: a command client tells from an id alone what it edits: the kind,
+/// the text a person knows it by, and whether that text is a net name, so a
+/// rename that joins nets is told from a value change.
+#[test]
+fn resolve_names_each_object_by_the_text_a_person_knows_it_by() {
+    const PORT: u128 = 12;
+    let mut doc = sheet(SHEET);
+    doc.labels.push(Label {
+        uuid: uid(PORT),
+        ..Label::new("SDA", Point::new(60.0, 0.0), LabelType::Hierarchical)
+    });
+    let mut app = app_with(&[]);
+    fixture::add_sheet_with(&mut app, &path("a.snxsch"), doc);
+    app.document_state.mark_document_clean(&path("a.snxsch"));
+    let mut resolve = |n: u128| answer(&mut app, "resolve", &[&format!("id={}", uid(n))]);
+
+    let cases = [
+        (U3, "symbol", "U3", false),
+        (POWER_PORT, "power_port", "VCC", true),
+        (LABEL_GND, "label", "GND", true),
+        (PORT, "label", "SDA", true),
+        (NOTE, "text", "check the bypass cap", false),
+        (U3_PIN_1, "pin", "U3.1", false),
+        (CHILD, "sheet_entry", "Power", false),
+    ];
+    for (id, kind, known_as, names_net) in cases {
+        let found = resolve(id);
+        let e = element(&found);
+        assert_eq!(e["kind"], kind, "{found}");
+        assert_eq!(e["known_as"], known_as, "{found}");
+        assert_eq!(e["names_net"], names_net, "{found}");
+    }
+    let port = resolve(PORT);
+    assert_eq!(element(&port)["label_kind"], "hierarchical");
+    let junction = resolve(JUNCTION);
+    assert_eq!(element(&junction)["known_as"], Value::Null, "{junction}");
+    assert_eq!(element(&junction)["names_net"], false);
+}
+
 /// #2209: a placed part's body is found by its version ref, so a pin read
 /// from a query carries the library pin's name, not null.
 #[test]

@@ -67,6 +67,9 @@ pub enum FileMsg {
             Box<crate::app::document_read::LoadedDocument>,
             crate::app::document_read::OpenFailure,
         >,
+        /// In a headless run, whether the file is inside the run's folders,
+        /// judged by the read's worker; `None` otherwise.
+        run_inside: Option<bool>,
     },
     /// Completion of an off-thread History restore (#859): the git restore
     /// and the re-read of the restored file. Applied only while `request` is

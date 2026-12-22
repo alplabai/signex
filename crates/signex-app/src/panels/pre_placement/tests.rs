@@ -184,3 +184,32 @@ fn only_tools_without_text_shape_or_wire_options_get_the_card() {
         assert!(!has_no_options(kind), "{kind:?}");
     }
 }
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in each
+/// Location field of the wire form: X, Y, End X and End Y.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_each_location_field() {
+    for field in PositionField::ALL {
+        let mut ctx = form(PrePlacementKind::Wire, "Wire");
+        if let Some(pp) = ctx.pre_placement.as_mut() {
+            pp.position.typed(field, "77".into(), true);
+        }
+        let messages = crate::keypad_probe::keypad_decimal_in(
+            || view_panel(PanelKind::Properties, &ctx),
+            WINDOW,
+            "77",
+        );
+        let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+            PanelMsg::PrePlacementPosition(PrePlacementPositionMsg::FieldTyped(f, text))
+                if f == field =>
+            {
+                Some(text)
+            }
+            _ => None,
+        });
+        assert!(
+            typed.contains('.') && !typed.contains(','),
+            "{field:?}: {typed:?}"
+        );
+    }
+}

@@ -803,6 +803,9 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     // #4123: Run DRC on the named board (left out: the
                     // board in view).
                     "run_drc",
+                    // #4008: Run ERC from the named sheet (left out: the
+                    // sheet in view).
+                    "run_erc",
                     // #2389: length tuning on the named board.
                     "tune_net_length",
                     "tune_diff_pair",
@@ -819,6 +822,8 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "place_board_diff_pair",
                     "place_board_quick_route",
                     "place_board_multi_route",
+                    // #4118: a whole net on the named board.
+                    "route_net",
                     // #2326 slice 6.P2b: the drawing order and Delete by uuid.
                     "bring_drawings_forward",
                     "bring_drawings_to_front",
@@ -966,6 +971,27 @@ fn undo_by_id_is_refused_while_the_person_draws_on_that_sheet() {
     end_the_wire(&mut app);
     assert_eq!(run(&mut app, "undo", &[&by_id(B)]), CommandOutcome::Ran);
     assert_eq!(colours(&app, "b.snxsch"), 0);
+}
+
+/// An operand undo refused for the person drawing on the sheet
+/// names the sheet's file before the busy words. Fails without the fix:
+/// the reason is the busy words alone.
+#[test]
+fn an_undo_refused_for_the_person_drawing_names_the_sheet() {
+    let mut app = app_at_work();
+    run(
+        &mut app,
+        "color_net",
+        &["at=5,0", "color=#336699", &by_id(B)],
+    );
+    let before = colours(&app, "b.snxsch");
+
+    let reason = refusal(&mut app, "undo", &[&by_id(B)]);
+    assert_eq!(
+        reason,
+        "b.snxsch: the person is drawing on this sheet; try again when the wire is done"
+    );
+    assert_eq!(colours(&app, "b.snxsch"), before, "nothing was undone");
 }
 
 /// #2548: operand undo and redo use the person-busy check `revert` uses, so

@@ -17,7 +17,57 @@ use crate::app::project_sheets::{
 };
 use crate::app::state::scope::path_key_with;
 
+/// What the project says about the names of an edit (#4052).
+pub(super) enum ProjectNames {
+    /// The project does not judge it: a loose sheet, or an edit whose nets
+    /// reach no other sheet.
+    NotJudged,
+    /// The project cannot be read completely and a net of the edit reaches
+    /// another sheet: its names there are unknown. `reason` says what kept
+    /// the read from being complete; `refusal` is the edit's refusal
+    /// without `allow_merge`.
+    Unknown { reason: String, refusal: String },
+    /// The project's nets the edit merges or renames.
+    Judged(Vec<ProjectNetChange>),
+}
+
+impl ProjectNames {
+    /// The verdict as the checks read it: `None` when the project did not
+    /// judge (an unknown project passed with `allow_merge` included), the
+    /// refusal for an unknown project without it.
+    pub(super) fn allowing(
+        self,
+        allow_merge: bool,
+    ) -> Result<Option<Vec<ProjectNetChange>>, String> {
+        match self {
+            Self::NotJudged => Ok(None),
+            Self::Judged(changes) => Ok(Some(changes)),
+            Self::Unknown { .. } if allow_merge => Ok(None),
+            Self::Unknown { refusal, .. } => Err(refusal),
+        }
+    }
+
+    /// Why the names on other sheets are unknown, when they are.
+    pub(super) fn unknown(&self) -> Option<&str> {
+        match self {
+            Self::Unknown { reason, .. } => Some(reason.as_str()),
+            _ => None,
+        }
+    }
+}
+
 impl Signex {
+    /// What the project says about the names of the edit that turned the
+    /// edit target into `after` at `points` (#4052): [`ProjectNames::NotJudged`]
+    /// unless [`Self::project_judges_names`].
+    pub(super) fn project_names(
+        &self,
+        after: &SchematicSheet,
+        points: &[Point],
+    ) -> Result<ProjectNames, String> {
+        project_names(self, after, points)
+    }
+
     /// Whether the project check judges the names of the edit that turned the
     /// edit target into `after` at `points`: the sheet is in a project and a
     /// net or bus run there reaches another sheet. Then its verdict is the
@@ -81,16 +131,24 @@ fn project_judges_names(app: &Signex, after: &SchematicSheet, points: &[Point]) 
         })
 }
 
+fn project_names(
+    app: &Signex,
+    after: &SchematicSheet,
+    points: &[Point],
+) -> Result<ProjectNames, String> {
+    if !app.project_judges_names(after, points) {
+        return Ok(ProjectNames::NotJudged);
+    }
+    project_names_of(app, after)
+}
+
 fn project_name_changes(
     app: &Signex,
     after: &SchematicSheet,
     points: &[Point],
     allow_merge: bool,
 ) -> Result<Option<Vec<ProjectNetChange>>, String> {
-    if !app.project_judges_names(after, points) {
-        return Ok(None);
-    }
-    app.project_name_changes_of(after, allow_merge)
+    app.project_names(after, points)?.allowing(allow_merge)
 }
 
 fn project_name_changes_of(
@@ -98,12 +156,16 @@ fn project_name_changes_of(
     after: &SchematicSheet,
     allow_merge: bool,
 ) -> Result<Option<Vec<ProjectNetChange>>, String> {
+    project_names_of(app, after)?.allowing(allow_merge)
+}
+
+fn project_names_of(app: &Signex, after: &SchematicSheet) -> Result<ProjectNames, String> {
     let docs = &app.document_state;
     let Some(path) = docs.edit_path().map(std::path::Path::to_path_buf) else {
-        return Ok(None);
+        return Ok(ProjectNames::NotJudged);
     };
     let Some(project) = docs.document_project(&path) else {
-        return Ok(None);
+        return Ok(ProjectNames::NotJudged);
     };
     let fold = crate::app::state::project_case::fold_of(Some(project));
     let root = resolve_netlist_root_for(docs, &path);
@@ -131,17 +193,19 @@ fn project_name_changes_of(
         && set.refused.is_empty()
         && set.sheets.contains_key(&root);
     if !complete {
-        return if allow_merge {
-            Ok(None)
-        } else {
-            Err(format!(
-                "the project cannot be read completely ({}), so the names on other sheets are unknown and this net reaches them; fix the project, or pass allow_merge=true to place it anyway (see docs/CLI.md, \"Why allow_merge\")",
-                unreadable_reason(set)
-            ))
-        };
+        let reason = format!(
+            "the project cannot be read completely ({})",
+            unreadable_reason(set)
+        );
+        return Ok(ProjectNames::Unknown {
+            refusal: format!(
+                "{reason}, so the names on other sheets are unknown and this net reaches them; fix the project, or pass allow_merge=true to place it anyway (see docs/CLI.md, \"Why allow_merge\")"
+            ),
+            reason,
+        });
     }
     let Some(current) = docs.edit_engine().map(|e| e.document().clone()) else {
-        return Ok(None);
+        return Ok(ProjectNames::NotJudged);
     };
     // The walk keys a sheet by the spelling it first met (`Child.snxsch`
     // for a tab opened as `child.snxsch`): find it as the walk dedupes.
@@ -152,11 +216,13 @@ fn project_name_changes_of(
         .find(|p| path_key_with(p, fold) == wanted)
         .cloned()
     else {
-        return if allow_merge {
-            Ok(None)
-        } else {
-            Err("this sheet is not among the sheets the project reads, so the names on its net are unknown; pass allow_merge=true to place it anyway (see docs/CLI.md, \"Why allow_merge\")".to_string())
-        };
+        let reason = "this sheet is not among the sheets the project reads";
+        return Ok(ProjectNames::Unknown {
+            reason: reason.to_string(),
+            refusal: format!(
+                "{reason}, so the names on its net are unknown; pass allow_merge=true to place it anyway (see docs/CLI.md, \"Why allow_merge\")"
+            ),
+        });
     };
     let base = project.dir().to_path_buf();
     // A child's names behind its port stay names on the edited sheet.
@@ -185,7 +251,7 @@ fn project_name_changes_of(
     // The verdict does not depend on the naming; an unreadable one only
     // leaves the names as written on their sheets.
     let saved = crate::app::saved_channel_naming::SavedChannelNaming::of(&project.data);
-    Ok(Some(match saved.readable() {
+    Ok(ProjectNames::Judged(match saved.readable() {
         Some(naming) => {
             signex_net::project_name_changes_named(&project_before, &project_after, &edited, naming)
         }

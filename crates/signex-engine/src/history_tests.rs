@@ -125,6 +125,36 @@ fn long_edit_sequence_round_trips_through_undo_and_redo() {
     assert!(!engine.can_redo());
 }
 
+/// #4166: a group whose older entries the undo depth took, while it keeps
+/// newer ones, is trimmed; one the depth took whole is not.
+#[test]
+fn a_group_that_lost_an_entry_to_the_depth_is_trimmed() {
+    let group = crate::UndoGroupId::new(7);
+    let mut engine = Engine::new(test_sheet()).unwrap();
+    engine.set_undo_depth(3);
+    for i in 0..2 {
+        let place = Command::PlaceWireSegment { wire: wire(i) };
+        engine.execute_batch_grouped([place], Some(group)).unwrap();
+    }
+    let place = |i| Command::PlaceWireSegment { wire: wire(i) };
+    engine.execute(place(2)).unwrap();
+    assert!(!engine.is_group_trimmed(group));
+    engine.execute(place(3)).unwrap();
+    assert!(engine.is_group_trimmed(group), "its first entry went");
+    assert_eq!(engine.undo_group_len(group), 1);
+    engine.execute(place(4)).unwrap();
+    assert!(!engine.is_group_trimmed(group), "gone whole");
+
+    // Lowering the depth trims too.
+    let mut engine = Engine::new(test_sheet()).unwrap();
+    for i in 0..2 {
+        let place = Command::PlaceWireSegment { wire: wire(i) };
+        engine.execute_batch_grouped([place], Some(group)).unwrap();
+    }
+    engine.set_undo_depth(1);
+    assert!(engine.is_group_trimmed(group));
+}
+
 #[test]
 fn consecutive_entries_share_collections_the_step_did_not_touch() {
     let mut engine = Engine::new(test_sheet()).unwrap();

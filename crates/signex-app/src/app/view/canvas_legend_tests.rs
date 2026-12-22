@@ -30,9 +30,9 @@ impl Extension for Legendary {
     }
 }
 
-struct Fixture {
-    app: Signex,
-    slot: CanvasLegendSlot,
+pub(in crate::app::view) struct Fixture {
+    pub(in crate::app::view) app: Signex,
+    pub(in crate::app::view) slot: CanvasLegendSlot,
 }
 
 fn fixture() -> Fixture {
@@ -40,7 +40,7 @@ fn fixture() -> Fixture {
 }
 
 /// `app` with the legend extension installed.
-fn fixture_on(app: Signex) -> Fixture {
+pub(in crate::app::view) fn fixture_on(app: Signex) -> Fixture {
     let slot = Arc::new(Mutex::new(None));
     let extension = Legendary {
         slot: Arc::clone(&slot),

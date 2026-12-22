@@ -32,20 +32,24 @@ impl Signex {
     /// Install a finished read, unless it went stale while it ran: the
     /// project or all documents were closed (the claim was cancelled), the
     /// path was requested again, or another route already opened a tab.
+    /// `run_inside` is the read worker's verdict on the path in a headless
+    /// run; an installed sheet keeps it.
     pub(crate) fn handle_document_read_finished(
         &mut self,
         request: ReadRequest,
         result: Result<Box<LoadedDocument>, OpenFailure>,
+        run_inside: Option<bool>,
     ) -> Task<Message> {
-        handle_document_read_finished(self, request, result)
+        handle_document_read_finished(self, request, result, run_inside)
     }
 
     fn finish_document_read(
         &mut self,
         request: ReadRequest,
         result: Result<Box<LoadedDocument>, OpenFailure>,
+        run_inside: Option<bool>,
     ) -> Task<Message> {
-        finish_document_read(self, request, result)
+        finish_document_read(self, request, result, run_inside)
     }
 
     pub(crate) fn has_tab_for(&self, path: &std::path::Path) -> bool {
@@ -127,13 +131,25 @@ fn begin_read_job(
         path: path.clone(),
         generation,
     };
+    // A headless run's folders: the worker judges the path, not `update`.
+    let run = app.run_folders().cloned();
+    let job = move || {
+        let run_inside = run.map(|run| run.holds(&path));
+        (read(&path), run_inside)
+    };
     Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || read(&path))
+            crate::io_ports::worker::run_job(job)
                 .await
-                .unwrap_or_else(|e| Err(OpenFailure::Card(e)))
+                .unwrap_or_else(|e| (Err(OpenFailure::Card(e)), None))
         },
-        move |result| Message::File(FileMsg::DocumentReadFinished { request, result }),
+        move |(result, run_inside)| {
+            Message::File(FileMsg::DocumentReadFinished {
+                request,
+                result,
+                run_inside,
+            })
+        },
     )
 }
 
@@ -141,6 +157,7 @@ fn handle_document_read_finished(
     app: &mut Signex,
     request: ReadRequest,
     result: Result<Box<LoadedDocument>, OpenFailure>,
+    run_inside: Option<bool>,
 ) -> Task<Message> {
     let path = request.path.clone();
     let generation = request.generation;
@@ -159,7 +176,7 @@ fn handle_document_read_finished(
     if stepping || overtaken {
         app.document_view.net_nav.history.hold(true);
     }
-    let task = app.finish_document_read(request, result);
+    let task = app.finish_document_read(request, result, run_inside);
     if let Some(kept) = kept_view
         && app.active_tab_path().as_deref() != Some(kept.as_path())
     {
@@ -184,6 +201,7 @@ fn finish_document_read(
     app: &mut Signex,
     request: ReadRequest,
     result: Result<Box<LoadedDocument>, OpenFailure>,
+    run_inside: Option<bool>,
 ) -> Task<Message> {
     if !app
         .document_state
@@ -212,7 +230,12 @@ fn finish_document_read(
     }
     match result {
         Ok(document) => {
+            let installed = request.path.clone();
             let task = app.install_loaded_document(request.path, *document);
+            // The read worker's verdict on the sheet, in a headless run.
+            if app.document_state.engines.contains_key(&installed) {
+                app.document_state.record_run_sheet(&installed, run_inside);
+            }
             // A copied file that repeats an id is told and repaired as it
             // opens, not when an agent first asks (#2172).
             app.reconcile_document_ids();

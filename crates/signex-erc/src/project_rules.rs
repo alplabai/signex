@@ -32,6 +32,7 @@ impl RuleKind {
             RuleKind::AmbiguousLabelAnchor => "ambiguous_label_anchor",
             RuleKind::PinTypeConflict => "pin_type_conflict",
             RuleKind::PinsTouchNotConnected => "pins_touch_not_connected",
+            RuleKind::NoConnectOnConnectedPin => "no_connect_on_connected_pin",
             RuleKind::BusEntryUnlabeled => "bus_entry_unlabeled",
             RuleKind::BusMemberNotInBus => "bus_member_not_in_bus",
             RuleKind::BusUnnamed => "bus_unnamed",

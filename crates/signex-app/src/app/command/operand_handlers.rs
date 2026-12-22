@@ -45,6 +45,7 @@ use super::pour_operands as pour;
 use super::repair_reset_operands as repair_reset;
 use super::reuse_operands as snippet;
 use super::rich_note_operands as rich_note;
+use super::run_erc_operands as run_erc;
 use super::selection_filter_operands as filter;
 use super::selection_operands as selection;
 use super::sheet_swap_operands as sheet_swap;
@@ -270,6 +271,8 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("repair_pin_junctions", repair_reset::repair_pin_junctions),
     // #1288: the live ERC preference.
     ("toggle_live_erc", live_erc::toggle_live_erc),
+    // #4008: Run ERC from the named sheet.
+    ("run_erc", run_erc::run_erc),
     ("reset_board_origin", repair_reset::reset_board_origin),
     ("reset_layer_colors", repair_reset::reset_layer_colors),
     ("view_rotate", view_rotate),
@@ -473,6 +476,8 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("place_board_diff_pair", route::place_board_diff_pair),
     ("place_board_quick_route", route::place_board_quick_route),
     ("place_board_multi_route", route::place_board_multi_route),
+    // #4118: every unrouted connection of a net, one undo step.
+    ("route_net", super::route_net_answer::route_net),
     // #2457, #2941, #2935: rooms on the board `document` names.
     ("place_board_room", rooms::place_room_by_operands),
     ("create_rooms_from_sheets", rooms::create_rooms_by_operands),

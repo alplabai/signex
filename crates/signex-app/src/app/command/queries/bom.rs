@@ -217,8 +217,15 @@ fn search_parts_query(app: &Signex, args: &CommandArgs) -> Answer {
         quantity: whole(args, "quantity", MAX_QUANTITY)?.unwrap_or(1),
         limit: whole(args, "limit", MAX_LIMIT)?.unwrap_or(DEFAULT_LIMIT) as usize,
     };
+    // A library outside a headless run's folders is not searched; the
+    // answer names each one left out and what to do.
+    let skipped = app.search_skipped_libraries(args);
     let run = |search: &PartSearch| {
-        search_parts_or_value_word(&app.library, i18n, search, scope.as_ref())
+        let mut answer = search_parts_or_value_word(&app.library, i18n, search, scope.as_ref());
+        if let (Value::Object(map), false) = (&mut answer, skipped.is_empty()) {
+            map.insert("skipped_libraries".into(), json!(skipped));
+        }
+        answer
     };
     let Some(queries) = json_list(given) else {
         return Ok(run(&search));

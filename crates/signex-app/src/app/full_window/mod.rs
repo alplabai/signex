@@ -16,6 +16,8 @@ mod chrome_tests;
 #[cfg(test)]
 mod key_tests;
 #[cfg(test)]
+mod left_tests;
+#[cfg(test)]
 mod notice_tests;
 #[cfg(test)]
 mod overlay_tests;
@@ -156,14 +158,20 @@ impl Signex {
     }
 
     /// Show `kind`. A surface already on screen is replaced, and the
-    /// workspace kept when it came up stays the one leaving puts back.
+    /// workspace kept when it came up stays the one leaving puts back. The
+    /// surface replaced is told it left (#4178); entering the one already
+    /// on screen tells nobody.
     fn enter_full_window(&mut self, kind: FullWindowSurfaceKind) -> Task<Message> {
         if !self.is_installed_surface(kind) {
             return self.finish_update();
         }
         if let Some(active) = self.ui_state.full_window.as_mut() {
-            active.kind = kind;
-            return self.finish_update();
+            let replaced = std::mem::replace(&mut active.kind, kind);
+            if replaced == kind {
+                return self.finish_update();
+            }
+            let left = self.extensions.full_window_surface_left(replaced);
+            return Task::batch([left, self.finish_update()]);
         }
         // The in-place editors commit and the canvas menus close (#4039); a
         // rich note that cannot be applied yet keeps the surface out.
@@ -178,14 +186,18 @@ impl Signex {
         self.finish_update()
     }
 
-    /// Leave the surface on screen and put the workspace back exactly.
+    /// Leave the surface on screen and put the workspace back exactly, then
+    /// tell the surface it left (#4178), in this update so no queued
+    /// message runs between the two.
     fn leave_full_window(&mut self) -> Task<Message> {
         let Some(active) = self.ui_state.full_window.take() else {
             let line = t!(self.ui_state.i18n, ids::WORKSPACE_LAYOUTS_FULL_WINDOW_NONE);
             log_info(line.into_string());
             return self.finish_update();
         };
-        self.restore_workspace_snapshot(&active.restore)
+        let restored = self.restore_workspace_snapshot(&active.restore);
+        let left = self.extensions.full_window_surface_left(active.kind);
+        Task::batch([restored, left])
     }
 
     /// Show `text` as a shell toast for `kind`: the look, the timeout and

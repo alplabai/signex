@@ -31,6 +31,8 @@ pub(crate) mod board_tools;
 pub(crate) mod bom_tab;
 mod bootstrap;
 pub(crate) mod branch_checkout;
+// A command client's busy refusal names the document's file.
+pub(crate) mod busy_refusal;
 pub(crate) mod channel_view;
 pub(crate) mod command;
 pub mod command_palette;
@@ -111,6 +113,8 @@ mod polygon_manager_tab;
 // #1313: the power tree run behind `query_power_tree`.
 mod power_tree;
 pub(crate) mod project_bodies;
+// #4078, #4180: what the person types into a project's net classes or rules.
+mod project_busy;
 pub mod project_entry_disk;
 pub(crate) mod project_git;
 pub(crate) mod project_save_as;
@@ -236,6 +240,7 @@ mod footprint_selection_undo_tests;
 pub(crate) mod footprint_solve;
 #[cfg(test)]
 mod footprint_split_tests;
+mod step_busy;
 pub(crate) mod stitched_netlist;
 mod symbol_draft;
 mod symbol_history;
@@ -247,6 +252,7 @@ mod symbol_split_tests;
 pub(crate) mod toast;
 pub use toast::ToastMsg;
 mod undo_depth;
+mod undo_group_projects;
 mod undo_groups;
 pub(crate) mod unread_sheets;
 pub(crate) mod update_pcb;
@@ -517,6 +523,8 @@ impl Signex {
         // The extensions hear of a changed project, document or selection
         // at the next frame (#3085).
         self.sync_extension_context();
+        // And of "Allow agent connections" or its listener changing (#4179).
+        self.sync_extension_agent_connections();
         // Their view hooks read which of their panels and which surface are
         // on screen (#4039).
         self.sync_extension_chrome();

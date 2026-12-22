@@ -27,6 +27,10 @@ use signex_net::assemble::{self, AssembledSheets};
 use signex_types::path_key::CaseFold;
 use signex_types::schematic::SchematicSheet;
 
+use crate::app::agent::{
+    RunFolders, assemble_project_sheets_for_run, open_sheets_inside_run, outside_sheet,
+    sheet_outside_run,
+};
 pub(crate) use crate::app::core::file_stamp::DiskStamps;
 use crate::app::core::unreadable_cause::UnreadableCause;
 use crate::app::state::scope::path_key_with;
@@ -459,6 +463,52 @@ impl ProjectSheetPlan {
         assemble_project_sheets_from(&self.open, &self.pages, &self.root, self.fold)
     }
 
+    /// [`Self::assemble`] for a command that needs the whole project. In a
+    /// headless run (`run`) no sheet outside its folders is read, and a walk
+    /// that meets one refuses the whole command with why (`Err`): a count
+    /// without that sheet would hand out what it already uses.
+    pub(crate) fn assemble_within(
+        &self,
+        run: Option<&RunFolders>,
+    ) -> Result<ProjectSheetSet, String> {
+        let Some(run) = run else {
+            return Ok(self.assemble());
+        };
+        let (open, pages, root) = (&self.open, &self.pages, &self.root);
+        let set = assemble_project_sheets_for_run(open, pages, root, self.fold, Some(run));
+        match sheet_outside_run(&set, run) {
+            Some(why) => Err(why),
+            None => Ok(set),
+        }
+    }
+
+    /// [`Self::assemble_stamped`] refused whole in a headless run (`run`) as
+    /// [`Self::assemble_within`] is: no sheet outside its folders is read.
+    pub(crate) fn assemble_stamped_within(
+        &self,
+        run: Option<&RunFolders>,
+    ) -> Result<(ProjectSheetSet, DiskStamps), String> {
+        let Some(run) = run else {
+            return Ok(self.assemble_stamped());
+        };
+        let held = open_sheets_inside_run(&self.open, run);
+        let stamps = std::cell::RefCell::new(DiskStamps::new());
+        // Stamped just before the read, as `assemble_stamped` stamps.
+        let guard = |path: &Path| {
+            if !run.holds(path) {
+                return Err(outside_sheet(path));
+            }
+            stamp_before_read(&stamps, path);
+            Ok(())
+        };
+        let (pages, root) = (&self.pages, &self.root);
+        let set = assemble_project_sheets_guarded_from(&held, pages, root, self.fold, &guard);
+        match sheet_outside_run(&set, run) {
+            Some(why) => Err(why),
+            None => Ok((set, stamps.into_inner())),
+        }
+    }
+
     /// [`Self::assemble`] raising no Messages line: a count that only reads.
     pub(crate) fn assemble_quiet(&self) -> ProjectSheetSet {
         assemble_project_sheets_quiet_from(&self.open, &self.pages, &self.root, self.fold)
@@ -492,9 +542,7 @@ impl ProjectSheetPlan {
             &|path| {
                 let open = find_open(path);
                 if open.is_none() {
-                    stamps
-                        .borrow_mut()
-                        .insert(path.to_path_buf(), FileStamp::of(path));
+                    stamp_before_read(&stamps, path);
                 }
                 open
             },
@@ -506,6 +554,14 @@ impl ProjectSheetPlan {
         );
         (set, stamps.into_inner())
     }
+}
+
+/// Stamp the sheet at `path` into `stamps`: called just before it is read
+/// from disk, so the stamp is of what is read.
+fn stamp_before_read(stamps: &std::cell::RefCell<DiskStamps>, path: &Path) {
+    stamps
+        .borrow_mut()
+        .insert(path.to_path_buf(), FileStamp::of(path));
 }
 
 /// The plan for `source`'s project. Every open engine is snapshotted, so a

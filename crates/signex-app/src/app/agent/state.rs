@@ -96,6 +96,12 @@ pub(crate) struct AgentState {
     pub(super) registry_lock: Arc<Mutex<u64>>,
     /// The number of the last write started.
     pub(super) registry_seq: u64,
+    /// The number of the first registry write started after the current
+    /// listener came up; `None` while no listener is up (#4179).
+    listening_from_seq: Option<u64>,
+    /// Whether a client can attach now: a write numbered from
+    /// `listening_from_seq` on landed, so the entries name the endpoint.
+    listening: bool,
     /// The shared lock this window holds on each project it has open, by the
     /// project's path, for as long as it stays open (see `claim_project`).
     pub(super) project_locks: std::collections::BTreeMap<PathBuf, std::fs::File>,
@@ -209,6 +215,8 @@ impl AgentState {
             lists_projects: false,
             registry_lock: Arc::default(),
             registry_seq: 0,
+            listening_from_seq: None,
+            listening: false,
             project_locks: std::collections::BTreeMap::new(),
             lock_failed: std::collections::BTreeSet::new(),
             lock_warned: std::collections::BTreeSet::new(),
@@ -308,6 +316,39 @@ impl AgentState {
         self.registered = None;
         self.registry_retry = false;
         self.registry_in_flight = false;
+        self.listening_from_seq = None;
+        self.listening = false;
+    }
+
+    /// The listener came up at `endpoint`: a client can attach once a
+    /// registry write started from now on lands (#4179).
+    pub(super) fn listener_started(&mut self, endpoint: String) {
+        self.endpoint = Some(endpoint);
+        self.listening_from_seq = Some(self.registry_seq + 1);
+        self.listening = false;
+    }
+
+    /// The registry write numbered `seq` landed. A write started before the
+    /// listener came up names no endpoint, so it does not count.
+    pub(super) fn registry_written(&mut self, seq: u64) {
+        let names_endpoint = self.listening_from_seq.is_some_and(|first| seq >= first);
+        if self.endpoint.is_some() && names_endpoint {
+            self.listening = true;
+        }
+    }
+
+    /// Can an agent client attach now (#4179)? Never in a headless run,
+    /// which writes no registry entry.
+    pub(crate) fn is_listening(&self) -> bool {
+        self.listening
+    }
+
+    /// This listener's boot id and the number of the last registry write
+    /// started, for a test that answers that write itself.
+    #[cfg(test)]
+    pub(crate) fn registry_write_for_tests(&self) -> (String, u64) {
+        let boot_id = self.boot_id().unwrap_or_default().to_owned();
+        (boot_id, self.registry_seq)
     }
 
     /// New ids for the next time the setting goes on. A listener that is

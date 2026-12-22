@@ -514,6 +514,60 @@ fn a_replacement_that_repeats_a_symbol_or_junction_uuid_is_refused() {
     }
 }
 
+/// Two parameter texts sharing a uuid, on two parts, are refused (their save
+/// is not: the next load repairs them), and the sheet is left as it was.
+#[test]
+fn a_replacement_whose_field_texts_share_a_uuid_is_refused() {
+    use signex_types::format::{FormatError, RepeatedUuidSite};
+
+    let mut engine = Engine::new(test_sheet()).unwrap();
+    let revision = engine.revision();
+    let symbols = |engine: &Engine| -> Vec<Uuid> {
+        engine.document().symbols.iter().map(|s| s.uuid).collect()
+    };
+    let before = symbols(&engine);
+
+    let mut document = engine.document().clone();
+    for (n, reference) in [(810, "R10"), (811, "R11")] {
+        let mut symbol = Symbol {
+            uuid: id(n),
+            reference: reference.to_owned(),
+            ..Default::default()
+        };
+        symbol.fields.insert("Tolerance".into(), "1%".into());
+        let shown = symbol.new_field_text("Tolerance", id(812));
+        symbol.field_texts.push(shown);
+        document.symbols.push(symbol);
+    }
+
+    let refused = engine
+        .execute(Command::ReplaceDocument {
+            document: Box::new(document),
+        })
+        .expect_err("a repeated field text uuid is refused");
+    assert!(
+        matches!(refused, EngineError::RepeatedObjectUuid(_)),
+        "{refused:?}"
+    );
+    let format = std::error::Error::source(&refused)
+        .and_then(|e| e.downcast_ref::<FormatError>())
+        .unwrap_or_else(|| panic!("the save's refusal, got {refused:?}"));
+    assert!(
+        matches!(
+            format,
+            FormatError::RepeatedObjectUuid {
+                kind: "field text",
+                site: RepeatedUuidSite::Sheet,
+                ..
+            }
+        ),
+        "{format:?}"
+    );
+    assert_eq!(engine.revision(), revision, "a refusal moves no revision");
+    assert!(!engine.can_undo(), "a refusal records no step");
+    assert_eq!(symbols(&engine), before, "the sheet is left as it was");
+}
+
 fn compile_mask(n: u128, x: f64) -> signex_types::schematic::SchDirective {
     signex_types::schematic::SchDirective::CompileMask {
         uuid: id(n),

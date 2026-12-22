@@ -166,7 +166,7 @@ fn units_picker<'a>(dialog: &SketchDxfDialog, i18n: &I18n) -> Card<'a> {
 
 fn scale_input<'a>(dialog: &SketchDxfDialog, tokens: &ThemeTokens, i18n: &I18n) -> Card<'a> {
     let bad = dialog.check == Err(SketchDxfProblem::Scale);
-    text_input(
+    let input = text_input(
         t!(i18n, ids::BOARD_SKETCH_DXF_SCALE_HINT),
         dialog.scale.clone(),
     )
@@ -174,7 +174,10 @@ fn scale_input<'a>(dialog: &SketchDxfDialog, tokens: &ThemeTokens, i18n: &I18n) 
     .padding(SP.xs)
     .style(field_style(tokens, bad))
     .on_input(SketchDxfMsg::ScaleEdited)
-    .boxed()
+    .boxed();
+    // A factor: the keypad's decimal key types `.` on a comma layout too
+    // (#2182).
+    signex_widgets::numpad_point::numpad_point(input)
 }
 
 #[cfg(test)]

@@ -89,6 +89,7 @@ impl Default for LibraryState {
             installed_libraries: Vec::new(),
             global_libraries: Vec::new(),
             stock_library: None,
+            run_scope: Default::default(),
             stock_library_root: None,
             stock_expected: false,
             stock_editable: false,
@@ -607,6 +608,8 @@ impl LibraryState {
         if self.is_stock_root(&entry.root) {
             self.stock_library = Some(entry.root.clone());
         }
+        // Opened in `update`: a headless run leaves it unjudged (outside).
+        self.forget_run_root(&entry.root);
         self.open_libraries.push(entry);
         self.touch_data();
         self.sweep_dangling_refs();

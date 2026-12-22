@@ -60,6 +60,18 @@ fn named_board(app: &Signex, args: &CommandArgs, what: &str) -> Result<PathBuf, 
     }
 }
 
+/// [`named_board`] for a command that edits the net classes of the board's
+/// project: refused while the person has typed into them and not committed
+/// it, which the edit would reload (#4180). The person's own edits come
+/// through the panel, not here.
+fn class_table_board(app: &Signex, args: &CommandArgs, what: &str) -> Result<PathBuf, String> {
+    let board = named_board(app, args, what)?;
+    match app.board_net_class_draft_refusal(&board) {
+        Some(reason) => Err(reason),
+        None => Ok(board),
+    }
+}
+
 fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
     match args.operand(name) {
         Some(OperandValue::Text(text)) => Some(text.as_str()),
@@ -220,7 +232,7 @@ fn filter_drc_results_answer(app: &mut Signex, args: &CommandArgs) -> Result<Val
 
 /// `add_net_class document=.. [name=N]`: a class in the board's project.
 fn add_net_class_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
-    let board = named_board(app, args, "`add_net_class`")?;
+    let board = class_table_board(app, args, "`add_net_class`")?;
     let name = text(args, "name").map(str::to_string);
     app.add_board_net_class(&board, name)
 }
@@ -228,7 +240,7 @@ fn add_net_class_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, S
 /// `rename_net_class document=.. class=C name=N`.
 fn rename_net_class_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
     let what = "`rename_net_class`";
-    let board = named_board(app, args, what)?;
+    let board = class_table_board(app, args, what)?;
     let command = NetClassCommand::Rename {
         from: required_text(args, "class", what)?.to_string(),
         to: required_text(args, "name", what)?.to_string(),
@@ -239,7 +251,7 @@ fn rename_net_class_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value
 /// `delete_net_class document=.. class=C`.
 fn delete_net_class_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
     let what = "`delete_net_class`";
-    let board = named_board(app, args, what)?;
+    let board = class_table_board(app, args, what)?;
     let name = required_text(args, "class", what)?.to_string();
     app.edit_board_net_classes(&board, NetClassCommand::Remove { name })
 }
@@ -249,7 +261,7 @@ fn delete_net_class_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value
 /// unsets that rule, one left out keeps its value.
 fn set_net_class_rules_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
     let what = "`set_net_class_rules`";
-    let board = named_board(app, args, what)?;
+    let board = class_table_board(app, args, what)?;
     let name = required_text(args, "class", what)?;
     let class = app
         .board_net_classes(&board)
@@ -293,7 +305,7 @@ fn set_net_class_rules_answer(app: &mut Signex, args: &CommandArgs) -> Result<Va
 /// that class (out of every other class's list), or out of its listed one.
 fn assign_board_net_class_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
     let what = "`assign_board_net_class`";
-    let board = named_board(app, args, what)?;
+    let board = class_table_board(app, args, what)?;
     let net = required_text(args, "net_name", what)?.to_string();
     let class = text(args, "class")
         .filter(|c| !c.trim().is_empty())
@@ -331,10 +343,11 @@ fn route_options_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, S
                 .ok_or_else(|| one_of("conflict_mode", &RouteMode::ALL.map(RouteMode::token)))
         })
         .transpose()?;
+    // The names the route commands' `corner` takes too (#4161).
     let corner_mode = text(args, "corner_mode")
         .map(|t| {
-            CornerMode::from_token(t)
-                .ok_or_else(|| one_of("corner_mode", &CornerMode::ALL.map(CornerMode::token)))
+            CornerMode::from_command_name(t)
+                .ok_or_else(|| one_of("corner_mode", &CornerMode::TOKENS))
         })
         .transpose()?;
     // `width`, `via_diameter` and `via_hole` are Text by the one operand

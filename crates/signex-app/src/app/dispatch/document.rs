@@ -166,8 +166,8 @@ fn dispatch_edit_message(app: &mut Signex, msg: EditMsg) -> Task<Message> {
         EditMsg::Images(msg) => app.dispatch_images(msg),
         EditMsg::Timing(msg) => app.dispatch_timing(msg),
         EditMsg::GripDropped(drop) => {
-            app.grip_dropped(drop);
-            app.finish_update()
+            let task = app.grip_dropped(drop);
+            Task::batch([task, app.finish_update()])
         }
         EditMsg::Unions(msg) => {
             let task = app.handle_unions_message(msg);
@@ -277,8 +277,12 @@ fn dispatch_file_message(app: &mut Signex, msg: FileMsg) -> Task<Message> {
         FileMsg::RecentProjectSpelled { given, spelled } => {
             app.finish_recent_project_spelled(&given, spelled)
         }
-        FileMsg::DocumentReadFinished { request, result } => {
-            let task = app.handle_document_read_finished(request, result);
+        FileMsg::DocumentReadFinished {
+            request,
+            result,
+            run_inside,
+        } => {
+            let task = app.handle_document_read_finished(request, result, run_inside);
             Task::batch([task, app.finish_update()])
         }
         FileMsg::HistoryRestoreFinished {

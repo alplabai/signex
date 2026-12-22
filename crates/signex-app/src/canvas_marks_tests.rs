@@ -56,9 +56,9 @@ fn every_style_places_on_a_point_and_the_tones_are_the_theme_inks() {
         y_mm: 1.0,
     };
     let marks = [
-        input(at, MarkKind::Outline, MarkTone::Accent),
-        input(at, MarkKind::Tint, MarkTone::Info),
-        input(at, MarkKind::Badge("2".into()), MarkTone::Warning),
+        input(at.clone(), MarkKind::Outline, MarkTone::Accent),
+        input(at.clone(), MarkKind::Tint, MarkTone::Info),
+        input(at.clone(), MarkKind::Badge("2".into()), MarkTone::Warning),
         input(at, MarkKind::Note("check".into()), MarkTone::Error),
     ];
     let placed = place(&marks, |_| None, camera((0.0, 0.0), 5.0), &ink());
@@ -205,8 +205,8 @@ fn ghost_at(min_x_mm: f64, min_y_mm: f64, max_x_mm: f64, max_y_mm: f64) -> MarkA
 fn a_ghost_draws_at_its_last_outline_apart_from_a_live_mark() {
     let gone = ghost_at(1.0, 2.0, 3.0, 4.0);
     let marks = [
-        input(gone, MarkKind::Outline, MarkTone::Error),
-        input(gone, MarkKind::Tint, MarkTone::Error),
+        input(gone.clone(), MarkKind::Outline, MarkTone::Error),
+        input(gone.clone(), MarkKind::Tint, MarkTone::Error),
         input(gone, MarkKind::Badge("removed".into()), MarkTone::Error),
     ];
     let no_object = |_: Uuid| -> Option<WorldBox> { None };
@@ -510,4 +510,167 @@ fn a_drawn_group_has_rounded_corners() {
         rounded > square + 8,
         "a rounded wash: {rounded} vertices against {square} for a square box"
     );
+}
+
+/// A badge's label is the on-accent ink, which reads on the pill's strong
+/// fill in every tone of both built-in themes; the accent text ink it was
+/// drawn in before is copper on the copper pill.
+#[test]
+fn a_badge_label_reads_on_its_fill_in_every_tone_and_theme() {
+    use crate::styles::tokens::{MIN_GLYPH_CONTRAST, contrast_ratio};
+    let at = MarkAnchor::Point {
+        x_mm: 0.0,
+        y_mm: 0.0,
+    };
+    let tones = [
+        MarkTone::Accent,
+        MarkTone::Info,
+        MarkTone::Warning,
+        MarkTone::Error,
+        MarkTone::Success,
+    ];
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let tokens = theme_tokens(id);
+        let ink = MarkInk::from_tokens(&tokens);
+        assert_eq!(ink.on_strong(), resolve(&tokens).primary_ink, "{id:?}");
+        for tone in tones {
+            let marks = [input(at.clone(), MarkKind::Badge("3".into()), tone)];
+            let placed = place(&marks, |_| None, camera((0.0, 0.0), 1.0), &ink);
+            let [
+                ScreenMark::Badge {
+                    fill, ink: label, ..
+                },
+            ] = placed.as_slice()
+            else {
+                panic!("one badge: {placed:?}");
+            };
+            let ratio = contrast_ratio(*label, *fill);
+            assert!(
+                ratio >= MIN_GLYPH_CONTRAST,
+                "{id:?} {tone:?}: the label reads on its pill at {ratio:.2}:1"
+            );
+        }
+    }
+}
+
+/// One group mark on several objects draws one box around all of them the
+/// document holds, each framed with its texts, in the look of a group on
+/// one object; an outline on them frames their own boxes; with none held
+/// nothing is drawn.
+#[test]
+fn one_group_mark_on_several_objects_frames_them_all_in_one_box() {
+    let (a, b, absent) = (
+        Uuid::from_u128(21),
+        Uuid::from_u128(22),
+        Uuid::from_u128(23),
+    );
+    let objects = MarkAnchor::Objects(vec![a, b, absent]);
+    let marks = [
+        input(objects.clone(), MarkKind::Group, MarkTone::Info),
+        input(objects, MarkKind::Outline, MarkTone::Info),
+    ];
+    let object_box = |id: Uuid| -> Option<WorldBox> {
+        if id == a {
+            Some([1.0, 2.0, 3.0, 4.0])
+        } else {
+            (id == b).then_some([6.0, 1.0, 8.0, 3.0])
+        }
+    };
+    // `a` is a part whose texts reach past its body; `b` has no texts.
+    let group_box = |id: Uuid| -> Option<WorldBox> {
+        if id == a {
+            Some([0.0, 1.0, 5.0, 6.0])
+        } else {
+            (id == b).then_some([6.0, 1.0, 8.0, 3.0])
+        }
+    };
+    let ink = ink();
+    let look = GroupLook::at(TextScale::DEFAULT);
+    let to_screen = camera((0.0, 0.0), 10.0);
+    let placed = place_with_group_boxes(&marks, object_box, group_box, &to_screen, &ink);
+    let info = ink.of(MarkTone::Info).0;
+    assert_eq!(
+        placed,
+        vec![
+            ScreenMark::Group {
+                rect: Rectangle::new(
+                    Point::new(-look.pad, 10.0 - look.pad),
+                    Size::new(80.0 + 2.0 * look.pad, 50.0 + 2.0 * look.pad)
+                ),
+                ink: info,
+                radius: look.radius,
+            },
+            ScreenMark::Outline {
+                rect: Rectangle::new(Point::new(6.0, 6.0), Size::new(78.0, 38.0)),
+                ink: info,
+            },
+        ],
+        "one group box over both objects with the part's texts, one outline over their bodies"
+    );
+
+    let one = [input(
+        MarkAnchor::Object(a),
+        MarkKind::Group,
+        MarkTone::Info,
+    )];
+    let single = place_with_group_boxes(&one, object_box, group_box, &to_screen, &ink);
+    let [
+        ScreenMark::Group {
+            ink: one_ink,
+            radius,
+            ..
+        },
+    ] = single.as_slice()
+    else {
+        panic!("a group: {single:?}");
+    };
+    assert_eq!((*one_ink, *radius), (info, look.radius), "the same look");
+
+    for held_none in [vec![absent], Vec::new()] {
+        let marks = [input(
+            MarkAnchor::Objects(held_none),
+            MarkKind::Group,
+            MarkTone::Info,
+        )];
+        let placed = place_with_group_boxes(&marks, object_box, group_box, &to_screen, &ink);
+        assert!(placed.is_empty(), "{placed:?}");
+    }
+}
+
+/// #4189: the joined line of two group boxes is stroked where the later box
+/// is drawn, so a badge drawn between the two lies under the line.
+#[test]
+fn a_badge_between_two_joined_groups_lies_under_their_line() {
+    use iced::advanced::graphics::geometry::Renderer as _;
+
+    use crate::layout_probe::{pixel_at, software_picture};
+    let size = Size::new(200.0, 120.0);
+    let red = Color::from_rgb(1.0, 0.0, 0.0);
+    let group = |x: f32, y: f32| ScreenMark::Group {
+        rect: Rectangle::new(Point::new(x, y), Size::new(80.0, 50.0)),
+        ink: red,
+        radius: 4.0,
+    };
+    // The first box's top edge fills pixel row 20; the badge's pill, 14 px
+    // across, covers that row from x 53 to 67.
+    let marks = [
+        group(20.0, 20.5),
+        ScreenMark::Badge {
+            at: Point::new(60.0, 20.5),
+            text: "T".to_string(),
+            fill: Color::from_rgb(0.0, 0.0, 1.0),
+            ink: Color::WHITE,
+        },
+        group(60.0, 40.5),
+    ];
+    let picture = software_picture(size, |target| {
+        let mut frame = Frame::new(target, size);
+        draw_over(&mut frame, &marks);
+        target.draw_geometry(frame.into_geometry());
+    });
+    let red_on_pill = (54..=66)
+        .map(|x| pixel_at(&picture, size.width as u32, x, 20))
+        .filter(|p| p[0] > 200 && p[1] < 60 && p[2] < 60)
+        .count();
+    assert!(red_on_pill > 0, "the joined line shows across the badge");
 }

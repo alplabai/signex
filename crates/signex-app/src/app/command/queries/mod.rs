@@ -63,6 +63,7 @@ mod net_ties;
 mod off_thread;
 mod pins;
 mod provenance;
+mod provenance_nets;
 mod provenance_sub_steps;
 pub(in crate::app::command) use pins::pin_id;
 mod power_tree;
@@ -395,6 +396,8 @@ mod check_drc_base_rules_tests;
 mod check_drc_bodies_tests;
 #[cfg(test)]
 mod check_drc_libraries_tests;
+#[cfg(test)]
+mod check_drc_outline_tests;
 #[cfg(test)]
 pub(crate) mod check_drc_tests;
 #[cfg(test)]

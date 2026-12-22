@@ -1092,6 +1092,47 @@ editor and symbol editor canvases (`canvas::cursor::tool_cursor`):
 
 Checks: `canvas::cursor::tests`.
 
+## Text pointer
+
+Over a text box the pointer is the I-beam (`mouse::Interaction::Text`). On
+Windows the system's I-beam in the default scheme has no colour of its own:
+it inverts what is under it and is hard to see on a light field (#4194). So
+when the person has no text pointer of their own (`IBeam` in
+`HKCU\Control Panel\Cursors` empty or missing), Signex shows its own:
+
+- **Shape:** a dark stem and serifs with a light outline, nothing blended, so
+  it is sharp at any display scale. At 32 px: a 1 px stem 18 px tall, serifs
+  7 px wide, a 1 px outline; every length scales with the pointer and is
+  rounded to whole pixels. The hotspot is the middle of the stem.
+- **Size:** round(`CursorBaseSize`, 32 when missing or unreadable, × the
+  window's display scale), so 125 %, 175 % and 225 % get their own size too.
+  One cursor per size, shared by the windows at that size.
+- **Where:** every text box of every window, the app's and the extensions',
+  inside dropdowns and menus too: one wrapper round each window's view
+  (`app::view::with_window_text_pointer`). Every other pointer is the
+  widget's own.
+- **When not:** with the person's own text pointer set, or an `IBeam` that
+  cannot be read (only "not found" counts as missing), on macOS and Linux,
+  and until the cursor for a window's size is made, the system's I-beam.
+  The setting is read once at start.
+
+Known limits, not yet seen on Windows:
+
+- After a window's scale changes (moved to another screen), the system's
+  I-beam shows over its text boxes until the cursor for the new size is
+  made; winit applies ours at the next pointer event.
+- The runtime shows the largest pointer the overlays ask for, nested ones
+  and overlapping siblings alike, and our cursor sorts above every other.
+  So a nested or overlapping sibling overlay over a text box that asks for
+  another pointer (grab, resize and the like) shows our I-beam instead;
+  before, its pointer won over the system's I-beam. Pinned by
+  `chrome::text_pointer::overlay_tests::a_nested_grab_over_a_text_box_shows_our_text_pointer`.
+
+Rule: `docs/DECISIONS.md`, the #4194 row. Checks: `chrome::text_pointer::tests`
+and `chrome::text_pointer::overlay_tests`; PNG previews:
+`chrome::text_pointer::preview_tests::write_previews` (ignored, writes into
+`TEXT_POINTER_PREVIEW_DIR`).
+
 ## What this document is *not*
 
 - **Not** a reverse-engineering of any third-party EDA tool's

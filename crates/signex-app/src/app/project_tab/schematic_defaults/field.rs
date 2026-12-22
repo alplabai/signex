@@ -76,6 +76,9 @@ pub(super) fn numeric_field<'a>(
         .padding(Padding::ZERO)
         .width(Length::Fill)
         .style(bare_input(tokens));
+    // A width or size: the keypad's decimal key types `.` on a comma layout
+    // too (#2182).
+    let input = signex_widgets::numpad_point::numpad_point(input.boxed());
     let mut inside: Row<Element<'a, Message>> =
         row![input].spacing(SP.s).align_y(Alignment::Center);
     if state == FieldState::Invalid {

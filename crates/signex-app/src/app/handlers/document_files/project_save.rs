@@ -18,7 +18,7 @@ use iced::Task;
 
 use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectMsg, Signex};
-use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
+use crate::library::mount::{MountIntent, MountRequest};
 use crate::persist::{
     LibraryCreated, ProjectSaveDone, ProjectWritePlan, SaveOutcome, run_project_write,
 };
@@ -372,7 +372,7 @@ fn apply_created_libraries(
             to_mount.push(spec.lib_path);
         }
     }
-    (spawn_pending_mounts(to_mount), failed)
+    (app.spawn_library_mounts(to_mount), failed)
 }
 
 fn say_lfs_rules_skipped(app: &Signex, library: &str) {

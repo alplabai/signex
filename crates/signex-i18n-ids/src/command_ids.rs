@@ -672,6 +672,7 @@ define_ids! {
         CMD_TOGGLE_ROUTE_CLEARANCE = "cmd-toggle-route-clearance";
         CMD_TOGGLE_ROUTE_LENGTH_GAUGE = "cmd-toggle-route-length-gauge";
         CMD_ROUTE_OPTIONS = "cmd-route-options";
+        CMD_ROUTE_NET = "cmd-route-net";
         CMD_BOARD_LAYER_STACK = "cmd-board-layer-stack";
         CMD_MENU_BOARD_LAYER_STACK = "cmd-menu-board-layer-stack";
         CMD_SET_LAYER_STACK = "cmd-set-layer-stack";

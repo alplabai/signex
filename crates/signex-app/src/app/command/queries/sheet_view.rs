@@ -62,8 +62,34 @@ impl Element {
         if let Some(net) = &self.own_net {
             map.insert("net".into(), json!(net));
         }
+        map.insert("known_as".into(), json!(self.known_as()));
+        map.insert("names_net".into(), json!(self.names_net()));
         map.extend(self.fields.clone());
         Value::Object(map)
+    }
+
+    /// The text a person knows the element by (#4067): a part's or a
+    /// footprint's designator, the net name of a power port or a label, a
+    /// note's text, a sheet entry's or a sheet pin's name, a pin as
+    /// `<designator>.<number>`; `None` for an element with no text of its own.
+    fn known_as(&self) -> Option<String> {
+        match self.kind {
+            "symbol" | "footprint" => self.designator.clone(),
+            "power_port" | "label" => self.own_net.clone(),
+            "text" | "sheet_entry" | "sheet_pin" => self.text.clone(),
+            "pin" => {
+                let designator = self.fields.get("symbol_designator")?.as_str()?;
+                let number = self.fields.get("number")?.as_str()?;
+                Some(format!("{designator}.{number}"))
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether the element's text is a net name, so a change of it can join
+    /// or split nets (`allow_merge`, #4068): a power port's or a label's.
+    fn names_net(&self) -> bool {
+        matches!(self.kind, "power_port" | "label")
     }
 }
 

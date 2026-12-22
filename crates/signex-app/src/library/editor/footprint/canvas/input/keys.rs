@@ -30,7 +30,8 @@ impl FootprintCanvas<'_> {
     /// v0.24 Track D — key handling: clipboard shortcuts, rotate / flip,
     /// then the Sketch-mode numeric placement input. `typed_char` is
     /// the first codepoint of the event's platform text (or None).
-    /// `repeat`: an OS auto-repeat of a held key.
+    /// `repeat`: an OS auto-repeat of a held key. `keypad_point`: the
+    /// keypad's decimal key as `signex_widgets::numpad_point` tells it.
     pub(in crate::library::editor::footprint::canvas) fn on_key_pressed(
         &self,
         key: &keyboard::Key,
@@ -38,6 +39,7 @@ impl FootprintCanvas<'_> {
         modifiers: &keyboard::Modifiers,
         typed_char: Option<char>,
         repeat: bool,
+        keypad_point: bool,
     ) -> Option<canvas::Action<LibraryMessage>> {
         if let Some(a) = self.key_renumber(key, modifiers) {
             return Some(a);
@@ -53,6 +55,10 @@ impl FootprintCanvas<'_> {
         if let Some(a) = self.key_rotate_flip(key, letter, modifiers, repeat) {
             return Some(a);
         }
+        // The placement buffer takes the keypad's decimal key as `.`, as
+        // every number field does (#2182). The value edit above keeps its
+        // `,`: it is a sketch expression's argument separator there.
+        let typed_char = if keypad_point { Some('.') } else { typed_char };
         self.key_sketch_input(key, modifiers, typed_char)
     }
 

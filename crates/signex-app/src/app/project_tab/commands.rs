@@ -318,11 +318,20 @@ fn project_section_json(app: &Signex, id: ProjectId, section: Section) -> Value 
     let data = &project.data;
     match section {
         Section::Sheets => {
+            // `path`: the stored `file` read from the project folder, so a
+            // command client can judge where the sheet is (#4187).
             let sheets: Vec<Value> = data
                 .sheets
                 .iter()
                 .enumerate()
-                .map(|(index, s)| json!({ "page": index + 1, "name": s.name, "file": s.filename }))
+                .map(|(index, s)| {
+                    json!({
+                        "page": index + 1,
+                        "name": s.name,
+                        "file": s.filename,
+                        "path": project.dir().join(&s.filename).display().to_string(),
+                    })
+                })
                 .collect();
             json!({ "sheets": sheets })
         }

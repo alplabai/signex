@@ -196,10 +196,15 @@ fn text_box<'a>(
             form_look::text_input_style,
         ));
     let control = match unit {
-        Some(unit) => row![input, text(unit).size(TS.caption).color(muted)]
-            .spacing(SP.xs)
-            .align_y(iced::Alignment::Center)
-            .boxed(),
+        // A number with its unit (font size, wire width): the keypad's
+        // decimal key types `.` on a comma layout too (#2182).
+        Some(unit) => signex_widgets::numpad_point::numpad_point(
+            row![input, text(unit).size(TS.caption).color(muted)]
+                .spacing(SP.xs)
+                .align_y(iced::Alignment::Center)
+                .boxed(),
+        ),
+        // Value and parameters are text.
         None => input.boxed(),
     };
     control_row(label, control, muted)

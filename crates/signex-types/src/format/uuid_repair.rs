@@ -16,6 +16,17 @@
 //! waivers and navigation made from a separate read name the ids the open
 //! tab has). The first holder of an id is never changed.
 //!
+//! "First" is the order the kinds are checked in (symbols, wires, junctions,
+//! labels, sheet symbols, no-connects, text notes, buses, bus entries,
+//! drawings, no-ERC directives, directives, then sheet pins, harness objects
+//! and unions), and file order within a kind.
+//!
+//! A symbol's parameter texts (`field_texts`) share the sheet's id space, as
+//! the engine's id checks have them. They are checked last, symbols in file
+//! order and each symbol's texts in list order, so a text never takes an id
+//! from any other object. A text is never dropped: an exact copy of an
+//! earlier text is given a new uuid like any other repeat.
+//!
 //! A symbol's per-pin ids (`pin_uuids`) are scoped to the symbol, not the
 //! sheet: nothing looks a pin up by that id alone, and pasting or placing a
 //! copy of a symbol legitimately repeats them on another symbol.
@@ -61,6 +72,29 @@ impl IdSpace {
         owner: Option<&str>,
         access: Access<T>,
     ) {
+        self.check_items(items, kind, owner, access, Copies::Dropped);
+    }
+
+    /// As [`Self::check`], but an exact copy is kept and re-minted too: for
+    /// objects that must never be dropped on load.
+    fn check_all_kept<T: PartialEq>(
+        &mut self,
+        items: &mut Vec<T>,
+        kind: &'static str,
+        owner: Option<&str>,
+        access: Access<T>,
+    ) {
+        self.check_items(items, kind, owner, access, Copies::Kept);
+    }
+
+    fn check_items<T: PartialEq>(
+        &mut self,
+        items: &mut Vec<T>,
+        kind: &'static str,
+        owner: Option<&str>,
+        access: Access<T>,
+        copies: Copies,
+    ) {
         let mut kept: Vec<T> = Vec::with_capacity(items.len());
         // Index in `kept` of the object that first held each id, so a
         // repeat is compared with that one object, not with every earlier one.
@@ -73,7 +107,9 @@ impl IdSpace {
                     name: (access.name)(&item),
                     position: index + 1,
                 };
-                if holders.get(&id).is_some_and(|&held| kept[held] == item) {
+                if copies == Copies::Dropped
+                    && holders.get(&id).is_some_and(|&held| kept[held] == item)
+                {
                     self.made
                         .push(SheetLoadRepair::CopyDropped { object, uuid: id });
                     continue;
@@ -117,6 +153,13 @@ impl IdSpace {
         }
         unreachable!("the attempt counter outlasts any document")
     }
+}
+
+/// What [`IdSpace`] does with a later exact copy of an id's first holder.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Copies {
+    Dropped,
+    Kept,
 }
 
 /// How [`IdSpace::check`] reads and changes the id of a `T` and names it.
@@ -165,6 +208,7 @@ pub(in crate::format) fn repair_duplicate_uuids(
     repair_objects(&mut ids, sheet);
     repair_sheet_pins(&mut ids, sheet);
     repair_refinement_objects(&mut ids, sheet);
+    repair_field_texts(&mut ids, sheet);
     for symbol in &mut sheet.symbols {
         repair_pin_uuids(symbol, &mut ids);
     }
@@ -173,27 +217,41 @@ pub(in crate::format) fn repair_duplicate_uuids(
     made
 }
 
+/// The first uuid `ids` repeats, as the refusal naming `kind`.
+fn refuse_repeat(
+    kind: &'static str,
+    ids: impl IntoIterator<Item = Uuid>,
+) -> Result<(), super::FormatError> {
+    let mut seen = HashSet::new();
+    match ids.into_iter().find(|id| !seen.insert(*id)) {
+        Some(uuid) => Err(super::FormatError::RepeatedObjectUuid {
+            kind,
+            uuid: uuid.to_string(),
+            site: super::RepeatedUuidSite::Sheet,
+        }),
+        None => Ok(()),
+    }
+}
+
 /// Refuse to save a sheet whose symbols or junctions repeat a uuid: their
 /// `[extras.*]` tables are keyed by it, so one object's extras would be
 /// written over another's (#3755). The engine refuses a `ReplaceDocument`
 /// with it too, so a sheet that cannot be saved is never installed.
 pub fn refuse_repeated_extras_keys(sheet: &SchematicSheet) -> Result<(), super::FormatError> {
-    fn refuse_repeat(
-        kind: &'static str,
-        ids: impl IntoIterator<Item = Uuid>,
-    ) -> Result<(), super::FormatError> {
-        let mut seen = HashSet::new();
-        match ids.into_iter().find(|id| !seen.insert(*id)) {
-            Some(uuid) => Err(super::FormatError::RepeatedObjectUuid {
-                kind,
-                uuid: uuid.to_string(),
-                site: super::RepeatedUuidSite::Sheet,
-            }),
-            None => Ok(()),
-        }
-    }
     refuse_repeat(kind::SYMBOL, sheet.symbols.iter().map(|s| s.uuid))?;
     refuse_repeat(kind::JUNCTION, sheet.junctions.iter().map(|j| j.uuid))
+}
+
+/// Refuse a sheet in which two field texts (on one symbol or on two) share
+/// a uuid: an edit by that id could not tell them apart. Only the engine's
+/// `ReplaceDocument` asks this. A save writes such a sheet, as each text is
+/// stored in its symbol's extras and keyed by nothing, and the next load
+/// gives the later text a new uuid and reports it.
+pub fn refuse_repeated_field_text_ids(sheet: &SchematicSheet) -> Result<(), super::FormatError> {
+    refuse_repeat(
+        kind::FIELD_TEXT,
+        (sheet.symbols.iter()).flat_map(|s| s.field_texts.iter().map(|t| t.uuid)),
+    )
 }
 
 /// The objects a sheet lists, one kind after another.
@@ -306,6 +364,22 @@ fn repair_refinement_objects(ids: &mut IdSpace, sheet: &mut SchematicSheet) {
         None,
         by_field!(|u| u.name.clone()),
     );
+}
+
+/// The parameter texts of each symbol (`snxsch/1.14`), symbols in file
+/// order and each symbol's texts in its list order. Checked after every
+/// other sheet object, so a text never takes an id from one, and a text is
+/// never dropped: an exact copy is re-minted too.
+fn repair_field_texts(ids: &mut IdSpace, sheet: &mut SchematicSheet) {
+    for symbol in &mut sheet.symbols {
+        let owner = symbol.reference.clone();
+        ids.check_all_kept(
+            &mut symbol.field_texts,
+            kind::FIELD_TEXT,
+            Some(&owner),
+            by_field!(|t| t.name.clone()),
+        );
+    }
 }
 
 /// Maps keyed by object uuid (`net_colors` for wires and junctions,

@@ -44,6 +44,10 @@ pub enum EngineNotice {
     /// A discard removed the drawing an open field edit was typing into, so
     /// the typed value had nowhere to land.
     TypedDrawingEditDropped,
+    /// The drawing an open field edit was typing into is still there after a
+    /// discard, but the sheet the undo left refused the typed value (it is
+    /// locked there, for one), so the value was dropped (#4176).
+    TypedDrawingEditRefused,
 }
 
 #[cfg(test)]

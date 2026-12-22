@@ -659,7 +659,10 @@ impl DimensionLabels {
                 value: s.ink,
                 selection: s.selection,
             });
-        Translate::new(field.boxed(), (x, tag.y)).into()
+        // A label holds a length: the keypad's decimal key types `.` on a
+        // comma layout too (#2182).
+        let field = crate::numpad_point::numpad_point(field.boxed());
+        Translate::new(field, (x, tag.y)).into()
     }
 }
 

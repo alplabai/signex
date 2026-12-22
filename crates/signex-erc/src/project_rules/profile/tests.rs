@@ -29,13 +29,16 @@ fn builtin_profile_lists_every_rule_and_hashes_stably() {
 /// six layout policy rules (#3666), profile 1.9, moved it again, from
 /// `39579fe8b2bb6a4e542d15bc31c5a84206d7d7f7350fe8dfa23b54645ff77784`. The
 /// local label global net rule (#4051), profile 1.10, moved it again, from
-/// `e9181b891410612f5dcf17749e274389fd07f9c9850e91e7a5349e1555953b84`.
+/// `e9181b891410612f5dcf17749e274389fd07f9c9850e91e7a5349e1555953b84`. The
+/// no-connect marker on a connected pin rule (#4162), profile 1.11, moved it
+/// again, from
+/// `39cc7b6e413dab814fa1955005383002a07ab2d021924b51628c227e8762234c`.
 #[test]
 fn builtin_profile_hash_and_bytes_are_unchanged_by_the_drc_section() {
     let p = builtin_profile();
     assert_eq!(
         p.content_sha256(),
-        "39cc7b6e413dab814fa1955005383002a07ab2d021924b51628c227e8762234c"
+        "f29e9febc27998d33d59df60a6dd578925dbd1db9a69769e26407addfe371866"
     );
     assert!(
         !String::from_utf8(p.to_json_bytes())

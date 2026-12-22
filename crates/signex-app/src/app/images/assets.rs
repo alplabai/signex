@@ -18,11 +18,10 @@ use signex_types::image_asset_report::{AssetReport, ScannedAsset, asset_report, 
 use signex_types::schematic::{SchDrawing, SchematicSheet};
 
 use super::ImagesMsg;
-use crate::app::agent::WaitingCommand;
+use crate::app::agent::{RunFolders, WaitingCommand, assemble_project_sheets_for_run};
 use crate::app::command::CommandOutcome;
 use crate::app::project_sheets::{
-    OpenSheets, ProjectSheetSet, assemble_project_sheets_quiet_from, open_sheets_snapshot,
-    project_pages, resolve_netlist_root_for,
+    OpenSheets, ProjectSheetSet, open_sheets_snapshot, project_pages, resolve_netlist_root_for,
 };
 use crate::app::state::scope::CaseFold;
 use crate::app::{Message, Signex};
@@ -50,18 +49,21 @@ impl AssetIndex {
 }
 
 /// A project's sheets to assemble off the UI thread: the open ones as they
-/// are now, the closed ones from disk.
+/// are now, the closed ones from disk; in a headless run none outside its
+/// folders.
 pub(crate) struct ProjectSheetsRead {
     open: OpenSheets,
     pages: Vec<PathBuf>,
     root: PathBuf,
     fold: CaseFold,
+    run: Option<RunFolders>,
 }
 
 impl ProjectSheetsRead {
     /// Read the closed sheets and assemble the project. Blocking.
     pub(crate) fn assemble(&self) -> ProjectSheetSet {
-        assemble_project_sheets_quiet_from(&self.open, &self.pages, &self.root, self.fold)
+        let run = self.run.as_ref();
+        assemble_project_sheets_for_run(&self.open, &self.pages, &self.root, self.fold, run)
     }
 }
 
@@ -274,6 +276,7 @@ fn project_read_of(app: &Signex, sheet: &Path) -> Option<ProjectSheetsRead> {
         pages: project_pages(Some(project)),
         root: resolve_netlist_root_for(docs, sheet),
         fold: crate::app::state::project_case::fold_of(Some(project)),
+        run: app.run_folders().cloned(),
     })
 }
 

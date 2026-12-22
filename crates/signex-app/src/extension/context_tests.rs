@@ -242,7 +242,8 @@ fn an_extension_reads_the_project_the_document_and_the_selection_and_hears_each_
     // A view hook reads the same context while it draws.
     let kind = app.extensions().panel(PANEL).expect("the panel");
     let i18n = signex_i18n::I18n::en_us();
-    let cx = ViewContext::new(&app.document_view.panel_ctx.tokens, &i18n);
+    let now = app.extensions().agent_connections();
+    let cx = ViewContext::new(&app.document_view.panel_ctx.tokens, &i18n, now);
     let view = app.extensions().view_panel(kind, cx);
     let texts = crate::layout_probe::lay_out_texts(view, iced::Size::new(400.0, 300.0));
     assert!(

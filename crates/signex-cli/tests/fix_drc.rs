@@ -9,7 +9,8 @@ use crate::support;
 use std::path::Path;
 
 use serde_json::{Value, json};
-use signex_types::pcb::{NetDef, Point, Segment};
+use signex_types::pcb::{NetDef, Point, Segment, Zone};
+use signex_types::zone_pour_shape::PourFillMode;
 use support::{jsonl, pins_fixture, run_cli, snapshot, temp_root, without_journals};
 
 const GND_TRACK: u128 = 0x2001;
@@ -17,6 +18,11 @@ const GND_TRACK: u128 = 0x2001;
 /// A board whose GND and VCC tracks are 0.1 mm apart, under the Standard
 /// setup's 0.15 mm clearance.
 fn write_board(path: &Path) {
+    write_board_with(path, Vec::new());
+}
+
+/// [`write_board`] with `zones`.
+fn write_board_with(path: &Path, zones: Vec<Zone>) {
     let mut board = signex_types::project::SetupProfile::Standard
         .pcb(2)
         .new_board();
@@ -44,6 +50,7 @@ fn write_board(path: &Path) {
             unknown_columns: Default::default(),
         })
         .collect();
+    board.zones = zones;
     let text = signex_types::format::SnxPcb::new(board)
         .write_string()
         .expect("encode");
@@ -144,4 +151,70 @@ fn a_saved_fix_is_in_the_board_file() {
         .expect("the GND track");
     // 0.05 mm short of 0.15 mm: 0.051 mm away from VCC.
     assert_eq!((gnd.start.y, gnd.end.y), (-0.051, -0.051));
+}
+
+const FAILED_POUR: u128 = 0x4001;
+
+/// A GND pour hatched finer than the fill draws: its fill fails (#4013).
+fn failed_pour() -> Zone {
+    let pour: Zone = serde_json::from_value(json!({
+        "uuid": uuid::Uuid::from_u128(FAILED_POUR), "net": 1, "layer": "TopCopper",
+        "fill_type": "pour", "clearance": 0.5,
+        "outline": [
+            {"x": 20.0, "y": 20.0}, {"x": 30.0, "y": 20.0},
+            {"x": 30.0, "y": 30.0}, {"x": 20.0, "y": 30.0}
+        ],
+    }))
+    .expect("a pour");
+    Zone {
+        fill_mode: PourFillMode::Hatched,
+        hatch_width: 0.000_001,
+        hatch_gap: 0.000_001,
+        ..pour
+    }
+}
+
+/// #4165: on a board whose pour could not be filled, every check of a trial
+/// board is incomplete, so the fix is not verified: it is not made, the
+/// finding is left `not_verified`, `remaining` gives no count, the warnings
+/// name the pour, and a check afterwards still finds it.
+#[test]
+fn a_fix_on_a_board_with_a_failed_pour_is_not_made_and_says_why() {
+    let (_guard, root) = temp_root();
+    let fx = pins_fixture(&root);
+    write_board_with(&fx.dir.join("board.snxpcb"), vec![failed_pour()]);
+    set_board(&fx.project, "board.snxpcb");
+    let out = run_cli(
+        &["run", fx.project.to_str().unwrap()],
+        jsonl(&[open(), check(), fix(), check()]),
+    );
+    assert_eq!(out.lines[1]["data"]["incomplete"], true, "{}", out.stdout);
+    assert_eq!(clearance_findings(&out.lines[1]), 1, "{}", out.stdout);
+    let answer = &out.lines[2];
+    assert_eq!(answer["status"], "answered", "{}", out.stdout);
+    let data = &answer["data"];
+    assert_eq!(data["changed"], false, "{}", out.stdout);
+    assert_eq!(data["fixed"], json!([]), "{}", out.stdout);
+    assert_eq!(data["left"][0]["reason"], "not_verified", "{}", out.stdout);
+    assert_eq!(data["remaining"]["complete"], false, "{}", out.stdout);
+    assert_eq!(data["remaining"]["count"], Value::Null, "{}", out.stdout);
+    let pour = uuid::Uuid::from_u128(FAILED_POUR).to_string();
+    let named = data["warnings"].as_array().is_some_and(|all| {
+        all.iter()
+            .any(|w| w.as_str().is_some_and(|w| w.contains(&pour)))
+    });
+    assert!(named, "{}", out.stdout);
+    // The refusal names the pour, in the words of the check's warning.
+    let why = data["left"][0]["why"].as_str().unwrap_or_default();
+    let said = data["warnings"].as_array().and_then(|all| {
+        all.iter()
+            .filter_map(Value::as_str)
+            .find(|w| w.contains(&pour))
+    });
+    assert!(
+        said.is_some_and(|said| why.contains(said)),
+        "{}",
+        out.stdout
+    );
+    assert_eq!(clearance_findings(&out.lines[3]), 1, "{}", out.stdout);
 }

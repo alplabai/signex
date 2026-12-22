@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::Task;
+use signex_i18n::RenderTranslatable;
 use signex_types::designator::seed_counters;
 
 use crate::app::project_sheets::ProjectSheetSet;
@@ -27,9 +28,28 @@ pub struct PasteSeed {
     pub unread_sheets: Vec<PathBuf>,
     /// The read itself did not finish; `counters` says nothing.
     pub failed: bool,
+    /// In a headless run, why the paste is refused whole: the project has a
+    /// sheet outside the run's folders, so nothing was counted.
+    pub outside: Option<String>,
 }
 
 impl PasteSeed {
+    /// Read the project `plan` names and what it holds for a paste,
+    /// keeping to a headless run's folders (`run`). Runs on a worker.
+    pub(crate) fn read(
+        plan: &crate::app::project_sheets::ProjectSheetPlan,
+        run: Option<&crate::app::agent::RunFolders>,
+    ) -> Self {
+        match plan.assemble_within(run) {
+            Ok(set) => Self::of(&set),
+            Err(why) => Self {
+                failed: true,
+                outside: Some(why),
+                ..Self::default()
+            },
+        }
+    }
+
     /// What `set`, the project's sheets as read, holds for a paste.
     pub(crate) fn of(set: &ProjectSheetSet) -> Self {
         let references = || {
@@ -41,6 +61,7 @@ impl PasteSeed {
         };
         Self {
             failed: false,
+            outside: None,
             counters: seed_counters(references()),
             used: references().map(|r| r.trim().to_owned()).collect(),
             net_names: set
@@ -97,12 +118,14 @@ impl Signex {
         let plan =
             crate::app::project_sheets::plan_project_sheets_for(&self.document_state, &target);
         let request = request.clone();
+        let run = self.run_folders().cloned();
         Some(Task::perform(
             async move {
-                crate::io_ports::worker::run_job(move || PasteSeed::of(&plan.assemble()))
+                crate::io_ports::worker::run_job(move || PasteSeed::read(&plan, run.as_ref()))
                     .await
                     .unwrap_or_else(|error| PasteSeed {
                         failed: true,
+                        outside: None,
                         counters: HashMap::new(),
                         used: HashSet::new(),
                         net_names: HashSet::new(),
@@ -117,6 +140,13 @@ impl Signex {
                 })
             },
         ))
+    }
+
+    /// A headless run refused a paste or a design block whole: its project
+    /// has a sheet outside the run's folders (`why`). Nothing is placed or
+    /// counted; the notice says why.
+    pub(crate) fn refuse_paste_outside_run(&mut self, why: &str) {
+        refuse_paste_outside_run(self, why)
     }
 
     /// Keep the numbers for the commits that follow, and name any sheet that
@@ -150,9 +180,27 @@ impl Signex {
     }
 }
 
+fn refuse_paste_outside_run(app: &mut Signex, why: &str) {
+    let detail = signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_RUN_REFUSED)
+        .arg("label", "Paste")
+        .arg("reason", why);
+    crate::diagnostics::log_warning(detail.render_en_us());
+    app.document_view.error_notice = Some(crate::app::state::ErrorNotice::new(
+        signex_i18n::ids::NOTICE_PASTE_FAILED,
+        detail,
+    ));
+}
+
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
+    use crate::app::agent::RunFolders;
+    use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
+    use crate::app::handlers::menu::export::tests::sheet_with_net;
+    use crate::app::project_sheets::ProjectSheetPlan;
+    use crate::app::state::CaseFold;
 
     fn request(path: &str) -> PasteRequest {
         PasteRequest {
@@ -201,6 +249,63 @@ mod tests {
             app.interaction_state.paste_unread_sheets,
             Some((PathBuf::from("a.snxsch"), vec![bad, gone]))
         );
+    }
+
+    /// The open root `/w/top.snxsch` (R1, net `NET`) of a project whose
+    /// child `z.snxsch` is closed, as a read plans it.
+    fn plan_with_a_closed_child() -> ProjectSheetPlan {
+        let root = PathBuf::from("/w/top.snxsch");
+        let sheet = sheet_with_net("R1", "NET", &["z.snxsch"]);
+        let open = HashMap::from([(root.clone(), sheet)]);
+        ProjectSheetPlan::for_test(open, root, CaseFold::host_default())
+    }
+
+    /// A headless run's seed read that meets a sheet outside the run's
+    /// folders counts nothing and says why; one whose folders hold every
+    /// sheet counts as before.
+    #[test]
+    fn a_seed_meeting_a_sheet_outside_the_run_counts_nothing() {
+        let plan = plan_with_a_closed_child();
+        let outside = RunFolders::new(|path: &Path| !path.ends_with("z.snxsch"));
+        let every = RunFolders::new(|_: &Path| true);
+
+        let refused = PasteSeed::read(&plan, Some(&outside));
+        let held = PasteSeed::read(&plan, Some(&every));
+
+        let why = refused.outside.as_deref().unwrap_or_default();
+        assert!(why.contains("z.snxsch is outside the folders"), "{why}");
+        assert!(refused.failed);
+        assert!(refused.used.is_empty() && refused.counters.is_empty());
+        assert!(refused.net_names.is_empty());
+        assert_eq!(held.outside, None);
+        assert!(held.used.contains("R1"), "{:?}", held.used);
+    }
+
+    /// A paste whose seed was refused for a sheet outside the run places
+    /// nothing, keeps no numbers and changes no open sheet; the notice says
+    /// why.
+    #[test]
+    fn a_paste_seeded_outside_the_run_is_refused_and_changes_nothing() {
+        let (mut app, _task) = Signex::new();
+        let path = PathBuf::from("/w/top.snxsch");
+        add_sheet_with(&mut app, &path, sheet_with_net("R1", "NET", &[]));
+        let mut paste = request("/w/top.snxsch");
+        paste.epoch = app.interaction_state.placement_epoch;
+        let why = "/w/z.snxsch is outside the folders this run was given";
+        let seed = PasteSeed {
+            failed: true,
+            outside: Some(why.to_owned()),
+            ..PasteSeed::default()
+        };
+        let before = app.document_state.open_documents_snapshot();
+
+        let _ = app.handle_paste_counters_seeded(paste, &seed);
+
+        assert_eq!(app.document_state.open_documents_snapshot(), before);
+        assert!(app.interaction_state.paste_counters.is_none());
+        let notice = app.document_view.error_notice.as_ref().expect("a notice");
+        let detail = notice.detail.render_en_us();
+        assert!(detail.contains(why), "{detail}");
     }
 
     /// #2744: an unread sheet is remembered for Smart Paste, also when the

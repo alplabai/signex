@@ -162,7 +162,9 @@ pub(super) fn view<'a>(
         tokens,
         i18n,
     );
-    let field = measurement_slot(number, picker, tokens);
+    // The keypad's decimal key types `.` on a comma layout too (#2182).
+    let field =
+        signex_widgets::numpad_point::numpad_point(measurement_slot(number, picker, tokens));
     let mut lines = column![field].spacing(SP.xs).width(Length::Fill);
     if let Some(why) = state.gui.params_error.get(name) {
         lines = lines.push(

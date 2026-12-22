@@ -405,7 +405,10 @@ fn bulk_bar<'a>(
                 })
                 .on_submit(submitted);
         }
-        line = line.push(labelled(ctx, field.message(), input.boxed()));
+        // Every pour field is a number: the keypad's decimal key types `.` on
+        // a comma layout too (#2182).
+        let input = signex_widgets::numpad_point::numpad_point(input.boxed());
+        line = line.push(labelled(ctx, field.message(), input));
     }
     line = line.push(labelled(
         ctx,

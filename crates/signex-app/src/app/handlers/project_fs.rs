@@ -194,6 +194,7 @@ mod tests {
             sequence: 0,
             result: Ok(crate::persist::SaveOutcome::Written),
             recovery_hold: None,
+            run_inside: None,
         };
         let _ = app.update(Message::File(crate::app::FileMsg::DocumentSaved(done)));
         assert!(

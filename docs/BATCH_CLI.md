@@ -239,6 +239,10 @@ Which rules run:
   sheet. It reads the stitched project netlist, so it runs with a project
   root only. The rule is in [ERC_RULES.md](ERC_RULES.md), "Local labels and
   global names".
+- `no_connect_on_connected_pin` (#4162, a Warning by default): a pin under a
+  no-connect marker that a wire end, junction or label also puts on a net.
+  The finding names the part, the pin and the net. The rule is in
+  [ERC_RULES.md](ERC_RULES.md), "No-connect markers".
 
 A child sheet reference that escapes the project folder is not followed and is
 named on standard error; the run exits 1 as incomplete.

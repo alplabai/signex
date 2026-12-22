@@ -773,6 +773,10 @@ mod guide_tests;
 mod guide_canvas_tests;
 
 #[cfg(test)]
+#[path = "board_sketch_keypad_tests.rs"]
+mod keypad_tests;
+
+#[cfg(test)]
 #[path = "board_sketch_delete_tests.rs"]
 mod delete_tests;
 #[cfg(test)]

@@ -89,3 +89,22 @@ fn a_selected_point_lights_fix_alone_and_the_strip_stays_whole() {
         assert_eq!(*slot, (fix, fix), "slot {index}");
     }
 }
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in the bar's
+/// dimension input.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_dimension_input() {
+    let mut editor = footprint_sketch();
+    editor.gui.state.dimension_input = "77".into();
+    let tokens = theme_tokens(ThemeId::DEFAULT);
+    let messages =
+        crate::keypad_probe::keypad_decimal_into(|| build_dimension_input(&editor, &tokens));
+    let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+        LibraryMessage::PrimitiveEditorEvent {
+            msg: PrimitiveEdit::Footprint(FootprintEditorMsg::SketchDimensionInput(text)),
+            ..
+        } => Some(text),
+        _ => None,
+    });
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}

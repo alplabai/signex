@@ -105,7 +105,12 @@ fn resolve_id(app: &Signex, args: &CommandArgs) -> Answer {
     }
     let (located, _) = app.located_elements(|_| true);
     let Some(hit) = located.iter().find(|l| l.element.id == uuid) else {
-        return Ok(json!({ "found": false, "what": "unknown", "id": uuid.to_string() }));
+        return Ok(json!({
+            "found": false,
+            "what": "unknown",
+            "id": uuid.to_string(),
+            "reason": crate::command::UNKNOWN_ID_REASON,
+        }));
     };
     let mut element = hit.to_json(app);
     // A wire has no name of its own: the net it is on does.

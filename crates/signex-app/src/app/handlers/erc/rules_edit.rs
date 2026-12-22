@@ -75,6 +75,12 @@ impl Signex {
         step_rules_of(self, id, undo)
     }
 
+    /// Move `id`'s next rule step (`undo`, else redo) on its own, with no
+    /// lease asked: the caller asked it (a command's grouped step, #4078).
+    pub(crate) fn move_rules_step(&mut self, id: ProjectId, undo: bool) -> bool {
+        move_rules_step(self, id, undo)
+    }
+
     /// What a rule-history step of `id` keeps: its rules and router tool.
     pub(crate) fn rule_state_of(&self, id: ProjectId) -> Option<RuleState> {
         rule_state_of(self, id)
@@ -243,16 +249,24 @@ fn step_project_rules(app: &mut Signex, undo: bool) -> bool {
 }
 
 fn step_rules_of(app: &mut Signex, id: ProjectId, undo: bool) -> bool {
-    let step: HistoryStep = if undo {
-        RulesHistory::undo
-    } else {
-        RulesHistory::redo
-    };
+    // #4078: a step of a command's group moves the whole group.
+    if let Some(group) = app.grouped_rules_step(id, undo) {
+        return app.step_board_undo_group(group, undo);
+    }
     // The rules are the project file's: a lease on it holds them (#3076).
     let kind = crate::app::document_lease::step_kind(undo);
     if app.refuse_if_project_leased(id, kind).is_some() {
         return false;
     }
+    app.move_rules_step(id, undo)
+}
+
+fn move_rules_step(app: &mut Signex, id: ProjectId, undo: bool) -> bool {
+    let step: HistoryStep = if undo {
+        RulesHistory::undo
+    } else {
+        RulesHistory::redo
+    };
     let Some(current) = app.rule_state_of(id) else {
         return false;
     };

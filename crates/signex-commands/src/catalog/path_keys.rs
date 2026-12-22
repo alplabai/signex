@@ -22,6 +22,18 @@ pub enum PathShape {
     /// project stores it: judged where it resolves against the folder of the
     /// answer's `project` file, the text left as stored.
     Libraries,
+    /// A list of entry objects, each naming its file by `file`: every entry
+    /// stays, its `file` set to null when outside. Judged only in the answer
+    /// of a command that declares it.
+    EntryFiles,
+    /// One path string, under a key or a dotted key into nested objects
+    /// (`folders.library`): set to null when outside, the key kept. Judged
+    /// only in the answer of a command that declares it.
+    PathString,
+    /// A list of free-text lines, each led by the folder it is about
+    /// (`<folder>: <why>`): a folder outside is cut to its last name. Judged
+    /// only in the answer of a command that declares it.
+    FolderLines,
 }
 
 /// One answer key and what it holds.
@@ -80,6 +92,27 @@ impl PathKey {
             shape: PathShape::Libraries,
         }
     }
+
+    pub const fn entry_files(key: &'static str) -> Self {
+        Self {
+            key,
+            shape: PathShape::EntryFiles,
+        }
+    }
+
+    pub const fn path_string(key: &'static str) -> Self {
+        Self {
+            key,
+            shape: PathShape::PathString,
+        }
+    }
+
+    pub const fn folder_lines(key: &'static str) -> Self {
+        Self {
+            key,
+            shape: PathShape::FolderLines,
+        }
+    }
 }
 
 /// The path keys of `list_documents`.
@@ -111,9 +144,11 @@ pub(super) const ANSWERED_DOCUMENT: &[PathKey] = &[PathKey::document("document")
 /// The sheets an answer says it changed: an edit list, a revert, an image
 /// relink, a project section.
 pub(super) const SHEETS: &[PathKey] = &[PathKey::sheets("sheets")];
-/// `project_settings`: its sections' sheets and the libraries the project
-/// declares, each answered by its `path` as stored and judged where that
-/// resolves against the project's folder.
+/// `project_settings`: its Sheets section and the libraries the project
+/// declares. A sheet entry carries its stored `file` name and its `path` read
+/// from the project folder, judged by the run's folders (#4187). A library
+/// is answered by its `path` as stored and judged where that resolves against
+/// the project's folder.
 pub(super) const PROJECT_SETTINGS: &[PathKey] =
     &[PathKey::sheets("sheets"), PathKey::libraries("libraries")];
 /// The library rows (`query_library` and the five row writes): the answer
@@ -121,3 +156,26 @@ pub(super) const PROJECT_SETTINGS: &[PathKey] =
 /// like a document's, so a library outside the run's folders drops the answer
 /// (#3568).
 pub(super) const LIBRARY_ROWS: &[PathKey] = &[PathKey::document("library")];
+/// `list_snippets`: each entry's `file`, the folders read (the person's
+/// library is outside every run's folders) and the lines naming a folder that
+/// could not be read. Names and scopes stay.
+pub(super) const SNIPPET_LIST: &[PathKey] = &[
+    PathKey::entry_files("snippets"),
+    PathKey::path_string("folders.project"),
+    PathKey::path_string("folders.library"),
+    PathKey::folder_lines("unreadable"),
+];
+/// `list_templates`: as [`SNIPPET_LIST`], for its `templates`.
+pub(super) const TEMPLATE_LIST: &[PathKey] = &[
+    PathKey::entry_files("templates"),
+    PathKey::path_string("folders.project"),
+    PathKey::path_string("folders.library"),
+    PathKey::folder_lines("unreadable"),
+];
+/// `save_snippet`: the snippet's file and the sheet it was saved from.
+pub(super) const SAVED_SNIPPET: &[PathKey] = &[
+    PathKey::path_string("file"),
+    PathKey::path_string("document"),
+];
+/// `place_snippet`: the snippet's file.
+pub(super) const PLACED_SNIPPET: &[PathKey] = &[PathKey::path_string("file")];

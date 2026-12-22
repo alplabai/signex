@@ -13,6 +13,7 @@ define_ids! {
     DRC_NOTE_ITEM_NOT_CHECKED = "drc-note-item-not-checked";
     DRC_NOTE_EDGE_NOT_CHECKED = "drc-note-edge-not-checked";
     DRC_NOTE_SUMMARY_EDGE_NOT_CHECKED = "drc-note-summary-edge-not-checked";
+    DRC_NOTE_NO_OUTLINE = "drc-note-no-outline";
     DRC_NOTE_DRAWING_NOT_CHECKED = "drc-note-drawing-not-checked";
     DRC_NOTE_POUR_NOT_FILLED = "drc-note-pour-not-filled";
     DRC_NOTE_LIBRARY_SKIPPED = "drc-note-library-skipped";

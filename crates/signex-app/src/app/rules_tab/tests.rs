@@ -1563,3 +1563,26 @@ fn a_mask_rule_link_selects_its_expansion_cell_on_the_mask_grid() {
     assert_eq!(tab.selected.as_deref(), Some("mk"));
     assert!(tab.grid.view.edit().is_none());
 }
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in a grid
+/// cell's editor.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_a_grid_cell() {
+    use crate::keypad_probe::{keypad_decimal_in, last_typed};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id, _) = app_with_board(&dir);
+    open(&mut app);
+    let sig = cell(&app, id, &RowRef::Net("SIG".into()), "clearance_min");
+    grid_msg(&mut app, id, GridMessage::CellPressed(sig));
+    grid_msg(&mut app, id, GridMessage::EditTextChanged("77".into()));
+    let window = iced::Size::new(1400.0, 760.0);
+    let messages = keypad_decimal_in(|| app.view_rules_tab(id), window, "77");
+    let typed = last_typed(messages, |m| match m {
+        Message::Project(ProjectMsg::Rules(RulesTabMsg::GridActed {
+            msg: GridMessage::EditTextChanged(text),
+            ..
+        })) => Some(text),
+        _ => None,
+    });
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}

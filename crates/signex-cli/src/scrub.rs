@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 use signex_app::command::catalog::{
     CommandMetadata, PathKey, PathShape, all_command_ids, metadata_for_str,
 };
+use signex_app::headless::parse_edit_list;
 use signex_types::lexical_path::resolve_declared;
 
 /// Whether a listed object may be shown, given what is inside.
@@ -19,12 +20,15 @@ type Judge = fn(&Map<String, Value>, &dyn Fn(&str) -> bool) -> bool;
 
 /// [`scrub_command`] for an answer whose command is not known to the caller:
 /// the path keys of every catalog command together. Fail closed, so a key one
-/// command declares is judged in every answer.
+/// command declares is judged in every answer, except the shapes judged only
+/// by the command that declares them (a top-level `file` means another thing
+/// in another answer).
 pub fn scrub_data(data: Value, inside: &dyn Fn(&str) -> bool) -> Option<Value> {
     let mut keys: Vec<PathKey> = Vec::new();
     for key in all_command_ids()
         .filter_map(metadata_for_str)
         .flat_map(|command| command.path_keys.iter().copied())
+        .filter(|key| !judged_by_its_command_only(key.shape))
     {
         if !keys.contains(&key) {
             keys.push(key);
@@ -77,14 +81,24 @@ fn scrub_keys(keys: &[PathKey], data: Value, inside: &dyn Fn(&str) -> bool) -> O
     // Fail closed: a listed document or element is kept only if it says whose
     // it is, and what it says is then proven.
     for PathKey { key, shape } in keys {
+        if *shape == PathShape::PathString {
+            blank_path_outside(&mut map, key, inside);
+            continue;
+        }
         let Some(Value::Array(items)) = map.get_mut(*key) else {
             continue;
         };
         match shape {
-            PathShape::Documents | PathShape::Sheets => items.retain(|item| {
-                item.as_object()
-                    .is_some_and(|object| document_ok(object, inside))
+            PathShape::EntryFiles => items.iter_mut().for_each(|entry| match entry {
+                Value::Object(object) => blank_path_outside(object, "file", inside),
+                other => *other = Value::Null,
             }),
+            PathShape::FolderLines => items.iter_mut().for_each(|line| {
+                *line = line
+                    .as_str()
+                    .map_or(Value::Null, |text| json!(folder_line(text, inside)));
+            }),
+            PathShape::Documents | PathShape::Sheets => keep_documents_inside(items, inside),
             PathShape::Elements => items.retain(|item| {
                 item.as_object()
                     .is_some_and(|object| element_ok(object, inside))
@@ -93,7 +107,7 @@ fn scrub_keys(keys: &[PathKey], data: Value, inside: &dyn Fn(&str) -> bool) -> O
             PathShape::Libraries => {
                 items.retain(|item| library_ok(item, project_dir.as_deref(), inside));
             }
-            PathShape::Document | PathShape::Element => {}
+            PathShape::Document | PathShape::Element | PathShape::PathString => {}
         }
     }
     let listed = keys
@@ -109,6 +123,123 @@ fn scrub_keys(keys: &[PathKey], data: Value, inside: &dyn Fn(&str) -> bool) -> O
         map.insert("count".into(), json!(len));
     }
     Some(Value::Object(map))
+}
+
+/// Keep the listed documents of `items` that [`document_ok`] shows. A
+/// headless run asks this too, for a project's own sheet list (#4186).
+pub(crate) fn keep_documents_inside(items: &mut Vec<Value>, inside: &dyn Fn(&str) -> bool) {
+    items.retain(|item| {
+        item.as_object()
+            .is_some_and(|object| document_ok(object, inside))
+    });
+}
+
+/// The shapes judged only in the answer of the command that declares them,
+/// never in an answer whose command is not known ([`scrub_data`]).
+fn judged_by_its_command_only(shape: PathShape) -> bool {
+    matches!(
+        shape,
+        PathShape::EntryFiles | PathShape::PathString | PathShape::FolderLines
+    )
+}
+
+/// The path string at `key` of `map` (a dotted key reads into nested
+/// objects) set to null unless `inside` accepts it; the key stays. Fail
+/// closed: a value that is not a string, or a value on the way that is not an
+/// object, is set to null. A key not there is left out.
+fn blank_path_outside(map: &mut Map<String, Value>, key: &str, inside: &dyn Fn(&str) -> bool) {
+    let (head, rest) = match key.split_once('.') {
+        Some((head, rest)) => (head, Some(rest)),
+        None => (key, None),
+    };
+    let Some(value) = map.get_mut(head) else {
+        return;
+    };
+    match (rest, value) {
+        (Some(rest), Value::Object(nested)) => blank_path_outside(nested, rest, inside),
+        (None, Value::String(path)) if inside(path.as_str()) => {}
+        (_, Value::Null) => {}
+        (_, value) => *value = Value::Null,
+    }
+}
+
+/// A line of an `unreadable` list, `<folder>: <why>`, as an attached run may
+/// see it: whole when it names no path or its folder is inside, else with the
+/// folder cut to its last name. Fail closed: a line whose folder cannot be
+/// told from its text is cut to the last name of the whole line.
+fn folder_line(line: &str, inside: &dyn Fn(&str) -> bool) -> String {
+    if !names_a_path(line) {
+        return line.to_string();
+    }
+    let split = line.match_indices(": ").map(|(at, _)| at).find(|&at| {
+        let (folder, why) = (&line[..at], &line[at + 2..]);
+        is_absolute(folder) && !holds_a_rooted_path(why)
+    });
+    match split {
+        Some(at) if inside(&line[..at]) => line.to_string(),
+        Some(at) => format!("{}{}", last_name(&line[..at]), &line[at..]),
+        None => last_name(line).to_string(),
+    }
+}
+
+/// Whether `text` holds a word that starts a path needing no base: `/`, `\`
+/// (a UNC start too), `~`, a drive (`C:\`, `C:/`) or `file:`. A `/` inside a
+/// word ("Input/output error") is not one.
+fn holds_a_rooted_path(text: &str) -> bool {
+    text.split(|c: char| {
+        c.is_whitespace() || matches!(c, '`' | '\'' | '"' | '(' | '[' | '<' | '=' | ',')
+    })
+    .any(|word| {
+        let bytes = word.as_bytes();
+        matches!(bytes.first(), Some(b'/' | b'\\' | b'~'))
+            || matches!(bytes, [drive, b':', b'/' | b'\\', ..] if drive.is_ascii_alphabetic())
+            || word
+                .get(..5)
+                .is_some_and(|head| head.eq_ignore_ascii_case("file:"))
+    })
+}
+
+/// The last name of `path`, `/` or `\` separated, trailing separators left
+/// out.
+fn last_name(path: &str) -> &str {
+    let trimmed = path.trim_end_matches(['/', '\\']);
+    trimmed.rsplit(['/', '\\']).next().unwrap_or(trimmed)
+}
+
+/// The edits lists whose answer holds each edit's own answer in `results`,
+/// in the order of its `edits` operand.
+const EDIT_LISTS: &[&str] = &["apply_edits", "preview_edits"];
+
+/// The `results` of an `apply_edits` or `preview_edits` answer, each edit's
+/// own answer judged by the path keys of that edit's command ([`scrub_keys`]),
+/// as the answer of that command alone is. `edits` is the call's `edits`
+/// operand. Fail closed: a result whose edit cannot be told, or whose answer
+/// is itself outside, is null. The attached run's own step, not public API
+/// (docs/BUILDING_ON_SIGNEX_APP.md).
+pub(crate) fn scrub_edit_results(
+    command: &str,
+    edits: Option<&str>,
+    data: &mut Value,
+    inside: &dyn Fn(&str) -> bool,
+) {
+    if !EDIT_LISTS.contains(&command) {
+        return;
+    }
+    let Some(Value::Array(results)) = data.get_mut("results") else {
+        return;
+    };
+    let listed = edits.and_then(|text| parse_edit_list(text).ok());
+    for (index, result) in results.iter_mut().enumerate() {
+        let keys = listed
+            .as_ref()
+            .and_then(|listed| listed.get(index))
+            .and_then(|edit| metadata_for_str(&edit.id))
+            .map(|command| command.path_keys);
+        *result = match keys {
+            Some(keys) => scrub_keys(keys, std::mem::take(result), inside).unwrap_or(Value::Null),
+            None => Value::Null,
+        };
+    }
 }
 
 /// An element is shown only if its `document` is.
@@ -164,6 +295,42 @@ fn library_ok(library: &Value, dir: Option<&Path>, inside: &dyn Fn(&str) -> bool
 /// The files a `changed` list names that `inside` accepts.
 pub fn scrub_changed(changed: Vec<String>, inside: &dyn Fn(&str) -> bool) -> Vec<String> {
     changed.into_iter().filter(|path| inside(path)).collect()
+}
+
+/// The `group_documents` of an edit's answer (#4167), any command's, kept
+/// only where `inside` accepts the path: the app names every document of the
+/// group, and this run must not learn of one outside its folders. Fail
+/// closed: an entry that is not a path string is dropped.
+pub(crate) fn scrub_group_documents(data: &mut Value, inside: &dyn Fn(&str) -> bool) {
+    if let Some(Value::Array(documents)) = data.get_mut("group_documents") {
+        documents.retain(|path| path.as_str().is_some_and(inside));
+    }
+}
+
+/// The `left_in_place` entries of an edit's or a revert's answer (#4078),
+/// kept only where `inside` accepts the document each names (`what`); the
+/// key goes when none is left, as the app leaves it out when empty. Fail
+/// closed: an entry with no path string is dropped.
+pub(crate) fn scrub_left_in_place(data: &mut Value, inside: &dyn Fn(&str) -> bool) {
+    let Some(object) = data.as_object_mut() else {
+        return;
+    };
+    if let Some(Value::Array(entries)) = object.get_mut("left_in_place") {
+        entries.retain(|entry| {
+            entry
+                .get("what")
+                .and_then(Value::as_str)
+                .is_some_and(inside)
+        });
+    }
+    let emptied = match object.get("left_in_place") {
+        Some(Value::Array(entries)) => entries.is_empty(),
+        Some(_) => true,
+        None => false,
+    };
+    if emptied {
+        object.remove("left_in_place");
+    }
 }
 
 /// What a refusal says when its text names a file outside the run's folders.
@@ -225,9 +392,11 @@ fn is_absolute(path: &str) -> bool {
     rooted && !path.starts_with("/\\")
 }
 
-/// The answer of `resolve` for an id that is not known.
+/// The answer of `resolve` for an id that is not known, with the app's own
+/// reason (#4067).
 pub(crate) fn unknown_id(id: &str) -> Value {
-    json!({"found": false, "what": "unknown", "id": id})
+    json!({"found": false, "what": "unknown", "id": id,
+        "reason": signex_app::command::UNKNOWN_ID_REASON})
 }
 
 #[cfg(test)]
@@ -236,6 +405,57 @@ mod tests {
 
     fn inside(path: &str) -> bool {
         path.starts_with("/a/")
+    }
+
+    /// #4167: an edit's `group_documents` never names a document outside
+    /// the run's folders.
+    #[test]
+    fn group_documents_keep_only_the_paths_inside() {
+        let mut data = json!({"group": 7,
+            "group_documents": ["/a/x.snxsch", "/b/SECRET.snxsch", 3, "/a/P.snxpcb"]});
+        scrub_group_documents(&mut data, &inside);
+        assert_eq!(
+            data["group_documents"],
+            json!(["/a/x.snxsch", "/a/P.snxpcb"])
+        );
+        assert!(!data.to_string().contains("SECRET"));
+    }
+
+    /// #4078: a group with net-class or rules steps names its project file
+    /// in `group_documents`; a run whose folder holds it keeps it, so its
+    /// `revert` can name it. Passes on b793564e2 as well (the scrub keeps
+    /// any path inside); it pins the `.snxprj` entry the design asks for.
+    #[test]
+    fn group_documents_keep_the_project_file_inside() {
+        let mut data = json!({"group": 7,
+            "group_documents": ["/a/P.snxpcb", "/a/P.snxprj", "/b/Q.snxprj"]});
+        scrub_group_documents(&mut data, &inside);
+        assert_eq!(
+            data["group_documents"],
+            json!(["/a/P.snxpcb", "/a/P.snxprj"])
+        );
+    }
+
+    /// #4078: `left_in_place` keeps the entries whose document is inside
+    /// the run's folders and is left out once none is. Fails on b793564e2:
+    /// there is no such scrub, so an entry outside would be printed.
+    #[test]
+    fn left_in_place_keeps_only_the_documents_inside() {
+        let mut data = json!({"group": 7, "left_in_place": [
+            {"kind": "document_opened", "what": "/a/P.snxpcb"},
+            {"kind": "document_opened", "what": "/b/SECRET.snxpcb"},
+            {"kind": "document_opened"}
+        ]});
+        scrub_left_in_place(&mut data, &inside);
+        assert_eq!(
+            data["left_in_place"],
+            json!([{"kind": "document_opened", "what": "/a/P.snxpcb"}])
+        );
+        let mut outside = json!({"group": 7, "left_in_place": [
+            {"kind": "document_opened", "what": "/b/SECRET.snxpcb"}
+        ]});
+        scrub_left_in_place(&mut outside, &inside);
+        assert!(outside.get("left_in_place").is_none(), "{outside}");
     }
 
     #[test]
@@ -274,6 +494,10 @@ mod tests {
         let mine = json!({"found": true, "what": "document", "document": {"path": "/a/y"}});
         assert_eq!(scrub_data(mine.clone(), &inside), Some(mine));
         assert_eq!(unknown_id("u")["what"], "unknown");
+        assert_eq!(
+            unknown_id("u")["reason"],
+            signex_app::command::UNKNOWN_ID_REASON
+        );
     }
 
     /// The files a project's save writes are kept only when inside.
@@ -363,6 +587,34 @@ mod tests {
             ("library_remove_row", vec![document("library")]),
             ("library_set_state", vec![document("library")]),
             ("library_set_part", vec![document("library")]),
+            // The design-reuse answers: entry files, the folders read and
+            // the lines naming a folder not read.
+            (
+                "list_snippets",
+                vec![
+                    PathKey::entry_files("snippets"),
+                    PathKey::path_string("folders.project"),
+                    PathKey::path_string("folders.library"),
+                    PathKey::folder_lines("unreadable"),
+                ],
+            ),
+            (
+                "list_templates",
+                vec![
+                    PathKey::entry_files("templates"),
+                    PathKey::path_string("folders.project"),
+                    PathKey::path_string("folders.library"),
+                    PathKey::folder_lines("unreadable"),
+                ],
+            ),
+            (
+                "save_snippet",
+                vec![
+                    PathKey::path_string("file"),
+                    PathKey::path_string("document"),
+                ],
+            ),
+            ("place_snippet", vec![PathKey::path_string("file")]),
         ];
         let mut declared: Vec<(&str, Vec<PathKey>)> = all_command_ids()
             .filter(|id| !command(id).path_keys.is_empty())
@@ -670,6 +922,169 @@ mod tests {
             "libraries": [{"path": "libs/mine.snxlib", "kind": "project_local"}]});
         let kept = scrub_command(command("project_settings"), relative_project, &|_| true);
         assert_eq!(kept.unwrap()["libraries"], json!([]));
+    }
+
+    /// A `list_snippets` answer: one snippet of the project (`/a/`) and one of
+    /// the person's library (`/lib/`, outside), with an unreadable line.
+    fn snippet_listing(unreadable: Value) -> Value {
+        json!({"snippets": [
+                {"name": "mine", "scope": "project", "file": "/a/snippets/mine.snxsch"},
+                {"name": "theirs", "scope": "library", "file": "/lib/snippets/theirs.snxsch"}],
+            "unreadable": unreadable,
+            "folders": {"project": "/a/proj", "library": "/lib"}})
+    }
+
+    /// An attached `list_snippets` names no file outside the run's folders:
+    /// a library entry keeps its name and scope with `file` null, and the
+    /// library folder is null. Fails before the fix: the row declared no path
+    /// keys, so the answer was printed whole.
+    #[test]
+    fn a_snippet_listing_blanks_the_library_paths() {
+        let kept = scrub_command(
+            command("list_snippets"),
+            snippet_listing(json!([])),
+            &inside,
+        )
+        .unwrap();
+        assert_eq!(
+            kept["snippets"][1],
+            json!({"name": "theirs", "scope": "library", "file": null})
+        );
+        assert_eq!(kept["folders"]["library"], Value::Null);
+        assert!(kept["folders"].as_object().unwrap().contains_key("library"));
+        assert!(!kept.to_string().contains("/lib"), "{kept}");
+    }
+
+    /// Paths inside the run's folders stay as the app answered them, in the
+    /// same answer whose library paths are blanked. Fails before the fix: the
+    /// answer came back whole, library paths and all (no scrub could keep the
+    /// one and blank the other).
+    #[test]
+    fn a_snippet_listing_keeps_the_paths_inside() {
+        let listing = snippet_listing(json!([]));
+        let kept = scrub_command(command("list_snippets"), listing.clone(), &inside).unwrap();
+        assert_eq!(kept["snippets"][0], listing["snippets"][0]);
+        assert_eq!(kept["folders"]["project"], "/a/proj");
+        let mut expected = listing;
+        expected["snippets"][1]["file"] = Value::Null;
+        expected["folders"]["library"] = Value::Null;
+        assert_eq!(kept, expected);
+    }
+
+    /// An unreadable line keeps the folder's last name only when the folder
+    /// is outside; one inside or with no path is whole; a line whose folder
+    /// cannot be told is cut to its last name. Fails before the fix: the
+    /// lines were printed whole.
+    #[test]
+    fn an_unreadable_line_outside_keeps_the_name_only() {
+        let lines = json!([
+            "/lib/snippets: Permission denied (os error 13)",
+            "/a/snippets: Permission denied (os error 13)",
+            "the listing did not finish: cancelled",
+            "/lib/x: see /lib/y",
+            7,
+            "/lib/snippets: Input/output error (os error 5)",
+            "/lib/x: see C:\\y",
+            "/lib/x: see `~/y`",
+        ]);
+        let kept =
+            scrub_command(command("list_snippets"), snippet_listing(lines), &inside).unwrap();
+        assert_eq!(
+            kept["unreadable"],
+            json!([
+                "snippets: Permission denied (os error 13)",
+                "/a/snippets: Permission denied (os error 13)",
+                "the listing did not finish: cancelled",
+                "y",
+                null,
+                // A `/` inside a word of the reason is not a path.
+                "snippets: Input/output error (os error 5)",
+                "y",
+                "y`",
+            ])
+        );
+    }
+
+    /// A templates listing is judged alike; a non-object entry and a
+    /// `folders` that is not an object are null (fail closed).
+    #[test]
+    fn a_template_listing_blanks_the_library_paths() {
+        let data = json!({"templates": [
+                {"name": "t", "kind": "project", "scope": "library", "file": "/lib/templates/t"},
+                "/lib/templates/u", {"name": "v", "kind": "sheet", "scope": "library", "file": 7},
+                {"name": "w", "kind": "sheet", "scope": "project", "file": "/a/templates/w.snxsch"}],
+            "unreadable": ["/lib/templates: Input/output error (os error 5)"], "folders": "/lib"});
+        let kept = scrub_command(command("list_templates"), data, &inside).unwrap();
+        assert_eq!(
+            kept,
+            json!({"templates": [
+                    {"name": "t", "kind": "project", "scope": "library", "file": null},
+                    null, {"name": "v", "kind": "sheet", "scope": "library", "file": null},
+                    {"name": "w", "kind": "sheet", "scope": "project", "file": "/a/templates/w.snxsch"}],
+                "unreadable": ["templates: Input/output error (os error 5)"], "folders": null})
+        );
+        let folders = json!({"templates": [],
+            "folders": {"project": "/a/proj", "library": "/lib"}});
+        let kept = scrub_command(command("list_templates"), folders, &inside).unwrap();
+        assert_eq!(
+            kept["folders"],
+            json!({"project": "/a/proj", "library": null})
+        );
+    }
+
+    /// A top-level `file` is judged only for a command that declares it: an
+    /// answer of an unknown command keeps it.
+    #[test]
+    fn a_top_level_file_is_judged_by_its_command_only() {
+        let placed = json!({"name": "s", "scope": "library", "file": "/lib/s.snxsch", "placed": 3});
+        let kept = scrub_command(command("place_snippet"), placed.clone(), &inside).unwrap();
+        assert_eq!(kept["file"], Value::Null);
+        assert_eq!(kept["placed"], 3);
+        assert_eq!(scrub_data(placed.clone(), &inside), Some(placed));
+        let saved = json!({"name": "s", "scope": "library", "file": "/lib/s.snxsch",
+            "items": 2, "document": "/a/x.snxsch"});
+        let kept = scrub_command(command("save_snippet"), saved, &inside).unwrap();
+        assert_eq!(kept["file"], Value::Null);
+        assert_eq!(kept["document"], "/a/x.snxsch");
+        // The sheet in view may be another open project's.
+        let theirs = json!({"name": "s", "scope": "project", "file": "/b/s.snxsch",
+            "items": 2, "document": "/b/x.snxsch"});
+        let kept = scrub_command(command("save_snippet"), theirs, &inside).unwrap();
+        assert_eq!(kept["document"], Value::Null);
+        assert_eq!(kept["file"], Value::Null);
+        assert_eq!(kept["items"], 2);
+    }
+
+    /// Each edit's answer in `results` is judged by its own command's keys:
+    /// a library snippet placed by `apply_edits` has its `file` null. Fails
+    /// before the fix: `results` was never judged.
+    #[test]
+    fn an_edit_lists_results_are_judged_by_each_edits_command() {
+        let edits = json!([
+            {"id": "place_snippet", "args": {"name": "s", "scope": "library", "at": [1, 2]}},
+            {"id": "place_snippet", "args": {"name": "m", "at": [3, 4]}},
+            {"id": "place_junction", "args": {"at": [5, 6]}},
+        ])
+        .to_string();
+        let answer = json!({"changed": true, "results": [
+            {"name": "s", "scope": "library", "file": "/lib/s.snxsch", "placed": 3},
+            {"name": "m", "scope": "project", "file": "/a/m.snxsch", "placed": 1},
+            null, {"file": "/lib/extra"}]});
+        for command in ["apply_edits", "preview_edits"] {
+            let mut data = answer.clone();
+            scrub_edit_results(command, Some(edits.as_str()), &mut data, &inside);
+            assert_eq!(data["results"][0]["file"], Value::Null, "{command}");
+            assert_eq!(data["results"][0]["placed"], 3, "{command}");
+            assert_eq!(data["results"][1]["file"], "/a/m.snxsch", "{command}");
+            // An answer with no edit to judge it by is null.
+            assert_eq!(data["results"][3], Value::Null, "{command}");
+        }
+        let mut unread = answer.clone();
+        scrub_edit_results("apply_edits", Some("not json"), &mut unread, &inside);
+        assert!(!unread.to_string().contains("/lib"), "{unread}");
+        let mut other = answer.clone();
+        scrub_edit_results("revert", Some(edits.as_str()), &mut other, &inside);
+        assert_eq!(other, answer);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! OS-specific chrome polish for the main window, plus its submodules:
-//! `controls` (which window buttons go where) and `desktop` (the Linux
-//! desktop's button layout).
+//! `controls` (which window buttons go where), `desktop` (the Linux
+//! desktop's button layout) and `text_pointer` (the I-beam on Windows).
 //!
 //! The main window is borderless (see `app/bootstrap/` — `decorations: false`;
 //! only macOS with native traffic lights keeps its title bar) and so
@@ -20,6 +20,7 @@
 
 pub mod controls;
 pub mod desktop;
+pub mod text_pointer;
 
 use iced::Task;
 use iced::window::{Direction, Id};

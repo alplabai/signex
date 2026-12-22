@@ -96,10 +96,14 @@ fn mm_field<'a>(
         input = input.on_input(on_input);
     }
     let mut line = row![input].spacing(SP.xs).align_y(Alignment::Center);
-    if let Some(unit) = unit {
-        line = line.push(text(unit).size(TS.caption).boxed());
-    }
-    line.boxed()
+    let Some(unit) = unit else {
+        // Copies and Start are whole numbers.
+        return line.boxed();
+    };
+    line = line.push(text(unit).size(TS.caption).boxed());
+    // A length: the keypad's decimal key types `.` on a comma layout too
+    // (#2182).
+    signex_widgets::numpad_point::numpad_point(line.boxed())
 }
 
 fn header<'a>(
@@ -872,5 +876,92 @@ mod tests {
         assert!(!state.can_paste());
         assert!(texts_with_offset_x("1,27").contains(&reason));
         assert!(!texts_with_offset_x("1.27").contains(&reason));
+    }
+
+    /// The text the keypad's decimal key types on a comma layout into the
+    /// field showing "77" once `set` has put it there in `mode` (#2182).
+    fn keypad_decimal_typed(
+        mode: PlaceMode,
+        set: impl Fn(&mut SmartPasteState),
+        text_of: impl Fn(SmartPasteMsg) -> Option<String>,
+    ) -> String {
+        let mut state = SmartPasteState::new(std::path::PathBuf::from("a.snxsch"), 10.0);
+        state.mode = mode;
+        set(&mut state);
+        let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+        let size = Size::new(880.0, 600.0);
+        let messages = crate::keypad_probe::keypad_decimal_in(
+            || {
+                view(
+                    &state,
+                    (size.width, size.height),
+                    &tokens,
+                    I18n::en_us_ref(),
+                )
+            },
+            size,
+            "77",
+        );
+        crate::keypad_probe::last_typed(messages, text_of)
+    }
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in
+    /// Offset X.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_the_offset_x() {
+        let typed = keypad_decimal_typed(
+            PlaceMode::Offset,
+            |s| s.offset_x = "77".into(),
+            |m| match m {
+                SmartPasteMsg::OffsetXEdited(text) => Some(text),
+                _ => None,
+            },
+        );
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+    }
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in
+    /// Offset Y.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_the_offset_y() {
+        let typed = keypad_decimal_typed(
+            PlaceMode::Offset,
+            |s| s.offset_y = "77".into(),
+            |m| match m {
+                SmartPasteMsg::OffsetYEdited(text) => Some(text),
+                _ => None,
+            },
+        );
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+    }
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in the
+    /// array's Step X.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_the_step_x() {
+        let typed = keypad_decimal_typed(
+            PlaceMode::Array,
+            |s| s.step_x = "77".into(),
+            |m| match m {
+                SmartPasteMsg::StepXEdited(text) => Some(text),
+                _ => None,
+            },
+        );
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+    }
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in the
+    /// array's Step Y.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_the_step_y() {
+        let typed = keypad_decimal_typed(
+            PlaceMode::Array,
+            |s| s.step_y = "77".into(),
+            |m| match m {
+                SmartPasteMsg::StepYEdited(text) => Some(text),
+                _ => None,
+            },
+        );
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
     }
 }

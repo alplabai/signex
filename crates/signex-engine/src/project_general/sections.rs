@@ -318,6 +318,11 @@ impl SectionsSnapshot {
         }
     }
 
+    /// The Requirements list this snapshot restores.
+    pub(super) fn requirements(&self) -> &[RequirementEntry] {
+        &self.requirements
+    }
+
     pub(super) fn restore(self, data: &mut ProjectData) {
         data.restore_sheet_order(&self.sheet_order);
         data.restore_library_order(&self.library_order);

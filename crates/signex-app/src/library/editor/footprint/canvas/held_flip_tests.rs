@@ -45,6 +45,7 @@ fn pressed(key: Key, code: Code, repeat: bool) -> (bool, Option<FootprintEditorM
         &keyboard::Modifiers::empty(),
         None,
         repeat,
+        false,
     ) else {
         return (false, None);
     };

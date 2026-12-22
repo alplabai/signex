@@ -368,6 +368,7 @@ fn a_superseded_save_as_neither_rekeys_nor_marks_clean() {
             sequence: 0,
             result: Ok(signex_app::persist::SaveOutcome::Superseded),
             recovery_hold: None,
+            run_inside: None,
         },
     )));
 

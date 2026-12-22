@@ -556,6 +556,57 @@ fn an_empty_list_and_a_malformed_one_change_nothing() {
     assert!(app.document_state.agent_edits.labels.is_empty());
 }
 
+fn preview(app: &mut Signex, file: &str, edits: Value) -> Value {
+    let operands = [
+        format!("document={}", path(file).display()),
+        format!("expect_revision={}", revision(app, file)),
+        format!("edits={edits}"),
+    ];
+    match run(app, "preview_edits", &operands) {
+        CommandOutcome::Answered(answer) => answer,
+        other => panic!("preview_edits was not answered: {other:?}"),
+    }
+}
+
+/// The keys of an answer, less `nets` and `warnings`, which come only when
+/// they hold something.
+fn answer_keys(answer: &Value) -> Vec<String> {
+    let object = answer.as_object().expect("an answer object");
+    let mut keys: Vec<String> = (object.keys())
+        .filter(|key| !matches!(key.as_str(), "nets" | "warnings"))
+        .cloned()
+        .collect();
+    keys.sort();
+    keys
+}
+
+/// docs/AGENT_EDITS.md, "Edits within a call": a call that changed nothing
+/// answers `edit_steps: []`, an empty list too; an empty preview answers the
+/// keys a preview that runs edits does.
+#[test]
+fn an_empty_list_answers_the_keys_of_a_list_that_ran() {
+    let mut app = app_at_work();
+    let empty = applied(&mut app, "b.snxsch", json!([]));
+    assert_eq!(empty["edit_steps"], json!([]), "{empty}");
+    let ran = applied(
+        &mut app,
+        "b.snxsch",
+        json!([{"id": "place_junction", "args": {"at": [20, 20]}}]),
+    );
+    let mut ran_keys = answer_keys(&ran);
+    ran_keys.retain(|key| key != "label");
+    assert_eq!(answer_keys(&empty), ran_keys, "{empty} / {ran}");
+
+    let empty = preview(&mut app, "b.snxsch", json!([]));
+    let ran = preview(
+        &mut app,
+        "b.snxsch",
+        json!([{"id": "place_junction", "args": {"at": [24, 24]}}]),
+    );
+    assert_eq!(empty["edits"], 0, "{empty}");
+    assert_eq!(answer_keys(&empty), answer_keys(&ran), "{empty} / {ran}");
+}
+
 /// Noon plus `minute` minutes on a fixed day, in the local zone.
 fn clock_at(minute: u32) -> crate::io_ports::Clock {
     use chrono::TimeZone;

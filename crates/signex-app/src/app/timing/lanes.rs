@@ -130,14 +130,20 @@ fn lane_net_names(app: &Signex, path: &Path) -> NetNames {
     };
     let mut project_names: Vec<String> = Vec::new();
     let walk = app.project_walk(project);
+    let mut unread = walk.closed.unread;
     for other in walk.open.iter().filter(|other| other.as_path() != path) {
         let Some(engine) = docs.engines.get(other) else {
             continue;
         };
+        // In a headless run an open sheet outside its folders counts as
+        // one that could not be read.
+        if !docs.run_sheets.reads(other) {
+            unread += 1;
+            continue;
+        }
         project_names.extend(names_of(other.as_path(), engine).iter().cloned());
     }
     project_names.extend(walk.closed.names().cloned());
-    let unread = walk.closed.unread;
     NetNames::new(sheet.iter().cloned(), project_names).with_closed_sheets(unread)
 }
 

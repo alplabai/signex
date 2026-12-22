@@ -1,9 +1,11 @@
 //! #3571: the libraries a request on the agent channel may name. A run reaches
 //! the libraries its `document`'s project lists in `project.data.libraries`,
-//! and no other open project's. The window and a headless run keep every open
-//! library (`agent.serving` is false for them); a headless run reads a
-//! relative path only against its own project (`library_named`, #4048).
-//! Rules: `docs/AGENT_SOCKET.md`, "Library scope".
+//! and no other open project's. The window keeps every open library
+//! (`agent.serving` is false for it). A headless run reads a relative path
+//! only against its own project (`library_named`, #4048), and its command
+//! client reads no library outside the run's folders (`library_run_scope`).
+//! Rules: `docs/AGENT_SOCKET.md`, "Library scope"; `docs/CLI.md`, "Only this
+//! run's folders are shown".
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -12,6 +14,7 @@ use signex_types::project::LibraryEntry;
 use uuid::Uuid;
 
 use super::library_named::{Base, library_base_in_scope};
+use super::library_run_scope::run_reads;
 use super::{CommandArgs, OperandValue};
 use crate::app::Signex;
 use crate::app::project_sheets::lexically_normalize;
@@ -45,9 +48,17 @@ fn project_lists(project: &LoadedProject, library: &OpenLibrary) -> bool {
 /// the path of its `.snxlib` file or folder (a relative one read from the
 /// project folder).
 fn entry_names(project: &LoadedProject, entry: &LibraryEntry, library: &OpenLibrary) -> bool {
-    if entry.library_id == Some(library.library_id) {
-        return true;
-    }
+    entry.library_id == Some(library.library_id) || entry_names_by_path(project, entry, library)
+}
+
+/// Whether the library `entry` of `project` names `library` by the path of
+/// its `.snxlib` file or folder (a relative one read from the project
+/// folder).
+pub(super) fn entry_names_by_path(
+    project: &LoadedProject,
+    entry: &LibraryEntry,
+    library: &OpenLibrary,
+) -> bool {
     let fold = fold_of(Some(project));
     let key = |path: &Path| path_key_with(&lexically_normalize(path), fold);
     let listed = key(&project.dir().join(&entry.path));
@@ -62,8 +73,9 @@ impl Signex {
         library_scope_project(self, args)
     }
 
-    /// Whether the request `args` may use `library`: always off the agent
-    /// channel; on it, only when the scoping project lists the library.
+    /// Whether the request `args` may use `library`: on the socket channel
+    /// only when the scoping project lists the library; in a headless run
+    /// only when [`run_reads`] does; in the window always.
     pub(crate) fn library_in_scope(&self, library: &OpenLibrary, args: &CommandArgs) -> bool {
         library_in_scope(self, library, args)
     }
@@ -94,7 +106,8 @@ impl Signex {
         project_library_ids(self, project)
     }
 
-    /// [`Self::project_library_ids`] of the project the request `args` names.
+    /// [`Self::project_library_ids`] of the project the request `args` names,
+    /// narrowed to what a headless run's command client may read.
     pub(crate) fn library_scope_ids(&self, args: &CommandArgs) -> Option<HashSet<Uuid>> {
         library_scope_ids(self, args)
     }
@@ -109,10 +122,18 @@ impl Signex {
         names_in_scope(self, allowed)
     }
 
-    /// The open libraries' ids and files that the request may read: all of
-    /// them off the agent channel, the scoping project's on it.
+    /// The open libraries' ids and files that the request may read
+    /// ([`Self::library_in_scope`]): the ones an edit copies content from.
     pub(crate) fn scoped_open_library_roots(&self, args: &CommandArgs) -> Vec<(Uuid, PathBuf)> {
-        scoped_open_library_roots(self, args)
+        scoped_open_library_roots(self, args, library_in_scope)
+    }
+
+    /// The open libraries' ids and files a check of the project reads: all
+    /// of them off the agent channel, the scoping project's on it. A
+    /// headless run checks with every library its project lists, so the
+    /// check reports what it always did.
+    pub(crate) fn checked_library_roots(&self, args: &CommandArgs) -> Vec<(Uuid, PathBuf)> {
+        scoped_open_library_roots(self, args, project_scope_lists)
     }
 
     /// Whether the request `args` may be told the libraries `project`
@@ -178,11 +199,17 @@ pub(super) fn agent_channel_scope<'app>(
         .then(|| args.and_then(|args| library_scope_project(app, args)))
 }
 
-fn library_in_scope(app: &Signex, library: &OpenLibrary, args: &CommandArgs) -> bool {
+/// Whether the request `args` may use `library` by the socket channel's
+/// project rule alone: always off the channel.
+fn project_scope_lists(app: &Signex, library: &OpenLibrary, args: &CommandArgs) -> bool {
     match agent_channel_scope(app, Some(args)) {
         None => true,
         Some(scope) => scope.is_some_and(|project| project_lists(project, library)),
     }
+}
+
+fn library_in_scope(app: &Signex, library: &OpenLibrary, args: &CommandArgs) -> bool {
+    project_scope_lists(app, library, args) && run_reads(app, library)
 }
 
 fn open_library_scoped<'app>(
@@ -220,7 +247,7 @@ fn project_library_ids(app: &Signex, project: Option<&LoadedProject>) -> Option<
 }
 
 fn library_scope_ids(app: &Signex, args: &CommandArgs) -> Option<HashSet<Uuid>> {
-    app.project_library_ids(app.library_scope_project(args))
+    app.client_project_library_ids(app.library_scope_project(args))
 }
 
 fn names_in_scope(
@@ -240,11 +267,19 @@ fn names_in_scope(
         .collect()
 }
 
-fn scoped_open_library_roots(app: &Signex, args: &CommandArgs) -> Vec<(Uuid, PathBuf)> {
+/// Whether the request `args` may read a library: [`library_in_scope`] or
+/// [`project_scope_lists`].
+type LibraryRule = fn(&Signex, &OpenLibrary, &CommandArgs) -> bool;
+
+fn scoped_open_library_roots(
+    app: &Signex,
+    args: &CommandArgs,
+    may_read: LibraryRule,
+) -> Vec<(Uuid, PathBuf)> {
     app.library
         .open_libraries
         .iter()
-        .filter(|library| app.library_in_scope(library, args))
+        .filter(|library| may_read(app, library, args))
         .map(|library| (library.library_id, library.root.clone()))
         .collect()
 }

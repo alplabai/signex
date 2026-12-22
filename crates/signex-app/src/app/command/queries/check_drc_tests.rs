@@ -39,11 +39,16 @@ fn track(n: u128, net: u32, a: (f64, f64), b: (f64, f64)) -> Segment {
 
 /// Nets GND, VCC, SIG and AUX on the Standard setup (0.15 mm clearance):
 /// GND and VCC 0.1 mm apart (a clearance), AUX over GND (a short), SIG
-/// 0.6 mm from VCC (clean).
+/// 0.6 mm from VCC (clean). An outline well clear of the copper, so the
+/// checks here are not about a missing outline (#4095).
 pub(super) fn sample_board() -> PcbBoard {
     let mut board = signex_types::project::SetupProfile::Standard
         .pcb(2)
         .new_board();
+    board.outline = [(-20.0, -20.0), (30.0, -20.0), (30.0, 20.0), (-20.0, 20.0)]
+        .into_iter()
+        .map(|(x, y)| Point::new(x, y))
+        .collect();
     board.nets = [(1, "GND"), (2, "VCC"), (3, "SIG"), (4, "AUX")]
         .into_iter()
         .map(|(number, name)| NetDef {

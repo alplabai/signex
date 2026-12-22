@@ -22,7 +22,7 @@ use signex_types::schematic::InstancePath;
 use uuid::Uuid;
 
 use super::{CreateRoomsMsg, answer};
-use crate::app::agent::WaitingCommand;
+use crate::app::agent::{RunFolders, WaitingCommand};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::project_sheets::ProjectSheetPlan;
 use crate::app::{Message, Signex};
@@ -286,15 +286,18 @@ pub(crate) fn create_rooms_by_operands(app: &mut Signex, args: &CommandArgs) -> 
     };
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
-    let task = read_sheets_for(plan, project_dir, waiting, path, request);
+    let run = app.run_folders().cloned();
+    let task = read_sheets_for(plan, project_dir, run, waiting, path, request);
     (CommandOutcome::Deferred { ticket }, task)
 }
 
 /// Read the sheets for a command run with operands; it is answered when
-/// they land (`CreateRoomsMsg::SheetsReadFor`).
+/// they land (`CreateRoomsMsg::SheetsReadFor`). `run`, a headless run's
+/// folders: a project with a sheet outside them is refused whole.
 fn read_sheets_for(
     plan: ProjectSheetPlan,
     project_dir: PathBuf,
+    run: Option<RunFolders>,
     waiting: WaitingCommand,
     board: PathBuf,
     request: RoomsRequest,
@@ -302,7 +305,7 @@ fn read_sheets_for(
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
-                super::update::sheet_members(plan, &project_dir)
+                super::update::sheet_members(plan, &project_dir, run.as_ref())
             })
             .await
             .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))

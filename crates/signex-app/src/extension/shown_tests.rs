@@ -102,7 +102,8 @@ fn close(app: &mut Signex) {
 /// Draw the panel and give back what its view context said.
 fn read_in_panel(app: &Signex, seen: &Seen) -> (bool, Option<&'static str>) {
     let tokens = &app.document_view.panel_ctx.tokens;
-    let cx = ViewContext::new(tokens, app.ui_state.i18n.as_ref());
+    let now = app.extensions().agent_connections();
+    let cx = ViewContext::new(tokens, app.ui_state.i18n.as_ref(), now);
     let drawn = app.extensions().view_panel(panel(app), cx);
     drop(drawn);
     seen.lock()

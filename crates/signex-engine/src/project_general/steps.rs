@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use signex_types::project::ProjectData;
+use signex_types::project::{ProjectData, RequirementEntry};
 
 use super::{GeneralSnapshot, ProjectGeneralHistory};
 use crate::provenance::{
@@ -50,6 +50,27 @@ impl ProjectGeneralHistory {
     /// yet. Returns how many took it.
     pub fn stamp_steps_after(&mut self, mark: StepMark, provenance: &Arc<StepProvenance>) -> usize {
         stamp_history_after(&mut self.history, mark, provenance)
+    }
+
+    /// Whether the next step (`undo`, else redo) puts the design rules
+    /// back too: a fab tier step (#2311).
+    pub fn next_step_moves_rules(&self, undo: bool) -> bool {
+        (self.next_step(undo)).is_some_and(|step| step.snapshot.rules.is_some())
+    }
+
+    /// The Requirements list the next step (`undo`, else redo) leaves;
+    /// `None` when there is no such step.
+    pub fn next_step_requirements(&self, undo: bool) -> Option<&[RequirementEntry]> {
+        (self.next_step(undo)).map(|step| step.snapshot.sections.requirements())
+    }
+
+    fn next_step(&self, undo: bool) -> Option<&GeneralStep> {
+        let steps = if undo {
+            self.history.undo_steps()
+        } else {
+            self.history.redo_steps()
+        };
+        steps.last()
     }
 
     /// The applied steps whose last application left a revision after

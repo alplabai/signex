@@ -146,7 +146,8 @@ without a version bump, and a downstream that sends one carries that risk.
 Preferences, "Allow agent connections" among them, and answers an agent.
 From every `Task` an extension's `update` returns (the extension's, a
 panel's, a full-window surface's, a title bar item's, and the one answering
-a `ContextChanged` or a `NewProjectClosed`) the application lets through, of
+a `ContextChanged`, a `NewProjectClosed` or a `FullWindowSurfaceLeft`) the
+application lets through, of
 `Message::Preferences`, only `PreferencesMsg::Open`, `PreferencesMsg::Nav`
 and, under `PreferencesMsg::Inner`, `PrefMsg::Nav`, `PrefMsg::NavSearchChanged`
 and `PrefMsg::Noop`; it lets no `Message::Agent` through (an approval answer
@@ -212,6 +213,11 @@ if let Some(changed) = message.payload::<ContextChanged>() {
 - **Headless runs** draw no frame, so no `ContextChanged` is sent there.
 - **Not read without extensions.** With no extension installed the context
   is never read, so the application does no work for it.
+- **Agent connections are not part of it.** Whether "Allow agent
+  connections" is on and whether a command client can attach reach an
+  extension as their own `AgentConnectionsChanged` notice, at the same frame
+  after the `ContextChanged` (see "When agent connections change" under
+  "Asking for agent connections").
 
 ## Reading open documents {#reading-open-documents}
 
@@ -550,9 +556,10 @@ square, as before; a round item gets its open ring from the title bar
 Only the host makes a `ViewContext`. A test that draws a view hook itself
 (a whole panel page, say, in an `iced_test::Simulator`) makes one with
 `ViewContext::for_tests(&tokens, &i18n)` under the `__internal_tests`
-feature (#3945): an empty active context, no New Project draft and no open
-documents. Like `RequestSurface::window_for_tests`, it is for tests, not
-part of the extension contract. `crates/signex-app/tests/extension_view_context.rs`
+feature (#3945): an empty active context, no New Project draft, no open
+documents, and agent connections off and not listening. Like
+`RequestSurface::window_for_tests`, it is for tests, not part of the
+extension contract. `crates/signex-app/tests/extension_view_context.rs`
 draws a page this way.
 
 #### Esc in a surface {#surface-escape}
@@ -595,7 +602,9 @@ The message is routed as one the view sent: make it with
 `update`. A task that `update` returns passes the same guard as any other
 (see "What `update` may not send"). Return `None` while nothing of the
 surface's own is open, or the Esc never leaves the surface and never resets
-the tool. A Start-screen section is not asked.
+the tool. A Start-screen section is not asked. A full-window surface that
+only resets its state when it is left reads `FullWindowSurfaceLeft` in its
+`update` (see "Full-window surfaces") and returns `None` from `escape`.
 
 #### Files dropped on a surface {#surface-file-drop}
 
@@ -656,6 +665,17 @@ with `KeyPress::new(key, modifiers).with_repeat(repeat)`.
 does not see the key. `None`, the default, leaves it to the keymap, so a
 view that does not implement the method changes nothing. A Start-screen
 section, a title bar item and a Project Options section are not asked.
+
+#### The text pointer {#surface-text-pointer}
+
+An extension's text boxes get the app's text pointer with nothing to do
+(#4194). On Windows, when the person has no text pointer of their own, the
+host shows its own outlined I-beam over every widget in any window that asks
+for `mouse::Interaction::Text` (`text_input`, `text_editor`, a combo box), in
+a dropdown or menu the view opens too. A view does not set the pointer itself
+for a text box; a view that asks for another pointer keeps it, except in a
+nested or overlapping sibling overlay over a text box (a known limit:
+`docs/RENDERING_RULES.md`, "Text pointer").
 
 ### Dock panels
 
@@ -999,16 +1019,35 @@ so those two behave as before.
   card then clips the content to its bounds. The clip is the card's
   rectangle, not its rounded corners: content drawn into a corner shows
   past the curve, so round or inset whatever reaches a corner. The card's
-  corner radius is 12 px (the dialog radius) inside a 1 px border, so a
-  strip at a corner matches it with an 11 px radius. Without it
+  corner radius is 10 px (the card radius) inside a 1 px border, so a
+  strip at a corner matches it with a 9 px radius. Without it
   the card pads its content as before.
   `TitleBarItemShape::has_popover_padding` reads it back.
+- **Menu popover.** `with_menu_popover()` is for a popover that is a list
+  of menu rows (#4171): the card pads its content by 4 px on every side,
+  the inset of a menu's rows, instead of the padding it gives other
+  content, and does not clip. It is a third choice beside the padded card
+  (the default) and `without_popover_padding()`; the later of the two
+  calls wins. `TitleBarItemShape::is_menu_popover` reads it back.
+- **Popover card.** Every item's popover card is a floating card, like the
+  floating menus: the raised fill (`raised`, white in the light theme)
+  inside a 1 px border, corner radius 10, the floating shadow. Its top
+  edge is 34 px from the window's top, over the title bar's bottom 4 px.
 - **Look.** An item drawn with its text, or split, is one framed control
   24 px tall, like a text field: the field fill inside a 1 px border of the
   field border colour, corner radius 6. A split item's body and arrow share
   that one fill and outline, with a 1 px line between them; each part shows
-  its own hover and press inside it. A square item, and an item dropped back
-  to its square, has no frame or fill at rest.
+  its own hover and press inside it. With its text, the item is 8 px from
+  its frame to a 14 px icon centred in the default control, 5 px from the
+  icon to the text and 8 px after the text: the text's width plus 35. A
+  control added with its own width gives up 1 px beside the text in the
+  same way, but its cell beside the text is never narrower than the 14 px
+  icon with 5 px either side: a control narrower than 28 px is as wide as
+  the default one beside its text (the text's width plus 35), so its icon
+  is never clipped. A split item's arrow is 23 px wide: the 1 px line, 4 px, a
+  14 px chevron, 4 px. A square item, and an item dropped back to its
+  square, has no frame or fill at rest; a square item keeps its 28 px
+  square.
 - **Narrow windows.** With items on the bar, the title bar runs out of room
   in this order: the search field leaves the window's centre and moves
   left; it shrinks from 400 px to 330 px; the items sized to their content
@@ -1081,7 +1120,9 @@ what its `ViewContext` reads (#4039). Each is pure, like `control`.
 - **On.** An item that is on, for a mode that is on, is drawn in the
   theme's selected fill and ink (`selected`, `selected_ink`), the look of a
   selected chip or tab: the square, or the one frame of an item sized to
-  its content or split, its text and arrow in the selected ink. Off, the
+  its content or split, its text and arrow in the selected ink. A framed
+  item that is on shows the selected fill alone, with no outline round it;
+  a split item keeps the line between body and arrow (#4171). Off, the
   default, a square has no fill and a framed item the field fill. Hovered,
   pressed or with its popover open, a part of a framed item that is on
   takes the theme's hover for a selected fill (`selected_hover`) over the
@@ -1314,9 +1355,10 @@ the setting's Preferences help text, Cancel and Turn on. Esc is Cancel and
 Enter does nothing. Turn on is greyed and takes no click for 400 ms after the
 confirm opens, so a click meant for what was under it does not answer it.
 Only the person's Turn on turns agent connections on, and it saves the
-choice as Preferences Save does. The extension is not sent the answer, and
-an extension's task cannot send it: it is withheld like the other
-Preferences messages.
+choice as Preferences Save does. An extension's task cannot send the answer:
+it is withheld like the other Preferences messages. What the answer did
+reaches every installed extension as a notice, the same as a change made in
+Preferences (see "When agent connections change" below).
 
 The ask does nothing while agent connections are on or the confirm is open.
 Once the person presses Cancel (or Esc) after those 400 ms, no extension's
@@ -1335,10 +1377,67 @@ headless run. Whether it ran for an agent is captured when the host calls
 `update`, so a `Task` from that `update` that sends the ask later is refused
 too. The origin does not travel with a `Message::Extension`, though: when an
 extension relays its own `Message::Extension` from such an `update`, or its
-`update` is reached through a context change or a branch switch's replay,
-that `update` runs as the person's, and an ask from it opens the confirm
-(the person still has to press Turn on). Carrying the origin on
-`Message::Extension` closes this gap (#4043, #4045).
+`update` is reached through a context change, an agent connections notice
+or a branch switch's replay, that `update` runs as the person's, and an ask
+from it opens the confirm (the person still has to press Turn on). Carrying
+the origin on `Message::Extension` closes this gap (#4043, #4045).
+
+##### When agent connections change {#agent-connections-changed}
+
+Each installed extension's `update` receives a `Message::Extension` with an
+`AgentConnectionsChanged` payload when "Allow agent connections" or its
+listener changes (#4179). Its fields:
+
+| Field | What it holds |
+|---|---|
+| `on: bool` | The setting as committed: by Preferences Save or the confirm's Turn on. A draft not saved, and the confirm's Cancel, change nothing. |
+| `listening: bool` | A command client can attach now: the listener is up and the registry entries name it, so a client that attaches on the notice finds it. |
+
+- **Order.** Turning the setting on sends `{ on: true, listening: false }`,
+  then `{ on: true, listening: true }` once a client can attach. Turning it
+  off sends one notice, `{ on: false, listening: false }`. A listener that
+  fails while the app listens sends `{ on: true, listening: false }` (one
+  that fails before its first registry write lands sends nothing, as
+  nothing changed); its restart sends
+  `{ on: true, listening: true }` again once its registry entries are
+  written. A registry write that fails while the app listens takes nothing
+  back.
+- **Timing.** Like the context change, a notice is sent at the next frame,
+  after that frame's `ContextChanged`. One notice per change of either
+  value: a change undone within a frame, and a restart attempt that changes
+  nothing, send nothing.
+- **At start.** The values begin as off and not listening, so with the
+  setting on at launch the first notice is `{ on: true, listening: false }`,
+  then `{ on: true, listening: true }` once the app listens. An app that
+  lists no projects, such as a headless run, never listens.
+- **The current values.** `ViewContext::agent_connections()` gives them to
+  every view the host draws or asks: a panel, a full-window surface and its
+  status readout, a Start-screen row or section, a title bar item and its
+  popover, a New Project step, a Project Options section, and the Esc, key
+  and file drop answers. No view reads "off, not listening" because the
+  host left the values out; only `ViewContext::for_tests` reads that
+  default. `ExtensionHost::agent_connections()` gives them to the code
+  that holds the host. Both return an `AgentConnections` with the same two
+  fields.
+- **Made by the application.** Both structs carry `#[non_exhaustive]`: an
+  extension reads their fields by name, with `..`, and cannot make one.
+- **Not read without extensions.** With no extension installed the values
+  are never read and nothing is sent.
+
+```rust
+use signex_app::extension::AgentConnectionsChanged;
+
+fn update(&mut self, message: ExtensionMsg) -> Task<Message> {
+    if let Some(&AgentConnectionsChanged { on, listening, .. }) = message.payload() {
+        self.agent = (on, listening);
+        return if listening { self.read_again() } else { Task::none() };
+    }
+    Task::none()
+}
+```
+
+An extension that shows a "turn on agent connections" state reads again on
+`listening: true`, on either path, with no polling of the registry.
 
 ### Canvas marks
 
@@ -1368,9 +1467,15 @@ A `CanvasMark` has an anchor, a style and a tone:
   point of the document. `MarkAnchor::Ghost { min_x_mm, min_y_mm,
   max_x_mm, max_y_mm }` (#3896): where a removed object was, its last
   outline as a box in document mm (see "Ghost marks").
+  `MarkAnchor::Objects(vec![a, b, …])`: several objects framed together,
+  one box around every one the document holds, so one `Group` mark spans
+  them all, each part with its shown texts, in the look of a group on one
+  object. Ids the document does not hold are left out; with none held the
+  mark is not drawn.
 - **Style.** `Outline` (a line around the object, a ring around a point),
   `Tint` (a wash over the object, a dot on a point), `Badge(text)` (a pill at
-  the object's top right) and `Note(text)` (a pin and the text in a box
+  the object's top right, filled with the tone, its label in the theme's
+  on-accent ink) and `Note(text)` (a pin and the text in a box
   beside it). Texts are `Translatable`s, rendered in the window's language.
   `Group` (#4150) draws a faint wash of the tone (about 9 % alpha) inside a
   1 px box in the tone, dashed 4 on 3 off (finer than the 5 / 3 of the
@@ -1380,14 +1485,24 @@ A `CanvasMark` has an anchor, a style and a tone:
   and parameter texts with the body, so it frames the part rather than
   tracing the body; both grow with the Text size preference.
   It marks a group of objects, such as edits a command client made that
-  the person has not kept yet. On a point it is a ring.
+  the person has not kept yet. On a point it is a ring. On the schematic
+  canvas the wash is drawn under the content, so the objects keep their
+  own colours, and the dashed line over it (#4189); on the board canvas
+  the wash stays over the content. On both, all `Group` marks of one ink
+  are one area: their washes are filled once, so an overlap is no darker,
+  and boxes that meet share one dashed line around the area they cover,
+  with none inside it; marks of different inks keep their own areas. An
+  area's line is drawn in the place of its last `Group` mark, so a mark
+  listed between two joined groups lies under the line.
 - **Tone.** `Accent` (the default), `Info`, `Warning`, `Error` or
   `Success` (#4039): the Graphite theme's status tokens, so marks follow
   the theme. `Success` is the theme's `success` ink with its soft fill
   (`ok_soft`).
 
 The schematic and board canvases draw the marks of the document they show on
-a layer of their own, above the content and below the selection, placed with
+a layer of their own, above the content and below the selection (the
+schematic canvas draws the `Group` washes on a layer under the content),
+placed with
 the canvas's camera every frame, so they follow zoom and pan. With no mark
 on a document no layer is drawn. Marks are never written to the document,
 its undo history or any file, and a save, an undo or a revision never sees
@@ -1528,6 +1643,16 @@ fill and hairline at the small (chip) radius, 6 px, with its gaps taken
 from the spacing scale. With several extensions showing a legend
 on one canvas, their cards stack upwards in install order, the first on
 top. Nothing in a legend takes a press: a click falls through to the canvas.
+On a canvas with the zoom pill and the Home button in its bottom-right
+corner (the main window's sheet or 2D board, or a tiled window's focused
+pane) the legend keeps clear of both (#4191): its right edge stops one
+body size left of Home, and a row too long for that room wraps; on a
+canvas too narrow for a legend beside them (less room than the two take),
+the cards stack above them instead. On a canvas wide enough for both, and
+on one with no zoom pill, the legend is laid out as before.
+An extension's own view (a panel, a surface, a viewer it stacks a legend
+on) draws the same cards with `kit::canvas_legend` (see "Graphite kit
+pieces").
 
 A legend is view state, like marks and overlays: never in the document,
 its undo history or any file. It follows its document through a rename or a
@@ -1584,6 +1709,26 @@ key space with the extension's panels and Start-screen sections.
   the Esc first, and then the surface's own `escape` answer, if it gives
   one (see "Esc in a surface"). The command is enabled only while a surface
   is on screen.
+- The surface that stops being on screen is told (#4178), by any of those
+  leaves or when entering another surface replaces it: its own view
+  `update` receives a `Message::Extension` addressed to its key with a
+  `FullWindowSurfaceLeft` payload, whose `surface` names it. It comes once
+  per leave, after the workspace is put back, and only from the
+  application: the struct is `#[non_exhaustive]`, so an extension cannot
+  make one. The surface entered, a surface entered again while it is on
+  screen, a leave with no surface on screen and an Esc the surface's
+  `escape` takes send nothing; `Extension::update` and other extensions
+  receive nothing. The task the `update` returns passes the same guard as
+  any other (see "What `update` may not send"). A surface that keeps state
+  for one visit resets it there:
+
+  ```rust
+  fn update(&mut self, message: ExtensionMsg) -> Task<Message> {
+      if message.payload::<FullWindowSurfaceLeft>().is_some() {
+          *self = ReviewView::default(); // drop this visit's menu, picker, draft
+          return Task::none();
+      }
+  ```
 - The documents behind a surface are hidden, so a key typed in the main
   window does not reach them: only global shortcuts resolve there, and one
   whose command changes a document (Delete, Undo, Paste and the like) does
@@ -1710,9 +1855,42 @@ highlights as a dashed 1 px outline over a light tint of the outline colour
 mark. Until it is set the tint is the canvas marks' (0.35); a value outside
 0 to 1 is held to it, and one that is not a number changes nothing.
 `ViewerState::highlight_tint_alpha` reads it.
+`ViewerState::set_highlight_style(HighlightStyle::ReviewGroup)` draws each
+highlight as the editor canvas draws a `Group` mark: the same faint wash
+inside the same 1 px box dashed 4 on 3 off, with rounded corners, standing
+as far off the object, and on a part taking in its shown designator, value
+and parameter texts with the body. The pad and corners are sized at the
+text scale `ViewerState::set_text_scale` sets (pass `cx.text_scale()`);
+until one is set they are an outline's. The tint alpha does not apply to
+it. On a sheet and a board the wash is drawn under the drawing, so a
+symbol's body and lines keep their colours, and the dashed line over the
+drawing; groups whose boxes meet are one area with one wash and one dashed
+line around it, as on the canvas (#4189). A single library footprint,
+drawn with its backdrop in one pass, still takes the wash over it; a
+library symbol takes no highlight, its pins and graphics carrying no uuid.
+`ViewerState::set_highlight_ink(Some(color))` draws the highlights of
+any style in that ink, a review group's wash included; `None`, the
+default, draws them in the canvas selection colour.
+`ViewerState::highlight_ink` reads it.
+`ViewerState::set_highlight_tone(Some(MarkTone::Success))` draws the
+highlights of any style in the theme's ink of that `MarkTone` (the strong
+ink a canvas mark of that tone takes), worked out each time the highlights
+are drawn, as the editor canvas's marks are: the tone is the dark theme's
+when the paper of the `CanvasColors` passed to `view` is dark (its WCAG
+relative luminance under 0.5, whichever theme the colours come from), else
+the light theme's, so a theme change recolours them with no further call.
+The viewer's overlays and a board's ground take their theme by the same
+rule. An ink set with `set_highlight_ink` wins over the
+tone; with neither, the canvas selection colour. `None`, the default, sets
+no tone. `ViewerState::highlight_tone` reads it (#4171).
 `ViewerState::set_sheet_style(SheetStyle::Plain)` draws a sheet without its
-frame, zone marks and title block, over a dotted grid; the default,
-`SheetStyle::Framed`, is the sheet as above. A board ignores it.
+frame, zone marks and title block, and without the paper's fill and border,
+over a dotted grid that covers the whole viewer (#4188): the grid keeps the
+paper's origin, so a stop on the paper is where the framed sheet has it, and
+its pitch is the one the framed sheet picks for the paper in view, never
+coarser (with no paper in view, the one picked for the viewer). The default,
+`SheetStyle::Framed`, is the sheet as above, its grid on the paper only. A
+board ignores it.
 A host drives the view from its own keys or buttons with two constructors of
 `ViewerMsg`, fed to `ViewerState::update` like a published gesture:
 `ViewerMsg::pan_by(dx, dy)` pans by `dx`, `dy` screen pixels, and
@@ -2329,23 +2507,45 @@ module mirrors the application path it re-exports from and holds only the
 items below; they are the application's own items, the same look and
 behaviour:
 
-- `signex_app::extension::kit::{callout, card, chip, ghost, icon_button_of,
-  key_cap, preview_frame}`: at the kit's root, as the app names them: a
-  one-line notice, a card, a chip with an optional count, the ghost button
-  face, an icon button, a key cap, and a captioned preview frame.
+- `signex_app::extension::kit::{callout, card, canvas_chip_shell, chip,
+  ghost, icon_button_of, key_cap, preview_frame}`: at the kit's root, as the
+  app names them: a one-line notice, a card, the canvas chip shell, a chip
+  with an optional count, the ghost button face, an icon button, a key cap,
+  and a captioned preview frame.
 - `signex_app::extension::kit::icon_chip(tokens, i18n, glyph, label, count,
   is_on, on_press)`: the same chip with a monochrome glyph (an
   `iced::widget::svg::Handle`) before the label. The glyph is tinted with
   the chip's ink, so it follows the on, off and disabled colours of `chip`;
   the colours come from the one chip style of the kit, not from the caller.
   The pill is the same height as `chip`.
+- `signex_app::extension::kit::floating_card(tokens)`: the container style
+  of a card that floats over a view, the face the app's own menus and
+  popovers wear: the raised fill inside a 1 px border at the card radius,
+  with the floating shadow (#4190). Where `card` is the flat panel fill,
+  this is the face for an extension's menus and popovers, so they match
+  the app's beside them and follow a theme change with them. It is the
+  app's `signex_app::kit::chrome_faces::strips::floating_card_face`.
 - `signex_app::extension::kit::list_box::{list_box, status_pill,
   tone_pill}`: a list box of rows with dividers, the neutral status pill of
   a row, and a pill in a `PillTone`.
 - `signex_app::extension::kit::row_button::style`: the face of a selectable
-  row button (`style(tokens, selected)`).
+  row button (`style(tokens, selected)`), square (`DEFAULT_RADIUS`, 0).
+  `style_with_radius(tokens, selected, radius)` is the same face with its
+  fill's corners rounded to `radius` px; fills and inks are the same.
+- `signex_app::extension::kit::canvas_legend::{canvas_legend, LegendRow,
+  LegendGlyph}`: the canvas legend's cards (see "Canvas legend"), for an
+  extension's own view: `canvas_legend(tokens, text_scale, rows)` stacks one
+  card per `LegendRow` (its `glyph`, `text` and `ink`) in the bottom-left
+  corner of the area it fills, the first on top, and takes no press.
+  `LegendGlyph::Swatch` is the group mark's small dashed box,
+  `LegendGlyph::Svg(handle)` a monochrome glyph tinted with the row's ink.
 - `signex_app::extension::kit::callout::callout`: a one-line notice with
   its `DialogIcon`.
+- `signex_app::extension::kit::canvas_chip_shell(tokens)`: the container
+  style of the chrome that floats on a canvas at the chip radius, the shell
+  of the canvas legend's cards: the raised fill inside the border hairline
+  at the small radius (6 px), for `container(..).style(..)` (#4171). It
+  is the app's `signex_app::kit::surface::canvas_chip_shell`.
 - The card and the callout are thin wrappers over the shared widgets
   (#3879): the card is `signex_widgets::cards::card_with` at
   `CardWidth::Content` with the body ink, the callout is
@@ -2359,6 +2559,10 @@ behaviour:
   app's button faces, the ones `card_button` takes (see above).
 - `signex_app::extension::kit::button::{small, small_labelled}`: the small
   button face, and a small button with a label in a given face.
+- `signex_app::extension::kit::button::small_primary`: the primary face
+  (its fill and ink in every state) at the small button's corner radius,
+  the main action beside small buttons (#4171). It is the app's
+  `signex_app::kit::button::small_primary`.
 - `signex_app::extension::kit::unit_field::unit_field`: a value field with
   its unit.
 - `signex_app::extension::kit::form_face::checkbox_face`: the face of a
@@ -2397,9 +2601,9 @@ the enums `signex_app::extension` defines itself (`StartScreenSlot`,
 `TitleBarItemPart`, `SurfaceChrome`, `PanelChrome`, the canvas mark enums,
 `PanelTabStrip`, `LegendIcon`,
 `Requester`, `LibraryContent`, `WriteRefused`, `Closing`) and
-`DocumentContent`, which it re-exports, so a new variant is an addition: a
-`match` on one of them from another crate needs a
-`_` arm, and one without it does not compile. (The repository has no
+`DocumentContent` and the kit's `LegendGlyph`, which it re-exports, so a
+new variant is an addition: a `match` on one of them from another crate
+needs a `_` arm, and one without it does not compile. (The repository has no
 `compile_fail` doctest for this; the attribute is the guard.)
 
 The application's own enums the API re-exports or names, the root `Message`,
@@ -2432,6 +2636,13 @@ Additions since version 1; none raises `API_VERSION`.
 - `signex_widgets::data_table`: a read-only data table with text, link and
   pill cells, content or fixed column widths, and a header that stays in
   place over scrolling rows (#4128, see "Data table").
+- The agent connections notice and the current values, an addition; none
+  raises `API_VERSION`: the payload `AgentConnectionsChanged`, sent to every
+  installed extension's `update` when "Allow agent connections" or its
+  listener changes, `AgentConnections`, `ViewContext::agent_connections` and
+  `ExtensionHost::agent_connections` (#4179, see "When agent connections
+  change"). Both structs carry `#[non_exhaustive]`; no trait or existing
+  signature changes.
 
 ### Version 1
 
@@ -2652,6 +2863,12 @@ Additions in the next release; none raises the version.
 - The face of the editor tab's close button,
   `signex_app::extension::kit::button_faces::tab_close(tokens)` (#4125; see
   "Graphite kit pieces").
+- The canvas legend's cards for an extension's own view,
+  `signex_app::extension::kit::canvas_legend::{canvas_legend, LegendRow,
+  LegendGlyph}`, and a row button with rounded corners,
+  `kit::row_button::{style_with_radius, DEFAULT_RADIUS}`; `style` stays
+  square (see "Graphite kit pieces"). `LegendGlyph` is
+  `#[non_exhaustive]`.
 - Who started a request: `ExtensionMsg::requester`, `Requester` and the
   re-exported `PermissionClass` (#4045; see "Who asked"). Behaviour change:
   every `Message::Extension` an `update` returns now carries the requester
@@ -2722,6 +2939,64 @@ Additions in the next release; none raises the version.
   (#4147; see "Opening a document from a command client" and "Document
   holders"). Behaviour change: `open_document` is no longer refused for a
   command client, and the catalog row gains the optional `behind` operand.
+- One mark on several objects, `MarkAnchor::Objects(ids)`: one box around
+  all of them (see "Canvas marks"). `MarkAnchor` is `#[non_exhaustive]`,
+  so an extension that matches it already has a `_` arm. Behaviour change:
+  `MarkAnchor` is no longer `Copy` (it is `Clone`), since the new anchor
+  holds a list; an anchor used twice is cloned.
+- Behaviour change: a `Badge` mark's label is the theme's on-accent ink
+  (`primary_ink`), which reads on the pill's strong fill; it was the accent
+  text ink, copper on the copper pill. A canvas overlay pointer's label
+  takes the same ink.
+- The document viewer's review group, `HighlightStyle::ReviewGroup`, the
+  highlight ink, `ViewerState::set_highlight_ink` and `highlight_ink`, and
+  `ViewerState::set_text_scale` (see "Document viewer"). The defaults draw
+  as before.
+- A title bar popover of menu rows, padded 4 px:
+  `TitleBarItemShape::{with_menu_popover, is_menu_popover}` (#4171; see
+  "Title bar item"). The padded and the bare card keep their padding.
+  Behaviour change: every title bar popover card is the raised fill at the
+  card radius (10 px, was the dialog card's paper fill at 12 px), its top
+  34 px from the window's top (was 2 px below the 38 px bar); an item with
+  its text is the text plus 35 px wide (was plus 36.73), its icon 8 px
+  from the frame and 5 px from the text; a split item's arrow is 23 px
+  wide (was 16) with a 14 px chevron; a framed item that is on has no
+  outline.
+- The document viewer's highlight tone, `ViewerState::set_highlight_tone`
+  and `highlight_tone` (#4171; see "Document viewer"): the theme's ink of a
+  `MarkTone`, worked out when the highlights are drawn. A set ink wins;
+  with neither, the selection colour as before.
+- `signex_app::extension::kit::canvas_chip_shell`, the canvas chip shell,
+  at the kit's root next to `card` and `callout` (#4171; see "Graphite kit
+  pieces").
+- `signex_app::extension::kit::button::small_primary`, the small primary
+  button face, beside `primary`, `secondary` and `danger` (#4171; see
+  "Graphite kit pieces").
+- The document viewer decides the theme of its highlight tone, its overlays
+  and a board's ground by the luminance of the canvas paper (#4171; see
+  "Document viewer"). Behaviour change: a dark paper that is not the
+  Graphite Dark paper now takes the dark theme's inks; before, only the
+  Graphite Dark paper did.
+- Being told a full-window surface stopped being on screen:
+  `FullWindowSurfaceLeft` (#4178; see "Full-window surfaces").
+- Behaviour change: a plain document viewer (`SheetStyle::Plain`) draws its
+  grid over the whole viewer, aligned to the paper, and no paper fill or
+  border; a framed sheet is unchanged (#4188; see "Document viewer").
+- Behaviour change: a `Group` mark on the schematic canvas and a
+  `HighlightStyle::ReviewGroup` highlight on a viewed sheet or board draw
+  their wash under the drawing, the dashed line still over it; group boxes
+  of one ink are one area, one wash and one dashed line around the boxes
+  that meet, on the board canvas too, where the wash stays over the
+  content. A viewed library footprint keeps the wash over it (#4189; see
+  "Canvas marks" and "Document viewer"). No API type changes.
+- `signex_app::extension::kit::floating_card`, the floating card face of
+  the app's menus and popovers, at the kit's root next to `card` (#4190;
+  see "Graphite kit pieces").
+- Behaviour change: on a narrow sheet or board canvas, the canvas legend
+  keeps clear of the zoom pill and the Home button, its long rows wrapped,
+  or stacks above them when there is no room beside them; a wide canvas
+  and a canvas with no zoom pill are unchanged (#4191; see "Canvas
+  legend").
 
 ## Implementation notes (version 1 defaults)
 

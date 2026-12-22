@@ -613,3 +613,44 @@ fn a_taken_target_shows_its_translated_reason() {
     .into_string();
     assert_eq!(shown, expected);
 }
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in each
+/// PCB rule field of the form, each its own case.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_each_rule_field() {
+    use crate::app::new_project::NewProjectMsg;
+    use signex_types::project::PcbField;
+    let (mut app, _t) = crate::app::Signex::new();
+    let _ = app.update(crate::app::Message::Menu(
+        crate::menu_bar::MenuMessage::NewProject,
+    ));
+    let fields = [
+        (PcbField::Thickness, "71"),
+        (PcbField::Clearance, "72"),
+        (PcbField::TrackWidth, "73"),
+        (PcbField::ViaSize, "74"),
+        (PcbField::ViaDrill, "75"),
+    ];
+    let state = app.ui_state.new_project.as_mut().unwrap();
+    for (field, shown) in fields {
+        state.edit_rule(field, shown.into());
+    }
+    let state = app.ui_state.new_project.as_ref().unwrap();
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let i18n = signex_i18n::I18n::en_us();
+    for (field, shown) in fields {
+        let messages = crate::keypad_probe::keypad_decimal_in(
+            || super::customize::pcb_form(state, true, &i18n, &tokens),
+            iced::Size::new(900.0, 800.0),
+            shown,
+        );
+        let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+            NewProjectMsg::RuleEdited(f, text) if f == field => Some(text),
+            _ => None,
+        });
+        assert!(
+            typed.contains('.') && !typed.contains(','),
+            "{field:?}: {typed:?}"
+        );
+    }
+}

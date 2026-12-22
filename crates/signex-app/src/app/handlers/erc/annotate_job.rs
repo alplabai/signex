@@ -41,21 +41,26 @@ impl PassKind {
     }
 }
 
-/// What the read worker found. Only `Debug`: the completion clones what it uses.
-pub struct SheetsRead(ProjectSheetSet);
+/// What the read worker found, or why a headless run refuses the whole
+/// run (a sheet outside its folders). Only `Debug`: the completion clones
+/// what it uses.
+pub struct SheetsRead(Result<ProjectSheetSet, String>);
 
 impl SheetsRead {
-    /// Read `plan`'s sheets. Runs on a worker.
-    pub(super) fn assemble(plan: &project_sheets::ProjectSheetPlan) -> Self {
-        Self(plan.assemble())
+    /// Read `plan`'s sheets, keeping to a headless run's folders (`run`).
+    /// Runs on a worker.
+    pub(super) fn assemble(
+        plan: &project_sheets::ProjectSheetPlan,
+        run: Option<&crate::app::agent::RunFolders>,
+    ) -> Self {
+        Self(plan.assemble_within(run))
     }
 }
 
 impl std::fmt::Debug for SheetsRead {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SheetsRead")
-            .field("sheets", &self.0.sheets.len())
-            .finish()
+        let read = self.0.as_ref().map(|set| set.sheets.len());
+        f.debug_struct("SheetsRead").field("sheets", &read).finish()
     }
 }
 
@@ -292,8 +297,9 @@ fn begin_run_at(
         reprefix,
         waiting,
     }));
+    let run = app.run_folders().cloned();
     Ok(Task::perform(
-        crate::app::path_op_jobs::run_blocking(move || SheetsRead(plan.assemble())),
+        crate::app::path_op_jobs::run_blocking(move || SheetsRead::assemble(&plan, run.as_ref())),
         move |read| {
             Message::Annotate(AnnotateMsg::PassSheetsRead {
                 generation,
@@ -453,7 +459,13 @@ fn accept_read(
     result: &Result<SheetsRead, String>,
 ) -> Result<ProjectSheetSet, Refused> {
     let sheets = match result {
-        Ok(sheets) => &sheets.0,
+        Ok(SheetsRead(Ok(sheets))) => sheets,
+        // A sheet outside a headless run's folders: the whole run is
+        // refused before any sheet is numbered.
+        Ok(SheetsRead(Err(outside))) => {
+            app.refuse_run(kind.label(), &format!("{outside}. Nothing was changed."));
+            return Err(Refused::Reported);
+        }
         Err(why) => {
             return Err(Refused::Because(format!(
                 "the sheets could not be read ({why})"

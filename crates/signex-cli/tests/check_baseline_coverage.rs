@@ -12,7 +12,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 use support::{Live, pins_fixture, temp_root};
 
-use crate::board_route_coverage::{set_board, write_board};
+use crate::board_route_coverage::{set_board, write_outlined_board};
 use crate::check_erc::add_page;
 
 /// The five runs of one session: complete, complete, incomplete,
@@ -214,14 +214,15 @@ fn check_drc_qualifies_a_comparison_with_an_incomplete_run() {
     let (_guard, root) = temp_root();
     let fx = pins_fixture(&root);
     let board = fx.dir.join("board.snxpcb");
-    write_board(&board, true);
+    write_outlined_board(&board, true);
     set_board(&fx.project, "board.snxpcb");
     // A shelved pour is not checked; an unshelved one whose fill fails is
-    // a gap of the run.
+    // a gap of the run. The board has an outline: without one, every run
+    // would leave the part-outside-board rule unchecked (#4095).
     let session = session(
         &fx.project,
         |b| with_baseline("check_drc", json!({"document": "board.snxpcb"}), b),
-        |complete| write_board(&board, complete),
+        |complete| write_outlined_board(&board, complete),
     );
     session.assert_option_a("drc-note-pour-not-filled");
 }

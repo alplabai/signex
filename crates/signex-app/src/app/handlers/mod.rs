@@ -101,6 +101,8 @@ mod pcb_drc_check;
 pub(crate) mod pcb_drc_fix;
 #[cfg(test)]
 mod pcb_drc_note_parity_tests;
+#[cfg(test)]
+mod pcb_drc_outline_panel_tests;
 mod pcb_drc_results;
 #[cfg(test)]
 mod pcb_drc_results_tests;
@@ -138,6 +140,8 @@ mod pcb_drag_first_step_tests;
 #[cfg(test)]
 mod pcb_drc_tests;
 mod pcb_edit;
+#[cfg(test)]
+mod pcb_edit_rollback_tests;
 #[cfg(test)]
 mod pcb_edit_tests;
 mod pcb_filter_presets;

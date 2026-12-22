@@ -121,10 +121,8 @@ fn an_item_without_a_control_width_is_sized_as_before() {
     assert_eq!(control_w(square), ITEM_W);
     assert_eq!(square_h(square), ChromeMetrics::DEFAULT.field);
     assert_eq!(item_width(square, None), ITEM_W);
-    assert_eq!(
-        item_width(square.with_text(TEXT), Some(40.0)),
-        ITEM_W + 40.0 + TEXT_PAD_R
-    );
+    // #4171: 8 to the icon, the 14 px icon, 5 to the text, 8 after it.
+    assert_eq!(item_width(square.with_text(TEXT), Some(40.0)), 40.0 + 35.0);
     assert_eq!(item_width(square.split(), None), ITEM_W + ARROW_W);
     let (app, _, _) = app();
     assert_eq!(app.title_bar_item_sizes(None).width(0), ITEM_W);
@@ -138,9 +136,11 @@ fn an_item_added_with_a_control_width_is_that_wide_in_every_shape() {
     assert_eq!(control_w(sided), side);
     assert_eq!(square_h(sided), side, "a bare control is as high as wide");
     assert_eq!(item_width(sided, None), side);
+    // #4171: the control's cell gives up 1 px beside a text, as the
+    // default square's does (28 to 27).
     assert_eq!(
         item_width(sided.with_text(TEXT), Some(40.0)),
-        side + 40.0 + TEXT_PAD_R
+        side - 1.0 + 40.0 + TEXT_PAD_R
     );
     assert_eq!(item_width(sided.split(), None), side + ARROW_W);
     let (app, _, _) = app();
@@ -230,6 +230,7 @@ fn a_view_outside_the_title_bar_reads_no_item_open() {
     let cx = ViewContext::new(
         &app.document_view.panel_ctx.tokens,
         app.ui_state.i18n.as_ref(),
+        app.extensions.agent_connections(),
     );
     assert!(!cx.item_open);
 }

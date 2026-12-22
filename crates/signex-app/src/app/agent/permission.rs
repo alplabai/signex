@@ -398,7 +398,15 @@ fn agent_named_document(app: &mut Signex, args: &CommandArgs) -> Option<(String,
         return None;
     };
     let entry = app.resolve_document_target(target).ok()?;
-    Some((entry.name, entry.project.map(|p| p.path)))
+    // A project file (`revert` of its net-class and rules steps, #4078) is
+    // its own project.
+    let own = matches!(entry.key, Some(crate::app::DocumentKey::Project(_)));
+    let project = match entry.project {
+        Some(project) => Some(project.path),
+        None if own => entry.path,
+        None => None,
+    };
+    Some((entry.name, project))
 }
 
 fn admit_agent(

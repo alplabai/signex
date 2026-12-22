@@ -331,5 +331,13 @@ fn a_sheet_entry_end_names_only_that_pin_and_a_net_label_on_it_is_judged_across_
         "place_net_label",
         &["at=Charger.SDA", "text=OTHER", "allow_merge=true"],
     );
-    assert_eq!(outcome, CommandOutcome::Ran);
+    // #4052: given `allow_merge`, the label answers the rename it made.
+    let answer = match outcome {
+        CommandOutcome::Answered(answer) => answer,
+        other => panic!("not answered: {other:?}"),
+    };
+    let changes = answer["name_changes"].as_array().expect("name_changes");
+    assert_eq!(changes.len(), 1, "{answer}");
+    let after = changes[0]["after"].as_array().cloned().unwrap_or_default();
+    assert!(after.contains(&serde_json::json!("OTHER")), "{answer}");
 }

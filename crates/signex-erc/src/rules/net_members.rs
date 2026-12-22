@@ -16,6 +16,8 @@ const UNNAMED: &str = "(unnamed)";
 /// The members of one net on this sheet.
 #[derive(Default)]
 pub(super) struct NetMembers<'a> {
+    /// The net's root in the connectivity it was read from.
+    pub root: (i64, i64),
     /// Pins of ordinary parts, in symbol order. Pins on a no-connect marker
     /// are left out: they are isolated by design.
     pub pins: Vec<(&'a ErcSymbol, &'a ErcPin)>,
@@ -138,7 +140,10 @@ pub(super) fn net_members<'a>(
             net.leaves_sheet = true;
         }
     }
-    let mut nets: Vec<NetMembers> = nets.into_values().collect();
+    let mut nets: Vec<NetMembers> = nets
+        .into_iter()
+        .map(|(root, net)| NetMembers { root, ..net })
+        .collect();
     // Pins and ports by uuid, so the pin a finding is reported at does not
     // depend on document order.
     for net in &mut nets {

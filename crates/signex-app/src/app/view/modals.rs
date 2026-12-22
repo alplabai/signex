@@ -233,6 +233,9 @@ fn offset_field<'a>(
         .padding(crate::kit::inset::horizontal(SP.m))
         .align_x(iced::alignment::Horizontal::Right)
         .align_y(iced::alignment::Vertical::Center);
+    // An offset: the keypad's decimal key types `.` on a comma layout too
+    // (#2182).
+    let input = signex_widgets::numpad_point::numpad_point(input.boxed());
     column![
         text(label).size(TS.caption).color(muted),
         stack![input, unit_suffix],
@@ -712,6 +715,33 @@ mod tests {
             assert!(
                 texts.iter().any(|t| t == expected),
                 "{expected:?} not in {texts:?}"
+            );
+        }
+    }
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in ΔX
+    /// and in ΔY, each its own case.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_each_offset() {
+        use crate::app::{Message, MoveSelectionMsg};
+        let mut app = app_with_selection(1);
+        app.ui_state.move_selection.dx = "71".into();
+        app.ui_state.move_selection.dy = "72".into();
+        let window = iced::Size::new(360.0, 400.0);
+        for (shown, is_dx) in [("71", true), ("72", false)] {
+            let messages = crate::keypad_probe::keypad_decimal_in(
+                || app.view_move_selection_body(),
+                window,
+                shown,
+            );
+            let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+                Message::MoveSelection(MoveSelectionMsg::DxChanged(text)) if is_dx => Some(text),
+                Message::MoveSelection(MoveSelectionMsg::DyChanged(text)) if !is_dx => Some(text),
+                _ => None,
+            });
+            assert!(
+                typed.contains('.') && !typed.contains(','),
+                "{shown}: {typed:?}"
             );
         }
     }

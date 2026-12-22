@@ -67,6 +67,7 @@ fn a_save_as_rekey_moves_engine_tab_dirty_mark_and_windows_together() {
         sequence: 0,
         result: Ok(SaveOutcome::Written),
         recovery_hold: None,
+        run_inside: None,
     })));
 
     let engines = &app.document_state.engines;
@@ -118,4 +119,45 @@ fn a_panicking_save_as_keeps_the_engine_at_its_old_path() {
     assert_eq!(active_tab(&app).path, from);
     assert_eq!(active_tab(&app).title, "a");
     assert!(app.document_state.is_document_dirty(&from));
+}
+
+/// In a headless run a Save As lands with the verdict its write worker
+/// reached on the new path, and `update` keeps it without judging the path
+/// itself: here the folders hold no path, yet the worker said inside.
+#[test]
+fn a_save_as_keeps_the_verdict_its_worker_sent_on_the_new_path() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, from, to, revision) = app_with_dirty_sheet(dir.path());
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&calls);
+    app.limit_reads_to_run_folders(move |_| {
+        counted.fetch_add(1, Ordering::SeqCst);
+        false
+    });
+    let before = calls.load(Ordering::SeqCst);
+    assert!(!app.document_state.run_sheets.reads(&from));
+
+    let _ = app.update(Message::File(FileMsg::DocumentSaved(DocumentSaveDone {
+        path: to.clone(),
+        revision,
+        save_as_from: Some(from.clone()),
+        bytes: Arc::new(b"saved".to_vec()),
+        sequence: 0,
+        result: Ok(SaveOutcome::Written),
+        recovery_hold: None,
+        run_inside: Some(true),
+    })));
+
+    assert!(app.document_state.engines.contains_key(&to), "re-keyed");
+    assert!(
+        app.document_state.run_sheets.reads(&to),
+        "the worker's verdict"
+    );
+    assert_eq!(
+        calls.load(Ordering::SeqCst),
+        before,
+        "update judged nothing"
+    );
 }

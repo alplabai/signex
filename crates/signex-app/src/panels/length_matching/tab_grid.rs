@@ -277,7 +277,9 @@ fn rule_value<'a>(
     } else {
         input
     };
-    input.boxed()
+    // Target and Tolerance are lengths: the keypad's decimal key types `.`
+    // on a comma layout too (#2182).
+    signex_widgets::numpad_point::numpad_point(input.boxed())
 }
 
 /// Member / Length (mm) / Δ target over the axis ends of the bars.

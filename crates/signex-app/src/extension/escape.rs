@@ -72,7 +72,8 @@ impl Signex {
 /// The view context a surface or a panel is drawn with.
 pub(super) fn escape_cx(app: &Signex) -> ViewContext<'_> {
     let ctx = &app.document_view.panel_ctx;
-    ViewContext::new(&ctx.tokens, &ctx.i18n).with_text_scale(ctx.text_scale)
+    ViewContext::new(&ctx.tokens, &ctx.i18n, app.extensions.agent_connections())
+        .with_text_scale(ctx.text_scale)
 }
 
 /// The key of the extension panel detached into `kind`'s window, if any.

@@ -237,9 +237,10 @@ fn land_drc_fixes(
 /// The answer to a fix run: what it fixed and left, the check of the board
 /// the fixes leave (bodies included), and what that check could not judge
 /// as Run DRC says it (#2986). A part whose model could not be read was
-/// judged on its stored height, and a rule not applied was not checked
-/// (#3044), so the remaining count is not given as if the check were
-/// whole: `count` is null and `complete` false.
+/// judged on its stored height, a rule not applied was not checked
+/// (#3044), and an item, keepout or pour the check could not read was not
+/// checked (#4165), so the remaining count is not given as if the check
+/// were whole: `count` is null and `complete` false.
 pub(super) fn fix_answer(
     board: &Path,
     worked: &WorkedFixes,
@@ -249,12 +250,17 @@ pub(super) fn fix_answer(
     let run = &worked.run;
     let mut answer = run_json(board, run, dry_run, changes);
     answer["remaining"] = remaining_json(&run.report, &run.board);
-    let complete = worked.unread_models.is_empty() && worked.rules_applied;
+    // A command client's answer: en-US, as Run DRC's Messages say it.
+    let unchecked: Vec<String> = (signex_drc::findings::unchecked_notes(&run.report).iter())
+        .map(RenderTranslatable::render_en_us)
+        .collect();
+    let complete = worked.unread_models.is_empty() && worked.rules_applied && unchecked.is_empty();
     answer["remaining"]["complete"] = json!(complete);
     if !complete {
         answer["remaining"]["count"] = Value::Null;
     }
     let warnings: Vec<&String> = (worked.rule_warnings.iter())
+        .chain(&unchecked)
         .chain(&worked.unread_models)
         .collect();
     answer["warnings"] = json!(warnings);
@@ -296,7 +302,11 @@ fn fixed_json(fixed: &Fixed, origin: BoardOrigin) -> Value {
 fn left_json(left: &Left, origin: BoardOrigin) -> Value {
     let mut out = finding_json(&left.key, &left.violation, origin);
     out["reason"] = json!(left.reason.code());
-    out["why"] = json!(left.reason.message());
+    // A command client's answer: a check's note in en-US, as Messages say it.
+    out["why"] = json!(
+        left.reason
+            .message(&|note: &Translatable| note.render_en_us())
+    );
     out
 }
 

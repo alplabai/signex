@@ -119,6 +119,8 @@ mod explicit_no_fill_tests;
 #[cfg(test)]
 mod extras_unknown_tests;
 #[cfg(test)]
+mod field_text_id_tests;
+#[cfg(test)]
 mod field_text_tests;
 #[cfg(test)]
 mod font_family_tests;
@@ -264,7 +266,7 @@ pub(crate) use units::nm_to_mm;
 pub use units::{NonFiniteField, mm_as_stored_nm};
 pub use unknown::{BoardUnknown, SheetUnknown, UnknownFields};
 pub use unknown_columns::{MAX_FOREIGN_COLUMN_NAME_BYTES, MAX_FOREIGN_COLUMNS, UnknownColumns};
-pub use uuid_repair::refuse_repeated_extras_keys;
+pub use uuid_repair::{refuse_repeated_extras_keys, refuse_repeated_field_text_ids};
 
 // Subtree-internal helpers used by the container types below.
 use extras::{

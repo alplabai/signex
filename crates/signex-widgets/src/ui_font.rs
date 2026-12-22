@@ -23,6 +23,50 @@ pub fn set_launch_family(name: &str) -> Font {
     in_family(family, Weight::Normal)
 }
 
+/// Name of the UI family: the one fixed at launch, else
+/// [`DEFAULT_FAMILY`]; a blank launch name is the default.
+pub fn family_name() -> &'static str {
+    match LAUNCH_FAMILY.get() {
+        Some(&Family::Name(name)) if !name.trim().is_empty() => name,
+        _ => DEFAULT_FAMILY,
+    }
+}
+
+/// Width in px of UI text `text` drawn at `size_px` in `family`, where
+/// `None` or a blank name is the UI family ([`family_name`]) (#4171).
+/// A family the installed fonts do not have is measured in the bundled
+/// [`DEFAULT_FAMILY`], the bundled UI face. For canvas text use
+/// [`signex_types::font::estimate_text_width_px`], whose `None` is the
+/// canvas face.
+///
+/// The estimate takes no weight: it shapes the regular face and adds a 5 %
+/// margin ([`signex_types::font::ESTIMATE_SHAPED_MARGIN`]). In the bundled
+/// UI face, medium text shapes up to 1.6 % and semibold up to 3.2 % wider
+/// than regular (measured on "Changes", "Checks" and "sensor-node.snxsch";
+/// signex-app's `fonts::ui_width_tests` holds the estimate to the laid-out
+/// width at 12 and 16 px), so the margin covers them: a caller keeps no
+/// margin of its own for medium or semibold UI text in the bundled face.
+/// Bold shapes up to 4.8 % wider, at the margin's end: add 2 % for bold.
+/// Another UI family's weights were not measured: keep 4 % there.
+pub fn estimate_ui_text_width_px(text: &str, size_px: f32, family: Option<&str>) -> f32 {
+    let requested = family
+        .and_then(signex_types::font::nonblank_family)
+        .map_or(family_name(), str::trim);
+    let measured = ui_measure_family(requested);
+    signex_types::font::estimate_text_width_px(text, size_px, Some(measured.as_str()))
+}
+
+/// The family UI text in `requested` is measured in: its installed
+/// spelling, or [`DEFAULT_FAMILY`] when no installed font has it.
+fn ui_measure_family(requested: &str) -> String {
+    use signex_types::font::{BUNDLED_DEFAULT_FAMILY, resolve_family};
+    // The canvas default is bundled; the resolver answers it as `None`.
+    if requested.eq_ignore_ascii_case(BUNDLED_DEFAULT_FAMILY) {
+        return BUNDLED_DEFAULT_FAMILY.to_string();
+    }
+    resolve_family(Some(requested), None).unwrap_or_else(|| DEFAULT_FAMILY.to_string())
+}
+
 /// The UI font at regular weight.
 pub fn regular() -> Font {
     at(Weight::Normal)
@@ -109,6 +153,20 @@ mod tests {
                 "{file} names the platform monospace"
             );
         }
+    }
+
+    /// #4171: UI text in a family no installed font has is measured in the
+    /// bundled UI face; an installed one in its own (with no font scan,
+    /// the bundled families count as installed).
+    #[test]
+    fn a_ui_family_no_font_has_is_measured_in_the_bundled_ui_face() {
+        assert_eq!(ui_measure_family("No Such Face 9f2"), DEFAULT_FAMILY);
+        assert_eq!(ui_measure_family("roboto"), "Roboto");
+        assert_eq!(
+            ui_measure_family("Iosevka"),
+            signex_types::font::BUNDLED_DEFAULT_FAMILY
+        );
+        assert_eq!(ui_measure_family(DEFAULT_FAMILY), DEFAULT_FAMILY);
     }
 
     #[test]

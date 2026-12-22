@@ -18,15 +18,16 @@
 //!    [`Signex::unwritten_timing_draft_lines`]: a run that ends with any
 //!    fails (#3579).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_types::project::RuleProfile;
 
 use crate::command::catalog::CatalogTextExt;
 
+use crate::app::agent::RunFolders;
 pub use crate::app::agent::{
-    ChangeSnapshot, MessageLine, Status, changed_between, client as agent_client,
+    ChangeSnapshot, MessageLine, Status, asks_behind, changed_between, client as agent_client,
     is_agent_window_command, journal as agent_journal, messages_since, names_document_on_channel,
     outcome_verdict,
 };
@@ -412,9 +413,28 @@ impl Signex {
     /// move that only to a loose sheet inside the run file's folder: another
     /// project is out of scope for a relative path, never read against, and
     /// the refusal tells nothing of it (#4048). An id or an absolute path
-    /// still names any open library.
+    /// names any open library [`Self::limit_reads_to_run_folders`] leaves
+    /// readable.
     pub fn scope_libraries_to_run(&mut self, project: PathBuf) {
         scope_libraries_to_run(self, project)
+    }
+
+    /// Limit what the command client of this headless run reads to the
+    /// run's folders; `holds` says whether a path resolves inside them, by
+    /// the runner's own judgement. A command client cannot read a library
+    /// outside them or copy its content into a document, and the project
+    /// walks its answers are built from skip a sheet outside them. The
+    /// bundled stock library stays readable. Each library's file is judged
+    /// once, never in `update`: every open or preparing one now, a
+    /// later one by the worker that prepares its mount; each open sheet now,
+    /// a later one by the worker that reads it or writes its Save As. One
+    /// with no verdict counts as outside. Not called: every open library is
+    /// read, as in the window.
+    pub fn limit_reads_to_run_folders(
+        &mut self,
+        holds: impl Fn(&Path) -> bool + Send + Sync + 'static,
+    ) {
+        limit_reads_to_run_folders(self, holds)
     }
 
     /// Where a write to the open library `text` names lands: a local library
@@ -618,6 +638,16 @@ fn configure_clock(app: &mut Signex, clock: crate::io_ports::Clock) {
 
 fn scope_libraries_to_run(app: &mut Signex, project: PathBuf) {
     app.agent.run_project = Some(project);
+}
+
+fn limit_reads_to_run_folders(
+    app: &mut Signex,
+    holds: impl Fn(&Path) -> bool + Send + Sync + 'static,
+) {
+    let folders = RunFolders::new(holds);
+    app.document_state
+        .limit_sheets_to_run_folders(folders.clone());
+    app.library.limit_to_run_folders(folders);
 }
 
 fn take_refusal_code(app: &mut Signex) -> Option<&'static str> {

@@ -2420,6 +2420,11 @@
     "category": "modify"
   },
   {
+    "id": "route_net",
+    "group": "Pcb",
+    "category": "pcb"
+  },
+  {
     "id": "route_options",
     "group": "Pcb",
     "category": "pcb"

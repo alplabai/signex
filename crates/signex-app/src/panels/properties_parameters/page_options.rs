@@ -82,7 +82,9 @@ fn custom_size_row<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         let refused = draft.as_deref().is_some_and(|text| {
             crate::numeric_field::text_refused(text, crate::panels::typed_mm(text).is_some())
         });
-        axis_field(
+        // A paper edge in mm: the keypad's decimal key types `.` on a comma
+        // layout too (#2182). The zone counts are whole numbers.
+        signex_widgets::numpad_point::numpad_point(axis_field(
             t!(i18n, axis),
             draft.unwrap_or_else(|| format!("{value:.1}")),
             Some(t!(i18n, ids::PROPERTIES_UNIT_MM).into()),
@@ -90,7 +92,7 @@ fn custom_size_row<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             move |s| PanelMsg::CustomPaperEdgeTyping(edge, s),
             PanelMsg::CommitCustomPaperEdge(edge),
             refused,
-        )
+        ))
     };
     let width = hover_row(
         PAPER_WIDTH,
@@ -302,5 +304,34 @@ mod tests {
             a4.label.replace(['\u{2068}', '\u{2069}'], ""),
             "A4 · 210 × 297 mm"
         );
+    }
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in the
+    /// custom paper's W and H, each its own case. Each shows its size to one
+    /// decimal, so a typed key makes a second point, never a comma.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_each_custom_paper_edge() {
+        let (app, _boot) = crate::app::Signex::new();
+        let mut ctx = app.document_view.panel_ctx.clone();
+        ctx.paper_size = "A4".into();
+        let (w, h) = paper_dimensions(&ctx.paper_size);
+        for (edge, shown) in [
+            (PaperEdge::Width, format!("{w:.1}")),
+            (PaperEdge::Height, format!("{h:.1}")),
+        ] {
+            let messages = crate::keypad_probe::keypad_decimal_in(
+                || custom_size_row(&ctx),
+                iced::Size::new(360.0, 200.0),
+                &shown,
+            );
+            let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+                PanelMsg::CustomPaperEdgeTyping(e, text) if e == edge => Some(text),
+                _ => None,
+            });
+            assert!(
+                typed.matches('.').count() == 2 && !typed.contains(','),
+                "{edge:?}: {typed:?}"
+            );
+        }
     }
 }

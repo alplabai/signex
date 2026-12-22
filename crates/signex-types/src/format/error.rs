@@ -164,7 +164,7 @@ pub enum FormatError {
 /// The document a [`FormatError::RepeatedObjectUuid`] refused to save.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RepeatedUuidSite {
-    /// A sheet's symbols or junctions (#3755).
+    /// A sheet's symbols, junctions (#3755) or field texts.
     Sheet,
     /// A board's pads; `first` and `second` are the designators of the
     /// footprints that own the two pads (#3779).
@@ -173,6 +173,10 @@ pub enum RepeatedUuidSite {
 
 fn repeated_uuid_message(kind: &str, uuid: &str, site: &RepeatedUuidSite) -> String {
     match site {
+        RepeatedUuidSite::Sheet if kind == super::load_repair::kind::FIELD_TEXT => format!(
+            "two {kind}s share uuid {uuid}; an edit by that id could not tell them apart, so \
+             the sheet was refused"
+        ),
         RepeatedUuidSite::Sheet => format!(
             "two {kind}s share uuid {uuid}; their saved extras are keyed by it, so the sheet \
              was not saved"
