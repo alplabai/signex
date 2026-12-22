@@ -6,6 +6,7 @@
 //! plus that radius, so the test is exact integer nm and agrees with
 //! [`Shape::contains`]. A polygon pad (#2242) is its convex pieces.
 
+use crate::ring_cross::rings_cross;
 use crate::shape::{Shape, orientation, segment_distance_bounds, segments_intersect, within};
 use crate::shape_polygon::convex_pieces;
 use crate::units::PointNm;
@@ -236,17 +237,7 @@ pub(crate) fn polygons_meet(a: &[PointNm], b: &[PointNm]) -> bool {
             radius: 0,
         }
         .overlaps_polygon(a),
-        (None, None) => {
-            let edge = |p: &[PointNm], i: usize| (p[i], p[(i + 1) % p.len()]);
-            (0..a.len()).any(|i| {
-                let (p, q) = edge(a, i);
-                (0..b.len()).any(|j| {
-                    let (r, t) = edge(b, j);
-                    segments_intersect(p, q, r, t)
-                })
-            }) || point_in_polygon(a, b[0])
-                || point_in_polygon(b, a[0])
-        }
+        (None, None) => rings_cross(a, b) || point_in_polygon(a, b[0]) || point_in_polygon(b, a[0]),
     }
 }
 
