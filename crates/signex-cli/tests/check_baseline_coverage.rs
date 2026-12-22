@@ -173,6 +173,18 @@ fn check_erc_qualifies_a_comparison_with_an_incomplete_run() {
         "{}",
         session.baseline(5)
     );
+    // Neither run 3 nor run 4 read the page, so neither saw its findings:
+    // they are no candidate either way, and nothing else differs.
+    let ii = session.baseline(4);
+    assert_eq!(ii["unconfirmed"], json!([]), "{ii}");
+    assert_eq!(ii["unobserved"], json!([]), "{ii}");
+    assert!(
+        on_page
+            .iter()
+            .all(|k| !keys_on(&session.answers[3], "extra.snxsch").contains(k)),
+        "{}",
+        session.answers[3]
+    );
 }
 
 #[test]

@@ -115,9 +115,9 @@ pub enum ComparisonPass {
 /// A part of the design one run of a comparison did not cover.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BaselineGap {
-    pass: ComparisonPass,
-    code: String,
-    message: String,
+    pub pass: ComparisonPass,
+    pub code: String,
+    pub message: String,
 }
 
 /// What a later run needs of a kept run to compare with it: its finding

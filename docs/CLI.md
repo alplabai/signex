@@ -1759,8 +1759,11 @@ too):
    "rule_source": "project"},
  "baseline": {"run": 1, "new": ["<key>"], "gone": null, "unobserved": ["<key>"],
    "coverage": {"status": "incomplete", "novelty": "certain",
-     "resolution": "uncertain", "reasons": [{"pass": "current",
-     "code": "unclassified", "message": "ERC: sheet /abs/x.snxsch could not be read (<error>)"}]}}}
+     "resolution": "uncertain", "reasons": [
+       {"pass": "current", "code": "unclassified",
+        "message": "ERC: sheet /abs/x.snxsch could not be read (<error>)"},
+       {"pass": "current", "code": "unclassified",
+        "message": "ERC: sheet /abs/../y.snxsch is not read: /abs/../y.snxsch is outside the project folder (or a link out of it); a headless run does not read it"}]}}}
 ```
 
 - `rule`, `severity` (`error`, `warning`, `info`), `message`, `items` (the
@@ -1874,9 +1877,11 @@ too):
   | complete | incomplete | list | `null`, `unobserved` |
   | incomplete | incomplete | `null`, `unconfirmed` | `null`, `unobserved` |
 
-  An incomplete run is never reused as the base of a later, incremental
-  check (#4139): such a check runs in full instead
-  (`signex_types::check::KeptBaseline::is_reuse_eligible`).
+  No check reuses an earlier run's results today. When incremental checks
+  come (#4139), they must ask
+  `signex_types::check::KeptBaseline::is_reuse_eligible` before reusing a
+  kept run, which is true only for a complete one, and run in full
+  otherwise.
 
 Known limits:
 
@@ -3218,7 +3223,9 @@ gap, as in Validate; a clearance taken from the default (none set, or 0)
 is a gap, so an assumed constraint stays visible. An incomplete check is
 never a baseline: an incomplete `before` pass takes no finding away from
 the `after` one, even one with the same key, so each is kept as partial
-with `novelty` `uncertain`. `check_drc`'s findings are unchanged by this; its `baseline=` comparison with an incomplete run is qualified (#4158, "Checks on demand").
+with `novelty` `uncertain`. `check_drc`'s findings are unchanged by this;
+its `baseline=` comparison with an incomplete run is qualified (#4158,
+"Checks on demand").
 
 `drc` is a list only for a complete check, so a client written before
 #4141 that reads `"drc": null` as "not checked" stays safe. A drag answer
