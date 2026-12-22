@@ -332,10 +332,9 @@ pub struct CanvasSlot {
     /// (`refresh_all_variant_values`); drawn in place of `value`.
     pub variant_values: signex_output::DrawnValueMap,
     /// ERC violations to highlight on the canvas — Altium-style marker
-    /// dots + primary-item halos. Rebuilt from the sheet's findings in
-    /// `DocumentState::erc` where they change (a run, a live check, a tab
-    /// switch, an edit, a Clear) so the overlay renders without the canvas
-    /// reaching back into app state.
+    /// dots + primary-item halos. Rebuilt from this slot's sheet's findings
+    /// where they change (docs/architecture/erc-results.md), so the overlay
+    /// renders without the canvas reaching back into app state.
     pub erc_markers: Vec<ErcMarker>,
     /// Armed net-color from the Active Bar palette. `Some(c)` with a
     /// non-zero alpha means the next wire click floods that colour

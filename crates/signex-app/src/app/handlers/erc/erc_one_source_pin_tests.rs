@@ -666,8 +666,10 @@ fn rebuild_main_harness_panel(app: &mut Signex) {
     let _ = app.update(Message::Dock(DockMessage::Panel(msg)));
 }
 
+/// #4198 (Hakan, 2026-12-22): each view is filled from its own sheet. The
+/// main Harness panel follows the main sheet `a`; the detached window's
+/// canvas follows `b`, which the edit changed.
 #[test]
-#[ignore = "probe: open question, which path projects ERC findings (tabs[active_tab].path or active_path) in a detached window's edit"]
 fn the_main_windows_harness_rows_stay_on_its_sheet_after_an_edit_in_a_detached_window() {
     let mut rig = harness_rig();
     let (connector_a, loose_b) = (rig.kept, rig.spare);
@@ -1073,8 +1075,8 @@ fn panel_keys(rows: &[ErcDiagnosticEntry]) -> Vec<FindingKey> {
     keys
 }
 
-/// What `check_erc document=<sheet>` answers, run to its end, as keys.
-fn check_erc_keys(app: &mut Signex, sheet: &Path) -> Vec<FindingKey> {
+/// What `check_erc document=<sheet>` answers, run to its end.
+fn check_erc_report(app: &mut Signex, sheet: &Path) -> serde_json::Value {
     let id = AppCommandId::new("check_erc").expect("a catalog id");
     let document = format!("document={}", sheet.display());
     let args = CommandArgs::parse_operands(&id, &[document.as_str()]).expect("operands parse");
@@ -1082,22 +1084,38 @@ fn check_erc_keys(app: &mut Signex, sheet: &Path) -> Vec<FindingKey> {
         (CommandOutcome::Deferred { ticket }, task) => app.settle_deferred(ticket, task).0,
         (outcome, _) => outcome,
     };
-    let report = match outcome {
+    match outcome {
         CommandOutcome::Answered(report) => report,
         other => panic!("not answered: {other:?}"),
-    };
+    }
+}
+
+/// The report's findings `findings`, as keys.
+fn report_keys<'a>(findings: impl Iterator<Item = &'a serde_json::Value>) -> Vec<FindingKey> {
     let text = |f: &serde_json::Value, field: &str| {
         let value = f[field].as_str();
         value
             .unwrap_or_else(|| panic!("{field} missing: {f}"))
             .to_string()
     };
-    let findings = report["findings"].as_array().expect("findings");
-    let mut keys: Vec<FindingKey> = (findings.iter())
+    let mut keys: Vec<FindingKey> = findings
         .map(|f| (text(f, "rule"), text(f, "sheet"), text(f, "message")))
         .collect();
     keys.sort();
     keys
+}
+
+/// What `check_erc document=<sheet>` answers, run to its end, as keys.
+fn check_erc_keys(app: &mut Signex, sheet: &Path) -> Vec<FindingKey> {
+    let report = check_erc_report(app, sheet);
+    let findings = report["findings"].as_array().expect("findings");
+    report_keys(findings.iter())
+}
+
+/// A finding of the core result as [`FindingKey`].
+fn core_key(path: &Path, v: &Violation) -> FindingKey {
+    let sheet = path.display().to_string();
+    (v.rule_id.to_string(), sheet, v.message.clone())
 }
 
 /// Run ERC, then `check_erc` on `a` for the same sheets and rules: the
@@ -1121,9 +1139,66 @@ fn the_panel_after_a_run_lists_what_check_erc_answers_with_a_closed_child() {
     assert_panel_matches_check_erc(harness_rig());
 }
 
+/// #4198 (Hakan, 2026-12-22): Run ERC and `check_erc` compared at the same
+/// root, sheet set, revisions, rules and waivers, on the core result before
+/// any presentation filter, with one finding waived. `check_erc` leaves the
+/// ERC state alone (#2199).
 #[test]
-#[ignore = "probe: #4198, Run ERC checks every open tab and check_erc no open tab, so a loose sheet's findings differ"]
-fn the_panel_after_a_run_lists_what_check_erc_answers_with_a_loose_sheet_open() {
+fn run_erc_and_check_erc_find_and_waive_the_same_at_the_same_scope() {
+    let mut rig = rig();
+    run_erc(&mut rig.app);
+    let kept = rig.kept;
+    waive_a_finding_on(&mut rig, kept);
+    run_erc(&mut rig.app);
+
+    let erc = &rig.app.document_state.erc;
+    assert_eq!(
+        erc.epoch, rig.app.document_state.sheet_edit_epoch,
+        "the run read the sheets as they are"
+    );
+    let covered = &erc.covered_sheets;
+    assert!(
+        covered.contains(&rig.a) && covered.contains(&rig.b),
+        "both sheets"
+    );
+    let mut found: Vec<FindingKey> = (erc.violations_by_path.iter())
+        .flat_map(|(path, list)| list.iter().map(move |v| core_key(path, v)))
+        .collect();
+    found.sort();
+    let mut waived: Vec<FindingKey> = (erc.waived_findings.iter())
+        .map(|w| core_key(&w.path, &w.violation))
+        .collect();
+    waived.sort();
+    assert!(!found.is_empty(), "the fixture: the run found something");
+    assert!(!waived.is_empty(), "the fixture: a finding is waived");
+    let before = (erc.generation, erc.result_revision, found.clone());
+
+    let a = rig.a.clone();
+    let report = check_erc_report(&mut rig.app, &a);
+    let checked = report_keys(report["findings"].as_array().expect("findings").iter());
+    let waived_list = report["waived"].as_array().expect("waived");
+    let checked_waived = report_keys(waived_list.iter().map(|w| &w["finding"]));
+    assert_eq!(checked, found, "the same findings");
+    assert_eq!(checked_waived, waived, "the same waived findings");
+
+    let erc = &rig.app.document_state.erc;
+    let mut after: Vec<FindingKey> = (erc.violations_by_path.iter())
+        .flat_map(|(path, list)| list.iter().map(move |v| core_key(path, v)))
+        .collect();
+    after.sort();
+    assert_eq!(
+        (erc.generation, erc.result_revision, after),
+        before,
+        "check_erc wrote no ERC state"
+    );
+}
+
+/// #4198 (Hakan, 2026-12-22): today's difference, kept as current behaviour
+/// until a decision of its own. Run ERC also checks a loose sheet open in a
+/// tab, and records it among the sheets it covered; `check_erc` of a project
+/// sheet checks the project only. On the project's sheets they agree.
+#[test]
+fn a_loose_sheet_open_is_checked_by_run_erc_and_not_by_check_erc() {
     let mut rig = rig();
     let elsewhere = tempfile::tempdir().expect("tempdir");
     let loose = elsewhere.path().join("loose.snxsch");
@@ -1132,8 +1207,27 @@ fn the_panel_after_a_run_lists_what_check_erc_answers_with_a_loose_sheet_open() 
     let in_project = rig.app.document_state.document_project(&loose).is_some();
     assert!(!in_project, "the loose sheet is in no project");
     rig.select_tab(rig.a.clone());
+    run_erc(&mut rig.app);
 
-    assert_panel_matches_check_erc(rig);
+    let covered = &rig.app.document_state.erc.covered_sheets;
+    assert!(covered.contains(&rig.a) && covered.contains(&rig.b));
+    assert!(
+        covered.contains(&loose),
+        "Run ERC covered the loose sheet too"
+    );
+    assert!(rig.rows_on(&loose) > 0, "the panel lists its findings");
+
+    let a = rig.a.clone();
+    let checked = check_erc_keys(&mut rig.app, &a);
+    let loose_name = loose.display().to_string();
+    assert!(
+        checked.iter().all(|(_, sheet, _)| sheet != &loose_name),
+        "check_erc does not check it"
+    );
+    let on_project: Vec<FindingKey> = (panel_keys(rig.rows()).into_iter())
+        .filter(|(_, sheet, _)| sheet != &loose_name)
+        .collect();
+    assert_eq!(on_project, checked, "on the project's sheets they agree");
 }
 
 /// `a -> b`, both open with `b` in view, in a project that declares no root
@@ -1218,4 +1312,243 @@ fn the_panel_after_a_run_lists_what_check_erc_answers_when_the_project_declares_
     assert_eq!(run_root.as_deref(), Some(rig.b.as_path()), "Run ERC: b");
 
     assert_panel_matches_check_erc(rig);
+}
+
+// ---- Hakan's answer on #4198: each view from its own sheet, keyed copies ----
+
+/// The markers of the detached `window`'s canvas, as sorted points.
+fn window_markers(rig: &Rig, window: iced::window::Id) -> Vec<(f64, f64)> {
+    let canvas = &rig.app.interaction_state.canvases[&window];
+    sorted(canvas.erc_markers.iter().map(|m| (m.x, m.y)))
+}
+
+#[test]
+fn a_run_fills_a_detached_windows_canvas_from_its_own_sheet_and_clear_empties_it() {
+    let mut rig = rig();
+    let window = rig.undock(rig.b.clone());
+    run_erc(&mut rig.app);
+
+    let b_markers = window_markers(&rig, window);
+    assert!(!b_markers.is_empty(), "b's markers in b's window");
+    assert_eq!(b_markers, rig.drawable(&rig.b, |_| true));
+    assert_eq!(rig.markers(), rig.drawable(&rig.a, |_| true), "main: a's");
+
+    rig.clear();
+    assert!(window_markers(&rig, window).is_empty(), "none left in b's");
+    assert!(rig.markers().is_empty(), "nor in main");
+}
+
+/// Hakan's view case with plain findings: after an edit in the detached
+/// `b`, a row of the main sheet `a` still shows its finding in main, which
+/// stays on `a`; `b`'s canvas follows the edit.
+#[test]
+fn after_an_edit_in_a_detached_window_a_row_of_the_main_sheet_still_shows_its_finding() {
+    let mut rig = rig();
+    run_erc(&mut rig.app);
+    let (kept, other) = (rig.kept, rig.other);
+    let window = rig.undock(rig.b.clone());
+    let slot = (rig.app.interaction_state.canvases.get_mut(&window)).expect("b's canvas");
+    slot.selected = vec![SelectedItem::new(other, SelectedKind::Wire)];
+    let msg = MenuMessage::command("delete_selection");
+    let _ = rig
+        .app
+        .update(Message::Ui(UiMsg::MenuInWindow { window, msg }));
+    let b_wires = &rig.app.document_state.engines[&rig.b].document().wires;
+    assert!(b_wires.iter().all(|w| w.uuid != other), "the edit hit b");
+
+    let entries = rig.app.build_erc_diagnostic_entries();
+    assert!(entries.iter().all(|r| !row_on(r, other)), "b's row went");
+    let row = (entries.iter())
+        .find(|r| row_on(r, kept) && r.locatable)
+        .cloned()
+        .expect("a's row of kept");
+    let msg = PanelMsg::FocusErcViolation(row.global_index);
+    let _ = rig.app.update(Message::Dock(DockMessage::Panel(msg)));
+
+    let app = &rig.app;
+    assert_eq!(
+        app.active_tab_path().as_ref(),
+        Some(&rig.a),
+        "main stays on a"
+    );
+    assert_eq!(app.document_state.active_path.as_ref(), Some(&rig.a));
+    assert_eq!(app.ui_state.erc_focus_global_index, Some(row.global_index));
+    let selected = &app.interaction_state.active_canvas().selected;
+    assert!(selected.iter().any(|s| s.uuid == kept), "kept is selected");
+    assert_eq!(rig.markers(), rig.drawable(&rig.a, |_| true), "main: a's");
+    let in_b = rig.drawable(&rig.b, |v| !involves(v, other));
+    assert_eq!(window_markers(&rig, window), in_b, "b's, after the edit");
+}
+
+#[test]
+fn a_run_that_lands_lists_the_mismatches_of_the_connector_already_selected() {
+    let mut rig = harness_rig();
+    let connector_a = rig.kept;
+    select_connector(&mut rig.app, connector_a);
+    assert!(no_harness_rows(&rig.app), "no run yet");
+
+    run_erc(&mut rig.app);
+
+    assert!(!no_harness_rows(&rig.app), "the run's rows, no new pick");
+}
+
+#[test]
+fn clearing_empties_the_harness_rows_of_a_detached_windows_panel() {
+    let mut rig = harness_rig();
+    let connector_b = rig.other;
+    run_erc(&mut rig.app);
+    rig.app
+        .document_view
+        .dock
+        .show_panel(crate::panels::PanelKind::Erc);
+    let window = rig.undock(rig.b.clone());
+    let slot = (rig.app.interaction_state.canvases.get_mut(&window)).expect("b's canvas");
+    slot.selected = vec![SelectedItem::new(
+        connector_b,
+        SelectedKind::HarnessConnector,
+    )];
+    drop(rig.app.run_in_window(window, false, |app| {
+        app.update_selection_info();
+        iced::Task::none()
+    }));
+    let rows = |app: &Signex| app.panel_ctx_for(window).harness.mismatches.clone();
+    assert!(!rows(&rig.app).is_empty(), "b's rows in b's window");
+
+    rig.clear();
+
+    assert!(rows(&rig.app).is_empty(), "none left after Clear");
+}
+
+/// Draw a wire with both ends free on the sheet in view, as a person's edit,
+/// and run `update`'s tail after it.
+fn draw_loose_wire(rig: &mut Rig, x: f64) -> Wire {
+    let new = wire((x, 200.0), (x + 10.0, 200.0));
+    let command = signex_engine::Command::PlaceWireSegment { wire: new.clone() };
+    assert!(rig.app.apply_engine_command(command, true, true), "drawn");
+    let _ = rig.app.update(Message::Ui(UiMsg::Noop));
+    new
+}
+
+/// Whether `v` is a finding on the wire `w`.
+fn finds(v: &Violation, w: &Wire) -> bool {
+    let at = signex_net::pt_key(&v.location);
+    involves(v, w.uuid)
+        || [w.start, w.end]
+            .iter()
+            .any(|end| signex_net::pt_key(end) == at)
+}
+
+/// With live ERC on: one edit's check out and a later edit's wait owed, then
+/// Clear. The old wait starts no check and the old check lands nowhere; an
+/// edit after the Clear is checked, and only it.
+fn clear_with_a_live_check_out_and_a_wait_owed(mut rig: Rig) {
+    let first = draw_loose_wire(&mut rig, 300.0);
+    let check = rig.live_check_out();
+    let second = draw_loose_wire(&mut rig, 400.0);
+    let owed = (rig.app.ui_state.live_erc.pending()).expect("the second edit's wait");
+
+    rig.clear();
+    let live = &rig.app.ui_state.live_erc;
+    assert!(live.pending().is_none(), "Clear dropped the wait");
+    assert!(!live.is_running(), "and the check out");
+    let elapsed = Message::Erc(ErcMsg::Live(LiveErcMsg::DebounceElapsed(owed)));
+    let started = collect_messages(rig.app.update(elapsed));
+    assert!(started.is_empty(), "the old wait starts no check");
+    for message in check {
+        let _ = rig.app.update(message);
+    }
+    assert_nothing_landed(&rig);
+    assert!(
+        rig.app
+            .document_view
+            .panel_ctx
+            .harness
+            .mismatches
+            .is_empty()
+    );
+
+    let third = draw_loose_wire(&mut rig, 500.0);
+    rig.live_check();
+    let filed = rig.filed(&rig.a);
+    assert!(
+        filed.iter().any(|v| finds(v, &third)),
+        "the new edit's check"
+    );
+    assert!(
+        !filed.iter().any(|v| finds(v, &first) || finds(v, &second)),
+        "no finding of an edit made before the Clear"
+    );
+    assert!(!rig.markers().is_empty(), "drawn in view");
+}
+
+#[test]
+fn clearing_with_no_run_drops_a_live_wait_and_check_and_a_later_edit_is_checked() {
+    let mut rig = rig();
+    rig.live_on();
+    assert!(rig.app.document_state.erc.violations_by_path.is_empty());
+    clear_with_a_live_check_out_and_a_wait_owed(rig);
+}
+
+#[test]
+fn clearing_after_an_empty_run_drops_a_live_wait_and_check_and_a_later_edit_is_checked() {
+    let mut rig = rig();
+    let severity = &mut rig.app.document_state.machine_rules.severity;
+    let saved = severity.clone();
+    for kind in RuleKind::ALL {
+        severity.insert(kind, Severity::Off);
+    }
+    run_erc(&mut rig.app);
+    let erc = &rig.app.document_state.erc;
+    assert!(
+        erc.violations_by_path.values().all(Vec::is_empty),
+        "the fixture: with every rule off the run finds nothing"
+    );
+    assert!(rig.app.document_view.panel_ctx.erc_ran, "and is a run");
+    rig.app.document_state.machine_rules.severity = saved;
+    rig.live_on();
+    clear_with_a_live_check_out_and_a_wait_owed(rig);
+}
+
+#[test]
+fn clearing_after_a_live_update_drops_a_live_wait_and_check_and_a_later_edit_is_checked() {
+    let mut rig = rig();
+    run_erc(&mut rig.app);
+    rig.live_on();
+    let landed = draw_loose_wire(&mut rig, 600.0);
+    rig.live_check();
+    let filed = rig.filed(&rig.a);
+    assert!(
+        filed.iter().any(|v| finds(v, &landed)),
+        "a live update landed"
+    );
+    clear_with_a_live_check_out_and_a_wait_owed(rig);
+}
+
+#[test]
+fn another_project_coming_into_view_drops_a_live_wait_and_check_and_owes_a_new_one() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (other, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    rig.live_on();
+    let _first = draw_loose_wire(&mut rig, 300.0);
+    let check = rig.live_check_out();
+    let _second = draw_loose_wire(&mut rig, 400.0);
+    let owed = (rig.app.ui_state.live_erc.pending()).expect("the second edit's wait");
+
+    rig.select_tab(b1);
+    let in_view = rig.app.document_state.active_document_project();
+    assert_eq!(in_view.map(|p| p.id), Some(other), "the other project");
+    let live = &rig.app.ui_state.live_erc;
+    assert!(!live.is_running(), "the check out was dropped");
+    let renewed = live.pending().expect("the edits are still owed a check");
+    assert_ne!(renewed, owed, "under a new wait");
+    let elapsed = Message::Erc(ErcMsg::Live(LiveErcMsg::DebounceElapsed(owed)));
+    let started = collect_messages(rig.app.update(elapsed));
+    assert!(started.is_empty(), "the old wait starts no check");
+    for message in check {
+        let _ = rig.app.update(message);
+    }
+    assert!(rig.filed(&rig.a).is_empty(), "the old check lands nowhere");
+
+    let _new_check = rig.live_check_out();
 }

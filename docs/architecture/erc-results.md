@@ -3,43 +3,51 @@
 `DocumentState::erc` (`ErcRun`, `crates/signex-app/src/app/core/checks/erc.rs`)
 holds the only list of ERC findings: `violations_by_path`, one list per sheet
 file, with the run state beside it (`generation`, `running`, `epoch`,
-`run_epoch`, `run_project`). The handlers write it only through the
-`impl DocumentState` methods of `app/state/erc_run.rs` (ADR-0006 slice 4b,
-#2448, #4198).
+`run_epoch`, `run_project`), the sheets the newest kept run checked
+(`covered_sheets`) and the `result_revision`. The handlers write it only
+through the `impl DocumentState` methods of `app/state/erc_run.rs` (ADR-0006
+slice 4b, #2448, #4198).
 
 ## Reading the findings
 
 A sheet's findings are a query, never a stored list:
 `Signex::erc_findings_shown_on(path)` returns the findings filed for `path`
 that `findings_present_in` still finds in the sheet (`handlers/erc/stale_findings.rs`).
-It runs per event, never per frame. Its readers:
+It runs per event, never per frame. Each view passes the path of the sheet it
+shows (Hakan, #4198):
 
 | Reader | Path it asks for |
 |---|---|
-| Canvas markers (`refresh_active_erc_from_cache`) | the caller's: `tabs[active_tab].path` after a run, a tab switch or a project close; `active_path` after a live check or an edit |
-| Harness panel rows (`harness_mismatch_rows`) | `active_path`, the sheet whose connector the panel shows |
+| Main canvas markers (`refresh_active_erc_from_cache`) | `active_path`, the sheet the main slot draws (inside a window's swap, that window's sheet) |
+| Undocked window canvas markers (`refresh_erc_views`) | the window's own sheet (`WindowKind::UndockedTab`) |
+| Harness panel rows (`harness_mismatch_rows`) | `active_path`: the main window's sheet for the main panel, the window's sheet for a window's panel |
 | ERC panel rows (`build_erc_diagnostic_entries`) | every filed sheet |
 
-Which of the two paths should project the markers is an open question (see
-the ignored probe `the_main_windows_harness_rows_stay_on_its_sheet_after_an_edit_in_a_detached_window`);
-each call site keeps its source until it is answered.
+An edit in an undocked window changes only that window's markers; the main
+window's markers, Harness rows and ERC row navigation stay on its own sheet.
 
 ## GUI copies and when they are rebuilt
 
-Three copies stay in the GUI because a view reads them every frame:
+Three copies stay in the GUI because a view reads them every frame. They are
+rebuilt on events, never per frame:
 
-- **Canvas markers** (`Canvas::erc_markers`): rebuilt from the query when a
-  run is kept, a live check is filed, the tab changes, an edit lands on the
-  active sheet, ERC is cleared and a project closes.
+- **Canvas markers** (`CanvasSlot::erc_markers`): every canvas is rebuilt
+  from its own sheet by `refresh_erc_views` when a run is kept, a live check
+  is filed, ERC is cleared and a project closes; the main one also on a tab
+  switch, and the canvas of the sheet edited after an edit.
 - **Panel snapshot** (`PanelContext::erc_diagnostics`, `erc_ran`,
   `erc_running`, `erc_results_stale`): rebuilt by every `refresh_panel_ctx`.
+  An undocked window's context is rebuilt when its key changes; the key holds
+  `result_revision`, so a live check reaches it too.
 - **Harness rows** (`PanelContext::harness.mismatches`): rebuilt when the
-  harness key changes; the key hashes the active sheet's filed mismatches, so
-  a run, a live check, a Clear or a project close that changes them rebuilds
-  the rows at the next refresh. Clear refreshes the panel itself.
+  harness key changes. The key holds the project in view, the sheet, its
+  revision and `result_revision`.
 
-There is no cache key on `ErcRun`: nothing per frame reads it, so a copy is
-correct as long as every writer is followed by its rebuild above.
+`result_revision` moves when the findings change: a kept run, a live filing,
+a forget at a project close and a Clear. It does not move when a run starts
+or ends. The run token (`generation`) is not the key, because a live check
+does not move it. Presentation filters stay in the GUI and are not part of
+the key.
 
 ## Late results
 
@@ -48,10 +56,12 @@ correct as long as every writer is followed by its rebuild above.
   in view at the start (`run_project`) is still open and no other project is
   in view. A run started with no project in view is not judged by project.
   A dropped run says so in Messages.
-- A live check result is kept only if its live token is current. Clear and a
-  project close drop a check still out (`LiveErc::supersede`); a close owes
-  the remaining sheets a new check. Another project coming into view does
-  not drop it.
+- A live check result is kept only if its live token is current. Clear drops
+  the wait still owed and the check still out (`LiveErc::clear`), and the next
+  check reads against the sheets as they are at the Clear, so it brings no
+  finding of an edit made before it. Another project coming into view and a
+  project close drop them too (`LiveErc::restart_owed`); the edit is then
+  owed a new check after a new wait.
 - Closing a project drops the findings and page frames of the sheets that
   close with it, decided as its engine sweep decides
   (`closes_with_project` in `close_project/mod.rs`; `ErcRun::forget_sheets`).
@@ -59,6 +69,17 @@ correct as long as every writer is followed by its rebuild above.
   when it is kept. When the newest run was of the closing project, its rule
   set, waiver facts and checked counts go too (`ErcRun::forget_run_facts`).
 
-What the panel and `check_erc` list with a loose sheet open, or in a project
-with no declared root, is an open question; see the ignored probes in
-`handlers/erc/erc_one_source_pin_tests.rs`.
+## Run ERC and `check_erc`
+
+`check_erc` writes nothing to the ERC panel, the ERC state or Messages
+(#2199). At the same root, sheet set, revisions, rules and waivers, its
+findings and waived findings are those of the core result, before any
+presentation filter.
+
+Run ERC also checks every loose sheet open in a tab, and lists it in
+`covered_sheets`; `check_erc` of a project sheet checks the project only.
+That difference is current behaviour, pinned by
+`a_loose_sheet_open_is_checked_by_run_erc_and_not_by_check_erc`; changing it
+needs a decision of its own. What the two list in a project with no declared
+root is still an open question (the ignored probe in
+`handlers/erc/erc_one_source_pin_tests.rs`).

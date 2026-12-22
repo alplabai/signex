@@ -354,6 +354,8 @@ fn sync_active_tab(app: &mut Signex) {
         if app.document_state.active_project != Some(pid) {
             // A Re-prefix request is for one project (#1315).
             app.invalidate_reprefix();
+            // So is a live ERC wait or check, read with its rules (#4198).
+            app.ui_state.live_erc.restart_owed();
         }
         app.document_state.active_project = Some(pid);
         app.drop_pending_profile_update_for_other_project();

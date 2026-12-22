@@ -33,6 +33,8 @@ pub struct ErcRunOutcome {
     pub page_frames: PageFrames,
     /// How many sheets, symbols and nets the run checked, in that order (#85).
     pub checked: [usize; 3],
+    /// The sheets the run checked: the project's and every loose open tab.
+    pub covered: BTreeSet<PathBuf>,
 }
 
 /// Per sheet: the page origin and the paper height shown Y counts from.
@@ -77,6 +79,12 @@ pub struct ErcRun {
     pub forgotten: BTreeSet<PathBuf>,
     /// The rule set the newest run used, for the report header (#1085).
     pub rule_set: Option<signex_output::ErcReportRuleSet>,
+    /// The sheets the newest kept run checked, a loose open tab among them.
+    pub covered_sheets: BTreeSet<PathBuf>,
+    /// Moves whenever the findings change: a kept run, a live filing, a
+    /// forget and a Clear, never a run's start or end. The GUI copies are
+    /// keyed by it; `generation` misses live filings.
+    pub result_revision: u64,
 }
 
 impl ErcRun {
@@ -136,6 +144,11 @@ impl ErcRun {
             .filter(|(path, _)| !forgotten.contains(*path))
             .map(|(path, frame)| (path.clone(), *frame))
             .collect();
+        self.covered_sheets = (outcome.covered.iter())
+            .filter(|path| !forgotten.contains(*path))
+            .cloned()
+            .collect();
+        self.result_revision += 1;
     }
 
     /// Drop the per-sheet findings and any run in flight; nothing is stale
@@ -145,7 +158,9 @@ impl ErcRun {
         self.running = false;
         self.epoch = epoch;
         self.violations_by_path.clear();
+        self.covered_sheets.clear();
         self.forgotten.clear();
+        self.result_revision += 1;
     }
 
     /// Drop the findings and page frames of the sheets `gone`, as when their
@@ -156,10 +171,15 @@ impl ErcRun {
         self.violations_by_path
             .retain(|path, _| !gone.contains(path));
         self.page_frames.retain(|path, _| !gone.contains(path));
+        self.covered_sheets.retain(|path| !gone.contains(path));
         if self.running {
             self.forgotten.extend(gone.iter().cloned());
         }
-        self.violations_by_path.len() != before
+        let went = self.violations_by_path.len() != before;
+        if went {
+            self.result_revision += 1;
+        }
+        went
     }
 
     /// Drop what the newest kept run says beside its findings (rule set,
@@ -169,11 +189,13 @@ impl ErcRun {
         self.waived_hidden.clear();
         self.waived_findings.clear();
         self.lapsed_waivers.clear();
+        self.result_revision += 1;
     }
 
     /// File a live check's merged findings for the sheet at `path`.
     pub fn file_sheet(&mut self, path: PathBuf, findings: Vec<signex_erc::Violation>) {
         self.violations_by_path.insert(path, findings);
+        self.result_revision += 1;
     }
 
     /// Add the page frames a live check read.
@@ -268,7 +290,51 @@ mod tests {
             lapsed_waivers: BTreeSet::new(),
             page_frames: paths.iter().map(|p| ((*p).clone(), frame)).collect(),
             checked: [paths.len(), 0, 0],
+            covered: paths.iter().map(|p| (*p).clone()).collect(),
         }
+    }
+
+    /// #4198 (Hakan): the GUI copies are keyed by a result revision that a
+    /// kept run, a live filing, a forget and a Clear move, and that a run's
+    /// start, a superseded or refused run and a forget of nothing leave.
+    #[test]
+    fn the_result_revision_moves_only_when_the_findings_change() {
+        let (a, b) = (PathBuf::from("a.snxsch"), PathBuf::from("b.snxsch"));
+        let mut erc = ErcRun::default();
+        let mut seen = erc.result_revision;
+        let mut moved = |erc: &ErcRun| {
+            let now = erc.result_revision;
+            let did = now != seen;
+            seen = now;
+            did
+        };
+
+        let first = erc.begin(1, None);
+        let second = erc.begin(2, None);
+        assert!(!erc.end(first));
+        assert!(!moved(&erc), "a run's start and a refused end");
+        assert!(erc.end(second));
+        assert!(!moved(&erc), "a run's end alone");
+        erc.keep(&outcome_on(&[&a, &b]));
+        assert!(moved(&erc), "a kept run");
+        assert_eq!(erc.covered_sheets, BTreeSet::from([a.clone(), b.clone()]));
+
+        erc.file_sheet(a.clone(), Vec::new());
+        assert!(moved(&erc), "a live filing, even of the same list");
+        assert!(!erc.forget_sheets(&[PathBuf::from("c.snxsch")]));
+        assert!(!moved(&erc), "a forget of nothing filed");
+        assert!(erc.forget_sheets(std::slice::from_ref(&b)));
+        assert!(moved(&erc), "a forget");
+        assert!(!erc.covered_sheets.contains(&b));
+
+        erc.clear(3);
+        assert!(moved(&erc), "a Clear");
+        assert!(erc.covered_sheets.is_empty());
+        erc.clear(3);
+        assert!(
+            moved(&erc),
+            "every Clear, so a copy built before it is refused"
+        );
     }
 
     #[test]
