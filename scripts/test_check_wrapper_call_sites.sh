@@ -117,6 +117,50 @@ run_case new_free_call 1 "$BASE" two.rs "$(in_fn 'clear_schematic_ui_state(app);
 run_case new_split_call 1 "$BASE" two.rs "$(in_fn 'app
         .apply_engine_undo(true);')" "apply_engine_step has 1 call sites, above its baseline 0"
 run_case new_nested_call 1 "$BASE" two.rs "$(in_fn 'app.finish_schematic_mutation(app.apply_engine_commands(v, true, true), None, true, true);')" "finish_schematic_mutation has 1 call sites, above"
+# The callee is the name node of the syntax tree, so the shape of the call's
+# text changes no count. The first two are the review's pair: each runs alone
+# against a zero baseline and must report exactly one call.
+ONE_DIRTY="mark_active_document_dirty has 1 call sites, above its baseline 0"
+run_case callee_plain 1 "$BASE" two.rs "$(in_fn 'app.mark_active_document_dirty();')" "$ONE_DIRTY"
+run_case callee_comment_before_args 1 "$BASE" two.rs "$(in_fn 'app.mark_active_document_dirty /* keep draft */ ();')" "$ONE_DIRTY"
+run_case callee_both_lines 1 "$BASE" two.rs "$(in_fn 'app.mark_active_document_dirty();
+    app.mark_active_document_dirty /* keep draft */ ();')" "mark_active_document_dirty has 2 call sites, above its baseline 0"
+run_case callee_line_comment_break 1 "$BASE" two.rs "$(in_fn 'app
+        .mark_active_document_dirty // keep draft
+        ();')" "$ONE_DIRTY"
+run_case callee_break_before_args 1 "$BASE" two.rs "$(in_fn 'mark_active_document_dirty
+        (app);')" "$ONE_DIRTY"
+run_case callee_turbofish_method 1 "$BASE" two.rs "$(in_fn 'app.mark_active_document_dirty::<T>();')" "$ONE_DIRTY"
+run_case callee_turbofish_path 1 "$BASE" two.rs "$(in_fn 'Signex::mark_active_document_dirty::<T>(app);')" "$ONE_DIRTY"
+run_case callee_turbofish_generic_type 1 "$BASE" two.rs "$(in_fn 'Signex::<T>::mark_active_document_dirty(app);')" "$ONE_DIRTY"
+run_case callee_turbofish_plain 1 "$BASE" two.rs "$(in_fn 'mark_active_document_dirty::<T>(app);')" "$ONE_DIRTY"
+# A counted name inside the call's arguments is another call, or none: the
+# raw string, the string and the comment below are no calls, and the callee of
+# each call is credited to its own wrapper.
+run_case callee_raw_string_argument 0 "$(baseline apply_engine_command_recording=1 finish_schematic_mutation=1)" two.rs "$(in_fn 'app.finish_schematic_mutation(r#"after_sheet_change("#, "execute_on_sheet(", /* step_sheet_on( */ None);')"
+run_case callee_chained 0 "$(baseline apply_engine_command_recording=2 after_sheet_change=1)" two.rs "$(in_fn 'app.apply_engine_command(c, true, true).after_sheet_change(p, x);')"
+run_case callee_field_value 0 "$BASE" two.rs "$(in_fn 'let f = app.after_sheet_change; let g = Signex::<T>::after_sheet_change;')"
+# The module of `#[cfg(test)] mod name;` is read from the name node: a comment
+# between `mod` and the name, a visibility and a raw name change nothing.
+mod_case() {
+  local name="$1" decl="$2" file="$3" tree="$TMP/$1"
+  run_case "$name" 0 "$BASE" two.rs "$decl
+fn h() {}"
+  mkdir -p "$tree/$SRC/two"
+  printf '%s\n' "$(in_fn 'app.apply_loaded_schematic(None, true, true, true);')" > "$tree/$SRC/two/$file"
+  if WRAPPER_CALL_SITES_ROOT="$tree" bash "$GATE" >/dev/null 2>&1; then
+    echo "ok    ${name}_with_call"
+  else
+    echo "FAIL  ${name}_with_call — a call in the file of $decl was counted"
+    failures=$((failures + 1))
+  fi
+}
+mod_case cfg_test_mod_comment '#[cfg(test)]
+mod /* the driver */ driver;' driver.rs
+mod_case cfg_test_mod_visibility '#[cfg(test)]
+pub(crate) mod driver;' driver.rs
+mod_case cfg_test_mod_raw_name '#[cfg(test)]
+mod r#async;' async.rs
 # A removed call fails until the baseline is lowered.
 run_case below_baseline 1 "$(baseline apply_engine_command_recording=2)" two.rs 'fn g() {}' "apply_engine_command_recording has 1 call sites, below its baseline 2"
 # The baseline file.

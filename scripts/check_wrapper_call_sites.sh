@@ -25,7 +25,12 @@
 #
 # A call site is a call expression whose callee is one of those names: a
 # method call `x.name(..)`, a path call `Self::name(..)` / `Signex::name(..)`
-# or a plain `name(..)`. One count per call. A call inside the body of one of
+# or a plain `name(..)`, each also with a turbofish (`x.name::<T>(..)`). One
+# count per call. The name is the callee's identifier node in the syntax tree,
+# never a re-reading of the call's text, so a comment or a line break between
+# the name and `(`, a string that holds a call, and a call chained on another
+# call change no count. The module of a `#[cfg(test)] mod name;` is read the
+# same way. A call inside the body of one of
 # the 28 functions of the inventory (the wrappers, their forms and the 5b/5c
 # load wrappers) is delegation inside the set and is not counted.
 #
@@ -144,21 +149,34 @@ parse_baseline() {
 status=0
 fail() { printf 'Wrapper call sites: FAIL — %s\n' "$*"; status=1; }
 
+# The match is the callee's own name node, so its text is the name: nothing
+# parses the call's text again. The callee is the `function` of a call
+# expression, directly or under a turbofish (`generic_function`): a plain
+# identifier, the `field` of a field expression (`x.name(..)`) or the `name`
+# of a scoped path (`Self::name(..)`).
+NAME_RE="'^($COUNTED)\$'"
+CALL_FN="{kind: call_expression, field: function}"
+TURBOFISH="{kind: generic_function, field: function, inside: $CALL_FN}"
 if ! scan="$(ast-grep scan --json=stream --inline-rules "
 id: wrapper-call
 language: rust
 rule:
   all:
-    - kind: call_expression
-    - has:
-        field: function
-        any:
-          - kind: identifier
-            regex: '^($COUNTED)\$'
-          - kind: field_expression
-            has: {field: field, regex: '^($COUNTED)\$'}
-          - kind: scoped_identifier
-            has: {field: name, regex: '^($COUNTED)\$'}
+    - any:
+        - {kind: identifier, regex: $NAME_RE, inside: $CALL_FN}
+        - {kind: identifier, regex: $NAME_RE, inside: $TURBOFISH}
+        - kind: field_identifier
+          regex: $NAME_RE
+          inside: {kind: field_expression, field: field, inside: $CALL_FN}
+        - kind: field_identifier
+          regex: $NAME_RE
+          inside: {kind: field_expression, field: field, inside: $TURBOFISH}
+        - kind: identifier
+          regex: $NAME_RE
+          inside: {kind: scoped_identifier, field: name, inside: $CALL_FN}
+        - kind: identifier
+          regex: $NAME_RE
+          inside: {kind: scoped_identifier, field: name, inside: $TURBOFISH}
     - not:
         inside:
           stopBy: end
@@ -189,31 +207,34 @@ if ! mods_scan="$(ast-grep scan --json=stream --inline-rules "
 id: cfg-test-mod
 language: rust
 rule:
-  kind: mod_item
-  not: {has: {field: body, kind: declaration_list}}
-  follows:
-    stopBy:
-      not:
-        any:
-          - kind: attribute_item
-          - kind: line_comment
-          - kind: block_comment
-    pattern: '#[cfg(test)]'" "$CRATES")"; then
+  kind: identifier
+  inside:
+    kind: mod_item
+    field: name
+    not: {has: {field: body, kind: declaration_list}}
+    follows:
+      stopBy:
+        not:
+          any:
+            - kind: attribute_item
+            - kind: line_comment
+            - kind: block_comment
+      pattern: '#[cfg(test)]'" "$CRATES")"; then
   echo "Wrapper call sites: FAIL — ast-grep could not scan $CRATES for test modules."
   exit 2
 fi
+# (the match is the module's name node; a raw name `r#async` is the file async.rs)
 test_mod_paths="$(jq -r '
-  (.text | capture("mod\\s+(?<n>[A-Za-z0-9_]+)") .n) as $n
+  (.text | sub("^r#"; "")) as $n
   | (.file | sub("/[^/]+$"; "")) as $dir
   | (.file | capture("(?<b>[^/]+)\\.rs$") .b) as $b
   | (if ($b == "mod" or $b == "lib" or $b == "main") then $dir else "\($dir)/\($b)" end) as $base
   | "\($base)/\($n).rs", "\($base)/\($n)/"' <<<"$mods_scan" | LC_ALL=C sort -u)"
 
 # One row per call: `<name>\t<file>:<line>:<col>: <first line>`.
-calls="$(jq -r --arg tf "$TEST_FILE" --arg names "$COUNTED" '
+calls="$(jq -r --arg tf "$TEST_FILE" '
   select(.file | test($tf) | not)
-  | (.text | capture("(?<![A-Za-z0-9_])(?<n>" + $names + ")\\s*\\(") .n) as $n
-  | "\(.file)\t\($n)\t\(.file):\(.range.start.line + 1):\(.range.start.column + 1): \(.text | split("\n")[0])"' <<<"$scan" \
+  | "\(.file)\t\(.text)\t\(.file):\(.range.start.line + 1):\(.range.start.column + 1): \(.lines | split("\n")[0] | sub("^\\s+"; ""))"' <<<"$scan" \
   | awk -F'\t' 'NR == FNR { if ($0 ~ /\/$/) dir[$0] = 1; else file[$0] = 1; next }
       { if ($1 in file) next
         for (d in dir) if (index($1, d) == 1) next
