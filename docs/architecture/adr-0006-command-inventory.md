@@ -32,7 +32,7 @@ Issue #4203 asks for each production caller's source path and function, wrapper,
     - **no id**: no catalog command reaches the site.
   - *Operand source*: where the site's target and values come from today: operands, the selection, the click and the pre-placement form, a message payload, a dialog's state, the active tab.
   - *Area*: the module of `crates/signex-commands/src/catalog/` that holds the ids (the area names of #2447, which slice 6 uses for the handler areas). For a site with no id, or a shared tail with no single owner, the area is *proposed*.
-  - *Test*: one existing test whose body calls the site's function, sends its message or runs its id. It was found by a search over the test bodies at `9e6b02899` and read for the rows whose note traces the path; "none" means no test body names the function, the message or the id. It is evidence that a test reaches the site, not a coverage measurement. Test paths are relative to `crates/signex-app/`: `tests/…` is its integration-test folder, `src/…` its library outside `src/app/`, and any other path is under `src/app/`.
+  - *Test*: one existing test whose body calls the site's function, sends its message or runs its id. It was found by a search over the test bodies at `9e6b02899` and read for the rows whose note traces the path; "none" means no test body names the function, the message or the id. It is evidence that a test reaches the site, not a coverage measurement. 33 of the 199 rows say "none" (row 23 among them). A missing reference does not show that the site has no coverage: a test can reach it through a path the search did not follow (a shared tail, a message sent by a helper), and a named test can still leave its behaviour unchecked. Test paths are relative to `crates/signex-app/`: `tests/…` is its integration-test folder, `src/…` its library outside `src/app/`, and any other path is under `src/app/`.
 - **The mapping is a static reading** of the code at `9e6b02899`: the entry message, the caller list (`git grep` of the function name, followed through forwarding methods) and the module documentation. Every row was traced to the end; where the path from the entry to the site is not obvious, the row's note gives it.
 - **Field reads** (section 4) are `.active_path`, `.active_project` and `.picks_own_project` on the owning struct, outside test code. Writes and the fields of the same name on other structs are listed and set apart. "What it decides" is a mechanical pattern class (below), not a per-site trace.
 
@@ -946,8 +946,9 @@ Against the slice 6 row and "Consequences" of ADR-0006, and the scope of #4203:
 - **No change to `gui_only`, the guard lists or command behaviour**, and no handler moved. Those stay in the owning area PRs.
 - **`signex-cli` verbs not mapped to catalog commands.** None of `check`, `render` and `token` has a catalog command to map to (section 3).
 - **"What it decides" for `active_path` is a pattern class, not a per-site trace**, for the 256 reads outside the core-side table of 4.5.
-- **The test column is a search result, not coverage.** It names one test whose body reaches the site's function, message or id; it does not show that the test checks the site's behaviour.
+- **The test column is a search result, not coverage.** It names one test whose body reaches the site's function, message or id; it does not show that the test checks the site's behaviour. The 33 rows that say "none" are rows where the search found no reference; that does not prove the site has no coverage.
 - **Linking the inventory PR from #2326 and #2704** is a GitHub step for the PR, not part of this document.
+- **No new test.** Row 23 (`run_on_target`, the read-only refusal) says "none" in the Test column. A focused refusal test, one that shows a read-only sheet refused on both routes of 2.4, belongs to the shared edit work (question 9), not to this inventory. It is a follow-up of that work.
 
 ## Open questions
 
