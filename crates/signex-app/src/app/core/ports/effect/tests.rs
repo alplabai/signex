@@ -45,8 +45,9 @@ impl StoreRoots for AnyRoots {
     }
 }
 
-/// A journal sink for tests that journal nothing: it answers every append
-/// `Unsupported`, so a test that did journal sees it fail.
+/// A journal sink for tests that journal nothing: it refuses every append
+/// (`NotAppended::Refused` with an IO failure), so a test that did journal
+/// sees it fail.
 pub(crate) struct NoJournal;
 
 impl signex_io::JournalSink for NoJournal {
@@ -282,8 +283,9 @@ fn an_absent_optional_port_completes_unsupported_once() {
 }
 
 /// ADR-0006 port table: `DocumentStore` is required, so a set without it,
-/// or without the root store, is refused at install and the shell does not
-/// start (it replaces the `Unsupported` an absent store answered).
+/// or without the root store or the journal sink, is refused at install
+/// and the shell does not start (it replaces the `Unsupported` an absent
+/// store answered).
 #[test]
 fn a_set_without_a_required_port_is_refused_at_install() {
     let no_store = PortSet::default().with_store_roots(Box::new(AnyRoots));
@@ -296,6 +298,14 @@ fn a_set_without_a_required_port_is_refused_at_install() {
     assert_eq!(
         InstalledPorts::install(no_roots).err(),
         Some(MissingPort(RequiredPort::StoreRoots))
+    );
+    let (store, _) = TestStore::new(StoreAnswer::Written);
+    let no_journal = PortSet::default()
+        .with_document_store(Box::new(store))
+        .with_store_roots(Box::new(AnyRoots));
+    assert_eq!(
+        InstalledPorts::install(no_journal).err(),
+        Some(MissingPort(RequiredPort::JournalSink))
     );
     assert!(InstalledPorts::install(PortSet::default()).is_err());
 }
