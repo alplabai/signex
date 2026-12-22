@@ -167,6 +167,8 @@ impl Hook for TextPointerHook {
 }
 
 #[cfg(test)]
+mod overlay_tests;
+#[cfg(test)]
 mod preview_tests;
 #[cfg(test)]
 mod tests;

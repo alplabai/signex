@@ -1155,20 +1155,32 @@ when the person has no text pointer of their own (`IBeam` in
   it is sharp at any display scale. At 32 px: a 1 px stem 18 px tall, serifs
   7 px wide, a 1 px outline; every length scales with the pointer and is
   rounded to whole pixels. The hotspot is the middle of the stem.
-- **Size:** round(`CursorBaseSize`, 32 when missing, × the window's display
-  scale), so 125 %, 175 % and 225 % get their own size too. One cursor per
-  size, shared by the windows at that size.
+- **Size:** round(`CursorBaseSize`, 32 when missing or unreadable, × the
+  window's display scale), so 125 %, 175 % and 225 % get their own size too.
+  One cursor per size, shared by the windows at that size.
 - **Where:** every text box of every window, the app's and the extensions',
   inside dropdowns and menus too: one wrapper round each window's view
-  (`chrome::text_pointer::with_text_pointer`). Every other pointer is the
+  (`app::view::with_window_text_pointer`). Every other pointer is the
   widget's own.
-- **When not:** with the person's own text pointer set, on macOS and Linux,
+- **When not:** with the person's own text pointer set, or an `IBeam` that
+  cannot be read (only "not found" counts as missing), on macOS and Linux,
   and until the cursor for a window's size is made, the system's I-beam.
   The setting is read once at start.
 
-A window moved to a screen with another scale keeps the old size until the
-pointer next changes over a text box. Rule: `docs/DECISIONS.md`, the #4194
-row. Checks: `chrome::text_pointer::tests`; PNG previews:
+Known limits, not yet seen on Windows:
+
+- After a window's scale changes (moved to another screen), the system's
+  I-beam shows over its text boxes until the cursor for the new size is
+  made; winit applies ours at the next pointer event.
+- The runtime shows the largest pointer an overlay and its nested overlays
+  ask for, and our cursor sorts above every other. So a nested overlay that
+  overlaps a text box and asks for another pointer (grab, resize and the
+  like) shows our I-beam instead; before, its pointer won over the system's
+  I-beam. Pinned by
+  `chrome::text_pointer::overlay_tests::a_nested_grab_over_a_text_box_shows_our_text_pointer`.
+
+Rule: `docs/DECISIONS.md`, the #4194 row. Checks: `chrome::text_pointer::tests`
+and `chrome::text_pointer::overlay_tests`; PNG previews:
 `chrome::text_pointer::preview_tests::write_previews` (ignored, writes into
 `TEXT_POINTER_PREVIEW_DIR`).
 

@@ -118,10 +118,19 @@ impl Signex {
 }
 
 fn view(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
-    crate::chrome::text_pointer::with_text_pointer(
-        app.with_checkout_overlay(app.view_window(window_id)),
-        app.ui_state.text_pointer_for(window_id),
-    )
+    let content = app.with_checkout_overlay(app.view_window(window_id));
+    with_window_text_pointer(app, window_id, content)
+}
+
+/// `content` of the window `window_id`, its text boxes showing that window's
+/// text pointer (#4194).
+pub(crate) fn with_window_text_pointer<'a>(
+    app: &Signex,
+    window_id: iced::window::Id,
+    content: Element<'a, Message>,
+) -> Element<'a, Message> {
+    let cursor = app.ui_state.text_pointer_for(window_id);
+    crate::chrome::text_pointer::with_text_pointer(content, cursor)
 }
 
 fn view_window(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {

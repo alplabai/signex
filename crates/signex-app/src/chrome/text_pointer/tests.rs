@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use iced::advanced::layout::Limits;
+use iced::advanced::overlay::Group;
 use iced::advanced::widget::Tree;
 use iced::advanced::{Layout, Widget as _};
 use iced::mouse::{Cursor, Interaction};
@@ -12,7 +13,9 @@ use iced::window::cursor;
 use iced::{Element, Point, Rectangle, Size, Vector};
 
 use super::image::{self, Beam, CLEAR, DARK, LIGHT, PointerImage};
-use super::source::{DEFAULT_BASE_PX, PointerSource};
+use super::source::{
+    DEFAULT_BASE_PX, PointerSource, RawRead, STATUS_FILE_NOT_FOUND, STATUS_SUCCESS, read_verdict,
+};
 use super::{TextPointer, TextPointerMsg, pixel_size, remap, with_text_pointer};
 use crate::app::state::WindowKind;
 use crate::app::{Message, Signex, WindowMsg};
@@ -186,6 +189,34 @@ fn the_base_size_is_cursor_base_size_or_32() {
     assert_eq!(base(Some(10_000)), image::MAX_PX);
 }
 
+/// A failed `IBeam` read was taken for a missing one, turning ours on over
+/// a pointer the person may have set; only "not found" means missing.
+#[test]
+fn only_a_missing_value_reads_as_missing() {
+    let found = (STATUS_SUCCESS, Some(String::from("beam.cur")));
+    assert_eq!(read_verdict(found), Ok(Some(String::from("beam.cur"))));
+    let missing: RawRead<String> = (STATUS_FILE_NOT_FOUND, None);
+    assert_eq!(read_verdict(missing), Ok(None));
+    for failed in [5, 234, 1018] {
+        // Access denied, more data (after the retry), key deleted.
+        let raw: RawRead<String> = (failed, None);
+        assert_eq!(read_verdict(raw), Err(failed));
+    }
+}
+
+/// An `IBeam` read that failed keeps the system pointer; a failed
+/// `CursorBaseSize` read draws ours at 32 px.
+#[test]
+fn an_unreadable_ibeam_keeps_the_system_pointer() {
+    let (base, system) = (Ok(Some(48)), PointerSource::System);
+    assert_eq!(PointerSource::from_reads(Err(5), base), system);
+    assert_eq!(PointerSource::from_reads(Ok(None), Err(5)), OURS);
+    let ours_at_48 = PointerSource::Ours { base_px: 48 };
+    assert_eq!(PointerSource::from_reads(Ok(None), base), ours_at_48);
+    let own = Ok(Some(String::from(r"C:\cursors\beam.cur")));
+    assert_eq!(PointerSource::from_reads(own, base), system);
+}
+
 /// Fails before #4194: no `source::read` / `read_source`.
 #[cfg(not(windows))]
 #[test]
@@ -282,11 +313,12 @@ fn two_windows_at_one_scale_share_a_cursor() {
     assert_eq!(app.ui_state.text_pointer_for(unmeasured), None);
 }
 
-const WINDOW: Size = Size::new(800.0, 600.0);
+pub(super) const WINDOW: Size = Size::new(800.0, 600.0);
 
-/// The pointer `element` asks for at `at`: its overlays' first, as the
-/// runtime picks it, else its own.
-fn interaction_at(mut element: Element<'_, ()>, at: Point) -> Interaction {
+/// The pointer `element` asks for at `at`, picked as the runtime picks it:
+/// its overlays' (nested ones included) through the fork's `overlay::Group`,
+/// else, when they ask for none, its own.
+pub(super) fn interaction_at<M>(mut element: Element<'_, M>, at: Point) -> Interaction {
     let renderer = headless_renderer();
     let mut tree = Tree::new(&element);
     tree.diff(&mut element);
@@ -294,20 +326,21 @@ fn interaction_at(mut element: Element<'_, ()>, at: Point) -> Interaction {
     let layout = Layout::new(tree.size);
     let view = Rectangle::with_size(WINDOW);
     let cursor = Cursor::Available(at);
-    let overlays = element.overlay(&mut tree, layout, &renderer, &view, Vector::ZERO, WINDOW);
-    let from_overlay = overlays
-        .iter()
-        .rev()
-        .map(|overlay| overlay.as_overlay().mouse_interaction(cursor, &renderer))
-        .find(|asked| *asked != Interaction::None);
-    drop(overlays);
-    if let Some(asked) = from_overlay {
-        return asked;
+    let from_overlays = {
+        let overlays = element.overlay(&mut tree, layout, &renderer, &view, Vector::ZERO, WINDOW);
+        if overlays.is_empty() {
+            Interaction::None
+        } else {
+            Group::new(overlays).mouse_interaction(cursor, &renderer)
+        }
+    };
+    if from_overlays != Interaction::None {
+        return from_overlays;
     }
     element.mouse_interaction(&tree, layout, cursor, &view, &renderer)
 }
 
-fn input<'a>() -> Element<'a, ()> {
+pub(super) fn input<'a>() -> Element<'a, ()> {
     text_input("", "").on_input(|_| ()).width(200.0).into()
 }
 
@@ -344,21 +377,28 @@ fn a_text_input_under_the_wrapper_asks_for_the_custom_pointer() {
 }
 
 /// A field 300 x 20 px with a text input floating under it.
-fn dropdown<'a>() -> Element<'a, ()> {
+pub(super) fn dropdown<'a>() -> Element<'a, ()> {
     let field = container(column![]).width(300.0).height(20.0);
     FieldDropdown::new(field.into(), input(), 4.0).boxed()
+}
+
+/// The first point under the 20 px field of [`dropdown`] where `make()`
+/// asks for the text pointer: every 10 px across, every 1 px down from 4 px
+/// under the field.
+pub(super) fn text_point_under_field(make: impl Fn() -> Element<'static, ()>) -> Point {
+    let rows = 0..60u16;
+    let cells = rows.flat_map(|row| (0..40u16).map(move |col| (col, row)));
+    cells
+        .map(|(col, row)| Point::new(f32::from(col) * 10.0, 24.0 + f32::from(row)))
+        .find(|&at| interaction_at(make(), at) == Interaction::Text)
+        .expect("the floating input asks for the text pointer under the field")
 }
 
 /// Fails before #4194: no `with_text_pointer`; a wrapper that only changed
 /// the root's pointer would leave the floating input's `Text`.
 #[test]
 fn a_text_input_in_an_overlay_asks_for_the_custom_pointer() {
-    // Every 10 px across, every 1 px down from 4 px under the 20 px field.
-    let under_field = (0..60u16).flat_map(|row| (0..40u16).map(move |col| (col, row)));
-    let below_field = under_field
-        .map(|(col, row)| Point::new(f32::from(col) * 10.0, 24.0 + f32::from(row)))
-        .find(|&at| interaction_at(dropdown(), at) == Interaction::Text)
-        .expect("the floating input asks for the text pointer under the field");
+    let below_field = text_point_under_field(dropdown);
     let id = cursor::Id::unique();
     assert_eq!(
         interaction_at(with_text_pointer(dropdown(), Some(id)), below_field),
