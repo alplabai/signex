@@ -213,7 +213,7 @@ impl Rig {
         };
         let points = (self.filed(path).iter())
             .filter(in_sheet)
-            .filter(|v| keep(*v))
+            .filter(|v| keep(v))
             .map(|v| (v.location.x, v.location.y));
         sorted(points)
     }
