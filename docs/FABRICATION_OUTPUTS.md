@@ -532,5 +532,5 @@ beyond 1 km, which the geometry cannot hold, is refused by the same rule
 (#4211, `FabError::ZoneOutlinesFailed`): the same outputs, the same layer
 test, the zone named by id and layer (its stack name, #2569), a panel's
 copies once. The canvas does not index such a zone, so it cannot be picked
-there: delete it by its id with `delete_selection`, or correct its corners in
-the board file. A board that also has failed pours reports the pours first.
+there: delete it by its id with `signex-cli` (`delete_selection`, operands `document`
+and `ids`), or correct its corners in the board file. A board that also has failed pours reports the pours first.
