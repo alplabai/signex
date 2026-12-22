@@ -161,6 +161,7 @@ bash scripts/check_ambient_origin.sh  # agent.origin / agent.serving touches and
 bash scripts/check_projector_writes.sh # app/projector writes no core state and calls no wrapper (needs ast-grep, jq)
 bash scripts/check_core_outside_writes.sh # writes to the slice 4 field groups from outside the core match scripts/core-outside-writes.txt (needs ast-grep, jq)
 bash scripts/check_seam_tab_reads.sh  # tabs / active_tab uses in the seam modules match scripts/seam-tab-reads-baseline.txt (needs ast-grep, jq)
+bash scripts/check_wrapper_call_sites.sh # call sites of the edit-tail and slice 6 load wrappers match scripts/wrapper-call-sites-baseline.txt, may only fall (needs ast-grep, jq)
 bash scripts/check_document_load_seam.sh # only the load wrappers call app/state/document_load (needs ast-grep, jq)
 bash scripts/check_test_mod_cfg.sh    # every mod that loads a test-named file (`*_tests.rs`, `tests/`, `test_support.rs`, `test_adapter/`) is under a test cfg (needs ast-grep, jq)
 bash scripts/changelog_assemble.sh --check   # changelog.d fragments
