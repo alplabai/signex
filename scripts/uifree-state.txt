@@ -75,6 +75,11 @@ struct crates/signex-app/src/app/handlers/document_files/disk_poll.rs DiskPoll
 struct crates/signex-app/src/app/core/rules_history.rs RulesHistory
 struct crates/signex-app/src/app/core/undo_groups.rs UndoGroupSheets
 enum crates/signex-app/src/app/core/undo_groups.rs UndoGroupKind
+# Settings (slice 4c, #3858 item 2): the values the core runs on, supplied by
+# the shell; held as DocumentState::settings. Every field of CoreSettings is
+# scanned, none is excluded: the Preferences drafts and the prefs.json read
+# stay with the shell and never become a field of it (ADR-0006 N11).
+struct crates/signex-app/src/app/core/settings.rs CoreSettings
 # Owed and in-flight work (ADR-0003 D1): the agent's owed refresh, its reads
 # and outcomes, git commits waiting to run, reads, path operations, case
 # probes and imports in flight, a parked Save All settle, recovery sidecars.

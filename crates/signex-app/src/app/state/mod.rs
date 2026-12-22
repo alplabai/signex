@@ -518,9 +518,10 @@ pub struct DocumentState {
         std::collections::HashMap<ProjectId, crate::app::core::rules_history::RulesHistory>,
     /// Undo / redo of each project's General settings (engine-owned).
     pub general_history: std::collections::HashMap<ProjectId, signex_engine::ProjectGeneralHistory>,
-    /// How many undo steps every history keeps (`undo_depth`); see
+    /// The settings the core runs on, supplied by the shell. `undo_depth` is how
+    /// many undo steps every history keeps; see
     /// [`Signex::set_undo_depth`](crate::app::Signex::set_undo_depth).
-    pub undo_depth: usize,
+    pub settings: crate::app::core::settings::CoreSettings,
     /// Engines (`Engine::instance_id`) already told, once per open, that an
     /// edit was refused because the sheet is read-only (#1402).
     pub read_only_refusal_noted: std::collections::HashSet<u64>,

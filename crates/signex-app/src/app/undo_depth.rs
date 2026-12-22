@@ -1,7 +1,5 @@
 //! Applying the `undo_depth` setting to every undo history of the app.
 
-use signex_history::undo_depth_in_range;
-
 use super::Signex;
 
 impl Signex {
@@ -13,10 +11,9 @@ impl Signex {
     // pending: `UnsolvedEdits.history_len_before` / `evictions` (footprint
     // `updates/sketch/solved.rs`) would go stale. Matters for a future Preferences row.
     pub fn set_undo_depth(&mut self, depth: usize) -> bool {
-        if !undo_depth_in_range(depth) {
+        if !self.document_state.settings.set_undo_depth(depth) {
             return false;
         }
-        self.document_state.undo_depth = depth;
         self.sync_undo_depth();
         true
     }
@@ -25,7 +22,7 @@ impl Signex {
     /// since the last call included. A history already at the depth is not
     /// touched, so this runs after every update.
     pub(crate) fn sync_undo_depth(&mut self) {
-        let depth = self.document_state.undo_depth;
+        let depth = self.document_state.settings.undo_depth;
         let docs = &mut self.document_state;
         for engine in docs.engines.values_mut() {
             engine.set_undo_depth(depth);
@@ -160,5 +157,30 @@ mod tests {
                 .all(|e| e.undo_depth() == 5),
             "every engine follows the setting"
         );
+    }
+
+    #[test]
+    fn settings_the_shell_supplies_reach_every_history_without_a_prefs_read() {
+        let mut app = app_with_every_history();
+        app.document_state.settings = crate::app::core::settings::CoreSettings { undo_depth: 3 };
+        app.sync_undo_depth();
+        assert_eq!(depths(&app), vec![3; 9]);
+    }
+
+    #[test]
+    fn two_apps_keep_their_own_depth() {
+        let (mut first, _boot) = Signex::new();
+        let (mut second, _boot) = Signex::new();
+        let before = second.document_state.settings.undo_depth;
+        second.document_state.engines.insert(
+            PathBuf::from("/p/a.snxsch"),
+            signex_engine::Engine::new(SchematicSheet::default()).unwrap(),
+        );
+        assert!(first.set_undo_depth(7));
+        second.sync_undo_depth();
+        assert_eq!(first.document_state.settings.undo_depth, 7);
+        assert_eq!(second.document_state.settings.undo_depth, before);
+        let engine = second.document_state.engines.values().next().unwrap();
+        assert_eq!(engine.undo_depth(), before, "the other app is not touched");
     }
 }

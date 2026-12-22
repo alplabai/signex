@@ -34,5 +34,6 @@ pub(crate) mod rail_rename;
 pub(crate) mod resolved_placement;
 pub(crate) mod rule_state;
 pub(crate) mod rules_history;
+pub(crate) mod settings;
 pub(crate) mod undo_groups;
 pub(crate) mod unreadable_cause;

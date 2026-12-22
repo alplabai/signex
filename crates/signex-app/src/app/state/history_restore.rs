@@ -165,7 +165,7 @@ impl DocumentState {
                 (self.footprint_editors.get_mut(path)?).restore_revision(revision)
             }
             DocumentKey::BlockDiagram(path) => {
-                let depth = self.undo_depth;
+                let depth = self.settings.undo_depth;
                 (self.block_diagrams.editors.get_mut(path)?).restore_revision(revision, depth)
             }
             DocumentKey::Row(address) => {

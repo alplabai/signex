@@ -46,6 +46,7 @@ SRC=crates/signex-app/src
 DOC=signex_app::app::state::Doc
 COLOR=iced_core::color::Color
 CORE_ID=signex_app::app::core::id::CoreId
+SETTINGS_ID=signex_app::app::core::settings::CoreSettings
 
 # ---- canned facts, one JSON line each (the contract of the type_uses lint).
 # adt <def> <struct|enum> <file under src/>
@@ -86,6 +87,8 @@ cleanf() { modf signex_app::app::clean app/clean.rs "$@"; }
   field signex_app::app::clean::Clean - p app/clean.rs 5 signex_types::schematic::Point
   field signex_app::app::clean::Clean - id app/clean.rs 5 "$CORE_ID"
   adt "$CORE_ID" struct app/core/id.rs
+  adt "$SETTINGS_ID" struct app/core/settings.rs
+  field "$SETTINGS_ID" - undo_depth app/core/settings.rs 1 core::primitive::usize
   adt signex_app::canvas::Camera struct canvas.rs
   cleanf std::path::PathBuf@std::path signex_types::schematic::Point@signex_types::schematic "$CORE_ID"
   modf signex_app::app::state app/state.rs signex_app::canvas::Camera@signex_app::canvas
@@ -110,7 +113,8 @@ pub enum Kind { Unit, Tuple(u8), Named { at: std::path::PathBuf } }'
 #   DOC_SRC (Doc's fields), CLEAN (extra production code of app/clean.rs),
 #   STATE (extra code after `Doc` in app/state.rs), KEPT (app/kept.rs),
 #   LIB (extra code at the end of lib.rs), CHILD (app/clean/child.rs),
-#   CLEAN_DECL (the `mod clean` declaration in app.rs), RULES_EXTRA (rule lines).
+#   CLEAN_DECL (the `mod clean` declaration in app.rs), RULES_EXTRA (rule lines),
+#   SETTINGS_SRC (app/core/settings.rs, the scanned 4c CoreSettings).
 make_tree() {
   local t="$1" src="$1/$SRC"
   mkdir -p "$t/scripts" "$src/app/core"
@@ -119,12 +123,14 @@ make_tree() {
     > "$t/crates/signex-app/Cargo.toml"
   printf '%s\n' 'struct crates/signex-app/src/app/state.rs Doc *,!skip_*' \
     'struct crates/signex-app/src/app/kept.rs Inner' 'enum crates/signex-app/src/app/kept.rs Kind' \
+    'struct crates/signex-app/src/app/core/settings.rs CoreSettings' \
     'module crates/signex-app/src/app/clean.rs  # listed UI-free' 'crate uuid' "$RULES_EXTRA" \
     > "$t/scripts/uifree-state.txt"
   printf '%s\n' 'pub mod app;' 'pub mod canvas;' "$LIB" > "$src/lib.rs"
   printf '%s\n' "$CLEAN_DECL" 'pub mod core;' 'pub mod kept;' 'pub mod state;' > "$src/app.rs"
   printf '%s\n' "$KEPT" > "$src/app/kept.rs"
   printf '%s\n' 'pub struct CoreId;' > "$src/app/core/id.rs"
+  printf '%s\n' "$SETTINGS_SRC" > "$src/app/core/settings.rs"
   printf '%s\n' 'pub struct Camera;' 'pub fn fit() {}' > "$src/canvas.rs"
   printf '%s\n' 'use std::collections::HashMap;' 'use iced::window;' \
     'use crate::canvas::Camera;' '' 'pub struct Doc {' "$DOC_SRC" '}' "$STATE" > "$src/app/state.rs"
@@ -161,6 +167,7 @@ reset_case() {
   DOC_SRC="$BASE_FIELDS" DOC_FACTS="$BASE_DOC" FACTS="" CLEAN="" STATE="" KEPT="$BASE_KEPT"
   LIB="" CHILD="" KEY="" OS="" META_ONLY="" NO_FACTS="" DROP_CLEAN="" RULES_EXTRA=""
   CLEAN_DECL='pub mod clean;'
+  SETTINGS_SRC='pub struct CoreSettings { pub undo_depth: usize }'
 }
 
 reset_case
@@ -287,6 +294,10 @@ pub fn g() -> std::io::Result<()> { use std::io; Err(io::Error::other("x")) }'
 FACTS="$(cleanf std::io::error::Error::other@std::io std::io::error::Result@std::io)"
 run_case listed_module_fn_scope_use_binds pass
 
+# The 4c settings struct is a scanned core type: a document field may hold it.
+FACTS="$(docf settings 10 "$SETTINGS_ID")"
+run_case core_settings_as_document_field pass
+
 # A core type that holds itself: the transitive walk ends.
 FACTS="$(field "$CORE_ID" - next app/core/id.rs 1 alloc::boxed::Box "$CORE_ID"; docf id 10 "$CORE_ID")"
 run_case transitive_cycle_terminates pass
@@ -380,6 +391,18 @@ run_case internal_tests_cfg_after_decl_on_its_line fail 'uses a non-test cfg'
 STATE='#[cfg(any(test,feature="__internal_tests"))]
 pub struct Observed;'
 run_case internal_tests_cfg_not_rustfmt_form fail 'uses a non-test cfg'
+
+# The 4c settings block: a UI dependency in CoreSettings fails the gate, as
+# its own field and through the document field that holds it.
+SETTINGS_SRC='pub struct CoreSettings { pub undo_depth: usize, pub colour: iced::Color }'
+FACTS="$(field "$SETTINGS_ID" - colour app/core/settings.rs 1 "$COLOR")"
+run_case core_settings_gains_iced fail 'CoreSettings.colour uses iced_core::color::Color'
+SETTINGS_SRC='pub struct CoreSettings { pub undo_depth: usize, pub colour: iced::Color }'
+FACTS="$(field "$SETTINGS_ID" - colour app/core/settings.rs 1 "$COLOR"; docf settings 10 "$SETTINGS_ID")"
+run_case core_settings_document_field_gains_iced fail "Doc.settings uses $SETTINGS_ID > iced_core::color::Color"
+SETTINGS_SRC='pub struct CoreSettings { pub undo_depth: usize, pub cam: Camera }'
+FACTS="$(field "$SETTINGS_ID" - cam app/core/settings.rs 1 signex_app::canvas::Camera)"
+run_case core_settings_gains_unlisted_app_type fail 'CoreSettings.cam uses signex_app::canvas::Camera'
 
 KEPT='pub struct Inner { pub n: u64, pub ui: iced::Color }
 pub enum Kind { Unit, Tuple(u8), Named { at: std::path::PathBuf } }'

@@ -600,7 +600,10 @@ fn undo_depth() {
         std::fs::write(&prefs, format!(r#"{{"undo_depth":{stored}}}"#)).expect("prefs");
         let before = signex_app::diagnostics::newest_entry_id();
         let (app, _boot) = Signex::boot_headless(Vec::new(), &rules()).expect("boot");
-        assert_eq!(app.document_state.undo_depth, want, "prefs {stored}");
+        assert_eq!(
+            app.document_state.settings.undo_depth, want,
+            "prefs {stored}"
+        );
         let logged = signex_app::diagnostics::entries_since(before)
             .entries
             .iter()
@@ -620,7 +623,10 @@ fn undo_depth() {
         let before = signex_app::diagnostics::newest_entry_id();
         let (app, _boot) =
             Signex::boot_headless_with_undo_depth(Vec::new(), &rules(), typed).expect("boot");
-        assert_eq!(app.document_state.undo_depth, want, "option {typed}");
+        assert_eq!(
+            app.document_state.settings.undo_depth, want,
+            "option {typed}"
+        );
         let logged = signex_app::diagnostics::entries_since(before)
             .entries
             .iter()
@@ -629,7 +635,7 @@ fn undo_depth() {
     }
     let (app, _boot) = Signex::boot_headless(Vec::new(), &rules()).expect("boot");
     assert_eq!(
-        app.document_state.undo_depth, 7,
+        app.document_state.settings.undo_depth, 7,
         "no option: prefs.json wins"
     );
 }
