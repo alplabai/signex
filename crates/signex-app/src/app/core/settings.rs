@@ -159,4 +159,38 @@ mod tests {
         assert_eq!(second.default_rule_profile, None);
         assert_ne!(first, second);
     }
+
+    #[test]
+    fn an_explicit_choice_beats_the_setting_and_none_follows_it() {
+        let settings = CoreSettings {
+            annotate_undo: AnnotateUndo::PerSheet,
+            paste_designators: PasteDesignators::NextFree,
+            ..CoreSettings::default()
+        };
+        assert_eq!(
+            settings.effective_annotate_undo(None),
+            AnnotateUndo::PerSheet
+        );
+        assert_eq!(
+            settings.effective_annotate_undo(Some(AnnotateUndo::Project)),
+            AnnotateUndo::Project
+        );
+        assert_eq!(
+            settings.effective_paste_designators(None),
+            PasteDesignators::NextFree
+        );
+        assert_eq!(
+            settings.effective_paste_designators(Some(PasteDesignators::Keep)),
+            PasteDesignators::Keep
+        );
+        let own = DimensionDefaults {
+            line_width: 0.37,
+            ..DimensionDefaults::default()
+        };
+        assert_eq!(settings.effective_pcb_dimension_defaults(Some(&own)), own);
+        assert_eq!(
+            settings.effective_pcb_dimension_defaults(None),
+            settings.pcb_dimension_defaults
+        );
+    }
 }

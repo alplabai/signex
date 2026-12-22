@@ -137,6 +137,13 @@ struct crates/signex-app/src/app/state/mod.rs MovedProjectDir
 # CoreSettings::default_rule_profile; the UiState line names it because its
 # name matches none of the globs, so a field of that name coming back on
 # UiState would otherwise be unscanned (ADR-0006 row 4, amended 2026-12-12).
+# The same line names the four 4c values that moved to CoreSettings (#4201):
+# `annotate_undo`, `cross_out_not_fitted`, `pcb_dimension_defaults` and
+# `paste_designators`. It keeps a glob that matches a field (`erc_*`): a
+# struct line whose globs match nothing reports MISSING. Not named, because
+# they stay in the shell: `move_keeps_wires` (every reader passes it as the
+# command's `keep_wires` operand) and `increment_step` (it only seeds the
+# Paste Array dialog and the next label or note text).
 struct crates/signex-app/src/app/core/check_runs.rs CheckRuns
 struct crates/signex-app/src/app/core/check_runs.rs KeptRun
 struct crates/signex-app/src/app/core/checks/erc.rs ErcRunOutcome
@@ -151,7 +158,7 @@ enum crates/signex-app/src/app/core/checks/profile_writes.rs QueuedWrite
 enum crates/signex-app/src/app/core/checks/rule_edit.rs RuleEdit
 struct crates/signex-app/src/app/state/rule_profile_ui.rs Dispatch
 struct crates/signex-app/src/app/state/rule_profile_ui.rs WriteGate
-struct crates/signex-app/src/app/state/ui.rs UiState erc_*,!erc_waive_draft,!erc_dialog_open,!erc_focus_global_index,!erc_rule_list,profile_*,!profile_manager,machine_*,default_rule_profile,io
+struct crates/signex-app/src/app/state/ui.rs UiState erc_*,!erc_waive_draft,!erc_dialog_open,!erc_focus_global_index,!erc_rule_list,profile_*,!profile_manager,machine_*,default_rule_profile,annotate_undo,cross_out_not_fitted,pcb_dimension_defaults,paste_designators,io
 # The agent journal (slice 5a).
 struct crates/signex-app/src/app/agent/journal/queue.rs JournalQueue
 struct crates/signex-app/src/app/agent/journal/queue.rs ProjectQueue

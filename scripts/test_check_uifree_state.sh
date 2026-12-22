@@ -456,6 +456,44 @@ FACTS="$GUI_FACTS
 $(field "$GUI_ID" - default_rule_profile app/kept.rs 3 core::option::Option signex_app::canvas::Camera)"
 run_case ui_state_line_without_the_name_misses_it pass
 
+# The 4c editing and output values (#4201) are CoreSettings fields; the UiState
+# line names each, so one coming back on UiState with a GUI type fails.
+MOVED_4C="annotate_undo cross_out_not_fitted pcb_dimension_defaults paste_designators"
+for moved in $MOVED_4C; do
+  if [[ ",$UISTATE_GLOBS," == *",$moved,"* ]]; then
+    echo "ok    ui_state_line_names_$moved"
+  else
+    echo "FAIL  ui_state_line_names_$moved — scripts/uifree-state.txt: '$UISTATE_GLOBS'"
+    failures=$((failures + 1))
+  fi
+done
+SETTINGS_SRC='pub struct CoreSettings { pub undo_depth: usize, pub annotate_undo: AnnotateUndo, pub cross_out_not_fitted: bool, pub pcb_dimension_defaults: DimensionDefaults, pub paste_designators: PasteDesignators }'
+FACTS="$(field "$SETTINGS_ID" - annotate_undo app/core/settings.rs 1 signex_types::project::annotate_undo::AnnotateUndo
+  field "$SETTINGS_ID" - cross_out_not_fitted app/core/settings.rs 1 core::primitive::bool
+  field "$SETTINGS_ID" - pcb_dimension_defaults app/core/settings.rs 1 signex_types::pcb_dimension_style::DimensionDefaults
+  field "$SETTINGS_ID" - paste_designators app/core/settings.rs 1 signex_types::paste_designators::PasteDesignators)"
+run_case core_settings_holds_the_four_editing_values pass
+# The type stays in signex-types: the old home, an unlisted app module, fails.
+SETTINGS_SRC='pub struct CoreSettings { pub undo_depth: usize, pub paste_designators: PasteDesignators }'
+FACTS="$(field "$SETTINGS_ID" - paste_designators app/core/settings.rs 1 signex_app::paste_prefs::PasteDesignators)"
+run_case core_settings_paste_designators_in_an_app_module fail 'CoreSettings.paste_designators uses signex_app::paste_prefs::PasteDesignators'
+for moved in $MOVED_4C; do
+  # run_case resets the variables, so each case sets them again.
+  KEPT="$BASE_KEPT
+pub struct Gui { pub erc_rows: u8, pub erc_dialog_open: bool, pub profile_manager: iced::Color, pub $moved: Option<Camera> }"
+  RULES_EXTRA="$GUI_RULE"
+  FACTS="$GUI_FACTS
+$(field "$GUI_ID" - "$moved" app/kept.rs 3 core::option::Option signex_app::canvas::Camera)"
+  run_case "ui_state_${moved}_comes_back" fail "Gui.$moved uses signex_app::canvas::Camera"
+  # Without the name in the line the same field is not scanned.
+  KEPT="$BASE_KEPT
+pub struct Gui { pub erc_rows: u8, pub erc_dialog_open: bool, pub profile_manager: iced::Color, pub $moved: Option<Camera> }"
+  RULES_EXTRA="struct crates/signex-app/src/app/kept.rs Gui ${UISTATE_GLOBS/$moved,/}"
+  FACTS="$GUI_FACTS
+$(field "$GUI_ID" - "$moved" app/kept.rs 3 core::option::Option signex_app::canvas::Camera)"
+  run_case "ui_state_line_without_${moved}_misses_it" pass
+done
+
 KEPT='pub struct Inner { pub n: u64, pub ui: iced::Color }
 pub enum Kind { Unit, Tuple(u8), Named { at: std::path::PathBuf } }'
 FACTS="$(field signex_app::app::kept::Inner - ui app/kept.rs 1 "$COLOR")"
