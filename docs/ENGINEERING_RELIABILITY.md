@@ -1,5 +1,7 @@
 # Signex Engineering Reliability Doctrine
 
+Status: Proposed (revision of 2026-12-22). Hakan accepted an earlier text on 2026-12-18. Refs [#4001](https://github.com/alplabai/signex/issues/4001).
+
 > An engineer must be able to trust both the results Signex produces and its ability to recognize when those results cannot be trusted.
 
 Engineering correctness is a fundamental property of Signex.

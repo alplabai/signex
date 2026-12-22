@@ -544,12 +544,13 @@ them, so the rest is on the author.
   document or tab switch) runs the ADR-0003 D2 flush first (the `finish_pending` contract; in code,
   `settle_pending_solve` in the footprint editor and the `SaveBarrier` wait
   for document writes), and undo snapshots are only of finished states.
-- **Persistence.** Preserve atomic document replacement and follow the
-  [storage contracts](docs/architecture/write-ledger.md) for the current
-  migration stage. Route new or edited core IO through the appropriate
-  port under [ADR-0006](docs/architecture/adr-0006-application-core.md)
-  and the [IO census](docs/architecture/io-census.md). Never unwrap external
-  input. Report failures in Messages and through the calling interface.
+- **Persistence.** A document write goes through its storage port or, on a
+  path not yet migrated, through `signex_types::atomic_io::atomic_write`.
+  Follow the [write ledger](docs/architecture/write-ledger.md) for the
+  current migration stage. New or edited core-scope IO goes through a port
+  under [ADR-0006](docs/architecture/adr-0006-application-core.md) and the
+  [IO census](docs/architecture/io-census.md). Never unwrap external input.
+  Report failures in Messages and through the calling interface.
 - **Files:** production files stay under the god-file cap
   (`scripts/check_file_size.sh`). Split by domain into a folder (`foo/mod.rs`
   plus `foo/<concern>.rs`) without a redundant prefix. One decision, one

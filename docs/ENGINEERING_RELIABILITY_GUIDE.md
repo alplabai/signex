@@ -124,12 +124,12 @@ Use exact comparisons where the domain specifies them. Otherwise justify the tol
 
 ### Unknown or unreadable data
 
-Follow [Format versions](FORMAT_VERSIONS.md) and the [recorded decisions](DECISIONS.md). No general legacy reader is required. Choose the outcome the format permits.
+Data this build does not understand is never dropped silently. It is kept and written back, or the file is refused with an error that names the file, the field and the value. Neither outcome requires a legacy reader or new support for keeping unknown keys. Follow [Format versions](FORMAT_VERSIONS.md) and the [recorded decisions](DECISIONS.md) for the outcome each format permits.
 
 | Condition | Required behaviour |
 |---|---|
 | The format supports lossless preservation. | Retain the original data through a save and reopen. Report any resulting limitation on interpretation. |
-| A required field or format cannot be read. | Refuse the load. Identify the file, field and offending value, or the unsupported format token. Leave the source intact. |
+| Any other field, value or format cannot be read or preserved. | Refuse the load. Identify the file, field and offending value, or the unsupported format token. Leave the source intact. |
 | The format permits viewing a newer minor version. | Open read-only and refuse writes that would lose data. Explain the limitation. |
 | An explicitly permitted optional cosmetic field cannot be interpreted. | Use its display default, name the file, item and value in Messages, and preserve the raw cell unchanged on save. |
 
@@ -146,7 +146,7 @@ An unreadable document must never turn into an empty document that a later save 
 - A failed model edit leaves the original state and undo history intact. Schematic and board edits use command history. Footprint and symbol editors use snapshots. Exercise failure at the last step of a multi-part edit. Follow [ADR-0003 D3–D5](architecture/adr-0003-deferred-work-and-consistent-history.md) for finished snapshots, instance and generation checks, and lost results. D4's path-only exception applies to Place from library.
 - Preserve atomic document replacement under [ADR-0006](architecture/adr-0006-application-core.md) and the [write ledger](architecture/write-ledger.md). Follow the [IO census](architecture/io-census.md) during migration. In particular, an edit to an existing counted IO call must move it behind a port. Keep direct filesystem calls out of the core. Atomic replacement of one file does not guarantee atomic publication of a package.
 - Report a lost result and reclaim the worker slot under ADR-0003 D5. An `Overdue` notice leaves the slot open. A `Lost` reply ends the wait for a result. Neither proves that the backend stopped.
-- Apply the ledger guarantees as their stages land. B2 keeps a storage key reserved until completion, confirmed cessation, or fencing followed by reconciliation. B5 keeps recovery saves running while disk state is unverified. B6 states the limits of native replacement. [ADR-0008 D11 and D21](architecture/adr-0008-shared-sessions.md) define the additional shared-session obligations. Check the stage before claiming a guarantee has shipped.
+- Apply the ledger guarantees as their stages land. B2 keeps a storage key reserved until completion, confirmed cessation, or fencing followed by reconciliation. B5 keeps recovery saves running while disk state is unverified, as long as the subject's authority and any shared-session lease remain valid. B6 states the limits of native replacement. [ADR-0008 D11 and D21](architecture/adr-0008-shared-sessions.md) define the additional shared-session obligations. Check the stage before claiming a guarantee has shipped.
 
 ### A successful write can leave unsaved work
 
@@ -164,7 +164,7 @@ Repeat with no intervening edit as a control. Then reopen the same path with a n
 
 Never unwrap external input. Propagate recoverable errors. Production code must not introduce an unjustified `unwrap`, `expect`, `panic!`, `unreachable!` or process exit. Where a panic site expresses a genuine internal invariant, state why it holds at that site. Give each new lint exception a `reason`. Never silence a consequential error to reduce a lint count.
 
-Keep the existing isolation boundaries for the footprint sketch solver, MCAD kernel, bounded notebook work and cell worker audit hook. They turn panics into explicit failures such as `McadError::KernelPanicked`. Do not introduce `catch_unwind` to hide a failed update. The [application check](../scripts/check_app_catch_unwind.sh) tracks this separately. The existing `run_in_window` restores the window swap and resumes unwinding. Retain unwinding support. Test the promised recovery state, including unsaved edits.
+Keep the existing isolation boundaries, including those for the footprint sketch solver, MCAD kernel, bounded notebook work and cell worker audit hook. They turn panics into explicit failures such as `McadError::KernelPanicked`. Do not introduce `catch_unwind` to hide a failed update. The [application check](../scripts/check_app_catch_unwind.sh) tracks this separately. The existing `run_in_window` restores the window swap and resumes unwinding. Retain unwinding support. Test the promised recovery state, including unsaved edits.
 
 ## Verification and review
 
@@ -183,7 +183,7 @@ Use the relevant questions in normal review. A test protecting a guarantee must 
 - [ ] Does the regression test check the observable consequence, including the failure case?
 - [ ] If an earlier result may have been wrong, which versions, outputs and users are affected? What needs to be recomputed or withdrawn?
 
-Prioritise by consequence. Silent engineering errors, data loss, corruption and security boundary violations are P0. A production panic, failed recovery or incorrect transition is P1 unless the consequence elevates it. Diagnostic and defensive gaps are P2. Maintenance and additional tooling are P3. A partial engineering result passed off as complete is P0. A panic that loses user work also takes P0 priority.
+Prioritise by consequence. Silent engineering errors, data loss, corruption and security boundary violations are P0. A production panic, failed recovery, incorrect transition or unreported incomplete result is P1 unless the consequence elevates it. Diagnostic and defensive gaps are P2. Maintenance and additional tooling are P3. An incomplete result shown as valid is P0 when it affects engineering decisions. A panic that loses user work also takes P0 priority.
 
 ## Where trunk stands
 
@@ -192,6 +192,7 @@ This is a source review of [trunk at `4ea8d4cdb`](https://github.com/alplabai/si
 - [#4020](https://github.com/alplabai/signex/pull/4020) introduced the batch handling of incomplete ERC, BOM, PDF and Export Job results described above.
 - Since [#4021](https://github.com/alplabai/signex/pull/4021), [fabrication](../crates/signex-output/src/fab/mod.rs) refuses failed pours on copper layers it would write. [DRC](../crates/signex-drc/src/lib.rs) includes failed fills in `is_clean`. The [board PDF](../crates/signex-output/src/pdf/board/draw.rs) and [3D scene](../crates/signex-renderer/src/pcb/zone_fill.rs) can draw a pour outline without its fill or an explanation. A [solid zone](../crates/signex-output/src/fab/extras.rs) whose outline cannot be converted can still contribute no region without appearing in the failed-pour list.
 - `DrcReport::rules` records the rules used. `is_clean` checks findings and several coverage gaps, but omits rule-level notes that [Validate treats as incomplete](../crates/signex-drc/src/findings.rs). The [agent's board status](../crates/signex-app/src/app/command/queries/board_status.rs) reports violations, waivers and freshness without an unchecked-item count.
-- Since [#4159](https://github.com/alplabai/signex/pull/4159), the DRC answer to a route, via or footprint drag carries `drc_coverage` when its check was incomplete, failed or stale. An incomplete check answers `"drc": null` and keeps its findings as partial. Since [#4185](https://github.com/alplabai/signex/pull/4185), a `baseline=` comparison establishes `new` only against a complete earlier run and `gone` only from a complete current run. A side it cannot establish is `null`. The [CLI reference](CLI.md) gives both shapes.
+- Since [#4159](https://github.com/alplabai/signex/pull/4159), the answer to a route, a via or a footprint move that dragged copper carries `drc_coverage` when its DRC check was incomplete, failed or stale. An incomplete check keeps its findings under `drc_coverage.partial_findings`. A route or via then also answers `"drc": null`. An incomplete drag answer has no `drc` field, so read `drc_coverage.status`. Since [#4185](https://github.com/alplabai/signex/pull/4185), a `baseline=` comparison establishes `new` only against a complete earlier run and `gone` only from a complete current run. A side it cannot establish is `null`. The [CLI reference](CLI.md) gives both shapes.
+- Some typed records do not keep an unknown key on save, such as [board rooms](PCB_ROOMS.md) and the pins and graphics of a project's embedded symbols. [Format tokens](FORMAT_VERSIONS.md) protect content written by a newer build. They do not protect a stray key in a file whose token this build reads.
 - The [ledger's stages C through G](architecture/write-ledger.md) remain migration work. An Export Job package that a person runs from the window already writes through `ArtifactSink`, but the ledger's closure criteria for its confinement are still open. The ledger's planned per-key outcomes and shared-session fencing must not be claimed as present guarantees.
 - The [production panic check](https://github.com/alplabai/signex/pull/4011) remains a draft. Some existing lint exceptions still lack a reason. The [release profile](../Cargo.toml) does not enable overflow checks.
