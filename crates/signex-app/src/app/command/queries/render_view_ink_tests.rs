@@ -54,7 +54,7 @@ use signex_types::sketch::attr::KeepoutKinds;
 use uuid::Uuid;
 
 use super::render_raster::scene_png;
-use super::render_view_board_tests::{HALF_MM, SIDE, board_app, silk_line};
+use super::render_view_board_tests::{HALF_MM, SIDE, board_app, silk_line, square_round_zero};
 use super::render_view_tests::{answer, document, image_of};
 use crate::app::{Message, Signex};
 use crate::pcb_canvas::{BoardContentLayer, BoardTextLayer, PcbCanvas};
@@ -535,7 +535,8 @@ fn board() -> PcbBoard {
 
 /// The render of the framed square in `theme`, as RGBA pixels.
 fn render_pixels(app: &mut Signex, path: &Path, theme: &str) -> Vec<u8> {
-    let region = format!("region={0},{0},{1},{1}", -HALF_MM, HALF_MM);
+    // The square round the model's zero, in the board's edit frame (#4103).
+    let region = square_round_zero(app, path);
     let size = SIDE.to_string();
     let rendered = answer(
         app,

@@ -54,8 +54,8 @@ pub(super) struct PrimitiveWrite {
     /// The conflict card's Overwrite: replace another writer's change to a
     /// primitive this editor changed too, still merging the rest (#3197).
     pub overwrite_their_changes: bool,
-    /// A footprint of an open project: the library the write goes through
-    /// must be one the project lists as project-local (#3835).
+    /// A footprint or symbol of an open project: the library the write goes
+    /// through must be one the project lists as project-local (#3835, #4034).
     pub project_local: Option<ProjectLocalCheck>,
 }
 

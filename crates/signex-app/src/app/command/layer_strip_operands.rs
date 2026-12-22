@@ -35,7 +35,7 @@ fn ran(task: Task<Message>) -> Ran {
 }
 
 /// The path of the open board `document` names.
-fn named_board(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String> {
+pub(super) fn named_board(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String> {
     let Some(OperandValue::Document(target)) = args.operand("document") else {
         return Err("the operand `document` is needed".to_string());
     };

@@ -6,9 +6,11 @@
 //! drawn is the value the BOM lists. Base draws the sheets' values.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
-use signex_types::project::{PlacedPart, VALUE_PARAMETER, VariantSettings, is_base_variant};
+use signex_types::project::{
+    FOOTPRINT_PARAMETER, PlacedPart, VALUE_PARAMETER, VariantSettings, is_base_variant,
+};
 use signex_types::schematic::{
     InstancePath, PartKey, SchematicSheet, Symbol, group_into_parts, normalized_lib_id,
 };
@@ -17,7 +19,9 @@ use uuid::Uuid;
 use crate::ExportContext;
 
 /// The values a variant gives part symbols in place of their own, by symbol
-/// uuid. A symbol not in the map draws its own value.
+/// uuid, and the values it gives the parameters a part shows as texts on the
+/// sheet, by the text's own uuid (#4070). A symbol or text not in the map
+/// draws its own value.
 pub type DrawnValueMap = HashMap<Uuid, String>;
 
 /// The variant values of every part symbol of a set of sheet placements,
@@ -40,9 +44,13 @@ impl DrawnValues {
         let Some(variant) = variant.filter(|name| !is_base_variant(name)) else {
             return out;
         };
+        // The value, or any parameter a part may show as its own text.
         let gives_values = settings.parts.iter().any(|part| {
             part.variant.eq_ignore_ascii_case(variant.trim())
-                && part.parameters.contains_key(VALUE_PARAMETER)
+                && part
+                    .parameters
+                    .keys()
+                    .any(|name| name != FOOTPRINT_PARAMETER)
         });
         if !gives_values {
             return out;
@@ -70,14 +78,15 @@ impl DrawnValues {
                     .map(|&member| (paths[member], placed[member].0.uuid)),
             );
             let own = PlacedPart::new(placed[part[0]].1, link.as_ref());
-            let Some(value) = variant_value(settings, Some(variant), own) else {
+            let Some(entry) = settings.part(Some(variant), own) else {
                 continue;
             };
             for &member in part {
-                out.by_placement
-                    .entry(paths[member].clone())
-                    .or_default()
-                    .insert(placed[member].0.uuid, value.to_string());
+                let given = given_texts(placed[member].0, &entry.parameters);
+                if !given.is_empty() {
+                    let at = out.by_placement.entry(paths[member].clone());
+                    at.or_default().extend(given);
+                }
             }
         }
         out
@@ -114,6 +123,44 @@ pub fn variant_value<'s, 'p>(
         .parameters
         .get(VALUE_PARAMETER)
         .map(String::as_str)
+}
+
+/// The texts a variant entry's `parameters` give `symbol`: its value by the
+/// part's uuid, each of its parameter texts (#4070) by the text's own uuid.
+fn given_texts(symbol: &Symbol, parameters: &BTreeMap<String, String>) -> Vec<(Uuid, String)> {
+    let value = parameters
+        .get(VALUE_PARAMETER)
+        .map(|value| (symbol.uuid, value.clone()));
+    let texts = symbol.field_texts.iter().filter_map(|text| {
+        let value = parameters.get(&text.name)?;
+        Some((text.uuid, value.clone()))
+    });
+    value.into_iter().chain(texts).collect()
+}
+
+/// `symbol` with what `values` gives it for its parameter texts (#4070):
+/// [`drawn_symbol`]'s value, and each parameter a text of it shows set to
+/// the variant's own value, so the text reads by the value's rule
+/// (`crate::shown_field_text`) as a sheet parameter would. `symbol` itself
+/// when `values` gives it nothing.
+pub fn drawn_field_symbol<'s>(
+    symbol: &'s Symbol,
+    values: Option<&DrawnValueMap>,
+) -> Cow<'s, Symbol> {
+    let mut drawn = drawn_symbol(symbol, values);
+    let Some(values) = values else {
+        return drawn;
+    };
+    for text in &symbol.field_texts {
+        let Some(value) = values.get(&text.uuid) else {
+            continue;
+        };
+        if symbol.fields.get(&text.name) != Some(value) {
+            let fields = &mut drawn.to_mut().fields;
+            fields.insert(text.name.clone(), value.clone());
+        }
+    }
+    drawn
 }
 
 /// `symbol` with the value `values` gives it, for the value to be shown by

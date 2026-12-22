@@ -390,6 +390,8 @@ define_ids! {
     LIBRARY_COMMAND_NEW_OPEN = "library-command-new-open";
     LIBRARY_COMMAND_NEW_LFS = "library-command-new-lfs";
     LIBRARY_COMMAND_NEW_NOT_REGISTERED = "library-command-new-not-registered";
+    // #4062: a command client's `open_document` of a `.snxlib`.
+    LIBRARY_COMMAND_OPEN_NOT_A_DOCUMENT = "library-command-open-not-a-document";
     // #2944: why a library row command wrote nothing.
     LIBRARY_COMMAND_ROW_READ_ONLY = "library-command-row-read-only";
     LIBRARY_COMMAND_ROW_FIELD = "library-command-row-field";

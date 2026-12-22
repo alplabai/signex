@@ -21,6 +21,12 @@ pub(crate) fn app_ids() -> AppIds {
     AppIds(source())
 }
 
+/// One fresh caller id from the app's source, for a call site that mints a
+/// single object.
+pub(crate) fn next_app_id() -> Uuid {
+    app_ids().next_id()
+}
+
 /// `engine`, drawing the ids of the objects it derives from the app's source.
 pub(crate) fn with_app_ids(mut engine: Engine) -> Engine {
     engine.set_id_source(source());

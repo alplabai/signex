@@ -29,6 +29,10 @@ const FIX_DRC: &[Operand] = &[
     optional("libraries", OperandKind::Text),
 ];
 
+/// `run_drc` (#4123): the open board `document` names, in view or not; the
+/// board in view when left out.
+const RUN_DRC: &[Operand] = &[optional("document", OperandKind::Document)];
+
 pub(super) const DRC: &[CommandMetadata] = &[
     // Read-only: the report goes to the Messages panel, the board is not touched.
     CommandMetadata {
@@ -39,6 +43,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::RUNS_HEADLESS,
+        operands: RUN_DRC,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },

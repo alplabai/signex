@@ -15,6 +15,7 @@ mod designator_in;
 mod directives;
 mod drawings;
 mod edits;
+mod field_text;
 mod font_family;
 pub(crate) mod guarded;
 pub(crate) mod live_edit;
@@ -45,6 +46,10 @@ mod directives_tests;
 #[cfg(test)]
 mod drawings_tests;
 #[cfg(test)]
+mod field_text_select_tests;
+#[cfg(test)]
+mod field_text_tests;
+#[cfg(test)]
 mod font_family_tests;
 #[cfg(test)]
 mod footprint_binding_tests;
@@ -74,5 +79,7 @@ mod sheet_page_tests;
 mod sheet_variable_tests;
 #[cfg(test)]
 mod symbol_body_tests;
+#[cfg(test)]
+mod text_prop_tests;
 #[cfg(test)]
 mod unions_tests;

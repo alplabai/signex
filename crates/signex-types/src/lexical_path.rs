@@ -26,6 +26,15 @@ pub fn lexically_normalize(path: &Path) -> PathBuf {
     out
 }
 
+/// The project-local reading of a declared library path: `declared` as
+/// stored, read against the project's folder `dir` (an absolute one stands
+/// alone) and normalized, as `ProjectData::resolve_library_path` joins a
+/// project-local entry (a shared or global one is used as stored). Shared by
+/// `document_info`'s answer and the CLI's attached-run scrub.
+pub fn resolve_declared(dir: &Path, declared: &Path) -> PathBuf {
+    lexically_normalize(&dir.join(declared))
+}
+
 /// [`lexically_normalize`] that drops a `..` standing directly on a root or
 /// drive prefix instead of keeping it, matching how the OS resolves `/..`.
 /// A `..` at the head of a *relative* path is still kept: there is no root

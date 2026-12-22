@@ -12,7 +12,7 @@ crates/signex-app/src/app/view/board_3d/overlays.rs numeric_padding_spacing 3
 crates/signex-app/src/app/view/board_3d/toolbar.rs inline_style_closures 3
 crates/signex-app/src/app/view/chrome/buttons.rs inline_style_closures 5
 crates/signex-app/src/app/view/chrome/buttons.rs raw_colors 4
-crates/signex-app/src/app/view/chrome/graphite.rs inline_style_closures 3
+crates/signex-app/src/app/view/chrome/graphite.rs inline_style_closures 2
 crates/signex-app/src/app/view/chrome/graphite.rs numeric_padding_spacing 1
 crates/signex-app/src/app/view/chrome/graphite.rs raw_colors 1
 crates/signex-app/src/app/view/chrome/items.rs inline_style_closures 1

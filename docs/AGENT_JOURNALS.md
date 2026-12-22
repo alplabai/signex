@@ -62,8 +62,10 @@ work it allowed runs (`consent-stale`, `consent-used`), are lines too. A
 policy snapshot is a line once the core takes one (ADR-0008 SS-6); none does
 yet.
 
-A line is at most 64 KiB. An edit over that keeps its `summary` and drops its
-other operands, with `"truncated": true, "replayable": false`. An access line
+A line is at most 64 KiB. An edit over that first drops its `sub_steps`
+(#4132; the `group` still names the call, and the line stays whole and
+replayable). Still over, it keeps its `summary` and drops its other
+operands, with `"truncated": true, "replayable": false`. An access line
 over it keeps the first 64 rights, each at most 1,024 characters, and drops them
 all if it is still too long, with `"truncated": true`.
 

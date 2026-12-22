@@ -28,6 +28,7 @@ pub mod read;
 pub(crate) mod record;
 mod safe_fs;
 pub(crate) mod said;
+mod sub_steps;
 pub(crate) mod summary;
 
 pub use append::Journal;

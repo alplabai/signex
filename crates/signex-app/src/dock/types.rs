@@ -63,6 +63,11 @@ pub enum DockMessage {
     /// A message an extension panel's view sent (#2495). The dispatcher
     /// unwraps it into `Message::Extension(_)`.
     Extension(crate::extension::ExtensionMsg),
+    /// The pointer entered the body of the extension panel with this key
+    /// (#4151): keys go to that panel's view.
+    ExtensionPanelPointerEntered(&'static str),
+    /// The pointer left the body of the extension panel with this key.
+    ExtensionPanelPointerLeft(&'static str),
 }
 
 /// What a dock tab's right-click menu can do to its panel.
@@ -171,6 +176,11 @@ pub struct DockArea {
     /// Width the user dragged each side dock to; see `preferred_width`.
     pub(super) preferred_left_width: f32,
     pub(super) preferred_right_width: f32,
+    /// Whether the person dragged each side dock this session (#4152), the
+    /// default width included; see `DockArea::opening_width`. Never stored:
+    /// a dock rebuilt from a layout starts without it.
+    pub(super) left_width_dragged: bool,
+    pub(super) right_width_dragged: bool,
 }
 
 /// Which editor contexts have not yet got their default dock.

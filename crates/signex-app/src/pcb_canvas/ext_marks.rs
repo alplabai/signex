@@ -37,18 +37,22 @@ impl<'a> BoardMarksLayer<'a> {
             return Vec::new();
         };
         let camera = self.canvas.camera_ref();
-        let object_box = |id: uuid::Uuid| -> Option<WorldBox> {
-            let rect = pcb_geom::item_box(self.board?, id)?;
-            Some([
-                nm_to_mm(rect.min.x),
-                nm_to_mm(rect.min.y),
-                nm_to_mm(rect.max.x),
-                nm_to_mm(rect.max.y),
-            ])
-        };
+        let object_box = |id: uuid::Uuid| board_object_box(self.board, id);
         let to_screen = |x: f64, y: f64| camera.world_to_screen(Point::new(x as f32, y as f32));
         crate::canvas_marks::place(&layer.inputs, object_box, to_screen, &layer.ink)
     }
+}
+
+/// The box of the board's item `id` in document mm; `None` when the board
+/// is not held or does not hold it.
+pub(super) fn board_object_box(board: Option<&PcbBoard>, id: uuid::Uuid) -> Option<WorldBox> {
+    let rect = pcb_geom::item_box(board?, id)?;
+    Some([
+        nm_to_mm(rect.min.x),
+        nm_to_mm(rect.min.y),
+        nm_to_mm(rect.max.x),
+        nm_to_mm(rect.max.y),
+    ])
 }
 
 impl canvas::Program<Message> for BoardMarksLayer<'_> {

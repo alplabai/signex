@@ -1,9 +1,9 @@
 //! Which commands the agent channel accepts (#1924), derived from the command
 //! catalog: the #2172 queries, and a command that names its document with the
 //! `document` operand and no file path (`apply_edits` and `revert` are two of
-//! them), plus the window-layout commands (#2249) and the writers whose path
-//! stays inside the project (#2470). Everything else is refused with the
-//! reason. See
+//! them), plus the window-layout commands (#2249), the writers whose path
+//! stays inside the project (#2470) and the open of a project document
+//! (#4147). Everything else is refused with the reason. See
 //! `docs/AGENT_SOCKET.md`, "Allowlist".
 
 use crate::app::command::queries::is_query;
@@ -44,8 +44,13 @@ pub(super) const WINDOW_LAYOUT: &[&str] = &[
 /// call, but which the channel takes only with it named: the agent gate
 /// (`check_agent_document`) refuses them without one. `update_pcb_from_schematic`
 /// takes the active project's board elsewhere (Caner, 2026-11-25), never here.
-pub(super) const DOCUMENT_NAMED_ON_CHANNEL: &[&str] =
-    &["update_pcb_from_schematic", "annotate_schematic_quietly"];
+/// `run_drc` runs on the board in view elsewhere, and on the channel only on
+/// the board it names (#4123).
+pub(super) const DOCUMENT_NAMED_ON_CHANNEL: &[&str] = &[
+    "update_pcb_from_schematic",
+    "annotate_schematic_quietly",
+    "run_drc",
+];
 
 /// The one query that may name an open project file as its `document`
 /// (#3067): a project's own undo steps are on no sheet of it. Every other
@@ -60,6 +65,12 @@ pub(super) const WRITES_IN_PROJECT: &[&str] = &[
     "export_board_report",
     "fabrication_outputs",
 ];
+
+/// The command whose `path` names an existing sheet or board of an open
+/// project to open, behind the person's tab unless it says `behind=false`
+/// (#4147). The gate resolves the path as it resolves a `document`
+/// (`document_gate.rs`), so nothing outside the open projects is read.
+pub(super) const OPENS_IN_PROJECT: &[&str] = &["open_document"];
 
 /// A window-only command and the form the channel takes in its place.
 const CHANNEL_FORM: &[(&str, &str)] = &[("annotate_schematic", "annotate_schematic_quietly")];
@@ -97,6 +108,12 @@ pub(super) fn writes_in_project(id: &str) -> bool {
     WRITES_IN_PROJECT.contains(&id)
 }
 
+/// Does `id` open the project document its `path` names
+/// ([`OPENS_IN_PROJECT`])?
+pub(super) fn opens_in_project(id: &str) -> bool {
+    OPENS_IN_PROJECT.contains(&id)
+}
+
 /// Why `command` is not on the agent channel, or `None` when it is.
 pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
     let id = command.as_str();
@@ -112,7 +129,7 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
     };
     if PERSON_ONLY.contains(&id) {
         return Some(format!(
-            "`{id}` is the person's own; an agent takes back its step with `revert`"
+            "`{id}` is the person's own; a command client takes back its step with `revert`"
         ));
     }
     // The catalog row's flag (#3250, #3686): the person's own config.
@@ -131,6 +148,9 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
     }
     if let Some(reason) = meta.headless_refusal() {
         return Some(reason);
+    }
+    if opens_in_project(id) {
+        return None;
     }
     if !writes_in_project(id) && meta.operands.iter().any(|op| op.kind == OperandKind::Path) {
         return Some(format!(
@@ -349,6 +369,8 @@ mod tests {
                 "check_erc",
                 "check_requirements",
                 "clear_all_net_colors",
+                // The edit preview's ghost, taken off the named sheet.
+                "clear_preview",
                 "close_active_document",
                 // Mockup row 207: the pane commands, as the window layout.
                 "close_pane",
@@ -425,6 +447,9 @@ mod tests {
                 "notebook_references",
                 "notebook_timeline",
                 "notebook_view",
+                // #4147: a sheet or board of an open project, behind the
+                // person's tab unless the client asks otherwise.
+                "open_document",
                 // Mockup row 207: the panes, as the window layout.
                 "open_second_view",
                 "panelize_board",
@@ -444,6 +469,8 @@ mod tests {
                 "place_board_route",
                 "place_board_track",
                 "place_board_via",
+                // An edit list run on a copy of the sheet, shown as a ghost.
+                "preview_edits",
                 // #1291: the Design Checklist's read, edits and run.
                 "project_add_checklist_item",
                 // #2339: the Requirements section's edits and run.
@@ -491,6 +518,8 @@ mod tests {
                 "query_bom",
                 // #1273: a sheet's off-sheet cross references, as JSON.
                 "query_cross_references",
+                // #4147: what holds a document.
+                "query_document_holders",
                 "query_footprint_assignments",
                 // #2944, #2939: an open library's rows; each part's height.
                 "query_library",
@@ -505,6 +534,8 @@ mod tests {
                 "query_rail_budget",
                 // #3522: a query, the named sheet's timing diagrams.
                 "query_timing_diagrams",
+                // The ratsnest's lines, each with its net and both pads.
+                "query_unrouted_connections",
                 "read_document",
                 "reannotate_board",
                 "remove_board_panel",
@@ -524,6 +555,7 @@ mod tests {
                 // The Reset rows of the board menus, on the named board.
                 "reset_board_origin",
                 "reset_layer_colors",
+                "resize_sheet_keepout",
                 "resolve",
                 "restore_pad_shapes",
                 // #3894 (Caner 2026-12-13): the named documents put back to
@@ -548,6 +580,8 @@ mod tests {
                 "rules_set_apply",
                 "rules_set_create",
                 "rules_set_edit",
+                // #4123: Run DRC on the named board, kept as its last run.
+                "run_drc",
                 // #2977 (DECISIONS 2026-11-27, Q66): on the named project,
                 // refused unless Preferences ▸ Notebook lets agents run cells.
                 "run_notebook_cells",
@@ -561,7 +595,11 @@ mod tests {
                 // #2363: the Layers panel's board view configuration.
                 "set_active_layer",
                 "set_board_graphic",
+                // #4092: the outline of the named board from its corners.
+                "set_board_outline",
                 "set_board_panel",
+                // A room moved, reshaped or locked on the named board.
+                "set_board_room",
                 // #2585: a differential pair's track width.
                 "set_diff_pair_width",
                 // #2470: a dock panel opened, closed, collapsed or expanded.
@@ -668,6 +706,29 @@ mod tests {
         ] {
             let why = refusal(&id(name)).unwrap_or_else(|| panic!("`{name}` was accepted"));
             assert!(why.contains("takes a file path"), "{name}: {why}");
+        }
+    }
+
+    /// #4147: the open the channel takes names its document by `path`, can
+    /// be asked to come to the front, and reads as a read in the catalog.
+    #[test]
+    fn the_open_on_the_channel_takes_a_path_and_a_behind_flag_and_reads() {
+        for name in OPENS_IN_PROJECT {
+            let meta = metadata_for(&id(name)).expect("in the catalog");
+            let operand = |wanted: &str, kind| {
+                meta.operands
+                    .iter()
+                    .any(|op| op.name == wanted && op.kind == kind)
+            };
+            assert!(operand("path", OperandKind::Path), "{name}");
+            assert!(operand("behind", OperandKind::Bool), "{name}");
+            let capability = signex_commands::capability::capability_of(meta);
+            assert_eq!(
+                capability.map(|c| c.permission_class()),
+                Some(signex_commands::permission::PermissionClass::Read),
+                "{name}"
+            );
+            assert_eq!(refusal(&id(name)), None, "{name}");
         }
     }
 
@@ -825,7 +886,6 @@ mod tests {
             ("undo", "the person's own"),
             ("redo", "the person's own"),
             ("save_document_as", "takes a file path"),
-            ("open_document", "takes a file path"),
             ("new_document", "takes a file path"),
             ("open_erc_dialog", "only works in a window"),
             ("place_wire", "does not name a document"),

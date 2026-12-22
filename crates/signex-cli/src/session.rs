@@ -127,6 +127,7 @@ impl Session {
         let windows_before = self.driver.dropped_window_actions();
         let dialogs_before = self.dialog_refusals();
         let (status, reason, data) = self.run(request);
+        let code = self.app.take_refusal_code();
         let windows_dropped = self.driver.dropped_window_actions() > windows_before;
         let dialog_refused = self.dialog_refusals() > dialogs_before;
         let messages = messages_since(log_mark);
@@ -137,6 +138,9 @@ impl Session {
         ResultLine {
             id: Some(request.id.clone()),
             reason,
+            code: code
+                .filter(|_| status == Status::Refused)
+                .map(str::to_string),
             data,
             messages,
             changed,
@@ -377,6 +381,7 @@ impl Session {
             id: None,
             status,
             reason: None,
+            code: None,
             data: None,
             messages: Vec::new(),
             changed: Vec::new(),

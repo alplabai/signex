@@ -484,6 +484,7 @@ fn discard_unsaved_edits(
     let is_discarded = |p: &std::path::Path| keys.contains(&path_key_with(p, fold));
     let doc = &mut app.document_state;
     doc.engines.retain(|p, _| !is_discarded(p));
+    doc.forget_previews_where(is_discarded);
     doc.symbol_editors.retain(|p, _| !is_discarded(p));
     doc.footprint_editors.retain(|p, _| !is_discarded(p));
     doc.discard_documents_where(is_discarded);

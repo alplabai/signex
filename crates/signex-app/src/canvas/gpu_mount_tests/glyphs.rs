@@ -239,7 +239,7 @@ fn without_the_glyph_meshes_nothing_asks_for_one() {
     // What the app mounts follows the constant.
     let mounted = slot_with(&sheet);
     MESHES.with_prefs(|prefs| {
-        render(&mut gpu, gpu_mount::view(&mounted, prefs, None));
+        render(&mut gpu, gpu_mount::view(&mounted, prefs, None, None));
     });
     assert_eq!(
         mounted.glyph_mount.borrow().is_unused(),

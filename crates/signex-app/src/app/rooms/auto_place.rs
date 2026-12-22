@@ -12,19 +12,72 @@
 use iced::Task;
 use serde_json::{Value, json};
 use signex_engine::pcb::rooms::auto_place::{
-    self as placer, AutoPlaceOptions, AutoPlacePlan, NotPlacedReason, Priority, Scores, Weights,
+    self as placer, AutoPlaceOptions, AutoPlacePlan, NotPlacedReason, PartRoles, Priority, Scores,
+    Weights,
 };
 use signex_i18n::{Translatable, ids};
 use signex_types::pcb::PcbBoard;
+use std::path::Path;
 use uuid::Uuid;
 
 use super::answer::point;
 use super::operands::{Ran, named_room, refused, refused_why, text};
 use crate::app::Signex;
-use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::command::{CommandArgs, CommandOutcome, OperandValue, footprint_by_designator};
+
+/// `U3:hot,U5:quiet`: the roles each named part plays in this run, in the
+/// words of the `Placement` property (`quiet` is `sensitive`). A part named
+/// twice plays both. The board's properties are not read or written.
+fn marks_of(app: &Signex, path: &Path, list: &str) -> Result<Vec<(Uuid, PartRoles)>, Translatable> {
+    let bad = |why: String| Translatable::new(ids::ROOMS_BAD_MARKS).arg("why", why);
+    let mut marks: Vec<(Uuid, PartRoles)> = Vec::new();
+    for part in list.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let Some((name, word)) = part.split_once(':') else {
+            return Err(bad(format!("`{part}` is not <designator>:<role>")));
+        };
+        let word = word.trim().to_ascii_lowercase();
+        let role = if word == "quiet" {
+            "sensitive"
+        } else {
+            word.as_str()
+        };
+        let id = footprint_by_designator(app, path, name.trim()).map_err(bad)?;
+        let at = marks.iter().position(|(marked, _)| *marked == id);
+        let at = at.unwrap_or_else(|| {
+            marks.push((id, PartRoles::default()));
+            marks.len() - 1
+        });
+        if !marks[at].1.set(role) {
+            return Err(bad(format!(
+                "`{word}` is not a role (hot, heat_sensitive, noisy, sensitive or quiet, connector)"
+            )));
+        }
+    }
+    Ok(marks)
+}
+
+/// The roles of a mark by their `Placement` words.
+fn role_words(roles: &PartRoles) -> Vec<&'static str> {
+    let flags = [
+        (roles.hot, "hot"),
+        (roles.heat_sensitive, "heat_sensitive"),
+        (roles.noisy, "noisy"),
+        (roles.sensitive, "sensitive"),
+        (roles.connector, "connector"),
+    ];
+    flags
+        .into_iter()
+        .filter_map(|(on, word)| on.then_some(word))
+        .collect()
+}
 
 /// The options the operands give, over the defaults.
-fn options_of(board: &PcbBoard, args: &CommandArgs) -> Result<AutoPlaceOptions, Translatable> {
+fn options_of(
+    app: &Signex,
+    path: &Path,
+    board: &PcbBoard,
+    args: &CommandArgs,
+) -> Result<AutoPlaceOptions, Translatable> {
     let mut options = AutoPlaceOptions::default();
     if board.rooms.is_empty() {
         return Err(Translatable::new(ids::ROOMS_NO_ROOMS));
@@ -46,6 +99,9 @@ fn options_of(board: &PcbBoard, args: &CommandArgs) -> Result<AutoPlaceOptions, 
     }
     if let Some(OperandValue::Length(mm)) = args.operand("separation_gap") {
         options.gaps.separation_mm = *mm;
+    }
+    if let Some(list) = text(args, "marks") {
+        options.marks = marks_of(app, path, list)?;
     }
     Ok(options)
 }
@@ -100,10 +156,23 @@ fn answer_of(
             })
         })
         .collect();
+    let marks: Vec<Value> = options
+        .marks
+        .iter()
+        .filter_map(|(id, roles)| {
+            let fp = board.footprints.iter().find(|fp| fp.uuid == *id)?;
+            Some(json!({
+                "id": id.to_string(),
+                "designator": fp.reference,
+                "roles": role_words(roles),
+            }))
+        })
+        .collect();
     json!({
         "dry_run": dry_run,
         "rooms": plan.rooms,
         "weights": per_priority(|p| options.weights.of(p)),
+        "marks": marks,
         "gaps_mm": {
             "thermal": options.gaps.thermal_mm,
             "separation": options.gaps.separation_mm,
@@ -115,9 +184,10 @@ fn answer_of(
 }
 
 /// `auto_place document=.. rooms=? weights=? thermal_gap=? separation_gap=?
-/// dry_run=?`: the placement as one undo step, answered with each part
-/// moved, the parts that stayed and the score per priority before and
-/// after. With `dry_run=true` nothing changes.
+/// marks=? dry_run=?`: the placement as one undo step, answered with each
+/// part moved, the parts that stayed and the score per priority before and
+/// after. With `dry_run=true` nothing changes. `marks` name parts' roles for
+/// this run only; no part's properties are written.
 pub(crate) fn auto_place_by_operands(app: &mut Signex, args: &CommandArgs) -> Ran {
     let path = match app.named_output_board(args) {
         Ok(path) => path,
@@ -126,7 +196,7 @@ pub(crate) fn auto_place_by_operands(app: &mut Signex, args: &CommandArgs) -> Ra
     let Some(board) = app.document_state.pcb_board(&path) else {
         return refused_why("the board is not open");
     };
-    let options = match options_of(board, args) {
+    let options = match options_of(app, &path, board, args) {
         Ok(options) => options,
         Err(reason) => return refused(reason),
     };

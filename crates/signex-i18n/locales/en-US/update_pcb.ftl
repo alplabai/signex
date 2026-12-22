@@ -206,7 +206,7 @@ change-row-split-separator = ·
 change-row-notes-count = { $count }
 
 # mockup rows 81 and 82
-# The footer after a passing Validate, beside Report... (mockup row 81).
+# The footer after a passing Validate, beside Report… (mockup row 81).
 update-pcb-validated = Validated: every ticked change applies to the board.
 
 # #2664: the pours the schematic's Net Blankets ask for.

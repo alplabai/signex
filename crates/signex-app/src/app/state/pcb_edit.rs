@@ -114,6 +114,22 @@ impl DocumentState {
         self.step_board(path, false)
     }
 
+    /// Take back the newest step of the board at `path` when it carries
+    /// `group`, with nothing left to redo (#4075, #4146). `Ok(false)` when
+    /// the newest step is not `group`'s.
+    pub(crate) fn discard_board_group_top(
+        &mut self,
+        path: &Path,
+        group: signex_engine::UndoGroupId,
+    ) -> Result<bool, BoardEditError> {
+        let engine = self.editable_board(path)?;
+        let taken = engine.discard_undo_group_top(group)?.is_some();
+        if taken {
+            self.board_history_moved(path);
+        }
+        Ok(taken)
+    }
+
     fn step_board(&mut self, path: &Path, undo: bool) -> Result<bool, BoardEditError> {
         let engine = self.editable_board(path)?;
         let moved = if undo { engine.undo() } else { engine.redo() }?.is_some();

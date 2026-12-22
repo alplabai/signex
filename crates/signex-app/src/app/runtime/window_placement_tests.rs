@@ -117,7 +117,9 @@ fn edit_in_window(f: &mut Fixture, value: &str) {
     let symbol = f.app.document_state.engines[&f.child].document().symbols[0].uuid;
     let value = value.to_string();
     let _ = f.app.run_in_window(f.window, true, |app| {
-        let commands = app.designator_edit_commands(symbol, value);
+        let commands = app
+            .designator_edit_commands(symbol, value)
+            .unwrap_or_default();
         app.apply_engine_commands(commands, true, true);
         Task::none()
     });
@@ -166,6 +168,52 @@ fn an_edit_refused_for_want_of_a_hierarchy_writes_nothing_and_says_why() {
         refusals_logged() > before,
         "nothing reached the Messages panel"
     );
+}
+
+/// #4063: a refused designator edit answers with its reason, not only a
+/// generic text, while the window's edit still writes nothing.
+#[test]
+fn a_refused_designator_edit_answers_with_the_reason() {
+    use signex_types::schematic::{SelectedItem, SelectedKind};
+    let mut f = fixture_with(Opts {
+        pending: true,
+        ..Opts::default()
+    });
+    let why = f
+        .app
+        .designator_write_refusal(&f.child)
+        .expect("a pending hierarchy refuses the write");
+    let symbol = f.app.document_state.engines[&f.child].document().symbols[0].uuid;
+    let mut refused: Option<String> = None;
+    let mut answer: Option<String> = None;
+    let _ = f.app.run_in_window(f.window, true, |app| {
+        refused = app.designator_edit_commands(symbol, "R9".into()).err();
+        let item = SelectedItem::new(symbol, SelectedKind::Symbol);
+        let target = signex_engine::TextTarget::SymbolReference(symbol);
+        answer = app
+            .set_object_text(item, target, "R9")
+            .err()
+            .map(|r| r.reason);
+        Task::none()
+    });
+
+    assert_eq!(
+        refused.as_deref(),
+        Some(why),
+        "the refusal carries the reason"
+    );
+    let answer = answer.expect("the command is refused");
+    assert!(
+        answer.starts_with("the designator cannot be written on this sheet: "),
+        "{answer}"
+    );
+    assert!(
+        answer.ends_with(why),
+        "the answer names the reason: {answer}"
+    );
+    let stored = f.app.document_state.engines[&f.child].document().symbols[0].clone();
+    assert_eq!(stored.reference, "R1", "nothing is written");
+    assert_eq!(stored.designator_in(&placement(A)), "R1");
 }
 
 #[test]

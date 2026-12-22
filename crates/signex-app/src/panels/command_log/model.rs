@@ -452,16 +452,31 @@ const RESULT_KEYS: [&str; 6] = ["designator", "unit", "at", "path", "edits", "su
 /// The result line of an answer (#2692): its [`RESULT_KEYS`] fields that
 /// hold a word, a number or a point, as `name=value`, and those of each
 /// entry of its `results` list (an `apply_edits` answer), entries apart by
-/// `; `. `None` when the answer holds none of them.
+/// `; `; an `apply_edits` answer adds its edits' step ids (`steps=`, #4132).
+/// `None` when the answer holds none of them.
 pub fn result_line_of(answer: &Value) -> Option<String> {
     let mut parts = Vec::new();
-    if let Some(own) = result_fields(answer) {
+    let own = match (result_fields(answer), step_ids(answer)) {
+        (Some(own), Some(steps)) => Some(format!("{own}  {steps}")),
+        (own, steps) => own.or(steps),
+    };
+    if let Some(own) = own {
         parts.push(own);
     }
     if let Some(Value::Array(results)) = answer.get("results") {
         parts.extend(results.iter().filter_map(result_fields));
     }
     (!parts.is_empty()).then(|| parts.join("; "))
+}
+
+/// The step ids of an `apply_edits` answer's edits (#4132), as
+/// `steps=<id>,<id>`; `None` when it lists none.
+fn step_ids(answer: &Value) -> Option<String> {
+    let steps = answer.get("edit_steps")?.as_array()?;
+    let ids: Vec<&str> = (steps.iter())
+        .filter_map(|step| step.get("step_id")?.as_str())
+        .collect();
+    (!ids.is_empty()).then(|| format!("steps={}", ids.join(",")))
 }
 
 /// The [`RESULT_KEYS`] fields of one answer object, two spaces apart.

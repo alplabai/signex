@@ -179,6 +179,17 @@ impl Narrowing {
                  ask for a kind the board takes ({}) or leave `kinds` out",
                 valid()
             )),
+            // #4107, bench B5: a footprint's pads are read inside it, one pad
+            // by its reference with `measure_board`, and the outline in the
+            // header.
+            Some(word) if document == "board" && names_kind(word, "pad") => Err(format!(
+                "`kinds`: `{word}` is not a kind of board element: a pad is part of its \
+                 footprint, listed in the footprint's `pads` inside `kinds=footprint`, \
+                 `measure_board ids=<designator>.<pad>` (`J1.A6`) reads one pad's place, \
+                 and the board outline is `header.outline`, in the header every read \
+                 answers with; ask for a kind the board takes ({}) or leave `kinds` out",
+                valid()
+            )),
             Some(word) => Err(format!(
                 "`kinds`: `{word}` is not a kind of {document} element; a {document} takes {}",
                 valid()
@@ -211,12 +222,27 @@ impl Narrowing {
     }
 }
 
+/// How many elements of each kind of `arrays` the whole document holds, by
+/// the `kinds=` word (#4129): before any narrowing or paging, so a count is
+/// the row count of a full read of that kind. A kind with none is left out.
+fn element_counts(map: &Map<String, Value>, arrays: &[(&str, &str)]) -> Map<String, Value> {
+    arrays
+        .iter()
+        .filter_map(|(kind, key)| {
+            let count = map.get(*key)?.as_array()?.len();
+            (count > 0).then(|| ((*kind).to_string(), json!(count)))
+        })
+        .collect()
+}
+
 /// `data` split into its header (everything that is not an element array)
-/// and the narrowed, paged element arrays.
+/// and the narrowed, paged element arrays, with the whole document's count
+/// of each kind.
 fn narrow(mut data: Value, arrays: &[(&str, &str)], narrowing: &Narrowing) -> Value {
     let Value::Object(map) = &mut data else {
         return data;
     };
+    let counts = element_counts(map, arrays);
     let mut elements = Map::new();
     let mut total = 0usize;
     let mut skipped = 0usize;
@@ -253,6 +279,7 @@ fn narrow(mut data: Value, arrays: &[(&str, &str)], narrowing: &Narrowing) -> Va
     json!({
         "header": data,
         "elements": elements,
+        "counts": counts,
         "total": total,
         "offset": narrowing.offset,
         "limit": narrowing.limit,
@@ -348,3 +375,7 @@ fn read_document(app: &Signex, args: &CommandArgs) -> Answer {
 #[cfg(test)]
 #[path = "read_outline_tests.rs"]
 mod outline_tests;
+
+#[cfg(test)]
+#[path = "read_counts_tests.rs"]
+mod counts_tests;

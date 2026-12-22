@@ -37,7 +37,7 @@ pub(super) use super::super::operand_handlers::refused;
 
 /// An admission decision `prepare` made: for whom, on which connection, on
 /// which edit, and what.
-type Decided = (Subject, AgentPeer, AppCommandId, Decision);
+pub(super) type Decided = (Subject, AgentPeer, AppCommandId, Decision);
 
 /// One edit, checked and ready to run on `path`.
 pub(super) struct Prepared {
@@ -47,7 +47,7 @@ pub(super) struct Prepared {
     pub(super) path: PathBuf,
 }
 
-fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
+pub(super) fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
     match args.operand(name) {
         Some(OperandValue::Text(text)) => Some(text),
         _ => None,
@@ -96,14 +96,16 @@ fn names_board(app: &Signex, value: &str) -> bool {
 /// Each edit is admitted as a command of its own (ADR-0008 D7, D13), so a
 /// session-wide edit needs the flag in a list too, and again when the list
 /// runs as owed work (D9); each decision made is put in `decided`, for the
-/// journal.
-fn prepare(
+/// journal. With `admit` off (a preview, which applies nothing) the edits are
+/// not admitted: the apply that follows asks.
+pub(super) fn prepare(
     app: &Signex,
     specs: &[EditSpec],
     document: &str,
     call_path: &Path,
     call_project: Option<&Path>,
     decided: &mut Vec<Decided>,
+    admit: bool,
 ) -> Result<Vec<Prepared>, String> {
     // The stamp of the transport the running list came from, and the
     // connection its decisions are journaled with.
@@ -118,10 +120,12 @@ fn prepare(
             if let Some(reason) = edit_refusal(&id) {
                 return Err(at(reason));
             }
-            let decision = app.row_decision(&id, &subject);
-            decided.push((subject.clone(), peer.clone(), id.clone(), decision));
-            if decision.verdict != PermissionVerdict::Allow {
-                return Err(at(admission_reason(&id, decision.rule)));
+            if admit {
+                let decision = app.row_decision(&id, &subject);
+                decided.push((subject.clone(), peer.clone(), id.clone(), decision));
+                if decision.verdict != PermissionVerdict::Allow {
+                    return Err(at(admission_reason(&id, decision.rule)));
+                }
             }
             let named = spec
                 .operands
@@ -174,7 +178,7 @@ fn prepare(
 }
 
 /// The project file of the call's document, if it is in a project.
-fn project_of(app: &Signex, target: &DocumentTarget) -> Option<PathBuf> {
+pub(super) fn project_of(app: &Signex, target: &DocumentTarget) -> Option<PathBuf> {
     app.resolve_document_target(target)
         .ok()
         .and_then(|entry| entry.project)
@@ -204,12 +208,14 @@ pub(in crate::app::command) fn listed_edits(
         &path,
         project.as_deref(),
         &mut decided,
+        true,
     )
     .ok()?;
     Some(edits.into_iter().map(|e| (e.id, e.args, e.path)).collect())
 }
 
-/// The undo label: "Agent: " and the summary, or the ids of the edits.
+/// The undo label: "Command client: " and the summary, or the ids of the
+/// edits.
 fn label_for(summary: Option<&str>, specs: &[EditSpec]) -> String {
     let summary = summary.map_or_else(
         || {
@@ -219,7 +225,7 @@ fn label_for(summary: Option<&str>, specs: &[EditSpec]) -> String {
         str::to_string,
     );
     let short: String = summary.chars().take(LABEL_CHARS).collect();
-    format!("Agent: {short}")
+    super::step_label::summary(&short)
 }
 
 /// The revision each sheet of the call must be at: `expect_revision` for the
@@ -297,6 +303,7 @@ pub(in crate::app::command) fn apply_edits(app: &mut Signex, args: &CommandArgs)
         &path,
         project.as_deref(),
         &mut decided,
+        true,
     );
     for (subject, peer, id, decision) in decided {
         app.journal_decision(&subject, &peer, (id.as_str(), Some(args)), decision);

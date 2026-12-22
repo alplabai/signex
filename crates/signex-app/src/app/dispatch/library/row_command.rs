@@ -15,7 +15,8 @@ use iced::Task;
 use serde_json::Value;
 use signex_i18n::{Translatable, ids};
 use signex_library::{
-    ComponentClass, ComponentRow, InternalPn, LifecycleState, ManufacturerPart, ParamValue, RowId,
+    ComponentClass, ComponentRow, InternalPn, LifecycleState, ManufacturerPart, ParamValue,
+    PrimitiveRef, RowId,
 };
 
 use super::browser::param_commit;
@@ -45,9 +46,17 @@ pub(crate) enum RowRequest {
         description: Option<String>,
         manufacturer: Option<String>,
         mpn: Option<String>,
+        /// The symbol and footprint of the same library it links (#4044).
+        symbol: Option<PrimitiveRef>,
+        footprint: Option<PrimitiveRef>,
     },
-    /// One field of the row, as a cell commit sets it.
-    SetField { field: String, value: String },
+    /// One field of the row, as a cell commit sets it, and the symbol or
+    /// footprint of the same library it links (#4044); at least one given.
+    SetField {
+        field: Option<(String, String)>,
+        symbol: Option<PrimitiveRef>,
+        footprint: Option<PrimitiveRef>,
+    },
     /// The row's lifecycle state.
     SetState(LifecycleState),
     /// The row's primary manufacturer part; a side left out keeps its value.
@@ -89,11 +98,27 @@ enum Change {
         manufacturer: Option<String>,
         mpn: Option<String>,
     },
+    /// The default symbol; a new one is left unpinned, as on a new row.
+    Symbol(PrimitiveRef),
+    /// The default footprint; a new one is left unpinned, as on a new row.
+    Footprint(PrimitiveRef),
 }
 
 impl Change {
     fn apply(&self, row: &mut ComponentRow) {
         match self {
+            Self::Symbol(symbol) => {
+                if row.symbol_ref != *symbol {
+                    row.bind_default_symbol(*symbol);
+                    row.symbol_version.clear();
+                }
+            }
+            Self::Footprint(footprint) => {
+                if row.footprint_ref != Some(*footprint) {
+                    row.footprint_ref = Some(*footprint);
+                    row.footprint_version.clear();
+                }
+            }
             Self::PartNumber(pn) => row.internal_pn = InternalPn::new(pn.as_str()),
             Self::Class(class) => row.class = ComponentClass::new(class.as_str()),
             Self::Description(text) => row.description.clone_from(text),
@@ -271,7 +296,11 @@ impl Signex {
     }
 
     /// What `run` changes in `row`, or why it cannot.
-    fn row_change(&self, run: &RowCommand, row: &ComponentRow) -> Result<Change, Translatable> {
+    fn row_change(
+        &self,
+        run: &RowCommand,
+        row: &ComponentRow,
+    ) -> Result<Vec<Change>, Translatable> {
         row_change(self, run, row)
     }
 
@@ -365,6 +394,8 @@ fn add_row_task(
         description,
         manufacturer,
         mpn,
+        symbol,
+        footprint,
     } = &run.request
     else {
         return Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_EMPTY).arg("operand", "part"));
@@ -409,6 +440,13 @@ fn add_row_task(
         },
     )?;
     let mut row = built.row;
+    if let Some(symbol) = symbol {
+        row.bind_default_symbol(*symbol);
+    }
+    if let Some(footprint) = footprint {
+        row.footprint_ref = Some(*footprint);
+    }
+    let unbound = unbound_links(&row);
     if let Some(text) = description {
         row.description.clone_from(text);
     }
@@ -425,7 +463,7 @@ fn add_row_task(
         table: built.table.clone(),
         row_id: built.row_id,
         internal_pn: row.internal_pn.as_str().to_string(),
-        unbound: built.unbound.iter().map(|s| s.to_string()).collect(),
+        unbound,
         then: AfterRowCreated::Stay,
     };
     let shape = Shape::Added {
@@ -444,6 +482,18 @@ fn add_row_task(
         },
     );
     Ok((task, shape))
+}
+
+/// The links a new row still lacks, for the Messages panel.
+fn unbound_links(row: &ComponentRow) -> Vec<String> {
+    let mut unbound = Vec::new();
+    if row.is_symbol_unbound() {
+        unbound.push("symbol".to_string());
+    }
+    if row.is_footprint_unbound() {
+        unbound.push("footprint".to_string());
+    }
+    unbound
 }
 
 fn remove_row_task(
@@ -482,15 +532,16 @@ fn edit_row_task(
             .arg("command", "library_set_row")
             .arg("reason", run.part.clone()));
     };
-    let change = app.row_change(run, &row)?;
-    change.apply(&mut row);
+    let changes = app.row_change(run, &row)?;
+    changes.iter().for_each(|change| change.apply(&mut row));
     row.content_hash = signex_library::hash_row_content(&row).map_err(|error| {
         Translatable::new(ids::LIBRARY_COMMAND_ROW_FAILED)
             .arg("command", "library_set_row")
             .arg("reason", error.to_string())
     })?;
-    let patch_change = change.clone();
-    let patch: RowPatch = Box::new(move |stored| patch_change.apply(stored));
+    let patch: RowPatch = Box::new(move |stored| {
+        changes.iter().for_each(|change| change.apply(stored));
+    });
     // A revision the caller read is the edit's base, so a row that moved
     // on since, even by this app's own write, is refused as stale; left
     // out, the edit is the browser's: built from the row the app holds.
@@ -524,7 +575,44 @@ fn edit_row_task(
     ))
 }
 
-fn row_change(app: &Signex, run: &RowCommand, row: &ComponentRow) -> Result<Change, Translatable> {
+fn row_change(
+    app: &Signex,
+    run: &RowCommand,
+    row: &ComponentRow,
+) -> Result<Vec<Change>, Translatable> {
+    match &run.request {
+        RowRequest::SetState(state) => Ok(vec![Change::State(*state)]),
+        RowRequest::SetPart { manufacturer, mpn } => Ok(vec![Change::Part {
+            manufacturer: manufacturer.clone(),
+            mpn: mpn.clone(),
+        }]),
+        RowRequest::SetField {
+            field,
+            symbol,
+            footprint,
+        } => {
+            let mut changes = Vec::new();
+            if let Some((field, value)) = field {
+                changes.push(field_change(app, run, row, field, value)?);
+            }
+            changes.extend(symbol.map(Change::Symbol));
+            changes.extend(footprint.map(Change::Footprint));
+            Ok(changes)
+        }
+        RowRequest::Add { .. } | RowRequest::Remove => {
+            Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_FIELD).arg("field", ""))
+        }
+    }
+}
+
+/// What setting `field` to `value` changes in `row`, as a cell commit does.
+fn field_change(
+    app: &Signex,
+    run: &RowCommand,
+    row: &ComponentRow,
+    field: &str,
+    value: &str,
+) -> Result<Change, Translatable> {
     let invalid = |field: &str, reason: String| {
         Translatable::new(ids::LIBRARY_COMMAND_ROW_VALUE)
             .arg("field", field.to_string())
@@ -533,37 +621,32 @@ fn row_change(app: &Signex, run: &RowCommand, row: &ComponentRow) -> Result<Chan
     let empty = |operand: &'static str| {
         Translatable::new(ids::LIBRARY_COMMAND_ROW_EMPTY).arg("operand", operand)
     };
-    match &run.request {
-        RowRequest::SetState(state) => Ok(Change::State(*state)),
-        RowRequest::SetPart { manufacturer, mpn } => Ok(Change::Part {
-            manufacturer: manufacturer.clone(),
-            mpn: mpn.clone(),
-        }),
-        RowRequest::SetField { field, value } => match field.as_str() {
-            "internal_pn" => {
-                let pn = value.trim();
-                if pn.is_empty() {
-                    return Err(empty("value"));
-                }
-                let clash = app
-                    .library
-                    .library_at(&run.library)
-                    .and_then(|open| pn_conflict(open, pn, run.row_id));
-                match clash {
-                    Some(table) => Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_PN_TAKEN)
-                        .arg("part", pn.to_string())
-                        .arg("table", table)),
-                    None => Ok(Change::PartNumber(pn.to_string())),
-                }
+    match field {
+        "internal_pn" => {
+            let pn = value.trim();
+            if pn.is_empty() {
+                return Err(empty("value"));
             }
-            "class" => match value.trim() {
-                "" => Err(empty("value")),
-                class => Ok(Change::Class(class.to_string())),
-            },
-            "description" => Ok(Change::Description(value.clone())),
-            "manufacturer" => Ok(Change::Manufacturer(value.clone())),
-            "mpn" => Ok(Change::Mpn(value.clone())),
-            other => match other.strip_prefix("parameters.") {
+            let clash = app
+                .library
+                .library_at(&run.library)
+                .and_then(|open| pn_conflict(open, pn, run.row_id));
+            match clash {
+                Some(table) => Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_PN_TAKEN)
+                    .arg("part", pn.to_string())
+                    .arg("table", table)),
+                None => Ok(Change::PartNumber(pn.to_string())),
+            }
+        }
+        "class" => match value.trim() {
+            "" => Err(empty("value")),
+            class => Ok(Change::Class(class.to_string())),
+        },
+        "description" => Ok(Change::Description(value.to_string())),
+        "manufacturer" => Ok(Change::Manufacturer(value.to_string())),
+        "mpn" => Ok(Change::Mpn(value.to_string())),
+        other => {
+            match other.strip_prefix("parameters.") {
                 Some(key) if !key.is_empty() => {
                     let template = app.library.row_template(&run.library, row.class.as_str());
                     let in_slot = param_commit::is_measurement_slot(template, key);
@@ -581,10 +664,7 @@ fn row_change(app: &Signex, run: &RowCommand, row: &ComponentRow) -> Result<Chan
                 }
                 _ => Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_FIELD)
                     .arg("field", other.to_string())),
-            },
-        },
-        RowRequest::Add { .. } | RowRequest::Remove => {
-            Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_FIELD).arg("field", ""))
+            }
         }
     }
 }

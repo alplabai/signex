@@ -131,19 +131,20 @@ fn complete_answers() -> Vec<(&'static str, String)> {
 }
 
 /// The complete answers as `b9f5e9e8b`, before #4141, gave them: captured
-/// from the same commands run on b9f5e9e8b.
+/// from the same commands run on b9f5e9e8b. `joined_pads` alone differs from
+/// that capture: since #4106 it lists the route's own-net pads too.
 const BEFORE_4141: [(&str, &str); 7] = [
     (
         "route_clean",
-        r#"{"document":"<document>","drc":[],"drc_summary":"DRC: no new finding on the new copper","dry_run":false,"glossed":[],"glossed_away":[],"joined_pads":[],"layer":"TopCopper","nets":["A"],"pushed":[],"removed":[],"revision":2,"tracks":[{"end":[10.0,0.0],"id":"<id0>","layer":"TopCopper","net":"A","start":[0.0,0.0],"width_mm":0.25}],"vias":[],"width_mm":0.25}"#,
+        r#"{"document":"<document>","drc":[],"drc_summary":"DRC: no new finding on the new copper","dry_run":false,"glossed":[],"glossed_away":[],"joined_pads":[{"net":"A","pad":"P1.1"},{"net":"A","pad":"P2.1"}],"layer":"TopCopper","nets":["A"],"pushed":[],"removed":[],"revision":2,"tracks":[{"end":[10.0,0.0],"id":"<id0>","layer":"TopCopper","net":"A","start":[0.0,0.0],"width_mm":0.25}],"vias":[],"width_mm":0.25}"#,
     ),
     (
         "route_short",
-        r#"{"document":"<document>","drc":[{"evidence":{"at":[5.0,0.0],"layers":["TopCopper"],"measured_nm":0,"nets":["B","A"],"required_nm":200000,"waiver_key":"<key>"},"items":["00000000-0000-0000-0000-00000000000b","<id0>"],"key":"<key>","message":"short, B / A","rule":"builtin::short","severity":"error","sheet":"<document>"}],"drc_summary":"DRC: 1 new finding on the new copper, listed in `drc`","dry_run":false,"glossed":[],"glossed_away":[],"joined_pads":[],"layer":"TopCopper","nets":["A"],"pushed":[],"removed":[],"revision":2,"tracks":[{"end":[10.0,0.0],"id":"<id0>","layer":"TopCopper","net":"A","start":[0.0,0.0],"width_mm":0.25}],"vias":[],"width_mm":0.25}"#,
+        r#"{"document":"<document>","drc":[{"evidence":{"at":[5.0,0.0],"layers":["TopCopper"],"measured_nm":0,"nets":["B","A"],"required_nm":200000,"waiver_key":"<key>"},"items":["00000000-0000-0000-0000-00000000000b","<id0>"],"key":"<key>","message":"short, B / A","rule":"builtin::short","severity":"error","sheet":"<document>"}],"drc_summary":"DRC: 1 new finding on the new copper, listed in `drc`","dry_run":false,"glossed":[],"glossed_away":[],"joined_pads":[{"net":"A","pad":"P1.1"},{"net":"A","pad":"P2.1"}],"layer":"TopCopper","nets":["A"],"pushed":[],"removed":[],"revision":2,"tracks":[{"end":[10.0,0.0],"id":"<id0>","layer":"TopCopper","net":"A","start":[0.0,0.0],"width_mm":0.25}],"vias":[],"width_mm":0.25}"#,
     ),
     (
         "dry_run",
-        r#"{"document":"<document>","drc":[{"evidence":{"at":[5.0,0.0],"layers":["TopCopper"],"measured_nm":0,"nets":["B","A"],"required_nm":200000,"waiver_key":"<key>"},"items":["00000000-0000-0000-0000-00000000000b","<id0>"],"key":"<key>","message":"short, B / A","rule":"builtin::short","severity":"error","sheet":"<document>"}],"drc_summary":"DRC: 1 new finding on the new copper, listed in `drc`","dry_run":true,"glossed":[],"glossed_away":[],"joined_pads":[],"layer":"TopCopper","nets":["A"],"pushed":[],"removed":[],"revision":1,"tracks":[{"end":[10.0,0.0],"id":"<id0>","layer":"TopCopper","net":"A","start":[0.0,0.0],"width_mm":0.25}],"vias":[],"width_mm":0.25}"#,
+        r#"{"document":"<document>","drc":[{"evidence":{"at":[5.0,0.0],"layers":["TopCopper"],"measured_nm":0,"nets":["B","A"],"required_nm":200000,"waiver_key":"<key>"},"items":["00000000-0000-0000-0000-00000000000b","<id0>"],"key":"<key>","message":"short, B / A","rule":"builtin::short","severity":"error","sheet":"<document>"}],"drc_summary":"DRC: 1 new finding on the new copper, listed in `drc`","dry_run":true,"glossed":[],"glossed_away":[],"joined_pads":[{"net":"A","pad":"P1.1"},{"net":"A","pad":"P2.1"}],"layer":"TopCopper","nets":["A"],"pushed":[],"removed":[],"revision":1,"tracks":[{"end":[10.0,0.0],"id":"<id0>","layer":"TopCopper","net":"A","start":[0.0,0.0],"width_mm":0.25}],"vias":[],"width_mm":0.25}"#,
     ),
     (
         "via_clear",
@@ -155,7 +156,7 @@ const BEFORE_4141: [(&str, &str); 7] = [
     ),
     (
         "shove",
-        r#"{"document":"<document>","drc":[],"drc_summary":"DRC: no new finding on the new copper","dry_run":false,"glossed":[],"glossed_away":[],"joined_pads":[],"layer":"TopCopper","nets":["A"],"pushed":["00000000-0000-0000-0000-00000000000b","00000000-0000-0000-0000-00000000000c","00000000-0000-0000-0000-00000000000d"],"removed":[],"revision":2,"tracks":[{"end":[10.0,0.0],"id":"<id0>","layer":"TopCopper","net":"A","start":[0.0,0.0],"width_mm":0.25}],"vias":[],"width_mm":0.25}"#,
+        r#"{"document":"<document>","drc":[],"drc_summary":"DRC: no new finding on the new copper","dry_run":false,"glossed":[],"glossed_away":[],"joined_pads":[{"net":"A","pad":"P1.1"},{"net":"A","pad":"P2.1"}],"layer":"TopCopper","nets":["A"],"pushed":["00000000-0000-0000-0000-00000000000b","00000000-0000-0000-0000-00000000000c","00000000-0000-0000-0000-00000000000d"],"removed":[],"revision":2,"tracks":[{"end":[10.0,0.0],"id":"<id0>","layer":"TopCopper","net":"A","start":[0.0,0.0],"width_mm":0.25}],"vias":[],"width_mm":0.25}"#,
     ),
     (
         "drag",

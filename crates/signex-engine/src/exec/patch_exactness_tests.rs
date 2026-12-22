@@ -467,7 +467,7 @@ fn assert_covers(
     );
 }
 
-const ALL_KINDS: [CommandKind; 85] = [
+const ALL_KINDS: [CommandKind; 86] = [
     CommandKind::SetRunEnd,
     CommandKind::UpdateTextNoteProps,
     CommandKind::ReplaceDocument,
@@ -522,6 +522,7 @@ const ALL_KINDS: [CommandKind; 85] = [
     CommandKind::ModifyChildSheet,
     CommandKind::SetChildSheetInstances,
     CommandKind::ResizeChildSheet,
+    CommandKind::SetChildSheetBounds,
     CommandKind::SetPaperSize,
     CommandKind::SetSheetFrame,
     CommandKind::SetSheetColor,
@@ -614,6 +615,7 @@ fn every_kind_is_listed(kind: CommandKind) {
         | CommandKind::ModifyChildSheet
         | CommandKind::SetChildSheetInstances
         | CommandKind::ResizeChildSheet
+        | CommandKind::SetChildSheetBounds
         | CommandKind::SetPaperSize
         | CommandKind::SetSheetFrame
         | CommandKind::SetSheetColor
@@ -1244,6 +1246,14 @@ fn samples() -> Vec<(String, Command)> {
         Command::ResizeChildSheet {
             sheet_id: uid(CHILD, 1),
             size: (20.0, 30.0),
+        },
+    );
+    add(
+        "SetChildSheetBounds",
+        Command::SetChildSheetBounds {
+            sheet_id: uid(CHILD, 1),
+            position: pt(50.0, 26.0),
+            size: (20.0, 24.0),
         },
     );
     add(

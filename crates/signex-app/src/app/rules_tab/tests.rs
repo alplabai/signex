@@ -471,6 +471,33 @@ fn the_tab_shows_flags_and_results_from_the_last_run() {
     assert!(matches!(active.kind, TabKind::Pcb), "the board is shown");
 }
 
+/// #4120: `rules_effective layer=` takes a copper layer of the board and
+/// refuses another name with the copper layers the board has.
+#[test]
+fn an_effective_rule_on_a_layer_the_board_lacks_names_its_copper() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _, _) = app_with_board(&dir);
+    let bottom = answer(
+        &mut app,
+        "rules_effective",
+        &["net=SIG", "layer=BottomCopper"],
+    );
+    assert_eq!(bottom["value_mm"], 0.4, "{bottom}");
+    for layer in ["layer=Inner1Copper", "layer=TopSilkscreen"] {
+        let refused = run(&mut app, "rules_effective", &["net=SIG", layer]);
+        let CommandOutcome::Disabled { reason } = &refused else {
+            panic!("{layer}: {refused:?}");
+        };
+        let why = signex_i18n::RenderTranslatable::render_en_us(reason);
+        assert!(
+            why.contains(
+                "is not a copper layer of this board; its copper layers are TopCopper, BottomCopper"
+            ),
+            "{layer}: {why}"
+        );
+    }
+}
+
 #[test]
 fn a_rule_tab_survives_a_project_whose_board_is_closed() {
     let dir = tempfile::tempdir().unwrap();

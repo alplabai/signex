@@ -300,50 +300,32 @@ fn param_header<'a>(
     style: GridStyle,
 ) -> Element<'a, Message> {
     let i18n = &app.ui_state.i18n;
-    let tokens = &app.document_view.panel_ctx.tokens;
     let m = style.metrics();
     let is_hovered = app.ui_state.parameter_table.hovered_column.as_deref() == Some(key);
     let mut content = row![container(header_text(key, i18n, style)).width(Length::Fill)]
         .align_y(Alignment::Center);
     if is_hovered {
-        // A hovered icon button takes the neutral hover (#3245, ruling 4).
-        let (ink, hot) = (style.ink, styles::ti(tokens.hover));
-        // raw: a remove glyph, not language.
-        let remove = button(text(raw("×")).size(TS.caption).color(ink))
-            .padding([0.0, m.pad / 2.0])
-            .style(move |_: &Theme, status| iced::widget::button::Style {
-                background: matches!(
-                    status,
-                    iced::widget::button::Status::Hovered | iced::widget::button::Status::Pressed
-                )
-                .then_some(Background::Color(hot)),
-                text_color: ink,
-                border: Border {
-                    radius: styles::Radii::GRAPHITE.control.into(),
-                    ..Border::default()
-                },
-                ..iced::widget::button::Style::default()
-            })
-            .on_press(Message::ParameterManager(
-                ParameterManagerMsg::ParameterRemoved {
-                    key: key.to_string(),
-                },
-            ));
-        let tip = container(
-            text(t!(i18n, ids::DIALOG_PARAMETER_MANAGER_REMOVE_COLUMN))
-                .size(TS.caption)
-                .color(style.ink),
-        )
-        .padding([styles::Spacing::DEFAULT.xs, styles::Spacing::DEFAULT.m])
-        .style(signex_widgets::active_bar_dropdown::tooltip_style(
-            styles::ti(tokens.hover),
-            styles::ti(tokens.border),
-        ));
-        content = content.push(
-            tooltip(remove, tip, iced::widget::tooltip::Position::Bottom)
-                .gap(styles::Spacing::DEFAULT.xs)
-                .boxed(),
-        );
+        // Rename to the name typed in the new-parameter box (#4070): the
+        // value and its text on the sheet move with it.
+        let new_key = app.ui_state.parameter_table.new_key.trim();
+        if !new_key.is_empty() && new_key != key {
+            let tip = t!(i18n, ids::DIALOG_PARAMETER_MANAGER_RENAME_COLUMN, "name" => new_key.to_string());
+            let renamed = ParameterManagerMsg::ParameterRenamed {
+                from: key.to_string(),
+                to: new_key.to_string(),
+            };
+            let tokens = &app.document_view.panel_ctx.tokens;
+            let pen = crate::icons::icon_menu_pen(app.ui_state.effective_theme_id());
+            let press = Some(Message::ParameterManager(renamed));
+            let rename = crate::kit::icon_button(tokens, pen, press);
+            let below = iced::widget::tooltip::Position::Bottom;
+            content = content.push(crate::kit::tooltip(rename, tip, tokens, below));
+        }
+        let tip = t!(i18n, ids::DIALOG_PARAMETER_MANAGER_REMOVE_COLUMN);
+        let removed = ParameterManagerMsg::ParameterRemoved {
+            key: key.to_string(),
+        };
+        content = content.push(header_button(app, "×", tip, removed, style));
     }
     let hover = |is_hovered| {
         Message::ParameterManager(ParameterManagerMsg::ColumnHeaderHovered {
@@ -361,6 +343,45 @@ fn param_header<'a>(
     .on_enter(hover(true))
     .on_exit(hover(false))
     .boxed()
+}
+
+/// An icon button of a hovered column header, with its tooltip `tip`. A
+/// hovered icon button takes the neutral hover (#3245, ruling 4).
+fn header_button<'a>(
+    app: &'a Signex,
+    glyph: &'static str,
+    tip: impl Into<signex_widgets::Label<'static>>,
+    msg: ParameterManagerMsg,
+    style: GridStyle,
+) -> Element<'a, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let (ink, hot) = (style.ink, styles::ti(tokens.hover));
+    // raw: an icon glyph (remove), not language.
+    let pressable = button(text(raw(glyph)).size(TS.caption).color(ink))
+        .padding([0.0, style.metrics().pad / 2.0])
+        .style(move |_: &Theme, status| iced::widget::button::Style {
+            background: matches!(
+                status,
+                iced::widget::button::Status::Hovered | iced::widget::button::Status::Pressed
+            )
+            .then_some(Background::Color(hot)),
+            text_color: ink,
+            border: Border {
+                radius: styles::Radii::GRAPHITE.control.into(),
+                ..Border::default()
+            },
+            ..iced::widget::button::Style::default()
+        })
+        .on_press(Message::ParameterManager(msg));
+    let tip = container(text(tip).size(TS.caption).color(style.ink))
+        .padding([styles::Spacing::DEFAULT.xs, styles::Spacing::DEFAULT.m])
+        .style(signex_widgets::active_bar_dropdown::tooltip_style(
+            styles::ti(tokens.hover),
+            styles::ti(tokens.border),
+        ));
+    tooltip(pressable, tip, iced::widget::tooltip::Position::Bottom)
+        .gap(styles::Spacing::DEFAULT.xs)
+        .boxed()
 }
 
 /// One editable parameter cell, with the changed mark on its left. `sheet`

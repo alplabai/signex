@@ -272,7 +272,8 @@ fn gap_text(what: &str, v: &Violation) -> String {
 /// What broke and what it involves, followed by `rule`: a part outside its
 /// room names the part and the room (#2457, #3058), a height or 3D
 /// clearance finding its parts (#2939), a part outside the board the part,
-/// any other finding its two nets.
+/// a courtyard finding its two parts and the overlap (#4116), any other
+/// finding its two nets.
 /// Without `pcb` every finding is named by its nets.
 fn worded(
     pcb: Option<&PcbBoard>,
@@ -284,6 +285,7 @@ fn worded(
         crate::rooms::describe_on(pcb, v)
             .or_else(|| crate::bodies::describe_on(pcb, v))
             .or_else(|| crate::outside_board::describe_on(pcb, v))
+            .or_else(|| crate::courtyard::describe_on(pcb, v))
     })
     .map(|named| format!("{named}{rule}"))
     .unwrap_or_else(|| {
@@ -298,7 +300,9 @@ fn worded(
 
 /// Run DRC's Messages line for `v`, a finding on `pcb`: what broke, the
 /// written rule, the nets (or the part and its room) and where, as
-/// `DRC: <describe> (<rule>), <a> / <b> at (x, y) mm`.
+/// `DRC: <describe> (<rule>), <a> / <b> at (x, y) mm`. The place is in the
+/// edit frame, as the status bar shows the cursor (#4104): from `pcb`'s
+/// origin, else the model's zero, with Y up.
 pub fn messages_line(
     v: &Violation,
     pcb: Option<&PcbBoard>,
@@ -308,12 +312,23 @@ pub fn messages_line(
         .rule
         .as_ref()
         .map_or_else(String::new, |id| format!(" ({id})"));
+    let origin = pcb.map_or_else(BoardOrigin::default, |pcb| pcb.options.origin);
+    let (x, y) = edit_frame_nm(v.at, origin);
     format!(
         "DRC: {} at ({}, {}) mm",
         worded(pcb, v, net_names, &rule),
-        mm(v.at.x),
-        mm(v.at.y)
+        mm(x),
+        mm(y)
     )
+}
+
+/// The stored point `at` in the edit frame, in nm: from `origin`, Y up
+/// (#4104). Counted in whole nm, so a round place reads round whatever the
+/// origin.
+pub fn edit_frame_nm(at: PointNm, origin: BoardOrigin) -> (i64, i64) {
+    let nm = |mm: f64| (mm * NM_PER_MM as f64).round() as i64;
+    let (ox, oy) = (nm(origin.at.x), nm(origin.at.y));
+    (at.x.saturating_sub(ox), oy.saturating_sub(at.y))
 }
 
 fn size_text(what: &str, v: &Violation) -> String {

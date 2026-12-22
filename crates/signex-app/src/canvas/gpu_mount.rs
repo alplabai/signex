@@ -27,25 +27,39 @@ pub(crate) enum ContentMode {
 }
 
 /// The GPU-mounted schematic of one window's `slot`, with the extension
-/// `marks` on its overlay.
+/// `marks` and extension `overlays` on its overlay.
 pub(crate) fn view<'a>(
     slot: &'a CanvasSlot,
     prefs: CanvasViewPrefs<'a>,
     marks: Option<crate::canvas_marks::MarkLayer>,
+    overlays: Option<crate::canvas_overlays::OverlayLayer>,
 ) -> Element<'a, Message> {
     let glyph_meshes = if crate::feature_flags::SCHEMATIC_GPU_GLYPHS_ENABLED {
         GlyphMeshDrawer::Gpu
     } else {
         GlyphMeshDrawer::Canvas
     };
-    view_with(slot, prefs, marks, glyph_meshes)
+    view_over(slot, prefs, marks, overlays, glyph_meshes)
 }
 
-/// [`view`], with who draws the rotated texts of what is not moving.
+/// [`view`], with who draws the rotated texts of what is not moving, and
+/// no extension overlay. Only the render tests choose the drawer.
+#[cfg(test)]
 pub(super) fn view_with<'a>(
     slot: &'a CanvasSlot,
     prefs: CanvasViewPrefs<'a>,
     marks: Option<crate::canvas_marks::MarkLayer>,
+    glyph_meshes: GlyphMeshDrawer,
+) -> Element<'a, Message> {
+    view_over(slot, prefs, marks, None, glyph_meshes)
+}
+
+/// [`view_with`], with extension `overlays` on the overlay as well.
+fn view_over<'a>(
+    slot: &'a CanvasSlot,
+    prefs: CanvasViewPrefs<'a>,
+    marks: Option<crate::canvas_marks::MarkLayer>,
+    overlays: Option<crate::canvas_overlays::OverlayLayer>,
     glyph_meshes: GlyphMeshDrawer,
 ) -> Element<'a, Message> {
     let backdrop = canvas(SchematicBackdrop::new(slot, prefs))
@@ -64,7 +78,8 @@ pub(super) fn view_with<'a>(
     let overlay = canvas(
         SchematicCanvas::new(slot, prefs)
             .gpu_overlay()
-            .with_marks(marks),
+            .with_marks(marks)
+            .with_overlays(overlays),
     )
     .width(Length::Fill)
     .height(Length::Fill)

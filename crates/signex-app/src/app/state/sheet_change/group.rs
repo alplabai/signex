@@ -13,6 +13,7 @@ use super::notices::{engine_error_notice, warning_notice};
 use super::{DocumentState, Settlement};
 use crate::app::UndoGroupSheets;
 use crate::app::core::event::{ChangeCause, CoreEvent, DocumentChanged};
+use crate::app::undo_groups::{StepDirection, step_sheet_run};
 
 /// A grouped step run by the core half.
 #[derive(Debug, Default)]
@@ -127,7 +128,14 @@ impl DocumentState {
             // It is read past here and moved only once the step goes ahead.
             let top = engine
                 .group_past_dead_picks(undo, |marker| !self.net_class_pick_is_live(marker, undo));
-            if top == Some(group) {
+            // #4146: a later step between two entries of the group blocks
+            // the undo, as one on top does: it never takes back a part.
+            // The run is counted past the dead picks on top, as `top` is.
+            let on_top = engine.undo_group_top_len_past_dead_picks(group, |marker| {
+                !self.net_class_pick_is_live(marker, undo)
+            });
+            let split = undo && on_top > 0 && on_top < engine.undo_group_len(group);
+            if top == Some(group) && !split {
                 sheets.members.push(path);
                 continue;
             }
@@ -170,8 +178,14 @@ impl DocumentState {
             let Some(engine) = self.engines.get_mut(path) else {
                 continue;
             };
-            let patch = match if undo { engine.undo() } else { engine.redo() } {
-                Ok(Some(pair)) => pair.document,
+            // #4146: every entry of the group on top of this sheet moves.
+            let direction = if undo {
+                StepDirection::Undo
+            } else {
+                StepDirection::Redo
+            };
+            let patch = match step_sheet_run(engine, group, direction) {
+                Ok(Some(patch)) => patch,
                 Ok(None) => continue,
                 // `Engine::undo` / `redo` return `Err` never today, and the
                 // pre-check guarantees every member has an entry, so this arm
@@ -195,6 +209,7 @@ impl DocumentState {
                 // then refused whole (`dropped`).
                 self.clear_document_dirty(path);
                 self.engines.remove(path);
+                self.clear_preview_at(path);
                 self.document_saves.forget_disk_records(path);
                 dropped_now.push(path.clone());
             } else {

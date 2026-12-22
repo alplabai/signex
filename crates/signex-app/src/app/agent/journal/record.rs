@@ -415,6 +415,7 @@ fn journal_edit(
                 .as_deref()
                 .and_then(|path| app.engine_revision(path))
         });
+    let sub_steps = super::sub_steps::sub_steps_on(app, started.path.as_deref());
     let entry = EditEntry {
         v: JOURNAL_VERSION,
         ts: started.ts,
@@ -436,6 +437,7 @@ fn journal_edit(
         reason,
         truncated: false,
         replayable: false,
+        sub_steps,
     };
     let Some(project) = started.project else {
         app.warn_unplaced_journal_line(command);

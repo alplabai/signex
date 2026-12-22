@@ -187,6 +187,7 @@ fn field_symbol(ref_text: Option<TextProp>) -> Symbol {
         is_power: false,
         ref_text,
         val_text: None,
+        field_texts: Vec::new(),
         fields_autoplaced: false,
         fields_user_placed: false,
         dnp: false,

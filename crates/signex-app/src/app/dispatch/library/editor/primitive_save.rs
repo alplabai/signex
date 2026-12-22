@@ -79,6 +79,15 @@ impl Signex {
         save_primitive_tab_for(self, path, cause)
     }
 
+    /// [`Self::save_primitive_tab_at`] for a command client's ask: the save
+    /// meets the rules a client's save meets, whatever origin runs now.
+    pub(crate) fn save_primitive_tab_for_client(
+        &mut self,
+        path: &std::path::Path,
+    ) -> anyhow::Result<Task<Message>> {
+        save_primitive_tab_for_client(self, path)
+    }
+
     /// Save As: write the editor's container to `path` whole, replacing
     /// whatever file the user chose to overwrite there. `origin` is where
     /// the editor was re-keyed from, put back if the write fails.
@@ -397,6 +406,13 @@ fn save_primitive_tab_for(
     // threads the subject into saves (ADR-0008 D3).
     let agent_asked = app.agent.origin.is_agent();
     save_primitive_tab_asked(app, path, cause, agent_asked)
+}
+
+fn save_primitive_tab_for_client(
+    app: &mut Signex,
+    path: &std::path::Path,
+) -> anyhow::Result<Task<Message>> {
+    save_primitive_tab_asked(app, path, SaveCause::Other, true)
 }
 
 /// [`Signex::save_primitive_tab_at`] for an ask whose origin is known:

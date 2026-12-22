@@ -2,12 +2,15 @@
 //! the project's numbering scheme as one General undo step, and each option
 //! shows what it gives.
 
+use iced::{Color, Size};
+use signex_i18n::{I18n, ids, t};
 use signex_types::designator::NumberingScheme;
+use signex_types::theme::{ThemeId, theme_tokens};
 
-use super::{example_designators, example_page};
+use super::{OPTION_H, SP, TS, example_box, example_designators, example_page, scheme_option};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{AnnotateMsg, Message, Signex};
-use crate::layout_probe::lay_out_texts;
+use crate::layout_probe::{draw_pixels, lay_out_texts, root_size};
 
 fn pick(app: &mut Signex, scheme: NumberingScheme) {
     let _ = app.update(Message::Annotate(AnnotateMsg::NumberingPicked(scheme)));
@@ -102,6 +105,98 @@ fn the_dialog_offers_the_custom_prefix_per_sheet_scheme() {
             texts.iter().any(|t| t == want),
             "no {want:?} in the dialog: {texts:#?}"
         );
+    }
+}
+
+const THEMES: [ThemeId; 2] = [ThemeId::GraphiteLight, ThemeId::GraphiteDark];
+
+fn rgb(pixels: &[u8], width: f32, x: f32, y: f32) -> [u8; 3] {
+    let i = (y as usize * width as usize + x as usize) * 4;
+    [pixels[i], pixels[i + 1], pixels[i + 2]]
+}
+
+fn near(got: [u8; 3], want: Color, tolerance: u8) -> bool {
+    let [r, g, b, _] = want.into_rgba8();
+    got.iter()
+        .zip([r, g, b])
+        .all(|(g, w)| g.abs_diff(w) <= tolerance)
+}
+
+/// Mockup row 217 (S45): an option is a plain 22 px line, and picking it
+/// changes only the radio, never a card around the line.
+#[test]
+fn a_scheme_option_is_a_plain_line_whose_radio_alone_marks_the_pick() {
+    let i18n = I18n::en_us();
+    let window = Size::new(360.0, 60.0);
+    for id in THEMES {
+        let theme = theme_tokens(id);
+        let option = |picked: bool| {
+            scheme_option(
+                &i18n,
+                &theme,
+                NumberingScheme::PageHundreds,
+                picked,
+                2,
+                "",
+                Some(Message::noop()),
+            )
+        };
+        assert_eq!(root_size(option(true), window).height, OPTION_H, "{id:?}");
+        let (on, off) = (
+            draw_pixels(option(true), window),
+            draw_pixels(option(false), window),
+        );
+        let width = window.width as usize;
+        let last_changed = (0..width)
+            .rev()
+            .find(|&x| {
+                (0..window.height as usize).any(|y| {
+                    let i = (y * width + x) * 4;
+                    on[i..i + 3] != off[i..i + 3]
+                })
+            })
+            .expect("the radio changes");
+        assert!(
+            (last_changed as f32) < TS.body * 2.0,
+            "{id:?}: the pick repaints up to x={last_changed}, past the radio"
+        );
+    }
+}
+
+/// Mockup row 217 (S45): the Example sits in a sunken box, its designators
+/// in the accent text.
+#[test]
+fn the_example_box_is_sunken_with_the_designators_in_the_accent() {
+    let i18n = I18n::en_us();
+    let window = Size::new(360.0, 60.0);
+    let (sheet, designators) = ("power.snxsch", "R201, C201, U201");
+    for id in THEMES {
+        let theme = theme_tokens(id);
+        let r = crate::styles::tokens::resolve(&theme);
+        let example = || {
+            let sentence = t!(
+                i18n,
+                ids::DIALOG_ANNOTATE_NUMBERING_EXAMPLE_PAGE,
+                "sheet" => sheet,
+                "page" => 2,
+                "designators" => designators
+            );
+            example_box(sentence, sheet, designators, &theme)
+        };
+        let size = root_size(example(), window);
+        let pixels = draw_pixels(example(), window);
+        let fill = rgb(&pixels, window.width, SP.m / 2.0, size.height / 2.0);
+        assert!(near(fill, r.sunken, 2), "{id:?}: {fill:?} is not sunken");
+        let accent = (0..size.height as usize).any(|y| {
+            (0..window.width as usize).any(|x| {
+                near(
+                    rgb(&pixels, window.width, x as f32, y as f32),
+                    r.accent_text,
+                    40,
+                )
+            })
+        });
+        assert!(accent, "{id:?}: no designator in the accent text");
     }
 }
 

@@ -16,6 +16,9 @@ mod image_handles;
 // #1116: the pictures of placed images and their placeholder.
 mod images;
 mod measure;
+// #4142: the object a click or a grip drag commits, drawn as placed.
+mod object_preview;
+pub(in crate::canvas) use object_preview::one_connector_sheet;
 mod overlay;
 mod previews;
 mod retained;

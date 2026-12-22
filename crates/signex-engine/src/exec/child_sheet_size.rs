@@ -1,12 +1,17 @@
 //! `Command::ResizeChildSheet` (#2418): a sheet symbol's width and height,
-//! as the Properties Size row or the `set_sheet_symbol_size` command sets it.
+//! as the Properties Size row or the `set_sheet_symbol_size` command sets it;
+//! and `Command::SetChildSheetBounds` (#4142): its top-left corner too, as
+//! its left and top resize grips set it.
 //!
-//! The top-left corner stays. Entries on the right edge travel with it, and
-//! entries on the bottom edge travel with the bottom; an entry never slides
-//! along its edge. The resize is refused, with nothing changed, when an edge
-//! falls under [`MIN_CHILD_SHEET_EDGE_MM`], when an entry would end up past
-//! the end of its shortened edge, or when an entry that moves is connected
-//! or would land on a connection (its wire would be left behind).
+//! A resize keeps the top-left corner. Entries on the right edge travel with
+//! it, and entries on the bottom edge travel with the bottom; an entry never
+//! slides along its edge (`ChildSheet::with_size`, shared with the canvas
+//! grips). New bounds that move the corner move the entries of each moved
+//! edge with it and leave the others in place (`ChildSheet::with_bounds`).
+//! Either is refused, with nothing changed, when an edge falls under
+//! [`MIN_CHILD_SHEET_EDGE_MM`], when an entry would end up past an end of
+//! its edge, or when an entry that moves is connected or would land on a
+//! connection (its wire would be left behind).
 
 use signex_net::{SheetPinContacts, pt_key};
 use signex_types::schematic::{ChildSheet, Point};
@@ -18,10 +23,17 @@ fn same(a: f64, b: f64) -> bool {
     pt_key(&Point::new(a, 0.0)).0 == pt_key(&Point::new(b, 0.0)).0
 }
 
-/// `child` at `size`, its entries moved with the right and bottom edges, or
-/// the refusal. `contacts` are what an entry on the sheet connects to.
-pub(crate) fn resized_child_sheet(
+/// `v` lies past `end` (greater and not the same).
+fn beyond(v: f64, end: f64) -> bool {
+    v > end && !same(v, end)
+}
+
+/// `child` with its top-left corner at `position` and `size`, its entries
+/// moved as [`ChildSheet::with_bounds`] moves them, or the refusal.
+/// `contacts` are what an entry on the sheet connects to.
+pub(crate) fn reshaped_child_sheet(
     child: &ChildSheet,
+    position: Point,
     size: (f64, f64),
     contacts: &SheetPinContacts,
 ) -> Result<ChildSheet, EngineError> {
@@ -34,26 +46,33 @@ pub(crate) fn resized_child_sheet(
             min_mm: MIN_CHILD_SHEET_EDGE_MM,
         });
     }
+    checked_entries(child, child.with_bounds(position, size), contacts)
+}
+
+/// `resized`, made from `child`, unless an entry is left past an end of
+/// its edge (the near end only checked when that edge moved) or an entry
+/// that moves is connected or lands on a connection.
+fn checked_entries(
+    child: &ChildSheet,
+    resized: ChildSheet,
+    contacts: &SheetPinContacts,
+) -> Result<ChildSheet, EngineError> {
     let (x0, y0) = (child.position.x, child.position.y);
-    let (right, bottom) = (x0 + child.size.0, y0 + child.size.1);
-    let (new_right, new_bottom) = (x0 + width, y0 + height);
-    let mut resized = child.clone();
-    resized.size = size;
+    let right = x0 + child.size.0;
+    let (new_left, new_top) = (resized.position.x, resized.position.y);
+    let (new_right, new_bottom) = (new_left + resized.size.0, new_top + resized.size.1);
+    let (left_moved, top_moved) = (!same(x0, new_left), !same(y0, new_top));
     let mut off_border = Vec::new();
     let mut connected = Vec::new();
-    for pin in &mut resized.pins {
-        let old = pin.position;
+    for (before, pin) in child.pins.iter().zip(&resized.pins) {
+        let old = before.position;
         let on_vertical_edge = same(old.x, x0) || same(old.x, right);
-        if same(old.x, right) {
-            pin.position.x = new_right;
-        } else if same(old.y, bottom) {
-            pin.position.y = new_bottom;
-        }
-        let past_end = if on_vertical_edge {
-            pin.position.y > new_bottom && !same(pin.position.y, new_bottom)
+        let (at, near, far, near_moved) = if on_vertical_edge {
+            (pin.position.y, new_top, new_bottom, top_moved)
         } else {
-            pin.position.x > new_right && !same(pin.position.x, new_right)
+            (pin.position.x, new_left, new_right, left_moved)
         };
+        let past_end = beyond(at, far) || (near_moved && beyond(near, at));
         if past_end {
             off_border.push(pin.name.clone());
             continue;
@@ -88,20 +107,30 @@ impl Engine {
         before: SchematicSheet,
         cmd: Command,
     ) -> Result<CommandResult, EngineError> {
-        let (sheet_id, size) = match cmd {
-            Command::ResizeChildSheet { sheet_id, size } => (sheet_id, size),
+        let (sheet_id, position, size) = match cmd {
+            Command::ResizeChildSheet { sheet_id, size } => (sheet_id, None, size),
+            Command::SetChildSheetBounds {
+                sheet_id,
+                position,
+                size,
+            } => (sheet_id, Some(position), size),
             other => return Err(EngineError::UnsupportedCommand(other.kind())),
         };
+        if let Some(p) = position.filter(|p| !p.x.is_finite() || !p.y.is_finite()) {
+            return Err(EngineError::InvalidChildSheetPosition { x: p.x, y: p.y });
+        }
         let Some(index) = (self.document.child_sheets.iter()).position(|cs| cs.uuid == sheet_id)
         else {
             return Ok(CommandResult::unchanged());
         };
         let child = &self.document.child_sheets[index];
-        if same(child.size.0, size.0) && same(child.size.1, size.1) {
+        let position = position.unwrap_or(child.position);
+        let kept = same(child.position.x, position.x) && same(child.position.y, position.y);
+        if kept && same(child.size.0, size.0) && same(child.size.1, size.1) {
             return Ok(CommandResult::unchanged());
         }
         let contacts = SheetPinContacts::of_sheet(&self.document);
-        let resized = resized_child_sheet(child, size, &contacts)?;
+        let resized = reshaped_child_sheet(child, position, size, &contacts)?;
         self.document.child_sheets[index] = resized;
         let patch_pair = PatchPair {
             semantic: SemanticPatch::SelectionMoved,
@@ -244,5 +273,61 @@ mod tests {
                 size: (20.0, 25.0),
             })
             .expect("only the bottom entry moves");
+    }
+
+    #[test]
+    fn new_bounds_move_the_moved_edges_entries_alone_in_one_undo_step() {
+        let sheet = child();
+        let id = sheet.uuid;
+        let mut engine = engine_with(sheet.clone(), Vec::new());
+        engine
+            .execute(Command::SetChildSheetBounds {
+                sheet_id: id,
+                position: Point::new(5.0, 10.0),
+                size: (25.0, 20.0),
+            })
+            .expect("moved the left edge");
+        let moved = &engine.document().child_sheets[0];
+        assert_eq!(moved.position, Point::new(5.0, 10.0));
+        assert_eq!(moved.size, (25.0, 20.0));
+        let at = |name: &str| {
+            moved
+                .pins
+                .iter()
+                .find(|p| p.name == name)
+                .map(|p| p.position)
+        };
+        assert_eq!(at("IN"), Some(Point::new(5.0, 15.0)), "left follows");
+        assert_eq!(at("OUT"), Some(Point::new(30.0, 15.0)), "right stays");
+        assert_eq!(at("B"), Some(Point::new(20.0, 30.0)), "bottom stays");
+        engine.undo().expect("undo");
+        assert_eq!(engine.document().child_sheets[0], sheet, "undo restores");
+    }
+
+    #[test]
+    fn a_moved_edge_that_passes_an_entry_is_refused() {
+        let sheet = child();
+        let id = sheet.uuid;
+        let mut engine = engine_with(sheet.clone(), Vec::new());
+        // The left edge at x = 22 passes B (bottom, x = 20).
+        let refused = engine.execute(Command::SetChildSheetBounds {
+            sheet_id: id,
+            position: Point::new(22.0, 10.0),
+            size: (8.0, 20.0),
+        });
+        assert!(
+            matches!(refused, Err(EngineError::ChildSheetEntriesOffBorder { ref entries, .. }) if entries == &["B".to_string()]),
+            "{refused:?}"
+        );
+        let refused = engine.execute(Command::SetChildSheetBounds {
+            sheet_id: id,
+            position: Point::new(f64::NAN, 10.0),
+            size: (20.0, 20.0),
+        });
+        assert!(
+            matches!(refused, Err(EngineError::InvalidChildSheetPosition { .. })),
+            "{refused:?}"
+        );
+        assert_eq!(engine.document().child_sheets[0], sheet, "nothing moved");
     }
 }

@@ -19,10 +19,13 @@ impl Signex {
         args: &CommandArgs,
     ) -> Option<(CommandOutcome, Task<Message>)> {
         let handled = self.extensions.command(command.as_str())?.handle(args);
+        // The message carries who ran the command, so what the extension
+        // does with it later keeps that requester's permissions (#4045).
+        let requester = super::requester::of_command(self, command);
         Some(match handled {
             Ok(message) => (
                 CommandOutcome::Ran,
-                self.dispatch_update(Message::Extension(message)),
+                self.dispatch_update(Message::Extension(message.with_requester(requester))),
             ),
             Err(reason) => (CommandOutcome::Disabled { reason }, Task::none()),
         })

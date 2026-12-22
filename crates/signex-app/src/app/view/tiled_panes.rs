@@ -223,10 +223,15 @@ fn pane_schematic<'a>(
         ..prefs
     };
     let marks = app.canvas_mark_layer(Some(path));
-    crate::canvas::SchematicSurface::new(
-        crate::canvas::SchematicCanvas::new(slot, prefs).with_marks(marks),
+    let overlays = app.canvas_overlay_layer(Some(path));
+    let surface = crate::canvas::SchematicSurface::new(
+        crate::canvas::SchematicCanvas::new(slot, prefs)
+            .with_marks(marks)
+            .with_overlays(overlays),
     )
-    .boxed()
+    .boxed();
+    // An extension's legend in the pane's bottom-left corner (#4150).
+    stack![surface, app.canvas_legend(Some(path))].boxed()
 }
 
 fn pane_board<'a>(
@@ -252,10 +257,18 @@ fn pane_board<'a>(
     ))
     .width(Length::Fill)
     .height(Length::Fill);
+    let overlays = canvas(crate::pcb_canvas::BoardOverlaysLayer::new(
+        board,
+        app.document_state.pcb_board(path),
+        app.canvas_overlay_layer(Some(path)),
+    ))
+    .width(Length::Fill)
+    .height(Length::Fill);
     let outline = canvas(board.highlight_layer())
         .width(Length::Fill)
         .height(Length::Fill);
-    stack![base, content, texts, marks, outline].boxed()
+    let legend = app.canvas_legend(Some(path));
+    stack![base, content, texts, marks, overlays, outline, legend].boxed()
 }
 
 #[cfg(test)]

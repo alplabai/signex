@@ -12,6 +12,7 @@ use signex_i18n::RenderTranslatable;
 use super::edit_refusal;
 use super::json::{effective_json, flag_json, row_json};
 use super::source::{field_follow, rule_name};
+use crate::app::command::board_layers::board_copper_layer;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
@@ -330,11 +331,13 @@ fn rules_effective(app: &Signex, project: ProjectId, args: &CommandArgs) -> Resu
         .iter()
         .find(|n| n.name == net_name)
         .ok_or_else(|| format!("the board has no net '{net_name}'"))?;
+    // A layer the board has no copper of is refused naming its copper
+    // layers (#4120).
     let layers = match text(args, "layer") {
-        Some(name) => match pcb_geom::layer_mask(std::iter::once(name)) {
-            0 => return Err(format!("'{name}' is not a copper layer")),
-            mask => mask,
-        },
+        Some(name) => {
+            let layer = board_copper_layer(board, name).map_err(|why| why.render_en_us())?;
+            1 << pcb_geom::layer_bit(layer)
+        }
         None => u32::MAX,
     };
     let effective = rules.effective(kind, net.number, layers, [None, None]);

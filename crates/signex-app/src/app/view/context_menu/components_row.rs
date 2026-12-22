@@ -11,7 +11,10 @@ use crate::library::state::ComponentsRowAction;
 use crate::panels::components_panel::ROW_PLACE_COMMAND;
 use signex_i18n::{I18n, menu_ids};
 use signex_types::theme::ThemeId;
-use signex_widgets::active_bar_dropdown::{DropdownEntry, MenuMetrics};
+use signex_widgets::active_bar_dropdown::DropdownEntry;
+
+/// Width of the row menu (mockup row 53); longer labels widen it.
+const ROW_MENU_WIDTH: f32 = 212.0;
 
 /// Menu rows: pure data, so the labels and messages are tested without a
 /// renderer. `place_hint` is the key the active profile binds to
@@ -118,12 +121,17 @@ fn components_row_context_menu_overlay(
             app.document_area_in(None),
             app.ui_state.window_size.0,
             pointer,
-            MenuMetrics::GRAPHITE.fitted_width(&entries, f32::MAX, &panel_ctx.ui_font_name),
+            super::placement::card_width(&entries, &panel_ctx.ui_font_name, ROW_MENU_WIDTH),
         ),
         // An undocked panel window is the panel: the pointer is in it.
         Some(_) => pointer,
     };
-    let menu = super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name);
+    let menu = super::placement::menu_card_at_least(
+        entries,
+        &panel_ctx.tokens,
+        &panel_ctx.ui_font_name,
+        ROW_MENU_WIDTH,
+    );
     let layers = Signex::menu_overlay(
         Message::Library(LibraryMessage::ComponentsPanelRowMenuDismissed),
         menu.element,
@@ -304,6 +312,16 @@ mod tests {
                 LibraryMessage::ComponentsPanelRowMenuPicked(ComponentsRowAction::SwapSelectedPart)
             ))
         ));
+    }
+
+    /// Mockup row 53: the row menu is 212 px wide, wider than the default
+    /// menu minimum its short labels gave it.
+    #[test]
+    fn the_row_menu_is_212_px_wide() {
+        let entries =
+            components_row_menu_entries(I18n::en_us_ref(), ThemeId::GraphiteLight, "Enter", true);
+        let width = super::super::placement::card_width(&entries, "", ROW_MENU_WIDTH);
+        assert!(width >= 212.0, "{width}");
     }
 
     /// The menu opens right-aligned inside the dock holding the panel.

@@ -454,6 +454,25 @@ fn app_quit_confirm_parts(
     let pick = |quit: MessageId, exit: MessageId| if macos { quit } else { exit };
     let choose = |choice| Message::Project(ProjectMsg::AppQuitConfirm(choice));
 
+    // An extension's unreviewed work asks first, in this place (#3897).
+    let stage = unreviewed_work::Stage {
+        target: crate::extension::close_check::CloseTarget::App,
+        id: "app-quit-confirm",
+        modal: ModalId::AppQuitConfirm,
+        title: pick(
+            ids::DIALOG_UNREVIEWED_WORK_QUIT_TITLE,
+            ids::DIALOG_UNREVIEWED_WORK_EXIT_TITLE,
+        ),
+        question: pick(
+            ids::DIALOG_UNREVIEWED_WORK_QUIT_QUESTION,
+            ids::DIALOG_UNREVIEWED_WORK_EXIT_QUESTION,
+        ),
+        design: super::sizes::APP_QUIT_CONFIRM,
+    };
+    if let Some(parts) = unreviewed_work::unreviewed_parts(app, stage, choose) {
+        return Some(parts);
+    }
+
     // A kept keyboard shortcuts draft is an item, not a document.
     let groups = group_entries(app.app_quit_entries(st));
     let items = st.dirty_rows.len() + usize::from(st.keymap_draft);
@@ -521,6 +540,10 @@ fn app_quit_confirm_parts(
     spec.actions = unsaved_footer_actions(i18n, actions);
     Some((spec, body))
 }
+
+/// The extension stage both confirms draw first (#3897).
+#[path = "unreviewed_work.rs"]
+pub(super) mod unreviewed_work;
 
 #[cfg(test)]
 #[path = "quit_confirm_tests.rs"]

@@ -184,6 +184,7 @@ pub fn resolve_placement_of(
             signex_library::DatasheetRef::HashPinned { .. } => String::new(),
         },
         fields: part_fields(&row),
+        field_anchors: symbol.field_anchors(),
     })
 }
 

@@ -7,7 +7,7 @@ use std::path::Path;
 
 use pdf_writer::types::{ActionType, AnnotationType};
 use pdf_writer::{Finish, Pdf, Rect, Ref, Str};
-use signex_types::schematic::{Aabb, LabelType, Point, body_bounds, text_aabb, text_height_mm};
+use signex_types::schematic::{Aabb, LabelType, Point, body_bounds, text_height_mm};
 
 use super::layout::PageTransform;
 use super::surface::PageContent;
@@ -142,18 +142,12 @@ impl<'a> LinkPages<'a> {
             let Some(target) = target else {
                 continue;
             };
-            let height = text_height_mm(label.font_size);
-            let text = text_aabb(
-                &label.text,
-                label.font_size,
-                (label.position.x, label.position.y),
-                label.rotation,
-                label.justify,
-                label.justify_v,
-                label.font_family.as_deref(),
-            )
-            .expand(height / 2.0);
-            links.push(self.link_over(page, text, target));
+            // The flag the page prints, the name inside it (#4060).
+            let Some(flag) = crate::svg::port_flag_area(label, schematic.font_family.as_deref())
+            else {
+                continue;
+            };
+            links.push(self.link_over(page, flag, target));
         }
         links
     }

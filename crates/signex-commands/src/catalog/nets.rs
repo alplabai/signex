@@ -313,4 +313,18 @@ pub(super) const NETS: &[CommandMetadata] = &[
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
+    // Each unrouted connection of a board (the ratsnest's lines), with its
+    // net and both pads; the same lines the canvas draws.
+    CommandMetadata {
+        id: "query_unrouted_connections",
+        category: "search",
+        label: command_ids::CMD_QUERY_UNROUTED_CONNECTIONS,
+        menu_label: None,
+        group: CommandGroup::Pcb,
+        enable: Enablement::Always,
+        flags: CommandFlags::NONE,
+        operands: super::operands::QUERY_BOARD_NETS,
+        capability: Some(crate::capability::Capability::Read),
+        ..CommandMetadata::DEFAULT
+    },
 ];

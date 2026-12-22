@@ -38,6 +38,12 @@ fn net_name(i18n: &I18n, net: &Option<PadNet>) -> String {
     }
 }
 
+/// A pad-net row's two nets, with their numbers when they share a name
+/// (#4066), as the plain-text report words them.
+fn pad_net_texts(i18n: &I18n, from: &Option<PadNet>, to: &Option<PadNet>) -> (String, String) {
+    signex_engine::pcb::eco::pad_net_texts(from, to, &net_name(i18n, &None))
+}
+
 /// A pour's layer by its board name (copper by stack place, #2569); a token
 /// this build does not know as it is stored.
 fn layer(i18n: &I18n, copper: &CopperOrder, token: &str) -> String {
@@ -95,7 +101,7 @@ pub(super) fn detail(i18n: &I18n, copper: &CopperOrder, change: &EcoChange) -> S
         EcoChange::PadNet {
             from, to, locked, ..
         } => {
-            let (from, to) = (net_name(i18n, from), net_name(i18n, to));
+            let (from, to) = pad_net_texts(i18n, from, to);
             let id = if *locked {
                 ids::UPDATE_PCB_DETAIL_LOCKED
             } else {
@@ -213,18 +219,21 @@ pub(super) fn change(i18n: &I18n, copper: &CopperOrder, change: &EcoChange) -> L
             to,
             locked,
             ..
-        } => t!(
-            i18n,
-            if *locked {
-                ids::UPDATE_PCB_ROW_PAD_NET_LOCKED
-            } else {
-                ids::UPDATE_PCB_ROW_PAD_NET
-            },
-            "designator" => reference.clone(),
-            "pad" => pad_number.clone(),
-            "from" => net_name(i18n, from),
-            "to" => net_name(i18n, to)
-        ),
+        } => {
+            let (from, to) = pad_net_texts(i18n, from, to);
+            t!(
+                i18n,
+                if *locked {
+                    ids::UPDATE_PCB_ROW_PAD_NET_LOCKED
+                } else {
+                    ids::UPDATE_PCB_ROW_PAD_NET
+                },
+                "designator" => reference.clone(),
+                "pad" => pad_number.clone(),
+                "from" => from,
+                "to" => to
+            )
+        }
         EcoChange::AddPour { zone } => t!(
             i18n,
             ids::UPDATE_PCB_ROW_ADD_POUR,

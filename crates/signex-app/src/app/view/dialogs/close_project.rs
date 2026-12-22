@@ -16,12 +16,14 @@ use signex_i18n::{I18n, Localized, ids, t};
 use signex_widgets::text;
 
 use super::quit_confirm::group_entries;
+use super::quit_confirm::unreviewed_work::{Stage, unreviewed_parts};
 use crate::app::ProjectCloseChoice;
 use crate::app::file_extension::has_extension;
 use crate::app::handlers::modal_sizing::CLOSE_LIST_MAX_HEIGHT;
 use crate::app::read_only_project::{read_only_note, unsaved_actions};
 use crate::app::state::ModalId;
 use crate::app::state::sheet_refs::{bounded_names, file_label};
+use crate::extension::close_check::CloseTarget;
 use crate::library::modal_chrome::{UnsavedBody, unsaved_body, unsaved_footer_actions};
 use crate::styles::{CalloutTone, dialog_callout, dialog_hint};
 
@@ -68,8 +70,14 @@ fn project_close_confirm_keys(app: &Signex) -> Option<crate::kit::modal::ModalKe
     let saveable = app
         .read_only_offer(&st.dirty_paths, st.dirty_rows.len())
         .is_none_or(|offer| offer.saveable);
-    keys.enter =
-        saveable.then(|| Message::Project(ProjectMsg::CloseConfirm(ProjectCloseChoice::SaveAll)));
+    // The extension stage saves nothing: Enter does nothing there (#3897).
+    let unreviewed = app
+        .extensions
+        .close_check
+        .shown(CloseTarget::Project(st.project_id))
+        .is_some();
+    keys.enter = (saveable && !unreviewed)
+        .then(|| Message::Project(ProjectMsg::CloseConfirm(ProjectCloseChoice::SaveAll)));
     Some(keys)
 }
 
@@ -98,6 +106,19 @@ fn project_close_confirm_parts(
     let tokens = &app.document_view.panel_ctx.tokens;
     let i18n = app.ui_state.i18n.as_ref();
     let choose = |choice| Message::Project(ProjectMsg::CloseConfirm(choice));
+
+    // An extension's unreviewed work asks first, in this place (#3897).
+    let stage = Stage {
+        target: CloseTarget::Project(st.project_id),
+        id: "project-close-confirm",
+        modal: ModalId::ProjectCloseConfirm,
+        title: ids::DIALOG_UNREVIEWED_WORK_CLOSE_TITLE,
+        question: ids::DIALOG_UNREVIEWED_WORK_CLOSE_QUESTION,
+        design: super::sizes::PROJECT_CLOSE_CONFIRM,
+    };
+    if let Some(parts) = unreviewed_parts(app, stage, choose) {
+        return Some(parts);
+    }
 
     // An unreadable sheet hides its children: no Discard All, and why.
     let discard_blocked = st.sheet_refs.discard_blocked_reason();

@@ -348,10 +348,12 @@ fn report_dir_case_answer(app: &Signex, dir: &Path, answer: &CaseProbeOutcome) {
 
 fn reopen_deferred(app: &mut Signex, request: PathBuf) -> Task<Message> {
     let behind = app.document_state.pending_opens.is_behind(&request);
+    let quiet = app.document_state.pending_opens.is_quiet(&request);
     app.document_state.pending_opens.remove_untracked(&request);
     let opened = if behind {
-        // A refusal is raised as the Open Failed notice in there.
-        app.open_board_behind(request.clone()).ok()
+        // A refusal is raised as the Open Failed notice in there, or only
+        // logged for a command client's open (#4147).
+        app.open_document_behind(request.clone(), quiet).ok()
     } else {
         app.open_document_path(request.clone())
             .map_err(|error| app.report_refused_open(&error))

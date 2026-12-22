@@ -295,6 +295,13 @@ pub(in crate::app::command) fn pin_id(pin: &Pin) -> &str {
     }
 }
 
+/// The refusal for a board, naming the reads that give its pads.
+const BOARD_HAS_PADS: &str = "`query_pins` reads a schematic sheet, and this is a board, \
+     whose parts have pads, not pins: they are listed inside `kinds=footprint` \
+     (`read_document kinds=footprint`: each footprint's `pads`, in the footprint's own \
+     frame about its `position`), and `measure_board ids=<designator>.<pad number>` (`U1.3`) reads one \
+     pad's place; a board command that takes a point takes that pad reference too";
+
 /// The refusal for a sheet hierarchy a re-read is replacing: a designator is
 /// only known per instance path, and the paths are about to change.
 const HIERARCHY_BEING_READ: &str = "the project's sheet hierarchy is being re-read; ask again";
@@ -394,6 +401,8 @@ fn query_pins(app: &Signex, args: &CommandArgs) -> Answer {
         None if entry.kind == DocumentKind::Schematic => {
             return Err("the sheet is not loaded".into());
         }
+        // #4107, bench B1: on a board, say where a board's pads are read.
+        _ if entry.kind == DocumentKind::Pcb => return Err(BOARD_HAS_PADS.into()),
         _ => {
             return Err("`query_pins` reads a schematic sheet; this document is not one".into());
         }

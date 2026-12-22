@@ -165,3 +165,35 @@ fn a_list_without_allow_older_is_refused() {
     assert!(refusal(outcome).contains("allow_older=true"));
     assert_eq!(junctions(&app), ["30,30", "50,50"], "nothing changed");
 }
+
+/// PR #4148 review: a junction placed, then deleted, and an unrelated later
+/// step. Taking back the first two leaves the sheet as it is, so nothing
+/// lands on it; the answer still carries its revision as it is now, the
+/// next edit's expected revision, never 0.
+#[test]
+fn a_take_back_that_lands_nothing_answers_the_sheets_live_revision() {
+    let mut app = app();
+    let placed = agent_step(
+        &mut app,
+        json!([{"id": "place_junction", "args": {"at": [20, 20]}}]),
+    );
+    let at_20 = junction_id(&app, 20.0);
+    let deleted = agent_step(&mut app, delete(&at_20));
+    agent_step(
+        &mut app,
+        json!([{"id": "place_junction", "args": {"at": [50, 50]}}]),
+    );
+    let now = app.document_state.engines[&path(SHEET)].revision();
+    let position = app.document_state.engines[&path(SHEET)].undo_position();
+    assert_ne!(now, 0);
+
+    let CommandOutcome::Answered(answer) = revert(&mut app, &[placed, deleted]) else {
+        panic!("the placement and its deletion revert together");
+    };
+    assert_eq!(junctions(&app), ["50,50"], "the sheet is as it was");
+    let live = app.document_state.engines[&path(SHEET)].revision();
+    assert_eq!(live, now, "nothing landed");
+    let engine = &app.document_state.engines[&path(SHEET)];
+    assert_eq!(engine.undo_position(), position, "no step landed");
+    assert_eq!(answer["revision"], live, "{answer}");
+}

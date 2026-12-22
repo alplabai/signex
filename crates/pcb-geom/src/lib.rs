@@ -107,7 +107,7 @@ pub use index::{
     Rejected, item_by_uuid, room_label_box, track_shape, via_shape,
 };
 pub use item_box::item_box;
-pub use measure::{Span, edge_gap, shape_gap};
+pub use measure::{Span, edge_gap, outline_gap, shape_gap};
 pub use mst::{Edge, euclidean_mst, spanning_forest};
 pub use net_graph::{
     IslandCheck, NetGraph, NetNode, NodeKind, end_contacts, islands_match, net_graph,

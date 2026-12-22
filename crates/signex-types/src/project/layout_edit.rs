@@ -238,6 +238,31 @@ impl LayoutRules {
         Ok(())
     }
 
+    /// Place the keepout `name` of the `scope` rule at `[x, y, w, h]`; its
+    /// name, its place in the rule and its other keys stay. `x`, `y` are
+    /// finite, `w`, `h` above 0.
+    pub fn set_keepout_place(
+        &mut self,
+        scope: &SheetRuleScope,
+        name: &str,
+        [x, y, w, h]: [f64; 4],
+    ) -> Result<(), LayoutEditProblem> {
+        finite("x", x)?;
+        finite("y", y)?;
+        positive("w", w)?;
+        positive("h", h)?;
+        let missing = || LayoutEditProblem::MissingKeepout {
+            scope: scope.operand_text(),
+            name: name.to_string(),
+        };
+        let index = self.rule_index(scope).ok_or_else(missing)?;
+        let keepout = (self.sheet[index].keepouts.iter_mut())
+            .find(|k| k.name == name)
+            .ok_or_else(missing)?;
+        (keepout.x, keepout.y, keepout.w, keepout.h) = (x, y, w, h);
+        Ok(())
+    }
+
     /// The first rule written for exactly `scope`.
     fn rule_index(&self, scope: &SheetRuleScope) -> Option<usize> {
         self.sheet.iter().position(|rule| rule.applies == *scope)

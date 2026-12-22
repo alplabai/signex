@@ -50,6 +50,56 @@ fn en_us_text() -> Vec<(String, String)> {
     all
 }
 
+/// Entries the 2026-12-03 ellipsis row of docs/DECISIONS.md keeps on three
+/// dots: the File ▸ Import label for an outside project format (#3479 U15).
+const THREE_DOT_LABELS_KEPT: &[&str] = &["menu-file-import-altium"];
+
+/// Whether `run` has three dots glued to the text before them ("Import...",
+/// "Searching..."), the ellipsis the 2026-12-03 row covers. Dots after a
+/// space are list continuation ("D1, D2, ..."), which the row leaves alone,
+/// and a string literal placeable (a truncation literal) is not a text run.
+fn has_three_dot_ellipsis(run: &str) -> bool {
+    run.match_indices("...").any(|(at, _)| {
+        run[..at]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !c.is_whitespace())
+    })
+}
+
+#[test]
+fn three_dots_after_a_space_are_list_continuation() {
+    assert!(has_three_dot_ellipsis("Import..."));
+    assert!(has_three_dot_ellipsis("see Add font file... first"));
+    assert!(!has_three_dot_ellipsis("gives D1, D2, ... with a step"));
+    assert!(!has_three_dot_ellipsis("Reset (R?, U?, ...)"));
+    assert!(!has_three_dot_ellipsis("Open\u{2026}"));
+}
+
+/// #3479 T8 under the 2026-12-03 ellipsis row: a label, or a label named in
+/// running text, ends in the ellipsis character, never three ASCII dots.
+#[test]
+fn no_en_us_label_ends_in_three_dots() {
+    let text = en_us_text();
+    let dotted: Vec<&(String, String)> = text
+        .iter()
+        .filter(|(id, run)| {
+            !THREE_DOT_LABELS_KEPT.contains(&id.as_str()) && has_three_dot_ellipsis(run)
+        })
+        .collect();
+    assert!(
+        dotted.is_empty(),
+        "en-US labels with three dots instead of \u{2026}: {dotted:?}"
+    );
+    for kept in THREE_DOT_LABELS_KEPT {
+        assert!(
+            text.iter()
+                .any(|(id, run)| id == kept && has_three_dot_ellipsis(run)),
+            "{kept} is no longer a kept three-dot label; drop it from the list"
+        );
+    }
+}
+
 /// Mockup row 72: en-US spells it "color" in every value; ids keep their
 /// names.
 #[test]

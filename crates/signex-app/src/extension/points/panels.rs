@@ -46,6 +46,20 @@ pub enum PanelChrome {
     OwnHeader,
 }
 
+/// When the dock draws the tab strip under an extension panel's region
+/// (#4151).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum PanelTabStrip {
+    /// The strip is drawn whatever the region holds, as for every built-in
+    /// panel.
+    #[default]
+    Always,
+    /// The strip is hidden while this panel is the only panel docked in
+    /// its region, and drawn again as soon as a second panel joins it.
+    HiddenWhenAlone,
+}
+
 /// One extension panel, as the dock holds it: its layout key, the catalog
 /// id of its tab title, the dock region it opens into, how its body is
 /// mounted and who draws its header. `Copy`, so it travels in [`PanelKind::Extension`] like a
@@ -59,6 +73,8 @@ pub struct ExtensionPanelKind {
     home: PanelPosition,
     body: PanelBodyMode,
     chrome: PanelChrome,
+    tab_strip: PanelTabStrip,
+    preferred_width_em: Option<f32>,
 }
 
 impl PartialEq for ExtensionPanelKind {
@@ -99,6 +115,38 @@ impl ExtensionPanelKind {
     /// Who draws the panel's header row.
     pub fn chrome(self) -> PanelChrome {
         self.chrome
+    }
+
+    /// This panel with its region's tab strip drawn as `tab_strip`
+    /// (#4151). Register the result with [`Panels::set`];
+    /// [`PanelTabStrip::Always`] is the default.
+    #[must_use]
+    pub const fn with_tab_strip(self, tab_strip: PanelTabStrip) -> Self {
+        Self { tab_strip, ..self }
+    }
+
+    /// When the dock draws the tab strip under the panel's region.
+    pub fn tab_strip(self) -> PanelTabStrip {
+        self.tab_strip
+    }
+
+    /// This panel asking its side dock to open `em` body text sizes wide
+    /// (#4152): at the default 12 px text size, `40.0` is 480 px, and the
+    /// width follows the Text size preference. The dock opens at it only
+    /// while the side has no width of the person's own. Register the result
+    /// with [`Panels::set`]; by default a panel asks no width.
+    #[must_use]
+    pub const fn with_preferred_width_em(self, em: f32) -> Self {
+        Self {
+            preferred_width_em: Some(em),
+            ..self
+        }
+    }
+
+    /// The width, in body text sizes, the panel asks its side dock to open
+    /// at, if any.
+    pub fn preferred_width_em(self) -> Option<f32> {
+        self.preferred_width_em
     }
 
     /// The stable layout key (`ext.<name>.<local>`), saved in the dock
@@ -207,6 +255,8 @@ impl Panels {
             home,
             body: PanelBodyMode::Scrolled,
             chrome: PanelChrome::Host,
+            tab_strip: PanelTabStrip::Always,
+            preferred_width_em: None,
         };
         self.entries.push(PanelEntry {
             kind,

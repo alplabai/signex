@@ -56,6 +56,12 @@ pub mod kit {
     pub mod form_face {
         pub use crate::kit::form_face::checkbox_face;
     }
+
+    /// The face of the editor tab's close button (#4125), so an
+    /// extension's own tabs close with the editor's look.
+    pub mod button_faces {
+        pub use crate::kit::button_faces::tab_close;
+    }
 }
 
 /// Style values the kit pieces take, and the editor's text scale a view

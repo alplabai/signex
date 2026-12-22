@@ -336,6 +336,7 @@ fn a_wire_edit_answers_its_report_in_results_and_a_refused_one_rolls_the_list_ba
 
 /// #2178 part 1: a call that names one sheet answers exactly as before the
 /// list could span sheets: the same keys and text, and no `sheets` list.
+/// #4132 adds `edit_steps`, one entry per edit, with nothing else changed.
 #[test]
 fn a_single_sheet_call_answers_byte_for_byte_as_it_always_did() {
     let mut app = app_idle();
@@ -344,10 +345,22 @@ fn a_single_sheet_call_answers_byte_for_byte_as_it_always_did() {
         answer["group"].as_u64().unwrap(),
         answer["revision"].as_u64().unwrap(),
     );
+    let added: Vec<String> = (0..3)
+        .map(|index| answer["edit_steps"][index]["added"][0].to_string())
+        .collect();
+    let steps = (0..3)
+        .map(|index| {
+            format!(
+                r#"{{"added":[{}],"changed":[],"index":{index},"removed":[],"step_id":"{group}.{index}"}}"#,
+                added[index]
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
     assert_eq!(
         answer.to_string(),
         format!(
-            r#"{{"changed":true,"edits":3,"group":{group},"label":"Agent: place_junction, place_no_connect, place_net_label","results":[null,null,null],"revision":{revision}}}"#
+            r#"{{"changed":true,"edit_steps":[{steps}],"edits":3,"group":{group},"label":"Command client: place_junction, place_no_connect, place_net_label","results":[null,null,null],"revision":{revision}}}"#
         )
     );
     let reverted = match revert(&mut app, "b.snxsch", group) {
@@ -389,7 +402,7 @@ fn one_undo_reverts_exactly_the_batch() {
         .collect();
     assert!(
         said.iter()
-            .any(|m| m.starts_with("Undone: Agent: place_junction")),
+            .any(|m| m.starts_with("Undone: Command client: place_junction")),
         "{said:?}"
     );
     assert_eq!(shape(&app, "b.snxsch"), before.3);
@@ -409,7 +422,7 @@ fn the_undo_step_is_labelled_with_the_agents_summary_or_its_edit_ids() {
     let first = applied(&mut app, "b.snxsch", three_edits());
     assert_eq!(
         first["label"],
-        "Agent: place_junction, place_no_connect, place_net_label"
+        "Command client: place_junction, place_no_connect, place_net_label"
     );
     let current = revision(&app, "b.snxsch");
     let labelled = run(
@@ -425,14 +438,14 @@ fn the_undo_step_is_labelled_with_the_agents_summary_or_its_edit_ids() {
     let CommandOutcome::Answered(second) = labelled else {
         panic!("{labelled:?}");
     };
-    assert_eq!(second["label"], "Agent: tie off the spare pin");
+    assert_eq!(second["label"], "Command client: tie off the spare pin");
     let group = second["group"].as_u64().unwrap();
     let labels = &app.document_state.agent_edits.labels;
     assert_eq!(
         labels
             .get(&signex_engine::UndoGroupId::new(group))
             .map(String::as_str),
-        Some("Agent: tie off the spare pin")
+        Some("Command client: tie off the spare pin")
     );
     assert_eq!(labels.len(), 2);
 }
@@ -770,7 +783,10 @@ fn revert_acts_only_while_the_group_is_the_newest_step_and_never_on_a_persons_st
     // A group the agent never made, and a person's own step, cannot be reverted.
     for other in [group + 1, 999] {
         let reason = refusal(revert(&mut app, "a.snxsch", other));
-        assert!(reason.contains("not a step an agent made"), "{reason}");
+        assert!(
+            reason.contains("not a step a command client made"),
+            "{reason}"
+        );
         assert_eq!(state(&app, "a.snxsch"), person);
     }
     assert!(shape(&app, "a.snxsch").contains("J 50.000,50.000"));
@@ -804,7 +820,10 @@ fn revert_acts_only_while_the_group_is_the_newest_step_and_never_on_a_persons_st
     // Neither lands on the redo stack, and a second revert has nothing to take.
     assert!(!app.document_state.engines[&path("a.snxsch")].can_redo());
     let again = refusal(revert(&mut app, "a.snxsch", group));
-    assert!(again.contains("not a step an agent made"), "{again}");
+    assert!(
+        again.contains("not a step a command client made"),
+        "{again}"
+    );
 }
 
 #[test]

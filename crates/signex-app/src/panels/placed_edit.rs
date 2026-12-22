@@ -84,6 +84,19 @@ pub enum PlacedEditMsg {
     PortNameSubmitted { item: SelectedItem },
     /// Edit… beside a rich note's Text: its in-place editor (mockup row 203).
     RichNoteEditRequested { item: SelectedItem },
+    /// The eye of a part's Parameters row: show or hide that parameter's
+    /// text on the sheet (#4070).
+    ParameterShownToggled {
+        item: SelectedItem,
+        name: String,
+        shown: bool,
+    },
+    /// A pick in the Font row of a parameter text selected on its own
+    /// (#4070): `None` is the sheet's font.
+    ParameterFontPicked {
+        text_id: uuid::Uuid,
+        family: Option<String>,
+    },
 }
 
 /// What a text note's Rotation, Format and Justify rows set.

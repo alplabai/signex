@@ -540,12 +540,14 @@ impl LocalGitAdapter {
         }
     }
 
-    fn refuse_if_skipped_file_mentions(&self, uuid: Uuid) -> Result<(), LibraryError> {
+    pub(super) fn refuse_if_skipped_file_mentions(&self, uuid: Uuid) -> Result<(), LibraryError> {
         let hyphenated = uuid.hyphenated().to_string();
         let simple = uuid.simple().to_string();
+        let files: &dyn PrimitiveFiles = &DiskFiles;
         for p in self.symbol_file_problems() {
             // A file we cannot read may hold this symbol, so treat it as a match.
-            let mentions = fs::read(&p.path)
+            let mentions = files
+                .read(&p.path)
                 .map(|bytes| {
                     let text = String::from_utf8_lossy(&bytes).to_lowercase();
                     text.contains(&hyphenated) || text.contains(&simple)

@@ -362,7 +362,9 @@ fn normalize_rad(a: f64) -> f64 {
 fn delete_target(engine: &signex_engine::Engine, item: &SelectedItem) -> Option<uuid::Uuid> {
     let one = std::slice::from_ref(item);
     let kept = match item.kind {
-        SelectedKind::SymbolRefField | SelectedKind::SymbolValField => engine.all_locked(one),
+        SelectedKind::SymbolRefField
+        | SelectedKind::SymbolValField
+        | SelectedKind::SymbolParamField => engine.all_locked(one),
         _ => engine.has_selected_items(one),
     };
     kept.then_some(item.uuid)

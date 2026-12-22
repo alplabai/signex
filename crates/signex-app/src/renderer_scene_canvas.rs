@@ -973,6 +973,26 @@ mod line_geometry_tests {
         }
     }
 
+    /// The window scale reaches the snap: at 125 % and 150 % a horizontal and
+    /// a vertical wire of one bend get one width that is a whole number of
+    /// device pixels, and the legs meet on the corner (#1717).
+    #[test]
+    fn a_bent_wire_gets_whole_device_pixels_at_fractional_display_scale() {
+        let to_screen = |p: [f32; 2]| Point::new(p[0] * 12.8 + 0.37, p[1] * 12.8 + 0.61);
+        for dpr in [1.25, 1.5] {
+            let options = SceneDrawOptions {
+                device_px_per_logical_px: dpr,
+                ..options()
+            };
+            let (_, h1, hw) = line_geometry(&line([1.0, 2.0], [3.0, 2.0], 0), to_screen, options);
+            let (v0, _, vw) = line_geometry(&line([3.0, 2.0], [3.0, 9.0], 0), to_screen, options);
+            assert_eq!(hw, vw, "{dpr}x");
+            assert_eq!(h1, v0, "the corner at {dpr}x");
+            let device = hw * dpr;
+            assert!((device - device.round()).abs() < 1e-4, "{device} at {dpr}x");
+        }
+    }
+
     #[test]
     fn a_diagonal_keeps_its_exact_geometry() {
         let to_screen = |p: [f32; 2]| Point::new(p[0] * 12.8, p[1] * 12.8);

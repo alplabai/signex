@@ -640,6 +640,10 @@ fn escape_tool_reset(app: &mut Signex, window: Option<iced::window::Id>) -> Task
     if app.interaction_state.active_canvas().placement_paused {
         return app.resume_placement_without_edits();
     }
+    // A shown keepout pick is dropped alone, before the tool reset (#4142).
+    if app.escape_keepout_pick() {
+        return Task::none();
+    }
     if app.has_active_pcb() {
         app.clear_pcb_selection();
     }

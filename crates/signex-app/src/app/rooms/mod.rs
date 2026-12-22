@@ -11,6 +11,7 @@ mod answer;
 mod auto_place;
 mod corners;
 mod operands;
+mod set_room;
 mod state;
 mod tool;
 mod tree;
@@ -28,6 +29,7 @@ pub(crate) use corners::CornerDrag;
 pub(crate) use operands::{
     RoomsRequest, arrange_in_room_by_operands, create_rooms_by_operands, place_room_by_operands,
 };
+pub(crate) use set_room::set_board_room_by_operands;
 pub(crate) use state::{CreateRoomsDialog, MarginProblem, RoomRow, RoomsUi};
 
 use pcb_geom::ItemRef;

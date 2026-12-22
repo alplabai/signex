@@ -1,7 +1,8 @@
 //! A board's pour fills, ratsnest and connection counts in one pass (#3971):
 //! the work the app's board job runs off the update loop. The pours are
 //! refilled from a base board when one is given (#3957), else filled whole;
-//! the lines run through those fills and the counts read the lines.
+//! the lines run through those fills and the counts read the lines and
+//! which pours failed to fill.
 
 use signex_types::pcb::PcbBoard;
 
@@ -24,7 +25,7 @@ pub fn fills_and_rats(board: &PcbBoard, base: Option<(&PcbBoard, &ZoneFills)>) -
         None => crate::zone_fills(board),
     };
     let lines = crate::ratsnest_with_fills(board, &fills);
-    let counts = crate::connection_counts(board, &lines);
+    let counts = crate::connection_counts(board, &fills, &lines);
     FillsAndRats {
         fills,
         lines,

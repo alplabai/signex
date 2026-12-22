@@ -351,7 +351,7 @@ fn begin_update_pcb_board(app: &mut Signex, slot: UpdatePcbSlot, board: &Path) -
     }
     // A run from operands opens it behind the person's tab (#2984).
     let opened = if slot == UpdatePcbSlot::Run {
-        app.open_board_behind(board.to_path_buf())
+        app.open_document_behind(board.to_path_buf(), false)
     } else {
         app.open_path_reported(board.to_path_buf())
     };

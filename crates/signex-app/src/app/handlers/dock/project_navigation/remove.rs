@@ -577,6 +577,7 @@ fn drop_documents_where(
         .filter(|p| gone(p))
         .count();
     doc.engines.retain(|p, _| !gone(p));
+    doc.forget_previews_where(&gone);
     doc.symbol_editors.retain(|p, _| !gone(p));
     doc.footprint_editors.retain(|p, _| !gone(p));
     doc.discard_documents_where(&gone);

@@ -34,6 +34,15 @@ pub enum StoreKeyError {
     /// A host name holds a byte the host's [`SeparatorRule`] splits at (`/`
     /// on every host, `\` on a Windows host).
     SeparatorInName(Vec<u8>),
+    /// Under the Windows rule, a host name that is drive-relative (`C:x`),
+    /// which the host reads against that drive's current folder.
+    DriveRelativeName(Vec<u8>),
+    /// Under the Windows rule, a host name holding `:`, which the host reads
+    /// as an alternate data stream (`a.snxsch:stream`).
+    StreamName(Vec<u8>),
+    /// Under the Windows rule, a reserved device name (`CON`, `NUL`, `COM1`,
+    /// `LPT1`, ...), with or without an extension.
+    ReservedDeviceName(Vec<u8>),
     /// A serialized `{"hex": ..}` part is not lowercase hex, two digits a byte.
     InvalidHex(String),
     /// A serialized `{"hex": ..}` part holds UTF-8, which is written as a string.
@@ -52,6 +61,21 @@ impl fmt::Display for StoreKeyError {
             Self::SeparatorInName(name) => write!(
                 f,
                 "store key name {:?} holds a path separator of this host",
+                String::from_utf8_lossy(name)
+            ),
+            Self::DriveRelativeName(name) => write!(
+                f,
+                "store key name {:?} names a drive, which a Windows host reads against that drive's current folder",
+                String::from_utf8_lossy(name)
+            ),
+            Self::StreamName(name) => write!(
+                f,
+                "store key name {:?} holds `:`, which a Windows host reads as a data stream",
+                String::from_utf8_lossy(name)
+            ),
+            Self::ReservedDeviceName(name) => write!(
+                f,
+                "store key name {:?} is a device name a Windows host reserves",
                 String::from_utf8_lossy(name)
             ),
             Self::InvalidHex(hex) => {
@@ -117,7 +141,9 @@ impl StoreKey {
 
     /// A new key one host name below this one: [`StoreKey::join`], and on top
     /// a name holding a byte `separators` splits at is refused, so on a
-    /// Windows host `..\..\x` cannot pass as one name.
+    /// Windows host `..\..\x` cannot pass as one name. Under the Windows rule
+    /// a drive-relative name, a `:` stream name and a reserved device name
+    /// are refused too (#4031).
     pub fn join_host_name(
         &self,
         name: impl Into<Vec<u8>>,
@@ -126,6 +152,14 @@ impl StoreKey {
         let name = name.into();
         if name.iter().any(|&byte| separators.is_separator(byte)) {
             return Err(StoreKeyError::SeparatorInName(name));
+        }
+        if !is_name(&name) {
+            return Err(StoreKeyError::InvalidName(name));
+        }
+        if separators == SeparatorRule::SlashAndBackslash
+            && let Some(refusal) = windows_names::refusal(&name)
+        {
+            return Err(refusal);
         }
         self.join(name)
     }
@@ -197,4 +231,7 @@ fn is_name(name: &[u8]) -> bool {
 mod host_path_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod windows_name_tests;
+mod windows_names;
 mod wire;

@@ -141,3 +141,33 @@ fn the_keepout_tool_prompts_for_each_corner_in_the_status_bar() {
         Some("Draw Keepout: click the opposite corner")
     );
 }
+
+/// With the first corner down, the keepout tool shows the mark of the
+/// keepout its second click adds, overlay on or off (#4142).
+#[test]
+fn the_keepout_tool_previews_the_mark_of_the_keepout_its_second_click_adds() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = sheet_app(&dir);
+    let path = sheet_path(&app);
+    let _ = app.update(Message::Erc(ErcMsg::Layout(
+        LayoutRulesMsg::DrawKeepoutRequested,
+    )));
+    let (ax, ay) = app.snap_to_grid(40.0, 30.0);
+    app.keepout_tool_click(ax, ay);
+    let cursor = crate::canvas::CanvasEvent::CursorAt {
+        x: 20.0,
+        y: 60.0,
+        zoom_pct: 100.0,
+    };
+    let _ = app.update(Message::CanvasEvent(cursor));
+    let previewed = app.sheet_keepout_marks(&path);
+    assert_eq!(previewed.len(), 1, "the keepout being drawn: {previewed:?}");
+
+    let (bx, by) = app.snap_to_grid(20.0, 60.0);
+    app.keepout_tool_click(bx, by);
+    assert!(layout_rules(&app).is_some(), "added");
+    let _ = app.update(Message::Menu(
+        crate::menu_bar::MenuMessage::ToggleSheetKeepouts,
+    ));
+    assert_eq!(app.sheet_keepout_marks(&path), previewed);
+}

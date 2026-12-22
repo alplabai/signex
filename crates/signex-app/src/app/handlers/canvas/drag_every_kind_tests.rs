@@ -8,10 +8,10 @@ use iced::widget::canvas::Program as _;
 use iced::{Event, Rectangle, mouse};
 use signex_types::schematic::{
     BlanketPour, ChildSheet, DimensionDirection, FillType, Graphic, HAlign, HarnessConnector,
-    HarnessEntry, Junction, Label, LabelType, LibGraphic, LibPin, LibSymbol, NoConnect,
-    NoErcDirective, Pin, PinDirection, PinShapeStyle, Point, SchBezier, SchDimension, SchDirective,
-    SchDrawing, SchTable, SchematicSheet, SelectedItem, SelectedKind, SheetPin, Symbol,
-    SymbolTransform, TextNote, VAlign, Wire,
+    HarnessEntry, HarnessWire, Junction, Label, LabelType, LibGraphic, LibPin, LibSymbol,
+    NoConnect, NoErcDirective, Pin, PinDirection, PinShapeStyle, Point, SchBezier, SchDimension,
+    SchDirective, SchDrawing, SchTable, SchematicSheet, SelectedItem, SelectedKind, SheetPin,
+    Symbol, SymbolTransform, TextNote, VAlign, Wire,
 };
 
 use super::super::super::*;
@@ -33,7 +33,7 @@ fn id(n: u128) -> uuid::Uuid {
 }
 
 /// A snapping app showing `sheet`, nothing selected, the Select tool on.
-fn app_with_sheet(sheet: SchematicSheet) -> Signex {
+pub(super) fn app_with_sheet(sheet: SchematicSheet) -> Signex {
     let _ = crate::diagnostics::init_logging();
     let path = std::path::PathBuf::from("drag-every-kind.snxsch");
     let (mut app, _task) = Signex::new();
@@ -69,7 +69,12 @@ fn screen(app: &Signex, at: Point) -> iced::Point {
 
 /// Deliver one pointer event to the canvas program at `at` and hand the
 /// message it publishes to `Signex::update`, as the runtime does.
-fn deliver(app: &mut Signex, state: &mut CanvasState, event: Event, at: Point) -> Option<Message> {
+pub(super) fn deliver(
+    app: &mut Signex,
+    state: &mut CanvasState,
+    event: Event,
+    at: Point,
+) -> Option<Message> {
     let window = iced::window::Id::unique();
     let cursor = mouse::Cursor::Available(screen(app, at));
     let message = {
@@ -86,7 +91,7 @@ fn deliver(app: &mut Signex, state: &mut CanvasState, event: Event, at: Point) -
     message
 }
 
-fn moved_to(app: &Signex, at: Point) -> Event {
+pub(super) fn moved_to(app: &Signex, at: Point) -> Event {
     Event::Mouse(mouse::Event::CursorMoved {
         position: screen(app, at),
     })
@@ -94,7 +99,7 @@ fn moved_to(app: &Signex, at: Point) -> Event {
 
 /// A point the topmost hit of which is `target`, with a margin, searched
 /// within 20 mm of `near`.
-fn grab_point(app: &Signex, target: SelectedItem, near: Point) -> Point {
+pub(super) fn grab_point(app: &Signex, target: SelectedItem, near: Point) -> Point {
     let snapshot = app.active_render_snapshot().expect("snapshot");
     let designators = &app.interaction_state.active_canvas().designators;
     let hits = |x: f64, y: f64| {
@@ -149,6 +154,12 @@ fn assert_drags(mut app: Signex, target: SelectedItem, near: Point) -> Schematic
         let event = moved_to(&app, at);
         let _ = deliver(&mut app, &mut state, event, at);
     }
+    // #4142: the frame draws the dragged object in the moving layer.
+    let moving = state.drag_moving_layer().map(ids_in).unwrap_or_default();
+    assert!(
+        moving.contains(&target.uuid),
+        "{target:?}: not in the moving layer: {moving:?}"
+    );
     let dropped = deliver(
         &mut app,
         &mut state,
@@ -209,6 +220,32 @@ fn assert_drags(mut app: Signex, target: SelectedItem, near: Point) -> Schematic
         "{target:?}: one Undo puts the sheet back"
     );
     after
+}
+
+/// Every id `sheet` holds, sheet entries and harness entries included.
+fn ids_in(sheet: &SchematicSheet) -> Vec<uuid::Uuid> {
+    let mut ids: Vec<uuid::Uuid> = Vec::new();
+    ids.extend(sheet.symbols.iter().map(|s| s.uuid));
+    ids.extend(sheet.wires.iter().map(|w| w.uuid));
+    ids.extend(sheet.junctions.iter().map(|j| j.uuid));
+    ids.extend(sheet.labels.iter().map(|l| l.uuid));
+    for child in &sheet.child_sheets {
+        ids.push(child.uuid);
+        ids.extend(child.pins.iter().map(|p| p.uuid));
+    }
+    ids.extend(sheet.no_connects.iter().map(|n| n.uuid));
+    ids.extend(sheet.text_notes.iter().map(|t| t.uuid));
+    ids.extend(sheet.buses.iter().map(|b| b.uuid));
+    ids.extend(sheet.bus_entries.iter().map(|b| b.uuid));
+    ids.extend(sheet.drawings.iter().map(SchDrawing::uuid));
+    ids.extend(sheet.directives.iter().map(SchDirective::uuid));
+    ids.extend(sheet.no_erc_directives.iter().map(|d| d.uuid));
+    for connector in &sheet.harness.connectors {
+        ids.push(connector.uuid);
+        ids.extend(connector.entries.iter().map(|e| e.uuid));
+    }
+    ids.extend(sheet.harness.wires.iter().map(|w| w.uuid));
+    ids
 }
 
 fn sheet() -> SchematicSheet {
@@ -476,6 +513,18 @@ fn a_harness_connector_drags() {
         locked: false,
     });
     drag_one(s, SelectedItem::new(id(1), SelectedKind::HarnessConnector));
+}
+
+#[test]
+fn a_harness_wire_drags() {
+    let mut s = sheet();
+    s.harness.wires.push(HarnessWire {
+        uuid: id(1),
+        start: grid(30.0, 40.0),
+        end: grid(50.0, 40.0),
+        locked: false,
+    });
+    drag_one(s, SelectedItem::new(id(1), SelectedKind::HarnessWire));
 }
 
 /// A drag on an entry slides it along its connector's side, its wire kept

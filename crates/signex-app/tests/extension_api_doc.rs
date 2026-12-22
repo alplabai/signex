@@ -42,6 +42,11 @@ const ENUMS: &[(&str, &str)] = &[
         include_str!("../src/extension/points/panels.rs"),
     ),
     (
+        "LegendIcon",
+        include_str!("../src/extension/points/canvas_legend.rs"),
+    ),
+    ("Closing", include_str!("../src/extension/close_check.rs")),
+    (
         "DocumentContent",
         include_str!("../src/app/document_ids/content.rs"),
     ),
@@ -66,6 +71,10 @@ const ENUMS: &[(&str, &str)] = &[
         include_str!("../src/kit/chrome_faces/graphite.rs"),
     ),
     ("PipMark", include_str!("../src/kit/check_pip.rs")),
+    (
+        "PanelTabStrip",
+        include_str!("../src/extension/points/panels.rs"),
+    ),
 ];
 
 /// Whether `pub enum <name>` in `source` carries `#[non_exhaustive]` among

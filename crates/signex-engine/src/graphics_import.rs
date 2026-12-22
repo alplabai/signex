@@ -24,6 +24,10 @@ pub enum GraphicsImportError {
     Incomplete { entity: String, what: &'static str },
     #[error("the drawing units (code {0}) are not supported")]
     UnsupportedUnits(i64),
+    /// A stated `$INSUNITS` value that is not a number (or is empty): the
+    /// same refusal the board DXF import gives, never read as mm (#4024).
+    #[error("the drawing units ({0}) are not supported")]
+    UnreadableUnits(String),
     #[error("the file has no lines, circles, arcs or polylines")]
     NothingToImport,
     #[error("the file has more than {} drawings", MAX_IMPORTED_DRAWINGS)]
@@ -97,19 +101,20 @@ fn pairs(text: &str) -> Result<Vec<Pair<'_>>, GraphicsImportError> {
     Ok(out)
 }
 
-/// Millimetres per drawing unit, from the header's `$INSUNITS`.
+/// Millimetres per drawing unit, from the header's `$INSUNITS`. Units not
+/// stated (no `$INSUNITS`, or code 0) read as mm; a stated value that is not
+/// a number is refused.
 fn unit_scale(pairs: &[Pair<'_>]) -> Result<f64, GraphicsImportError> {
-    let units = pairs
+    let stated = pairs
         .windows(2)
         .find(|w| w[0] == (9, "$INSUNITS"))
-        .and_then(|w| {
-            if w[1].0 == 70 {
-                w[1].1.parse::<i64>().ok()
-            } else {
-                None
-            }
-        })
-        .unwrap_or(0);
+        .and_then(|w| (w[1].0 == 70).then_some(w[1].1));
+    let units = match stated {
+        None => 0,
+        Some(value) => value
+            .parse::<i64>()
+            .map_err(|_| GraphicsImportError::UnreadableUnits(value.to_string()))?,
+    };
     match units {
         // No units given: read as millimetres.
         0 | 4 => Ok(1.0),

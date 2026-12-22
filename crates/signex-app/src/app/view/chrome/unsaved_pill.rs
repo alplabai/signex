@@ -212,9 +212,14 @@ mod tests {
             super::super::buttons::extents_for(&app.window_controls_layout(), false, true);
         for window_w in [1600.0_f32, 1920.0] {
             let menu_w = crate::menu_bar::approx_graphite_menu_bar_width(&i18n);
-            let SearchSlot::Field { x, w } =
-                search_geometry(window_w, 0.0, trailing + room, menu_w)
-            else {
+            let SearchSlot::Field { x, w } = search_geometry(
+                window_w,
+                0.0,
+                trailing + room,
+                menu_w,
+                app.search_field_min_w(),
+                super::super::search_field::SearchButton::at(app.ui_state.text_scale),
+            ) else {
                 panic!("expected the field at {window_w}");
             };
             assert!(

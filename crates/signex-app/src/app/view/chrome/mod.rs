@@ -57,7 +57,12 @@ mod preferences_graphite_tests;
 #[cfg(test)]
 mod preferences_text_tests;
 #[cfg(test)]
+mod search_collapse_tests;
+mod search_field;
+#[cfg(test)]
 mod search_field_look_tests;
+#[cfg(test)]
+mod search_frame_tests;
 #[cfg(test)]
 mod title_bar_order_tests;
 mod unsaved_pill;
@@ -110,7 +115,8 @@ impl Signex {
     }
 
     /// The extension items' widths with `pill` in the right cluster: with
-    /// their text while the search field keeps at least 330 px (#4039).
+    /// their text while the search field keeps at least 330 px (#4039), or
+    /// while the text fits beside the search button (#4153).
     fn title_bar_item_sizes(&self, pill: Option<unsaved_pill::PillSize>) -> item_sizes::ItemSizes {
         title_bar_item_sizes(self, pill)
     }
@@ -261,11 +267,21 @@ fn title_bar_layout(
     let measures = title_bar_item_measures(app);
     let (leading_w, trailing_w, menu_w) = chrome_room(app, pill, !measures.is_empty());
     let window_w = app.ui_state.window_size.0;
-    let sizes = item_sizes::ItemSizes::fit(&measures, window_w, leading_w, trailing_w, menu_w);
     // Extension items sit between the toggle and the controls (#3072):
-    // the search clears them as it clears the controls.
-    let slot = sizes.search_slot(window_w, leading_w, trailing_w, menu_w);
-    (sizes, slot)
+    // the search clears them as it clears the controls. Its minimum is
+    // measured on each layout: the field's whole placeholder and key cap at
+    // the live text scale (#4153), as is the button it collapses to.
+    let field_min_w = app.search_field_min_w();
+    let button = search_field::SearchButton::at(app.ui_state.text_scale);
+    item_sizes::ItemSizes::lay_out(
+        &measures,
+        window_w,
+        leading_w,
+        trailing_w,
+        menu_w,
+        field_min_w,
+        button,
+    )
 }
 
 fn title_bar_item_sizes(

@@ -5,7 +5,8 @@
 
 use pcb_geom::route::{NewCopper, NewKind, RouteWorld};
 use pcb_geom::{
-    PointNm, collect_copper, layer_bit, pad_layers, pad_pieces, pieces_on, via_layers, via_shape,
+    PointNm, collect_copper, layer_bit, layer_mask, pad_layers, pad_pieces, pieces_on, via_layers,
+    via_shape,
 };
 use signex_types::pcb::{PadNet, PcbBoard, Point, Via};
 use signex_types::pcb_free::free_pad_frame;
@@ -175,6 +176,28 @@ pub fn lands_on_pad_of(board: &PcbBoard, at: Point, net: u32) -> bool {
         && pads_at(board, at, u32::MAX)
             .iter()
             .any(|pad| pad.net == net)
+}
+
+/// Every pad `draft`'s copper lands on (#4106): an end of one of its tracks
+/// on the track's layer, or one of its vias on the via's span. Pads of the
+/// route's net count as well as pads of no net it joins. Each pad once,
+/// by label then pad id, so no answer depends on board order.
+pub fn pads_touched(board: &PcbBoard, draft: &RouteDraft) -> Vec<PadAt> {
+    let track_ends = draft.tracks.iter().flat_map(|track| {
+        let layers = layer_mask(std::iter::once(track.layer.as_str()));
+        [(track.start, layers), (track.end, layers)]
+    });
+    let vias = draft.vias.iter().map(|via| (via.position, via_layers(via)));
+    let mut touched: Vec<PadAt> = Vec::new();
+    for (at, layers) in track_ends.chain(vias).filter(|(_, layers)| *layers != 0) {
+        for pad in pads_at(board, at, layers) {
+            if !touched.iter().any(|seen| seen.pad == pad.pad) {
+                touched.push(pad);
+            }
+        }
+    }
+    touched.sort_by(|a, b| a.label().cmp(&b.label()).then(a.pad.cmp(&b.pad)));
+    touched
 }
 
 /// Whether a leg from `from` to `at` reaches a pad of `net`: `at` is on a

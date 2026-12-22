@@ -3,6 +3,8 @@
 //! `app/handlers/workspace_layouts.rs`. Design: docs/WORKSPACE_LAYOUTS.md.
 
 mod manage;
+#[cfg(test)]
+mod manage_tests;
 mod save;
 mod thumb;
 

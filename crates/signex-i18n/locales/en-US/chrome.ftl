@@ -65,5 +65,5 @@ chrome-active-bar-corner-any = Any
 # "sensor-node — Layer Stack". $project is the project name as the user
 # wrote it; $page is the page name below or another catalog page name.
 chrome-page-tab-title = { $project } — { $page }
-# The page name of the Project tab (Project ▸ Project Options...).
+# The page name of the Project tab (Project ▸ Project Options…).
 chrome-page-tab-project = Project

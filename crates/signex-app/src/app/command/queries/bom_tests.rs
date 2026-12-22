@@ -615,3 +615,60 @@ fn search_parts_list_flags_a_value_word_fallback_per_query() {
     assert!(queries[2].get("value_filter").is_none(), "{listed}");
     assert!(queries[2].get("value_unmatched").is_none(), "{listed}");
 }
+
+/// #4055: a query word also matches the part's category, read with its `_`
+/// as spaces, and a part that needs its category for some word comes after
+/// every part that matches without it; the AND rule stays.
+#[test]
+fn search_parts_matches_a_category_after_the_plain_matches() {
+    use signex_library::ComponentClass;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    let rows = mount_library(&mut app);
+    // Added first, so in table order it comes before the linear regulator.
+    let mut buck = row("SX3301", "DK-S", &[]);
+    buck.class = ComponentClass::new("regulator_switching");
+    buck.description = "2 A synchronous step-down converter, SOT-23-6.".into();
+    let buck_id = buck.row_id.to_string();
+    add_row(&mut app, &rows, buck);
+    let mut linear = row(
+        "U-LIN",
+        "DK-L",
+        &[(
+            "vout",
+            ParamValue::Measurement {
+                value: 3.3,
+                unit: "V".into(),
+            },
+        )],
+    );
+    linear.description = "Linear regulator".into();
+    let linear_id = linear.row_id.to_string();
+    add_row(&mut app, &rows, linear);
+
+    let found = answer(&mut app, "search_parts", &["query=regulator"]);
+    assert_eq!(found["count"], 2, "{found}");
+    assert_eq!(found["matches"][0]["part"], json!(linear_id), "plain first");
+    assert_eq!(found["matches"][1]["part"], json!(buck_id), "{found}");
+    for query in [
+        "query=switching",
+        "query=regulator switching",
+        "query=step-down",
+    ] {
+        let found = answer(&mut app, "search_parts", &[query]);
+        assert_eq!(found["count"], 1, "{query}: {found}");
+        assert_eq!(found["matches"][0]["part"], json!(buck_id), "{query}");
+    }
+    let limited = answer(&mut app, "search_parts", &["query=regulator", "limit=1"]);
+    assert_eq!(limited["count"], 2);
+    assert_eq!(limited["truncated"], true);
+    assert_eq!(limited["matches"][0]["part"], json!(linear_id));
+    // AND: the buck has no 3.3 V parameter or text.
+    let exact = answer(&mut app, "search_parts", &["query=regulator 3.3V"]);
+    assert_eq!(exact["count"], 1, "{exact}");
+    assert_eq!(exact["matches"][0]["part"], json!(linear_id));
+    // A query that matches without the category answers as before.
+    let resistor = answer(&mut app, "search_parts", &["query=10k"]);
+    assert_eq!(resistor["count"], 1);
+}
