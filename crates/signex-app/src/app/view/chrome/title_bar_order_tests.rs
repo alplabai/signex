@@ -304,6 +304,31 @@ pub(super) fn four(width: f32) -> Signex {
     )
 }
 
+/// The narrowest window of the sweeps, in px: with the menus in the system
+/// menu bar the items still keep their text beside the button at 480 px, so
+/// a sweep has to go further down to reach its last stage.
+pub(super) const NARROWEST: u32 = 200;
+
+/// What `build` returns, once per menu layout this platform has: with the
+/// menu row in the window and, on macOS, also with the menus in the system
+/// menu bar. `narrowing_moves_through_the_stages_once_each` covers both
+/// layouts on every platform, below the app.
+pub(super) fn each_menu_layout(build: impl Fn() -> Signex) -> Vec<Signex> {
+    let app = build();
+    if !app.native_menu.hides_in_window_menu() {
+        return vec![app];
+    }
+    let mut in_window = build();
+    let _ = in_window.update(Message::Window(WindowMsg::NativeMenuFailed(
+        "no system menu bar".into(),
+    )));
+    assert!(
+        !in_window.native_menu.hides_in_window_menu(),
+        "fixture: the row"
+    );
+    vec![app, in_window]
+}
+
 /// The unsaved pill for one document.
 pub(super) fn pill(app: &Signex) -> Option<PillSize> {
     PillSize::of(&app.ui_state.i18n, 1, app.chrome_ui_font())

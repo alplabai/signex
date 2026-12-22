@@ -21,6 +21,10 @@ pub(crate) enum Purpose {
     Command,
     /// A store root's bind, release or rebind.
     RootLifecycle,
+    /// One line appended to one of a project's journals: the stamp
+    /// `Admission::admit_journal` alone makes, which no command row gives
+    /// and which issues no other effect (round 13 of the IO grant series).
+    JournalAppend,
 }
 
 /// The keys an admitted command's effects may touch: its operation's own
@@ -46,12 +50,14 @@ impl EffectTarget {
     }
 }
 
-/// What the stamp grants: a command's effects on its target, or a root's
-/// lifecycle on the roots its scope names.
+/// What the stamp grants: a command's effects on its target, a root's
+/// lifecycle on the roots its scope names, or a journal line in the project
+/// at one root.
 #[derive(Debug, PartialEq, Eq)]
 enum Grant {
     Command(EffectTarget),
     RootLifecycle,
+    JournalAppend { project: StoreKey },
 }
 
 /// The scope, the row capability and the target admission stamped for one
@@ -88,6 +94,17 @@ impl Admitted {
         }
     }
 
+    /// Admission's stamp of one journal line in the project at `project`:
+    /// an append to one of its three journals, and nothing else. Its
+    /// capability is `Save`, so no row's read reaches past it either.
+    pub(super) fn stamp_journal_append(scope: EffectScope, project: StoreKey) -> Self {
+        Self {
+            scope,
+            capability: Capability::Save,
+            grant: Grant::JournalAppend { project },
+        }
+    }
+
     pub(crate) fn scope(&self) -> &EffectScope {
         &self.scope
     }
@@ -101,15 +118,18 @@ impl Admitted {
         match self.grant {
             Grant::Command(_) => Purpose::Command,
             Grant::RootLifecycle => Purpose::RootLifecycle,
+            Grant::JournalAppend { .. } => Purpose::JournalAppend,
         }
     }
 
     /// Whether an effect under this stamp may touch `key`: a command's
-    /// within its target, a root grant's only at a root its scope names.
+    /// within its target, a root grant's only at a root its scope names, a
+    /// journal stamp's only at its project's root.
     pub(crate) fn holds(&self, key: &StoreKey) -> bool {
         match &self.grant {
             Grant::Command(target) => target.holds(key),
             Grant::RootLifecycle => self.scope.confine().read().contains(key),
+            Grant::JournalAppend { project } => key == project,
         }
     }
 

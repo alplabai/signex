@@ -1130,9 +1130,12 @@ fn newer_write_lands(app: &mut Signex, lib: &std::path::Path, machine: bool) {
     assert!(app.document_state.profile_writes_idle(), "setup");
 }
 
+/// What [`late_report`] reads from a New Project report.
+type LateReport = (Vec<(u64, Option<String>)>, Result<(), FailedWrites>);
+
 /// What a New Project report says of each write its drain met:
 /// `(seq, why it failed)`, and the failures it reports.
-fn late_report(message: &Message) -> (Vec<(u64, Option<String>)>, Result<(), FailedWrites>) {
+fn late_report(message: &Message) -> LateReport {
     match message {
         Message::File(FileMsg::NewProjectWritten {
             profile_writes: Some(ended),

@@ -15,6 +15,8 @@ use signex_widgets::text;
 use super::graphite::{SEARCH_TEXT_MIN_W, SearchSlot};
 use super::item_sizes::{ITEM_TEXT_SIZE, item_width};
 use super::items::ITEM_W;
+use super::search_frame_tests::stage;
+use super::title_bar_order_tests::{NARROWEST, each_menu_layout};
 use crate::app::Signex;
 use crate::extension::{
     Extension, ExtensionHost, ExtensionMsg, ExtensionPoints, TitleBarItemShape, TitleBarView,
@@ -137,67 +139,72 @@ fn an_item_whose_text_changes_keeps_its_width_and_its_neighbours_stay() {
     }
 }
 
-/// From 1920 px down to 480 px the item keeps its text only while the
-/// search field keeps at least 330 px or the search is its button (#4153);
-/// once the text goes it never comes back, and the item is its square.
+/// From 1920 px down, one pixel at a time and in each menu layout: the item
+/// keeps its text only while the search field keeps at least 330 px or the
+/// search is its button (#4153), without its text it is its square, and the
+/// stages only move forward. The text itself may come back once, beside the
+/// button, where the field shrank under 330 px first.
 #[test]
 fn the_collapsed_square_is_unaffected_and_the_budget_holds() {
-    let (mut app, _long) = app();
-    let mut collapsed = false;
-    for step in (48..=192).rev() {
-        let width = step as f32 * 10.0;
+    for app in each_menu_layout(|| app().0) {
+        budget_holds(app);
+    }
+}
+
+fn budget_holds(mut app: Signex) {
+    let mut last = 0;
+    for step in (NARROWEST..=1920).rev() {
+        let width = step as f32;
         app.ui_state.window_size = (width, 900.0);
         let sizes = app.title_bar_item_sizes(None);
+        let slot = app.chrome_search_slot();
+        let now = stage(&sizes, slot);
+        assert!(now >= last, "stage {now} after {last} at {width}: {slot:?}");
+        last = now;
         if sizes.with_text() {
-            assert!(!collapsed, "the text came back at {width}");
             // Beside the search button the text may stay (#4153).
-            let slot = app.chrome_search_slot();
             assert!(
                 matches!(slot, SearchSlot::Field { w, .. } if w >= SEARCH_TEXT_MIN_W)
                     || matches!(slot, SearchSlot::Button { .. }),
                 "the field shrank while the item kept its text at {width}: {slot:?}"
             );
         } else {
-            collapsed = true;
             assert_eq!(sizes.width(0), ITEM_W, "the square at {width}");
             assert_eq!(sizes.width(1), ITEM_W, "the neighbour at {width}");
         }
     }
-    assert!(collapsed, "no width collapsed the item to its square");
+    assert_eq!(last, 3, "no width left the button beside the bare square");
 }
 
 /// The widest window, to the pixel, at which the item has dropped its text.
-/// The text, once dropped, never comes back on a narrower window, so a
-/// bisection over 480..=1920 finds it.
+/// Scanned from the wide end, not bisected: the text the item drops for the
+/// field can come back beside the button on a narrower window (#4153).
 fn collapse_width(app: &mut Signex) -> u32 {
     let mut dropped = |width: u32| {
         app.ui_state.window_size = (width as f32, 900.0);
         !app.title_bar_item_sizes(None).with_text()
     };
-    let (mut low, mut high) = (480_u32, 1920_u32);
-    assert!(dropped(low), "fixture: 480 px drops the text");
-    assert!(!dropped(high), "fixture: 1920 px keeps the text");
-    // `low` drops the text, `high` keeps it.
-    while high - low > 1 {
-        let mid = low + (high - low) / 2;
-        if dropped(mid) {
-            low = mid;
-        } else {
-            high = mid;
-        }
-    }
-    low
+    assert!(!dropped(1920), "fixture: 1920 px keeps the text");
+    (NARROWEST..1920)
+        .rev()
+        .find(|&width| dropped(width))
+        .expect("a window narrow enough to drop the text")
 }
 
 /// The budget counts the minimum text: showing the short text, the item
-/// drops it at a wider window than the same item without a minimum text.
+/// drops it at a wider window than the same item without a minimum text,
+/// wider by as much as the minimum text is longer.
 #[test]
 fn the_minimum_text_moves_the_collapse_to_a_wider_window() {
-    let (mut with_min, _) = app();
-    let (mut without, _) = app_with(TitleBarItemShape::SQUARE.with_text(SHORT));
-    let (min_w, plain_w) = (collapse_width(&mut with_min), collapse_width(&mut without));
-    assert!(
-        min_w > plain_w,
-        "with the minimum text it collapses below {min_w} px, without below {plain_w} px"
-    );
+    let with_min = each_menu_layout(|| app().0);
+    let without = each_menu_layout(|| app_with(TitleBarItemShape::SQUARE.with_text(SHORT)).0);
+    for (mut with_min, mut without) in with_min.into_iter().zip(without) {
+        let longer = text_w(&with_min, LONG) - text_w(&with_min, SHORT);
+        let (min_w, plain_w) = (collapse_width(&mut with_min), collapse_width(&mut without));
+        assert!(
+            min_w > plain_w,
+            "with the minimum text it collapses below {min_w} px, without below {plain_w} px"
+        );
+        assert_eq!((min_w - plain_w) as f32, longer, "{min_w} px, {plain_w} px");
+    }
 }

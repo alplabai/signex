@@ -10,8 +10,8 @@ use crate::error_class::Class;
 /// Why a confined read or write did not happen. Nothing was written when a
 /// [`crate::Root::write`] answers one of these, apart from a stray temporary
 /// file at most (see [`crate::Written`] for the cleanup a write that landed
-/// reports). An append is not atomic: [`crate::Root::append`] answering one
-/// of these after it began writing may have left part of its bytes.
+/// reports). An append is not atomic: [`crate::Root::append`] answers
+/// `WriteUnconfirmed` once it began writing, and any other variant before.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum ConfineError {
@@ -57,6 +57,9 @@ pub enum ConfineError {
     /// The storage did not answer (a network share gone, a cloud file
     /// provider down, a stale handle): transient, worth trying again later.
     Unavailable(io::Error),
+    /// An append began writing and its end could not be confirmed: part or
+    /// all of its bytes may be in the file.
+    WriteUnconfirmed(io::Error),
     /// Any other failure, with the platform's cause.
     Io(io::Error),
 }
@@ -81,6 +84,7 @@ pub enum ConfineKind {
     NoReplaceUnsupported,
     Busy,
     Unavailable,
+    WriteUnconfirmed,
     Io,
 }
 
@@ -106,6 +110,7 @@ impl ConfineError {
             Self::NoReplaceUnsupported => ConfineKind::NoReplaceUnsupported,
             Self::Busy(_) => ConfineKind::Busy,
             Self::Unavailable(_) => ConfineKind::Unavailable,
+            Self::WriteUnconfirmed(_) => ConfineKind::WriteUnconfirmed,
             Self::Io(_) => ConfineKind::Io,
         }
     }
@@ -159,6 +164,9 @@ impl fmt::Display for ConfineError {
             }
             Self::Busy(cause) => write!(f, "it is in use elsewhere: {cause}"),
             Self::Unavailable(cause) => write!(f, "its storage is not available: {cause}"),
+            Self::WriteUnconfirmed(cause) => {
+                write!(f, "the write began and its end was not confirmed: {cause}")
+            }
             Self::Io(cause) => cause.fmt(f),
         }
     }
@@ -185,6 +193,7 @@ impl std::error::Error for ConfineError {
             | Self::PermissionsNotKept(cause)
             | Self::Busy(cause)
             | Self::Unavailable(cause)
+            | Self::WriteUnconfirmed(cause)
             | Self::Io(cause) => Some(cause),
             _ => None,
         }

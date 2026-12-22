@@ -3,9 +3,29 @@
 //! `${CurrentTime}`, an empty title-block Date) and the date a watermark's
 //! revision line carries. The runtime layer reads it; `view` and the core
 //! read the stamp it left in state. A test pins it with [`Clock::Fixed`],
-//! which also ends every [`Clock::sleep`] at once (#3619).
+//! which also ends every [`Clock::sleep`] at once (#3619). Also the
+//! monotonic [`TimeLimit`] a bounded wait counts down on.
+
+use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Local};
+
+/// A time limit on the monotonic clock, for a wait bounded across several
+/// steps: setting the wall clock back does not lengthen it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TimeLimit(Instant);
+
+impl TimeLimit {
+    /// A limit that ends `limit` from now.
+    pub(crate) fn starting(limit: Duration) -> Self {
+        Self(Instant::now() + limit)
+    }
+
+    /// The time left before it ends; zero once it has.
+    pub(crate) fn left(&self) -> Duration {
+        self.0.saturating_duration_since(Instant::now())
+    }
+}
 
 /// Where the app's wall-clock reads come from.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Hash)]
@@ -73,6 +93,19 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use iced::futures::FutureExt as _;
+
+    use super::TimeLimit;
+
+    /// A time limit starts at no more than its length, and is zero (not a
+    /// panic) once it has passed.
+    #[test]
+    fn a_time_limit_counts_down_to_zero() {
+        let limit = Duration::from_secs(10);
+        assert!(TimeLimit::starting(limit).left() <= limit);
+        let ended = TimeLimit::starting(Duration::from_millis(1));
+        std::thread::sleep(Duration::from_millis(5));
+        assert_eq!(ended.left(), Duration::ZERO);
+    }
 
     /// #3992: with no Tokio runtime on the thread (a plain `#[test]`), the
     /// timer neither panics nor ends early, and it does end.

@@ -41,7 +41,8 @@ struct Held {
 /// One key's root and the epoch of each bind still holding it: two projects
 /// in one folder each hold it, and it goes only when the last holder
 /// releases it. A scope reaches it when stamped at or after its oldest live
-/// holder, so a scope from before the key was last unheld never does.
+/// holder, so a scope from before the key was last unheld never does; a
+/// scope tied to one holder's bind reaches it only while that bind holds it.
 #[derive(Debug)]
 struct HeldRoot {
     key: StoreKey,
@@ -53,6 +54,16 @@ impl HeldRoot {
     /// Whether a scope stamped at `epoch` reaches this root.
     fn reached_at(&self, epoch: BindEpoch) -> bool {
         self.holders.first().is_some_and(|oldest| *oldest <= epoch)
+    }
+
+    /// Whether `scope` reaches this root: stamped at or after its oldest
+    /// live holder and, for a scope tied to one bind of this key, while
+    /// that bind still holds it (ADR-0008 D4, the co-holder criterion).
+    fn reached_by(&self, scope: &EffectScope) -> bool {
+        let pinned = scope
+            .holder()
+            .is_none_or(|(root, holder)| *root != self.key || self.holders.contains(&holder));
+        pinned && self.reached_at(scope.epoch())
     }
 }
 
@@ -288,7 +299,7 @@ impl ScopedFs {
     ///
     /// As [`ScopedFs::for_write`], for the read confine.
     pub fn for_read(&self, scope: &EffectScope, key: &StoreKey) -> Result<Scoped, Failure> {
-        self.under(scope.confine().read(), scope.epoch(), key)
+        self.under(scope.confine().read(), scope, key)
             .map_err(Miss::refused)
     }
 
@@ -305,7 +316,7 @@ impl ScopedFs {
         scope: &EffectScope,
         key: &StoreKey,
     ) -> Result<Scoped, Failure> {
-        self.under(scope.confine().read(), scope.epoch(), key)
+        self.under(scope.confine().read(), scope, key)
             .map_err(Miss::named)
     }
 
@@ -323,7 +334,7 @@ impl ScopedFs {
         scope: &EffectScope,
         key: &StoreKey,
     ) -> Result<Scoped, Failure> {
-        self.under(scope.confine().write(), scope.epoch(), key)
+        self.under(scope.confine().write(), scope, key)
             .map_err(Miss::named)
     }
 
@@ -335,17 +346,17 @@ impl ScopedFs {
     /// configurator opened at or before the scope's epoch; `UnsupportedKey`
     /// for one this platform cannot name.
     pub fn for_write(&self, scope: &EffectScope, key: &StoreKey) -> Result<Scoped, Failure> {
-        self.under(scope.confine().write(), scope.epoch(), key)
+        self.under(scope.confine().write(), scope, key)
             .map_err(Miss::refused)
     }
 
     /// The held root, among `granted`, that holds `key`: the deepest of the
-    /// granted roots the key lies under that the configurator opened at or
-    /// before `epoch`.
+    /// granted roots the key lies under that `scope` reaches
+    /// ([`HeldRoot::reached_by`]).
     fn under(
         &self,
         granted: &BTreeSet<StoreKey>,
-        epoch: BindEpoch,
+        scope: &EffectScope,
         key: &StoreKey,
     ) -> Result<Scoped, Miss> {
         let held = self.read_roots();
@@ -359,7 +370,7 @@ impl ScopedFs {
             .collect();
         let (root, root_key) = bound
             .iter()
-            .filter(|bound| bound.reached_at(epoch))
+            .filter(|bound| bound.reached_by(scope))
             .max_by_key(|bound| bound.key.names().len())
             .map(|bound| (Arc::clone(&bound.root), bound.key.clone()))
             .ok_or(match (covering.is_empty(), bound.is_empty()) {

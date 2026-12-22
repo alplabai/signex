@@ -15,12 +15,13 @@
 
 use std::ffi::{CStr, CString, OsStr};
 use std::fs::File;
-use std::io::{self, Write as _};
+use std::io;
 use std::os::fd::AsRawFd as _;
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
+use crate::files::WriteOpen;
 use crate::handle::openat;
 use crate::root::{
     Entry, Parent, Root, TEMP_ATTEMPTS, Unwritten, WriteWarning, Written, before_land, before_mode,
@@ -108,32 +109,31 @@ pub(crate) fn create_folder(
     }
 }
 
-/// Append `bytes` to `name` in `folder` (found at `path`), created `0o600`
-/// when missing, never through a link, and sync them; the held folder is
-/// first checked to be still at `path`, inside the root. A file this call
-/// creates also has its folder synced, so its name survives a power cut. A
-/// failed append may leave part of the bytes in the file.
-pub(crate) fn append(
+/// Open `name` in `folder` (found at `path`) to write as `open` says,
+/// created `0o600` when missing, never through a link and never a file with
+/// another name; the held folder is first checked to be still at `path`,
+/// inside the root. Nothing is written or synced here.
+pub(crate) fn open_to_write(
     root: &Root,
     folder: &Folder,
     path: &Path,
     name: &OsStr,
-    bytes: &[u8],
-) -> Result<(), ConfineError> {
+    open: WriteOpen,
+) -> Result<File, ConfineError> {
     still_in_place(root, folder, path)?;
     let c = c_name(name)?;
-    let flags =
-        libc::O_WRONLY | libc::O_APPEND | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC;
-    // Open what is there; only where nothing is, create it exclusively, so
-    // the call knows it made the name.
-    let (mut file, created) = match openat(&folder.handle, &c, flags, 0) {
-        Ok(file) => (file, false),
+    let access = match open {
+        WriteOpen::Append => libc::O_WRONLY | libc::O_APPEND,
+        // A lock on a network file system needs a descriptor open to write.
+        WriteOpen::Lock => libc::O_RDWR,
+    };
+    let flags = access | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC;
+    // Open what is there; only where nothing is, create it exclusively.
+    let file = match openat(&folder.handle, &c, flags, 0) {
+        Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             let create = flags | libc::O_CREAT | libc::O_EXCL;
-            (
-                openat(&folder.handle, &c, create, PRIVATE).map_err(link_refused)?,
-                true,
-            )
+            openat(&folder.handle, &c, create, PRIVATE).map_err(link_refused)?
         }
         Err(error) => return Err(link_refused(error)),
     };
@@ -141,17 +141,8 @@ pub(crate) fn append(
     if !meta.is_file() {
         return Err(ConfineError::NotAFile);
     }
-    // A second name can be a hard link to a file kept outside the root.
-    if meta.nlink() != 1 {
-        return Err(ConfineError::Link);
-    }
-    file.write_all(bytes)
-        .and_then(|()| file.sync_data())
-        .map_err(ConfineError::from_io)?;
-    if created {
-        folder.handle.sync_all().map_err(ConfineError::from_io)?;
-    }
-    Ok(())
+    require_one_link(&file)?;
+    Ok(file)
 }
 
 /// Rename `from`'s name to `to`'s, relative to their held folders, once both
@@ -345,6 +336,16 @@ fn walks_up_to(folder: &File, root: Identity) -> io::Result<bool> {
     Ok(false)
 }
 
+/// Refuse a file with a second name: it can be a hard link to a file kept
+/// outside the root.
+pub(crate) fn require_one_link(file: &File) -> Result<(), ConfineError> {
+    if file.metadata().map_err(ConfineError::from_io)?.nlink() == 1 {
+        Ok(())
+    } else {
+        Err(ConfineError::Link)
+    }
+}
+
 /// Open `name` in `folder` to read, never through a link.
 pub(crate) fn open_file(folder: &Folder, name: &OsStr) -> Result<File, ConfineError> {
     let c = c_name(name)?;
@@ -376,7 +377,7 @@ pub(crate) fn write(
     folder: &Folder,
     path: &Path,
     name: &OsStr,
-    bytes: &[u8],
+    bytes: &mut dyn io::Read,
     new: bool,
 ) -> Result<Written, Unwritten> {
     let target = c_name(name)?;
@@ -565,16 +566,15 @@ fn same_file(stat: &libc::stat, id: Identity) -> bool {
 fn write_temp<'a>(
     folder: &'a Folder,
     name: &OsStr,
-    bytes: &[u8],
+    bytes: &mut dyn io::Read,
     mode: Option<FinalMode>,
     notes: &mut Vec<io::Error>,
     warnings: &mut Vec<WriteWarning>,
 ) -> Result<Temp<'a>, Unwritten> {
     let mut temp = create_temp(folder, name, PRIVATE)?;
     temp_created();
-    let written = temp
-        .file
-        .write_all(bytes)
+    let written = io::copy(bytes, &mut temp.file)
+        .map(drop)
         .map_err(ConfineError::from_io)
         .and_then(|()| give_mode(&temp.file, mode, warnings))
         .and_then(|()| temp.file.sync_all().map_err(ConfineError::from_io));

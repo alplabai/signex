@@ -67,6 +67,8 @@ fn admission_failures_said(app: &mut Signex) -> usize {
     for _ in 0..2 {
         let _ = app.update(Message::Agent(AgentMsg::JournalDrained {
             project: std::env::temp_dir().join("journal-project"),
+            queue: None,
+            owner: None,
             lane: Lane::Admission,
             failures: vec![failure.clone()],
         }));

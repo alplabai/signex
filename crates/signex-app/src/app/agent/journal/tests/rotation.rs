@@ -2,15 +2,16 @@
 //! streamed copy and a rename, so a reader sees the old file or the new one;
 //! an append racing a rotation loses no line.
 
+use super::sink_append;
 use super::{Journal, edit, journal_path, read_edits};
-use crate::app::agent::journal::{MIN_LINE_BYTES, append_line};
+use crate::app::agent::journal::MIN_LINE_BYTES;
 
 const CAP: u32 = 100;
 /// What a rotation of `CAP` leaves.
 const KEPT: u64 = 90;
 
 fn put(dir: &std::path::Path, revision: u64, cap: u32) {
-    append_line(
+    sink_append(
         dir,
         Journal::Edits,
         &edit("color_net", revision).to_line(),

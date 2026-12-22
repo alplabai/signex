@@ -9,20 +9,15 @@ use std::path::{Path, PathBuf};
 
 use chrono::{SecondsFormat, Utc};
 use iced::Task;
-use signex_types::agent_journal::AgentJournalSettings;
 
 use super::append::Journal;
 use super::entry::{AccessEntry, EditEntry, JOURNAL_VERSION};
-use super::queue::Queued;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue, parse_edit_list};
 use crate::app::document_ids::{DocumentEntry, DocumentTarget};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
 type Ran = (CommandOutcome, Task<Message>);
-
-/// What replaces a secret in a line before it is queued.
-const REDACTED: &str = "[redacted]";
 
 /// What is known about the command before it runs.
 pub(crate) struct Started {
@@ -243,19 +238,6 @@ impl Signex {
         line: String,
     ) -> Task<Message> {
         queue_journal_line(self, project_file, journal, line)
-    }
-
-    /// `line` as the queue of the project whose file is `project_file` takes
-    /// it: with that project's line cap, and the session token replaced
-    /// wherever it stands in the encoded line, so no field of any journal can
-    /// carry it. Its folder, the queue's key.
-    pub(super) fn queued_line(
-        &self,
-        project_file: &Path,
-        journal: Journal,
-        line: String,
-    ) -> Option<(PathBuf, Queued)> {
-        queued_line(self, project_file, journal, line)
     }
 }
 
@@ -526,31 +508,41 @@ fn journal_access_to(
 fn wait_for_journal_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
     // Every connection still open ends with the app: its `closed` line is
     // queued first, so the flush below writes it.
-    let closed = app.journal_connections_closed_at_quit();
+    // Lines not written and not said yet are said before the app goes.
+    let closed = Task::batch([
+        app.journal_connections_closed_at_quit(),
+        app.report_unwritten_journal_lines(),
+    ]);
     // The admission queue shares the journal's gate: one wait, both queues.
     let admission = app.agent.admission_journal.take_for_quit();
     let flush = app.agent.journal.take_for_quit().and(admission);
+    // What the quit queued or said goes first; `next` only after it.
     if flush.is_idle() {
-        return next;
+        return closed.chain(next);
     }
     let flushed = Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || flush.run())
                 .await
                 .unwrap_or_else(|error| {
-                    vec![format!("the journal flush at quit did not finish: {error}")]
+                    vec![format!(
+                        "{}: the journal flush at quit did not finish: {error}",
+                        super::said::UNCONFIRMED
+                    )]
                 })
         },
         |failures| {
             Message::Agent(super::super::AgentMsg::JournalDrained {
                 project: PathBuf::new(),
+                queue: None,
+                owner: None,
                 lane: super::Lane::Records,
                 failures,
             })
         },
     )
     .chain(next);
-    Task::batch([closed, flushed])
+    closed.chain(flushed)
 }
 
 fn journal_connections_closed_at_quit(app: &mut Signex) -> Task<Message> {
@@ -581,35 +573,8 @@ fn queue_journal_line(
     journal: Journal,
     line: String,
 ) -> Task<Message> {
-    let Some((folder, item)) = app.queued_line(project_file, journal, line) else {
-        return Task::none();
-    };
-    app.agent.journal.push(&folder, item)
-}
-
-fn queued_line(
-    app: &Signex,
-    project_file: &Path,
-    journal: Journal,
-    line: String,
-) -> Option<(PathBuf, Queued)> {
-    let folder = project_file.parent()?;
-    let line = match app.agent.token_text() {
-        Some(token) if !token.is_empty() => line.replace(token, REDACTED),
-        _ => line,
-    };
-    let settings = app
-        .document_state
-        .projects
-        .iter()
-        .find(|project| project.path == project_file)
-        .map_or_else(AgentJournalSettings::default, |project| {
-            project.data.agent_journal
-        });
-    let item = Queued {
-        journal,
-        line,
-        max_lines: settings.clamped().max_lines,
-    };
-    Some((folder.to_path_buf(), item))
+    // An edit or access line is about the agent (round 13 of the IO grant
+    // series): it is stamped for the agent's subject.
+    let subject = app.agent_subject();
+    app.enqueue_journal_line(project_file, journal, line, subject)
 }

@@ -2,7 +2,7 @@
 //! where the runtime directory is, and what the listener has reported. Nothing
 //! here opens a file or a socket; that happens in the listener's subscription.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use super::files;
@@ -63,6 +63,19 @@ pub(crate) struct AgentState {
     /// The admission journal's lines (ADR-0008 D7), on a queue of their own
     /// that shares `journal`'s gate, so the quit path waits for both.
     pub(crate) admission_journal: JournalQueue,
+    /// The journal lines of projects whose bind has not answered yet, in
+    /// order: stamped when it lands, not written when it does not.
+    pub(crate) journal_waiting:
+        std::collections::HashMap<crate::app::ProjectId, super::journal::enqueue::Waiting>,
+    /// The projects whose bind is running.
+    pub(crate) journal_binds_running: std::collections::HashSet<crate::app::ProjectId>,
+    /// How long a folder rename waits for its project's journal writes in
+    /// flight before it is refused (a test shortens it).
+    pub(crate) rename_journal_wait: std::time::Duration,
+    /// The lines not written since they were last said: the folder, the
+    /// project instance (none for a project not open), the lane and the
+    /// Messages line.
+    pub(crate) journal_refused: Vec<(PathBuf, Option<crate::app::ProjectId>, Lane, String)>,
     /// What each client process last said it may do on each project, so a
     /// change is recorded once and not at every request.
     pub(super) grants_seen: std::collections::BTreeMap<(Option<u32>, PathBuf), SeenGrants>,
@@ -149,6 +162,16 @@ impl AgentState {
         }
     }
 
+    /// `project`'s folder was renamed to `to`: its journal lines in both
+    /// queues, and those waiting for a bind, are of `to` from now on.
+    pub(crate) fn journal_folder_moved(&mut self, project: crate::app::ProjectId, to: &Path) {
+        self.journal.moved(project, to);
+        self.admission_journal.moved(project, to);
+        if let Some(waiting) = self.journal_waiting.get_mut(&project) {
+            waiting.moved(to);
+        }
+    }
+
     pub(crate) fn new() -> Self {
         let ids = boot_id().zip(Token::generate());
         let (runtime_dir, test_dir) = if cfg!(test) {
@@ -176,6 +199,10 @@ impl AgentState {
             reached_handler: false,
             journal,
             admission_journal,
+            journal_waiting: std::collections::HashMap::new(),
+            journal_binds_running: std::collections::HashSet::new(),
+            rename_journal_wait: super::journal::queue::CLOSE_WAIT,
+            journal_refused: Vec::new(),
             grants_seen: std::collections::BTreeMap::new(),
             connections: std::collections::BTreeMap::new(),
             session: uuid::Uuid::now_v7().to_string(),

@@ -1035,7 +1035,7 @@ fn a_headless_wire_that_waited_for_the_project_is_journaled_once() {
     use crate::app::agent::journal::{EditEntry, Journal, Report, read_journal};
     let dir = tempfile::tempdir().unwrap();
     let mut app = project_app(&dir);
-    app.agent.journals_on = true;
+    crate::app::agent::journal::tests_support::journals_on(&mut app);
     let id = AppCommandId::new("place_wire").unwrap();
     let args =
         CommandArgs::parse_operands(&id, &["start=5.08,0", "end=10.16,0", "allow_merge=true"])
