@@ -52,6 +52,8 @@ fn profile_named_in(report: &Message) -> String {
         .name
 }
 
+// The seed is taken by value and moves into the worker, so this pins the
+// capture; no one-line change of production code retargets it afterwards.
 #[test]
 fn a_pick_made_after_new_project_started_does_not_retarget_it() {
     let _scope = TestScope::begin();
@@ -107,7 +109,12 @@ fn a_queued_write_that_fails_stays_shown_after_a_pick_made_meanwhile() {
     let create = app
         .start_new_project(tmp.path().join("Failing.snxprj"), Default::default())
         .expect("started");
-    app.set_default_rule_profile(Some("Beta".into()));
+    // The pick the way Preferences makes it: through `update`.
+    let _persist = app.update(Message::Preferences(crate::app::PreferencesMsg::Inner(
+        crate::preferences::PrefMsg::Profiles(crate::preferences::ProfilesMsg::DefaultChosen(
+            Some("Beta".into()),
+        )),
+    )));
     let written = report(create);
     assert_eq!(profile_named_in(&written), "Alpha", "the project is made");
 
