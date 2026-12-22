@@ -114,6 +114,48 @@ fn sheet_rules_are_made_on_first_use_and_dropped_when_emptied() {
     assert_eq!(rules.check(), Ok(()));
 }
 
+/// #4142: a keepout's grip drag places it anew; the name, the order of the
+/// rule's keepouts and a bad place are kept or refused.
+#[test]
+fn a_keepout_is_placed_anew_in_its_rule() {
+    let mut rules = LayoutRules::default();
+    let a4 = SheetRuleScope::parse("size:A4").unwrap();
+    for name in ["logo", "strip"] {
+        let keepout = Keepout {
+            name: name.into(),
+            x: 0.0,
+            y: 0.0,
+            w: 10.0,
+            h: 10.0,
+            unknown: UnknownJson::default(),
+        };
+        rules.add_keepout(&a4, keepout).unwrap();
+    }
+    rules
+        .set_keepout_place(&a4, "logo", [5.0, 6.0, 7.0, 8.0])
+        .unwrap();
+    let logo = &rules.sheet[0].keepouts[0];
+    assert_eq!(
+        (logo.name.as_str(), logo.x, logo.y, logo.w, logo.h),
+        ("logo", 5.0, 6.0, 7.0, 8.0)
+    );
+    assert_eq!(rules.sheet[0].keepouts[1].name, "strip");
+    assert_eq!(
+        rules.set_keepout_place(&a4, "logo", [0.0, 0.0, 0.0, 1.0]),
+        Err(LayoutEditProblem::NotPositive {
+            operand: "w",
+            value: 0.0,
+        })
+    );
+    assert_eq!(
+        rules.set_keepout_place(&a4, "none", [0.0, 0.0, 1.0, 1.0]),
+        Err(LayoutEditProblem::MissingKeepout {
+            scope: "size:A4".into(),
+            name: "none".into(),
+        })
+    );
+}
+
 #[test]
 fn a_policy_of_none_removes_a_row_and_the_default_may_be_none() {
     let mut rules = LayoutRules::default();

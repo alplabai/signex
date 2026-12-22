@@ -428,13 +428,15 @@ pub(crate) fn sample(sheet: &SchematicSheet, parent: &mut HashMap<Key, Key>) -> 
         }
     }
     let nested = topo.nested_classes();
-    // Connector-less bundles: a carry when it has a port and a typed entry.
+    // Connector-less bundles: a carry when it has a port and a typed entry,
+    // or two typed entries of one type (#4061).
     let mut carries: BTreeMap<Key, Carry> = BTreeMap::new();
+    let mut carry_types: BTreeMap<Key, BTreeSet<&str>> = BTreeMap::new();
     for (index, cs) in sheet.child_sheets.iter().enumerate() {
         for pin in &cs.pins {
-            if sheet.harness.entry_type(pin.uuid).is_none() {
+            let Some(ty) = sheet.harness.entry_type(pin.uuid) else {
                 continue;
-            }
+            };
             let (Some(name), Some(class)) =
                 (normalize_port_name(&pin.name), topo.class_at(pin.position))
             else {
@@ -443,6 +445,7 @@ pub(crate) fn sample(sheet: &SchematicSheet, parent: &mut HashMap<Key, Key>) -> 
             if !topo.has_connector(class) && !nested.contains(&class) {
                 let carry = carries.entry(class).or_default();
                 carry.pins.push((index, name.to_string()));
+                carry_types.entry(class).or_default().insert(ty);
                 continue;
             }
             let leaves = root_leaves(&mut topo, class, parent);
@@ -470,10 +473,22 @@ pub(crate) fn sample(sheet: &SchematicSheet, parent: &mut HashMap<Key, Key>) -> 
     // A connector-less bundle that is not a carry has no leaves, so it joins
     // nothing either way.
     out.carries = carries
-        .into_values()
-        .filter(|c| passes_through(false, !c.ports.is_empty(), !c.pins.is_empty(), false))
+        .into_iter()
+        .filter(|(class, c)| {
+            passes_through(false, !c.ports.is_empty(), !c.pins.is_empty(), false)
+                || joins_typed_entries(c, carry_types.get(class))
+        })
+        .map(|(_, c)| c)
         .collect();
     out
+}
+
+/// Whether a connector-less bundle with no port joins the typed sheet
+/// entries on it (#4061): two or more, all of one harness type. Their
+/// children's harnesses then join by entry path through it. Entries of two
+/// types are not joined; ERC's type conflict names both.
+fn joins_typed_entries(carry: &Carry, types: Option<&BTreeSet<&str>>) -> bool {
+    carry.ports.is_empty() && carry.pins.len() >= 2 && types.is_some_and(|t| t.len() == 1)
 }
 
 /// The leaves of the bundle `class` as `(path, net root)`, sorted.

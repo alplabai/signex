@@ -13,14 +13,14 @@ use serde_json::Value;
 use signex_engine::NetClassCommand;
 use signex_engine::pcb::drc_fix::{FixRule, FixScope};
 use signex_engine::pcb::route::RouteMode;
-use signex_i18n::{ids, t};
+use signex_i18n::{RenderTranslatable, ids, t};
 use signex_types::corner::CornerMode;
-use signex_types::format::parse_pcb_layer;
 use signex_types::net_class::NetClassStyle;
-use signex_types::pcb_layer::PcbLayer;
+use signex_types::pcb::PcbBoard;
 use signex_types::theme::Color;
 use signex_types::violation::Severity;
 
+use super::board_layers::board_copper_layer;
 use super::operand_mm::operand_mm;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
@@ -102,6 +102,19 @@ fn unwaive_drc_violation_answer(app: &mut Signex, args: &CommandArgs) -> Result<
     app.set_drc_waiver(&board, &key, None)
 }
 
+/// `run_drc [document=..]` (#4123): Run DRC on the open board named, in
+/// view or not, its result kept as that board's last run; with no
+/// `document`, on the board in view, as the menu row runs it.
+pub(super) fn run_drc(app: &mut Signex, args: &CommandArgs) -> Ran {
+    if args.operand("document").is_none() {
+        return (CommandOutcome::Ran, app.handle_pcb_drc_requested());
+    }
+    match named_board(app, args, "`run_drc`").and_then(|board| app.run_drc_on(board)) {
+        Ok(task) => (CommandOutcome::Ran, task),
+        Err(reason) => super::operand_handlers::refused(reason),
+    }
+}
+
 /// `dry_run=true`: answer with the planned change and change nothing.
 fn dry_run(args: &CommandArgs) -> bool {
     matches!(args.operand("dry_run"), Some(OperandValue::Bool(true)))
@@ -170,14 +183,15 @@ fn filter_text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
         .filter(|t| !t.is_empty() && !t.eq_ignore_ascii_case("all"))
 }
 
-/// The filter `args` asks for.
-fn drc_filter(args: &CommandArgs) -> Result<DrcFilter, String> {
+/// The filter `args` asks for on `board`: a `layer` it does not have is
+/// refused with its copper layers (#4120).
+fn drc_filter(board: Option<&PcbBoard>, args: &CommandArgs) -> Result<DrcFilter, String> {
     let layer = match filter_text(args, "layer") {
         None => None,
-        Some(token) => match parse_pcb_layer(token) {
-            Some(PcbLayer::Copper(layer)) => Some(layer),
-            _ => return Err(format!("`{token}` is not a copper layer (TopCopper, ...)")),
-        },
+        Some(token) => Some(
+            board_copper_layer(board.ok_or("the board is not open")?, token)
+                .map_err(|why| why.render_en_us())?,
+        ),
     };
     let severity = match filter_text(args, "severity").map(str::to_ascii_lowercase) {
         None => None,
@@ -200,7 +214,7 @@ fn drc_filter(args: &CommandArgs) -> Result<DrcFilter, String> {
 /// set what the DRC results show and answer with the rows shown.
 fn filter_drc_results_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
     let board = named_board(app, args, "`filter_drc_results`")?;
-    let filter = drc_filter(args)?;
+    let filter = drc_filter(app.document_state.pcb_board(&board), args)?;
     app.filter_drc_results(&board, filter)
 }
 

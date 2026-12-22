@@ -163,6 +163,42 @@ impl DocumentState {
         Some(group)
     }
 
+    /// Put the plain steps every sheet and board recorded after `mark` into
+    /// `group`, the group the run minted itself (#4146), and record every
+    /// sheet and board that holds it. Nothing changes when there are none.
+    pub(crate) fn fold_steps_into(&mut self, mark: StepMark, group: UndoGroupId) {
+        let mut folded = false;
+        for engine in self.engines.values_mut() {
+            folded |= engine.group_steps_after(mark, group) > 0;
+        }
+        for board in self.boards.values_mut() {
+            folded |= board.group_steps_after(mark, group) > 0;
+        }
+        if !folded {
+            return;
+        }
+        let kind = if self.agent_edits.labels.contains_key(&group) {
+            UndoGroupKind::AgentEdit
+        } else {
+            UndoGroupKind::Command
+        };
+        let mut record = self.undo_groups.remove(&group).unwrap_or(UndoGroupSheets {
+            kind,
+            ..UndoGroupSheets::default()
+        });
+        for (path, engine) in &self.engines {
+            if engine.has_undo_group(group) && !record.live.contains(path) {
+                record.live.push(path.clone());
+            }
+        }
+        for (path, board) in &self.boards {
+            if board.has_undo_group(group) && !record.boards.contains(path) {
+                record.boards.push(path.clone());
+            }
+        }
+        self.record_undo_group(group, record);
+    }
+
     /// Drop the record of every command group no sheet or board history
     /// holds any more, on its undo or redo side (#3573): no step reaches it.
     /// A group one history still holds keeps its record even when another

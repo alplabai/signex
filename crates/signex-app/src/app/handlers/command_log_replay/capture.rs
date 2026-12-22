@@ -239,6 +239,18 @@ impl Signex {
         finish_footprint_swap_record(self, board, before)
     }
 
+    /// Run `run` as inside an outermost logged command, and count the board
+    /// edits it handed to the command log.
+    #[cfg(test)]
+    pub(crate) fn board_edits_recorded_in_test(&mut self, run: impl FnOnce(&mut Self)) -> usize {
+        self.begin_replay_capture();
+        run(self);
+        let inputs = self.ui_state.command_replay.capturing.take();
+        (inputs.unwrap_or_default().iter())
+            .filter(|input| matches!(input, ReplayInput::Board { .. }))
+            .count()
+    }
+
     /// Drop a waiting row whose dialog or tool closed without an edit. Runs
     /// after the outermost message, so an Apply that closes its dialog and
     /// edits in one message has already handed over its input.

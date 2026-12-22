@@ -31,9 +31,9 @@ pub(crate) fn runs_as_one_step(command: &AppCommandId) -> bool {
 
 /// Run `handler` for `command` inside one engine transaction on the sheet its
 /// `document` names. What it changed becomes one step stamped with a new
-/// group and labelled "Agent: <command> on <file>"; a refusal rolls back. A
-/// sheet the command brings in (`join_agent_step`, #2501) commits under the
-/// same group, recorded as a cross-sheet agent step.
+/// group and labelled "Command client: <command> on <file>"; a refusal rolls
+/// back. A sheet the command brings in (`join_agent_step`, #2501) commits
+/// under the same group, recorded as a cross-sheet agent step.
 pub(crate) fn run_as_one_step(
     app: &mut Signex,
     command: &AppCommandId,
@@ -117,7 +117,7 @@ pub(crate) fn run_as_one_step(
         let name = path
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let label = format!("Agent: {} on {name}", command.as_str());
+        let label = super::step_label::command_on(command.as_str(), &name);
         record_served_step(app, group, label.clone());
         for sheet in &changed {
             // The refresh owed is the command's own sheet's; a joined one

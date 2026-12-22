@@ -10,7 +10,10 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_types::schematic::{InstancePath, Label, LabelType, SCHEMATIC_TEXT_MM, SchematicSheet};
+use signex_types::schematic::{
+    InstancePath, Label, LabelType, PortFlag, SCHEMATIC_TEXT_MM, SchematicSheet, port_flag_em_mm,
+    port_flag_glyph_mm, port_flag_to_world,
+};
 use uuid::Uuid;
 
 use crate::template::{FontStyle, FramePrimitive, FrameTextAnchor};
@@ -239,8 +242,8 @@ fn mark_for(
 
 /// Top-left corner of a `text_w` × `line_h` mark past the far end of
 /// `label`'s flag, on the side the flag points to. The flag runs from the
-/// anchor along the label's rotation, as wide as its text plus padding (the
-/// canvas flag geometry).
+/// anchor along the label's rotation, to its far end or tip (the shared
+/// port geometry, `PortFlag`, #4060).
 fn mark_origin(
     label: &Label,
     document_family: Option<&str>,
@@ -248,13 +251,12 @@ fn mark_origin(
     line_h: f64,
     size_mm: f64,
 ) -> (f64, f64) {
-    let cap_mm = label.font_size.max(SCHEMATIC_TEXT_MM);
+    let cap_mm = port_flag_glyph_mm(label);
     let family = signex_types::font::resolve_family(label.font_family.as_deref(), document_family);
-    let em_mm = cap_mm / f64::from(signex_types::font::mm_per_em(family.as_deref()));
-    let body = signex_types::font::family_width_mm(&label.text, family.as_deref(), cap_mm)
-        + 2.0 * 0.325 * em_mm;
+    let text_mm = signex_types::font::family_width_mm(&label.text, family.as_deref(), cap_mm);
+    let flag = PortFlag::of_label(label, text_mm, port_flag_em_mm(label, family.as_deref()));
     let (sin, cos) = label.rotation.to_radians().sin_cos();
-    let far = (label.position.x + body * cos, label.position.y + body * sin);
+    let far = port_flag_to_world(label, (flag.length, 0.0));
     let gap = MARK_GAP_EM * size_mm;
     if cos > 0.5 {
         (far.0 + gap, far.1 - line_h / 2.0)

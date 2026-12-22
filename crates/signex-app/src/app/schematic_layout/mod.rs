@@ -8,6 +8,7 @@
 //! in `docs/ERC_RULES.md`, "Layout policy in the app".
 
 mod keepout;
+mod keepout_pick;
 mod menu;
 mod modules;
 mod page;
@@ -18,6 +19,8 @@ mod state;
 #[cfg(test)]
 pub(crate) mod fixture_tests;
 #[cfg(test)]
+mod keepout_pick_tests;
+#[cfg(test)]
 mod keepout_tests;
 #[cfg(test)]
 mod menu_tests;
@@ -26,6 +29,8 @@ mod modules_tests;
 #[cfg(test)]
 mod page_tests;
 
+pub use keepout_pick::KeepoutPick;
+pub(crate) use keepout_pick::PICKED_KEEPOUT_TONE;
 pub(crate) use modules::designators_of;
 pub(crate) use panel_view::passes_find;
 pub use panel_view::{ModuleRow, ModulesPanelView};

@@ -77,6 +77,7 @@ pub use build::{
     name_carrying_ports, name_carrying_tips, net_extent_at, net_reaches_other_sheets, pin_detach,
     placement_contacts, placement_intent, point_on_segment, pt_key, wire_intent,
 };
+pub use build::{RenameRegroup, rename_regroup};
 pub use bus::{BusAnalysis, BusGeometry, BusGroup, BusLabelName, EntryAttachment, analyse_buses};
 
 mod incremental;

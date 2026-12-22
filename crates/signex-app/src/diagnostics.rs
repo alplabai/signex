@@ -306,6 +306,28 @@ pub fn rekey_entry_links<'a>(
     }
 }
 
+/// Whether `entry` is a row logged under `target` that offers `link`.
+pub fn is_linked_row(entry: &DiagnosticEntry, target: &str, link: &MessageLink) -> bool {
+    entry.link.as_ref() == Some(link) && entry.code == diagnostic_code_from_target(target)
+}
+
+/// The newest logged row under `target` that offers `link`.
+pub fn newest_linked_row(target: &str, link: &MessageLink) -> Option<DiagnosticEntry> {
+    let ring = entries().lock().expect("diagnostics mutex poisoned");
+    ring.iter()
+        .rev()
+        .find(|entry| is_linked_row(entry, target, link))
+        .cloned()
+}
+
+/// Take every logged row under `target` that offers `link` out of the ring,
+/// once what it says no longer holds (#4110). The panel's copy is retired
+/// by its owner.
+pub fn retire_linked_rows(target: &str, link: &MessageLink) {
+    let mut ring = entries().lock().expect("diagnostics mutex poisoned");
+    ring.retain(|entry| !is_linked_row(entry, target, link));
+}
+
 pub fn recent_entries() -> Vec<DiagnosticEntry> {
     entries()
         .lock()

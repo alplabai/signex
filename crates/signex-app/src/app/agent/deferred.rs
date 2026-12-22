@@ -526,6 +526,8 @@ fn refuse_waiting_during_checkout(app: &mut Signex, ticket: u64, id: &str, reaso
 }
 
 fn handle_check_finished(app: &mut Signex, finished: &CheckFinished) -> Task<Message> {
+    // Kept whether or not its caller is still answered (#4093).
+    app.land_drc_check_run(finished);
     let request = &finished.request;
     let caught = RequestMessages::begin();
     let before = app.change_snapshot();
@@ -714,7 +716,18 @@ fn run_waiting(
     {
         return (Waited::Request(refusal), Task::none());
     }
+    let socket = app.agent.waiting.contains_key(&ticket);
+    let watch = app.watch_run();
+    let label = app.client_step_label(command, args);
     let (outcome, task) = run(app);
+    // #4075: a socket request that waited for its reads names the group its
+    // run made and records it as the client's step, as one that did not
+    // wait. One that waits again keeps waiting.
+    let waits_again = matches!(outcome, CommandOutcome::Deferred { .. });
+    if socket && ended.is_none() && !waits_again {
+        let read = app.land_waited_client_run(command, outcome, (watch, label), origin);
+        return (Waited::Request(read), task);
+    }
     match ended {
         Some(why) => (Waited::RanAfterSessionEnded(outcome, why), task),
         None => (Waited::Ran(outcome), task),
@@ -770,7 +783,7 @@ fn answer_waiting(
                     };
                     (status, Some(reason), data)
                 }
-                Waited::Request(refusal) => refusal.into_verdict(),
+                Waited::Request(outcome) => outcome.into_channel_verdict(),
             };
             app.send_agent_reply(
                 waiting.id.as_deref(),

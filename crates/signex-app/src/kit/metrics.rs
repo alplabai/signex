@@ -47,6 +47,17 @@ pub const FIELD_GAP: f32 = 6.0;
 pub const FIELD_BORDER: f32 = 1.0;
 /// Edge of the search icon (`svg.i`).
 pub const SEARCH_ICON: f32 = 14.0;
+/// A field ending in a key cap: padding after the key cap.
+pub const FIELD_PAD_END: f32 = 4.0;
+/// A key cap inside a field: padding left and right of its text.
+pub const FIELD_KEY_CAP_PAD_X: f32 = 5.0;
+/// Width of a key cap's border.
+pub const KEY_CAP_BORDER: f32 = 1.0;
+/// A field collapsed to its icon button: its width, a little more than the
+/// field's height.
+pub const FIELD_BUTTON_WIDTH: f32 = 28.0;
+/// A field collapsed to its icon button: the gap to the control after it.
+pub const FIELD_BUTTON_GAP: f32 = 12.0;
 
 /// `.prm` row height.
 pub const FIELD_ROW_HEIGHT: f32 = 23.0;

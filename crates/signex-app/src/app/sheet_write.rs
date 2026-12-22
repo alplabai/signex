@@ -62,6 +62,29 @@ impl Signex {
         edits: BTreeMap<PathBuf, T>,
         commands: impl Fn(&SchematicSheet, &T) -> Vec<Command>,
     ) -> Result<usize, SheetWriteRefusal> {
+        write_sheets_as_group(self, write, edits, commands)
+    }
+
+    /// [`Self::write_sheets_as_group`] under `group`, a group the caller
+    /// minted for a run that also steps a board (#4146). A refusal leaves no
+    /// sheet entry of `group`.
+    pub(crate) fn write_sheets_in_group<T>(
+        &mut self,
+        write: &SheetWrite<'_>,
+        group: signex_engine::UndoGroupId,
+        edits: BTreeMap<PathBuf, T>,
+        commands: impl Fn(&SchematicSheet, &T) -> Vec<Command>,
+    ) -> Result<usize, SheetWriteRefusal> {
+        write_sheets_in_group(self, write, group, edits, commands)
+    }
+
+    fn write_sheets<T>(
+        &mut self,
+        write: &SheetWrite<'_>,
+        group: Option<signex_engine::UndoGroupId>,
+        edits: BTreeMap<PathBuf, T>,
+        commands: impl Fn(&SchematicSheet, &T) -> Vec<Command>,
+    ) -> Result<usize, SheetWriteRefusal> {
         let mut targets = Vec::with_capacity(edits.len());
         for (listed, edit) in edits {
             let path = self.resolve_held_spelling(listed.clone());
@@ -93,7 +116,7 @@ impl Signex {
             }
             targets.push((listed, path, tabless, edit));
         }
-        let group = self.mint_undo_group();
+        let group = group.unwrap_or_else(|| self.mint_undo_group());
         let mut changed: Vec<Changed> = Vec::new();
         for (listed, path, tabless, edit) in targets {
             if tabless
@@ -193,6 +216,25 @@ impl Signex {
         self.finish_schematic_mutation(active_patch, Some(run), true, true);
         self.refresh_panel_ctx();
     }
+}
+
+fn write_sheets_as_group<T>(
+    app: &mut Signex,
+    write: &SheetWrite<'_>,
+    edits: BTreeMap<PathBuf, T>,
+    commands: impl Fn(&SchematicSheet, &T) -> Vec<Command>,
+) -> Result<usize, SheetWriteRefusal> {
+    app.write_sheets(write, None, edits, commands)
+}
+
+fn write_sheets_in_group<T>(
+    app: &mut Signex,
+    write: &SheetWrite<'_>,
+    group: signex_engine::UndoGroupId,
+    edits: BTreeMap<PathBuf, T>,
+    commands: impl Fn(&SchematicSheet, &T) -> Vec<Command>,
+) -> Result<usize, SheetWriteRefusal> {
+    app.write_sheets(write, Some(group), edits, commands)
 }
 
 /// The files of `stamps` that differ now from their stamp at read time; a

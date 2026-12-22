@@ -431,3 +431,45 @@ fn a_socket_request_and_a_typing_run_never_share_a_step() {
         "{answer}"
     );
 }
+
+/// #4132: the step of an `apply_edits` call lists the call's edits as its
+/// sub-steps, and each object it touched names the edit that touched it.
+#[test]
+fn a_groups_sub_steps_are_listed_and_each_object_names_its_step() {
+    let mut app = app_at_work();
+    end_the_wire(&mut app);
+    let revision = app.document_state.engines[&path("b.snxsch")].revision();
+    let reply = call(
+        &mut app,
+        "apply_edits",
+        json!({
+            "document": doc("b.snxsch"),
+            "expect_revision": revision.to_string(),
+            "edits": [
+                {"id": "place_junction", "args": {"at": [20, 20]}},
+                {"id": "place_junction", "args": {"at": [30, 30]}}
+            ]
+        }),
+    );
+    assert_eq!(reply["status"], "answered", "{reply}");
+    let answered = reply["data"]["edit_steps"].as_array().expect("edit_steps");
+    let answer = provenance(&mut app, &doc("b.snxsch"), Some(revision));
+    let step = (steps(&answer).iter())
+        .find(|step| step["command"] == "apply_edits")
+        .expect("the call's step");
+    assert_eq!(step["group"], reply["data"]["group"], "{step}");
+    let subs = step["sub_steps"].as_array().expect("its sub-steps");
+    assert_eq!(subs.len(), 2, "{step}");
+    for (sub, edit) in subs.iter().zip(answered) {
+        assert_eq!(sub["step_id"], edit["step_id"]);
+        assert_eq!(sub["command"], "place_junction");
+        assert_eq!(sub["added"], edit["added"], "{step}");
+    }
+    for object in step["added"].as_array().expect("added") {
+        let id = &object["id"];
+        let by = (subs.iter())
+            .find(|sub| sub["added"].as_array().is_some_and(|ids| ids.contains(id)))
+            .expect("an edit added it");
+        assert_eq!(object["step_id"], by["step_id"], "{object}");
+    }
+}

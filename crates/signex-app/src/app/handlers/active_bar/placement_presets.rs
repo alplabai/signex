@@ -298,6 +298,7 @@ fn set_pending_power_port(app: &mut Signex, net_name: &str, lib_id: &str) -> Tas
             is_power: true,
             ref_text: None,
             val_text: None,
+            field_texts: Vec::new(),
             fields_autoplaced: false,
             fields_user_placed: false,
             dnp: false,

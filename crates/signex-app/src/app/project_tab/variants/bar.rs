@@ -5,14 +5,14 @@
 use iced::widget::{container, pick_list};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{MessageId, ids, t};
-use signex_widgets::chips::{ChipMetrics, chip};
+use signex_widgets::chips::{ChipMetrics, icon_chip};
 use signex_widgets::doc_tab_shell::{Footer, Toolbar};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{button, text};
 
 use super::super::ProjectTabMsg;
 use super::super::general::tab_message;
-use super::super::look::{ButtonKind, Glyph, text_button};
+use super::super::look::{ButtonKind, Glyph, glyph_handle, text_button};
 use super::super::table::{SP, TS};
 use super::{Manager, VariantManagerMsg};
 use crate::app::Message;
@@ -133,13 +133,15 @@ fn filter<'a>(m: &Manager<'_>) -> Element<'a, Message> {
         .boxed()
 }
 
-/// The Only rows that differ chip with its count.
+/// The Only rows that differ chip, led by the filter glyph, with its count
+/// (mockup row 32).
 fn only_differ<'a>(m: &Manager<'_>) -> Element<'a, Message> {
     let only_differ = m.tab.is_some_and(|tab| tab.variants_only_differ);
     let count = m
         .matrix()
         .map(|matrix| u32::try_from(matrix.differing_rows()).unwrap_or(u32::MAX));
-    chip(
+    icon_chip(
+        glyph_handle(Glyph::Filter),
         t!(m.i18n, ids::PROJECT_VARIANTS_ONLY_DIFFER),
         count,
         only_differ,

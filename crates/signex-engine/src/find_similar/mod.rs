@@ -126,9 +126,10 @@ fn val(property: SimilarProperty, value: impl Into<String>) -> SimilarValue {
 /// The human name of an object kind.
 pub fn kind_label(kind: SelectedKind) -> &'static str {
     match kind {
-        SelectedKind::Symbol | SelectedKind::SymbolRefField | SelectedKind::SymbolValField => {
-            "Symbol"
-        }
+        SelectedKind::Symbol
+        | SelectedKind::SymbolRefField
+        | SelectedKind::SymbolValField
+        | SelectedKind::SymbolParamField => "Symbol",
         SelectedKind::Wire => "Wire",
         SelectedKind::Bus => "Bus",
         SelectedKind::BusEntry => "Bus entry",
@@ -157,6 +158,9 @@ pub fn describe(sheet: &SchematicSheet, item: &SelectedItem) -> String {
             .iter()
             .find(|s| s.uuid == item.uuid)
             .map(|s| s.reference.clone()),
+        SelectedKind::SymbolParamField => sheet
+            .field_text_by_id(item.uuid)
+            .map(|(s, _)| s.reference.clone()),
         SelectedKind::Label => sheet
             .labels
             .iter()
@@ -285,11 +289,16 @@ fn entries(sheet: &SchematicSheet) -> Vec<(SelectedItem, Vec<SimilarValue>)> {
 /// the item is not on the sheet. A symbol's reference and value fields stand
 /// for the symbol.
 pub fn properties_of(sheet: &SchematicSheet, item: &SelectedItem) -> Vec<SimilarValue> {
-    let kind = match item.kind {
-        SelectedKind::SymbolRefField | SelectedKind::SymbolValField => SelectedKind::Symbol,
-        other => other,
+    let wanted = match item.kind {
+        SelectedKind::SymbolRefField | SelectedKind::SymbolValField => {
+            SelectedItem::new(item.uuid, SelectedKind::Symbol)
+        }
+        SelectedKind::SymbolParamField => match sheet.part_of_item(item) {
+            Some(part) => SelectedItem::new(part, SelectedKind::Symbol),
+            None => return Vec::new(),
+        },
+        _ => *item,
     };
-    let wanted = SelectedItem::new(item.uuid, kind);
     entries(sheet)
         .into_iter()
         .find_map(|(i, props)| (i == wanted).then_some(props))

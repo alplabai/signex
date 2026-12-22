@@ -5,7 +5,7 @@
 use std::cell::{Cell, RefCell};
 
 use iced::advanced::graphics::geometry::Renderer as GeometryRenderer;
-use iced::widget::canvas::{self, Action, Frame, Geometry, Path, Stroke};
+use iced::widget::canvas::{self, Action, Frame, Geometry};
 use iced::{Color, Point, Rectangle, Renderer, Size, Theme, mouse};
 use signex_gfx::primitive::text::TextSizePolicy;
 use signex_gfx::scene::{DirtyFlags, Scene};
@@ -17,12 +17,14 @@ use signex_types::theme::CanvasColors;
 
 use super::highlight::{framed_boxes, highlight_boxes, union};
 use super::sheet_frame::sheet_frame;
+use super::style::{
+    HighlightMark, HighlightStyle, SheetStyle, highlight_marks_tinted, paint_highlights,
+};
 use super::{ViewedDocument, ViewerMsg, ViewerState};
 use crate::canvas::grid::GRID_SIZES_MM;
 use crate::canvas::paper::{FrameInk, PaperLook, paint_paper_and_grid, paint_sheet_frame};
 use crate::canvas::{Camera, WheelMode};
 use crate::preview_gesture::{GestureInput, PreviewView};
-use crate::render_config::GridStyle;
 use crate::renderer_scene_canvas::{SceneDrawOptions, draw_scene_with_world_to_screen};
 use crate::schematic_runtime::{
     SceneOverrides, ScreenTransform, build_schematic_scene, draw_built_scene,
@@ -32,9 +34,7 @@ use crate::styles::Spacing;
 /// Clear space kept around the fitted extent, px.
 const FIT_MARGIN: f32 = Spacing::DEFAULT.l;
 /// How far a highlight's outline stands off its object, px.
-const HIGHLIGHT_PAD: f32 = Spacing::DEFAULT.xs;
-/// The highlight outline's width, px.
-const HIGHLIGHT_STROKE: f32 = 2.0;
+pub(super) const HIGHLIGHT_PAD: f32 = Spacing::DEFAULT.xs;
 /// The extent a document with nothing to fit is shown at, mm.
 const EMPTY_EXTENT_MM: [f64; 4] = [0.0, 0.0, 100.0, 100.0];
 
@@ -62,6 +62,10 @@ pub(super) struct DrawnAt {
     path: u64,
     revision: u64,
     highlights: u64,
+    highlight_style: HighlightStyle,
+    highlight_tint_alpha: f32,
+    sheet_style: SheetStyle,
+    overlays: u64,
 }
 
 /// A key of the highlighted uuids, so a new highlight redraws.
@@ -181,14 +185,19 @@ impl DocumentViewer<'_> {
     /// A board's render snapshot, built once per drawing; `None` for a sheet.
     fn board_snapshot(&self) -> Option<PcbSnapshot> {
         match self.document {
-            ViewedDocument::Schematic(_) | ViewedDocument::SchematicAt(..) => None,
+            ViewedDocument::Schematic(_)
+            | ViewedDocument::SchematicAt(..)
+            | ViewedDocument::Symbol(_)
+            | ViewedDocument::Footprint(_) => None,
             ViewedDocument::Board(board) => Some(PcbSnapshot::from_board(board)),
         }
     }
 
     /// The whole document's extent, mm: for a sheet, what the editor's Fit
     /// frames (`SchematicSheet::content_bounds`, its paper when nothing is
-    /// drawn); for a board, the drawn extent of `board`, the board's snapshot.
+    /// drawn); for a board, the drawn extent of `board`, the board's snapshot;
+    /// for a symbol, its body with its pins; for a footprint, its pads,
+    /// courtyard, silk and fab.
     fn document_extent(&self, board: Option<&PcbSnapshot>) -> Option<[f64; 4]> {
         match self.document {
             ViewedDocument::Schematic(sheet) | ViewedDocument::SchematicAt(sheet, _) => {
@@ -207,6 +216,8 @@ impl DocumentViewer<'_> {
                     f64::from(bounds.y + bounds.height),
                 ])
             }
+            ViewedDocument::Symbol(lib) => Some(super::parts::symbol_extent(lib)),
+            ViewedDocument::Footprint(model) => super::parts::footprint_extent(model),
         }
     }
 
@@ -311,6 +322,10 @@ impl DocumentViewer<'_> {
             path: path_key(self.document.path()),
             revision: self.revision,
             highlights: highlight_key(&self.state.highlighted),
+            highlight_style: self.state.highlight_style,
+            highlight_tint_alpha: self.state.highlight_tint_alpha(),
+            sheet_style: self.state.sheet_style,
+            overlays: self.state.overlay_revision,
         }
     }
 
@@ -320,6 +335,8 @@ impl DocumentViewer<'_> {
                 std::ptr::from_ref(sheet) as usize
             }
             ViewedDocument::Board(board) => std::ptr::from_ref(board) as usize,
+            ViewedDocument::Symbol(lib) => std::ptr::from_ref(lib) as usize,
+            ViewedDocument::Footprint(model) => std::ptr::from_ref(model) as usize,
         }
     }
 
@@ -360,6 +377,10 @@ impl DocumentViewer<'_> {
                 );
                 Some(scene)
             }
+            ViewedDocument::Symbol(lib) => {
+                crate::library::primitive_scene::symbol_scene(lib, &self.colors)
+            }
+            ViewedDocument::Footprint(model) => Some(model.scene()),
         }
     }
 
@@ -370,59 +391,83 @@ impl DocumentViewer<'_> {
         let boxes = highlight_boxes(self.document, &self.state.highlighted);
         let board = self.board_snapshot();
         let camera = self.camera_over(size, &boxes, board.as_ref(), framed);
-        let scene = self.scene_over(camera, size, board.as_ref());
         match self.document {
             ViewedDocument::Schematic(sheet) | ViewedDocument::SchematicAt(sheet, _) => {
+                let scene = self.scene_over(camera, size, board.as_ref());
                 let path = self.document.path();
-                paint_sheet_backdrop(frame, sheet, path, camera, &self.colors);
+                let style = self.state.sheet_style;
+                paint_sheet_backdrop(frame, sheet, path, camera, &self.colors, style);
                 if let Some(scene) = &scene {
                     draw_built_scene(frame, scene, &transform(camera), Point::ORIGIN);
                 }
             }
             ViewedDocument::Board(_) => {
-                frame.fill_rectangle(Point::ORIGIN, size, color(self.colors.background));
-                if let Some(scene) = &scene {
-                    let text = TextSizePolicy::UNCLAMPED;
-                    let options = SceneDrawOptions {
-                        scale_px_per_mm: camera.scale,
-                        device_px_per_logical_px: 1.0,
-                        text_min_px: text.min_px,
-                        text_max_px: text.max_px,
-                        frame_origin: Point::ORIGIN,
-                    };
-                    draw_scene_with_world_to_screen(
-                        frame,
-                        scene,
-                        |p| camera.to_screen(f64::from(p[0]), f64::from(p[1])),
-                        options,
-                    );
-                }
+                let scene = self.scene_over(camera, size, board.as_ref());
+                paint_board(frame, scene.as_ref(), camera, &self.colors);
+            }
+            ViewedDocument::Symbol(lib) => {
+                let style = self.state.sheet_style;
+                super::parts::paint_viewed_symbol(frame, lib, &self.colors, style, camera);
+            }
+            ViewedDocument::Footprint(model) => {
+                super::parts::paint_viewed_footprint(frame, model, &self.colors, camera);
             }
         }
-        let outline = Stroke::default()
-            .with_width(HIGHLIGHT_STROKE)
-            .with_color(color(self.colors.selection));
-        for b in &boxes {
-            let min = camera.to_screen(b[0], b[1]);
-            let max = camera.to_screen(b[2], b[3]);
-            let corner = Point::new(min.x - HIGHLIGHT_PAD, min.y - HIGHLIGHT_PAD);
-            let size = Size::new(
-                max.x - min.x + 2.0 * HIGHLIGHT_PAD,
-                max.y - min.y + 2.0 * HIGHLIGHT_PAD,
-            );
-            frame.stroke(&Path::rectangle(corner, size), outline);
-        }
+        paint_highlights(frame, &self.marks(camera, &boxes));
+        let overlays =
+            super::overlays::placed(self.document, &self.state.overlays, camera, &self.colors);
+        crate::canvas_overlays::draw(frame, &overlays);
+    }
+
+    /// The highlights of `boxes` (mm) as the state's style draws them.
+    pub(super) fn marks(&self, camera: ViewCamera, boxes: &[[f64; 4]]) -> Vec<HighlightMark> {
+        let ink = color(self.colors.selection);
+        let (style, alpha) = (
+            self.state.highlight_style,
+            self.state.highlight_tint_alpha(),
+        );
+        highlight_marks_tinted(boxes, camera, style, ink, alpha)
     }
 }
 
+/// A board: its backdrop, then its `scene` through `camera`.
+fn paint_board(
+    frame: &mut Frame,
+    scene: Option<&Scene>,
+    camera: ViewCamera,
+    colors: &CanvasColors,
+) {
+    let size = frame.size();
+    frame.fill_rectangle(Point::ORIGIN, size, color(colors.background));
+    let Some(scene) = scene else {
+        return;
+    };
+    let text = TextSizePolicy::UNCLAMPED;
+    let options = SceneDrawOptions {
+        scale_px_per_mm: camera.scale,
+        device_px_per_logical_px: 1.0,
+        text_min_px: text.min_px,
+        text_max_px: text.max_px,
+        frame_origin: Point::ORIGIN,
+    };
+    draw_scene_with_world_to_screen(
+        frame,
+        scene,
+        |p| camera.to_screen(f64::from(p[0]), f64::from(p[1])),
+        options,
+    );
+}
+
 /// The sheet under its objects, as the schematic editor paints it: backdrop,
-/// paper, border, grid, then the sheet frame and title block.
+/// paper, border, grid, then the sheet frame and title block, unless the
+/// `style` leaves them out.
 pub(super) fn paint_sheet_backdrop<R: GeometryRenderer>(
     frame: &mut canvas::Frame<R>,
     sheet: &SchematicSheet,
     path: Option<&std::path::Path>,
     camera: ViewCamera,
     colors: &CanvasColors,
+    style: SheetStyle,
 ) {
     let size = frame.size();
     let bounds = Rectangle::new(Point::ORIGIN, size);
@@ -438,12 +483,15 @@ pub(super) fn paint_sheet_backdrop<R: GeometryRenderer>(
         grid: color(colors.grid),
         grid_visible: true,
         grid_mm: GRID_SIZES_MM[1],
-        grid_style: GridStyle::default(),
+        grid_style: style.grid_style(),
         device_px_per_logical_px: 1.0,
         border: paper != backdrop,
         fine_dots: true,
     };
     paint_paper_and_grid(frame, &editor_camera, bounds, (w as f32, h as f32), &look);
+    if !style.shows_frame() {
+        return;
+    }
     let ink = FrameInk {
         line: frame_line_ink(colors),
         text: color(colors.body),

@@ -29,10 +29,10 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use signex_types::schematic::{ChildSheet, SchDrawing, SchematicSheet};
+use signex_types::schematic::SchematicSheet;
 use uuid::Uuid;
 
-use super::drag_layers::{DragFrame, split_ghost};
+use super::drag_layers::{DragFrame, for_each_sheet_kind, split_ghost};
 
 /// The ids of one kind of item of the pre-move sheet, by position.
 #[derive(Debug)]
@@ -73,42 +73,23 @@ impl KindIds {
     }
 }
 
-/// The ids of the pre-move sheet, found once per drag.
+/// The ids of the pre-move sheet, found once per drag: one index per item
+/// list of `for_each_sheet_kind`, by the list's name.
 #[derive(Debug)]
 pub(super) struct BaseIds {
-    symbols: KindIds,
-    wires: KindIds,
-    junctions: KindIds,
-    labels: KindIds,
-    child_sheets: KindIds,
-    no_connects: KindIds,
-    text_notes: KindIds,
-    buses: KindIds,
-    bus_entries: KindIds,
-    drawings: KindIds,
-    no_erc_directives: KindIds,
-    directives: KindIds,
+    kinds: HashMap<&'static str, KindIds>,
 }
 
 impl BaseIds {
     pub(super) fn of(base: &SchematicSheet) -> Self {
-        Self {
-            symbols: KindIds::of(&base.symbols, |s| s.uuid),
-            wires: KindIds::of(&base.wires, |w| w.uuid),
-            junctions: KindIds::of(&base.junctions, |j| j.uuid),
-            labels: KindIds::of(&base.labels, |l| l.uuid),
-            child_sheets: KindIds::of(&base.child_sheets, |c: &ChildSheet| c.uuid),
-            no_connects: KindIds::of(&base.no_connects, |n| n.uuid),
-            text_notes: KindIds::of(&base.text_notes, |t| t.uuid),
-            buses: KindIds::of(&base.buses, |b| b.uuid),
-            bus_entries: KindIds::of(&base.bus_entries, |b| b.uuid),
-            drawings: KindIds::of(&base.drawings, SchDrawing::uuid),
-            no_erc_directives: KindIds::of(&base.no_erc_directives, |d| d.uuid),
-            directives: KindIds::of(
-                &base.directives,
-                signex_types::schematic::SchDirective::uuid,
-            ),
+        let mut kinds = HashMap::new();
+        macro_rules! kind {
+            ($name:ident, $($list:ident).+, $id:expr) => {
+                kinds.insert(stringify!($name), KindIds::of(&base.$($list).+, $id))
+            };
         }
+        for_each_sheet_kind!(kind);
+        Self { kinds }
     }
 }
 
@@ -196,34 +177,25 @@ pub(super) fn try_split_ghost_walk(
         ..SchematicSheet::default()
     };
     macro_rules! kind {
-        ($field:ident, $id:expr) => {
+        ($name:ident, $($list:ident).+, $id:expr) => {
             if !walk_kind(
-                &base.$field,
-                &ghost.$field,
+                &base.$($list).+,
+                &ghost.$($list).+,
                 $id,
-                &ids.$field,
+                ids.kinds.get(stringify!($name))?,
                 &mut skip,
-                &mut moving.$field,
+                &mut moving.$($list).+,
             ) {
                 return None;
             }
         };
     }
-    kind!(symbols, |s: &signex_types::schematic::Symbol| s.uuid);
-    kind!(wires, |w: &signex_types::schematic::Wire| w.uuid);
-    kind!(junctions, |j: &signex_types::schematic::Junction| j.uuid);
-    kind!(labels, |l: &signex_types::schematic::Label| l.uuid);
-    kind!(child_sheets, |c: &ChildSheet| c.uuid);
-    kind!(no_connects, |n: &signex_types::schematic::NoConnect| n.uuid);
-    kind!(text_notes, |t: &signex_types::schematic::TextNote| t.uuid);
-    kind!(buses, |b: &signex_types::schematic::Bus| b.uuid);
-    kind!(bus_entries, |b: &signex_types::schematic::BusEntry| b.uuid);
-    kind!(drawings, SchDrawing::uuid);
-    kind!(directives, signex_types::schematic::SchDirective::uuid);
-    kind!(
-        no_erc_directives,
-        |d: &signex_types::schematic::NoErcDirective| d.uuid
-    );
+    for_each_sheet_kind!(kind);
+    // The typed sheet entries come with the ghost, as in the full split.
+    moving
+        .harness
+        .entry_types
+        .clone_from(&ghost.harness.entry_types);
     Some(DragFrame {
         moving: Rc::new(moving),
         skip: Rc::new(skip),

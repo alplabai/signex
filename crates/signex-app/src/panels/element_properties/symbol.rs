@@ -86,13 +86,19 @@ pub(super) fn push_symbol_sections<'a>(
     );
 
     // Parameters section: the custom fields of the instance, each edited
-    // in place and committed on Enter.
-    let params: Vec<(String, String)> = ctx
+    // in place and committed on Enter, with an eye for its text on the
+    // sheet (#4070).
+    let shown_prefix = signex_engine::info_keys::PARAM_SHOWN_PREFIX;
+    let is_shown = |name: &str| {
+        let key = format!("{shown_prefix}{name}");
+        ctx.selection_info.iter().any(|(k, _)| *k == key)
+    };
+    let params: Vec<super::placed_rows::PartParameterRow> = ctx
         .selection_info
         .iter()
         .filter_map(|(k, v)| {
             k.strip_prefix("Param: ")
-                .map(|name| (name.to_string(), v.clone()))
+                .map(|name| (name.to_string(), v.clone(), is_shown(name)))
         })
         .collect();
     col = super::placed_rows::push_parameters_section(col, ctx, params, look);

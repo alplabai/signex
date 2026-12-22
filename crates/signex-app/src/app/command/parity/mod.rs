@@ -169,11 +169,11 @@ fn derive_apply_edits(rows: &mut [Row]) {
             read.extend(row.inputs.iter().copied());
         }
     }
-    if let Some(row) = rows
-        .iter_mut()
-        .find(|row| row.id == "apply_edits" && row.form == Form::Operand)
-    {
-        row.inputs.extend(read);
+    // `preview_edits` runs the same handlers on a copy of the sheet.
+    for row in rows.iter_mut().filter(|row| {
+        matches!(row.id, "apply_edits" | "preview_edits") && row.form == Form::Operand
+    }) {
+        row.inputs.extend(read.iter().copied());
         row.basis = Basis::Handler;
     }
 }

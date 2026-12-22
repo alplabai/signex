@@ -13,21 +13,34 @@ mod context_read;
 mod dispatch;
 mod documents;
 mod escape;
+mod file_drop;
+pub(crate) use file_drop::extension_file_drop;
 mod graphite;
 mod host;
 mod id;
 mod lease;
+mod legends;
 mod localize;
 mod message;
+mod overlays;
 pub mod points;
 mod prefs;
+mod requester;
 pub mod requests;
+mod reveal;
 mod shown;
 mod slots;
 mod surfaces;
 mod task_guard;
 mod title_bar_press;
 mod view;
+mod writes;
+// Opening Project Options at an extension's section, and telling it a save
+// wrote its project data (#3902, #3901).
+mod project_data_saved;
+mod project_options_open;
+pub use project_data_saved::ProjectDataSaved;
+pub use project_options_open::project_options_request;
 
 pub use context::{
     ActiveProject, ContextChanged, DocumentKind, ExtensionContext, FocusedDocument, SelectedObject,
@@ -50,6 +63,20 @@ pub use title_bar_press::{TitleBarBodyPressed, TitleBarItemInvoked, TitleBarItem
 pub use view::{
     ExtensionView, Page, PanelHeader, ProjectDataView, StatusReadout, TitleBarView, ViewContext,
 };
+// Who started a request, and what an extension writes (#4043, #4045).
+pub use requester::{PermissionClass, Requester};
+pub use writes::{
+    BoardCommandsApplied, BoardCommandsRequest, DocumentContentReplaced, DocumentOpened,
+    DocumentSaved, LibraryContent, WriteRefused, open_document_from_content,
+    replace_document_content, save_document, submit_board_commands,
+};
+// A new part in one library write (#4126).
+pub use writes::{LibraryPartAdded, NewPart, NewPartRequest, add_library_part};
+// Moving the view to objects an extension names (#3896).
+pub use reveal::{ObjectsRevealed, RevealRefused, reveal_objects};
+// The close and quit hook (#3897).
+pub(crate) mod close_check;
+pub use close_check::{CloseReviewRequested, Closing, UnreviewedWork, UnreviewedWorkReply};
 // The one extension id rule, the catalog row types a command is added with,
 // and its handler's refusal.
 pub use signex_commands::catalog::{CommandFlags, CommandMetadata};
@@ -127,8 +154,44 @@ pub trait Extension: Send + 'static {
     fn document_lease(&self, _request: &EditRequest<'_>) -> Result<(), LeaseRefused> {
         Ok(())
     }
+
+    /// The synchronous close and quit hook (#3897), asked through the
+    /// default [`Extension::unreviewed_work_later`]. `Some` says the
+    /// extension holds work the person has not reviewed. Unbounded: the
+    /// host cannot stop a call that never returns, and the application
+    /// waits with it. Holds nothing by default.
+    #[deprecated(
+        note = "implement `unreviewed_work_later`, whose answer the host waits for at most 200 ms (#4149)"
+    )]
+    fn unreviewed_work(&self, _closing: &Closing<'_>) -> Option<UnreviewedWork> {
+        None
+    }
+
+    /// The close and quit hook (#3897, #4149): asked when a project closes
+    /// or the application quits. Answer through `reply`, now or later:
+    /// `Some` says the extension holds work the person has not reviewed,
+    /// and the application then shows one prompt listing every such
+    /// reason, with Review, Close anyway and Cancel. It never blocks the
+    /// close by itself, and Close anyway always closes. The host waits at
+    /// most 200 ms from the ask; a panic, an answer after that, or a reply
+    /// dropped unanswered counts as no work, and the close goes on. Called
+    /// inside the update loop with `&self`: never block here; keep `reply`
+    /// and send it when the answer is known. By default answers what
+    /// [`Extension::unreviewed_work`] returns, which holds nothing.
+    fn unreviewed_work_later(&self, closing: &Closing<'_>, reply: UnreviewedWorkReply) {
+        #[allow(
+            deprecated,
+            reason = "the default asks the synchronous hook, so an extension written before #4149 keeps working"
+        )]
+        let work = self.unreviewed_work(closing);
+        reply.send(work);
+    }
 }
 
+#[cfg(test)]
+pub(crate) mod close_check_tests;
+#[cfg(test)]
+pub(crate) mod close_deferred_tests;
 #[cfg(test)]
 mod command_tests;
 #[cfg(test)]
@@ -136,9 +199,15 @@ mod context_tests;
 #[cfg(test)]
 mod escape_tests;
 #[cfg(test)]
+mod file_drop_tests;
+#[cfg(test)]
+mod legends_tests;
+#[cfg(test)]
 mod listing_tests;
 #[cfg(test)]
 mod marks_tests;
+#[cfg(test)]
+mod overlays_tests;
 #[cfg(test)]
 mod page_tests;
 #[cfg(test)]
@@ -167,3 +236,19 @@ pub(crate) mod test_project_data;
 mod tests;
 #[cfg(test)]
 mod title_bar_press_tests;
+
+// Keys for the extension view that has the keyboard, and the dock tab
+// strip of a lone panel (#4151).
+mod keys;
+pub use keys::KeyPress;
+#[cfg(test)]
+mod keys_tests;
+#[cfg(test)]
+mod panel_pointer_tests;
+#[cfg(test)]
+mod tab_strip_tests;
+
+// The width an extension panel asks its side dock to open at (#4152).
+mod dock_width;
+#[cfg(test)]
+mod dock_width_tests;

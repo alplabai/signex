@@ -181,7 +181,8 @@ field histories undo_groups
 field histories next_undo_group
 field histories undo_depth
 
-# what: the agent journal.
+# what: the agent journal, and the command refusal slot of the open and
+#   create commands (#4064; its writers are `impl DocumentState` methods).
 # evidence: 33 on 30d8fe0e024, mostly app/command/agent_edits/ (35 on
 #   0210bd8e81e; the agent-step records go through
 #   DocumentState::record_agent_step since #3895, so the copies in
@@ -191,6 +192,7 @@ field histories undo_depth
 # principle: the agent journal is core state (ADR-0006 slice table, #2178).
 group agent_journal 33
 field agent_journal agent_edits
+field agent_journal command_refusal
 
 # what: the kept ERC check runs, the ERC run state and results (#2448), the
 #   machine's rule set (#2448) and the board DRC run state (#2449).

@@ -1,5 +1,6 @@
 //! The layout rule edits (#3666): `set_net_drawing_policy`,
-//! `set_sheet_rule`, `add_sheet_keepout` and `remove_sheet_keepout`. Each
+//! `set_sheet_rule`, `add_sheet_keepout`, `remove_sheet_keepout` and
+//! `resize_sheet_keepout`. Each
 //! is one step of the project's rule history (the Rules tab's and the ERC
 //! dialog's), stored as a Rules tab edit stores one: a project that stores
 //! no rules has this machine's stored first, in the same step.
@@ -167,14 +168,10 @@ pub(crate) fn add_sheet_keepout(app: &mut Signex, args: &CommandArgs) -> Ran {
         Ok(scope) => scope,
         Err(ran) => return ran,
     };
-    let mut place = [0.0; 4];
-    for (value, name) in place.iter_mut().zip(["x", "y", "w", "h"]) {
-        match number(args, name) {
-            Ok(mm) => *value = mm,
-            Err(ran) => return ran,
-        }
-    }
-    let [x, y, w, h] = place;
+    let [x, y, w, h] = match keepout_place(args) {
+        Ok(place) => place,
+        Err(ran) => return ran,
+    };
     let keepout = Keepout {
         name: text(args, "name").to_string(),
         x,
@@ -198,6 +195,39 @@ pub(crate) fn remove_sheet_keepout(app: &mut Signex, args: &CommandArgs) -> Ran 
     };
     let name = text(args, "name");
     sheet_edit(app, id, args, |rules| rules.remove_keepout(&scope, name))
+}
+
+/// `resize_sheet_keepout {document, applies, name, x, y, w, h, dry_run?}`:
+/// the keepout placed anew in its rule, the edit a keepout grip drop on the
+/// canvas makes (`LayoutRules::set_keepout_place`), its name and its place
+/// in the rule kept.
+pub(crate) fn resize_sheet_keepout(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let id = match named_project(app, args) {
+        Ok(id) => id,
+        Err(ran) => return ran,
+    };
+    let scope = match applies(args) {
+        Ok(scope) => scope,
+        Err(ran) => return ran,
+    };
+    let place = match keepout_place(args) {
+        Ok(place) => place,
+        Err(ran) => return ran,
+    };
+    let name = text(args, "name");
+    sheet_edit(app, id, args, |rules| {
+        rules.set_keepout_place(&scope, name, place)
+    })
+}
+
+/// The `x`, `y`, `w`, `h` operands in mm, or the refusal of the first bad
+/// one.
+fn keepout_place(args: &CommandArgs) -> Result<[f64; 4], Ran> {
+    let mut place = [0.0; 4];
+    for (value, name) in place.iter_mut().zip(["x", "y", "w", "h"]) {
+        *value = number(args, name)?;
+    }
+    Ok(place)
 }
 
 /// Run a sheet rule edit and answer with the sheet rules it leaves.

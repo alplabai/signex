@@ -91,8 +91,21 @@ pub(super) fn board_app(dir: &tempfile::TempDir, board: PcbBoard) -> (Signex, Pa
     (app, path)
 }
 
+/// The `region` operand of the 12 mm square round the model's zero, written
+/// in the board's edit frame (from its origin, Y up), as `render_view` takes
+/// a board's region (#4103).
+pub(super) fn square_round_zero(app: &Signex, path: &Path) -> String {
+    let origin = (app.document_state.pcb_board(path))
+        .expect("the board is open")
+        .options
+        .origin;
+    let a = origin.to_user(Point::new(-HALF_MM, -HALF_MM));
+    let b = origin.to_user(Point::new(HALF_MM, HALF_MM));
+    format!("region={},{},{},{}", a.x, a.y, b.x, b.y)
+}
+
 fn render(app: &mut Signex, path: &Path) -> image::RgbaImage {
-    let region = format!("region={0},{0},{1},{1}", -HALF_MM, HALF_MM);
+    let region = square_round_zero(app, path);
     let size = SIDE.to_string();
     let rendered = answer(
         app,
@@ -141,15 +154,52 @@ fn a_board_with_only_silkscreen_renders() {
     board.graphics.push(silk_line());
     let (mut app, path) = board_app(&dir, board);
     let rendered = answer(&mut app, &[&document(&path)]);
-    // A board's `region` and `bounds` are in its stored frame, and say so
-    // (`docs/CLI.md`, "Board coordinates").
-    assert_eq!(rendered["frame"], "stored", "{}", rendered["region"]);
+    // A board's `region` and `bounds` are in its edit frame, and say so
+    // (#4103, `docs/CLI.md`, "Board coordinates").
+    assert_eq!(rendered["frame"], "edit", "{}", rendered["region"]);
     let image = image_of(&rendered);
     let ground = *image.get_pixel(0, 0);
     assert!(
         image.pixels().any(|p| *p != ground),
         "the silkscreen is drawn"
     );
+}
+
+/// #4103: a board's `region` is taken and `region` and `bounds` are
+/// answered in the edit frame, from the board origin with Y up, as every
+/// other board answer; the square drawn is the stored one it stands for.
+#[test]
+fn a_board_render_takes_and_answers_its_region_in_the_edit_frame() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut board = board();
+    board.options.origin = signex_types::pcb_origin::BoardOrigin::new(Point::new(20.0, 30.0));
+    let (mut app, path) = board_app(&dir, board);
+    // The stored square (-6, -6)-(6, 6) is (-26, 24)-(-14, 36) from the
+    // origin (20, 30) with Y up.
+    assert_eq!(
+        square_round_zero(&app, &path),
+        "region=-26,36,-14,24",
+        "the helper writes the edit frame"
+    );
+    let size = SIDE.to_string();
+    let rendered = answer(
+        &mut app,
+        &[
+            &document(&path),
+            "region=-26,24,-14,36",
+            &format!("width={size}"),
+            &format!("height={size}"),
+        ],
+    );
+    assert_eq!(rendered["frame"], "edit", "{rendered}");
+    let rect = json!({"min": [-26.0, 24.0], "max": [-14.0, 36.0]});
+    assert_eq!(rendered["region"], rect, "{}", rendered["region"]);
+    assert_eq!(rendered["bounds"], rect, "a square image shows the square");
+    // The stored square is what is drawn: the silkscreen line at stored
+    // y = -3 mm is inked.
+    let image = image_of(&rendered);
+    let silk = at(&image, 0.0, -3.0);
+    assert!(!near(silk, at(&image, 4.0, 4.0)), "silk drawn: {silk:?}");
 }
 
 /// ADR-0006: a query reads the document, not another driver's view. A

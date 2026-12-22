@@ -57,7 +57,7 @@ fn an_agents_color_net_is_one_labelled_step_the_persons_undo_takes() {
     let edits = &app.document_state.agent_edits;
     assert_eq!(
         edits.labels.get(&group).map(String::as_str),
-        Some("Agent: color_net on b.snxsch")
+        Some("Command client: color_net on b.snxsch")
     );
     assert_eq!(edits.origins.get(&group), Some(&Origin::agent(Some(PID))));
     // The reply says the group, so the agent can name it in `revert`.
@@ -74,9 +74,9 @@ fn an_agents_color_net_is_one_labelled_step_the_persons_undo_takes() {
     assert_eq!(net_colors(&app, "b.snxsch"), 0);
     assert_eq!(undo_position(&app, "b.snxsch"), depth);
     assert!(
-        said_since(mark)
-            .iter()
-            .any(|m| m == "Undone: Agent: color_net on b.snxsch (agent, pid 7771)"),
+        said_since(mark).iter().any(
+            |m| m == "Undone: Command client: color_net on b.snxsch (command client, pid 7771)"
+        ),
         "{:?}",
         said_since(mark)
     );
@@ -148,7 +148,7 @@ fn clear_all_net_colors_is_a_labelled_step_like_color_net() {
             .labels
             .get(&group)
             .map(String::as_str),
-        Some("Agent: clear_all_net_colors on b.snxsch")
+        Some("Command client: clear_all_net_colors on b.snxsch")
     );
     assert!(app.apply_engine_undo(false));
     assert!(net_colors(&app, "b.snxsch") > 0, "the colour is back");

@@ -56,6 +56,8 @@ pub enum EngineError {
         height: f64,
         min_mm: f64,
     },
+    #[error("a sheet symbol's top-left corner must be a finite point, got ({x}, {y})")]
+    InvalidChildSheetPosition { x: f64, y: f64 },
     #[error(
         "sheet symbol '{sheet}' cannot take that size, these entries would fall off its border: {}; move them first or choose a larger size",
         entries.join(", ")
@@ -89,6 +91,13 @@ pub enum EngineError {
     TimingDiagramMirrorRefused,
     #[error("the selection holds a coordinate that is not a finite number; it was not copied")]
     NonFiniteCoordinate,
+    /// A move whose result a sheet could not store (#4028): an offset that
+    /// is not a finite number, or one that takes a coordinate past the
+    /// file's integer nanometre range. Refused before anything moves.
+    #[error(
+        "move refused, the offset would take the selection outside the range a sheet can store (about ±9.2e12 mm); nothing was moved"
+    )]
+    CoordinateOutOfRange,
     #[error("a wire width must be a finite number of at least 0 mm, got {0}")]
     InvalidWireWidth(f64),
     #[error("a bus width must be a finite number of at least 0 mm, got {0}")]

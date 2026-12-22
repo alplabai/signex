@@ -10,7 +10,7 @@ use signex_widgets::{Label, button, raw, text, tooltip};
 
 use crate::kit::chrome_faces::buttons::pill_control;
 use crate::kit::inset;
-use crate::kit::surface::{fill, framed, rounded_fill};
+use crate::kit::surface::{canvas_shell, fill, rounded_fill};
 use crate::kit::svg_glyph::glyph_ink;
 
 use crate::styles::tokens::resolve;
@@ -51,14 +51,6 @@ pub fn pill_size() -> (f32, f32) {
 /// zoom pill, one control wide.
 pub fn home_size() -> (f32, f32) {
     (MINI + 2.0 * SHELL_INSET, MINI + 2.0 * SHELL_INSET)
-}
-
-/// The pill's shell: raised fill, hairline border, button radius. The
-/// orientation tile above the pill wears it too (mockup row 194).
-pub fn shell_style(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let raised = resolve(tokens).raised;
-    let line = ti(tokens.border);
-    framed(Some(raised), line, Radii::GRAPHITE.button)
 }
 
 /// What the pill's controls send.
@@ -207,7 +199,7 @@ pub fn view_with<'a, M: Clone + 'a>(
         .padding(PAD)
         .width(w)
         .height(h)
-        .style(shell_style(tokens))
+        .style(canvas_shell(tokens))
         .boxed()
 }
 
@@ -243,7 +235,7 @@ pub fn home_view<'a, M: Clone + 'a>(
         .padding(PAD)
         .width(w)
         .height(h)
-        .style(shell_style(tokens))
+        .style(canvas_shell(tokens))
         .boxed()
 }
 

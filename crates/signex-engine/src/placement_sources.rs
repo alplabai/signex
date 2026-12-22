@@ -108,13 +108,13 @@ impl Engine {
         let mut symbol = doc.symbols.iter().find(|s| s.uuid == id)?.clone();
         let origin = symbol.position;
         symbol.position = Point::new(0.0, 0.0);
-        for text in [&mut symbol.ref_text, &mut symbol.val_text]
-            .into_iter()
-            .flatten()
-        {
+        for text in symbol.part_texts_mut() {
             text.position = Point::new(text.position.x - origin.x, text.position.y - origin.y);
         }
         symbol.uuid = ids.next_id();
+        for text in &mut symbol.field_texts {
+            text.uuid = ids.next_id();
+        }
         symbol.instances.clear();
         symbol.locked = false;
         symbol.reference = reference;

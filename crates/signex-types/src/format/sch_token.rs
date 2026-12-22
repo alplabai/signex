@@ -104,10 +104,18 @@ pub const SNXSCH_FORMAT_TIMING_DIAGRAMS: &str = "snxsch/1.12";
 /// byte.
 pub const SNXSCH_FORMAT_DEVICE_SHEETS: &str = "snxsch/1.13";
 
+/// Written while a part carries a parameter text (`field_texts` in
+/// `[extras.symbols.<uuid>]`, #4070), refs-only or embedding, whatever else
+/// the sheet holds (1.14 is 1.13 plus parameter texts). A build that reads up
+/// to 1.13 keeps the key as unknown but would not draw or move the texts, so
+/// it opens 1.14 read-only. A sheet without one keeps its token, byte for
+/// byte.
+pub const SNXSCH_FORMAT_FIELD_TEXTS: &str = "snxsch/1.14";
+
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the
 /// lowest token its content needs ([`snxsch_token`]).
 pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
-    current: SNXSCH_FORMAT_DEVICE_SHEETS,
+    current: SNXSCH_FORMAT_FIELD_TEXTS,
     readable: &[
         "snxsch/1",
         SNXSCH_FORMAT_V1,
@@ -123,6 +131,7 @@ pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
         SNXSCH_FORMAT_NET_PARAMETERS,
         SNXSCH_FORMAT_TIMING_DIAGRAMS,
         SNXSCH_FORMAT_DEVICE_SHEETS,
+        SNXSCH_FORMAT_FIELD_TEXTS,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -173,7 +182,13 @@ fn has_timing_diagrams(sheet: &SchematicSheet) -> bool {
     sheet.drawings.iter().any(SchDrawing::needs_timing_format)
 }
 
-/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_DEVICE_SHEETS`] while
+/// Whether a part of `sheet` carries a parameter text (#4070).
+fn has_field_texts(sheet: &SchematicSheet) -> bool {
+    sheet.symbols.iter().any(|s| !s.field_texts.is_empty())
+}
+
+/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_FIELD_TEXTS`] while a
+/// part carries a parameter text, else [`SNXSCH_FORMAT_DEVICE_SHEETS`] while
 /// a sheet symbol links a device schematic, else
 /// [`SNXSCH_FORMAT_TIMING_DIAGRAMS`] while it holds a timing diagram, else
 /// [`SNXSCH_FORMAT_NET_PARAMETERS`] while a net has a parameter; else a
@@ -183,7 +198,9 @@ fn has_timing_diagrams(sheet: &SchematicSheet) -> bool {
 /// a board pour, else [`SNXSCH_FORMAT_PROJECT_BODIES`]; an embedding save
 /// writes [`snxsch_token`].
 pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'static str {
-    if has_device_sheets(sheet) {
+    if has_field_texts(sheet) {
+        SNXSCH_FORMAT_FIELD_TEXTS
+    } else if has_device_sheets(sheet) {
         SNXSCH_FORMAT_DEVICE_SHEETS
     } else if has_timing_diagrams(sheet) {
         SNXSCH_FORMAT_TIMING_DIAGRAMS
@@ -201,6 +218,7 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 }
 
 /// The token an embedding save of `sheet` writes:
+/// [`SNXSCH_FORMAT_FIELD_TEXTS`] when a part carries a parameter text, else
 /// [`SNXSCH_FORMAT_DEVICE_SHEETS`] when a sheet symbol links a device
 /// schematic, else
 /// [`SNXSCH_FORMAT_TIMING_DIAGRAMS`] when it holds a timing diagram, else
@@ -219,7 +237,9 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 /// a sheet whose last such object is removed goes back to the lower token. A
 /// refs-only save carries no body, so no explicit No fill either.
 pub fn snxsch_token(sheet: &SchematicSheet) -> &'static str {
-    if has_device_sheets(sheet) {
+    if has_field_texts(sheet) {
+        SNXSCH_FORMAT_FIELD_TEXTS
+    } else if has_device_sheets(sheet) {
         SNXSCH_FORMAT_DEVICE_SHEETS
     } else if has_timing_diagrams(sheet) {
         SNXSCH_FORMAT_TIMING_DIAGRAMS

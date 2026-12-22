@@ -215,6 +215,34 @@ fn a_blocked_group_step_returns_only_a_notice_and_moves_nothing() {
     assert_eq!(app.document_state.sheet_edit_epoch, epoch, "no edit noted");
 }
 
+/// #4146 review: a member whose group entries sit on both sides of a later
+/// step, under a dead net-class pick, refuses the undo whole: the split is
+/// read past the dead pick, as the group is, so no part goes back.
+#[test]
+fn a_split_member_under_a_dead_class_pick_refuses_the_undo() {
+    let (mut app, group, a, b) = blocked_group();
+    let member = app.document_state.engines.get_mut(&b).unwrap();
+    member.begin_transaction().unwrap();
+    member.execute(colour_wire_a(10)).unwrap();
+    member.commit_transaction(Some(group)).unwrap();
+    // No project has this id, so the pick is dead.
+    member.record_class_pick(signex_engine::ClassPickMarker {
+        project: u32::MAX,
+        step: 1,
+    });
+    let before = app.document_state.engines[&b].document().net_colors.clone();
+    let step = app
+        .document_state
+        .step_undo_group(group, true, &HashSet::new());
+    assert!(!step.ran, "refused: {step:?}");
+    assert_eq!(app.document_state.engines[&b].document().net_colors, before);
+    assert_eq!(
+        app.document_state.engines[&a].next_undo_group(),
+        Some(group),
+        "the active member did not move either"
+    );
+}
+
 /// A multi-sheet run's member whose engine is gone still reads unsaved once
 /// the run settles, so close and quit still ask.
 #[test]

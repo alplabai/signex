@@ -250,7 +250,7 @@ pub(super) fn idle_top<'a>(ctx: &'a PanelContext, drc: &DrcPanel) -> Element<'a,
         rules_button(ctx),
     ]
     .align_y(iced::Alignment::Center);
-    let (label, on_press) = if drc.running {
+    let (label, on_press) = if drc.run_drc_waits() {
         (t!(i18n, ids::DRC_RUNNING), None)
     } else {
         (t!(i18n, ids::DRC_RUN), Some(PanelMsg::RunDrc))

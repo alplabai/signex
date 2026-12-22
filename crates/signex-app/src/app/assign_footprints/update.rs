@@ -284,8 +284,9 @@ impl Signex {
     /// The footprints `symbol`'s library row offers (the Properties list) and
     /// the one it is built with now; `None` when its footprint text was typed
     /// over or its binding is no longer offered. Apply asks again to tell a
-    /// part changed since the read; `query_footprint_assignments` (#2937)
-    /// answers with it.
+    /// part changed since the read. `query_footprint_assignments` answers
+    /// with `bound_footprint_of` instead: this list is empty for a row with
+    /// one footprint (#4076).
     pub(crate) fn footprint_offers(
         &self,
         symbol: &Symbol,

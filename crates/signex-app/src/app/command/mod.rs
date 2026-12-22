@@ -20,9 +20,17 @@ mod agent_edit_restore_expect_tests;
 #[cfg(test)]
 mod agent_edit_restore_tests;
 #[cfg(test)]
+mod agent_edit_revert_board_tests;
+#[cfg(test)]
 mod agent_edit_revert_older_tests;
 #[cfg(test)]
 mod agent_edit_revert_several_tests;
+#[cfg(test)]
+mod agent_edit_selection_tests;
+#[cfg(test)]
+mod agent_edit_sub_step_sheet_tests;
+#[cfg(test)]
+mod agent_edit_sub_step_tests;
 #[cfg(test)]
 mod agent_edit_tests;
 mod agent_edits;
@@ -34,6 +42,7 @@ mod board_edit_operands;
 #[cfg(test)]
 mod board_graphic_operand_tests;
 mod board_graphic_operands;
+pub(crate) mod board_layers;
 mod board_operands;
 mod board_route_operands;
 mod board_rule_operands;
@@ -97,6 +106,8 @@ mod hierarchy_operands;
 mod image_operands;
 #[cfg(test)]
 pub(in crate::app) mod interaction_snapshot_tests;
+#[cfg(test)]
+mod junction_already_there_tests;
 mod layer_strip_operands;
 #[cfg(test)]
 mod library_dialog_operand_tests;
@@ -147,9 +158,11 @@ mod parity;
 mod part_height_operand_tests;
 mod part_height_operands;
 #[cfg(test)]
-mod part_operand_tests;
+pub(in crate::app) mod part_operand_tests;
 pub(crate) use part_height_operands::PartHeightsRead;
 mod part_operands;
+#[cfg(test)]
+mod placed_field_text_tests;
 mod placed_move;
 #[cfg(test)]
 pub(crate) mod placed_move_tests;
@@ -240,6 +253,7 @@ pub use agent_edits::{
 pub use args::CommandArgs;
 pub(crate) use args::InvocationContext;
 pub(crate) use board_edit_operands::mm_points;
+pub(crate) use board_route_operands::storable_point;
 use bridge::core_to_message;
 pub(crate) use component_operand::component_by_uuid;
 pub use copper_findings::CopperChecked;
@@ -257,6 +271,7 @@ pub use operands::{OperandError, OperandValue};
 pub(crate) use operands::{missing_headless_operand, operand_str, parse_targets};
 pub(crate) use part_operands::library_row;
 pub(crate) use placed_operands::PlacedRefusal;
+pub(crate) use placed_operands::field_text::{set_parameter_font, set_parameter_shown};
 pub use request::{AgentGatePassed, CommandRequest, RefusalCause, RequestOutcome, RequestSurface};
 pub use signex_commands::CommandOutcome;
 

@@ -163,6 +163,19 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         operands: operands::OBJECT_TEXT,
         ..CommandMetadata::DEFAULT
     },
+    // #4070: a part's designator, value or parameter text on the sheet,
+    // shown or hidden and placed, for command clients. No default key.
+    CommandMetadata {
+        id: "set_part_text",
+        category: "edit",
+        label: command_ids::CMD_SET_PART_TEXT,
+        menu_label: None,
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresDocument(DocumentKind::Schematic),
+        flags: CommandFlags::MUTATES,
+        operands: operands::part_text::PART_TEXT,
+        ..CommandMetadata::DEFAULT
+    },
     // A sheet variable `${NAME}` and expressions resolve; the Properties
     // panel's Sheet Variables rows run this too.
     CommandMetadata {

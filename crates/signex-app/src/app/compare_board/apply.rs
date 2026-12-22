@@ -4,7 +4,9 @@
 //! since the read), then the schematic side (Back Annotate's edits and the
 //! chosen takes of #2691) as one undo group across its sheets, then the board
 //! links of parts added under a new uuid (#3509) as a board step of their own,
-//! so a refused schematic side leaves every link as it was. A closed sheet
+//! so a refused schematic side leaves every link as it was. All of these
+//! steps carry one undo group: one Undo takes the Apply back, and a side
+//! refused part-way takes back what already landed (#4146). A closed sheet
 //! the schematic side reaches is stated again off the update thread first,
 //! so nothing is applied when it changed on disk.
 
@@ -27,6 +29,7 @@ use crate::app::state::ProjectId;
 use crate::app::update_pcb::file_name;
 use crate::app::{Message, Signex, UndoGroupKind};
 use crate::library::closed_sheets::FileStamp;
+use signex_engine::{DocumentPatch, UndoGroupId};
 
 /// The log label of the schematic side's grouped write.
 const LABEL: &str = "Compare Board with Schematic";
@@ -100,9 +103,9 @@ impl Signex {
         compare_disk_checked(self, job, result)
     }
 
-    /// Apply `pending`: the PCB side, then the schematic side, each one undo
-    /// step. A refused PCB side applies nothing; a refused schematic side
-    /// after the board changed says so. On success the dialog closes.
+    /// Apply `pending`: the PCB side, then the schematic side, as one undo
+    /// group (#4146). A refusal of either side applies nothing. On success
+    /// the dialog closes.
     fn finish_compare_apply(&mut self, pending: PendingApply) -> Task<Message> {
         finish_compare_apply(self, pending)
     }
@@ -111,9 +114,9 @@ impl Signex {
     /// schematic side as one undo group, then the board links of the parts
     /// it added under a new uuid as a board step of their own, and the line
     /// in Messages: the dialog's Apply and
-    /// `apply_board_schematic_differences` both end here. A refused PCB
-    /// side applies nothing; a refused schematic side after the board
-    /// changed says so, and links nothing.
+    /// `apply_board_schematic_differences` both end here, as one undo
+    /// group (#4146). A refused PCB side applies nothing; a refused
+    /// schematic side or links step takes the board step back and says so.
     pub(crate) fn apply_compare_plan(
         &mut self,
         board: &Path,
@@ -130,11 +133,26 @@ impl Signex {
     fn write_compare_schematic(
         &mut self,
         read: &CompareRead,
+        group: UndoGroupId,
         edits: BTreeMap<PathBuf, FileEdits>,
         takes: BTreeMap<PathBuf, Vec<TakeRow>>,
         checked: &BTreeSet<PathBuf>,
     ) -> Result<usize, String> {
-        write_compare_schematic(self, read, edits, takes, checked)
+        write_compare_schematic(self, read, group, edits, takes, checked)
+    }
+
+    /// An Apply refused part-way (#4146): every step of `group` already on
+    /// the board and the sheets is taken back, with nothing left to redo,
+    /// and a sheet the write loaded goes again. Whether the board holds no
+    /// step of `group` after it: a lease can refuse the take-back.
+    fn take_back_compare_apply(&mut self, board: &Path, group: UndoGroupId) -> bool {
+        take_back_compare_apply(self, board, group)
+    }
+
+    /// The board at `board` holds steps of `group`: record it with the
+    /// group's sheets, so Undo and Redo move them all as one (#4146).
+    fn record_compare_board_steps(&mut self, board: &Path, group: UndoGroupId) {
+        record_compare_board_steps(self, board, group)
     }
 
     /// Keep the dialog open with `why` shown; Messages gets it too, whole:
@@ -308,9 +326,13 @@ fn apply_compare_plan(
     let taken: usize = pending.takes.values().map(Vec::len).sum();
     let to_schematic = pending.back.rows.iter().filter(|r| r.applies()).count() + taken;
     let label = t!(app.ui_state.i18n, ids::COMPARE_BOARD_TITLE).into_string();
+    // #4146: the board steps and the sheet entries share one undo group, so
+    // one Undo takes the whole Apply back, and a refusal part-way takes back
+    // what already landed.
+    let group = app.mint_undo_group();
     let mut link_list = pending.links;
     if board_rows > 0 {
-        app.execute_eco_list(board, &pending.eco, &label)?;
+        app.execute_eco_list_in_group(board, &pending.eco, &label, group)?;
         // The links follow the step just made, at the board's revision
         // after it.
         if let Some(engine) = app.document_state.board_engine(board) {
@@ -319,24 +341,31 @@ fn apply_compare_plan(
     }
     let mut sheets = 0;
     if !pending.edits.is_empty() || !pending.takes.is_empty() {
-        let written =
-            app.write_compare_schematic(read, pending.edits, pending.takes, &pending.checked);
+        let (edits, takes) = (pending.edits, pending.takes);
+        let written = app.write_compare_schematic(read, group, edits, takes, &pending.checked);
         match written {
             Ok(written) => sheets = written,
             Err(why) if board_rows > 0 => {
-                return Err(t!(
-                    app.ui_state.i18n,
-                    ids::COMPARE_BOARD_SCHEMATIC_REFUSED,
-                    "why" => why
-                )
-                .into_string());
+                let id = if app.take_back_compare_apply(board, group) {
+                    ids::COMPARE_BOARD_SCHEMATIC_REFUSED
+                } else {
+                    ids::COMPARE_BOARD_SCHEMATIC_REFUSED_KEPT
+                };
+                return Err(t!(app.ui_state.i18n, id, "why" => why).into_string());
             }
             Err(why) => return Err(why),
         }
     }
-    if links > 0 {
-        app.execute_eco_list(board, &link_list, &label)?;
+    if links > 0
+        && let Err(why) = app.execute_eco_list_in_group(board, &link_list, &label, group)
+    {
+        if app.take_back_compare_apply(board, group) {
+            return Err(why);
+        }
+        let kept = ids::COMPARE_BOARD_LINKS_REFUSED_KEPT;
+        return Err(t!(app.ui_state.i18n, kept, "why" => why).into_string());
     }
+    app.record_compare_board_steps(board, group);
     crate::diagnostics::log_info(
         t!(
             app.ui_state.i18n,
@@ -354,9 +383,56 @@ fn apply_compare_plan(
     })
 }
 
+fn take_back_compare_apply(app: &mut Signex, board: &Path, group: UndoGroupId) -> bool {
+    if let Err(error) = app.discard_board_group(board, group) {
+        crate::diagnostics::log_error(
+            &format!("{LABEL}: could not take back the board step"),
+            &anyhow::anyhow!(error.to_string()),
+        );
+    }
+    let board_back =
+        !(app.document_state.board_engine(board)).is_some_and(|e| e.has_undo_group(group));
+    sheets_back_from_group(app, group);
+    board_back
+}
+
+/// Take back every sheet entry of `group` and drop its record.
+fn sheets_back_from_group(app: &mut Signex, group: UndoGroupId) {
+    let Some(record) = app.document_state.take_undo_group_record(group) else {
+        return;
+    };
+    for path in &record.live {
+        let Some(discard) = app.document_state.discard_sheet_group_top(path, group) else {
+            continue;
+        };
+        if let Some(error) = discard.error {
+            crate::diagnostics::log_error(
+                &format!("{LABEL}: could not put back '{}'", path.display()),
+                &anyhow::Error::new(error),
+            );
+        }
+        crate::app::projector::log_notices(&app.ui_state.i18n, &discard.notices);
+        if record.parked.contains(path) {
+            app.abandon_parked_sheet(path);
+        } else if discard.patch != DocumentPatch::NONE {
+            app.after_sheet_change(path, discard.patch);
+        }
+    }
+}
+
+fn record_compare_board_steps(app: &mut Signex, board: &Path, group: UndoGroupId) {
+    let held = (app.document_state.board_engine(board)).is_some_and(|e| e.has_undo_group(group));
+    if !held {
+        return;
+    }
+    let kind = UndoGroupKind::CompareBoard;
+    (app.document_state).add_board_to_undo_group(group, board, kind);
+}
+
 fn write_compare_schematic(
     app: &mut Signex,
     read: &CompareRead,
+    group: UndoGroupId,
     edits: BTreeMap<PathBuf, FileEdits>,
     takes: BTreeMap<PathBuf, Vec<TakeRow>>,
     checked: &BTreeSet<PathBuf>,
@@ -377,7 +453,7 @@ fn write_compare_schematic(
         kind: UndoGroupKind::BackAnnotate,
         loaded: &read.back.loaded,
     };
-    let result = app.write_sheets_as_group(&write, sides, |document, side| {
+    let result = app.write_sheets_in_group(&write, group, sides, |document, side| {
         let mut commands = side
             .edits
             .as_ref()

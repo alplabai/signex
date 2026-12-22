@@ -75,7 +75,9 @@ impl Signex {
         install_loaded_document(self, path, document)
     }
 
-    fn report_read_failure(&mut self, failure: OpenFailure) {
+    /// Log a failed read (and raise its notice when it has one); returns
+    /// the reason, for a command request's answer (#4064).
+    fn report_read_failure(&mut self, failure: OpenFailure) -> String {
         report_read_failure(self, failure)
     }
 
@@ -87,7 +89,11 @@ impl Signex {
         open_symbol_editor_tab(self, path, file)
     }
 
-    fn open_footprint_editor_tab(&mut self, path: PathBuf, file: signex_library::FootprintFile) {
+    pub(crate) fn open_footprint_editor_tab(
+        &mut self,
+        path: PathBuf,
+        file: signex_library::FootprintFile,
+    ) {
         open_footprint_editor_tab(self, path, file)
     }
 
@@ -216,7 +222,8 @@ fn finish_document_read(
             // No silent no-op: a descent into a missing child offers to
             // create the file (#1275).
             let missing = matches!(failure, OpenFailure::Missing(_));
-            app.report_read_failure(failure);
+            let reason = app.report_read_failure(failure);
+            app.note_command_refusal(&request.path, &reason);
             app.sheet_read_failed(&request.path, request.generation, missing)
         }
     }
@@ -273,14 +280,18 @@ fn install_loaded_document(
     Task::none()
 }
 
-fn report_read_failure(app: &mut Signex, failure: OpenFailure) {
+fn report_read_failure(app: &mut Signex, failure: OpenFailure) -> String {
     match failure {
-        OpenFailure::LogOnly(message) => crate::diagnostics::log_error(
-            "Failed to open project tree document",
-            &anyhow::anyhow!(message),
-        ),
+        OpenFailure::LogOnly(message) => {
+            crate::diagnostics::log_error(
+                "Failed to open project tree document",
+                &anyhow::anyhow!(message.clone()),
+            );
+            message
+        }
         OpenFailure::Missing(message) => {
-            crate::diagnostics::log_info(message);
+            crate::diagnostics::log_info(message.clone());
+            message
         }
         OpenFailure::Card(message) => {
             crate::diagnostics::log_error(
@@ -288,8 +299,9 @@ fn report_read_failure(app: &mut Signex, failure: OpenFailure) {
                 &anyhow::anyhow!(message.clone()),
             );
             app.document_view.error_notice = Some(crate::app::state::ErrorNotice::open(
-                crate::app::state::untranslated(message),
+                crate::app::state::untranslated(message.clone()),
             ));
+            message
         }
     }
 }

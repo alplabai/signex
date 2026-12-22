@@ -87,3 +87,26 @@ fn a_keepout_with_an_unknown_id_is_refused_whole() {
     let lines = [id(80), id(81), id(82), id(83), unknown];
     refused_for("keepout_from_selection", &lines, unknown);
 }
+
+/// #4120: Restore Pad Shapes refuses a `layers` name the board has no
+/// copper layer of, naming the copper layers it has, and changes nothing.
+#[test]
+fn a_pad_shape_layer_the_board_lacks_is_refused_naming_its_copper() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let before = live(&app, &path);
+    for layers in ["layers=Inner1Copper", "layers=TopCopper,TopSilkscreen"] {
+        let outcome = run_operands(&mut app, &path, "restore_pad_shapes", &[layers]);
+        let CommandOutcome::Disabled { reason } = &outcome else {
+            panic!("{layers}: {outcome:?}");
+        };
+        let reason = reason.render_en_us();
+        assert!(
+            reason.contains(
+                "is not a copper layer of this board; its copper layers are TopCopper, BottomCopper"
+            ),
+            "{layers}: {reason}"
+        );
+        assert_eq!(live(&app, &path), before, "{layers} changed the board");
+    }
+}

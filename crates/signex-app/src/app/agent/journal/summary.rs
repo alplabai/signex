@@ -24,7 +24,7 @@ const TEXT_CHARS: usize = 120;
 const HEADER: &str = "Agent edits since the previous commit:";
 
 /// Commands whose change lands in the project file, whatever sheet they name.
-const PROJECT_WIDE: [&str; 57] = [
+const PROJECT_WIDE: [&str; 58] = [
     "assign_net_class",
     "rules_add",
     "rules_set",
@@ -76,6 +76,7 @@ const PROJECT_WIDE: [&str; 57] = [
     "set_sheet_rule",
     "add_sheet_keepout",
     "remove_sheet_keepout",
+    "resize_sheet_keepout",
     "create_module",
     "rename_module",
     "set_module_core",

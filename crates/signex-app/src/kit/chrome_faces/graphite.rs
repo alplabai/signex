@@ -7,6 +7,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::chips::ChipStyle;
 
 use super::paint::theme_color as ti;
+use crate::kit::metrics::{FIELD_BORDER, KEY_CAP_BORDER};
 use crate::styles::radii::Radii;
 use crate::styles::tokens::{ResolvedTokens, composite_over, hover_overlay, resolve};
 
@@ -102,7 +103,7 @@ pub fn key_cap_face_of(r: ResolvedTokens) -> impl Fn(&Theme) -> container::Style
         background: Some(Background::Color(bg)),
         text_color: Some(ink),
         border: Border {
-            width: 1.0,
+            width: KEY_CAP_BORDER,
             color: line,
             radius: Radii::GRAPHITE.key.into(),
             ..Border::default()
@@ -153,7 +154,7 @@ pub fn field(tokens: &ThemeTokens, focused: bool) -> impl Fn(&Theme) -> containe
         background: Some(Background::Color(bg)),
         text_color: Some(ink),
         border: Border {
-            width: 1.0,
+            width: FIELD_BORDER,
             color: line,
             radius: Radii::GRAPHITE.control.into(),
             ..Border::default()

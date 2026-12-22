@@ -488,6 +488,84 @@ fn a_request_that_waits_again_after_its_read_is_answered_with_the_final_outcome(
     assert!(editor.diagram.blocks.iter().any(|b| b.id.to_string() == id));
 }
 
+/// #4075: a command other than `apply_edits` that waited for its reads names
+/// the undo group its run made in its reply, is recorded as the client's
+/// step, and `revert` takes it back. `change_component` names its document
+/// and reads the library row it swaps to off the UI thread; a placement does
+/// not reach the channel outside `apply_edits` (#2199).
+#[test]
+fn a_command_that_waited_for_its_reads_names_its_group_and_reverts() {
+    use crate::app::command::part_operand_tests::{library, place};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(dir.path());
+    let lib = library();
+    app.library
+        .open_library(lib.snxlib.clone())
+        .expect("mount library");
+    // The project lists the library, so the channel's scope (#3571) holds it.
+    let listed = super::library_scope::entry(&lib.snxlib.display().to_string(), lib.id);
+    app.document_state.projects[0].data.libraries = vec![listed];
+    let b = dir.path().join("b.snxsch");
+    let doc = b.display().to_string();
+    // Its child `power.snxsch` is open (empty), so every sheet of the project
+    // is open, as changing a part needs (#2199).
+    let person = app.document_state.active_path.clone().expect("a sheet");
+    let child = dir.path().join("power.snxsch");
+    let empty = signex_types::schematic::SchematicSheet {
+        uuid: crate::app::command::queries::tests::uid(super::SHEET_B + 51),
+        ..Default::default()
+    };
+    super::fixture::add_sheet_with(&mut app, &child, empty);
+    app.document_state.mark_document_clean(&child);
+    super::fixture::activate(&mut app, &person);
+    // The person places U1 on `b` from the row `SNX-TWO`, clear of the
+    // fixture's wires (`WIRE_B` ends at 10,10, where pin 1 would land).
+    let at = signex_types::schematic::Point::new(100.0, 100.0);
+    let placed = place(&mut app, &lib, at, &[]);
+    assert!(
+        matches!(placed, crate::app::command::CommandOutcome::Answered(_)),
+        "{placed:?}"
+    );
+    let row_of = |app: &crate::app::Signex| {
+        let sheet = app.document_state.engines[&b].document();
+        let u1 = sheet.symbols.iter().find(|s| s.library_id == Some(lib.id));
+        u1.map(|s| (s.uuid, s.row_id)).expect("U1 is on the sheet")
+    };
+    let (u1, before) = row_of(&app);
+
+    let args = json!({
+        "document": doc, "id": u1.to_string(),
+        "library": lib.id.to_string(), "part": "SNX-TWO-B"
+    });
+    let super::Pending { task, mut answer } =
+        super::call_pending(&mut app, "change_component", args);
+    assert_eq!(
+        answer.try_recv().expect("the reply is kept"),
+        None,
+        "it waits for its reads"
+    );
+    assert_eq!(row_of(&app).1, before, "nothing ran yet");
+    let reply = settled_reply(&mut app, task, &mut answer);
+    assert!(
+        reply["status"] == "ran" || reply["status"] == "answered",
+        "{reply}"
+    );
+    assert_eq!(reply["data"]["changed"], true, "{reply}");
+    let group = reply["data"]["group"].as_u64().expect("the group is named");
+    let id = signex_engine::UndoGroupId::new(group);
+    let labels = &app.document_state.agent_edits.labels;
+    assert!(labels.contains_key(&id), "recorded as the client's step");
+    assert_ne!(row_of(&app).1, before, "U1 is the other row now");
+
+    // A revert waits while the person draws on the sheet; the fixture's wire
+    // on `b` is ended first, as provenance.rs does.
+    super::end_the_wire(&mut app);
+    let reverted = super::call(&mut app, "revert", json!({"document": doc, "group": group}));
+    assert_eq!(reverted["data"]["reverted"], true, "{reverted}");
+    assert_eq!(row_of(&app).1, before, "the sheet is as it was");
+    assert!(!app.document_state.engines[&b].can_redo());
+}
+
 fn revision_in(app: &crate::app::Signex, dir: &std::path::Path, file: &str) -> u64 {
     app.document_state.engines[&dir.join(file)].revision()
 }

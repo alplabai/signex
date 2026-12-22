@@ -16,6 +16,7 @@ mod drag_preview;
 #[cfg(test)]
 mod edge_parity_tests;
 mod ext_marks;
+mod ext_overlays;
 #[cfg(test)]
 mod frame_bench_tests;
 mod gesture;
@@ -56,6 +57,7 @@ pub use carry::{
 pub use carry_items::{carried_item_ids, item_points};
 pub use content::BoardContentLayer;
 pub use ext_marks::BoardMarksLayer;
+pub use ext_overlays::BoardOverlaysLayer;
 pub(crate) use grid::stroke_origin_marker;
 pub use highlight::{Highlight, HighlightLayer};
 pub use marks::BoardMarks;

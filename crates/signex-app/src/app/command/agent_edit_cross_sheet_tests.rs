@@ -382,9 +382,10 @@ fn a_later_step_on_one_sheet_blocks_both_the_persons_undo_and_the_revert() {
         .map(|entry| entry.message)
         .collect();
     assert!(
-        said.iter()
-            .any(|m| m.contains("Cannot undo the cross-sheet agent edit")
-                && m.contains("child.snxsch")),
+        said.iter().any(
+            |m| m.contains("Cannot undo the cross-sheet command client edit")
+                && m.contains("child.snxsch")
+        ),
         "{said:?}"
     );
     // So is a revert, and the sheet that is free is not touched either.

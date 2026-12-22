@@ -20,7 +20,10 @@ use crate::part_keys::{part_key, part_named};
 use crate::schematic::Symbol;
 use crate::variables::{Binding, ExprError, FieldText, Layered, Resolver, classify};
 
-pub use crate::part_keys::{follow_part_keys, rename_part_references, rename_part_references_in};
+pub use crate::part_keys::{
+    expression_names_field, expressions_name_field, follow_part_keys, rename_part_references,
+    rename_part_references_in,
+};
 
 /// The text of `field` on `symbol`: `Value`, `Footprint`, `Datasheet`,
 /// `Designator` (or `Reference`), else a field or a custom property, an

@@ -84,4 +84,6 @@ define_ids! {
     BOARD_STATUS_COMMAND_REFUSED = "board-status-command-refused";
     BOARD_STATUS_UPDATING = "board-status-updating";
     BOARD_STATUS_UPDATE_FAILED = "board-status-update-failed";
+    BOARD_STATUS_UNROUTED_WAIT_ENDED = "board-status-unrouted-wait-ended";
+    BOARD_STATUS_UNROUTED_NOT_WORKED_OUT = "board-status-unrouted-not-worked-out";
 }

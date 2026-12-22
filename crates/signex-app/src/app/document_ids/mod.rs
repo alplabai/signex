@@ -16,6 +16,8 @@ mod content;
 mod content_tests;
 mod entries;
 mod headers;
+#[cfg(test)]
+mod kept_read_tests;
 mod project_named;
 mod reconcile;
 mod target;

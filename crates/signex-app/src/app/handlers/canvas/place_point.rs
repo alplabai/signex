@@ -4,7 +4,7 @@
 //! A No-ERC directive's rule list is edited here too (#1699).
 
 use signex_types::object_id::IdSource;
-use signex_types::schematic::{Junction, NoConnect, NoErcDirective, Point};
+use signex_types::schematic::{Junction, NoConnect, NoErcDirective, Point, SchematicSheet};
 
 use crate::app::engine_ids::app_ids;
 use crate::panels::NoErcRuleEdit;
@@ -43,6 +43,7 @@ pub(crate) fn power_commands(
             &held_entry,
             at,
         )),
+        field_texts: Vec::new(),
         fields_autoplaced: true,
         fields_user_placed: false,
         dnp: false,
@@ -63,26 +64,52 @@ pub(crate) fn power_commands(
     signex_engine::place_power_port(sym)
 }
 
-/// The command that places a no-connect flag at `at`.
-pub(crate) fn no_connect_command(at: Point) -> signex_engine::Command {
-    let no_connect = NoConnect {
-        uuid: uuid::Uuid::now_v7(),
-        position: at,
-    };
-    signex_engine::Command::PlaceNoConnect { no_connect }
+/// The no-connect flag with id `uuid` a click at `at` places (a preview
+/// passes the nil id).
+pub(crate) fn no_connect_at(uuid: uuid::Uuid, at: Point) -> NoConnect {
+    NoConnect { uuid, position: at }
 }
 
-/// The command that places a junction dot at `at`.
-pub(crate) fn junction_command(at: Point) -> signex_engine::Command {
-    let junction = Junction {
-        uuid: uuid::Uuid::now_v7(),
+/// The command that places a no-connect flag at `at`.
+pub(crate) fn no_connect_command(at: Point) -> signex_engine::Command {
+    signex_engine::Command::PlaceNoConnect {
+        no_connect: no_connect_at(crate::app::engine_ids::next_app_id(), at),
+    }
+}
+
+/// The junction dot with id `uuid` a click at `at` places (a preview passes
+/// the nil id).
+pub(crate) fn junction_at(uuid: uuid::Uuid, at: Point) -> Junction {
+    Junction {
+        uuid,
         position: at,
         diameter: 0.0,
         minted: false,
         unknown: Default::default(),
         unknown_columns: Default::default(),
-    };
-    signex_engine::Command::PlaceJunction { junction }
+    }
+}
+
+/// The command that places a junction dot at `at`.
+pub(crate) fn junction_command(at: Point) -> signex_engine::Command {
+    signex_engine::Command::PlaceJunction {
+        junction: junction_at(crate::app::engine_ids::next_app_id(), at),
+    }
+}
+
+/// Whether `sheet` has a junction on `at` (the net builder's 1 um key): a
+/// Junction click there places nothing.
+pub(crate) fn junction_exists(sheet: &SchematicSheet, at: Point) -> bool {
+    junction_on(sheet, at).is_some()
+}
+
+/// The junction of `sheet` on `at` (the net builder's 1 um key), if any.
+fn junction_on(sheet: &SchematicSheet, at: Point) -> Option<uuid::Uuid> {
+    sheet
+        .junctions
+        .iter()
+        .find(|j| signex_net::pt_key(&j.position) == signex_net::pt_key(&at))
+        .map(|j| j.uuid)
 }
 
 impl Signex {
@@ -113,6 +140,12 @@ impl Signex {
     /// is not placed.
     pub(crate) fn place_junction_at(&mut self, at: Point) -> bool {
         place_junction_at(self, at)
+    }
+
+    /// The junction already at `at` on the sheet the edit targets, by the
+    /// net builder's 1 um key (#4059).
+    pub(crate) fn junction_already_at(&self, at: Point) -> Option<uuid::Uuid> {
+        junction_already_at(self, at)
     }
 
     pub(crate) fn place_no_erc_directive_at(&mut self, at: Point) -> bool {
@@ -156,15 +189,12 @@ fn place_no_connect_at(app: &mut Signex, at: Point) -> bool {
     app.apply_engine_command(no_connect_command(at), false, false)
 }
 
+fn junction_already_at(app: &Signex, at: Point) -> Option<uuid::Uuid> {
+    junction_on(app.document_state.edit_engine()?.document(), at)
+}
+
 fn place_junction_at(app: &mut Signex, at: Point) -> bool {
-    let already_there = app.document_state.edit_engine().is_some_and(|engine| {
-        engine
-            .document()
-            .junctions
-            .iter()
-            .any(|j| signex_net::pt_key(&j.position) == signex_net::pt_key(&at))
-    });
-    if already_there {
+    if junction_already_at(app, at).is_some() {
         return false;
     }
     app.apply_engine_command(junction_command(at), false, false)

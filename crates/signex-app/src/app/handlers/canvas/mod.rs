@@ -31,11 +31,20 @@ mod field_edit;
 mod field_edit_click_away_tests;
 pub(crate) use field_edit::{editor_placeholder, next_part_field};
 pub(crate) mod fit_view;
+mod grip_drop;
+#[cfg(test)]
+mod harness_grip_tests;
 mod layout_drag;
 mod measure_tool;
 mod move_pick;
 mod place_directive;
-mod place_harness;
+pub(crate) mod place_harness;
+#[cfg(test)]
+mod place_harness_preview_tests;
+#[cfg(test)]
+mod region_grip_tests;
+#[cfg(test)]
+mod shape_grip_tests;
 pub(crate) use place_directive::{blanket_directive, compile_mask_directive, diff_pair_directive};
 mod annotation_pause;
 #[cfg(test)]
@@ -54,6 +63,11 @@ mod place_dimension;
 pub(crate) use place_directive::{net_parameters_directive, parse_value};
 mod directive_panel;
 mod place_drawing;
+pub(crate) use place_drawing::{
+    arc_drawing, circle_drawing, line_drawing, polyline_drawing, rect_drawing,
+};
+#[cfg(test)]
+mod object_preview_tests;
 mod port_net_params;
 pub(crate) use place_dimension::{AnnotationTool, DimensionToolStyle, dimension_from_clicks};
 mod place_label;
@@ -63,12 +77,17 @@ mod place_point;
 pub(crate) use place_point::{junction_command, no_connect_command, power_commands};
 mod place_text;
 mod place_wire;
+pub(crate) mod point_preview;
+#[cfg(test)]
+mod point_preview_tests;
 pub(crate) use place_wire::{DEFAULT_WIRE_STYLE, bus_commands, wire_commands};
 mod shape_tool;
+pub(crate) use shape_tool::previewed_polyline;
 #[cfg(test)]
 mod shape_tool_tests;
 mod sheet_tool;
 pub use sheet_tool::SheetPlaceJobs;
+pub(crate) use sheet_tool::previewed_child_sheet;
 #[cfg(test)]
 mod dimension_tool_holder_tests;
 #[cfg(test)]
@@ -289,7 +308,12 @@ fn handle_canvas_interaction_event(app: &mut Signex, event: CanvasEvent) -> Task
             if let Some(task) = app.timing_lane_clicked(world_x, world_y) {
                 return task;
             }
-            return app.handle_canvas_clicked(world_x, world_y, WirePoint::EndsWire);
+            // #4142: a click that selects nothing may pick a keepout.
+            let armed = app.keepout_pick_armed();
+            let task = app.handle_canvas_clicked(world_x, world_y, WirePoint::EndsWire);
+            let at = signex_types::schematic::Point::new(world_x, world_y);
+            app.keepout_clicked(at, armed);
+            return task;
         }
         // #3211: Alt+click on a badge lists its blocks; elsewhere it is
         // the plain click it always was.
@@ -390,6 +414,8 @@ fn handle_canvas_interaction_event(app: &mut Signex, event: CanvasEvent) -> Task
             y2,
             direction,
         } => {
+            // #4142: a box select drops the keepout pick.
+            app.drop_keepout_pick();
             return app.handle_selection_request(selection_request::SelectionRequest::BoxSelect {
                 x1,
                 y1,

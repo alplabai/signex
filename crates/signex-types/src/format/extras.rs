@@ -168,6 +168,10 @@ pub(in crate::format) struct SymbolExtras {
     /// predates it keeps the key among the unknown keys of this table.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(in crate::format) net_tie: bool,
+    /// Parameter texts on the sheet (#4070, `snxsch/1.14`); written only
+    /// when there is one, so a part without any re-saves byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(in crate::format) field_texts: Vec<crate::schematic::SymbolFieldText>,
     /// Keys this build does not recognise (`[extras.symbols.<uuid>]`).
     #[serde(flatten)]
     pub(in crate::format) unknown: UnknownFields,
@@ -204,6 +208,7 @@ impl Default for SymbolExtras {
             library_stamp: None,
             body_ref: String::new(),
             net_tie: false,
+            field_texts: Vec::new(),
             unknown: UnknownFields::default(),
         }
     }
@@ -242,6 +247,7 @@ impl SymbolExtras {
             && self.library_stamp.is_none()
             && self.body_ref.is_empty()
             && !self.net_tie
+            && self.field_texts.is_empty()
             && self.unknown.is_empty()
     }
 
@@ -285,6 +291,7 @@ impl SymbolExtras {
             library_stamp: None,
             body_ref: s.body_ref.clone(),
             net_tie: s.net_tie,
+            field_texts: s.field_texts.clone(),
             unknown: {
                 // A chosen body owns the key; a preserved unreadable value
                 // must not be written beside it.

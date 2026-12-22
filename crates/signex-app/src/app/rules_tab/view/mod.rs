@@ -61,6 +61,7 @@ pub(super) struct Frame<'a> {
     pub table: Cow<'a, RuleTable>,
     pub origin: RulesOrigin,
     pub checked: Cow<'a, Checked>,
+    /// A Run DRC of the board is in flight; a `check_drc` is not counted.
     pub running: bool,
     /// The selected rule's sample value and the net it is for.
     pub why: Option<&'a (Effective, String)>,
@@ -315,9 +316,11 @@ fn rules_frame<'a>(
 ) -> Frame<'a> {
     let drc = &app.document_state.pcb_drc;
     let board = app.rules_board(id);
+    // Run DRC waits only for a Run DRC: a check in flight is superseded
+    // (#4093), as `Signex::pcb_drc_running` decides.
     let running = board
         .as_ref()
-        .is_some_and(|(path, _)| drc.is_running_for(path));
+        .is_some_and(|(path, _)| drc.is_run_drc_running_for(path));
     // `update` keeps the analysis of the tab in view; before its first
     // `update` the tab reads the same thing directly.
     let analysis = state.analysis.as_ref();

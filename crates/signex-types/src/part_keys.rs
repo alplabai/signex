@@ -122,6 +122,31 @@ pub fn rename_part_references_in(symbol: &mut Symbol, renames: &HashMap<String, 
     changed
 }
 
+/// Whether the `=` expression `text` names the field `name`, alone or after
+/// a part key (`R1.name`); `false` for a text that is not an expression. A
+/// name inside a quoted string counts too: a rename is refused on doubt.
+pub fn expression_names_field(text: &str, name: &str) -> bool {
+    if name.is_empty() || !matches!(classify(text), FieldText::Expression(_)) {
+        return false;
+    }
+    let is_name = |c: char| c.is_alphanumeric() || c == '_';
+    text.match_indices(name).any(|(at, _)| {
+        let before = text[..at].chars().next_back();
+        let after = text[at + name.len()..].chars().next();
+        !before.is_some_and(is_name) && !after.is_some_and(is_name)
+    })
+}
+
+/// Whether any field expression of `symbol` (value, footprint, user fields)
+/// names the field `name` ([`expression_names_field`]).
+pub fn expressions_name_field(symbol: &Symbol, name: &str) -> bool {
+    [&symbol.value, &symbol.footprint]
+        .into_iter()
+        .chain(symbol.fields.values())
+        .chain(symbol.custom_properties.iter().map(|p| &p.value))
+        .any(|text| expression_names_field(text, name))
+}
+
 /// After `symbols` changed designators (annotation, a designator edit),
 /// rewrite every field expression on the sheet so a reference keeps naming
 /// the same part: each part's key in `before` becomes its key now. Returns

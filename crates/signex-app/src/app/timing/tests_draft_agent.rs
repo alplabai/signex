@@ -18,6 +18,7 @@ use super::tests_draft::{
     STORED, TYPED, diagram_count, diagram_id, diagram_on, field_text, send, sheet_with_diagram,
     stored_on, type_source,
 };
+use super::tests_draft_close::holds_typed;
 use super::tests_place::{answered, run_id};
 use crate::app::command::project_name_tests::project_app;
 use crate::app::command::{
@@ -160,6 +161,58 @@ fn a_refused_agent_list_keeps_the_typed_source() {
     assert_refused_by_the_unknown_id(&outcome, 2);
     assert_eq!(stored_on(&app, &path), TYPED, "the draft's own step stays");
     assert_eq!(field_text(&app).as_deref(), Some(TYPED));
+}
+
+/// `preview_edits` on `sheet` at its revision now, sent as an agent's request;
+/// then the message it came in ends.
+fn agent_preview(app: &mut Signex, sheet: &Path, edits: Value) -> RequestOutcome {
+    let command = AppCommandId::new("preview_edits").expect("a catalog id");
+    let operands = [
+        format!("document={}", sheet.display()),
+        format!("expect_revision={}", revision(app, sheet)),
+        format!("edits={edits}"),
+    ];
+    let refs: Vec<&str> = operands.iter().map(String::as_str).collect();
+    let args = CommandArgs::parse_operands(&command, &refs).expect("operands parse");
+    let agent = RequestSurface::Agent(AgentGatePassed::after_gate());
+    let subject = app.agent_subject();
+    let (outcome, task) =
+        app.run_command_request(agent, subject, CommandRequest::new(command, args));
+    TaskDriver::new()
+        .settle(app, task)
+        .expect("the tasks settle");
+    outcome
+}
+
+/// #4148 review: a preview runs on a copy of the sheet, and a timing edit
+/// lands the typed drafts it finds. The typed text is still the person's
+/// draft after a preview, also after a refused one, and nothing of it or of
+/// the preview is on the sheet.
+#[test]
+fn a_preview_keeps_the_typed_source_a_draft() {
+    for (edits, refused) in [
+        (json!([scale_150()]), false),
+        (json!([scale_150(), bad_step()]), true),
+    ] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut app, path) = project_with_diagram(dir.path());
+        type_source(&mut app, TYPED);
+        let (before, at) = (diagram_on(&app, &path), revision(&app, &path));
+
+        let outcome = agent_preview(&mut app, &path, edits);
+
+        assert_eq!(is_refused(&outcome), refused, "{outcome:?}");
+        assert_eq!(field_text(&app).as_deref(), Some(TYPED));
+        assert!(holds_typed(&app, &path), "still a draft of its sheet");
+        assert_eq!(diagram_on(&app, &path), before, "the sheet is as it was");
+        assert_eq!(revision(&app, &path), at);
+
+        // The draft still lands as the person's own step.
+        app.commit_active_timing_drafts();
+        assert_eq!(stored_on(&app, &path), TYPED);
+        undo(&mut app);
+        assert_eq!(stored_on(&app, &path), STORED);
+    }
 }
 
 /// (b) The list lands: the typed text is its own step under the agent's,

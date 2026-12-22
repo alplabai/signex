@@ -51,6 +51,18 @@ impl Signex {
         step_board_once(self, path, undo)
     }
 
+    /// Take back every step of `group` on top of the board at `path`, with
+    /// nothing left to redo: a command client's revert (#4075) or a grouped run that
+    /// failed part-way (#4146). Whether any step was taken back; on an error
+    /// the steps already taken back stay so, and the views follow them.
+    pub(crate) fn discard_board_group(
+        &mut self,
+        path: &Path,
+        group: signex_engine::UndoGroupId,
+    ) -> Result<bool, BoardEditError> {
+        discard_board_group(self, path, group)
+    }
+
     /// What the person is in the middle of on the board at `path` that an
     /// agent's `restore_revisions` must not cut under, as `person_busy_on`
     /// says for a sheet (#3915): a shape or route being drawn or a placement
@@ -161,6 +173,37 @@ fn step_board_once(app: &mut Signex, path: &Path, undo: bool) -> bool {
             crate::diagnostics::log_warning(error.to_string());
             false
         }
+    }
+}
+
+fn discard_board_group(
+    app: &mut Signex,
+    path: &Path,
+    group: signex_engine::UndoGroupId,
+) -> Result<bool, BoardEditError> {
+    let mut taken = false;
+    let mut failure = None;
+    while (app.document_state.board_engine(path))
+        .is_some_and(|engine| engine.next_undo_group() == Some(group))
+    {
+        match app.document_state.discard_board_group_top(path, group) {
+            Ok(true) => taken = true,
+            Ok(false) => break,
+            Err(error) => {
+                failure = Some(error);
+                break;
+            }
+        }
+    }
+    if taken {
+        // As after an undo: draft state of the old board goes with it.
+        app.drop_pcb_footprint_draft_of(path);
+        app.interaction_state.pcb_primitive.drop_drafts_of(path);
+        app.after_board_change(path);
+    }
+    match failure {
+        Some(error) => Err(error),
+        None => Ok(taken),
     }
 }
 

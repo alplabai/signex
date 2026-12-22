@@ -451,7 +451,12 @@ Decision: https://github.com/alplabai/signex/pull/2455#issuecomment-6955039336
 - **Waiving needs current results.** Waive and `waive_drc_violation` are
   refused when the board or its net classes changed since the last run
   ("run DRC again before waiving"), so a waiver never fingerprints geometry
-  the run did not check. Unwaiving is allowed on stale results. A run the
+  the run did not check. A `check_drc` of the open board is such a run
+  (#4093): it lands in the same last-run slot as Run DRC (`PcbDrc`, begun
+  and finished with a generation, so the newer of the two is kept). A Run
+  DRC waits only for a Run DRC of the same board
+  (`PcbDrc::is_run_drc_running_for`); over a check in flight it begins.
+  Unwaiving is allowed on stale results. A run the
   board was edited during logs no lapsed-waiver line.
 - **Lapsed.** The panel shows a lapsed finding as an open row, and a run
   logs one Messages line with the number of waived findings that are back.

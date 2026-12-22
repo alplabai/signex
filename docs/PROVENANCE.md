@@ -123,6 +123,13 @@ of their steps carries the revision it left (`signex_engine::revision_point`):
   comparing the sheet before the step with the sheet after it. Sheet-level
   settings (paper, title block, net colours) are not listed. A net-class
   pick is listed in the project's `net_classes` history, not the sheet's.
+- A sheet step an `apply_edits` call made (#4132) adds its `group` and
+  `sub_steps`: each edit of the call as
+  `{index, step_id, command, added, changed, removed}`, the object uuids it
+  touched on this sheet, and each object of the step names in `step_id` the
+  first edit that touched it. The call's journal line carries the same list
+  as `sub_steps`; a line written before has none and still reads. See
+  [AGENT_EDITS.md](AGENT_EDITS.md), "Edits within a call".
 - For a board, the items its patches named: `footprint`, `track`, `via`,
   `zone`, `text`, `arc`, `free_pad`, `dimension` and `drawing` by uuid, each
   added, changed or removed once; a board setting no item stands for is one

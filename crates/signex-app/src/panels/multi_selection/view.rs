@@ -487,9 +487,9 @@ fn wires_section<'a>(ctx: &'a PanelContext, muted: Color) -> Element<'a, PanelMs
 pub(super) fn kind_count_id(kind: SelectedKind) -> MessageId {
     match kind {
         SelectedKind::Symbol => ids::PROPERTIES_COUNT_PARTS,
-        SelectedKind::SymbolRefField | SelectedKind::SymbolValField => {
-            ids::PROPERTIES_COUNT_PART_FIELDS
-        }
+        SelectedKind::SymbolRefField
+        | SelectedKind::SymbolValField
+        | SelectedKind::SymbolParamField => ids::PROPERTIES_COUNT_PART_FIELDS,
         SelectedKind::Label => ids::PROPERTIES_COUNT_LABELS,
         SelectedKind::Wire => ids::PROPERTIES_COUNT_WIRES,
         SelectedKind::Bus => ids::PROPERTIES_COUNT_BUSES,

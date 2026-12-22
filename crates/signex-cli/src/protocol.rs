@@ -86,6 +86,9 @@ pub struct ResultLine {
     pub status: Status,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// The name of a refusal that has one (#4132), for a client to match on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data: Option<Value>,
     pub messages: Vec<MessageLine>,
@@ -182,6 +185,7 @@ mod tests {
             id: Some("find".into()),
             status: Status::Answered,
             reason: None,
+            code: None,
             data: Some(json!({"n": 1})),
             messages: vec![MessageLine {
                 level: "INFO",

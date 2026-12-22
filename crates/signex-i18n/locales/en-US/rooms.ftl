@@ -123,3 +123,4 @@ rooms-outline-needed = Give the room's outline as `start` and `end`, or as `corn
 rooms-no-area = The room's outline has no area.
 rooms-out-of-range = The room's outline lies outside what the board file can store.
 rooms-bad-weights = The weights were not read: { $why }
+rooms-bad-marks = The marks were not read: { $why }

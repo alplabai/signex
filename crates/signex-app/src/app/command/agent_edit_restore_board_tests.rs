@@ -121,7 +121,7 @@ fn a_board_restore_is_one_undo_step_that_one_undo_reverses() {
     let engine = app.document_state.board_engine(&path).expect("engine");
     assert_eq!(
         engine.undo_label(),
-        Some("Agent: restore_revisions on board.snxpcb")
+        Some("Command client: restore_revisions on board.snxpcb")
     );
 
     let _ = app.update(Message::Edit(EditMsg::Undo));

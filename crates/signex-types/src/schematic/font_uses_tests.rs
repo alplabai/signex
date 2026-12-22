@@ -3,7 +3,8 @@
 use uuid::Uuid;
 
 use super::{
-    FontUses, HAlign, Label, LabelType, Point, SchematicSheet, Symbol, TextNote, TextProp, VAlign,
+    FontUses, HAlign, Label, LabelType, Point, SchematicSheet, Symbol, SymbolFieldText, TextNote,
+    TextProp, VAlign,
 };
 
 fn label(n: u128, family: Option<&str>) -> Label {
@@ -81,4 +82,37 @@ fn each_text_counts_for_the_family_it_is_drawn_in() {
 
     uses.add_sheet(&sheet);
     assert_eq!(uses.texts_in("Carrier Sans"), 6, "sheets add up");
+}
+
+/// A shown parameter text counts for its family; a hidden one, or one of a
+/// parameter the part no longer has, is not drawn and counts for none.
+#[test]
+fn a_shown_parameter_text_counts_for_its_family() {
+    let mut symbol = Symbol {
+        uuid: Uuid::from_u128(3),
+        ..Default::default()
+    };
+    symbol.fields.insert("Tolerance".into(), "1%".into());
+    symbol.fields.insert("Power".into(), "0.1W".into());
+    let text = |n: u128, name: &str, hidden: bool| SymbolFieldText {
+        uuid: Uuid::from_u128(n),
+        name: name.into(),
+        show_name: false,
+        text: TextProp {
+            hidden,
+            ..prop(Some("Ghost Grotesk"))
+        },
+    };
+    symbol.field_texts = vec![
+        text(4, "Tolerance", false),
+        text(5, "Power", true),
+        text(6, "Gone", false),
+    ];
+    let sheet = SchematicSheet {
+        symbols: vec![symbol],
+        ..Default::default()
+    };
+    let mut uses = FontUses::default();
+    uses.add_sheet(&sheet);
+    assert_eq!(uses.texts_in("Ghost Grotesk"), 1);
 }

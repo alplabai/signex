@@ -565,7 +565,14 @@ impl Engine {
                     .symbols
                     .iter_mut()
                     .find(|s| s.uuid == symbol_id)
-                    .is_some_and(|symbol| symbol.fields.remove(&key).is_some());
+                    .is_some_and(|symbol| {
+                        let removed = symbol.fields.remove(&key).is_some();
+                        if removed {
+                            // Its text on the sheet goes with it (#4070).
+                            symbol.set_field_text(&key, None);
+                        }
+                        removed
+                    });
                 if !removed {
                     return Ok(CommandResult::unchanged());
                 }
@@ -624,6 +631,21 @@ impl Engine {
                 placement,
                 reference,
             } => self.set_symbol_designator_in(before, symbol, placement, reference),
+            Command::SetSymbolFieldText {
+                symbol_id,
+                name,
+                text,
+            } => self.set_symbol_field_text(before, symbol_id, name, text),
+            Command::SetSymbolTextProp {
+                symbol_id,
+                field,
+                text,
+            } => self.set_symbol_text_prop(before, symbol_id, field, text),
+            Command::RenameSymbolField {
+                symbol_id,
+                from,
+                to,
+            } => self.rename_symbol_field(before, symbol_id, &from, &to),
             _ => unreachable!(),
         }
     }

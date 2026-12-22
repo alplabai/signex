@@ -17,6 +17,7 @@ use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::keymap::permission::AgentPermissionMode as Mode;
 use crate::task_driver::TaskDriver;
+use crate::test_scope::TestScope;
 
 const CHILD_FILE: &str = "child.snxsch";
 
@@ -130,6 +131,8 @@ fn owed_agent_work_denied_after_a_drop_to_plan_is_told_in_messages_and_never_sav
 /// no denial line.
 #[test]
 fn owed_agent_work_runs_and_is_not_reported_denied_when_the_mode_is_unchanged() {
+    // Only this thread's lines: another test's denial is not this one's.
+    let scope = TestScope::begin();
     let dir = tempfile::tempdir().expect("temp dir");
     let mut app = app_in(dir.path());
     let (mut answer, task) = send_reading_edit(&mut app, dir.path(), 4262, Mode::AutoEdit);
@@ -142,7 +145,33 @@ fn owed_agent_work_runs_and_is_not_reported_denied_when_the_mode_is_unchanged() 
         finished_state(&app, dir.path()).2,
         "the child sheet is placed"
     );
-    assert!(!messages_hold(mark, &["apply_edits", "mode-refuses"]));
+    assert!(!scope.said_since(mark, &["apply_edits", "mode-refuses"]));
+}
+
+/// Proof for the control above: the denial line it checks for is logged on
+/// the test's own thread (the owed check in `update`), so the scope's
+/// capture does see it after a drop to Plan.
+#[test]
+fn owed_agent_work_denied_after_a_drop_to_plan_is_seen_by_the_scope_plant() {
+    let scope = TestScope::begin();
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut app = app_in(dir.path());
+    let (mut answer, task) = send_reading_edit(&mut app, dir.path(), 4266, Mode::AutoEdit);
+    let project = dir.path().join("P.snxprj");
+    app.agent
+        .permission
+        .project_modes
+        .insert(project, Mode::Plan);
+    let mark = crate::diagnostics::newest_entry_id();
+
+    let reply = settled_reply(&mut app, task, &mut answer);
+
+    assert_eq!(reply["status"], "refused", "{reply}");
+    assert!(
+        scope.said_since(mark, &["apply_edits", "mode-refuses"]),
+        "{:?}",
+        scope.lines()
+    );
 }
 
 /// A headless run's `place_sheet_symbol` on `b.snxsch`, run as process

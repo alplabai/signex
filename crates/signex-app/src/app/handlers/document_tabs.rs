@@ -518,6 +518,9 @@ fn close_tab(app: &mut Signex, idx: usize, park_dirty: bool, keep_session: bool)
     // page tabs closed above without reaching here, so this is the
     // board's own tab, and its pages go with it.
     (app.interaction_state.pcb_ratsnest).drop_owed_report(&closing_path);
+    // So is a `query_unrouted_connections` waiting for its counts: it is
+    // refused now, never answered later.
+    let unrouted_refused = app.refuse_unrouted_queries_of(&closing_path);
     // A loose sheet's designator note is keyed by its own path; forget it
     // so reopening the sheet says it again (a project's is forgotten on
     // project close).
@@ -651,6 +654,7 @@ fn close_tab(app: &mut Signex, idx: usize, park_dirty: bool, keep_session: bool)
     // A document that is gone (or was discarded before the close) has
     // nothing left to recover, whether or not autosave is still on.
     let sweep = app.autosave_sweep();
+    let sweep = Task::batch([sweep, unrouted_refused]);
     Task::batch(
         orphan_window_ids
             .into_iter()

@@ -22,12 +22,24 @@ pub fn ids_take_designators(command: &str) -> bool {
     IDS_TAKE_DESIGNATORS.contains(&command)
 }
 
+/// The board commands whose `ids` names any board item and takes each one
+/// by uuid, by designator (a footprint) or as a pad reference `J1.A6`
+/// (#4107). The command catalog lists their `ids` with `"designators":
+/// true`, as for [`IDS_TAKE_DESIGNATORS`].
+pub const IDS_TAKE_ITEM_REFS: &[&str] = &["measure_board"];
+
+/// Whether the `ids` of `command` takes item references
+/// ([`IDS_TAKE_ITEM_REFS`]).
+pub fn ids_take_item_refs(command: &str) -> bool {
+    IDS_TAKE_ITEM_REFS.contains(&command)
+}
+
 /// `set_footprint_position`: the footprint goes to `at` (`x,y` in mm from
 /// the board origin, Y up); with `ids` (uuids or designators), `points`
 /// holds one `x,y` per footprint, `;` separated, and the list is one undo
-/// step. `corner` (90, 45_start,
-/// 45_end or free; 45_end when left out, #3495) is how the tracks on the moved pads
-/// bend, as for the route commands (#2987).
+/// step. `corner` (90, 45_start, 45_end or any_angle, as for the route
+/// commands; 45_end when left out, #3495) is how the tracks on the moved
+/// pads bend, as for the route commands (#2987).
 pub const FOOTPRINT_POSITION: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("id", OperandKind::Text),
@@ -101,5 +113,22 @@ mod tests {
         }
         assert!(!ids_take_designators("assign_footprint"));
         assert!(!ids_take_designators("lock_board_items"));
+    }
+
+    /// #4107: each command whose `ids` takes item references has a targets
+    /// `ids` and a required board `document`, and takes no designator list
+    /// of footprints as well.
+    #[test]
+    fn the_item_ref_ids_commands_have_a_targets_ids_and_a_document() {
+        for &id in IDS_TAKE_ITEM_REFS {
+            let meta = metadata_for_str(id).unwrap_or_else(|| panic!("{id} is no command"));
+            let ids = meta.operands.iter().find(|op| op.name == "ids");
+            assert_eq!(ids.map(|op| op.kind), Some(OperandKind::Targets), "{id}");
+            let document = meta.operands.iter().find(|op| op.name == "document");
+            assert!(document.is_some_and(|op| op.required), "{id}");
+            assert!(!ids_take_designators(id), "{id}");
+        }
+        assert!(ids_take_item_refs("measure_board"));
+        assert!(!ids_take_item_refs("lock_board_items"));
     }
 }

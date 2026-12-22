@@ -14,6 +14,7 @@ use crate::app::state::ProjectId;
 use crate::app::{CaseFold, Signex};
 use crate::dock::PanelSite;
 use crate::panels::PanelKind;
+use crate::test_scope::TestScope;
 
 fn texts(app: &Signex, project: usize) -> Vec<(u64, String)> {
     app.document_state.projects[project]
@@ -216,7 +217,8 @@ fn a_link_matches_its_document_by_path_key() {
 /// by the refusal's English text.
 #[test]
 fn an_unknown_task_is_worded_by_the_panel() {
-    let _ = crate::diagnostics::init_logging();
+    // Only this thread's lines: another test's refusal is not this one's.
+    let scope = TestScope::begin();
     let tmp = tempfile::tempdir().unwrap();
     let mut app = app(tmp.path());
     add(&mut app, "A task");
@@ -227,8 +229,29 @@ fn an_unknown_task_is_worded_by_the_panel() {
             done: true,
         },
     );
-    assert!(said("it is no longer in the project's To-Do list"));
-    assert!(!said("has no task 424242"));
+    assert!(scope.said("it is no longer in the project's To-Do list"));
+    assert!(!scope.said("has no task 424242"));
+}
+
+/// Proof for the check above: a refusal's line, the one that would carry
+/// the English text, is logged on the test's own thread (`update`), so the
+/// scope sees it. The English text itself has no path into Messages.
+#[test]
+fn a_refused_task_edit_is_seen_by_the_scope_plant() {
+    let scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app(tmp.path());
+    add(&mut app, "A task");
+    let worded = "it is no longer in the project's To-Do list";
+    let before = scope.count(worded);
+    send(
+        &mut app,
+        TodoMsg::DoneToggled {
+            id: 434_343,
+            done: true,
+        },
+    );
+    assert_eq!(scope.count(worded), before + 1, "{:?}", scope.lines());
 }
 
 fn link_to_object(document: &str, object: Uuid) -> ProjectTaskCommand {

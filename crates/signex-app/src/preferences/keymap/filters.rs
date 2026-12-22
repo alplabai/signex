@@ -295,8 +295,20 @@ pub(super) fn filter_bar<'a>(
         ));
     }
 
-    row![field, chip_row.wrap().vertical_spacing(metrics.row_gap)]
+    let line = row![field, chip_row.wrap().vertical_spacing(metrics.row_gap)]
         .spacing(SP.m)
-        .align_y(Alignment::Center)
+        .align_y(Alignment::Center);
+    // 8 px above the table (mockup row 145).
+    container(line)
+        .padding(Padding {
+            bottom: filter_bar_gap(&TS),
+            ..Padding::ZERO
+        })
+        .width(Length::Fill)
         .boxed()
+}
+
+/// Room under the search row, above the table (8 px at the 12 px body).
+pub(super) fn filter_bar_gap(ts: &crate::styles::TypeScale) -> f32 {
+    ts.body * 2.0 / 3.0
 }

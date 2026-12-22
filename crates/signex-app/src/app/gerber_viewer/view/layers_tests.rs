@@ -83,6 +83,58 @@ fn the_eye_is_a_toggle_button_in_both_themes() {
     }
 }
 
+/// Mockup row 193 (#3479 T11): every tool of the bar leads with its 12 px
+/// glyph, so each label starts at least a glyph in from the face around it
+/// (a bare label starts only the button's padding in).
+#[test]
+fn every_toolbar_tool_leads_with_its_glyph_in_both_themes() {
+    use crate::app::gerber_viewer::state::GerberViewerState;
+    use crate::kit::metrics::BUTTON_GLYPH;
+    use crate::layout_probe::{frame_around, lay_out_frames};
+    use signex_widgets::doc_tab_shell::{DocTabShell, DocTabShellStyle};
+    let viewer = GerberViewerState {
+        open: Some(opened()),
+        ..GerberViewerState::default()
+    };
+    let i18n = signex_i18n::I18n::en_us_ref();
+    let window = Size::new(1600.0, 200.0);
+    for id in THEMES {
+        let tokens = theme_tokens(id);
+        let look = Look {
+            tokens: &tokens,
+            i18n,
+        };
+        let shell = || {
+            use iced::Widget as _;
+            let body = iced::widget::Space::new();
+            DocTabShell::new(
+                body.boxed(),
+                DocTabShellStyle::from_tokens(&tokens, TS.body),
+            )
+            .toolbar(toolbar::view(look, &viewer))
+            .view()
+        };
+        let texts = lay_out_texts(shell(), window);
+        let frames = lay_out_frames(shell(), window);
+        for label in [
+            "Open",
+            "Flip",
+            "Drills",
+            "Highlight net",
+            "Measure",
+            "Compare with board",
+        ] {
+            let words = find(&texts, label).bounds;
+            let face = frame_around(&frames, words);
+            assert!(
+                words.x - face.x >= BUTTON_GLYPH,
+                "{id:?}: {label} starts {} in from its face",
+                words.x - face.x
+            );
+        }
+    }
+}
+
 /// The toolbar's zoom readout shows the camera as a percent of the fit.
 #[test]
 fn the_zoom_readout_shows_a_percent_in_both_themes() {

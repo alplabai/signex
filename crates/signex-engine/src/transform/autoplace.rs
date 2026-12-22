@@ -173,7 +173,9 @@ pub(super) fn autoplace_fields(
         .map(|(s, _, _)| *s)
         .unwrap_or(Side::Bottom);
 
-    // 5. Collect visible fields, anchor + justify per chosen side.
+    // 5. Collect visible fields, anchor + justify per chosen side. Shown
+    //    parameter texts stack under the designator and value (#4070).
+    let drawn: Vec<uuid::Uuid> = symbol.drawn_field_texts().map(|t| t.uuid).collect();
     let mut fields: Vec<&mut signex_types::schematic::TextProp> = Vec::new();
     if let Some(rt) = symbol.ref_text.as_mut()
         && !rt.hidden
@@ -184,6 +186,11 @@ pub(super) fn autoplace_fields(
         && !vt.hidden
     {
         fields.push(vt);
+    }
+    for text in symbol.field_texts.iter_mut() {
+        if drawn.contains(&text.uuid) {
+            fields.push(&mut text.text);
+        }
     }
     if fields.is_empty() {
         symbol.fields_autoplaced = true;

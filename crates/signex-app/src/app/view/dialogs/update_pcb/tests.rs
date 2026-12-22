@@ -673,3 +673,46 @@ fn the_classes_from_the_schematic_are_one_summary_line() {
         line(2)
     );
 }
+
+/// #4066: a pad row whose two nets share a name shows their numbers in the
+/// Detail column and the sentence; a row whose names differ does not.
+#[test]
+fn a_pad_row_between_two_same_name_nets_names_the_net_numbers() {
+    use signex_engine::pcb::eco::EcoChange;
+    use signex_types::pcb::PadNet;
+    use signex_types::pcb_copper_order::CopperOrder;
+
+    let i18n = signex_i18n::I18n::en_us();
+    let copper = CopperOrder::default();
+    let net = |number: u32, name: &str| {
+        Some(PadNet {
+            number,
+            name: name.to_string(),
+        })
+    };
+    let pad = |from, to| EcoChange::PadNet {
+        footprint: uuid::Uuid::from_u128(1),
+        pad: uuid::Uuid::from_u128(2),
+        reference: "R1".into(),
+        pad_number: "2".into(),
+        from,
+        to,
+        locked: false,
+    };
+    let plain = |s: String| s.replace(['\u{2068}', '\u{2069}'], "");
+    let joined = pad(net(2, "GND"), net(3, "GND"));
+    let detail = plain(super::texts::detail(&i18n, &copper, &joined));
+    let sentence = plain(super::texts::change(&i18n, &copper, &joined).into_string());
+    for text in [&detail, &sentence] {
+        assert!(
+            text.contains("GND (2)") && text.contains("GND (3)"),
+            "{text}"
+        );
+    }
+    let renamed = pad(net(3, "GND_3"), net(3, "GND"));
+    let detail = plain(super::texts::detail(&i18n, &copper, &renamed));
+    assert!(
+        detail.contains("GND_3") && !detail.contains("(3)"),
+        "{detail}"
+    );
+}

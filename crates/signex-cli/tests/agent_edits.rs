@@ -77,7 +77,7 @@ fn an_agent_applies_one_step_against_its_revision_and_reverts_only_that_step() {
     assert_eq!(applied["data"]["changed"], true);
     assert_eq!(
         applied["data"]["label"],
-        "Agent: place_junction, place_no_connect, place_net_label"
+        "Command client: place_junction, place_no_connect, place_net_label"
     );
     assert!(names_the_sheet(&applied["changed"]), "{applied}");
     let group = applied["data"]["group"].as_u64().expect("a group id");
@@ -287,7 +287,15 @@ fn the_catalog_lists_both_commands_with_the_edit_capability() {
         ),
         (
             "revert",
-            ["document", "group", "documents", "allow_older"].as_slice(),
+            [
+                "document",
+                "group",
+                "documents",
+                "allow_older",
+                "edits",
+                "with_dependents",
+            ]
+            .as_slice(),
         ),
     ] {
         let entry = commands
@@ -427,5 +435,59 @@ fn the_keys_the_binary_hands_back_are_accepted_in_expect_revisions() {
     );
     assert_eq!(refused["changed"], json!([]));
     assert_eq!(agent.revision(), now, "nothing changed");
+    agent.live.finish();
+}
+
+/// `revert` of the edits `ids` of `group` on the fixture's sheet.
+fn revert_edits(group: u64, ids: Value) -> Value {
+    json!({"id": "revert", "args": {"document": "main.snxsch", "group": group, "edits": ids}})
+}
+
+/// #4132: one edit of a call is taken back by the step id the call
+/// answered; the call's other edits stay.
+#[test]
+fn a_client_reverts_one_edit_of_a_call_by_its_step_id() {
+    let (_guard, root) = temp_root();
+    let fx = fixture(&root);
+    let mut agent = Agent::start(&fx, &[]);
+    let read = agent.revision();
+    let applied = agent.apply(read, edits());
+    assert_eq!(applied["status"], "answered", "{applied}");
+    assert_eq!(applied["data"]["edits"], 3, "`edits` stays the count");
+    let steps = applied["data"]["edit_steps"].clone();
+    assert_eq!(steps.as_array().map(Vec::len), Some(3), "{applied}");
+    let group = applied["data"]["group"].as_u64().expect("a group id");
+    let no_connect = steps[1]["step_id"].clone();
+
+    let reverted = agent.live.send(&revert_edits(group, json!([no_connect])));
+    assert_eq!(reverted["status"], "answered", "{reverted}");
+    assert_eq!(reverted["data"]["reverted"], json!([no_connect]));
+    assert_eq!(agent.read("no_connect")["total"], 0);
+    assert_eq!(agent.read("junction")["total"], 1, "the other edits stay");
+    agent.live.finish();
+}
+
+/// #4132: a refusal with a name carries it as `code`; one without a name
+/// carries none.
+#[test]
+fn a_refused_partial_revert_carries_its_code() {
+    let (_guard, root) = temp_root();
+    let fx = fixture(&root);
+    let mut agent = Agent::start(&fx, &[]);
+    let read = agent.revision();
+    let applied = agent.apply(read, edits());
+    let group = applied["data"]["group"].as_u64().expect("a group id");
+
+    let unknown = format!("{group}.9");
+    let refused = agent.live.send(&revert_edits(group, json!([unknown])));
+    assert_eq!(refused["status"], "refused", "{refused}");
+    assert_eq!(refused["code"], "unknown_edit", "{refused}");
+    assert!(
+        refused["reason"].as_str().unwrap().contains(&unknown),
+        "{refused}"
+    );
+    let plain = agent.revert(group + 1000);
+    assert_eq!(plain["status"], "refused", "{plain}");
+    assert!(plain.get("code").is_none(), "{plain}");
     agent.live.finish();
 }
