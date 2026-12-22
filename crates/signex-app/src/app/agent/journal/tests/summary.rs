@@ -5,7 +5,7 @@ use std::path::Path;
 
 use chrono::{DateTime, Utc};
 
-use super::super::queue::{JournalMark, Queued};
+use super::super::queue::JournalMark;
 use super::super::summary::{MAX_LISTED, message_with_agent_summary};
 use super::super::{EditEntry, Journal};
 use super::edit;
@@ -363,14 +363,8 @@ fn an_edit_still_on_the_journal_queue_is_listed() {
     let root = tempfile::tempdir().unwrap();
     let (mut app, _task) = crate::app::Signex::new();
     let line = of(root.path(), "a.snxsch", "color_net", NEW).to_line();
-    let write = app.agent.journal.push(
-        root.path(),
-        Queued {
-            journal: Journal::Edits,
-            line,
-            max_lines: 10_000,
-        },
-    );
+    let write =
+        super::super::tests_support::queue_line(&mut app, root.path(), Journal::Edits, line);
     let mark = app.agent.journal.mark(root.path());
     let dir = root.path().to_path_buf();
     let worker = std::thread::spawn(move || {

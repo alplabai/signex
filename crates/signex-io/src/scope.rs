@@ -186,6 +186,15 @@ pub struct EffectScope {
     actor: ActorId,
     confine: Confine,
     epoch: BindEpoch,
+    holder: Option<Box<Holder>>,
+}
+
+/// The one bind a project-scoped scope was stamped for: its root and the
+/// epoch of that bind (ADR-0008 D4, the co-holder criterion).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Holder {
+    root: StoreKey,
+    epoch: BindEpoch,
 }
 
 impl EffectScope {
@@ -195,7 +204,29 @@ impl EffectScope {
             actor,
             confine,
             epoch,
+            holder: None,
         }
+    }
+
+    /// This scope tied to the bind of `root` made at `holder`: it reaches
+    /// `root` only while that bind holds it, never through another holder's
+    /// bind of the same folder. The [`Self::epoch`] bound still applies.
+    #[must_use]
+    pub fn held_by(self, root: StoreKey, holder: BindEpoch) -> Self {
+        Self {
+            holder: Some(Box::new(Holder {
+                root,
+                epoch: holder,
+            })),
+            ..self
+        }
+    }
+
+    /// The root and bind epoch this scope is tied to, if any.
+    pub fn holder(&self) -> Option<(&StoreKey, BindEpoch)> {
+        self.holder
+            .as_ref()
+            .map(|holder| (&holder.root, holder.epoch))
     }
 
     /// The newest root binding this scope may reach.
