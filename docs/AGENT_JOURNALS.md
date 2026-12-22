@@ -258,8 +258,12 @@ apart.
   is refused, not issued or whose answer is lost writes none of them and
   says each. When the move failed, the folder is where it was and the
   waiting lines are stamped under its bind (or wait for a first bind still
-  running). The project's counted lines follow it to the new folder, so a
-  commit there waits for them.
+  running). A close during the rename stamps the waiting lines under the
+  root the project still has and writes them with its other lines, after
+  its writes in flight and in order: in the old folder when the close runs
+  before the move; when the move ran first, the store refuses them and each
+  is said once, never written. The project's counted lines follow it to
+  the new folder, so a commit there waits for them.
 - **A project with no bind** (the bind was refused, on a volume without a
   stable identity for instance, or never made) gets no journal: each line is
   not written, and that is said in Messages as a line that was not written,
@@ -273,7 +277,11 @@ apart.
 - **At a project's close** its lines that had not started are taken, its own
   writes in flight are waited for (at most 10 s, said if it ran out), the
   taken lines are written under the stamps they were queued with, and only
-  then is its folder released. Another project's writes are never waited for.
+  then is its folder released. Lines waiting for a rename are stamped and
+  written with them when the root still recorded is their folder's; lines
+  waiting for a bind that has not landed are not written, and said. Until
+  that flush has run, the quit waits for it. Another project's writes are
+  never waited for.
 
 One task per project at a time appends what waits, on a
 worker, in the order the events happened; the time of a line is taken in

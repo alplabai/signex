@@ -20,6 +20,7 @@ use super::said::{UNCONFIRMED, UNREACHABLE, not_written};
 use crate::app::agent::AgentMsg;
 use crate::app::core::ports::admission::NotAdmitted;
 use crate::app::core::ports::effect::Effect;
+use crate::app::root_binding::folder_key;
 use crate::app::{Message, ProjectId, Signex};
 
 /// What replaces a secret in a line before it is queued.
@@ -184,6 +185,10 @@ fn journal_bind_finished(app: &mut Signex, project: ProjectId, bound: bool) -> T
         app.agent.journal.start_idle(),
         app.agent.admission_journal.start_idle(),
     ];
+    // Lines behind a write still running start when it ends: until then the
+    // queue holds the quit in this hold's place.
+    app.agent.journal.hold_until_started(project);
+    app.agent.admission_journal.hold_until_started(project);
     // Released once its lines' writes are started (they count from here).
     drop(hold);
     Task::batch(
@@ -193,23 +198,54 @@ fn journal_bind_finished(app: &mut Signex, project: ProjectId, bound: bool) -> T
     )
 }
 
-fn journal_close_flush(app: &mut Signex, project: ProjectId) -> Option<Task<Message>> {
-    app.agent.journal_binds_running.remove(&project);
-    if let Some(Waiting { lines, hold }) = app.agent.journal_waiting.remove(&project) {
-        for line in lines {
-            hold.line_refused();
-            refuse(
-                app,
-                &line.folder,
-                Some(project),
-                line.journal,
-                "the project closed before the line was written",
-            );
+/// The lines waiting for `project`'s bind or rename at its close (or at the
+/// release after a refused rebind): stamped and added to `lines`, after
+/// them, when the root recorded for the project is their folder's, so the
+/// close writes them; else not written, and said. Their hold, kept until
+/// the close's flush holds the quit.
+fn stamp_waiting_at_close(
+    app: &mut Signex,
+    project: ProjectId,
+    lines: &mut Vec<Queued>,
+) -> Option<BindHold> {
+    let Waiting {
+        lines: waiting,
+        hold,
+    } = app.agent.journal_waiting.remove(&project)?;
+    let root = app.document_state.admission.project_root(project).cloned();
+    let is_open = (app.document_state.projects.iter()).any(|open| open.id == project);
+    let why = if is_open {
+        UNREACHABLE
+    } else {
+        "the project closed before the line was written"
+    };
+    for line in waiting {
+        let (journal, folder) = (line.journal, line.folder.clone());
+        let stamped = if root.is_some() && root == folder_key(&folder) {
+            stamp(app, project, line)
+        } else {
+            Err(why.to_string())
+        };
+        match stamped {
+            // Counted when it began to wait; the flush counts it written.
+            Ok(item) => lines.push(item),
+            Err(why) => {
+                hold.line_refused();
+                refuse(app, &folder, Some(project), journal, &why);
+            }
         }
     }
+    Some(hold)
+}
+
+fn journal_close_flush(app: &mut Signex, project: ProjectId) -> Option<Task<Message>> {
+    app.agent.journal_binds_running.remove(&project);
     let mut lines = app.agent.journal.take_project(project);
     lines.extend(app.agent.admission_journal.take_project(project));
+    let hold = stamp_waiting_at_close(app, project, &mut lines);
     let flush = app.agent.journal.close_flush(project, lines);
+    // The flush holds the quit from here.
+    drop(hold);
     if flush.is_none() && app.agent.journal_refused.is_empty() {
         return None;
     }

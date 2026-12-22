@@ -210,6 +210,13 @@ fn a_refused_rebind_writes_none_of_the_lines_made_during_it_and_says_each() {
     settle(&mut scene.app, rename);
 
     assert_eq!(scene.said_for_new() - before, 1);
+    // The project is still open: the line is out of reach, not closed.
+    let new = scene.new.join(".signex").join("agent-edits.jsonl");
+    let said = |why: &str| {
+        crate::diagnostics::logged_count(&format!("{} was not written: {why}", new.display()))
+    };
+    assert_eq!(said("the journal cannot be"), 1);
+    assert_eq!(said("the project closed"), 0);
     assert_eq!(edits_in(&scene.old).len(), 1, "the old folder got nothing");
     assert!(!scene.new.join(".signex").exists(), "nothing was made");
     assert!(scene.app.agent.journal_waiting.is_empty());
@@ -292,12 +299,24 @@ fn a_rebind_never_issued_leaves_nothing_waiting_for_it() {
 
     let rename = scene.renamed();
     scene.app.configured_person = person;
+    let old = scene.old.join(".signex").join("agent-edits.jsonl");
+    let said = |scene: &Scene| {
+        scene.said_for_new() + crate::diagnostics::logged_count(&old.display().to_string())
+    };
+    let before = said(&scene);
 
     assert!(scene.app.agent.journal_binds_running.is_empty());
     let line = scene.line("after");
     assert!(scene.app.agent.journal_waiting.is_empty(), "nothing waits");
     settle(&mut scene.app, line);
     settle(&mut scene.app, rename);
+
+    // Stamped under the old folder's root, which the store refuses now.
+    assert_eq!(said(&scene) - before, 1, "said once");
+    assert!(
+        !(edits_in(&scene.new).iter()).any(|line| line.contains("\"command\":\"after\"")),
+        "not written"
+    );
 }
 
 /// Hakan, 2026-12-22: lines queued before, during and after a rename are

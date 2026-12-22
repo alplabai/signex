@@ -323,24 +323,113 @@ fn a_first_bind_landing_mid_rename_stamps_nothing_until_the_rename_ends() {
     assert!(scene.app.agent.journal_waiting.is_empty());
 }
 
+/// The person closes the project: it leaves the list, then its root is
+/// released, as Close Project does. The task that writes its lines and
+/// releases the root.
+fn close(scene: &mut Scene) -> Task<Message> {
+    let project = scene.project;
+    (scene.app.document_state.projects).retain(|open| open.id != project);
+    (scene.app.release_project_root(project)).expect("a bound root")
+}
+
+/// A close during the rename whose flush runs before the move: the line
+/// made before the rename and the one made during it are written once, in
+/// order, in the old folder.
 #[test]
-fn a_close_mid_rename_says_each_waiting_line_once_and_holds_nothing() {
+fn a_close_mid_rename_before_the_move_writes_the_lines_once_in_order() {
     let mut scene = scene();
+    let project = scene.project;
     let said = said_anywhere(&scene);
+    scene.held(project, "queued");
     let rename = scene.submit();
     let during = scene.line("during");
     settle(&mut scene.app, during);
 
-    let close = (scene.app.release_project_root(scene.project)).expect("a bound root");
-    settle(&mut scene.app, close);
-    settle(&mut scene.app, rename);
+    let closed = close(&mut scene);
+    settle(&mut scene.app, closed);
 
-    assert_eq!(said_anywhere(&scene) - said, 1);
-    assert!(commands_in(&scene.new, &["during"]).is_empty());
-    assert!(commands_in(&scene.old, &["during"]).is_empty());
+    let all = ["before", "queued", "during"];
+    assert_eq!(commands_in(&scene.old, &all), all);
+    assert_eq!(said_anywhere(&scene), said, "nothing was said unwritten");
     assert!(scene.app.agent.journal_waiting.is_empty());
     assert!(scene.app.agent.journal_binds_running.is_empty());
     assert!(scene.app.agent.journal.take_for_quit().is_idle());
+    settle(&mut scene.app, rename);
+}
+
+/// A close during the rename whose flush runs after the move: the lines
+/// stamped for the old folder are refused by the store, each said once,
+/// and written nowhere.
+#[test]
+fn a_close_mid_rename_after_the_move_says_each_line_once() {
+    let mut scene = scene();
+    let project = scene.project;
+    let said = said_anywhere(&scene);
+    scene.held(project, "queued");
+    let _rename_not_answered = scene.submit();
+    let during = scene.line("during");
+    settle(&mut scene.app, during);
+    // The move the rename's worker makes, its answer not in yet.
+    std::fs::rename(&scene.old, &scene.new).unwrap();
+
+    let closed = close(&mut scene);
+    settle(&mut scene.app, closed);
+
+    let all = ["before", "queued", "during"];
+    assert_eq!(commands_in(&scene.new, &all), ["before"]);
+    assert_eq!(said_anywhere(&scene) - said, 2);
+    assert!(scene.app.agent.journal_waiting.is_empty());
+    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+}
+
+/// A close during the rename does not end the rename's wait for a write
+/// in flight early: the move waits for that write, which lands once.
+#[test]
+fn a_close_mid_rename_does_not_end_the_wait_for_a_write_in_flight() {
+    let mut scene = scene();
+    let in_flight = scene.line("in-flight");
+    let later = run_later(in_flight);
+    let rename = scene.submit();
+    let during = scene.line("during");
+    settle(&mut scene.app, during);
+    let closed = close(&mut scene);
+
+    settle(&mut scene.app, rename);
+    deliver(&mut scene, later);
+    settle(&mut scene.app, closed);
+
+    let all = ["before", "in-flight", "during"];
+    assert_eq!(commands_in(&scene.new, &all), ["before", "in-flight"]);
+}
+
+/// The quit begins while a write is stuck and a rename waits for it; the
+/// rename is refused and its waiting line queued behind the stuck write.
+/// The quit's flush waits for that line too, so it is written, not lost.
+#[test]
+fn a_quit_after_a_refused_rename_writes_the_line_queued_behind_a_stuck_write() {
+    let mut scene = scene();
+    scene.app.agent.rename_journal_wait = Duration::from_millis(50);
+    let stuck = scene.line("stuck");
+    let rename = scene.submit();
+    let after = scene.line("after");
+    settle(&mut scene.app, after);
+    let admission = scene.app.agent.admission_journal.take_for_quit();
+    let flush = scene.app.agent.journal.take_for_quit().and(admission);
+    let folder = scene.old.clone();
+    let quit = std::thread::spawn(move || {
+        let failures = flush.run();
+        (failures, commands_in(&folder, &["after"]).len())
+    });
+
+    settle(&mut scene.app, rename);
+    let later = run_later(stuck);
+    // The stuck write's answer reaches the app only after it ends.
+    std::thread::sleep(WRITE_DELAY * 2);
+    deliver(&mut scene, later);
+    let (failures, at_quit) = quit.join().expect("the flush ran");
+
+    assert!(failures.is_empty(), "{failures:?}");
+    assert_eq!(at_quit, 1, "the line is written before the quit goes on");
 }
 
 #[test]

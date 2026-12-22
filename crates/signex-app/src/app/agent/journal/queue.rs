@@ -73,6 +73,9 @@ struct ProjectQueue {
     pending: VecDeque<Queued>,
     /// A task is appending this project's lines now.
     draining: bool,
+    /// Keeps the quit waiting for lines queued behind the running task
+    /// until their own task starts ([`JournalQueue::hold_until_started`]).
+    held: Option<Running>,
 }
 
 /// How many drain tasks are running or about to, and the way to wait for none.
@@ -324,6 +327,8 @@ pub(crate) struct CloseFlush {
     /// before the close but the ones taken here.
     in_flight: u64,
     lines: Vec<Queued>,
+    /// Keeps the quit waiting until this flush has run.
+    _running: Running,
 }
 
 impl CloseFlush {
@@ -425,6 +430,7 @@ impl JournalQueue {
                 folder: folder.to_path_buf(),
                 pending: VecDeque::new(),
                 draining: false,
+                held: None,
             });
         queue.pending.push_back(item);
     }
@@ -514,8 +520,25 @@ impl JournalQueue {
     pub(crate) fn take_pending(&mut self, project: ProjectId) -> Vec<Queued> {
         self.projects
             .get_mut(&project)
-            .map(|queue| queue.pending.drain(..).collect())
+            .map(|queue| {
+                queue.held = None;
+                queue.pending.drain(..).collect()
+            })
             .unwrap_or_default()
+    }
+
+    /// `project`'s lines just queued behind a task still running: the quit
+    /// waits for them as for a write in flight until their own task starts,
+    /// so a hold released now leaves no moment where nothing is counted.
+    pub(crate) fn hold_until_started(&mut self, project: ProjectId) {
+        let gate = &self.gate;
+        if let Some(queue) = self.projects.get_mut(&project)
+            && queue.draining
+            && !queue.pending.is_empty()
+            && queue.held.is_none()
+        {
+            queue.held = Some(Running::enter(gate, project, 0));
+        }
     }
 
     /// `project` closes: take its lines that have not started, so no task
@@ -548,6 +571,7 @@ impl JournalQueue {
             folder,
             in_flight,
             lines,
+            _running: Running::enter(&self.gate, project, 0),
         })
     }
 
@@ -567,7 +591,10 @@ impl JournalQueue {
             .projects
             .values_mut()
             .filter(|queue| !queue.pending.is_empty())
-            .map(|queue| (queue.folder.clone(), queue.pending.drain(..).collect()))
+            .map(|queue| {
+                queue.held = None;
+                (queue.folder.clone(), queue.pending.drain(..).collect())
+            })
             .collect();
         QuitFlush {
             gate: Arc::clone(&self.gate),
@@ -595,6 +622,7 @@ impl JournalQueue {
         queue.draining = true;
         let batch: Vec<Queued> = queue.pending.drain(..).collect();
         let running = Running::enter(gate, project, batch.len());
+        queue.held = None;
         drain_task(project, queue.folder.clone(), batch, running)
     }
 }
