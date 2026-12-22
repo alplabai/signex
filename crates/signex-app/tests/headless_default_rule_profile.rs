@@ -307,7 +307,7 @@ fn existing_project() {
     // The profile it copied changes, and so does the choice: the project's
     // stored rules and their provenance stay as made.
     machine.rewrite("Company", "off");
-    session.app.ui_state.default_rule_profile = Some("Other".into());
+    session.app.set_default_rule_profile(Some("Other".into()));
     let _later = session.create_with_command("Later", place.path());
     let (severity, reference) = stored(&made);
     assert_eq!(severity.as_deref(), Some("error"));
@@ -356,7 +356,9 @@ fn live_choice() {
     let before = session.create_with_command("Before", place.path());
     assert_eq!(stored(&before).1.name, "FromFile");
 
-    session.app.ui_state.default_rule_profile = Some("FromSession".into());
+    session
+        .app
+        .set_default_rule_profile(Some("FromSession".into()));
     let after = session.create_with_command("After", place.path());
     let (severity, reference) = stored(&after);
     assert_eq!(severity.as_deref(), Some("info"));

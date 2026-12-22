@@ -1,7 +1,8 @@
 //! #4200 pins: what the rule profile new projects start from becomes when
 //! that profile is renamed or deleted in Preferences, and the line the screen
-//! then shows. The choice is read through `ui_state` here; the PR that moves
-//! it changes that read and nothing else.
+//! then shows. The choice is read and set through the core's
+//! `default_rule_profile` (#4200 moved it out of `ui_state`; only that
+//! access changed in these tests, not an assertion).
 
 use std::sync::Arc;
 
@@ -9,7 +10,7 @@ use crate::preferences::{ProfileAction, ProfilesMsg};
 
 fn app_choosing(name: &str) -> crate::app::Signex {
     let (mut app, _) = crate::app::Signex::new();
-    app.ui_state.default_rule_profile = Some(name.into());
+    app.set_default_rule_profile(Some(name.into()));
     app
 }
 
@@ -31,7 +32,7 @@ fn renaming_the_chosen_profile_moves_the_choice_and_says_projects_keep_their_rul
             new: "Acme".into(),
         },
     );
-    assert_eq!(app.ui_state.default_rule_profile.as_deref(), Some("Acme"));
+    assert_eq!(app.default_rule_profile(), Some("Acme"));
     let (is_error, text) = status(&app);
     assert!(!is_error);
     assert_eq!(
@@ -45,7 +46,7 @@ fn renaming_the_chosen_profile_moves_the_choice_and_says_projects_keep_their_rul
 fn deleting_the_chosen_profile_returns_to_automatic_and_says_so() {
     let mut app = app_choosing("Company");
     finished(&mut app, ProfileAction::Deleted("Company".into()));
-    assert_eq!(app.ui_state.default_rule_profile, None);
+    assert_eq!(app.default_rule_profile(), None);
     let (is_error, text) = status(&app);
     assert!(!is_error);
     assert_eq!(
@@ -59,10 +60,7 @@ fn deleting_the_chosen_profile_returns_to_automatic_and_says_so() {
 fn deleting_another_profile_keeps_the_choice_and_does_not_mention_it() {
     let mut app = app_choosing("Company");
     finished(&mut app, ProfileAction::Deleted("Zed".into()));
-    assert_eq!(
-        app.ui_state.default_rule_profile.as_deref(),
-        Some("Company")
-    );
+    assert_eq!(app.default_rule_profile(), Some("Company"));
     let (_, text) = status(&app);
     assert!(!text.contains("automatic default"), "{text}");
 }

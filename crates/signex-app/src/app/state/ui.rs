@@ -92,10 +92,6 @@ pub struct UiState {
     /// could not be read or written), shown in the ERC dialog and on the Rule
     /// Profiles page. `None` when they are.
     pub machine_rules_problem: Option<String>,
-    /// The profile new projects start from; `None` means "User Default if
-    /// the machine has one, else Signex Default" (#1608). Persisted in
-    /// `prefs.json`.
-    pub default_rule_profile: Option<String>,
     /// The open "Save as profile" dialog of the ERC dialog (#1608). Boxed:
     /// a closed dialog is one pointer of `UiState`.
     pub save_profile_dialog: Option<Box<crate::app::state::rule_profile_ui::SaveProfileDialog>>,
