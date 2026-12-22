@@ -183,7 +183,8 @@ temporary file that is renamed over the journal (`Root::write_from` of
 `signex-io-platform-fs`, which syncs the folder after the rename). On
 Windows the rename replaces with POSIX semantics where the file system has
 them, so a reader holding the journal open (the agent log, the viewer) does
-not stop the rotation, as on Unix. A temporary file a crash left behind is
+not stop the rotation, as on Unix; it is the platform layer's one replace,
+which a document save and an export land through too. A temporary file a crash left behind is
 not removed (see "Not covered"). Memory stays constant, whatever the
 size, and there is no size at which rotation gives up. A reader sees the old
 file or the new one. Lines a reader does not understand are kept as the bytes
@@ -372,5 +373,6 @@ handle, as above.
 A rotation that a crash stopped can leave its temporary file
 (`agent-*.jsonl.<pid>-<n>.tmp`) in `.signex/`; nothing removes it. The
 writer before S4 removed one left by a process with the same id; S4 does
-not, since removing a file is not in the adapter's reach (open, needs a
-maintainer decision).
+not, and a process id or a file name alone never grants removing a file
+(Hakan, 2026-12-22). Safe cleanup, its disk use and the privacy of the
+journal lines such a file holds are #4173.
