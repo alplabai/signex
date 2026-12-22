@@ -1,8 +1,8 @@
-//! Probes: a profile write that fails while quit or New Project runs the
-//! queued writes ("the flush"). Today the flush marks the write as run, the
-//! queue's own worker then reports it `Skipped`, and the failure reaches only
-//! the log: the edit is lost and nobody is told. These tests assert what the
-//! person should get, so they fail on trunk and are ignored.
+//! A profile write that fails while quit or New Project runs the queued
+//! writes ("the flush"). The flush marks the write as run, so the queue's own
+//! worker then reports it `Skipped`; the flush's failure must still reach the
+//! person, as a failed write of the worker does (#4197). Holding the quit
+//! over such a failure is a follow-up, so that probe is ignored.
 //!
 //! As in `profile_write_queue_tests`, the writes name a profile no library
 //! holds, so they fail without touching a file.
@@ -58,7 +58,6 @@ fn shown_to_the_person(app: &Signex, name: &str) -> bool {
 }
 
 #[test]
-#[ignore = "probe: profile write failing during the New Project flush"]
 fn a_profile_write_failing_in_the_new_project_flush_is_shown_to_the_person() {
     let tmp = tempfile::tempdir().unwrap();
     let mut app = app();
@@ -159,7 +158,6 @@ fn quit_with_a_failing_write(app: &mut Signex, name: &str) -> Vec<Message> {
 /// asserts only that the person is told by then, not how (holding the quit
 /// is one way, see the next probe).
 #[test]
-#[ignore = "probe: profile write failing during the quit flush"]
 fn a_profile_write_failing_in_the_quit_flush_is_told_to_the_person_before_the_app_is_gone() {
     let mut app = app();
     let name = missing_profile("quit told");
