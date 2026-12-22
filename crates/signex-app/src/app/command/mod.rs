@@ -74,6 +74,8 @@ mod edit_read_list_tests;
 #[cfg(test)]
 mod edit_read_tests;
 mod edit_reads;
+#[cfg(test)]
+mod edit_target_tests;
 pub(crate) mod enablement;
 #[cfg(test)]
 pub(crate) mod failed_pour_fixture;
@@ -180,6 +182,8 @@ mod placement_extras_operand_tests;
 mod placement_extras_operands;
 #[cfg(test)]
 mod placement_operand_tests;
+#[cfg(test)]
+mod placement_refusal_tests;
 mod placement_operands;
 mod pour_operands;
 #[cfg(test)]
