@@ -328,7 +328,9 @@ fn handle_profile_write_finished(
             Ok(WriteOutcome::Done(_)) => ProfileWriteEnd::Landed,
         };
         app.end_profile_write(target, &key, seq, end);
-        // Ended in the core, so no runner needs its failure any more.
+        // Ended in the core: the gate lets go of its end. A New Project or
+        // quit snapshot joined to the write keeps it, so its late run still
+        // gets this failure.
         app.profile_write_gate.forget(seq);
     }
     if let Ok(WriteOutcome::Done(Some(profile))) = result {
