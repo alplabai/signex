@@ -996,6 +996,8 @@ fn closing_the_project_of_the_newest_run_drops_its_rule_set_waiver_facts_and_cou
 
 #[test]
 fn a_dropped_run_says_so_in_messages_and_stops_running() {
+    // Messages reads the logger's ring; each test process installs its own.
+    let _ = crate::diagnostics::init_logging();
     let mut rig = rig();
     let run = rig.app.update(Message::Erc(ErcMsg::Run));
     assert!(rig.app.document_view.panel_ctx.erc_running);
