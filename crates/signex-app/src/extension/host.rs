@@ -8,7 +8,7 @@ use iced::Task;
 use signex_commands::catalog::CommandMetadata;
 
 use super::points::DocumentKey;
-use super::task_guard::guard;
+use super::task_guard::guard_for;
 use super::{
     Extension, ExtensionCommand, ExtensionId, ExtensionMsg, ExtensionPoints, InvalidExtensionName,
     PreferenceValues, RegisterError,
@@ -50,6 +50,18 @@ pub struct ExtensionHost {
     /// after the person's close. By window, so a close the OS never
     /// reports leaves a later window of the same panel alone.
     pub(crate) panel_windows_closing: Vec<iced::window::Id>,
+    /// The documents each extension opened from content, and whether a
+    /// save has written each one yet (#4043).
+    pub(crate) written: super::writes::OpenedDocuments,
+    /// The project data the extensions' Project Options sections stored,
+    /// and what each file holds of it (#3901).
+    pub(crate) data_saves: super::project_data_saved::SavedDataNotices,
+    /// The unreviewed-work reasons a close or quit prompt lists, and the
+    /// ones the person waived with Close anyway (#3897).
+    pub(crate) close_check: super::close_check::CloseCheck,
+    /// The extension panel whose body the pointer is over, by key (#4151):
+    /// the panel of the main window keys go to.
+    pub(super) pointer_panel: Option<&'static str>,
 }
 
 /// Why a set of extensions cannot be installed.
@@ -216,12 +228,15 @@ impl ExtensionHost {
         if self.toggle_title_bar_item(&message) {
             return Task::none();
         }
-        let from_agent = self.agent_origin;
+        // The requester the message carries, or the command client whose
+        // run it arrives in (#4045).
+        let requester = super::requester::effective(message.requester(), self.agent_origin);
         let owner = message.extension().clone();
+        let guarded = |task: Task<Message>| guard_for(task, requester, &owner);
         // A command's press of one of the extension's items (#4039). Its
         // update's task passes the same guard as any other.
         if let Some(task) = self.invoke_title_bar_item(&message) {
-            return guard(task, from_agent, &owner);
+            return guarded(task);
         }
         let Some(entry) = self
             .installed
@@ -241,14 +256,31 @@ impl ExtensionHost {
         {
             return Task::none();
         }
+        // So is an overlay layer's.
+        if let Some(key) = message.view()
+            && let Some(change) = message.payload::<super::points::OverlaysChanged>()
+            && entry
+                .points
+                .canvas_overlays
+                .apply(key, change, document_key)
+        {
+            return Task::none();
+        }
+        // And a legend slot's (#4150).
+        if let Some(key) = message.view()
+            && let Some(change) = message.payload::<super::points::LegendChanged>()
+            && entry.points.canvas_legend.apply(key, change, document_key)
+        {
+            return Task::none();
+        }
         if let Some(view) = message.view().and_then(|key| entry.points.view_mut(key)) {
-            return guard(view.update(message), from_agent, &owner);
+            return guarded(view.update(message));
         }
         if let Some(item) = message
             .view()
             .and_then(|key| entry.points.title_bar.view_mut(key))
         {
-            return guard(item.update(message), from_agent, &owner);
+            return guarded(item.update(message));
         }
         // A saved preference shows on the extension's Preferences page.
         if let Some(saved) = message.payload::<super::PreferenceSaved>()
@@ -259,7 +291,7 @@ impl ExtensionHost {
                 .get_or_insert_with(|| entry.points.preferences.values_from(&Default::default()));
             values.set(saved.key, saved.value.clone());
         }
-        guard(entry.extension.update(message), from_agent, &owner)
+        guarded(entry.extension.update(message))
     }
 }
 
@@ -292,6 +324,11 @@ impl crate::app::Signex {
             self.relocalize_for_extensions();
         }
         self.ui_state.refresh_shortcut_sections();
+        // The first frame shows a side at the width its panels ask (#4152);
+        // only then is the boot window size fitted before the real one.
+        if self.extensions.asks_dock_width() {
+            self.fit_side_docks_to_window();
+        }
     }
 
     /// The installed extensions.

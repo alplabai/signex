@@ -4,30 +4,32 @@
 //! has the order.
 
 use super::points::FullWindowSurfaceKind;
-use super::{DocumentReader, ExtensionHost, ExtensionMsg, ViewContext};
+use super::{DocumentReader, ExtensionHost, ExtensionMsg, ExtensionView, ViewContext};
 use crate::app::{Message, Signex, WindowKind};
 use crate::panels::PanelKind;
 
 impl ExtensionHost {
-    /// The answer of the full-window surface `kind` to an Esc.
-    fn full_window_escape<'a>(
+    /// The answer of the full-window surface `kind` to `ask`.
+    pub(super) fn full_window_answer<'a>(
         &'a self,
         kind: FullWindowSurfaceKind,
         cx: ViewContext<'a>,
+        ask: impl Fn(&dyn ExtensionView, ViewContext<'a>) -> Option<ExtensionMsg>,
     ) -> Option<ExtensionMsg> {
         let cx = cx.with_context(self.context());
         self.installed.iter().find_map(|entry| {
             let view = entry.points.full_window.view(kind.key())?;
-            view.escape(cx.with_shown(&self.shown, &entry.id))
+            ask(view, cx.with_shown(&self.shown, &entry.id))
         })
     }
 
-    /// The first answer to an Esc of the panels `asked` picks, in install
+    /// The first answer to `ask` of the panels `asked` picks, in install
     /// order, then in the order each extension added its panels.
-    fn panel_escape<'a>(
+    pub(super) fn panel_answer<'a>(
         &'a self,
         cx: ViewContext<'a>,
         asked: impl Fn(&'static str) -> bool,
+        ask: impl Fn(&dyn ExtensionView, ViewContext<'a>) -> Option<ExtensionMsg>,
     ) -> Option<ExtensionMsg> {
         let cx = cx.with_context(self.context());
         self.installed.iter().find_map(|entry| {
@@ -36,7 +38,7 @@ impl ExtensionHost {
             panels
                 .kinds()
                 .filter(|kind| asked(kind.key()))
-                .find_map(|kind| panels.view(kind.key())?.escape(cx))
+                .find_map(|kind| ask(panels.view(kind.key())?, cx))
         })
     }
 }
@@ -68,13 +70,13 @@ impl Signex {
 }
 
 /// The view context a surface or a panel is drawn with.
-fn escape_cx(app: &Signex) -> ViewContext<'_> {
+pub(super) fn escape_cx(app: &Signex) -> ViewContext<'_> {
     let ctx = &app.document_view.panel_ctx;
     ViewContext::new(&ctx.tokens, &ctx.i18n).with_text_scale(ctx.text_scale)
 }
 
 /// The key of the extension panel detached into `kind`'s window, if any.
-fn detached_key(kind: &WindowKind) -> Option<&'static str> {
+pub(super) fn detached_key(kind: &WindowKind) -> Option<&'static str> {
     match kind {
         WindowKind::DetachedPanel(PanelKind::Extension(panel)) => Some(panel.key()),
         _ => None,
@@ -86,14 +88,13 @@ fn full_window_escape(app: &Signex) -> Option<Message> {
     // The surface reads the open documents, as it does when drawn.
     let cx = escape_cx(app).with_documents(DocumentReader::of(app));
     app.extensions
-        .full_window_escape(kind, cx)
+        .full_window_answer(kind, cx, |view, cx| view.escape(cx))
         .map(Message::Extension)
 }
 
-fn extension_panel_escape(app: &Signex) -> Option<Message> {
-    if app.full_window_surface().is_some() {
-        return None;
-    }
+/// Whether the panel `key` is on screen in the main window: shown, and not
+/// detached into a window of its own.
+pub(super) fn shown_in_main(app: &Signex) -> impl Fn(&'static str) -> bool + '_ {
     let shown = &app.extensions.shown.panels;
     let detached: Vec<&'static str> = app
         .ui_state
@@ -101,9 +102,17 @@ fn extension_panel_escape(app: &Signex) -> Option<Message> {
         .values()
         .filter_map(detached_key)
         .collect();
-    let in_main = |key: &'static str| shown.contains(&key) && !detached.contains(&key);
+    move |key| shown.contains(&key) && !detached.contains(&key)
+}
+
+fn extension_panel_escape(app: &Signex) -> Option<Message> {
+    if app.full_window_surface().is_some() {
+        return None;
+    }
     app.extensions
-        .panel_escape(escape_cx(app), in_main)
+        .panel_answer(escape_cx(app), shown_in_main(app), |view, cx| {
+            view.escape(cx)
+        })
         .map(Message::Extension)
 }
 
@@ -113,6 +122,10 @@ fn extension_detached_panel_escape(
 ) -> Option<Message> {
     let key = detached_key(app.ui_state.windows.get(&window?)?)?;
     app.extensions
-        .panel_escape(escape_cx(app), |asked| asked == key)
+        .panel_answer(
+            escape_cx(app),
+            |asked| asked == key,
+            |view, cx| view.escape(cx),
+        )
         .map(Message::Extension)
 }

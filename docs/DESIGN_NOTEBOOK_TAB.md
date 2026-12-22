@@ -184,7 +184,11 @@ The page map is `signex_notebook::CompiledNotebook`'s: `hit` (what a point
 on a page shows: a reference, or the file, line and column the text was
 written at), `page_of` (the page and point a file line prints at),
 `references_on` (every reference on a page and its area) and `bounds_of`
-(the area a run of lines prints in, one per page). Pages are 0-based and
+(the area a run of lines prints in, one per page) and `page_of_attachment`
+(the page of the nth `#attachment`, read from a marker the bundled
+package puts in its figure and checked against its file, so a plot the
+Outline does not count never gives it another figure's page, #4016).
+Pages are 0-based and
 lengths are points from the page's top left. Point to source and line to
 page are typst-ide's jump functions; the reference areas are the links the
 preview style draws round each reference, so a compile without the preview

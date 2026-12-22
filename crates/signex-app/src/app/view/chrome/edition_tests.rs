@@ -5,6 +5,7 @@
 use iced::{Element, Size, Widget as _};
 
 use super::graphite::search_geometry;
+use super::search_field::SearchButton;
 use crate::app::{Message, Signex};
 use crate::branding::Branding;
 use crate::layout_probe::{find, lay_out_texts};
@@ -73,7 +74,14 @@ fn without_an_edition_the_menu_row_and_the_search_slot_are_unchanged() {
         };
         assert_eq!(
             app.chrome_search_slot(),
-            search_geometry(width, leading, trailing, menu_w),
+            search_geometry(
+                width,
+                leading,
+                trailing,
+                menu_w,
+                app.search_field_min_w(),
+                SearchButton::at(app.ui_state.text_scale)
+            ),
             "the search slot moved at {width}"
         );
         let texts = lay_out_texts(chrome(&app), Size::new(width, 900.0));
@@ -178,7 +186,14 @@ fn the_edition_label_shows_beside_the_mark_and_the_search_clears_it() {
             super::buttons::extents_for(&app.window_controls_layout(), false, true);
         assert_eq!(
             app.chrome_search_slot(),
-            search_geometry(width, leading, trailing, counted_menu_w(&app))
+            search_geometry(
+                width,
+                leading,
+                trailing,
+                counted_menu_w(&app),
+                app.search_field_min_w(),
+                SearchButton::at(app.ui_state.text_scale)
+            )
         );
     }
 }

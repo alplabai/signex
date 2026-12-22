@@ -1,6 +1,41 @@
 use super::super::*;
+use signex_types::schematic::{Point, SchematicSheet};
+
+impl CanvasSlot {
+    /// What a click of the one-point tool `tool` at `cursor` (world mm,
+    /// snapped as the click snaps) places on the sheet in view, alone in a
+    /// sheet of its own (#4142); `None` where the click places nothing.
+    pub(crate) fn point_tool_preview(
+        &self,
+        tool: crate::app::Tool,
+        cursor: Point,
+    ) -> Option<SchematicSheet> {
+        crate::app::point_preview(tool, self.active_snapshot()?, cursor)
+    }
+}
 
 impl SchematicCanvas<'_> {
+    /// The ghost of a one-point tool (junction, no-connect, No-ERC, harness
+    /// entry, sheet entry, differential pair, Net Parameters) at the snapped
+    /// cursor, or `None`: no such tool, placement paused, or the click would
+    /// place nothing there.
+    pub(in crate::canvas) fn point_ghost(
+        &self,
+        bounds: Rectangle,
+        cursor_pos: iced::Point,
+    ) -> Option<SchematicSheet> {
+        if self.placement_paused {
+            return None;
+        }
+        let world = self.camera().screen_to_world(cursor_pos, bounds);
+        let (x, y) = super::super::placement_ghost::ghost_anchor(
+            (f64::from(world.x), f64::from(world.y)),
+            self.prefs.snap_enabled,
+            self.prefs.snap_grid_mm,
+        );
+        self.point_tool_preview(self.prefs.current_tool, Point::new(x, y))
+    }
+
     /// Ghost power-port / symbol preview following the cursor.
     pub(in crate::canvas) fn draw_ghost_symbol(
         &self,

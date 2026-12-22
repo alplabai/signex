@@ -11,6 +11,7 @@ use signex_widgets::text;
 
 use super::graphite::{RIGHT_CLUSTER_W, search_geometry};
 use super::items::{ITEM_W, item_right_inset, items_width};
+use super::search_field::SearchButton;
 use crate::app::command::queries::tests::{SHEET, app_with, path, uid};
 use crate::app::{Message, Signex};
 use crate::extension::{
@@ -87,9 +88,11 @@ fn the_slot_is_empty_by_default_and_the_title_bar_unchanged() {
     assert!(app.title_bar_popover_overlay(main).is_none());
     assert_eq!(items_width(0), 0.0);
     // The search slot is the built-in one.
-    let built_in = search_geometry(1440.0, 0.0, controls_w(&app), 0.0);
+    let field_min = app.search_field_min_w();
+    let button = SearchButton::at(app.ui_state.text_scale);
+    let built_in = search_geometry(1440.0, 0.0, controls_w(&app), 0.0, field_min, button);
     let menu_w = crate::menu_bar::approx_graphite_menu_bar_width(&app.ui_state.i18n);
-    let with_menu = search_geometry(1440.0, 0.0, controls_w(&app), menu_w);
+    let with_menu = search_geometry(1440.0, 0.0, controls_w(&app), menu_w, field_min, button);
     assert!(app.chrome_search_slot() == built_in || app.chrome_search_slot() == with_menu);
     let texts = lay_out_texts(chrome(&app), Size::new(1440.0, 900.0));
     assert!(!texts.iter().any(|laid_out| laid_out.text == says(FACE)));
@@ -124,7 +127,10 @@ fn the_search_clears_the_items_at_every_width() {
     for count in [1_usize, 2, 4] {
         let items_left = |width: f32| width - controls - items_width(count) - RIGHT_CLUSTER_W;
         for width in [700.0_f32, 900.0, 1280.0, 1920.0] {
-            let slot = search_geometry(width, 0.0, controls + items_width(count), 440.0);
+            // Any field minimum (#4153): the app measures its own.
+            let trailing = controls + items_width(count);
+            let button = SearchButton::at(crate::styles::TextScale::DEFAULT);
+            let slot = search_geometry(width, 0.0, trailing, 440.0, 160.0, button);
             let (x, w) = slot.anchor();
             let end = x + w;
             assert!(

@@ -17,7 +17,7 @@ use crate::panels::TimingSource;
 const TYPED: &str = r#"{ "signal": [ { "name": "cs", "wave": "10.1" } ] }"#;
 
 /// A draft of `TYPED` on `sheet`; `refused` when the sheet refused it.
-fn draft_on(sheet: &Path, refused: bool) -> TimingSource {
+pub(super) fn draft_on(sheet: &Path, refused: bool) -> TimingSource {
     let mut draft = TimingSource::new(sheet, Uuid::from_u128(0x3578_0001), "{}");
     draft.content = iced::widget::text_editor::Content::with_text(TYPED);
     draft.typed();
@@ -39,7 +39,7 @@ fn has_tab(app: &Signex, sheet: &Path) -> bool {
 
 /// `close_active_document` on `sheet` through the close route, run for an
 /// agent past the request gate.
-fn close_route(app: &mut Signex, sheet: &Path) -> CommandOutcome {
+pub(super) fn close_route(app: &mut Signex, sheet: &Path) -> CommandOutcome {
     let command = AppCommandId::new("close_active_document").expect("a catalog id");
     let operand = format!("document={}", sheet.display());
     let args = CommandArgs::parse_operands(&command, &[operand.as_str()]).expect("operands");

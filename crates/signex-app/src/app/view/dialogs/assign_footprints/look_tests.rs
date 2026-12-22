@@ -5,9 +5,9 @@
 
 use std::path::PathBuf;
 
-use iced::Size;
+use iced::{Element, Size};
 use signex_i18n::I18n;
-use signex_types::theme::{ThemeId, theme_tokens};
+use signex_types::theme::{ThemeId, ThemeTokens, theme_tokens};
 use uuid::Uuid;
 
 use super::{footer, preview};
@@ -114,6 +114,96 @@ fn apply_is_drawn_on_the_kit_primary_fill_in_both_themes() {
             !near(got, rgb8(tokens::accent_fill(&theme))),
             "{id:?}: Apply is on the accent fill"
         );
+    }
+}
+
+/// One editable part whose footprint, the one its row offers, is named
+/// `label`; ticked, so the ticked bar shows the same name.
+fn labelled(label: &str) -> AssignFootprintsState {
+    let mut state = AssignFootprintsState::reading(1, 0);
+    state.show(vec![FootprintPart {
+        sheet: PathBuf::from("a.snxsch"),
+        sheet_label: "a.snxsch".to_string(),
+        symbol_id: Uuid::from_u128(7),
+        units: Vec::new(),
+        designator: "R1".to_string(),
+        value: "10k".to_string(),
+        row_label: Some("ROW-1".to_string()),
+        row_key: Some((Uuid::from_u128(1), Uuid::from_u128(1))),
+        current: label.to_string(),
+        current_binding: Some("fp".to_string()),
+        offers: vec![FootprintOffer {
+            binding: "fp".to_string(),
+            label: label.to_string(),
+        }],
+        access: PartAccess::Editable,
+    }]);
+    state.selected.insert(0);
+    state
+}
+
+/// A view of the dialog drawn from its state.
+type View = for<'s> fn(&'s AssignFootprintsState, &I18n, &ThemeTokens) -> Element<'s, Message>;
+
+/// The table's footprint cell of the one part.
+fn table_cell<'s>(
+    state: &'s AssignFootprintsState,
+    i18n: &I18n,
+    theme: &ThemeTokens,
+) -> Element<'s, Message> {
+    super::table::footprint_cell(state, 0, &state.parts()[0], i18n, theme)
+}
+
+/// The ticked bar over the one ticked part.
+fn bar<'s>(
+    state: &'s AssignFootprintsState,
+    i18n: &I18n,
+    theme: &ThemeTokens,
+) -> Element<'s, Message> {
+    let ticked = state.ticked_bar().expect("a ticked part");
+    super::ticked_bar(state, ticked, i18n, theme)
+}
+
+/// The rightmost column where `view` drawn with the footprint `label`
+/// differs from the same view with an empty name: where the name's ink ends.
+fn name_ink_end(label: &str, window: Size, view: View, theme: &ThemeTokens) -> usize {
+    use crate::layout_probe::draw_pixels;
+    let i18n = I18n::en_us();
+    let (named, blank) = (labelled(label), labelled(""));
+    let with = draw_pixels(view(&named, &i18n, theme), window);
+    let without = draw_pixels(view(&blank, &i18n, theme), window);
+    let width = window.width as usize;
+    (0..width)
+        .rev()
+        .find(|&x| {
+            (0..window.height as usize).any(|y| {
+                let i = (y * width + x) * 4;
+                (0..3).any(|c| with[i + c].abs_diff(without[i + c]) > 40)
+            })
+        })
+        .unwrap_or_else(|| panic!("no ink of {label:?}"))
+}
+
+/// Mockup row 80 (S49): the footprint dropdowns, in the table and in the
+/// ticked bar, read in the mono face, so eight narrow letters end where
+/// eight wide ones do (in the UI face they end about 50 px apart).
+#[test]
+fn the_footprint_dropdowns_read_in_mono_in_both_themes() {
+    let slack = signex_widgets::dropdown_style::FIELD_TEXT_SIZE / 2.0;
+    let surfaces: [(&str, View, Size); 2] = [
+        ("table", table_cell, Size::new(320.0, 60.0)),
+        ("bar", bar, Size::new(900.0, 60.0)),
+    ];
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let theme = theme_tokens(id);
+        for (surface, view, window) in surfaces {
+            let end = |label: &str| name_ink_end(label, window, view, &theme);
+            let (narrow, wide) = (end("iiiiiiii"), end("MMMMMMMM"));
+            assert!(
+                (narrow.abs_diff(wide) as f32) < slack,
+                "{id:?} {surface}: narrow ends at {narrow}, wide at {wide}"
+            );
+        }
     }
 }
 

@@ -17,7 +17,7 @@ use crate::keymap::AppCommandId;
 impl Signex {
     /// Run `job` on a worker for `command` on `target`; the request is
     /// answered when it lands, a failure in the words `not_read` gives it.
-    pub(super) fn answer_off_thread(
+    pub(in crate::app) fn answer_off_thread(
         &mut self,
         command: &AppCommandId,
         args: &CommandArgs,

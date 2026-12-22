@@ -34,18 +34,6 @@ impl Signex {
         open_path_reported(self, path)
     }
 
-    /// Open the board at `path` behind the person's tab (#2984): a run from
-    /// operands that needs a closed board leaves the tab in front and the
-    /// text being typed alone. The board's project loads without taking
-    /// the person's active project (#3044). A refusal is reported as
-    /// [`Self::open_path_reported`] does.
-    pub(crate) fn open_board_behind(
-        &mut self,
-        path: PathBuf,
-    ) -> Result<iced::Task<Message>, String> {
-        open_board_behind(self, path)
-    }
-
     /// Log a refused open and raise it as the Open Failed notice; returns
     /// the reason.
     pub(crate) fn report_refused_open(&mut self, error: &anyhow::Error) -> String {
@@ -251,27 +239,11 @@ fn open_path_reported(app: &mut Signex, path: PathBuf) -> Result<iced::Task<Mess
     app.interaction_state.editing_text = None;
     app.interaction_state.context_menu = None;
 
-    app.open_document_path(path)
-        .map_err(|error| app.report_refused_open(&error))
-}
-
-fn open_board_behind(app: &mut Signex, path: PathBuf) -> Result<iced::Task<Message>, String> {
-    let active_project = app.document_state.active_project;
-    // A claim the person already holds on the path stays theirs and
-    // comes to the front; a new claim, or an earlier behind one, is
-    // behind.
-    let pending = &app.document_state.pending_opens;
-    let behind = !pending.contains(&path) || pending.is_behind(&path);
-    let task = app
-        .open_document_path(path.clone())
-        .map_err(|error| app.report_refused_open(&error))?;
-    if app.document_state.restore_active_project(active_project) {
-        app.refresh_panel_ctx();
-    }
-    if behind {
-        app.document_state.pending_opens.mark_behind(&path);
-    }
-    Ok(task)
+    app.open_document_path(path.clone()).map_err(|error| {
+        let reason = app.report_refused_open(&error);
+        app.note_command_refusal(&path, &reason);
+        reason
+    })
 }
 
 fn report_refused_open(app: &mut Signex, error: &anyhow::Error) -> String {
@@ -299,6 +271,8 @@ fn start_new_project(
 ) -> Result<iced::Task<Message>, String> {
     app.interaction_state.editing_text = None;
     app.interaction_state.context_menu = None;
+    // A create command names its path here, not in an operand (#4064).
+    app.document_state.bind_command_refusal(&path);
 
     match new_project_parts(&path) {
         // The directory, the refusal check and the file writes run on a
@@ -307,7 +281,9 @@ fn start_new_project(
             // A second New Project for the same path while the first
             // worker is pending would race it; ignore it.
             if !app.document_state.pending_opens.insert(path.clone()) {
-                return Err(format!("{} is already being created", path.display()));
+                let reason = format!("{} is already being created", path.display());
+                app.note_command_refusal(&path, &reason);
+                return Err(reason);
             }
             app.document_state.new_project_writes.insert(path.clone());
             let seed = RuleSeed {
@@ -332,6 +308,7 @@ fn start_new_project(
         Err(error) => {
             let reason = format!("{error:#}");
             app.report_new_project_failure(&reason);
+            app.note_command_refusal(&path, &reason);
             Err(reason)
         }
     }
@@ -357,6 +334,10 @@ fn handle_new_project_written(
         .pending_opens
         .remove_untracked(&project_path);
     app.document_state.new_project_writes.remove(&project_path);
+    // Before the dialog takes a failure as its own and returns (#4064).
+    if let Err(error) = &result {
+        app.note_command_refusal(&project_path, error);
+    }
     let Some(closed) = app.finish_dialog_create(&project_path, &result) else {
         return iced::Task::none();
     };
@@ -370,7 +351,9 @@ fn handle_new_project_written(
     match app.open_new_project(&written) {
         Ok(task) => iced::Task::batch([closed, task]),
         Err(error) => {
-            app.report_new_project_failure(&format!("{error:#}"));
+            let reason = format!("{error:#}");
+            app.report_new_project_failure(&reason);
+            app.note_command_refusal(&project_path, &reason);
             closed
         }
     }

@@ -4,6 +4,8 @@
 
 use signex_types::schematic::{FillType, Point, SchDrawing};
 
+use crate::app::engine_ids::next_app_id;
+
 use super::super::super::*;
 
 /// Below this a circle has no visible size and is not placed.
@@ -58,41 +60,71 @@ impl Signex {
     }
 }
 
-fn place_line_at(app: &mut Signex, start: Point, end: Point, width: f64) -> bool {
-    app.place_drawing(SchDrawing::Line {
-        uuid: uuid::Uuid::now_v7(),
+/// The line the Line tool places from `start` to `end`; the tool's preview
+/// draws the same value (#4142). Each builder takes the new item's id: a
+/// click passes one from the app's id source, a preview the nil id.
+pub(crate) fn line_drawing(uuid: uuid::Uuid, start: Point, end: Point, width: f64) -> SchDrawing {
+    SchDrawing::Line {
+        uuid,
         start,
         end,
         width,
         stroke_color: None,
         locked: false,
-    })
+    }
 }
 
-fn place_rect_at(app: &mut Signex, start: Point, end: Point, width: f64, fill: FillType) -> bool {
-    app.place_drawing(SchDrawing::Rect {
-        uuid: uuid::Uuid::now_v7(),
+/// The rectangle the Rectangle tool places between two corners.
+pub(crate) fn rect_drawing(
+    uuid: uuid::Uuid,
+    start: Point,
+    end: Point,
+    width: f64,
+    fill: FillType,
+) -> SchDrawing {
+    SchDrawing::Rect {
+        uuid,
         start,
         end,
         width,
         fill,
         stroke_color: None,
         locked: false,
-    })
+    }
 }
 
-fn place_circle_at(
-    app: &mut Signex,
+/// The polyline the Polyline tool places through `points`; the tool's
+/// preview draws the same value (#4142).
+pub(crate) fn polyline_drawing(
+    uuid: uuid::Uuid,
+    points: Vec<Point>,
+    width: f64,
+    fill: FillType,
+) -> SchDrawing {
+    SchDrawing::Polyline {
+        uuid,
+        points,
+        width,
+        fill,
+        stroke_color: None,
+        locked: false,
+    }
+}
+
+/// The circle the Circle tool places; `None` when `radius` is too small to
+/// see (or not a number), which places nothing.
+pub(crate) fn circle_drawing(
+    uuid: uuid::Uuid,
     center: Point,
     radius: f64,
     width: f64,
     fill: FillType,
-) -> bool {
+) -> Option<SchDrawing> {
     if radius.is_nan() || radius <= MIN_CIRCLE_RADIUS_MM {
-        return false;
+        return None;
     }
-    app.place_drawing(SchDrawing::Circle {
-        uuid: uuid::Uuid::now_v7(),
+    Some(SchDrawing::Circle {
+        uuid,
         center,
         radius,
         width,
@@ -102,14 +134,15 @@ fn place_circle_at(
     })
 }
 
-fn place_arc_at(
-    app: &mut Signex,
+/// The arc the Arc tool places through its three clicks.
+pub(crate) fn arc_drawing(
+    uuid: uuid::Uuid,
     [start, mid, end]: [Point; 3],
     width: f64,
     fill: FillType,
-) -> bool {
-    app.place_drawing(SchDrawing::Arc {
-        uuid: uuid::Uuid::now_v7(),
+) -> SchDrawing {
+    SchDrawing::Arc {
+        uuid,
         start,
         mid,
         end,
@@ -117,18 +150,41 @@ fn place_arc_at(
         fill,
         stroke_color: None,
         locked: false,
-    })
+    }
+}
+
+fn place_line_at(app: &mut Signex, start: Point, end: Point, width: f64) -> bool {
+    app.place_drawing(line_drawing(next_app_id(), start, end, width))
+}
+
+fn place_rect_at(app: &mut Signex, start: Point, end: Point, width: f64, fill: FillType) -> bool {
+    app.place_drawing(rect_drawing(next_app_id(), start, end, width, fill))
+}
+
+fn place_circle_at(
+    app: &mut Signex,
+    center: Point,
+    radius: f64,
+    width: f64,
+    fill: FillType,
+) -> bool {
+    match circle_drawing(next_app_id(), center, radius, width, fill) {
+        Some(drawing) => app.place_drawing(drawing),
+        None => false,
+    }
+}
+
+fn place_arc_at(
+    app: &mut Signex,
+    [start, mid, end]: [Point; 3],
+    width: f64,
+    fill: FillType,
+) -> bool {
+    app.place_drawing(arc_drawing(next_app_id(), [start, mid, end], width, fill))
 }
 
 fn place_polyline_at(app: &mut Signex, points: Vec<Point>, width: f64, fill: FillType) -> bool {
-    app.place_drawing(SchDrawing::Polyline {
-        uuid: uuid::Uuid::now_v7(),
-        points,
-        width,
-        fill,
-        stroke_color: None,
-        locked: false,
-    })
+    app.place_drawing(polyline_drawing(next_app_id(), points, width, fill))
 }
 
 fn place_drawing(app: &mut Signex, drawing: SchDrawing) -> bool {

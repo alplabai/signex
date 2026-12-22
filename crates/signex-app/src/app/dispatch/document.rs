@@ -76,6 +76,9 @@ fn dispatch_edit_message(app: &mut Signex, msg: EditMsg) -> Task<Message> {
             } else if let Some(task) = app.delete_pcb_selection() {
                 // A board deletes its own selection (#2240).
                 task
+            } else if app.delete_picked_keepout() {
+                // A picked keepout with nothing selected on the sheet (#4142).
+                Task::none()
             } else {
                 app.delete_sheet_selection()
             };
@@ -162,6 +165,10 @@ fn dispatch_edit_message(app: &mut Signex, msg: EditMsg) -> Task<Message> {
         EditMsg::Tables(msg) => app.dispatch_tables(msg),
         EditMsg::Images(msg) => app.dispatch_images(msg),
         EditMsg::Timing(msg) => app.dispatch_timing(msg),
+        EditMsg::GripDropped(drop) => {
+            app.grip_dropped(drop);
+            app.finish_update()
+        }
         EditMsg::Unions(msg) => {
             let task = app.handle_unions_message(msg);
             Task::batch([task, app.finish_update()])
@@ -312,6 +319,7 @@ fn dispatch_file_message(app: &mut Signex, msg: FileMsg) -> Task<Message> {
         } => {
             // #478 review — same in-flight guard clear as above.
             let behind = app.document_state.pending_opens.is_behind(&path);
+            let quiet = app.document_state.pending_opens.is_quiet(&path);
             app.document_state.pending_opens.remove_untracked(&path);
             let reopened_stack = app.ui_state.project_git.take_reopened_stack(&path);
             if app.is_open_result_superseded(&path, &result) {
@@ -351,7 +359,10 @@ fn dispatch_file_message(app: &mut Signex, msg: FileMsg) -> Task<Message> {
                         app.restore_layer_stack_tab(path.clone(), takes_focus);
                     }
                 }
-                Err(message) => app.report_open_failure(message),
+                Err(message) => {
+                    app.note_command_refusal(&path, &message);
+                    app.report_open_failure_of(message, quiet);
+                }
             }
             // A room row clicked while the board was closed (#3381).
             app.resume_tree_room(&path);

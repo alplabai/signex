@@ -2096,7 +2096,8 @@ in its tooltip; the not-yet ones and presets are tracked in #2480. Every control
 (without `color`, the palette colour again), `show_used_layers_only`,
 `set_object_visible` (`kind=all` for All Objects) and
 `set_object_transparency` (`value` in percent), next to the layer strip's
-commands above.
+commands above. `set_active_layer` takes only a layer the board has; any
+other name is refused with the board's layers, in its own order (#4120).
 
 ## Orientation tile and Home View
 
@@ -2398,7 +2399,9 @@ and direction). The lines stay. Open lines, a branch and several loops are
 refused, saying where the path opens. While the board sketch owns the outline
 the row is refused: the outline is changed in Board Sketch, whose backdrop
 shows the outline set here. Only tracks are lines on a board today; board
-arcs and graphics lines cannot be selected yet.
+arcs and graphics lines cannot be selected yet. To set the outline from
+numbers, with nothing drawn, use `set_board_outline` ([CLI.md](CLI.md),
+"Board outline").
 
 ### Keepout from Selection
 
@@ -2433,9 +2436,10 @@ or not). The plated barrel and its clearance stay. Include outer layers
 (vias) also takes a via's top and bottom rings; a pad keeps its outer rings.
 Locked vias and the pads of locked footprints are left and counted.
 `restore_pad_shapes` puts removed rings back, on every layer or on the
-layers picked. The removed layers are stored per via or pad, so nothing is
-lost, and a later connection of the net on a removed layer brings that ring
-back in the same undo step.
+layers picked (`layers`, copper layers of the board; another name is
+refused with the board's copper layers, #4120). The removed layers are
+stored per via or pad, so nothing is lost, and a later connection of the
+net on a removed layer brings that ring back in the same undo step.
 
 From Tools (or the palette, or the board's right-click menu) each opens a
 dialog on the board in view (`app/board_pad_shapes/`): the scope (the whole

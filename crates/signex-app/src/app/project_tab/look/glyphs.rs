@@ -43,11 +43,13 @@ pub(in crate::app::project_tab) enum Glyph {
     Font,
     /// The row opens a document tab of its own (Variants, mockup row 29).
     OpenInTab,
+    /// A filter that hides rows (Only rows that differ, mockup row 32).
+    Filter,
 }
 
 impl Glyph {
     /// Every glyph, in declaration order.
-    pub(in crate::app::project_tab) const ALL: [Glyph; 30] = [
+    pub(in crate::app::project_tab) const ALL: [Glyph; 31] = [
         Glyph::Up,
         Glyph::Down,
         Glyph::Lock,
@@ -78,6 +80,7 @@ impl Glyph {
         Glyph::Grip,
         Glyph::Font,
         Glyph::OpenInTab,
+        Glyph::Filter,
     ];
 
     /// Position in [`Glyph::ALL`] and in the parsed handles.
@@ -118,6 +121,7 @@ impl Glyph {
             Glyph::Grip => GRIP,
             Glyph::Font => FONT,
             Glyph::OpenInTab => OPEN_IN_TAB,
+            Glyph::Filter => FILTER,
         }
     }
 }
@@ -154,9 +158,16 @@ const GRIP: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24
 const FONT: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20L12 4l7 16M8 14h8"/></svg>"##;
 const OPEN_IN_TAB: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 3.75h6.75v6.75M20.25 3.75l-9 9"/><path d="M18 14.25v6H3.75V6h6"/></svg>"##;
 
+const FILTER: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.75 5.25h16.5L14.25 12.6v6.9l-4.5-2.4v-4.5z"/></svg>"##;
+
 /// The glyphs parsed once, in [`Glyph::ALL`] order.
-static HANDLES: LazyLock<[svg::Handle; 30]> =
+static HANDLES: LazyLock<[svg::Handle; 31]> =
     LazyLock::new(|| Glyph::ALL.map(|g| svg::Handle::from_memory(g.source())));
+
+/// The parsed handle of `g`, for a widget that tints it itself (a chip).
+pub(in crate::app::project_tab) fn handle(g: Glyph) -> svg::Handle {
+    HANDLES[g.index()].clone()
+}
 
 /// `g` drawn `size` px square in `color`.
 pub(in crate::app::project_tab) fn glyph<'a>(

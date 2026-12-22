@@ -344,7 +344,11 @@ impl Signex {
 
     /// Reload the open clean sheets and boards the switch changed. A clean
     /// engine with no tab is dropped: the next open reads the file.
-    fn reload_clean_documents(&mut self, root: &Path, changed: &[PathBuf]) -> Task<Message> {
+    pub(super) fn reload_clean_documents(
+        &mut self,
+        root: &Path,
+        changed: &[PathBuf],
+    ) -> Task<Message> {
         reload_clean_documents(self, root, changed)
     }
 }
@@ -738,20 +742,28 @@ fn report_switch_refusal(
     app.log_leased_switch_refusal(&refusal);
     // A failed rollback may leave the other branch's bytes in the files
     // it names: an open project whose file is among them is behind it,
-    // by the same default-deny rule as a landing (#3076).
+    // by the same default-deny rule as a landing (#3076). A lost sheet
+    // marks its project too, and the clean open documents among the lost
+    // files are read again (#4082).
+    let mut unrestored = None;
     if let (SwitchRefusal::NotRestored(lost), Some(root)) =
         (&refusal, app.document_state.branch_switch.clone())
     {
-        let unrestored = SwitchDone {
+        let done = SwitchDone {
             root,
             branch: String::new(),
             changed: lost.iter().map(PathBuf::from).collect(),
             reopen: Vec::new(),
             projects: Vec::new(),
         };
-        app.mark_projects_behind_switch(&unrestored);
+        app.mark_projects_behind_switch(&done);
+        unrestored = Some(done);
     }
     app.document_state.branch_switch = None;
+    let reloads = match unrestored {
+        Some(done) => app.settle_unrestored(&done.root, &done.changed),
+        None => Task::none(),
+    };
     crate::diagnostics::log_warning(format!("[git] branch switch: {refusal:?}"));
     match surface {
         SwitchSurface::ProjectTab(id) => {
@@ -769,11 +781,16 @@ fn report_switch_refusal(
         }
     }
     let poll = app.start_document_disk_poll();
-    Task::batch([app.reload_all_histories(), poll])
+    Task::batch([reloads, app.reload_all_histories(), poll])
 }
 
 fn land_branch_switch(app: &mut Signex, done: SwitchDone) -> Task<Message> {
     app.mark_projects_behind_switch(&done);
+    // The files moved under every read started before the switch: a held
+    // result checked against the epoch is stale and reads again (#4079).
+    if !done.changed.is_empty() {
+        app.document_state.note_documents_changed();
+    }
     let git = &mut app.ui_state.project_git;
     git.switcher = None;
     for id in app.projects_under(&done.root) {

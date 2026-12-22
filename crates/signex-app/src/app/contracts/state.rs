@@ -441,6 +441,12 @@ pub enum ProjectCloseChoice {
     SaveProjectAs,
     /// Dismiss the modal; the project stays open.
     Cancel,
+    /// Review, in the prompt's extension stage (#3897): the close or quit
+    /// is cancelled and each extension it lists is asked to show its work.
+    Review,
+    /// Close anyway, in the prompt's extension stage (#3897): the listed
+    /// reasons are waived and the close or quit goes on.
+    CloseAnyway,
 }
 
 /// State for the document-tab right-click menu. The menu's items are

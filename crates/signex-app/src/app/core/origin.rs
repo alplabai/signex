@@ -32,16 +32,16 @@ impl Origin {
         matches!(self, Self::Agent { .. })
     }
 
-    /// "agent, pid 12" (and the client's name when known); `None` for the
-    /// person.
+    /// "command client, pid 12" (and the client's name when known); `None`
+    /// for the person.
     pub(crate) fn describe(&self) -> Option<String> {
         let Self::Agent { pid, client } = self else {
             return None;
         };
         let pid = pid.map_or_else(|| "pid unknown".to_string(), |pid| format!("pid {pid}"));
         Some(match client {
-            Some(client) => format!("agent, {pid}, client {client}"),
-            None => format!("agent, {pid}"),
+            Some(client) => format!("command client, {pid}, client {client}"),
+            None => format!("command client, {pid}"),
         })
     }
 }

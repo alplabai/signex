@@ -104,3 +104,26 @@ fn touching_items_measure_zero_and_a_missing_item_measures_nothing() {
     let gone = ItemRef::Via(Uuid::from_u128(99));
     assert!(edge_gap(&b, ItemRef::Track(TRACK), gone).is_none());
 }
+
+/// #4107: an item measures to the nearest outline edge from its copper;
+/// a board with no outline has nothing to measure to.
+#[test]
+fn an_item_measures_to_the_nearest_outline_edge() {
+    let mut b = board();
+    assert!(outline_gap(&b, ItemRef::Via(VIA)).is_none(), "no outline");
+    b.outline = vec![
+        Point::new(-5.0, 0.0),
+        Point::new(8.0, 0.0),
+        Point::new(8.0, 20.0),
+        Point::new(-5.0, 20.0),
+    ];
+    // The via's centre is 3 mm from the right edge, less its 0.3 radius.
+    let span = outline_gap(&b, ItemRef::Via(VIA)).expect("an outline");
+    assert!(close(span.distance_mm, 2.7), "{span:?}");
+    assert!(
+        close(span.from.x, 5.3) && close(span.from.y, 10.0),
+        "{span:?}"
+    );
+    assert!(close(span.to.x, 8.0) && close(span.to.y, 10.0), "{span:?}");
+    assert!(outline_gap(&b, ItemRef::Via(Uuid::from_u128(99))).is_none());
+}

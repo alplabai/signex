@@ -83,12 +83,15 @@ pub(crate) fn graphite_header_closing<'a, M: Clone + 'a>(
     .spacing(SP.l)
     .align_y(Alignment::Center);
     if let Some(sub) = subtitle {
-        // One line: a long path is clipped by the heading, never wrapped.
+        // One line: a long path ends in an ellipsis at the heading's edge,
+        // never wrapped (mockup `.dh .sub`).
         heading = heading.push(
             text(rendered(sub))
                 .size(TS.label)
                 .color(r.ink3)
                 .wrapping(iced::widget::text::Wrapping::None)
+                .ellipsis(iced::widget::text::Ellipsis::End)
+                .width(iced::Length::Fill)
                 .boxed(),
         );
     }

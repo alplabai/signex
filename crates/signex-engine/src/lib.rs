@@ -20,6 +20,7 @@ pub use history_revert::{BlockingStep, StepRevertRefusal};
 mod history_snapshot;
 mod id_collision;
 mod lock;
+mod move_range;
 mod multi_edit;
 mod net_class_table;
 pub mod part_swap;
@@ -46,6 +47,9 @@ pub use provenance::{
 mod selection;
 mod selection_payload;
 mod sheet;
+/// The edits of one `apply_edits` call as sub-steps of its undo step (#4132).
+pub mod sub_steps;
+pub use sub_steps::{SubStep, SubStepSheet};
 mod sheet_entry;
 mod sheet_file_rules;
 #[cfg(test)]
@@ -233,6 +237,7 @@ use signex_types::corner::DragWiringMode;
 use signex_types::schematic::{SchematicSheet, SelectedItem};
 pub use transform::bare_pin_taps;
 pub use transform::pin_junction_repairs;
+pub use transform::place_fields_at_library_spots;
 pub use transform::place_fields_for_new_symbol;
 pub use transform::rubber_band::{
     BeforeNets, Follow, Guard, PinIdent, PinTip, Policy, WireContact, before_nets,
@@ -871,7 +876,10 @@ impl Engine {
         }
         // A refusal touches nothing, so it moves no revision.
         let refusal = self.locked_item_refusal(&cmd);
-        if let Some(refusal) = refusal.or_else(|| self.id_in_use_refusal(&cmd)) {
+        if let Some(refusal) = refusal
+            .or_else(|| self.id_in_use_refusal(&cmd))
+            .or_else(|| self.unstorable_move_refusal(&cmd))
+        {
             return Err(refusal);
         }
         self.text_mark = text_mark;
@@ -912,9 +920,12 @@ impl Engine {
             | Command::SetSymbolFootprintBinding { .. }
             | Command::SetSymbolField { .. }
             | Command::RemoveSymbolField { .. }
+            | Command::SetSymbolFieldText { .. }
             | Command::UpdateSymbolFields { .. }
             | Command::SetTextFontFamily { .. }
-            | Command::SetSymbolDesignatorIn { .. } => self.exec_edits(before, cmd),
+            | Command::SetSymbolDesignatorIn { .. }
+            | Command::SetSymbolTextProp { .. }
+            | Command::RenameSymbolField { .. } => self.exec_edits(before, cmd),
             Command::DeleteSelection { .. }
             | Command::MoveSelection { .. }
             | Command::MoveEach { .. }
@@ -965,7 +976,9 @@ impl Engine {
             Command::ArrangeDrawings { .. } | Command::SetDrawingPlacement { .. } => {
                 self.exec_drawings(before, cmd)
             }
-            Command::ResizeChildSheet { .. } => self.exec_resize_child_sheet(before, cmd),
+            Command::ResizeChildSheet { .. } | Command::SetChildSheetBounds { .. } => {
+                self.exec_resize_child_sheet(before, cmd)
+            }
             Command::PlaceDirective { .. }
             | Command::UpdateDirective { .. }
             | Command::SetNoErcRules { .. } => self.exec_directives(before, cmd),

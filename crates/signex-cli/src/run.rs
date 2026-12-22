@@ -402,6 +402,7 @@ mod tests {
                 id: Some("generate_design_notebook".into()),
                 status: Status::Answered,
                 reason: None,
+                code: None,
                 data: Some(self.0.clone()),
                 messages: Vec::new(),
                 changed: Vec::new(),

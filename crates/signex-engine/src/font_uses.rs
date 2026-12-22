@@ -5,6 +5,7 @@
 
 use signex_types::font::requested_family;
 use signex_types::schematic::{SchematicSheet, SelectedItem, SelectedKind};
+use uuid::Uuid;
 
 use crate::{Command, TextTarget};
 
@@ -13,6 +14,9 @@ use crate::{Command, TextTarget};
 pub enum FamilySource {
     /// The text names it: changing it is a change to this text.
     Own(TextTarget),
+    /// A shown parameter text of the part `symbol` names it: changing it is
+    /// a change to that text (`Command::SetSymbolFieldText`).
+    OwnFieldText { symbol: Uuid, text: Uuid },
     /// The text inherits the sheet default: changing it is a change to the
     /// sheet's default font.
     SheetDefault,
@@ -32,11 +36,11 @@ fn text_use<'a>(
     item: SelectedItem,
     own: Option<&'a str>,
     document: Option<&'a str>,
-    target: Option<TextTarget>,
+    target: Option<FamilySource>,
 ) -> Option<TextUse<'a>> {
     let family = requested_family(own, document)?;
     let source = match (requested_family(own, None), target) {
-        (Some(_), Some(target)) => FamilySource::Own(target),
+        (Some(_), Some(target)) => target,
         _ => FamilySource::SheetDefault,
     };
     Some(TextUse {
@@ -49,14 +53,15 @@ fn text_use<'a>(
 /// Every drawn text of `sheet` that asks for a family, in sheet order:
 /// labels, text notes, the shown reference and value of each symbol (a
 /// symbol with no stored text property still draws a non-empty field in the
-/// sheet default) and the sheet symbols' names, which use the sheet default.
+/// sheet default), its shown parameter texts (selecting one selects the part)
+/// and the sheet symbols' names, which use the sheet default.
 /// A text that asks for nothing draws in the bundled default and is left out.
 pub fn text_uses(sheet: &SchematicSheet) -> Vec<TextUse<'_>> {
     let document = sheet.font_family.as_deref();
     let mut uses = Vec::new();
     for label in &sheet.labels {
         let item = SelectedItem::new(label.uuid, SelectedKind::Label);
-        let target = TextTarget::Label(label.uuid);
+        let target = FamilySource::Own(TextTarget::Label(label.uuid));
         uses.extend(text_use(
             item,
             label.font_family.as_deref(),
@@ -66,7 +71,7 @@ pub fn text_uses(sheet: &SchematicSheet) -> Vec<TextUse<'_>> {
     }
     for note in &sheet.text_notes {
         let item = SelectedItem::new(note.uuid, SelectedKind::TextNote);
-        let target = TextTarget::TextNote(note.uuid);
+        let target = FamilySource::Own(TextTarget::TextNote(note.uuid));
         uses.extend(text_use(
             item,
             note.font_family.as_deref(),
@@ -97,11 +102,20 @@ pub fn text_uses(sheet: &SchematicSheet) -> Vec<TextUse<'_>> {
                     item,
                     prop.font_family.as_deref(),
                     document,
-                    Some(target),
+                    Some(FamilySource::Own(target)),
                 )),
                 None if !text.is_empty() => uses.extend(text_use(item, None, document, None)),
                 None => {}
             }
+        }
+        for text in symbol.drawn_field_texts() {
+            let item = SelectedItem::new(text.uuid, SelectedKind::SymbolParamField);
+            let target = FamilySource::OwnFieldText {
+                symbol: symbol.uuid,
+                text: text.uuid,
+            };
+            let own = text.text.font_family.as_deref();
+            uses.extend(text_use(item, own, document, Some(target)));
         }
     }
     for child in &sheet.child_sheets {
@@ -132,12 +146,15 @@ pub fn replace_family_commands(sheet: &SchematicSheet, from: &str, to: &str) -> 
     }
     let mut commands: Vec<Command> = texts_asking_for(sheet, from)
         .into_iter()
-        .filter_map(|text| match text.source {
-            FamilySource::Own(target) => Some(Command::SetTextFontFamily {
+        .flat_map(|text| match text.source {
+            FamilySource::Own(target) => vec![Command::SetTextFontFamily {
                 target,
                 font_family: Some(to.to_string()),
-            }),
-            FamilySource::SheetDefault => None,
+            }],
+            FamilySource::OwnFieldText { symbol, text } => {
+                field_text_family_commands(sheet, symbol, text, to)
+            }
+            FamilySource::SheetDefault => Vec::new(),
         })
         .collect();
     let default_is_from = requested_family(sheet.font_family.as_deref(), None)
@@ -148,6 +165,37 @@ pub fn replace_family_commands(sheet: &SchematicSheet, from: &str, to: &str) -> 
         });
     }
     commands
+}
+
+/// The edit that gives the parameter text `text` of the part `symbol` the
+/// family `to`. A font is a property a part's lock leaves open, as for its
+/// designator and value, so a locked part is unlocked around the edit.
+fn field_text_family_commands(
+    sheet: &SchematicSheet,
+    symbol: Uuid,
+    text: Uuid,
+    to: &str,
+) -> Vec<Command> {
+    let Some(part) = sheet.symbols.iter().find(|s| s.uuid == symbol) else {
+        return Vec::new();
+    };
+    let Some(mut changed) = part.field_texts.iter().find(|t| t.uuid == text).cloned() else {
+        return Vec::new();
+    };
+    changed.text.font_family = Some(to.to_string());
+    let set = Command::SetSymbolFieldText {
+        symbol_id: symbol,
+        name: changed.name.clone(),
+        text: Some(changed),
+    };
+    if !part.locked {
+        return vec![set];
+    }
+    let lock = |locked| Command::SetSymbolLocked {
+        symbol_id: symbol,
+        locked,
+    };
+    vec![lock(false), set, lock(true)]
 }
 
 #[cfg(test)]

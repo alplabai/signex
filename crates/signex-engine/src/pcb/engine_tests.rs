@@ -291,6 +291,39 @@ fn a_grouped_step_names_its_group_on_the_undo_and_then_the_redo_side() {
     );
 }
 
+/// #4146, #4075: two steps of one group on top count as one run, a later
+/// step between them does not, and a discard takes the top step back with
+/// nothing left to redo.
+#[test]
+fn a_groups_steps_on_top_are_counted_and_a_discard_leaves_no_redo() {
+    let group = crate::UndoGroupId::new(9);
+    let mut e = engine();
+    let before = e.board().clone();
+    e.execute_grouped(vec![move_to(1.0)], "a", e.revision(), group)
+        .unwrap();
+    e.execute_grouped(vec![move_to(2.0)], "b", e.revision(), group)
+        .unwrap();
+    assert_eq!(e.undo_group_top_len(group), 2);
+    assert_eq!(e.undo_group_len(group), 2);
+
+    let other = crate::UndoGroupId::new(10);
+    assert_eq!(e.discard_undo_group_top(other).unwrap(), None);
+    assert!(e.discard_undo_group_top(group).unwrap().is_some());
+    assert!(!e.can_redo(), "a discarded step is not redone");
+    assert!(e.discard_undo_group_top(group).unwrap().is_some());
+    assert_eq!(e.board().footprints, before.footprints);
+    assert_eq!(e.next_redo_group(), None);
+    assert!(!e.holds_group(group));
+
+    e.execute_grouped(vec![move_to(1.0)], "a", e.revision(), group)
+        .unwrap();
+    e.execute(move_to(3.0)).unwrap();
+    e.execute_grouped(vec![move_to(2.0)], "b", e.revision(), group)
+        .unwrap();
+    assert_eq!(e.undo_group_top_len(group), 1);
+    assert_eq!(e.undo_group_len(group), 2, "a later step sits between");
+}
+
 fn move_ghost() -> BoardCommand {
     BoardCommand::MoveFootprint {
         footprint: Uuid::from_u128(0xdead),

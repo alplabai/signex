@@ -159,7 +159,9 @@ fn render() -> String {
          Rules in [NOTEBOOK_MEASUREMENTS.md](NOTEBOOK_MEASUREMENTS.md).\n\
          `measure_board` and `query_board_nets` are board queries: a distance on\n\
          one board, point to point or edge to edge between two items; and each\n\
-         net's routed length, members and routed state. `find_similar_items`\n\
+         net's routed length, members and routed state.\n\
+         `query_unrouted_connections` is one too: the ratsnest lines the canvas\n\
+         draws, each with its net and its two ends. `find_similar_items`\n\
          answers on a board or a schematic sheet: the objects that agree with an\n\
          item on the properties named.\n\
          `select_board_net` and `highlight_board_net` take an optional\n\

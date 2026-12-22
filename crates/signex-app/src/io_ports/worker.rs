@@ -12,6 +12,9 @@
 pub(crate) async fn run_pure<T: Send + 'static>(
     job: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, String> {
+    // A unit test's own config root goes with the job (#4133).
+    #[cfg(test)]
+    let job = crate::config_root::scoped::carry(job);
     if tokio::runtime::Handle::try_current().is_err() {
         return run_on_thread(job).await;
     }

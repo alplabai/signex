@@ -122,6 +122,34 @@ fn a_column_added_across_the_fixtures_sheets_is_one_undo_step() {
     assert_eq!(mpn(&app), [empty(), empty(), empty()]);
 }
 
+/// A column rename across the fixture's sheets (#4070) goes through the one
+/// undo group of `write_sheets_as_group`: one Undo takes every sheet back.
+#[test]
+fn a_column_renamed_across_the_fixtures_sheets_is_one_undo_step() {
+    let mut app = app();
+    add_mpn_column(&mut app);
+    let _ = app.update(Message::ParameterManager(Pm::ParameterRenamed {
+        from: "MPN".to_string(),
+        to: "PartNo".to_string(),
+    }));
+    let part_no = |app: &Signex| -> Vec<Option<String>> {
+        (PARTS.iter())
+            .map(|(sheet, part)| field(app, sheet, part, "PartNo"))
+            .collect()
+    };
+    let empty = || Some(String::new());
+    assert_eq!(part_no(&app), [empty(), empty(), empty()]);
+    assert_eq!(mpn(&app), [None, None, None]);
+
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    assert_eq!(
+        part_no(&app),
+        [None, None, None],
+        "one Undo takes every sheet back"
+    );
+    assert_eq!(mpn(&app), [empty(), empty(), empty()]);
+}
+
 #[test]
 fn cells_typed_on_the_other_sheets_from_the_root_tab_land_there() {
     let mut app = app();

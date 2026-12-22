@@ -18,6 +18,7 @@ use uuid::Uuid;
 use super::{AgentCall, AgentMsg, AgentReply, Input, app_in, call_settled, line};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::editing_commands::net_color_driver::{activate, add_sheet_with};
+use crate::app::project_sheets::lexically_normalize;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::library::component_preview::test_row;
@@ -772,4 +773,87 @@ fn a_relative_library_path_is_refused_with_the_true_reason() {
         unloaded.contains("P.snxprj declares it, but it did not load"),
         "{unloaded}"
     );
+}
+
+/// `document_info` on the project at `project`, through the query path.
+fn project_info(app: &mut Signex, project: &Path) -> Value {
+    let operand = format!("document={}", project.display());
+    let (command, args) = args_of("document_info", &[operand]);
+    match app.run_query(&command, &args).expect("a query").0 {
+        CommandOutcome::Answered(value) => value,
+        other => panic!("not answered: {other:?}"),
+    }
+}
+
+/// #4054: `document_info` on a project lists the libraries its file
+/// declares, in its order, one that did not load with `loaded: false`. A
+/// headless run lists them only for the project it was started on, and a
+/// command client on the socket is told them only for the request's scoping
+/// project.
+#[test]
+fn document_info_lists_the_libraries_a_project_declares() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mut app, id_p) = project_with_a_relative_library(a.path());
+    let id_q = add_project_q(&mut app, b.path());
+    let (p, q) = (a.path().join("P.snxprj"), b.path().join("Q.snxprj"));
+    let name_of = |app: &Signex, id: Uuid| {
+        let library = app
+            .library
+            .open_libraries
+            .iter()
+            .find(|l| l.library_id == id);
+        library.expect("mounted").display_name.clone()
+    };
+
+    let info = project_info(&mut app, &p);
+    assert!(info["sheets"].is_array(), "{info}");
+    // A relative declared path is answered read from the project folder, a
+    // full path an attached run's scrub can judge, normalised as the answer
+    // is (a backslash separator on Windows).
+    let full = |declared: &str| {
+        let joined = a.path().join(declared);
+        lexically_normalize(&joined).display().to_string()
+    };
+    assert_eq!(
+        info["libraries"],
+        json!([
+            {
+                "name": name_of(&app, id_p),
+                "id": id_p.to_string(),
+                "path": full("libs/Parts"),
+                "scope": "project_local",
+                "loaded": true,
+            },
+            {
+                "name": "Gone",
+                "id": null,
+                "path": full("libs/Gone"),
+                "scope": "project_local",
+                "loaded": false,
+            },
+        ])
+    );
+    // The window lists every open project's.
+    let info = project_info(&mut app, &q);
+    assert_eq!(info["libraries"][0]["id"], id_q.to_string(), "{info}");
+
+    // A headless run started on P: Q's libraries are left out, its sheets
+    // are not.
+    app.scope_libraries_to_run(p.clone());
+    assert_eq!(project_info(&mut app, &p)["libraries"][0]["loaded"], true);
+    let info = project_info(&mut app, &q);
+    assert!(info.get("libraries").is_none(), "{info}");
+    assert!(info["sheets"].is_array(), "{info}");
+
+    // A command client's request on the socket, scoped by P's sheet, may be
+    // told P's libraries and not Q's.
+    app.agent.run_project = None;
+    app.agent.serving = true;
+    let scoping = format!("document={}", doc(a.path()));
+    let (_, scoped) = args_of("query_library", &["library=x".into(), scoping]);
+    let projects = &app.document_state.projects;
+    let project_p = projects.iter().find(|x| x.path == p).expect("P");
+    let project_q = projects.iter().find(|x| x.path == q).expect("Q");
+    assert!(app.project_libraries_in_scope(project_p, &scoped));
+    assert!(!app.project_libraries_in_scope(project_q, &scoped));
 }

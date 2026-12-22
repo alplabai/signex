@@ -63,6 +63,9 @@ pub enum UndoGroupKind {
     /// A command run from the CLI or the agent socket whose plain steps were
     /// grouped after the fact (`command/request/undo_group.rs`).
     Command,
+    /// Compare Board with Schematic's Apply that changed the board alone
+    /// (#4146); one with a schematic side keeps `BackAnnotate`.
+    CompareBoard,
 }
 
 impl UndoGroupSheets {
@@ -74,7 +77,7 @@ impl UndoGroupSheets {
             UndoGroupKind::Footprints => "footprint assignment",
             UndoGroupKind::SheetNumbers => "sheet numbering",
             UndoGroupKind::BackAnnotate => "back annotate",
-            UndoGroupKind::AgentEdit => "agent edit",
+            UndoGroupKind::AgentEdit => "command client edit",
             UndoGroupKind::FootprintSwap => "footprint change",
             UndoGroupKind::PartSwap => "pin or gate swap",
             UndoGroupKind::SheetEntrySync => "sheet entry sync",
@@ -85,6 +88,7 @@ impl UndoGroupSheets {
             UndoGroupKind::FontReplace => "font replace",
             UndoGroupKind::PinImport => "pin import",
             UndoGroupKind::Command => "command",
+            UndoGroupKind::CompareBoard => "compare board with schematic",
         }
     }
 
@@ -93,7 +97,9 @@ impl UndoGroupSheets {
     pub(crate) fn wide(&self) -> String {
         let scope = match self.kind {
             UndoGroupKind::AgentEdit => "cross-sheet",
-            UndoGroupKind::Command => return self.noun().to_string(),
+            UndoGroupKind::Command | UndoGroupKind::CompareBoard => {
+                return self.noun().to_string();
+            }
             _ => "project-wide",
         };
         format!("{scope} {}", self.noun())
@@ -109,7 +115,7 @@ impl UndoGroupSheets {
             UndoGroupKind::Footprints => "Assign Footprints",
             UndoGroupKind::SheetNumbers => "Sheet numbering",
             UndoGroupKind::BackAnnotate => "Back annotate",
-            UndoGroupKind::AgentEdit => "Agent edit",
+            UndoGroupKind::AgentEdit => "Command client edit",
             UndoGroupKind::FootprintSwap => "Change Footprint",
             UndoGroupKind::PartSwap => "Pin or gate swap",
             UndoGroupKind::SheetEntrySync => "Sheet entry sync",
@@ -120,6 +126,7 @@ impl UndoGroupSheets {
             UndoGroupKind::FontReplace => "Replace font",
             UndoGroupKind::PinImport => "Pin import",
             UndoGroupKind::Command => "the command",
+            UndoGroupKind::CompareBoard => "Compare Board with Schematic",
         }
     }
 
@@ -188,7 +195,7 @@ mod tests {
             kind: UndoGroupKind::AgentEdit,
             ..UndoGroupSheets::default()
         };
-        assert_eq!(agent.wide(), "cross-sheet agent edit");
+        assert_eq!(agent.wide(), "cross-sheet command client edit");
         assert_eq!(UndoGroupSheets::default().wide(), "project-wide annotate");
     }
 

@@ -74,6 +74,10 @@ pub enum ParameterManagerMsg {
     /// Delete the parameter `key` from every listed symbol, as one undo
     /// step across the listed sheets.
     ParameterRemoved { key: String },
+    /// Rename the parameter `from` to `to` on every listed symbol that has
+    /// it and not `to`, its text on the sheet with it (#4070), as one undo
+    /// step across the listed sheets.
+    ParameterRenamed { from: String, to: String },
     /// The "new parameter" name box changed.
     NewKeyChanged(String),
     /// Add the typed parameter as a column on every listed symbol, empty,
@@ -783,6 +787,8 @@ pub enum EditMsg {
     Images(crate::app::ImagesMsg),
     /// Timing diagrams on a sheet (#3522): drawings landed, the scale grip.
     Timing(crate::app::TimingMsg),
+    /// A resize grip of a selected object was dropped (#4142).
+    GripDropped(crate::canvas::GripDrop),
     /// Named unions (mockup row 158): the canvas menu rows, the keymap and the Create
     /// Union popover.
     Unions(crate::app::unions::UnionsMsg),

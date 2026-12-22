@@ -283,10 +283,12 @@ fn undo_tool_view_and_window_only_ids_and_a_path_writing_save_are_refused() {
             json!({"document": a, "path": elsewhere("elsewhere.snxsch")}),
             "takes a file path",
         ),
+        // #4147: the open is on the channel, for an open project's
+        // documents only.
         (
             "open_document",
             json!({"path": elsewhere("x.snxsch")}),
-            "takes a file path",
+            "not an open or referenced document",
         ),
         ("not_a_command", json!({}), "unknown command"),
     ] {

@@ -16,6 +16,14 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "`apply_edits` needs the operands `document`, `expect_revision` and `edits` — \
              it has no surface but an agent's call",
         ),
+        "preview_edits" => Some(
+            "`preview_edits` needs the operands `document`, `expect_revision` and `edits` — \
+             it has no surface but an agent's call",
+        ),
+        "clear_preview" => Some(
+            "`clear_preview` needs the operand `document` — \
+             it has no surface but an agent's call",
+        ),
         "apply_board_schematic_differences" => Some(
             "`apply_board_schematic_differences` needs the operands `document` and \
              `to_board` or `to_schematic` — use Apply in Compare Board with Schematic",
@@ -88,6 +96,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "`set_board_panel` needs the operands `document`, `field` and `value` — \
              use the Panel section of the board's Properties",
         ),
+        "set_board_room" => Some(
+            "`set_board_room` needs the operands `document` and `room`, with `start` and \
+             `end`, `corners` or `locked` — drag the room on the board or use Room \
+             Properties",
+        ),
         // #2942: the layout plan has no surface but its commands.
         "layout_plan_set" => Some(
             "`layout_plan_set` needs the operands `document`, `stage` and a setting \
@@ -120,6 +133,10 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         "set_object_text" => Some(
             "`set_object_text` needs the operands `id` and `field` — \
              use Properties or double-click the cell in the Object List",
+        ),
+        "set_part_text" => Some(
+            "`set_part_text` needs the operands `id` and `text` — \
+             use the eye of a part's Parameters row in Properties",
         ),
         "set_sheet_variable" => Some(
             "`set_sheet_variable` needs the operand `name` — \
@@ -342,6 +359,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "`set_layer_sizes` needs the operands `document`, `ids` and `sizes` — \
              use the stack rows of the Via or Pad panel in Properties",
         ),
+        "set_board_outline" => Some(
+            "`set_board_outline` needs the operands `document` and `corners`, or \
+             `document`, `start` and `end` — use Board Shape from Selection on \
+             closed lines",
+        ),
         "set_pad_shape" => Some(
             "`set_pad_shape` needs the operands `document`, `ids` and `shape`, \
              with `delta` for a trapezoid or `corners` for a custom pad — \
@@ -468,6 +490,7 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         | "set_sheet_rule"
         | "add_sheet_keepout"
         | "remove_sheet_keepout"
+        | "resize_sheet_keepout"
         | "create_module"
         | "rename_module"
         | "set_module_core"

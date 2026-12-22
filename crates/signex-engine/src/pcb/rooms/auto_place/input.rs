@@ -142,15 +142,28 @@ impl PartRoles {
                     .collect::<Vec<_>>()
             });
         for token in tokens {
-            match token.as_str() {
-                "hot" => roles.hot = true,
-                "heat_sensitive" => roles.heat_sensitive = true,
-                "noisy" => roles.noisy = true,
-                "sensitive" => roles.sensitive = true,
-                "connector" => roles.connector = true,
-                _ => {}
-            }
+            roles.set(&token);
         }
+        roles.with_designator_role(fp)
+    }
+
+    /// The role a `Placement` word or a mark names, set; `false` for a word
+    /// that names none. `token` is lower case.
+    pub fn set(&mut self, token: &str) -> bool {
+        match token {
+            "hot" => self.hot = true,
+            "heat_sensitive" => self.heat_sensitive = true,
+            "noisy" => self.noisy = true,
+            "sensitive" => self.sensitive = true,
+            "connector" => self.connector = true,
+            _ => return false,
+        }
+        true
+    }
+
+    /// `self` with the connector role a designator of J, P or CN and a
+    /// number gives: it holds whatever the part's roles were read from.
+    pub fn with_designator_role(mut self, fp: &Footprint) -> PartRoles {
         let prefix: String = fp
             .reference
             .chars()
@@ -158,8 +171,8 @@ impl PartRoles {
             .collect::<String>()
             .to_ascii_uppercase();
         let numbered = fp.reference.len() > prefix.len();
-        roles.connector |= numbered && CONNECTOR_PREFIXES.contains(&prefix.as_str());
-        roles
+        self.connector |= numbered && CONNECTOR_PREFIXES.contains(&prefix.as_str());
+        self
     }
 
     /// Whether the two keep the thermal gap: two hot parts, or a hot part

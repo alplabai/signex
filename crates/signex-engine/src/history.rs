@@ -308,6 +308,36 @@ impl Engine {
             .any(|step| step.group() == Some(group))
     }
 
+    /// How many undo entries of `group` sit on top of the stack one after
+    /// another (#4146): one Undo of the group takes back all of them.
+    pub fn undo_group_top_len(&self, group: UndoGroupId) -> usize {
+        let undo = self.history.undo_steps().iter().rev();
+        undo.take_while(|step| step.group() == Some(group)).count()
+    }
+
+    /// [`Self::undo_group_top_len`] read past the markers on top that
+    /// `is_dead` calls dead, as [`Self::group_past_dead_picks`] reads them:
+    /// the run one Undo of the group moves once those are passed.
+    pub fn undo_group_top_len_past_dead_picks(
+        &self,
+        group: UndoGroupId,
+        is_dead: impl Fn(ClassPickMarker) -> bool,
+    ) -> usize {
+        let mut undo = self.history.undo_steps().iter().rev().peekable();
+        while undo
+            .next_if(|step| step.marker().is_some_and(&is_dead))
+            .is_some()
+        {}
+        undo.take_while(|step| step.group() == Some(group)).count()
+    }
+
+    /// How many undo entries belong to `group` in all. More than
+    /// [`Self::undo_group_top_len`] means a later step sits between them.
+    pub fn undo_group_len(&self, group: UndoGroupId) -> usize {
+        let undo = self.history.undo_steps().iter();
+        undo.filter(|step| step.group() == Some(group)).count()
+    }
+
     /// Group of the entry the next [`Engine::undo`] would revert, if any.
     pub fn next_undo_group(&self) -> Option<UndoGroupId> {
         self.history

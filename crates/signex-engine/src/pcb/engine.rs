@@ -188,6 +188,45 @@ impl BoardEngine {
             .any(|(at, g)| *g == group && *at <= position)
     }
 
+    /// How many steps of `group` sit on top of the undo stack one after
+    /// another (#4146): one Undo of the group takes back all of them.
+    pub fn undo_group_top_len(&self, group: UndoGroupId) -> usize {
+        let position = self.history.position();
+        let oldest = position.saturating_sub(self.history.undo_len());
+        (oldest + 1..position + 1)
+            .rev()
+            .take_while(|at| self.groups.get(at) == Some(&group))
+            .count()
+    }
+
+    /// How many steps Undo can reach carry `group` in all. More than
+    /// [`Self::undo_group_top_len`] means a later step sits between them.
+    pub fn undo_group_len(&self, group: UndoGroupId) -> usize {
+        let position = self.history.position();
+        (self.groups.iter())
+            .filter(|(at, g)| **g == group && **at <= position)
+            .count()
+    }
+
+    /// Undo the newest step when it carries `group`, and forget it: it does
+    /// not land on the redo stack (a command client's revert, #4075; a grouped run
+    /// that failed part-way, #4146). `None`, with nothing changed, when the
+    /// newest step is not `group`'s.
+    pub fn discard_undo_group_top(
+        &mut self,
+        group: UndoGroupId,
+    ) -> Result<Option<Vec<BoardPatch>>, BoardCommandError> {
+        if self.next_undo_group() != Some(group) {
+            return Ok(None);
+        }
+        let Some(patches) = self.step(true)? else {
+            return Ok(None);
+        };
+        self.history.discard_top();
+        self.prune_labels();
+        Ok(Some(patches))
+    }
+
     /// Whether any step Undo or Redo can still reach carries `group`: the
     /// group map holds only the steps the history holds.
     pub fn holds_group(&self, group: UndoGroupId) -> bool {

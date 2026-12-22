@@ -596,3 +596,223 @@ fn the_runner_can_ask_which_file_a_library_write_lands_in() {
         .expect_err("not open");
     assert!(reason.contains("is not open"), "{reason}");
 }
+
+/// A primitive listing entry of `kind` named `name`.
+fn listed(name: &str, kind: signex_library::PrimitiveKind) -> signex_library::PrimitiveSummary {
+    signex_library::PrimitiveSummary {
+        uuid: Uuid::now_v7(),
+        name: name.into(),
+        kind,
+        used_by_count: 0,
+        file: None,
+    }
+}
+
+/// Lists `symbols` and `footprints` in the library `id`, as its primitive
+/// files would after a read. Done before each command, since a write's
+/// re-read lists what is on disk.
+fn list_primitives(
+    app: &mut Signex,
+    id: Uuid,
+    symbols: &[signex_library::PrimitiveSummary],
+    footprints: &[signex_library::PrimitiveSummary],
+) {
+    let open = app
+        .library
+        .open_libraries
+        .iter_mut()
+        .find(|library| library.library_id == id)
+        .expect("mounted");
+    open.cached_symbols = symbols.to_vec();
+    open.cached_footprints = footprints.to_vec();
+}
+
+/// #4044: `library_add_row` links a symbol and a footprint of the library
+/// by name or id; `library_set_row` changes one link and leaves the other
+/// and every other cell alone; an unknown or ambiguous name is refused,
+/// naming what the library has, and writes nothing.
+#[test]
+fn add_and_set_row_link_a_symbol_and_a_footprint_by_name_or_id() {
+    use signex_library::PrimitiveKind::{Footprint, Symbol};
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, root, id) = mounted(&dir, false);
+    let library = named(id);
+    let symbols = [
+        listed("Resistor", Symbol),
+        listed("Capacitor", Symbol),
+        listed("Twin", Symbol),
+        listed("Twin", Symbol),
+    ];
+    let footprints = [listed("R0603", Footprint), listed("C0603", Footprint)];
+    let (resistor, capacitor) = (symbols[0].uuid, symbols[1].uuid);
+    let (r0603, c0603) = (footprints[0].uuid, footprints[1].uuid);
+
+    list_primitives(&mut app, id, &symbols, &footprints);
+    let by_id = format!("footprint={r0603}");
+    let added = answer(headless(
+        &mut app,
+        "library_add_row",
+        &[
+            library.as_str(),
+            "table=R",
+            "part=R-2",
+            "description=47k",
+            "symbol=Resistor",
+            &by_id,
+        ],
+    ));
+    let row = &added["rows"][0];
+    assert_eq!(row["symbol"]["id"], resistor.to_string());
+    assert_eq!(row["symbol"]["library"], id.to_string());
+    assert_eq!(row["footprint"]["id"], r0603.to_string());
+    let row_id = row["id"].as_str().unwrap().to_string();
+    let stored = on_disk(&root, "R", &row_id);
+    assert_eq!(stored.symbol_ref, PrimitiveRef::new(id, resistor));
+    assert_eq!(stored.footprint_ref, Some(PrimitiveRef::new(id, r0603)));
+
+    list_primitives(&mut app, id, &symbols, &footprints);
+    answer(headless(
+        &mut app,
+        "library_set_row",
+        &[library.as_str(), "part=R-2", "symbol=Capacitor"],
+    ));
+    let stored = on_disk(&root, "R", &row_id);
+    assert_eq!(stored.symbol_ref, PrimitiveRef::new(id, capacitor));
+    assert_eq!(stored.footprint_ref, Some(PrimitiveRef::new(id, r0603)));
+    assert_eq!(stored.description, "47k");
+
+    list_primitives(&mut app, id, &symbols, &footprints);
+    answer(headless(
+        &mut app,
+        "library_set_row",
+        &[
+            library.as_str(),
+            "part=R-2",
+            "footprint=C0603",
+            "field=description",
+            "value=47k 1%",
+        ],
+    ));
+    let before = on_disk(&root, "R", &row_id);
+    assert_eq!(before.symbol_ref, PrimitiveRef::new(id, capacitor));
+    assert_eq!(before.footprint_ref, Some(PrimitiveRef::new(id, c0603)));
+    assert_eq!(before.description, "47k 1%");
+    assert_eq!(before.internal_pn.as_str(), "R-2");
+
+    let cases: [(&str, Vec<&str>, &str); 5] = [
+        (
+            "library_add_row",
+            vec!["table=R", "part=R-3", "symbol=Nope"],
+            "has no symbol `Nope`: its symbols are Capacitor, Resistor, Twin, Twin",
+        ),
+        (
+            "library_set_row",
+            vec!["part=R-2", "symbol=Twin"],
+            "symbol name `Twin` matches 2 symbols of library parts",
+        ),
+        (
+            "library_set_row",
+            vec![
+                "part=R-2",
+                "footprint=R0805",
+                "field=description",
+                "value=x",
+            ],
+            "has no footprint `R0805`: its footprints are C0603, R0603",
+        ),
+        (
+            "library_set_row",
+            vec!["part=R-2"],
+            "needs the operand `field`",
+        ),
+        // A `value` is not dropped silently when `field` is missing.
+        (
+            "library_set_row",
+            vec!["part=R-2", "symbol=Resistor", "value=x"],
+            "needs the operand `field`",
+        ),
+    ];
+    for (command, rest, expected) in cases {
+        list_primitives(&mut app, id, &symbols, &footprints);
+        let mut operands = vec![library.as_str()];
+        operands.extend(rest);
+        let reason = refusal(headless(&mut app, command, &operands));
+        assert!(reason.contains(expected), "{command}: {reason}");
+    }
+    let adapter = LocalGitAdapter::open(&root).expect("opens");
+    assert_eq!(adapter.read_table("R").expect("table").len(), 2, "no R-3");
+    let after = on_disk(&root, "R", &row_id);
+    assert_eq!(after.symbol_ref, before.symbol_ref);
+    assert_eq!(after.footprint_ref, before.footprint_ref);
+    assert_eq!(after.description, before.description);
+}
+
+/// #4044 end to end: a row `library_add_row` adds with a real symbol and a
+/// real footprint of the library is placed by `place_component`, and the
+/// placed part carries that footprint, which is what the board reads (#1842).
+#[test]
+fn a_row_added_with_its_links_is_placed_with_its_footprint() {
+    use super::part_operand_tests::{app as app_with, library as library_with_symbol};
+    use crate::app::handlers::canvas::placement_tests::grid;
+    use signex_library::PrimitiveKind::{Footprint as FootprintKind, Symbol as SymbolKind};
+    use signex_library::primitive::Footprint;
+
+    const FOOTPRINT: &str = "SOIC-8";
+    let lib = library_with_symbol();
+    let footprint = Footprint::empty(FOOTPRINT);
+    let footprint_id = footprint.uuid;
+    LocalGitAdapter::open(&lib.snxlib)
+        .expect("opens")
+        .save_footprint(footprint, "seed footprint")
+        .expect("save footprint");
+    let mut app = app_with(&lib);
+    let summary = |uuid: Uuid, name: &str, kind| signex_library::PrimitiveSummary {
+        uuid,
+        name: name.into(),
+        kind,
+        used_by_count: 0,
+        file: None,
+    };
+    list_primitives(
+        &mut app,
+        lib.id,
+        &[summary(lib.symbol.uuid, "TWO", SymbolKind)],
+        &[summary(footprint_id, FOOTPRINT, FootprintKind)],
+    );
+
+    let library = named(lib.id);
+    let symbol = format!("symbol={}", lib.symbol.uuid);
+    let added = answer(headless(
+        &mut app,
+        "library_add_row",
+        &[
+            library.as_str(),
+            "table=ICs",
+            "part=SNX-LINKED",
+            &symbol,
+            "footprint=SOIC-8",
+        ],
+    ));
+    assert_eq!(
+        added["rows"][0]["footprint"]["id"],
+        footprint_id.to_string()
+    );
+
+    let at = grid(8.0, 16.0);
+    let command = AppCommandId::new("place_component").expect("a catalog id");
+    let place_at = format!("at={},{}", at.x, at.y);
+    let operands = [library.as_str(), "part=SNX-LINKED", place_at.as_str()];
+    let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
+    let (outcome, task) = app.run_operands_settled(&command, &args);
+    settle(&mut app, task);
+    answer(outcome);
+    let placed = &app
+        .document_state
+        .active_engine()
+        .expect("engine")
+        .document()
+        .symbols;
+    assert_eq!(placed.len(), 1, "one part placed");
+    assert_eq!(placed[0].footprint, FOOTPRINT);
+}

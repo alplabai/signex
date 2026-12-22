@@ -67,6 +67,7 @@
 //! this module rather than inventing a parallel one.
 
 mod components_table;
+mod extension_view;
 mod grid_properties_preview;
 mod key_repeat;
 mod kit_modal;
@@ -194,6 +195,8 @@ enum InputConsumer {
     /// The key a symbol editor menu row shows runs that row over the
     /// symbol editor, in the main window and an undocked one (#2602, #3230).
     SymbolEditorKeys,
+    /// The extension view that has the keyboard, when it uses the key (#4151).
+    ExtensionView,
     /// The fallback: resolve against the active keymap profile.
     Keymap,
 }
@@ -204,7 +207,7 @@ enum InputConsumer {
 /// Order is behaviour. It is ported verbatim from the `if` chain this
 /// module replaced, and it is NOT derived from `PAINT_ORDER` — see the
 /// module docs for the counterexample that rules that out.
-const CLAIM_ORDER: [InputConsumer; 19] = [
+const CLAIM_ORDER: [InputConsumer; 20] = [
     InputConsumer::KeymapRecorder,
     InputConsumer::CommandPalette,
     InputConsumer::RulePreview,
@@ -223,6 +226,7 @@ const CLAIM_ORDER: [InputConsumer; 19] = [
     InputConsumer::ModulesPanel,
     InputConsumer::SelectionSlots,
     InputConsumer::SymbolEditorKeys,
+    InputConsumer::ExtensionView,
     InputConsumer::Keymap,
 ];
 
@@ -689,6 +693,7 @@ fn claim(
         InputConsumer::SymbolEditorKeys => {
             app.unless_hidden(target, app.claim_symbol_editor_key(target, window, event))
         }
+        InputConsumer::ExtensionView => app.claim_extension_view(target, window, event),
         InputConsumer::Keymap => app.claim_keymap(target, window, event),
     }
 }
@@ -1277,6 +1282,7 @@ mod tests {
             InputConsumer::ModulesPanel,
             InputConsumer::SelectionSlots,
             InputConsumer::SymbolEditorKeys,
+            InputConsumer::ExtensionView,
             InputConsumer::Keymap,
         ];
         assert_eq!(

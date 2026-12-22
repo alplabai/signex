@@ -296,6 +296,54 @@ fn row_states_follow_conflicts_unbinds_and_the_profile_kind() {
     assert!(read_only.iter().all(|s| *s == RowState::CreateCustom));
 }
 
+/// Mockup row 145: 10 px under the conflict banner, above the search row,
+/// in both themes.
+#[test]
+fn the_conflict_banner_keeps_10_px_above_the_search_row() {
+    use crate::keymap::Platform;
+    use crate::layout_probe::root_size;
+    use signex_types::theme::{ThemeId, theme_tokens};
+    let i18n = signex_i18n::I18n::en_us_ref();
+    let editor = editor_with(
+        Platform::Windows,
+        &[("Mod+K", "find"), ("Mod+K", "open_preferences")],
+    );
+    let conflicts = editor.active_conflicts();
+    assert!(!conflicts.is_empty());
+    let window = iced::Size::new(900.0, 400.0);
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let t = theme_tokens(id);
+        let banner = profile_row::conflict_banner(i18n, &conflicts, Platform::Windows, &t)
+            .expect("a conflict shows the banner");
+        let notice = profile_row::conflict_notice(i18n, &conflicts, Platform::Windows, &t)
+            .expect("a conflict shows the notice");
+        let (with_gap, bare) = (root_size(banner, window), root_size(notice, window));
+        assert!(
+            (with_gap.height - bare.height - profile_row::conflict_banner_gap(&TS)).abs() < 0.5,
+            "{id:?}: {with_gap:?} vs {bare:?}"
+        );
+        assert!((profile_row::conflict_banner_gap(&TS) - 10.0).abs() < 0.5);
+    }
+}
+
+/// Mockup row 145: the search row keeps 8 px above the table.
+#[test]
+fn the_search_row_keeps_8_px_above_the_table() {
+    use crate::layout_probe::root_size;
+    use signex_types::theme::{ThemeId, theme_tokens};
+    let i18n = signex_i18n::I18n::en_us_ref();
+    let field = crate::styles::ChromeMetrics::DEFAULT.field;
+    let chip = signex_widgets::chips::ChipMetrics::from_text_size(TS.body).height;
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let t = theme_tokens(id);
+        let bar = filters::filter_bar(i18n, "", KeymapContextFilter::All, 0, &t);
+        let size = root_size(bar, iced::Size::new(1400.0, 400.0));
+        let want = field.max(chip) + filters::filter_bar_gap(&TS);
+        assert!((size.height - want).abs() < 0.5, "{id:?}: {size:?}");
+        assert!((filters::filter_bar_gap(&TS) - 8.0).abs() < 0.5);
+    }
+}
+
 #[test]
 fn show_in_the_banner_turns_on_the_conflicts_chip() {
     let mut view = KeymapViewState::default();

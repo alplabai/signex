@@ -82,6 +82,10 @@ fn query_provenance(app: &Signex, args: &CommandArgs) -> Answer {
     if let Some(sketch) = sketch {
         answer["sketch_steps"] = steps_json(vec![("board_sketch", sketch)]);
     }
+    // #4132: the step an `apply_edits` call made lists the call's edits.
+    if let DocumentKey::Schematic(path) = key {
+        super::provenance_sub_steps::add_sub_steps(app, path, since, &mut answer["steps"]);
+    }
     Ok(answer)
 }
 

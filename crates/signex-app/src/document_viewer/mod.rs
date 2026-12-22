@@ -1,6 +1,7 @@
-//! A read-only view of a schematic sheet or a board (#3071), for extension
-//! surfaces and dialogs: zoom, pan, highlighted objects, and a view that
-//! follows a selection. It borrows the document immutably and publishes only
+//! A read-only view of a schematic sheet, a board (#3071), a library symbol
+//! or a footprint (#4127), for extension surfaces and dialogs: zoom, pan,
+//! highlighted objects, and a view that follows a selection. It borrows the
+//! document immutably and publishes only
 //! view gestures, so it can never change the document: a click, a drag or a
 //! key that would edit on the editor canvas is a pan here, or nothing.
 //!
@@ -9,23 +10,34 @@
 //! [`ViewerState::update`]. Design: docs/EXTENSION_API.md, "Document viewer".
 
 mod highlight;
+mod overlays;
+mod parts;
 mod program;
 mod sheet_frame;
+mod style;
 
+#[cfg(test)]
+mod parts_tests;
+#[cfg(test)]
+mod style_tests;
 #[cfg(test)]
 mod tests;
 
 use iced::widget::canvas;
 use iced::{Element, Length, Widget as _};
 use signex_types::pcb::PcbBoard;
-use signex_types::schematic::SchematicSheet;
+use signex_types::schematic::{LibSymbol, SchematicSheet};
 use signex_types::theme::CanvasColors;
 use uuid::Uuid;
 
 use crate::canvas::WheelMode;
+use crate::extension::points::CanvasOverlay;
 use crate::preview_gesture::{PreviewGesture, PreviewView};
 
+pub use crate::library::editor::footprint::PreviewFootprint;
 pub use highlight::highlight_boxes;
+pub use parts::{footprints_from_file_text, symbols_from_file_text};
+pub use style::{HighlightStyle, SheetStyle};
 
 /// The document a viewer draws. Borrowed: the viewer only reads it.
 #[derive(Debug, Clone, Copy)]
@@ -34,24 +46,34 @@ pub enum ViewedDocument<'a> {
     /// A sheet and the file it was read from; see [`ViewedDocument::with_path`].
     SchematicAt(&'a SchematicSheet, &'a std::path::Path),
     Board(&'a PcbBoard),
+    /// A library symbol, drawn as the Components panel's Symbol preview
+    /// draws it: unit 1, normal body, on the paper over the grid. From a
+    /// `.snxsym` file through [`symbols_from_file_text`], or one the caller
+    /// holds and has not saved.
+    Symbol(&'a LibSymbol),
+    /// A footprint, drawn as the Components panel's footprint preview draws
+    /// it, without its size readout and scale bar. From a `.snxfpt` file
+    /// through [`footprints_from_file_text`], or built from one the caller
+    /// holds with [`PreviewFootprint::build`].
+    Footprint(&'a PreviewFootprint),
 }
 
 impl<'a> ViewedDocument<'a> {
     /// The document with the path of its file, so a sheet's title block shows
-    /// its file name as the editor's does. A board has no title block and
-    /// stays as it is.
+    /// its file name as the editor's does. A board, a symbol and a footprint
+    /// have no title block and stay as they are.
     #[must_use]
     pub fn with_path(self, path: &'a std::path::Path) -> Self {
         match self {
             Self::Schematic(sheet) | Self::SchematicAt(sheet, _) => Self::SchematicAt(sheet, path),
-            board @ Self::Board(_) => board,
+            other @ (Self::Board(_) | Self::Symbol(_) | Self::Footprint(_)) => other,
         }
     }
 
     fn path(self) -> Option<&'a std::path::Path> {
         match self {
             Self::SchematicAt(_, path) => Some(path),
-            Self::Schematic(_) | Self::Board(_) => None,
+            Self::Schematic(_) | Self::Board(_) | Self::Symbol(_) | Self::Footprint(_) => None,
         }
     }
 }
@@ -59,6 +81,31 @@ impl<'a> ViewedDocument<'a> {
 /// What the user did on a viewer: a zoom, a pan or a request to fit.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ViewerMsg(PreviewGesture);
+
+impl ViewerMsg {
+    /// Pan the view by `dx`, `dy` screen px, for a host that drives the
+    /// viewer from keys or its own buttons. A non-finite amount counts as 0.
+    #[must_use]
+    pub fn pan_by(dx: f32, dy: f32) -> Self {
+        let finite = |v: f32| if v.is_finite() { v } else { 0.0 };
+        Self(PreviewGesture::Dragged(iced::Vector::new(
+            finite(dx),
+            finite(dy),
+        )))
+    }
+
+    /// Zoom the view by `factor` about `point` (px in the viewer's box):
+    /// above 1 zooms in, below 1 out, and the document point under `point`
+    /// stays under it. A factor is held to 0.5 ..= 2.0 per message, as one
+    /// pinch event is; a factor that is not finite changes nothing.
+    #[must_use]
+    pub fn zoom_at(point: iced::Point, factor: f32) -> Self {
+        Self(PreviewGesture::Pinched {
+            anchor: point,
+            delta: factor - 1.0,
+        })
+    }
+}
 
 /// One viewer's view, kept in its owner's model: the zoom and pan on top of
 /// the fit, the highlighted objects and whether the fit follows them.
@@ -69,6 +116,14 @@ pub struct ViewerState {
     follows: bool,
     /// The bounds (mm) and zoom (px per mm) of [`Self::centre_on`], if set.
     centred_on: Option<([f64; 4], f32)>,
+    highlight_style: HighlightStyle,
+    /// The review tint's alpha [`Self::set_highlight_tint_alpha`] set.
+    highlight_tint_alpha: Option<f32>,
+    sheet_style: SheetStyle,
+    /// The overlays [`Self::set_overlay`] drew, in document mm.
+    overlays: Vec<CanvasOverlay>,
+    /// Counts each [`Self::set_overlay`], so the drawing is redrawn.
+    overlay_revision: u64,
 }
 
 /// The zoom (px per mm) the editor opens a document at, for
@@ -90,6 +145,44 @@ impl ViewerState {
     /// Whether the fit frames the highlighted objects.
     pub fn follows_selection(&self) -> bool {
         self.follows
+    }
+
+    /// How the highlighted objects are drawn.
+    pub fn highlight_style(&self) -> HighlightStyle {
+        self.highlight_style
+    }
+
+    /// Draw the highlights in `style`; the objects and the view stay.
+    pub fn set_highlight_style(&mut self, style: HighlightStyle) {
+        self.highlight_style = style;
+    }
+
+    /// The alpha of the tint an [`HighlightStyle::AwaitingReview`]
+    /// highlight fills its box with: the one set, else the canvas marks'
+    /// tint (0.35).
+    pub fn highlight_tint_alpha(&self) -> f32 {
+        self.highlight_tint_alpha
+            .unwrap_or(crate::canvas_marks::TINT_ALPHA)
+    }
+
+    /// Fill review highlights with their colour at `alpha` (0 to 1; about
+    /// 0.09 matches the canvas group mark, #4150). A value outside 0 to 1
+    /// is held to it; one that is not a number changes nothing. The objects
+    /// and the view stay.
+    pub fn set_highlight_tint_alpha(&mut self, alpha: f32) {
+        if alpha.is_finite() {
+            self.highlight_tint_alpha = Some(alpha.clamp(0.0, 1.0));
+        }
+    }
+
+    /// How a viewed sheet is drawn.
+    pub fn sheet_style(&self) -> SheetStyle {
+        self.sheet_style
+    }
+
+    /// Draw a sheet in `style`; the objects and the view stay.
+    pub fn set_sheet_style(&mut self, style: SheetStyle) {
+        self.sheet_style = style;
     }
 
     /// Highlight the objects `ids` names, leaving the view where it is. A
@@ -132,6 +225,20 @@ impl ViewerState {
         self.centred_on = Some((bounds, zoom));
         self.follows = false;
         self.view = PreviewView::default();
+    }
+
+    /// The overlays drawn above the document.
+    pub fn overlay(&self) -> &[CanvasOverlay] {
+        &self.overlays
+    }
+
+    /// Draw `overlays` above the document and its highlights, as an editor
+    /// canvas draws a layer of canvas overlays, replacing the ones drawn
+    /// before; an empty list draws none. Pointer labels are shown in
+    /// English. The view stays where it is.
+    pub fn set_overlay(&mut self, overlays: Vec<CanvasOverlay>) {
+        self.overlays = overlays;
+        self.overlay_revision = self.overlay_revision.wrapping_add(1);
     }
 
     /// Apply a gesture the viewer published. `zoom_step` is the wheel's zoom

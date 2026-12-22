@@ -17,13 +17,77 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use iced::widget::canvas;
-use signex_types::schematic::{
-    ChildSheet, Point, SchDrawing, SchematicSheet, SelectedItem, SelectedKind,
-};
+use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind};
 use uuid::Uuid;
 
 use crate::schematic_runtime::{ContentSceneCache, SceneInputs, SceneOverrides, ScreenTransform};
 use signex_types::theme::CanvasColors;
+
+/// Calls `$m!(name, list, id)` for every item list of a sheet a drag can
+/// lift: the list's name, its path in a `SchematicSheet` and its item's id.
+/// The layer filter, the full split, the walk and its index all read this
+/// one list, so a kind listed here is lifted, split and drawn in the moving
+/// layer by its own drawing code (#4142).
+macro_rules! for_each_sheet_kind {
+    ($m:ident) => {
+        $m!(symbols, symbols, |s: &signex_types::schematic::Symbol| s
+            .uuid);
+        $m!(wires, wires, |w: &signex_types::schematic::Wire| w.uuid);
+        $m!(
+            junctions,
+            junctions,
+            |j: &signex_types::schematic::Junction| j.uuid
+        );
+        $m!(labels, labels, |l: &signex_types::schematic::Label| l.uuid);
+        $m!(
+            child_sheets,
+            child_sheets,
+            |c: &signex_types::schematic::ChildSheet| c.uuid
+        );
+        $m!(
+            no_connects,
+            no_connects,
+            |n: &signex_types::schematic::NoConnect| n.uuid
+        );
+        $m!(
+            text_notes,
+            text_notes,
+            |t: &signex_types::schematic::TextNote| t.uuid
+        );
+        $m!(buses, buses, |b: &signex_types::schematic::Bus| b.uuid);
+        $m!(
+            bus_entries,
+            bus_entries,
+            |b: &signex_types::schematic::BusEntry| b.uuid
+        );
+        $m!(
+            drawings,
+            drawings,
+            signex_types::schematic::SchDrawing::uuid
+        );
+        $m!(
+            directives,
+            directives,
+            signex_types::schematic::SchDirective::uuid
+        );
+        $m!(
+            no_erc_directives,
+            no_erc_directives,
+            |d: &signex_types::schematic::NoErcDirective| d.uuid
+        );
+        $m!(
+            harness_connectors,
+            harness.connectors,
+            |c: &signex_types::schematic::HarnessConnector| c.uuid
+        );
+        $m!(
+            harness_wires,
+            harness.wires,
+            |w: &signex_types::schematic::HarnessWire| w.uuid
+        );
+    };
+}
+pub(super) use for_each_sheet_kind;
 
 /// Revision `0` means "unknown" (`SchematicRenderCache::revision`), which can
 /// never match a cached one: the document may have changed under it.
@@ -81,37 +145,25 @@ fn keep_where<T: Clone>(
 /// A sheet holding the items of `snap` whose id passes `keep`, sharing its
 /// library symbols.
 fn filtered(snap: &SchematicSheet, keep: &dyn Fn(Uuid) -> bool) -> SchematicSheet {
-    SchematicSheet {
+    let mut out = SchematicSheet {
         uuid: snap.uuid,
         font_family: snap.font_family.clone(),
         lib_symbols: snap.lib_symbols.clone(),
         // A drawing keeps its placement in whichever layer it lands (#1583).
         drawing_placements: snap.drawing_placements.clone(),
-        symbols: keep_where(&snap.symbols, |s| s.uuid, keep),
-        wires: keep_where(&snap.wires, |w| w.uuid, keep),
-        junctions: keep_where(&snap.junctions, |j| j.uuid, keep),
-        labels: keep_where(&snap.labels, |l| l.uuid, keep),
-        child_sheets: keep_where(&snap.child_sheets, |c| c.uuid, keep),
-        no_connects: keep_where(&snap.no_connects, |n| n.uuid, keep),
-        text_notes: keep_where(&snap.text_notes, |t| t.uuid, keep),
-        buses: keep_where(&snap.buses, |b| b.uuid, keep),
-        bus_entries: keep_where(&snap.bus_entries, |b| b.uuid, keep),
-        drawings: keep_where(&snap.drawings, SchDrawing::uuid, keep),
-        no_erc_directives: keep_where(&snap.no_erc_directives, |d| d.uuid, keep),
-        directives: keep_where(
-            &snap.directives,
-            signex_types::schematic::SchDirective::uuid,
-            keep,
-        ),
-        // #1280: connectors (with their entries) and harness wires by id;
-        // the typed sheet entries follow their sheet symbols.
-        harness: signex_types::schematic::SheetHarness {
-            connectors: keep_where(&snap.harness.connectors, |c| c.uuid, keep),
-            wires: keep_where(&snap.harness.wires, |w| w.uuid, keep),
-            entry_types: snap.harness.entry_types.clone(),
-        },
         ..SchematicSheet::default()
+    };
+    macro_rules! kind {
+        ($name:ident, $($list:ident).+, $id:expr) => {
+            out.$($list).+ = keep_where(&snap.$($list).+, $id, keep)
+        };
     }
+    for_each_sheet_kind!(kind);
+    // The typed sheet entries follow their sheet symbols.
+    out.harness
+        .entry_types
+        .clone_from(&snap.harness.entry_types);
+    out
 }
 
 /// `snap` without the items in `skip`: the static layer.
@@ -169,49 +221,18 @@ pub(super) fn split_ghost(
         ..SchematicSheet::default()
     };
     macro_rules! kind {
-        ($field:ident, $id:expr) => {
+        ($name:ident, $($list:ident).+, $id:expr) => {
             diff_kind(
-                &base.$field,
-                &ghost.$field,
+                &base.$($list).+,
+                &ghost.$($list).+,
                 $id,
                 selected,
                 &mut skip,
-                &mut moving.$field,
+                &mut moving.$($list).+,
             )
         };
     }
-    kind!(symbols, |s: &signex_types::schematic::Symbol| s.uuid);
-    kind!(wires, |w: &signex_types::schematic::Wire| w.uuid);
-    kind!(junctions, |j: &signex_types::schematic::Junction| j.uuid);
-    kind!(labels, |l: &signex_types::schematic::Label| l.uuid);
-    kind!(child_sheets, |c: &ChildSheet| c.uuid);
-    kind!(no_connects, |n: &signex_types::schematic::NoConnect| n.uuid);
-    kind!(text_notes, |t: &signex_types::schematic::TextNote| t.uuid);
-    kind!(buses, |b: &signex_types::schematic::Bus| b.uuid);
-    kind!(bus_entries, |b: &signex_types::schematic::BusEntry| b.uuid);
-    kind!(drawings, SchDrawing::uuid);
-    kind!(directives, signex_types::schematic::SchDirective::uuid);
-    kind!(
-        no_erc_directives,
-        |d: &signex_types::schematic::NoErcDirective| d.uuid
-    );
-    // #1280: harness connectors and wires move like any item.
-    diff_kind(
-        &base.harness.connectors,
-        &ghost.harness.connectors,
-        |c: &signex_types::schematic::HarnessConnector| c.uuid,
-        selected,
-        &mut skip,
-        &mut moving.harness.connectors,
-    );
-    diff_kind(
-        &base.harness.wires,
-        &ghost.harness.wires,
-        |w: &signex_types::schematic::HarnessWire| w.uuid,
-        selected,
-        &mut skip,
-        &mut moving.harness.wires,
-    );
+    for_each_sheet_kind!(kind);
     moving
         .harness
         .entry_types
@@ -435,7 +456,7 @@ mod tests {
     use signex_renderer::schematic::SchematicSnapshot as Primitives;
     use signex_types::schematic::{
         FillType, Graphic, HAlign, Junction, LibGraphic, LibPin, LibSymbol, Pin, PinDirection,
-        PinShapeStyle, Point, Symbol, TextProp, VAlign, Wire,
+        PinShapeStyle, Point, SchDrawing, Symbol, TextProp, VAlign, Wire,
     };
     use signex_types::theme::{Color, ThemeId, canvas_colors};
 
@@ -934,3 +955,7 @@ mod tests {
         assert!(!slot.drag_layers.borrow().is_active());
     }
 }
+
+#[cfg(test)]
+#[path = "drag_layers_harness_tests.rs"]
+mod harness_tests;

@@ -1,11 +1,14 @@
 //! The view hooks an extension draws a dock panel or a Start-screen section
 //! with. A GUI adapter: it stays out of `app/core/` (ADR-0006).
 
+use std::path::Path;
+
 use iced::{Element, Task};
 use signex_i18n::{I18n, Localized, Translatable};
 use signex_types::theme::ThemeTokens;
 
 use super::context::{EMPTY, ExtensionContext};
+use super::keys::KeyPress;
 use super::points::NewProjectDraft;
 use super::{DocumentReader, ExtensionId, ExtensionMsg};
 use crate::app::Message;
@@ -260,6 +263,20 @@ pub trait ExtensionView: Send + 'static {
         None
     }
 
+    /// The message a file dropped on the window sends to this surface,
+    /// asked once per dropped file. Only the view in front is asked, in the
+    /// order of [`Self::escape`]: the full-window surface on screen, or, with
+    /// none, a shown dock panel of the main window; for a drop on a panel's
+    /// own window, that panel. A drop carries no pointer position in iced
+    /// 0.14, so the view cannot tell what it landed on and answers for the
+    /// whole window. `Some` takes the file, routed as a message the view
+    /// sent, and the Gerber Viewer does not see it; pure, like
+    /// [`Self::view`]. `None` by default: the Gerber Viewer gets the file
+    /// as before.
+    fn file_dropped(&self, _cx: ViewContext<'_>, _path: &Path) -> Option<ExtensionMsg> {
+        None
+    }
+
     /// What the status bar shows while this full-window surface is on
     /// screen (#4109): a text at each end, and the zoom and the cursor of
     /// the view the surface draws. Only a full-window surface is asked.
@@ -267,6 +284,20 @@ pub trait ExtensionView: Send + 'static {
     /// `None`, the default, gives an empty bar, never the readouts of the
     /// editor the surface covers.
     fn status_readout(&self, _cx: ViewContext<'_>) -> Option<StatusReadout> {
+        None
+    }
+
+    /// The message a key press sends to this surface while it has the
+    /// keyboard (#4151), asked once per press: a full-window surface on
+    /// screen, a dock panel of the main window while the pointer is over
+    /// its body and no full-window surface is up, or a panel in a window of
+    /// its own for a key typed there. Only keys nothing else took are
+    /// asked: a focused text field keeps its keys, Esc goes to
+    /// [`Self::escape`], and the host's fixed keys and open dialogs and
+    /// menus come first. `Some` uses the key, routed as a message the view
+    /// sent, and the keymap does not see it. Pure, like [`Self::view`].
+    /// `None` by default: the key goes on to the keymap as before.
+    fn key_pressed(&self, _cx: ViewContext<'_>, _press: &KeyPress) -> Option<ExtensionMsg> {
         None
     }
 }

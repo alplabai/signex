@@ -738,6 +738,7 @@ impl Signex {
                 projects_behind_disk: std::collections::HashSet::new(),
                 pending_path_ops: crate::app::path_ops::PendingPathOps::default(),
                 new_project_writes: std::collections::HashSet::new(),
+                command_refusal: Default::default(),
                 save_all_probes: 0,
                 dir_case: Default::default(),
                 setup_profiles: crate::fonts::read_setup_profiles_from(prefs),

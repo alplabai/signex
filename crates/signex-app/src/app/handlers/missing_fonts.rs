@@ -239,6 +239,7 @@ fn substituted_family_of(app: &Signex, item: SelectedItem) -> Option<String> {
             | SelectedKind::TextNote
             | SelectedKind::SymbolRefField
             | SelectedKind::SymbolValField
+            | SelectedKind::SymbolParamField
             | SelectedKind::ChildSheet
     ) {
         return None;

@@ -217,6 +217,7 @@ fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
         AgentMsg::AnnotationsListed(listed) => app.handle_annotations_listed(*listed),
         AgentMsg::NotebookRead(read) => app.handle_notebook_read(*read),
         AgentMsg::QueryAnswered(answered) => app.handle_query_answered(*answered),
+        AgentMsg::SaveSettled(settled) => app.handle_save_settled(*settled),
         AgentMsg::ApprovalAnswered { ticket, answer } => {
             app.handle_approval_answered(ticket, answer)
         }
@@ -747,10 +748,16 @@ fn answer_agent(
     } else {
         crate::diagnostics::log_warning(line);
     }
+    // #4132: a refusal with a name carries it.
+    let code = app
+        .document_state
+        .refusal_code()
+        .filter(|_| status == Status::Refused);
     reply.send(wire::reply_line(
         id,
         status,
         reason.as_deref(),
+        code,
         data.as_ref(),
         &messages,
         &changed,
@@ -761,6 +768,8 @@ fn agent_verdict(
     app: &mut Signex,
     input: &Input,
 ) -> (Option<String>, Verdict, Task<Message>, Option<Request>) {
+    // A refusal's name belongs to the request that gave it (#4132).
+    app.document_state.clear_refusal_code();
     let line = match input {
         Input::Line(line) => line,
         Input::Oversized => {
@@ -855,16 +864,29 @@ fn run_agent_command(app: &mut Signex, request: &Request) -> (Verdict, Task<Mess
     {
         return (refused(why), none());
     }
-    let texts: Vec<String> = request
+    let mut texts: Vec<String> = request
         .operands
         .iter()
         .map(|(name, text)| format!("{name}={text}"))
         .collect();
+    // A command client's open leaves the person's tab in front unless it
+    // asks for `behind=false` (#4147); the handler reads only the operand.
+    if allow::opens_in_project(command.as_str())
+        && !request.operands.iter().any(|(name, _)| name == "behind")
+    {
+        texts.push("behind=true".to_string());
+    }
     let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-    let args = match CommandArgs::parse_operands(&command, &refs) {
+    let mut args = match CommandArgs::parse_operands(&command, &refs) {
         Ok(args) => args,
         Err(error) => return (refused(error.render_en_us()), none()),
     };
+    if allow::opens_in_project(command.as_str()) {
+        args = match super::document_gate::open_by_resolved_path(app, &command, &args, &texts) {
+            Ok(args) => args,
+            Err(why) => return (refused(why), none()),
+        };
+    }
     // The window layout names no document (#2249), but for `view_rotate`,
     // which names the board whose view turns (#2550): the request path
     // refuses its `if_revision`, and its runner marks the handler reached.
@@ -894,7 +916,8 @@ fn run_agent_command(app: &mut Signex, request: &Request) -> (Verdict, Task<Mess
             });
             (refused("waiting for its reads"), task)
         }
-        (outcome, task) => (outcome.into_verdict(), task),
+        // #4075: an edit's reply names the undo group it made.
+        (outcome, task) => (outcome.into_channel_verdict(), task),
     }
 }
 

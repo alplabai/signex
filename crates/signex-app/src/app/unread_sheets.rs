@@ -3,17 +3,123 @@
 //! Paste (#2744). A file that exists but could not be read, a missing file a
 //! sheet symbol still places, and a reference the walk refused all count. A
 //! missing declared page no symbol places is not part of the design.
+//!
+//! A command's `unread_sheets` answer (#4122) is [`unread_sheets_with_reasons`]:
+//! the same sheets, plus every declared page that could not be read, missing
+//! ones too, each with why. A command was asked about the project, so a page
+//! the project declares and that is not there is part of what it could not read.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use serde_json::{Value, json};
 use signex_types::schematic::{SchDrawing, TableSource};
 
+use crate::app::core::unreadable_cause::UnreadableCause;
 use crate::app::project_sheets::{
     ChildReferenceRefusal, OpenSheets, ProjectSheetSet, lexically_normalize,
     resolve_child_reference_quiet,
 };
 use crate::app::state::scope::{CaseFold, path_key_with};
+
+/// Why a sheet of a project was not read, as a command answer names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UnreadReason {
+    /// Nothing is on disk where the sheet should be.
+    Missing,
+    /// A sheet symbol's reference leaves its sheet's folder.
+    OutsideProject,
+    /// The read's guard did not allow it: in a headless or confined run, a
+    /// file outside the project folder, not a regular file, or too large.
+    Refused,
+    /// Larger than a read takes.
+    TooLarge,
+    /// A folder, device or FIFO where the sheet should be.
+    NotAFile,
+    /// The system refused the read.
+    ReadFailed,
+    /// Written by a newer Signex.
+    NewerFormat,
+    /// The text is not a sheet this build reads.
+    NotASheet,
+}
+
+impl UnreadReason {
+    /// The word a command answer carries.
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Missing => "missing",
+            Self::OutsideProject => "outside_project",
+            Self::Refused => "refused",
+            Self::TooLarge => "too_large",
+            Self::NotAFile => "not_a_file",
+            Self::ReadFailed => "read_failed",
+            Self::NewerFormat => "newer_format",
+            Self::NotASheet => "not_a_sheet",
+        }
+    }
+
+    /// The reason for a sheet the reader gave `cause` for.
+    fn of_cause(cause: Option<UnreadableCause>) -> Self {
+        match cause {
+            Some(UnreadableCause::NotARegularFile) => Self::NotAFile,
+            Some(UnreadableCause::TooLarge) => Self::TooLarge,
+            Some(UnreadableCause::NewerFormat) => Self::NewerFormat,
+            Some(UnreadableCause::NotASheet) => Self::NotASheet,
+            Some(UnreadableCause::Refused) => Self::Refused,
+            Some(UnreadableCause::ReadFailed) | None => Self::ReadFailed,
+        }
+    }
+}
+
+/// One sheet a command could not read, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct UnreadSheet {
+    pub(crate) path: PathBuf,
+    pub(crate) reason: UnreadReason,
+}
+
+impl UnreadSheet {
+    /// `{"path", "reason"}`.
+    pub(crate) fn to_json(&self) -> Value {
+        json!({ "path": self.path.display().to_string(), "reason": self.reason.as_str() })
+    }
+}
+
+/// The sheets of `set` a command answer lists as not read: every sheet
+/// [`unread_sheets`] lists, and each of `declared` (the project's pages and
+/// root) that is missing on disk, each once with why, sorted by path.
+pub(crate) fn unread_sheets_with_reasons(
+    set: &ProjectSheetSet,
+    declared: &[PathBuf],
+) -> Vec<UnreadSheet> {
+    let key = |path: &Path| path_key_with(path, set.fold);
+    let absent: HashSet<String> = set.absent.iter().map(|path| key(path)).collect();
+    let mut out: Vec<UnreadSheet> = unread_sheets(set)
+        .into_iter()
+        .map(|path| {
+            let reason = if set.unreadable.iter().any(|(p, _)| *p == path) {
+                UnreadReason::of_cause(set.unreadable_causes.get(&path).copied())
+            } else if absent.contains(&key(&path)) {
+                UnreadReason::Missing
+            } else {
+                UnreadReason::OutsideProject
+            };
+            UnreadSheet { path, reason }
+        })
+        .collect();
+    for page in declared {
+        let listed = out.iter().any(|sheet| key(&sheet.path) == key(page));
+        if !listed && absent.contains(&key(page)) {
+            out.push(UnreadSheet {
+                path: page.clone(),
+                reason: UnreadReason::Missing,
+            });
+        }
+    }
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out
+}
 
 /// The sheets of `set` that were not read, sorted, each once.
 pub(crate) fn unread_sheets(set: &ProjectSheetSet) -> Vec<PathBuf> {
@@ -185,5 +291,75 @@ mod tests {
     fn a_sheet_symbol_with_no_file_names_nothing() {
         let set = set_with_child("   ");
         assert!(unread_sheets(&set).is_empty());
+    }
+
+    fn reasons(set: &ProjectSheetSet, declared: &[&str]) -> Vec<(PathBuf, &'static str)> {
+        let declared: Vec<PathBuf> = declared.iter().map(PathBuf::from).collect();
+        unread_sheets_with_reasons(set, &declared)
+            .into_iter()
+            .map(|sheet| (sheet.path, sheet.reason.as_str()))
+            .collect()
+    }
+
+    /// #4122: a declared page missing on disk that no symbol places is
+    /// unread for a command, though not for the design.
+    #[test]
+    fn a_missing_declared_page_is_unread_for_a_command() {
+        let mut set = set_with_child("here.snxsch");
+        set.absent.push(PathBuf::from("/p/page.snxsch"));
+        assert!(unread_sheets(&set).is_empty(), "the design rule is kept");
+        assert_eq!(
+            reasons(&set, &["/p/top.snxsch", "/p/page.snxsch"]),
+            [(PathBuf::from("/p/page.snxsch"), "missing")]
+        );
+    }
+
+    /// #4122: each sheet is listed once, with the cause the reader gave.
+    #[test]
+    fn each_unread_sheet_says_why_once() {
+        let mut set = set_with_child("gone.snxsch");
+        set.absent.push(PathBuf::from("/p/gone.snxsch"));
+        for (name, cause) in [
+            ("big.snxsch", UnreadableCause::TooLarge),
+            ("dir.snxsch", UnreadableCause::NotARegularFile),
+            ("new.snxsch", UnreadableCause::NewerFormat),
+            ("bad.snxsch", UnreadableCause::NotASheet),
+            ("deny.snxsch", UnreadableCause::ReadFailed),
+            ("out.snxsch", UnreadableCause::Refused),
+        ] {
+            let path = PathBuf::from(format!("/p/{name}"));
+            set.unreadable.push((path.clone(), "why".to_string()));
+            set.unreadable_causes.insert(path, cause);
+        }
+        set.refused.push(RefusedChild {
+            parent: PathBuf::from("/p/top.snxsch"),
+            reference: "../power.snxsch".to_string(),
+        });
+
+        assert_eq!(
+            reasons(&set, &["/p/gone.snxsch", "/p/big.snxsch"]),
+            [
+                (PathBuf::from("/p/bad.snxsch"), "not_a_sheet"),
+                (PathBuf::from("/p/big.snxsch"), "too_large"),
+                (PathBuf::from("/p/deny.snxsch"), "read_failed"),
+                (PathBuf::from("/p/dir.snxsch"), "not_a_file"),
+                (PathBuf::from("/p/gone.snxsch"), "missing"),
+                (PathBuf::from("/p/new.snxsch"), "newer_format"),
+                (PathBuf::from("/p/out.snxsch"), "refused"),
+                (PathBuf::from("/power.snxsch"), "outside_project"),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_unread_sheet_answers_its_path_and_reason() {
+        let sheet = UnreadSheet {
+            path: PathBuf::from("page.snxsch"),
+            reason: UnreadReason::Missing,
+        };
+        assert_eq!(
+            sheet.to_json(),
+            json!({ "path": "page.snxsch", "reason": "missing" })
+        );
     }
 }

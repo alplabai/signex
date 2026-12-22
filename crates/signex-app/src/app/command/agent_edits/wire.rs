@@ -34,10 +34,11 @@ pub fn operand_text(name: &str, value: &Value) -> Result<String, String> {
         Value::Array(items) if name == "edits" && items.iter().all(Value::is_object) => {
             Ok(value.to_string())
         }
-        // `documents`, and the `part` / `query` lists of the library lookups
-        // (#4089), stay JSON: an item may hold a comma (`4,7k`).
+        // `documents`, the `part` / `query` lists of the library lookups
+        // (#4089) and `revert`'s step ids (#4132) stay JSON: an item may
+        // hold a comma (`4,7k`).
         Value::Array(items)
-            if matches!(name, "documents" | "part" | "query")
+            if matches!(name, "documents" | "part" | "query" | "edits")
                 && items.iter().all(Value::is_string) =>
         {
             Ok(value.to_string())
@@ -281,6 +282,7 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
     ("reset_layer_colors", BOARD_EDIT),
     ("reset_board_origin", BOARD_EDIT),
     ("board_shape_from_selection", BOARD_EDIT),
+    ("set_board_outline", BOARD_EDIT),
     ("keepout_from_selection", BOARD_EDIT),
     ("arrange_in_box", BOARD_EDIT),
     // #2506: it refills the board's unfilled pours as one board step.
@@ -368,6 +370,7 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
     ("create_rooms_from_sheets", BOARD_EDIT),
     ("arrange_in_room", BOARD_EDIT),
     ("auto_place", BOARD_EDIT),
+    ("set_board_room", BOARD_EDIT),
     // #3013: a footprint's pads, on the footprint's own undo stack.
     ("footprint_move_pads", FOOTPRINT_EDIT),
     ("footprint_align_pads", FOOTPRINT_EDIT),
@@ -514,7 +517,7 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
     // agent's.
     (
         "smart_paste",
-        "it pastes the person's copy in this window, which an agent did not make",
+        "it pastes the person's copy in this window, which a command client did not make",
     ),
     // #2795: the insert lands in the notebook tab's text, not on a sheet.
     (
@@ -544,6 +547,7 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
     ("set_sheet_rule", LAYOUT_RULE_EDIT),
     ("add_sheet_keepout", LAYOUT_RULE_EDIT),
     ("remove_sheet_keepout", LAYOUT_RULE_EDIT),
+    ("resize_sheet_keepout", LAYOUT_RULE_EDIT),
     ("create_module", MODULE_EDIT),
     ("rename_module", MODULE_EDIT),
     ("set_module_core", MODULE_EDIT),
@@ -668,7 +672,7 @@ fn flag_refusal(meta: &CommandMetadata) -> Option<String> {
     }
     if !meta.flags.undoable {
         return Some(format!(
-            "`{id}` steps the history; an agent takes back its own step with `revert`"
+            "`{id}` steps the history; a command client takes back its own step with `revert`"
         ));
     }
     None
@@ -927,6 +931,8 @@ mod tests {
             "set_object_rotation",
             // #2953: a designator only on the sheet in view.
             "set_object_text",
+            // #4070: a part's designator, value or parameter text.
+            "set_part_text",
             "set_sheet_symbol_size",
             "set_sheet_variable",
             "set_symbol_parameter",

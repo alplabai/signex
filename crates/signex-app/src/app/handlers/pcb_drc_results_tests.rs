@@ -246,17 +246,20 @@ fn a_run_lists_both_violations_and_a_click_selects_and_centres_one() {
         selected(&app),
         BTreeSet::from([ItemRef::Track(GND_TRACK), ItemRef::Track(VCC_TRACK)])
     );
+    // The row reads in the edit frame (#4104); the view centres on the
+    // stored point it stands for.
+    let origin = app.active_pcb().expect("the board").options.origin;
     let at = listed
         .iter()
         .find(|r| r.rule == "builtin::clearance")
         .map(|r| {
-            (
-                r.x_mm.parse::<f32>().unwrap(),
-                r.y_mm.parse::<f32>().unwrap(),
-            )
+            origin.from_user(Point::new(
+                r.x_mm.parse::<f64>().unwrap(),
+                r.y_mm.parse::<f64>().unwrap(),
+            ))
         })
         .unwrap();
-    let (sx, sy) = on_screen(&app, at.0, at.1);
+    let (sx, sy) = on_screen(&app, at.x as f32, at.y as f32);
     assert!(
         (sx - 400.0).abs() < 0.5 && (sy - 300.0).abs() < 0.5,
         "({sx}, {sy})"
@@ -424,6 +427,13 @@ fn the_filters_narrow_the_list_on_the_panel_and_through_the_command() {
         matches!(refused, CommandOutcome::Disabled { .. }),
         "{refused:?}"
     );
+    // #4120: the refusal names the board's copper layers.
+    let CommandOutcome::Disabled { reason } = refused else {
+        unreachable!("refused above");
+    };
+    let why = signex_i18n::RenderTranslatable::render_en_us(&reason);
+    let named = "Nowhere is not a copper layer of this board; its copper layers are TopCopper";
+    assert!(why.contains(named), "{why}");
 }
 
 /// A waiver is stored on the board with its note as one undo step, hides
@@ -942,5 +952,75 @@ fn a_findings_place_is_answered_in_the_edit_frame() {
         .into_iter()
         .find(|r| r.rule == "builtin::clearance")
         .expect("the row");
-    assert_eq!(row.y_mm, "0.175", "the row keeps the stored point");
+    // #4104: the panel's Location reads as the answers and the status bar.
+    assert_eq!(row.y_mm, "79.825", "the row reads in the edit frame");
+    assert_eq!(row.x_mm, listed["rows"][0]["at_mm"][0], "{listed}");
+}
+
+/// The en-US text of a refusal.
+fn refusal(outcome: &CommandOutcome) -> String {
+    match outcome {
+        CommandOutcome::Disabled { reason } => {
+            signex_i18n::RenderTranslatable::render_en_us(reason)
+        }
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+/// #4119: with a schematic in view, `filter_drc_results` names the open
+/// board and answers that board's filtered results; the view stays.
+#[test]
+fn filter_answers_a_named_open_board_that_is_not_in_view() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir);
+    run_drc(&mut app);
+    let sheet_path = dir.path().join("a.snxsch");
+    let sheet = signex_types::schematic::SchematicSheet {
+        uuid: Uuid::now_v7(),
+        ..Default::default()
+    };
+    app.open_schematic_tab(sheet_path.clone(), "a".into(), sheet);
+    assert_eq!(app.active_tab_path(), Some(sheet_path.clone()));
+
+    let got = answer(run(
+        &mut app,
+        "filter_drc_results",
+        &[&document(&path), "rule=builtin::short"],
+    ));
+    assert_eq!(got["ran"], true, "{got}");
+    assert_eq!(got["violations"], 2, "{got}");
+    assert_eq!(got["rows"].as_array().map(Vec::len), Some(1), "{got}");
+    assert_eq!(got["rows"][0]["rule"], "builtin::short");
+    assert!(got["rows"][0]["at_mm"].is_array(), "{got}");
+    assert_eq!(app.active_tab_path(), Some(sheet_path), "the view stays");
+}
+
+/// #4119: a board that is not open is refused, naming the board.
+#[test]
+fn filter_refuses_a_board_that_is_not_open_naming_it() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _path) = board_app(&dir);
+    run_drc(&mut app);
+    let other = dir.path().join("other.snxpcb");
+    let why = app
+        .filter_drc_results(&other, crate::panels::DrcFilter::default())
+        .expect_err("not open");
+    assert!(why.contains("other.snxpcb"), "{why}");
+    assert!(why.contains("is not open"), "{why}");
+}
+
+/// #4119: an open board with no DRC run yet is refused with a pointer to
+/// `check_drc`, not answered as an empty list.
+#[test]
+fn filter_on_a_board_without_a_run_says_no_results_exist_yet() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir);
+    let outcome = run(&mut app, "filter_drc_results", &[&document(&path)]);
+    let why = refusal(&outcome);
+    assert!(why.contains("no DRC results yet"), "{why}");
+    assert!(why.contains("check_drc"), "{why}");
+    assert!(why.contains(BOARD), "{why}");
 }

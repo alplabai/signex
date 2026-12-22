@@ -346,7 +346,7 @@ fn restore_sheets(app: &mut Signex, named: &[Named]) -> Ran {
         return answer(false, None, now.collect());
     }
     let files: Vec<String> = sheets.iter().map(|(path, _)| file_name(path)).collect();
-    let label = format!("Agent: restore_revisions on {}", files.join(", "));
+    let label = super::step_label::command_on("restore_revisions", &files.join(", "));
     let (group, _) = match land_sheets(app, sheets, label) {
         Ok(landed) => landed,
         Err(why) => return refused(why),

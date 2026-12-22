@@ -23,7 +23,9 @@ pub use arrange::arrange_in_box;
 pub(crate) use arrange::{ARRANGE_GAP_MM, PackGrid, packing_order};
 pub use gloss::gloss_tracks;
 pub use keepout::keepout_from_selection;
-pub use outline::outline_from_tracks;
+pub use outline::{
+    OutlineCornersRefusal, check_outline_corners, outline_from_corners, outline_from_tracks,
+};
 pub use pad_rings::{
     PadShapeCount, PadShapeKinds, PadShapeScope, remove_unused_pad_shapes, restore_pad_shapes,
     unused_pad_shapes_preview,

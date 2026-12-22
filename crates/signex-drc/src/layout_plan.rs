@@ -378,7 +378,9 @@ fn checks(plan: &LayoutPlan, input: &PlanInput) -> StageStatus {
         .collect();
     let unknown_rule = !reasons.is_empty();
     let Some(report) = input.drc else {
-        reasons.push("the board has no DRC run since its last change; run run_drc".into());
+        reasons.push(
+            "the board has no DRC run since its last change; run check_drc or run_drc".into(),
+        );
         let state = if unknown_rule {
             StageState::Failing
         } else {

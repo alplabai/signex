@@ -410,6 +410,11 @@
     "category": "select"
   },
   {
+    "id": "clear_preview",
+    "group": "General",
+    "category": "edit"
+  },
+  {
     "id": "close_active_document",
     "group": "General",
     "category": "file"
@@ -1920,6 +1925,11 @@
     "category": "view"
   },
   {
+    "id": "preview_edits",
+    "group": "General",
+    "category": "edit"
+  },
+  {
     "id": "previous_document_tab",
     "group": "General",
     "category": "window"
@@ -2155,6 +2165,11 @@
     "category": "file"
   },
   {
+    "id": "query_document_holders",
+    "group": "General",
+    "category": "file"
+  },
+  {
     "id": "query_footprint_assignments",
     "group": "Schematic",
     "category": "design"
@@ -2198,6 +2213,11 @@
     "id": "query_timing_diagrams",
     "group": "General",
     "category": "file"
+  },
+  {
+    "id": "query_unrouted_connections",
+    "group": "Pcb",
+    "category": "search"
   },
   {
     "id": "read_document",
@@ -2348,6 +2368,11 @@
     "id": "reset_workspace_layout",
     "group": "General",
     "category": "window"
+  },
+  {
+    "id": "resize_sheet_keepout",
+    "group": "General",
+    "category": "design"
   },
   {
     "id": "resolve",
@@ -2615,9 +2640,19 @@
     "category": "edit"
   },
   {
+    "id": "set_board_outline",
+    "group": "Pcb",
+    "category": "design"
+  },
+  {
     "id": "set_board_panel",
     "group": "Pcb",
     "category": "pcb"
+  },
+  {
+    "id": "set_board_room",
+    "group": "Pcb",
+    "category": "design"
   },
   {
     "id": "set_diff_pair_width",
@@ -2788,6 +2823,11 @@
     "id": "set_pad_thermal_relief",
     "group": "Pcb",
     "category": "modify"
+  },
+  {
+    "id": "set_part_text",
+    "group": "Schematic",
+    "category": "edit"
   },
   {
     "id": "set_pour_corners",

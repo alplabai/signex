@@ -227,8 +227,14 @@ fn a_pour_is_drawn_as_copper_from_its_edge() {
         .expect("a pour");
         board.zones.push(pour);
         app.open_pcb_tab(path.clone(), "board.snxpcb".into(), board);
-        // Frame x from -1 to 11 mm: the pour's edge is at the middle.
-        let image = render_round(&mut app, &path, (5.0, 5.0), name);
+        // Frame x from -1 to 11 mm: the pour's edge is at the middle. A
+        // board's region is in its edit frame (#4103), so the centre is too.
+        let origin = (app.document_state.pcb_board(&path))
+            .expect("the board is open")
+            .options
+            .origin;
+        let at = origin.to_user(Point::new(5.0, 5.0));
+        let image = render_round(&mut app, &path, (at.x, at.y), name);
         let ground = *image.get_pixel(0, 0);
         let row = SIDE / 2;
         let first_copper = (0..SIDE)

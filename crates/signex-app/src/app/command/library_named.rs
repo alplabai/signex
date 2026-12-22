@@ -1,5 +1,6 @@
-//! The open library a `library` operand names (#2944, #4048): its id, or the
-//! path of its `.snxlib` file or folder. A relative path is read against the
+//! The open library a `library` operand names (#2944, #4048, #4077): its id,
+//! the path of its `.snxlib` file or folder, or its own name when exactly one
+//! library the request may use has it. A relative path is read against the
 //! base the request gives, and only within the run's scope. Rules:
 //! `docs/CLI.md`, "Library rows"; on the agent channel `docs/AGENT_SOCKET.md`,
 //! "Library scope".
@@ -19,7 +20,7 @@ use crate::app::state::scope::path_key_with;
 use crate::library::state::OpenLibrary;
 
 /// What a relative library path is read against.
-enum Base<'a> {
+pub(super) enum Base<'a> {
     /// A project's folder.
     Project(&'a LoadedProject),
     /// A loose sheet's own folder.
@@ -133,7 +134,11 @@ fn run_base<'app>(app: &'app Signex, run: &Path) -> Base<'app> {
 /// (`agent.run_project`, a project or a loose sheet) decides: a project base
 /// only when it is that project, a loose sheet's folder only inside the run
 /// file's folder. In the window everything.
-fn library_base_in_scope(app: &Signex, base: &Base<'_>, args: Option<&CommandArgs>) -> bool {
+pub(super) fn library_base_in_scope(
+    app: &Signex,
+    base: &Base<'_>,
+    args: Option<&CommandArgs>,
+) -> bool {
     if let Some(scope) = agent_channel_scope(app, args) {
         let scope = scope.map(|project| project.id);
         return scope.is_some() && base.project().map(|p| p.id) == scope;
@@ -200,9 +205,73 @@ fn open_library_named<'app>(
     let found = libraries
         .iter()
         .find(|lib| same(&lib.root) || lib.root.parent().is_some_and(same));
+    if let Some(library) = found {
+        return Ok(library);
+    }
+    // Else the library's own name (#4077), among the libraries the request
+    // may use, as `new_library` and `query_library` report it.
+    let usable: Vec<&OpenLibrary> = libraries
+        .iter()
+        .filter(|lib| args.is_none_or(|args| app.library_in_scope(lib, args)))
+        .collect();
+    let folder = base.folder();
+    let by_name: Vec<&OpenLibrary> = (usable.iter().copied())
+        .filter(|lib| lib.display_name.trim() == named)
+        .collect();
+    match by_name.as_slice() {
+        [one] => return Ok(*one),
+        [] => {}
+        several => {
+            return Err(format!(
+                "several libraries are named `{named}`; name one by its id or its path: {}",
+                listing(several, &folder)
+            ));
+        }
+    }
+    if is_bare_name(named) {
+        return Err(no_library_named(named, &usable, &folder));
+    }
     // The detailed reason names the base project: only one in scope.
     let told = project.filter(|_| in_scope);
-    found.ok_or_else(|| not_open_reason(named, false, told, &same))
+    Err(not_open_reason(named, false, told, &same))
+}
+
+/// Whether `named` reads as a library's name rather than a path: no folder
+/// separator and no `.snxlib` extension. (A bare folder name is both.)
+fn is_bare_name(named: &str) -> bool {
+    !named.contains(['/', '\\']) && !named.to_ascii_lowercase().ends_with(".snxlib")
+}
+
+/// `name (id, path)` for each library, the path relative to `folder` when it
+/// is inside it.
+fn listing(libraries: &[&OpenLibrary], folder: &Path) -> String {
+    let entries: Vec<String> = (libraries.iter())
+        .map(|lib| {
+            let path = lib.root.strip_prefix(folder).unwrap_or(lib.root.as_path());
+            format!(
+                "{} ({}, {})",
+                lib.display_name,
+                lib.library_id,
+                path.display()
+            )
+        })
+        .collect();
+    entries.join(", ")
+}
+
+/// Why a bare name named no library (#4077): nothing the request may use has
+/// that name or that folder. It lists what the operand takes and the
+/// libraries the request can use, so it never sends the caller looking for
+/// a library that is open.
+fn no_library_named(named: &str, usable: &[&OpenLibrary], folder: &Path) -> String {
+    let what = format!(
+        "library `{named}` is not open: no library in scope is named or found at `{named}`; \
+         name a library by its id, its path or its name"
+    );
+    if usable.is_empty() {
+        return format!("{what}; no library is open in this request's scope");
+    }
+    format!("{what}: {}", listing(usable, folder))
 }
 
 /// Why no open library is `named`, by what the name was read against

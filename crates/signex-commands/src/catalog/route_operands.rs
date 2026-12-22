@@ -12,8 +12,9 @@ use super::operands::{Operand, OperandKind, optional, required};
 /// under `start` when left out), `width` mm wide (the net class's, held
 /// within the rules, when left out) and on `net` (the net under `start`
 /// when left out). `corner` is how each leg bends: `90`, `45_start`,
-/// `45_end` (the default, #3495) or `free`. `dry_run` answers without changing the
-/// board. Loop removal (#3498): `remove_loops` takes off an old run the
+/// `45_end` (the default, #3495) or `any_angle`, as `route_options` names
+/// them (#4105; `free` is also read as `any_angle`). `dry_run` answers
+/// without changing the board. Loop removal (#3498): `remove_loops` takes off an old run the
 /// route duplicates, `loop_vias` lets it go through vias, `net_antennas`
 /// takes its dead-ended stubs; each `on`/`true` or `off`/`false`, off when
 /// left out, the person's switches never read. Gloss (#3498):

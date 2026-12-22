@@ -248,8 +248,8 @@ fn row_cell<'a>(
 
 /// The footprint list of an editable part (a change shows the old name
 /// struck before it, the list in accent), or the footprint as text with the
-/// reason pill.
-fn footprint_cell<'a>(
+/// reason pill. Names read in mono (mockup `.dd.mono`).
+pub(super) fn footprint_cell<'a>(
     state: &'a AssignFootprintsState,
     index: usize,
     part: &'a FootprintPart,
@@ -298,6 +298,7 @@ fn footprint_cell<'a>(
     let accent = r.accent_text;
     let list = pick_list(current, options, |c: &Choice| c.label.clone())
         .graphite()
+        .font(mono)
         .style(move |theme: &Theme, status| {
             let mut style = pick_list_style(theme, status);
             if changed {

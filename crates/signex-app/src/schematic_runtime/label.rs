@@ -1,8 +1,8 @@
 use super::*;
 
 /// The flag polygon (global and hierarchical labels only) and the text of a
-/// label, in `color`. `fill` is the flag's fill: transparent on the sheet,
-/// the preview colour while placing.
+/// label, in `color`. `fill` is the flag's fill: the wire tint on the sheet
+/// (`flag_fill`), the preview colour while placing.
 pub(super) fn label_draw_inputs(
     widths: Option<WidthSources<'_>>,
     label: &Label,
@@ -82,6 +82,17 @@ pub fn draw_label_preview(
     );
 }
 
+/// A port flag's fill on the sheet: a light tint of the wire colour (#4060).
+pub(super) fn flag_fill(colors: &CanvasColors) -> [f32; 4] {
+    let wire = to_iced(&colors.wire);
+    [
+        wire.r,
+        wire.g,
+        wire.b,
+        signex_types::schematic::PORT_FLAG_TINT_ALPHA,
+    ]
+}
+
 /// Global and hierarchical labels are drawn as a flag; net labels are bare text.
 pub(super) fn is_flag(label: &Label) -> bool {
     matches!(
@@ -90,22 +101,18 @@ pub(super) fn is_flag(label: &Label) -> bool {
     )
 }
 
-/// Flag geometry in the label's local frame (anchor at the origin, +x the
-/// direction the label extends): returns `(vertices, text_inset)`. The arrow
-/// tip sits at `-point` so the wire end lands inside the tip; the body runs
-/// from `0` to `w`, and text starts `text_inset` into it.
+/// The label's flag in its local frame, from the shared port geometry
+/// (`signex_types::schematic::PortFlag`, #4060). The body is as wide as the
+/// text drawn in the label's resolved family, and its height follows the em
+/// that family draws the text at.
 fn flag_local(
     widths: Option<WidthSources<'_>>,
     label: &Label,
     document_family: Option<&str>,
-) -> ([(f64, f64); 5], f64) {
-    let size_mm = label
-        .font_size
-        .max(signex_types::schematic::SCHEMATIC_TEXT_MM);
-    // The body is as wide as the text drawn in the label's resolved family,
-    // and its height follows the em that family draws the text at.
+) -> signex_types::schematic::PortFlag {
+    let size_mm = signex_types::schematic::port_flag_glyph_mm(label);
     let family = resolve_family(label.font_family.as_deref(), document_family);
-    let em_mm = size_mm / f64::from(signex_types::font::mm_per_em(family.as_deref()));
+    let em_mm = signex_types::schematic::port_flag_em_mm(label, family.as_deref());
     let slot = text_width::slot(
         widths,
         label.uuid,
@@ -114,41 +121,17 @@ fn flag_local(
         document_family,
     );
     let glyph_w = text_width::text_width_mm(slot, &label.text, family.as_deref(), size_mm);
-    let half_h = em_mm * 0.62;
-    let point = em_mm * 0.52;
-    let pad = em_mm * 0.325;
-    let w = glyph_w + pad * 2.0;
-    (
-        [
-            (-point, 0.0),
-            (0.0, -half_h),
-            (w, -half_h),
-            (w, half_h),
-            (0.0, half_h),
-        ],
-        pad,
-    )
-}
-
-fn to_world(label: &Label, (x, y): (f64, f64)) -> (f64, f64) {
-    let (sin, cos) = label.rotation.to_radians().sin_cos();
-    (
-        label.position.x + x * cos - y * sin,
-        label.position.y + x * sin + y * cos,
-    )
+    signex_types::schematic::PortFlag::of_label(label, glyph_w, em_mm)
 }
 
 /// World-space flag outline; the single source for draw and hit-test.
+/// Vertex 0 is the wire end, on the anchor.
 pub(super) fn marker_vertices_with(
     widths: Option<WidthSources<'_>>,
     label: &Label,
     document_family: Option<&str>,
 ) -> Vec<(f64, f64)> {
-    flag_local(widths, label, document_family)
-        .0
-        .iter()
-        .map(|&p| to_world(label, p))
-        .collect()
+    flag_local(widths, label, document_family).world_outline(label)
 }
 
 #[cfg(test)]
@@ -163,7 +146,8 @@ pub(super) fn flag_text_anchor_with(
     label: &Label,
     document_family: Option<&str>,
 ) -> (f64, f64) {
-    to_world(label, (flag_local(widths, label, document_family).1, 0.0))
+    let text_start = flag_local(widths, label, document_family).text_start;
+    signex_types::schematic::port_flag_to_world(label, (text_start, 0.0))
 }
 
 #[cfg(test)]
@@ -178,18 +162,18 @@ pub(super) fn flag_text_anchor(label: &Label, document_family: Option<&str>) -> 
 /// turned half a revolution and right-aligned at the same anchor, so it
 /// covers the same stretch of the body but reads normally. World space is
 /// y-down and rotation clockwise-positive on screen, so vertical text reads
-/// bottom-to-top (270°), as net-label and note text do (#1083).
+/// bottom-to-top (270°), as net-label and note text do (#1083). The rule is
+/// `port_flag_text_turn`, which the exports read too.
 pub(super) fn flag_text_with(
     widths: Option<WidthSources<'_>>,
     label: &Label,
     document_family: Option<&str>,
 ) -> ((f64, f64), f64, HAlign) {
-    let (sin, cos) = label.rotation.to_radians().sin_cos();
-    let readable = cos > 1e-9 || (cos.abs() <= 1e-9 && sin < 0.0);
-    let (rotation, h_align) = if readable {
-        (label.rotation, HAlign::Left)
+    let (rotation, right_aligned) = signex_types::schematic::port_flag_text_turn(label.rotation);
+    let h_align = if right_aligned {
+        HAlign::Right
     } else {
-        ((label.rotation + 180.0).rem_euclid(360.0), HAlign::Right)
+        HAlign::Left
     };
     (
         flag_text_anchor_with(widths, label, document_family),

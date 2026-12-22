@@ -55,20 +55,32 @@ impl SchematicCanvas<'_> {
                 && let Some(preview) = render_cache.prepared_preview()
             {
                 for sel in &self.selected {
+                    use signex_types::schematic::SelectedKind;
                     if matches!(
                         sel.kind,
-                        signex_types::schematic::SelectedKind::SymbolRefField
-                            | signex_types::schematic::SelectedKind::SymbolValField
+                        SelectedKind::SymbolRefField
+                            | SelectedKind::SymbolValField
+                            | SelectedKind::SymbolParamField
                     ) {
-                        let anchor_pos = preview.symbol_position(sel.uuid);
-                        let moved_pos = match sel.kind {
-                            signex_types::schematic::SelectedKind::SymbolRefField => {
-                                preview.symbol_reference_position(sel.uuid)
+                        let (anchor_pos, moved_pos) = match sel.kind {
+                            SelectedKind::SymbolRefField => (
+                                preview.symbol_position(sel.uuid),
+                                preview.symbol_reference_position(sel.uuid),
+                            ),
+                            SelectedKind::SymbolValField => (
+                                preview.symbol_position(sel.uuid),
+                                preview.symbol_value_position(sel.uuid),
+                            ),
+                            _ => {
+                                preview
+                                    .field_text_by_id(sel.uuid)
+                                    .map_or((None, None), |(s, t)| {
+                                        (
+                                            Some((s.position.x, s.position.y)),
+                                            Some((t.text.position.x, t.text.position.y)),
+                                        )
+                                    })
                             }
-                            signex_types::schematic::SelectedKind::SymbolValField => {
-                                preview.symbol_value_position(sel.uuid)
-                            }
-                            _ => None,
                         };
 
                         if let (Some((anchor_x, anchor_y)), Some((field_x, field_y))) =

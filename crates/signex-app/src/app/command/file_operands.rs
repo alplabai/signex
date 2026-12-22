@@ -28,11 +28,16 @@ fn outcome(result: Result<Task<Message>, String>) -> Ran {
 }
 
 /// `open_document path=..`: open that file, as the Open dialog's answer does.
+/// With `behind=true` the sheet or board loads with its tab behind the
+/// person's tab, and their view and typing stay as they are (#4147).
 pub(super) fn open(app: &mut Signex, args: &CommandArgs) -> Ran {
     let path = match path_of(args, "open_document") {
         Ok(path) => path,
         Err(reason) => return (CommandOutcome::disabled(reason), Task::none()),
     };
+    if matches!(args.operand("behind"), Some(OperandValue::Bool(true))) {
+        return outcome(app.open_document_behind(path, true));
+    }
     outcome(app.open_path_reported(path))
 }
 

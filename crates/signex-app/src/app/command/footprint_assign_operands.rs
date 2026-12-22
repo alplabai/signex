@@ -30,6 +30,7 @@ use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::assign_footprints::{PinMap, pin_map};
 use crate::app::document::DocumentKey;
+use crate::app::document_ids::{DocumentEntry, DocumentKind};
 use crate::app::handlers::pcb_component::SwapRefusal;
 use crate::library::place::lib_id_of;
 
@@ -103,15 +104,11 @@ fn footprint_operand(app: &Signex, args: &CommandArgs) -> Result<PrimitiveRef, S
     let (library, footprint) = named
         .rsplit_once(':')
         .ok_or_else(|| format!("`footprint` {named} is not <library>:<footprint>"))?;
-    // The id, path or display name finds the library; on the agent
-    // channel it must also be one of the document's project (#3571), and
-    // the refusal is the same whether the library exists or not.
-    let found = app.open_library_named(library, args).or_else(|why| {
-        let mut by_name = app.library.open_libraries.iter();
-        by_name
-            .find(|lib| lib.display_name == library.trim())
-            .ok_or(why)
-    });
+    // The id, path or name finds the library, by the rule every `library`
+    // operand follows (#4077); on the agent channel it must also be one of
+    // the document's project (#3571), and the refusal is the same whether
+    // the library exists or not.
+    let found = app.open_library_named(library, args);
     let library = match found {
         Ok(lib) if app.library_in_scope(lib, args) => lib,
         Err(why) if !app.agent.serving => return Err(why),
@@ -185,7 +182,14 @@ fn query_footprint_assignments(app: &Signex, args: &CommandArgs) -> Result<Value
             let closed = pages.into_iter().filter(|p| !open.contains(p)).collect();
             (open, closed)
         }
-        _ => return Err("names a project or a schematic sheet".to_string()),
+        None if matches!(entry.kind, DocumentKind::Schematic) => {
+            return Err(format!(
+                "`query_footprint_assignments`: {} is referenced by a project but not \
+                 loaded; open it first, or name the project to list its open sheets",
+                entry.name
+            ));
+        }
+        _ => return Err(not_a_sheet_or_project(&entry)),
     };
     let mut parts = Vec::new();
     let mut seen = BTreeSet::new();
@@ -207,6 +211,27 @@ fn query_footprint_assignments(app: &Signex, args: &CommandArgs) -> Result<Value
     }))
 }
 
+/// Why `query_footprint_assignments` refuses a document of another kind:
+/// the kind, the file, and what the operand takes (#4077).
+fn not_a_sheet_or_project(entry: &DocumentEntry) -> String {
+    let kind = match entry.kind {
+        DocumentKind::Pcb => "a board",
+        DocumentKind::Symbol => "a symbol",
+        DocumentKind::Footprint => "a footprint",
+        DocumentKind::Component => "a component",
+        DocumentKind::BlockDiagram => "a block diagram",
+        DocumentKind::Schematic => "a schematic sheet",
+        DocumentKind::Project => "a project",
+    };
+    let file = (entry.path.as_deref())
+        .and_then(Path::file_name)
+        .map_or_else(|| entry.name.clone(), |n| n.to_string_lossy().into_owned());
+    format!(
+        "`query_footprint_assignments`: `document` names {kind} ({file}); \
+         name a project or a schematic sheet"
+    )
+}
+
 fn assignment_answer(app: &Signex, sheet: &Path, symbol: &Symbol, args: &CommandArgs) -> Value {
     // On the agent channel only the document's project's libraries
     // count (#3571): a part whose row is in another project's library has
@@ -214,18 +239,18 @@ fn assignment_answer(app: &Signex, sheet: &Path, symbol: &Symbol, args: &Command
     let in_scope = symbol
         .library_id
         .is_some_and(|library| app.library_id_in_scope(library, args));
-    let binding = if in_scope {
-        app.footprint_offers(symbol).1
-    } else {
-        None
-    };
-    let resolves = binding
-        .as_deref()
-        .and_then(PrimitiveRef::parse_key)
-        .is_some_and(|address| {
-            app.library_id_in_scope(address.library_id, args)
-                && app.library.footprint_name(&address).is_some()
-        });
+    // The footprint the part is built with, not the Properties pick list's
+    // selection: that list is empty for a row with one footprint (#4076).
+    // Text typed over the footprint leaves no binding, as documented.
+    let bound = in_scope
+        .then(|| app.bound_footprint_of(symbol))
+        .flatten()
+        .filter(|address| !app.footprint_typed_over(symbol, address));
+    let binding = bound.as_ref().map(lib_id_of);
+    let resolves = bound.is_some_and(|address| {
+        app.library_id_in_scope(address.library_id, args)
+            && app.library.footprint_name(&address).is_some()
+    });
     json!({
         "id": symbol.uuid,
         "sheet": sheet.display().to_string(),

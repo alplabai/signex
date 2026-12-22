@@ -628,7 +628,13 @@ fn refresh_object_list_view(app: &mut Signex, slot: ListSlot, active: PathBuf) {
     ) else {
         return;
     };
-    let selected = &canvas.selected;
+    // A parameter text stands as its part (#4070): it is no row of its own,
+    // so it never counts as selected but not listed.
+    let by_part = match canvas.active_snapshot() {
+        Some(sheet) => sheet.texts_with_their_parts(&canvas.selected),
+        None => canvas.selected.clone(),
+    };
+    let selected = &by_part;
     let mut h = std::collections::hash_map::DefaultHasher::new();
     state.picks_stamp().hash(&mut h);
     // The filter folds by the language's rules.

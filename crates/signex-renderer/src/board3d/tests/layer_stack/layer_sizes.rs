@@ -36,3 +36,36 @@ fn a_pad_shows_its_size_on_its_face() {
     let scene = layers_of(&board);
     assert_eq!(seen(&scene, [11.5, -10.0], Face::Top), colors().finish);
 }
+
+#[test]
+fn each_face_of_a_through_hole_pad_shows_its_own_size() {
+    use signex_types::pcb::DrillDef;
+
+    let mut board = board();
+    // At (15, 10): stored 1.5 mm round; 2.4 mm on top, 1.8 mm on the bottom.
+    let mut through = pad("TopCopper");
+    through.pad_type = PadType::Thru;
+    through.shape = PadShape::Circle;
+    through.position = Point::new(5.0, 0.0);
+    through.size = Point::new(1.5, 1.5);
+    through.drill = Some(DrillDef {
+        diameter: 0.8,
+        shape: String::new(),
+        slot: None,
+    });
+    through.layers = vec!["TopCopper".into(), "BottomCopper".into()];
+    through.layer_sizes = Some(LayerSizes::TopMiddleBottom {
+        top: Point::new(2.4, 2.4),
+        middle: Point::new(1.2, 1.2),
+        bottom: Point::new(1.8, 1.8),
+    });
+    board.footprints[0].pads.push(through);
+    let scene = layers_of(&board);
+    // 1.05 mm from the centre: inside the top copper, outside the bottom.
+    let wide = [16.05, -10.0];
+    assert_eq!(seen(&scene, wide, Face::Top), colors().finish);
+    assert_eq!(seen(&scene, wide, Face::Bottom), colors().mask);
+    // 0.85 mm from the centre: past the stored size, inside the bottom.
+    let bottom = [15.85, -10.0];
+    assert_eq!(seen(&scene, bottom, Face::Bottom), colors().finish);
+}

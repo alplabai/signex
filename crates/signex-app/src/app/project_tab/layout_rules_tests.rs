@@ -357,6 +357,57 @@ fn keepouts_are_added_and_removed_by_name_and_a_bad_one_is_refused() {
     );
 }
 
+/// #4142: `resize_sheet_keepout` places a keepout anew as a grip drop does,
+/// one step of the project's rule history; a dry run changes nothing; a
+/// keepout its rule does not hold is refused.
+#[test]
+fn a_keepout_is_resized_in_one_step_and_an_unknown_one_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = layout_app(&dir);
+    let base = [
+        "applies=size:A4",
+        "name=logo",
+        "x=10",
+        "y=5",
+        "w=40",
+        "h=20",
+    ];
+    let _ = answer(&mut app, "add_sheet_keepout", &base);
+    let before = stored_layout(&app);
+    let resize = [
+        "applies=size:A4",
+        "name=logo",
+        "x=12",
+        "y=6",
+        "w=30",
+        "h=25",
+    ];
+    let mut dry_operands = resize.to_vec();
+    dry_operands.push("dry_run=true");
+    let dry = answer(&mut app, "resize_sheet_keepout", &dry_operands);
+    assert_eq!(stored_layout(&app), before, "a dry run changes nothing");
+    let resized = answer(&mut app, "resize_sheet_keepout", &resize);
+    assert_eq!(without_dry_run(dry), without_dry_run(resized.clone()));
+    assert_eq!(resized["changed"], json!(true));
+    assert_eq!(
+        resized["sheet"],
+        json!([{"applies": "size:A4", "min_spacing_mm": null, "keepouts": [
+            {"name": "logo", "x": 12.0, "y": 6.0, "w": 30.0, "h": 25.0}
+        ]}])
+    );
+    let id = app.document_state.projects[0].id;
+    assert!(app.step_rules_of(id, true), "the resize is one step");
+    assert_eq!(stored_layout(&app), before, "one undo puts it back");
+
+    let unknown = ["applies=size:A4", "name=title", "x=0", "y=0", "w=1", "h=1"];
+    let why = refusal(&mut app, "resize_sheet_keepout", &unknown);
+    assert!(why.contains("has no keepout named title"), "{why}");
+    let other_rule = ["applies=other", "name=logo", "x=0", "y=0", "w=1", "h=1"];
+    let why = refusal(&mut app, "resize_sheet_keepout", &other_rule);
+    assert!(why.contains("has no keepout named logo"), "{why}");
+    assert_eq!(stored_layout(&app), before, "a refusal changes nothing");
+}
+
 /// #2182: a sheet rule length typed with a comma is refused with the
 /// reason, `1,000` too, and the same length with `.` is set.
 #[test]

@@ -516,6 +516,45 @@ pub fn build_component_row(
     symbol_ref: Option<PrimitiveRef>,
     footprint_ref: Option<PrimitiveRef>,
 ) -> Result<NewComponentRow, LibraryError> {
+    let row_id = RowId::new();
+    let now = chrono::Utc::now();
+    let stamp = RowStamp { row_id, now };
+    build_stamped_row(
+        state,
+        library_idx,
+        table,
+        internal_pn,
+        class,
+        symbol_ref,
+        footprint_ref,
+        stamp,
+    )
+}
+
+/// The id and creation time of a new component row.
+pub(crate) struct RowStamp {
+    pub row_id: RowId,
+    pub now: chrono::DateTime<chrono::Utc>,
+}
+
+/// [`build_component_row`] with the row's id and creation time given by
+/// the caller, so a caller that reads them through the app's ports mints
+/// nothing itself.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "build_component_row's seven inputs plus the id and time it otherwise mints"
+)]
+pub(crate) fn build_stamped_row(
+    state: &LibraryState,
+    library_idx: usize,
+    table: &str,
+    internal_pn: &str,
+    class: ComponentClass,
+    symbol_ref: Option<PrimitiveRef>,
+    footprint_ref: Option<PrimitiveRef>,
+    stamp: RowStamp,
+) -> Result<NewComponentRow, LibraryError> {
+    let RowStamp { row_id, now } = stamp;
     // Inline-add flow (Library Browser "+ Component" button): the row
     // is minted with an empty internal_pn so the user can fill it in
     // via the table's inline cell editor. Lifecycle promotion to
@@ -544,8 +583,6 @@ pub fn build_component_row(
     // "No symbol bound" / "No footprint bound" with a Pick action, and
     // the creation is reported once to the Messages panel below.
 
-    let row_id = RowId::new();
-    let now = chrono::Utc::now();
     let resolved_symbol = symbol_ref.unwrap_or_else(|| PrimitiveRef::new(library_id, Uuid::nil()));
     let mut row = ComponentRow {
         alternate_symbols: Vec::new(),

@@ -536,6 +536,15 @@ fn place_at_from_operands(
         }
         Placement::Junction => {
             let at = app.grid_point(args, "at")?;
+            // The sheet already is what was asked for (#4059): run without a
+            // change, so an edit list keeps its other items.
+            if let Some(id) = app.junction_already_at(at) {
+                crate::diagnostics::log_info(format!(
+                    "place_junction: junction {id} is already at {},{}; nothing was added",
+                    at.x, at.y
+                ));
+                return Ok(());
+            }
             app.check_placement(args, at, &[junction_command(at)], "junction")?;
             placed(app.place_junction_at(at))
         }

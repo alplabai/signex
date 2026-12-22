@@ -7,7 +7,8 @@
 //!    project-wide edits, annotate, an agent's `apply_edits`, ...) bumps
 //!    `DocumentState::next_undo_group`. A run that moved that counter landed
 //!    in the newest id it minted, provided some history still holds it (a
-//!    rolled-back run leaves none).
+//!    rolled-back run leaves none). On the headless and command-channel surfaces the
+//!    plain steps it left beside that group join it (#4146).
 //! 2. A command that lands a plain step (`delete_selection`, z-order,
 //!    `color_net`, ...) leaves an edit with no group. On the headless and
 //!    agent surfaces, the run then gives every step it recorded (found by the
@@ -73,6 +74,91 @@ impl Signex {
     }
 }
 
+impl Signex {
+    /// The Undo label of a step `command` makes for a command client, in
+    /// en-US: it is also answered to the client.
+    pub(crate) fn client_step_label(
+        &self,
+        command: &crate::keymap::AppCommandId,
+        args: &crate::app::command::CommandArgs,
+    ) -> String {
+        client_step_label(self, command, args)
+    }
+
+    /// Record `group`, the group a command-channel run landed in, as a step
+    /// of the client that ran it as `origin`, with `label` (#4075), so
+    /// `revert` can take it back. A step already recorded (an `apply_edits`
+    /// call, a one-step command) keeps its own label, and a run with a
+    /// person's origin records nothing.
+    pub(crate) fn record_client_step(
+        &mut self,
+        group: signex_engine::UndoGroupId,
+        label: String,
+        origin: &crate::app::agent::Origin,
+    ) {
+        record_client_step(self, group, label, origin)
+    }
+
+    /// A socket request that waited for its reads ran `outcome` (#4075):
+    /// read the group its run made since `watch`, as for one that did not
+    /// wait, and record it as the client's step under `label`.
+    pub(crate) fn land_waited_client_run(
+        &mut self,
+        command: &crate::keymap::AppCommandId,
+        outcome: crate::app::command::CommandOutcome,
+        (watch, label): (RunWatch, String),
+        origin: &crate::app::agent::Origin,
+    ) -> RequestOutcome {
+        land_waited_client_run(self, command, outcome, (watch, label), origin)
+    }
+}
+
+fn record_client_step(
+    app: &mut Signex,
+    group: signex_engine::UndoGroupId,
+    label: String,
+    origin: &crate::app::agent::Origin,
+) {
+    let edits = &app.document_state.agent_edits;
+    if edits.labels.contains_key(&group) || !origin.is_agent() {
+        return;
+    }
+    app.document_state.record_agent_step(group, label, origin);
+}
+
+fn land_waited_client_run(
+    app: &mut Signex,
+    command: &crate::keymap::AppCommandId,
+    outcome: crate::app::command::CommandOutcome,
+    (watch, label): (RunWatch, String),
+    origin: &crate::app::agent::Origin,
+) -> RequestOutcome {
+    let surface = RequestSurface::Agent(super::AgentGatePassed::after_gate());
+    let read = RequestOutcome::of(command.as_str(), outcome);
+    let read = app.with_landed_group(read, watch, surface);
+    if let Some(group) = read.undo_group() {
+        app.record_client_step(group, label, origin);
+    }
+    read
+}
+
+fn client_step_label(
+    app: &Signex,
+    command: &crate::keymap::AppCommandId,
+    args: &crate::app::command::CommandArgs,
+) -> String {
+    use signex_i18n::ids;
+    let command: (&str, signex_i18n::Arg) = ("command", command.as_str().into());
+    let en_us = signex_i18n::I18n::off_screen();
+    match crate::app::command::document_operands::named(app, args) {
+        Ok(entry) => en_us.message_plain(
+            ids::COMMAND_LOG_CLIENT_STEP,
+            &[command, ("document", entry.name.into())],
+        ),
+        Err(_) => en_us.message_plain(ids::COMMAND_LOG_CLIENT_STEP_BARE, &[command]),
+    }
+}
+
 fn watch_run(app: &Signex) -> RunWatch {
     RunWatch {
         mark: signex_engine::step_mark(),
@@ -130,6 +216,12 @@ fn landed_group(
         let held = docs.engines.values().any(|e| e.has_undo_group(group))
             || docs.boards.values().any(|b| b.has_undo_group(group));
         if held {
+            // #4146: plain steps the same run left beside the group it
+            // minted (a board step next to a sheet group) join that group,
+            // so one Undo takes the whole run back. The window keeps them.
+            if !matches!(surface, RequestSurface::Gui { .. }) {
+                app.document_state.fold_steps_into(watch.mark, group);
+            }
             return Some(group);
         }
     }

@@ -5,7 +5,7 @@
 //! variables (#1987).
 
 use signex_output::{PdfOptions, ProjectMetadata, SubstitutionContext};
-use signex_types::schematic::Symbol;
+use signex_types::schematic::{Symbol, SymbolFieldText};
 
 /// An owned [`SubstitutionContext`]: what the canvas holds between frames.
 #[derive(Debug, Clone, PartialEq)]
@@ -68,6 +68,24 @@ impl SpecialStrings {
             ..signex_output::ValueScope::of_sheet(symbols, Some(&context))
         };
         signex_output::shown_value(&scope, symbol).text
+    }
+
+    /// The words a parameter text of a symbol draws, by the value's rule
+    /// (`signex_output::shown_field_text`, #4070); `None` when it draws
+    /// nothing.
+    pub fn resolve_field_text(
+        &self,
+        symbols: &[Symbol],
+        symbol: &Symbol,
+        field: &SymbolFieldText,
+        signed: bool,
+    ) -> Option<String> {
+        let context = self.context();
+        let scope = signex_output::ValueScope {
+            signed,
+            ..signex_output::ValueScope::of_sheet(symbols, Some(&context))
+        };
+        signex_output::shown_field_text(&scope, symbol, field)
     }
 
     fn context(&self) -> SubstitutionContext<'_> {

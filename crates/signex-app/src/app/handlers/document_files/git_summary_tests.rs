@@ -41,6 +41,7 @@ fn edit_line(dir: &Path, file: &str, command: &str) -> String {
         reason: None,
         truncated: false,
         replayable: false,
+        sub_steps: Vec::new(),
     };
     format!("{}\n", entry.to_line())
 }

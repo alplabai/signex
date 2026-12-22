@@ -43,9 +43,12 @@ pub(super) fn checked_counts(
 }
 
 /// Take out of each sheet's list, in sheet path order, the findings a net
-/// waiver (#1581) hides.
+/// waiver (#1581) hides. The sheet's own net names guard the join-key
+/// fallback, so a waiver of a net with no finding never hides another
+/// net of its key (#4010).
 pub(super) fn split_net_waived(
     by_path: &mut ViolationsByPath,
+    snapshots: &HashMap<PathBuf, SchematicSheet>,
     waivers: &crate::waivers::NetWaivers,
 ) -> NetWaived {
     let mut paths: Vec<PathBuf> = by_path.keys().cloned().collect();
@@ -55,7 +58,16 @@ pub(super) fn split_net_waived(
         let Some(list) = by_path.get_mut(&path) else {
             continue;
         };
-        let (kept, waived) = crate::waivers::partition_waived(std::mem::take(list), waivers);
+        let nets: BTreeSet<String> = if waivers.is_empty() {
+            BTreeSet::new()
+        } else {
+            (snapshots.get(&path).into_iter())
+                .flat_map(|sheet| signex_net::build_netlist(sheet).nets)
+                .map(|net| net.name)
+                .collect()
+        };
+        let (kept, waived) =
+            crate::waivers::partition_waived_on(std::mem::take(list), waivers, &nets);
         *list = kept;
         hidden.extend(waived.into_iter().map(|(v, key)| (path.clone(), v, key)));
     }

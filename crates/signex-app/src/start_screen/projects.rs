@@ -411,7 +411,7 @@ fn name_line<'a>(
     };
     let mut line = row![
         text(UserText::new(project_name(path)))
-            .size(TS.label)
+            .size(TS.body)
             .font(weighted(iced::font::Weight::Medium))
             .color(ink)
             .wrapping(iced::widget::text::Wrapping::None)

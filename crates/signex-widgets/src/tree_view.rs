@@ -20,6 +20,7 @@ use signex_types::theme::ThemeTokens;
 use crate::theme_ext;
 
 mod kind_tag;
+mod label;
 mod marks;
 mod pill;
 mod style;
@@ -624,9 +625,11 @@ fn render_node(
         r = r.push(Space::new().width(ICON_LABEL_GAP).boxed());
     }
 
-    // Label (flex, no wrap — truncation handled by scrollable parent).
+    // Label, no wrap: on a styled row it fills the room the trailing marks
+    // leave and ends in an ellipsis; a legacy row's is cut by the panel.
     // The accented root (active project) is bold; a group header and, on a
     // tree that marks it, the active row are weight 500.
+    let styled = m.style.is_some();
     let mut label = text(raw(node.label.clone()))
         .size(group.map_or(m.font, |_| pill::section(m.font)))
         .color(txt_c)
@@ -643,12 +646,17 @@ fn render_node(
             ..crate::ui_font::regular()
         });
     }
-    r = r.push(label.boxed());
+    r = r.push(if styled {
+        let strike = problem.then(|| label::strike_ink(tone_ink));
+        label::cell(label.ellipsis(iced::widget::text::Ellipsis::End), strike)
+    } else {
+        label.boxed()
+    });
 
     // Themed meta note, right-aligned ahead of the badge.
-    let meta = node.meta.as_ref().filter(|_| m.style.is_some());
+    let meta = node.meta.as_ref().filter(|_| styled);
     if let Some(meta) = meta {
-        r = r.push(iced::widget::space::horizontal().boxed());
+        r = r.push(label::spacer(styled));
         r = r.push(
             text(raw(meta.clone()))
                 .size(m.badge)
@@ -664,7 +672,7 @@ fn render_node(
     // already shows it.
     if let Some(badge) = badge_label.filter(|_| leading_tag.is_none()) {
         if meta.is_none() {
-            r = r.push(iced::widget::space::horizontal().boxed());
+            r = r.push(label::spacer(styled));
         }
         // Themed rows draw a group's count as a mono note and any other
         // badge as a toned pill; legacy rows as muted text.
@@ -683,7 +691,7 @@ fn render_node(
     // open). The open dot is neutral; the accent marks the active project.
     if node.is_open || node.is_dirty {
         if (node.badge.is_none() || leading_tag.is_some()) && meta.is_none() {
-            r = r.push(iced::widget::space::horizontal().boxed());
+            r = r.push(label::spacer(styled));
         } else {
             r = r.push(Space::new().width(RIGHT_INDICATOR_GAP).boxed());
         }

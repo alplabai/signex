@@ -11,7 +11,8 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::text;
 
 use super::axes::ScreenAxes;
-use crate::canvas::zoom_pill::{SHELL_INSET, shell_style};
+use crate::canvas::zoom_pill::SHELL_INSET;
+use crate::kit::surface::canvas_shell;
 use crate::styles::tokens::resolve;
 use crate::styles::{HAIRLINE, LINE_HEIGHT, ti};
 
@@ -171,7 +172,7 @@ pub(super) fn view<'a, M: 'a>(
         .padding(SHELL_INSET)
         .width(w)
         .height(h)
-        .style(shell_style(tokens))
+        .style(canvas_shell(tokens))
         .boxed()
 }
 

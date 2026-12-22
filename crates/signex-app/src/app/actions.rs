@@ -9,6 +9,9 @@ impl Signex {
         self.interaction_state.active_canvas_mut().ghost_symbol = None;
         self.interaction_state.active_canvas_mut().ghost_text = None;
         self.interaction_state.active_canvas_mut().ghost_bus_entry = None;
+        self.interaction_state
+            .active_canvas_mut()
+            .ghost_harness_connector = None;
     }
 
     /// Drop a half-placed two-click shape anchor on the app and on every
