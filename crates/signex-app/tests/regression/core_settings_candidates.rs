@@ -213,3 +213,53 @@ fn one_save_commits_every_candidate_and_one_cancel_leaves_every_candidate() {
     assert_eq!(app.ui_state.increment_step, 5);
     assert_eq!(core.paste_designators, PasteDesignators::Reset);
 }
+
+/// A Save hands the core the values of its own form: the undo depth and the
+/// chosen rule profile, changed while Preferences was open, are not
+/// overwritten by the older values the form opened with (#4201).
+#[test]
+fn a_save_keeps_the_undo_depth_and_the_rule_profile_changed_while_preferences_was_open() {
+    let (mut app, _task) = Signex::new();
+    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+    let _ = app.update(pref(PrefMsg::DraftAnnotateUndo(AnnotateUndo::PerSheet)));
+    let _ = app.update(pref(PrefMsg::DraftCrossOutNotFitted(false)));
+
+    assert!(app.set_undo_depth(7));
+    app.set_default_rule_profile(Some("Company".into()));
+    let _ = app.update(pref(PrefMsg::Save));
+
+    let core = &app.document_state.settings;
+    assert_eq!(core.annotate_undo, AnnotateUndo::PerSheet, "the form's");
+    assert!(!core.cross_out_not_fitted, "the form's");
+    assert_eq!(core.undo_depth, 7, "not the form's");
+    assert_eq!(
+        core.default_rule_profile.as_deref(),
+        Some("Company"),
+        "not the form's"
+    );
+}
+
+/// Dimension defaults a dimension could not have stop the whole Save before
+/// the core takes any value of the form: nothing of the form is committed and
+/// the dialog stays unsaved.
+#[test]
+fn a_save_with_defaults_the_core_would_refuse_commits_nothing() {
+    let (mut app, _task) = Signex::new();
+    let before = app.document_state.settings.clone();
+    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+    let _ = app.update(pref(PrefMsg::DraftAnnotateUndo(AnnotateUndo::PerSheet)));
+    let _ = app.update(pref(PrefMsg::DraftCrossOutNotFitted(false)));
+    app.ui_state.preferences_pcb_defaults.defaults.line_width = f64::NAN;
+
+    let _ = app.update(pref(PrefMsg::Save));
+
+    assert_eq!(
+        app.document_state.settings, before,
+        "no value of the form reached the core"
+    );
+    assert!(app.ui_state.preferences_dirty, "the dialog stays unsaved");
+    assert!(
+        app.ui_state.preferences_open,
+        "the dialog stays open on the refusal"
+    );
+}
