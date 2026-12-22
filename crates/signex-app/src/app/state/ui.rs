@@ -208,7 +208,7 @@ pub struct UiState {
     /// symbols' pins along with them. Default on. Stays in the shell: every
     /// reader is a gesture that passes it as the `keep_wires` operand of the
     /// command, and a command that omits it keeps wires (DECISIONS.md, the
-    /// move operand row; ADR-0006, "Core and adapter state").
+    /// 2026-11-19 move operand row, #2552; ADR-0006, "Core and adapter state").
     pub move_keeps_wires: bool,
     /// Draft mirror of [`Self::move_keeps_wires`] for the Preferences dialog.
     pub preferences_draft_move_keeps_wires: bool,

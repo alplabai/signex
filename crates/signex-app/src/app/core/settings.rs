@@ -4,9 +4,9 @@
 //! struct, the headless option and later changes go through the setters. The
 //! core reads no file. `undo_depth`, `default_rule_profile` and the four
 //! editing and output values below are here so far; the one-time import into
-//! `PersonalStore` lands at 5e. The classification of the values that stay in
-//! the shell is in docs/architecture/adr-0006-application-core.md, "Core and
-//! adapter state".
+//! `PersonalStore` lands at 5e. Which of the editing and output values are
+//! here, and which stay in the shell and why, is the #4201 row of
+//! docs/DECISIONS.md.
 
 use signex_history::{DEFAULT_UNDO_DEPTH, undo_depth_in_range};
 use signex_types::paste_designators::PasteDesignators;
@@ -30,9 +30,10 @@ pub struct CoreSettings {
     /// How many undo steps one annotate run is when the project stores no
     /// choice of its own, and what a new project stores (#4201).
     pub annotate_undo: AnnotateUndo,
-    /// Whether an exported or printed page draws a not-fitted part greyed
-    /// with a cross, where the output follows the preference (#4201). The
-    /// schematic PDF job does not read it: it always draws the cross.
+    /// Whether a not-fitted part draws greyed with a cross: on the schematic
+    /// and board canvases (`runtime/not_fitted.rs`, `board_not_fitted.rs`)
+    /// and in the output that follows the preference (#4201). The schematic
+    /// PDF job does not read it: it always draws the cross.
     pub cross_out_not_fitted: bool,
     /// What a new board dimension starts from when its project stores no
     /// defaults, and what a new project stores (#4201). Always sound

@@ -29,6 +29,9 @@ fn handle_preferences_save(app: &mut Signex) -> Task<Message> {
         return Task::none();
     }
     // The values the core holds are checked before anything is committed.
+    // The form cannot reach the refusal today: `refuse_invalid_save_drafts`
+    // already stops a PCB Defaults field holding text it refuses, and the
+    // draft only takes values that pass `is_sound`. It says so if that changes.
     let ui = &app.ui_state;
     let Ok(editing) = EditingSettings::new(
         ui.preferences_draft_annotate_undo,
@@ -36,6 +39,9 @@ fn handle_preferences_save(app: &mut Signex) -> Task<Message> {
         ui.preferences_pcb_defaults.defaults.clone(),
         ui.preferences_draft_paste_designators,
     ) else {
+        crate::diagnostics::log_warning(
+            "Preferences were not saved: the PCB Defaults hold a value a dimension cannot have.",
+        );
         app.recompute_preferences_dirty();
         return Task::none();
     };

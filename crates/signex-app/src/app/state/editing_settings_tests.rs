@@ -54,6 +54,41 @@ fn a_commit_keeps_the_depth_and_the_rule_profile_set_since_the_form_opened() {
     assert_eq!(settings.annotate_undo, AnnotateUndo::PerSheet);
 }
 
+/// The chosen profile is renamed while Preferences is open (the rename acts
+/// at once), then the form is saved: the default follows the rename and the
+/// four values of the form commit.
+#[test]
+fn a_save_after_a_rename_of_the_chosen_profile_keeps_the_new_name_and_commits_the_form() {
+    use crate::app::{Message, PreferencesMsg};
+    use crate::preferences::{PrefMsg, ProfileAction, ProfilesMsg};
+
+    let (mut app, _boot) = Signex::new();
+    app.set_default_rule_profile(Some("Company".into()));
+    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+    let _ = app.update(Message::Preferences(PreferencesMsg::Inner(
+        PrefMsg::DraftAnnotateUndo(AnnotateUndo::PerSheet),
+    )));
+    let renamed = ProfileAction::Renamed {
+        old: "Company".into(),
+        new: "Acme".into(),
+    };
+    let _ = app.handle_profiles_message(ProfilesMsg::ActionFinished(std::sync::Arc::new(Ok(
+        renamed,
+    ))));
+    let _ = app.update(Message::Preferences(PreferencesMsg::Inner(PrefMsg::Save)));
+
+    assert_eq!(
+        app.default_rule_profile(),
+        Some("Acme"),
+        "follows the rename"
+    );
+    assert_eq!(
+        app.document_state.settings.annotate_undo,
+        AnnotateUndo::PerSheet,
+        "the form committed"
+    );
+}
+
 #[test]
 fn defaults_a_dimension_could_not_have_are_refused_before_the_core_sees_them() {
     for bad in [
