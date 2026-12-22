@@ -166,9 +166,9 @@ fn pointer_message(msg: TextPointerMsg) -> Message {
     Message::Window(WindowMsg::TextPointer(msg))
 }
 
-/// Fails if `Signex::view` stops wrapping a window's content, or looks the
-/// cursor up for another window: the view's own wrapping step, fed a text
-/// box, shows the cursor made for the window's scale.
+/// Fails if the window's wrapping step (`with_window_text_pointer`, which
+/// `Signex::view` calls) stops wrapping or looks the cursor up for another
+/// window: fed a text box, it shows the cursor made for the window's scale.
 #[test]
 fn a_windows_view_shows_the_cursor_made_for_its_scale() {
     let (mut app, _boot) = Signex::new();

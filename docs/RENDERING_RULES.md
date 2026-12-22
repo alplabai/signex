@@ -1172,11 +1172,11 @@ Known limits, not yet seen on Windows:
 - After a window's scale changes (moved to another screen), the system's
   I-beam shows over its text boxes until the cursor for the new size is
   made; winit applies ours at the next pointer event.
-- The runtime shows the largest pointer an overlay and its nested overlays
-  ask for, and our cursor sorts above every other. So a nested overlay that
-  overlaps a text box and asks for another pointer (grab, resize and the
-  like) shows our I-beam instead; before, its pointer won over the system's
-  I-beam. Pinned by
+- The runtime shows the largest pointer the overlays ask for, nested ones
+  and overlapping siblings alike, and our cursor sorts above every other.
+  So a nested or overlapping sibling overlay over a text box that asks for
+  another pointer (grab, resize and the like) shows our I-beam instead;
+  before, its pointer won over the system's I-beam. Pinned by
   `chrome::text_pointer::overlay_tests::a_nested_grab_over_a_text_box_shows_our_text_pointer`.
 
 Rule: `docs/DECISIONS.md`, the #4194 row. Checks: `chrome::text_pointer::tests`
