@@ -39,6 +39,8 @@ mod prefs_file;
 mod profile_page;
 mod profiles;
 #[cfg(test)]
+mod profiles_default_tests;
+#[cfg(test)]
 mod profiles_tests;
 mod save;
 #[cfg(test)]

@@ -76,6 +76,16 @@ fn the_live_choice_wins_over_the_file_it_was_read_from_at_boot() {
 }
 
 #[test]
+fn a_project_keeps_the_rules_it_was_made_with_when_the_profile_or_the_choice_change() {
+    run_probe("existing_project");
+}
+
+#[test]
+fn a_new_project_copies_a_machine_rule_edit_that_is_still_waiting_to_be_written() {
+    run_probe("pending_edit");
+}
+
+#[test]
 fn probe() {
     let Ok(scenario) = std::env::var(PROBE_ENV) else {
         return;
@@ -86,6 +96,8 @@ fn probe() {
         "picked_gone" => picked_gone(),
         "picked_unreadable" => picked_unreadable(),
         "live_choice" => live_choice(),
+        "existing_project" => existing_project(),
+        "pending_edit" => pending_edit(),
         other => panic!("unknown scenario {other}"),
     }
 }
@@ -114,6 +126,12 @@ impl Machine {
     fn named(&self, name: &str, severity: &str) {
         rule_profiles::save_named_profile(&self.library(), name, "1", erc_with(severity), false)
             .expect("save the profile");
+    }
+
+    /// Replace the profile `name` with one whose rule has `severity`.
+    fn rewrite(&self, name: &str, severity: &str) {
+        rule_profiles::save_named_profile(&self.library(), name, "2", erc_with(severity), true)
+            .expect("rewrite the profile");
     }
 
     fn user_default(&self, severity: &str) {
@@ -274,6 +292,54 @@ fn picked_unreadable() {
     let (_, reference) = stored(&made);
     assert_eq!(reference.name, "Signex Default");
     assert_eq!(reference.source, "builtin");
+}
+
+fn existing_project() {
+    let machine = Machine::new();
+    machine.named("Company", "error");
+    machine.named("Other", "info");
+    machine.prefs(r#"{"default_rule_profile": "Company"}"#);
+    let mut session = Session::boot();
+    let place = tempfile::tempdir().expect("location");
+    let made = session.create_with_command("Made", place.path());
+    let (_, recorded) = stored(&made);
+
+    // The profile it copied changes, and so does the choice: the project's
+    // stored rules and their provenance stay as made.
+    machine.rewrite("Company", "off");
+    session.app.ui_state.default_rule_profile = Some("Other".into());
+    let _later = session.create_with_command("Later", place.path());
+    let (severity, reference) = stored(&made);
+    assert_eq!(severity.as_deref(), Some("error"));
+    assert_eq!(reference.name, "Company");
+    assert_eq!(
+        reference.sha256, recorded.sha256,
+        "the recorded hash is kept"
+    );
+}
+
+fn pending_edit() {
+    let machine = Machine::new();
+    machine.prefs("{}");
+    let mut session = Session::boot();
+    let place = tempfile::tempdir().expect("location");
+
+    // Edit a machine rule and hold the write's task: the edit is queued, not
+    // on disk, when New Project is chosen.
+    let _held = session.app.update(signex_app::app::Message::Erc(
+        signex_app::app::ErcMsg::SeverityChanged(
+            signex_erc::RuleKind::UnusedPin,
+            signex_erc::Severity::Off,
+        ),
+    ));
+    let made = session.create_with_command("Queued", place.path());
+    let data = signex_types::project::parse_project(&made).expect("project");
+    let rules = data.rules.expect("rules");
+    assert_eq!(
+        rules.erc.severity.get("unused_pin").map(String::as_str),
+        Some("off")
+    );
+    assert_eq!(rules.profile.expect("profile").name, "User Default");
 }
 
 fn live_choice() {
