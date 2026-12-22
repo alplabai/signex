@@ -4,8 +4,9 @@
 # scripts/wrapper-call-sites-baseline.txt, and the two are never added. It
 # only bounds these wrappers until their slice removes them: exact, and only
 # lowered; nothing raises it. A public or behind form is counted toward the
-# wrapper it ends in; calls inside the 28 functions of the slice 6 inventory (and in apply_engine_commands_noticing, not defined yet)
-# are not counted. Every line has a comment block right above it with what:,
+# wrapper it ends in; calls inside the 28 functions of the slice 6 inventory
+# (and in apply_engine_commands_noticing, not defined yet) are not counted.
+# Every line has a comment block right above it with what:,
 # evidence: and principle:. When the last of the three is gone the file cannot
 # simply be deleted: the slice that removes it deletes this file, IO_FORMS,
 # every BASELINE_IO use of the script (the existence loop, the second

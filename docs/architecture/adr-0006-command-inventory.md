@@ -113,7 +113,7 @@ Per name, at `05ab23a97`. "grep" is what the per-name command of section 5 print
 
 | Wrapper | Its own sites | Sites of the forms that end in it | **Total** |
 |---|---|---|---|
-| `apply_engine_commands_reporting` | 21 | `apply_engine_commands` 24, `apply_engine_commands_checked` 0 | **45** |
+| `apply_engine_commands_reporting` | 21 | `apply_engine_commands` 24, `apply_engine_commands_checked` 0, `apply_engine_commands_noticing` 0 (not defined yet) | **45** |
 | `apply_engine_command_recording` | 0 | `apply_engine_command` 77, `apply_engine_command_checked` 0, `apply_engine_command_reporting` 14, `apply_engine_command_unrecorded` 1, `apply_engine_command_noticing` 1 | **93** |
 | `finish_schematic_mutation` | 5 | — | **5** |
 | `apply_engine_step` | 0 | `apply_engine_undo` 2, `apply_engine_redo` 1 | **3** |
