@@ -962,3 +962,102 @@ fn the_panel_after_a_run_lists_what_check_erc_answers_for_two_open_sheets() {
 fn the_panel_after_a_run_lists_what_check_erc_answers_with_a_closed_child() {
     assert_panel_matches_check_erc(harness_rig());
 }
+
+#[test]
+#[ignore = "probe: #4198, Run ERC checks every open tab and check_erc no open tab, so a loose sheet's findings differ"]
+fn the_panel_after_a_run_lists_what_check_erc_answers_with_a_loose_sheet_open() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let loose = elsewhere.path().join("loose.snxsch");
+    let free = wire((40.0, 40.0), (50.0, 40.0));
+    (rig.app).open_schematic_tab(loose.clone(), "loose".into(), sheet_of(&[&free]));
+    let in_project = rig.app.document_state.document_project(&loose).is_some();
+    assert!(!in_project, "the loose sheet is in no project");
+    rig.select_tab(rig.a.clone());
+
+    assert_panel_matches_check_erc(rig);
+}
+
+/// `a -> b`, both open with `b` in view, in a project that declares no root
+/// sheet. `a` has the Port `VBUS` on the wire to `b`'s entry `P`; `b` has the
+/// local label `VBUS` on the wire of its port `P`. Rooted at `a`, `b`'s label
+/// is on `a`'s `VBUS` net; rooted at `b`, `b` is also a design of its own,
+/// where the label misses that net.
+fn rootless_rig() -> Rig {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().to_string_lossy().into_owned();
+    let mut app = app_workspace(&root, &["a.snxsch", "b.snxsch"]);
+    app.ui_state.first_run_tour_open = false;
+    app.document_state.projects[0].data.schematic_root = None;
+
+    let to_b = wire((0.0, 0.0), (20.0, 0.0));
+    let mut a = sheet_of(&[&to_b]);
+    a.labels
+        .push(Label::new("VBUS", Point::new(0.0, 0.0), LabelType::Global));
+    let pin = SheetPin {
+        uuid: Uuid::now_v7(),
+        name: "P".into(),
+        direction: String::new(),
+        position: Point::new(20.0, 0.0),
+        rotation: 0.0,
+        auto_generated: false,
+        user_moved: false,
+    };
+    a.child_sheets.push(ChildSheet {
+        uuid: Uuid::now_v7(),
+        name: "b".into(),
+        filename: "b.snxsch".into(),
+        position: Point::new(20.0, -10.0),
+        size: (20.0, 20.0),
+        stroke_width: 0.0,
+        fill: FillType::None,
+        stroke_color: None,
+        fill_color: None,
+        fields_autoplaced: false,
+        pins: vec![pin],
+        instances: Vec::new(),
+        library_sheet: None,
+    });
+
+    let port = wire((0.0, 0.0), (10.0, 0.0));
+    let mut b = sheet_of(&[&port]);
+    b.labels.push(Label::new(
+        "P",
+        Point::new(0.0, 0.0),
+        LabelType::Hierarchical,
+    ));
+    b.labels
+        .push(Label::new("VBUS", Point::new(10.0, 0.0), LabelType::Net));
+
+    let (a_path, b_path) = (dir.path().join("a.snxsch"), dir.path().join("b.snxsch"));
+    app.open_schematic_tab(a_path.clone(), "a".into(), a);
+    app.open_schematic_tab(b_path.clone(), "b".into(), b);
+    let mut rig = Rig {
+        _dir: dir,
+        app,
+        a: a_path,
+        b: b_path,
+        kept: to_b.uuid,
+        spare: port.uuid,
+        other: port.uuid,
+    };
+    rig.select_tab(rig.b.clone());
+    rig
+}
+
+#[test]
+#[ignore = "probe: #4198, with no declared root Run ERC roots at the sheet in view (b) and check_erc at the named sheet (a)"]
+fn the_panel_after_a_run_lists_what_check_erc_answers_when_the_project_declares_no_root() {
+    let rig = rootless_rig();
+    let ds = &rig.app.document_state;
+    assert!(ds.projects[0].data.schematic_root.is_none());
+    assert_eq!(
+        ds.active_path.as_deref(),
+        Some(rig.b.as_path()),
+        "b in view"
+    );
+    let run_root = crate::app::project_sheets::resolve_netlist_root(ds);
+    assert_eq!(run_root.as_deref(), Some(rig.b.as_path()), "Run ERC: b");
+
+    assert_panel_matches_check_erc(rig);
+}
