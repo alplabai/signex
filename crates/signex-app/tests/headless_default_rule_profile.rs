@@ -2,7 +2,8 @@
 //! profile is read from `prefs.json` at boot (`default_rule_profile`), held
 //! live on the app, and the New Project commands copy it into the new
 //! `.snxprj`. These tests go through the public headless entry, so the
-//! default's home can move into the core without them changing. The
+//! default's home could move into the core without them changing: only the
+//! setter (`Signex::set_default_rule_profile`) changed when it did. The
 //! config-root override is process-wide, so each scenario runs in a child
 //! process.
 
