@@ -582,5 +582,4 @@ impl ProfileWriteQueue {
 }
 
 #[cfg(test)]
-#[path = "rule_profile_ui_tests.rs"]
 mod tests;
