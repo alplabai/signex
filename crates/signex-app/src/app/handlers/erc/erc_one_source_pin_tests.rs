@@ -24,7 +24,7 @@ use crate::app::state::WindowKind;
 use crate::app::{EditMsg, ErcMsg, Message, ProjectMsg, Signex, UiMsg, WindowMsg};
 use crate::dock::DockMessage;
 use crate::menu_bar::MenuMessage;
-use crate::panels::{ErcDiagnosticEntry, HarnessPanelMsg, PanelMsg};
+use crate::panels::{ErcDiagnosticEntry, ErcWaiverMsg, HarnessPanelMsg, PanelMsg};
 use crate::tab_bar::TabMessage;
 
 /// Two open sheets of one project, `a` in view. `a` holds the dangling wires
@@ -413,9 +413,21 @@ fn a_detached_erc_panel_shows_a_live_check_result() {
 #[test]
 #[ignore = "probe: candidate 4 of the ERC map; expected to fail if the disagreement is real"]
 fn clearing_erc_results_leaves_no_rule_set_or_waiver_facts_for_the_report() {
+    use signex_output::erc_report::ErcReportWaiverStatus;
     let mut rig = rig();
     run_erc(&mut rig.app);
-    assert!(rig.app.document_state.erc.rule_set.is_some(), "the run's");
+    let kept = rig.kept;
+    waive_a_finding_on(&mut rig, kept);
+    run_erc(&mut rig.app);
+
+    let erc = &rig.app.document_state.erc;
+    assert!(erc.rule_set.is_some(), "the run's rule set");
+    assert!(!erc.waived_findings.is_empty(), "the run's waiver fact");
+    let report = (rig.app).erc_report_options(signex_output::ErcReportFormat::Text);
+    assert!(report.rule_set.is_some());
+    assert_eq!(report.waivers.len(), 1, "the waiver is exported");
+    assert_eq!(report.waivers[0].status, ErcReportWaiverStatus::Active);
+    assert!(report.waivers[0].waived_count > 0, "with the run's count");
 
     rig.clear();
 
@@ -424,12 +436,47 @@ fn clearing_erc_results_leaves_no_rule_set_or_waiver_facts_for_the_report() {
     assert!(erc.waived_hidden.is_empty());
     assert!(erc.waived_findings.is_empty());
     assert!(erc.lapsed_waivers.is_empty());
-    let report = rig
-        .app
-        .erc_report_options(signex_output::ErcReportFormat::Text);
+    let report = (rig.app).erc_report_options(signex_output::ErcReportFormat::Text);
     assert!(report.violations.is_none(), "the report says not run");
     assert!(report.rule_set.is_none(), "no header from a cleared run");
-    assert!(report.waivers.is_empty());
+    assert_eq!(
+        report.waivers.len(),
+        1,
+        "the project still holds the waiver"
+    );
+    let waiver = &report.waivers[0];
+    assert_ne!(waiver.status, ErcReportWaiverStatus::Active, "no run fact");
+    assert_eq!(waiver.waived_count, 0, "it hid nothing since the clear");
+}
+
+/// Waive one finding on `object` as the ERC panel does: Waive, a reason, the
+/// author, Confirm, each through `update`.
+fn waive_a_finding_on(rig: &mut Rig, object: Uuid) {
+    let row = (rig.rows().iter())
+        .find(|r| row_on(r, object) && r.waiver_key.is_some())
+        .cloned()
+        .expect("a waivable row on the object");
+    let started = ErcWaiverMsg::Started {
+        key: row.waiver_key.expect("waivable"),
+        message: row.message,
+        sheet: row.sheet_path,
+    };
+    let reason = iced::widget::text_editor::Action::Edit(iced::widget::text_editor::Edit::Paste(
+        std::sync::Arc::new("checked by hand".into()),
+    ));
+    let msgs = [
+        PanelMsg::ErcWaiver(started),
+        PanelMsg::ErcWaiver(ErcWaiverMsg::ReasonActed(reason)),
+        PanelMsg::WaiverIdentityResolved(Some("A. Designer".into())),
+        PanelMsg::ErcWaiver(ErcWaiverMsg::Confirmed),
+    ];
+    for msg in msgs {
+        let _ = rig.app.update(Message::Dock(DockMessage::Panel(msg)));
+    }
+    assert!(
+        rig.app.ui_state.erc_waive_draft.is_none(),
+        "the form closed"
+    );
 }
 
 #[test]
