@@ -138,7 +138,8 @@ fn the_dirty_predicate_covers_each_symbol_setting_on_its_own() {
         let (mut app, _t) = Signex::new();
         let _ = app.update(Message::Preferences(PreferencesMsg::Open));
         assert!(
-            !app.ui_state.preferences_draft_differs(),
+            !app.ui_state
+                .preferences_draft_differs(&app.document_state.settings),
             "fixture precondition: a freshly seeded dialog is clean ({label})"
         );
 
@@ -147,7 +148,8 @@ fn the_dirty_predicate_covers_each_symbol_setting_on_its_own() {
 
         // Assert
         assert!(
-            app.ui_state.preferences_draft_differs(),
+            app.ui_state
+                .preferences_draft_differs(&app.document_state.settings),
             "an unsaved {label} change must read as dirty on its own"
         );
     }
