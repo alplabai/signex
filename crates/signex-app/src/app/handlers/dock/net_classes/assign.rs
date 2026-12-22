@@ -65,6 +65,12 @@ fn assign_net_to_class(
     if let Some(reason) = app.refuse_if_project_leased(id, edit) {
         return Err(reason);
     }
+    // #4180: the pick would reload what the person typed into the project's
+    // net classes and has not committed; it waits. The person's own picks
+    // go through the panel, not here. A busy sheet does not hold it.
+    if let Some(reason) = app.net_class_draft_refusal(id) {
+        return Err(reason);
+    }
     app.handle_net_class_message_on(
         Some(&path),
         &NetClassMsg::AssignNet {

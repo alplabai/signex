@@ -192,3 +192,32 @@ pub(crate) fn paint_paper_and_grid<R: GeometryRenderer>(
         );
     }
 }
+
+/// Paint the backdrop and the grid over the whole canvas, with no paper
+/// fill and no border (#4188): a plain document viewer's sheet. The grid
+/// keeps the paper's origin and the pitch `paper_mm` gets in
+/// [`paint_paper_and_grid`], so its stops on the paper are where that draws
+/// them.
+pub(crate) fn paint_grid_over_canvas<R: GeometryRenderer>(
+    frame: &mut canvas::Frame<R>,
+    camera: &Camera,
+    bounds: Rectangle,
+    paper_mm: (f32, f32),
+    look: &PaperLook,
+) {
+    frame.fill_rectangle(Point::ORIGIN, bounds.size(), look.backdrop);
+    if look.grid_visible {
+        grid::draw_grid_over_canvas(
+            frame,
+            camera,
+            look.grid_mm,
+            bounds,
+            look.grid,
+            paper_mm.0,
+            paper_mm.1,
+            look.grid_style,
+            look.device_px_per_logical_px,
+            look.fine_dots,
+        );
+    }
+}

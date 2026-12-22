@@ -261,3 +261,136 @@ fn every_end_is_live_and_a_disabled_segment_is_faded() {
         );
     }
 }
+
+/// Every field typed as a decimal number, so each gets its own case below
+/// (#2182). Text fields and Precision / Priority (whole numbers) are left
+/// out.
+const DECIMAL_FIELDS: [F; 44] = [
+    F::X,
+    F::Y,
+    F::Width,
+    F::StartX,
+    F::StartY,
+    F::EndX,
+    F::EndY,
+    F::Diameter,
+    F::HoleSize,
+    F::FinishedHole,
+    F::Rotation,
+    F::SizeX,
+    F::SizeY,
+    F::TuneLength,
+    F::Clearance,
+    F::MinThickness,
+    F::LayerSize(signex_types::pcb_layer::CopperLayer::Top),
+    F::LayerSizeY(signex_types::pcb_layer::CopperLayer::Top),
+    F::PasteMask,
+    F::SolderMask,
+    F::SolderMaskTop,
+    F::SolderMaskBottom,
+    F::TextHeight,
+    F::Radius,
+    F::StartAngle,
+    F::EndAngle,
+    F::Offset,
+    F::LineWidth,
+    F::CornerSize,
+    F::HatchWidth,
+    F::HatchGap,
+    F::MinIslandArea,
+    F::ThermalSpokeWidth,
+    F::ThermalAirGap,
+    F::CenterX,
+    F::CenterY,
+    F::ArrowLength,
+    F::ArrowWidth,
+    F::TextWidth,
+    F::TextGap,
+    F::TextAlong,
+    F::TextAcross,
+    F::ExtensionOffset,
+    F::ExtensionOvershoot,
+];
+
+/// The text the keypad's decimal key types into the one input of `field`
+/// built by `build`, on a comma layout (#2182).
+fn keypad_typed<'a>(field: F, build: impl Fn() -> iced::Element<'a, PanelMsg>) -> String {
+    let messages = crate::keypad_probe::keypad_decimal_into(build);
+    crate::keypad_probe::last_typed(messages, |m| match m {
+        PanelMsg::PcbPrimitive(super::PcbPrimitiveMsg::FieldTyped { field: f, text, .. })
+            if f == field =>
+        {
+            Some(text)
+        }
+        _ => None,
+    })
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in every
+/// decimal field of a primitive panel, each its own case; the list names
+/// every decimal field of `PrimitiveField` but Extension Width, which has
+/// its own case below.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_each_decimal_field() {
+    let ctx = context();
+    let common = fixture::common(vec![ItemRef::Via(Uuid::from_u128(1))]);
+    for field in DECIMAL_FIELDS {
+        assert!(field.takes_decimal(), "{field:?}");
+        let typed = keypad_typed(field, || {
+            super::rows::field(&common, field, Some("77".into()), None, Look::of(&ctx))
+        });
+        assert!(
+            typed.contains('.') && !typed.contains(','),
+            "{field:?}: {typed:?}"
+        );
+    }
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in a
+/// dimension's Extension Width, with its unit after it.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_extension_width() {
+    let ctx = context();
+    let common = fixture::common(vec![ItemRef::Via(Uuid::from_u128(1))]);
+    let field = F::ExtensionWidth;
+    let typed = keypad_typed(field, || {
+        let look = Look::of(&ctx);
+        let unit = look.t(ids::PCB_PRIM_UNIT_MM);
+        super::rows::field(&common, field, Some("77".into()), Some(unit), look)
+    });
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in a field
+/// with an X / Y / Start / End prefix.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_a_prefixed_field() {
+    let ctx = context();
+    let common = fixture::common(vec![ItemRef::Via(Uuid::from_u128(1))]);
+    let typed = keypad_typed(F::StartX, || {
+        prefixed(
+            Look::of(&ctx),
+            &common,
+            F::StartX,
+            Some(77.0),
+            ids::PCB_PRIM_X,
+        )
+    });
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}
+
+/// The text fields and the whole numbers keep what the key types: a
+/// designator, a string or a prefix can hold `,`.
+#[test]
+fn text_and_whole_number_fields_take_no_decimal() {
+    for field in [
+        F::Designator,
+        F::Text,
+        F::Prefix,
+        F::Suffix,
+        F::Precision,
+        F::Priority,
+    ] {
+        assert!(!field.takes_decimal(), "{field:?}");
+    }
+}

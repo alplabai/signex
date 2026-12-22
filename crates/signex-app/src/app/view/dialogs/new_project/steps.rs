@@ -58,7 +58,7 @@ fn new_project_step_body<'a>(
     let i18n = app.ui_state.i18n.as_ref();
     let value = state.steps.values.get(surface.extension);
     let extension = surface.extension;
-    let cx = ViewContext::new(tokens, i18n)
+    let cx = ViewContext::new(tokens, i18n, app.extensions.agent_connections())
         .with_new_project(&state.steps.draft)
         .with_documents(DocumentReader::of(app))
         .with_text_scale(app.ui_state.text_scale);

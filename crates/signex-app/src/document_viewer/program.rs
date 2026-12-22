@@ -13,17 +13,22 @@ use signex_renderer::pcb::{PcbRenderer, PcbSnapshot};
 use signex_renderer::schematic::ViewRenderer;
 use signex_renderer::theme::ResolvedTheme;
 use signex_types::schematic::SchematicSheet;
-use signex_types::theme::CanvasColors;
+use signex_types::theme::{CanvasColors, theme_tokens};
 
-use super::highlight::{framed_boxes, highlight_boxes, union};
+use super::highlight::{framed_boxes, group_boxes, highlight_boxes, union};
 use super::sheet_frame::sheet_frame;
 use super::style::{
-    HighlightMark, HighlightStyle, SheetStyle, highlight_marks_tinted, paint_highlights,
+    HighlightMark, HighlightStyle, SheetStyle, highlight_marks_tinted, paint_highlight_lines,
+    paint_highlight_washes,
 };
 use super::{ViewedDocument, ViewerMsg, ViewerState};
 use crate::canvas::grid::GRID_SIZES_MM;
-use crate::canvas::paper::{FrameInk, PaperLook, paint_paper_and_grid, paint_sheet_frame};
+use crate::canvas::paper::{
+    FrameInk, PaperLook, paint_grid_over_canvas, paint_paper_and_grid, paint_sheet_frame,
+};
 use crate::canvas::{Camera, WheelMode};
+use crate::canvas_marks::{GroupLook, MarkInk};
+use crate::extension::points::MarkTone;
 use crate::preview_gesture::{GestureInput, PreviewView};
 use crate::renderer_scene_canvas::{SceneDrawOptions, draw_scene_with_world_to_screen};
 use crate::schematic_runtime::{
@@ -64,6 +69,9 @@ pub(super) struct DrawnAt {
     highlights: u64,
     highlight_style: HighlightStyle,
     highlight_tint_alpha: f32,
+    highlight_ink: Option<Color>,
+    highlight_tone: Option<MarkTone>,
+    text_scale: Option<crate::styles::TextScale>,
     sheet_style: SheetStyle,
     overlays: u64,
 }
@@ -324,6 +332,9 @@ impl DocumentViewer<'_> {
             highlights: highlight_key(&self.state.highlighted),
             highlight_style: self.state.highlight_style,
             highlight_tint_alpha: self.state.highlight_tint_alpha(),
+            highlight_ink: self.state.highlight_ink(),
+            highlight_tone: self.state.highlight_tone(),
+            text_scale: self.state.text_scale(),
             sheet_style: self.state.sheet_style,
             overlays: self.state.overlay_revision,
         }
@@ -391,54 +402,80 @@ impl DocumentViewer<'_> {
         let boxes = highlight_boxes(self.document, &self.state.highlighted);
         let board = self.board_snapshot();
         let camera = self.camera_over(size, &boxes, board.as_ref(), framed);
+        let marks = self.marks(camera, &self.mark_boxes(boxes));
         match self.document {
             ViewedDocument::Schematic(sheet) | ViewedDocument::SchematicAt(sheet, _) => {
                 let scene = self.scene_over(camera, size, board.as_ref());
                 let path = self.document.path();
                 let style = self.state.sheet_style;
                 paint_sheet_backdrop(frame, sheet, path, camera, &self.colors, style);
+                // Group washes under the objects (#4189).
+                paint_highlight_washes(frame, &marks);
                 if let Some(scene) = &scene {
                     draw_built_scene(frame, scene, &transform(camera), Point::ORIGIN);
                 }
             }
             ViewedDocument::Board(_) => {
                 let scene = self.scene_over(camera, size, board.as_ref());
-                paint_board(frame, scene.as_ref(), camera, &self.colors);
+                frame.fill_rectangle(Point::ORIGIN, size, color(self.colors.background));
+                paint_highlight_washes(frame, &marks);
+                paint_board(frame, scene.as_ref(), camera);
             }
+            // A library symbol takes no highlight (`highlight_boxes`).
             ViewedDocument::Symbol(lib) => {
                 let style = self.state.sheet_style;
                 super::parts::paint_viewed_symbol(frame, lib, &self.colors, style, camera);
             }
+            // A footprint is painted with its backdrop in one call, so its
+            // group washes go on top.
             ViewedDocument::Footprint(model) => {
                 super::parts::paint_viewed_footprint(frame, model, &self.colors, camera);
+                paint_highlight_washes(frame, &marks);
             }
         }
-        paint_highlights(frame, &self.marks(camera, &boxes));
+        paint_highlight_lines(frame, &marks);
         let overlays =
             super::overlays::placed(self.document, &self.state.overlays, camera, &self.colors);
         crate::canvas_overlays::draw(frame, &overlays);
     }
 
+    /// The boxes the highlights frame: `boxes`, the objects' own, or with
+    /// their texts under a style that frames them.
+    pub(super) fn mark_boxes(&self, boxes: Vec<[f64; 4]>) -> Vec<[f64; 4]> {
+        if self.state.highlight_style.frames_texts() {
+            group_boxes(self.document, &self.state.highlighted)
+        } else {
+            boxes
+        }
+    }
+
     /// The highlights of `boxes` (mm) as the state's style draws them.
     pub(super) fn marks(&self, camera: ViewCamera, boxes: &[[f64; 4]]) -> Vec<HighlightMark> {
-        let ink = color(self.colors.selection);
+        let selection = color(self.colors.selection);
+        let ink = self
+            .state
+            .highlight_ink()
+            .or_else(|| self.tone_ink())
+            .unwrap_or(selection);
         let (style, alpha) = (
             self.state.highlight_style,
             self.state.highlight_tint_alpha(),
         );
-        highlight_marks_tinted(boxes, camera, style, ink, alpha)
+        let group = GroupLook::sized(self.state.text_scale());
+        highlight_marks_tinted(boxes, camera, style, ink, alpha, group)
+    }
+
+    /// The strong ink of the state's highlight tone in the theme the canvas
+    /// colours belong to, as the editor canvas's marks take it.
+    fn tone_ink(&self) -> Option<Color> {
+        let tone = self.state.highlight_tone()?;
+        let theme = super::overlays::theme_of(&self.colors);
+        Some(MarkInk::from_tokens(&theme_tokens(theme)).of(tone).0)
     }
 }
 
-/// A board: its backdrop, then its `scene` through `camera`.
-fn paint_board(
-    frame: &mut Frame,
-    scene: Option<&Scene>,
-    camera: ViewCamera,
-    colors: &CanvasColors,
-) {
-    let size = frame.size();
-    frame.fill_rectangle(Point::ORIGIN, size, color(colors.background));
+/// A board's `scene` through `camera`, over its backdrop.
+fn paint_board(frame: &mut Frame, scene: Option<&Scene>, camera: ViewCamera) {
     let Some(scene) = scene else {
         return;
     };
@@ -460,7 +497,8 @@ fn paint_board(
 
 /// The sheet under its objects, as the schematic editor paints it: backdrop,
 /// paper, border, grid, then the sheet frame and title block, unless the
-/// `style` leaves them out.
+/// `style` leaves them out. A plain sheet is the backdrop and a grid over
+/// the whole viewer (#4188).
 pub(super) fn paint_sheet_backdrop<R: GeometryRenderer>(
     frame: &mut canvas::Frame<R>,
     sheet: &SchematicSheet,
@@ -488,7 +526,12 @@ pub(super) fn paint_sheet_backdrop<R: GeometryRenderer>(
         border: paper != backdrop,
         fine_dots: true,
     };
-    paint_paper_and_grid(frame, &editor_camera, bounds, (w as f32, h as f32), &look);
+    let paper_mm = (w as f32, h as f32);
+    if style.shows_paper() {
+        paint_paper_and_grid(frame, &editor_camera, bounds, paper_mm, &look);
+    } else {
+        paint_grid_over_canvas(frame, &editor_camera, bounds, paper_mm, &look);
+    }
     if !style.shows_frame() {
         return;
     }

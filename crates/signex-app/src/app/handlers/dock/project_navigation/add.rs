@@ -172,7 +172,8 @@ impl Signex {
                 let path = path.clone();
                 async move {
                     add_io::on_blocking_pool(move || {
-                        let mut counters = numbers.map(|n| n.counters()).unwrap_or_default();
+                        let counters = numbers.map(|n| n.counters()).transpose()?;
+                        let mut counters = counters.unwrap_or_default();
                         add_io::create_sheet_with_entry(
                             &path,
                             &project_path,
@@ -802,7 +803,7 @@ fn handle_add_existing_file_picked(
 }
 
 fn mount_added_libraries(app: &mut Signex, paths: Vec<std::path::PathBuf>) -> iced::Task<Message> {
-    use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
+    use crate::library::mount::{MountIntent, MountRequest};
     let mut cold = Vec::new();
     let mut tasks = Vec::new();
     for path in paths {
@@ -816,7 +817,7 @@ fn mount_added_libraries(app: &mut Signex, paths: Vec<std::path::PathBuf>) -> ic
             MountRequest::InFlight => {}
         }
     }
-    tasks.push(spawn_pending_mounts(cold));
+    tasks.push(app.spawn_library_mounts(cold));
     iced::Task::batch(tasks)
 }
 

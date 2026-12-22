@@ -87,3 +87,101 @@ fn the_pick_lists_hand_back_the_picked_value() {
         .collect();
     assert_eq!(modes, [PdfScaleMode::OneToOne]);
 }
+
+/// A Custom page whose width, height and four margins each hold their own
+/// text, so a field is found by what it shows.
+fn custom_page() -> PreviewState {
+    use signex_output::MarginEdge;
+    let custom = PageSize::Custom {
+        width_mm: 200.0,
+        height_mm: 150.0,
+    };
+    let mut state = preview(custom, PdfScale::Percent(50.0));
+    state.page_setup.custom_width = "61".into();
+    state.page_setup.custom_height = "62".into();
+    for (edge, shown) in [
+        (MarginEdge::Top, "71"),
+        (MarginEdge::Bottom, "72"),
+        (MarginEdge::Left, "73"),
+        (MarginEdge::Right, "74"),
+    ] {
+        state.page_setup.set_margin_text(edge, shown.into());
+    }
+    state
+}
+
+/// #2182: what the keypad's decimal key types, on a comma layout, into the
+/// Page Setup field showing `shown`, as `typed` reads it from the messages.
+fn keypad_typed_in_page_setup(
+    shown: &str,
+    typed: impl Fn(PrintPreviewMsg) -> Option<String>,
+) -> String {
+    let (app, _task) = Signex::new();
+    let state = custom_page();
+    let messages =
+        crate::keypad_probe::keypad_decimal_in(|| app.view_pdf_page_setup(&state), WINDOW, shown);
+    crate::keypad_probe::last_typed(messages, |m| match m {
+        Message::PrintPreview(m) => typed(m),
+        _ => None,
+    })
+}
+
+fn assert_a_point(typed: &str) {
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}
+
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_custom_width() {
+    assert_a_point(&keypad_typed_in_page_setup("61", |m| match m {
+        PrintPreviewMsg::SetCustomWidth(text) => Some(text),
+        _ => None,
+    }));
+}
+
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_custom_height() {
+    assert_a_point(&keypad_typed_in_page_setup("62", |m| match m {
+        PrintPreviewMsg::SetCustomHeight(text) => Some(text),
+        _ => None,
+    }));
+}
+
+/// Each margin its own case.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_each_margin() {
+    use signex_output::MarginEdge;
+    for (edge, shown) in [
+        (MarginEdge::Top, "71"),
+        (MarginEdge::Bottom, "72"),
+        (MarginEdge::Left, "73"),
+        (MarginEdge::Right, "74"),
+    ] {
+        let typed = keypad_typed_in_page_setup(shown, |m| match m {
+            PrintPreviewMsg::SetMargin(e, text) if e == edge => Some(text),
+            _ => None,
+        });
+        assert!(
+            typed.contains('.') && !typed.contains(','),
+            "{edge:?}: {typed:?}"
+        );
+    }
+}
+
+/// #2182: the watermark Angle takes a fraction too.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_watermark_angle() {
+    use crate::app::PdfOptionMsg;
+    let (app, _task) = Signex::new();
+    let mut state = custom_page();
+    state.dialog.watermark.is_on = true;
+    state.dialog.watermark.angle_input = "77".into();
+    let messages =
+        crate::keypad_probe::keypad_decimal_in(|| app.view_pdf_watermark(&state), WINDOW, "77");
+    let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+        Message::PrintPreview(PrintPreviewMsg::PdfOption(PdfOptionMsg::WatermarkAngleChanged(
+            text,
+        ))) => Some(text),
+        _ => None,
+    });
+    assert_a_point(&typed);
+}

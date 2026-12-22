@@ -389,6 +389,8 @@ mod tests {
             "place_board_diff_pair",
             "place_board_multi_route",
             "place_board_via",
+            // #4118: a whole net's routes, one undo step.
+            "route_net",
         ] {
             assert_eq!(cap(id), Capability::Edit, "{id}");
         }

@@ -13,6 +13,7 @@ use signex_types::pcb::PadNet;
 use uuid::Uuid;
 
 use super::table::{RowAction, Summary};
+use crate::app::core::undo_groups::LeftInPlace;
 
 /// The whole answer.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -37,9 +38,15 @@ pub(crate) struct UpdatePcbAnswer {
     /// run what an apply would put.
     pub(crate) net_classes: Vec<String>,
     /// A dry run only: why an apply would be refused now (the board closed
-    /// with unsaved edits, read-only, or moved past the list).
+    /// with unsaved edits, read-only, or moved past the list; the person's
+    /// typed net-class draft, #4180).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) execute_blocked: Option<String>,
+    /// An apply only: what it changed that `revert` of its group leaves
+    /// (#4078), absent when nothing: the board it opened behind the
+    /// person's tab, whose tab stays open.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) left_in_place: Vec<LeftInPlace>,
 }
 
 /// The rows by action, as the dialog's tiles count them.
@@ -96,6 +103,8 @@ pub(crate) struct AnswerFor<'a> {
     pub(crate) board_revision: u64,
     pub(crate) execute_blocked: Option<String>,
     pub(crate) net_classes: Vec<String>,
+    /// An apply only: what `revert` of its group leaves (#4078).
+    pub(crate) left_in_place: Vec<LeftInPlace>,
 }
 
 impl UpdatePcbAnswer {
@@ -122,6 +131,7 @@ impl UpdatePcbAnswer {
             notes: list.notes.iter().map(note_text).collect(),
             net_classes: at.net_classes,
             execute_blocked: at.execute_blocked,
+            left_in_place: at.left_in_place,
         }
     }
 }

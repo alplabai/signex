@@ -8,11 +8,13 @@
 use std::collections::HashSet;
 
 use signex_types::schematic::SchematicSheet;
+use uuid::Uuid;
 
 use crate::history::{HistoryEntry, HistoryStep};
 use crate::provenance::{
-    ObjectChanges, ObjectRef, RevisionDropped, RevisionPoint, SheetCollections, revision_point,
-    same_objects, sheet_changes, take_back_objects, without_objects,
+    ObjectChanges, ObjectRef, RevisionDropped, RevisionPoint, SheetCollections, order_around,
+    revision_point, same_objects, sheet_changes, take_back_objects, take_back_objects_at,
+    without_objects,
 };
 use crate::{Engine, UndoGroupId};
 
@@ -60,6 +62,14 @@ pub(crate) fn same_settings(a: &SchematicSheet, b: &SchematicSheet) -> bool {
         serde_json::to_value(sheet).ok()
     };
     matches!((bare(a), bare(b)), (Some(a), Some(b)) if a == b)
+}
+
+/// The ids of the objects `before` holds and `after` does not.
+fn removed_ids(before: &SchematicSheet, after: &SchematicSheet) -> HashSet<Uuid> {
+    let changes = sheet_changes(&SheetCollections::of(before), &SheetCollections::of(after));
+    (changes.removed.iter())
+        .filter_map(|object| Uuid::parse_str(&object.id).ok())
+        .collect()
 }
 
 /// The sheet right before and right after the applied edit at `at`; `now`
@@ -136,7 +146,14 @@ impl Engine {
         let mut sheet = now.clone();
         for at in steps {
             let (before, after) = around(&edits, at, now);
-            take_back_objects(&before, &after, &mut sheet);
+            // A removed object comes back between the neighbours it stood
+            // between; the older states place it against one that came
+            // back since (`take_back_objects_at`).
+            let order = order_around(&before, &removed_ids(&before, &after));
+            let older: Vec<SheetCollections<'_>> = (edits[..at].iter().rev())
+                .map(|entry| entry.snapshot.collections())
+                .collect();
+            take_back_objects_at(&before, &after, &mut sheet, &order, &older);
             // A symbol that comes back finds its embedded library symbol.
             for (key, symbol) in before.lib_symbols.iter() {
                 (sheet.lib_symbols.entry(key.clone())).or_insert_with(|| symbol.clone());

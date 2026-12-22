@@ -66,9 +66,10 @@ fn a_panel_opens_in_its_home_region_and_its_messages_reach_its_update_hook() {
     let i18n = signex_i18n::I18n::en_us();
     let tokens = &app.document_view.panel_ctx.tokens;
     let body = i18n.message(BODY, &[]).into_string();
+    let now = app.extensions().agent_connections();
     let view = app
         .extensions()
-        .view_panel(notes, ViewContext::new(tokens, &i18n));
+        .view_panel(notes, ViewContext::new(tokens, &i18n, now));
     let sent = crate::layout_probe::messages_on_click(view, iced::Size::new(400.0, 300.0), &body);
     assert_eq!(sent.len(), 1, "one click, one message");
     assert_eq!(sent[0].view(), Some(NOTES));
@@ -376,7 +377,8 @@ fn with_no_extension_every_surface_is_the_built_in_one() {
     assert!(host.menu_rows().is_empty());
     assert!(host.active_bar_rows().is_empty());
     let i18n = signex_i18n::I18n::en_us();
-    let cx = ViewContext::new(&app.document_view.panel_ctx.tokens, &i18n);
+    let now = host.agent_connections();
+    let cx = ViewContext::new(&app.document_view.panel_ctx.tokens, &i18n, now);
     assert!(
         host.view_start_screen_slot(StartScreenSlot::HomeEnd, cx)
             .is_empty()

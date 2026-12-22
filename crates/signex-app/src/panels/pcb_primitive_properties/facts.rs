@@ -157,6 +157,13 @@ impl PrimitiveField {
         )
     }
 
+    /// A field typed as a decimal number: not text and not a whole number
+    /// (Precision, Priority). The keypad's decimal key types `.` in it on a
+    /// comma layout too (#2182).
+    pub fn takes_decimal(self) -> bool {
+        !self.is_text() && !matches!(self, Self::Precision | Self::Priority)
+    }
+
     /// A mask expansion field: a typed number sets a manual expansion.
     pub fn is_mask(self) -> bool {
         matches!(

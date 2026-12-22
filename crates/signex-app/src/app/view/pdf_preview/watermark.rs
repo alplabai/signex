@@ -10,7 +10,7 @@ use signex_widgets::{Label, raw, segmented, text_input};
 
 use super::super::*;
 use super::form::{
-    Look, NUM_W, SP, TS, check_with_help, form_row, num_field, switch_section, unit,
+    Look, NUM_W, SP, TS, check_with_help, decimal_field, form_row, num_field, switch_section, unit,
 };
 #[cfg(test)]
 use crate::app::state::colour_hex;
@@ -147,7 +147,7 @@ fn view_pdf_watermark<'a>(app: &'a Signex, preview: &'a PreviewState) -> Element
     );
     let angle = row![
         container(angle_switch).width(Length::Fill),
-        num_field(&draft.angle_input, Length::Fixed(NUM_W), Some(angle_typed)),
+        decimal_field(&draft.angle_input, Length::Fixed(NUM_W), Some(angle_typed)),
         unit(t!(i18n, ids::PDF_UNIT_DEGREE), &look),
     ]
     .spacing(SP.s)

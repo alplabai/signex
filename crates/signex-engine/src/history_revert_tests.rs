@@ -1,7 +1,9 @@
 //! #3895: an older step is taken back on its own when no later step touches
 //! its objects; #3894: the sheet as it was at a revision.
 
-use signex_types::schematic::{FillType, NoConnect, Point, SchDrawing, SelectedItem, SelectedKind};
+use signex_types::schematic::{
+    FillType, Junction, NoConnect, Point, SchDrawing, SelectedItem, SelectedKind,
+};
 
 use super::*;
 use crate::Command;
@@ -278,4 +280,131 @@ fn a_take_back_that_changes_the_sheet_is_not_held_and_lands_one_step() {
         .unwrap();
     assert_eq!(engine.undo_position(), position + 1, "one step landed");
     assert_ne!(engine.revision(), revision);
+}
+
+fn replace_with(sheet: SchematicSheet) -> Command {
+    Command::ReplaceDocument {
+        document: Box::new(sheet),
+    }
+}
+
+/// Junctions [A, B, C, D] on an engine; step 31 deletes B, step 32 C. The
+/// junction ids, in order, and the two groups.
+fn deleting_b_then_c() -> (Engine, [uuid::Uuid; 4], [UndoGroupId; 2]) {
+    let (mut engine, ids) = junctions_at(4);
+    let groups = [
+        delete_junction(&mut engine, ids[1], 31),
+        delete_junction(&mut engine, ids[2], 32),
+    ];
+    (engine, [ids[0], ids[1], ids[2], ids[3]], groups)
+}
+
+/// An engine whose sheet holds `count` junctions, and their ids in order.
+fn junctions_at(count: u32) -> (Engine, Vec<uuid::Uuid>) {
+    let mut base = test_sheet();
+    base.junctions = (0..count)
+        .map(|x| Junction {
+            uuid: uuid::Uuid::now_v7(),
+            position: Point::new(f64::from(x), 0.0),
+            ..Default::default()
+        })
+        .collect();
+    let ids: Vec<uuid::Uuid> = base.junctions.iter().map(|j| j.uuid).collect();
+    (Engine::new(base).unwrap(), ids)
+}
+
+/// Delete the junction `gone` as group `raw`.
+fn delete_junction(engine: &mut Engine, gone: uuid::Uuid, raw: u64) -> UndoGroupId {
+    let mut sheet = engine.document().clone();
+    sheet.junctions.retain(|j| j.uuid != gone);
+    grouped(engine, replace_with(sheet), raw)
+}
+
+/// Take `group` back on its own and land the sheet as group `raw`, as
+/// `revert allow_older=true` does.
+fn land_without(engine: &mut Engine, group: UndoGroupId, raw: u64) {
+    let sheet = engine.sheet_without_step(group).expect("independent");
+    grouped(engine, replace_with(sheet), raw);
+}
+
+fn junction_ids(engine: &Engine) -> Vec<uuid::Uuid> {
+    engine.document().junctions.iter().map(|j| j.uuid).collect()
+}
+
+/// Two adjacent objects deleted by two steps, each taken back on its own,
+/// the earlier deletion first: C comes back after B, which the first
+/// take-back brought back.
+#[test]
+fn adjacent_deletions_taken_back_earlier_first_keep_their_order() {
+    let (mut engine, [a, b, c, d], [delete_b, delete_c]) = deleting_b_then_c();
+    land_without(&mut engine, delete_b, 33);
+    assert_eq!(junction_ids(&engine), [a, b, d]);
+    land_without(&mut engine, delete_c, 34);
+    assert_eq!(junction_ids(&engine), [a, b, c, d]);
+}
+
+/// The same with the later deletion taken back first.
+#[test]
+fn adjacent_deletions_taken_back_later_first_keep_their_order() {
+    let (mut engine, [a, b, c, d], [delete_b, delete_c]) = deleting_b_then_c();
+    land_without(&mut engine, delete_c, 33);
+    assert_eq!(junction_ids(&engine), [a, c, d]);
+    land_without(&mut engine, delete_b, 34);
+    assert_eq!(junction_ids(&engine), [a, b, c, d]);
+}
+
+/// The collection is only [B, C]; step 31 deletes B, step 32 C. Taken back
+/// earlier first, no neighbour the second step knows is left, and the older
+/// states alone put C after B.
+#[test]
+fn adjacent_deletions_with_no_other_object_taken_back_earlier_first_keep_their_order() {
+    let (mut engine, ids) = junctions_at(2);
+    let delete_b = delete_junction(&mut engine, ids[0], 31);
+    let delete_c = delete_junction(&mut engine, ids[1], 32);
+    land_without(&mut engine, delete_b, 33);
+    assert_eq!(junction_ids(&engine), [ids[0]]);
+    land_without(&mut engine, delete_c, 34);
+    assert_eq!(junction_ids(&engine), ids);
+}
+
+/// [B, C, D]; step 31 deletes B, step 32 C, then the person deletes D, the
+/// one neighbour C's step knew. Taken back earlier first: [B, C].
+#[test]
+fn adjacent_deletions_whose_neighbour_is_gone_taken_back_earlier_first_keep_their_order() {
+    let (mut engine, ids) = junctions_at(3);
+    let delete_b = delete_junction(&mut engine, ids[0], 31);
+    let delete_c = delete_junction(&mut engine, ids[1], 32);
+    let mut sheet = engine.document().clone();
+    sheet.junctions.retain(|j| j.uuid != ids[2]);
+    engine.execute(replace_with(sheet)).unwrap();
+    land_without(&mut engine, delete_b, 33);
+    land_without(&mut engine, delete_c, 34);
+    assert_eq!(junction_ids(&engine), [ids[0], ids[1]]);
+}
+
+/// Many objects and many steps: 300 junctions, 30 steps each delete one of
+/// J100..J129, the person then puts a new junction N right after J99, and
+/// each step is taken back on its own, earliest first. Each comes back in
+/// its place, and N, added since, stays after them. Order only, no timing.
+#[test]
+fn many_deletions_taken_back_one_by_one_over_a_long_history_keep_their_order() {
+    let (mut engine, ids) = junctions_at(300);
+    let steps: Vec<UndoGroupId> = (0..30)
+        .map(|i| delete_junction(&mut engine, ids[100 + i], 100 + i as u64))
+        .collect();
+    let added = Junction {
+        uuid: uuid::Uuid::now_v7(),
+        position: Point::new(-1.0, 5.0),
+        ..Default::default()
+    };
+    let mut sheet = engine.document().clone();
+    sheet.junctions.insert(100, added.clone());
+    engine.execute(replace_with(sheet)).unwrap();
+    for (raw, step) in (200..).zip(steps) {
+        land_without(&mut engine, step, raw);
+    }
+    let mut expected = ids[..130].to_vec();
+    expected.push(added.uuid);
+    expected.extend_from_slice(&ids[130..]);
+    assert_eq!(junction_ids(&engine), expected);
 }

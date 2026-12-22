@@ -28,10 +28,28 @@ fn pad(n: u128, x: f64, y: f64, net: (u32, &str)) -> Value {
 /// `board_route.rs`'s board (net A's P1 at (0, 0) and P2 at (10, 0), net
 /// B's P3 between them) with a net-A top pour over the route's way,
 /// hatched finer than a fill draws, so its fill fails; `shelved` shelves
-/// it. The pour repeats `signex-app`'s `failed_pour_fixture`.
+/// it. The pour repeats `signex-app`'s `failed_pour_fixture`. The board
+/// has no outline of its own.
 pub(crate) fn write_board(path: &Path, shelved: bool) {
-    let outline = [(-2.0, -3.0), (12.0, -3.0), (12.0, 3.0), (-2.0, 3.0)];
-    let board: signex_types::pcb::PcbBoard = serde_json::from_value(json!({
+    write_encoded(path, board(shelved));
+}
+
+/// [`write_board`] with a board outline on the pour's corners, enclosing
+/// the parts: a DRC run of it leaves no edge rule unchecked (#4095).
+pub(crate) fn write_outlined_board(path: &Path, shelved: bool) {
+    let mut board = board(shelved);
+    board.outline = OUTLINE
+        .map(|(x, y)| signex_types::pcb::Point { x, y })
+        .to_vec();
+    write_encoded(path, board);
+}
+
+/// The pour's corners, around the three parts.
+const OUTLINE: [(f64, f64); 4] = [(-2.0, -3.0), (12.0, -3.0), (12.0, 3.0), (-2.0, 3.0)];
+
+/// [`write_board`]'s board.
+fn board(shelved: bool) -> signex_types::pcb::PcbBoard {
+    serde_json::from_value(json!({
         "uuid": Uuid::from_u128(1),
         "setup": {"grid_size": 0.5, "trace_width": 0.25, "clearance": 0.2},
         "nets": [{"number": 1, "name": "A"}, {"number": 2, "name": "B"}],
@@ -44,10 +62,14 @@ pub(crate) fn write_board(path: &Path, shelved: bool) {
             "uuid": Uuid::from_u128(4001), "net": 1, "layer": "TopCopper",
             "fill_type": "pour", "clearance": 0.5, "fill_mode": "hatched",
             "hatch_width": 0.000_001, "hatch_gap": 0.000_001, "shelved": shelved,
-            "outline": outline.map(|(x, y)| json!({"x": x, "y": y})),
+            "outline": OUTLINE.map(|(x, y)| json!({"x": x, "y": y})),
         }]
     }))
-    .expect("a board");
+    .expect("a board")
+}
+
+/// Write `board` to `path` as a `.snxpcb`.
+fn write_encoded(path: &Path, board: signex_types::pcb::PcbBoard) {
     let text = signex_types::format::SnxPcb::new(board)
         .write_string()
         .expect("encode");

@@ -19,7 +19,7 @@ use crate::app::timing::TimingLaneMsg;
 use crate::kit::dropdown::{DropdownItem, DropdownMenu, dropdown_menu};
 use crate::kit::section::{Section, section_in};
 use crate::kit::{button, callout, field_row, list_box, tooltip};
-use crate::styles::{DialogIcon, PillTone, Spacing, TypeScale, ti};
+use crate::styles::{DialogIcon, PillTone, Spacing, TextScale, TypeScale, ti};
 
 const SP: Spacing = Spacing::DEFAULT;
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -63,9 +63,11 @@ impl TimingLanesView {
 }
 
 /// The section: header with the lane count, the rows, the caption. A press
-/// on the header sends `on_toggle`; every row sends through `on`.
+/// on the header sends `on_toggle`; every row sends through `on`. The net
+/// lists open at `scale`.
 pub fn lanes_and_nets<'a, M: Clone + 'a>(
     tokens: &ThemeTokens,
+    scale: TextScale,
     i18n: &I18n,
     view: &'a TimingLanesView,
     collapsed: bool,
@@ -77,7 +79,7 @@ pub fn lanes_and_nets<'a, M: Clone + 'a>(
         .spacing(SP.xs)
         .width(Length::Fill);
     for row in &view.rows {
-        body = body.push(lane_row(tokens, i18n, view, row, on.clone()));
+        body = body.push(lane_row(tokens, scale, i18n, view, row, on.clone()));
     }
     body = body.push(caption(tokens, t!(i18n, ids::TIMING_LANES_CAPTION)));
     if view.rows.iter().any(|r| r.link.stale_as.is_some()) {
@@ -102,6 +104,7 @@ fn caption<'a, M: 'a>(tokens: &ThemeTokens, line: Localized) -> Element<'a, M> {
 /// One lane: its name, its field and pill, and the note under it.
 fn lane_row<'a, M: Clone + 'a>(
     tokens: &ThemeTokens,
+    scale: TextScale,
     i18n: &I18n,
     view: &'a TimingLanesView,
     row: &'a LaneRowView,
@@ -116,7 +119,7 @@ fn lane_row<'a, M: Clone + 'a>(
     let mut control = Row::<Element<'a, M>>::new()
         .spacing(SP.s)
         .align_y(Alignment::Center)
-        .push(field(tokens, i18n, view, row, on.clone()));
+        .push(field(tokens, scale, i18n, view, row, on.clone()));
     if let Some((tone, label)) = pill(i18n, link) {
         control = control.push(list_box::tone_pill(tokens, tone, label));
     }
@@ -184,6 +187,7 @@ fn tip(i18n: &I18n, row: &LaneRowView) -> Localized {
 /// cannot be edited.
 fn field<'a, M: Clone + 'a>(
     tokens: &ThemeTokens,
+    scale: TextScale,
     i18n: &I18n,
     view: &'a TimingLanesView,
     row: &'a LaneRowView,
@@ -199,7 +203,7 @@ fn field<'a, M: Clone + 'a>(
             on_close: on(TimingLaneMsg::PickClosed),
         };
         let pick = on.clone();
-        dropdown_menu(tokens, menu, move |net| {
+        dropdown_menu(tokens, scale, menu, move |net| {
             pick(TimingLaneMsg::NetPicked { diagram, lane, net })
         })
     } else {
@@ -322,6 +326,8 @@ mod tests {
 
     use super::*;
 
+    const SCALE: TextScale = TextScale::DEFAULT;
+
     /// `text` without the isolation marks around its arguments.
     fn plain(text: &str) -> String {
         text.replace(['\u{2068}', '\u{2069}'], "")
@@ -442,9 +448,16 @@ mod tests {
             editable: false,
             ..view()
         };
-        let _open: Element<'_, TimingLaneMsg> =
-            lanes_and_nets(&tokens, &i18n, &editable, false, close.clone(), |m| m);
+        let _open: Element<'_, TimingLaneMsg> = lanes_and_nets(
+            &tokens,
+            SCALE,
+            &i18n,
+            &editable,
+            false,
+            close.clone(),
+            |m| m,
+        );
         let _read_only: Element<'_, TimingLaneMsg> =
-            lanes_and_nets(&tokens, &i18n, &read_only, true, close, |m| m);
+            lanes_and_nets(&tokens, SCALE, &i18n, &read_only, true, close, |m| m);
     }
 }

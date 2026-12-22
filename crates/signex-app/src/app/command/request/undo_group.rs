@@ -19,19 +19,31 @@
 //!    person's typed drafts an edit list lands first are not the run's, so
 //!    they are left out (#3615).
 //!
-//! Only sheet and board histories carry groups. A run whose only effect is a
-//! net-class pick, a project setting or a library row steps another history
-//! and reports `None`.
+//! A group starts from sheet and board steps, or from the steps a run made
+//! in a project's net-class and rules histories (#4078): those carry its
+//! group, and Undo and `revert` move them with it. A run whose only effect
+//! is a net-class pick, a project setting or a library row steps another
+//! history and reports `None`. What the run left in place (`left_in_place`,
+//! a board it opened) is kept with its group, so `revert` names it again.
 
 use super::{RequestOutcome, RequestSurface};
 use crate::app::Signex;
 
 /// What a run is measured against: the step mark and the group counter at its
-/// start.
+/// start, and the group its steps join when its client named one (#4166).
 #[derive(Clone, Copy)]
 pub(crate) struct RunWatch {
     mark: signex_engine::StepMark,
     minted: u64,
+    join: Option<signex_engine::UndoGroupId>,
+}
+
+impl RunWatch {
+    /// This watch, with the run's steps joining `join` (`join_group`,
+    /// checked by `request/join_group.rs` before the run).
+    pub(crate) fn joining(self, join: Option<signex_engine::UndoGroupId>) -> Self {
+        Self { join, ..self }
+    }
 }
 
 impl Signex {
@@ -111,6 +123,40 @@ impl Signex {
     ) -> RequestOutcome {
         land_waited_client_run(self, command, outcome, (watch, label), origin)
     }
+
+    /// A socket request that waited for its reads ran and now waits again
+    /// on `next` (#4166): for its DRC check, its edit landed, so its steps
+    /// join the group it named or get one of their own, recorded as the
+    /// client's step under `label`; for more reads, a joining run's steps go
+    /// back until it runs. `Waiting` on `next`, or a refusal: of a join that
+    /// could not fold, with nothing changed, or of a run whose steps a board
+    /// could not take back, whose reason says the board may still hold the
+    /// change.
+    pub(crate) fn land_waited_deferral(
+        &mut self,
+        next: u64,
+        (watch, label): (RunWatch, String),
+        origin: &crate::app::agent::Origin,
+    ) -> RequestOutcome {
+        land_waited_deferral(self, next, (watch, label), origin)
+    }
+}
+
+fn land_waited_deferral(
+    app: &mut Signex,
+    next: u64,
+    (watch, label): (RunWatch, String),
+    origin: &crate::app::agent::Origin,
+) -> RequestOutcome {
+    let surface = RequestSurface::Agent(super::AgentGatePassed::after_gate());
+    let waiting = RequestOutcome::Waiting { ticket: next };
+    let read = app.with_landed_group(waiting, watch, surface);
+    if matches!(read, RequestOutcome::Waiting { .. })
+        && let Some(group) = app.copper_check_group(next)
+    {
+        app.record_client_step(group, label, origin);
+    }
+    read
 }
 
 fn record_client_step(
@@ -139,7 +185,7 @@ fn land_waited_client_run(
     if let Some(group) = read.undo_group() {
         app.record_client_step(group, label, origin);
     }
-    read
+    super::join_group::with_join_answer(read, watch.join)
 }
 
 fn client_step_label(
@@ -163,6 +209,7 @@ fn watch_run(app: &Signex) -> RunWatch {
     RunWatch {
         mark: signex_engine::step_mark(),
         minted: app.document_state.next_undo_group,
+        join: None,
     }
 }
 
@@ -173,6 +220,37 @@ fn with_landed_group(
     surface: RequestSurface,
 ) -> RequestOutcome {
     let watch = app.past_person_drafts(watch);
+    // #4166: a run joining its client's group, which minted none itself
+    // (none of `JOINS_UNDO_GROUP` does; one that did keeps its own).
+    let join = watch.join.filter(|_| {
+        app.document_state.next_undo_group == watch.minted
+            && !matches!(surface, RequestSurface::Gui { .. })
+    });
+    let landed = match join {
+        Some(join) => super::joined_run::landed_joined(app, outcome, watch.mark, join),
+        None => landed_plain(app, outcome, watch, surface),
+    };
+    if watch.join.is_some() {
+        app.document_state.release_join_depths();
+    }
+    // #4078: what the answer says the run left in place, kept with its
+    // group so `revert` names it again.
+    if let RequestOutcome::Answered {
+        data,
+        undo_group: Some(group),
+    } = &landed
+    {
+        app.document_state.note_left_in_place(*group, data);
+    }
+    landed
+}
+
+fn landed_plain(
+    app: &mut Signex,
+    outcome: RequestOutcome,
+    watch: RunWatch,
+    surface: RequestSurface,
+) -> RequestOutcome {
     // A query records no step and mints no group, so it finds none.
     match outcome {
         RequestOutcome::Ran { undo_group: None } => RequestOutcome::Ran {
@@ -187,8 +265,11 @@ fn with_landed_group(
         },
         // A route or a drag landed and waits only for its answer's DRC check
         // (#4114): its steps are grouped now, as an answer at once groups them.
+        // #4166: the group is kept for its answer and the client's step.
         RequestOutcome::Waiting { ticket } if app.owes_copper_check(ticket) => {
-            let _grouped = app.landed_group(watch, surface);
+            if let Some(group) = app.landed_group(watch, surface) {
+                app.note_copper_check_group(ticket, group);
+            }
             RequestOutcome::Waiting { ticket }
         }
         other => other,
@@ -214,7 +295,8 @@ fn landed_group(
     {
         let group = signex_engine::UndoGroupId::new(newest);
         let held = docs.engines.values().any(|e| e.has_undo_group(group))
-            || docs.boards.values().any(|b| b.has_undo_group(group));
+            || docs.boards.values().any(|b| b.has_undo_group(group))
+            || docs.project_history_holds(group);
         if held {
             // #4146: plain steps the same run left beside the group it
             // minted (a board step next to a sheet group) join that group,

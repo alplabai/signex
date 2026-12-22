@@ -18,12 +18,12 @@ use crate::app::Signex;
 use crate::app::agent::{Origin, Status};
 use crate::keymap::AppCommandId;
 
-const TRACK: Uuid = Uuid::from_u128(2);
+pub(super) const TRACK: Uuid = Uuid::from_u128(2);
 
 /// The project app with a board that has one track, in the project that
 /// names it (a command client reaches only project documents, #1924), open
 /// in its tab.
-fn app_with_board(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
+pub(super) fn app_with_board(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
     let mut app = project_app(dir);
     app.ui_state.first_run_tour_open = false;
     app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
@@ -40,7 +40,7 @@ fn app_with_board(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
     (app, path)
 }
 
-fn request(id: &str, operands: &[String]) -> CommandRequest {
+pub(super) fn request(id: &str, operands: &[String]) -> CommandRequest {
     let command = AppCommandId::new(id).expect("a catalog id");
     let refs: Vec<&str> = operands.iter().map(String::as_str).collect();
     let args = CommandArgs::parse_operands(&command, &refs).expect("operands parse");
@@ -57,7 +57,7 @@ fn as_client(app: &mut Signex, id: &str, operands: &[String]) -> RequestOutcome 
     })
 }
 
-fn lock_track(app: &mut Signex, board: &Path) -> RequestOutcome {
+pub(super) fn lock_track(app: &mut Signex, board: &Path) -> RequestOutcome {
     let operands = [
         format!("document={}", board.display()),
         format!("ids={TRACK}"),
@@ -65,7 +65,12 @@ fn lock_track(app: &mut Signex, board: &Path) -> RequestOutcome {
     as_client(app, "lock_board_items", &operands)
 }
 
-fn revert(app: &mut Signex, document: &Path, group: u64, more: &[String]) -> RequestOutcome {
+pub(super) fn revert(
+    app: &mut Signex,
+    document: &Path,
+    group: u64,
+    more: &[String],
+) -> RequestOutcome {
     let mut operands = vec![
         format!("document={}", document.display()),
         format!("group={group}"),
@@ -74,19 +79,19 @@ fn revert(app: &mut Signex, document: &Path, group: u64, more: &[String]) -> Req
     as_client(app, "revert", &operands)
 }
 
-fn refusal(outcome: RequestOutcome) -> String {
+pub(super) fn refusal(outcome: RequestOutcome) -> String {
     match outcome {
         RequestOutcome::Refused { reason, .. } => reason,
         other => panic!("not refused: {other:?}"),
     }
 }
 
-fn track_locked(app: &Signex, board: &Path) -> bool {
+pub(super) fn track_locked(app: &Signex, board: &Path) -> bool {
     let held = app.document_state.pcb_board(board).expect("the board");
     held.segments.iter().any(|s| s.uuid == TRACK && s.locked)
 }
 
-fn outline(size: f64) -> BoardCommand {
+pub(super) fn outline(size: f64) -> BoardCommand {
     BoardCommand::SetBoardOutline {
         outline: vec![
             Point { x: 0.0, y: 0.0 },

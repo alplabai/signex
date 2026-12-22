@@ -240,6 +240,7 @@ impl DocumentState {
         // The head read before it was open may be older than what it saved.
         self.document_ids.forget_header(path);
         self.clear_preview_at(path);
+        self.forget_run_sheet(path);
         self.engines.remove(path)
     }
 

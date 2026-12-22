@@ -483,8 +483,17 @@ impl Card<'_> {
             .font(mono())
             .size(TS.body)
             .padding(SP.xs)
-            .width(Length::Fill);
-        self.cell(field, input.boxed())
+            .width(Length::Fill)
+            .boxed();
+        // A length, cost, current, voltage or percentage: the keypad's
+        // decimal key types `.` on a comma layout too (#2182). States and
+        // nets are comma lists and stay as they are.
+        let input = if field.takes_decimal() {
+            signex_widgets::numpad_point::numpad_point(input)
+        } else {
+            input
+        };
+        self.cell(field, input)
     }
 
     /// What the last run found unmet, one sentence with its measured values.

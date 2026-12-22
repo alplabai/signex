@@ -343,16 +343,18 @@ fn value_box<'a>(
     unit: signex_i18n::Localized,
     muted: Color,
 ) -> Element<'a, Message> {
+    let input = text_input(
+        signex_i18n::UserText::new(String::new()),
+        shown(state, field),
+    )
+    .on_input(move |t| dpc(DiffPairClassesMsg::FieldEdited(field, t)))
+    .size(TS.body)
+    .padding([SP.xs, SP.s])
+    .style(crate::panels::form_look::text_input_style)
+    .width(Length::Fixed(width));
+    // The keypad's decimal key types `.` on a comma layout too (#2182).
     row![
-        text_input(
-            signex_i18n::UserText::new(String::new()),
-            shown(state, field)
-        )
-        .on_input(move |t| dpc(DiffPairClassesMsg::FieldEdited(field, t)))
-        .size(TS.body)
-        .padding([SP.xs, SP.s])
-        .style(crate::panels::form_look::text_input_style)
-        .width(Length::Fixed(width)),
+        signex_widgets::numpad_point::numpad_point(input.boxed()),
         text(unit).size(TS.caption).color(muted),
     ]
     .spacing(SP.xs)

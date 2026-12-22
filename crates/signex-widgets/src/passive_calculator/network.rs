@@ -272,8 +272,9 @@ fn display_decimals(value: f64) -> usize {
     }
 }
 
-/// `value` rounded to the decimals [`format_number`] shows, for a number
-/// the locale formats instead.
+/// `value` rounded to the decimals [`format_number`] shows, for a caller
+/// that writes the number itself. An engineering number is always written
+/// with `.` as its decimal separator, never the locale's (#2182).
 pub fn round_for_display(value: f64) -> f64 {
     let scale = 10_f64.powi(display_decimals(value) as i32);
     let rounded = (value * scale).round() / scale;

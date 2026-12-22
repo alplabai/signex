@@ -40,9 +40,9 @@ mod project_general;
 mod provenance;
 pub use provenance::{
     AppliedStep, ObjectChanges, ObjectRef, RevisionDropped, RevisionPoint, Stamped, StampedStep,
-    StepMark, StepOrigin, StepProvenance, StepStamp, applied_steps, applied_steps_in, diff_by_key,
-    field_changes, latest_revision, revision_point, revision_point_of, stamp_history_after,
-    step_mark,
+    StepMark, StepOrigin, StepProvenance, StepSheets, StepStamp, applied_steps, applied_steps_in,
+    diff_by_key, field_changes, latest_revision, revision_point, revision_point_of,
+    stamp_history_after, step_mark,
 };
 mod selection;
 mod selection_payload;
@@ -197,8 +197,9 @@ pub use net_class_table::{
 };
 pub use patch::{CommandResult, DocumentPatch, PatchPair, SemanticPatch};
 pub use placed_edit::{
-    OBJECT_KINDS, PlacedGeometry, move_to_command, placed_geometry, placed_item, rotate_to_command,
-    run_end_command, run_ends, text_note_props_command,
+    OBJECT_KINDS, PlacedGeometry, move_to_command, placed_geometry, placed_item,
+    placed_texts_transform_command, rotate_to_command, rotate_to_commands, run_end_command,
+    run_ends, text_note_props_command,
 };
 pub use placement::{PlacedCopy, PlacementPayload};
 pub use placement_sources::DesignBlock;
@@ -297,6 +298,9 @@ pub struct Engine {
     /// known to be on disk (`new`, a recovery copy) starts unknown. See
     /// [`Engine::is_at_save_point`].
     history: History<HistoryStep>,
+    /// Groups the undo depth took older entries of while it kept newer ones
+    /// (#4166): such a group cannot go back whole.
+    trimmed_groups: std::collections::HashSet<UndoGroupId>,
     /// Set for the duration of an `execute_batch` loop so the commands in
     /// the batch do not each land their own history entry — the batch
     /// records one coalesced entry when the loop finishes. Always `false`
@@ -392,6 +396,9 @@ pub struct Engine {
     /// sheet, as it did before it asked only of what is near.
     #[cfg(test)]
     full_scan_follow: bool,
+    /// Test seam (#4176): set by [`Engine::fail_next_discard`].
+    #[cfg(any(test, feature = "test-support"))]
+    discard_fault: bool,
 }
 
 /// The next value of the revision source.
@@ -577,6 +584,7 @@ impl Engine {
             document,
             path,
             history: History::unknown(DEFAULT_UNDO_DEPTH),
+            trimmed_groups: Default::default(),
             history_suppressed: false,
             transaction: None,
             batch_ids: Default::default(),
@@ -610,6 +618,8 @@ impl Engine {
             full_scan_guard: false,
             #[cfg(test)]
             full_scan_follow: false,
+            #[cfg(any(test, feature = "test-support"))]
+            discard_fault: false,
         })
     }
 
@@ -869,9 +879,11 @@ impl Engine {
             _ => None,
         };
         self.refuse_if_read_only(incoming)?;
-        // A sheet its save would refuse is never installed (#3755).
+        // A sheet its save would refuse is never installed (#3755), nor one
+        // whose field texts share a uuid.
         if let Some(document) = incoming {
             signex_types::format::refuse_repeated_extras_keys(document)
+                .and_then(|()| signex_types::format::refuse_repeated_field_text_ids(document))
                 .map_err(EngineError::RepeatedObjectUuid)?;
         }
         // A refusal touches nothing, so it moves no revision.

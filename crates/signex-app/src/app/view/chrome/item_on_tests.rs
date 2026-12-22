@@ -247,5 +247,6 @@ fn an_item_is_off_by_default() {
     }
     let i18n = signex_i18n::I18n::en_us();
     let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
-    assert!(!Plain.is_on(ViewContext::new(&tokens, &i18n)));
+    let off = crate::extension::AgentConnections::default();
+    assert!(!Plain.is_on(ViewContext::new(&tokens, &i18n, off)));
 }

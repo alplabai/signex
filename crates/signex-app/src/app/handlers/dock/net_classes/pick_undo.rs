@@ -159,6 +159,11 @@ fn step_net_class_pick_on(
         .and_then(|engine| engine.next_class_pick(undoing))
     {
         let applied = app.document_state.net_class_pick_is_live(marker, undoing);
+        // #4078: a live marker naming a step of a command's group moves the
+        // whole group, this marker with it.
+        if applied && let Some(group) = grouped_pick(app, marker, undoing) {
+            return app.step_board_undo_group(group, undoing);
+        }
         if applied {
             app.apply_pick(marker, undoing);
         }
@@ -178,6 +183,17 @@ fn step_net_class_pick_on(
         }
     }
     false
+}
+
+/// The command group the class step a live `marker` names belongs to, if
+/// a record holds it (#4078).
+fn grouped_pick(
+    app: &crate::app::Signex,
+    marker: ClassPickMarker,
+    undoing: bool,
+) -> Option<signex_engine::UndoGroupId> {
+    let project = (app.document_state.projects.iter()).find(|p| p.id.raw() == marker.project)?;
+    app.grouped_class_step(project.id, undoing)
 }
 
 impl crate::app::state::DocumentState {

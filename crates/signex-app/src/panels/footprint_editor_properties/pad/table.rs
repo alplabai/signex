@@ -116,12 +116,15 @@ pub(super) fn pad_table_input_cell<'a>(
     placeholder: &'a str,
     on_input: impl Fn(String) -> PanelMsg + 'a,
 ) -> iced::Element<'a, PanelMsg> {
-    text_input(raw(placeholder), value)
+    let cell = text_input(raw(placeholder), value)
         .size(TS.caption)
         .padding(SP.xs)
         .style(crate::panels::form_look::text_input_style)
         .on_input(on_input)
-        .boxed()
+        .boxed();
+    // Every cell is a pad size in mm: the keypad's decimal key types `.` on
+    // a comma layout too (#2182).
+    signex_widgets::numpad_point::numpad_point(cell)
 }
 
 /// v0.20 — pick_list cell for table data rows.
@@ -250,5 +253,31 @@ mod tests {
             numbers.iter().all(|share| *share >= check[0]),
             "{COPPER_CELLS:?}"
         );
+    }
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in a
+    /// copper table size cell, X-Size and Y-Size each its own case.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_each_size_cell() {
+        for (axis, on_input) in [
+            (
+                "X",
+                PanelMsg::FpEditorSetNextPadSizeX as fn(String) -> PanelMsg,
+            ),
+            ("Y", PanelMsg::FpEditorSetNextPadSizeY),
+        ] {
+            let messages = crate::keypad_probe::keypad_decimal_into(|| {
+                pad_table_input_cell("77".into(), "", on_input)
+            });
+            let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+                PanelMsg::FpEditorSetNextPadSizeX(text)
+                | PanelMsg::FpEditorSetNextPadSizeY(text) => Some(text),
+                _ => None,
+            });
+            assert!(
+                typed.contains('.') && !typed.contains(','),
+                "{axis}: {typed:?}"
+            );
+        }
     }
 }

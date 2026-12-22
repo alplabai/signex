@@ -131,7 +131,7 @@ pub use modal::{
     ModalChrome, ModalKeys, ModalSize, ModalSpec, fit_to_window, modal, modal_card, modal_height,
 };
 pub use outline_chip::outline_chip;
-pub use pane_scroll::{pane_scroll, pane_scroll_both};
+pub use pane_scroll::{capped_scroll, pane_scroll, pane_scroll_both};
 pub use panel::{
     Panel, PanelBody, PanelSearch, PanelTab, PanelTabs, TabsEdge, panel, window_close,
 };

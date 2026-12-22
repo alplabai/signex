@@ -102,8 +102,9 @@ fn violation_row<'a>(
 /// unchecked, as the DRC panel words it but from popover ids, since the
 /// panel's run-on punctuation does not suit a line of its own; else clean
 /// when it found nothing.
-/// A run that left anything unchecked is never shown clean (#3764).
-fn notes(list: &DrcList, i18n: &I18n) -> Vec<Localized> {
+/// A run that left anything unchecked is never shown clean (#3764), nor one
+/// of a board with no outline, whose edge rules it left unchecked (#4095).
+pub(super) fn notes(list: &DrcList, i18n: &I18n) -> Vec<Localized> {
     if list.running {
         return vec![t!(i18n, ids::BOARD_STATUS_DRC_RUNNING)];
     }
@@ -117,6 +118,9 @@ fn notes(list: &DrcList, i18n: &I18n) -> Vec<Localized> {
     }
     if unchecked.edge {
         notes.push(t!(i18n, ids::BOARD_STATUS_DRC_EDGE_NOT_CHECKED));
+    }
+    if unchecked.outline_missing {
+        notes.push(t!(i18n, ids::BOARD_STATUS_DRC_NO_OUTLINE));
     }
     if unchecked.items > 0 {
         notes.push(t!(i18n, ids::DRC_SKIPPED, "count" => unchecked.items));

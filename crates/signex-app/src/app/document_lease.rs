@@ -183,8 +183,13 @@ impl Signex {
             return None;
         }
         let mut paths: Vec<PathBuf> = self.document_state.active_path.iter().cloned().collect();
+        // #4078: the project file of its net-class and rules steps too, and
+        // the sheets whose pick marker moves with them.
+        if let Some(recorded) = self.document_state.recorded_group_documents(group) {
+            paths.extend(recorded);
+        }
         if let Some(recorded) = self.document_state.undo_groups.get(&group) {
-            paths.extend(recorded.live.iter().chain(&recorded.boards).cloned());
+            paths.extend(recorded.pick_sheets.iter().cloned());
         }
         self.refuse_if_any_leased(&paths, step_kind(undo))
     }

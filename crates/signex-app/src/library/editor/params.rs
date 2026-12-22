@@ -467,7 +467,7 @@ fn number_cell<'a>(
         });
     let (input_address, input_name) = (address.clone(), name.to_string());
     let (submit_address, submit_name) = (address.clone(), name.to_string());
-    text_input(raw(""), buf)
+    let input = text_input(raw(""), buf)
         .on_input(move |s| {
             editor_event(
                 &input_address,
@@ -483,7 +483,9 @@ fn number_cell<'a>(
         ))
         .padding([SP.s, SP.m])
         .size(TS.body)
-        .boxed()
+        .boxed();
+    // The keypad's decimal key types `.` on a comma layout too (#2182).
+    signex_widgets::numpad_point::numpad_point(input)
 }
 
 fn bool_cell<'a>(

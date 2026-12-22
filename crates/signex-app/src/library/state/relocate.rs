@@ -98,6 +98,8 @@ impl LibraryState {
         };
         self.set.relocate(old, new)?;
         self.open_libraries[idx].root = new.to_path_buf();
+        // A headless run drops the verdict: the new path is unjudged.
+        self.forget_run_root(old);
         if let Some(generation) = self.refresh_generations.remove(old) {
             self.refresh_generations
                 .insert(new.to_path_buf(), generation);

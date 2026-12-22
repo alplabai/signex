@@ -5,25 +5,34 @@
 
 /// Kit widgets and faces.
 pub mod kit {
-    /// A one-line notice, a card, a chip, a key cap, an icon button, a
-    /// captioned preview frame and the ghost button face, at the kit's root
-    /// as the app names them.
+    /// A one-line notice, a card, the canvas chip shell, a chip, a key cap,
+    /// an icon button, a captioned preview frame and the ghost button face,
+    /// at the kit's root as the app names them; and the floating card face
+    /// of the app's menus and popovers (#4190), as `floating_card`.
     pub use crate::kit::button::ghost;
     pub use crate::kit::callout::callout;
     pub use crate::kit::card::card;
     pub use crate::kit::chip::{chip, icon_chip};
+    pub use crate::kit::chrome_faces::strips::floating_card_face as floating_card;
     pub use crate::kit::icon_button::icon_button_of;
     pub use crate::kit::key_cap::key_cap;
     pub use crate::kit::preview_frame::preview_frame;
+    pub use crate::kit::surface::canvas_chip_shell;
 
     /// A list box, the status pill shown in its rows and a toned pill.
     pub mod list_box {
         pub use crate::kit::list_box::{list_box, status_pill, tone_pill};
     }
 
-    /// The face of a selectable row.
+    /// The face of a selectable row: square, or with rounded corners.
     pub mod row_button {
-        pub use crate::kit::row_button::style;
+        pub use crate::kit::row_button::{DEFAULT_RADIUS, style, style_with_radius};
+    }
+
+    /// The canvas legend: cards in a canvas's bottom-left corner, each an
+    /// icon and a short text, so an extension's own view draws the same card.
+    pub mod canvas_legend {
+        pub use crate::kit::canvas_legend::{LegendGlyph, LegendRow, canvas_legend};
     }
 
     /// A one-line notice with its icon.
@@ -41,10 +50,12 @@ pub mod kit {
         pub use crate::kit::check_pip::{PipMark, check_pip};
     }
 
-    /// The app's primary, secondary, danger and small button faces, and a
-    /// small labelled button.
+    /// The app's primary, secondary, danger, small and small primary button
+    /// faces, and a small labelled button.
     pub mod button {
-        pub use crate::kit::button::{danger, primary, secondary, small, small_labelled};
+        pub use crate::kit::button::{
+            danger, primary, secondary, small, small_labelled, small_primary,
+        };
     }
 
     /// A value field with its unit.

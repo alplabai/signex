@@ -22,6 +22,7 @@ use signex_types::object_id::short_id;
 use signex_types::schematic::InstancePath;
 
 use super::{CreateRoomsDialog, CreateRoomsMsg, RoomField, RoomMsg};
+use crate::app::agent::RunFolders;
 use crate::app::command::{CommandOutcome, EditReads, OperandValue, translator};
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::project_sheets::{
@@ -356,9 +357,11 @@ impl Signex {
         rooms.reads += 1;
         rooms.pending = Some((path, project_file));
         let job = rooms.reads;
+        let run = self.run_folders().cloned();
         Task::perform(
             async move {
-                crate::io_ports::worker::run_job(move || sheet_members(plan, &project_dir))
+                let read = move || sheet_members(plan, &project_dir, run.as_ref());
+                crate::io_ports::worker::run_job(read)
                     .await
                     .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
             },
@@ -547,12 +550,14 @@ fn sheet_choices(board: &PcbBoard, room: &Room, i18n: &signex_i18n::I18n) -> Vec
 
 /// The sheets placed directly under the project's root, each with every
 /// placement in design order; a sheet placed twice is one entry with two
-/// placements.
+/// placements. In a headless run (`run`) a project with a sheet outside its
+/// folders is refused whole (`Err`), and no room is made.
 pub(super) fn sheet_members(
     plan: ProjectSheetPlan,
     project_dir: &Path,
+    run: Option<&RunFolders>,
 ) -> Result<Vec<SheetMembers>, String> {
-    let set = plan.assemble();
+    let set = plan.assemble_within(run)?;
     let design = crate::app::design_read::DesignGraph::read(&set, project_dir)?;
     let mut sheets: Vec<SheetMembers> = Vec::new();
     for (placement, _, file) in design.placed() {

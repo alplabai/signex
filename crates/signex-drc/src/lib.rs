@@ -4,7 +4,8 @@
 //! holes, board edge, via-in-pad, silkscreen, mask, paste, courtyards and
 //! the parts' 3D bodies (#2939), and pockets that overlap or cut through
 //! copper (#3201), and parts outside the board outline. Pour fills are
-//! copper of their net (#3616).
+//! copper of their net (#3616). A board with no outline is noted by the
+//! callers' full run ([`missing_outline`], #4095), not by [`run`].
 //! Pure: the board goes in, a report comes out, and nothing here edits it.
 //! Rules and what is not checked yet: `docs/architecture/pcb-drc.md`.
 
@@ -25,6 +26,7 @@ pub mod layout_plan;
 mod limit_kind;
 mod limits;
 mod mask;
+pub mod missing_outline;
 mod near;
 pub mod notes;
 pub mod outside_board;
@@ -57,6 +59,7 @@ pub use severity::{
     DrcSeverities, WrittenRuleEdit, follow_written_rule_edit, resolve_severities,
     resolve_severities_with, written_rule_override,
 };
+pub use signex_i18n_ids::Translatable;
 use user_rules::USER_RULE_ID_PREFIX;
 pub use user_rules::{CopperObject, Limit, LimitKind, NetScope, UserRule};
 pub use waiver::{WaiverState, fingerprint, rule_id, waiver_json, waiver_key, waiver_state};
@@ -129,6 +132,10 @@ pub enum ViolationKind {
     /// outside the board outline: `measured_nm` is how far, 0 when only an
     /// edge crosses a notch.
     PartOutsideBoard,
+    /// A board with no outline whose edge rules had something to check
+    /// (#4095): one finding, naming no item. The rules left unchecked are
+    /// the report's [`DrcReport::edge_rules_unchecked`].
+    MissingBoardOutline,
 }
 
 /// One finding, sorted by `(kind, items, ..)` in a report.
@@ -182,6 +189,12 @@ pub struct DrcReport {
     /// Pours whose fill could not be computed (#4013), in board order: their
     /// copper was not checked. A shelved or unfilled pour is not one.
     pub failed_fills: Vec<FailedFill>,
+    /// The edge rules in force (`builtin::part_outside_board`, written
+    /// board-edge clearance rules) the run could not check because the
+    /// board has no outline (#4095): a coverage gap, not a finding, so a
+    /// waiver of the missing-outline finding leaves it. Empty when the
+    /// board has an outline or nothing for those rules to check.
+    pub edge_rules_unchecked: Vec<String>,
 }
 
 /// A keepout whose boundary did not convert, so nothing was checked
@@ -204,6 +217,7 @@ impl DrcReport {
             && self.skipped_drawings.is_empty()
             && self.edge_unchecked.is_none()
             && self.failed_fills.is_empty()
+            && self.edge_rules_unchecked.is_empty()
     }
 
     /// The items the run could not check, as the DRC panel and the summary

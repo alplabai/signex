@@ -662,6 +662,8 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         | "set_pad_thermal_relief" => Needs::Pcb,
         // #4092: the outline of the board `document` names.
         "set_board_outline" => Needs::Pcb,
+        // #4118: a whole net routed on the board `document` names.
+        "route_net" => Needs::Pcb,
         // #2408: with nothing selected these act on every pour or net.
         "stitch_vias" | "add_teardrops" | "remove_teardrops" => Needs::Pcb,
         // #3499: with nothing selected these act on every via and pad.

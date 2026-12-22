@@ -94,8 +94,12 @@ pub enum TimingMsg {
     Drawn {
         outcomes: Arc<Vec<(TimingKey, Arc<TimingOutcome>)>>,
     },
-    /// The scale grip of the diagram `id` was dropped at `scale_percent`.
-    ScaleDropped { id: uuid::Uuid, scale_percent: u16 },
+    /// The scale grip of the diagram `id` was dropped: the scale (whole
+    /// percent) at the press and as the drag left it.
+    ScaleDropped {
+        id: uuid::Uuid,
+        moved: crate::canvas::GripMove<u16>,
+    },
     /// Place ▸ Timing Diagram: the skeleton goes on the cursor (#3522 W5).
     PlaceRequested,
     /// Closed sheets of the lane scope were read, each with the token its
@@ -160,9 +164,9 @@ impl Signex {
 fn dispatch_timing(app: &mut Signex, msg: TimingMsg) -> Task<Message> {
     match msg {
         TimingMsg::Drawn { outcomes } => app.timing_drawn(&outcomes),
-        TimingMsg::ScaleDropped { id, scale_percent } => {
-            app.timing_scale_dropped(id, scale_percent);
-            app.finish_update()
+        TimingMsg::ScaleDropped { id, moved } => {
+            let task = app.timing_scale_dropped(id, moved);
+            Task::batch([task, app.finish_update()])
         }
         TimingMsg::PlaceRequested => {
             app.timing_place_requested();

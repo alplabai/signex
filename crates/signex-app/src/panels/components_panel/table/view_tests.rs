@@ -336,6 +336,46 @@ fn picking_any_prefix_closes_the_bound_menu() {
     assert_eq!(open(&state), None);
 }
 
+/// #2182: on a comma layout the keypad's decimal key types `.` in a
+/// Filter popover bound.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_a_filter_bound() {
+    let mut state = parts();
+    show(&mut state, "capacitor");
+    apply(
+        &mut state,
+        M::RangeFilter(RangeFilterMsg::ColumnPicked {
+            key: "value".into(),
+            unit: signex_types::quantity::Unit::Farad,
+        }),
+    );
+    apply(
+        &mut state,
+        M::RangeFilter(RangeFilterMsg::NumberEdited {
+            key: "value".into(),
+            bound: RangeBound::Low,
+            text: "77".into(),
+        }),
+    );
+    apply(&mut state, M::FilterToggled);
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let i18n = I18n::en_us();
+    let messages = crate::keypad_probe::keypad_decimal_in(
+        || table_block(&state, thumb_look(), &tokens, &i18n),
+        DOCK,
+        "77",
+    );
+    let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+        LibraryMessage::ComponentsTable(M::RangeFilter(RangeFilterMsg::NumberEdited {
+            bound: RangeBound::Low,
+            text,
+            ..
+        })) => Some(text),
+        _ => None,
+    });
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}
+
 /// At the 240 px default dock every tool lies inside the panel, and the
 /// category picker has a line of its own above the tools (#3359).
 #[test]

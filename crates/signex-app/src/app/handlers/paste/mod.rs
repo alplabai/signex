@@ -122,6 +122,10 @@ impl Signex {
         if self.paste_request_is_stale(&request) {
             return self.finish_update();
         }
+        if let Some(why) = &seed.outside {
+            self.refuse_paste_outside_run(why);
+            return self.finish_update();
+        }
         self.store_paste_seed(&request, seed);
         self.continue_paste(request)
     }

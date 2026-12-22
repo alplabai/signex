@@ -406,12 +406,20 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   `run_drc` (#4123; Run DRC on the named open board, in view or not, its
   result kept as that board's last run; answered `ran` when the run starts,
   with no findings: `check_drc` answers them; also kept required by hand in
+  `DOCUMENT_NAMED_ON_CHANNEL`), and `run_erc` (#4008; Run ERC from the named
+  sheet, in view or not, on its project, its result on the ERC panel and the
+  canvas markers as F8's is, so the person's canvas agrees with `check_erc`
+  after a fix; answered `ran` when the run starts, with no findings:
+  `check_erc` answers them; also kept required by hand in
   `DOCUMENT_NAMED_ON_CHANNEL`), and the
   routing tools `place_board_route`, `place_board_track`,
   `place_board_quick_route`, `place_board_diff_pair`,
   `place_board_multi_route` and `place_board_via` (#2470; one undo step on
   the named board, answered with the tracks and vias made;
-  [CLI.md](CLI.md), "Routing a board"), and the
+  [CLI.md](CLI.md), "Routing a board"), and `route_net` (#4118; every
+  unrouted connection of one net, one undo step on the named board,
+  answered with each connection routed or not and the net's counts;
+  [CLI.md](CLI.md), "Routing a whole net"), and the
   panel edits `panelize_board`, `remove_board_panel` and `set_board_panel`
   (#2410; one undo step on the named board each, answered with the panel as
   JSON), and `layout_plan_set` (#2942; one undo step on the named board,
@@ -630,6 +638,16 @@ of the project's net-class history, not the board's: Edit ▸ Undo and `revert`
 do not take it back, the board Net Classes panel's Undo and Redo do. An agent
 puts a class back with the inverse command.
 
+Every net-class command on the channel, `assign_net_class` included, and an
+`update_pcb_from_schematic` apply that writes net classes are refused while
+the person has typed into the project's net classes and not committed it (a
+Net Classes panel field of that project, a board Net Classes cell of one of
+its boards), with the reason `revert` gives for that draft, and nothing
+changes (#4180). A dry run of such an apply reports that reason in
+`execute_blocked`. The person drawing or typing on the sheet a pick lands on
+does not hold it. [AGENT_EDITS.md](AGENT_EDITS.md), "A net-class edit waits
+for the person's typed draft".
+
 A schematic placement an agent makes (through `apply_edits`, as a CLI run with
 operands does) takes what its operands name and the project's schematic
 defaults for the rest: unrotated, the default text size and font, left and
@@ -663,8 +681,10 @@ commands, `annotate_schematic` (the dialog; its reason names
 which names no document.
 
 `new_document` is refused on this channel: it takes a path and creates a
-project. `new_pcb_document` stays off it too: its board tab is brought to
-the front, which moves the person's tab (#2470). A document that is not
+project. `new_pcb_document` without `behind=true` (or with `behind=false`)
+stays off it too, refused with the same reason as before: its board tab is
+brought to the front, which moves the person's tab (#2470). With
+`behind=true` it is on the channel ("Making a board" below, #4168). A document that is not
 part of a project open in this app (a loose sheet) is refused too
 (`query_provenance` alone may name an open project file itself, #3067), and while
 an agent's request runs `document_entries` lists only project-owned documents,
@@ -691,6 +711,45 @@ front. The request answers `ran` once the read has started. Rules:
 [EXTENSION_API.md](EXTENSION_API.md), "Opening a document from a command
 client". `query_document_holders` says whether a document is editable and
 what holds it ([EXTENSION_API.md](EXTENSION_API.md), "Document holders").
+
+### Making a board
+
+`new_pcb_document document=<a document of the project> behind=true
+[profile=<token>] [name=<file>]` makes the project's one board, as Add PCB
+makes it from operands ([CLI.md](CLI.md), "Numbering and a new board"), with
+its tab behind the person's tab (#4168):
+
+- Only `behind=true` lets it on the channel. Without `behind`, or with
+  `behind=false`, it is refused with the reason it had before, and no `code`.
+  The command palette and the menus are unchanged.
+- The project is named with `document`, as for every other document command:
+  one of its sheets or its board. A project that is not open is refused, and
+  so is a project that opened read-only (a newer format). A project closed
+  while the existence check runs is refused when the check lands, with that
+  reason; opened again meanwhile, it is another project and is refused the
+  same way.
+- The active tab, keyboard focus, the view, the selection and the text being
+  typed stay as they are; the board's tab is added behind, marked unsaved,
+  and fits its board when it first shows.
+- Messages gets one line naming the client that made the board ("Created
+  P.snxpcb in P.snxprj behind your tab, asked by command client, pid 12,
+  client bringup. It is written when you save it.").
+- The request is answered once the existence check of the board's file has
+  landed: `{id, path, kind: "pcb", revision, unsaved: true, undoable:
+  false}`. `revision` is the one a later edit's `if_revision` names. Nothing
+  is written to disk: the board and the project stay unsaved, and the only IO
+  is that check. Making the board is no undo step (its catalog flag is
+  unchanged), so `revert` and Undo do not take it back. Closing its tab
+  without saving discards it, as for any unsaved board: no file is written
+  and the project file on disk does not name it.
+- A name that is taken, by a file in the project folder or by a board open
+  in this app (saved or not), is refused with the `code`
+  `board_name_taken` (`signex_commands::catalog::BOARD_NAME_TAKEN`). Nothing
+  is made, replaced or reused. A project that already names another board
+  than `name` is refused as before, with no `code`.
+- An extension's hold on the project file refuses it when the board would
+  change that file, with the hold's reason. A refusal is the answer and at
+  most a Messages line, never a notice card over the person's work.
 
 ## Security
 
@@ -902,8 +961,12 @@ that have ended stay in the quit path's list, which keeps the last 32.
   identification only.
 - `Connection::ask` sends one request line and reads one reply line, in the
   wire format above. A reply that is not the documented shape is an error.
-  Replies are read by a thread of their own and awaited for at most 120 s on
-  every platform; a connect is bounded to 5 s (a full backlog blocks it).
+  Replies are read by a thread of their own, which reads a reply only once its
+  request is written: Windows runs the calls on one pipe one at a time, copies
+  of its handle included, so a read that waited first would hold the request
+  back. Dropping the connection ends that thread and closes the pipe once no
+  read is pending. Replies are awaited for at most 120 s on every platform; a
+  connect is bounded to 5 s (a full backlog blocks it).
   Replies are matched to requests by order: after any failure, a timeout above
   all, the connection is broken for good (a late reply must never be taken for
   the next answer) and every later `ask` fails; a reply that names another
@@ -954,10 +1017,9 @@ the document's project". The window keeps every open library (#3571). On the
 channel a relative library path is read only against that project's folder;
 with no project in scope nothing is looked up (#4048). A library's own name
 names it when exactly one of the project's libraries has it (#4077); another
-project's library name gets the same refusal. The headless CLI names
-any open library by its id or absolute path, and reads a relative path only
-against the project or sheet the run was started on ([CLI.md](CLI.md),
-"Library rows").
+project's library name gets the same refusal. The headless CLI
+reads a relative path only against the project or sheet the run was started
+on ([CLI.md](CLI.md), "Library rows").
 
 The reads that take a whole library set use the same scope: `search_parts`
 (which takes `document`, needed on the channel), the prices of `query_bom`,
@@ -980,8 +1042,8 @@ reason that names a file outside its folders with the generic refusal.
 - The lock is a file lock (`flock`, `LockFileEx`): on a runtime folder on a
   network file system whose locks are not honoured, a hold is not seen.
 - A sheet opened loose, without its project, is not listed and not refused.
-- On Windows the client has not been run against a real app here (it is
-  compiled and linted for `x86_64-pc-windows-msvc`).
+- On Windows the client is tested over a real pipe against a stand-in server,
+  not against the app.
 - The Windows code (`transport/windows.rs`) is compiled and linted for
   `x86_64-pc-windows-msvc` on its own, and has transport-level tests that run
   on the Windows CI job (a round trip, a hundred clients that connect and close

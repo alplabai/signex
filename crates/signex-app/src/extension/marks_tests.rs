@@ -194,7 +194,7 @@ fn a_ghost_mark_is_set_and_drawn_with_the_layer_and_cleared_with_it() {
         max_x_mm: 3.0,
         max_y_mm: 4.0,
     };
-    let ghost = CanvasMark::new(gone, MarkStyle::Outline, MarkTone::Warning);
+    let ghost = CanvasMark::new(gone.clone(), MarkStyle::Outline, MarkTone::Warning);
     let (key, set) = change(layer.set(sheet, vec![dot(1.0), ghost.clone()]));
     assert!(marks.apply(key, &set, &doc_key));
 

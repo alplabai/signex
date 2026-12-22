@@ -319,6 +319,7 @@ fn the_directive_classes_and_rules_reach_update_pcb() {
         open_revisions: Vec::new(),
         previous: None,
         naming: SavedChannelNaming::of(&app.document_state.projects[0].data),
+        run: None,
     })
     .expect("the design reads");
     let snapshot = &computed.snapshot;

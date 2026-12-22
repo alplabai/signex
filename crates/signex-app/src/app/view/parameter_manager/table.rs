@@ -346,7 +346,7 @@ fn param_header<'a>(
 }
 
 /// An icon button of a hovered column header, with its tooltip `tip`. A
-/// hovered icon button takes the neutral hover (#3245, ruling 4).
+/// hovered icon button takes the neutral hover (#3245).
 fn header_button<'a>(
     app: &'a Signex,
     glyph: &'static str,

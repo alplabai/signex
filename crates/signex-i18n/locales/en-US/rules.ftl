@@ -33,6 +33,9 @@ rules-blank-changed = Changed since the run
 rules-blank-no-objects = No objects in scope
 rules-blank-off = Off
 rules-blank-passes = Passes
+# The last run had no board edge to measure this edge rule against: the
+# board has no outline, or an outline point could not be read.
+rules-blank-edge-not-checked = Not checked: the run had no board edge to measure
 rules-blank-no-board = Open the board to check
 
 # Flags on a row.

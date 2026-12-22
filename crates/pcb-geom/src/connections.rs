@@ -48,6 +48,20 @@ pub struct NetUnrouted {
     pub failed_pours: Vec<FailedFill>,
 }
 
+impl NetUnrouted {
+    /// Its lines with the pads each joins, the shortest first, lines of one
+    /// length in ratsnest order: the order `route_net` routes them in
+    /// (#4118). The lines are a spanning tree of the net's islands, so each
+    /// joins two islands the lines before it have not joined.
+    pub fn shortest_first(&self) -> Vec<(RatLine, (PadName, PadName))> {
+        let mut lines: Vec<(RatLine, (PadName, PadName))> = (self.lines.iter().copied())
+            .zip(self.pads.iter().cloned())
+            .collect();
+        lines.sort_by_key(|(line, _)| line.from.distance_sq(line.to));
+        lines
+    }
+}
+
 /// The connections of a board: how many its nets need, how many are still
 /// unrouted, and the unrouted ones by net number.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -59,12 +73,23 @@ pub struct ConnectionCounts {
     /// Every net's pours whose fill failed, in board order, whether the
     /// net has an unrouted connection or not: its coverage is incomplete.
     pub failed_pours: BTreeMap<u32, Vec<FailedFill>>,
+    /// The connections each net needs, by net number (#4118); a net of one
+    /// pad island needs none and is left out. They sum to `total`.
+    pub net_totals: BTreeMap<u32, usize>,
 }
 
 impl ConnectionCounts {
     /// The connections already made.
     pub fn routed(&self) -> usize {
         self.total.saturating_sub(self.unrouted)
+    }
+
+    /// The connections net `net` needs and those of them still unrouted
+    /// (#4118).
+    pub fn of_net(&self, net: u32) -> (usize, usize) {
+        let total = self.net_totals.get(&net).copied().unwrap_or(0);
+        let unrouted = self.per_net.get(&net).map_or(0, |n| n.lines.len());
+        (total, unrouted)
     }
 
     /// The nets with an unrouted connection, the most unrouted first, then
@@ -132,7 +157,11 @@ pub fn connection_counts(
             roots.entry(pad.net).or_default().insert(islands.find(i));
         }
     }
-    let total = roots.values().map(|r| r.len().saturating_sub(1)).sum();
+    let net_totals: BTreeMap<u32, usize> = (roots.iter())
+        .map(|(net, r)| (*net, r.len().saturating_sub(1)))
+        .filter(|(_, needs)| *needs > 0)
+        .collect();
+    let total = net_totals.values().sum();
     // A pad centre names the pad a ratsnest line ends on.
     let at: HashMap<(u32, PointNm), &PadName> = pads
         .iter()
@@ -184,6 +213,7 @@ pub fn connection_counts(
         unrouted: lines.len(),
         per_net,
         failed_pours,
+        net_totals,
     }
 }
 

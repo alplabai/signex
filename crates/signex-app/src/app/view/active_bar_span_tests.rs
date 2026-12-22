@@ -249,7 +249,7 @@ fn a_canvas_right_press_on_the_last_drawn_button_opens_its_menu() {
 
 /// One more document tiled left of the shown one in the main window, so the
 /// shown one is the focused right pane, under its own tab strip.
-fn tile_beside(app: &mut Signex) {
+pub(in crate::app::view) fn tile_beside(app: &mut Signex) {
     let filler = PathBuf::from("tile-filler.snxfpt");
     app.document_state.tabs.insert(
         0,

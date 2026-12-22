@@ -40,6 +40,7 @@ mod free_dimension_listed;
 mod free_form;
 mod graphic;
 mod graphic_copper;
+mod net_order;
 mod outline_preview;
 mod pour_cut;
 mod quick;
@@ -58,6 +59,7 @@ mod string;
 pub(crate) use form::has_form;
 pub use form::{BoardToolDefaults, PlacementPause};
 pub(crate) use free_form::precision_of;
+pub(crate) use net_order::{NetConnection, NetOrder, NetRouted};
 pub(crate) use route_options::RouteOptionsEdit;
 pub(crate) use route_order::{
     RouteCheck, RouteLanded, RouteMade, RouteOrder, ViaLanded, ViaOrder, tool_refusal,
@@ -98,6 +100,8 @@ mod layer_tests;
 mod loop_removal_tests;
 #[cfg(test)]
 mod net_focus_tests;
+#[cfg(test)]
+mod net_order_tests;
 #[cfg(test)]
 mod new_board_tests;
 #[cfg(test)]

@@ -192,7 +192,9 @@ fn coordinate<'a>(
         .width(Length::Fill);
     row![
         text(axis).size(TS.caption).color(look.r.ink4),
-        input,
+        // A coordinate: the keypad's decimal key types `.` on a comma layout
+        // too (#2182).
+        signex_widgets::numpad_point::numpad_point(input.boxed()),
         text(unit_label(i18n, unit))
             .size(TS.caption)
             .color(look.r.ink4),

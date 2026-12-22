@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use iced::Task;
 
+use crate::app::agent::{RunFolders, assemble_project_sheets_for_run, sheet_outside_run};
 use crate::app::project_sheets::{self, OpenSheets};
 use crate::app::runtime::net_class_styles::{PlannedProject, plan_projects};
 use crate::app::sheet_templates::TemplateSet;
@@ -40,6 +41,9 @@ pub(crate) struct NetIndexJob {
     templates: TemplateSet,
     /// Shared with the net-class style job of the same project and key.
     stitch: StitchSlot,
+    /// A headless run's folders: a project with a sheet outside them gets no
+    /// index, with why, so a query on it is refused whole.
+    run: Option<RunFolders>,
 }
 
 impl NetIndexJob {
@@ -54,7 +58,20 @@ impl NetIndexJob {
             project_name,
             templates,
             stitch,
+            run,
         } = self;
+        if let Some(run) = &run {
+            let (pages, root) = (&key.pages, &key.root);
+            let set = assemble_project_sheets_for_run(&open, pages, root, key.fold, Some(run));
+            if let Some(why) = sheet_outside_run(&set, run) {
+                return IndexOutcome {
+                    project,
+                    key,
+                    result: Err(why),
+                    warnings: Vec::new(),
+                };
+            }
+        }
         let stitched = stitch.get_or_init(|| {
             crate::app::stitched_netlist::stitched_index_from(
                 &open,
@@ -280,6 +297,7 @@ fn job_for(app: &mut Signex, planned: PlannedProject) -> NetIndexJob {
         project_name: planned.project_name,
         templates: app.ui_state.sheet_templates.set().clone(),
         stitch,
+        run: app.run_folders().cloned(),
     }
 }
 

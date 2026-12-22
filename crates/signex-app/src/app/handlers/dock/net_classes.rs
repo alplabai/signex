@@ -239,6 +239,20 @@ impl super::super::super::Signex {
         {
             return;
         }
+        // #4078: Undo or Redo of a step of a command's group moves the whole
+        // group (its board, sheets and rules too).
+        let undo = match msg {
+            NetClassMsg::Undo => Some(true),
+            NetClassMsg::Redo => Some(false),
+            _ => None,
+        };
+        if let Some(undo) = undo
+            && let Some(group) = self.grouped_class_step(id, undo)
+        {
+            self.step_board_undo_group(group, undo);
+            self.refresh_panel_ctx();
+            return;
+        }
         let document = &mut self.document_state;
         let document_view = &mut self.document_view;
         // The cursor to undo back to is the state before the first edit.

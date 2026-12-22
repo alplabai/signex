@@ -17,7 +17,11 @@ mod sheet_frame;
 mod style;
 
 #[cfg(test)]
+pub(crate) mod group_wash_tests;
+#[cfg(test)]
 mod parts_tests;
+#[cfg(all(test, target_os = "linux"))]
+mod plain_grid_timing_tests;
 #[cfg(test)]
 mod style_tests;
 #[cfg(test)]
@@ -31,7 +35,7 @@ use signex_types::theme::CanvasColors;
 use uuid::Uuid;
 
 use crate::canvas::WheelMode;
-use crate::extension::points::CanvasOverlay;
+use crate::extension::points::{CanvasOverlay, MarkTone};
 use crate::preview_gesture::{PreviewGesture, PreviewView};
 
 pub use crate::library::editor::footprint::PreviewFootprint;
@@ -119,6 +123,12 @@ pub struct ViewerState {
     highlight_style: HighlightStyle,
     /// The review tint's alpha [`Self::set_highlight_tint_alpha`] set.
     highlight_tint_alpha: Option<f32>,
+    /// The highlight ink [`Self::set_highlight_ink`] set.
+    highlight_ink: Option<iced::Color>,
+    /// The highlight tone [`Self::set_highlight_tone`] set.
+    highlight_tone: Option<MarkTone>,
+    /// The text scale [`Self::set_text_scale`] set.
+    text_scale: Option<crate::styles::TextScale>,
     sheet_style: SheetStyle,
     /// The overlays [`Self::set_overlay`] drew, in document mm.
     overlays: Vec<CanvasOverlay>,
@@ -173,6 +183,48 @@ impl ViewerState {
         if alpha.is_finite() {
             self.highlight_tint_alpha = Some(alpha.clamp(0.0, 1.0));
         }
+    }
+
+    /// The ink the highlights are drawn in, when one is set; `None` draws
+    /// them in the [`Self::highlight_tone`]'s ink, else the canvas
+    /// selection colour.
+    pub fn highlight_ink(&self) -> Option<iced::Color> {
+        self.highlight_ink
+    }
+
+    /// Draw the highlights in `ink` (any style; a review group's wash is
+    /// that ink, faint), or in the selection colour again with `None`. The
+    /// objects and the view stay.
+    pub fn set_highlight_ink(&mut self, ink: Option<iced::Color>) {
+        self.highlight_ink = ink;
+    }
+
+    /// The tone the highlights are drawn in when no ink is set, if one is.
+    pub fn highlight_tone(&self) -> Option<MarkTone> {
+        self.highlight_tone
+    }
+
+    /// Draw the highlights in the theme's ink of `tone` (any style; a
+    /// review group's wash is that ink, faint), worked out when they are
+    /// drawn, as the editor canvas's marks are: the viewer's canvas colours
+    /// pick the theme, so a theme change recolours them with no new call.
+    /// An ink [`Self::set_highlight_ink`] set wins over the tone; with
+    /// neither, the canvas selection colour. The objects and the view stay.
+    pub fn set_highlight_tone(&mut self, tone: Option<MarkTone>) {
+        self.highlight_tone = tone;
+    }
+
+    /// The text scale a [`HighlightStyle::ReviewGroup`] box is sized at:
+    /// pass the view's `cx.text_scale()` so its pad and corners match the
+    /// editor canvas's group mark at the Text size preference. Until one is
+    /// set the box keeps an outline's pad and corners.
+    pub fn set_text_scale(&mut self, scale: crate::styles::TextScale) {
+        self.text_scale = Some(scale);
+    }
+
+    /// The text scale [`Self::set_text_scale`] set.
+    pub(crate) fn text_scale(&self) -> Option<crate::styles::TextScale> {
+        self.text_scale
     }
 
     /// How a viewed sheet is drawn.

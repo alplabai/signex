@@ -57,7 +57,7 @@ pub(super) fn with_filter_badge<'a>(
     let size = TypeScale::DEFAULT.badge * scale;
     let family = signex_types::font::nonblank_family(ui_family);
     let shown = count.to_string();
-    let width = (signex_types::font::estimate_text_width_px(&shown, size, family)
+    let width = (signex_widgets::ui_font::estimate_ui_text_width_px(&shown, size, family)
         + 2.0 * badge_pad_x)
         .max(badge_size);
     let resolved = resolve(tokens);

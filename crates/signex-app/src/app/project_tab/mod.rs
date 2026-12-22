@@ -39,6 +39,7 @@ mod section_list;
 mod setup;
 mod sheets;
 mod table;
+mod typed;
 mod update;
 mod variants;
 mod version_control;
@@ -58,6 +59,8 @@ mod layout_modules_tests;
 mod layout_rules_tests;
 #[cfg(test)]
 mod open_command_tests;
+#[cfg(test)]
+mod operand_undo_tests;
 #[cfg(test)]
 mod pin_tests;
 #[cfg(test)]
@@ -108,6 +111,7 @@ pub(crate) use requirements::{
 };
 pub use row_drag::RowDragMsg;
 pub(crate) use sheets::sheet_thumbnail;
+pub(crate) use typed::ProjectTabTyping;
 pub use variants::VariantManagerMsg;
 pub(crate) use variants::{
     alternate_parameters, parts_read_holds, project_duplicate_variant,

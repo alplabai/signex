@@ -67,4 +67,7 @@ define_ids! {
     // A shell toast's link to the project's rules (#3475).
     OVERLAY_TOAST_CHANGE = "overlay-toast-change";
     OVERLAY_TOAST_CHANGE_TIP = "overlay-toast-change-tip";
+    // The notice of a grip or handle drop that changed nothing.
+    OVERLAY_GRIP_DROP_GONE = "overlay-grip-drop-gone";
+    OVERLAY_GRIP_DROP_CHANGED = "overlay-grip-drop-changed";
 }

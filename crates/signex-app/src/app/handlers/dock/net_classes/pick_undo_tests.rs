@@ -8,6 +8,7 @@ use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::{Signex, TabInfo, TabKind};
 use crate::panels::NetClassMsg;
 
+mod grouped;
 mod table;
 
 fn app_with_sheet() -> (Signex, uuid::Uuid) {

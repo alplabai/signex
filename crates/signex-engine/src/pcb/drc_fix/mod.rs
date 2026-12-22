@@ -15,7 +15,9 @@ mod sizes;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use signex_drc::{BodyModels, DrcReport, DrcRules, Violation, ViolationKind, WaiverState};
+use signex_drc::{
+    BodyModels, DrcReport, DrcRules, Translatable, Violation, ViolationKind, WaiverState,
+};
 use signex_types::object_id::IdSource;
 use signex_types::pcb::PcbBoard;
 
@@ -90,7 +92,7 @@ pub enum FixScope {
 }
 
 /// Why a finding was left as it is.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum LeftReason {
     /// Its rule kind has no fix.
     NoFix,
@@ -106,6 +108,10 @@ pub enum LeftReason {
     NotCleared,
     /// The board refused the edit.
     Refused(String),
+    /// The check of the board the fix leaves could not check all of it
+    /// (#4165), so whether the fix cleared the finding and made nothing new
+    /// is not known: that check's notes of what it left unchecked.
+    NotVerified(Vec<Translatable>),
 }
 
 impl LeftReason {
@@ -119,11 +125,13 @@ impl LeftReason {
             Self::WouldMakeNew(_) => "new_violation",
             Self::NotCleared => "not_cleared",
             Self::Refused(_) => "refused",
+            Self::NotVerified(_) => "not_verified",
         }
     }
 
-    /// One sentence for a person.
-    pub fn message(&self) -> String {
+    /// One sentence for a person; `render` says a check's note in words
+    /// (en-US in an answer).
+    pub fn message(&self, render: &dyn Fn(&Translatable) -> String) -> String {
         match self {
             Self::NoFix => "this rule has no fix; change the board by hand".into(),
             Self::Waived => "it is waived; unwaive it first to fix it".into(),
@@ -134,8 +142,23 @@ impl LeftReason {
             }
             Self::NotCleared => "the fix did not clear it".into(),
             Self::Refused(why) => format!("the board refused the edit: {why}"),
+            Self::NotVerified(unchecked) => not_verified(unchecked, render),
         }
     }
+}
+
+/// Why a fix is not verified (#4165): the first part of the board its check
+/// left unchecked, in that check's own words, and how many more.
+fn not_verified(unchecked: &[Translatable], render: &dyn Fn(&Translatable) -> String) -> String {
+    let first = unchecked.first().map(render).unwrap_or_default();
+    let more = match unchecked.len() {
+        0 | 1 => String::new(),
+        n => format!(" (and {} more)", n - 1),
+    };
+    format!(
+        "the check after the fix could not check all of the board, so the fix could not be \
+         verified and was not made: {first}{more}"
+    )
 }
 
 /// A finding fixed.
@@ -179,9 +202,9 @@ pub enum FixScopeError {
 
 /// Fix the findings `scope` names on `board`, checked with `rules` and the
 /// parts' 3D `models` (empty when no rule measures a body). Each fix is
-/// tried on a copy and kept only when its finding is gone and no new one
-/// appeared; nothing here changes the board. Pure and blocking: run it off
-/// the UI thread.
+/// tried on a copy and kept only when the copy's check left nothing
+/// unchecked (#4165), its finding is gone and no new one appeared; nothing
+/// here changes the board. Pure and blocking: run it off the UI thread.
 pub fn fix_findings(
     board: &PcbBoard,
     rules: &DrcRules,
@@ -319,6 +342,7 @@ impl Session<'_> {
         new_ids: &mut dyn IdSource,
     ) -> Result<Vec<String>, LeftReason> {
         let plans = plan::plans(&self.board, rule, violation, new_ids)?;
+        let baseline = signex_drc::findings::unchecked_notes(&self.report);
         let mut last = LeftReason::NotCleared;
         for first in plans {
             match self.attempt(rule, key, first, new_ids) {
@@ -326,6 +350,16 @@ impl Session<'_> {
                     let changed = trial.changed.clone();
                     self.accept(key, trial);
                     return Ok(changed);
+                }
+                // A gap the board's own check already had ends the
+                // finding's fix; a gap the way made sends it on to the next
+                // way (docs/DRC_RULES.md, "Fixing findings").
+                Err(LeftReason::NotVerified(unchecked)) => {
+                    let made = gaps_made(&baseline, unchecked.clone());
+                    if made.is_empty() {
+                        return Err(LeftReason::NotVerified(unchecked));
+                    }
+                    last = LeftReason::NotVerified(made);
                 }
                 Err(reason) => last = reason,
             }
@@ -365,6 +399,12 @@ impl Session<'_> {
                 }
             }
             trial.report = signex_drc::run_with_bodies(&trial.board, self.rules, self.models);
+            // The rules' own notes are the same for every trial and are no
+            // part of this (docs/DECISIONS.md, 2026-12-22, #4165).
+            let unchecked = signex_drc::findings::unchecked_notes(&trial.report);
+            if !unchecked.is_empty() {
+                return Err(LeftReason::NotVerified(unchecked));
+            }
             let made = made_new(&baseline, &trial.report, &trial.board);
             if !made.is_empty() {
                 return Err(LeftReason::WouldMakeNew(made));
@@ -452,6 +492,27 @@ fn made_new(
     made
 }
 
+/// The notes of a trial's `unchecked` the board's own check (`baseline`)
+/// lacks, in the trial's order. A note is matched whole: its catalog id
+/// with the item or area it names (a uuid, the outline, a list of rules)
+/// and why, so a gap on another item, or on the same item for another
+/// reason, is a new one. Each baseline note matches one trial note.
+fn gaps_made(baseline: &[Translatable], unchecked: Vec<Translatable>) -> Vec<Translatable> {
+    let mut unmatched: Vec<&Translatable> = baseline.iter().collect();
+    unchecked
+        .into_iter()
+        .filter(|note| match unmatched.iter().position(|old| *old == note) {
+            Some(at) => {
+                unmatched.swap_remove(at);
+                false
+            }
+            None => true,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod coverage_tests;
 #[cfg(test)]
 mod move_tests;
 #[cfg(test)]

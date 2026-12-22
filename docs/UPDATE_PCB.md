@@ -25,6 +25,12 @@ undoable):
   the dialog is open, it is refused; the dialog does not open over a run
   that waits for its list.
 
+The window's entry points (menus, palette, keys, the Projects tree) open
+the dialog and take no operands: `apply=true` given to the window's
+dispatch is ignored, the dialog opens and nothing is applied. The operand
+form runs headless, on the command channel, or from the Command Log's
+Replay.
+
 From the menus and the palette the project is the one that owns the
 document in view; from the Projects tree, the clicked one; from operands,
 the one `document` names, else the active project (the one opened last,
@@ -121,6 +127,35 @@ closes, the Messages panel says how many changes were applied and the board
 comes forward. The rules the schematic asks for are checked first: when they
 cannot be stored (a rule set from a newer Signex, text that does not merge),
 Validate and Execute say why, the dialog stays open and nothing is applied.
+
+### One undo step for the whole Execute (#4175)
+
+An Execute that writes net classes or design rules lands its board step,
+its net-class step and its rules step in one undo group ("Update PCB" in
+Messages), from the dialog and from the person's own
+`update_pcb_from_schematic apply=true` replayed from the Command Log
+(`DocumentState::group_update_pcb_steps`). The window's own dispatch of
+the command opens the dialog and applies nothing, `apply=true` or not.
+One Ctrl+Z or Ctrl+Y, from the board, the Net Classes panels, the Rules or
+Project tab or a pick marker, and the Edit menu's and the toolbar's Undo
+and Redo, moves all of it or nothing (`Signex::step_board_undo_group`). An
+Execute that writes neither stays a plain board step.
+
+The board's Undo and Redo reach the group even when the Execute ticked no
+board row (`DocumentState::board_reach_group`): the group is ordered
+against the board's own next step by when each was recorded, so Undo takes
+the newer first and Redo the older, and Undo is on for a board with no
+steps of its own. A board edit made after the group's Undo ends the
+board's reach to it: the board's Redo (keys, Edit menu, toolbar) no
+longer offers it, while the Net Classes panel and the Rules tab still
+redo it. A group with a board step of its own loses that step to the new
+edit anyway, so their Redo then refuses and names the board. A later
+net-class or design-rules edit, or a net class
+typed and not committed (#4180's check), refuses the step; Messages says
+which and where to take it back, e.g. "Cannot undo the Update PCB:
+demo.snxprj has a later design-rules edit. Undo it in the Rules tab of
+demo.snxprj first." A command client's run is grouped by its request
+instead (`command/request/undo_group.rs`), as a command group.
 
 ## Decisions
 

@@ -14,13 +14,14 @@ use signex_output::{ExportContext, MatrixChannels, ProjectMetadata, VariantMatri
 use super::super::ProjectTabMsg;
 use super::super::general::tab_message;
 use super::PartsReadError;
+use crate::app::agent::{RunFolders, assemble_project_sheets_for_run, sheet_outside_run};
 use crate::app::handlers::menu::export::export_metadata_with;
 use crate::app::handlers::menu::export::placements::{
     netlist_placements, stamp_channel_designators,
 };
 use crate::app::project_sheets::{
-    OpenSheets, assemble_project_sheets_quiet_from, open_sheets_snapshot, project_graph_quiet,
-    project_pages, project_root_sheet_path, project_roots, sheet_key_with,
+    OpenSheets, open_sheets_snapshot, project_graph_quiet, project_pages, project_root_sheet_path,
+    project_roots, sheet_key_with,
 };
 use crate::app::saved_channel_naming::SavedChannelNaming;
 use crate::app::state::scope::CaseFold;
@@ -75,6 +76,20 @@ struct PartsRead {
     metadata: ProjectMetadata,
     /// The project's saved channel naming.
     naming: SavedChannelNaming,
+    /// For a command client of a headless run, its folders: no sheet
+    /// outside them is read.
+    run: Option<RunFolders>,
+}
+
+/// A parts read made now, and the first project sheet it left out because
+/// it is outside a headless run's folders, with why. A write that sets
+/// parts the read may not list (every channel's copy, Duplicate's sheet
+/// fits) is refused whole with that reason.
+pub(in crate::app::project_tab) struct PartsReadNow {
+    pub(in crate::app::project_tab) matrix: VariantMatrix,
+    /// `None` when no sheet was left out, and always in the window or an
+    /// attached run.
+    pub(in crate::app::project_tab) outside: Option<String>,
 }
 
 impl Signex {
@@ -109,8 +124,14 @@ impl Signex {
     pub(in crate::app::project_tab) fn read_variant_parts_now(
         &self,
         project: &crate::app::state::LoadedProject,
-    ) -> Result<VariantMatrix, PartsReadError> {
-        read_parts(self.parts_read_of(project))
+    ) -> Result<PartsReadNow, PartsReadError> {
+        // A command client of a headless run reads no sheet outside its
+        // folders.
+        let read = PartsRead {
+            run: self.run_folders().cloned(),
+            ..self.parts_read_of(project)
+        };
+        read_parts_now(read)
     }
 
     /// What a parts read of `project` needs, captured from memory.
@@ -200,16 +221,24 @@ fn parts_read_of(app: &Signex, project: &crate::app::state::LoadedProject) -> Pa
         variants: project.data.variant_definitions.clone(),
         metadata,
         naming: SavedChannelNaming::of(&project.data),
+        run: None,
     }
 }
 
 /// The matrix of the project's parts. Blocking: reads closed sheets.
 /// Refused when the project has no root sheet or it could not be read.
 fn read_parts(read: PartsRead) -> Result<VariantMatrix, PartsReadError> {
+    read_parts_now(read).map(|read| read.matrix)
+}
+
+/// [`read_parts`] with the sheet a headless run's read left out.
+fn read_parts_now(read: PartsRead) -> Result<PartsReadNow, PartsReadError> {
     let Some(root) = read.root else {
         return Err(PartsReadError::NoRootSheet);
     };
-    let set = assemble_project_sheets_quiet_from(&read.open, &read.pages, &root, read.fold);
+    let run = read.run.as_ref();
+    let set = assemble_project_sheets_for_run(&read.open, &read.pages, &root, read.fold, run);
+    let outside = run.and_then(|run| sheet_outside_run(&set, run));
     let dir = Some(read.dir.as_path());
     let graph = project_graph_quiet(&set.sheets, dir, Some(root.as_path()), set.fold);
     let root_key = sheet_key_with(&root, dir, set.fold);
@@ -242,11 +271,12 @@ fn read_parts(read: PartsRead) -> Result<VariantMatrix, PartsReadError> {
         netlist_sheets,
         current_sheet: None,
     };
-    Ok(signex_output::variant_matrix_in_channels(
+    let matrix = signex_output::variant_matrix_in_channels(
         &ctx,
         &read.variants,
         &matrix_channels(&channels),
-    ))
+    );
+    Ok(PartsReadNow { matrix, outside })
 }
 
 /// The walk's channel placements as the matrix reads them. A channel inside

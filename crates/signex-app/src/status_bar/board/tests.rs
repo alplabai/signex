@@ -218,6 +218,32 @@ fn the_drc_header_says_when_it_ran_and_the_edits_since() {
     );
 }
 
+/// #4095: a run of a board with no outline, its finding waived so no row is
+/// left, says its edge rules were not checked and is never shown clean.
+#[test]
+fn the_drc_popover_says_a_missing_outline_left_the_edge_rules_unchecked() {
+    let i18n = I18n::en_us();
+    let mut list = DrcList {
+        last_run: Some(("14:12:58".into(), 0)),
+        running: false,
+        rows: Vec::new(),
+        more: 0,
+        copper: Default::default(),
+        unchecked: Default::default(),
+    };
+    let said = |list: &DrcList| -> Vec<String> {
+        (drc_popover::notes(list, &i18n).into_iter())
+            .map(plain)
+            .collect()
+    };
+    assert_eq!(said(&list), ["No violations"]);
+    list.unchecked.outline_missing = true;
+    assert_eq!(
+        said(&list),
+        ["The board has no outline, so its edge rules were not checked"]
+    );
+}
+
 #[test]
 fn every_pick_kind_has_its_own_name() {
     let names: std::collections::HashSet<String> = pcb_geom::PickKind::ALL
@@ -435,4 +461,32 @@ fn the_cards_are_the_mocks_widths() {
     assert_eq!(kit::card_width(BoardPopoverKind::Unrouted), 320.0 * px);
     assert_eq!(kit::card_width(BoardPopoverKind::Drc), 330.0 * px);
     assert_eq!(kit::card_width(BoardPopoverKind::Selection), 300.0 * px);
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in the Grid
+/// popover's Custom field.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_custom_grid() {
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let i18n = I18n::en_us();
+    let grid = GridChoice {
+        current_mm: 0.25,
+        custom: "77".into(),
+        refused: false,
+        snap: true,
+        cycle_key: "G".into(),
+        visible: true,
+        track: iced::Color::from_rgb(0.8, 0.25, 0.25),
+    };
+    // The Grid card as it opens, the Custom field under the presets.
+    let messages = crate::keypad_probe::keypad_decimal_in(
+        || grid_popover::view(&grid, &tokens, &i18n),
+        iced::Size::new(480.0, 900.0),
+        "77",
+    );
+    let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+        BoardPopoverEvent::CustomGridEdited(text) => Some(text),
+        _ => None,
+    });
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
 }

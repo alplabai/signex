@@ -56,8 +56,9 @@ OPTIONS (run):
                             in a running Signex; refused headless), auto-edit
                             (edits; the default) or full-auto (edits and saves)
     --save                  the same as --mode full-auto (capability `save`)
-    --dry-run               run every command with dry_run=true (a wire or bus run
-                            reports and changes nothing); not with --save
+    --dry-run               run every command with dry_run=true (a wire or bus run,
+                            a label, a power port or a junction reports and
+                            changes nothing); not with --save
     --allow <caps>          also allow capabilities: read, edit, save, export,
                             delete, library-write, network-read, run-cells
                             (default: read,edit; a run is offline)

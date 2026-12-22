@@ -226,3 +226,51 @@ fn unread_models_reach_the_notes_as_catalog_lines() {
     let pseudo = I18n::new(&signex_i18n::LanguagePref::Locale("en-XA".into()));
     assert_ne!(said(one, &pseudo), one_text);
 }
+
+/// #4095: the run Run DRC, `check_drc` and Validate share, on a board with
+/// parts, a real short and an edge rule but no outline, keeps the short,
+/// adds the missing-outline finding and names the edge rules it left
+/// unchecked; with the outline back, both go and the short stays.
+#[test]
+fn a_whole_board_run_without_an_outline_keeps_its_findings_and_names_the_unchecked_edge_rules() {
+    let mut board = BaseRule::Short.board(true);
+    board.footprints = BaseRule::Courtyard.board(false).footprints;
+    let outline = std::mem::take(&mut board.outline);
+    let layers = Layers {
+        profile: None,
+        project: Some(dsl(
+            "rule edge on edge require clearance >= 0.5mm then error",
+        )),
+    };
+    let rules = compile_rules(&board, &[], &layers).unwrap();
+    let unread = |_: &PcbBoard| -> (BodyModels, Vec<Translatable>) {
+        panic!("no rule measures a body, so nothing is read")
+    };
+    let kinds = |report: &DrcReport| -> Vec<&'static str> {
+        (report.violations.iter())
+            .map(|v| v.kind.rule_id())
+            .collect()
+    };
+
+    let (report, _) = run_reading_bodies(&board, rules.clone(), unread).unwrap();
+    assert!(kinds(&report).contains(&"builtin::short"), "{report:?}");
+    assert!(
+        kinds(&report).contains(&"builtin::missing_board_outline"),
+        "{report:?}"
+    );
+    assert_eq!(
+        report.edge_rules_unchecked,
+        ["builtin::part_outside_board", "user::edge"]
+    );
+    let (checked, _) = run_check(&board, &[], &layers, &BodyModels::new()).unwrap();
+    assert_eq!(checked, report, "both whole-board runs note it");
+
+    board.outline = outline;
+    let (report, _) = run_reading_bodies(&board, rules, unread).unwrap();
+    assert!(kinds(&report).contains(&"builtin::short"), "{report:?}");
+    assert!(
+        !kinds(&report).contains(&"builtin::missing_board_outline"),
+        "{report:?}"
+    );
+    assert!(report.edge_rules_unchecked.is_empty(), "{report:?}");
+}

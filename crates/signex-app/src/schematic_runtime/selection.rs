@@ -14,6 +14,26 @@ pub fn selection_bounds(
         .reduce(|a, b| a.union(&b))
 }
 
+/// The items a group mark frames for the part `id`: its body with its
+/// designator, value and shown parameter texts; `None` when `snapshot`
+/// holds no part `id`, so the caller frames the object's own box.
+pub(crate) fn part_group_items(
+    snapshot: &SchematicRenderSnapshot,
+    id: uuid::Uuid,
+) -> Option<Vec<SelectedItem>> {
+    let part = snapshot.symbols.iter().find(|symbol| symbol.uuid == id)?;
+    let mut items = vec![
+        SelectedItem::new(id, SelectedKind::Symbol),
+        SelectedItem::new(id, SelectedKind::SymbolRefField),
+        SelectedItem::new(id, SelectedKind::SymbolValField),
+    ];
+    let parameters = part.drawn_field_texts();
+    items.extend(
+        parameters.map(|text| SelectedItem::new(text.uuid, SelectedKind::SymbolParamField)),
+    );
+    Some(items)
+}
+
 /// The box of each `selected` item, aligned with `selected`; `None` for an
 /// item the sheet no longer holds.
 pub fn selection_boxes(

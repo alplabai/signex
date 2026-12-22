@@ -172,3 +172,14 @@ fn a_waiver_suppresses_the_overlap_finding() {
         "courtyards of U1 and U2 overlap by 0.5 mm"
     );
 }
+
+/// #4095: overlapping courtyards are a finding only on one side. With one
+/// part on the bottom the same overlap gives none; with both there, one.
+#[test]
+fn overlapping_courtyards_on_opposite_sides_pass() {
+    let mut b = two_parts(-0.5, 0.0);
+    b.footprints[1].layer = "BottomCopper".into();
+    assert!(violations(&b, &no_rule(&b)).is_empty());
+    b.footprints[0].layer = "BottomCopper".into();
+    assert_eq!(violations(&b, &no_rule(&b)).len(), 1, "both on the bottom");
+}

@@ -284,6 +284,42 @@ fn create_rooms_from_sheets_runs_headless_on_the_sheets_it_reads() {
     assert_eq!(names(&only["rooms"]), ["mcu"]);
 }
 
+/// In a headless run a project with a sheet outside the run's folders is
+/// refused whole: no room is made, the refusal names none of the project's
+/// parts or sheets but the outside one, and no document changes. With
+/// nothing outside the rooms are made as before.
+#[test]
+fn create_rooms_from_sheets_refuses_a_project_with_a_sheet_outside_the_run() {
+    use signex_i18n::RenderTranslatable;
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_hierarchy(dir.path());
+    let (mut app, path) = app_with(dir.path());
+    app.limit_reads_to_run_folders(|path| !path.ends_with("mcu.snxsch"));
+    let before = app.document_state.open_documents_snapshot();
+    let steps = undo_len(&app, &path);
+
+    let outcome = headless(&mut app, &path, "create_rooms_from_sheets", &[]);
+
+    let CommandOutcome::Disabled { reason } = outcome else {
+        panic!("not refused: {outcome:?}");
+    };
+    let why = reason.render_en_us();
+    let outside = "mcu.snxsch is outside the folders this run was given";
+    assert!(why.contains(outside), "{why}");
+    let told = why.replace(&dir.path().display().to_string(), "");
+    for named in ["R1", "R2", "R3", "dcdc"] {
+        assert!(!told.contains(named), "{why}");
+    }
+    assert!(!why.contains(&id(SHEET_B).to_string()), "{why}");
+    assert!(live(&app, &path).rooms.is_empty(), "no room");
+    assert_eq!(undo_len(&app, &path), steps, "no undo step");
+    assert_eq!(app.document_state.open_documents_snapshot(), before);
+
+    app.limit_reads_to_run_folders(|_| true);
+    let answer = answered(headless(&mut app, &path, "create_rooms_from_sheets", &[]));
+    assert_eq!(names(&answer["rooms"]), ["dcdc", "mcu"]);
+}
+
 /// The dialog's Create runs the operand handler on the sheets it read.
 #[test]
 fn the_dialogs_create_runs_the_operand_handler() {

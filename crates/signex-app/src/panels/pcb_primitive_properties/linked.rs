@@ -253,7 +253,7 @@ pub(super) fn prefixed_text<'a>(
     let bare = input(common, field, value, look)
         .padding(crate::kit::inset::vertical(SP.s))
         .style(crate::kit::form_face::bare_input);
-    container(
+    let framed = container(
         row![text(look.t(prefix)).size(TS.caption).color(faint), bare]
             .spacing(SP.xs)
             .align_y(iced::Alignment::Center),
@@ -261,7 +261,8 @@ pub(super) fn prefixed_text<'a>(
     .padding(crate::kit::inset::horizontal(SP.s))
     .width(Length::Fill)
     .style(crate::styles::field(look.tokens(), false))
-    .boxed()
+    .boxed();
+    super::rows::keypad_point(field, framed)
 }
 
 /// Narrowest a prefixed field gets beside its partner: its padding, the

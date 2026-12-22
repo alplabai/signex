@@ -122,6 +122,22 @@ impl RequirementsTabState {
         self.problem_field = None;
     }
 
+    /// Whether a step moving the list from `before` to `after` would drop
+    /// a typed draft: [`Self::follow_step`]'s decision, asked of a copy of
+    /// the drafts.
+    pub(in crate::app::project_tab) fn step_drops_drafts(
+        &self,
+        before: &[RequirementEntry],
+        after: &[RequirementEntry],
+    ) -> bool {
+        let mut probe = RequirementsTabState {
+            drafts: self.drafts.clone(),
+            ..RequirementsTabState::default()
+        };
+        probe.follow(before, after, None, true);
+        probe.drafts.len() < self.drafts.len()
+    }
+
     fn follow(
         &mut self,
         before: &[RequirementEntry],

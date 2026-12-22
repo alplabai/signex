@@ -87,6 +87,7 @@ fn save_without_running_the_commit(app: &mut Signex, path: &Path, bytes: &[u8]) 
         bytes: saved,
         sequence,
         recovery_hold: None,
+        run_inside: None,
         result: Ok(SaveOutcome::Written),
     });
 }

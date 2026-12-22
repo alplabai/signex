@@ -4,7 +4,9 @@
 //! history the app keeps answers: a sheet, a board (and the working copy of
 //! its open sketch), a symbol or footprint file, a block diagram, a component
 //! row, and a project's General, rule and net-class histories as one
-//! timeline. Reads the histories only. The rules are in `docs/PROVENANCE.md`.
+//! timeline. Reads the histories only. A sheet's step also names the nets it
+//! joined, split or renamed (#4074, `provenance_nets`). The rules are in
+//! `docs/PROVENANCE.md`.
 
 use serde_json::{Map, Value, json};
 use signex_engine::{AppliedStep, ObjectRef};
@@ -85,8 +87,35 @@ fn query_provenance(app: &Signex, args: &CommandArgs) -> Answer {
     // #4132: the step an `apply_edits` call made lists the call's edits.
     if let DocumentKey::Schematic(path) = key {
         super::provenance_sub_steps::add_sub_steps(app, path, since, &mut answer["steps"]);
+        // #4074: the nets each step joined, split or renamed.
+        super::provenance_nets::add_net_changes(app, path, since, &mut answer["steps"]);
+    }
+    if let DocumentKey::Pcb(path) = key
+        && let Some(engine) = app.document_state.board_engine(path)
+    {
+        add_board_rows(&engine.applied_rows_since(since), &mut answer["steps"]);
     }
     Ok(answer)
+}
+
+/// #4166: each board row names the undo label and group it carries. The
+/// board's rows are listed in the order `rows` holds them (revisions never
+/// fall along the undo stack, and the sort keeps ties in order), so the
+/// n-th `board` row is the n-th of `rows`; a command folded into its
+/// group's step keeps its own label.
+fn add_board_rows(rows: &[signex_engine::pcb::BoardStepRow], steps: &mut Value) {
+    let Some(list) = steps.as_array_mut() else {
+        return;
+    };
+    let board = list.iter_mut().filter(|step| step["history"] == "board");
+    for (step, row) in board.zip(rows) {
+        if let Some(label) = &row.label {
+            step["label"] = json!(label);
+        }
+        if let Some(group) = row.group {
+            step["group"] = json!(group.get());
+        }
+    }
 }
 
 fn newest_step_since(app: &Signex, key: &DocumentKey, since: u64) -> Option<u64> {

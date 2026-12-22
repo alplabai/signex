@@ -37,14 +37,18 @@ impl ImageDrag {
     }
 
     /// What the release does: one edit when the box changed, else nothing.
+    /// It carries the box at the press and as the drag left it, so the drop
+    /// lands on the image as it is then (`grips::GripMove::onto`).
     pub(in crate::canvas) fn dropped(self) -> canvas::Action<Message> {
         if self.now == self.from {
             return canvas::Action::capture();
         }
         canvas::Action::publish(Message::from(crate::app::ImagesMsg::HandleDropped {
             id: self.image,
-            position: self.now.0,
-            size: self.now.1,
+            moved: super::GripMove {
+                from: self.from,
+                now: self.now,
+            },
         }))
     }
 }
@@ -99,8 +103,8 @@ impl SchematicCanvas<'_> {
         best.map(|(_, drag)| drag)
     }
 
-    /// Follow the cursor while a handle is held: the delta steps on the snap
-    /// grid.
+    /// Follow the cursor while a handle is held, once it has left the press
+    /// (`grips::left_the_press`): the delta steps on the snap grid.
     pub(in crate::canvas) fn update_image_drag(
         &self,
         state: &mut CanvasState,
@@ -110,6 +114,15 @@ impl SchematicCanvas<'_> {
         let drag = state.image_drag.as_mut()?;
         let at = cursor.position_in(bounds)?;
         let world = self.camera().screen_to_world(at, bounds);
+        let event = CanvasEvent::CursorAt {
+            x: world.x,
+            y: world.y,
+            zoom_pct: self.camera().zoom_percent(),
+        };
+        let cursor_at = canvas::Action::publish(Message::CanvasEvent(event)).and_capture();
+        if !super::grips::left_the_press(&mut state.grip_press, at) {
+            return Some(cursor_at);
+        }
         let mut delta = (
             f64::from(world.x) - drag.origin.0,
             f64::from(world.y) - drag.origin.1,
@@ -128,11 +141,6 @@ impl SchematicCanvas<'_> {
             delta,
             drag.keep_aspect,
         );
-        let event = CanvasEvent::CursorAt {
-            x: world.x,
-            y: world.y,
-            zoom_pct: self.camera().zoom_percent(),
-        };
-        Some(canvas::Action::publish(Message::CanvasEvent(event)).and_capture())
+        Some(cursor_at)
     }
 }

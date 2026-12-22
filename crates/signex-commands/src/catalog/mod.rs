@@ -9,6 +9,8 @@ pub use closest::closest_command_ids;
 pub use footprint_operands::{
     IDS_TAKE_DESIGNATORS, IDS_TAKE_ITEM_REFS, ids_take_designators, ids_take_item_refs,
 };
+pub use join_group::{JOIN_GROUP, JOINS_UNDO_GROUP, join_codes, takes_join_group};
+pub use new_pcb_codes::BOARD_NAME_TAKEN;
 pub use operands::{MAX_TARGETS, Operand, OperandKind};
 pub use path_keys::{PathKey, PathShape};
 
@@ -33,9 +35,11 @@ mod hierarchy;
 mod history;
 mod images;
 mod job_operands;
+mod join_group;
 mod layers;
 mod library;
 mod nets;
+mod new_pcb_codes;
 mod notebook;
 mod operands;
 mod path_keys;

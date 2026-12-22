@@ -1,6 +1,7 @@
 use signex_types::schematic::{ChannelRepeat, SchematicSheet};
 
 use crate::EngineError;
+use crate::exec::live_edit::joined_patches;
 use crate::patch::{DocumentPatch, PatchPair};
 
 use super::Engine;
@@ -195,7 +196,8 @@ impl Engine {
     pub fn record_class_pick(&mut self, marker: ClassPickMarker) {
         self.commit_live_edit();
         self.field_edit_run = None;
-        self.history.record_inert(HistoryStep::Pick(marker));
+        let dropped = self.history.record_inert(HistoryStep::Pick(marker));
+        self.note_trimmed(dropped.as_ref().and_then(HistoryStep::group));
     }
 
     /// The marker on top of the undo (`undo`) or redo stack, if the next step
@@ -218,7 +220,10 @@ impl Engine {
             return false;
         };
         self.field_edit_run = None;
-        self.history.step(HistoryStep::Pick(marker), undo).is_some()
+        let pushed_out = self.group_pushed_out(undo);
+        let moved = self.history.step(HistoryStep::Pick(marker), undo).is_some();
+        self.note_trimmed(pushed_out);
+        moved
     }
 
     /// [`Engine::pass_class_pick`] for a marker the caller found dead: it
@@ -229,9 +234,24 @@ impl Engine {
             return false;
         };
         self.field_edit_run = None;
-        self.history
+        let pushed_out = self.group_pushed_out(undo);
+        let moved = (self.history)
             .step(HistoryStep::Pick(marker.dead()), undo)
-            .is_some()
+            .is_some();
+        self.note_trimmed(pushed_out);
+        moved
+    }
+
+    /// Take the marker on top of the undo stack off the timeline as if the
+    /// pick never happened (`revert` of the command's group that made it,
+    /// #4078): no redo brings it back. `false` when the top step is not a
+    /// marker.
+    pub fn discard_class_pick(&mut self) -> bool {
+        if !self.pass_class_pick(true) {
+            return false;
+        }
+        self.history.discard_top();
+        true
     }
 
     /// The steps one way from the top, newest first: `None` for an edit of
@@ -268,6 +288,14 @@ impl Engine {
         None
     }
 
+    /// Whether a pick marker of project `project` naming one of `steps` is
+    /// on either stack (#4078): the sheet's share of a grouped class step.
+    pub fn holds_class_pick(&self, project: u32, steps: &[crate::NetClassStepId]) -> bool {
+        (self.history.states())
+            .filter_map(HistoryStep::marker)
+            .any(|marker| marker.project == project && steps.contains(&marker.step))
+    }
+
     /// Is there an edit of the sheet (not just a marker) to undo or redo?
     pub fn has_document_step(&self, undo: bool) -> bool {
         self.steps_from_top(undo).any(|marker| marker.is_none())
@@ -290,7 +318,46 @@ impl Engine {
     /// Lowering it drops the oldest steps at once; a save point that falls
     /// off the bottom is gone, so the sheet stays dirty until the next save.
     pub fn set_undo_depth(&mut self, depth: usize) {
+        let cap = depth.max(1);
+        let far = |steps: &[HistoryStep]| {
+            let cut = steps.len().saturating_sub(cap);
+            steps[..cut]
+                .iter()
+                .filter_map(HistoryStep::group)
+                .collect::<Vec<_>>()
+        };
+        let mut dropped = far(self.history.undo_steps());
+        dropped.extend(far(self.history.redo_steps()));
         self.history.set_cap(depth);
+        self.note_trimmed(dropped);
+    }
+
+    /// Whether the undo depth took older entries of `group` while the
+    /// history still holds newer ones (#4166): it cannot go back whole.
+    pub fn is_group_trimmed(&self, group: UndoGroupId) -> bool {
+        self.trimmed_groups.contains(&group) && self.holds_group(group)
+    }
+
+    /// The group of the entry a step about to land on the other stack (the
+    /// redo stack for an undo) pushes off its far end, if it is full.
+    fn group_pushed_out(&self, undo: bool) -> Option<UndoGroupId> {
+        let stack = if undo {
+            self.history.redo_steps()
+        } else {
+            self.history.undo_steps()
+        };
+        let full = stack.len() >= self.history.cap();
+        stack.first().filter(|_| full).and_then(HistoryStep::group)
+    }
+
+    /// `dropped`, the groups of entries the history just let go, are
+    /// trimmed where it still holds an entry of them (#4166).
+    fn note_trimmed(&mut self, dropped: impl IntoIterator<Item = UndoGroupId>) {
+        for group in dropped {
+            if self.holds_group(group) {
+                self.trimmed_groups.insert(group);
+            }
+        }
     }
 
     /// Whether any undo entry still belongs to `group`.
@@ -427,6 +494,7 @@ impl Engine {
         let redo_snapshot = self.swap_in_snapshot(entry.snapshot);
         let redo_snapshot =
             SheetSnapshot::capture(redo_snapshot, last_snapshot(self.history.redo_steps()));
+        let pushed_out = self.group_pushed_out(true);
         self.history.finish_step(
             HistoryStep::Edit(Box::new(HistoryEntry {
                 snapshot: redo_snapshot,
@@ -436,6 +504,7 @@ impl Engine {
             })),
             true,
         );
+        self.note_trimmed(pushed_out);
         Ok(Some(patch_pair))
     }
 
@@ -443,6 +512,9 @@ impl Engine {
     /// not land on the redo stack. For a grouped run that failed halfway and
     /// was reported as never having happened, so no Redo can bring half of it
     /// back. `None` (nothing changed) when the top entry is not `group`'s.
+    /// A value being typed lands after it as its own step; one the undone
+    /// sheet refuses is dropped with a notice, so `Err` means nothing moved
+    /// (#4176).
     pub fn discard_undo_group_top(
         &mut self,
         group: UndoGroupId,
@@ -459,12 +531,73 @@ impl Engine {
             }
         };
         self.history.discard_top();
-        self.land_set_aside_edit(typed, patch_pair)
+        let landed = self.land_set_aside_edit(typed, patch_pair)?;
+        #[cfg(any(test, feature = "test-support"))]
+        self.take_discard_fault()?;
+        Ok(landed)
+    }
+
+    /// [`Self::discard_undo_group_top`] for every entry of `group` on top:
+    /// a value being typed is set aside once and lands after the last of
+    /// them, never between two of them, so it cannot stop the take-back
+    /// part-way (#4176). The patch covers every step and the landed value;
+    /// `None` when the top entry is not `group`'s. `Err` means nothing
+    /// moved, apart from a fault [`Self::fail_next_discard`] planted, which
+    /// fires after the first step went.
+    pub fn discard_undo_group(
+        &mut self,
+        group: UndoGroupId,
+    ) -> Result<Option<PatchPair>, EngineError> {
+        if self.next_undo_group() != Some(group) {
+            return Ok(None);
+        }
+        let typed = self.set_aside_live_edit();
+        let mut undone: Option<PatchPair> = None;
+        while self.next_undo_group() == Some(group) {
+            let step = match self.undo() {
+                Ok(Some(step)) => step,
+                Ok(None) => break,
+                Err(error) => {
+                    self.land_set_aside_edit(typed, undone)?;
+                    return Err(error);
+                }
+            };
+            self.history.discard_top();
+            undone = joined_patches(undone, Some(step));
+            #[cfg(any(test, feature = "test-support"))]
+            if let Err(error) = self.take_discard_fault() {
+                self.land_set_aside_edit(typed, undone)?;
+                return Err(error);
+            }
+        }
+        self.land_set_aside_edit(typed, undone)
+    }
+
+    /// Test seam (#4176): the next [`Self::discard_undo_group_top`],
+    /// [`Self::discard_undo_group`] or [`Self::discard_undo_top`] undoes and
+    /// drops a step, then reads as an error, so a caller's handling of a
+    /// discard that failed after the sheet moved can be tested. Product code
+    /// never calls it.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fail_next_discard(&mut self) {
+        self.discard_fault = true;
+    }
+
+    /// The fault [`Self::fail_next_discard`] planted, once.
+    #[cfg(any(test, feature = "test-support"))]
+    fn take_discard_fault(&mut self) -> Result<(), EngineError> {
+        if std::mem::take(&mut self.discard_fault) {
+            return Err(EngineError::ItemLocked {
+                references: vec!["a drawing (a discard fault planted by a test)".to_string()],
+                action: "edited",
+            });
+        }
+        Ok(())
     }
 
     /// [`Self::discard_undo_group_top`] for a run that stamped no group: the
     /// caller knows the top entry is the one it just recorded. `None` when
-    /// there was nothing to undo.
+    /// there was nothing to undo. `Err` only when nothing moved (#4176).
     pub fn discard_undo_top(&mut self) -> Result<Option<PatchPair>, EngineError> {
         // An open drawing-field edit is the user's typing, not the step to
         // discard: it lands as its own step after the discard.
@@ -479,7 +612,10 @@ impl Engine {
         if patch_pair.is_some() {
             self.history.discard_top();
         }
-        self.land_set_aside_edit(typed, patch_pair)
+        let landed = self.land_set_aside_edit(typed, patch_pair)?;
+        #[cfg(any(test, feature = "test-support"))]
+        self.take_discard_fault()?;
+        Ok(landed)
     }
 
     pub fn redo(&mut self) -> Result<Option<PatchPair>, EngineError> {
@@ -501,6 +637,7 @@ impl Engine {
         let undo_snapshot = self.swap_in_snapshot(entry.snapshot);
         let undo_snapshot =
             SheetSnapshot::capture(undo_snapshot, last_snapshot(self.history.undo_steps()));
+        let pushed_out = self.group_pushed_out(false);
         self.history.finish_step(
             HistoryStep::Edit(Box::new(HistoryEntry {
                 snapshot: undo_snapshot,
@@ -510,6 +647,7 @@ impl Engine {
             })),
             false,
         );
+        self.note_trimmed(pushed_out);
         Ok(Some(patch_pair))
     }
 
@@ -559,12 +697,14 @@ impl Engine {
             Some(opened) => crate::provenance::StepStamp::opened_at(opened, self.revision),
             None => crate::provenance::StepStamp::recorded(self.revision),
         };
-        self.history
+        let dropped = self
+            .history
             .record(HistoryStep::Edit(Box::new(HistoryEntry {
                 snapshot,
                 patch_pair,
                 group,
                 stamp,
             })));
+        self.note_trimmed(dropped.as_ref().and_then(HistoryStep::group));
     }
 }

@@ -142,7 +142,7 @@ the same items, with the client name `"signex-cli"`.
 | `signex_cli::confine::{confine, resolve, canonical}` | Resolve a path through links and `..` and refuse one outside the roots. |
 | `signex_cli::named_document_paths(policy, roots, approved, hide_path, resolve)` | The files a command's `document` operands name, each resolved by the app and confined. |
 | `signex_cli::authorize_edits(policy, base, roots, approved, resolve)` | Authorizes each edit of an `apply_edits` call as a command of its own. |
-| `signex_cli::scrub_command(meta, data, inside)` | An answer without what names a file `inside` refuses, judged by the keys the command's catalog row declares (`CommandMetadata::path_keys`). `scrub_data` does the same for an answer whose command is not known, using every row's keys; `scrub_changed` filters a `changed` list. |
+| `signex_cli::scrub_command(meta, data, inside)` | An answer without what names a file `inside` refuses, judged by the keys the command's catalog row declares (`CommandMetadata::path_keys`). `scrub_data` does the same for an answer whose command is not known, using every row's keys except the shapes judged only by their own command (`EntryFiles`, `PathString`, `FolderLines`: a top-level `file` means another thing in another answer); `scrub_changed` filters a `changed` list. The `results` of an `apply_edits` or `preview_edits` answer, each edit's own answer, are judged by the attached run itself against each edit's command; that step is not public API. |
 
 ```rust
 let connection = peer.connect()?; // sends `policy.mode`, see above

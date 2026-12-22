@@ -247,6 +247,7 @@ fn a_check_report_renders_its_notes_with_the_renderer_it_is_given() {
         skipped_drawings: Vec::new(),
         edge_unchecked: None,
         failed_fills: Vec::new(),
+        edge_rules_unchecked: Vec::new(),
     };
     let b = board(vec![], vec![], vec![]);
     let names = BTreeMap::new();

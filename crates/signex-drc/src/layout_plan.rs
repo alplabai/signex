@@ -364,7 +364,8 @@ fn pours(plan: &LayoutPlan, input: &PlanInput) -> StageStatus {
 }
 
 /// Checks: the board's current DRC run has no open finding of the rules
-/// named (every rule when none is), and no requirement is named, since the
+/// named (every rule when none is) and left none of them unchecked for want
+/// of an outline (#4095), and no requirement is named, since the
 /// requirements are checked by `check_requirements`, which this does not
 /// run.
 fn checks(plan: &LayoutPlan, input: &PlanInput) -> StageStatus {
@@ -411,12 +412,25 @@ fn checks(plan: &LayoutPlan, input: &PlanInput) -> StageStatus {
     for (rule, n) in &open {
         reasons.push(format!("{rule}: {n} open findings"));
     }
+    // A board with no outline left its edge rules unchecked (#4095): a gap
+    // no waiver clears, so the stage is not done until a run with an
+    // outline checks them.
+    let unchecked: Vec<&str> = (report.edge_rules_unchecked.iter())
+        .map(String::as_str)
+        .filter(|rule| in_scope(rule))
+        .collect();
+    if !unchecked.is_empty() {
+        reasons.push(format!(
+            "the board has no outline, so these edge rules were not checked: {}",
+            unchecked.join(", ")
+        ));
+    }
     for id in &stage.requirements {
         reasons.push(format!(
             "requirement `{id}` is checked by check_requirements, which layout_plan_status does not run"
         ));
     }
-    let state = if !open.is_empty() || unknown_rule {
+    let state = if !open.is_empty() || unknown_rule || !unchecked.is_empty() {
         StageState::Failing
     } else if !stage.requirements.is_empty() {
         StageState::NotStarted

@@ -169,7 +169,7 @@ default_scale_const crates/signex-app/src/kit/code_field.rs 2
 default_scale_const crates/signex-app/src/kit/confirm.rs 1
 default_scale_const crates/signex-app/src/kit/dialog_footer.rs 2
 default_scale_const crates/signex-app/src/kit/dialog_header.rs 2
-default_scale_const crates/signex-app/src/kit/dropdown.rs 2
+default_scale_const crates/signex-app/src/kit/dropdown.rs 1
 default_scale_const crates/signex-app/src/kit/empty_state.rs 1
 default_scale_const crates/signex-app/src/kit/entry_field.rs 2
 default_scale_const crates/signex-app/src/kit/error_line.rs 2
@@ -685,9 +685,8 @@ scale_const_use crates/signex-app/src/app/view/board_sketch_dxf/mod.rs 24
 scale_const_use crates/signex-app/src/app/view/board_sketch_dxf/preview.rs 13
 scale_const_use crates/signex-app/src/app/view/checkout_overlay.rs 5
 scale_const_use crates/signex-app/src/app/view/chrome/graphite.rs 1
-scale_const_use crates/signex-app/src/app/view/chrome/item_faces.rs 1
-scale_const_use crates/signex-app/src/app/view/chrome/item_sizes.rs 2
-scale_const_use crates/signex-app/src/app/view/chrome/items.rs 3
+scale_const_use crates/signex-app/src/app/view/chrome/item_sizes.rs 1
+scale_const_use crates/signex-app/src/app/view/chrome/items.rs 2
 scale_const_use crates/signex-app/src/app/view/chrome/unsaved_pill.rs 7
 scale_const_use crates/signex-app/src/app/view/context_menu/components_row.rs 7
 scale_const_use crates/signex-app/src/app/view/context_menu/grid_preview.rs 7
@@ -844,7 +843,6 @@ scale_const_use crates/signex-app/src/kit/code_field.rs 9
 scale_const_use crates/signex-app/src/kit/confirm.rs 1
 scale_const_use crates/signex-app/src/kit/dialog_footer.rs 10
 scale_const_use crates/signex-app/src/kit/dialog_header.rs 3
-scale_const_use crates/signex-app/src/kit/dropdown.rs 15
 scale_const_use crates/signex-app/src/kit/empty_state.rs 1
 scale_const_use crates/signex-app/src/kit/entry_field.rs 6
 scale_const_use crates/signex-app/src/kit/error_line.rs 7
@@ -1255,7 +1253,7 @@ scale_const_use crates/signex-app/src/status_bar/board/layer_popover.rs 1
 scale_const_use crates/signex-app/src/status_bar/board/selection_popover.rs 2
 scale_const_use crates/signex-app/src/status_bar/board/unrouted_popover.rs 1
 scale_const_use crates/signex-app/src/status_bar/clusters.rs 7
-scale_const_use crates/signex-app/src/status_bar/graphite.rs 30
+scale_const_use crates/signex-app/src/status_bar/graphite.rs 29
 scale_const_use crates/signex-app/src/status_bar/grid_popover.rs 33
 scale_const_use crates/signex-app/src/status_bar/variant/anchor.rs 4
 scale_const_use crates/signex-app/src/status_bar/variant/mod.rs 16
@@ -1303,8 +1301,8 @@ scale_derived_const crates/signex-app/src/app/project_tab/table.rs 4
 scale_derived_const crates/signex-app/src/app/project_tab/version_control/view.rs 1
 scale_derived_const crates/signex-app/src/app/view/board_3d/legend.rs 1
 scale_derived_const crates/signex-app/src/app/view/board_3d/mod.rs 1
-scale_derived_const crates/signex-app/src/app/view/chrome/item_sizes.rs 2
-scale_derived_const crates/signex-app/src/app/view/chrome/items.rs 2
+scale_derived_const crates/signex-app/src/app/view/chrome/item_sizes.rs 1
+scale_derived_const crates/signex-app/src/app/view/chrome/items.rs 1
 scale_derived_const crates/signex-app/src/app/view/chrome/unsaved_pill.rs 5
 scale_derived_const crates/signex-app/src/app/view/context_menu/placement.rs 1
 scale_derived_const crates/signex-app/src/app/view/dialogs/annotate/change_list.rs 6

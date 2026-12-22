@@ -58,16 +58,16 @@ impl Signex {
         move_placed(self, item, at, keep_wires, wiring)
     }
 
-    /// Run `command` through the drag's gateway and answer for `item` with
-    /// `moved_wires`, `removed_wires` and `fallbacks`: the report a move and
-    /// a rotation both give. A refusal's Messages line is the gateway's
-    /// single-command line, `Engine command failed: ..`.
+    /// Run `commands` through the drag's gateway, as one undo step, and
+    /// answer for `item` with `moved_wires`, `removed_wires` and `fallbacks`:
+    /// the report a move and a rotation both give. A refusal's Messages line
+    /// is the gateway's, `Engine command failed: ..`.
     pub(super) fn apply_reporting_wires(
         &mut self,
         item: SelectedItem,
-        command: signex_engine::Command,
+        commands: Vec<signex_engine::Command>,
     ) -> Result<Value, PlacedRefusal> {
-        apply_reporting_wires(self, item, command)
+        apply_reporting_wires(self, item, commands)
     }
 }
 
@@ -84,23 +84,26 @@ fn move_placed(
         .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
     let command = signex_engine::move_to_command(engine.document(), &item, at, keep_wires, wiring)
         .ok_or_else(|| PlacedRefusal::new("this object has no position to set"))?;
-    app.apply_reporting_wires(item, command)
+    app.apply_reporting_wires(item, vec![command])
 }
 
 fn apply_reporting_wires(
     app: &mut Signex,
     item: SelectedItem,
-    command: signex_engine::Command,
+    mut commands: Vec<signex_engine::Command>,
 ) -> Result<Value, PlacedRefusal> {
     let engine = app
         .document_state
         .edit_engine()
         .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
     let before = engine.document().wires.clone();
-    if let Some(reason) = engine.lock_refusal(&command) {
+    if let Some(reason) = commands.iter().find_map(|c| engine.lock_refusal(c)) {
         return Err(PlacedRefusal::new(reason));
     }
-    let (outcome, reason, notices) = app.apply_engine_command_noticing(command, true, true);
+    let (outcome, reason, notices) = match commands.len() {
+        1 => app.apply_engine_command_noticing(commands.remove(0), true, true),
+        _ => app.apply_engine_commands_noticing(commands, true, true),
+    };
     if outcome == Applied::Failed {
         return Err(PlacedRefusal {
             reason: reason.unwrap_or_else(|| "the engine refused the edit".into()),
@@ -156,7 +159,10 @@ fn fallback(notice: &EngineNotice) -> Value {
         EngineNotice::NetParameterUnnamed { net, name } => {
             ("net_parameter_unnamed", vec![net.clone(), name.clone()])
         }
-        EngineNotice::TypedDrawingEditDropped => ("typed_drawing_edit_dropped", Vec::new()),
+        // #4176: the same kind for a client; the person's line differs.
+        EngineNotice::TypedDrawingEditDropped | EngineNotice::TypedDrawingEditRefused => {
+            ("typed_drawing_edit_dropped", Vec::new())
+        }
         EngineNotice::GripEndLeft { at } => {
             return json!({ "kind": "grip_end_left", "at": [at.x, at.y], "message": message });
         }

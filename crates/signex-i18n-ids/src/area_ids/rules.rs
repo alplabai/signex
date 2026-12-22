@@ -25,6 +25,7 @@ define_ids! {
     RULES_BLANK_NO_OBJECTS = "rules-blank-no-objects";
     RULES_BLANK_OFF = "rules-blank-off";
     RULES_BLANK_PASSES = "rules-blank-passes";
+    RULES_BLANK_EDGE_NOT_CHECKED = "rules-blank-edge-not-checked";
     RULES_BLANK_NO_BOARD = "rules-blank-no-board";
     RULES_FLAG_SHADOWED = "rules-flag-shadowed";
     RULES_FLAG_CONFLICT = "rules-flag-conflict";

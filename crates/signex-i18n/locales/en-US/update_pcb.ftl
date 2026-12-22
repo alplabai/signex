@@ -163,6 +163,17 @@ new-pcb-exists = A file named { $file } is already in the project folder.
 new-pcb-check-failed = Could not check whether { $file } is already in the project folder: { $why }
 new-pcb-no-project = Open a project to add a PCB to it.
 new-pcb-created = Created { $board } in { $project }. It is written when you save it.
+# A board a command client made behind the person's tab (#4168). $client
+# names the client, e.g. "command client, pid 12, client bringup".
+new-pcb-created-behind = Created { $board } in { $project } behind your tab, asked by { $client }. It is written when you save it.
+# Why a command client's `new_pcb_document behind=true` made no board (#4168).
+new-pcb-behind-read-only = `new_pcb_document`: the project { $project } opened read-only (a newer format), so no board is added to it
+new-pcb-behind-name-on-disk = `new_pcb_document`: the name { $board } is taken: a file of that name is in the project folder; nothing was made
+new-pcb-behind-name-open = `new_pcb_document`: the name { $board } is taken: a board of that name is open; nothing was made
+new-pcb-behind-not-made = `new_pcb_document` made no board; Messages says why
+# The project closed between the request and the board's existence check;
+# opened again, it is another project.
+new-pcb-behind-project-closed = `new_pcb_document`: the project was closed before the board was made; nothing was made
 # The toast of Add PCB made from the project setup without the dialog
 # (#3475). $setup is the setup's summary line, as the New PCB dialog shows it.
 new-pcb-created-from-setup = { $board } created from project setup: { $setup }

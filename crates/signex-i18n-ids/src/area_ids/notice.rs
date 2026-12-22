@@ -154,6 +154,7 @@ define_ids! {
     NOTICE_EDIT_GROUP_REDO_BLOCKED = "notice-edit-group-redo-blocked";
     NOTICE_EDIT_GROUP_UNDO_OUT_OF_REACH = "notice-edit-group-undo-out-of-reach";
     NOTICE_EDIT_GROUP_REDO_OUT_OF_REACH = "notice-edit-group-redo-out-of-reach";
+    NOTICE_EDIT_GROUP_UNDO_TRIMMED = "notice-edit-group-undo-trimmed";
     NOTICE_LOAD_NOT_INSTALLED = "notice-load-not-installed";
     NOTICE_LOAD_RESTORE_ENGINE_FAILED = "notice-load-restore-engine-failed";
     // chrome-copy-help

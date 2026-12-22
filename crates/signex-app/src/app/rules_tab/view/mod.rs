@@ -99,6 +99,7 @@ impl<'a> Frame<'a> {
                 stale: false,
                 results,
                 used,
+                ..
             } if used.get(&row.name) == row.compiled.as_ref() => {
                 Some(results.get(&row.id()).copied().unwrap_or_default())
             }
@@ -141,7 +142,9 @@ impl<'a> Frame<'a> {
             }
             // A rule the compiler refused is not applied, so not checked.
             Checked::Ran { .. } if row.compiled.is_none() => Some(ids::RULES_BLANK_NOT_CHECKED),
-            Checked::Ran { results, .. } => {
+            Checked::Ran {
+                results, unchecked, ..
+            } => {
                 let scope = self
                     .state
                     .analysis
@@ -149,6 +152,10 @@ impl<'a> Frame<'a> {
                     .and_then(|a| a.scope.get(&row.name));
                 if scope == Some(&0) {
                     return Some(ids::RULES_BLANK_NO_OBJECTS);
+                }
+                // An edge rule the run could not check is no pass (#4095).
+                if unchecked.contains(&row.id()) {
+                    return Some(ids::RULES_BLANK_EDGE_NOT_CHECKED);
                 }
                 let passes = results.get(&row.id()).is_none_or(|r| r.violations == 0);
                 passes.then_some(ids::RULES_BLANK_PASSES)

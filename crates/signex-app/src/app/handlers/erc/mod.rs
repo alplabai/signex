@@ -16,6 +16,8 @@ mod annotate_lease_tests;
 #[cfg(test)]
 mod annotate_mixed_versions_tests;
 #[cfg(test)]
+mod annotate_outside_run_tests;
+#[cfg(test)]
 mod annotate_parked_tests;
 mod annotate_pass;
 mod annotate_placements;

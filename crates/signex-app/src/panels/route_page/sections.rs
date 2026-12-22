@@ -111,6 +111,7 @@ pub(super) fn conflict<'a>(ctx: &'a PanelContext, f: &'a RoutePageFacts) -> Elem
         .map_or_else(String::new, |m| m.label.clone());
     let list = crate::kit::dropdown_menu(
         &ctx.tokens,
+        ctx.text_scale,
         DropdownMenu {
             items: conflict_items(ctx, &f.modes),
             shown: UserText::new(shown).into(),

@@ -36,7 +36,7 @@ pub(super) fn doc(dir: &Path) -> String {
 }
 
 /// A library at `root` with one part `R-1`; its id.
-fn library_on_disk(root: &Path) -> Uuid {
+pub(super) fn library_on_disk(root: &Path) -> Uuid {
     let manifest = SnxlibManifest {
         format: FORMAT_TOKEN.into(),
         library_id: Uuid::now_v7(),
@@ -98,7 +98,7 @@ pub(super) fn two_projects(dir_a: &Path, dir_b: &Path) -> (Signex, Uuid, Uuid) {
     (app, id_a, id_b)
 }
 
-fn args_of(id: &str, operands: &[String]) -> (AppCommandId, CommandArgs) {
+pub(super) fn args_of(id: &str, operands: &[String]) -> (AppCommandId, CommandArgs) {
     let command = AppCommandId::new(id).expect("a catalog id");
     let refs: Vec<&str> = operands.iter().map(String::as_str).collect();
     let args = CommandArgs::parse_operands(&command, &refs).expect("operands parse");
@@ -507,7 +507,7 @@ fn folder_bytes(dir: &Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
 }
 
 /// A row command run as a headless run runs it.
-fn run_headless(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
+pub(super) fn run_headless(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
     let command = AppCommandId::new(id).expect("a catalog id");
     let args = CommandArgs::parse_operands(&command, operands).expect("operands parse");
     app.run_headless_command_in_test(&command, args).0
@@ -856,4 +856,104 @@ fn document_info_lists_the_libraries_a_project_declares() {
     let project_q = projects.iter().find(|x| x.path == q).expect("Q");
     assert!(app.project_libraries_in_scope(project_p, &scoped));
     assert!(!app.project_libraries_in_scope(project_q, &scoped));
+}
+
+/// A headless run on P (folder `inside`) whose project file also lists the
+/// mounted library `Outside` in `outside`, by its absolute path. Returns
+/// P's library id and the outside one's, and the outside `.snxlib` path.
+pub(super) fn run_with_an_outside_library(
+    inside: &Path,
+    outside: &Path,
+) -> (Signex, Uuid, Uuid, String) {
+    let (mut app, id_p) = project_with_a_relative_library(inside);
+    let file = outside.join("Outside.snxlib");
+    let id_out = library_on_disk(&file);
+    app.library.open_library(file.clone()).expect("Outside");
+    let libraries = &mut app.library.open_libraries;
+    let mounted = libraries.iter_mut().find(|l| l.library_id == id_out);
+    let mounted = mounted.expect("mounted");
+    mounted.display_name = "Outside".into();
+    let file = mounted.root.display().to_string();
+    let listed = entry(&file, id_out);
+    app.document_state.projects[0].data.libraries.push(listed);
+    app.document_state.active_path = None;
+    app.scope_libraries_to_run(inside.join("P.snxprj"));
+    (app, id_p, id_out, file)
+}
+
+/// Run folders judged as the runner does: links followed, so a path is held
+/// when it resolves inside one of `folders`.
+pub(super) fn hold_only(app: &mut Signex, folders: &[&Path]) {
+    let resolved = folders.iter().map(std::fs::canonicalize);
+    let folders: Vec<std::path::PathBuf> = resolved.collect::<Result<_, _>>().expect("folders");
+    app.limit_reads_to_run_folders(move |path| {
+        let held = std::fs::canonicalize(path);
+        held.is_ok_and(|path| folders.iter().any(|folder| path.starts_with(folder)))
+    });
+}
+
+/// A headless run's command client reads no library outside the run's
+/// folders: the outside library is refused by id, by absolute path and by
+/// its name, with the run's own reason, and is left out of every set of
+/// libraries a read or a copy takes. P's own library still reads. The run's
+/// project file lists the library's path, so the reason gives its folder.
+#[test]
+fn a_headless_run_reads_no_library_outside_its_folders() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mut app, id_p, id_out, file) = run_with_an_outside_library(a.path(), b.path());
+    hold_only(&mut app, &[a.path()]);
+    let project = format!("document={}", a.path().join("P.snxprj").display());
+    let (_, read) = args_of("query_library", &["library=x".into(), project]);
+    let folder = Path::new(&file).parent().expect("a folder").display();
+    let refused = format!(
+        "library `Outside` ({id_out}) is outside the folders this run was given; give its \
+         folder with `--allow-path {folder}`"
+    );
+
+    for named in [id_out.to_string(), file.clone(), "Outside".to_string()] {
+        let found = app.open_library_named(&named, &read).map(|l| l.library_id);
+        assert_eq!(found, Err(refused.clone()), "{named}");
+    }
+    for named in [id_p.to_string(), "libs/Parts".to_string()] {
+        let found = app.open_library_named(&named, &read).map(|l| l.library_id);
+        assert_eq!(found, Ok(id_p), "{named}");
+    }
+    let searched = app.library_scope_ids(&read).expect("a narrowed set");
+    assert!(searched.contains(&id_p) && !searched.contains(&id_out));
+    let copied = app.scoped_open_library_roots(&read);
+    assert!(copied.iter().any(|(id, _)| *id == id_p), "{copied:?}");
+    assert!(!copied.iter().any(|(id, _)| *id == id_out), "{copied:?}");
+    let project = app.document_state.projects.first();
+    let placed = app.client_project_library_ids(project).expect("a set");
+    assert!(!placed.contains(&id_out), "{placed:?}");
+    assert!(app.library_id_outside_run(id_out));
+    assert!(!app.library_id_outside_run(id_p));
+    // A check of the project still reads every library it lists.
+    let checked = app.checked_library_roots(&read);
+    assert!(checked.iter().any(|(id, _)| *id == id_out), "{checked:?}");
+
+    // Its folder allowed: read like P's own.
+    hold_only(&mut app, &[a.path(), b.path()]);
+    let found = app.open_library_named(&id_out.to_string(), &read);
+    assert_eq!(found.map(|l| l.library_id), Ok(id_out));
+}
+
+/// Without run folders (the window, an attached run, a run before
+/// `limit_reads_to_run_folders`) the same outside library is read by id,
+/// path and name, and no library set is narrowed.
+#[test]
+fn without_run_folders_every_open_library_is_read() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (app, _, id_out, file) = run_with_an_outside_library(a.path(), b.path());
+    let project = format!("document={}", a.path().join("P.snxprj").display());
+    let (_, read) = args_of("query_library", &["library=x".into(), project]);
+
+    for named in [id_out.to_string(), file, "Outside".to_string()] {
+        let found = app.open_library_named(&named, &read).map(|l| l.library_id);
+        assert_eq!(found, Ok(id_out), "{named}");
+    }
+    assert_eq!(app.library_scope_ids(&read), None);
+    let copied = app.scoped_open_library_roots(&read);
+    assert!(copied.iter().any(|(id, _)| *id == id_out), "{copied:?}");
+    assert!(!app.library_id_outside_run(id_out));
 }

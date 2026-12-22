@@ -53,6 +53,7 @@ fn saved(path: &Path) -> Message {
         sequence: 0,
         result: Ok(crate::persist::SaveOutcome::Written),
         recovery_hold: None,
+        run_inside: None,
     }))
 }
 

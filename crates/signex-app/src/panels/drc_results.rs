@@ -480,6 +480,10 @@ fn notices<'a>(
         let words = t!(i18n, ids::DRC_PANEL_EDGE_NOT_CHECKED);
         col = col.push(see_messages(ctx, words));
     }
+    if drc.outline_missing {
+        let words = t!(i18n, ids::DRC_PANEL_NO_OUTLINE);
+        col = col.push(see_messages(ctx, words));
+    }
     if drc.skipped > 0 {
         let words = t!(i18n, ids::DRC_SKIPPED, "count" => drc.skipped);
         col = col.push(banner(
@@ -506,7 +510,8 @@ fn notices<'a>(
     if let Some(note) = default_clearance(ctx, drc) {
         col = col.push(note);
     }
-    if drc.rows.is_empty() && drc.skipped == 0 && drc.skipped_keepouts == 0 && !drc.edge_unchecked {
+    let unchecked = drc.edge_unchecked || drc.outline_missing;
+    if drc.rows.is_empty() && drc.skipped == 0 && drc.skipped_keepouts == 0 && !unchecked {
         col = col.push(banner(
             Tone::Ok,
             notice(t!(i18n, ids::DRC_CLEAN), None, tokens),

@@ -17,6 +17,7 @@ mod restore_board;
 mod revert;
 mod revert_edits;
 mod revert_older;
+mod revert_projects;
 mod revert_several;
 mod single;
 mod step_label;

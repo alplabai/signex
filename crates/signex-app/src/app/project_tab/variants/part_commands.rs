@@ -20,6 +20,7 @@ use signex_types::project::{
 
 use super::super::commands::{Ran, refused, variants_edit, variants_unchanged};
 use super::cells::{copy_name, fit_repeats_sheets, sheet_fits_in};
+use super::read::PartsReadNow;
 use super::read_failed;
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
@@ -51,6 +52,9 @@ struct NamedPart {
     variant: String,
     matrix: VariantMatrix,
     row: usize,
+    /// Why the read left a project sheet out in a headless run: an edit of
+    /// every channel's copy is refused with it.
+    outside: Option<String>,
 }
 
 impl NamedPart {
@@ -73,9 +77,10 @@ fn named_part(app: &mut Signex, args: &CommandArgs) -> Result<NamedPart, Ran> {
     let Some(loaded) = app.document_state.project_by_id(project) else {
         return Err(refused("the project is no longer open"));
     };
-    let matrix = app
+    let read = app
         .read_variant_parts_now(loaded)
         .map_err(|why| refused(read_failed(&I18n::en_us(), &why).to_string()))?;
+    let (matrix, outside) = (read.matrix, read.outside);
     let Some(row) = matrix
         .rows
         .iter()
@@ -89,6 +94,7 @@ fn named_part(app: &mut Signex, args: &CommandArgs) -> Result<NamedPart, Ran> {
         variant,
         matrix,
         row,
+        outside,
     })
 }
 
@@ -133,7 +139,8 @@ fn every_channel(args: &CommandArgs) -> Result<bool, Ran> {
 
 /// The parts an edit names: the copy `named` lists, or every channel's copy
 /// of it; refused for every channel of a part on a sheet that is not
-/// repeated.
+/// repeated, and in a headless run whose read left a project sheet out, as
+/// a copy placed through that sheet would not be set.
 fn edited_parts(named: &NamedPart, every_channel: bool) -> Result<Vec<PartRef>, Ran> {
     if !every_channel {
         return Ok(vec![named.part_ref()]);
@@ -144,6 +151,9 @@ fn edited_parts(named: &NamedPart, every_channel: bool) -> Result<Vec<PartRef>, 
             reason.arg("designator", named.row().designator.clone()),
         ));
     };
+    if let Some(why) = &named.outside {
+        return Err(refused(why.clone()));
+    }
     Ok(named
         .matrix
         .channel_copies(&channel.part)
@@ -357,7 +367,11 @@ pub(crate) fn project_duplicate_variant(app: &mut Signex, args: &CommandArgs) ->
         (BASE_VARIANT.to_string(), Vec::new())
     } else {
         match app.read_variant_parts_now(project) {
-            Ok(matrix) => (from.to_string(), sheet_fits_in(&matrix, Some(from))),
+            // A sheet left out would give the copy Base's fit for its parts.
+            Ok(PartsReadNow {
+                outside: Some(why), ..
+            }) => return refused(why),
+            Ok(read) => (from.to_string(), sheet_fits_in(&read.matrix, Some(from))),
             Err(why) => return refused(read_failed(&I18n::en_us(), &why).to_string()),
         }
     };

@@ -496,6 +496,7 @@ fn a_read_landing_on_a_dirty_parked_engine_keeps_its_edits() {
             sheet: Box::new(stale),
             disk: crate::persist::DiskRead::of_bytes(b""),
         })),
+        None,
     );
 
     let refs: Vec<String> = app.document_state.engines[&child]

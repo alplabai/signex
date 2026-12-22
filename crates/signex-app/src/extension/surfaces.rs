@@ -6,15 +6,16 @@
 use std::collections::BTreeMap;
 
 use iced::widget::Space;
-use iced::{Element, Widget as _};
+use iced::{Element, Task, Widget as _};
 
 use super::points::{
-    ActiveBarRow, ExtensionPanelKind, FullWindowSurfaceKind, MenuRow, PcbBarGroup, Preferences,
-    StartScreenSlot,
+    ActiveBarRow, ExtensionPanelKind, FullWindowSurfaceKind, FullWindowSurfaceLeft, MenuRow,
+    PcbBarGroup, Preferences, StartScreenSlot,
 };
 use super::{
     ExtensionHost, ExtensionMsg, PanelHeader, PreferenceValues, StatusReadout, ViewContext,
 };
+use crate::app::Message;
 use crate::keymap::{AppCommandId, ExtensionCommandName, ExtensionCommandNames};
 use signex_i18n::MessageId;
 
@@ -104,6 +105,33 @@ impl ExtensionHost {
     pub fn full_window_surface(&self, key: &str) -> Option<FullWindowSurfaceKind> {
         self.points()
             .find_map(|points| points.full_window.find(key))
+    }
+
+    /// Tell the full-window surface `kind` it is no longer on screen
+    /// (#4178): its own view `update` receives a [`FullWindowSurfaceLeft`],
+    /// and the task it returns passes the guard. A kind no installed
+    /// extension registered is told nothing.
+    pub(crate) fn full_window_surface_left(
+        &mut self,
+        kind: FullWindowSurfaceKind,
+    ) -> Task<Message> {
+        let from_agent = self.agent_origin;
+        let Some(entry) = self
+            .installed
+            .iter_mut()
+            .find(|entry| entry.points.full_window.find(kind.key()) == Some(kind))
+        else {
+            return Task::none();
+        };
+        let message = ExtensionMsg::for_view(
+            entry.id.clone(),
+            kind.key(),
+            FullWindowSurfaceLeft::new(kind),
+        );
+        let Some(view) = entry.points.full_window.view_mut(kind.key()) else {
+            return Task::none();
+        };
+        super::task_guard::guard(view.update(message), from_agent, &entry.id)
     }
 
     /// Draw the full-window surface `kind`. A kind no installed extension

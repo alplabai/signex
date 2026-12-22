@@ -614,11 +614,13 @@ fn every_query_answer_is_filtered_to_the_runs_folders() {
     assert_eq!(data(1)["count"], 1);
     assert_eq!(data(1)["elements"][0]["text"], "mine");
     assert_eq!(data(1)["not_loaded"], json!([sheet]));
-    // resolve: an element of B is answered as an id that does not exist.
+    // resolve: an element of B is answered as an id that does not exist,
+    // with the app's own reason for one (#4067).
     assert_eq!(
         data(2),
         &json!({"found": false, "what": "unknown",
-            "id": "44444444-4444-4444-8444-444444444444"})
+            "id": "44444444-4444-4444-8444-444444444444",
+            "reason": signex_app::command::UNKNOWN_ID_REASON})
     );
     assert_eq!(data(3)["found"], true);
     assert_eq!(data(3)["element"]["text"], "mine");
@@ -629,6 +631,72 @@ fn every_query_answer_is_filtered_to_the_runs_folders() {
     for line in &out.lines {
         assert_eq!(line["messages"], json!([]), "{line}");
     }
+}
+
+/// The design-reuse answers of an attached run name no file outside its
+/// folders: the person's library folder and every library entry's file are
+/// null (names and scopes stay), an unreadable line keeps the folder's name
+/// only, and a library snippet placed by `apply_edits` has its `file` null in
+/// `results`. What lies inside the run's folders is printed as answered.
+/// Fails before the fix: these answers declared no path keys and `results`
+/// was never judged, so the library paths were printed.
+#[test]
+fn an_attached_runs_design_reuse_answers_name_no_file_outside_its_folders() {
+    let w = world();
+    let library = "/somewhere/else/config/library";
+    let theirs = format!("{library}/snippets/theirs.snxsch");
+    let mine = w.fx.dir.join("snippets").join("mine.snxsch");
+    let mine = mine.to_str().unwrap();
+    let folder = w.fx.dir.to_str().unwrap();
+    let app = w.app(&[
+        answered(
+            json!({"snippets": [
+                    {"name": "mine", "scope": "project", "file": mine},
+                    {"name": "theirs", "scope": "library", "file": theirs}],
+                "unreadable": [format!("{library}/snippets: Permission denied (os error 13)")],
+                "folders": {"project": folder, "library": library}}),
+            &[],
+        ),
+        json!({"id": "apply_edits", "status": "answered", "messages": [], "changed": [],
+            "data": {"changed": true, "edits": 1, "results": [
+                {"name": "theirs", "scope": "library", "file": theirs, "placed": 2,
+                    "skipped_sheet_symbols": 0}]}}),
+    ]);
+    let edits = json!([{"id": "place_snippet",
+        "args": {"name": "theirs", "scope": "library", "at": [10, 10]}}]);
+    let commands = jsonl(&[
+        json!({"id": "list_snippets"}),
+        json!({"id": "apply_edits", "args": {"document": SHEET_A, "edits": edits}}),
+    ]);
+    let out = w.cli(&["run", w.project()], &commands);
+    app.finish();
+
+    assert_eq!(out.code, Some(0), "{}", out.stderr);
+    assert_eq!(out.lines.len(), 2, "{}", out.stdout);
+    assert!(
+        !out.stdout.contains("somewhere/else"),
+        "a library path was printed: {}",
+        out.stdout
+    );
+    let listed = &out.lines[0]["data"];
+    assert_eq!(
+        listed["snippets"],
+        json!([{"name": "mine", "scope": "project", "file": mine},
+            {"name": "theirs", "scope": "library", "file": null}]),
+        "{listed}"
+    );
+    assert_eq!(
+        listed["folders"],
+        json!({"project": folder, "library": null})
+    );
+    assert_eq!(
+        listed["unreadable"],
+        json!(["snippets: Permission denied (os error 13)"])
+    );
+    let placed = &out.lines[1]["data"]["results"][0];
+    assert_eq!(placed["file"], Value::Null, "{placed}");
+    assert_eq!(placed["name"], "theirs");
+    assert_eq!(placed["placed"], 2);
 }
 
 /// A sheet never saved has no path to check. It is shown only when the project
@@ -919,6 +987,119 @@ fn an_attached_document_info_lists_only_the_libraries_inside() {
         info.stdout
     );
     assert!(!info.stdout.contains("theirs.snxlib"), "{}", info.stdout);
+}
+
+/// The project's `document_info` through a stand-in app whose answer lists
+/// `sheets`, and the run's answer line.
+fn attached_project_sheets(w: &World, sheets: Value) -> Value {
+    let app = w.app_answering(&[], json!({ "sheets": sheets }));
+    let info = w.cli(
+        &[
+            "run",
+            w.project(),
+            "document_info",
+            "--arg",
+            &format!("document={PROJECT_DOC}"),
+        ],
+        "",
+    );
+    app.finish();
+    assert_eq!(info.lines[0]["status"], "answered", "{}", info.stdout);
+    info.lines[0].clone()
+}
+
+/// #4186: `document_info` on a project lists its sheets, though the call
+/// names only the project.
+#[test]
+fn an_attached_projects_document_info_lists_its_sheet() {
+    let w = world();
+    let sheet = json!({"name": "main", "path": w.fx.sheet.to_str().unwrap(), "loaded": true});
+    let line = attached_project_sheets(&w, json!([sheet]));
+    assert_eq!(line["data"]["sheets"], json!([sheet]), "{line}");
+}
+
+/// A valid sheet, a copy of the project's, in a folder outside the run's.
+fn outside_sheet(w: &World) -> PathBuf {
+    let outside = w.runtime.join("outside.snxsch");
+    std::fs::copy(&w.fx.sheet, &outside).unwrap();
+    outside
+}
+
+/// #4186: a project's sheet list is limited by the run's folders: a sheet
+/// outside them, on disk or not, is not listed.
+#[test]
+fn an_attached_projects_document_info_lists_no_sheet_outside_the_runs_folders() {
+    let w = world();
+    let outside = outside_sheet(&w);
+    let sheet = json!({"name": "main", "path": w.fx.sheet.to_str().unwrap(), "loaded": true});
+    let copy = json!({"name": "copy", "path": outside.to_str().unwrap(), "loaded": true});
+    let theirs = json!({"name": "b", "path": OTHER_PROJECT_SHEET, "loaded": false});
+    let line = attached_project_sheets(&w, json!([sheet, copy, theirs]));
+    assert_eq!(line["data"]["sheets"], json!([sheet]), "{line}");
+    let text = line.to_string();
+    assert!(!text.contains("ProjectB"), "{line}");
+    assert!(!text.contains("outside.snxsch"), "{line}");
+}
+
+/// #4186: a link inside the run's folder to a sheet outside them is judged
+/// where it leads, and is not listed.
+#[test]
+fn an_attached_projects_document_info_lists_no_link_to_a_sheet_outside() {
+    let w = world();
+    let link = w.fx.dir.join("linked.snxsch");
+    symlink(outside_sheet(&w), &link).unwrap();
+    let sheet = json!({"name": "main", "path": w.fx.sheet.to_str().unwrap(), "loaded": true});
+    let linked = json!({"name": "linked", "path": link.to_str().unwrap(), "loaded": true});
+    let line = attached_project_sheets(&w, json!([sheet, linked]));
+    assert_eq!(line["data"]["sheets"], json!([sheet]), "{line}");
+}
+
+/// The project's `project_settings` through a stand-in app whose answer lists
+/// `sheets`, and the run's answer line.
+fn attached_project_settings_sheets(w: &World, sheets: Value) -> Value {
+    let app = w.app(&[answered(json!({ "sheets": sheets }), &[])]);
+    let settings = w.cli(
+        &[
+            "run",
+            w.project(),
+            "project_settings",
+            "--arg",
+            &format!("document={PROJECT_DOC}"),
+        ],
+        "",
+    );
+    app.finish();
+    let line = &settings.lines[0];
+    assert_eq!(line["status"], "answered", "{}", settings.stdout);
+    line.clone()
+}
+
+/// A `project_settings` sheet entry: its page, name, stored `file` and the
+/// `path` the app reads it from.
+fn settings_sheet(page: u32, file: &str, path: &Path) -> Value {
+    json!({"page": page, "name": file, "file": file, "path": path.to_str().unwrap()})
+}
+
+/// #4187: `project_settings` lists the project's sheet, though the call names
+/// only the project.
+#[test]
+fn an_attached_project_settings_lists_its_sheet() {
+    let w = world();
+    let sheet = settings_sheet(1, "main.snxsch", &w.fx.sheet);
+    let line = attached_project_settings_sheets(&w, json!([sheet]));
+    assert_eq!(line["data"]["sheets"], json!([sheet]), "{line}");
+}
+
+/// #4187: `project_settings` lists no sheet outside the run's folders.
+#[test]
+fn an_attached_project_settings_lists_no_sheet_outside_the_runs_folders() {
+    let w = world();
+    let outside = outside_sheet(&w);
+    let sheet = settings_sheet(1, "main.snxsch", &w.fx.sheet);
+    let copy = settings_sheet(2, "outside.snxsch", &outside);
+    let line = attached_project_settings_sheets(&w, json!([sheet, copy]));
+    assert_eq!(line["data"]["sheets"], json!([sheet]), "{line}");
+    assert!(!line.to_string().contains("outside.snxsch"), "{line}");
 }
 
 /// #4054: `project_settings` lists the project's libraries too, each by its

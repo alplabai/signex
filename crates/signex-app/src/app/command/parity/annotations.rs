@@ -29,6 +29,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // A project without rules runs with the machine's ERC overrides
     // (`erc_rule_settings`). Its sheets come from the engines (#2448).
     (&["run_erc"], Bridge, &[Settings]),
+    // #4008: the same run from the named sheet (`run_erc_from_sheet`), or
+    // with no `document` from the sheet in view, as the bridge runs it.
+    (&["run_erc"], Operand, &[Settings]),
     // The active document's project: its sheets to compile or to list.
     (
         &["compile_project", "add_table_of_contents"],
@@ -126,6 +129,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "place_board_route",
             "place_board_diff_pair",
             "place_board_multi_route",
+            // #4118: Interactive Routing's order per connection of the net.
+            "route_net",
         ],
         Operand,
         &[Settings],

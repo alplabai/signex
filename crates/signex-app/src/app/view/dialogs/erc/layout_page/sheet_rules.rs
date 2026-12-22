@@ -133,6 +133,7 @@ fn view_sheet_rules<'a>(
         .collect();
     let add = dropdown_menu(
         tokens,
+        app.ui_state.text_scale,
         DropdownMenu {
             items: addable,
             shown: t!(i18n, ids::DIALOG_ERC_LAYOUT_ADD_SCOPE).into(),

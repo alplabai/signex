@@ -3,7 +3,7 @@
 //! its footprint and diff the board against the design. Everything it reads
 //! is owned, so it runs on a blocking thread.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use signex_engine::pcb::eco::{
@@ -14,9 +14,11 @@ use signex_types::project::ChannelNaming;
 use signex_types::schematic::{InstancePath, SchematicSheet};
 use uuid::Uuid;
 
+use crate::app::agent::RunFolders;
 use crate::app::design_read::{DesignGraph, LibraryRows, Resolver};
 use crate::app::project_sheets::{DiskStamps, ProjectSheetPlan};
 use crate::app::saved_channel_naming::SavedChannelNaming;
+use crate::app::update_pcb::design::part_outside_run;
 
 /// Where one part lives: the sheet file its placement reads, and whether
 /// that file is placed only once in the project.
@@ -57,10 +59,15 @@ pub(crate) struct BackRequest {
     pub previous: Option<BackChangeList>,
     /// The project's saved channel naming.
     pub naming: SavedChannelNaming,
+    /// A headless run's folders and the open libraries outside them
+    /// (`run_outside_reasons`); `None` in the window and an attached run.
+    pub run: Option<(RunFolders, BTreeMap<Uuid, String>)>,
 }
 
 /// Read the design and diff it against the board. `Err` says why there is
-/// no list.
+/// no list. For a headless run's command client a sheet or a part's library
+/// outside the run's folders refuses the whole read, with why, as Update
+/// PCB's does.
 pub(crate) fn compute(request: BackRequest) -> Result<BackRead, String> {
     compute_with(request, |_, _, _, _| ((), Vec::new())).map(|(read, ())| read)
 }
@@ -73,7 +80,8 @@ pub(crate) fn compute_with<T>(
     request: BackRequest,
     extra: impl FnOnce(&DesignGraph, &ChannelNaming, &[BackPart], &PcbBoard) -> (T, Vec<PathBuf>),
 ) -> Result<(BackRead, T), String> {
-    let (set, mut stamps) = request.plan.assemble_stamped();
+    let folders = request.run.as_ref().map(|(folders, _)| folders);
+    let (set, mut stamps) = request.plan.assemble_stamped_within(folders)?;
     let design = DesignGraph::read(&set, &request.project_dir)?;
     let naming = request
         .naming
@@ -88,6 +96,11 @@ pub(crate) fn compute_with<T>(
         .iter()
         .map(|(path, sheet, _)| (path.clone(), *sheet))
         .collect();
+    if let Some((_, outside)) = &request.run
+        && let Some(why) = part_outside_run(&sheets, &request.libraries, outside)
+    {
+        return Err(why);
+    }
     let resolver = Resolver::open(&request.libraries);
     let channels = signex_net::ChannelDesignators::of_project(&design.project(), naming);
     let eco_parts =

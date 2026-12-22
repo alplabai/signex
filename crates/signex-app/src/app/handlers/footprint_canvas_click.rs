@@ -2,7 +2,7 @@
 //! through `canvas::Program::update`, each message the canvas publishes fed
 //! back to the app before the next event (#3232, #2727). A footprint tab and
 //! a board sketch alike: the caller names the editor and how a published
-//! message reaches the app.
+//! message reaches the app. A key press goes the same way ([`press_key`]).
 
 use std::path::Path;
 
@@ -50,7 +50,7 @@ pub(super) fn click_canvas(
     let mut published = Vec::new();
     let mut step =
         |app: &mut Signex, cstate: &mut FootprintCanvasState, event: mouse::Event, at: Point| {
-            if let Some(msg) = deliver(app, path, editor_of, cstate, event, at) {
+            if let Some(msg) = deliver(app, path, editor_of, cstate, &Event::Mouse(event), at) {
                 published.push(msg.clone());
                 feed(app, path, msg);
             }
@@ -68,14 +68,37 @@ pub(super) fn click_canvas(
     published
 }
 
-/// One pointer event through the canvas of the editor, and the footprint
-/// message it publishes, if any.
+/// A key press `event` through the canvas of `editor_of`, after the same
+/// two settling cursor moves as [`click_canvas`]; each message the canvas
+/// publishes is fed through `feed`. The message the key published, if any.
+pub(super) fn press_key(
+    app: &mut Signex,
+    path: &Path,
+    editor_of: EditorOf,
+    feed: Feed,
+    event: &Event,
+) -> Option<FootprintEditorMsg> {
+    let middle = Point::new(400.0, 300.0);
+    let mut cstate = FootprintCanvasState::with_view(PX_PER_MM, middle);
+    let warm_up = Event::Mouse(mouse::Event::CursorMoved { position: middle });
+    let mut published = None;
+    for event in [&warm_up, &warm_up, event] {
+        published = deliver(app, path, editor_of, &mut cstate, event, middle);
+        if let Some(msg) = published.clone() {
+            feed(app, path, msg);
+        }
+    }
+    published
+}
+
+/// One event through the canvas of the editor, and the footprint message
+/// it publishes, if any.
 fn deliver(
     app: &Signex,
     path: &Path,
     editor_of: EditorOf,
     cstate: &mut FootprintCanvasState,
-    event: mouse::Event,
+    event: &Event,
     at: Point,
 ) -> Option<FootprintEditorMsg> {
     let doc = editor_of(app, path);
@@ -104,7 +127,7 @@ fn deliver(
         grid_visible: true,
     };
     let cursor = mouse::Cursor::Available(at);
-    let published = canvas::Program::update(&fpc, cstate, &Event::Mouse(event), BOUNDS, cursor)
+    let published = canvas::Program::update(&fpc, cstate, event, BOUNDS, cursor)
         .and_then(|action| action.into_inner().0);
     match published {
         None => None,

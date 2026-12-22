@@ -9,20 +9,31 @@
 //! Beside the button the items show their text wherever it fits next to the
 //! button rather than next to a field ([`ItemSizes::lay_out`]).
 
+use super::TS;
 use super::graphite::{
     CLUSTER_PAD, SEARCH_TEXT_MIN_W, SearchSlot, search_button_clears_menu, search_button_slot,
     search_geometry, search_geometry_within, search_room,
 };
 use super::items::{ITEM_GAP, ITEM_W};
 use super::search_field::SearchButton;
-use super::{SP, TS};
 use crate::extension::{TitleBarItem, TitleBarItemShape, ViewContext};
-use crate::styles::ChromeMetrics;
+use crate::styles::{ChromeMetrics, HAIRLINE};
 
-/// Width of a split item's menu arrow.
-pub(super) const ARROW_W: f32 = 16.0;
-/// Room after a content-sized item's text.
-pub(super) const TEXT_PAD_R: f32 = SP.m;
+/// Side of a split item's arrow glyph: the 14 px icon size (#4171).
+pub(super) const ARROW_GLYPH: f32 = 14.0;
+/// Room either side of the arrow glyph.
+pub(super) const ARROW_PAD: f32 = 4.0;
+/// Width of a split item's menu arrow: the divider's hairline, then the
+/// glyph with [`ARROW_PAD`] either side, 23 px (#4171).
+pub(super) const ARROW_W: f32 = HAIRLINE + ARROW_PAD + ARROW_GLYPH + ARROW_PAD;
+/// Room after a content-sized item's text (#4171).
+pub(super) const TEXT_PAD_R: f32 = 8.0;
+/// Room from a content-sized item's frame to its 14 px icon (#4171).
+pub(super) const ICON_LEAD: f32 = 8.0;
+/// Room from a content-sized item's icon to its text (#4171).
+pub(super) const ICON_GAP: f32 = 5.0;
+/// Side of the icon a default control draws, centred in its square.
+const ICON: f32 = 14.0;
 /// Size of a content-sized item's text.
 pub(super) const ITEM_TEXT_SIZE: f32 = TS.body;
 
@@ -44,11 +55,28 @@ pub(super) fn square_h(shape: TitleBarItemShape) -> f32 {
         .map_or(ChromeMetrics::DEFAULT.field, f32::from)
 }
 
+/// Width of the cell the control is centred in while the item shows its
+/// text: the control's square less what the 14 px icon's own margins give
+/// up, so the icon sits [`ICON_GAP`] from either edge of the cell (24 for
+/// the default 28 px square). Never narrower than the 14 px icon with
+/// [`ICON_GAP`] either side, so a narrow control width never clips the
+/// icon (#4171).
+pub(super) fn text_cell_w(shape: TitleBarItemShape) -> f32 {
+    (control_w(shape) - (ITEM_W - ICON) + 2.0 * ICON_GAP).max(ICON + 2.0 * ICON_GAP)
+}
+
+/// Room before the control's cell while the item shows its text, so the
+/// icon starts [`ICON_LEAD`] from the frame.
+pub(super) const TEXT_CELL_LEAD: f32 = ICON_LEAD - ICON_GAP;
+
 /// Width of an item of `shape` whose text, when shown, is `text_w` wide;
-/// `None` draws no text.
+/// `None` draws no text. With the text: 8 + 14 + 5 + text + 8, the text
+/// plus 35 for the default control (#4171); without it the square.
 pub(super) fn item_width(shape: TitleBarItemShape, text_w: Option<f32>) -> f32 {
     let square = control_w(shape);
-    let body = text_w.map_or(square, |w| square + w + TEXT_PAD_R);
+    let body = text_w.map_or(square, |w| {
+        TEXT_CELL_LEAD + text_cell_w(shape) + w + TEXT_PAD_R
+    });
     if shape.is_split() {
         body + ARROW_W
     } else {

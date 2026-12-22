@@ -33,6 +33,8 @@ mod grid;
 mod grid_scroll_tests;
 mod header;
 mod keyed;
+#[cfg(test)]
+mod keypad_tests;
 mod layout;
 mod lock_mark;
 #[cfg(test)]

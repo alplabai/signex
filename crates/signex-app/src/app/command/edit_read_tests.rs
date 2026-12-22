@@ -115,6 +115,90 @@ fn an_edit_list_with_a_part_and_a_wire_is_read_once_and_lands_as_one_step() {
     assert!(app.document_state.agent_edits.reads.is_none());
 }
 
+/// A headless run's edit judges the names of the sheets inside its folders
+/// only: a sheet outside them counts as unreadable, so its names (the
+/// child's `VCC`) reach no answer.
+#[test]
+fn an_edits_name_check_reads_no_sheet_outside_the_run_folders() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    app.limit_reads_to_run_folders(|path| !path.ends_with("child.snxsch"));
+    let (id, call) = args("place_global_label", &["at=5.08,0", "text=GND"]);
+    let reason = refusal(app.run_operands_settled(&id, &call).0);
+    assert!(reason.contains("cannot be read completely"), "{reason}");
+    assert!(reason.contains("child.snxsch is unreadable"), "{reason}");
+    assert!(!reason.contains("VCC"), "{reason}");
+    let (id, call) = args(
+        "place_global_label",
+        &["at=5.08,0", "text=GND", "allow_merge=true", "dry_run=true"],
+    );
+    let (outcome, _) = app.run_operands_settled(&id, &call);
+    let CommandOutcome::Answered(answer) = outcome else {
+        panic!("not answered: {outcome:?}");
+    };
+    assert!(!answer.to_string().contains("VCC"), "{answer}");
+
+    // Every folder given: the child is read and its names judged.
+    app.limit_reads_to_run_folders(|_| true);
+    let (id, call) = args("place_global_label", &["at=5.08,0", "text=GND"]);
+    let reason = refusal(app.run_operands_settled(&id, &call).0);
+    assert!(reason.contains("reach it from other sheets"), "{reason}");
+}
+
+/// A headless run whose project sheets are all open and inside its folders
+/// judges an edit's names from memory, with no read, as the window does.
+#[test]
+fn a_runs_edit_on_open_sheets_inside_its_folders_reads_no_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    app.open_or_focus_sheet_path(dir.path().join("child.snxsch"));
+    app.open_or_focus_sheet_path(dir.path().join("top.snxsch"));
+    app.limit_reads_to_run_folders(|_| true);
+
+    let (id, call) = args("place_global_label", &["at=5.08,0", "text=GND"]);
+    let reason = refusal(app.run_operands_settled(&id, &call).0);
+
+    assert!(reason.contains("reach it from other sheets"), "{reason}");
+    assert_eq!(app.document_state.agent_edits.tickets, 0, "no read");
+}
+
+/// A headless run whose project has a sheet outside its folders refuses an
+/// edit that numbers a part, as a number counted without that sheet could
+/// be one it already uses: the reason names the sheet and its folder, none
+/// of its content, and no open sheet changes. With every folder given the
+/// part is placed and numbered.
+#[test]
+fn a_part_numbered_beside_a_sheet_outside_the_run_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    let lib = library();
+    app.library.open_library(lib.snxlib.clone()).expect("mount");
+    app.limit_reads_to_run_folders(|path| !path.ends_with("child.snxsch"));
+    let before = app.document_state.open_documents_snapshot();
+    let library = format!("library={}", lib.id);
+    let (id, call) = args(
+        "place_component",
+        &[&library, "part=SNX-TWO", "at=50.8,50.8"],
+    );
+
+    let reason = refusal(app.run_operands_settled(&id, &call).0);
+
+    assert!(
+        reason.contains("child.snxsch is outside the folders"),
+        "{reason}"
+    );
+    assert!(reason.contains("--allow-path"), "{reason}");
+    assert!(!reason.contains("#PWR01"), "{reason}");
+    assert_eq!(app.document_state.open_documents_snapshot(), before);
+
+    app.limit_reads_to_run_folders(|_| true);
+    let (outcome, _) = app.run_operands_settled(&id, &call);
+    let CommandOutcome::Answered(answer) = outcome else {
+        panic!("not answered: {outcome:?}");
+    };
+    assert_eq!(answer["designator"], "U1", "{answer}");
+}
+
 #[test]
 fn an_edit_that_needs_no_disk_runs_at_once() {
     let (mut app, _task) = Signex::new();

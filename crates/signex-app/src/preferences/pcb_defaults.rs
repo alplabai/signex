@@ -11,6 +11,7 @@ use signex_types::pcb_dimension_style::{
     ArrowStyle, BoardFont, DimensionTextPosition, DimensionUnits,
 };
 use signex_types::theme::ThemeTokens;
+use signex_widgets::numpad_point::numpad_point;
 use signex_widgets::text_input;
 
 use super::PrefMsg;
@@ -60,13 +61,9 @@ pub(super) fn content_pcb_defaults<'a>(
             let what = t!(i18n, label).into_string();
             t!(i18n, ids::PCB_PRIM_REFUSED, "what" => what, "why" => why.as_str())
         });
-        row(
-            label,
-            entry(field, text, error.is_some(), t),
-            error,
-            t,
-            i18n,
-        )
+        // The keypad's decimal key types `.` on a comma layout too (#2182).
+        let field = numpad_point(entry(field, text, error.is_some(), t));
+        row(label, field, error, t, i18n)
     };
     let words = |label: MessageId, field: F, value: &str| {
         let text = draft
@@ -255,4 +252,48 @@ fn entry<'a>(field: F, text: String, refused: bool, t: &ThemeTokens) -> Element<
         .width(Length::Fixed(FIELD_W))
         .style(edged(frame, refused, err))
         .boxed()
+}
+
+#[cfg(test)]
+mod tests {
+    use signex_i18n::I18n;
+    use signex_types::pcb_dimension_style::DimensionDefaults;
+    use signex_types::theme::{ThemeId, theme_tokens};
+
+    use super::*;
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in each
+    /// number field of the page, each its own case.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_a_number_field() {
+        use crate::keypad_probe::{keypad_decimal_in, last_typed};
+        let fields = [
+            F::LineWidth,
+            F::TextHeight,
+            F::ArrowLength,
+            F::ArrowWidth,
+            F::TextWidth,
+            F::TextGap,
+            F::ExtensionOffset,
+            F::ExtensionOvershoot,
+            F::ExtensionWidth,
+        ];
+        let tokens = theme_tokens(ThemeId::GraphiteLight);
+        let i18n = I18n::en_us_ref();
+        let window = iced::Size::new(900.0, 1600.0);
+        for field in fields {
+            let mut draft = PcbDefaultsDraft::of(&DimensionDefaults::default());
+            draft.texts.insert(field, "77".into());
+            let messages =
+                keypad_decimal_in(|| content_pcb_defaults(&draft, &tokens, i18n), window, "77");
+            let typed = last_typed(messages, |m| match m {
+                PrefMsg::PcbDefaults(PcbDefaultsMsg::Typed(f, text)) if f == field => Some(text),
+                _ => None,
+            });
+            assert!(
+                typed.contains('.') && !typed.contains(','),
+                "{field:?}: {typed:?}"
+            );
+        }
+    }
 }

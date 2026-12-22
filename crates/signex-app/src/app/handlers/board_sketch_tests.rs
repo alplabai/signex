@@ -416,7 +416,7 @@ fn draw_typed_arc(app: &mut Signex, path: &std::path::Path) {
     click(app, path, 1.0, 1.0);
 }
 
-fn last_point(sketch: &signex_sketch::SketchData) -> (f64, f64) {
+pub(super) fn last_point(sketch: &signex_sketch::SketchData) -> (f64, f64) {
     use signex_sketch::entity::EntityKind;
     sketch
         .entities

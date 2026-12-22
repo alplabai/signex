@@ -2,10 +2,10 @@
 //! the field fill inside a hairline of the field border, 24 px tall, in the
 //! light and the dark theme. A split item's body and arrow share that one
 //! outline and fill, a hairline between them and no gap, off and on (the
-//! selected fill). Hover and press show on the part under the pointer only,
-//! in the theme's `selected_hover` while the item is on, and every pixel of
-//! the frame takes a press. A square item keeps its look: no frame and no
-//! fill at rest.
+//! selected fill, with no outline round it, #4171). Hover and press show on
+//! the part under the pointer only, in the theme's `selected_hover` while
+//! the item is on, and every pixel of the frame takes a press. A square
+//! item keeps its look: no frame and no fill at rest.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -197,19 +197,30 @@ fn frame_rows(pixels: &[u8], x: usize, edge: [u8; 3]) -> (usize, usize) {
     (top, bottom)
 }
 
-/// Item `index` is one frame: its top hairline in `edge` runs unbroken
-/// between the rounded corners, its height is [`SHAPED_H`], and two rows in
-/// it is `fill` from side to side, but for the columns in `skip`.
+/// The rows of item `index`'s top and bottom hairline, read with the item
+/// off: an item that is on draws no outline (#4171), in the same frame.
+fn frame_rows_off(app: &Signex, on: &AtomicBool, index: usize) -> (usize, usize) {
+    let was = on.swap(false, Ordering::SeqCst);
+    let pixels = strip_pixels(app);
+    let (edge, _) = frame_colours(app, strip_colour(app, &pixels), false);
+    let rows = frame_rows(&pixels, probe_column(app, index), edge);
+    on.store(was, Ordering::SeqCst);
+    rows
+}
+
+/// Item `index`, whose frame is `rows` (top and bottom), is one frame: its
+/// top row in `edge` runs unbroken between the rounded corners, its height
+/// is [`SHAPED_H`], and two rows in it is `fill` from side to side, but for
+/// the columns in `skip`.
 fn assert_one_frame(
     app: &Signex,
     pixels: &[u8],
-    index: usize,
+    (index, (top, bottom)): (usize, (usize, usize)),
     (edge, fill): ([u8; 3], [u8; 3]),
     skip: std::ops::Range<usize>,
     what: &str,
 ) {
     let (left, right) = span(app, index);
-    let (top, bottom) = frame_rows(pixels, probe_column(app, index), edge);
     assert_eq!(
         (bottom - top + 1) as f32,
         SHAPED_H,
@@ -260,31 +271,37 @@ fn frame_colours(app: &Signex, strip: [u8; 3], on: bool) -> ([u8; 3], [u8; 3]) {
 #[test]
 fn a_content_sized_item_has_the_field_border_and_fill_in_both_themes() {
     for id in THEMES {
-        let (app, _) = app(id);
+        let (app, on) = app(id);
         let pixels = strip_pixels(&app);
         let colours = frame_colours(&app, strip_colour(&app, &pixels), false);
         for (index, what) in [(1, "content"), (3, "press-only")] {
             let what = format!("{id:?} {what}");
-            assert_one_frame(&app, &pixels, index, colours, 0..0, &what);
+            let frame = (index, frame_rows_off(&app, &on, index));
+            assert_one_frame(&app, &pixels, frame, colours, 0..0, &what);
         }
     }
 }
 
+/// Off, the split item is one outline with a divider; on (#4171), the
+/// selected fill alone with no outline round it, the divider kept.
 #[test]
 fn a_split_item_is_one_outline_with_a_divider_off_and_on() {
     for id in THEMES {
         let (app, on) = app(id);
+        let rows = frame_rows_off(&app, &on, 2);
         for lit in [false, true] {
             on.store(lit, Ordering::SeqCst);
             let pixels = strip_pixels(&app);
-            let colours = frame_colours(&app, strip_colour(&app, &pixels), lit);
+            let (edge, fill) = frame_colours(&app, strip_colour(&app, &pixels), lit);
+            // On, the frame's top row is the fill: no outline.
+            let rim = if lit { fill } else { edge };
             let divider = divider_columns(&app);
             let what = format!("{id:?} split, on {lit}");
-            assert_one_frame(&app, &pixels, 2, colours, divider.clone(), &what);
-            let (top, _) = frame_rows(&pixels, probe_column(&app, 2), colours.0);
-            let line = divider.clone().map(|x| at(&pixels, x, top + 2));
+            let frame = (2, rows);
+            assert_one_frame(&app, &pixels, frame, (rim, fill), divider.clone(), &what);
+            let line = divider.clone().map(|x| at(&pixels, x, rows.0 + 2));
             assert!(
-                line.clone().any(|got| !near(got, colours.1)),
+                line.clone().any(|got| !near(got, fill)),
                 "{what}: no divider between body and arrow: {:?}",
                 line.collect::<Vec<_>>()
             );
@@ -319,11 +336,11 @@ fn hover_and_press(id: ThemeId, look: SelectedSegmentLook, lit: bool, part: Part
     let (mut app, on) = app_in(tokens);
     on.store(lit, Ordering::SeqCst);
     let pixels = strip_pixels(&app);
-    let (edge, fill) = frame_colours(&app, strip_colour(&app, &pixels), lit);
+    let (_, fill) = frame_colours(&app, strip_colour(&app, &pixels), lit);
     let hover = rgb(composite_over(part_hover(&tokens, lit), color_of(fill)));
     let plain = rgb(composite_over(ti(tokens.hover), color_of(fill)));
     let (_, right) = span(&app, 2);
-    let (top, _) = frame_rows(&pixels, probe_column(&app, 2), edge);
+    let (top, _) = frame_rows_off(&app, &on, 2);
     let y = top + 3;
     let body = (right - ARROW_W - 4.0) as usize;
     let arrow = (right - ARROW_W + 3.0) as usize;
@@ -377,9 +394,9 @@ fn an_on_items_open_arrow_takes_the_selected_hover() {
             let tokens = app.document_view.panel_ctx.tokens;
             let before = strip_pixels(&app);
             let strip = strip_colour(&app, &before);
-            let (edge, fill) = frame_colours(&app, strip, true);
+            let (_, fill) = frame_colours(&app, strip, true);
             let (_, right) = span(&app, 2);
-            let (top, _) = frame_rows(&before, probe_column(&app, 2), edge);
+            let (top, _) = frame_rows_off(&app, &on, 2);
             let (x, y) = ((right - ARROW_W + 3.0) as usize, top + 3);
             let press = iced::Point::new(x as f32 + 0.5, y as f32 + 0.5);
             let window = Size::new(WIDTH, HEIGHT);

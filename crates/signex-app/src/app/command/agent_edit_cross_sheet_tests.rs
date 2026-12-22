@@ -537,3 +537,36 @@ fn a_delete_on_each_sheet_in_one_list_is_one_group_on_both() {
     assert_eq!(done["reverted"], true, "{done}");
     assert_eq!((junctions(&app, &top), junctions(&app, &kid)), (1, 1));
 }
+
+/// The person drawing on a member sheet that is not the call's
+/// `document` refuses the revert with the busy words led by that sheet's
+/// file, as the lease refusal names it, and nothing moves. Fails without
+/// the fix: the reason is the busy words alone, which do not say which
+/// sheet of the group the person is on.
+#[test]
+fn a_revert_refused_for_the_person_busy_on_a_member_sheet_names_that_sheet() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = two_sheets(&dir);
+    let (top, kid) = (top(&dir), kid(&dir));
+    let group = answered(apply_both(&mut app, &dir, junction_on_both(&dir)))["group"]
+        .as_u64()
+        .unwrap();
+    app.open_or_focus_sheet_path(kid.clone());
+    app.interaction_state.wire_drawing = true;
+    let held = (state(&app, &top), state(&app, &kid));
+
+    let reason = refusal(revert_all(&mut app, &[&top, &kid], group));
+    assert_eq!(
+        reason,
+        "child.snxsch: the person is drawing on this sheet; try again when the wire is done"
+    );
+    assert_eq!(
+        (state(&app, &top), state(&app, &kid)),
+        held,
+        "nothing moved"
+    );
+
+    app.interaction_state.wire_drawing = false;
+    let done = answered(revert_all(&mut app, &[&top, &kid], group));
+    assert_eq!(done["reverted"], true, "{done}");
+}

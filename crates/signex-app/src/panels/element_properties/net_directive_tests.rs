@@ -340,3 +340,154 @@ fn usb_dp_is_in_a_pair_with_usb_dm() {
     assert!(net_in_pair("USB_DP", &named_nets(&["USB_DP", "USB_DN"])));
     assert!(!net_in_pair("USB_DP", &named_nets(&["USB_DP", "OTHER"])));
 }
+
+// ── #2182: the keypad's decimal key types `.` in each directive box ──
+
+/// A Net Blanket over the sheet's nets, with a track width.
+fn blanket() -> SchDirective {
+    SchDirective::Blanket {
+        uuid: Uuid::from_u128(90),
+        start: Point::new(-5.0, 5.0),
+        end: Point::new(25.0, 55.0),
+        net_class: None,
+        erc_exclusions: Vec::new(),
+        track_width: Some(0.25),
+        pour: BlanketPour::Normal,
+        include_edge_nets: false,
+        board_pour: None,
+        display: Default::default(),
+    }
+}
+
+/// The text the box of `field` publishes when, holding the draft `77`, it
+/// takes the keypad's decimal key on a comma layout, read from the selected
+/// `directive`'s Properties as the dock lays them out.
+fn keypad_decimal_typed(directive: SchDirective, field: DraftField) -> String {
+    use super::directive::{BlanketEdit, DirectivePanelMsg, NetParametersEdit};
+    use crate::panels::PanelMsg;
+    let mut s = sheet();
+    s.directives.push(directive);
+    let mut p = panel(&s);
+    p.draft = Some((field, "77".to_string()));
+    let (app, _boot) = crate::app::Signex::new();
+    let mut ctx = app.document_view.panel_ctx.clone();
+    ctx.selected_kind = Some(signex_types::schematic::SelectedKind::Directive);
+    ctx.selected_uuid = Some(Uuid::from_u128(90));
+    ctx.directive_panel = Some(Box::new(p));
+    let messages = crate::keypad_probe::keypad_decimal_in(
+        || {
+            super::view_selected_element_properties(
+                &ctx,
+                iced::Color::WHITE,
+                iced::Color::WHITE,
+                iced::Color::BLACK,
+            )
+        },
+        iced::Size::new(400.0, 4000.0),
+        "77",
+    );
+    crate::keypad_probe::last_typed(messages, |m| match (m, field) {
+        (PanelMsg::EditBlanket(_, BlanketEdit::Outline(f, text)), DraftField::Outline(g))
+            if f == g =>
+        {
+            Some(text)
+        }
+        (PanelMsg::EditBlanket(_, BlanketEdit::TrackWidth(text)), DraftField::TrackWidth) => {
+            Some(text)
+        }
+        (
+            PanelMsg::Directive(DirectivePanelMsg::NetParametersEdited(
+                _,
+                NetParametersEdit::Rule(r, text),
+            )),
+            DraftField::Rule(rule),
+        ) if r == rule => Some(text),
+        _ => None,
+    })
+}
+
+/// The keypad's decimal key typed a point, never a comma.
+fn assert_typed_point(typed: &str) {
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}
+
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_blanket_outline_x() {
+    use super::directive::OutlineField;
+    assert_typed_point(&keypad_decimal_typed(
+        blanket(),
+        DraftField::Outline(OutlineField::X),
+    ));
+}
+
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_blanket_outline_y() {
+    use super::directive::OutlineField;
+    assert_typed_point(&keypad_decimal_typed(
+        blanket(),
+        DraftField::Outline(OutlineField::Y),
+    ));
+}
+
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_blanket_outline_width() {
+    use super::directive::OutlineField;
+    assert_typed_point(&keypad_decimal_typed(
+        blanket(),
+        DraftField::Outline(OutlineField::Width),
+    ));
+}
+
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_blanket_outline_height() {
+    use super::directive::OutlineField;
+    assert_typed_point(&keypad_decimal_typed(
+        blanket(),
+        DraftField::Outline(OutlineField::Height),
+    ));
+}
+
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_blanket_track_width() {
+    assert_typed_point(&keypad_decimal_typed(blanket(), DraftField::TrackWidth));
+}
+
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_net_parameters_width() {
+    assert_typed_point(&keypad_decimal_typed(
+        net_parameters(Point::new(10.0, 30.0), false),
+        DraftField::Rule(NetRule::Width),
+    ));
+}
+
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_net_parameters_clearance() {
+    assert_typed_point(&keypad_decimal_typed(
+        net_parameters(Point::new(10.0, 30.0), false),
+        DraftField::Rule(NetRule::Clearance),
+    ));
+}
+
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_net_parameters_via_diameter() {
+    assert_typed_point(&keypad_decimal_typed(
+        net_parameters(Point::new(10.0, 30.0), false),
+        DraftField::Rule(NetRule::ViaDiameter),
+    ));
+}
+
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_net_parameters_via_hole() {
+    assert_typed_point(&keypad_decimal_typed(
+        net_parameters(Point::new(10.0, 30.0), false),
+        DraftField::Rule(NetRule::ViaHole),
+    ));
+}
+
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_net_parameters_current() {
+    assert_typed_point(&keypad_decimal_typed(
+        net_parameters(Point::new(10.0, 30.0), false),
+        DraftField::Rule(NetRule::Current),
+    ));
+}

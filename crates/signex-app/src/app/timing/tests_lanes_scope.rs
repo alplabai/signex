@@ -311,3 +311,23 @@ fn properties_says_a_binding_was_not_checked_while_a_sheet_is_closed() {
     s.read_scope();
     assert_eq!(said(&mut s), (0, None), "checked on the read child");
 }
+
+/// In a headless run a project sheet outside the run's folders lends no
+/// net to the lanes, open or closed: it counts as a sheet not read, so the
+/// query says the net was not checked and a bind to a net only it names is
+/// not answered from it. A closed one is never read.
+#[test]
+fn a_sheet_outside_the_run_lends_no_net_to_the_lanes() {
+    let mut s = scope_with(Vec::new());
+    let inside = |path: &Path| !path.ends_with("child.snxsch");
+    s.app.limit_reads_to_run_folders(inside);
+
+    let cs = s.lane("CS");
+    assert!(cs["not_checked"].is_string(), "not checked: {cs}");
+    assert_eq!(s.query()["closed_project_sheets"], 1, "the open child");
+
+    s.close_child();
+    let cs = s.lane("CS");
+    assert!(cs["not_checked"].is_string(), "still not checked: {cs}");
+    assert_eq!(s.query()["closed_project_sheets"], 1, "never read");
+}

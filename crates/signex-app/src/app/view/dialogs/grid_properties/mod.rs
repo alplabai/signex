@@ -283,15 +283,19 @@ fn grid_form<'a>(
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
+    // The keypad's decimal key types `.` on a comma layout too (#2182).
     let step_field = row![
-        text_input(t!(i18n, ids::PLACEHOLDER_GRID_STEP), &st.step_mm)
-            .style(crate::panels::form_look::text_input_style)
-            .font(Font::MONOSPACE)
-            .size(TS.body)
-            .padding([SP.xs, SP.s])
-            .width(Length::Fixed(TS.body * STEP_FIELD_EM))
-            .on_input(|v| msg(GridPropertiesMsg::SetStep(v)))
-            .on_submit(msg(GridPropertiesMsg::Apply)),
+        signex_widgets::numpad_point::numpad_point(
+            text_input(t!(i18n, ids::PLACEHOLDER_GRID_STEP), &st.step_mm)
+                .style(crate::panels::form_look::text_input_style)
+                .font(Font::MONOSPACE)
+                .size(TS.body)
+                .padding([SP.xs, SP.s])
+                .width(Length::Fixed(TS.body * STEP_FIELD_EM))
+                .on_input(|v| msg(GridPropertiesMsg::SetStep(v)))
+                .on_submit(msg(GridPropertiesMsg::Apply))
+                .boxed()
+        ),
         caption(t!(i18n, ids::DIALOG_GRID_STEP_UNIT), tokens),
         caption(t!(i18n, ids::DIALOG_GRID_BOTH_AXES), tokens),
     ]

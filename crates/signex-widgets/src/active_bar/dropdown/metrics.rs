@@ -215,13 +215,11 @@ impl MenuMetrics {
         max_w: f32,
         ui_family: &str,
     ) -> f32 {
-        let family = signex_types::font::nonblank_family(ui_family);
-        let shortcut_family = if self.mono_shortcut {
-            Some(MONO_FAMILY)
-        } else {
-            family
-        };
-        let advance = signex_types::font::estimate_text_width_px;
+        // UI text in the UI family, a blank name included (#4171); mono
+        // shortcuts in the bundled mono face.
+        let family = Some(ui_family);
+        let advance = crate::ui_font::estimate_ui_text_width_px;
+        let mono_advance = signex_types::font::estimate_text_width_px;
         let has_icons = has_icons(entries);
         let has_chevrons = has_chevrons(entries);
         let widest_row = entries
@@ -234,7 +232,12 @@ impl MenuMetrics {
                     }
                     w += self.row_spacing + self.cluster_gap;
                     for s in [&item.caption, &item.shortcut].into_iter().flatten() {
-                        w += self.row_spacing + advance(s, self.shortcut_size, shortcut_family);
+                        let shortcut_w = if self.mono_shortcut {
+                            mono_advance(s, self.shortcut_size, Some(MONO_FAMILY))
+                        } else {
+                            advance(s, self.shortcut_size, family)
+                        };
+                        w += self.row_spacing + shortcut_w;
                     }
                     if let Some(badge) = &item.badge {
                         // The pill's text, its padding and its 1 px outline.

@@ -277,3 +277,31 @@ fn a_typing_run_keeps_one_step_that_moves_with_the_settings() {
     assert_eq!(steps.len(), 1);
     assert_eq!(steps[0].revision, history.revision());
 }
+
+/// #4074: the sheets around each step that touched an object of the
+/// netlist; the text note steps are left out.
+#[test]
+fn the_sheets_around_a_net_step_are_read_and_a_note_step_is_left_out() {
+    let (mut engine, _) = three_origins();
+    assert!(engine.net_steps_since(0).is_empty(), "notes only");
+    let wire = signex_types::schematic::Wire {
+        uuid: Uuid::now_v7(),
+        start: Point::new(0.0, 0.0),
+        end: Point::new(10.0, 0.0),
+        ..Default::default()
+    };
+    run(
+        &mut engine,
+        Command::PlaceWireSegment { wire: wire.clone() },
+        &by("place_wire", StepOrigin::Cli),
+    );
+    let steps = engine.net_steps_since(0);
+    assert_eq!(steps.len(), 1);
+    assert_eq!(steps[0].revision, engine.revision());
+    let has_wire = |sheet: &signex_types::schematic::SchematicSheet| {
+        sheet.wires.iter().any(|w| w.uuid == wire.uuid)
+    };
+    assert!(!has_wire(&steps[0].before), "the sheet before the step");
+    assert!(has_wire(&steps[0].after), "the sheet after it");
+    assert!(engine.net_steps_since(engine.revision()).is_empty());
+}

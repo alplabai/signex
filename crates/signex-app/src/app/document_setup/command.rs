@@ -89,6 +89,8 @@ fn named_board_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
 /// Create makes it. Nothing is written: the board and the project stay
 /// unsaved, so the run needs no `save` capability (#2470). A headless run
 /// answers with the board's `{id, path, kind}` (`command::opened`).
+/// `behind=true` puts the board's tab behind the person's tab, and a command
+/// client is answered once the board is made (#4168, `update_pcb::new_pcb_behind`).
 pub(crate) fn new_pcb_document(app: &mut Signex, args: &CommandArgs) -> Ran {
     let (project, setup) = match project_and_setup(app, args, "new_pcb_document") {
         Ok(found) => found,
@@ -117,11 +119,20 @@ pub(crate) fn new_pcb_document(app: &mut Signex, args: &CommandArgs) -> Ran {
         .clone()
         .or_else(|| asked.clone())
         .unwrap_or_else(|| crate::app::update_pcb::new_board_path(&loaded.path));
+    let behind = matches!(args.operand("behind"), Some(OperandValue::Bool(true)));
     if app.document_state.holds_pcb(&path) || app.is_board_opening(&path) {
+        // #4168: a command client's board made behind names the refusal.
+        if behind {
+            let code = signex_commands::catalog::BOARD_NAME_TAKEN;
+            app.document_state.note_refusal_code(code);
+        }
         return refused(format!(
             "`new_pcb_document`: {} is already open; a project holds one board",
             path.display()
         ));
+    }
+    if behind {
+        return app.request_new_pcb_behind(project, path, (Some(setup.pcb), setup.fab), args);
     }
     let task = app.request_new_pcb_at(Some(project), asked, Some(setup.pcb), setup.fab);
     (CommandOutcome::Ran, task)

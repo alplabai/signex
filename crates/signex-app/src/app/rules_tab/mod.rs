@@ -29,6 +29,8 @@ mod copy_tests;
 #[cfg(test)]
 mod domain_bar_tests;
 #[cfg(test)]
+mod edge_unchecked_tests;
+#[cfg(test)]
 mod matrix_preview_tests;
 #[cfg(test)]
 mod matrix_tests;

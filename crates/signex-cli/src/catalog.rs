@@ -3,16 +3,17 @@
 
 use serde_json::{Value, json};
 use signex_app::command::catalog::{
-    CatalogTextExt, CommandMetadata, all_command_ids, ids_take_designators, ids_take_item_refs,
-    metadata_for_str,
+    CatalogTextExt, CommandMetadata, JOIN_GROUP, all_command_ids, ids_take_designators,
+    ids_take_item_refs, metadata_for_str, takes_join_group,
 };
 
 use signex_app::keymap::capability::capability_of;
 
 fn entry(command: &CommandMetadata) -> Value {
-    let operands: Vec<Value> = command
-        .operands
-        .iter()
+    // #4166: the board edits that join an undo group share `join_group`.
+    let joins = takes_join_group(command.id).then_some(&JOIN_GROUP);
+    let operands: Vec<Value> = (command.operands.iter())
+        .chain(joins)
         .map(|operand| {
             let mut listed = json!({
                 "name": operand.name,
@@ -118,6 +119,25 @@ mod tests {
             assert_eq!(ids_of(id)["kind"], "targets", "{id}");
         }
         assert!(ids_of("lock_board_items").get("designators").is_none());
+    }
+
+    /// #4166: a board edit that joins an undo group lists `join_group`, a
+    /// text holding the group's number; another command does not.
+    #[test]
+    fn a_joining_board_edit_lists_join_group() {
+        let catalog = catalog_json();
+        let join_of = |id: &str| {
+            (find(&catalog, id)["operands"].as_array().unwrap().iter())
+                .find(|operand| operand["name"] == "join_group")
+                .cloned()
+        };
+        for &id in signex_app::command::catalog::JOINS_UNDO_GROUP {
+            let operand = join_of(id).unwrap_or_else(|| panic!("{id} has no join_group"));
+            assert_eq!(operand["kind"], "text", "{id}");
+            assert_eq!(operand["required"], false, "{id}");
+        }
+        assert!(join_of("add_net_class").is_none());
+        assert!(join_of("revert").is_none());
     }
 
     #[test]

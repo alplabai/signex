@@ -196,6 +196,16 @@ pub fn modal_card_face(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::St
     }
 }
 
+/// A floating card in the main window, as the floating menus are: the
+/// raised fill inside a 1 px border at the card radius, with the floating
+/// shadow. A title bar item's popover wears it (#4171).
+pub fn floating_card_face(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
+    let bg = tokens::resolve(tokens).raised;
+    let (text, border) = (ti(tokens.text), ti(tokens.border));
+    let shadow = floating_shadow(tokens);
+    move |_| card_style(bg, text, border, shadow, Radii::GRAPHITE.card)
+}
+
 fn card_style(
     bg: Color,
     text: Color,

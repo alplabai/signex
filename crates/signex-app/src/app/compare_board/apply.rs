@@ -29,7 +29,7 @@ use crate::app::state::ProjectId;
 use crate::app::update_pcb::file_name;
 use crate::app::{Message, Signex, UndoGroupKind};
 use crate::library::closed_sheets::FileStamp;
-use signex_engine::{DocumentPatch, UndoGroupId};
+use signex_engine::UndoGroupId;
 
 /// The log label of the schematic side's grouped write.
 const LABEL: &str = "Compare Board with Schematic";
@@ -392,32 +392,40 @@ fn take_back_compare_apply(app: &mut Signex, board: &Path, group: UndoGroupId) -
     }
     let board_back =
         !(app.document_state.board_engine(board)).is_some_and(|e| e.has_undo_group(group));
-    sheets_back_from_group(app, group);
+    sheets_back_from_group(app, group, board_back.then_some(board));
     board_back
 }
 
-/// Take back every sheet entry of `group` and drop its record.
-fn sheets_back_from_group(app: &mut Signex, group: UndoGroupId) {
+/// Take back every sheet entry of `group`. Its record goes once no history
+/// holds the group; until then it stays without the documents taken back,
+/// `board` among them when given (#4176).
+fn sheets_back_from_group(app: &mut Signex, group: UndoGroupId, board: Option<&Path>) {
     let Some(record) = app.document_state.take_undo_group_record(group) else {
         return;
     };
+    let mut taken: Vec<PathBuf> = board.map(Path::to_path_buf).into_iter().collect();
     for path in &record.live {
         let Some(discard) = app.document_state.discard_sheet_group_top(path, group) else {
             continue;
         };
-        if let Some(error) = discard.error {
+        if let Some(error) = &discard.error {
             crate::diagnostics::log_error(
                 &format!("{LABEL}: could not put back '{}'", path.display()),
-                &anyhow::Error::new(error),
+                &anyhow::anyhow!(error.to_string()),
             );
         }
         crate::app::projector::log_notices(&app.ui_state.i18n, &discard.notices);
+        if discard.taken {
+            taken.push(path.clone());
+        }
+        // #4176: a sheet whose revision moved follows it, on an error too.
         if record.parked.contains(path) {
             app.abandon_parked_sheet(path);
-        } else if discard.patch != DocumentPatch::NONE {
-            app.after_sheet_change(path, discard.patch);
+        } else if let Some(patch) = discard.settle_patch() {
+            app.after_sheet_change(path, patch);
         }
     }
+    (app.document_state).settle_taken_group(group, Some(record), &taken);
 }
 
 fn record_compare_board_steps(app: &mut Signex, board: &Path, group: UndoGroupId) {

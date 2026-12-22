@@ -1,9 +1,10 @@
 //! Extension canvas marks (#3068) as the schematic and board canvases draw
 //! them: anchored in document mm, placed in screen px with the canvas's own
 //! camera every frame (so they follow zoom and pan), and drawn in the
-//! Graphite status inks above the content and below the selection. Pure but
-//! for [`draw`]; nothing here reaches a document. Rules: `docs/EXTENSION_API.md`,
-//! "Canvas marks".
+//! Graphite status inks above the content and below the selection, a
+//! group's wash under the content where the canvas draws it there (#4189).
+//! Pure but for the drawing; nothing here reaches a document. Rules:
+//! `docs/EXTENSION_API.md`, "Canvas marks".
 
 use iced::advanced::graphics::geometry::Renderer as GeometryRenderer;
 use iced::widget::canvas::{self, Frame, Path, Stroke};
@@ -17,6 +18,10 @@ use crate::render_config::to_iced;
 use crate::styles::tokens::resolve;
 use crate::styles::typography::DEFAULT_BASE_SIZE;
 use crate::styles::{Radii, TextScale};
+
+mod group_area;
+
+pub(crate) use group_area::{GroupBox, fill_group_washes, group_lines, stroke_group_lines};
 
 /// Space between an object and its outline, in screen px.
 pub(crate) const PAD_PX: f32 = 4.0;
@@ -71,6 +76,11 @@ impl GroupLook {
             radius: Radii::GRAPHITE.button * scale.base() / DEFAULT_BASE_SIZE,
         }
     }
+
+    /// The look at `scale`, or before a text size is given with `None`.
+    pub(crate) fn sized(scale: Option<TextScale>) -> Self {
+        scale.map_or(Self::UNSIZED, Self::at)
+    }
 }
 
 /// The Graphite inks a mark is drawn in, and the group box's look.
@@ -102,7 +112,9 @@ impl MarkInk {
             ok: (to_iced(&tokens.success), r.ok_soft),
             note_fill: r.raised,
             note_text: to_iced(&tokens.text),
-            badge_text: r.accent_text,
+            // The ink on a strong fill: the accent text ink is copper on
+            // copper there and cannot be read.
+            badge_text: r.primary_ink,
         }
     }
 
@@ -202,7 +214,7 @@ pub(crate) fn inputs<'a>(
     marks
         .into_iter()
         .map(|mark| MarkInput {
-            anchor: mark.anchor,
+            anchor: mark.anchor.clone(),
             kind: match &mark.style {
                 MarkStyle::Tint => MarkKind::Tint,
                 MarkStyle::Badge(text) => MarkKind::Badge(text.render(i18n)),
@@ -231,7 +243,8 @@ pub(crate) enum ScreenMark {
         ink: Color,
     },
     /// A wash of `ink` at [`GROUP_FILL_ALPHA`] in a dashed box of `ink`
-    /// with corners of `radius`.
+    /// with corners of `radius`; the group boxes of one ink are drawn as
+    /// one area ([`fill_group_washes`], [`stroke_group_lines`]).
     Group {
         rect: Rectangle,
         ink: Color,
@@ -281,7 +294,8 @@ pub(crate) enum ScreenMark {
 }
 
 /// Place `marks`: an object anchor by `object_box` (`None`: the document
-/// does not hold it, and the mark is not drawn), each corner of a box and a
+/// does not hold it, and the mark is not drawn), a several-object anchor by
+/// the union of its objects' boxes, each corner of a box and a
 /// point through `to_screen`, the canvas's camera now.
 pub(crate) fn place(
     marks: &[MarkInput],
@@ -310,14 +324,18 @@ pub(crate) fn place_with_group_boxes(
                 MarkKind::Group => ink.group.pad,
                 _ => PAD_PX,
             };
-            let framed = |id| match mark.kind {
+            let framed = |id: Uuid| match mark.kind {
                 MarkKind::Group => group_box(id),
                 _ => object_box(id),
             };
-            let rect = match mark.anchor {
-                MarkAnchor::Object(id) => Some(screen_box(framed(id)?, &to_screen, pad)),
+            let rect = match &mark.anchor {
+                MarkAnchor::Object(id) => Some(screen_box(framed(*id)?, &to_screen, pad)),
+                MarkAnchor::Objects(ids) => {
+                    let all = union_box(ids.iter().filter_map(|id| framed(*id)))?;
+                    Some(screen_box(all, &to_screen, pad))
+                }
                 MarkAnchor::Ghost { .. } => {
-                    Some(screen_box(ghost_box(mark.anchor)?, &to_screen, pad))
+                    Some(screen_box(ghost_box(&mark.anchor)?, &to_screen, pad))
                 }
                 _ => None,
             };
@@ -386,18 +404,30 @@ pub(crate) fn place_with_group_boxes(
 
 /// The box a ghost anchor holds; `None` for any other anchor and for a box
 /// with a non-finite corner, which is not drawn.
-fn ghost_box(anchor: MarkAnchor) -> Option<WorldBox> {
+fn ghost_box(anchor: &MarkAnchor) -> Option<WorldBox> {
     let MarkAnchor::Ghost {
         min_x_mm,
         min_y_mm,
         max_x_mm,
         max_y_mm,
-    } = anchor
+    } = *anchor
     else {
         return None;
     };
     let world = [min_x_mm, min_y_mm, max_x_mm, max_y_mm];
     world.iter().all(|v| v.is_finite()).then_some(world)
+}
+
+/// The box around every box of `boxes`; `None` for no box.
+pub(crate) fn union_box(boxes: impl IntoIterator<Item = WorldBox>) -> Option<WorldBox> {
+    boxes.into_iter().reduce(|a, b| {
+        [
+            a[0].min(b[0]),
+            a[1].min(b[1]),
+            a[2].max(b[2]),
+            a[3].max(b[3]),
+        ]
+    })
 }
 
 /// An `Outline` or `Tint` on a ghost anchor, placed at `rect`: the ghost;
@@ -442,10 +472,27 @@ fn screen_box(world: WorldBox, to_screen: &impl Fn(f64, f64) -> Point, pad: f32)
     )
 }
 
-/// Draw `marks` in order.
+/// Draw `marks`: the group washes first ([`draw_washes`]), then
+/// [`draw_over`]. A canvas that draws its content between the two calls
+/// them itself.
 pub(crate) fn draw(frame: &mut Frame, marks: &[ScreenMark]) {
+    draw_washes(frame, marks);
+    draw_over(frame, marks);
+}
+
+/// The washes of the group marks in `marks`, joined per ink
+/// ([`fill_group_washes`]): drawn under the content (#4189).
+pub(crate) fn draw_washes<R: GeometryRenderer>(frame: &mut canvas::Frame<R>, marks: &[ScreenMark]) {
+    fill_group_washes(frame, &group_boxes(marks));
+}
+
+/// Draw `marks` in order but for the group washes: the group lines, joined
+/// per ink ([`group_lines`]), each take the place of its last group.
+pub(crate) fn draw_over(frame: &mut Frame, marks: &[ScreenMark]) {
     let font = crate::fonts::iced_font_for_family(crate::fonts::DEFAULT_UI_FONT);
     let line = |ink: Color| Stroke::default().with_color(ink).with_width(OUTLINE_PX);
+    let areas = group_lines(&group_boxes(marks), frame.size());
+    let mut nth_group = 0;
     for mark in marks {
         match mark {
             ScreenMark::Outline { rect, ink } => {
@@ -456,7 +503,12 @@ pub(crate) fn draw(frame: &mut Frame, marks: &[ScreenMark]) {
                 let path = Path::rectangle(rect.position(), rect.size());
                 frame.stroke(&path, dashed(*ink, OUTLINE_PX));
             }
-            ScreenMark::Group { rect, ink, radius } => draw_group(frame, *rect, *ink, *radius),
+            ScreenMark::Group { .. } => {
+                for area in areas.iter().filter(|a| a.last == nth_group) {
+                    area.stroke(frame);
+                }
+                nth_group += 1;
+            }
             ScreenMark::Tint { rect, ink } => {
                 let path = Path::rounded_rectangle(rect.position(), rect.size(), RADIUS_PX.into());
                 frame.fill(
@@ -545,15 +597,27 @@ fn draw_ghost(frame: &mut Frame, rect: Rectangle, edge: Color, wash: Color) {
 
 /// A group: its faint wash over `rect`, then the thin dashed line around
 /// it, both with corners of `radius`.
+#[cfg(test)]
 pub(crate) fn draw_group<R: GeometryRenderer>(
     frame: &mut canvas::Frame<R>,
     rect: Rectangle,
     ink: Color,
     radius: f32,
 ) {
-    let path = Path::rounded_rectangle(rect.position(), rect.size(), radius.into());
-    frame.fill(&path, group_wash(ink));
-    frame.stroke(&path, group_line(ink));
+    let group = [GroupBox { rect, ink, radius }];
+    fill_group_washes(frame, &group);
+    stroke_group_lines(frame, &group);
+}
+
+/// The boxes of the group marks in `marks`, in order.
+fn group_boxes(marks: &[ScreenMark]) -> Vec<GroupBox> {
+    marks
+        .iter()
+        .filter_map(|mark| match *mark {
+            ScreenMark::Group { rect, ink, radius } => Some(GroupBox { rect, ink, radius }),
+            _ => None,
+        })
+        .collect()
 }
 
 /// A `width` px line of `ink` in the marks' dash ([`DASH_PX`]).

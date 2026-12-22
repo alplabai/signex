@@ -407,6 +407,7 @@ fn pcb_drc_panel_limited(
     panel.skipped = report.items_not_checked();
     panel.skipped_keepouts = report.skipped_keepouts.len();
     panel.edge_unchecked = report.edge_unchecked.is_some();
+    panel.outline_missing = !report.edge_rules_unchecked.is_empty();
     panel.hidden = report.violations.len().saturating_sub(max_rows);
     // Net 0 is no net: left empty for the panel to word.
     let name = |net: u32| match net {
@@ -634,6 +635,9 @@ fn log_report(
     }
     for failed in &report.failed_fills {
         crate::diagnostics::log_warning(findings::failed_fill_warning(failed).render_en_us());
+    }
+    if let Some(note) = findings::no_outline_warning(report) {
+        crate::diagnostics::log_warning(note.render_en_us());
     }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));

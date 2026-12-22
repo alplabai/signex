@@ -335,6 +335,8 @@ pub(crate) struct DrcUnchecked {
     pub keepouts: usize,
     /// The board-edge clearance check was skipped.
     pub edge: bool,
+    /// The board has no outline, so its edge rules were not checked (#4095).
+    pub outline_missing: bool,
 }
 
 impl DrcUnchecked {

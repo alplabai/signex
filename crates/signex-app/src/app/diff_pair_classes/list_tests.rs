@@ -254,6 +254,65 @@ fn the_pairs_of_sheets_that_are_not_open_are_listed() {
     assert_eq!(answer(&mut app, &project), closed);
 }
 
+/// #4112: one saved project read three ways. Closed and then opened
+/// unchanged, the list is the same; after an unsaved edit of the pair
+/// directive, the list shows the edit, and the suffix pair beside it stays.
+#[test]
+fn closed_open_and_unsaved_reads_agree_until_the_directive_is_edited() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]);
+    app.document_state.projects[0]
+        .data
+        .schematic_design
+        .diff_pair_classes = vec![DiffPairClass::named("USB90")];
+    let mut a = nets(&["USB_D_P", "USB_D_N", "D+", "D-"]);
+    a.directives.push(SchDirective::DiffPair {
+        uuid: Uuid::from_u128(DIRECTIVE),
+        position: Point::new(5.0, 0.0),
+        class: Some("USB90".to_string()),
+        display: Default::default(),
+    });
+    save(dir.path(), "a.snxsch", a);
+    let project = app.document_state.projects[0].path.display().to_string();
+    let path = dir.path().join("a.snxsch");
+
+    let closed = answer(&mut app, &project);
+    assert_eq!(closed["unread_sheets"], json!([]), "{closed}");
+    assert_eq!(pair_names(&closed), vec!["USB_D", "D"], "{closed}");
+    assert_eq!(closed["pairs"][0]["class"], "USB90", "{closed}");
+    assert_eq!(closed["pairs"][0]["found_by"], "directive", "{closed}");
+    assert_eq!(closed["pairs"][1]["found_by"], "suffix", "{closed}");
+
+    let text = std::fs::read_to_string(&path).expect("read sheet");
+    let sheet = signex_types::format::SnxSchematic::parse(&text)
+        .expect("parse")
+        .sheet;
+    open_with(&mut app.document_state, &path, sheet);
+    assert_eq!(answer(&mut app, &project), closed, "opened unchanged");
+
+    // The directive loses its class in memory; the file keeps it.
+    let edited = SchDirective::DiffPair {
+        uuid: Uuid::from_u128(DIRECTIVE),
+        position: Point::new(5.0, 0.0),
+        class: None,
+        display: Default::default(),
+    };
+    (app.document_state.engines.get_mut(&path))
+        .expect("the open sheet")
+        .execute(signex_engine::Command::UpdateDirective { directive: edited })
+        .expect("update the directive");
+
+    let unsaved = answer(&mut app, &project);
+    let mut expected = closed.clone();
+    expected["pairs"][0]["class"] = Value::Null;
+    assert_eq!(unsaved, expected, "the unsaved edit is listed");
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("read sheet"),
+        text,
+        "the edit is not saved"
+    );
+}
+
 /// The names of the pairs an answer lists, in its order.
 fn pair_names(value: &Value) -> Vec<String> {
     (value["pairs"].as_array().expect("pairs").iter())

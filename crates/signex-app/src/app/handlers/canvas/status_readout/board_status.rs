@@ -325,6 +325,7 @@ fn drc_list(app: &Signex, path: &Path, board: &PcbBoard) -> DrcList {
         items: panel.skipped,
         keepouts: panel.skipped_keepouts,
         edge: panel.edge_unchecked,
+        outline_missing: panel.outline_missing,
     };
     let mut rows = panel.rows;
     let total = done.report.violations.len();

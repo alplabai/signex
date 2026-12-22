@@ -62,7 +62,9 @@ fn view_over<'a>(
     overlays: Option<crate::canvas_overlays::OverlayLayer>,
     glyph_meshes: GlyphMeshDrawer,
 ) -> Element<'a, Message> {
-    let backdrop = canvas(SchematicBackdrop::new(slot, prefs))
+    // The backdrop draws the group marks' washes under the content (#4189).
+    let washes = marks.clone();
+    let backdrop = canvas(SchematicBackdrop::new(slot, prefs).with_marks(washes))
         .width(Length::Fill)
         .height(Length::Fill)
         .boxed();
@@ -214,12 +216,19 @@ pub(super) fn empty_scene() -> Arc<Scene> {
     Arc::clone(EMPTY.get_or_init(Default::default))
 }
 
-/// Paper, grid and sheet frame, and nothing that reacts to input.
+/// Paper, grid and sheet frame, the group marks' washes, and nothing that
+/// reacts to input.
 pub(crate) struct SchematicBackdrop<'a>(SchematicCanvas<'a>);
 
 impl<'a> SchematicBackdrop<'a> {
     pub(crate) fn new(slot: &'a CanvasSlot, prefs: CanvasViewPrefs<'a>) -> Self {
         Self(SchematicCanvas::new(slot, prefs))
+    }
+
+    /// This backdrop, washing the group marks of `marks` (none when `None`).
+    #[must_use]
+    pub(crate) fn with_marks(self, marks: Option<crate::canvas_marks::MarkLayer>) -> Self {
+        Self(self.0.with_marks(marks))
     }
 }
 
@@ -245,6 +254,9 @@ impl canvas::Program<Message> for SchematicBackdrop<'_> {
             self.0.active_snapshot(),
             signex_types::schematic::DrawingPlacement::Behind,
         ));
+        // Group marks' washes, under the shader's content (#4189).
+        let snapshot = self.0.active_snapshot();
+        layers.extend(self.0.draw_mark_washes(renderer, bounds, snapshot));
         layers
     }
 }

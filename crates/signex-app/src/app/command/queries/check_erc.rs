@@ -3,7 +3,8 @@
 //! ERC on demand. It checks the project of the named sheet (a loose sheet on
 //! its own) as Run ERC does, off the UI thread, and answers with a
 //! `signex_types::check` report once the run lands (`check_run`). Nothing
-//! reaches the ERC panel, the ERC state or Messages; `run_erc` is unchanged.
+//! reaches the ERC panel, the ERC state or Messages; `run_erc document=<sheet>`
+//! (#4008) is the run that lands there, as Run ERC's does.
 //! See `docs/CLI.md`, "Checks on demand".
 
 use std::path::PathBuf;
@@ -29,9 +30,15 @@ impl Signex {
     }
 
     /// The sheet `args` names and what checking it covers: its project's
-    /// file, or the sheet itself when it is in no open project.
-    fn erc_check_target(&self, args: &CommandArgs) -> Result<(PathBuf, PathBuf), String> {
-        erc_check_target(self, args)
+    /// file, or the sheet itself when it is in no open project. `check_erc`
+    /// and `run_erc document=..` (#4008) name their sheet alike; a refusal
+    /// names the command `id`.
+    pub(crate) fn erc_sheet_target(
+        &self,
+        id: &str,
+        args: &CommandArgs,
+    ) -> Result<(PathBuf, PathBuf), String> {
+        erc_sheet_target(self, id, args)
     }
 }
 
@@ -40,7 +47,7 @@ fn check_erc(
     command: &AppCommandId,
     args: &CommandArgs,
 ) -> (CommandOutcome, Task<Message>) {
-    let (sheet, scope) = match app.erc_check_target(args) {
+    let (sheet, scope) = match app.erc_sheet_target(command.as_str(), args) {
         Ok(target) => target,
         Err(reason) => return (CommandOutcome::disabled(reason), Task::none()),
     };
@@ -58,14 +65,18 @@ fn check_erc(
     app.start_check(command, args, target, move || Ok(job()))
 }
 
-fn erc_check_target(app: &Signex, args: &CommandArgs) -> Result<(PathBuf, PathBuf), String> {
+fn erc_sheet_target(
+    app: &Signex,
+    id: &str,
+    args: &CommandArgs,
+) -> Result<(PathBuf, PathBuf), String> {
     let Some(OperandValue::Document(target)) = args.operand("document") else {
-        return Err("`check_erc` needs the operand `document`".to_string());
+        return Err(format!("`{id}` needs the operand `document`"));
     };
     let entry = app.resolve_document_target(target)?;
     if entry.kind != DocumentKind::Schematic {
         return Err(format!(
-            "`check_erc` checks a sheet, and {} is a {}",
+            "`{id}` checks a sheet, and {} is a {}",
             entry.name,
             entry.kind.as_str()
         ));

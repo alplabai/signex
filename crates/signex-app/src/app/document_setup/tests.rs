@@ -618,3 +618,39 @@ fn a_sheet_from_a_template_numbers_on_from_every_placement() {
         "numbered on from R5, the second placement's designator"
     );
 }
+
+/// In a headless run a template's numbering is refused whole when the
+/// project has a sheet outside the run's folders, naming that sheet and
+/// none of its designators; with nothing outside it counts as before.
+#[test]
+fn a_template_numbered_beside_a_sheet_outside_the_run_is_refused() {
+    use signex_types::format::SnxSchematic;
+    use signex_types::schematic::{SchematicSheet, Symbol};
+    let mut f = fixture(ProjectDefaults::default());
+    let sheet = SchematicSheet {
+        uuid: uuid::Uuid::now_v7(),
+        symbols: vec![Symbol {
+            uuid: uuid::Uuid::now_v7(),
+            reference: "R3".to_string(),
+            unit: 1,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let text = SnxSchematic::new(sheet).write_string().expect("encodes");
+    std::fs::write(f.dir.join("demo.snxsch"), text).expect("the sheet");
+    let project = f.app.project_in_view().expect("project");
+    let inside = |path: &std::path::Path| !path.ends_with("demo.snxsch");
+    f.app.limit_reads_to_run_folders(inside);
+
+    let numbers = f.app.project_designators(project).expect("the project");
+    let why = numbers.counters().expect_err("refused whole");
+
+    assert!(why.contains("demo.snxsch is outside the folders"), "{why}");
+    let folder = f.dir.display().to_string();
+    assert!(!why.replace(&folder, "").contains("R3"), "{why}");
+    f.app.limit_reads_to_run_folders(|_| true);
+    let numbers = f.app.project_designators(project).expect("the project");
+    let counted = numbers.counters().expect("counted");
+    assert_eq!(counted.get("R"), Some(&3), "{counted:?}");
+}

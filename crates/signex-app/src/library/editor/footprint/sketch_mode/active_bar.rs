@@ -556,7 +556,7 @@ fn build_dimension_input<'a>(
             msg: PrimitiveEdit::Footprint(FootprintEditorMsg::SketchDimensionInput(s)),
         });
 
-    container(
+    let slot = container(
         iced::widget::row![
             text(raw("mm")).size(TS.caption).color(muted),
             Space::new().width(Length::Fixed(SP.s)),
@@ -567,7 +567,10 @@ fn build_dimension_input<'a>(
     .padding(iced::Padding::from([SP.xs, SP.s]))
     .width(Length::Fixed(DIM_INPUT_W))
     .style(surface::fill(None))
-    .boxed()
+    .boxed();
+    // A length: the keypad's decimal key types `.` on a comma layout too
+    // (#2182).
+    signex_widgets::numpad_point::numpad_point(slot)
 }
 
 #[cfg(test)]

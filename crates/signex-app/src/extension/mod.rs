@@ -8,6 +8,7 @@
 //! `Message::Extension` messages addressed to it. The whole contract,
 //! versioning included, is in `docs/EXTENSION_API.md`.
 
+mod agent_connections;
 mod context;
 mod context_read;
 mod dispatch;
@@ -42,6 +43,7 @@ mod project_options_open;
 pub use project_data_saved::ProjectDataSaved;
 pub use project_options_open::project_options_request;
 
+pub use agent_connections::{AgentConnections, AgentConnectionsChanged};
 pub use context::{
     ActiveProject, ContextChanged, DocumentKind, ExtensionContext, FocusedDocument, SelectedObject,
 };
@@ -51,8 +53,8 @@ pub use id::{ExtensionId, InvalidExtensionName};
 pub use lease::{EditKind, EditRequest, LeaseRefused};
 pub use message::ExtensionMsg;
 pub use points::{
-    ExtensionCommand, ExtensionPoints, NewProjectClosed, NewProjectDraft, PreferenceValues,
-    RegisterError, TitleBarItemShape,
+    ExtensionCommand, ExtensionPoints, FullWindowSurfaceLeft, NewProjectClosed, NewProjectDraft,
+    PreferenceValues, RegisterError, TitleBarItemShape,
 };
 pub use prefs::PreferenceSaved;
 pub use requests::agent_connections_request;
@@ -132,7 +134,9 @@ pub trait Extension: Send + 'static {
 
     /// Called with each `Message::Extension` addressed to this extension,
     /// and with no other message, among them a [`ContextChanged`] when the
-    /// active project, document or selection changed. The returned `Task`
+    /// active project, document or selection changed, and an
+    /// [`AgentConnectionsChanged`] when "Allow agent connections" or its
+    /// listener changed. The returned `Task`
     /// may send any root [`Message`]; only `Message::Extension` is part of
     /// the versioned API. Does nothing by default.
     fn update(&mut self, _message: ExtensionMsg) -> Task<Message> {
@@ -188,6 +192,8 @@ pub trait Extension: Send + 'static {
     }
 }
 
+#[cfg(test)]
+mod agent_connections_tests;
 #[cfg(test)]
 pub(crate) mod close_check_tests;
 #[cfg(test)]

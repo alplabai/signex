@@ -351,6 +351,7 @@ fn a_failed_write_lets_an_undo_to_the_save_point_read_clean() {
             sequence: 0,
             result: Err("disk full".to_string()),
             recovery_hold: None,
+            run_inside: None,
         },
     )));
     assert!(!d.dirty(), "the file still holds what the undo restored");

@@ -81,18 +81,16 @@ pub(super) fn push<'a>(
     }
     // A trapezoid's delta, a shape modifier like the corner radius (#2242).
     if let signex_library::PadShape::Trapezoid { delta } = v.shape {
-        col = col.push(pad_input_row_w(
+        col = col.push(delta_row(
             fw,
             t!(form.i18n, ids::EDITORS_PAD_TRAPEZOID_DELTA_X),
-            "0",
             pad_size_buf(delta[0]),
             move |s| pad_trapezoid_delta_x_msg(target, s),
             muted,
         ));
-        col = col.push(pad_input_row_w(
+        col = col.push(delta_row(
             fw,
             t!(form.i18n, ids::EDITORS_PAD_TRAPEZOID_DELTA_Y),
-            "0",
             pad_size_buf(delta[1]),
             move |s| pad_trapezoid_delta_y_msg(target, s),
             muted,
@@ -141,6 +139,20 @@ pub(super) fn push<'a>(
         &[x.refusal, y.refusal],
         form.tokens,
         form.i18n,
+    ))
+}
+
+/// A trapezoid delta row, a length in mm: the keypad's decimal key types
+/// `.` on a comma layout too (#2182).
+fn delta_row<'a>(
+    fw: (Length, Length),
+    label: impl Into<Label<'a>>,
+    value: String,
+    on_input: impl Fn(String) -> PanelMsg + 'a,
+    muted: iced::Color,
+) -> Element<'a, PanelMsg> {
+    signex_widgets::numpad_point::numpad_point(pad_input_row_w(
+        fw, label, "0", value, on_input, muted,
     ))
 }
 
@@ -341,4 +353,42 @@ fn push_copper_table<'a>(
         ));
     }
     col
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in a
+    /// trapezoid delta, X and Y each its own case.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_each_trapezoid_delta() {
+        let fw = (Length::Fixed(80.0), Length::Fill);
+        for (axis, on_input) in [
+            (
+                "X",
+                PanelMsg::FpEditorSetNextPadTrapezoidDeltaX as fn(String) -> PanelMsg,
+            ),
+            ("Y", PanelMsg::FpEditorSetNextPadTrapezoidDeltaY),
+        ] {
+            let messages = crate::keypad_probe::keypad_decimal_into(|| {
+                delta_row(
+                    fw,
+                    UserText::new(axis),
+                    "77".into(),
+                    on_input,
+                    iced::Color::BLACK,
+                )
+            });
+            let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+                PanelMsg::FpEditorSetNextPadTrapezoidDeltaX(text)
+                | PanelMsg::FpEditorSetNextPadTrapezoidDeltaY(text) => Some(text),
+                _ => None,
+            });
+            assert!(
+                typed.contains('.') && !typed.contains(','),
+                "{axis}: {typed:?}"
+            );
+        }
+    }
 }

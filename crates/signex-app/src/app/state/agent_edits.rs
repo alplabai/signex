@@ -48,6 +48,9 @@ pub struct AgentEdits {
     /// The outcome of each waiting edit that ran, by ticket, until the caller
     /// that is not the agent socket (a headless run) takes it.
     pub(crate) finished: HashMap<u64, signex_commands::CommandOutcome>,
+    /// The refusal name of a `finished` outcome, by its ticket, when its run
+    /// gave one (#4132): the headless run takes it with the outcome.
+    pub(crate) finished_codes: HashMap<u64, &'static str>,
     /// A headless command run again after its read (#3756, #3792) that
     /// waits once more: its first ticket, and the ticket it waits on.
     pub(crate) moved: HashMap<u64, u64>,
@@ -63,8 +66,9 @@ pub struct AgentEdits {
     pub(crate) last_group: Option<UndoGroupId>,
     /// The edits of each `apply_edits` call, by its group (#4132).
     pub(crate) sub_steps: HashMap<UndoGroupId, CallSteps>,
-    /// The name of the refusal the running request answered with, when it
-    /// has one (#4132); the reply line carries it as `code`.
+    /// The name of the refusal the run in progress gave, when it has one
+    /// (#4132). The caller of the run takes it onto that run's outcome; a
+    /// reply reads its code from the outcome, never from here.
     pub(crate) refusal_code: Option<&'static str>,
     /// The pending ghost of each sheet an agent previewed edits on
     /// (`state/edit_preview.rs`); a sheet change or the drop of the sheet's
@@ -143,17 +147,39 @@ impl DocumentState {
         self.agent_edits.refusal_code = Some(code);
     }
 
-    /// A new request starts: no refusal name is held (#4132).
+    /// A new run starts: no refusal name is held (#4132).
     pub(crate) fn clear_refusal_code(&mut self) {
         self.agent_edits.refusal_code = None;
     }
 
-    /// The name of the refusal the last request answered with, if any.
+    /// The name of the refusal the last run gave, if any.
+    #[cfg(test)]
     pub(crate) fn refusal_code(&self) -> Option<&'static str> {
         self.agent_edits.refusal_code
     }
 
-    /// [`Self::refusal_code`], taken.
+    /// Keep `outcome`, and the refusal name its run gave, for the headless
+    /// run waiting on `ticket`.
+    pub(crate) fn keep_finished_edit(
+        &mut self,
+        ticket: u64,
+        outcome: signex_commands::CommandOutcome,
+        code: Option<&'static str>,
+    ) {
+        self.agent_edits.finished.insert(ticket, outcome);
+        if let Some(code) = code {
+            self.agent_edits.finished_codes.insert(ticket, code);
+        }
+    }
+
+    /// The refusal name the run waiting on `ticket` gave, taken (#4132).
+    pub(crate) fn take_finished_code(&mut self, ticket: u64) -> Option<&'static str> {
+        self.agent_edits.finished_codes.remove(&ticket)
+    }
+
+    /// The refusal name the run in progress gave, taken. A headless request
+    /// answered at once takes it after its settle, so nothing that settle
+    /// runs may clear it (`run_waiting` puts back a name it finds held).
     pub(crate) fn take_refusal_code(&mut self) -> Option<&'static str> {
         self.agent_edits.refusal_code.take()
     }

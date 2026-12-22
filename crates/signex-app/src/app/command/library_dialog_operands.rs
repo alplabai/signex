@@ -136,6 +136,14 @@ pub(super) fn set_library_document_options(app: &mut Signex, args: &CommandArgs)
                 .arg("library", named_library.to_string()),
         );
     };
+    // A library outside a headless run's folders is not opened for its
+    // command client. Named by an id or by its path.
+    let by_path = named_library.parse::<uuid::Uuid>().is_err();
+    let library = app.library.library_at(&root);
+    if let Some(outside) = library.filter(|lib| !app.run_reads_library(lib)) {
+        let why = super::library_run_scope::outside_run_folders(app, outside, by_path);
+        return refused(why);
+    }
     if let Some(open) = &app.library.document_options {
         return refuse(
             Translatable::new(ids::LIBRARY_COMMAND_OPTIONS_OPEN)

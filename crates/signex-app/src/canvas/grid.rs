@@ -234,12 +234,91 @@ pub fn draw_grid<R: GeometryRenderer>(
         bounds,
         paper_bounds,
         color,
-        page_w,
-        page_h,
+        GridSpan::paper(page_w, page_h),
         style,
         device_px_per_logical_px,
         fine_dots,
     );
+}
+
+/// What a grid pass covers, world mm `[min_x, min_y, max_x, max_y]`: where
+/// its stops are drawn, and the span its pitch is picked for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct GridSpan {
+    stops_mm: [f32; 4],
+    pitch_mm: [f32; 4],
+}
+
+impl GridSpan {
+    /// The paper's grid: stops and pitch both over the paper.
+    fn paper(page_w: f32, page_h: f32) -> Self {
+        let paper = [0.0, 0.0, page_w, page_h];
+        Self {
+            stops_mm: paper,
+            pitch_mm: paper,
+        }
+    }
+}
+
+/// [`draw_grid`] over the whole canvas `bounds`, not clipped to the paper
+/// (#4188): a plain document viewer has no frame to show where the paper
+/// ends. The pitch is the one [`draw_grid`] picks for the paper in view,
+/// never coarser, and the stops stay multiples of it from the paper's
+/// origin, so every stop on the paper is where [`draw_grid`] puts it. The
+/// stop count is not held to the cell cap: the pitch is at least
+/// [`min_grid_pitch_px`] on screen, so a pass draws at most one stop per
+/// such square of the canvas. With no paper in view the pitch is picked for
+/// the canvas.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the draw inputs of `draw_grid`, all per-frame draw inputs"
+)]
+pub(crate) fn draw_grid_over_canvas<R: GeometryRenderer>(
+    frame: &mut canvas::Frame<R>,
+    camera: &Camera,
+    grid_mm: f32,
+    bounds: iced::Rectangle,
+    color: Color,
+    page_w: f32,
+    page_h: f32,
+    style: GridStyle,
+    device_px_per_logical_px: f32,
+    fine_dots: bool,
+) {
+    let Some(canvas_bounds) = canvas_clip(bounds, device_px_per_logical_px) else {
+        return;
+    };
+    let span = GridSpan {
+        stops_mm: [
+            f32::NEG_INFINITY,
+            f32::NEG_INFINITY,
+            f32::INFINITY,
+            f32::INFINITY,
+        ],
+        pitch_mm: [0.0, 0.0, page_w, page_h],
+    };
+    draw_grid_within(
+        frame,
+        camera,
+        grid_mm,
+        bounds,
+        canvas_bounds,
+        color,
+        span,
+        style,
+        device_px_per_logical_px,
+        fine_dots,
+    );
+}
+
+/// The canvas rectangle in screen px, shrunk inward to whole device pixels
+/// as [`paper_clip`] shrinks the paper's; `None` for an empty canvas.
+fn canvas_clip(bounds: iced::Rectangle, device_px_per_logical_px: f32) -> Option<iced::Rectangle> {
+    let k = sanitised_device_scale(device_px_per_logical_px);
+    let right = (bounds.width * k).floor() / k;
+    let bottom = (bounds.height * k).floor() / k;
+    (right > 0.0 && bottom > 0.0)
+        .then(|| iced::Rectangle::new(Point::ORIGIN, iced::Size::new(right, bottom)))
 }
 
 /// A grid line between two screen points, snapped to whole device pixels by
@@ -330,6 +409,9 @@ pub(crate) fn axis_stops(lo: f32, hi: f32, step: f32) -> impl Iterator<Item = f3
     (first..=last).map(move |k| k as f32 * step)
 }
 
+/// The grid inside `paper_bounds` (screen px, whole device pixels: the
+/// paper's clip, or the canvas's for [`draw_grid_over_canvas`]), its stops
+/// and its pitch's span limited as `span` says.
 #[expect(
     clippy::too_many_arguments,
     reason = "the draw inputs of `draw_grid`, with the paper already clipped to whole device pixels"
@@ -341,8 +423,7 @@ fn draw_grid_within<R: GeometryRenderer>(
     bounds: iced::Rectangle,
     paper_bounds: iced::Rectangle,
     color: Color,
-    page_w: f32,
-    page_h: f32,
+    span: GridSpan,
     style: GridStyle,
     device_px_per_logical_px: f32,
     fine_dots: bool,
@@ -355,19 +436,26 @@ fn draw_grid_within<R: GeometryRenderer>(
     // --- 1. Pick the minor step: a multiple of the grid, never under the minimum pitch. ---
     let tl = camera.screen_to_world(Point::new(0.0, 0.0), bounds);
     let br = camera.screen_to_world(Point::new(bounds.width, bounds.height), bounds);
-    let wx_min = tl.x.max(0.0);
-    let wy_min = tl.y.max(0.0);
-    let wx_max = br.x.min(page_w);
-    let wy_max = br.y.min(page_h);
-    if wx_min >= wx_max || wy_min >= wy_max {
+    let in_view = |extent: [f32; 4]| {
+        let [x0, y0, x1, y1] = [
+            tl.x.max(extent[0]),
+            tl.y.max(extent[1]),
+            br.x.min(extent[2]),
+            br.y.min(extent[3]),
+        ];
+        (x0 < x1 && y0 < y1).then_some([x0, y0, x1, y1])
+    };
+    let Some([wx_min, wy_min, wx_max, wy_max]) = in_view(span.stops_mm) else {
         return;
-    }
+    };
+    // The paper in view picks the pitch; with none in view, the stops' span.
+    let pitch = in_view(span.pitch_mm).unwrap_or([wx_min, wy_min, wx_max, wy_max]);
     let Some(minor_mm) = visible_pitch_mm(
         grid_mm,
         camera.scale,
         min_grid_pitch_px(dpr),
-        wx_max - wx_min,
-        wy_max - wy_min,
+        pitch[2] - pitch[0],
+        pitch[3] - pitch[1],
     ) else {
         return;
     };

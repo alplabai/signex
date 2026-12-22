@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use signex_i18n::{MessageId, Translatable, ids};
 use signex_output::timing::BrokenTiming;
 use signex_types::schematic::{Point, SchDrawing, SchTimingDiagram, SchematicSheet};
 use signex_types::theme::{ThemeId, canvas_colors, theme_tokens};
@@ -225,6 +226,27 @@ fn two_sheets_with_one_diagram_id_each_draw_their_own() {
     assert_eq!(last_good.get(&main, diagram_id()), Some(GOOD));
 }
 
+/// The scale grip of the diagram, pressed at the scale `from` and
+/// released at `now`.
+fn scale_dropped(from: u16, now: u16) -> Message {
+    Message::from(TimingMsg::ScaleDropped {
+        id: diagram_id(),
+        moved: crate::canvas::GripMove { from, now },
+    })
+}
+
+/// Where the active sheet's edit history stands.
+fn steps(app: &Signex) -> usize {
+    let engine = app.document_state.active_engine().expect("engine");
+    engine.undo_position()
+}
+
+/// The newest notice says `why`.
+fn assert_notice(app: &Signex, why: MessageId) {
+    let notice = app.ui_state.toasts.shown().last().map(|t| t.text.clone());
+    assert_eq!(notice, Some(Translatable::from(why)), "the notice says why");
+}
+
 /// The scale grip's drop is one `UpdateSchDrawing`: one undo step puts the
 /// scale back; a drop at the same scale sends nothing.
 #[test]
@@ -232,19 +254,57 @@ fn the_scale_grip_drop_is_one_undo_step() {
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = app_with(dir.path(), GOOD);
     send(&mut app, Message::noop());
-    let drop = |scale_percent| {
-        Message::from(TimingMsg::ScaleDropped {
-            id: diagram_id(),
-            scale_percent,
-        })
-    };
-    send(&mut app, drop(150));
+    send(&mut app, scale_dropped(100, 150));
     assert_eq!(diagram(&app).scale_percent, 150);
-    send(&mut app, drop(150));
+    send(&mut app, scale_dropped(150, 150));
     send(&mut app, Message::Edit(EditMsg::Undo));
     assert_eq!(diagram(&app).scale_percent, 100, "one step back");
-    send(&mut app, drop(5000));
+    send(&mut app, scale_dropped(100, 5000));
     assert_eq!(diagram(&app).scale_percent, 1000, "clamped to the range");
+}
+
+/// The grip is pressed at 150 %, the scale is undone to 100 % while it is
+/// held, and the grip is released at 200 %: the drop is cancelled with a
+/// notice and no undo step, so the undo stays.
+#[test]
+fn a_scale_drop_after_an_undo_while_held_is_cancelled() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with(dir.path(), GOOD);
+    send(&mut app, Message::noop());
+    send(&mut app, scale_dropped(100, 150));
+    send(&mut app, Message::Edit(EditMsg::Undo));
+    assert_eq!(diagram(&app).scale_percent, 100, "undone meanwhile");
+    let step = steps(&app);
+
+    // Not `send`: settling would run the notice's time-out.
+    let _ = app.update(scale_dropped(150, 200));
+
+    assert_eq!(diagram(&app).scale_percent, 100, "the undo stays");
+    assert_eq!(steps(&app), step, "the drop added no undo step");
+    assert_notice(&app, ids::OVERLAY_GRIP_DROP_CHANGED);
+}
+
+#[test]
+fn a_scale_drop_on_a_diagram_deleted_meanwhile_is_cancelled() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with(dir.path(), GOOD);
+    send(&mut app, Message::noop());
+    let item = signex_types::schematic::SelectedItem::new(
+        diagram_id(),
+        signex_types::schematic::SelectedKind::Drawing,
+    );
+    apply(
+        &mut app,
+        signex_engine::Command::DeleteSelection { items: vec![item] },
+    );
+    let step = steps(&app);
+
+    let _ = app.update(scale_dropped(100, 150));
+
+    let engine = app.document_state.active_engine().expect("engine");
+    assert!(engine.document().timing_diagrams().next().is_none());
+    assert_eq!(steps(&app), step, "the drop added no undo step");
+    assert_notice(&app, ids::OVERLAY_GRIP_DROP_GONE);
 }
 
 /// A grip drop is an edit like any other (#3575 item 9): the stored size
@@ -262,13 +322,7 @@ fn the_scale_grip_drop_reads_the_size_again() {
         size,
         "laid out again on open (#3623)"
     );
-    send(
-        &mut app,
-        Message::from(TimingMsg::ScaleDropped {
-            id: diagram_id(),
-            scale_percent: 150,
-        }),
-    );
+    send(&mut app, scale_dropped(100, 150));
     assert_eq!(diagram(&app).scale_percent, 150);
     assert_eq!(diagram(&app).size_mm, size);
 }
@@ -287,13 +341,7 @@ fn a_locked_diagram_keeps_its_scale() {
     };
     apply(&mut app, command);
     assert!(diagram(&app).locked);
-    send(
-        &mut app,
-        Message::from(TimingMsg::ScaleDropped {
-            id: diagram_id(),
-            scale_percent: 200,
-        }),
-    );
+    send(&mut app, scale_dropped(100, 200));
     assert_eq!(diagram(&app).scale_percent, 100);
 }
 

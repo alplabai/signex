@@ -6,11 +6,11 @@
 use iced::Background;
 use iced::widget::{Text, Widget, container, row};
 use iced::{Color, Element, Padding, Theme};
-use signex_i18n::{I18n, Localized, MessageId, ids, t};
+use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::coord::Unit;
 use signex_types::measure::mm_per;
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{button, raw, text};
+use signex_widgets::{Label, button, raw, text};
 
 use super::ViewAngleReadout;
 use crate::app::StatusBarRequest;
@@ -165,11 +165,10 @@ pub fn panels_button(
     bar_faces::bordered_swap((raised, hover), line, ink, BAR_CONTROL_RADIUS)
 }
 
-/// The popover surface: raised fill, hairline, card radius, floating shadow.
+/// The popover surface: the shared floating card (raised fill, hairline,
+/// card radius, floating shadow), as a title bar item's popover (#4171).
 pub fn popup(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let (raised, line, ink) = (resolve(tokens).raised, ti(tokens.border), ti(tokens.text));
-    let shadow = crate::styles::floating_shadow(tokens);
-    bar_faces::popover(raised, ink, line, (Radii::GRAPHITE.card, shadow))
+    crate::kit::chrome_faces::strips::floating_card_face(tokens)
 }
 
 /// A popover row: flat, with a `hover` fill and the small radius.
@@ -289,15 +288,26 @@ pub(super) fn grid_text(i18n: &I18n, visible: bool, size_mm: f32, unit: Unit) ->
     }
 }
 
+/// A bar text at the body size in `color`, in the UI face.
+fn body_text(label: impl Into<Label<'static>>, color: Color) -> Text<'static> {
+    text(label).size(TS.body).color(color)
+}
+
 pub(super) fn mono_text(s: String, color: Color) -> Text<'static> {
     // raw: a reading, a unit symbol, or an activity note its caller already
     // rendered from the catalog.
-    text(raw(s)).size(TS.body).color(color).font(mono_font())
+    body_text(raw(s), color).font(mono_font())
+}
+
+/// Free text in the UI face, as the tool label is drawn: an extension's
+/// readouts are prose, not numbers.
+pub(super) fn ui_text(s: String, color: Color) -> Text<'static> {
+    body_text(UserText::new(s), color)
 }
 
 /// A catalog message in the mono face.
 pub(super) fn mono_message(s: Localized, color: Color) -> Text<'static> {
-    text(s).size(TS.body).color(color).font(mono_font())
+    body_text(s, color).font(mono_font())
 }
 
 pub(super) fn mono_button(
@@ -386,7 +396,9 @@ pub(super) fn view_angle<'a>(
             .padding(bar_faces::readout_pad(SP.s))
             .style(button::text)
             .on_press(StatusBarRequest::ViewAngleClicked),
-        field,
+        // An angle: the keypad's decimal key types `.` on a comma layout
+        // too (#2182).
+        signex_widgets::numpad_point::numpad_point(field.boxed()),
     ]
     .spacing(SP.xs)
     .align_y(iced::Alignment::Center)
@@ -554,6 +566,38 @@ mod tests {
         assert_eq!(popup_height(3), 3.0 * 26.0 + 8.0);
     }
 
+    /// #4171: the status bar popover is the shared floating card, value by
+    /// value, in both Graphite themes: the raised fill, the text ink, a
+    /// hairline of the border token, the card radius and the floating
+    /// shadow. Its look did not change when it moved to the shared face.
+    #[test]
+    fn the_popup_is_the_shared_floating_card_in_both_themes() {
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let t = theme_tokens(id);
+            let s = popup(&t)(&Theme::Dark);
+            let card = crate::kit::chrome_faces::strips::floating_card_face(&t)(&Theme::Dark);
+            assert_eq!(
+                s.background,
+                Some(Background::Color(resolve(&t).raised)),
+                "{id:?}"
+            );
+            assert_eq!(s.text_color, Some(ti(t.text)), "{id:?}");
+            assert_eq!(s.border.width, HAIRLINE, "{id:?}");
+            assert_eq!(s.border.color, ti(t.border), "{id:?}");
+            assert_eq!(
+                s.border.radius,
+                iced::border::Radius::from(Radii::GRAPHITE.card),
+                "{id:?}"
+            );
+            assert_eq!(s.shadow, crate::styles::floating_shadow(&t), "{id:?}");
+            assert_eq!(
+                (s.background, s.text_color, s.border, s.shadow),
+                (card.background, card.text_color, card.border, card.shadow),
+                "{id:?}"
+            );
+        }
+    }
+
     /// The Panels popover is the mock's 236 px card with 26 px rows; each
     /// group caption adds its own fixed height.
     #[test]
@@ -653,5 +697,28 @@ mod tests {
             matches!(on_text.as_slice(), [StatusBarRequest::ToggleGrid]),
             "{on_text:?}"
         );
+    }
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in the
+    /// open view angle field.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_the_view_angle() {
+        let tokens = theme_tokens(ThemeId::GraphiteLight);
+        let i18n = I18n::en_us();
+        let word = || t!(&i18n, ids::PANELS_STATUS_BAR_SNAP_ON);
+        let readout = ViewAngleReadout {
+            caption: word(),
+            value: "0°".into(),
+            tooltip: word(),
+            placeholder: word(),
+            entry: Some("77".into()),
+        };
+        let messages =
+            crate::keypad_probe::keypad_decimal_into(|| view_angle(readout.clone(), &tokens));
+        let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+            StatusBarRequest::ViewAngleEdited(text) => Some(text),
+            _ => None,
+        });
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
     }
 }

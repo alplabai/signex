@@ -378,6 +378,7 @@ signex_standard	hint	-	-	cycle_arc_mode
 signex_standard	hint	-	-	place_board_diff_pair
 signex_standard	hint	-	-	place_board_quick_route
 signex_standard	hint	-	-	place_board_multi_route
+signex_standard	hint	-	-	route_net
 signex_standard	hint	-	-	tune_net_length
 signex_standard	hint	-	-	tune_diff_pair
 signex_standard	hint	-	-	set_diff_pair_width
@@ -1172,6 +1173,7 @@ classic	hint	-	-	cycle_arc_mode
 classic	hint	-	-	place_board_diff_pair
 classic	hint	-	-	place_board_quick_route
 classic	hint	-	-	place_board_multi_route
+classic	hint	-	-	route_net
 classic	hint	-	-	tune_net_length
 classic	hint	-	-	tune_diff_pair
 classic	hint	-	-	set_diff_pair_width

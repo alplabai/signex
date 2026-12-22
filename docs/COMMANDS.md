@@ -698,6 +698,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `reset_board_origin` | Move the board origin to the bottom-left of the board outline | edit | — | — |
 | `reset_layer_colors` | Give every layer the board palette color again | view | — | — |
 | `restore_pad_shapes` | Put back the removed rings of vias and through-hole pads | pcb | — | — |
+| `route_net` | Route every unrouted connection of a net | pcb | — | — |
 | `route_options` | Read or set the Interactive Routing options of a board | pcb | — | — |
 | `rules_add` | Add a design rule | design | — | — |
 | `rules_conflicts` | List shadowed and conflicting design rules | validation | — | — |

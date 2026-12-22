@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 
+use super::library_run_scope::{outside_run_folders, run_reads};
 use super::library_scope::agent_channel_scope;
 use super::{CommandArgs, OperandValue};
 use crate::app::Signex;
@@ -169,7 +170,31 @@ fn out_of_scope(named: &str, on_channel: bool) -> String {
     )
 }
 
+/// [`find_open_library`]; for a request, a library the command client of a
+/// headless run may not read ([`run_reads`]) is refused however it is
+/// named. A runner's lookup (no `args`) confines the file itself.
 fn open_library_named<'app>(
+    app: &'app Signex,
+    named: &str,
+    document: Option<&DocumentTarget>,
+    args: Option<&CommandArgs>,
+) -> Result<&'app OpenLibrary, String> {
+    let found = find_open_library(app, named, document, args)?;
+    if args.is_some() && !run_reads(app, found) {
+        return Err(outside_run_folders(app, found, names_by_path(named, found)));
+    }
+    Ok(found)
+}
+
+/// Whether `named` found `library` by its path, not by its id or its own
+/// name: then the client has the path, and a refusal may give its folder.
+fn names_by_path(named: &str, library: &OpenLibrary) -> bool {
+    let named = named.trim();
+    let by_name = is_bare_name(named) && library.display_name.trim() == named;
+    Uuid::parse_str(named).is_err() && !by_name
+}
+
+fn find_open_library<'app>(
     app: &'app Signex,
     named: &str,
     document: Option<&DocumentTarget>,
@@ -178,7 +203,8 @@ fn open_library_named<'app>(
     let named = named.trim();
     let libraries = &app.library.open_libraries;
     // An id and an absolute path name a library whatever the base: every
-    // open library, as before #4048 (the agent channel narrows them after).
+    // open library, as before #4048 (the socket channel's project scope and
+    // a headless run's folders narrow them after).
     if let Ok(id) = Uuid::parse_str(named) {
         return libraries
             .iter()
@@ -220,7 +246,12 @@ fn open_library_named<'app>(
         .collect();
     match by_name.as_slice() {
         [one] => return Ok(*one),
-        [] => {}
+        [] => {
+            // A name only a library outside a headless run's folders has.
+            if let Some(outside) = args.and_then(|_| outside_run_named(app, named)) {
+                return Err(outside_run_folders(app, outside, false));
+            }
+        }
         several => {
             return Err(format!(
                 "several libraries are named `{named}`; name one by its id or its path: {}",
@@ -234,6 +265,13 @@ fn open_library_named<'app>(
     // The detailed reason names the base project: only one in scope.
     let told = project.filter(|_| in_scope);
     Err(not_open_reason(named, false, told, &same))
+}
+
+/// The open library named `named` that the command client of a headless
+/// run may not read, if one is.
+fn outside_run_named<'app>(app: &'app Signex, named: &str) -> Option<&'app OpenLibrary> {
+    (app.library.open_libraries.iter())
+        .find(|lib| lib.display_name.trim() == named && !run_reads(app, lib))
 }
 
 /// Whether `named` reads as a library's name rather than a path: no folder

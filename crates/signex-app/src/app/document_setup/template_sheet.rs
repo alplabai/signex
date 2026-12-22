@@ -47,7 +47,8 @@ impl Signex {
             async move {
                 on_blocking_pool(move || {
                     let path = super::command::free_sheet_path(&dir, &listed);
-                    let mut counters = numbers.map(|n| n.counters()).unwrap_or_default();
+                    let counters = numbers.map(|n| n.counters()).transpose()?;
+                    let mut counters = counters.unwrap_or_default();
                     let template = choice.template.as_deref().map(|file| (file, &mut counters));
                     let sheet = new_project_sheet(Some(&choice.sheet), template)?;
                     Ok((path, Arc::new(sheet)))

@@ -619,7 +619,9 @@ part; its fit now is the one the board draws (`variant_part_edit/board_fit.rs`).
 ## Commands
 
 `project_settings document=<project or any of its documents>` answers every
-section as one object: `sheets` (`page`, `name`, `file`, in page order),
+section as one object: `sheets` (`page`, `name`, `file` as stored, `path`
+read from the project folder, in page order; `signex-cli` lists only those
+whose `path` is inside the run's folders, #4187),
 `variants` (`defined`, `active`, `default`; `Base` when none is), `libraries` (`name`,
 `path` as stored, `kind` `project_local` / `shared` / `global`, `state`
 `mounted` / `read_only` / `missing` / `not_mounted`), `annotation`
@@ -709,7 +711,10 @@ variant… make the same edits through the same section commands; see
 `project_duplicate_variant` answers `name`, the copy's name. Set as default
 is `project_set_default_variant`. A part the read does not list, a `scope`
 of `channels` on a part that is not on a repeated sheet, Base and an
-unknown variant are refused with the reason.
+unknown variant are refused with the reason. In a headless run with a
+project sheet outside its folders, a `scope` of `channels` and a duplicate
+of a variant other than Base are refused whole ([CLI.md](CLI.md), "Only
+this run's folders are shown").
 
 A refused edit changes nothing and says why. The edits are on the agent
 channel and refused inside `apply_edits`: they write the project file, which

@@ -97,7 +97,8 @@ fn view_extension_section<'a>(
         return Space::new().boxed();
     };
     let tokens = &app.document_view.panel_ctx.tokens;
-    let cx = ViewContext::new(tokens, app.ui_state.i18n.as_ref())
+    let now = app.extensions.agent_connections();
+    let cx = ViewContext::new(tokens, app.ui_state.i18n.as_ref(), now)
         .with_documents(DocumentReader::of(app))
         .with_text_scale(app.ui_state.text_scale);
     let value = project.data.extensions.value(section.extension);

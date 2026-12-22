@@ -96,12 +96,25 @@ pub fn run_reading_bodies(
     } else {
         BodyModels::new()
     };
-    run_compiled(board, &rules, &models)
+    run_whole_board(board, &rules, &models)
+}
+
+/// [`run_compiled`] for a check of the whole board, Run DRC's and
+/// `check_drc`'s: a board with no outline gets the missing-outline finding
+/// and the coverage gap of the edge rules it left unchecked (#4095,
+/// `signex_drc::missing_outline`). An edit's answer
+/// ([`check_report_in_memory`]) reads only the findings that name its
+/// copper and does not add them.
+fn run_whole_board(board: &PcbBoard, rules: &DrcRules, bodies: &BodyModels) -> RunResult {
+    let (mut report, names) = run_compiled(board, rules, bodies)?;
+    signex_drc::missing_outline::note_missing_outline(&mut report, board);
+    Ok((report, names))
 }
 
 /// The check of `board` as it is in memory, with compiled `rules`, as
 /// `check_drc` reports the board file named `path`: the same findings,
-/// keys and waivers, the run's notes rendered with `i18n`. No 3D body is
+/// keys and waivers (less the missing-outline finding and its gap, #4095,
+/// which name no copper), the run's notes rendered with `i18n`. No 3D body is
 /// read, so a part's body is its stored height. The route commands' and a
 /// footprint move's answers read their findings from it (`docs/CLI.md`,
 /// "Routing a board").
@@ -132,7 +145,7 @@ pub fn run_check(
     bodies: &BodyModels,
 ) -> RunResult {
     let rules = compile_rules(board, classes, layers)?;
-    run_compiled(board, &rules, bodies)
+    run_whole_board(board, &rules, bodies)
 }
 
 /// The names of the active rules that measure a part's 3D body, which a

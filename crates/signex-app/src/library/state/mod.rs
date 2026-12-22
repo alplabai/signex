@@ -623,6 +623,9 @@ pub struct LibraryState {
     /// Mounted path of the bundled stock library; `None` when it was not
     /// found or failed to mount. Set once at bootstrap.
     pub stock_library: Option<PathBuf>,
+    /// A headless run's folders and the open libraries its command client
+    /// may read (`run_scope`); empty in the window.
+    pub(crate) run_scope: RunScope,
     /// Where the bundled stock library was resolved, mounted or not. A
     /// stock library that fails to open is never mounted, so only this
     /// field lets the open-failure recovery flows recognise it (#814).
@@ -1119,6 +1122,7 @@ mod refresh_tests;
 mod relocate;
 mod row_draft;
 mod row_editor;
+mod run_scope;
 #[cfg(test)]
 mod scale_bench_tests;
 mod stock_copy;
@@ -1155,6 +1159,7 @@ pub(crate) use row_editor::{
     close_row_editor, close_rows_of_library, dirty_rows, open_row_editor, reconcile_views,
     row_editor, row_editor_mut, row_has_unsaved_edits,
 };
+pub(crate) use run_scope::RunScope;
 pub use stock_copy::STOCK_LIBRARY_ID;
 pub use symbol_choice::SymbolChoiceRequests;
 pub use uncommitted::{CommitNowReport, UncommittedState};

@@ -50,7 +50,7 @@ On the agent socket both are edits for the person's permission mode, which may a
   `tune_diff_pair` (#2389), and the routing tools and Via from operands
   (`place_board_route`, `place_board_track`, `place_board_quick_route`,
   `place_board_diff_pair`, `place_board_multi_route`, `place_board_via`,
-  #2470), and the rooms commands (`place_board_room`,
+  #2470) and `route_net` (#4118), and the rooms commands (`place_board_room`,
   `create_rooms_from_sheets`, `arrange_in_room`, `auto_place`,
   `set_board_room`, #2457, #2941): each is one step on the named board. A command
   that takes a file path (`place_design_block`, `import_graphics`, #1667)
@@ -255,7 +255,27 @@ step (`Signex::join_agent_step`, `command/agent_edits/joined.rs`):
     on any slot showing the sheet: a move armed from an undocked window is
     armed on that window's slot, the app-wide flag is not read);
   - the group is not one an agent made in this session.
-  A reverted step does not land on the redo stack. With `allow_older=true`
+  A reverted step does not land on the redo stack. A drawing value the
+  person is still typing lands after the take-back as the person's own
+  step; when the sheet the take-back leaves refuses it (the step had
+  unlocked the drawing, for one), the value is dropped, Messages says so
+  and the revert still answers (#4176; the client's notice kind is
+  `typed_drawing_edit_dropped`, as when the step had made the drawing).
+  A sheet holding several steps of the group takes them all back in one
+  discard (`Engine::discard_undo_group`), and the typed value lands only
+  after the last of them, so it never sits between two of them (#4176).
+  Every sheet whose revision a take-back moved reads unsaved and repaints,
+  on an error too. A sheet counts as taken back only once no step of the
+  group is left in its history. Should a take-back still stop part-way
+  (no product path is known to lead there; a test plants one with
+  `Engine::fail_next_discard`), it answers "<file>: part of this group
+  was taken back. A later step on this file now sits above the rest, so
+  the rest stays.", never "nothing was changed"; with other documents
+  already gone it adds how many. Those stay taken back, and the group's
+  record and label stay without them while another history still holds
+  the group, so a
+  later revert or Undo reaches the rest, its net-class and rules steps
+  included (`DocumentState::settle_taken_group`). With `allow_older=true`
   an older step is taken back as described in "Reverting an older step".
   With `edits`, chosen edits of an `apply_edits` call are taken back and the
   rest of the call stays ("Edits within a call").
@@ -270,15 +290,172 @@ step (`Signex::join_agent_step`, `command/agent_edits/joined.rs`):
   `revert` takes a board as `document` and in `documents`; the group's
   documents are the sheets and boards its record holds, judged all before
   any moves, with the board checks matching the sheet ones (the newest step,
-  nothing to redo, `board_busy`, the lease asked). A call that left several
-  steps on one document takes them all back, or is refused when a later step
-  sits between them. The answer's `sheets` lists every document taken back,
-  boards included. `allow_older=true`, a list of groups and `edits` stay
+  nothing to redo, `Signex::board_busy_refusal`, the lease asked). A call
+  that left several steps on one document takes them all back, or is
+  refused when a later step sits between them. The answer's `sheets` lists
+  every document taken back, boards included. `allow_older=true`, a list of groups and `edits` stay
   sheets only and are refused with the reason on a board.
+- **The answer names the documents of its group (#4167).** A reply that
+  names `group` also names `group_documents`: the path of every sheet and
+  board of that group, the list `revert` must name (`document` and
+  `documents`), whether or not a document was unsaved before the edit
+  (`changed` and the `sheets` count of a Compare Board apply keep their
+  meaning, and a board already unsaved is not in `changed`). They are the
+  documents of the group's record, else the open sheets and boards whose
+  undo side holds it (`DocumentState::group_documents`), read when the reply
+  is sent (`Signex::channel_verdict`, and for a route waiting for its DRC
+  check when the check lands). A joined command (#4166) names the
+  documents of the whole group. A reply with no group, or with a group of
+  another step (a revert names the group it took back), names none.
+- **Net classes and design rules (#4078).** A project's net classes and
+  design rules live in their own histories, apart from its sheets and
+  boards. A command client's run gives the steps it made there its group:
+  an `update_pcb_from_schematic` apply, and the net-class and rules
+  commands (`add_net_class`, `set_net_class_rules`, `assign_net_class`,
+  the `rules_*` commands and the rest), which before answered no group.
+  A run that stepped only those histories gets a group of its own. Such a
+  group's documents name the project file (`P.snxprj`) after its sheets
+  and boards, in `group_documents` and in the list `revert` must name; a
+  net-class command's group names the project file alone, and `revert`
+  takes it as `document`. `revert` takes back the class and rules steps
+  with the sheets and boards, all or nothing, and the net-class pick
+  marker of a sheet with them. Checked before anything moves: the group is
+  the newest step of the project's net-class and rules histories, neither
+  has a step the person undid to redo, the person is not typing into the
+  project's net classes (a Net Classes panel draft, a board Net Classes
+  cell) or its design rules (a Rules tab cell, matrix cell, pour row or
+  rules text not applied), a pick marker of the group is the newest step
+  of its sheet, the person is not busy on a sheet holding such a marker
+  (`Signex::person_busy_on`, as on a member sheet), and the leases of the
+  project file and of those sheets grant it. A revert that
+  leaves out a member of such a group is refused as any other, and its
+  reason names the missing documents by path ("not named: `…/P.snxprj`");
+  a group with no net-class or rules step is refused exactly as before,
+  with counts only. `allow_older=true`, a list of groups and `edits` take
+  steps back as a new step, which these histories do not have: they refuse
+  such a group with the reason and change nothing. A pick marker that
+  names a class step folded into the group's one step (an older step of
+  the same run) names no step any more: it is dead, the sheet's Ctrl+Z
+  passes it and it never moves another step.
+- **A net-class edit waits for the person's typed draft (#4180).** A
+  command client's net-class command (`assign_net_class`, `add_net_class`,
+  `rename_net_class`, `delete_net_class`, `set_net_class_rules`,
+  `assign_board_net_class`) and an `update_pcb_from_schematic` apply that
+  writes net classes are refused while the person has typed into that
+  project's net classes and not committed it: a field of the class the Net
+  Classes panel shows for the project, or a board Net Classes cell of one
+  of its boards. The reason is the one `revert` gives for the same draft,
+  e.g. "the person is typing into a net class of P.snxprj; try again when
+  done; nothing was changed"; the table, its history and the draft stay as
+  they were. Both ask one check (`Signex::person_busy_on_project` and its
+  net-class part, `app/project_busy.rs`); a net-class edit does not ask the
+  Rules tab. The sheet a pick lands on does not hold it, even with the
+  person drawing or typing there: the pick changes nothing of the sheet's
+  content. The person's own panel edits and their own Update PCB are not
+  held. A script the person replays (Command Log Replay, which runs as the
+  person, `Origin::Person`) goes through the same operand path as a command
+  client and is held too while a draft is typed. A dry run of
+  `update_pcb_from_schematic` that would write net classes reports the
+  same reason in `execute_blocked` (when no board or list reason, which
+  the apply checks first, comes before it) and changes nothing. A panel
+  draft is compared with the stored class, so a draft the table moved
+  under (a pick marker's Ctrl+Z reloads no draft) also counts as typed
+  until the person selects a class again.
+- **What a revert leaves in place: `left_in_place` (#4078).** An edit's
+  answer, and the answer of the `revert` of its group, name what the
+  command changed that the revert does not take back, as a list of
+  `{"kind", "what"}`; the key is absent when there is nothing. The one
+  kind is `document_opened`: `what` is the path of a document the run
+  opened behind the person's tab, in the form `revert` takes. Only
+  `update_pcb_from_schematic` names it, for the project's closed board it
+  opened to apply to. The tab stays open after a revert; the client may
+  close it (`close_active_document`). Window state the run did not change
+  on a document (the person's tab, focus, selection and tool) is not
+  named.
+- **The person's Undo and Redo move the whole group (#4078).** From every
+  place that reaches a command's group (a sheet, a board, the Net Classes
+  panels, the Rules and Project tabs, the ERC dialog's rules and a sheet's
+  pick marker), one Undo or Redo moves its sheets, boards, net classes and
+  design rules together, or nothing when a member has a later step, and
+  Messages names what moved, e.g. "Undone: the command: demo.snxpcb, net
+  classes, design rules". The person's own Update PCB (the dialog's
+  Execute, or `update_pcb_from_schematic apply=true` from their command
+  bar) that writes net classes or design rules gets a group of its own
+  (#4175), named "Update PCB" in Messages; it is not a command client's
+  step, so `revert` refuses it. One that writes neither stays a plain
+  board step. Its board reaches the group even when the Execute made no
+  board step: the board's Undo takes the newer of the group and the
+  board's own next step first, and Redo the older. A board edit made after
+  the group's Undo ends that reach: the board's Redo no longer offers the
+  group, which the Net Classes panel and the Rules tab still redo. The
+  grouped Undo and Redo also wait while a net class is typed and not
+  committed (the check above), and their refusal names the later
+  net-class or design-rules edit and where to undo it, e.g. "Cannot undo
+  the Update PCB: demo.snxprj has a later net-class edit. Undo it in the
+  Net Classes panel first."
 - The headless `undo document=..` of #2172 still exists; on an agent's step it
   now says to use `revert`. It and `redo document=..` wait on the same
   `Signex::person_busy_on` check as `revert` (#2548); the person's own Ctrl+Z
   does not.
+- **Undo and redo by document wait for the person (#4182).** A command
+  client's `undo` / `redo document=..` of a board or a project is refused,
+  and nothing moves, while the person's work under way would be cut under
+  by the step (`app/step_busy.rs`). The person's
+  own Undo and Redo are not asked and behave as before.
+  - A board asks the one decision `revert` and `restore_revisions` ask
+    (`Signex::board_busy_refusal`, `app/busy_refusal.rs`): the board's
+    sketch open on it, a shape or route being drawn or a placement paused,
+    text typed into Properties or the Polygons panel and not entered, or a
+    move armed. The reason names the board file, e.g. "demo.snxpcb: the
+    person is drawing on this board; try again when the shape is done" or
+    "demo.snxpcb has its board sketch open; nothing was changed. Ask the
+    person to close it". When the board's next step is an undo group's
+    (a command group, or the person's Update PCB that wrote net classes or
+    rules), every member the group moves is asked too: its boards and
+    sheets (the busy checks above), the net classes of its projects (a
+    Net Classes panel draft or a board Net Classes cell, "the person is
+    typing into a net class of demo.snxprj; try again when done; nothing
+    was changed") and their Rules tab. A redo asks only the members its
+    undo moved.
+  - A project asks only what the step it is about to move can disturb.
+    A Project tab step waits for text typed in the Project tab that the
+    step would clear: a box `ProjectTabState::clear_drafts` empties
+    holding what the project does not (a schematic default, a variant or
+    variable rename, a journal line cap, a font licence, a Project setup
+    value that does not parse or is refused, a profile edit or profile
+    name open), a Design Checklist draft, waiver reason or template name,
+    or a typed field of a Requirements entry the step changes, adds or
+    removes (`project_tab/typed.rs`). The reason is "the person is typing
+    into the Project tab", "… into the Design Checklist" or "… into a
+    requirement", each "of P.snxprj; try again when done; nothing was
+    changed". A fab tier step, which puts the design rules back too, also
+    waits for the Rules tab. A design-rules step waits for the Rules tab:
+    rules text not applied keeps its words ("P.snxprj: the text view holds
+    typed text that is not applied: Apply or Discard it first"); a cell,
+    matrix cell or pour row being edited says "the person is editing the
+    design rules of P.snxprj; try again when done; nothing was changed".
+    A design-rules step that is a group's asks the group's members as a
+    board does, its net classes included (`Signex::net_class_typing`).
+    A Requirements draft of an entry the step leaves alone does not hold
+    it and stays, as for the person's own Undo.
+- **A busy refusal names the file (#4078).** When the
+  person's work under way on a document refuses a command client's `undo`,
+  `redo`, `revert` or `restore_revisions`, the reason names that
+  document's file as the lease refusal names it: the file name first, then
+  the words of the busy check, unchanged, e.g. "child.snxsch: the person is
+  drawing on this sheet; try again when the wire is done" or "board.snxpcb:
+  the person is drawing on this board; try again when the shape is done"
+  (`app/busy_refusal.rs`). This holds for a member sheet or board of the
+  group, a sheet holding a pick marker of the group, a sheet or board put
+  back by `restore_revisions`, and rules text not applied that refuses
+  `undo` or `redo` of a project file ("demo.snxprj: the text view holds
+  typed text that is not applied: Apply or Discard it first"). The
+  project's net-class and rules drafts already named the `.snxprj` ("… of
+  P.snxprj; try again when done; nothing was changed") and keep that form.
+  The words the person sees on the document's own tab (the Rules tab's
+  refusal of their own Undo) are not named. A part swap a command client
+  asks for (`swap_schematic_pins`, `swap_schematic_gates`) is no undo or
+  restore and keeps the busy words alone.
 
 ## Reverting an older step (#3895)
 
@@ -292,13 +469,14 @@ step (`Signex::join_agent_step`, `command/agent_edits/joined.rs`):
 - When the group has a later step on top on any of its sheets, it is taken
   back on its own (`Engine::sheet_without_step`): the objects it added go,
   the objects it changed or removed come back as it found them, and every
-  later step is kept. The take-back is one new step under a new group on
-  every sheet of the group (`agent_edits/land.rs`), recorded as an agent step
-  labelled "Command client: revert of <label>": one Ctrl+Z undoes it everywhere, and
-  `revert` with the new group, the answer's `step`, takes it back. The answer
-  says `reverted`, the old `group`, the new `step`, the call's sheet's
-  `revision` as it is now, taken back on or not, and, across sheets,
-  `sheets` as above.
+  later step is kept. A removed object comes back between its neighbours
+  as in "Edits within a call". The take-back is one new step under a new
+  group on every sheet of the group (`agent_edits/land.rs`), recorded as
+  an agent step labelled "Command client: revert of <label>": one Ctrl+Z
+  undoes it everywhere, and `revert` with the new group, the answer's
+  `step`, takes it back. The answer says `reverted`, the old `group`, the
+  new `step`, the call's sheet's `revision` as it is now, taken back on or
+  not, and, across sheets, `sheets` as above.
 - A later step depends on the group when it touches an object the group
   touched, an object being a sheet object by uuid as `query_provenance` lists
   them. Then the revert is refused, nothing changes, and the reason says
@@ -337,6 +515,127 @@ step (`Signex::join_agent_step`, `command/agent_edits/joined.rs`):
 - The answer says `reverted`, the `groups` taken back, the new `step`, the
   call's sheet's `revision` as it is now (a list whose take-back leaves
   the sheet as it is lands nothing on it), and, across sheets, `sheets`.
+
+## Joining an undo group (#4166)
+
+```
+{"id": "place_board_track", "args": {"document": "board.snxpcb", "start": "0,0", "end": "10,0", "join_group": 7}}
+```
+
+- A board edit of a command client takes `join_group`, the whole number an
+  earlier board command of the same client answered as `group`. Its steps
+  join that group instead of making their own, so a job done in several
+  board commands is one step: the person's Ctrl+Z takes all of it back,
+  Ctrl+Y brings all of it back, and `revert group=N` takes back all of it
+  or nothing. The answer's `group` is N. Without the operand nothing
+  changes. No group is ever open between commands: each command adds
+  finished steps to a finished group, so a client that stops halfway
+  leaves an ordinary, complete undo step.
+- The commands that take it are `signex_commands::catalog::JOINS_UNDO_GROUP`:
+  the route, track, via, differential pair, quick route and multi route
+  commands and `route_net`; the room, arrange and automatic placement
+  commands; the pour, fill, region, keep-out and cutout commands with
+  `repour_all` and `set_pour_properties`; `lock_board_items`, `unlock_board_items`,
+  `set_board_outline`, `set_footprint_position` and
+  `set_footprint_rotation`. Each lands steps on the one board it names and
+  in no other history. The net-class commands, which write the net-class
+  history, and the commands that also edit sheets do not take it; neither
+  does `apply_edits`. `signex-cli commands --json` lists it with their
+  operands.
+- The join is checked before the command runs, after admission and
+  `if_revision`, and again when a command that waited for its reads runs
+  (`join_target`, `command/request/join_group.rs`). It is refused, with
+  nothing changed, and the reply line carries the `code`:
+
+| `code` | When |
+|---|---|
+| `join_needs_client` | the request is not a command client's: a menu row, a key, the palette, a headless run |
+| `join_bad_group` | `join_group` is not a whole number |
+| `join_unknown_group` | the group is not a step a command client made in this session (never made, or reverted) |
+| `join_other_client` | another command client made the group |
+| `join_not_a_board` | `document` is not an open board |
+| `join_board_closed` | the board's tab is closed, its edits kept for saving |
+| `join_other_document` | a sheet or another board holds steps of the group |
+| `join_group_undone` | the person undid the group |
+| `join_group_gone` | the board's history no longer holds the group (trimmed) |
+| `join_group_trimmed` | the undo depth took older steps of the group and kept newer ones, so it cannot go back whole |
+| `join_not_newest` | a later step sits on the group: the person's edit or another client's step |
+| `join_would_drop_redo` | the board has a step the person undid and can redo, which a new step would drop |
+
+  A lease on the board that refuses the edit refuses the join with its own
+  reason and no `code`. The person's own Undo and Redo are never the
+  client's to move: a join only adds the client's new steps on top.
+- A group costs one step of the undo depth, however many commands join it.
+  While a joined command runs, the board's history keeps every step
+  (`BoardEngine::hold_depth_for_join`), so nothing older is pushed out;
+  once the command landed, its steps fold into the group's newest step
+  (`BoardEngine::fold_steps_into_group`, `pcb/fold.rs`): one step whose
+  undo runs the new command's reverse commands first, then the group's.
+  The person's older steps stay however many commands join. The step keeps
+  the group's undo label, so the undo list names the group once. A save
+  made between two joined commands no longer matches any step: the board
+  reads unsaved after the fold and after an undo of the group, until the
+  next save. A route, track, via or drag that waits for its DRC check
+  landed when it waits, and folds then.
+- `query_provenance` keeps one row per joined command, each with its own
+  revision, command and operands, and on a board each row names its undo
+  `label` and its `group` (docs/PROVENANCE.md). `restore_revisions` to a
+  revision between two joined commands is refused: no step holds that
+  board.
+- A joined command that is refused or fails after it recorded a board step
+  takes that step back with nothing left to redo
+  (`BoardEngine::discard_plain_steps_after`): the board, its unsaved mark
+  and both history stacks are as before, and the group is as it was,
+  unless a board could not take its step back (below). It folds only once
+  it landed. The client can go on, or revert the group.
+- A joined command that waited for its reads and then waits again folds
+  what it landed into the group when it waits for its DRC check, and the
+  request is answered when the check lands. When it waits for another
+  read, what it recorded goes back, so nothing changed, and the join is
+  checked again when it runs, unless a board could not take it back
+  (below).
+- If the session closes while a joined command waits for its reads, the
+  command does not run. A route already waiting for its DRC check has
+  landed in the group and stays there: the person's Undo takes it back
+  with the group, and `revert` follows its usual rules.
+- A fold the board refuses (a step to redo, or the group's step not right
+  under the command's; the join checks keep a command from reaching it)
+  refuses the command with the `code` `join_not_folded`. Every board the
+  run touched is checked before any folds: when one refuses, none folds
+  and the whole run goes back. After `join_not_folded` the board content,
+  its unsaved mark, its undo stack and its redo stack are as before, but
+  the revision has moved forward (a revision is never given back, so two
+  states never share one number). Read the board again before the next
+  edit: an `if_revision` (or `expect_revision`) read before the command is
+  stale. The reason names the revision each board is at now ("board.snxpcb
+  is at revision 12"); the refusal carries no other field. That holds
+  unless a board could not take its step back (below).
+- The exception to "as before": a board whose step a joined run cannot
+  take back (the board's undo of it failed; Messages logs it) may still
+  hold the run's change, and its unsaved mark and history stacks may not
+  be as before; it reads unsaved until it is saved (#4170). The reason
+  then ends, once per such board, with "the board
+  may still hold the command's change on board.snxpcb; read the board
+  again", added after the rest of the reason; the refusal keeps its
+  `code`. A
+  `join_not_folded` refusal then says its steps were taken back only where
+  they could be. A joined run that would wait for its reads is refused
+  then instead of waiting, with that ending and no `code`
+  (`roll_back_joined_run`, `command/request/joined_run.rs`).
+- A group of several steps (a run that made more than one, #4146) can lose
+  its older steps to the undo depth while newer ones stay. `revert` of such
+  a group is refused with the `code` `group_trimmed`, and nothing changes;
+  the person's own Undo takes back what is left of it, and Messages says
+  its older steps could not be undone. A joined group is one step, so the
+  depth takes all of it or none.
+- A dry run (`dry_run=true`) with the operand is refused as the real run
+  would be; when the join would be accepted, its answer carries
+  `join_group`, the group the real run would join.
+- A route, track or via that waits for its DRC check (#4114) names its group
+  in the answer once the check lands and is the client's step from the
+  moment it lands, as an edit answered at once is, so it can be joined and
+  reverted. So does a command that waited for its reads and then waits for
+  the DRC check of what it landed.
 
 ## Edits within a call (#4132)
 
@@ -377,6 +676,23 @@ step (`Signex::join_agent_step`, `command/agent_edits/joined.rs`):
   taken back on or not, and `sheets`, each sheet the take-back landed on
   with its revision, whenever one of them is not the call's sheet. One
   Ctrl+Z undoes the take-back and brings the edits back.
+- Where a removed object goes back (`between_neighbours` in
+  `signex_engine`'s `provenance/sheet_changes.rs`): right after the last
+  object of its collection that stood before it when it was removed, else
+  right before the first that stood after it. An object the sheet did not
+  hold then is no neighbour, with one exception: an object an earlier edit
+  or step removed, which a take-back has brought back since, counts on the
+  side the newest older state of the sheet in the history that held both
+  puts it. Without it, of [A, B, C, D] with B and C removed one after the
+  other, taking back B and then C would land C between A and B. Next to
+  the neighbour such an object is stepped over when it stood on the near
+  side; when no object the removal knew is left at all, those objects
+  alone place it, else it goes at its old index. An object added since is
+  in no older state and is never stepped over. So two adjacent objects
+  removed by two edits of a call, or by two calls, and taken back by two
+  reverts come back in their order whichever goes first, as long as the
+  history still holds the sheet before the earlier removal (the undo
+  depth can drop it).
 - A later edit of the call uses an earlier one when it changes or removes
   an object the earlier edit added or changed; when an object it added or
   changed meets a connection point of such an object (a part's pin tip, a
@@ -713,10 +1029,11 @@ the answer in `data` and the sheet in `changed`.
   a later step sits above the group on another of its sheets (by design, as
   for annotate).
 - `assign_net_class`, annotation and other project-wide data are not edits;
-  that needs a decision on how project data joins a sheet's undo step. For the
-  same reason an agent's `assign_net_class` on the socket stays a net-class
-  pick (`HistoryStep::Pick`, no group): it gets no label and `revert` cannot
-  name it.
+  that needs a decision on how project data joins a sheet's undo step. A
+  command client's `assign_net_class` on the socket is still a net-class pick
+  (`HistoryStep::Pick`) on the sheet, and since #4078 its class step has a
+  group, which `revert` takes back by the project file (see "Net classes
+  and design rules").
 - A headless run has an origin but its commands are not grouped: it has no
   person, and its own `undo` refuses a grouped agent step. Grouping them waits
   for the journals (#2253).

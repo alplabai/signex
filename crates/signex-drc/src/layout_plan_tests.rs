@@ -182,6 +182,7 @@ fn report(violations: Vec<Violation>) -> DrcReport {
         skipped_drawings: Vec::new(),
         edge_unchecked: None,
         failed_fills: Vec::new(),
+        edge_rules_unchecked: Vec::new(),
     }
 }
 

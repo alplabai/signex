@@ -10,7 +10,9 @@ use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{segmented, text};
 
 use super::super::*;
-use super::form::{KEY_GAP, KEY_W, Look, NUM_W, SP, TS, caption, form_row, num_field, unit};
+use super::form::{
+    KEY_GAP, KEY_W, Look, NUM_W, SP, TS, caption, decimal_field, form_row, num_field, unit,
+};
 use crate::app::state::PreviewState;
 use crate::choice::{Choice, chosen};
 
@@ -126,7 +128,7 @@ fn view_pdf_page_setup<'a>(app: &'a Signex, preview: &'a PreviewState) -> Elemen
             text(t!(i18n, ids::PDF_WIDTH_SHORT))
                 .size(TS.body)
                 .color(look.ink3),
-            num_field(
+            decimal_field(
                 &inputs.custom_width,
                 Length::Fill,
                 Some(PrintPreviewMsg::SetCustomWidth)
@@ -134,7 +136,7 @@ fn view_pdf_page_setup<'a>(app: &'a Signex, preview: &'a PreviewState) -> Elemen
             text(t!(i18n, ids::PDF_HEIGHT_SHORT))
                 .size(TS.body)
                 .color(look.ink3),
-            num_field(
+            decimal_field(
                 &inputs.custom_height,
                 Length::Fill,
                 Some(PrintPreviewMsg::SetCustomHeight)
@@ -195,6 +197,9 @@ fn view_pdf_margins<'a>(
         .width(Length::Fill)
         .style(crate::panels::form_look::text_input_style)
         .on_input(move |v| Message::PrintPreview(PrintPreviewMsg::SetMargin(edge, v)));
+        // A margin in mm: the keypad's decimal key types `.` on a comma
+        // layout too (#2182).
+        let field = signex_widgets::numpad_point::numpad_point(field.boxed());
         row![
             text(t!(i18n, name))
                 .size(TS.caption)

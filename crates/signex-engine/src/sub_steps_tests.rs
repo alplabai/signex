@@ -291,6 +291,122 @@ fn a_landed_take_back_of_an_earlier_deletion_saves_the_retained_edits_bytes() {
     assert_eq!(engine.serialize().unwrap(), saved, "after undo and redo");
 }
 
+fn replace_with(sheet: SchematicSheet) -> crate::Command {
+    crate::Command::ReplaceDocument {
+        document: Box::new(sheet),
+    }
+}
+
+/// Junctions [A, B, C, D]; one call, landed as group 7, deletes B in its
+/// first edit and C in its second. The engine, the dots and the edits.
+fn call_deleting_b_then_c() -> (Engine, [Junction; 4], [SubStepSheet; 2]) {
+    let four = [1.0, 2.0, 3.0, 4.0].map(junction);
+    let (engine, edits) = call_deleting(&four, [four[1].uuid, four[2].uuid]);
+    (engine, four, edits)
+}
+
+/// `junctions` on an engine; one call, landed as group 7, deletes
+/// `gone[0]` in its first edit and `gone[1]` in its second. The engine and
+/// the edits.
+fn call_deleting(junctions: &[Junction], gone: [Uuid; 2]) -> (Engine, [SubStepSheet; 2]) {
+    let mut base = test_sheet();
+    base.junctions = junctions.to_vec();
+    let (first, delete_first) = step(&base, without(vec![gone[0]]));
+    let (call, delete_second) = step(&first, without(vec![gone[1]]));
+    let mut engine = Engine::new(base).unwrap();
+    engine
+        .execute_batch_grouped([replace_with(call)], Some(UndoGroupId::new(7)))
+        .unwrap();
+    (engine, [delete_first, delete_second])
+}
+
+/// Take back `part` of group 7 and land the sheet as group `raw`, as a
+/// partial revert does.
+fn land_take_back(engine: &mut Engine, part: &SubStepSheet, raw: u64) {
+    let taken = engine
+        .sheet_without_sub_steps(UndoGroupId::new(7), &[part])
+        .expect("independent");
+    engine
+        .execute_batch_grouped([replace_with(taken)], Some(UndoGroupId::new(raw)))
+        .unwrap();
+}
+
+/// Two adjacent objects one call deleted, each taken back by its own
+/// revert, the earlier deletion first: C comes back after B, which the
+/// first revert brought back, not between A and B.
+#[test]
+fn adjacent_deletions_taken_back_one_by_one_earlier_first_keep_their_order() {
+    let (mut engine, [a, b, c, d], [delete_b, delete_c]) = call_deleting_b_then_c();
+    land_take_back(&mut engine, &delete_b, 8);
+    assert_eq!(dots(engine.document()), [a.uuid, b.uuid, d.uuid]);
+    land_take_back(&mut engine, &delete_c, 9);
+    assert_eq!(dots(engine.document()), [a.uuid, b.uuid, c.uuid, d.uuid]);
+}
+
+/// The same with the later deletion taken back first.
+#[test]
+fn adjacent_deletions_taken_back_one_by_one_later_first_keep_their_order() {
+    let (mut engine, [a, b, c, d], [delete_b, delete_c]) = call_deleting_b_then_c();
+    land_take_back(&mut engine, &delete_c, 8);
+    assert_eq!(dots(engine.document()), [a.uuid, c.uuid, d.uuid]);
+    land_take_back(&mut engine, &delete_b, 9);
+    assert_eq!(dots(engine.document()), [a.uuid, b.uuid, c.uuid, d.uuid]);
+}
+
+/// The collection is only [B, C]; one call deletes B, then C. Taken back
+/// earlier first, no neighbour C's edit knew is left, and the sheet before
+/// the call alone puts C after B.
+#[test]
+fn adjacent_deletions_with_no_other_object_taken_back_one_by_one_keep_their_order() {
+    let [b, c] = [2.0, 3.0].map(junction);
+    let (mut engine, [delete_b, delete_c]) =
+        call_deleting(&[b.clone(), c.clone()], [b.uuid, c.uuid]);
+    land_take_back(&mut engine, &delete_b, 8);
+    assert_eq!(dots(engine.document()), [b.uuid]);
+    land_take_back(&mut engine, &delete_c, 9);
+    assert_eq!(dots(engine.document()), [b.uuid, c.uuid]);
+}
+
+/// [B, C, D]; one call deletes B, then C, and the person then deletes D,
+/// the one neighbour C's edit knew. Taken back earlier first: [B, C].
+#[test]
+fn adjacent_deletions_whose_neighbour_is_gone_taken_back_one_by_one_keep_their_order() {
+    let [b, c, d] = [2.0, 3.0, 4.0].map(junction);
+    let three = [b.clone(), c.clone(), d.clone()];
+    let (mut engine, [delete_b, delete_c]) = call_deleting(&three, [b.uuid, c.uuid]);
+    let mut sheet = engine.document().clone();
+    sheet.junctions.retain(|j| j.uuid != d.uuid);
+    engine.execute(replace_with(sheet)).unwrap();
+    land_take_back(&mut engine, &delete_b, 8);
+    land_take_back(&mut engine, &delete_c, 9);
+    assert_eq!(dots(engine.document()), [b.uuid, c.uuid]);
+}
+
+/// An object added after the call, right after the removed object's
+/// neighbour, is no neighbour: the removed object comes back before it.
+#[test]
+fn an_object_added_since_next_to_the_neighbour_is_not_stepped_over() {
+    let mut base = test_sheet();
+    let [a, c, d] = [1.0, 3.0, 4.0].map(junction);
+    base.junctions = vec![a.clone(), c.clone(), d.clone()];
+    let (call, delete_c) = step(&base, without(vec![c.uuid]));
+    let mut engine = Engine::new(base).unwrap();
+    engine
+        .execute_batch_grouped([replace_with(call.clone())], Some(UndoGroupId::new(7)))
+        .unwrap();
+    let added = junction(2.0);
+    let mut later = call;
+    later.junctions.insert(1, added.clone());
+    engine
+        .execute_batch_grouped([replace_with(later)], Some(UndoGroupId::new(8)))
+        .unwrap();
+    land_take_back(&mut engine, &delete_c, 9);
+    assert_eq!(
+        dots(engine.document()),
+        [a.uuid, c.uuid, added.uuid, d.uuid]
+    );
+}
+
 #[test]
 fn taking_back_sub_steps_in_reverse_order_restores_a_changed_object_twice_changed() {
     let mut base = test_sheet();

@@ -7,7 +7,9 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use signex_types::pcb::{NetDef, PcbBoard, Point, Segment};
+use signex_engine::pcb::drc_fix::{FixRule, FixScope};
+use signex_types::pcb::{NetDef, PcbBoard, Point, Segment, Zone};
+use signex_types::zone_pour_shape::PourFillMode;
 use uuid::Uuid;
 
 use crate::app::command::queries::check_drc_tests::drc_serial;
@@ -356,6 +358,9 @@ fn fix_drc_says_the_rule_text_it_did_not_apply() {
     // #3044: the check behind the fixes left the rule text out, so its
     // count is not vouched for.
     assert_eq!(got["remaining"]["complete"], false, "{got}");
+    // #4165: a gap in the rules alone still lets the fix through.
+    assert_eq!(got["fixed"].as_array().map(Vec::len), Some(1), "{got}");
+    assert_eq!(got["left"], serde_json::json!([]), "{got}");
     assert_eq!(got["remaining"]["count"], Value::Null, "{got}");
 }
 
@@ -425,6 +430,9 @@ fn a_fix_judged_on_a_stored_height_names_the_model_and_gives_no_count() {
     assert_eq!(got["remaining"]["count"], Value::Null, "{got}");
     assert_eq!(got["remaining"]["complete"], false, "{got}");
     assert_eq!(got["warnings"], serde_json::json!([unread]), "{got}");
+    // #4165: a model not read alone still lets the fix through.
+    assert_eq!(got["fixed"].as_array().map(Vec::len), Some(1), "{got}");
+    assert_eq!(got["left"], serde_json::json!([]), "{got}");
 
     let whole = super::WorkedFixes {
         unread_models: Vec::new(),
@@ -475,4 +483,72 @@ fn a_fix_answers_the_findings_place_in_the_edit_frame() {
         &[&document(&path), &violation, "dry_run=true"],
     ));
     assert!((at_y(&by_key) - 79.825).abs() < 1e-9, "{by_key}");
+}
+
+const FAILED_POUR: Uuid = Uuid::from_u128(0x4001);
+
+/// A GND pour hatched finer than the fill draws: its fill fails (#4013).
+fn failed_pour() -> Zone {
+    let pour: Zone = serde_json::from_value(serde_json::json!({
+        "uuid": FAILED_POUR, "net": 1, "layer": "TopCopper", "fill_type": "pour",
+        "clearance": 0.5,
+        "outline": [
+            {"x": 20.0, "y": 20.0}, {"x": 30.0, "y": 20.0},
+            {"x": 30.0, "y": 30.0}, {"x": 20.0, "y": 30.0}
+        ],
+    }))
+    .expect("a pour");
+    Zone {
+        fill_mode: PourFillMode::Hatched,
+        hatch_width: 0.000_001,
+        hatch_gap: 0.000_001,
+        ..pour
+    }
+}
+
+/// #4165: a pour whose fill failed leaves the check of every trial board
+/// incomplete, so the clearance fix is not verified: it is not made, the
+/// finding is left `not_verified`, `remaining` gives no count and the
+/// warnings name the pour.
+#[test]
+fn a_fix_on_a_board_with_a_failed_pour_is_left_unverified_and_gives_no_count() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (app, path) = board_app(&dir, false);
+    let mut pcb = app.document_state.pcb_board(&path).expect("open").clone();
+    pcb.zones = vec![failed_pour()];
+    let (rules, _) = app.board_design_rules(&path, &pcb).expect("rules");
+    let scope = FixScope::Every(Some(FixRule::Clearance));
+    let run = signex_engine::pcb::drc_fix::fix_findings(
+        &pcb,
+        &rules,
+        &signex_drc::BodyModels::new(),
+        &scope,
+        &mut signex_types::object_id::UuidV7Ids,
+    )
+    .expect("fixes");
+    let worked = super::WorkedFixes {
+        run,
+        rule_warnings: Vec::new(),
+        unread_models: Vec::new(),
+        rules_applied: true,
+    };
+    let got = super::fix_answer(&path, &worked, false, false);
+    assert_eq!(got["fixed"], serde_json::json!([]), "{got}");
+    assert_eq!(got["left"][0]["reason"], "not_verified", "{got}");
+    // The ruling on #4165: `why` names the pour in the check's own words.
+    let said = signex_drc::findings::unchecked_notes(&signex_drc::run(&pcb, &rules));
+    let named = signex_i18n::RenderTranslatable::render_en_us(&said[0]);
+    let why = got["left"][0]["why"].as_str().unwrap_or_default();
+    assert!(why.contains(&named), "{got}");
+    assert_eq!(got["remaining"]["complete"], false, "{got}");
+    assert_eq!(got["remaining"]["count"], Value::Null, "{got}");
+    let pour = FAILED_POUR.to_string();
+    let warnings = got["warnings"].as_array().expect("warnings");
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.as_str().is_some_and(|w| w.contains(&pour))),
+        "{got}"
+    );
 }

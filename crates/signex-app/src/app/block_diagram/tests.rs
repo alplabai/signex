@@ -432,3 +432,40 @@ fn a_failed_open_says_why_after_a_long_path_and_in_the_notice() {
     let system = notice.system.as_ref().expect("the reason");
     assert_eq!(system.as_str(), reason);
 }
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in a
+/// block's X, Y, Width and Height, each its own case.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_each_block_length() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(&dir);
+    let path = new_diagram(&mut app);
+    let _ = add_block(&mut app, &path);
+    let fields = [
+        (PropertyField::BlockX, "71"),
+        (PropertyField::BlockY, "72"),
+        (PropertyField::BlockWidth, "73"),
+        (PropertyField::BlockHeight, "74"),
+    ];
+    for (field, shown) in fields {
+        let _ = send(&mut app, &path, TabEvent::FieldEdited(field, shown.into()));
+    }
+    for (field, shown) in fields {
+        let messages = crate::keypad_probe::keypad_decimal_in(
+            || app.view_block_diagram_tab(path.clone()),
+            iced::Size::new(1400.0, 1800.0),
+            shown,
+        );
+        let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+            Message::BlockDiagram(BlockDiagramMsg::Tab {
+                event: TabEvent::FieldEdited(f, text),
+                ..
+            }) if f == field => Some(text),
+            _ => None,
+        });
+        assert!(
+            typed.contains('.') && !typed.contains(','),
+            "{field:?}: {typed:?}"
+        );
+    }
+}

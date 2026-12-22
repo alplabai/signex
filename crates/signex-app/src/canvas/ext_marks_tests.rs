@@ -108,9 +108,22 @@ fn field(at: SheetPoint, justify_v: VAlign) -> TextProp {
 /// A part at (50, 50) mm, no library body (a placeholder box 5.6 mm tall),
 /// its designator ending 10 mm above it and its value starting 10 mm below.
 fn part_slot(id: uuid::Uuid, designator_hidden: bool) -> CanvasSlot {
+    sheet_slot(&part_sheet(id, designator_hidden))
+}
+
+fn sheet_slot(sheet: &SchematicSheet) -> CanvasSlot {
+    let mut slot = CanvasSlot::new();
+    slot.set_render_cache(Some(
+        crate::schematic_runtime::SchematicRenderCache::from_sheet(sheet),
+    ));
+    slot
+}
+
+/// The sheet of [`part_slot`].
+fn part_sheet(id: uuid::Uuid, designator_hidden: bool) -> SchematicSheet {
     let mut designator = field(SheetPoint::new(50.0, 40.0), VAlign::Bottom);
     designator.hidden = designator_hidden;
-    let sheet = SchematicSheet {
+    SchematicSheet {
         symbols: vec![Symbol {
             uuid: id,
             reference: "R1".into(),
@@ -121,12 +134,7 @@ fn part_slot(id: uuid::Uuid, designator_hidden: bool) -> CanvasSlot {
             ..Default::default()
         }],
         ..Default::default()
-    };
-    let mut slot = CanvasSlot::new();
-    slot.set_render_cache(Some(
-        crate::schematic_runtime::SchematicRenderCache::from_sheet(&sheet),
-    ));
-    slot
+    }
 }
 
 /// #4150: a group mark on a part frames its designator and value with its
@@ -174,6 +182,45 @@ fn a_group_mark_on_a_part_frames_its_designator_and_value() {
         "a hidden designator is left out: {group:?}"
     );
     assert!(group[3] > 59.0, "the value stays in: {group:?}");
+}
+
+/// One group mark on a part and a wire draws one box around both, the part
+/// framed with its designator and value as a group on it alone frames it.
+#[test]
+fn one_group_mark_frames_a_part_with_its_texts_and_a_wire_in_one_box() {
+    let (part, run) = (uuid::Uuid::from_u128(11), uuid::Uuid::from_u128(12));
+    let mut sheet = part_sheet(part, false);
+    sheet.wires = vec![wire(run)];
+    let slot = sheet_slot(&sheet);
+    let (overrides, filters) = Default::default();
+    let canvas = SchematicCanvas::new(&slot, test_prefs(&overrides, &filters));
+    let snapshot = slot.active_snapshot();
+    set_camera(&slot, 0.0, 0.0, 4.0);
+
+    let both = MarkAnchor::Objects(vec![part, run]);
+    let placed = canvas.place_marks(&layer(both, MarkKind::Group), snapshot);
+    let [ScreenMark::Group { rect, .. }] = placed.as_slice() else {
+        panic!("one group: {placed:?}");
+    };
+    let alone = canvas.place_marks(&layer(MarkAnchor::Object(part), MarkKind::Group), snapshot);
+    let [
+        ScreenMark::Group {
+            rect: part_rect, ..
+        },
+    ] = alone.as_slice()
+    else {
+        panic!("one group: {alone:?}");
+    };
+    // The wire runs 10..30 mm at y = 10; the part's value ends below 59 mm.
+    assert!(rect.x < 4.0 * 10.0 && rect.y < 4.0 * 10.0, "{rect:?}");
+    assert!(rect.y + rect.height > 4.0 * 59.0, "{rect:?}");
+    assert!(
+        rect.x <= part_rect.x
+            && rect.y <= part_rect.y
+            && rect.x + rect.width >= part_rect.x + part_rect.width
+            && rect.y + rect.height >= part_rect.y + part_rect.height,
+        "the part's own group box is inside: {rect:?} vs {part_rect:?}"
+    );
 }
 
 #[test]

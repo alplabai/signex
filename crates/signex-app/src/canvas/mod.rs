@@ -34,7 +34,7 @@ mod gpu_text_layer;
 mod graphite;
 pub mod grid;
 mod grips;
-pub use grips::GripDrop;
+pub use grips::{DropCancelled, GripDrop, GripMove};
 mod halo_cache;
 mod hit_cache;
 mod image_grip;
@@ -140,7 +140,7 @@ pub struct CanvasState {
     timing_drag: Option<timing_grip::TimingScaleDrag>,
     /// Set while a drag holds a resize grip of a selected object (#4142).
     grip_drag: Option<grips::GripDrag>,
-    /// Where on screen the press took `grip_drag`, until it is a drag.
+    /// Where on screen the press took a grip or handle, until it is a drag.
     grip_press: Option<iced::Point>,
     // ─── Double-click detection ───
     /// Timestamp of last left-click (for double-click detection).
@@ -1138,10 +1138,10 @@ pub enum CanvasEvent {
         /// How this gesture treats wires (#1266).
         connections: MoveConnections,
     },
-    /// A handle drag dropped a Bezier with these four points (world coords).
+    /// A handle drag dropped a Bezier: its four points before and after.
     BezierPointsDragged {
         drawing: uuid::Uuid,
-        points: [signex_types::schematic::Point; 4],
+        moved: GripMove<[signex_types::schematic::Point; 4]>,
     },
 }
 

@@ -182,3 +182,20 @@ fn a_comma_in_text_that_is_no_number_gets_the_plain_refusal() {
     assert_eq!(compare(&app).tolerance_edit, None, "dropped");
     assert_eq!(compare(&app).tolerance_nm, 10_000);
 }
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in the
+/// tolerance field, through the app.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_tolerance() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _board) = compared(dir.path());
+    send(&mut app, CompareMsg::ToleranceEdited("77".into()));
+    let messages =
+        crate::keypad_probe::keypad_decimal_in(|| app.view_gerber_viewer_tab(), TAB, "77");
+    assert!(!messages.is_empty(), "the field took the key");
+    for message in messages {
+        let _ = app.update(message);
+    }
+    let typed = compare(&app).tolerance_edit.clone().unwrap_or_default();
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}

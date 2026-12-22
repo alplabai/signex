@@ -23,7 +23,7 @@ use crate::app::Message;
 use crate::extension::{ExtensionId, ExtensionMsg};
 
 /// Where a mark sits.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum MarkAnchor {
     /// The object with this id: a sheet object, or any object a board can
@@ -44,6 +44,11 @@ pub enum MarkAnchor {
         max_x_mm: f64,
         max_y_mm: f64,
     },
+    /// The objects with these ids, framed together: one box around every
+    /// one the document holds, as `Object` frames one (a `Group` takes in
+    /// each part's shown texts). Ids the document does not hold are left
+    /// out; with none held the mark is not drawn.
+    Objects(Vec<Uuid>),
 }
 
 /// What a mark draws at its anchor.

@@ -190,18 +190,7 @@ fn handle_open_library_browser(app: &mut Signex, path: std::path::PathBuf) -> Ta
             );
             Task::none()
         }
-        MountRequest::Spawn => {
-            let spawn_path = path.clone();
-            Task::perform(
-                crate::library::mount::prepare_mount_off_thread(spawn_path),
-                move |prepared| {
-                    Message::Library(LibraryMessage::MountFinished {
-                        path: path.clone(),
-                        prepared,
-                    })
-                },
-            )
-        }
+        MountRequest::Spawn => app.spawn_library_mounts(vec![path]),
     }
 }
 

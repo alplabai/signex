@@ -43,6 +43,18 @@ where
     }
 }
 
+/// The limits a measure is laid out in to find its natural width, inside
+/// `limits`: every fill part hugging its contents and the width unbounded,
+/// so nothing wraps or folds.
+pub fn natural_limits(limits: &Limits) -> Limits {
+    Limits::with_flags(
+        Size::new(0.0, limits.min.height),
+        limits.max,
+        Size::new(true, limits.compression.height),
+        Size::new(true, limits.infinite.height),
+    )
+}
+
 /// The width the content takes: the natural width rounded up to a whole
 /// pixel, at least `min_width`, inside the `limits`.
 pub fn resolved_width(natural: f32, min_width: f32, limits: &Limits) -> f32 {
@@ -77,14 +89,7 @@ where
     }
 
     fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &Limits) {
-        // Natural width: fill parts compress to their contents and the
-        // width is unbounded, so nothing wraps or folds.
-        let natural = Limits::with_flags(
-            Size::new(0.0, limits.min.height),
-            limits.max,
-            Size::new(true, limits.compression.height),
-            Size::new(true, limits.infinite.height),
-        );
+        let natural = natural_limits(limits);
         let [content, measure] = &mut self.parts;
         measure.layout(&mut tree.children[1], renderer, &natural);
         let width = resolved_width(tree.children[1].size.width, self.min_width, limits);

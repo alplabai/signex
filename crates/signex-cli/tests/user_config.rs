@@ -6,28 +6,8 @@
 
 use crate::support;
 
-use std::path::Path;
-
 use serde_json::json;
-use support::{fixture, jsonl, run_cli, snapshot, temp_root};
-
-/// A two-layer board with nothing on it.
-fn write_board(path: &Path) {
-    let board = signex_types::project::SetupProfile::Standard
-        .pcb(2)
-        .new_board();
-    let text = signex_types::format::SnxPcb::new(board)
-        .write_string()
-        .expect("encode");
-    std::fs::write(path, text).expect("write board");
-}
-
-/// List `filename` as the fixture project's board.
-fn set_board(project: &Path, filename: &str) {
-    let mut data = signex_types::project::parse_project(project).expect("project");
-    data.pcb_file = Some(filename.into());
-    signex_types::project::write_project(project, &data).expect("project");
-}
+use support::{fixture, jsonl, run_cli, set_board, snapshot, temp_root, write_empty_board};
 
 const CONFIG: &str = "writes the person's own config, shared by all their projects, so it needs the `save` capability";
 
@@ -68,7 +48,7 @@ fn a_user_config_write_is_refused_to_a_read_only_or_plan_run() {
 fn a_user_config_write_runs_with_the_save_grant() {
     let (_guard, root) = temp_root();
     let fx = fixture(&root);
-    write_board(&fx.dir.join("board.snxpcb"));
+    write_empty_board(&fx.dir.join("board.snxpcb"));
     set_board(&fx.project, "board.snxpcb");
     let project = fx.project.to_str().unwrap();
     let out = run_cli(

@@ -30,6 +30,8 @@ pub(crate) use multiple_names::net_multiple_names_with;
 mod net_completeness;
 mod net_members;
 pub(crate) use net_completeness::net_completeness_with;
+mod no_connect_on_connected_pin;
+pub(crate) use no_connect_on_connected_pin::no_connect_on_connected_pin;
 mod off_grid;
 pub(crate) use off_grid::off_grid;
 mod sheet_nets;

@@ -217,6 +217,30 @@ here and counts as off the board there. A board without an outline is not
 checked; one whose outline has a point that does not convert lists every
 part as an item not checked by this rule (#4099).
 
+**Missing board outline** (`builtin::missing_board_outline`, #4095) is a
+built-in kind with no rule text: error by default, its severity set like any
+built-in's, and waivable like any finding. Run DRC, `check_drc` and an output
+job's Validate report it once, naming no item ("the board has no outline",
+a Messages line with no place), when the board has no outline (fewer than
+three corners) and holds any copper or any part, whatever edge rules are in
+force. Beside the finding the run names the edge rules in force that had
+something to check as not checked: Part outside the board when there is a
+part, a written board-edge clearance rule (`on edge`) when there is copper.
+That is a coverage gap, not a finding: Messages, `check_drc`'s warnings
+("DRC: the board has no outline, so these edge rules were not checked:
+builtin::part_outside_board, user::edge"), the DRC panel and the status
+bar's DRC popover ("The board has no outline, so its edge rules were not
+checked") say it, the Rules tab shows such an edge rule as not checked
+rather than passing (`rules_get`'s `result.checked` is `false`), and the
+layout plan's Checks stage fails on it. Waiving the finding does not clear
+the gap: only a run on the board once it has an outline (the board sketch
+or `set_board_outline`) checks those rules. Every other check runs and
+reports as on a board with an outline. A board with copper but no edge rule
+in force gets the finding and no gap; an empty board gets neither. A route
+or footprint move's own answer (its findings on the copper it made) does
+not include them. A waiver of the finding holds for the board from then on:
+an outline drawn and later removed does not bring the finding back open.
+
 **Pour clearance** (#3616) is always checked and needs no rule text: a
 pour's fill against every other net's copper on its layer (tracks, arcs,
 pads, vias and their bare barrels, drawings and strings on copper) and
@@ -471,7 +495,7 @@ step each and answer with data; refusals say why.
 | Command | Answer |
 |---|---|
 | `rules_list [kind] [enabled]` | `stored_in` (`project` or `machine`), `board`, `syntax_errors`, `sets` (as `rules_set_create` answers each), `rules`: each with `id`, `name`, `enabled`, `applied`, `kind`, `domain` (the grid domain it shows on: `clearance`, `physical`, `high_speed`, `manufacturing`, `smt`, `mask`, `plane`, `testpoint`, `placement`), `scope`, `layer`, `pair`, `limits` (by column id: `min_clearance`, `min_width`, `max_width`, `min_diameter`, `min_drill`, `min_pad_gap`, `min_hole`, `max_hole`, `min_annular`, `min_hole_spacing`, `min_edge_clearance`, `min_silk_pad`, `min_silk_spacing`, `min_sliver`, `min_mask_expansion`, `max_mask_expansion`, `min_paste_expansion`, `max_paste_expansion`, `min_courtyard_spacing`, `max_height`, `min_body_clearance`), `severity` (the word written), `effective_severity` (what a finding gets: a severity entry's, or `off`), `message`, `text_only`, `problems` (with line and column) and `text` |
-| `rules_get id` | one rule as above, plus `flags`, `scope_objects` and `result` (`violations`, `measured_mm`, `required_mm`, `margin_mm`, `stale`) when the board is open |
+| `rules_get id` | one rule as above, plus `flags`, `scope_objects` and `result` (`checked`, `violations`, `measured_mm`, `required_mm`, `margin_mm`, `stale`; `checked` is `false` for an edge rule the last run could not check, a board with no outline or an unreadable outline point, so its 0 `violations` is no pass) when the board is open |
 | `rules_add kind values [scope] [layer] [pair] [severity] [name]` | `id`, `name`; `kind` is a target (`clearance`, `track`, `via`, `hole`, `edge`, `silk`, `mask`, `paste`, `courtyard`, `component`); `values` is `min_width=0.1mm, max_width=12mil` or one bare length for the kind's first limit |
 | `rules_set id field [value]` | `rule`; `field` is `name`, `scope`, `layer`, `pair`, `severity`, `message`, `enabled` or a limit; no `value` clears it |
 | `rules_remove id` | `removed` |
@@ -663,11 +687,23 @@ changes the least it can to clear its finding:
 | Solder mask sliver | Shrink the opening of a via, or of a track with a mask expansion of its own, by what the strip lacks; between two openings of one net, merge them by growing one until they meet. A pad's opening comes from its footprint and is left. |
 
 Every fix is tried on a copy of the board and checked with the same rules
-as Run DRC. It is kept only when its finding is gone and no new finding
-appeared (a finding that names no item counts by its rule alone); otherwise
-the next way is tried, and when none is left the finding stays. A length is
-rounded up to a whole micrometre and one more, so the fix still holds once
-the board stores it in nanometres. A move is at most 10 mm.
+as Run DRC. It is kept only when that check left nothing of the board
+unchecked, its finding is gone and no new finding appeared (a finding that
+names no item counts by its rule alone); otherwise the next way is tried,
+and when none is left the finding stays. A check that could not read an
+item or a keepout, left a footprint copper drawing out, skipped the
+board-edge check or could not fill a pour cannot show that a fix made
+nothing new there, so the fix is not made (#4165). Each such gap is
+compared with the gaps of the check of the board before the fix, note by
+note: the same kind of gap on the same item or area for the same reason
+is the board's own. A trial with a gap the board did not have (the way
+itself took an item past what the check reads) leaves that way
+unverified, and the next way is tried. A trial whose gaps are all the
+board's own ends the finding's fix, and the refusal names what was left
+unchecked; when every way made a gap of its own, the refusal names the
+last way's. A
+length is rounded up to a whole micrometre and one more, so the fix still
+holds once the board stores it in nanometres. A move is at most 10 mm.
 
 A fix never waives a finding: a waived finding is left as it is, and a fix
 whose change would lapse a waiver counts as a new finding. A fix never
@@ -684,9 +720,11 @@ changed, when the board moved on while they were worked out.
 Each finding left carries a reason: `no_fix` (its rule has no fix),
 `waived`, `locked` (with the locked items), `cannot_change` (no
 item the fix may change, and why), `new_violation` (every way tried makes a
-new finding, with their keys), `not_cleared` and `refused` (the board
-refused the edit). Rerouting a track that cannot move, and clipping a
-part's own silkscreen, are not in this version.
+new finding, with their keys), `not_cleared`, `refused` (the board
+refused the edit) and `not_verified` (the check of the copy left part of
+the board unchecked, naming the first part it left and how many more).
+Rerouting a track that cannot move, and clipping a part's own silkscreen,
+are not in this version.
 
 ## Not in this version
 

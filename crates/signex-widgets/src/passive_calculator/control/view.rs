@@ -8,6 +8,7 @@ use signex_types::theme::ThemeTokens;
 
 use super::{CalculatorControl, CalculatorMessage, CalculatorTab};
 use crate::dropdown_style::GraphiteDropdown;
+use crate::numpad_point::numpad_point;
 use crate::passive_calculator::domain::{ComponentKind, ESeries, SiPrefix};
 use crate::passive_calculator::look::{CalculatorLook, CalculatorPalette};
 use crate::passive_calculator::names::{component_name, target_error};
@@ -139,16 +140,19 @@ impl CalculatorControl {
         let is_narrow = width < NARROW_WIDTH;
         let state = self.active_state();
 
+        // The keypad's decimal key types `.` on a comma layout too (#2182).
         let target = composite_field(
             vec![
-                text_input(data("220"), &state.target_input)
-                    .on_input(CalculatorMessage::TargetChanged)
-                    .font(mono)
-                    .size(TS.body)
-                    .padding(0.0)
-                    .width(Length::Fill)
-                    .style(bare_input_style(palette))
-                    .boxed(),
+                numpad_point(
+                    text_input(data("220"), &state.target_input)
+                        .on_input(CalculatorMessage::TargetChanged)
+                        .font(mono)
+                        .size(TS.body)
+                        .padding(0.0)
+                        .width(Length::Fill)
+                        .style(bare_input_style(palette))
+                        .boxed(),
+                ),
                 prefix_picker(
                     state.prefix,
                     SiPrefix::for_kind(self.kind),

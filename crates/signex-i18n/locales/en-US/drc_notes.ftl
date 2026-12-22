@@ -19,6 +19,9 @@ drc-note-item-not-checked = DRC: { $item } could not be checked: { $error }
 drc-note-edge-not-checked = DRC: board-edge clearance was not checked, a board outline point could not be read: { $error }
 # The same, as the tail of Run DRC's summary line in Messages.
 drc-note-summary-edge-not-checked = ; board-edge clearance not checked
+# The board has no outline (#4095), so the edge rules in force were not
+# checked; $rules is their ids, comma separated.
+drc-note-no-outline = DRC: the board has no outline, so these edge rules were not checked: { $rules }
 # A pour whose fill could not be computed (#4013), so its copper was not
 # checked; $reason is outline, clearance or hatch.
 drc-note-pour-not-filled = DRC: pour { $pour } was not checked, its fill could not be computed: { $reason ->

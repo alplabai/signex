@@ -48,19 +48,29 @@ macro_rules! sheet_objects {
             after: &SchematicSheet,
             onto: &mut SchematicSheet,
         ) {
-            take_back_objects_at(before, after, onto, &HashMap::new());
+            take_back_objects_at(before, after, onto, &HashMap::new(), &[]);
         }
 
         /// [`take_back_objects`], a removed object `order` places put back
         /// between the same surviving neighbours it stood between there
-        /// (#4132), else at its index in `before`.
+        /// (#4132), else at its index in `before`. `older` are earlier
+        /// states of the sheet, newest first: they place it against an
+        /// object `order` does not know that came back since
+        /// ([`between_neighbours`]).
         pub(crate) fn take_back_objects_at(
             before: &SchematicSheet,
             after: &SchematicSheet,
             onto: &mut SchematicSheet,
             order: &HashMap<Uuid, usize>,
+            older: &[SheetCollections<'_>],
         ) {
-            $(take_back_collection(&before.$field, &after.$field, &mut onto.$field, order);)+
+            $(take_back_collection(
+                &before.$field,
+                &after.$field,
+                &mut onto.$field,
+                order,
+                &older.iter().map(|sheet| sheet.$field).collect::<Vec<_>>(),
+            );)+
         }
 
         /// The index of every object of `sheet` in its own collection, for
@@ -170,7 +180,7 @@ fn diff_collection<T: SheetObject>(
 }
 
 /// [`take_back_objects_at`] for one collection. An object `before` held
-/// comes back between the neighbours `order` places it among
+/// comes back between the neighbours `order` and `older` place it among
 /// ([`between_neighbours`]), else at its index in `before`, or at the end
 /// of a shorter `onto`.
 fn take_back_collection<T: SheetObject + Clone>(
@@ -178,6 +188,7 @@ fn take_back_collection<T: SheetObject + Clone>(
     after: &[T],
     onto: &mut Vec<T>,
     order: &HashMap<Uuid, usize>,
+    older: &[&[T]],
 ) {
     if std::ptr::eq(before, after) || before == after {
         return;
@@ -199,11 +210,12 @@ fn take_back_collection<T: SheetObject + Clone>(
         }
     }
     // Removed by the step: back where it stood.
+    let mut older = OlderStates::new(older);
     for (index, old) in before.iter().enumerate() {
         let id = old.object_id();
         if !now.contains_key(&id) && !onto.iter().any(|o| o.object_id() == id) {
             let index = match order.get(&id) {
-                Some(&stood) => between_neighbours(onto, stood, order),
+                Some(&stood) => between_neighbours(onto, (id, stood), order, &mut older),
                 None => index.min(onto.len()),
             };
             onto.insert(index, old.clone());
@@ -211,21 +223,100 @@ fn take_back_collection<T: SheetObject + Clone>(
     }
 }
 
-/// Where an object that stood at `stood` in the order `order` records goes
-/// back on `onto`: right after the last object of `onto` that stood before
-/// it, else right before the first one that stood after it, else at `stood`
-/// (or the end of a shorter `onto`). An object `order` does not know, one
-/// added since, is no neighbour.
+/// Where the object `id`, which stood at `stood` in the order `order`
+/// records, goes back on `onto`: right after the last object of `onto`
+/// that stood before it, else right before the first one that stood after
+/// it. An object `order` does not know counts only on the side `older`
+/// puts it, else it is no neighbour; with no object `order` knows left,
+/// `older` alone places it, else it goes at `stood` (or the end of a
+/// shorter `onto`). Rule: see docs/AGENT_EDITS.md, "Edits within a call".
 fn between_neighbours<T: SheetObject>(
     onto: &[T],
-    stood: usize,
+    (id, stood): (Uuid, usize),
     order: &HashMap<Uuid, usize>,
+    older: &mut OlderStates<'_, T>,
 ) -> usize {
     let stood_at = |object: &T| order.get(&object.object_id()).copied();
+    let mut was_before = |object: &T| older.stood_before(object.object_id(), id);
     if let Some(last) = (onto.iter()).rposition(|o| stood_at(o).is_some_and(|at| at < stood)) {
+        let mut at = last + 1;
+        for (index, object) in onto.iter().enumerate().skip(last + 1) {
+            if stood_at(object).is_some() {
+                break;
+            }
+            match was_before(object) {
+                Some(true) => at = index + 1,
+                Some(false) => break,
+                None => {}
+            }
+        }
+        return at;
+    }
+    if let Some(first) = (onto.iter()).position(|o| stood_at(o).is_some_and(|at| at > stood)) {
+        let mut at = first;
+        for (index, object) in onto[..first].iter().enumerate().rev() {
+            match was_before(object) {
+                Some(false) => at = index,
+                Some(true) => break,
+                None => {}
+            }
+        }
+        return at;
+    }
+    // No object `order` knows is left: the older states alone place it.
+    if let Some(last) = (onto.iter()).rposition(|o| was_before(o) == Some(true)) {
         return last + 1;
     }
     (onto.iter())
-        .position(|o| stood_at(o).is_some_and(|at| at > stood))
+        .position(|o| was_before(o) == Some(false))
         .unwrap_or(stood.min(onto.len()))
+}
+
+/// Each older state's position by id, and every id any state holds.
+type StateIndexes = (Vec<HashMap<Uuid, usize>>, HashSet<Uuid>);
+
+/// Earlier states of one collection, newest first, asked which side of
+/// an object another stood on. The id indexes are built once, on the
+/// first question, and serve every object one take-back puts back.
+struct OlderStates<'s, T> {
+    states: &'s [&'s [T]],
+    /// Each state's index by id, and every id any state holds.
+    indexes: Option<StateIndexes>,
+}
+
+impl<'s, T: SheetObject> OlderStates<'s, T> {
+    fn new(states: &'s [&'s [T]]) -> Self {
+        Self {
+            states,
+            indexes: None,
+        }
+    }
+
+    /// Whether `object` stood before `id` in the newest state holding
+    /// both, or `None` when no state does: O(1) for an object no state
+    /// holds (one added since), else O(states).
+    fn stood_before(&mut self, object: Uuid, id: Uuid) -> Option<bool> {
+        if self.states.is_empty() {
+            return None;
+        }
+        let states = self.states;
+        let (indexes, seen) = self.indexes.get_or_insert_with(|| {
+            // Steps that left this collection alone share it (`SheetSnapshot`).
+            let mut states = states.to_vec();
+            states.dedup_by(|a, b| std::ptr::eq(*a, *b));
+            let indexes: Vec<HashMap<Uuid, usize>> = (states.iter())
+                .map(|state| {
+                    let ids = state.iter().map(SheetObject::object_id);
+                    ids.enumerate().map(|(at, object)| (object, at)).collect()
+                })
+                .collect();
+            let seen = indexes.iter().flat_map(|index| index.keys().copied());
+            let seen: HashSet<Uuid> = seen.collect();
+            (indexes, seen)
+        });
+        if !seen.contains(&object) {
+            return None;
+        }
+        (indexes.iter()).find_map(|index| Some(index.get(&object)? < index.get(&id)?))
+    }
 }

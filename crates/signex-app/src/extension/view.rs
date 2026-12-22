@@ -7,6 +7,7 @@ use iced::{Element, Task};
 use signex_i18n::{I18n, Localized, Translatable};
 use signex_types::theme::ThemeTokens;
 
+use super::agent_connections::AgentConnections;
 use super::context::{EMPTY, ExtensionContext};
 use super::keys::KeyPress;
 use super::points::NewProjectDraft;
@@ -60,6 +61,8 @@ pub struct ViewContext<'a> {
     owner: Option<&'a ExtensionId>,
     /// The editor's text scale, read by [`Self::text_scale`].
     text_scale: TextScale,
+    /// Agent connections as last read, by [`Self::agent_connections`].
+    agent_connections: AgentConnections,
 }
 
 /// The header of a panel registered with `PanelChrome::OwnHeader`: the
@@ -101,8 +104,14 @@ pub enum Page {
 impl<'a> ViewContext<'a> {
     /// A view context with an empty active context and no documents; the
     /// host hands its own in ([`Self::with_context`],
-    /// [`Self::with_documents`]) before it calls a view hook.
-    pub(crate) fn new(tokens: &'a ThemeTokens, i18n: &'a I18n) -> Self {
+    /// [`Self::with_documents`]) before it calls a view hook. Every site
+    /// hands in agent connections as the host last read them
+    /// (`ExtensionHost::agent_connections`).
+    pub(crate) fn new(
+        tokens: &'a ThemeTokens,
+        i18n: &'a I18n,
+        agent_connections: AgentConnections,
+    ) -> Self {
         Self {
             tokens,
             i18n,
@@ -115,6 +124,7 @@ impl<'a> ViewContext<'a> {
             shown_panels: &[],
             owner: None,
             text_scale: TextScale::DEFAULT,
+            agent_connections,
         }
     }
 
@@ -141,6 +151,17 @@ impl<'a> ViewContext<'a> {
     /// scale.
     pub(crate) fn with_text_scale(self, text_scale: TextScale) -> Self {
         Self { text_scale, ..self }
+    }
+
+    /// Agent connections as the host last read them (#4179): whether
+    /// "Allow agent connections" is on and whether a command client can
+    /// attach now. Every view the host draws or asks reads the real
+    /// values: a panel, a full-window surface and its status readout, a
+    /// Start-screen section, a title bar item and its popover, a New
+    /// Project step, a Project Options section, and the Esc, key and file
+    /// drop answers. Only [`Self::for_tests`] reads the default.
+    pub fn agent_connections(&self) -> AgentConnections {
+        self.agent_connections
     }
 
     /// Whether the panel `key`, one of this extension's own, is on screen
@@ -182,11 +203,11 @@ impl<'a> ViewContext<'a> {
     }
 
     /// [`Self::new`] for a test outside this crate that draws a view hook
-    /// itself (#3945): an empty active context, no New Project draft and no
-    /// documents.
+    /// itself (#3945): an empty active context, no New Project draft, no
+    /// documents, and agent connections off and not listening.
     #[cfg(feature = "__internal_tests")]
     pub fn for_tests(tokens: &'a ThemeTokens, i18n: &'a I18n) -> Self {
-        Self::new(tokens, i18n)
+        Self::new(tokens, i18n, AgentConnections::default())
     }
 
     /// The same view context, reading `context`.

@@ -98,7 +98,11 @@ pub const APPLY_EDITS: &[Operand] = &[
 /// back together as one new step. `edits` (#4132), a JSON list of the
 /// `step_id`s an `apply_edits` answered, takes back only those edits of the
 /// one `group`, as a new step; `with_dependents` takes back too the later
-/// edits of the call that use what they made.
+/// edits of the call that use what they made. A group that changed a
+/// project's net classes or design rules (#4078) names that project file in
+/// `group_documents`: `document` or `documents` names it with the group's
+/// sheets and boards, and the group goes back only while it is the newest
+/// step there; the older-step, list and `edits` forms refuse it.
 pub const REVERT: &[Operand] = &[
     required("document", OperandKind::Document),
     required("group", OperandKind::Text),

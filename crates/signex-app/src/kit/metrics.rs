@@ -329,3 +329,16 @@ pub const MENU_ROW_HEIGHT: f32 = 26.0;
 pub const MENU_HEAD_HEIGHT: f32 = 23.0;
 pub const MENU_PAD: f32 = 4.0;
 pub const MENU_CASCADE_GAP: f32 = 2.0;
+/// An entry row of a dropdown's open list (`kit::dropdown::menu_list`) at
+/// `scale`: one body line and the extra-small padding above and below it. A
+/// heading row is shorter (a section-size line).
+pub const fn menu_list_row_height(scale: crate::styles::TextScale) -> f32 {
+    scale.type_scale.body * crate::styles::LINE_HEIGHT + 2.0 * scale.spacing.xs
+}
+/// Tallest a dropdown's open list grows at `scale`: fifteen entry rows
+/// (about 313 px at the default scale), so in a list of plain entries the
+/// cap ends on a whole row. A longer list scrolls inside it, so it never
+/// runs past a small window; a shorter one keeps its own height.
+pub const fn menu_list_max_height(scale: crate::styles::TextScale) -> f32 {
+    15.0 * menu_list_row_height(scale)
+}

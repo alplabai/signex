@@ -306,6 +306,8 @@ fn rule_result_json(app: &Signex, board: &std::path::Path, id: &str) -> Value {
         .unwrap_or(0);
     let result = done.report.rule_results().remove(id).unwrap_or_default();
     json!({
+        // An edge rule the run could not check (#4095): no finding is no pass.
+        "checked": !done.report.rules_not_checked().contains(id),
         "violations": result.violations,
         "measured_mm": result.worst.map(|(m, _)| super::json::mm(m)),
         "required_mm": result.worst.map(|(_, r)| super::json::mm(r)),

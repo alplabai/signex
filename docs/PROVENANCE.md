@@ -106,6 +106,8 @@ of their steps carries the revision it left (`signex_engine::revision_point`):
 - A state the history no longer holds cannot be named: a step undone and then
   replaced by a new edit is gone, and a revision taken while it was applied
   names the state the newest step still applied left.
+- On a board, a revision between two commands folded into one step (#4166)
+  is refused: the fold kept no step that holds that board.
 - A board follows the same rule (#3915): the state is made by running the
   undo steps of the newer applied steps, newest first, on a copy
   (`BoardEngine::board_at_revision`), and put back as one
@@ -130,12 +132,21 @@ of their steps carries the revision it left (`signex_engine::revision_point`):
   first edit that touched it. The call's journal line carries the same list
   as `sub_steps`; a line written before has none and still reads. See
   [AGENT_EDITS.md](AGENT_EDITS.md), "Edits within a call".
+- A sheet step that changed connectivity adds `nets` (#4074); see
+  [Net changes](#net-changes).
 - For a board, the items its patches named: `footprint`, `track`, `via`,
   `zone`, `text`, `arc`, `free_pad`, `dimension` and `drawing` by uuid, each
   added, changed or removed once; a board setting no item stands for is one
   changed `board` object (`outline`, `sketch`, `grid`, `options`,
   `layer_stack`, `drawings`, `panel`, `nets`, `rooms`, and `contents` for
   a whole board put back by `restore_revisions`, #3915).
+- A board step lists one row per command (#4166): commands that joined an
+  undo group fold into the group's step, and each keeps its own row with
+  its own revision, command and operands, kept beside the step. Each board
+  row also names the undo `label` it carries (the label of the command's
+  own step; omitted when it has none) and its undo `group` (omitted when it
+  has none). A redo of a folded step gives all its rows the revision the
+  redo left.
 - For a board in sketch mode, `sketch_steps` lists every applied step of
   the sketch's working copy (`since` does not apply: the copy's steps are
   dated from the revision source, not the board's). When the session ends
@@ -154,6 +165,40 @@ of their steps carries the revision it left (`signex_engine::revision_point`):
   stored name as `rule`; storing or dropping the rule set and the router
   tool as a `setting`) and net classes (each class by name as `net_class`).
 - Steps the undo depth dropped are gone from the list, as from Undo.
+
+## Net changes
+
+A command client that shows a person what a step did can tell a junction
+that only attaches to a net from one that joins two (VIN and 5V) without
+deriving connectivity itself (#4074). Each sheet step whose connectivity
+changed carries `nets`, computed by the netlist (`signex_net::netlist_changes`)
+from the sheet right before and right after the step:
+
+```json
+"nets": {
+  "joined":  [{"into": "5V", "from": ["VIN", "5V"]}],
+  "split":   [{"from": "GND", "into": ["GND", "N$12"]}],
+  "renamed": [{"from": "N$3", "to": "SDA"}]
+}
+```
+
+- A net is known by its component pins. `joined`: nets whose pins are on
+  one net after the step; `split`: a net whose pins are on two or more nets
+  after it; `renamed`: a net whose pins stayed together under another name.
+  A pin the step added or removed counts on neither side, and so does a pin
+  the step left unwired (with no wire end, junction or label at its tip a
+  pin is on no net): deleting the only wire on a pin takes the pin off its
+  net and does not split the net.
+- Names are the netlist's, before and after the step, auto names included.
+  An auto name that only moved (`N$3` to `N$4`, the numbering follows the
+  geometry) is no rename.
+- The sheet alone is read: a name reaching the net from another sheet does
+  not join it here, as the netlist of one sheet does not.
+- Computed only when the query runs, never on each command. A step that
+  added, changed or removed no part, wire, junction, label, sheet symbol,
+  bus, bus entry or directive costs no netlist build.
+- No `nets` when the step changed no connectivity, and none for a board or
+  any other document.
 
 ## On the agent socket
 

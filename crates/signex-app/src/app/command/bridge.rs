@@ -704,8 +704,10 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         )),
         "cross_probe" => Message::CrossProbe(CrossProbeMsg::ProbeRequested),
         "toggle_cross_select_mode" => Message::CrossProbe(CrossProbeMsg::CrossSelectModeToggled),
-        // #1312: the Update PCB dialog for the document in view. Its headless
-        // `apply=true` form runs through `run_operands`, not here.
+        // #1312: the Update PCB dialog for the document in view. The window
+        // form takes no operands: `apply=true` given here is ignored and
+        // the dialog opens. The operand form runs through `run_operands`
+        // (headless, the command channel, the Command Log's Replay).
         "update_pcb_from_schematic" => Message::UpdatePcb(UpdatePcbMsg::Requested { apply: false }),
         // #2462: the Compare Board with Schematic report of the project in view.
         "compare_board_with_schematic" => Message::from(crate::app::CompareBoardMsg::Requested),

@@ -701,6 +701,8 @@ cmd-toggle-route-clearance = Show or hide the clearance boundaries while routing
 cmd-toggle-route-length-gauge = Show or hide the length gauge while routing
 # #2719: the routing options an agent or the CLI reads and sets.
 cmd-route-options = Read or set the Interactive Routing options of a board
+# #4118: every unrouted connection of one net, for an extension or the CLI.
+cmd-route-net = Route every unrouted connection of a net
 # #2401: the layer stack manager, and its edit for an agent or the CLI.
 cmd-board-layer-stack = Open the layer stack manager of the board
 cmd-menu-board-layer-stack = Layer Stack Manager…

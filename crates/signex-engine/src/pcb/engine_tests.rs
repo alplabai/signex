@@ -266,6 +266,61 @@ fn a_failed_rollback_takes_a_new_revision_and_forgets_the_save_point() {
     assert!(!engine.is_at_save_point());
 }
 
+/// #4170 test seam: a planted fault turns the next edit, undo or redo into
+/// a failed rollback through the real failure path: the board keeps what
+/// the run did, no step records it, the revision moves and the save point
+/// is gone. The fault is spent once.
+#[test]
+fn a_planted_rollback_fault_fails_the_next_run_once() {
+    let mut e = engine();
+    let start = snapshot(e.board());
+    let revision = e.revision();
+    e.fail_next_rollback();
+    let failed = e.execute(move_to(1.0));
+    assert!(
+        matches!(failed, Err(BoardCommandError::RollbackFailed(_))),
+        "{failed:?}"
+    );
+    assert_ne!(snapshot(e.board()), start, "the board is part-edited");
+    assert!(!e.can_undo(), "no step describes it");
+    assert!(e.revision() > revision);
+    assert!(!e.is_at_save_point());
+
+    e.execute(move_to(2.0)).unwrap();
+    let edited = snapshot(e.board());
+    e.fail_next_rollback();
+    let failed = e.undo();
+    assert!(
+        matches!(failed, Err(BoardCommandError::RollbackFailed(_))),
+        "{failed:?}"
+    );
+    assert_ne!(
+        snapshot(e.board()),
+        edited,
+        "the failed undo left its change"
+    );
+    assert!(e.can_undo() && !e.can_redo(), "the history did not move");
+    assert!(e.undo().unwrap().is_some(), "the fault is spent");
+
+    let mut e = engine();
+    e.execute(move_to(2.0)).unwrap();
+    e.undo().unwrap();
+    let undone = snapshot(e.board());
+    e.fail_next_rollback();
+    let failed = e.redo();
+    assert!(
+        matches!(failed, Err(BoardCommandError::RollbackFailed(_))),
+        "{failed:?}"
+    );
+    assert_ne!(
+        snapshot(e.board()),
+        undone,
+        "the failed redo left its change"
+    );
+    assert!(e.can_redo(), "the history did not move");
+    assert!(e.redo().unwrap().is_some(), "the fault is spent");
+}
+
 #[test]
 fn a_grouped_step_names_its_group_on_the_undo_and_then_the_redo_side() {
     let group = crate::UndoGroupId::new(7);
@@ -322,6 +377,44 @@ fn a_groups_steps_on_top_are_counted_and_a_discard_leaves_no_redo() {
         .unwrap();
     assert_eq!(e.undo_group_top_len(group), 1);
     assert_eq!(e.undo_group_len(group), 2, "a later step sits between");
+}
+
+/// #4166: the plain steps recorded after a mark go back with nothing to
+/// redo, and the grouped step under them stays, as does the dirty state.
+#[test]
+fn plain_steps_after_a_mark_are_discarded_down_to_the_group() {
+    let group = crate::UndoGroupId::new(9);
+    let mut e = engine();
+    e.execute_grouped(vec![move_to(1.0)], "a", e.revision(), group)
+        .unwrap();
+    let kept = e.board().clone();
+    let undo_len = e.undo_len();
+    let mark = crate::provenance::step_mark();
+    e.execute(move_to(2.0)).unwrap();
+    e.execute(move_to(3.0)).unwrap();
+
+    assert_eq!(e.discard_plain_steps_after(mark).unwrap(), 2);
+    assert_eq!(e.board().footprints, kept.footprints);
+    assert_eq!(e.undo_len(), undo_len);
+    assert!(!e.can_redo(), "a discarded step is not redone");
+    assert_eq!(
+        e.next_undo_group(),
+        Some(group),
+        "the group is on top again"
+    );
+    assert_eq!(
+        e.discard_plain_steps_after(mark).unwrap(),
+        0,
+        "a grouped step is never taken"
+    );
+
+    // A plain step from before the mark stays.
+    let mark = crate::provenance::step_mark();
+    e.execute(move_to(4.0)).unwrap();
+    let later = crate::provenance::step_mark();
+    assert_eq!(e.discard_plain_steps_after(later).unwrap(), 0);
+    assert_eq!(e.discard_plain_steps_after(mark).unwrap(), 1);
+    assert!(!e.is_at_save_point(), "the group's step is still unsaved");
 }
 
 fn move_ghost() -> BoardCommand {

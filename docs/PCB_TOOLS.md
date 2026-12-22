@@ -287,7 +287,9 @@ the command line (#2470): the start, the corners and the end are given as
 points or pads, each one a click, and the whole route is one undo step. The
 same rules below apply; the board's defaults take the place of the tool's
 form, corner rule and mode. Operands and answer: `docs/CLI.md`, "Routing a
-board".
+board". `route_net` (#4118) routes every unrouted connection of one net
+this way, pad to pad, the shortest first, as one undo step: `docs/CLI.md`,
+"Routing a whole net".
 
 - **Start.** The first click starts the route on the net of the copper under
   it (a pad or a track end). Anywhere else, on a pad of no net or over bare

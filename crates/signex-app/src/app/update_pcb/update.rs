@@ -275,6 +275,7 @@ fn dispatch_update_pcb_message(app: &mut Signex, msg: UpdatePcbMsg) -> Task<Mess
             fab,
             setup_summary,
         } => app.new_pcb_path_checked(project, path, exists, rules, fab, setup_summary),
+        M::NewPcbBehindChecked(checked) => app.new_pcb_behind_checked(*checked),
     }
 }
 
@@ -327,7 +328,12 @@ fn open_update_pcb_with(
     let slot = match run {
         Some(call) => {
             let core = UpdatePcbCore::new(project, name, board.clone(), apply);
-            app.agent.update_pcb_run = Some(Box::new(UpdatePcbRun { core, call }));
+            let run = UpdatePcbRun {
+                core,
+                call,
+                opened_board: false,
+            };
+            app.agent.update_pcb_run = Some(Box::new(run));
             UpdatePcbSlot::Run
         }
         None => {
@@ -356,7 +362,15 @@ fn begin_update_pcb_board(app: &mut Signex, slot: UpdatePcbSlot, board: &Path) -
         app.open_path_reported(board.to_path_buf())
     };
     match opened {
-        Ok(task) => task,
+        Ok(task) => {
+            // #4078: the run's answer names the board it opened.
+            if slot == UpdatePcbSlot::Run
+                && let Some(run) = app.agent.update_pcb_run.as_deref_mut()
+            {
+                run.opened_board = true;
+            }
+            task
+        }
         Err(_) => {
             app.fail_update_pcb_board_missing(slot, board);
             Task::none()
@@ -437,6 +451,10 @@ fn start_update_pcb_read(app: &mut Signex, read: UpdatePcbRead) -> Task<Message>
         (UpdatePcbSlot::Run, Some(run)) => run.call.libraries.clone(),
         _ => app.project_library_ids(Some(project)),
     };
+    // A headless run's command client reads no sheet or library outside
+    // the run's folders: the worker refuses the update whole if it meets one.
+    let folders = app.run_folders().cloned();
+    let run = folders.map(|folders| (folders, app.run_outside_reasons()));
     let request = DesignRequest {
         naming: crate::app::saved_channel_naming::SavedChannelNaming::of(&project.data),
         plan: plan_project_sheets_for(&app.document_state, &root),
@@ -451,6 +469,7 @@ fn start_update_pcb_read(app: &mut Signex, read: UpdatePcbRead) -> Task<Message>
             .map(|(path, engine)| (path.clone(), engine.revision()))
             .collect(),
         previous,
+        run,
     };
     let job = app.agent.next_update_pcb_job();
     let Some(state) = app.update_pcb_core_mut(slot) else {

@@ -26,21 +26,21 @@ fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
     app.run_operands(&command, &args).0
 }
 
-fn answer(app: &mut Signex, id: &str, operands: &[&str]) -> Value {
+pub(super) fn answer(app: &mut Signex, id: &str, operands: &[&str]) -> Value {
     match run(app, id, operands) {
         CommandOutcome::Answered(value) => value,
         other => panic!("{id} did not answer: {other:?}"),
     }
 }
 
-fn refusal(app: &mut Signex, id: &str, operands: &[&str]) -> String {
+pub(super) fn refusal(app: &mut Signex, id: &str, operands: &[&str]) -> String {
     match run(app, id, operands) {
         CommandOutcome::Disabled { reason } => reason.render_en_us(),
         other => panic!("{id} was not refused: {other:?}"),
     }
 }
 
-fn settings(app: &Signex) -> signex_types::project::VariantSettings {
+pub(super) fn settings(app: &Signex) -> signex_types::project::VariantSettings {
     data(app).variant_settings.clone()
 }
 
@@ -379,4 +379,22 @@ fn an_alternate_or_a_value_with_a_bad_scope_is_refused() {
     );
     assert!(refused.contains("not on a repeated sheet"), "{refused}");
     assert!(settings(&app).is_empty());
+}
+
+/// A headless run's variant part command reads no sheet outside the run's
+/// folders: with the root sheet outside them, its parts are not read, the
+/// command is refused and nothing is stored; with it inside, R1 is fitted.
+#[test]
+fn a_variant_part_command_reads_no_sheet_outside_the_run_folders() {
+    let (mut app, _id, _dir) = app();
+    app.limit_reads_to_run_folders(|path| !path.ends_with("a.snxsch"));
+    let fit = ["variant=Lite", "designator=R1", "fitted=false"];
+    let refused = refusal(&mut app, "project_set_variant_fit", &fit);
+    assert!(refused.contains("the root sheet"), "{refused}");
+    assert!(refused.contains("could not be read"), "{refused}");
+    assert!(settings(&app).is_empty());
+
+    app.limit_reads_to_run_folders(|_| true);
+    let value = answer(&mut app, "project_set_variant_fit", &fit);
+    assert_eq!(value["parts"][0]["designator"], "R1", "{value}");
 }

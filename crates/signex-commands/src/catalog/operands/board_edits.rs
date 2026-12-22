@@ -135,7 +135,9 @@ pub const PLACE_REUSE_BLOCK: &[Operand] = &[
 /// `route_options` (#2719): the Interactive Routing options for the named
 /// board; each one given is set first. `conflict_mode` is
 /// `ignore_obstacles`, `walkaround`, `push_and_shove` or `stop_at_obstacle`
-/// (#3497), `corner_mode` `90`, `45_start`, `45_end` or `any_angle`.
+/// (#3497), `corner_mode` `90`, `45_start`, `45_end` or `any_angle`
+/// (`free` is read as `any_angle`): the names the route commands' `corner`
+/// takes, from `signex_types::corner::CornerMode::from_command_name` (#4161).
 /// `remove_loops`, `loop_vias` and `net_antennas` are refused with the
 /// reason (#3498): loop removal is the person's setting, and a routing
 /// command takes it per call. So are `gloss_route` and `gloss_pushed`.

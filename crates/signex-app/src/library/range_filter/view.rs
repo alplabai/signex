@@ -180,7 +180,8 @@ fn add_filter_chip<'a, M: Clone + 'a>(
         })
         .collect();
     let w = Rc::clone(wrap);
-    let list = crate::kit::dropdown::menu_list(tokens, items, move |c: FilterColumn| {
+    let scale = crate::kit::dropdown::UNTHREADED_SCALE;
+    let list = crate::kit::dropdown::menu_list(tokens, scale, items, move |c: FilterColumn| {
         w(RangeFilterMsg::ColumnPicked {
             key: c.key,
             unit: c.unit,
@@ -483,7 +484,9 @@ fn bound<'a, M: Clone + 'a>(
     };
     let picker = prefix_menu(menu, b.prefix, on_prefix, tokens, i18n)
         .unwrap_or_else(|| unit_label(unit.glyph(), tokens));
-    container(measurement_slot(number, Some(picker), tokens))
-        .width(TS.body * BOUND_WIDTH_EM)
-        .boxed()
+    // The bound is a number: the keypad's decimal key types `.` on a comma
+    // layout too (#2182).
+    let slot =
+        signex_widgets::numpad_point::numpad_point(measurement_slot(number, Some(picker), tokens));
+    container(slot).width(TS.body * BOUND_WIDTH_EM).boxed()
 }

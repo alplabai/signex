@@ -21,6 +21,30 @@ const BOARD: &str =
     include_str!("../../../signex-types/tests/corpus/pcb/tracks-outer-and-inner-layers.snxpcb");
 /// The first VCC track of [`BOARD`].
 const TRACK: &str = "0192a8c0-0000-7000-8000-000000003001";
+/// An outline around [`BOARD`]'s tracks, appended to the board written, so
+/// its checks are not about a missing outline (#4095); the
+/// corpus file itself stays as it is.
+const OUTLINE: &str = "
+[extras.board]
+graphics = []
+texts = []
+
+[[extras.board.outline]]
+x = 0.0
+y = 0.0
+
+[[extras.board.outline]]
+x = 100.0
+y = 0.0
+
+[[extras.board.outline]]
+x = 100.0
+y = 80.0
+
+[[extras.board.outline]]
+x = 0.0
+y = 80.0
+";
 
 const SHEET: Uuid = Uuid::from_u128(0x100);
 const R1: Uuid = Uuid::from_u128(0x101);
@@ -158,7 +182,7 @@ fn open_project(adapter: &mut TestAdapter, with_board: bool, rules: &str) -> Ope
     std::fs::write(&sheet, sheet_text()).unwrap();
     let board = dir.join("board.snxpcb");
     if with_board {
-        std::fs::write(&board, BOARD).unwrap();
+        std::fs::write(&board, format!("{BOARD}{OUTLINE}")).unwrap();
     }
     let project = dir.join("P.snxprj");
     let data = project_data(&dir, with_board.then_some("board.snxpcb"), rules);

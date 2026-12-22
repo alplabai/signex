@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::app::state::ErrorNotice;
-use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
+use crate::library::mount::{MountIntent, MountRequest};
 use crate::library::refresh::{RefreshFollowUp, refresh_task};
 use crate::library::stock_copy::job::{StockCopyJob, StockCopyOutcome, StockSource};
 use crate::library::stock_copy::{CopyTarget, StockCopyMsg, StockCopyState, StockPrimitiveKind};
@@ -291,7 +291,7 @@ fn finish_stock_copy(app: &mut Signex, outcome: StockCopyOutcome) -> Task<Messag
             .request_mount(&outcome.library, MountIntent::Silent)
             == MountRequest::Spawn
     {
-        tasks.push(spawn_pending_mounts(vec![outcome.library.clone()]));
+        tasks.push(app.spawn_library_mounts(vec![outcome.library.clone()]));
     }
     let copy_path = match outcome.result {
         Ok(path) => path,

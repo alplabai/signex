@@ -56,6 +56,7 @@ pub(super) fn place_snippet(app: &mut Signex, args: &CommandArgs) -> Ran {
         let (scope, name, file) = snippet_file(app, args, &sheet)?;
         let file = app.prefetched_snippet_file(&file);
         let at = app.grid_point(args, "at")?;
+        super::placement_extras_operands::refuse_outside_numbers(app)?;
         let read = app
             .prefetched_sheet(&file)?
             .ok_or_else(|| format!("the {} has no snippet named {name}", scope.token()))?;

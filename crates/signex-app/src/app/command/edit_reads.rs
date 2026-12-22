@@ -30,10 +30,12 @@ use uuid::Uuid;
 use super::document_operands::named_sheet;
 use super::placement_operands::text;
 use super::{CommandArgs, CommandOutcome};
-use crate::app::agent::{AgentMsg, Origin};
+use crate::app::agent::{
+    AgentMsg, Origin, RunFolders, assemble_project_sheets_for_run, sheet_outside_run,
+};
 use crate::app::project_sheets::{
-    OpenSheets, ProjectSheetSet, assemble_project_sheets_quiet, assemble_project_sheets_quiet_from,
-    open_sheets_snapshot, project_pages, resolve_child_reference_quiet, resolve_netlist_root_for,
+    OpenSheets, ProjectSheetSet, assemble_project_sheets_quiet, open_sheets_snapshot,
+    project_pages, resolve_child_reference_quiet, resolve_netlist_root_for,
 };
 use crate::app::state::scope::{CaseFold, path_key_with};
 use crate::app::{Message, Signex};
@@ -55,6 +57,10 @@ pub struct EditReads {
     /// The target's project, assembled from a snapshot of the open sheets and
     /// the disk; the open sheets are replaced by their live state when used.
     pub(crate) project: Option<ProjectSheetSet>,
+    /// In a headless run, the first project sheet the read met outside the
+    /// run's folders, with why: a check that hands out designators refuses
+    /// the whole edit with it.
+    pub(crate) project_outside: Option<String>,
     pub(crate) parts: HashMap<PartKey, Result<ResolvedPlacement, String>>,
     /// Child sheet files by path: `None` when there is no file.
     pub(crate) children: HashMap<PathBuf, Result<Option<SchematicSheet>, String>>,
@@ -116,6 +122,11 @@ struct ReadPlan {
     subtree: Option<(OpenSheets, Vec<PathBuf>, CaseFold)>,
     parts: Vec<PartKey>,
     open_libraries: Vec<(Uuid, PathBuf)>,
+    /// In a headless run: the refusal for each part or library the command
+    /// client may not read (`run_outside_reasons`), answered in place of a
+    /// read, so the edit says why rather than "unresolved".
+    outside_parts: HashMap<PartKey, String>,
+    outside_libraries: BTreeMap<Uuid, String>,
     children: Vec<PathBuf>,
     /// `(entry path, real file)` of each snippet named (#3756).
     snippet_files: Vec<(PathBuf, PathBuf)>,
@@ -132,6 +143,7 @@ impl ReadPlan {
         self.project.is_none()
             && self.subtree.is_none()
             && self.parts.is_empty()
+            && self.outside_parts.is_empty()
             && self.children.is_empty()
             && self.links.is_empty()
             && self.texts.is_empty()
@@ -144,13 +156,19 @@ impl ReadPlan {
         let seeds = self.seeds;
         let project = self.project.map(|read| {
             let walked: Vec<PathBuf> = read.pages.iter().chain(&seeds).cloned().collect();
+            let run = read.run.as_ref();
             let mut set =
-                assemble_project_sheets_quiet_from(&read.open, &walked, &read.root, read.fold);
+                assemble_project_sheets_for_run(&read.open, &walked, &read.root, read.fold, run);
             // A child-to-be is no top-level page: the edit places it.
             set.pages_outside_the_hierarchy
                 .retain(|page| !seeds.contains(page));
-            set
+            let outside = run.and_then(|run| sheet_outside_run(&set, run));
+            (set, outside)
         });
+        let (project, project_outside) = match project {
+            Some((set, outside)) => (Some(set), outside),
+            None => (None, None),
+        };
         let subtree = self.subtree.map(|(open, seeds, fold)| {
             crate::app::project_sheets::assemble_from_seeds(
                 &|p| open.get(p).cloned(),
@@ -159,7 +177,11 @@ impl ReadPlan {
                 fold,
             )
         });
-        let parts = read_parts(self.parts, &self.open_libraries);
+        let mut parts = read_parts(self.parts, &self.open_libraries);
+        for (key, why) in self.outside_parts {
+            parts.insert(key, Err(why));
+        }
+        let outside = self.outside_libraries;
         let children = self
             .children
             .into_iter()
@@ -196,12 +218,16 @@ impl ReadPlan {
             .footprints
             .into_iter()
             .map(|address| {
-                let read = resolve_library_footprint(&address, &self.open_libraries);
+                let read = match outside.get(&address.library_id) {
+                    Some(why) => Err(why.clone()),
+                    None => resolve_library_footprint(&address, &self.open_libraries),
+                };
                 (address, read)
             })
             .collect();
         EditReads {
             project,
+            project_outside,
             subtree,
             parts,
             children,
@@ -236,12 +262,14 @@ fn read_parts(
         .collect()
 }
 
-/// The project to read: a snapshot of its open sheets, its pages and root.
+/// The project to read: a snapshot of its open sheets, its pages and root,
+/// and a headless run's folders, outside which no sheet is read.
 struct ProjectRead {
     open: OpenSheets,
     pages: Vec<PathBuf>,
     root: PathBuf,
     fold: CaseFold,
+    run: Option<RunFolders>,
 }
 
 /// The completion of an edit's reads: the reads and the request they are for.
@@ -260,9 +288,12 @@ pub struct ReadsLoaded {
 }
 
 /// Whether every sheet the project walk from `root` and `pages` reaches is
-/// open, so assembling the project reads no file.
+/// open, so assembling the project reads no file. In a headless run each
+/// must also have been judged inside its folders when it was opened
+/// (`RunSheets`), so the walk shows none outside them; this touches no disk.
 fn project_in_memory(app: &Signex, pages: &[PathBuf], root: &Path, fold: CaseFold) -> bool {
     let engines = &app.document_state.engines;
+    let judged = &app.document_state.run_sheets;
     let mut queue: Vec<PathBuf> = pages.to_vec();
     queue.push(root.to_path_buf());
     let mut visited: HashSet<String> = HashSet::new();
@@ -273,6 +304,9 @@ fn project_in_memory(app: &Signex, pages: &[PathBuf], root: &Path, fold: CaseFol
         let Some(engine) = engines.get(&path) else {
             return false;
         };
+        if !judged.reads(&path) {
+            return false;
+        }
         let dir = path.parent().unwrap_or_else(|| Path::new(""));
         queue.extend(
             engine
@@ -291,6 +325,14 @@ impl Signex {
     /// assembled from memory. Never read here.
     pub(super) fn edit_project_set(&self, sheet: &Path) -> Result<ProjectSheetSet, String> {
         edit_project_set(self, sheet)
+    }
+
+    /// [`Self::edit_project_set`] for a check that hands out designators.
+    /// In a headless run a project with a sheet outside the run's folders
+    /// is refused whole, with why: a number counted without that sheet
+    /// could be one it already uses.
+    pub(super) fn edit_project_numbers(&self, sheet: &Path) -> Result<ProjectSheetSet, String> {
+        edit_project_numbers(self, sheet)
     }
 
     /// For a loose target, what its sheet symbols' files place, as read.
@@ -513,12 +555,22 @@ fn edit_project_set(app: &Signex, sheet: &Path) -> Result<ProjectSheetSet, Strin
         project_pages(Some(project)),
         resolve_netlist_root_for(docs, sheet),
     );
+    // All open (and, in a headless run, inside its folders): no file read.
+    // Else the walk is the read, which keeps to the run's folders.
     if project_in_memory(app, &pages, &root, fold) {
         return Ok(assemble_project_sheets_quiet(docs, &pages, &root, fold));
     }
     // `run_operands` reads the project and runs the command again.
     docs.agent_edits.project_wanted.set(true);
     Err(NOT_READ.to_string())
+}
+
+fn edit_project_numbers(app: &Signex, sheet: &Path) -> Result<ProjectSheetSet, String> {
+    let reads = app.document_state.agent_edits.reads.as_ref();
+    if let Some(why) = reads.and_then(|reads| reads.project_outside.as_ref()) {
+        return Err(why.clone());
+    }
+    edit_project_set(app, sheet)
 }
 
 fn prefetched_subtree(app: &Signex) -> Option<&ProjectSheetSet> {
@@ -657,13 +709,18 @@ fn plan_project_read(app: &Signex, target: &Path, plan: &mut ReadPlan) {
         .retain(|seed| !page_keys.contains(&path_key_with(seed, fold)));
     // A child-to-be is assembled only by the read: memory walks the
     // project's pages and root, not the files a list is about to place.
-    if !plan.seeds.is_empty() || !project_in_memory(app, &pages, &root, fold) {
+    // A headless run with a sheet outside its folders reads too: the read
+    // keeps to the run's folders.
+    let run = app.run_folders().cloned();
+    let in_memory = project_in_memory(app, &pages, &root, fold);
+    if !plan.seeds.is_empty() || !in_memory {
         let open = open_sheets_snapshot(docs);
         plan.project = Some(ProjectRead {
             open,
             pages,
             root,
             fold,
+            run,
         });
     }
 }
@@ -781,6 +838,7 @@ fn plan_reads(
             if let Ok(address) = app.footprint_operand(args) {
                 plan.footprints.push(address);
                 plan.open_libraries = app.scoped_open_library_roots(args);
+                plan.outside_libraries = app.run_outside_reasons();
             }
         }
         _ => {}
@@ -849,8 +907,20 @@ fn plan_part_read(app: &Signex, args: &CommandArgs, plan: &mut ReadPlan) {
     let Ok((table, row)) = super::part_operands::library_row(found, &part) else {
         return;
     };
-    plan.parts.push((found.root.clone(), table, row));
     plan.open_libraries = app.scoped_open_library_roots(args);
+    // A row whose symbol or footprint lives in a library outside a headless
+    // run's folders is not read: the edit is refused, naming that library.
+    let cached = found.tables.get(&table).into_iter().flatten();
+    let outside = cached
+        .filter(|cached| cached.row_id == row)
+        .find_map(|cached| app.row_outside_run(cached));
+    let key = (found.root.clone(), table, row);
+    match outside {
+        Some(why) => {
+            plan.outside_parts.insert(key, why);
+        }
+        None => plan.parts.push(key),
+    }
 }
 
 fn plan_child_read(
@@ -941,22 +1011,37 @@ fn run_with_reads(app: &mut Signex, loaded: ReadsLoaded) -> Ran {
 }
 
 fn settle_deferred(app: &mut Signex, ticket: u64, task: Task<Message>) -> Ran {
-    if let Err(error) = crate::task_driver::TaskDriver::new().settle(app, task) {
+    let settled = crate::task_driver::TaskDriver::new().settle(app, task);
+    // Taken on a failed settle too, so neither is left behind.
+    let (finished, code) = take_landed_edit(app, ticket);
+    if let Err(error) = settled {
         return (
             CommandOutcome::disabled(format!("the edit did not finish: {error}")),
             Task::none(),
         );
     }
-    // A command run again after its read that waited once more left its
-    // outcome on the next ticket (#3756, #3792).
+    let outcome = finished.unwrap_or_else(|| CommandOutcome::disabled("the edit did not finish"));
+    // #4132: the headless run takes the name its own run gave, and only it.
+    app.document_state.clear_refusal_code();
+    if let Some(code) = code {
+        app.document_state.note_refusal_code(code);
+    }
+    (outcome, Task::none())
+}
+
+/// The outcome the run waiting on `ticket` left, and its refusal name. A
+/// command run again after its read that waited once more left them on the
+/// next ticket (#3756, #3792).
+fn take_landed_edit(
+    app: &mut Signex,
+    ticket: u64,
+) -> (Option<CommandOutcome>, Option<&'static str>) {
     let mut ticket = ticket;
     while let Some(next) = app.document_state.take_moved_edit(ticket) {
         ticket = next;
     }
-    let outcome = app
-        .take_finished_edit(ticket)
-        .unwrap_or_else(|| CommandOutcome::disabled("the edit did not finish"));
-    (outcome, Task::none())
+    let code = app.document_state.take_finished_code(ticket);
+    (app.take_finished_edit(ticket), code)
 }
 
 impl Signex {

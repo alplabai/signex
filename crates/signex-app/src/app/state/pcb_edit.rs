@@ -9,11 +9,14 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_engine::pcb::{BoardCommand, BoardCommandError, BoardPatch};
+use signex_engine::pcb::{BoardCommand, BoardCommandError, BoardEngine, BoardPatch};
 
 use super::DocumentState;
 
-/// Why a board edit did not run. Nothing changed.
+/// Why a board edit did not run. Nothing changed, except after
+/// `Refused(BoardCommandError::RollbackFailed(_))`: the board may be
+/// part-edited, its revision moved and its save point is forgotten, so it
+/// reads unsaved (#4170).
 #[derive(Debug, Clone, PartialEq)]
 pub enum BoardEditError {
     NotLoaded(PathBuf),
@@ -73,15 +76,10 @@ impl DocumentState {
         commands: Vec<BoardCommand>,
         checked: Option<CheckedStep<'_>>,
     ) -> Result<Vec<BoardPatch>, BoardEditError> {
-        let engine = self.editable_board(path)?;
-        let patches = match checked {
+        self.with_board_engine(path, |engine| match checked {
             Some(step) => engine.execute_labelled(commands, step.label, step.expected_revision),
             None => engine.execute_batch(commands),
-        }?;
-        if !patches.is_empty() {
-            self.board_history_moved(path);
-        }
-        Ok(patches)
+        })
     }
 
     /// [`Self::execute_board`] with the step stamped with `group`, undone
@@ -93,13 +91,9 @@ impl DocumentState {
         step: CheckedStep<'_>,
         group: signex_engine::UndoGroupId,
     ) -> Result<Vec<BoardPatch>, BoardEditError> {
-        let engine = self.editable_board(path)?;
-        let patches =
-            engine.execute_grouped(commands, step.label, step.expected_revision, group)?;
-        if !patches.is_empty() {
-            self.board_history_moved(path);
-        }
-        Ok(patches)
+        self.with_board_engine(path, |engine| {
+            engine.execute_grouped(commands, step.label, step.expected_revision, group)
+        })
     }
 
     /// Undo the newest step of the board at `path`. `Ok(false)` when there is
@@ -122,27 +116,65 @@ impl DocumentState {
         path: &Path,
         group: signex_engine::UndoGroupId,
     ) -> Result<bool, BoardEditError> {
-        let engine = self.editable_board(path)?;
-        let taken = engine.discard_undo_group_top(group)?.is_some();
-        if taken {
-            self.board_history_moved(path);
-        }
-        Ok(taken)
+        let taken = self.with_board_engine(path, |engine| engine.discard_undo_group_top(group))?;
+        Ok(taken.is_some())
+    }
+
+    /// Take back the plain steps the board at `path` recorded after `mark`,
+    /// with nothing left to redo (#4166). Whether any was taken back. A
+    /// parked or read-only board took no step, so it is not refused here.
+    /// On an error the board's revision and unsaved mark still follow what
+    /// moved: the steps taken back before it, or a failed undo the engine
+    /// could not put back (it moved the revision and forgot its save point).
+    pub(crate) fn discard_board_steps_after(
+        &mut self,
+        path: &Path,
+        mark: signex_engine::StepMark,
+    ) -> Result<bool, BoardEditError> {
+        let Some(engine) = self.board_engine_mut(path) else {
+            return Ok(false);
+        };
+        let before = engine.revision();
+        let taken = engine.discard_plain_steps_after(mark);
+        self.board_moved_since(path, before);
+        Ok(taken? > 0)
     }
 
     fn step_board(&mut self, path: &Path, undo: bool) -> Result<bool, BoardEditError> {
-        let engine = self.editable_board(path)?;
-        let moved = if undo { engine.undo() } else { engine.redo() }?.is_some();
-        if moved {
-            self.board_history_moved(path);
-        }
-        Ok(moved)
+        let step = if undo {
+            BoardEngine::undo
+        } else {
+            BoardEngine::redo
+        };
+        Ok(self.with_board_engine(path, step)?.is_some())
     }
 
-    fn editable_board(
+    /// Run `f` on the engine of the editable board at `path`, then follow
+    /// it (#4170): the revision map and the unsaved mark move whenever the
+    /// engine's revision moved, on an error too. A rollback the engine could
+    /// not finish moved it and forgot the save point, so the board reads
+    /// unsaved; a refusal that put everything back moved nothing.
+    fn with_board_engine<T>(
         &mut self,
         path: &Path,
-    ) -> Result<&mut signex_engine::pcb::BoardEngine, BoardEditError> {
+        f: impl FnOnce(&mut BoardEngine) -> Result<T, BoardCommandError>,
+    ) -> Result<T, BoardEditError> {
+        let engine = self.editable_board(path)?;
+        let before = engine.revision();
+        let result = f(engine);
+        self.board_moved_since(path, before);
+        Ok(result?)
+    }
+
+    /// [`Self::board_history_moved`] when the engine at `path` is no longer
+    /// at revision `before`.
+    fn board_moved_since(&mut self, path: &Path, before: u64) {
+        if (self.board_engine(path)).is_some_and(|engine| engine.revision() != before) {
+            self.board_history_moved(path);
+        }
+    }
+
+    fn editable_board(&mut self, path: &Path) -> Result<&mut BoardEngine, BoardEditError> {
         if !self.has_pcb_tab(path) && self.parked_pcb_boards.contains_key(path) {
             return Err(BoardEditError::Parked(path.to_path_buf()));
         }
@@ -166,11 +198,80 @@ impl DocumentState {
     }
 
     /// `(can_undo, can_redo)` of the board at `path`; none for a parked one.
+    /// The person's Update PCB group the board reaches counts (#4175).
     pub(crate) fn board_history_available(&self, path: &Path) -> (bool, bool) {
         if !self.has_pcb_tab(path) {
             return (false, false);
         }
-        self.board_engine(path)
-            .map_or((false, false), |e| (e.can_undo(), e.can_redo()))
+        let (undo, redo) = self
+            .board_engine(path)
+            .map_or((false, false), |e| (e.can_undo(), e.can_redo()));
+        (
+            undo || self.board_reach_group(path, true).is_some(),
+            redo || self.board_reach_group(path, false).is_some(),
+        )
+    }
+
+    /// The person's Update PCB group (#4175) the Undo (`undo`), else Redo,
+    /// of the board at `path` moves before the board's own next step: the
+    /// newest one ran on this board still to undo (the oldest still to
+    /// redo) in its project's net-class or rules history, when the board's
+    /// own next step was recorded before it (after it, for a redo) or the
+    /// board has none. Its board step, when it has one, moves with it. A
+    /// board edit made after the group went back ends its Redo here.
+    pub(crate) fn board_reach_group(
+        &self,
+        path: &Path,
+        undo: bool,
+    ) -> Option<signex_engine::UndoGroupId> {
+        let (group, mark) = self.update_pcb_group_on(path, undo)?;
+        let has_own = self
+            .board_engine(path)
+            .is_some_and(|e| if undo { e.can_undo() } else { e.can_redo() });
+        let own_is_newer = self
+            .board_engine(path)
+            .is_some_and(|e| e.next_step_is_after(undo, mark));
+        // Undo takes the newer of the two first, Redo the older.
+        let first = !has_own || (own_is_newer != undo);
+        first.then_some(group)
+    }
+
+    /// The person's Update PCB group ran on `board` whose project part is
+    /// next to undo (newest) or to redo (oldest), with its mark.
+    fn update_pcb_group_on(
+        &self,
+        board: &Path,
+        undo: bool,
+    ) -> Option<(signex_engine::UndoGroupId, signex_engine::StepMark)> {
+        let held = |group: signex_engine::UndoGroupId,
+                    record: &crate::app::core::undo_groups::UndoGroupSheets| {
+            let classes = (record.classes.iter())
+                .filter_map(|id| self.net_class_history.get(id))
+                .any(|h| h.holds_group_on(undo, group));
+            let rules = (record.rules.iter())
+                .filter_map(|id| self.rules_history.get(id))
+                .any(|h| h.holds_group_on(undo, group));
+            classes || rules
+        };
+        let candidates = (self.undo_groups.iter()).filter_map(|(group, record)| {
+            let reach = record.board_reach.as_ref()?;
+            let reached = reach.board == board && (undo || !self.reach_ended(reach));
+            (reached && held(*group, record)).then_some((*group, reach.mark))
+        });
+        if undo {
+            candidates.max_by_key(|(_, mark)| *mark)
+        } else {
+            candidates.min_by_key(|(_, mark)| *mark)
+        }
+    }
+
+    /// Whether the board had a new edit since `reach`'s group went back
+    /// (#4175): its Redo no longer reaches the group, which the Net
+    /// Classes panel and the Rules tab still redo.
+    fn reach_ended(&self, reach: &crate::app::core::undo_groups::BoardReach) -> bool {
+        let Some(undone_at) = reach.undone_at else {
+            return false;
+        };
+        (self.board_engine(&reach.board)).is_some_and(|e| e.holds_step_recorded_after(undone_at))
     }
 }

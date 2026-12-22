@@ -17,6 +17,7 @@ mod deferred;
 mod document_gate;
 mod files;
 mod footprint_gate;
+mod group_documents;
 mod handler;
 pub mod journal;
 mod listener;
@@ -26,6 +27,7 @@ mod owed_solve;
 mod permission;
 mod registry;
 mod reply;
+mod run_folders;
 mod save_settled;
 mod state;
 mod token;
@@ -46,7 +48,7 @@ pub(crate) use crate::app::core::origin::Origin;
 // The agent runner of the request path routes it (`command::request`), and
 // the parity table lists the route (`command::parity`).
 pub(in crate::app) use allow::is_window_layout;
-pub use allow::{is_agent_window_command, names_document_on_channel};
+pub use allow::{asks_behind, is_agent_window_command, names_document_on_channel};
 pub use deferred::QueryAnswered;
 pub(crate) use deferred::{OwedWork, WaitingCommand};
 pub(crate) use owed_copper::CheckedEdit;
@@ -55,6 +57,10 @@ pub(crate) use permission::{agent_peer_label, mode_label, peer_of};
 pub use reply::{
     ChangeSnapshot, MessageLine, RequestMessages, Status, changed_between, messages_since,
     outcome_verdict,
+};
+pub(crate) use run_folders::{
+    RunFolders, assemble_project_sheets_for_run, open_sheets_inside_run, outside_sheet,
+    sheet_outside_run,
 };
 pub use save_settled::SaveSettled;
 pub(crate) use state::AgentState;
@@ -78,9 +84,11 @@ pub enum AgentMsg {
     /// a failure after this starts the restart count again.
     ListenerHealthy { boot_id: String },
     /// A registry write of the listener `boot_id` finished. A result of a
-    /// listener that is gone is ignored.
+    /// listener that is gone is ignored. `seq` is the write's number: only
+    /// a write started after the listener came up names its endpoint.
     RegistrySynced {
         boot_id: String,
+        seq: u64,
         result: Result<(), String>,
     },
     /// The retry timer: write the registry again (see `registry_retry`).

@@ -135,6 +135,34 @@ fn card_texts(app: &Signex) -> Vec<String> {
         .collect()
 }
 
+/// #2182: on a comma layout the keypad's decimal key types `.` in Width,
+/// through the app.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_width() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = open_dialog(dir.path());
+    let _ = send(&mut app, PlaceDialogMsg::WidthTyped("77".into()));
+    let messages = {
+        let tokens = &app.document_view.panel_ctx.tokens;
+        let d = dialog(&app);
+        let report = app
+            .ui_state
+            .image_cache
+            .assets
+            .report(&app.image_root(&d.target));
+        crate::keypad_probe::keypad_decimal_in(
+            || super::view(d, report, tokens, &app.ui_state.i18n),
+            iced::Size::new(1400.0, 900.0),
+            "77",
+        )
+    };
+    let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+        PlaceDialogMsg::WidthTyped(text) => Some(text),
+        _ => None,
+    });
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}
+
 #[test]
 fn the_card_shows_the_title_the_thumbnails_and_the_facts() {
     let dir = tempfile::tempdir().unwrap();

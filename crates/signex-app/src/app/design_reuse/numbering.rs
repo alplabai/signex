@@ -6,9 +6,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use crate::app::Signex;
+use crate::app::agent::{RunFolders, assemble_project_sheets_for_run, sheet_outside_run};
 use crate::app::project_sheets::{
-    OpenSheets, assemble_project_sheets_quiet_from, open_sheets_snapshot, project_pages,
-    project_root_sheet_path,
+    OpenSheets, open_sheets_snapshot, project_pages, project_root_sheet_path,
 };
 use crate::app::state::ProjectId;
 use crate::app::state::scope::CaseFold;
@@ -21,16 +21,24 @@ pub(crate) struct ProjectDesignators {
     pages: Vec<PathBuf>,
     root: PathBuf,
     fold: CaseFold,
+    /// A headless run's folders: a project with a sheet outside them is
+    /// refused whole, as a number counted without that sheet could be one
+    /// it already uses.
+    run: Option<RunFolders>,
 }
 
 impl ProjectDesignators {
     /// The highest number in use per prefix over every sheet of the
     /// project: each part's own designator and those of its placements on a
     /// child sheet placed more than once. Blocking: reads the sheets that are
-    /// not open.
-    pub(crate) fn counters(&self) -> HashMap<String, u32> {
-        let set =
-            assemble_project_sheets_quiet_from(&self.open, &self.pages, &self.root, self.fold);
+    /// not open. `Err`: why it was refused in a headless run.
+    pub(crate) fn counters(&self) -> Result<HashMap<String, u32>, String> {
+        let (open, pages, root) = (&self.open, &self.pages, &self.root);
+        let run = self.run.as_ref();
+        let set = assemble_project_sheets_for_run(open, pages, root, self.fold, run);
+        if let Some(why) = run.and_then(|run| sheet_outside_run(&set, run)) {
+            return Err(why);
+        }
         let references = set.sheets.values().flat_map(|sheet| {
             sheet
                 .symbols
@@ -44,7 +52,7 @@ impl ProjectDesignators {
                     )
                 })
         });
-        signex_types::designator::seed_counters(references)
+        Ok(signex_types::designator::seed_counters(references))
     }
 }
 
@@ -60,6 +68,7 @@ impl Signex {
             pages,
             root,
             fold: loaded.case_fold,
+            run: self.run_folders().cloned(),
         })
     }
 }

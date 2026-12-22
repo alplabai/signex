@@ -110,11 +110,11 @@ pub enum ImagesMsg {
     },
     /// A Show in folder launch finished.
     FolderShown(Result<(), String>),
-    /// A handle drag dropped the image `id` with this box (top-left, size).
+    /// A handle drag dropped the image `id`: its box (top-left, size) at the
+    /// press and as the drag left it.
     HandleDropped {
         id: uuid::Uuid,
-        position: signex_types::schematic::Point,
-        size: (f64, f64),
+        moved: crate::canvas::GripMove<(signex_types::schematic::Point, (f64, f64))>,
     },
     /// A row of the Projects tree's `assets/images/` was picked: put that
     /// project file on the cursor over the active sheet.
@@ -169,10 +169,7 @@ fn dispatch_images(app: &mut Signex, msg: ImagesMsg) -> Task<Message> {
             app.folder_shown(result);
             Task::none()
         }
-        ImagesMsg::HandleDropped { id, position, size } => {
-            app.image_handle_dropped(id, position, size);
-            Task::none()
-        }
+        ImagesMsg::HandleDropped { id, moved } => app.image_handle_dropped(id, moved),
         ImagesMsg::AssetPicked { file } => app.asset_picked(&file),
     };
     Task::batch([task, app.finish_update()])

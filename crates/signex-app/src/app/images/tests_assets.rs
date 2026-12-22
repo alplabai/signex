@@ -66,6 +66,56 @@ fn list_image_assets_answers_every_file_with_its_uses_and_the_missing_count() {
     assert_eq!(by_file["assets/images/unused.png"]["missing"], false);
 }
 
+/// The files `list_image_assets` on `sheet` answers.
+fn listed_files(app: &mut crate::app::Signex, sheet: &std::path::Path) -> Vec<String> {
+    let id = AppCommandId::new("list_image_assets").expect("a catalog id");
+    let document = format!("document={}", sheet.display());
+    let args = CommandArgs::parse_operands(&id, &[&document]).expect("operands parse");
+    let outcome = match app.run_query(&id, &args).expect("a query") {
+        (CommandOutcome::Deferred { ticket }, task) => app.settle_deferred(ticket, task).0,
+        (outcome, _) => outcome,
+    };
+    let CommandOutcome::Answered(answer) = outcome else {
+        panic!("not answered: {outcome:?}");
+    };
+    let assets = answer["assets"].as_array().expect("a list");
+    (assets.iter())
+        .filter_map(|asset| asset["file"].as_str().map(str::to_string))
+        .collect()
+}
+
+/// A headless run's `list_image_assets` reads no sheet of the project
+/// outside the run's folders: the image only the closed sheet `b` places is
+/// not listed while `b` is outside them, and is once it is inside.
+#[test]
+fn list_image_assets_reads_no_sheet_outside_the_run_folders() {
+    use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
+    use signex_types::format::SnxSchematic;
+    let dir = tempfile::tempdir().unwrap();
+    let mut b = empty_sheet();
+    b.drawings.push(SchDrawing::Image(SchImage::new(
+        Uuid::from_u128(9),
+        Point::new(10.16, 10.16),
+        (20.0, 10.0),
+        "assets/images/only-b.png".to_string(),
+        "cd".to_string(),
+    )));
+    let text = SnxSchematic::new(b).write_string().expect("encode");
+    write(&dir.path().join("b.snxsch"), text.as_bytes());
+    let folder = dir.path().to_string_lossy();
+    let mut app = app_workspace(&folder, &["a.snxsch", "b.snxsch"]);
+    let a = dir.path().join("a.snxsch");
+    open_with(&mut app.document_state, &a, empty_sheet());
+
+    app.limit_reads_to_run_folders(|path| !path.ends_with("b.snxsch"));
+    let files = listed_files(&mut app, &a);
+    assert!(!files.iter().any(|f| f.contains("only-b")), "{files:?}");
+
+    app.limit_reads_to_run_folders(|_| true);
+    let files = listed_files(&mut app, &a);
+    assert!(files.iter().any(|f| f.contains("only-b")), "{files:?}");
+}
+
 #[test]
 fn the_scan_marks_the_status_bar_count_and_the_panel_facts() {
     let dir = tempfile::tempdir().unwrap();

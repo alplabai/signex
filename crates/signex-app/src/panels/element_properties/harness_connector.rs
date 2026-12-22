@@ -252,7 +252,9 @@ pub(super) fn push_harness_connector_sections<'a>(
         };
         let refused =
             draft_refused(facts.draft.as_ref(), field).then(|| crate::styles::ti(ctx.tokens.error));
-        form_edit_row_refusable(
+        // Every field is a length in mm: the keypad's decimal key types `.`
+        // on a comma layout too (#2182).
+        signex_widgets::numpad_point::numpad_point(form_edit_row_refusable(
             t!(i18n, field_label(field)),
             &shown,
             muted,
@@ -264,7 +266,7 @@ pub(super) fn push_harness_connector_sections<'a>(
                     text,
                 })
             },
-        )
+        ))
     };
     let rows = [
         field(HarnessField::X),
@@ -713,6 +715,46 @@ mod add_entry_tests {
             matches!(folded.as_slice(), [PanelMsg::ToggleSection(key)] if key == "sel_harness_entries"),
             "{folded:?}"
         );
+    }
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in X, Y,
+    /// Width and Entry pitch, each its own case.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_each_placement_field() {
+        let (app, _boot) = Signex::new();
+        let mut ctx = app.document_view.panel_ctx.clone();
+        ctx.harness.connector = Some(connector(&["SCK"]));
+        let st = PanelStyle {
+            muted: Color::BLACK,
+            primary: Color::BLACK,
+            border_c: Color::BLACK,
+            palette: crate::panels::palette::PanelPalette::from_tokens(&ctx.tokens),
+        };
+        for field in [
+            HarnessField::X,
+            HarnessField::Y,
+            HarnessField::Width,
+            HarnessField::EntryPitch,
+        ] {
+            ctx.harness.draft = Some((field, "77".into()));
+            let messages = crate::keypad_probe::keypad_decimal_in(
+                || push_harness_connector_sections(Column::new(), &ctx, st).boxed(),
+                iced::Size::new(300.0, 1600.0),
+                "77",
+            );
+            let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+                PanelMsg::Harness(HarnessPanelMsg::FieldTyped { field: f, text, .. })
+                    if f == field =>
+                {
+                    Some(text)
+                }
+                _ => None,
+            });
+            assert!(
+                typed.contains('.') && !typed.contains(','),
+                "{field:?}: {typed:?}"
+            );
+        }
     }
 }
 

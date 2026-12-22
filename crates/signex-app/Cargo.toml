@@ -170,6 +170,9 @@ signex-drc-dsl = { workspace = true, features = ["test-support"] }
 signex-library = { workspace = true, features = ["test-identity", "test-support"] }
 # The shared #4046 sheets (`signex_net::join_cases`) for the Smart Paste test.
 signex-net = { workspace = true, features = ["test-support"] }
+# A board step whose rollback fails (`BoardEngine::fail_next_rollback`, #4170)
+# and a sheet discard that fails after it moved (`Engine::fail_next_discard`, #4176).
+signex-engine = { workspace = true, features = ["test-support"] }
 git2 = { workspace = true }
 # Names `url::Url` in a fake `DistributorAdapter` (pricing refresh tests).
 url = "2"
@@ -239,6 +242,9 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_JobObjects",
     # Resuming the converter started suspended once it is in its job.
     "Win32_System_Diagnostics_ToolHelp",
+    # The person's text pointer and pointer size, read once at start
+    # (#4194, `src/chrome/text_pointer/source.rs`).
+    "Win32_System_Registry",
 ] }
 
 # NOT `[lints] workspace = true` — cargo rejects mixing inheritance with

@@ -182,3 +182,11 @@ overlay-toast-undo = Undo
 # The link of the toast a board made from the project setup shows (#3475).
 overlay-toast-change = Change…
 overlay-toast-change-tip = Open the project's rules
+# A grip or handle drag (a resize, a Bezier point, an image box, a timing
+# scale) was released after the object it held was deleted by another edit:
+# the drop changed nothing.
+overlay-grip-drop-gone = Grip drop not applied: the object was deleted while its grip was held
+# Another edit changed what the grip drag changes (a moved corner, a moved
+# point, a polygon with another vertex count, another scale) while the grip
+# was held: the drop changed nothing.
+overlay-grip-drop-changed = Grip drop not applied: the object was changed while its grip was held

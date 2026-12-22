@@ -31,7 +31,7 @@ use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::agent::CheckedEdit;
 use crate::app::handlers::pcb_tool::{
-    RouteCheck, RouteLanded, RouteMade, RouteOrder, ViaLanded, ViaOrder, tool_refusal,
+    NetOrder, RouteCheck, RouteLanded, RouteMade, RouteOrder, ViaLanded, ViaOrder, tool_refusal,
 };
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::keymap::AppCommandId;
@@ -85,6 +85,27 @@ pub(super) fn place_board_multi_route(app: &mut Signex, args: &CommandArgs) -> R
         args,
         (BoardPlaceTool::MultiRoute, "place_board_multi_route"),
     )
+}
+
+/// The order `route_net`'s operands ask for on `board` (#4118): the net
+/// by name, and the layer and width every connection takes when given.
+pub(super) fn net_order(board: &PcbBoard, args: &CommandArgs) -> Result<NetOrder, Translatable> {
+    let refuse = |why: Translatable| tool_refusal(BoardPlaceTool::InteractiveRouting, why);
+    // `net` is a required operand: the parser refuses a call without it.
+    let name = text(args, "net").unwrap_or_default();
+    let net = net_number(board, name.trim()).map_err(refuse)?;
+    let layer = (text(args, "layer").map(|name| board_copper_layer(board, name)))
+        .transpose()
+        .map_err(refuse)?;
+    let width_mm = (text(args, "width").map(|value| length("width", value)))
+        .transpose()
+        .map_err(refuse)?;
+    Ok(NetOrder {
+        net,
+        layer,
+        width_mm,
+        dry_run: flag(args, "dry_run"),
+    })
 }
 
 /// The route command `id` with the tool `tool`: it lands at once and is
@@ -480,18 +501,23 @@ fn net_list(board: &PcbBoard, names: &str) -> Result<Vec<u32>, Translatable> {
     Ok(nets)
 }
 
-/// How each leg bends: a corner mode as `route_options` names it (`90`,
-/// `45_start`, `45_end`, `any_angle`; #4105), or `free` for any angle.
+/// How each leg bends: a corner mode by the names `route_options` takes
+/// too, [`CornerMode::from_command_name`] (#4105, #4161). A refusal lists
+/// [`CornerMode::TOKENS`].
 pub(super) fn corner_rule(name: &str) -> Result<CornerRule, Translatable> {
-    let mode = match CornerMode::from_token(name) {
-        Some(mode) => mode,
-        None if name.trim() == "free" => CornerMode::FreeAngle,
-        None => return Err(Translatable::new(ids::PCB_ROUTE_ORDER_CORNER)),
-    };
+    let mode = CornerMode::from_command_name(name).ok_or_else(corner_refusal)?;
     Ok(CornerRule {
         mode,
         is_flipped: false,
     })
+}
+
+/// Why a corner name was refused, naming every mode's token.
+fn corner_refusal() -> Translatable {
+    let [rest @ .., last] = CornerMode::TOKENS;
+    Translatable::new(ids::PCB_ROUTE_ORDER_CORNER)
+        .arg("modes", rest.join(", "))
+        .arg("last", last)
 }
 
 fn route_mode(name: &str) -> Result<RouteMode, Translatable> {

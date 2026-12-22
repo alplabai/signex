@@ -62,6 +62,22 @@ pub(super) enum Waited {
     Request(RequestOutcome),
 }
 
+/// What a waiting request came to, with the name its own run gave the
+/// refusal (#4132). Its reply reads the code from here: another request
+/// refused meanwhile can never lend it one.
+pub(super) struct Landed {
+    waited: Waited,
+    code: Option<&'static str>,
+}
+
+impl From<Waited> for Landed {
+    /// An outcome no run of the request named: turned away, parked, a
+    /// check or a solve that landed.
+    fn from(waited: Waited) -> Self {
+        Self { waited, code: None }
+    }
+}
+
 /// Whether the owed work behind a waiting request has had its effect yet.
 /// Only work that has not, or whose change is made but still owes more,
 /// meets the permission mode again (#3684): an export's worker may already
@@ -263,7 +279,7 @@ impl Signex {
         document: &Path,
         origin: super::Origin,
         serving: bool,
-    ) -> (RequestMessages, ChangeSnapshot, Waited, Task<Message>) {
+    ) -> (RequestMessages, ChangeSnapshot, Landed, Task<Message>) {
         rerun_in_full(self, ticket, command, args, document, origin, serving)
     }
 
@@ -309,7 +325,8 @@ impl Signex {
     /// no longer holds (as at request time: nothing runs and no journal line
     /// is written), else `run`. `owed` says whether its work has had an
     /// effect yet (files already `Written` are reported, never turned away),
-    /// and the origin it runs as.
+    /// and the origin it runs as. The outcome carries the refusal name this
+    /// run gave, if any (#4132).
     fn run_waiting(
         &mut self,
         ticket: u64,
@@ -318,7 +335,7 @@ impl Signex {
         target: &Path,
         (owed, origin): (OwedWork, &super::Origin),
         run: impl FnOnce(&mut Self) -> (CommandOutcome, Task<Message>),
-    ) -> (Waited, Task<Message>) {
+    ) -> (Landed, Task<Message>) {
         run_waiting(self, ticket, command, args, target, (owed, origin), run)
     }
 
@@ -352,7 +369,7 @@ impl Signex {
         id: &str,
         caught: RequestMessages,
         before: &ChangeSnapshot,
-        outcome: Waited,
+        outcome: impl Into<Landed>,
     ) {
         answer_waiting(self, ticket, id, caught, before, outcome)
     }
@@ -489,8 +506,30 @@ fn finish_owed_command(
             })
         })
     });
-    app.answer_waiting(ticket, command.as_str(), caught, &before, outcome);
+    answer_or_move(app, (ticket, command.as_str()), caught, before, outcome);
     task
+}
+
+/// Answer the request waiting on `ticket` with `outcome`, or, when its run
+/// now waits on another ticket (its edit landed and waits for its DRC
+/// check, #4166), move it there with what it said so far, answered when
+/// that lands.
+fn answer_or_move(
+    app: &mut Signex,
+    (ticket, id): (u64, &str),
+    caught: RequestMessages,
+    before: ChangeSnapshot,
+    outcome: Landed,
+) {
+    if let Waited::Ran(CommandOutcome::Deferred { ticket: next }) = &outcome.waited
+        && *next != ticket
+    {
+        let next = *next;
+        app.move_waiting(ticket, next);
+        app.keep_copper_check_reply(next, caught, before);
+        return;
+    }
+    app.answer_waiting(ticket, id, caught, &before, outcome);
 }
 
 fn handle_edit_reads_loaded(app: &mut Signex, loaded: ReadsLoaded) -> Task<Message> {
@@ -514,7 +553,7 @@ fn handle_edit_reads_loaded(app: &mut Signex, loaded: ReadsLoaded) -> Task<Messa
             })
         })
     });
-    app.answer_waiting(ticket, &id, caught, &before, outcome);
+    answer_or_move(app, (ticket, &id), caught, before, outcome);
     task
 }
 
@@ -556,7 +595,7 @@ fn rerun_after_read(
 ) -> Task<Message> {
     let (caught, before, outcome, task) =
         app.rerun_in_full(ticket, command, args, document, origin, serving);
-    if let Waited::Ran(CommandOutcome::Deferred { ticket: next }) = outcome
+    if let Waited::Ran(CommandOutcome::Deferred { ticket: next }) = outcome.waited
         && next != ticket
     {
         app.move_waiting(ticket, next);
@@ -586,7 +625,7 @@ fn rerun_in_full(
     document: &Path,
     origin: super::Origin,
     serving: bool,
-) -> (RequestMessages, ChangeSnapshot, Waited, Task<Message>) {
+) -> (RequestMessages, ChangeSnapshot, Landed, Task<Message>) {
     let caught = RequestMessages::begin();
     let before = app.change_snapshot();
     // Nothing of the command ran before its read: it runs in full now.
@@ -678,6 +717,7 @@ fn run_after_approval(
     let (outcome, task) = app.with_origin(origin, |app| {
         app.run_command_request(surface, subject, CommandRequest::new(command, args))
     });
+    let code = app.document_state.take_refusal_code();
     if let RequestOutcome::Waiting { ticket: next } = outcome {
         if let Some(waiting) = app.agent.waiting.remove(&ticket) {
             app.agent.waiting.insert(next, waiting);
@@ -685,11 +725,33 @@ fn run_after_approval(
         app.keep_copper_check_reply(next, caught, before);
         return task;
     }
-    app.answer_waiting(ticket, &id, caught, &before, Waited::Request(outcome));
+    let waited = Waited::Request(outcome);
+    app.answer_waiting(ticket, &id, caught, &before, Landed { waited, code });
     task
 }
 
 fn run_waiting(
+    app: &mut Signex,
+    ticket: u64,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    target: &Path,
+    owed: (OwedWork, &super::Origin),
+    run: impl FnOnce(&mut Signex) -> (CommandOutcome, Task<Message>),
+) -> (Landed, Task<Message>) {
+    // #4132: no name left by an earlier run rides on this one's outcome. A
+    // name already held is put back: a headless request answered at once
+    // takes its own only after its settle, which may land this run.
+    let held = app.document_state.take_refusal_code();
+    let (waited, task) = run_waiting_gated(app, ticket, command, args, target, owed, run);
+    let code = app.document_state.take_refusal_code();
+    if let Some(held) = held {
+        app.document_state.note_refusal_code(held);
+    }
+    (Landed { waited, code }, task)
+}
+
+fn run_waiting_gated(
     app: &mut Signex,
     ticket: u64,
     command: &AppCommandId,
@@ -717,16 +779,35 @@ fn run_waiting(
         return (Waited::Request(refusal), Task::none());
     }
     let socket = app.agent.waiting.contains_key(&ticket);
-    let watch = app.watch_run();
+    // #4166: a join is checked again now its reads landed, before the run.
+    let join = match app.join_target(args, socket.then_some(origin)) {
+        Ok(join) => join,
+        Err(refusal) => return (Waited::Request(refusal), Task::none()),
+    };
+    let watch = app.watch_run().joining(join);
     let label = app.client_step_label(command, args);
     let (outcome, task) = run(app);
     // #4075: a socket request that waited for its reads names the group its
     // run made and records it as the client's step, as one that did not
     // wait. One that waits again keeps waiting.
-    let waits_again = matches!(outcome, CommandOutcome::Deferred { .. });
-    if socket && ended.is_none() && !waits_again {
-        let read = app.land_waited_client_run(command, outcome, (watch, label), origin);
-        return (Waited::Request(read), task);
+    let again = match &outcome {
+        CommandOutcome::Deferred { ticket } => Some(*ticket),
+        _ => None,
+    };
+    if socket && ended.is_none() {
+        let Some(next) = again else {
+            let read = app.land_waited_client_run(command, outcome, (watch, label), origin);
+            return (Waited::Request(read), task);
+        };
+        // #4166: what landed before it waits again (its DRC check) joins
+        // its group now, or the run is refused with nothing changed.
+        let read = app.land_waited_deferral(next, (watch, label), origin);
+        if !matches!(read, RequestOutcome::Waiting { .. }) {
+            return (Waited::Request(read), task);
+        }
+    }
+    if join.is_some() {
+        app.document_state.release_join_depths();
     }
     match ended {
         Some(why) => (Waited::RanAfterSessionEnded(outcome, why), task),
@@ -768,8 +849,12 @@ fn answer_waiting(
     id: &str,
     caught: RequestMessages,
     before: &ChangeSnapshot,
-    outcome: Waited,
+    outcome: impl Into<Landed>,
 ) {
+    let Landed {
+        waited: outcome,
+        code,
+    } = outcome.into();
     match app.agent.waiting.remove(&ticket) {
         Some(waiting) => {
             let verdict = match outcome {
@@ -783,14 +868,14 @@ fn answer_waiting(
                     };
                     (status, Some(reason), data)
                 }
-                Waited::Request(outcome) => outcome.into_channel_verdict(),
+                Waited::Request(outcome) => app.channel_verdict(outcome),
             };
             app.send_agent_reply(
                 waiting.id.as_deref(),
                 waiting.pid,
                 caught,
                 before,
-                verdict,
+                (verdict, code),
                 &waiting.reply,
             );
         }
@@ -799,10 +884,7 @@ fn answer_waiting(
         // one of the request path's.
         None => match outcome {
             Waited::Ran(outcome) | Waited::RanAfterSessionEnded(outcome, _) => {
-                app.document_state
-                    .agent_edits
-                    .finished
-                    .insert(ticket, outcome);
+                (app.document_state).keep_finished_edit(ticket, outcome, code);
             }
             Waited::Request(_) => {
                 tracing::warn!(ticket, "a request outcome for a request nobody waits on");

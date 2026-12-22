@@ -483,6 +483,7 @@ rotate_clockwise	Turn	5981fbbf293997ca
 rotate_counterclockwise	Turn	5981fbbf293997ca
 rotate_selection	Turn	5981fbbf293997ca
 rotate_selection_cw	Turn	5981fbbf293997ca
+route_net	Pcb	0cb63c9a2aad9cbf
 route_options	-	f2929686b07ef725
 rubber_stamp_copy	Schematic	8e09f593453af6e9
 rules_add	-	4e7c417219dca1bf

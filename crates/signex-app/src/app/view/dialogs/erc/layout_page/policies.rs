@@ -41,9 +41,10 @@ fn checked_by<'a>(i18n: &I18n, policy: NetPolicy) -> signex_widgets::Label<'a> {
     t!(i18n, ids::DIALOG_ERC_LAYOUT_CHECKED_BY_RULE, "policy" => name).into()
 }
 
-/// A policy dropdown showing `current`, open while `menu` is the page's.
+/// A policy dropdown showing `current`, open while `menu` is the page's,
+/// in `app`'s language and text size.
 fn policy_dropdown<'a>(
-    i18n: &I18n,
+    app: &Signex,
     tokens: &ThemeTokens,
     page: &LayoutPage,
     menu: LayoutMenu,
@@ -51,6 +52,7 @@ fn policy_dropdown<'a>(
     on_pick: impl Fn(NetPolicy) -> Message + 'a,
     with_none: bool,
 ) -> Element<'a, Message> {
+    let i18n: &I18n = &app.ui_state.i18n;
     let items = ORDER
         .into_iter()
         .filter(|policy| with_none || *policy != NetPolicy::None)
@@ -58,6 +60,7 @@ fn policy_dropdown<'a>(
         .collect();
     let field = dropdown_menu(
         tokens,
+        app.ui_state.text_scale,
         DropdownMenu {
             items,
             shown: t!(i18n, policy_label(current)).into(),
@@ -71,9 +74,9 @@ fn policy_dropdown<'a>(
 }
 
 /// An Add list over `names`, opening as `menu`; a pick adds a row through
-/// `target`. Greyed with nothing to add.
+/// `target`, in `app`'s language and text size. Greyed with nothing to add.
 fn add_list<'a>(
-    i18n: &I18n,
+    app: &Signex,
     tokens: &ThemeTokens,
     page: &LayoutPage,
     menu: LayoutMenu,
@@ -81,6 +84,7 @@ fn add_list<'a>(
     names: Vec<String>,
     target: fn(String) -> PolicyTarget,
 ) -> Element<'a, Message> {
+    let i18n: &I18n = &app.ui_state.i18n;
     if names.is_empty() {
         return crate::kit::glyph_button(
             tokens,
@@ -96,6 +100,7 @@ fn add_list<'a>(
         .collect();
     let field = dropdown_menu(
         tokens,
+        app.ui_state.text_scale,
         DropdownMenu {
             items,
             shown: t!(i18n, label).into(),
@@ -141,7 +146,7 @@ fn view_net_policies<'a>(
     let heading =
         |id| super::super::super::rule_editor::section_heading::<Message>(i18n, id, tokens);
     let default = policy_dropdown(
-        i18n,
+        app,
         tokens,
         page,
         LayoutMenu::DefaultPolicy,
@@ -166,7 +171,7 @@ fn view_net_policies<'a>(
         ))
         .width(Length::Fill),
         add_list(
-            i18n,
+            app,
             tokens,
             page,
             LayoutMenu::AddNetClass,
@@ -175,7 +180,7 @@ fn view_net_policies<'a>(
             PolicyTarget::Class,
         ),
         add_list(
-            i18n,
+            app,
             tokens,
             page,
             LayoutMenu::AddNet,
@@ -250,7 +255,7 @@ fn policy_row<'a>(
     };
     let pick_target = target.clone();
     let dropdown = policy_dropdown(
-        i18n,
+        app,
         tokens,
         page,
         LayoutMenu::RowPolicy(target.clone()),

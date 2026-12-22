@@ -82,7 +82,7 @@ fn variant_select<'a>(s: &Studio<'a>) -> Element<'a, Message> {
         on_toggle: s.send(TabEvent::VariantMenuToggled),
         on_close: s.send(TabEvent::VariantMenuToggled),
     };
-    let select = dropdown_menu(s.tokens, menu, move |variant| {
+    let select = dropdown_menu(s.tokens, s.scale, menu, move |variant| {
         Message::from(BomStudioMsg::Tab {
             project_id: id,
             event: TabEvent::VariantPicked(variant),
@@ -179,7 +179,7 @@ fn currency_select<'a>(s: &Studio<'a>) -> Element<'a, Message> {
         on_toggle: s.send(TabEvent::CurrencyMenuToggled),
         on_close: s.send(TabEvent::CurrencyMenuToggled),
     };
-    let select = dropdown_menu(s.tokens, menu, move |code| {
+    let select = dropdown_menu(s.tokens, s.scale, menu, move |code| {
         Message::from(BomStudioMsg::Tab {
             project_id: id,
             event: TabEvent::CurrencyPicked(code),

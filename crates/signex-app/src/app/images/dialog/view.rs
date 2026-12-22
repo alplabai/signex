@@ -300,12 +300,17 @@ fn detail<'a>(
             text(t!(i18n, ids::IMAGES_DIALOG_WIDTH))
                 .size(TS.body)
                 .color(ti(tokens.text)),
-            text_input(UserText::new(String::new()), dialog.width.as_str())
-                .on_input(PlaceDialogMsg::WidthTyped)
-                .size(TS.body)
-                .padding([SP.xs, SP.s])
-                .width(Length::Fixed(chrome_px(92.0 * 11.0 / 12.0)))
-                .style(crate::panels::form_look::refusable_input_style(edge)),
+            // A length: the keypad's decimal key types `.` on a comma layout
+            // too (#2182).
+            signex_widgets::numpad_point::numpad_point(
+                text_input(UserText::new(String::new()), dialog.width.as_str())
+                    .on_input(PlaceDialogMsg::WidthTyped)
+                    .size(TS.body)
+                    .padding([SP.xs, SP.s])
+                    .width(Length::Fixed(chrome_px(92.0 * 11.0 / 12.0)))
+                    .style(crate::panels::form_look::refusable_input_style(edge))
+                    .boxed(),
+            ),
             text(t!(i18n, ids::IMAGES_DIALOG_HEIGHT_FOLLOWS))
                 .size(TS.caption)
                 .color(r.ink3),

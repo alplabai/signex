@@ -62,6 +62,19 @@ fn project_settings_answers_every_section() {
     assert_eq!(value["version_control"]["commit_on_save"], false);
 }
 
+/// #4187: each sheet entry carries its stored `file` and its `path` read from
+/// the project folder, so a command client can judge where it is.
+#[test]
+fn project_settings_answers_each_sheets_path_in_the_project_folder() {
+    let (mut app, _) = app();
+    let dir = app.document_state.projects[0].dir().to_path_buf();
+    let value = answer(&mut app, "project_settings", &[]);
+    let path = |file: &str| dir.join(file).display().to_string();
+    assert_eq!(value["sheets"][0]["path"], path("a.snxsch"), "{value}");
+    assert_eq!(value["sheets"][1]["path"], path("b.snxsch"), "{value}");
+    assert_eq!(value["sheets"][1]["file"], "b.snxsch", "{value}");
+}
+
 /// The command and the Move down button make the same change.
 #[test]
 fn project_move_sheet_matches_the_tab_button() {

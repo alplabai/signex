@@ -19,6 +19,9 @@ use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::{Message, Signex, TabInfo, TabKind};
 use crate::keymap::AppCommandId;
 
+mod outside_run;
+mod two_sheets;
+
 /// Parts on the root sheet: R1 (10k) and R2 (4k7).
 const R1: Uuid = Uuid::from_u128(0x101);
 const R2: Uuid = Uuid::from_u128(0x102);
@@ -751,4 +754,84 @@ fn update_pcb_says_why_a_library_did_not_open_after_a_long_path() {
         &root,
         "); its parts have no footprint."
     ));
+}
+
+/// #4167: a command client's apply that changes the board and the root
+/// sheet, which was unsaved before the run, answers `group_documents`
+/// naming both, and a `revert` with that list takes both back. The apply
+/// is read as the socket reads a request that waited for its reads. Fails
+/// on the code before #4167: the answer names no `group_documents`.
+#[test]
+fn a_clients_apply_names_the_board_and_its_unsaved_sheet_and_reverts_with_them() {
+    use crate::app::agent::Origin;
+    use crate::app::command::{AgentGatePassed, CommandRequest, RequestOutcome, RequestSurface};
+
+    let mut rig = rig();
+    rig.app.document_state.mark_document_dirty(&rig.root);
+    let answer = check(&mut rig);
+    let value = id_of(&answer, "value_change", "R1");
+    let designator = id_of(&answer, "value_change", "R2");
+    let command = AppCommandId::new("apply_board_schematic_differences").expect("a catalog id");
+    let operands = [
+        document(&rig.board),
+        format!("to_board={value}"),
+        format!("to_schematic={designator}"),
+        format!("expect_revision={}", answer["revision"]),
+    ];
+    let refs: Vec<&str> = operands.iter().map(String::as_str).collect();
+    let args = CommandArgs::parse_operands(&command, &refs).expect("operands parse");
+    let watch = rig.app.watch_run();
+    let label = "Command client: apply_board_schematic_differences on Proj.snxpcb".to_string();
+    let (ran, _) = rig.app.run_headless_command_in_test(&command, args);
+    assert!(matches!(ran, CommandOutcome::Answered(_)), "{ran:?}");
+    let origin = Origin::agent(Some(42));
+    let outcome = rig
+        .app
+        .land_waited_client_run(&command, ran, (watch, label), &origin);
+    let group = outcome.undo_group().expect("the apply names its group");
+    let (_, _, data) = rig.app.channel_verdict(outcome);
+    let data = data.expect("an answer");
+    assert_eq!(data["group"], serde_json::json!(group.get()), "{data}");
+    let mut named: Vec<String> = (data["group_documents"].as_array())
+        .unwrap_or_else(|| panic!("a list: {data}"))
+        .iter()
+        .map(|path| path.as_str().expect("a path").to_string())
+        .collect();
+    named.sort();
+    let mut expected = vec![
+        rig.root.display().to_string(),
+        rig.board.display().to_string(),
+    ];
+    expected.sort();
+    assert_eq!(named, expected, "{data}");
+    assert_eq!(sheet_symbol(&rig, R2).reference, "R7", "applied");
+
+    let command = AppCommandId::new("revert").expect("a catalog id");
+    let operands = [
+        document(&rig.board),
+        format!("group={}", group.get()),
+        format!("documents={}", data["group_documents"]),
+    ];
+    let refs: Vec<&str> = operands.iter().map(String::as_str).collect();
+    let args = CommandArgs::parse_operands(&command, &refs).expect("operands parse");
+    let surface = RequestSurface::Agent(AgentGatePassed::after_gate());
+    let reverted = rig.app.with_origin(origin, |app| {
+        let subject = app.agent_subject();
+        let request = CommandRequest::new(command, args);
+        app.run_command_request(surface, subject, request).0
+    });
+    assert!(
+        matches!(&reverted, RequestOutcome::Answered { data, .. } if data["reverted"] == true),
+        "{reverted:?}"
+    );
+    assert_eq!(
+        sheet_symbol(&rig, R2).reference,
+        "R2",
+        "the sheet went back"
+    );
+    assert_eq!(
+        board_footprint(&rig, FP_R1).unwrap().value,
+        "22k",
+        "and the board"
+    );
 }

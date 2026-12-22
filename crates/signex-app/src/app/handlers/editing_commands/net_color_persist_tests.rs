@@ -164,6 +164,7 @@ fn land(app: &mut Signex, revision: u64) {
             sequence: 0,
             result: Ok(crate::persist::SaveOutcome::Written),
             recovery_hold: None,
+            run_inside: None,
         },
     )));
 }

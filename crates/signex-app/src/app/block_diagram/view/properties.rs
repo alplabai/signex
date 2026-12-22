@@ -138,7 +138,17 @@ fn field<'a>(
             .on_input(move |typed| TabEvent::FieldEdited(which, typed))
             .on_submit(TabEvent::FieldCommitted(which));
     }
-    labelled(look, name, input.boxed())
+    let input = input.boxed();
+    // The place and size in mm: the keypad's decimal key types `.` on a
+    // comma layout too (#2182). Names, notes, rails and specs are text.
+    let input = match which {
+        PropertyField::BlockX
+        | PropertyField::BlockY
+        | PropertyField::BlockWidth
+        | PropertyField::BlockHeight => signex_widgets::numpad_point::numpad_point(input),
+        _ => input,
+    };
+    labelled(look, name, input)
 }
 
 fn block_rows<'a>(

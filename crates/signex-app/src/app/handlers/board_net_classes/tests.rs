@@ -32,11 +32,17 @@ fn track(n: u128, net: u32, y: f64) -> Segment {
     }
 }
 
-/// GND and VCC 0.25 mm apart: clean at the Standard setup's 0.15 mm.
+/// GND and VCC 0.25 mm apart: clean at the Standard setup's 0.15 mm. An
+/// outline clear of the copper, so the run is not about a missing outline
+/// (#4095).
 fn board() -> PcbBoard {
     let mut board = signex_types::project::SetupProfile::Standard
         .pcb(2)
         .new_board();
+    board.outline = [(-20.0, -20.0), (30.0, -20.0), (30.0, 20.0), (-20.0, 20.0)]
+        .into_iter()
+        .map(|(x, y)| Point::new(x, y))
+        .collect();
     board.nets = [(1, "GND"), (2, "VCC")]
         .into_iter()
         .map(|(number, name)| NetDef {

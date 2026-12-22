@@ -334,13 +334,15 @@ pcb-route-join-gone = a pad the route joins is gone, or its net is no longer in 
 # were refused, said after the tool's name. $layer is a layer name as
 # given, $layers the board's copper layer names in stack order, comma
 # separated (#4117), $operand an operand's name, $pad a pad as given (U1.3),
-# $drill and $diameter lengths in mm, $why what the board said.
+# $drill and $diameter lengths in mm, $why what the board said. $modes is
+# every corner mode name but the last, comma separated, and $last the last
+# one (#4161); the names are command tokens, never translated.
 pcb-route-order-no-layer = no copper of a net is under the start; name the copper layer with `layer`
 pcb-route-order-layer = { $layer } is not a copper layer of this board; its copper layers are { $layers }
 pcb-route-order-points = `through` lists the corners as x,y;x,y in mm, from the board origin with Y up
 pcb-route-order-length = `{ $operand }` takes a length in mm above zero that the board file can store
 pcb-route-order-range = A point lies outside what the board file can store
-pcb-route-order-corner = `corner` is one of 90, 45_start, 45_end or any_angle, as route_options lists them
+pcb-route-order-corner = `corner` is one of { $modes } or { $last }, as route_options lists them
 pcb-route-order-mode = `mode` is walkaround or shove
 pcb-route-order-nets = `nets` names two or more nets of the board, comma separated
 pcb-route-order-pad = { $pad } names no pad on this board

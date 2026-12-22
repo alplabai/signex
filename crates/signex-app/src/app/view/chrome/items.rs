@@ -24,8 +24,13 @@ use crate::styles::{Radii, ti};
 pub(super) const ITEM_W: f32 = THEME_W;
 /// Gap before each item.
 pub(super) const ITEM_GAP: f32 = SP.s;
-/// Gap between the title bar and a popover.
-const POPOVER_GAP: f32 = SP.xs;
+/// How far a popover card reaches up over the title bar's bottom edge.
+const POPOVER_OVERLAP: f32 = 4.0;
+/// Distance from the window's top to a popover card's top edge: 34, the
+/// card over the bar's bottom 4 px (#4171).
+pub(super) const POPOVER_TOP: f32 = crate::menu_bar::MENU_BAR_HEIGHT - POPOVER_OVERLAP;
+/// Padding of a popover card that holds menu rows: the menu rows' inset.
+pub(super) const MENU_POPOVER_PAD: f32 = 4.0;
 
 /// Width `count` square items take in the right cluster
 /// (`item_sizes::ItemSizes::total` of squares).
@@ -146,14 +151,17 @@ pub(super) fn open_ring(
 }
 
 /// The popover card's padding and whether it clips its content: padded
-/// and unclipped as always, or for a shape without popover padding no
-/// padding and clipped to the card's bounds (a rectangle: the clip does
-/// not follow the card's rounded corners).
+/// and unclipped as always; for a menu popover [`MENU_POPOVER_PAD`] and
+/// unclipped; for a shape without popover padding no padding and clipped
+/// to the card's bounds (a rectangle: the clip does not follow the card's
+/// rounded corners).
 pub(super) fn popover_frame(shape: TitleBarItemShape) -> (iced::Padding, bool) {
-    if shape.has_popover_padding() {
-        (iced::Padding::from(SP.m), false)
-    } else {
+    if !shape.has_popover_padding() {
         (iced::Padding::ZERO, true)
+    } else if shape.is_menu_popover() {
+        (iced::Padding::from(MENU_POPOVER_PAD), false)
+    } else {
+        (iced::Padding::from(SP.m), false)
     }
 }
 
@@ -202,14 +210,14 @@ fn title_bar_popover_overlay(
     let card = container(body)
         .padding(padding)
         .clip(clip)
-        .style(crate::styles::modal_card(tokens));
+        .style(crate::kit::chrome_faces::strips::floating_card_face(tokens));
     // The card claims the pointer, so a press on it does not close it.
     let card = mouse_area(card).interaction(iced::mouse::Interaction::Idle);
     let placed = container(card)
         .width(Length::Fill)
         .height(Length::Fill)
         .padding(iced::Padding {
-            top: crate::menu_bar::MENU_BAR_HEIGHT + POPOVER_GAP,
+            top: POPOVER_TOP,
             right: app
                 .title_bar_item_sizes(app.unsaved_pill_size())
                 .right_inset(index, trailing_w),

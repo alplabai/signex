@@ -144,6 +144,7 @@ pub(super) fn template_row<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let facts = &ctx.page_templates;
     let menu = dropdown_menu(
         &ctx.tokens,
+        ctx.text_scale,
         DropdownMenu {
             items: template_items(i18n, facts),
             shown: shown_label(i18n, facts),

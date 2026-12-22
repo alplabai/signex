@@ -37,6 +37,7 @@ use signex_library::{LibraryAdapter, LibraryError, LocalGitAdapter};
 
 use super::database_mounts;
 use super::state::{LibraryDisplaySettings, LibraryState, OpenLibrary, RowDrafts};
+use crate::app::agent::RunFolders;
 
 /// Why a mount was requested — decides what the completion handler does
 /// once the library is on [`LibraryState`].
@@ -82,6 +83,9 @@ pub struct PreparedMount {
     /// Opened without its Git history (Skip for now on Git Repository
     /// Missing): mounted read-only until the history is restored.
     pub(crate) history_missing: bool,
+    /// In a headless run, whether the library's file is inside the run's
+    /// folders, judged by the worker that prepared it; `None` otherwise.
+    pub(crate) run_inside: Option<bool>,
 }
 
 /// The adapter a mount was prepared with.
@@ -207,6 +211,7 @@ pub(crate) fn prepare_database_mount(
         adapter: PreparedAdapter::Database(adapter),
         entry,
         history_missing: false,
+        run_inside: None,
     })
 }
 
@@ -238,6 +243,7 @@ fn prepare_opened(path: &Path, adapter: LocalGitAdapter, history_missing: bool) 
         adapter: PreparedAdapter::Local(Box::new(adapter)),
         entry,
         history_missing,
+        run_inside: None,
     }
 }
 
@@ -387,6 +393,7 @@ impl LibraryState {
         // A library opened without its Git history is read-only too.
         let stock = self.is_stock_root(&prepared.entry.root);
         let history_missing = prepared.history_missing;
+        let run_inside = prepared.run_inside;
         match prepared.adapter {
             PreparedAdapter::Database(adapter) => {
                 self.set.mount_shared(adapter.clone())?;
@@ -412,6 +419,8 @@ impl LibraryState {
         // Prepared off-thread, possibly before a Save Preferences landed on
         // disk: take the model's values, not the worker's placeholder.
         entry.display = LibraryDisplaySettings::seeded(&self.new_library_defaults);
+        // The preparing worker's verdict, in a headless run.
+        self.record_run_root(&entry.root, run_inside);
         self.open_libraries.push(entry);
         self.touch_data();
         self.sweep_dangling_refs();
@@ -424,7 +433,18 @@ impl LibraryState {
 /// Split out so both call sites — the browser open and the project
 /// auto-mount fan-out — share one mechanism instead of growing two.
 pub async fn prepare_mount_off_thread(path: PathBuf) -> PreparedMountCell {
-    let result = crate::io_ports::worker::run_job(move || prepare_mount(&path))
+    prepare_mount_off_thread_for(path, None).await
+}
+
+/// [`prepare_mount_off_thread`] in a headless run (`run`, its folders): the
+/// worker also judges whether the library's file is inside them, and the
+/// mount keeps that verdict.
+pub(crate) async fn prepare_mount_off_thread_for(
+    path: PathBuf,
+    run: Option<RunFolders>,
+) -> PreparedMountCell {
+    let job = move || judged(prepare_mount(&path), run.as_ref());
+    let result = crate::io_ports::worker::run_job(job)
         .await
         .unwrap_or_else(|e| Err(LibraryError::Backend(e)));
     PreparedMountCell::new(result)
@@ -432,11 +452,26 @@ pub async fn prepare_mount_off_thread(path: PathBuf) -> PreparedMountCell {
 
 /// [`prepare_mount_off_thread`] for a read-only mount of a library whose
 /// Git history is missing.
-pub async fn prepare_mount_without_history_off_thread(path: PathBuf) -> PreparedMountCell {
-    let result = crate::io_ports::worker::run_job(move || prepare_mount_without_history(&path))
+pub(crate) async fn prepare_mount_without_history_off_thread(
+    path: PathBuf,
+    run: Option<RunFolders>,
+) -> PreparedMountCell {
+    let job = move || judged(prepare_mount_without_history(&path), run.as_ref());
+    let result = crate::io_ports::worker::run_job(job)
         .await
         .unwrap_or_else(|e| Err(LibraryError::Backend(e)));
     PreparedMountCell::new(result)
+}
+
+/// `prepared` with its verdict against a headless run's folders (`run`).
+/// Runs on the preparing worker, never in `update`.
+fn judged(
+    prepared: Result<PreparedMount, LibraryError>,
+    run: Option<&RunFolders>,
+) -> Result<PreparedMount, LibraryError> {
+    let mut prepared = prepared?;
+    prepared.run_inside = run.map(|run| run.holds(&prepared.entry.root));
+    Ok(prepared)
 }
 
 /// One off-thread prepare per path, all in flight at once, each completing as
@@ -446,9 +481,19 @@ pub async fn prepare_mount_without_history_off_thread(path: PathBuf) -> Prepared
 /// `request_mount`, so no path spawns twice. Shared by the project-open
 /// fan-out and Add Existing so the two cannot drift.
 pub fn spawn_pending_mounts(paths: Vec<PathBuf>) -> iced::Task<crate::app::Message> {
+    spawn_pending_mounts_for(paths, None)
+}
+
+/// [`spawn_pending_mounts`] in a headless run (`run`, its folders): each
+/// worker also judges its library against them.
+pub(crate) fn spawn_pending_mounts_for(
+    paths: Vec<PathBuf>,
+    run: Option<RunFolders>,
+) -> iced::Task<crate::app::Message> {
     iced::Task::batch(paths.into_iter().map(|path| {
         let completion_path = path.clone();
-        iced::Task::perform(prepare_mount_off_thread(path), move |prepared| {
+        let prepare = prepare_mount_off_thread_for(path, run.clone());
+        iced::Task::perform(prepare, move |prepared| {
             crate::app::Message::Library(super::LibraryMessage::MountFinished {
                 path: completion_path.clone(),
                 prepared,

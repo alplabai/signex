@@ -240,3 +240,80 @@ fn the_menu_closes_on_a_dismiss_or_a_pick() {
     apply_inline_edit(&mut state.editor_mut(), unit);
     assert_eq!(state.gui.params_unit_menu, None);
 }
+
+/// The editor messages `cell()` sends when its number is clicked and the
+/// keypad's decimal key is pressed on a comma layout (#2182).
+fn keypad_decimal_messages<'a>(
+    cell: impl Fn() -> iced::Element<'a, LibraryMessage>,
+) -> Vec<EditorMsg> {
+    crate::keypad_probe::keypad_decimal_into(cell)
+        .into_iter()
+        .filter_map(|m| match m {
+            LibraryMessage::EditorEvent { msg, .. } => Some(msg),
+            _ => None,
+        })
+        .collect()
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in a
+/// measurement parameter's number.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_a_measurement() {
+    let mut state = editor_with("value", ohms(1.0));
+    state
+        .gui
+        .params_edit_buf
+        .insert("value".into(), "77".into());
+    let ohm = slot("value", "ohm");
+    let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+    let i18n = I18n::en_us();
+    let address = address(&state);
+    let messages = keypad_decimal_messages(|| {
+        view(
+            state.editor(),
+            "value",
+            Some("ohm".to_string()),
+            Some(&ohm),
+            &tokens,
+            &i18n,
+            &address,
+        )
+    });
+    let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+        EditorMsg::ParamSetMeasurementBuf { buf, .. } => Some(buf),
+        _ => None,
+    });
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in a number
+/// parameter.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_a_number_parameter() {
+    let state = editor_with("count", ParamValue::Number(77.0));
+    let library = crate::library::state::LibraryState::default();
+    let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+    let i18n = I18n::en_us();
+    // The Parameters section as the editor draws it, the number in its row.
+    let messages = crate::keypad_probe::keypad_decimal_in(
+        || {
+            crate::library::editor::params::view(
+                state.editor(),
+                &library,
+                &tokens,
+                &i18n,
+                address(&state),
+            )
+        },
+        Size::new(900.0, 800.0),
+        "77",
+    );
+    let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+        LibraryMessage::EditorEvent {
+            msg: EditorMsg::ParamSetNumberBuf { buf, .. },
+            ..
+        } => Some(buf),
+        _ => None,
+    });
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}

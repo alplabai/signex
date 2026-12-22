@@ -18,6 +18,7 @@ use signex_types::schematic::SchTimingDiagram;
 
 use super::TimingMsg;
 use super::closed_nets::{ClosedSheetNets, ClosedSheetRead, ProjectWalk, scope_key, walk_project};
+use crate::app::agent::RunFolders;
 use crate::app::project_sheets::load_sheet_file;
 use crate::app::sheet_hierarchy::normalised_key;
 use crate::app::sheet_sync::{ChildRead, read_child};
@@ -113,7 +114,7 @@ fn sync_closed_lane_nets(app: &mut Signex) -> Task<Message> {
     let reads: Vec<(PathBuf, u64)> = (wanted.into_iter())
         .map(|path| (path.clone(), cache.start(path)))
         .collect();
-    read_task(reads)
+    read_task(reads, app.run_folders().cloned())
 }
 
 fn walk_projects(app: &mut Signex, key: u64) -> HashSet<PathBuf> {
@@ -222,18 +223,33 @@ fn has_bound_lane(diagram: &SchTimingDiagram) -> bool {
 }
 
 /// Read `reads` on the blocking pool, one job per sheet, so a sheet whose
-/// loader panics fails its own job only.
-fn read_task(reads: Vec<(PathBuf, u64)>) -> Task<Message> {
-    Task::batch(reads.into_iter().map(read_one_task))
+/// loader panics fails its own job only. In a headless run (`run`) a sheet
+/// outside its folders is not read and lands unreadable.
+fn read_task(reads: Vec<(PathBuf, u64)>, run: Option<RunFolders>) -> Task<Message> {
+    let read = |entry| read_one_task(entry, run.clone());
+    Task::batch(reads.into_iter().map(read))
 }
 
-fn read_one_task(entry: (PathBuf, u64)) -> Task<Message> {
+fn read_one_task(entry: (PathBuf, u64), run: Option<RunFolders>) -> Task<Message> {
     let held = entry.clone();
     let landed = move |result| read_landed(result, held);
     Task::perform(
-        run_job(move || read_closed_sheet(entry, read_child)),
+        run_job(move || read_closed_sheet_within(entry, run.as_ref())),
         landed,
     )
+}
+
+/// [`read_closed_sheet`] by `read_child`, but a sheet outside `run`'s
+/// folders lands unreadable and unstated, unread. Blocking.
+fn read_closed_sheet_within(entry: (PathBuf, u64), run: Option<&RunFolders>) -> LandedSheet {
+    match run {
+        Some(run) if !run.holds(&entry.0) => {
+            let (path, token) = entry;
+            let read = ClosedSheetRead::Unreadable;
+            (path, token, ClosedSheetNets { stamp: None, read })
+        }
+        _ => read_closed_sheet(entry, read_child),
+    }
 }
 
 /// What the read of `held` came back as. A job that failed (its loader

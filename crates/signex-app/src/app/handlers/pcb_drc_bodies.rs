@@ -43,6 +43,19 @@ impl Signex {
         drc_library_roots(self, args, project_dir, board)
     }
 
+    /// [`Self::drc_library_roots`] for a read whose answer carries library
+    /// content (`query_part_heights`): a headless run's command client
+    /// reads no library outside the run's folders, so such a library is
+    /// left out of the session's and refused when `libraries` names it.
+    pub(crate) fn client_body_library_roots(
+        &self,
+        args: &CommandArgs,
+        project_dir: Option<&Path>,
+        board: &Path,
+    ) -> Result<DrcLibraries, Translatable> {
+        client_body_library_roots(self, args, project_dir, board)
+    }
+
     /// The open libraries whose id is in `ids`, as roots to read (#3571).
     pub(crate) fn session_library_roots_of(
         &self,
@@ -65,18 +78,43 @@ fn open_library_roots(app: &Signex) -> Vec<(Uuid, PathBuf)> {
         .collect()
 }
 
+/// The open libraries' ids and files a read of the request may open.
+type LibraryRoots = fn(&Signex, &CommandArgs) -> Vec<(Uuid, PathBuf)>;
+
 fn drc_library_roots(
     app: &Signex,
     args: &CommandArgs,
     project_dir: Option<&Path>,
     board: &Path,
 ) -> Result<DrcLibraries, Translatable> {
+    let checked = Signex::checked_library_roots;
+    library_roots_with(app, args, project_dir, board, checked)
+}
+
+fn client_body_library_roots(
+    app: &Signex,
+    args: &CommandArgs,
+    project_dir: Option<&Path>,
+    board: &Path,
+) -> Result<DrcLibraries, Translatable> {
+    let readable = Signex::scoped_open_library_roots;
+    library_roots_with(app, args, project_dir, board, readable)
+}
+
+fn library_roots_with(
+    app: &Signex,
+    args: &CommandArgs,
+    project_dir: Option<&Path>,
+    board: &Path,
+    readable: LibraryRoots,
+) -> Result<DrcLibraries, Translatable> {
     let confine = app.document_read_confinement(project_dir, board);
     let Some(roots) = libraries_operand(args) else {
         // On the agent channel only the document's project's libraries
-        // are read (#3571); a person or a headless run reads all open.
+        // are read (#3571); a person or a headless run's check reads all
+        // open, a headless run's content read those `readable` keeps.
         let session = DrcLibraries::open(
-            app.scoped_open_library_roots(args)
+            readable(app, args)
                 .into_iter()
                 .map(|(id, file)| LibraryRoot::known(id, file))
                 .collect(),
@@ -89,37 +127,63 @@ fn drc_library_roots(
     let Some(confine) = confine else {
         return Ok(DrcLibraries::open(roots));
     };
-    // Resolved once, here: the worker opens exactly the file checked.
-    let open: Vec<PathBuf> = app
-        .scoped_open_library_roots(args)
-        .iter()
-        .filter_map(|(_, file)| std::fs::canonicalize(file).ok())
-        .collect();
-    let project = std::fs::canonicalize(&confine).ok();
-    let mut confined = DrcLibraries::confined();
-    for root in roots {
-        let resolved = std::fs::canonicalize(&root.file)
-            .ok()
-            .filter(|file| readable_file(file).is_ok());
-        let allowed = resolved.as_ref().and_then(|file| {
-            if open.contains(file) {
-                file.parent().map(Path::to_path_buf)
-            } else if resolves_inside(&confine, file).is_ok() {
-                project.clone()
-            } else {
-                None
-            }
-        });
-        let (Some(file), Some(allowed)) = (resolved, allowed) else {
-            let path = root.file.display().to_string();
-            crate::diagnostics::log_warning(format!(
-                "DRC: `libraries` refused, outside the project: {path}"
-            ));
-            return Err(Translatable::new(ids::DRC_LIBRARY_OUTSIDE).arg("path", path));
-        };
-        confined.push(LibraryRoot::at(file), allowed);
+    let disk: &dyn LibraryFiles = &DiskLibraryFiles;
+    disk.confine_roots(readable(app, args), confine, roots)
+}
+
+/// How a confined read checks the library files it is asked for on disk, so
+/// the choice of libraries holds no file IO of its own.
+trait LibraryFiles {
+    /// `roots` kept to the `readable` libraries' folders and the project
+    /// folder `confine`, links followed; the first other is refused.
+    fn confine_roots(
+        &self,
+        readable: Vec<(Uuid, PathBuf)>,
+        confine: PathBuf,
+        roots: Vec<LibraryRoot>,
+    ) -> Result<DrcLibraries, Translatable>;
+}
+
+struct DiskLibraryFiles;
+
+impl LibraryFiles for DiskLibraryFiles {
+    fn confine_roots(
+        &self,
+        readable: Vec<(Uuid, PathBuf)>,
+        confine: PathBuf,
+        roots: Vec<LibraryRoot>,
+    ) -> Result<DrcLibraries, Translatable> {
+        // Resolved once, here: the worker opens exactly the file checked.
+        let open: Vec<PathBuf> = readable
+            .iter()
+            .filter_map(|(_, file)| std::fs::canonicalize(file).ok())
+            .collect();
+        let project = std::fs::canonicalize(&confine).ok();
+        let mut confined = DrcLibraries::confined();
+        for root in roots {
+            let resolved = std::fs::canonicalize(&root.file)
+                .ok()
+                .filter(|file| readable_file(file).is_ok());
+            let allowed = resolved.as_ref().and_then(|file| {
+                if open.contains(file) {
+                    file.parent().map(Path::to_path_buf)
+                } else if resolves_inside(&confine, file).is_ok() {
+                    project.clone()
+                } else {
+                    None
+                }
+            });
+            let (Some(file), Some(allowed)) = (resolved, allowed) else {
+                let path = root.file.display().to_string();
+                crate::diagnostics::log_warning(format!(
+                    "DRC: `libraries` refused, outside the project: {path}"
+                ));
+                return Err(Translatable::new(ids::DRC_LIBRARY_OUTSIDE).arg("path", path));
+            };
+            confined.push(LibraryRoot::at(file), allowed);
+        }
+        Ok(confined)
     }
-    Ok(confined)
 }
 
 fn session_library_roots_of(app: &Signex, ids: &std::collections::HashSet<Uuid>) -> DrcLibraries {

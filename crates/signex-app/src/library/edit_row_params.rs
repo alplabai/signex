@@ -276,6 +276,13 @@ fn param_row<'a>(
         is_refused: false,
     };
     let field = measurement_slot(number, Some(picker), tokens);
+    // A template measurement takes only a number: the keypad's decimal key
+    // types `.` on a comma layout too (#2182). Any other value may be text.
+    let field = if fixed_unit.is_some() {
+        signex_widgets::numpad_point::numpad_point(field)
+    } else {
+        field
+    };
     // A stored value that already breaks its slot stays as it is until it
     // is edited; say so under it.
     let value_cell: Element<'a, LibraryMessage> = match slot.and_then(|s| slot_problem(s, value)) {
@@ -503,5 +510,60 @@ mod slot_tests {
             unit_segment_of(None, "furlong"),
             UnitSegment::KeptAsWritten("furlong")
         );
+    }
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in a
+    /// template measurement's number.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_a_template_measurement() {
+        use crate::library::state::EditorAddress;
+        let row = crate::library::component_preview::test_row();
+        let address = EditorAddress::new(
+            std::path::PathBuf::from("/tmp/stock.snxlib"),
+            "components".into(),
+            signex_library::RowId::from(row.row_id),
+        );
+        let mut edit = EditRowModalState::new(address, row);
+        edit.draft.parameters.clear();
+        edit.draft.parameters.insert(
+            "value".into(),
+            ParamValue::Measurement {
+                value: 1.0,
+                unit: "ohm".into(),
+            },
+        );
+        edit.param_buf
+            .insert("value".into(), ("77".into(), "ohm".into()));
+        let template = ParameterTemplate {
+            class: "resistor".into(),
+            required_params: vec![ParamSlot {
+                name: "value".into(),
+                kind: ParamKind::Measurement,
+                unit: Some("ohm".into()),
+                allow_zero: false,
+                allow_negative: false,
+                display_plus_minus: false,
+            }],
+            ..ParameterTemplate::default()
+        };
+        let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+        let i18n = I18n::en_us_ref();
+        let send = |m: BrowserEditMsg| LibraryMessage::BrowserEdit {
+            library_path: std::path::PathBuf::from("/tmp/stock.snxlib"),
+            msg: m,
+        };
+        let messages = crate::keypad_probe::keypad_decimal_in(
+            || view(&edit, Some(&template), None, &tokens, i18n, send),
+            iced::Size::new(600.0, 800.0),
+            "77",
+        );
+        let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+            LibraryMessage::BrowserEdit {
+                msg: BrowserEditMsg::SetParamValue { value, .. },
+                ..
+            } => Some(value),
+            _ => None,
+        });
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
     }
 }

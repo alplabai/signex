@@ -316,6 +316,68 @@ fn a_change_of_ticks_or_of_the_board_drops_the_typed_text() {
     assert!(ui.drafts.is_empty() && ui.bulk_drafts.is_empty());
 }
 
+/// The text the keypad's decimal key types on a comma layout into the
+/// tab's field showing "77" on `tab`, once `typed` has put it there
+/// (#2182); pours 1 and 2 are ticked.
+fn keypad_decimal_typed(tab: PolygonSubTab, typed: PolygonMsg) -> String {
+    let (app, _boot) = crate::app::Signex::new();
+    let mut ctx = app.document_view.panel_ctx.clone();
+    ctx.polygons = Some(facts());
+    ctx.pcb_panel.polygons.board = Some(board());
+    ctx.pcb_panel.polygons.selected = [1, 2].map(Uuid::from_u128).into();
+    ctx.pcb_panel.polygons.sub_tab = tab;
+    ctx.pcb_panel.polygons.apply(&typed);
+    let messages =
+        crate::keypad_probe::keypad_decimal_in(|| view(&ctx), iced::Size::new(1400.0, 900.0), "77");
+    crate::keypad_probe::last_typed(messages, |m| match m {
+        PanelMsg::PcbPanel(PcbPanelMsg::Polygons(
+            PolygonMsg::FieldTyped { text, .. } | PolygonMsg::BulkTyped { text, .. },
+        )) => Some(text),
+        _ => None,
+    })
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in each
+/// typed cell of the pour table: Clearance, Min Width and Islands Below.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_each_pour_cell() {
+    for field in PourField::ALL {
+        let typed = keypad_decimal_typed(
+            PolygonSubTab::Pours,
+            PolygonMsg::FieldTyped {
+                board: board(),
+                zone: Uuid::from_u128(1),
+                field,
+                text: "77".into(),
+            },
+        );
+        assert!(
+            typed.contains('.') && !typed.contains(','),
+            "{field:?}: {typed:?}"
+        );
+    }
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in each
+/// field of the Bulk edit bar.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_each_bulk_field() {
+    for field in PourField::ALL {
+        let typed = keypad_decimal_typed(
+            PolygonSubTab::BulkEdit,
+            PolygonMsg::BulkTyped {
+                board: board(),
+                field,
+                text: "77".into(),
+            },
+        );
+        assert!(
+            typed.contains('.') && !typed.contains(','),
+            "{field:?}: {typed:?}"
+        );
+    }
+}
+
 #[test]
 fn builds_on_both_themes_with_and_without_a_board() {
     let (app, _boot) = crate::app::Signex::new();

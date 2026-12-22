@@ -11,6 +11,7 @@ use signex_i18n::ids;
 use signex_types::reuse::{ReuseKind, ReuseScope};
 use signex_types::schematic::SchematicSheet;
 
+use crate::app::agent::RunFolders;
 use crate::app::handlers::paste::PasteSeed;
 use crate::app::project_sheets::{ProjectSheetPlan, plan_project_sheets_for};
 use crate::app::{EditMsg, Message, PlacementExtrasMsg, Signex};
@@ -27,6 +28,9 @@ fn extras(msg: PlacementExtrasMsg) -> Message {
 pub(crate) struct BlockSheetRead {
     path: PathBuf,
     project: Option<ProjectSheetPlan>,
+    /// A headless run's folders: a project sheet outside them refuses the
+    /// block whole.
+    run: Option<RunFolders>,
 }
 
 /// What a design block read found.
@@ -48,7 +52,8 @@ impl BlockSheet {
 /// Read the block's sheet and, when asked, the designators of the
 /// project's sheets. Blocking: run it off the UI thread.
 pub(crate) fn read_block_sheet(read: &BlockSheetRead) -> BlockSheet {
-    let seed = (read.project.as_ref()).map(|plan| Arc::new(PasteSeed::of(&plan.assemble())));
+    let run = read.run.as_ref();
+    let seed = (read.project.as_ref()).map(|plan| Arc::new(PasteSeed::read(plan, run)));
     BlockSheet {
         sheet: read_sheet_file(&read.path),
         seed,
@@ -136,11 +141,13 @@ impl Signex {
         let epoch = self.interaction_state.placement_epoch;
         let project = (self.block_numbering_reads_project(epoch))
             .then(|| plan_project_sheets_for(&self.document_state, &target));
+        let run = self.run_folders().cloned();
         Task::perform(
             async move {
                 let read = BlockSheetRead {
                     path: path.clone(),
                     project,
+                    run,
                 };
                 let sheet = crate::io_ports::worker::run_job(move || read_block_sheet(&read))
                     .await
@@ -182,6 +189,10 @@ impl Signex {
         seed: Option<&PasteSeed>,
     ) -> bool {
         if !self.fragment_read_is_current(target, epoch, WHAT) {
+            return false;
+        }
+        if let Some(why) = seed.and_then(|seed| seed.outside.as_deref()) {
+            self.refuse_paste_outside_run(why);
             return false;
         }
         match self.design_block_from(path, sheet) {

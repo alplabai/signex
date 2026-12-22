@@ -315,7 +315,9 @@ fn field<'a>(
             })
             .on_submit(submitted);
     }
-    input.boxed()
+    // Every pour field is a number: the keypad's decimal key types `.` on a
+    // comma layout too (#2182).
+    signex_widgets::numpad_point::numpad_point(input.boxed())
 }
 
 fn dead_copper<'a>(facts: &PolygonFacts, pour: &PourRow) -> Element<'a, PanelMsg> {

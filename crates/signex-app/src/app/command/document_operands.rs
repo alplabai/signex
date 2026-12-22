@@ -19,7 +19,6 @@ use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document::{DocumentKey, UndoTarget};
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
 use crate::app::handlers::canvas::net_color_click::net_elements_in;
-use crate::app::rules_tab::TEXT_UNAPPLIED;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
@@ -160,7 +159,13 @@ fn step(app: &mut Signex, args: &CommandArgs, undo: bool) -> Ran {
     if let DocumentKey::Project(id) = &key {
         return step_project(app, *id, undo);
     }
-    let (can_undo, can_redo) = app.undo_availability(&UndoTarget::Document(key.clone()));
+    // A board is asked of its own history, the one stepped below: an open
+    // board sketch's history would answer "Nothing to undo" before the
+    // sketch's refusal is heard.
+    let (can_undo, can_redo) = match &key {
+        DocumentKey::Pcb(path) => app.document_state.board_history_available(path),
+        _ => app.undo_availability(&UndoTarget::Document(key.clone())),
+    };
     if !(if undo { can_undo } else { can_redo }) {
         return refused(if undo {
             "Nothing to undo"
@@ -171,10 +176,16 @@ fn step(app: &mut Signex, args: &CommandArgs, undo: bool) -> Ran {
     // What the person draws, types into or has armed on the sheet, in any
     // window, is anchored to what is there; stepping the sheet under it would
     // leave it on an undone segment (#1831). It is not the caller's to cancel;
-    // `revert` waits on the same check (#2548).
-    if let DocumentKey::Schematic(path) = &key
-        && let Some(busy) = app.person_busy_on(path)
-    {
+    // `revert` waits on the same check (#2548). The reason names the sheet,
+    // so the caller knows which file holds it. A board waits the same way,
+    // on the decision `revert` and `restore_revisions` ask (an open board
+    // sketch included), and so does what a grouped board step moves.
+    let busy = match &key {
+        DocumentKey::Schematic(path) => app.person_busy_refusal(path),
+        DocumentKey::Pcb(path) => app.board_step_busy_refusal(path, undo),
+        _ => None,
+    };
+    if let Some(busy) = busy {
         return refused(busy);
     }
     match &key {
@@ -232,13 +243,15 @@ fn step_project(app: &mut Signex, id: ProjectId, undo: bool) -> Ran {
             "Nothing to redo"
         });
     }
+    // The step would replace what the person typed and has not committed
+    // in a place it moves. The reason names the project file; the Rules
+    // tab says its own reason unnamed on the project's own tab.
+    if let Some(busy) = app.project_step_busy_refusal(id, undo) {
+        return refused(busy);
+    }
     if !app.project_step_is_rules(id, undo) {
         app.step_project_tab_history(id, undo);
         return ran(Task::none());
-    }
-    // The step would replace what the person typed in the text view.
-    if app.rules_text_unapplied(id) {
-        return refused(TEXT_UNAPPLIED);
     }
     ran(app.step_rules_tab(id, undo))
 }

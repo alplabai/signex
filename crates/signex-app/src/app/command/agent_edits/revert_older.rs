@@ -81,7 +81,7 @@ pub(super) fn new_step_blocked(app: &Signex, path: &Path) -> Option<String> {
             "{name} has a step the person undid and can redo, which a new step would drop; nothing was changed"
         ));
     }
-    app.person_busy_on(path).map(str::to_string)
+    app.person_busy_refusal(path)
 }
 
 /// How a refusal of the engine to take `group` back on the sheet `name`

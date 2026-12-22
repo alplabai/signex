@@ -149,6 +149,33 @@ fn take_library_values(
     Ok(())
 }
 
+/// The refusal for the first part `state` updates, or `use_library` takes a
+/// value for, whose library the request may not use: outside the
+/// document's project on the agent channel, outside a headless run's
+/// folders. Reads no library value.
+fn foreign_library(
+    app: &Signex,
+    state: &LibraryUpdatesState,
+    args: &CommandArgs,
+) -> Option<String> {
+    let list = text(args, "use_library").unwrap_or_default();
+    let valued: Vec<&str> = listed(list)
+        .filter_map(|item| item.split_once(':'))
+        .map(|(designator, _)| designator.trim())
+        .collect();
+    let mut applied = (state.entries.iter())
+        .filter(|entry| entry.selected || valued.contains(&entry.ref_des.as_str()));
+    applied.find_map(|entry| {
+        let id = entry.library_id;
+        if app.agent.serving {
+            let outside = !app.library_id_in_scope(id, args);
+            outside.then(|| super::library_scope::outside_project(&id.to_string()))
+        } else {
+            app.outside_run_refusal(id)
+        }
+    })
+}
+
 /// The parts the button updates and the parts it leaves waiting.
 fn answer(sheet: &Path, state: &LibraryUpdatesState) -> Value {
     let updated: Vec<Value> = state
@@ -202,28 +229,23 @@ pub(super) fn apply_library_updates(app: &mut Signex, args: &CommandArgs) -> Ran
     };
     // Ticked on a copy: a refusal leaves the dialog as it was.
     let mut state = waiting_state.clone();
-    let chosen =
-        tick(&mut state, args, &sheet).and_then(|()| take_library_values(&mut state, args, &sheet));
-    if let Err(reason) = chosen {
+    if let Err(reason) = tick(&mut state, args, &sheet) {
         put_back(app, waiting_state, waiting);
         return refuse(reason);
     }
     // On the agent channel an update of a library outside the document's
-    // project is refused whole, and the dialog stays as it was (#3571). Only
-    // the parts this request updates count, not those it leaves waiting.
-    let foreign = if app.agent.serving {
-        state
-            .entries
-            .iter()
-            .filter(|entry| entry.selected)
-            .find(|entry| !app.library_id_in_scope(entry.library_id, args))
-            .map(|entry| entry.library_id.to_string())
-    } else {
-        None
-    };
-    if let Some(named) = foreign {
+    // project is refused whole, and the dialog stays as it was (#3571); in
+    // a headless run, one of a library outside the run's folders. Only the
+    // parts this request updates or takes a library value for count, not
+    // those it leaves waiting; checked before any library value is
+    // compared, so a refusal tells nothing of an outside row.
+    if let Some(why) = foreign_library(app, &state, args) {
         put_back(app, waiting_state, waiting);
-        return refused(super::library_scope::outside_project(&named));
+        return refused(why);
+    }
+    if let Err(reason) = take_library_values(&mut state, args, &sheet) {
+        put_back(app, waiting_state, waiting);
+        return refuse(reason);
     }
     let answered = answer(&sheet, &state);
     // Shown as the open dialog; one open for another sheet waits next in

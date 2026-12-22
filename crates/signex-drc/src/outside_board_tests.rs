@@ -244,3 +244,15 @@ fn an_outline_that_does_not_convert_lists_every_part_as_not_checked() {
     assert!(!report.is_clean());
     assert_eq!(pcb_geom::off_board_footprints(&b), None);
 }
+
+/// #4095: the part whose courtyard crosses the edge is one finding, which
+/// goes when the same part is moved inside.
+#[test]
+fn a_courtyard_across_the_edge_clears_when_the_part_moves_inside() {
+    let mut b = square(vec![part(1, (19.0, 10.0))]);
+    let found = outside(&b);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].items, [ItemRef::Footprint(id(1001))]);
+    b.footprints[0].position = Point::new(10.0, 10.0);
+    assert!(outside(&b).is_empty());
+}

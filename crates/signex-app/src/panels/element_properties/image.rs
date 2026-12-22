@@ -109,14 +109,17 @@ fn input<'a>(
         _ => None,
     };
     let shown = draft.unwrap_or(value);
-    text_input(signex_i18n::UserText::new(String::new()), shown)
+    let input = text_input(signex_i18n::UserText::new(String::new()), shown)
         .size(TS.body)
         .padding([SP.xs, SP.s])
         .on_input(move |s| msg(ImagePanelMsg::FieldTyped(field, s)))
         .on_submit(msg(ImagePanelMsg::FieldSubmitted(field)))
         .style(form_look::refusable_input_style(None))
         .width(Length::Fill)
-        .boxed()
+        .boxed();
+    // Scale, Width, Height and Opacity are numbers: the keypad's decimal
+    // key types `.` on a comma layout too (#2182).
+    signex_widgets::numpad_point::numpad_point(input)
 }
 
 /// A box with a caption before it ("W", "H") or a unit after it ("%").
@@ -398,4 +401,39 @@ pub(super) fn view_image_properties<'a>(
         appearance_rows(&rows, image),
     ));
     col.boxed()
+}
+
+#[cfg(test)]
+mod keypad_tests {
+    use super::*;
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in each
+    /// box of Properties ▸ Image: Scale, Width, Height and Opacity.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_each_box() {
+        let (app, _boot) = crate::app::Signex::new();
+        let id = uuid::Uuid::from_u128(9);
+        for field in [
+            ImagePanelField::Scale,
+            ImagePanelField::Width,
+            ImagePanelField::Height,
+            ImagePanelField::Opacity,
+        ] {
+            let mut ctx = app.document_view.panel_ctx.clone();
+            ctx.annotation.image.draft = Some((id, field, "77".into()));
+            let messages =
+                crate::keypad_probe::keypad_decimal_into(|| input(&ctx, id, field, String::new()));
+            let typed = crate::keypad_probe::last_typed(messages, |m| match m {
+                PanelMsg::Annotation(AnnotationPanelMsg::Image(ImagePanelMsg::FieldTyped(
+                    f,
+                    text,
+                ))) if f == field => Some(text),
+                _ => None,
+            });
+            assert!(
+                typed.contains('.') && !typed.contains(','),
+                "{field:?}: {typed:?}"
+            );
+        }
+    }
 }

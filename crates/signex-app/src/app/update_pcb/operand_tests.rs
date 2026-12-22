@@ -203,6 +203,7 @@ fn the_dialog_lists_and_executes_what_the_operand_form_answers() {
             board_revision: list.revision,
             execute_blocked: None,
             net_classes: Vec::new(),
+            left_in_place: Vec::new(),
         },
     );
 

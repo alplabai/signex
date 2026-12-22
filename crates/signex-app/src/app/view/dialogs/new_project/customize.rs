@@ -218,7 +218,9 @@ fn rule_control<'a>(
     .padding(SP.s + 1.0)
     .width(Length::Fixed(VALUE_W + SP.xl));
     row![
-        input,
+        // Every rule field is a length in mm: the keypad's decimal key
+        // types `.` on a comma layout too (#2182).
+        signex_widgets::numpad_point::numpad_point(iced::Widget::boxed(input)),
         text(t!(i18n, ids::DIALOG_NEW_PROJECT_UNIT_MM))
             .size(TS.body)
             .color(tokens::muted_text(tokens))

@@ -621,9 +621,9 @@ fn open_without_history(app: &mut Signex) -> Task<Message> {
         // An open of this path is already preparing; it lands on its own.
         MountRequest::InFlight => Task::none(),
         MountRequest::Spawn => {
-            let spawn_path = path.clone();
+            let (spawn_path, run) = (path.clone(), app.run_folders().cloned());
             Task::perform(
-                crate::library::mount::prepare_mount_without_history_off_thread(spawn_path),
+                crate::library::mount::prepare_mount_without_history_off_thread(spawn_path, run),
                 move |prepared| {
                     Message::Library(LibraryMessage::MountFinished {
                         path: path.clone(),

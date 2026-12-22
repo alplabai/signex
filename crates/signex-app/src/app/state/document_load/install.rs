@@ -76,6 +76,7 @@ impl DocumentState {
                 self.note_document_changed(path);
                 self.engines.remove(path);
                 self.clear_preview_at(path);
+                self.forget_run_sheet(path);
                 SheetInstall::failed(Some(failed_install(
                     ids::NOTICE_LOAD_RESTORE_ENGINE_FAILED,
                     path,

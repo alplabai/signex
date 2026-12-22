@@ -39,8 +39,16 @@ mod exclude_saves;
 mod extension_drafts;
 mod fast_grids;
 mod footprint_owner;
+mod group_documents;
+#[cfg(test)]
+mod group_documents_tests;
+mod group_project_members;
+#[cfg(test)]
+mod group_project_members_tests;
+mod group_project_steps;
 mod history_restore;
 mod interaction;
+mod join_fold;
 mod keymap_recorder;
 mod keymap_status;
 mod keymap_writing;
@@ -89,6 +97,7 @@ mod root_binds;
 mod row_retable;
 pub(crate) mod rule_profile_ui;
 pub(crate) mod rules_history;
+mod run_sheets;
 pub(crate) mod scope;
 mod setup_profile_names;
 pub(crate) mod sheet_change;
@@ -160,6 +169,7 @@ pub use placement::{
 pub use preview::{PdfQuality, PreviewState};
 pub use profile_update::{PendingProfileUpdate, layout_differs};
 pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
+pub(crate) use run_sheets::RunSheets;
 pub(crate) use sheet_read::SheetUnreadable;
 pub use sheet_read::UnreadableCause;
 pub use signex_types::path_key::CaseFold;
@@ -754,6 +764,9 @@ pub struct DocumentState {
     /// The copies a Save As landed, by its target, until its write lands:
     /// owed again there when the project no longer lists the target (#3275).
     pub save_as_landed_copies: Vec<(PathBuf, signex_types::image_asset::PendingImageCopy)>,
+    /// A headless run's verdict on each open sheet: whether its command
+    /// client may take it from memory.
+    pub(crate) run_sheets: RunSheets,
 }
 
 /// A project folder a rename moved from `old` to `new`.

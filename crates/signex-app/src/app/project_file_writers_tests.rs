@@ -144,6 +144,13 @@ const WRITERS: &[(&str, &str, Writer)] = &[
     ("app/state/dirty/project_history.rs", "record_project_saved_state", ENCODE_ONLY),
     ("app/state/dirty/project_history.rs", "sync_project_history_dirty", ENCODE_ONLY),
     ("app/state/document.rs", "project_by_id_mut", Exempt("the accessor itself")),
+    // #4078: a group's net-class steps move in the person's grouped Undo and
+    // Redo, which asks for the project file, and go back in `revert`, which
+    // asks for every document of the group, the project file among them.
+    ("app/state/group_project_steps.rs", "move_class_step",
+        Asked(&[("app/undo_groups.rs", "step_board_undo_group")])),
+    ("app/state/group_project_steps.rs", "take_back_class_group",
+        Asked(&[("app/command/agent_edits/revert.rs", "revert")])),
     // A whole Update asks before any sheet write, so it lands wholly or not.
     (BODIES, "adopt_project_body", Asked(&[
         (ON_BODIES, "adopt_into_project_table"),

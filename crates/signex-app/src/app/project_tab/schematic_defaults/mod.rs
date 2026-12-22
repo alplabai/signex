@@ -10,6 +10,8 @@ mod preview;
 mod view;
 
 #[cfg(test)]
+mod keypad_tests;
+#[cfg(test)]
 mod labels_tests;
 
 #[cfg(test)]

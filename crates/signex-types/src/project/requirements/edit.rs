@@ -151,6 +151,23 @@ impl RequirementField {
         )
     }
 
+    /// Does the field take a number with a decimal point (a length, a
+    /// cost, a current, a voltage, a percentage)? A comma there is refused.
+    pub const fn takes_decimal(self) -> bool {
+        matches!(
+            self,
+            Self::MaxWidthMm
+                | Self::MaxHeightMm
+                | Self::MinTraceWidthMm
+                | Self::MinClearanceMm
+                | Self::MaxUnitCost
+                | Self::MaxCurrentA
+                | Self::Voltage
+                | Self::TolerancePercent
+                | Self::MarginPercent
+        )
+    }
+
     /// A field every kind has.
     const fn is_common(self) -> bool {
         matches!(self, Self::Id | Self::Severity | Self::Waiver)

@@ -511,10 +511,11 @@ fn bold_mm_field<'a>(
         weight: iced::font::Weight::Semibold,
         ..crate::fonts::iced_font_for_family(crate::fonts::DEFAULT_UI_FONT)
     };
-    super::rows::input(&f.common, field, value.map(format_number), look)
+    let input = super::rows::input(&f.common, field, value.map(format_number), look)
         .style(crate::panels::form_look::text_input_style)
         .font(bold)
-        .boxed()
+        .boxed();
+    super::rows::keypad_point(field, input)
 }
 
 /// The layer chips over the illustration: one per size row of a

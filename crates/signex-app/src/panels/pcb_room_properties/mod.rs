@@ -253,6 +253,13 @@ fn field<'a>(
         .width(Length::Fill);
     let input = if is_mono { input.font(mono()) } else { input };
     let input: Element<'a, PanelMsg> = input.boxed();
+    // Every field but Name is a length: the keypad's decimal key types `.`
+    // on a comma layout too (#2182).
+    let input = if field == RoomField::Name {
+        input
+    } else {
+        signex_widgets::numpad_point::numpad_point(input)
+    };
     match field.callout() {
         Some(id) => iced::widget::mouse_area(input)
             .on_enter(msg(RoomMsg::Illustration(IllustrationMsg::FieldHovered(
@@ -540,4 +547,64 @@ fn banner<'a>(
             Radii::GRAPHITE.card,
         ))
         .boxed()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use signex_types::pcb::{Room, RoomOutline};
+    use uuid::Uuid;
+
+    /// A drawn room with Keep parts inside on and "77" typed into `field`.
+    fn typing(field: RoomField) -> RoomFacts {
+        let mut room = Room::drawn(
+            Uuid::from_u128(1),
+            "dcdc".into(),
+            "#A058C8",
+            RoomOutline::Rect {
+                x_mm: 20.0,
+                y_mm: 2.0,
+                w_mm: 24.0,
+                h_mm: 33.0,
+            },
+        );
+        room.keep_parts_inside = true;
+        RoomFacts {
+            room,
+            parts: Vec::new(),
+            sheets: Vec::new(),
+            drafts: [(field, "77".to_string())].into_iter().collect(),
+            hover: Default::default(),
+        }
+    }
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in each
+    /// length field: X, Y, Width, Height and Margin.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_each_length_field() {
+        use crate::keypad_probe::{keypad_decimal_in, last_typed};
+        let (app, _boot) = crate::app::Signex::new();
+        let ctx = app.document_view.panel_ctx.clone();
+        let window = iced::Size::new(480.0, 1600.0);
+        for field in [
+            RoomField::X,
+            RoomField::Y,
+            RoomField::Width,
+            RoomField::Height,
+            RoomField::Margin,
+        ] {
+            let facts = typing(field);
+            let messages = keypad_decimal_in(|| view(&ctx, &facts), window, "77");
+            let typed = last_typed(messages, |m| match m {
+                PanelMsg::Room(RoomMsg::FieldEdited { field: f, text, .. }) if f == field => {
+                    Some(text)
+                }
+                _ => None,
+            });
+            assert!(
+                typed.contains('.') && !typed.contains(','),
+                "{field:?}: {typed:?}"
+            );
+        }
+    }
 }

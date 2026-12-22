@@ -105,11 +105,17 @@ fn dragging_a_control_handle_drops_the_new_points_on_the_grid_step() {
     let to = screen(&slot, 22.7, 30.0);
     send(&slot, &mut state, moved(to), to);
     let dropped = send(&slot, &mut state, left(false), to);
-    let Some(Message::CanvasEvent(CanvasEvent::BezierPointsDragged { drawing, points })) = &dropped
+    let Some(Message::CanvasEvent(CanvasEvent::BezierPointsDragged { drawing, moved })) = &dropped
     else {
         panic!("the release did not drop the handle: {dropped:?}");
     };
     assert_eq!(*drawing, CURVE);
+    assert_eq!(
+        moved.from,
+        bezier(false).points(),
+        "the points it began with"
+    );
+    let points = moved.now;
     assert!((points[1].x - 22.7).abs() < 1e-3, "{points:?}");
     assert_eq!(points[2], SheetPoint::new(40.0, 30.0), "the other stays");
     assert!(state.bezier_drag.is_none(), "the drop ends the drag");

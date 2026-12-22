@@ -173,7 +173,7 @@ pub(super) fn length_input<'a, M: Clone + 'a>(
     style: GridStyle,
 ) -> Element<'a, M> {
     let m = style.metrics();
-    text_input(placeholder, typed)
+    let field = text_input(placeholder, typed)
         .id(id)
         .on_input(on_input)
         .on_submit(on_submit)
@@ -196,7 +196,10 @@ pub(super) fn length_input<'a, M: Clone + 'a>(
             value: style.ink,
             selection: style.text_selection,
         })
-        .boxed()
+        .boxed();
+    // A length: the keypad's decimal key types `.` on a comma layout too
+    // (#2182).
+    crate::numpad_point::numpad_point(field)
 }
 
 fn choice_editor<'a>(

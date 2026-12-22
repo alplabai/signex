@@ -143,13 +143,77 @@ pub(crate) fn ink_offset(
     (*top as f32 + *bottom as f32 + 1.0) / 2.0 - frame.center_y()
 }
 
+/// How many columns the ink inside `bounds` spans, from its first inked
+/// column to its last, in `pixels` drawn `width` px wide by
+/// [`draw_pixels`]. Ink is a pixel that differs by more than 40 in a
+/// channel from the one at the top-left corner of `bounds`, which must be
+/// paper. A text in a box of fixed width has the box's bounds whatever its
+/// face; the width of its ink still tells the faces apart.
+pub(crate) fn ink_width(pixels: &[u8], width: usize, bounds: Rectangle) -> usize {
+    let at = |x: usize, y: usize| {
+        let i = (y * width + x) * 4;
+        [pixels[i], pixels[i + 1], pixels[i + 2]]
+    };
+    let (x0, y0) = (bounds.x.floor() as usize, bounds.y.floor() as usize);
+    let x1 = ((bounds.x + bounds.width).ceil() as usize).min(width);
+    let y1 = ((bounds.y + bounds.height).ceil() as usize).min(pixels.len() / 4 / width);
+    let paper = at(x0, y0);
+    let inked: Vec<usize> = (x0..x1)
+        .filter(|&x| {
+            (y0..y1).any(|y| {
+                let got = at(x, y);
+                (0..3).any(|c| got[c].abs_diff(paper[c]) > 40)
+            })
+        })
+        .collect();
+    let (Some(first), Some(last)) = (inked.first(), inked.last()) else {
+        panic!("no ink in {bounds:?}");
+    };
+    last - first + 1
+}
+
 /// The texts of the overlays `element` shows laid out in a window of
 /// `window` with no cursor over it: an open drop-down's list, not a
 /// tooltip, which opens only on hover.
 pub(crate) fn lay_out_overlay_texts<M>(
-    mut element: Element<'_, M, Theme, iced::Renderer>,
+    element: Element<'_, M, Theme, iced::Renderer>,
     window: Size,
 ) -> Vec<LaidOutText> {
+    let mut texts = CollectTexts(Vec::new());
+    operate_overlays(element, window, &mut texts);
+    texts.0
+}
+
+/// The frames (containers and buttons) of the overlays `element` shows laid
+/// out in a window of `window` with no cursor over it, in window
+/// coordinates and tree order: an open drop-down's card comes first.
+pub(crate) fn lay_out_overlay_frames<M>(
+    element: Element<'_, M, Theme, iced::Renderer>,
+    window: Size,
+) -> Vec<Rectangle> {
+    let mut frames = CollectFrames(Vec::new());
+    operate_overlays(element, window, &mut frames);
+    frames.0
+}
+
+/// The scrollables of the overlays `element` shows laid out in a window of
+/// `window` with no cursor over it, in window coordinates and tree order.
+pub(crate) fn lay_out_overlay_scrollables<M>(
+    element: Element<'_, M, Theme, iced::Renderer>,
+    window: Size,
+) -> Vec<LaidOutScroll> {
+    let mut scrolls = CollectScrollables(Vec::new());
+    operate_overlays(element, window, &mut scrolls);
+    scrolls.0
+}
+
+/// Lay `element` out in a window of `window` and run `operation` over the
+/// overlays it shows with no cursor over it.
+fn operate_overlays<M>(
+    mut element: Element<'_, M, Theme, iced::Renderer>,
+    window: Size,
+    operation: &mut dyn Operation,
+) {
     let renderer = headless_renderer();
     let mut tree = Tree::new(&element);
     tree.diff(&mut element);
@@ -159,7 +223,6 @@ pub(crate) fn lay_out_overlay_texts<M>(
         &layout::Limits::new(Size::ZERO, window),
     );
     let viewport = Rectangle::with_size(window);
-    let mut texts = CollectTexts(Vec::new());
     let layout = Layout::new(tree.size);
     let overlays = element.overlay(
         &mut tree,
@@ -170,9 +233,8 @@ pub(crate) fn lay_out_overlay_texts<M>(
         window,
     );
     for mut overlay in overlays {
-        overlay.as_overlay_mut().operate(&renderer, &mut texts);
+        overlay.as_overlay_mut().operate(&renderer, operation);
     }
-    texts.0
 }
 
 /// Lay `element` out in a window of `window` and run `operation` over it.
@@ -667,9 +729,7 @@ impl<'a, M> Capture<'a, M> {
             &self.tree,
             &mut self.renderer,
             &Theme::Dark,
-            &renderer::Style {
-                text_color: iced::Color::WHITE,
-            },
+            &PROBE_STYLE,
             Layout::new(self.tree.size),
             self.cursor,
             &viewport,
@@ -731,6 +791,50 @@ pub(crate) fn headless_renderer() -> iced::Renderer {
         ..renderer::Settings::default()
     }))
 }
+
+/// What `draw` paints on the headless software renderer, as RGBA rows of a
+/// `size` window at one device pixel a logical pixel, over black.
+pub(crate) fn software_picture(size: Size, draw: impl FnOnce(&mut iced::Renderer)) -> Vec<u8> {
+    use iced::advanced::renderer::Headless as _;
+    let mut renderer = headless_renderer();
+    iced::advanced::Renderer::reset(&mut renderer, Rectangle::with_size(size));
+    draw(&mut renderer);
+    let iced::Renderer::Secondary(software) = &mut renderer else {
+        panic!("the probe renderer is the software one");
+    };
+    let pixels = Size::new(size.width as u32, size.height as u32);
+    software.screenshot(pixels, 1.0, iced::Color::BLACK)
+}
+
+/// The RGBA pixel at `x`, `y` of a picture `width` pixels across.
+pub(crate) fn pixel_at(picture: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
+    let i = ((y * width + x) * 4) as usize;
+    [picture[i], picture[i + 1], picture[i + 2], picture[i + 3]]
+}
+
+/// The software renderer's picture of `element` laid out in a `size`
+/// window ([`software_picture`]).
+pub(crate) fn software_pixels<M>(
+    element: Element<'_, M, Theme, iced::Renderer>,
+    size: Size,
+) -> Vec<u8> {
+    use iced_runtime::UserInterface;
+    use iced_runtime::user_interface::Cache;
+    software_picture(size, |target| {
+        let mut ui = UserInterface::build(element, size, Cache::default(), target);
+        ui.draw(
+            target,
+            &Theme::Dark,
+            &PROBE_STYLE,
+            iced::mouse::Cursor::Unavailable,
+        );
+    })
+}
+
+/// The default style a probe draws with: white text, as on the dark theme.
+const PROBE_STYLE: renderer::Style = renderer::Style {
+    text_color: iced::Color::WHITE,
+};
 
 struct CollectTexts(Vec<LaidOutText>);
 

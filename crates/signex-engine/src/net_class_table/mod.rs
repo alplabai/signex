@@ -16,6 +16,7 @@ use signex_history::{DEFAULT_UNDO_DEPTH, History};
 use signex_types::net_class::{NetClass, NetClassBoardRules, NetClassStyle};
 
 mod from_schematic;
+mod groups;
 
 pub use from_schematic::{SchematicClass, schematic_class_edit, schematic_classes};
 
@@ -236,6 +237,9 @@ struct Step {
     classes: Vec<NetClass>,
     /// Who made the step and the revision it left (#3067).
     stamp: crate::provenance::StepStamp,
+    /// The undo group of a command's run the step belongs to (#4078); it
+    /// travels with the step through undo and redo (`groups.rs`).
+    group: Option<crate::UndoGroupId>,
 }
 
 impl crate::provenance::StampedStep for Step {
@@ -306,6 +310,7 @@ impl NetClassHistory {
             id,
             classes: before,
             stamp: crate::provenance::StepStamp::recorded_now(),
+            group: None,
         });
         Ok(())
     }
@@ -324,9 +329,15 @@ impl NetClassHistory {
         let Some(step) = self.history.begin_step(undo) else {
             return false;
         };
-        let (id, stamp) = (step.id, step.stamp.carried_now(undo));
+        let (id, stamp, group) = (step.id, step.stamp.carried_now(undo), step.group);
         let classes = std::mem::replace(classes, step.classes);
-        self.history.finish_step(Step { id, classes, stamp }, undo);
+        let current = Step {
+            id,
+            classes,
+            stamp,
+            group,
+        };
+        self.history.finish_step(current, undo);
         true
     }
 

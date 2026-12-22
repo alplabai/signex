@@ -309,6 +309,38 @@ fn the_wires_section_shows_presets_and_a_typed_width() {
     }
 }
 
+/// The text the keypad's decimal key types into `field` on a comma layout,
+/// with "77" typed into it (#2182).
+fn keypad_decimal_typed(field: MultiField) -> String {
+    let mut ctx = mixed_ctx();
+    ctx.multi_draft = Some((field.clone(), "77".into()));
+    let messages = crate::keypad_probe::keypad_decimal_in(
+        || view_multi_selection(&ctx, Color::BLACK, Color::BLACK, Color::BLACK),
+        iced::Size::new(400.0, 2000.0),
+        "77",
+    );
+    crate::keypad_probe::last_typed(messages, |m| match m {
+        PanelMsg::MultiEdit(MultiEditMsg::DraftChanged(f, text)) if f == field => Some(text),
+        _ => None,
+    })
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in the
+/// labels' font size.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_font_size() {
+    let typed = keypad_decimal_typed(MultiField::LabelFontPt);
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in the
+/// wires' Exact Width.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_wire_width() {
+    let typed = keypad_decimal_typed(MultiField::WireWidth);
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}
+
 #[test]
 fn the_rule_filter_ignores_case_and_blanks() {
     let i18n = I18n::en_us();

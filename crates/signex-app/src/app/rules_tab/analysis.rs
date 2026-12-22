@@ -4,7 +4,7 @@
 //! `update` (never in `view`), each part again only when what it was
 //! computed from changed.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use signex_drc::{DrcRules, Effective, FlaggedRule, RuleResult, UserRule};
@@ -65,6 +65,9 @@ pub(crate) enum Checked {
         results: BTreeMap<String, RuleResult>,
         /// The written rules the run applied, by name.
         used: BTreeMap<String, UserRule>,
+        /// The rules the run could not check, by id (#4095): no finding of
+        /// theirs is a pass.
+        unchecked: BTreeSet<String>,
     },
 }
 
@@ -270,6 +273,7 @@ fn rules_checked(app: &Signex, id: ProjectId) -> Checked {
             .user_rules()
             .map(|r| (r.name.clone(), r.clone()))
             .collect(),
+        unchecked: done.report.rules_not_checked(),
     }
 }
 

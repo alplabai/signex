@@ -43,6 +43,8 @@ pub(super) struct Studio<'a> {
     pub project_id: ProjectId,
     pub tab: &'a BomStudioTab,
     pub tokens: &'a ThemeTokens,
+    /// The live text size (#4084).
+    pub scale: crate::styles::TextScale,
     pub i18n: &'a I18n,
     /// The project's variants besides Base.
     pub variants: &'a [String],
@@ -136,6 +138,7 @@ fn view_bom_studio_tab(app: &Signex, project_id: ProjectId) -> Element<'_, Messa
         project_id,
         tab,
         tokens,
+        scale: app.ui_state.text_scale,
         i18n,
         variants: project
             .map(|project| project.data.variant_definitions.as_slice())

@@ -93,13 +93,15 @@ group whole_struct 36
 group accessors 8
 
 # what: the open documents, their engines, ids, epochs and caches.
-# evidence: 107 on rv2/b01-i3734 (108 on #3775: two Export Job writes in
+# evidence: 106 on #4176 (revert's sheet take-back runs through
+#   DocumentState::discard_sheet_group_top, so its `engines.get_mut` went).
+#   107 on rv2/b01-i3734 (108 on #3775: two Export Job writes in
 #   output_job/document.rs became DocumentState ops, state/output_jobs.rs; the
 #   blocking Exclude save is test-only now, one write fewer). One of the 107 is
 #   in the `impl DocumentState` block of app/compiled_design/stale.rs, outside
 #   app/state/.
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 107
+group documents 106
 field documents document_ids
 field documents engines
 field documents boards
@@ -162,12 +164,15 @@ field dirty dirty_docs
 #   DocumentState literal of app/bootstrap/new.rs and changed only inside
 #   app/core/ports/admission/; the tickets' operations
 #   (app/core/ports/admission/tickets.rs) are called only from
-#   app/state/consent.rs.
+#   app/state/consent.rs. `run_sheets`, the open sheets a headless run's
+#   command client may read from memory, is built in that literal too and
+#   changed only by the `impl DocumentState` methods of app/state/run_sheets.rs.
 # principle: who may act is core state (ADR-0006 "Admission and confine
-#   (N12)": admission lives in the core).
+#   (N12)": admission lives in the core); what a run may read is its confine.
 group admission 0
 field admission admission
 field admission consents
+field admission run_sheets
 
 # what: the project histories and undo groups.
 # evidence: 17 on e72fe7d47, five of them in the `impl DocumentState` blocks of
@@ -183,14 +188,18 @@ field histories undo_depth
 
 # what: the agent journal, and the command refusal slot of the open and
 #   create commands (#4064; its writers are `impl DocumentState` methods).
-# evidence: 33 on 30d8fe0e024, mostly app/command/agent_edits/ (35 on
+# evidence: 31 with the refusal code carried by each outcome (#4132): a
+#   headless run's outcome is kept through DocumentState::keep_finished_edit.
+#   32 on #4176 (revert drops the client's label through
+#   DocumentState::settle_taken_group, so its `forget_step` call went).
+#   33 on 30d8fe0e024, mostly app/command/agent_edits/ (35 on
 #   0210bd8e81e; the agent-step records go through
 #   DocumentState::record_agent_step since #3895, so the copies in
 #   group_run.rs and single.rs went. 37 on e72fe7d47; run_with_reads runs
 #   through with_gui_reads, which already sets and clears
 #   `agent_edits.reads`, so its two copies of the write went, #3741).
 # principle: the agent journal is core state (ADR-0006 slice table, #2178).
-group agent_journal 33
+group agent_journal 31
 field agent_journal agent_edits
 field agent_journal command_refusal
 

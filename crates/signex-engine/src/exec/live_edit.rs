@@ -28,6 +28,22 @@ pub(crate) struct SetAsideEdit {
     opened: crate::provenance::StepMark,
 }
 
+/// What two moves of the sheet repaint together: both documents' parts, and
+/// one semantic patch when they agree, else the whole document.
+pub(crate) fn joined_patches(a: Option<PatchPair>, b: Option<PatchPair>) -> Option<PatchPair> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(PatchPair {
+            semantic: if a.semantic == b.semantic {
+                a.semantic
+            } else {
+                SemanticPatch::DocumentReplaced
+            },
+            document: a.document | b.document,
+        }),
+        (a, b) => a.or(b),
+    }
+}
+
 /// `current` with the fields `typed` changed from `base` set on it, so a
 /// change the drawing took since `base` is not overwritten. `None` when the
 /// result cannot be read back.
@@ -175,6 +191,10 @@ impl Engine {
 
     /// Land a drawing set aside by [`Engine::set_aside_live_edit`] as its own
     /// step, when it still exists. The patch covers `undone` and the edit.
+    /// Never `Err`: the undo has already moved the sheet, so a value the
+    /// sheet refuses (a drawing the undo locked) is dropped with a notice,
+    /// as a value whose drawing went is (#4176). The refused edit changed
+    /// nothing.
     pub(crate) fn land_set_aside_edit(
         &mut self,
         typed: Option<SetAsideEdit>,
@@ -208,7 +228,7 @@ impl Engine {
             return Ok(undone);
         }
         let landed = if self.history_suppressed || self.transaction.is_some() {
-            self.execute(Command::UpdateSchDrawing { drawing })?
+            self.execute(Command::UpdateSchDrawing { drawing })
         } else {
             // Record it under the time the person opened it, so the request
             // that discarded does not take it as its own (#3067).
@@ -216,23 +236,21 @@ impl Engine {
             self.history_suppressed = true;
             let result = self.execute(Command::UpdateSchDrawing { drawing });
             self.history_suppressed = false;
-            let landed = result?;
-            if let Some(patch) = landed.patch_pair {
+            if let Ok(landed) = &result
+                && let Some(patch) = landed.patch_pair
+            {
                 self.record_history_opened(before, patch, None, Some(opened));
             }
-            landed
+            result
         };
-        Ok(match (undone, landed.patch_pair) {
-            (Some(a), Some(b)) => Some(PatchPair {
-                semantic: if a.semantic == b.semantic {
-                    a.semantic
-                } else {
-                    SemanticPatch::DocumentReplaced
-                },
-                document: a.document | b.document,
-            }),
-            (a, b) => a.or(b),
-        })
+        let landed = match landed {
+            Ok(landed) => landed.patch_pair,
+            Err(_) => {
+                self.notices.push(EngineNotice::TypedDrawingEditRefused);
+                None
+            }
+        };
+        Ok(joined_patches(undone, landed))
     }
 
     /// [`Engine::serialize_with_extents`] of the sheet without an open
@@ -578,5 +596,174 @@ mod tests {
             engine.take_notices(),
             vec![EngineNotice::TypedDrawingEditDropped]
         );
+    }
+
+    /// A saved sheet whose rectangle is locked, a step (in `group`) that
+    /// unlocks it, and a size typed into it after that step: the discard of
+    /// the step locks it again, so the typed size cannot land (#4176).
+    fn typed_after_an_unlock(group: Option<crate::UndoGroupId>) -> Engine {
+        use signex_types::schematic::{SelectedItem, SelectedKind};
+        let id = uuid::Uuid::now_v7();
+        let mut drawing = rect(id, 20.0);
+        if let SchDrawing::Rect { locked, .. } = &mut drawing {
+            *locked = true;
+        }
+        let mut sheet = test_sheet();
+        sheet.drawings.push(drawing);
+        let mut engine = Engine::new(sheet).unwrap();
+        engine.mark_saved();
+        let unlock = Command::SetItemLocked {
+            item: SelectedItem::new(id, SelectedKind::Drawing),
+            locked: false,
+        };
+        engine.execute_batch_grouped([unlock], group).unwrap();
+        engine.preview_drawing(rect(id, 30.0)).unwrap();
+        engine
+    }
+
+    fn is_locked(engine: &Engine) -> bool {
+        match &engine.document().drawings[0] {
+            SchDrawing::Rect { locked, .. } => *locked,
+            other => panic!("not a rectangle: {other:?}"),
+        }
+    }
+
+    /// What a discard of [`typed_after_an_unlock`]'s step leaves: the step
+    /// is gone with nothing to redo, the drawing is locked at its old size,
+    /// no typed step landed, and the dropped value is reported.
+    fn dropped_after_the_discard(engine: &mut Engine, revision: u64) {
+        assert!(is_locked(engine), "the unlock is gone");
+        assert_eq!(right(engine), 20.0, "the typed size was dropped");
+        assert_eq!(engine.live_edit_drawing(), None);
+        assert!(!engine.can_undo(), "neither the step nor a typed step");
+        assert!(!engine.can_redo());
+        assert_ne!(engine.revision(), revision, "the sheet moved");
+        assert_eq!(
+            engine.take_notices(),
+            vec![EngineNotice::TypedDrawingEditRefused]
+        );
+    }
+
+    /// #4176: the group's discard undoes and drops the step before the typed
+    /// value tries to land; a lock that refuses the value drops it with a
+    /// notice, and the discard reports what it did. Fails on 0cdcb55ef: the
+    /// discard returns `Err(ItemLocked)` with the step already gone.
+    #[test]
+    fn a_discard_whose_typed_value_meets_a_lock_drops_it_with_a_notice() {
+        let group = crate::UndoGroupId::new(13);
+        let mut engine = typed_after_an_unlock(Some(group));
+        let revision = engine.revision();
+        let discarded = engine.discard_undo_group_top(group);
+        assert!(matches!(discarded, Ok(Some(_))), "{discarded:?}");
+        dropped_after_the_discard(&mut engine, revision);
+    }
+
+    /// #4176: the same through the discard of a step without a group.
+    /// Fails on 0cdcb55ef as the grouped one does.
+    #[test]
+    fn a_plain_discard_whose_typed_value_meets_a_lock_drops_it_with_a_notice() {
+        let mut engine = typed_after_an_unlock(None);
+        let revision = engine.revision();
+        let discarded = engine.discard_undo_top();
+        assert!(matches!(discarded, Ok(Some(_))), "{discarded:?}");
+        dropped_after_the_discard(&mut engine, revision);
+    }
+
+    /// #4176's test seam: the next discard undoes and drops its step, then
+    /// reads as an error, once; the discard after it is plain. Fails on
+    /// 0cdcb55ef, which has no `fail_next_discard`.
+    #[test]
+    fn a_planted_discard_fault_fails_the_next_discard_once() {
+        let (mut engine, _) = engine();
+        let group = crate::UndoGroupId::new(15);
+        let paper = Command::SetPaperSize {
+            paper_size: "A3".into(),
+        };
+        engine
+            .execute_batch_grouped([place_no_connect()], Some(group))
+            .unwrap();
+        engine.execute_batch_grouped([paper], Some(group)).unwrap();
+        engine.fail_next_discard();
+        let revision = engine.revision();
+
+        assert!(engine.discard_undo_group_top(group).is_err());
+        assert_ne!(engine.revision(), revision, "the sheet moved");
+        assert_eq!(engine.document().paper_size, "A4", "the top step went");
+        assert_eq!(engine.document().no_connects.len(), 1);
+        assert!(!engine.can_redo(), "and was dropped");
+        assert_eq!(engine.next_undo_group(), Some(group));
+
+        assert!(engine.discard_undo_group_top(group).unwrap().is_some());
+        assert!(engine.document().no_connects.is_empty());
+        assert!(!engine.holds_group(group));
+    }
+
+    /// A sheet holding two steps of `group` and a size typed into its
+    /// rectangle after them.
+    fn two_group_steps_and_a_typed_size(group: crate::UndoGroupId) -> Engine {
+        let (mut engine, id) = engine();
+        let paper = Command::SetPaperSize {
+            paper_size: "A3".into(),
+        };
+        engine
+            .execute_batch_grouped([place_no_connect()], Some(group))
+            .unwrap();
+        engine.execute_batch_grouped([paper], Some(group)).unwrap();
+        engine.preview_drawing(rect(id, 30.0)).unwrap();
+        engine
+    }
+
+    /// #4176: the group's every step goes in one discard and the
+    /// typed size lands once, on top, after the last of them. Fails on
+    /// 02d802e1a, which has no `discard_undo_group`; there, the per-step
+    /// discard lands the typed size after the first step, on top of the
+    /// second, which stays.
+    #[test]
+    fn a_group_discard_lands_the_typed_value_after_every_step_of_the_group() {
+        let group = crate::UndoGroupId::new(17);
+        let mut engine = two_group_steps_and_a_typed_size(group);
+
+        assert!(engine.discard_undo_group(group).unwrap().is_some());
+        assert!(!engine.holds_group(group), "both steps are gone");
+        assert_eq!(engine.document().paper_size, "A4");
+        assert!(engine.document().no_connects.is_empty());
+        assert_eq!(right(&engine), 30.0, "the typed size landed");
+        assert_eq!(engine.live_edit_drawing(), None);
+        assert_eq!(engine.history.undo_len(), 1, "as the one step left");
+        assert!(!engine.can_redo());
+        engine.undo().unwrap();
+        assert_eq!(right(&engine), 20.0);
+    }
+
+    /// The per-step discard keeps what it did: one step goes, and the typed
+    /// size lands on top of the group's step left under it.
+    #[test]
+    fn a_per_step_discard_lands_the_typed_value_over_the_rest_of_the_group() {
+        let group = crate::UndoGroupId::new(19);
+        let mut engine = two_group_steps_and_a_typed_size(group);
+
+        assert!(engine.discard_undo_group_top(group).unwrap().is_some());
+        assert_eq!(engine.next_undo_group(), None, "the typed step is on top");
+        assert!(engine.holds_group(group), "the first step under it");
+        assert_eq!(right(&engine), 30.0);
+    }
+
+    /// #4176's seam in the group discard: the planted fault fires after the
+    /// first step went, the typed size lands, and the rest of the group
+    /// stays. Fails on 02d802e1a, which has no `discard_undo_group`.
+    #[test]
+    fn a_planted_fault_stops_the_group_discard_after_its_first_step() {
+        let group = crate::UndoGroupId::new(21);
+        let mut engine = two_group_steps_and_a_typed_size(group);
+        engine.fail_next_discard();
+        let revision = engine.revision();
+
+        assert!(engine.discard_undo_group(group).is_err());
+        assert_ne!(engine.revision(), revision, "the sheet moved");
+        assert_eq!(engine.document().paper_size, "A4", "the top step went");
+        assert_eq!(engine.document().no_connects.len(), 1, "the first stays");
+        assert!(engine.holds_group(group));
+        assert_eq!(right(&engine), 30.0, "the typed size landed");
+        assert!(!engine.can_redo());
     }
 }

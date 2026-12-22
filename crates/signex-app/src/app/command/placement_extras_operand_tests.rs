@@ -140,6 +140,107 @@ fn place_design_block_off_the_grid_is_refused_and_places_nothing() {
     assert!(doc(&app).wires.is_empty());
 }
 
+/// A headless run whose project has a sheet outside its folders refuses a
+/// design block whole: the reason names the sheet and its folder, none of
+/// its content, and no open sheet changes.
+#[test]
+fn place_design_block_meeting_a_sheet_outside_the_run_is_refused_whole() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let block = write_block(dir.path());
+    let mut app = super::project_name_tests::project_app(&dir);
+    app.limit_reads_to_run_folders(|path| !path.ends_with("child.snxsch"));
+    let before = app.document_state.open_documents_snapshot();
+    let operands = [format!("path={}", block.display()), "at=50.8,50.8".into()];
+
+    let reason = refusal(run(&mut app, "place_design_block", &operands));
+
+    assert!(
+        reason.contains("child.snxsch is outside the folders"),
+        "{reason}"
+    );
+    assert!(reason.contains("--allow-path"), "{reason}");
+    assert!(
+        !reason.contains("VCC") && !reason.contains("#PWR01"),
+        "{reason}"
+    );
+    assert_eq!(app.document_state.open_documents_snapshot(), before);
+
+    // Every folder given: the block is placed as in the window.
+    app.limit_reads_to_run_folders(|_| true);
+    let answer = answered(run(&mut app, "place_design_block", &operands));
+    assert_eq!(answer, json!({"placed": 3, "skipped_sheet_symbols": 0}));
+}
+
+/// A snippet is placed as a design block is, and refused whole the same
+/// way beside a sheet outside the run's folders.
+#[test]
+fn place_snippet_meeting_a_sheet_outside_the_run_is_refused_whole() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let snippets = dir.path().join("snippets");
+    std::fs::create_dir_all(&snippets).expect("the snippets folder");
+    let block = write_block(dir.path());
+    std::fs::copy(&block, snippets.join("ldo.snxsch")).expect("the snippet");
+    let mut app = super::project_name_tests::project_app(&dir);
+    app.limit_reads_to_run_folders(|path| !path.ends_with("child.snxsch"));
+    let before = app.document_state.open_documents_snapshot();
+    let operands = ["name=ldo".to_string(), "at=50.8,50.8".into()];
+
+    let reason = refusal(run(&mut app, "place_snippet", &operands));
+
+    assert!(
+        reason.contains("child.snxsch is outside the folders"),
+        "{reason}"
+    );
+    assert!(
+        !reason.contains("VCC") && !reason.contains("#PWR01"),
+        "{reason}"
+    );
+    assert_eq!(app.document_state.open_documents_snapshot(), before);
+
+    app.limit_reads_to_run_folders(|_| true);
+    let answer = answered(run(&mut app, "place_snippet", &operands));
+    assert_eq!(answer["placed"], 3, "{answer}");
+}
+
+/// The dialog's read: a seed refused for a sheet outside the run puts no
+/// block on the cursor, keeps no numbers and changes no open sheet; the
+/// notice says why.
+#[test]
+fn a_design_block_read_refused_outside_the_run_arms_nothing() {
+    use crate::app::handlers::paste::PasteSeed;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let block = write_block(dir.path());
+    let mut app = app_in(dir.path(), empty_sheet());
+    let target = dir.path().join("main.snxsch");
+    let epoch = app.interaction_state.placement_epoch;
+    let why = "/w/z.snxsch is outside the folders this run was given";
+    let seed = PasteSeed {
+        failed: true,
+        outside: Some(why.to_owned()),
+        ..PasteSeed::default()
+    };
+    let read = PlacementExtrasMsg::DesignBlockRead {
+        path: block,
+        target,
+        epoch,
+        sheet: Ok(std::sync::Arc::new(empty_sheet())),
+        seed: Some(std::sync::Arc::new(seed)),
+    };
+    let before = app.document_state.open_documents_snapshot();
+
+    let _ = app.update(Message::Edit(EditMsg::Extras(read)));
+
+    assert_eq!(
+        app.interaction_state.placement_epoch, epoch,
+        "nothing armed"
+    );
+    assert!(app.interaction_state.paste_counters.is_none());
+    assert_eq!(app.document_state.open_documents_snapshot(), before);
+    let notice = app.document_view.error_notice.as_ref().expect("a notice");
+    let detail = notice.detail.render_en_us();
+    assert!(detail.contains(why), "{detail}");
+}
+
 #[test]
 fn place_design_block_of_a_missing_file_is_refused() {
     let dir = tempfile::tempdir().expect("tempdir");

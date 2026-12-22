@@ -623,7 +623,7 @@ fn load_or_activate_project(
     // hardware that does GB/s), so six libraries are embarrassingly
     // parallel. `request_mount` already recorded each path as pending
     // inside `auto_mount_project_libraries`, so no path spawns twice.
-    let mount_tasks = crate::library::mount::spawn_pending_mounts(outcome.pending);
+    let mount_tasks = app.spawn_library_mounts(outcome.pending);
     // Probe the project's volume once, off-thread (#694); `update` only
     // stores the answer on the project.
     let case_probe = crate::app::state::project_case::spawn_case_probe(

@@ -477,11 +477,11 @@ fn notice_choice_effects<'a>(
         .map(|(label, effect)| (t!(i18n, label), t!(i18n, effect)))
         .collect();
     // The choice column is as wide as its longest label.
-    let family = signex_types::font::nonblank_family(&ctx.ui_font_name);
+    let family = Some(ctx.ui_font_name.as_str());
     let key_w = pairs
         .iter()
         .map(|(label, _)| {
-            signex_types::font::estimate_text_width_px(&label.to_string(), TS.body, family)
+            signex_widgets::ui_font::estimate_ui_text_width_px(&label.to_string(), TS.body, family)
         })
         .fold(0.0, f32::max)
         .ceil();

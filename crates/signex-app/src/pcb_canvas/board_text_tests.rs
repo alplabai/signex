@@ -504,49 +504,23 @@ fn panned_texts_match_a_fresh_build_on_the_gpu() {
     );
 }
 
-/// The software renderer's picture of `element` on a `VIEW`-sized window.
-fn software_pixels(element: iced::Element<'_, crate::app::Message>) -> Vec<u8> {
-    use iced::advanced::Renderer as _;
-    use iced::advanced::renderer::Headless as _;
-    use iced_runtime::UserInterface;
-    use iced_runtime::user_interface::Cache;
-    let window = VIEW.size();
-    let mut renderer = crate::layout_probe::headless_renderer();
-    let mut ui = UserInterface::build(element, window, Cache::default(), &mut renderer);
-    renderer.reset(Rectangle::with_size(window));
-    ui.draw(
-        &mut renderer,
-        &iced::Theme::Dark,
-        &iced::advanced::renderer::Style {
-            text_color: iced::Color::WHITE,
-        },
-        iced::mouse::Cursor::Unavailable,
-    );
-    let iced::Renderer::Secondary(software) = &mut renderer else {
-        panic!("the probe renderer is the software one");
-    };
-    software.screenshot(
-        iced::Size::new(window.width as u32, window.height as u32),
-        1.0,
-        iced::Color::BLACK,
-    )
-}
-
 /// The same check on the software renderer, the fallback without a GPU.
 #[test]
 fn panned_texts_match_a_fresh_build_on_the_software_renderer() {
     use iced::widget::canvas;
+
+    use crate::layout_probe::software_pixels;
     let pcb = many_texts_canvas();
     let layer =
         |pcb| -> iced::Element<'_, crate::app::Message> { BoardTextLayer::new(pcb, 1.0).into() };
-    let _ = software_pixels(layer(&pcb));
+    let _ = software_pixels(layer(&pcb), VIEW.size());
     pcb.camera.borrow_mut().pan(3.0, 2.0);
-    let _ = software_pixels(layer(&pcb));
+    let _ = software_pixels(layer(&pcb), VIEW.size());
     let built = pcb.texts.borrow().as_ref().map(|r| r.built);
     let mut moved = Vec::new();
     for (dx, dy) in PANS {
         pcb.camera.borrow_mut().pan(dx, dy);
-        moved = software_pixels(layer(&pcb));
+        moved = software_pixels(layer(&pcb), VIEW.size());
     }
     assert_eq!(
         pcb.texts.borrow().as_ref().map(|r| r.built),
@@ -557,7 +531,7 @@ fn panned_texts_match_a_fresh_build_on_the_software_renderer() {
         .width(iced::Length::Fill)
         .height(iced::Length::Fill)
         .boxed();
-    let fresh = software_pixels(fresh);
+    let fresh = software_pixels(fresh, VIEW.size());
     assert!(
         fresh.chunks(4).any(|p| p[..3] != fresh[..3]),
         "the texts are drawn"

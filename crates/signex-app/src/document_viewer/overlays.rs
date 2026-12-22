@@ -4,13 +4,20 @@
 //! viewer holds no language.
 
 use signex_i18n::I18n;
-use signex_types::theme::{CanvasColors, ThemeId, canvas_colors, theme_tokens};
+use signex_types::theme::{CanvasColors, ThemeId, theme_tokens};
 
 use super::ViewedDocument;
 use super::highlight::highlight_boxes;
 use super::program::ViewCamera;
 use crate::canvas_overlays::{OverlayLayer, ScreenOverlay};
 use crate::extension::points::CanvasOverlay;
+use crate::styles::ti;
+use crate::styles::tokens::relative_luminance;
+
+/// Relative luminance (WCAG) under which a canvas paper is dark: the
+/// light / dark split the app's other luminance checks use
+/// (`styles::dialog_parts::violet_pair`, the schematic marker stroke).
+const DARK_PAPER_LUMINANCE: f32 = 0.5;
 
 /// `overlays` on the screen under `camera`. An object ghost sits on the box
 /// the highlight of that object has.
@@ -29,10 +36,11 @@ pub(super) fn placed(
     crate::canvas_overlays::place(&layer.inputs, object_box, to_screen, &layer.ink)
 }
 
-/// The theme the canvas `colors` belong to: the dark one when its paper is,
-/// else the light one.
+/// The theme the canvas `colors` belong to: the dark one when its paper is
+/// dark (relative luminance under [`DARK_PAPER_LUMINANCE`]), whatever theme
+/// the paper comes from, else the light one.
 pub(super) fn theme_of(colors: &CanvasColors) -> ThemeId {
-    if colors.paper == canvas_colors(ThemeId::GraphiteDark).paper {
+    if relative_luminance(ti(colors.paper)) < DARK_PAPER_LUMINANCE {
         ThemeId::GraphiteDark
     } else {
         ThemeId::GraphiteLight

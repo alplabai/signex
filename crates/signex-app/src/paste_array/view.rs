@@ -12,6 +12,7 @@ use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::enable_section::EnableSection;
+use signex_widgets::numpad_point::numpad_point;
 use signex_widgets::property_illustration::{Anchor, Fit, Metrics, property_illustration};
 use signex_widgets::{raw, text, text_input};
 
@@ -326,13 +327,16 @@ fn drawing_edit_input<'a>(
                 .color(ink),
         );
     }
-    container(field_frame(
+    let edit = container(field_frame(
         line,
         state.invalid_field() == Some(field),
         tokens,
     ))
     .width(TS.body * DRAWING_EDIT_EM)
-    .boxed()
+    .boxed();
+    // A spacing is a length: the keypad's decimal key types `.` on a comma
+    // layout too (#2182). Copies and Step are whole numbers.
+    if unit { numpad_point(edit) } else { edit }
 }
 
 /// Where the input of a value typed on the drawing goes, in a drawing of
@@ -422,8 +426,10 @@ fn layout_group<'a>(
     ))
     .width(SHORT_FIELD_W)
     .boxed();
+    // The spacings are lengths: the keypad's decimal key types `.` on a
+    // comma layout too (#2182).
     let spacing = row![
-        field(
+        numpad_point(field(
             Some(t!(i18n, ids::PASTE_ARRAY_AXIS_X)),
             &state.x_spacing,
             unit(),
@@ -431,8 +437,8 @@ fn layout_group<'a>(
             submit.clone(),
             bad == Some(PasteArrayField::XSpacing),
             tokens,
-        ),
-        field(
+        )),
+        numpad_point(field(
             Some(t!(i18n, ids::PASTE_ARRAY_AXIS_Y)),
             &state.y_spacing,
             unit(),
@@ -440,7 +446,7 @@ fn layout_group<'a>(
             submit,
             bad == Some(PasteArrayField::YSpacing),
             tokens,
-        ),
+        )),
     ]
     .spacing(SP.m)
     .boxed();
@@ -845,6 +851,63 @@ mod tests {
                 .step_label
                 .is_none()
         );
+    }
+
+    /// The spacing a `XSpacingChanged` / `YSpacingChanged` in `messages`
+    /// types last.
+    fn typed_spacing(messages: Vec<PasteArrayMsg>) -> String {
+        crate::keypad_probe::last_typed(messages, |m| match m {
+            PasteArrayMsg::XSpacingChanged(text) | PasteArrayMsg::YSpacingChanged(text) => {
+                Some(text)
+            }
+            _ => None,
+        })
+    }
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in the
+    /// X spacing field.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_the_x_spacing() {
+        use crate::keypad_probe::keypad_decimal_in;
+        let en = I18n::en_us();
+        let tokens = theme_tokens(ThemeId::GraphiteLight);
+        let mut s = state();
+        s.x_spacing = "77".into();
+        let typed = typed_spacing(keypad_decimal_in(|| view(&s, &tokens, &en), WINDOW, "77"));
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+    }
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in the
+    /// Y spacing field.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_the_y_spacing() {
+        use crate::keypad_probe::keypad_decimal_in;
+        let en = I18n::en_us();
+        let tokens = theme_tokens(ThemeId::GraphiteLight);
+        let mut s = state();
+        s.y_spacing = "78".into();
+        let typed = typed_spacing(keypad_decimal_in(|| view(&s, &tokens, &en), WINDOW, "78"));
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+    }
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in a
+    /// spacing typed on the drawing.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_a_spacing_on_the_drawing() {
+        use crate::keypad_probe::keypad_decimal_in_last;
+        let en = I18n::en_us();
+        let tokens = theme_tokens(ThemeId::GraphiteLight);
+        let mut s = state();
+        s.x_spacing = "77".into();
+        s.start_preview_edit(PasteArrayField::XSpacing);
+        assert_eq!(
+            inputs_showing(&s, "77").len(),
+            2,
+            "the field and the drawing"
+        );
+        let messages = keypad_decimal_in_last(|| view(&s, &tokens, &en), WINDOW, "77");
+        let typed = typed_spacing(messages);
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
     }
 
     #[test]

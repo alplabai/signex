@@ -84,6 +84,9 @@ pub struct UpdatePcbCore {
 pub(crate) struct UpdatePcbRun {
     pub(crate) core: UpdatePcbCore,
     pub(crate) call: UpdatePcbJob,
+    /// The run opened the project's closed board behind the person's tab
+    /// (#2984): its answer names it in `left_in_place` (#4078).
+    pub(crate) opened_board: bool,
 }
 
 /// The Update PCB dialog, while open: the shared core, which it reaches

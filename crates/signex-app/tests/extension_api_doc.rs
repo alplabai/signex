@@ -71,6 +71,7 @@ const ENUMS: &[(&str, &str)] = &[
         include_str!("../src/kit/chrome_faces/graphite.rs"),
     ),
     ("PipMark", include_str!("../src/kit/check_pip.rs")),
+    ("LegendGlyph", include_str!("../src/kit/canvas_legend.rs")),
     (
         "PanelTabStrip",
         include_str!("../src/extension/points/panels.rs"),

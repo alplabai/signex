@@ -12,6 +12,7 @@ use signex_app::headless::{
 
 use crate::policy::{Approved, Policy};
 use crate::protocol::Request;
+use crate::scrub::keep_documents_inside;
 use signex_app::keymap::capability::capability_of;
 
 /// The files the `document` operands of `approved` name, resolved by the app
@@ -84,6 +85,31 @@ pub fn named_document_paths(
     Ok(paths)
 }
 
+/// The reading queries whose `sheets` are the project's own sheet list, not
+/// sheets the call changed: limited by the run's folders, not by what the call
+/// named (#4186, #4187, docs/DECISIONS.md).
+pub(crate) const PROJECT_SHEET_LISTS: &[&str] = &["document_info", "project_settings"];
+
+/// The `sheets` scrub of the answer of `command`, in a headless and an
+/// attached run alike: [`scrub_sheets`] for every command but those of
+/// [`PROJECT_SHEET_LISTS`], whose top-level `sheets` keep the entries
+/// `inside` the run's folders ([`Policy::shows`]).
+pub(crate) fn scrub_answer_sheets(
+    command: &str,
+    data: &mut Value,
+    named: &[PathBuf],
+    inside: &dyn Fn(&str) -> bool,
+) {
+    if !PROJECT_SHEET_LISTS.contains(&command) {
+        scrub_sheets(data, named);
+        return;
+    }
+    scrub_step_sheets(data, named);
+    if let Some(Value::Array(sheets)) = data.get_mut("sheets") {
+        keep_documents_inside(sheets, inside);
+    }
+}
+
 /// Keep, in the `sheets` list of an `apply_edits` or `revert` answer, only the
 /// entries for documents this call named itself (`named`, already confined),
 /// compared by full resolved path (`path`, as the app holds the sheet): the
@@ -92,6 +118,14 @@ pub fn named_document_paths(
 /// closed: an entry with no `path`, or none named, is dropped. The same
 /// holds for the other sheets each edit of `edit_steps` lists (#4132).
 pub(crate) fn scrub_sheets(data: &mut Value, named: &[PathBuf]) {
+    scrub_step_sheets(data, named);
+    if let Some(Value::Array(sheets)) = data.get_mut("sheets") {
+        keep_named(sheets, named);
+    }
+}
+
+/// The `sheets` of each `edit_steps` entry, kept as [`scrub_sheets`] keeps.
+fn scrub_step_sheets(data: &mut Value, named: &[PathBuf]) {
     if let Some(Value::Array(steps)) = data.get_mut("edit_steps") {
         for step in steps {
             if let Some(Value::Array(sheets)) = step.get_mut("sheets") {
@@ -99,10 +133,6 @@ pub(crate) fn scrub_sheets(data: &mut Value, named: &[PathBuf]) {
             }
         }
     }
-    let Some(Value::Array(sheets)) = data.get_mut("sheets") else {
-        return;
-    };
-    keep_named(sheets, named);
 }
 
 /// Keep the entries of `sheets` whose `path` is one of `named`.
@@ -160,6 +190,7 @@ mod tests {
     use crate::input::Limits;
     use crate::protocol::request_from_args;
     use serde_json::json;
+    use signex_app::command::catalog::{PathKey, metadata_for_str};
     use signex_app::keymap::capability::Capability;
 
     fn policy() -> Policy {
@@ -335,5 +366,117 @@ mod tests {
         let mut none = json!({"changed": false});
         scrub_sheets(&mut none, &named);
         assert_eq!(none, json!({"changed": false}));
+    }
+
+    /// A folder inside the run (its root) with two sheets on disk, and a
+    /// sheet path outside it.
+    fn run_with_sheets() -> (
+        tempfile::TempDir,
+        tempfile::TempDir,
+        Vec<PathBuf>,
+        [String; 3],
+    ) {
+        let (inside, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let root = canonical(inside.path()).unwrap();
+        let (a, b) = (root.join("a.snxsch"), root.join("b.snxsch"));
+        for file in [&a, &b] {
+            std::fs::write(file, "x").unwrap();
+        }
+        let elsewhere = canonical(outside.path()).unwrap().join("c.snxsch");
+        let texts = [&a, &b, &elsewhere].map(|path| path.display().to_string());
+        (inside, outside, vec![root], texts)
+    }
+
+    /// #4186: a project's `document_info` lists its sheets inside the run's
+    /// folders, though the call named only the project; a sheet outside them,
+    /// or one that names no `path`, is not listed.
+    #[test]
+    fn a_projects_sheet_list_is_limited_by_the_runs_folders_not_by_the_call() {
+        let (_inside, _outside, roots, [a, b, elsewhere]) = run_with_sheets();
+        let policy = policy();
+        let inside = |text: &str| policy.shows(text, &roots);
+        let project = roots[0].join("demo.snxprj");
+        let mut data = json!({"kind": "project", "sheets": [
+            {"name": "a", "path": a, "loaded": true},
+            {"name": "b", "path": b, "loaded": false},
+            {"name": "c", "path": elsewhere, "loaded": false},
+            {"name": "d", "path": null, "loaded": true},
+        ]});
+        scrub_answer_sheets("document_info", &mut data, &[project], &inside);
+        assert_eq!(
+            data["sheets"],
+            json!([
+                {"name": "a", "path": a, "loaded": true},
+                {"name": "b", "path": b, "loaded": false},
+            ])
+        );
+    }
+
+    /// #4187: `project_settings`' sheets follow the same folder rule: a
+    /// sheet inside the run's folders is listed by its `path`, though the call
+    /// named only the project; one outside them is not.
+    #[test]
+    fn project_settings_sheets_are_limited_by_the_runs_folders_not_by_the_call() {
+        let (_inside, _outside, roots, [a, _, elsewhere]) = run_with_sheets();
+        let policy = policy();
+        let inside = |text: &str| policy.shows(text, &roots);
+        let project = roots[0].join("demo.snxprj");
+        let mut data = json!({"sheets": [
+            {"page": 1, "file": "a.snxsch", "path": a},
+            {"page": 2, "file": "c.snxsch", "path": elsewhere},
+        ]});
+        scrub_answer_sheets("project_settings", &mut data, &[project], &inside);
+        assert_eq!(
+            data["sheets"],
+            json!([{"page": 1, "file": "a.snxsch", "path": a}])
+        );
+    }
+
+    /// #4186: a listing judges where a sheet is, not its size: a sheet over
+    /// the run's file size cap is still listed.
+    #[test]
+    fn a_sheet_over_the_size_cap_is_still_listed() {
+        let (_inside, _outside, roots, [a, _, _]) = run_with_sheets();
+        let mut policy = policy();
+        policy.limits.max_file_bytes = 0;
+        let inside = |text: &str| policy.shows(text, &roots);
+        let mut data = json!({"sheets": [{"path": a}]});
+        scrub_answer_sheets("document_info", &mut data, &[], &inside);
+        assert_eq!(data["sheets"], json!([{"path": a}]));
+    }
+
+    /// #4186: each exempted query is a catalog command whose row declares
+    /// `sheets` as a sheet list, so the attached scrub judges it too.
+    #[test]
+    fn every_project_sheet_list_is_a_catalog_command_declaring_its_sheets() {
+        for id in PROJECT_SHEET_LISTS {
+            let command = metadata_for_str(id).expect("a catalog command");
+            let sheets = PathKey::sheets("sheets");
+            assert!(command.path_keys.contains(&sheets), "{id}");
+        }
+    }
+
+    /// #4186: every other command, one the catalog does not know included,
+    /// keeps the named-only default: a sheet inside the run's folders that the
+    /// call did not name is not listed, at the top or under `edit_steps`.
+    #[test]
+    fn every_other_commands_sheets_keep_only_what_the_call_named() {
+        let (_inside, _outside, roots, [a, b, elsewhere]) = run_with_sheets();
+        let policy = policy();
+        let inside = |text: &str| policy.shows(text, &roots);
+        let named = [PathBuf::from(&a)];
+        let listed = json!([{"path": a}, {"path": b}, {"path": elsewhere}]);
+        for command in ["apply_edits", "revert", "a_command_added_later"] {
+            let mut data = json!({"sheets": listed, "edit_steps": [{"sheets": listed}]});
+            scrub_answer_sheets(command, &mut data, &named, &inside);
+            assert_eq!(data["sheets"], json!([{"path": a}]), "{command}");
+            let step = &data["edit_steps"][0]["sheets"];
+            assert_eq!(step, &json!([{"path": a}]), "{command}");
+        }
+        // A project's sheet list keeps the named-only rule under `edit_steps`.
+        let mut info = json!({"sheets": listed, "edit_steps": [{"sheets": listed}]});
+        scrub_answer_sheets("document_info", &mut info, &named, &inside);
+        assert_eq!(info["sheets"], json!([{"path": a}, {"path": b}]));
+        assert_eq!(info["edit_steps"][0]["sheets"], json!([{"path": a}]));
     }
 }

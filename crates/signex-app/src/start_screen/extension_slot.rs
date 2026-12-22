@@ -20,7 +20,7 @@ pub(super) fn home_top<'a>(
     i18n: &'a I18n,
     extensions: &'a ExtensionHost,
 ) -> Vec<Element<'a, Message>> {
-    let cx = ViewContext::new(tokens, i18n);
+    let cx = ViewContext::new(tokens, i18n, extensions.agent_connections());
     extensions
         .view_start_screen_slot(StartScreenSlot::HomeTop, cx)
         .into_iter()
@@ -36,7 +36,7 @@ pub(super) fn home_end<'a>(
     i18n: &'a I18n,
     extensions: &'a ExtensionHost,
 ) -> Vec<Element<'a, Message>> {
-    let cx = ViewContext::new(tokens, i18n);
+    let cx = ViewContext::new(tokens, i18n, extensions.agent_connections());
     extensions
         .view_start_screen_slot(StartScreenSlot::HomeEnd, cx)
         .into_iter()

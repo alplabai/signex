@@ -83,6 +83,22 @@ impl FullWindowSurfaceKind {
     }
 }
 
+/// The payload of the `Message::Extension` a full-window surface's `update`
+/// receives when it stops being on screen, by any leave or by another
+/// surface replacing it (#4178). Only the application makes one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct FullWindowSurfaceLeft {
+    /// The surface that is no longer on screen.
+    pub surface: FullWindowSurfaceKind,
+}
+
+impl FullWindowSurfaceLeft {
+    pub(crate) fn new(surface: FullWindowSurfaceKind) -> Self {
+        Self { surface }
+    }
+}
+
 /// One registered surface and its view hooks.
 struct SurfaceEntry {
     kind: FullWindowSurfaceKind,

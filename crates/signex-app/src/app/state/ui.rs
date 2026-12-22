@@ -144,6 +144,10 @@ pub struct UiState {
     /// dropped when it closes (#1887). Read
     /// through [`Self::device_px_per_logical_px`].
     pub window_os_scales: std::collections::HashMap<iced::window::Id, f32>,
+    /// The text pointer on Windows and the cursors made for the window
+    /// scales (#4194); read through [`Self::text_pointer_for`]. Boxed to keep
+    /// `UiState` under its size ceiling.
+    pub text_pointer: Box<crate::chrome::text_pointer::TextPointer>,
     /// Size of every undocked tab window, kept so its dropdown and context
     /// menu are placed inside it, not inside the main window (#1910).
     pub undocked_window_sizes: std::collections::HashMap<iced::window::Id, (f32, f32)>,

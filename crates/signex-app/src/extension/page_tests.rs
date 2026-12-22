@@ -119,6 +119,7 @@ fn cx(app: &Signex) -> ViewContext<'_> {
     ViewContext::new(
         &app.document_view.panel_ctx.tokens,
         app.ui_state.i18n.as_ref(),
+        app.extensions.agent_connections(),
     )
 }
 
@@ -205,7 +206,8 @@ fn close_project(app: &mut Signex) {
 fn the_page_is_editor_by_default() {
     let i18n = signex_i18n::I18n::en_us();
     let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
-    assert_eq!(ViewContext::new(&tokens, &i18n).page, Page::Editor);
+    let off = crate::extension::AgentConnections::default();
+    assert_eq!(ViewContext::new(&tokens, &i18n, off).page, Page::Editor);
     assert_eq!(Page::default(), Page::Editor);
 }
 

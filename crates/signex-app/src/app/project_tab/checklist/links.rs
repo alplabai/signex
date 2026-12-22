@@ -253,14 +253,14 @@ fn not_opened(path: &Path) -> Translatable {
 /// it read, `Some(Some(why))` when it failed.
 fn read_finished(message: &Message, document: &Path) -> Option<Option<String>> {
     match message {
-        Message::File(FileMsg::DocumentReadFinished { request, result }) => {
-            (request.path.as_path() == document).then(|| match result {
-                Ok(_) => None,
-                Err(
-                    OpenFailure::LogOnly(why) | OpenFailure::Card(why) | OpenFailure::Missing(why),
-                ) => Some(why.clone()),
-            })
-        }
+        Message::File(FileMsg::DocumentReadFinished {
+            request, result, ..
+        }) => (request.path.as_path() == document).then(|| match result {
+            Ok(_) => None,
+            Err(OpenFailure::LogOnly(why) | OpenFailure::Card(why) | OpenFailure::Missing(why)) => {
+                Some(why.clone())
+            }
+        }),
         Message::File(FileMsg::PcbOpenFinished { path, result, .. }) => {
             (path.as_path() == document).then(|| result.as_ref().err().cloned())
         }

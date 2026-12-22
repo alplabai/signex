@@ -78,7 +78,14 @@ impl SubStepSheet {
     /// removed comes back between the surviving neighbours it stood
     /// between in its collection.
     pub fn take_back(&self, onto: &mut SchematicSheet) {
-        take_back_objects_at(&self.before, &self.after, onto, &self.order_before);
+        self.take_back_among(onto, &[]);
+    }
+
+    /// [`Self::take_back`], with `older`, earlier states of the sheet
+    /// (newest first), placing a removed object against a neighbour that
+    /// an earlier edit removed and a take-back has brought back since.
+    fn take_back_among(&self, onto: &mut SchematicSheet, older: &[SheetCollections<'_>]) {
+        take_back_objects_at(&self.before, &self.after, onto, &self.order_before, older);
         // A part that comes back finds its embedded library symbol.
         for (key, symbol) in self.before.lib_symbols.iter() {
             if !onto.lib_symbols.contains_key(key) {
@@ -91,8 +98,18 @@ impl SubStepSheet {
 /// Take back `steps`, given in call order, newest first: an object two of
 /// them changed goes back to what the earlier one found.
 pub fn take_back_sub_steps(steps: &[&SubStepSheet], onto: &mut SchematicSheet) {
+    take_back_sub_steps_among(steps, &[], onto);
+}
+
+/// [`take_back_sub_steps`], with `older`, earlier states of the sheet
+/// (newest first), as [`SubStepSheet::take_back_among`] reads them.
+fn take_back_sub_steps_among(
+    steps: &[&SubStepSheet],
+    older: &[SheetCollections<'_>],
+    onto: &mut SchematicSheet,
+) {
     for step in steps.iter().rev() {
-        step.take_back(onto);
+        step.take_back_among(onto, older);
     }
 }
 
@@ -326,8 +343,13 @@ impl Engine {
                 }));
             }
         }
+        // The sheet before the call and before each step under it: an edit
+        // of the call taken back earlier brought back what they removed.
+        let older: Vec<SheetCollections<'_>> = (edits[..=at].iter().rev())
+            .map(|entry| entry.snapshot.collections())
+            .collect();
         let mut sheet = now.clone();
-        take_back_sub_steps(steps, &mut sheet);
+        take_back_sub_steps_among(steps, &older, &mut sheet);
         Ok(sheet)
     }
 

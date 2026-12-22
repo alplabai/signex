@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use super::*;
 use crate::app::state::{ErrorNotice, NoticeAction};
 use crate::library::database_mounts::persist_confirmed_origin;
-use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
+use crate::library::mount::{MountIntent, MountRequest};
 
 impl Signex {
     /// A mount of `path` stopped at the unconfirmed server `origin`. Raise the
@@ -106,7 +106,7 @@ fn handle_origin_trust_saved(
         return Task::none();
     }
     match app.library.request_mount(&path, intent) {
-        MountRequest::Spawn => spawn_pending_mounts(vec![path]),
+        MountRequest::Spawn => app.spawn_library_mounts(vec![path]),
         MountRequest::AlreadyMounted | MountRequest::InFlight => Task::none(),
     }
 }

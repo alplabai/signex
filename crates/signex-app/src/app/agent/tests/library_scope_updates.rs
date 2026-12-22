@@ -12,7 +12,7 @@ use super::library_scope::{RULE, doc, two_projects};
 use crate::app::Signex;
 use crate::library::updates_dialog::{BumpKind, LibraryUpdateEntry, LibraryUpdatesState};
 
-fn waiting_entry(designator: &str, library_id: Uuid) -> LibraryUpdateEntry {
+pub(super) fn waiting_entry(designator: &str, library_id: Uuid) -> LibraryUpdateEntry {
     LibraryUpdateEntry {
         symbol_uuid: Uuid::now_v7(),
         ref_des: designator.to_string(),

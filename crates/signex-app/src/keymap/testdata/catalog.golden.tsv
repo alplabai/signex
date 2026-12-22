@@ -2,7 +2,7 @@
 new_document	file	New	New Project	General	-	-	Always	-	path:path,overwrite:bool?	save
 new_project_with_profile	file	New project from a profile	-	General	-	-	Always	-	name:text,location:path,make_folder:bool?,profile:text?,overrides:text?,template:text?	save
 new_schematic_sheet	file	New schematic sheet in the project	Schematic	Schematic	-	-	Always	mutates_doc	profile:text?,name:text?,template:text?,scope:text?	save
-new_pcb_document	file	New PCB in the project	PCB	PCB	-	-	Always	mutates_doc	profile:text?,document:document?,name:text?	edit
+new_pcb_document	file	New PCB in the project	PCB	PCB	-	-	Always	mutates_doc	profile:text?,document:document?,name:text?,behind:bool?	edit
 new_pcb_with_different_setup	file	New PCB with different setup…	PCB with Different Setup…	PCB	-	-	Always	gui_only	-	read
 open_document	file	Open document	Open…	General	-	-	Always	-	path:path,behind:bool?	read
 open_gerber_viewer	file	Open the Gerber Viewer	-	General	-	-	Always	-	path:path?	read
@@ -194,8 +194,8 @@ set_footprint_rotation	edit	Set the rotation of a component on the board	-	PCB	-
 set_footprint_side	edit	Put a component on the top or bottom side of the board	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text?,designator:text?,ids:targets?,side:text	edit
 place_component	place	Place component	Part	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	library:text,part:text,at:point/mm,unit:text?,designator:text?,value:text?,rotation:angle/deg?,mirror:text?,document:document?	edit
 place_symbol	place	Place symbol	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
-place_power_symbol	place	Place power symbol	Power Port	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,net_name:text,lib_id:text,allow_merge:bool?,document:document?	edit
-place_junction	place	Place junction	Junction	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,allow_merge:bool?,document:document?	edit
+place_power_symbol	place	Place power symbol	Power Port	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,net_name:text,lib_id:text,allow_merge:bool?,dry_run:bool?,document:document?	edit
+place_junction	place	Place junction	Junction	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,allow_merge:bool?,dry_run:bool?,document:document?	edit
 place_no_connect	place	Place no-connect flag	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,document:document?	edit
 place_no_erc	place	Place Generic No ERC directive	Generic No ERC	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,rules:text?,document:document?	edit
 place_compile_mask	place	Place Compile Mask directive	Compile Mask	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,document:document?	edit
@@ -229,10 +229,10 @@ place_bus	place	Draw bus	Bus	Schematic	-	-	RequiresDocument(Schematic)	mutates_d
 place_bus_entry	place	Place bus entry	Bus Entry	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
 place_wire_to_bus_entry	place	Place wire-to-bus entry	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
 break_wire	modify	Break wire	-	General	-	-	Always	gui_only,mutates_doc,undoable	-	edit
-place_net_label	place	Place net label	Net Label	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,rotation:angle/deg?,allow_merge:bool?,document:document?	edit
-place_local_net_label	place	Place local net label	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,rotation:angle/deg?,allow_merge:bool?,document:document?	edit
-place_global_label	place	Place global label	Global Label	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,rotation:angle/deg?,allow_merge:bool?,document:document?	edit
-place_hierarchical_label	place	Place hierarchical label	Hierarchical Label	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,rotation:angle/deg?,allow_merge:bool?,document:document?	edit
+place_net_label	place	Place net label	Net Label	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,rotation:angle/deg?,allow_merge:bool?,dry_run:bool?,document:document?	edit
+place_local_net_label	place	Place local net label	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,rotation:angle/deg?,allow_merge:bool?,dry_run:bool?,document:document?	edit
+place_global_label	place	Place global label	Global Label	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,rotation:angle/deg?,allow_merge:bool?,dry_run:bool?,document:document?	edit
+place_hierarchical_label	place	Place hierarchical label	Hierarchical Label	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,rotation:angle/deg?,allow_merge:bool?,dry_run:bool?,document:document?	edit
 place_port	place	Place port	Port	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
 place_off_sheet_connector	place	Place off sheet connector	Off Sheet Connector	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
 place_signal_harness	place	Place signal harness	Signal Harness	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
@@ -247,6 +247,7 @@ cycle_arc_mode	pcb	Switch the Arc tool between by centre, by edge and any angle	
 place_board_diff_pair	place	Route a differential pair side by side at its coupled width and gap, around other nets	Differential Pair Routing	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text,start:point/mm,end:point/mm,through:text?,layer:text?,corner:text?,remove_loops:text?,loop_vias:text?,net_antennas:text?,dry_run:bool?	edit
 place_board_quick_route	place	Route straight to the clicked point at the rule width, without avoiding other nets	Quick Route	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,start:point/mm,end:point/mm,through:text?,layer:text?,width:text?,net:text?,corner:text?,remove_loops:text?,loop_vias:text?,net_antennas:text?,gloss_route:text?,gloss_pushed:text?,dry_run:bool?	edit
 place_board_multi_route	place	Route the selected nets side by side as a bus, around other nets	Multi-Route	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,nets:text,start:point/mm,end:point/mm,through:text?,layer:text?,corner:text?,remove_loops:text?,loop_vias:text?,net_antennas:text?,dry_run:bool?	edit
+route_net	pcb	Route every unrouted connection of a net	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text,layer:text?,width:text?,dry_run:bool?	edit
 tune_net_length	pcb	Lengthen the selected tracks' nets with meanders to a target length, or to the longest of them	Length Tuning	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?,value:text?	edit
 tune_diff_pair	pcb	Lengthen the shorter net of a differential pair with meanders to match the longer one	Differential Pair Length Tuning	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?	edit
 set_diff_pair_width	modify	Set the width of a differential pair's tracks, both nets at once	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?,width:text	edit
@@ -342,7 +343,7 @@ force_annotate_all_schematics	design	Force annotate all schematics	Force Annotat
 reset_schematic_designators	design	Reset schematic designators	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
 reannotate_board	design	Re-annotate the board's designators by position	Re-Annotate Board…	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,order:text?,bottom:text?,dry_run:bool?	edit
 back_annotate_schematics	pcb_sync	Back-annotate the board's designators and values to the schematic	Back Annotate Schematics…	Schematic	-	-	Always	mutates_doc,undoable	document:document,dry_run:bool?	edit
-run_erc	validation	Run electrical rules check	Electrical Rules Check	Schematic	-	-	RequiresDocument(Schematic)	runs_headless	-	read
+run_erc	validation	Run electrical rules check	Electrical Rules Check	Schematic	-	-	RequiresDocument(Schematic)	runs_headless	document:document?	read
 check_erc	validation	Check electrical rules	-	General	-	-	Always	-	document:document,baseline:text?	read
 open_erc_dialog	validation	Open electrical rules check dialog	Electrical Rules Check	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
 toggle_live_erc	validation	Turn live electrical rules checking on or off	Live ERC	General	-	-	Always	writes_user_config	enabled:bool?	read

@@ -1,6 +1,7 @@
 //! Extension canvas marks on the schematic (#3068): their own layer, above
-//! the content and below the selection, drawn with the live camera each
-//! frame. The marks come from the view (`crate::canvas_marks`).
+//! the content and below the selection, and the group marks' washes on a
+//! layer under the content (#4189), drawn with the live camera each frame.
+//! The marks come from the view (`crate::canvas_marks`).
 
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
@@ -52,10 +53,31 @@ impl<'a> SchematicCanvas<'a> {
         let placed = self.place_marks(layer, snapshot);
         let marks = (!placed.is_empty()).then(|| {
             let mut frame = canvas::Frame::new(renderer, bounds.size());
-            crate::canvas_marks::draw(&mut frame, &placed);
+            crate::canvas_marks::draw_over(&mut frame, &placed);
             frame.into_geometry()
         });
         [marks, self.draw_pending_ghost(renderer, bounds, layer)]
+    }
+
+    /// The group marks' washes, drawn under the content (#4189); `None`
+    /// with no group mark to wash.
+    pub(in crate::canvas) fn draw_mark_washes(
+        &self,
+        renderer: &Renderer,
+        bounds: Rectangle,
+        snapshot: Option<&crate::schematic_runtime::SchematicRenderSnapshot>,
+    ) -> Option<canvas::Geometry> {
+        let layer = self.marks.as_ref()?;
+        let has_group = |input: &crate::canvas_marks::MarkInput| {
+            matches!(input.kind, crate::canvas_marks::MarkKind::Group)
+        };
+        if !layer.inputs.iter().any(has_group) {
+            return None;
+        }
+        let placed = self.place_marks(layer, snapshot);
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        crate::canvas_marks::draw_washes(&mut frame, &placed);
+        Some(frame.into_geometry())
     }
 
     /// `layer`'s marks in screen space at the camera now.
@@ -85,18 +107,9 @@ impl<'a> SchematicCanvas<'a> {
         snapshot: Option<&crate::schematic_runtime::SchematicRenderSnapshot>,
     ) -> Option<WorldBox> {
         let sheet = snapshot?;
-        let Some(part) = sheet.symbols.iter().find(|symbol| symbol.uuid == id) else {
+        let Some(items) = crate::schematic_runtime::selection::part_group_items(sheet, id) else {
             return self.object_world_box(id, snapshot);
         };
-        let mut items = vec![
-            SelectedItem::new(id, SelectedKind::Symbol),
-            SelectedItem::new(id, SelectedKind::SymbolRefField),
-            SelectedItem::new(id, SelectedKind::SymbolValField),
-        ];
-        let parameters = part.drawn_field_texts();
-        items.extend(
-            parameters.map(|text| SelectedItem::new(text.uuid, SelectedKind::SymbolParamField)),
-        );
         let found = crate::schematic_runtime::selection::selection_bounds(
             sheet,
             &items,
@@ -129,3 +142,7 @@ impl<'a> SchematicCanvas<'a> {
 #[cfg(test)]
 #[path = "ext_marks_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "group_wash_tests.rs"]
+mod group_wash_tests;

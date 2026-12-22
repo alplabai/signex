@@ -38,6 +38,8 @@ pub struct ExtensionHost {
     pub(crate) lease_notes: super::lease::LeaseNotes,
     /// The active context and whether a change of it is owed (#3085).
     pub(super) context: super::context::ContextFeed,
+    /// Agent connections as last read and as last sent (#4179).
+    pub(super) agent_connections: super::agent_connections::AgentConnectionsFeed,
     /// Whether the command running now is an agent's (#4039): set by
     /// `Signex::with_origin` for its length, and read each time an
     /// extension's `update` is called.

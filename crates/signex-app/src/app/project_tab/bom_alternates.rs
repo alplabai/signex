@@ -189,6 +189,13 @@ fn alternate_row_key(
             Uuid::parse_str(library.trim()),
             Uuid::parse_str(part.trim()),
         ) {
+            // A library outside a headless run's folders is open, not
+            // unmounted: an add stores no key of it; a remove or a reorder
+            // reads nothing of it, so its key is built from the ids.
+            (Ok(id), _) if app.library_id_outside_run(id) => (!adds)
+                .then(|| app.unmounted_alternate_key(project, line, adds, (library, part)))
+                .flatten()
+                .ok_or(not_open),
             (Ok(_), Ok(_)) => bom_row_key(&format!("{library}/{part}"))
                 .map_err(|problem: BomAlternateProblem| problem.to_string()),
             _ => Err(not_open),

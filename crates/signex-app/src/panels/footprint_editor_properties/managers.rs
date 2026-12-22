@@ -243,6 +243,12 @@ fn origin_fields<'a>(cx: Ctx<'a, '_>, idx: usize, grid: &GridDef) -> Element<'a,
         field_text(cx, "origin_y", idx, grid.origin[1]),
         move |s| msg(FpGridMsg::OriginYTyped(idx, s)),
     );
+    // Lengths in mm: the keypad's decimal key types `.` on a comma layout
+    // too (#2182). Name, the other `field`, is text.
+    let (x, y) = (
+        signex_widgets::numpad_point::numpad_point(x),
+        signex_widgets::numpad_point::numpad_point(y),
+    );
     container(row![x, y].spacing(SP.s))
         .padding([SP.xs, SP.m])
         .boxed()
@@ -309,6 +315,8 @@ fn grid_row<'a>(cx: Ctx<'a, '_>, idx: usize, grid: &'a GridDef) -> Element<'a, P
             .padding(SP.xs)
             .style(form_look::text_input_style)
             .boxed();
+        // The step in mm: the keypad's decimal key types `.` (#2182).
+        let input = signex_widgets::numpad_point::numpad_point(input);
         linked_field(input, fields::GRID_STEP, &cx.fp.illustration_hover, tokens)
     } else {
         // raw: the step is a measured number, not language.

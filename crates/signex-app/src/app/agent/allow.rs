@@ -2,11 +2,13 @@
 //! catalog: the #2172 queries, and a command that names its document with the
 //! `document` operand and no file path (`apply_edits` and `revert` are two of
 //! them), plus the window-layout commands (#2249), the writers whose path
-//! stays inside the project (#2470) and the open of a project document
-//! (#4147). Everything else is refused with the reason. See
+//! stays inside the project (#2470), the open of a project document
+//! (#4147) and a new board behind the person's tab (#4168). Everything else
+//! is refused with the reason. See
 //! `docs/AGENT_SOCKET.md`, "Allowlist".
 
 use crate::app::command::queries::is_query;
+use crate::app::command::{CommandArgs, OperandValue};
 use crate::command::catalog::{
     CatalogTextExt, CommandMetadata, NETWORK_READ_GRANT, OperandKind, metadata_for,
 };
@@ -45,17 +47,25 @@ pub(super) const WINDOW_LAYOUT: &[&str] = &[
 /// (`check_agent_document`) refuses them without one. `update_pcb_from_schematic`
 /// takes the active project's board elsewhere (Caner, 2026-11-25), never here.
 /// `run_drc` runs on the board in view elsewhere, and on the channel only on
-/// the board it names (#4123).
+/// the board it names (#4123); `run_erc` likewise from the sheet it names
+/// (#4008).
 pub(super) const DOCUMENT_NAMED_ON_CHANNEL: &[&str] = &[
     "update_pcb_from_schematic",
     "annotate_schematic_quietly",
     "run_drc",
+    "run_erc",
 ];
 
 /// The one query that may name an open project file as its `document`
 /// (#3067): a project's own undo steps are on no sheet of it. Every other
 /// command names a project by one of its documents.
 pub(super) const NAMES_PROJECT_FILE: &[&str] = &["query_provenance"];
+
+/// The one edit that may name an open project file as its `document`
+/// (#4078): `revert` of a group whose net-class or rules steps are in that
+/// project's own histories, on no sheet or board of it. It moves only steps
+/// of a command client's group (`agent_edits/revert_projects.rs`).
+pub(super) const REVERTS_PROJECT_FILE: &[&str] = &["revert"];
 
 /// Commands that write files into a `path` (#2470): on the channel the path
 /// must lie inside the folder of the named document's project
@@ -71,6 +81,11 @@ pub(super) const WRITES_IN_PROJECT: &[&str] = &[
 /// (#4147). The gate resolves the path as it resolves a `document`
 /// (`document_gate.rs`), so nothing outside the open projects is read.
 pub(super) const OPENS_IN_PROJECT: &[&str] = &["open_document"];
+
+/// The commands the channel takes only with `behind=true`, which puts the
+/// tab they make behind the person's tab (#4168). Without it they are
+/// refused as before: their tab would come to the front.
+pub(super) const MADE_BEHIND: &[&str] = &["new_pcb_document"];
 
 /// A window-only command and the form the channel takes in its place.
 const CHANNEL_FORM: &[(&str, &str)] = &[("annotate_schematic", "annotate_schematic_quietly")];
@@ -114,8 +129,33 @@ pub(super) fn opens_in_project(id: &str) -> bool {
     OPENS_IN_PROJECT.contains(&id)
 }
 
-/// Why `command` is not on the agent channel, or `None` when it is.
+/// Does the request ask a [`MADE_BEHIND`] command for `behind=true`
+/// (#4168)? The operands are read as the command reads them. `signex-cli run
+/// --attach` then sends it as a command, not as an edit of `apply_edits`.
+pub fn asks_behind(command: &AppCommandId, operands: &[(String, String)]) -> bool {
+    if !MADE_BEHIND.contains(&command.as_str()) {
+        return false;
+    }
+    let texts: Vec<String> = operands
+        .iter()
+        .map(|(name, text)| format!("{name}={text}"))
+        .collect();
+    let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+    CommandArgs::parse_operands(command, &refs)
+        .is_ok_and(|args| matches!(args.operand("behind"), Some(OperandValue::Bool(true))))
+}
+
+/// Why `command` is not on the agent channel, or `None` when it is: a
+/// request without `behind=true`. The request path reads [`refusal_for`].
+#[cfg(test)]
 pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
+    refusal_for(command, false)
+}
+
+/// Why `command` is not on the agent channel, or `None` when it is, for a
+/// request that asks for `behind=true` or not ([`asks_behind`]): a
+/// [`MADE_BEHIND`] command is on it only when it does.
+pub(super) fn refusal_for(command: &AppCommandId, behind: bool) -> Option<String> {
     let id = command.as_str();
     // Installed or not (#2495, `docs/EXTENSION_API.md`, "Catalog commands").
     if command.is_extension() {
@@ -149,7 +189,7 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
     if let Some(reason) = meta.headless_refusal() {
         return Some(reason);
     }
-    if opens_in_project(id) {
+    if opens_in_project(id) || (behind && MADE_BEHIND.contains(&id)) {
         return None;
     }
     if !writes_in_project(id) && meta.operands.iter().any(|op| op.kind == OperandKind::Path) {
@@ -562,6 +602,8 @@ mod tests {
                 // a revision as one undo step.
                 "restore_revisions",
                 "revert",
+                // #4118: every unrouted connection of a net on the named board.
+                "route_net",
                 // #2719: the routing options on the named board.
                 "route_options",
                 "rules_add",
@@ -582,6 +624,9 @@ mod tests {
                 "rules_set_edit",
                 // #4123: Run DRC on the named board, kept as its last run.
                 "run_drc",
+                // #4008: Run ERC from the named sheet, its findings on the
+                // ERC panel and the canvas markers.
+                "run_erc",
                 // #2977 (DECISIONS 2026-11-27, Q66): on the named project,
                 // refused unless Preferences ▸ Notebook lets agents run cells.
                 "run_notebook_cells",
@@ -901,5 +946,23 @@ mod tests {
                 .unwrap()
                 .contains("unknown command")
         );
+    }
+
+    /// Saving a snippet writes into a library the person chose, outside
+    /// the documents a command names: it is the person's own command and
+    /// stays off the channel. Putting it on the channel is a maintainer
+    /// decision that comes with its own question to the person.
+    #[test]
+    fn saving_a_snippet_is_refused_on_the_channel() {
+        let meta = metadata_for(&id("save_snippet")).expect("in the catalog");
+        assert!(
+            meta.operands
+                .iter()
+                .any(|op| op.name == "document" && !op.required),
+            "`save_snippet` takes an optional document"
+        );
+        assert!(!DOCUMENT_NAMED_ON_CHANNEL.contains(&"save_snippet"));
+        let why = refusal(&id("save_snippet")).expect("`save_snippet` was accepted");
+        assert!(why.contains("does not name a document"), "{why}");
     }
 }

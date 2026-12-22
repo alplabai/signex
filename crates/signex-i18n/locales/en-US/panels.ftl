@@ -1224,6 +1224,10 @@ panels-messages-net-parameter-unnamed = parameter { $name } is kept under net { 
 # A discarded step had made the drawing whose field was being typed, so the
 # typed value was dropped with it.
 panels-messages-typed-drawing-edit-dropped = the drawing you were editing was removed by the discarded step, so the value you typed was dropped
+# A discarded step was taken back while a drawing field was being typed; the
+# drawing is still there but refused the typed value (it is locked after the
+# undo, for one), so the value was dropped (#4176).
+panels-messages-typed-drawing-edit-refused = The value you typed could not go back on the drawing after the undo, so it was dropped.
 # The end of a list cut after its first few entries.
 panels-messages-list-more = { $names } and { $count } more
 

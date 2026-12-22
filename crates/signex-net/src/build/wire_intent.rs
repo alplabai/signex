@@ -111,6 +111,28 @@ impl WireIntent {
         }
         all
     }
+
+    /// The run's short as a name change (#4052), in the shape a placement
+    /// reports one: the named nets at the two ends, each net's names
+    /// sorted, and every name the joined net carries. `None` when the run
+    /// is no [`Self::short`].
+    pub fn name_change(&self) -> Option<super::placement_intent::NameChange> {
+        if !self.short() {
+            return None;
+        }
+        let mut before: Vec<Vec<String>> = Vec::new();
+        for net in self.end_nets.iter().filter(|net| net.is_named()) {
+            let names: Vec<String> = net.all().into_iter().collect();
+            if !before.contains(&names) {
+                before.push(names);
+            }
+        }
+        Some(super::placement_intent::NameChange {
+            before,
+            after: self.merged_names(),
+            bus: false,
+        })
+    }
 }
 
 /// What the caller named at one end of the run: a point, and the pin when it

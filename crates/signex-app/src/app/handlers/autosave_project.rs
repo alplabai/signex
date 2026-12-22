@@ -58,6 +58,7 @@ impl Signex {
             .net_class_history
             .entry(id)
             .and_modify(signex_engine::NetClassHistory::restart);
+        document.forget_project_group_members(id);
         document.mark_document_dirty(path);
         self.clear_schematic_content_caches();
         self.refresh_panel_ctx();

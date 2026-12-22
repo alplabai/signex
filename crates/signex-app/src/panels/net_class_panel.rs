@@ -311,12 +311,14 @@ fn editor<'a>(ctx: &'a PanelContext) -> Column<Element<'a, PanelMsg>> {
         NetClassField::Color,
         &panel.draft.color,
     ));
-    c = c.push(field(
+    // Width is a length: the keypad's decimal key types `.` on a comma
+    // layout too (#2182). Nets and Patterns are comma lists.
+    c = c.push(signex_widgets::numpad_point::numpad_point(field(
         ids::PANELS_NET_CLASSES_WIDTH,
         ids::PANELS_NET_CLASSES_WIDTH_HINT,
         NetClassField::Width,
         &panel.draft.width,
-    ));
+    )));
     let lines = Choice::named(&ClassLine::options(), ClassLine::label, i18n);
     let current = ClassLine(panel.classes[selected].style.line);
     let current = chosen(&lines, &current).unwrap_or_else(|| lines[0].clone());
@@ -501,6 +503,38 @@ mod tests {
 
         assert_ne!(clear, lookalike);
         assert_eq!(NetClassChoice::Class("Power".into()).to_string(), "Power");
+    }
+
+    /// #2182: on a comma layout the keypad's decimal key types `.` in the
+    /// selected class's Width.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_the_width() {
+        use super::{NetClassDraft, NetClassField, NetClassMsg, NetClassPanel, view_panel};
+        use crate::keypad_probe::{keypad_decimal_in, last_typed};
+        use crate::panels::PanelMsg;
+        use signex_types::net_class::NetClass;
+        let (app, _boot) = crate::app::Signex::new();
+        let mut ctx = app.document_view.panel_ctx.clone();
+        ctx.net_classes = NetClassPanel {
+            available: true,
+            classes: vec![NetClass {
+                name: "Power".into(),
+                ..NetClass::default()
+            }],
+            draft: NetClassDraft {
+                name: "Power".into(),
+                width: "77".into(),
+                ..NetClassDraft::default()
+            },
+            ..NetClassPanel::default()
+        };
+        let window = iced::Size::new(480.0, 1200.0);
+        let messages = keypad_decimal_in(|| view_panel(&ctx), window, "77");
+        let typed = last_typed(messages, |m| match m {
+            PanelMsg::NetClass(NetClassMsg::Draft(NetClassField::Width, text)) => Some(text),
+            _ => None,
+        });
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
     }
 }
 

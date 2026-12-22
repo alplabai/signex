@@ -13,7 +13,7 @@ use super::graphite::{
     BAR_GAP, BAR_PADDING, CLUSTER_GAP, PANELS_ICON, SP, TS, UNIT_COLUMN, X_COLUMN, Y_COLUMN,
     cursor_texts, footprint_grid_readout, grid_text, layer_label, layer_pill, mono_button,
     mono_message, mono_text, no_cursor_texts, panels_button, rule, selection_pill, snap_label,
-    snap_pill, view_angle, zoom_text,
+    snap_pill, ui_text, view_angle, zoom_text,
 };
 use super::{ExtensionReadout, NotebookReadout, Readout};
 use crate::app::StatusBarRequest;
@@ -346,11 +346,11 @@ fn segment_view<'a>(
             .wrapping(iced::widget::text::Wrapping::None)
             .ellipsis(iced::widget::text::Ellipsis::End)
             .boxed(),
-        Segment::SurfaceLeft => mono_text(r.surface.extension.as_ref()?.left.clone()?, ink)
+        Segment::SurfaceLeft => ui_text(r.surface.extension.as_ref()?.left.clone()?, ink)
             .wrapping(iced::widget::text::Wrapping::None)
             .ellipsis(iced::widget::text::Ellipsis::End)
             .boxed(),
-        Segment::SurfaceRight => mono_text(r.surface.extension.as_ref()?.right.clone()?, ink)
+        Segment::SurfaceRight => ui_text(r.surface.extension.as_ref()?.right.clone()?, ink)
             .wrapping(iced::widget::text::Wrapping::None)
             .boxed(),
         Segment::Zoom => mono_message(zoom_text(i18n, r.zoom), muted).boxed(),
@@ -568,6 +568,7 @@ mod tests {
     use super::super::{Activity, BoardReadout, LayerReadout, SurfaceReadout, ViewAngleReadout};
     use super::Segment as S;
     use super::*;
+    use signex_i18n::UserText;
     use signex_types::coord::Unit;
 
     fn readout(activity: Option<&Activity>, surface: SurfaceReadout) -> Readout<'_> {
@@ -1218,5 +1219,89 @@ mod tests {
         let shown: Vec<&str> = texts.iter().map(|t| t.text.as_str()).collect();
         assert_eq!(shown, ["Supply", "Ready"], "{texts:?}");
         assert!(texts[0].bounds.x < texts[1].bounds.x, "{texts:?}");
+    }
+
+    /// An extension's two readouts are prose and are drawn in the UI face,
+    /// as the tool label is; the cursor and the zoom are numbers and keep
+    /// the mono face. Each text on the bar is as wide as the same text laid
+    /// out alone in the face it should have; the unit, in a button of fixed
+    /// width, by the width of its ink.
+    #[test]
+    fn extension_readouts_use_the_ui_face_and_cursor_and_zoom_keep_mono() {
+        let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteLight);
+        let i18n = I18n::en_us();
+        let mut r = surface_readout(true, true, true, true);
+        if let Some(extension) = r.surface.extension.as_mut() {
+            extension.left = Some("illuminating filament".to_string());
+            extension.right = Some("Willow mill".to_string());
+        }
+        let size = iced::Size::new(1440.0, 40.0);
+        let texts = crate::layout_probe::lay_out_texts(view(&r, &tokens, &i18n), size);
+        let on_bar = |label: &str| crate::layout_probe::find(&texts, label).bounds.width;
+        let mono_face = super::super::graphite::mono_font();
+        let ui_width = |label: &str| {
+            let alone = text(UserText::new(label.to_string())).size(TS.body);
+            crate::layout_probe::natural::<StatusBarRequest>(alone.boxed(), label).width
+        };
+        let mono_width = |label: &str| {
+            let alone = text(UserText::new(label.to_string()))
+                .size(TS.body)
+                .font(mono_face);
+            crate::layout_probe::natural::<StatusBarRequest>(alone.boxed(), label).width
+        };
+        let close = |a: f32, b: f32| (a - b).abs() < 0.5;
+        for label in ["illuminating filament", "Willow mill"] {
+            let (ui, mono) = (ui_width(label), mono_width(label));
+            assert!(
+                !close(ui, mono),
+                "{label}: the faces must differ ({ui} / {mono})"
+            );
+            assert!(close(on_bar(label), ui), "{label}: {texts:?}");
+        }
+        let unit = r.unit.to_string();
+        let (ui, mono) = (ui_width(&unit), mono_width(&unit));
+        assert!(
+            !close(ui, mono),
+            "{unit}: the faces must differ ({ui} / {mono})"
+        );
+        // The unit sits in a button of fixed width, so its bounds are the
+        // button's in either face: read the face from the width of its ink,
+        // drawn on the bar and alone on the bar's paper in each face.
+        let muted = resolve(&tokens).ink3;
+        let ink_alone = |in_mono: bool| {
+            let alone = || -> Element<'static, StatusBarRequest> {
+                let label: Element<'static, StatusBarRequest> = if in_mono {
+                    mono_text(unit.clone(), muted).boxed()
+                } else {
+                    ui_text(unit.clone(), muted).boxed()
+                };
+                container(label)
+                    .padding(8.0)
+                    .style(crate::styles::status_bar(&tokens))
+                    .boxed()
+            };
+            let window = iced::Size::new(200.0, 40.0);
+            let bounds = crate::layout_probe::find(
+                &crate::layout_probe::lay_out_texts(alone(), window),
+                &unit,
+            )
+            .bounds;
+            let pixels = crate::layout_probe::draw_pixels(alone(), window);
+            crate::layout_probe::ink_width(&pixels, window.width as usize, bounds)
+        };
+        let (ui_ink, mono_ink) = (ink_alone(false), ink_alone(true));
+        assert!(
+            ui_ink.abs_diff(mono_ink) > 2,
+            "{unit}: the faces' ink must differ ({ui_ink} / {mono_ink})"
+        );
+        let bar = crate::layout_probe::draw_pixels(view(&r, &tokens, &i18n), size);
+        let unit_bounds = crate::layout_probe::find(&texts, &unit).bounds;
+        let on_bar_ink = crate::layout_probe::ink_width(&bar, size.width as usize, unit_bounds);
+        assert!(
+            on_bar_ink.abs_diff(mono_ink) <= 1,
+            "{unit}: ink {on_bar_ink} px on the bar, {mono_ink} mono, {ui_ink} UI"
+        );
+        let zoom = zoom_text(&i18n, r.zoom).to_string();
+        assert!(close(on_bar(&zoom), mono_width(&zoom)), "{zoom}: {texts:?}");
     }
 }

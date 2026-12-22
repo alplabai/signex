@@ -490,3 +490,66 @@ fn the_panel_scrolls_its_groups_in_one_full_width_scroller() {
         }
     }
 }
+
+/// The text the keypad's decimal key types on a comma layout into the
+/// tab's field showing "77", once `typed` has put it there (#2182).
+fn keypad_decimal_typed(typed: LengthMatchingMsg, field: LengthField) -> String {
+    let mut ctx = context(Some(facts()));
+    ctx.length_matching_ui
+        .follow(std::path::Path::new("/b/board.snxpcb"));
+    ctx.length_matching_ui.apply(&typed);
+    let messages = crate::keypad_probe::keypad_decimal_in(
+        || tab_view(&ctx),
+        iced::Size::new(1200.0, 900.0),
+        "77",
+    );
+    use crate::panels::PanelMsg;
+    crate::keypad_probe::last_typed(messages, |m| match m {
+        PanelMsg::LengthMatching(LengthMatchingMsg::FieldTyped { field: f, text })
+        | PanelMsg::LengthMatching(LengthMatchingMsg::RuleTyped { field: f, text, .. })
+            if f == field =>
+        {
+            Some(text)
+        }
+        _ => None,
+    })
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in the New
+/// group row's Target and Tolerance.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_new_target_and_tolerance() {
+    for field in [LengthField::NewTarget, LengthField::NewTolerance] {
+        let typed = keypad_decimal_typed(
+            LengthMatchingMsg::FieldTyped {
+                field,
+                text: "77".into(),
+            },
+            field,
+        );
+        assert!(
+            typed.contains('.') && !typed.contains(','),
+            "{field:?}: {typed:?}"
+        );
+    }
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in a
+/// group's rule box Target and Tolerance.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_rule_target_and_tolerance() {
+    for field in [LengthField::Target, LengthField::Tolerance] {
+        let typed = keypad_decimal_typed(
+            LengthMatchingMsg::RuleTyped {
+                group: GROUP,
+                field,
+                text: "77".into(),
+            },
+            field,
+        );
+        assert!(
+            typed.contains('.') && !typed.contains(','),
+            "{field:?}: {typed:?}"
+        );
+    }
+}

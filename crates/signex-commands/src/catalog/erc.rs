@@ -13,6 +13,9 @@ pub(super) const ERC: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::RUNS_HEADLESS,
+        // #4008: Run ERC from the sheet `document` names, in view or not;
+        // the sheet in view when left out.
+        operands: operands::OPTIONAL_DOCUMENT,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },

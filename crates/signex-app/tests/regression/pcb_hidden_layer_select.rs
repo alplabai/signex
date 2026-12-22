@@ -202,6 +202,14 @@ fn a_drc_pick_on_a_hidden_layer_selects_nothing_and_delete_deletes_nothing() {
         track(1, 0.0, "BottomCopper", 1),
         track(2, 0.4, "BottomCopper", 2),
     ];
+    // An outline clear of the tracks: the check is not about a missing
+    // outline (#4095).
+    board.outline = vec![
+        Point::new(-20.0, -20.0),
+        Point::new(30.0, -20.0),
+        Point::new(30.0, 20.0),
+        Point::new(-20.0, 20.0),
+    ];
     let path = write_board(tmp.path(), "board.snxpcb", board);
     let mut app = new_app();
     open(&mut app, &path);

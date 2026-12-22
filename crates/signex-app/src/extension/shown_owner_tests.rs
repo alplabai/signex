@@ -141,6 +141,7 @@ fn cx(app: &Signex) -> ViewContext<'_> {
     ViewContext::new(
         &app.document_view.panel_ctx.tokens,
         app.ui_state.i18n.as_ref(),
+        app.extensions.agent_connections(),
     )
 }
 

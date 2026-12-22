@@ -77,9 +77,20 @@ impl DocumentState {
             self.pass_dead_class_picks(path, undo);
         }
         step.ran = true;
+        // #4166: what is left of a group the undo depth trimmed goes back,
+        // and Messages says the older steps could not.
+        let trimmed = if undo {
+            self.group_trimmed_on(group, &sheets.members, &[])
+        } else {
+            Vec::new()
+        };
         let moved = self.step_group_members(group, undo, &recorded, sheets.members, undocked);
         let (moved_any, active_patch, events) = moved;
         step.members.extend(events);
+        if moved_any && !trimmed.is_empty() {
+            step.members
+                .push(warning_notice(recorded.trimmed(&trimmed)));
+        }
         // A member sheet other than the active one changed too.
         self.note_sheet_edit();
         let settled = match active_patch {

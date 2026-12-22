@@ -72,6 +72,11 @@ fn compare_request(
         .map(|(path, engine)| (path.clone(), engine.revision()))
         .collect();
     let naming = crate::app::saved_channel_naming::SavedChannelNaming::of(&project.data);
+    // A headless run's command client reads no sheet or library outside
+    // the run's folders: the design read refuses the check whole if a sheet
+    // or a part's library is outside them, before Back Annotate's read.
+    let folders = app.run_folders().cloned();
+    let run = folders.map(|folders| (folders, app.run_outside_reasons()));
     Ok(CompareRequest {
         design: DesignRequest {
             naming: naming.clone(),
@@ -82,6 +87,7 @@ fn compare_request(
             libraries: libraries.clone(),
             open_revisions: open_revisions.clone(),
             previous: None,
+            run,
         },
         back: BackRequest {
             naming,
@@ -92,6 +98,8 @@ fn compare_request(
             libraries,
             open_revisions,
             previous: None,
+            // The design read above refuses first.
+            run: None,
         },
     })
 }

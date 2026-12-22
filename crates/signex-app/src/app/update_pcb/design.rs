@@ -2,7 +2,7 @@
 //! netlist (`app/design_read`), resolve each part's footprint and diff the
 //! board. Everything it reads is owned, so it runs on a blocking thread.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -10,11 +10,14 @@ use signex_engine::pcb::eco::{
     BlanketPourWant, EcoChangeList, EcoInput, EcoPart, Staging, blanket_pour_wants,
     design_eco_parts_named, diff_board,
 };
+use signex_library::PrimitiveRef;
 use signex_types::net::Netlist;
 use signex_types::pcb::PcbBoard;
-use signex_types::schematic::InstancePath;
+use signex_types::schematic::{InstancePath, SchematicSheet};
+use uuid::Uuid;
 
 use super::Computed;
+use crate::app::agent::RunFolders;
 use crate::app::design_read::{DesignGraph, LibraryRows, Resolver};
 use crate::app::project_sheets::ProjectSheetPlan;
 use crate::app::saved_channel_naming::SavedChannelNaming;
@@ -74,12 +77,24 @@ pub(crate) struct DesignRequest {
     pub previous: Option<EcoChangeList>,
     /// The project's saved channel naming.
     pub naming: SavedChannelNaming,
+    /// A headless run's folders and the open libraries outside them
+    /// (`run_outside_reasons`); `None` in the window and an attached run.
+    pub run: Option<(RunFolders, BTreeMap<Uuid, String>)>,
 }
 
 /// Read the design and diff the board. `Err` says why there is no list.
+/// For a headless run's command client a sheet or a part's library outside
+/// the run's folders refuses the whole update, with why: a list without
+/// them would remove their parts from the board.
 pub(crate) fn compute(request: DesignRequest) -> Result<Arc<Computed>, String> {
-    let set = request.plan.assemble();
+    let folders = request.run.as_ref().map(|(folders, _)| folders);
+    let set = request.plan.assemble_within(folders)?;
     let design = DesignGraph::read(&set, &request.project_dir)?;
+    if let Some((_, outside)) = &request.run
+        && let Some(why) = part_outside_run(&design.sheets(), &request.libraries, outside)
+    {
+        return Err(why);
+    }
     let project = design.project();
     let naming = request
         .naming
@@ -124,4 +139,39 @@ pub(crate) fn compute(request: DesignRequest) -> Result<Arc<Computed>, String> {
         snapshot: Arc::new(snapshot),
         list,
     }))
+}
+
+/// The refusal for the first part of `sheets` placed from a library in
+/// `outside`, or whose row in `libraries` (or whose named footprint) takes
+/// a footprint from one. Back Annotate checks its parts with it too.
+pub(crate) fn part_outside_run(
+    sheets: &[(InstancePath, &SchematicSheet)],
+    libraries: &[LibraryRows],
+    outside: &BTreeMap<Uuid, String>,
+) -> Option<String> {
+    if outside.is_empty() {
+        return None;
+    }
+    let row_of = |library: Uuid, row: Uuid| {
+        let mut rows = libraries
+            .iter()
+            .filter(|lib| lib.id == library)
+            .flat_map(|lib| &lib.rows);
+        rows.find(|candidate| candidate.row_id == row)
+    };
+    let symbols = sheets.iter().flat_map(|(_, sheet)| &sheet.symbols);
+    let mut used = symbols.flat_map(|symbol| {
+        let named = PrimitiveRef::parse_key(symbol.footprint.trim());
+        let row = match (symbol.library_id, symbol.row_id) {
+            (Some(library), Some(row)) => row_of(library, row),
+            _ => None,
+        };
+        let from_row = row.and_then(|row| row.footprint_ref);
+        let alternates = row.into_iter().flat_map(|row| &row.alternate_footprints);
+        let more = alternates.map(|binding| binding.footprint);
+        let footprints = [named, from_row].into_iter().flatten().chain(more);
+        let ids = footprints.map(|key| key.library_id);
+        symbol.library_id.into_iter().chain(ids)
+    });
+    used.find_map(|library| outside.get(&library).cloned())
 }

@@ -549,3 +549,61 @@ fn the_search_follows_the_illustration_on_the_general_tab() {
         "Search at {with} with a drawing, {without} without"
     );
 }
+
+/// The text the keypad's decimal key types into `field` on a comma layout,
+/// with "77" already typed into it, through the General tab (#2182).
+fn keypad_decimal_typed(field: ComponentField) -> String {
+    let mut facts = one_component("R7", "R_0603");
+    facts.drafts.insert(field.clone(), "77".into());
+    let ctx = context(facts, 0, &[]);
+    let board = ctx.pcb_board.as_ref().expect("the board summary");
+    let messages = crate::keypad_probe::keypad_decimal_in(
+        || super::super::pcb_board_properties::view(&ctx, board),
+        WINDOW,
+        "77",
+    );
+    crate::keypad_probe::last_typed(messages, |m| match m {
+        PanelMsg::PcbComponent(PcbComponentMsg::FieldTyped { field: f, text, .. })
+            if f == field =>
+        {
+            Some(text)
+        }
+        _ => None,
+    })
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in X.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_x() {
+    let typed = keypad_decimal_typed(ComponentField::Location(LocationField::X));
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in Y.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_y() {
+    let typed = keypad_decimal_typed(ComponentField::Location(LocationField::Y));
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in Rotation.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_rotation() {
+    let typed = keypad_decimal_typed(ComponentField::Location(LocationField::Rotation));
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in Height.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_height() {
+    let typed = keypad_decimal_typed(ComponentField::Setting(TypedSetting::Height));
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in the
+/// Opacity box.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_opacity() {
+    let typed = keypad_decimal_typed(ComponentField::Setting(TypedSetting::BodyOpacity));
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}

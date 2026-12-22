@@ -13,13 +13,17 @@ pub(super) fn unrecognised_rule_note(entry: impl std::fmt::Display) -> String {
 }
 
 impl Signex {
-    /// The rule settings an ERC run uses (#1085): the active project's stored
-    /// rule set when it has one, never the machine's preferences, so the same
-    /// project gives the same result everywhere. A project without a stored
-    /// set falls back to this machine's preferences (the pre-#1085 behaviour)
-    /// and says so once per project open in the Messages panel.
-    fn erc_rule_settings(&mut self) -> (RuleOverrides, PinMatrixOverrides) {
-        erc_rule_settings(self)
+    /// The rule settings an ERC run uses (#1085): the stored rule set of the
+    /// project the run checks (`erc_anchor_project`), never the machine's
+    /// preferences, so the same project gives the same result everywhere. A
+    /// project without a stored set falls back to this machine's preferences
+    /// (the pre-#1085 behaviour) and says so once per project open in the
+    /// Messages panel.
+    fn erc_rule_settings(
+        &mut self,
+        anchor: Option<&std::path::Path>,
+    ) -> (RuleOverrides, PinMatrixOverrides) {
+        erc_rule_settings(self, anchor)
     }
 
     /// [`Self::erc_rule_settings`] saying nothing, for a live check (#1288):
@@ -30,8 +34,8 @@ impl Signex {
 
     /// What [`Self::erc_rule_settings`] says in the Messages panel about the
     /// rule set it uses.
-    fn say_erc_rule_settings(&mut self) {
-        say_erc_rule_settings(self)
+    fn say_erc_rule_settings(&mut self, anchor: Option<&std::path::Path>) {
+        say_erc_rule_settings(self, anchor)
     }
 
     /// Record that `id` has been told about the preferences fallback; true
@@ -51,7 +55,15 @@ impl Signex {
     /// `spawn_blocking`; [`Self::handle_erc_run_finished`] applies the result
     /// if no newer run superseded it (#111).
     pub(crate) fn handle_run_erc(&mut self) -> Task<Message> {
-        handle_run_erc(self)
+        run_erc_from(self, None)
+    }
+
+    /// [`Self::handle_run_erc`] from the sheet at `sheet`, in view or not
+    /// (`run_erc document=..`, #4008): its project's sheets and rules, as
+    /// Run ERC reads them from the sheet in view. The result lands as Run
+    /// ERC's does: the ERC panel, the counts and the canvas markers.
+    pub(crate) fn run_erc_from_sheet(&mut self, sheet: std::path::PathBuf) -> Task<Message> {
+        run_erc_from_sheet(self, sheet)
     }
 
     /// Run ERC to completion on the calling thread - tests only.
@@ -73,19 +85,22 @@ impl Signex {
     }
 
     /// Capture the run's inputs from live state (memory only, no IO), claim a
-    /// new generation and flag the run as in flight.
+    /// new generation and flag the run as in flight. The run starts from the
+    /// active sheet - tests only; Run ERC goes through the free function.
+    #[cfg(test)]
     pub(super) fn begin_erc_run(&mut self) -> (u64, super::erc_job::ErcRunInputs) {
-        begin_erc_run(self)
+        begin_erc_run(self, None)
     }
 
-    /// What an ERC run reads, from live state (memory only, no IO), with the
-    /// rule settings `rules`; Run ERC and a live check share it. Every sheet
-    /// comes from its engine, never from a canvas render snapshot (#2448).
+    /// What an ERC run from the active sheet reads, from live state (memory
+    /// only, no IO), with the rule settings `rules`; Run ERC and a live check
+    /// share it. Every sheet comes from its engine, never from a canvas
+    /// render snapshot (#2448).
     pub(super) fn erc_run_inputs(
         &self,
         (overrides, pin_matrix_overrides): (RuleOverrides, PinMatrixOverrides),
     ) -> super::erc_job::ErcRunInputs {
-        erc_run_inputs(self, (overrides, pin_matrix_overrides))
+        erc_run_inputs(self, (overrides, pin_matrix_overrides), None)
     }
 
     /// A finished ERC run: apply it, then surface the ERC panel.
@@ -187,9 +202,27 @@ impl Signex {
     }
 }
 
-fn erc_rule_settings(app: &mut Signex) -> (RuleOverrides, PinMatrixOverrides) {
-    app.say_erc_rule_settings();
-    app.active_erc_rule_settings()
+/// The project an ERC run from the sheet at `anchor` checks: the project that
+/// owns it (`None` for a loose sheet). With no `anchor`, the active sheet's,
+/// as `DocumentState::active_document_project` picks it.
+fn erc_anchor_project<'a>(
+    ds: &'a crate::app::state::DocumentState,
+    anchor: Option<&std::path::Path>,
+) -> Option<&'a crate::app::state::LoadedProject> {
+    match anchor.or(ds.active_path.as_deref()) {
+        Some(sheet) => ds.document_project(sheet),
+        None => ds.active_loaded_project(),
+    }
+}
+
+fn erc_rule_settings(
+    app: &mut Signex,
+    anchor: Option<&std::path::Path>,
+) -> (RuleOverrides, PinMatrixOverrides) {
+    app.say_erc_rule_settings(anchor);
+    let project = erc_anchor_project(&app.document_state, anchor);
+    let (overrides, pin_matrix, _notes) = app.erc_rule_settings_quiet(project);
+    (overrides, pin_matrix)
 }
 
 fn active_erc_rule_settings(app: &Signex) -> (RuleOverrides, PinMatrixOverrides) {
@@ -198,8 +231,8 @@ fn active_erc_rule_settings(app: &Signex) -> (RuleOverrides, PinMatrixOverrides)
     (overrides, pin_matrix)
 }
 
-fn say_erc_rule_settings(app: &mut Signex) {
-    let project = app.document_state.active_document_project();
+fn say_erc_rule_settings(app: &mut Signex, anchor: Option<&std::path::Path>) {
+    let project = erc_anchor_project(&app.document_state, anchor);
     let Some(rules) = project.and_then(|p| p.data.rules.as_ref()) else {
         let unreadable = project.is_some_and(|p| p.data.has_unreadable_rules());
         if let Some(id) = project.map(|p| p.id)
@@ -243,9 +276,18 @@ fn close_erc_dialog_for_run(app: &mut Signex) -> Task<Message> {
     Task::batch([closed, shown])
 }
 
-fn handle_run_erc(app: &mut Signex) -> Task<Message> {
-    let (generation, inputs) = app.begin_erc_run();
-    let drift = app.check_profile_drift_task();
+fn run_erc_from_sheet(app: &mut Signex, sheet: std::path::PathBuf) -> Task<Message> {
+    run_erc_from(app, Some(sheet))
+}
+
+/// Run ERC from the sheet at `anchor`; with none, from the active sheet.
+fn run_erc_from(app: &mut Signex, anchor: Option<std::path::PathBuf>) -> Task<Message> {
+    let anchor = anchor.or_else(|| app.document_state.active_path.clone());
+    let (generation, inputs) = begin_erc_run(app, anchor.clone());
+    let drift = match erc_anchor_project(&app.document_state, anchor.as_deref()) {
+        Some(project) => app.check_profile_drift_task_for(project.id),
+        None => Task::none(),
+    };
     let run = Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || super::erc_job::run_erc_job(inputs))
@@ -262,9 +304,14 @@ fn handle_run_erc(app: &mut Signex) -> Task<Message> {
     Task::batch([run, drift])
 }
 
-fn begin_erc_run(app: &mut Signex) -> (u64, super::erc_job::ErcRunInputs) {
-    let rules = app.erc_rule_settings();
-    let inputs = app.erc_run_inputs(rules);
+/// [`Signex::begin_erc_run`] from the sheet at `anchor`; with none, from the
+/// active sheet.
+fn begin_erc_run(
+    app: &mut Signex,
+    anchor: Option<std::path::PathBuf>,
+) -> (u64, super::erc_job::ErcRunInputs) {
+    let rules = app.erc_rule_settings(anchor.as_deref());
+    let inputs = erc_run_inputs(app, rules, anchor.as_deref());
 
     // This run reads the sheets as they are now; an edit from here on
     // leaves its results stale. The cached results keep their own epoch
@@ -276,12 +323,21 @@ fn begin_erc_run(app: &mut Signex) -> (u64, super::erc_job::ErcRunInputs) {
     (generation, inputs)
 }
 
+/// What an ERC run from the sheet at `anchor` reads; with none, from the
+/// active sheet. The project, its pages and its root are the anchor's.
 fn erc_run_inputs(
     app: &Signex,
     (overrides, pin_matrix_overrides): (RuleOverrides, PinMatrixOverrides),
+    anchor: Option<&std::path::Path>,
 ) -> super::erc_job::ErcRunInputs {
-    let rule_set = app.current_rule_set_identity();
     let ds = &app.document_state;
+    let project = erc_anchor_project(ds, anchor);
+    let rule_set = match anchor {
+        Some(_) => app.rule_set_identity_of(project),
+        // The active sheet's project, as `erc_anchor_project` picks it.
+        None => app.current_rule_set_identity(),
+    };
+    let anchor = anchor.or(ds.active_path.as_deref());
     // `replace_engine_at`'s Err arm and an install failing after
     // `register_schematic_tab` leave a tab without an engine; this relies
     // on engine construction being infallible (`load_seam_tests.rs`).
@@ -297,38 +353,27 @@ fn erc_run_inputs(
         .filter(|t| ds.engines.contains_key(&t.path))
         .map(|t| t.path.clone())
         .collect();
-    let pages = crate::app::project_sheets::declared_pages(ds);
-    let root = ds
-        .active_path
-        .clone()
-        .map(|active| crate::app::project_sheets::resolve_netlist_root(ds).unwrap_or(active));
+    let pages = crate::app::project_sheets::project_pages(project);
+    let root = anchor.map(|sheet| crate::app::project_sheets::resolve_netlist_root_for(ds, sheet));
+    let rules = project.and_then(|p| p.data.rules.as_ref());
     super::erc_job::ErcRunInputs {
         open: crate::app::project_sheets::open_sheets_snapshot(ds),
         tab_paths,
         pages,
         root,
-        project_dir: ds.active_document_project().map(|p| p.dir().to_path_buf()),
+        project_dir: project.map(|p| p.dir().to_path_buf()),
         overrides,
         rule_set,
         config: signex_erc::project_rules::config_for(
-            ds.active_document_project().map(|p| &p.data),
+            project.map(|p| &p.data),
             &pin_matrix_overrides,
         ),
-        net_waivers: ds
-            .active_document_project()
-            .and_then(|p| p.data.rules.as_ref())
-            .map(|r| r.erc_net_waivers.clone())
-            .unwrap_or_default(),
-        violation_waivers: ds
-            .active_document_project()
-            .and_then(|p| p.data.rules.as_ref())
-            .map(|r| r.erc_waivers.clone())
-            .unwrap_or_default(),
-        channel_naming: ds
-            .active_document_project()
+        net_waivers: rules.map(|r| r.erc_net_waivers.clone()).unwrap_or_default(),
+        violation_waivers: rules.map(|r| r.erc_waivers.clone()).unwrap_or_default(),
+        channel_naming: project
             .map(|p| crate::app::saved_channel_naming::SavedChannelNaming::of(&p.data))
             .unwrap_or_default(),
-        fold: crate::app::state::project_case::fold_of(ds.active_document_project()),
+        fold: crate::app::state::project_case::fold_of(project),
         images: app.erc_images(),
         templates: app.ui_state.sheet_templates.set().clone(),
     }

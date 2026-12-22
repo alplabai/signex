@@ -14,8 +14,10 @@ use signex_i18n::{Translatable, ids};
 use super::answer::{AnswerFor, UpdatePcbAnswer};
 use super::command::did_not_run;
 use super::state::{UpdatePcbCore, UpdatePcbJob, UpdatePcbRun, file_name};
+
 use crate::app::agent::WaitingCommand;
 use crate::app::command::CommandOutcome;
+use crate::app::core::undo_groups::LeftInPlace;
 use crate::app::{Message, Signex};
 
 fn refusal(reason: Translatable) -> CommandOutcome {
@@ -87,6 +89,12 @@ impl Signex {
         is_update_pcb_run(self)
     }
 
+    /// Whether `slot`'s Execute is the person's (#4175): the dialog's, or a
+    /// run they replayed from the Command Log. A command client's is not.
+    pub(super) fn update_pcb_is_persons(&self, slot: UpdatePcbSlot) -> bool {
+        update_pcb_is_persons(self, slot)
+    }
+
     fn drop_update_pcb_run(&mut self) {
         drop_update_pcb_run(self)
     }
@@ -138,7 +146,7 @@ impl Signex {
         (project, board): (&Path, &Path),
         dry_run: bool,
         execute_blocked: Option<String>,
-        net_classes: Vec<String>,
+        written: (Vec<String>, Vec<LeftInPlace>),
     ) -> CommandOutcome {
         update_pcb_answer(
             self,
@@ -146,7 +154,7 @@ impl Signex {
             (project, board),
             dry_run,
             execute_blocked,
-            net_classes,
+            written,
         )
     }
 }
@@ -202,6 +210,14 @@ fn update_pcb_run(app: &Signex) -> Option<UpdatePcbJob> {
 
 fn is_update_pcb_run(app: &Signex) -> bool {
     app.agent.update_pcb_run.is_some()
+}
+
+fn update_pcb_is_persons(app: &Signex, slot: UpdatePcbSlot) -> bool {
+    match slot {
+        UpdatePcbSlot::Dialog => true,
+        UpdatePcbSlot::Run => (app.agent.update_pcb_run.as_deref())
+            .is_some_and(|run| !run.call.waiting.origin.is_agent()),
+    }
 }
 
 fn drop_update_pcb_run(app: &mut Signex) {
@@ -261,11 +277,18 @@ fn answer_update_pcb_list(app: &mut Signex, dry_run: bool) -> (CommandOutcome, T
     let snapshot = state.snapshot.clone();
     if dry_run {
         let en_us = signex_i18n::I18n::en_us();
-        let blocked = app.update_pcb_execute_block_in(UpdatePcbSlot::Run, &en_us);
+        // Why the apply would be refused, in Execute's order (#4180).
+        let blocked = app
+            .update_pcb_execute_block_in(UpdatePcbSlot::Run, &en_us)
+            .or_else(|| app.update_pcb_draft_refusal(UpdatePcbSlot::Run));
         app.drop_update_pcb_run();
-        let outcome = app.update_pcb_answer(&list, (&project, &board), true, blocked, net_classes);
+        let written = (net_classes, Vec::new());
+        let outcome = app.update_pcb_answer(&list, (&project, &board), true, blocked, written);
         return (outcome, Task::none());
     }
+    // #4078: a board the run opened behind the person's tab stays open
+    // when its group is reverted (the net classes and rules go back).
+    let opened = (app.agent.update_pcb_run.as_deref()).is_some_and(|run| run.opened_board);
     let task = app.execute_update_pcb(UpdatePcbSlot::Run);
     // A class step that failed after the board step is a Messages
     // warning, as for the rules; the answer leaves out what it did not
@@ -274,8 +297,12 @@ fn answer_update_pcb_list(app: &mut Signex, dry_run: bool) -> (CommandOutcome, T
         let missed = super::classes_from_schematic::classes_in(&edit);
         net_classes.retain(|class| !missed.contains(class));
     }
+    let left_in_place: Vec<LeftInPlace> = (opened.then(|| LeftInPlace::document_opened(&board)))
+        .into_iter()
+        .collect();
+    let written = (net_classes, left_in_place);
     let outcome = match app.agent.update_pcb_run.take().map(|run| run.core) {
-        None => app.update_pcb_answer(&list, (&project, &board), false, None, net_classes),
+        None => app.update_pcb_answer(&list, (&project, &board), false, None, written),
         Some(left) => match left.failure() {
             Some(why) => refusal(did_not_run(why)),
             None => refusal(
@@ -292,7 +319,7 @@ fn update_pcb_answer(
     (project, board): (&Path, &Path),
     dry_run: bool,
     execute_blocked: Option<String>,
-    net_classes: Vec<String>,
+    (net_classes, left_in_place): (Vec<String>, Vec<LeftInPlace>),
 ) -> CommandOutcome {
     let board_revision = app
         .document_state
@@ -305,6 +332,7 @@ fn update_pcb_answer(
         board_revision,
         execute_blocked,
         net_classes,
+        left_in_place,
     };
     match serde_json::to_value(UpdatePcbAnswer::of(list, at)) {
         Ok(value) => CommandOutcome::Answered(value),

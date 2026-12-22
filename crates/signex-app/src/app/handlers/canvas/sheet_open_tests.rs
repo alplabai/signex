@@ -32,8 +32,12 @@ pub(crate) fn finish_read(app: &mut Signex, task: iced::Task<Message>) {
     });
     for message in messages {
         match message {
-            Message::File(FileMsg::DocumentReadFinished { request, result }) => {
-                let _ = app.handle_document_read_finished(request, result);
+            Message::File(FileMsg::DocumentReadFinished {
+                request,
+                result,
+                run_inside,
+            }) => {
+                let _ = app.handle_document_read_finished(request, result, run_inside);
             }
             other => {
                 let _ = app.update(other);

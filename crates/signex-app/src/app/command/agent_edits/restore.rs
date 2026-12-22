@@ -18,7 +18,7 @@ use signex_types::schematic::SchematicSheet;
 
 use super::apply::file_name;
 use super::land::land_sheets;
-use super::restore_board::{BoardRestoreRefusal, board_busy, restore_board};
+use super::restore_board::{BoardRestoreRefusal, restore_board};
 use super::wire::{parse_expect_revisions, parse_revisions};
 use crate::app::Signex;
 use crate::app::document::DocumentKey;
@@ -201,8 +201,8 @@ fn blocked(app: &Signex, named: &Named, allow_dirty: bool) -> Option<String> {
         ));
     }
     match &named.key {
-        DocumentKey::Schematic(path) => app.person_busy_on(path).map(str::to_string),
-        DocumentKey::Pcb(path) => board_busy(app, path, name),
+        DocumentKey::Schematic(path) => app.person_busy_refusal(path),
+        DocumentKey::Pcb(path) => app.board_busy_refusal(path, name),
         // Typed text is in no undo step: putting the row back would drop it.
         DocumentKey::Row(address) => (app.row_editor(address))
             .filter(|editor| !editor.gui.params_edit_buf.is_empty())

@@ -28,6 +28,15 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 # Find and Replace regex mode (#2525).
 regex = { workspace = true }
+
+[features]
+# For tests only (#4170): a seam that makes a board step's rollback fail
+# (`BoardEngine::fail_next_rollback`), and one that makes a sheet's discard
+# fail after it moved the sheet (`Engine::fail_next_discard`, #4176). Not in
+# `default`; enabled only from signex-app's dev-dependencies, never from
+# another crate's feature.
+test-support = []
+
 [dev-dependencies]
 signex-erc = { workspace = true }
 # The shared #4046 sheets (`signex_net::join_cases`).

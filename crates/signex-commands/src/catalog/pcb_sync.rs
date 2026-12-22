@@ -14,6 +14,9 @@ pub(super) const PCB_SYNC: &[CommandMetadata] = &[
     // board of a project. Execute is one undo step on the board. From
     // operands (#2470): `document` names the project (left out: the active
     // project), `apply` or `dry_run` the run, and the answer is the change list.
+    // The window form opens the dialog and takes no operands (`apply=true`
+    // is ignored there); the operand form runs headless, on the command
+    // channel or from the Command Log's Replay.
     CommandMetadata {
         id: "update_pcb_from_schematic",
         category: "pcb_sync",

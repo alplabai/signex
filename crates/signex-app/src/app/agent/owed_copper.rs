@@ -69,6 +69,9 @@ pub(crate) struct OwedCopperCheck {
     before: ChangeSnapshot,
     /// The person's Command Log row of the run, settled when it lands.
     log_row: Option<u64>,
+    /// The undo group the edit landed in (#4166), named in a command
+    /// client's answer as `group`, as an answer at once names it (#4075).
+    group: Option<signex_engine::UndoGroupId>,
 }
 
 impl Signex {
@@ -94,6 +97,27 @@ impl Signex {
         before: ChangeSnapshot,
     ) {
         keep_copper_check_reply(self, ticket, caught, before)
+    }
+
+    /// The edit waiting on `ticket` for its check landed in undo group
+    /// `group` (#4166).
+    pub(crate) fn note_copper_check_group(
+        &mut self,
+        ticket: u64,
+        group: signex_engine::UndoGroupId,
+    ) {
+        note_copper_check_group(self, ticket, group)
+    }
+
+    /// The edit waiting on `ticket` for its check was taken back and its
+    /// request refused (#4166): no answer waits for the check any more.
+    pub(crate) fn forget_copper_check(&mut self, ticket: u64) {
+        forget_copper_check(self, ticket)
+    }
+
+    /// The undo group the edit waiting on `ticket` for its check landed in.
+    pub(crate) fn copper_check_group(&self, ticket: u64) -> Option<signex_engine::UndoGroupId> {
+        copper_check_group(self, ticket)
     }
 
     /// The person's run waiting on `ticket` for its check has Command Log
@@ -133,6 +157,7 @@ fn owe_copper_check(app: &mut Signex, edit: CheckedEdit<'_>) -> u64 {
         said: Vec::new(),
         before: ChangeSnapshot::new(),
         log_row: None,
+        group: None,
     };
     app.agent.owed_copper.insert(ticket, owed);
     ticket
@@ -148,6 +173,22 @@ fn keep_copper_check_reply(
         owed.said = caught.finish();
         owed.before = before;
     }
+}
+
+fn note_copper_check_group(app: &mut Signex, ticket: u64, group: signex_engine::UndoGroupId) {
+    if let Some(owed) = app.agent.owed_copper.get_mut(&ticket) {
+        owed.group = Some(group);
+    }
+}
+
+fn forget_copper_check(app: &mut Signex, ticket: u64) {
+    if app.agent.owed_copper.remove(&ticket).is_some() {
+        app.document_state.agent_edit_landed();
+    }
+}
+
+fn copper_check_group(app: &Signex, ticket: u64) -> Option<signex_engine::UndoGroupId> {
+    app.agent.owed_copper.get(&ticket)?.group
 }
 
 fn note_copper_check_row(app: &mut Signex, ticket: u64, seq: u64) {
@@ -182,6 +223,7 @@ fn copper_check_landed(app: &mut Signex, checked: &CopperChecked) -> Task<Messag
         said,
         before,
         log_row,
+        group,
     } = owed;
     let caught = RequestMessages::after(said);
     let row = match stale_reason(app, &board, revision) {
@@ -200,6 +242,16 @@ fn copper_check_landed(app: &mut Signex, checked: &CopperChecked) -> Task<Messag
             app.settle_checked_row(seq, row, &answer);
         }
         return Task::none();
+    }
+    // #4166: a command client's answer names the group, as at once (#4075).
+    if let (Some(group), Some(object)) = (group, answer.as_object_mut())
+        && app.agent.waiting.contains_key(&waiting.ticket)
+    {
+        object
+            .entry("group")
+            .or_insert_with(|| Value::from(group.get()));
+        // #4167: and every document of the group.
+        app.name_group_documents(group, object);
     }
     let outcome = landed_outcome(app, &waiting, answer);
     let id = waiting.command.as_str();

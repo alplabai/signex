@@ -19,7 +19,7 @@ use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::keymap::AppCommandId;
 
 /// A footprint `P<n>` holding one round 1 mm top pad at (`x`, `y`).
-fn pad(n: u128, x: f64, y: f64, net: (u32, &str)) -> Value {
+pub(super) fn pad(n: u128, x: f64, y: f64, net: (u32, &str)) -> Value {
     json!({
         "uuid": Uuid::from_u128(0x100 + n), "reference": format!("P{n}"), "value": "",
         "footprint_id": "Pad", "layer": "TopCopper", "rotation": 0.0,
@@ -32,7 +32,7 @@ fn pad(n: u128, x: f64, y: f64, net: (u32, &str)) -> Value {
     })
 }
 
-fn track(n: u128, a: (f64, f64), b: (f64, f64), net: u32) -> Value {
+pub(super) fn track(n: u128, a: (f64, f64), b: (f64, f64), net: u32) -> Value {
     json!({
         "uuid": Uuid::from_u128(n), "start": {"x": a.0, "y": a.1}, "end": {"x": b.0, "y": b.1},
         "width": 0.25, "layer": "TopCopper", "net": net
@@ -73,7 +73,7 @@ fn pair_board(names: [&str; 2]) -> Value {
 }
 
 /// `board` open in its tab, listed as the project's board.
-fn open(dir: &Path, board: Value) -> (Signex, PathBuf) {
+pub(super) fn open(dir: &Path, board: Value) -> (Signex, PathBuf) {
     let board: PcbBoard = serde_json::from_value(board).unwrap();
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     list_board(&mut app);
@@ -89,28 +89,28 @@ fn list_board(app: &mut Signex) {
     app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
 }
 
-fn headless(app: &mut Signex, id: &str, operands: &[String]) -> CommandOutcome {
+pub(super) fn headless(app: &mut Signex, id: &str, operands: &[String]) -> CommandOutcome {
     let command = AppCommandId::new(id).unwrap();
     let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
     let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
     app.run_headless_command_in_test(&command, args).0
 }
 
-fn answered(outcome: CommandOutcome) -> Value {
+pub(super) fn answered(outcome: CommandOutcome) -> Value {
     match outcome {
         CommandOutcome::Answered(answer) => answer,
         other => panic!("not answered: {other:?}"),
     }
 }
 
-fn refusal(outcome: CommandOutcome) -> String {
+pub(super) fn refusal(outcome: CommandOutcome) -> String {
     match outcome {
         CommandOutcome::Disabled { reason } => reason.render_en_us(),
         other => panic!("not refused: {other:?}"),
     }
 }
 
-fn document(path: &Path) -> String {
+pub(super) fn document(path: &Path) -> String {
     format!("document={}", path.display())
 }
 
@@ -138,7 +138,7 @@ fn copper(app: &Signex, path: &Path) -> Vec<String> {
 }
 
 /// No copper of two nets closer than the rules allow.
-fn assert_legal(app: &Signex, path: &Path) {
+pub(super) fn assert_legal(app: &Signex, path: &Path) {
     let board = board_of(app, path);
     let (rules, _) = app.board_design_rules(path, board).expect("usable rules");
     let report = signex_drc::run(board, &rules);
