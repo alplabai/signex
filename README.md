@@ -265,6 +265,21 @@ signex/
 - **Nanometer coordinates on disk.** Files store integer nanometres, exact in both metric and imperial; board geometry (`pcb-geom`) computes in integer nanometres, and "same point" is one shared bucket, never a float `EPS`.
 - **GPU rendering.** wgpu 27 through iced: canvas tessellation for sheets and boards, and instanced pipelines in `signex-gfx`.
 
+## Engineering Reliability
+
+> An engineer must be able to trust both the results Signex produces and its ability to recognize when those results cannot be trusted.
+
+A board check can find zero violations while leaving one copper pour unchecked.
+An engineer deciding whether to release that board needs both facts.
+
+**Signex must never silently present an incorrect, incomplete, stale or unverified engineering result as valid and complete.**
+
+The [Engineering Reliability Doctrine](docs/ENGINEERING_RELIABILITY.md)
+sets out the principles behind that commitment. The
+[engineering guide](docs/ENGINEERING_RELIABILITY_GUIDE.md) explains how
+we apply them in Signex and [where the product still falls short](docs/ENGINEERING_RELIABILITY_GUIDE.md#where-trunk-stands).
+Follow the implementation work in [#4001](https://github.com/alplabai/signex/issues/4001).
+
 ## Download
 
 Before downloading, check the [hardware requirements](#hardware-requirements).
