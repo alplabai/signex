@@ -553,6 +553,68 @@ fn a_close_after_the_quit_took_its_line_ends_with_the_write_in_flight() {
     assert_eq!(said_anywhere(&scene), said, "nothing was said");
 }
 
+/// The quit took a line queued behind a write in flight; an admission line
+/// of the same project is then written on its own queue. That later write
+/// does not stand in for the one in flight: the taken line is written
+/// after the write in flight, never before it.
+#[test]
+fn a_write_begun_after_the_quit_took_its_lines_does_not_end_its_wait() {
+    let mut scene = scene();
+    let in_flight = scene.line("in-flight");
+    let behind = scene.line("behind");
+    let admission = scene.app.agent.admission_journal.take_for_quit();
+    let flush = scene.app.agent.journal.take_for_quit().and(admission);
+    let later_line = edit_line("admitted");
+    let admitted = queue_line_for(
+        &mut scene.app,
+        scene.project,
+        Journal::Admission,
+        later_line,
+    );
+    settle(&mut scene.app, Task::batch([behind, admitted]));
+
+    let quit = std::thread::spawn(move || flush.run());
+    let later = run_later(in_flight);
+    let failures = quit.join().expect("the quit's flush ran");
+    deliver(&mut scene, later);
+
+    assert!(failures.is_empty(), "{failures:?}");
+    let all = ["before", "in-flight", "behind"];
+    assert_eq!(commands_in(&scene.old, &all), all);
+}
+
+/// One project's write is stuck at quit; another project's taken line is
+/// written without waiting for it.
+#[test]
+fn a_stuck_write_of_one_project_does_not_hold_another_projects_lines_at_quit() {
+    let mut scene = scene();
+    let other_dir = scene.old.parent().expect("a base").join("Other");
+    std::fs::create_dir(&other_dir).unwrap();
+    let other = another_bound_project(&mut scene.app, &other_dir.join("Other.snxprj"));
+    let stuck = scene.line("stuck");
+    let _behind = scene.line("behind");
+    scene.held(other, "other");
+    let admission = scene.app.agent.admission_journal.take_for_quit();
+    let flush = scene.app.agent.journal.take_for_quit().and(admission);
+
+    let quit = std::thread::spawn(move || flush.run());
+    let started = std::time::Instant::now();
+    while commands_in(&other_dir, &["other"]).is_empty()
+        && started.elapsed() < Duration::from_secs(5)
+    {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let other_at = started.elapsed();
+    let later = run_later(stuck);
+    let failures = quit.join().expect("the quit's flush ran");
+    deliver(&mut scene, later);
+
+    assert!(other_at < Duration::from_secs(5), "{other_at:?}");
+    assert!(failures.is_empty(), "{failures:?}");
+    let all = ["before", "stuck", "behind"];
+    assert_eq!(commands_in(&scene.old, &all), all);
+}
+
 #[test]
 fn a_quit_mid_rename_writes_the_waiting_line_once_the_rename_ends() {
     let mut scene = scene();

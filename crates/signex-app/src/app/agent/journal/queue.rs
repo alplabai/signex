@@ -122,6 +122,11 @@ struct Lines {
     folder: PathBuf,
     pushed: u64,
     written: u64,
+    /// The last ticket given to a drain task of this project.
+    tickets: u64,
+    /// The tickets of its drain tasks still running: what a quit that
+    /// takes the project's lines waits on, and nothing begun after.
+    live: Vec<u64>,
 }
 
 impl Gate {
@@ -147,8 +152,58 @@ impl Gate {
                 folder: folder.to_path_buf(),
                 pushed: 0,
                 written: 0,
+                tickets: 0,
+                live: Vec::new(),
             })
             .pushed += 1;
+    }
+
+    /// A drain task of `project` begins: its ticket, live until it ends.
+    fn ticket(&self, project: ProjectId) -> Option<u64> {
+        let mut lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
+        let counted = lines.get_mut(&project)?;
+        counted.tickets += 1;
+        counted.live.push(counted.tickets);
+        Some(counted.tickets)
+    }
+
+    /// The drain task holding `ticket` has ended; whoever waits on it wakes
+    /// through [`Gate::count_written`].
+    fn end_ticket(&self, project: ProjectId, ticket: u64) {
+        if let Some(counted) = (self.lines.lock())
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(&project)
+        {
+            counted.live.retain(|live| *live != ticket);
+        }
+    }
+
+    /// Wait, at most `limit`, until every ticket of `tickets` of at least one
+    /// of `projects` has ended. The projects whose tickets have all ended,
+    /// empty when the time ran out first.
+    fn wait_any_ended(
+        &self,
+        projects: &[ProjectId],
+        tickets: &HashMap<ProjectId, Vec<u64>>,
+        limit: Duration,
+    ) -> Vec<ProjectId> {
+        let ended = |lines: &HashMap<ProjectId, Lines>, project: &ProjectId| {
+            let waited = tickets.get(project).map_or(&[][..], Vec::as_slice);
+            lines
+                .get(project)
+                .is_none_or(|counted| !counted.live.iter().any(|live| waited.contains(live)))
+        };
+        let lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
+        let (lines, _wait) = self
+            .written
+            .wait_timeout_while(lines, limit, |lines| {
+                !projects.iter().any(|project| ended(lines, project))
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+        (projects.iter())
+            .filter(|project| ended(&lines, project))
+            .copied()
+            .collect()
     }
 
     fn count_written(&self, project: ProjectId, lines: usize) {
@@ -188,6 +243,8 @@ struct Running {
     gate: Arc<Gate>,
     project: ProjectId,
     lines: usize,
+    /// A task carrying lines has one; a hold or a close's flush has none.
+    ticket: Option<u64>,
 }
 
 impl Running {
@@ -197,12 +254,16 @@ impl Running {
             gate: Arc::clone(gate),
             project,
             lines,
+            ticket: (lines > 0).then(|| gate.ticket(project)).flatten(),
         }
     }
 }
 
 impl Drop for Running {
     fn drop(&mut self) {
+        if let Some(ticket) = self.ticket {
+            self.gate.end_ticket(self.project, ticket);
+        }
         self.gate.count_written(self.project, self.lines);
         self.gate.leave();
     }
@@ -299,8 +360,9 @@ impl BindHold {
 pub(crate) struct QuitFlush {
     gate: Arc<Gate>,
     lines: Vec<(ProjectId, PathBuf, Vec<Queued>)>,
-    /// How many lines each project whose lines were taken had counted then.
-    pushed: Vec<(ProjectId, u64)>,
+    /// The drain tasks (both queues) each project whose lines were taken
+    /// had running then: its taken lines wait for these, and only these.
+    live: HashMap<ProjectId, Vec<u64>>,
 }
 
 impl QuitFlush {
@@ -315,28 +377,29 @@ impl QuitFlush {
                 == 0
     }
 
-    /// Wait (bounded) for the writes in flight of the projects whose lines
-    /// were taken, write those lines in order and count them written (so a
-    /// close of one of them waits for them, not for this flush), then wait
-    /// for every write still running. What could not be written, each said
-    /// once.
+    /// Write each project's taken lines in order once its writes in flight
+    /// at the take have ended (bounded; another project's are not waited
+    /// for) and count them written (so a close of it waits for them, not
+    /// for this flush), then wait for every write still running. What could
+    /// not be written, each said once.
     pub(crate) fn run(self) -> Vec<String> {
         let deadline = std::time::Instant::now() + QUIT_WAIT;
-        let targets: Vec<(ProjectId, u64)> = (self.pushed.iter())
-            .map(|&(project, pushed)| {
-                let taken: usize = (self.lines.iter())
-                    .filter(|(owner, ..)| *owner == project)
-                    .map(|(.., batch)| batch.len())
-                    .sum();
-                (project, pushed.saturating_sub(taken as u64))
-            })
-            .collect();
-        let mut timed_out = !self.gate.wait_written(&targets, QUIT_WAIT);
+        let mut timed_out = false;
         let mut written = Vec::new();
-        for (project, dir, batch) in self.lines {
-            let taken = batch.len();
-            written.extend(write_batch(&dir, batch));
-            self.gate.count_written(project, taken);
+        let mut waiting = self.lines;
+        while !waiting.is_empty() {
+            let projects: Vec<ProjectId> = waiting.iter().map(|(project, ..)| *project).collect();
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            let ended = self.gate.wait_any_ended(&projects, &self.live, left);
+            timed_out |= ended.is_empty();
+            let (ready, rest) = (waiting.into_iter())
+                .partition::<Vec<_>, _>(|(project, ..)| timed_out || ended.contains(project));
+            for (project, dir, batch) in ready {
+                let taken = batch.len();
+                written.extend(write_batch(&dir, batch));
+                self.gate.count_written(project, taken);
+            }
+            waiting = rest;
         }
         let running = (self.gate.running.lock()).unwrap_or_else(PoisonError::into_inner);
         let left = deadline.saturating_duration_since(std::time::Instant::now());
@@ -360,10 +423,11 @@ impl QuitFlush {
     pub(crate) fn and(mut self, other: Self) -> Self {
         debug_assert!(Arc::ptr_eq(&self.gate, &other.gate), "a gate of its own");
         self.lines.extend(other.lines);
-        for counted in other.pushed {
-            if !self.pushed.iter().any(|(project, _)| *project == counted.0) {
-                self.pushed.push(counted);
-            }
+        for (project, tickets) in other.live {
+            let live = self.live.entry(project).or_default();
+            live.extend(tickets);
+            live.sort_unstable();
+            live.dedup();
         }
         self
     }
@@ -657,14 +721,14 @@ impl JournalQueue {
             })
             .collect();
         let counted = (self.gate.lines.lock()).unwrap_or_else(PoisonError::into_inner);
-        let pushed = (lines.iter())
-            .filter_map(|(project, ..)| Some((*project, counted.get(project)?.pushed)))
+        let live = (lines.iter())
+            .filter_map(|(project, ..)| Some((*project, counted.get(project)?.live.clone())))
             .collect();
         drop(counted);
         QuitFlush {
             gate: Arc::clone(&self.gate),
             lines,
-            pushed,
+            live,
         }
     }
 
