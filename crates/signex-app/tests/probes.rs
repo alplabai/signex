@@ -4,6 +4,7 @@
 
 mod example_extension;
 mod headless_config_root;
+mod headless_core_settings;
 mod headless_documents;
 mod headless_entry;
 mod headless_fonts;

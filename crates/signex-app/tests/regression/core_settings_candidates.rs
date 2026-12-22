@@ -1,0 +1,162 @@
+//! #4201 pins: the Preferences Apply (Save) and Cancel (Discard & Close) of
+//! the values the slice-4c issue classifies: the Annotate undo scope, "Keep
+//! wires connected when moving", "Cross out not-fitted parts", and the two
+//! placement defaults that reach saved text (Increment step, Designators on
+//! paste). Each is checked with both of its values.
+//!
+//! The drafts stay with the Preferences dialog whatever the saved value's
+//! home becomes: Cancel must never reach the saved value, Apply must commit
+//! the draft. The reads below name `UiState`; the PR that moves a value
+//! changes only its `get` and `set` closures.
+
+use signex_app::annotate_undo::AnnotateUndo;
+use signex_app::app::{Message, PreferencesMsg, Signex};
+use signex_app::paste_prefs::PasteDesignators;
+use signex_app::preferences::PrefMsg;
+
+fn pref(msg: PrefMsg) -> Message {
+    Message::Preferences(PreferencesMsg::Inner(msg))
+}
+
+/// An app whose saved value is `saved` (set through `set`), with Preferences
+/// open and the draft changed to `other`.
+fn open_with_draft<T: Copy>(
+    set: &impl Fn(&mut Signex, T),
+    draft: &impl Fn(T) -> PrefMsg,
+    saved: T,
+    other: T,
+) -> Signex {
+    let (mut app, _task) = Signex::new();
+    set(&mut app, saved);
+    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+    let _ = app.update(pref(draft(other)));
+    app
+}
+
+/// For every ordered pair of different values: Cancel keeps the saved one and
+/// restores the draft, Save commits the other.
+fn apply_and_cancel<T: Copy + PartialEq + std::fmt::Debug>(
+    values: &[T],
+    get: impl Fn(&Signex) -> T,
+    set: impl Fn(&mut Signex, T),
+    draft: impl Fn(T) -> PrefMsg,
+    draft_of: impl Fn(&Signex) -> T,
+) {
+    for &saved in values {
+        for &other in values.iter().filter(|&&other| other != saved) {
+            let mut app = open_with_draft(&set, &draft, saved, other);
+            assert_eq!(draft_of(&app), other, "{saved:?} -> {other:?}: the draft");
+            assert_eq!(get(&app), saved, "{saved:?} -> {other:?}: not before Save");
+            let _ = app.update(pref(PrefMsg::DiscardAndClose));
+            assert_eq!(get(&app), saved, "{saved:?} -> {other:?}: Cancel");
+            assert_eq!(
+                draft_of(&app),
+                saved,
+                "{saved:?} -> {other:?}: Cancel draft"
+            );
+
+            let mut app = open_with_draft(&set, &draft, saved, other);
+            let _ = app.update(pref(PrefMsg::Save));
+            assert_eq!(get(&app), other, "{saved:?} -> {other:?}: Save");
+            assert_eq!(draft_of(&app), other, "{saved:?} -> {other:?}: Save draft");
+        }
+    }
+}
+
+#[test]
+fn annotate_undo_save_commits_each_scope_and_cancel_keeps_the_saved_one() {
+    apply_and_cancel(
+        AnnotateUndo::ALL,
+        |app| app.ui_state.annotate_undo,
+        |app, value| app.ui_state.annotate_undo = value,
+        PrefMsg::DraftAnnotateUndo,
+        |app| app.ui_state.preferences_draft_annotate_undo,
+    );
+}
+
+#[test]
+fn move_keeps_wires_save_commits_each_value_and_cancel_keeps_the_saved_one() {
+    apply_and_cancel(
+        &[true, false],
+        |app| app.ui_state.move_keeps_wires,
+        |app, value| app.ui_state.move_keeps_wires = value,
+        PrefMsg::DraftMoveKeepsWires,
+        |app| app.ui_state.preferences_draft_move_keeps_wires,
+    );
+}
+
+/// Save with both values is `app::runtime::not_fitted_tests`; Cancel was not
+/// pinned.
+#[test]
+fn cross_out_not_fitted_save_commits_each_value_and_cancel_keeps_the_saved_one() {
+    apply_and_cancel(
+        &[true, false],
+        |app| app.ui_state.cross_out_not_fitted,
+        |app, value| app.ui_state.cross_out_not_fitted = value,
+        PrefMsg::DraftCrossOutNotFitted,
+        |app| app.ui_state.preferences_draft_cross_out_not_fitted,
+    );
+}
+
+#[test]
+fn increment_step_save_commits_each_value_and_cancel_keeps_the_saved_one() {
+    apply_and_cancel(
+        &[1, 5],
+        |app| app.ui_state.increment_step,
+        |app, value| app.ui_state.increment_step = value,
+        PrefMsg::DraftIncrementStep,
+        |app| app.ui_state.preferences_draft_increment_step,
+    );
+}
+
+#[test]
+fn paste_designators_save_commits_each_mode_and_cancel_keeps_the_saved_one() {
+    apply_and_cancel(
+        PasteDesignators::ALL,
+        |app| app.ui_state.paste_designators,
+        |app, value| app.ui_state.paste_designators = value,
+        PrefMsg::DraftPasteDesignators,
+        |app| app.ui_state.preferences_draft_paste_designators,
+    );
+}
+
+/// One Save commits the five together, and one Cancel leaves the five.
+#[test]
+fn one_save_commits_every_candidate_and_one_cancel_leaves_every_candidate() {
+    let (mut app, _task) = Signex::new();
+    app.ui_state.annotate_undo = AnnotateUndo::Project;
+    app.ui_state.move_keeps_wires = true;
+    app.ui_state.cross_out_not_fitted = true;
+    app.ui_state.increment_step = 1;
+    app.ui_state.paste_designators = PasteDesignators::KeepIfFree;
+    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+    let _ = app.update(pref(PrefMsg::DraftAnnotateUndo(AnnotateUndo::PerSheet)));
+    let _ = app.update(pref(PrefMsg::DraftMoveKeepsWires(false)));
+    let _ = app.update(pref(PrefMsg::DraftCrossOutNotFitted(false)));
+    let _ = app.update(pref(PrefMsg::DraftIncrementStep(5)));
+    let _ = app.update(pref(PrefMsg::DraftPasteDesignators(
+        PasteDesignators::Reset,
+    )));
+
+    let _ = app.update(pref(PrefMsg::DiscardAndClose));
+    assert_eq!(app.ui_state.annotate_undo, AnnotateUndo::Project);
+    assert!(app.ui_state.move_keeps_wires);
+    assert!(app.ui_state.cross_out_not_fitted);
+    assert_eq!(app.ui_state.increment_step, 1);
+    assert_eq!(app.ui_state.paste_designators, PasteDesignators::KeepIfFree);
+
+    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+    let _ = app.update(pref(PrefMsg::DraftAnnotateUndo(AnnotateUndo::PerSheet)));
+    let _ = app.update(pref(PrefMsg::DraftMoveKeepsWires(false)));
+    let _ = app.update(pref(PrefMsg::DraftCrossOutNotFitted(false)));
+    let _ = app.update(pref(PrefMsg::DraftIncrementStep(5)));
+    let _ = app.update(pref(PrefMsg::DraftPasteDesignators(
+        PasteDesignators::Reset,
+    )));
+    let _ = app.update(pref(PrefMsg::Save));
+    assert_eq!(app.ui_state.annotate_undo, AnnotateUndo::PerSheet);
+    assert!(!app.ui_state.move_keeps_wires);
+    assert!(!app.ui_state.cross_out_not_fitted);
+    assert_eq!(app.ui_state.increment_step, 5);
+    assert_eq!(app.ui_state.paste_designators, PasteDesignators::Reset);
+}

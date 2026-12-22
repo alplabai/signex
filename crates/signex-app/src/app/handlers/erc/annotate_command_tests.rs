@@ -140,6 +140,49 @@ fn the_menu_run_and_the_named_run_number_alike() {
     }
 }
 
+/// #4201: the Annotate undo value decides the undo grouping of a run alike
+/// for the menu and for the named command, a second driver: one group for the
+/// project, none (one step per sheet) for the other scope.
+#[test]
+fn the_menu_run_and_the_named_run_group_their_undo_alike_for_both_scopes() {
+    let annotate_groups = |app: &Signex| {
+        (app.document_state.undo_groups.values())
+            .filter(|group| matches!(group.kind, crate::app::UndoGroupKind::Annotate))
+            .map(|group| group.parked.len())
+            .collect::<Vec<_>>()
+    };
+    for (scope, groups) in [
+        (AnnotateUndo::Project, vec![1]),
+        (AnnotateUndo::PerSheet, vec![]),
+    ] {
+        let fixture = || {
+            project(
+                vec![unit("R7", 1, 0.0), unit("R?", 1, 10.0)],
+                vec![unit("R?", 1, 0.0)],
+            )
+        };
+        let (mut gui, gui_dir) = fixture();
+        gui.ui_state.annotate_undo = scope;
+        show_root_tab(&mut gui, &gui_dir);
+        let task = gui.update(Message::Annotate(AnnotateMsg::Run(ResetAndRenumber)));
+        settle_task(&mut gui, task);
+        let (mut cli, cli_dir) = fixture();
+        cli.ui_state.annotate_undo = scope;
+        show_root_tab(&mut cli, &cli_dir);
+        run_named(
+            &mut cli,
+            "force_annotate_all_schematics",
+            &cli_dir.join("a_root.snxsch"),
+        );
+
+        let (by_menu, by_name) = (annotate_groups(&gui), annotate_groups(&cli));
+        std::fs::remove_dir_all(&gui_dir).ok();
+        std::fs::remove_dir_all(&cli_dir).ok();
+        assert_eq!(by_menu, groups, "{scope:?}: the menu run");
+        assert_eq!(by_name, groups, "{scope:?}: the named run");
+    }
+}
+
 /// The named sheet's project is numbered with no sheet in view.
 #[test]
 fn a_named_run_needs_no_sheet_in_view() {
