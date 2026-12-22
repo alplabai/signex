@@ -95,6 +95,10 @@ run_case inside_set 0 "$BASE" gateway.rs "impl Signex {
     fn apply_engine_command(&mut self, c: C) -> bool { self.apply_engine_command_checked(c, true, true) }
     fn restore_loaded(&mut self) { self.apply_loaded_schematic(None, true, false, true); self.mark_active_document_dirty(); }
 }"
+run_case inside_set_noticing_forms 0 "$BASE" gateway.rs "impl Signex {
+    fn apply_engine_commands_noticing(&mut self, v: V) { apply_engine_commands_reporting(self, v, true, true) }
+    fn apply_engine_command_noticing(&mut self, c: C) { self.apply_engine_command_recording(c, true, true); }
+}"
 # The 5b/5c load wrappers: bounded by their own baseline, apart from the
 # slice 6 total (one counted call there, three here).
 IO_CALLS='app.open_schematic_tab(p, t, s); app.open_schematic_tab_behind(p, t, s); app.restore_loaded(l); app.install_reloaded_schematic(i, p, s, c, b);'
@@ -111,6 +115,8 @@ run_case other_names 0 "$BASE" two.rs "$(in_fn 'app.apply_engine_command_x(c); m
 # A new call fails, counted toward the wrapper its form ends in.
 run_case new_method_call 1 "$BASE" two.rs "$(in_fn 'app.after_sheet_change(p, x);')" "after_sheet_change has 1 call sites, above its baseline 0"
 run_case new_form_call 1 "$BASE" two.rs "$(in_fn 'app.apply_engine_command_reporting(c, true, true);')" "apply_engine_command_recording has 2 call sites, above its baseline 1"
+run_case new_noticing_form 1 "$BASE" two.rs "$(in_fn 'app.apply_engine_command_noticing(c, true, true);')" "apply_engine_command_recording has 2 call sites, above its baseline 1"
+run_case new_batch_noticing_form 1 "$BASE" two.rs "$(in_fn 'app.apply_engine_commands_noticing(v, true, true);')" "apply_engine_commands_reporting has 1 call sites, above its baseline 0"
 run_case new_behind_form 1 "$BASE" two.rs "$(in_fn 'app.attach_parked_schematic_tab_behind(p, t);')" "attach_parked_schematic_tab has 1 call sites, above its baseline 0"
 run_case new_path_call 1 "$BASE" two.rs "$(in_fn 'Signex::refuse_if_active_read_only(app);')" "refuse_if_read_only_at has 1 call sites, above its baseline 0"
 run_case new_free_call 1 "$BASE" two.rs "$(in_fn 'clear_schematic_ui_state(app);')" "clear_schematic_ui_state has 1 call sites, above its baseline 0"

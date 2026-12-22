@@ -32,7 +32,9 @@
 # call change no count. The module of a `#[cfg(test)] mod name;` is read the
 # same way. A call inside the body of one of
 # the 28 functions of the inventory (the wrappers, their forms and the 5b/5c
-# load wrappers) is delegation inside the set and is not counted.
+# load wrappers), or of `apply_engine_commands_noticing` (the batch form of
+# `apply_engine_command_noticing`; no function of that name exists yet, so it
+# counts 0), is delegation inside the set and is not counted.
 #
 # Each count must equal its line `<wrapper> <count>` in its baseline file:
 # above it fails (map the new site in the inventory and route it to a catalog
@@ -57,7 +59,7 @@
 # (`use path::name as other;`, then `other(..)`); a `#[cfg(test)]` module
 # loaded through `#[path]` is found only if its file name is test-named; the
 # inside-the-set exemption matches the
-# enclosing function by name only, so a fn of any type named like one of the 28
+# enclosing function by name only, so a fn of any type named like one of those
 # is exempt too. None occurs at 659e10228.
 #
 # Usage: scripts/check_wrapper_call_sites.sh                    # check
@@ -87,7 +89,7 @@ BASELINE_IO="scripts/wrapper-call-sites-io-baseline.txt"
 CRATES="crates"
 # <wrapper>:<name>,<name>..: the names whose calls count toward the wrapper.
 FORMS="
-apply_engine_commands_reporting:apply_engine_commands_reporting,apply_engine_commands,apply_engine_commands_checked
+apply_engine_commands_reporting:apply_engine_commands_reporting,apply_engine_commands,apply_engine_commands_checked,apply_engine_commands_noticing
 apply_engine_command_recording:apply_engine_command_recording,apply_engine_command,apply_engine_command_checked,apply_engine_command_reporting,apply_engine_command_unrecorded,apply_engine_command_noticing
 finish_schematic_mutation:finish_schematic_mutation
 apply_engine_step:apply_engine_step,apply_engine_undo,apply_engine_redo
