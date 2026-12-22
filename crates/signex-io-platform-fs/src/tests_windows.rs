@@ -390,6 +390,45 @@ fn a_replace_keeps_the_dacl() {
     );
 }
 
+/// The shared replace every port lands through (document save, export,
+/// journal rotation) replaces a file another handle holds open sharing
+/// delete, as on Unix, and that reader keeps the old bytes (decided
+/// 2026-12-22, Hakan: one POSIX replace in the platform layer, regression
+/// tested in Windows CI). The other guarantees of that replace keep their
+/// own tests: `a_new_write_lands_once_and_leaves_no_temporary_file`
+/// (create-only), `a_junction_at_the_name_is_refused` (link at the name),
+/// `a_replace_keeps_the_dacl` (DACL) and
+/// `a_held_target_folder_turned_into_a_junction_gets_no_rename_outside`
+/// (confinement).
+#[test]
+fn a_replace_lands_over_a_file_a_reader_holds_open() {
+    use std::io::Read as _;
+    use std::os::windows::fs::OpenOptionsExt as _;
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let file = dir.path().join("a.snxsch");
+    std::fs::write(&file, b"old").expect("the file is written");
+    // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
+    let mut reader = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0x7)
+        .open(&file)
+        .expect("the reader opens");
+
+    let written = Root::open(dir.path()).expect("the root opens").write(
+        &file,
+        b"new",
+        Landing::Replace,
+        Links::Refuse,
+    );
+
+    assert!(written.is_ok(), "{written:?}");
+    let mut held = Vec::new();
+    reader.read_to_end(&mut held).expect("the reader reads");
+    assert_eq!(held, b"old");
+    drop(reader);
+    assert_eq!(std::fs::read(&file).expect("the file reads"), b"new");
+}
+
 /// An ancestor of a folder a write holds cannot be renamed while it is held
 /// (finding 9), so the write lands where it was checked.
 #[test]
