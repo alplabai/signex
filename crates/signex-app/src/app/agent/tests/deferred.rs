@@ -193,7 +193,7 @@ fn a_waiting_request_is_journaled_once_when_its_edit_ran() {
     use crate::app::agent::journal::{EditEntry, Journal, Report, read_journal};
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
-    app.agent.journals_on = true;
+    crate::app::agent::journal::tests_support::journals_on(&mut app);
     let file = "b.snxsch";
     let doc = dir.path().join(file).display().to_string();
     let started = revision_in(&app, dir.path(), file);
@@ -242,7 +242,7 @@ fn a_waiting_request_refused_at_the_gate_is_in_the_access_journal() {
     use crate::app::agent::journal::{AccessEntry, Journal, Report, read_journal};
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
-    app.agent.journals_on = true;
+    crate::app::agent::journal::tests_support::journals_on(&mut app);
     let file = "b.snxsch";
     let doc = dir.path().join(file).display().to_string();
     let edits = json!([{"id": "place_sheet_symbol", "args": {
@@ -342,7 +342,7 @@ fn a_waiting_edit_is_refused_when_the_mode_became_plan_before_its_reads_land() {
     use crate::keymap::permission::AgentPermissionMode as Mode;
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
-    app.agent.journals_on = true;
+    crate::app::agent::journal::tests_support::journals_on(&mut app);
     let started = revision_in(&app, dir.path(), "b.snxsch");
     let (mut answer, task) = send_reading_edit(&mut app, dir.path(), 4249, Mode::AutoEdit);
     let project = dir.path().join("P.snxprj");

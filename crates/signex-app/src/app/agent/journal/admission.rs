@@ -73,16 +73,16 @@ fn journal_decision(
         entry.scrub(token);
     }
     let line = entry.to_line();
+    // The line is stamped for the decision's own subject; the stamp runs no
+    // decision of its own, so writing it journals nothing (round 13).
     for project in app.decision_projects(args) {
-        let queued = app.queued_line(&project, Journal::Admission, line.clone());
-        if let Some((folder, item)) = queued {
-            app.agent.admission_journal.hold(&folder, item);
-        }
+        app.hold_journal_line(&project, Journal::Admission, line.clone(), subject.clone());
     }
 }
 
 fn start_admission_lines(app: &mut Signex) -> Task<Message> {
-    app.agent.admission_journal.start_idle()
+    let started = app.agent.admission_journal.start_idle();
+    Task::batch([started, app.report_unwritten_journal_lines()])
 }
 
 fn decision_projects(app: &Signex, args: Option<&CommandArgs>) -> Vec<PathBuf> {
