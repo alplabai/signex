@@ -704,7 +704,10 @@ impl Signex {
                 sheet_edit_epoch: 0,
                 sheet_content_epoch: 0,
                 symbol_editors_opened: 0,
-                settings: crate::app::core::settings::CoreSettings { undo_depth },
+                settings: crate::app::core::settings::CoreSettings {
+                    undo_depth,
+                    ..Default::default()
+                },
                 dirty_docs: Default::default(),
                 net_class_history: std::collections::HashMap::new(),
                 next_project_id: 0,
