@@ -578,4 +578,220 @@ mod tests {
         );
         assert_eq!(gone.run(dir.path()).unwrap(), WriteOutcome::Skipped);
     }
+
+    // ---- #4197 "Done when" ----
+
+    use signex_erc::Severity;
+
+    /// Set pin-matrix cell `(cell, cell)` of the profile `name`.
+    fn pin_cell(name: &str, cell: u8, severity: Severity) -> QueuedWrite {
+        QueuedWrite::ProfileEdit {
+            name: name.into(),
+            edit: RuleEdit::PinCell(cell, cell, severity),
+        }
+    }
+
+    /// The pin matrix a profile with no rules holds after only this edit.
+    fn matrix_after(cell: u8, severity: Severity) -> std::collections::BTreeMap<String, String> {
+        let mut erc = ErcRules::default();
+        RuleEdit::PinCell(cell, cell, severity).apply(&mut erc);
+        erc.pin_matrix
+    }
+
+    /// Each write's outcome, by sequence number, as one runner saw it.
+    type Seen = Vec<(u64, Result<WriteOutcome, String>)>;
+
+    /// A quit or New Project drain: `run_all`'s loop over its snapshot, kept
+    /// per write (`run_all` itself returns only the first error).
+    fn drain(dir: &Path, writes: &[Dispatch]) -> Seen {
+        writes.iter().map(|w| (w.seq, w.run(dir))).collect()
+    }
+
+    /// The queue's own worker: the running write, then each one `finished`
+    /// hands out.
+    fn work_off(dir: &Path, mut queue: ProfileWriteQueue) -> Seen {
+        let mut seen = Vec::new();
+        let mut next = queue.running().cloned();
+        while let Some(write) = next {
+            seen.push((write.seq, write.run(dir)));
+            next = queue.finished();
+        }
+        seen
+    }
+
+    /// The worker, New Project and quit drain the same writes at the same
+    /// time. No write is applied twice; the newest write of each profile is
+    /// applied exactly once and lands last; the failed write is reported by
+    /// exactly one runner, so no skipped duplicate turns it into a success.
+    #[test]
+    fn worker_new_project_and_quit_drains_apply_each_write_once_and_keep_its_failure() {
+        for round in 0..32 {
+            let dir = library_with_p();
+            let mut queue = ProfileWriteQueue::default();
+            let _ = queue.submit("P", pin_cell("P", 1, Severity::Off)); // 1
+            let _ = queue.submit("User Default", QueuedWrite::UserDefault(machine("error"))); // 2
+            let _ = queue.submit("Gone", cell_edit("Gone")); // 3, fails
+            // New Project took its snapshot here.
+            let new_project = queue.pending();
+            let _ = queue.submit("p", pin_cell("P", 1, Severity::Error)); // 4
+            let _ = queue.submit("USER DEFAULT", QueuedWrite::UserDefault(machine("off"))); // 5
+            let quit = queue.pending();
+
+            let barrier = std::sync::Barrier::new(3);
+            let (b, d) = (&barrier, dir.path());
+            let (np, qt) = (&new_project, &quit);
+            let runners: Vec<Seen> = std::thread::scope(|scope| {
+                let worker = scope.spawn(move || {
+                    b.wait();
+                    work_off(d, queue)
+                });
+                let new_project = scope.spawn(move || {
+                    b.wait();
+                    drain(d, np)
+                });
+                let quit = scope.spawn(move || {
+                    b.wait();
+                    drain(d, qt)
+                });
+                [worker, new_project, quit]
+                    .into_iter()
+                    .map(|r| r.join().unwrap())
+                    .collect()
+            });
+
+            let ran = |seq: u64| -> Vec<&Result<WriteOutcome, String>> {
+                runners
+                    .iter()
+                    .flatten()
+                    .filter(|(s, o)| *s == seq && *o != Ok(WriteOutcome::Skipped))
+                    .map(|(_, o)| o)
+                    .collect()
+            };
+            for seq in 1..=5 {
+                assert!(
+                    ran(seq).len() <= 1,
+                    "round {round}: write {seq} applied twice: {runners:?}"
+                );
+            }
+            for newest in [3, 4, 5] {
+                assert_eq!(
+                    ran(newest).len(),
+                    1,
+                    "round {round}: write {newest}: {runners:?}"
+                );
+            }
+            assert!(
+                matches!(ran(3)[0], Err(why) if why.contains("\"Gone\"")),
+                "round {round}: the failure is reported, not skipped away: {runners:?}"
+            );
+            assert!(matches!(ran(4)[0], Ok(WriteOutcome::Done(Some(_)))));
+            assert_eq!(ran(5)[0], &Ok(WriteOutcome::Done(None)));
+
+            assert_ne!(
+                matrix_after(1, Severity::Off),
+                matrix_after(1, Severity::Error)
+            );
+            assert_eq!(
+                stored_p(dir.path()).erc.pin_matrix,
+                matrix_after(1, Severity::Error),
+                "round {round}: the newest edit of P lands last"
+            );
+            let stored = crate::rule_profiles::load_user_default(dir.path())
+                .unwrap()
+                .expect("written");
+            assert_eq!(stored.erc.severity["unused_pin"], "off", "round {round}");
+        }
+    }
+
+    /// One headless sequence: rapid edits of one profile, a case variant of
+    /// its name, a second profile and the machine's rules, interleaved, with
+    /// a drain in the middle. The queue keeps the order they were made in,
+    /// the newest edit of each profile wins, and the second profile holds
+    /// only its own edit.
+    #[test]
+    fn mixed_edits_keep_their_order_the_newest_per_profile_wins_and_profiles_stay_apart() {
+        let dir = library_with_p();
+        crate::rule_profiles::save_named_profile(
+            dir.path(),
+            "Q",
+            "1.0",
+            ErcRules::default(),
+            false,
+        )
+        .unwrap();
+        assert_ne!(
+            matrix_after(2, Severity::Warning),
+            Default::default(),
+            "setup: Q's edit changes its file"
+        );
+        let mut queue = ProfileWriteQueue::default();
+        let _ = queue.submit("P", pin_cell("P", 1, Severity::Off)); // 1
+        let _ = queue.submit("User Default", QueuedWrite::UserDefault(machine("error"))); // 2
+        let _ = queue.submit("p", pin_cell("P", 1, Severity::Error)); // 3
+        let _ = queue.submit("Q", pin_cell("Q", 2, Severity::Warning)); // 4
+        let order: Vec<(String, u64)> = queue
+            .pending()
+            .iter()
+            .map(|d| (d.key.clone(), d.seq))
+            .collect();
+        assert_eq!(
+            order,
+            [
+                ("p".to_string(), 1),
+                ("user default".to_string(), 2),
+                ("p".to_string(), 3),
+                ("q".to_string(), 4)
+            ],
+            "the order they were made in, keys lower-cased"
+        );
+
+        // A drain (quit, New Project) runs them all now.
+        run_all(dir.path(), &queue.pending()).unwrap();
+
+        let _ = queue.submit("P", pin_cell("P", 1, Severity::Info)); // 5
+        let _ = queue.submit("user default", QueuedWrite::UserDefault(machine("off"))); // 6
+
+        let seen = work_off(dir.path(), queue);
+        let outcomes: Vec<(u64, bool)> = seen
+            .iter()
+            .map(|(seq, o)| (*seq, *o == Ok(WriteOutcome::Skipped)))
+            .collect();
+        assert_eq!(
+            outcomes,
+            [
+                (1, true),
+                (2, true),
+                (3, true),
+                (4, true),
+                (5, false),
+                (6, false)
+            ],
+            "the worker skips what the drain ran and runs the rest in order: {seen:?}"
+        );
+        assert!(seen.iter().all(|(_, o)| o.is_ok()), "{seen:?}");
+
+        let newest_p = matrix_after(1, Severity::Info);
+        assert_ne!(newest_p, matrix_after(1, Severity::Off));
+        assert_ne!(newest_p, matrix_after(1, Severity::Error));
+        assert_eq!(
+            stored_p(dir.path()).erc.pin_matrix,
+            newest_p,
+            "the newest edit of P wins"
+        );
+        let q =
+            RuleProfile::from_json_bytes(&std::fs::read(dir.path().join("q.snxrules")).unwrap())
+                .unwrap();
+        assert_eq!(
+            q.erc.pin_matrix,
+            matrix_after(2, Severity::Warning),
+            "Q holds its own edit and none of P's"
+        );
+        let stored = crate::rule_profiles::load_user_default(dir.path())
+            .unwrap()
+            .expect("written");
+        assert_eq!(
+            stored.erc.severity["unused_pin"], "off",
+            "the newest machine rules win"
+        );
+    }
 }

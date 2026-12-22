@@ -169,6 +169,72 @@ fn a_profile_write_queued_after_new_project_started_is_not_waited_for() {
     );
 }
 
+// ---- the update thread never writes ----
+
+/// Submit, a completion and every drain (the queue's worker, New Project,
+/// the quit's profile step and the whole quit flush) hand their work back as
+/// a Task, and none of them runs a write on the way. Detected through the
+/// shared gate: a write any runner has run comes back `Skipped`, one nobody
+/// ran fails here (its profile is missing). The log is also untouched until
+/// a Task runs.
+#[test]
+fn submit_completion_and_every_drain_return_a_task_and_run_no_write_inside_update() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let names = [
+        missing_profile("first"),
+        missing_profile("second"),
+        missing_profile("third"),
+    ];
+    let logged: Vec<usize> = names
+        .iter()
+        .map(|n| crate::diagnostics::logged_count(n))
+        .collect();
+
+    let submitted = app.submit_profile_write(&names[0], cell_edit(&names[0]));
+    assert_eq!(submitted.units(), 1, "submit returns the worker as a Task");
+    let first = app.ui_state.profile_writes.running().cloned().unwrap();
+    for name in &names[1..] {
+        let waiting = app.submit_profile_write(name, cell_edit(name));
+        assert_eq!(waiting.units(), 0, "a waiting write starts nothing");
+    }
+
+    let completed = app.handle_profile_write_finished(&Ok(WriteOutcome::Done(None)));
+    assert_eq!(
+        completed.units(),
+        1,
+        "completion returns the next worker as a Task"
+    );
+    let new_project = app
+        .start_new_project(tmp.path().join("Never run.snxprj"), Default::default())
+        .expect("started");
+    assert!(new_project.units() >= 1, "New Project's drain is a Task");
+    let profile_step = app.wait_for_profile_writes_then(Task::none());
+    assert!(
+        profile_step.units() >= 1,
+        "the quit's profile drain is a Task"
+    );
+    let quit = app.flush_quit_writes_then(Task::none());
+    assert!(quit.units() >= 1, "the quit flush is a Task");
+
+    let dir = crate::rule_profiles::profiles_dir().expect("the test config root");
+    let owed = std::iter::once(first).chain(app.ui_state.profile_writes.pending());
+    for (write, name) in owed.zip(&names) {
+        assert_eq!(write.key, name.to_lowercase());
+        assert!(
+            matches!(write.run(&dir), Err(why) if why.contains(name.as_str())),
+            "the write of {name} already ran inside update"
+        );
+    }
+    for (name, before) in names.iter().zip(logged) {
+        assert_eq!(
+            crate::diagnostics::logged_count(name),
+            before,
+            "nothing about {name} was logged before a Task ran"
+        );
+    }
+}
+
 // ---- a failed write ----
 
 #[test]
