@@ -8,6 +8,7 @@ mod content_hash;
 mod document_store;
 mod expect;
 mod extension_id;
+mod journal_sink;
 mod reply;
 mod scope;
 mod store_key;
@@ -22,6 +23,10 @@ pub use content_hash::ContentHash;
 pub use document_store::{DocumentStore, DocumentWrite, ReadOutcome, StoreCapabilities};
 pub use expect::Expect;
 pub use extension_id::{EXTENSION_NAME_MAX_LEN, ExtensionId, ExtensionIdError, ExtensionNamespace};
+pub use journal_sink::{
+    Appended, JOURNAL_FOLDER, JOURNAL_LOCK_FILE, JOURNAL_MAX_LINE_BYTES, JOURNAL_MIN_LINE_BYTES,
+    JournalAppend, JournalKind, JournalOutcome, JournalSink, NotAppended,
+};
 pub use reply::{Lost, Reply, Unsupported};
 pub use scope::{ActorId, BindEpoch, Confine, ConfineError, EffectScope, OriginClass};
 pub use store_key::{SeparatorRule, StoreKey, StoreKeyError};

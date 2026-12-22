@@ -740,3 +740,63 @@ fn a_folder_without_access_is_a_permission_needed() {
         "{write:?}"
     );
 }
+
+/// Set in the child run of the test below: the folder it appends in.
+const APPEND_PAST_LIMIT: &str = "SIGNEX_TEST_APPEND_PAST_FILE_SIZE_LIMIT";
+/// The child's exit code once its assertion held, so a filter that ran
+/// nothing is not read as a pass.
+const APPEND_CHILD_HELD: i32 = 42;
+
+/// An append whose write fails after the file was opened (here past the
+/// file size limit, `EFBIG`) is `WriteUnconfirmed`, not a refusal: bytes
+/// may already be in the file. The limit is set in a child run of this
+/// test binary, so no other test shares it.
+#[test]
+fn an_append_that_fails_after_its_write_began_is_unconfirmed() {
+    if let Some(dir) = std::env::var_os(APPEND_PAST_LIMIT) {
+        let journal = Path::new(&dir).join("j.jsonl");
+        std::fs::write(&journal, b"").expect("the file is made");
+        let root = Root::open(Path::new(&dir)).expect("the root opens");
+        let mut limit = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: `limit` is a valid `rlimit` for both calls; ignoring
+        // SIGXFSZ turns the signal into `EFBIG` from `write`.
+        unsafe {
+            assert_eq!(libc::getrlimit(libc::RLIMIT_FSIZE, &raw mut limit), 0);
+            limit.rlim_cur = 4;
+            assert_eq!(libc::setrlimit(libc::RLIMIT_FSIZE, &raw const limit), 0);
+            libc::signal(libc::SIGXFSZ, libc::SIG_IGN);
+        }
+
+        let appended = root.append(&journal, b"a line past the limit\n");
+
+        assert!(
+            matches!(appended, Err(ConfineError::WriteUnconfirmed(_))),
+            "{appended:?}"
+        );
+        std::process::exit(APPEND_CHILD_HELD);
+    }
+    let dir = tempfile::tempdir().expect("a temp folder");
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the test runs itself in a child process to hold a file size limit"
+    )]
+    let child = std::process::Command::new(std::env::current_exe().expect("the test binary"))
+        .args([
+            "tests_unix::an_append_that_fails_after_its_write_began_is_unconfirmed",
+            "--exact",
+            "--nocapture",
+        ])
+        .env(APPEND_PAST_LIMIT, dir.path())
+        .output()
+        .expect("the child runs");
+
+    assert_eq!(
+        child.status.code(),
+        Some(APPEND_CHILD_HELD),
+        "{}",
+        String::from_utf8_lossy(&child.stderr)
+    );
+}
