@@ -46,15 +46,114 @@ pub struct WaivedFinding {
     pub waiver: Value,
 }
 
-/// What changed since an earlier run of the same check.
+/// What changed since an earlier run of the same check (#4158). A side is
+/// exact only when the run it rests on covered everything: `new` needs a
+/// complete earlier run, `gone` a complete current one. An uncertain side
+/// is `null` and its keys move to `unconfirmed` or `unobserved`, and
+/// `coverage` says why. Comparing two complete runs answers `{run, new,
+/// gone}` exactly as before. See `docs/CLI.md`, "Checks on demand".
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BaselineDiff {
     /// The earlier run.
     pub run: u64,
-    /// Keys of this run's findings that the earlier run did not have.
-    pub new: Vec<String>,
-    /// Keys the earlier run had and this one does not.
-    pub gone: Vec<String>,
+    /// Keys of this run's findings that the earlier run did not have;
+    /// `None` (`null`) when the earlier run was incomplete.
+    pub new: Option<Vec<String>>,
+    /// Keys the earlier run had and this one does not; `None` (`null`) when
+    /// this run was incomplete.
+    pub gone: Option<Vec<String>>,
+    /// When `new` is `None`: the keys it would list, which the incomplete
+    /// earlier run may have missed rather than not had.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unconfirmed: Option<Vec<String>>,
+    /// When `gone` is `None`: the keys it would list, which this incomplete
+    /// run may not have looked for rather than not found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unobserved: Option<Vec<String>>,
+    /// Present exactly when either run was incomplete.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage: Option<BaselineCoverage>,
+}
+
+/// Why a comparison is not exact, in the words of #4141's `drc_coverage`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BaselineCoverage {
+    pub status: BaselineStatus,
+    /// Whether `new` is established (the earlier run was complete).
+    pub novelty: Certainty,
+    /// Whether `gone` is established (this run was complete).
+    pub resolution: Certainty,
+    /// What each run did not cover: the earlier run's gaps, then this one's.
+    pub reasons: Vec<BaselineGap>,
+}
+
+/// The coverage of a comparison that has an uncertain side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BaselineStatus {
+    Incomplete,
+}
+
+/// Whether one side of a comparison is established.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Certainty {
+    Certain,
+    Uncertain,
+}
+
+/// Which run of a comparison a gap belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ComparisonPass {
+    /// The earlier run, the one `baseline=` names.
+    Baseline,
+    /// This run.
+    Current,
+}
+
+/// A part of the design one run of a comparison did not cover.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BaselineGap {
+    pub pass: ComparisonPass,
+    pub code: String,
+    pub message: String,
+}
+
+/// What a later run needs of a kept run to compare with it: its finding
+/// keys and what it did not cover ([`CheckReport::coverage_gaps`]), so an
+/// incomplete run is never taken for a complete baseline (#4158). The
+/// default is a complete run with no findings.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct KeptBaseline {
+    keys: Vec<String>,
+    gaps: Vec<CoverageGap>,
+}
+
+impl KeptBaseline {
+    /// A run with findings `keys` that did not cover `gaps`.
+    pub fn new(keys: Vec<String>, gaps: Vec<CoverageGap>) -> Self {
+        Self { keys, gaps }
+    }
+
+    pub fn keys(&self) -> &[String] {
+        &self.keys
+    }
+
+    pub fn gaps(&self) -> &[CoverageGap] {
+        &self.gaps
+    }
+
+    pub fn is_complete(&self) -> bool {
+        self.gaps.is_empty()
+    }
+
+    /// Whether an incremental check may reuse this run's results: only a
+    /// complete run's. No check reuses a kept run yet; #4139 must ask this
+    /// first, and check everything afresh when it is false.
+    pub fn is_reuse_eligible(&self) -> bool {
+        self.is_complete()
+    }
 }
 
 /// A part of the design a run did not cover, typed for a reader that must
@@ -319,24 +418,49 @@ impl CheckReport {
         self.findings.iter().map(|f| f.key.clone()).collect()
     }
 
-    /// This report compared with the run `run`, whose finding keys were
-    /// `earlier`.
-    pub fn compared_with(self, run: u64, earlier: &[String]) -> Self {
+    /// What a later run needs of this one to compare with it.
+    pub fn kept_baseline(&self) -> KeptBaseline {
+        KeptBaseline::new(self.keys(), self.coverage_gaps())
+    }
+
+    /// This report compared with the run `run`, kept as `earlier` (#4158):
+    /// `new` only when `earlier` was complete and `gone` only when this run
+    /// is, else `null` with the keys under `unconfirmed` or `unobserved`
+    /// and the reasons in `coverage`.
+    pub fn compared_with(self, run: u64, earlier: &KeptBaseline) -> Self {
         let now: BTreeSet<&String> = self.findings.iter().map(|f| &f.key).collect();
-        let before: BTreeSet<&String> = earlier.iter().collect();
-        let new = self
-            .findings
-            .iter()
+        let before: BTreeSet<&String> = earlier.keys.iter().collect();
+        let new: Vec<String> = (self.findings.iter())
             .filter(|f| !before.contains(&f.key))
             .map(|f| f.key.clone())
             .collect();
-        let gone = earlier
-            .iter()
+        let gone: Vec<String> = (earlier.keys.iter())
             .filter(|key| !now.contains(key))
             .cloned()
             .collect();
+        let current = self.coverage_gaps();
+        let novelty_certain = earlier.is_complete();
+        let resolution_certain = current.is_empty();
+        let coverage = (!novelty_certain || !resolution_certain).then(|| BaselineCoverage {
+            status: BaselineStatus::Incomplete,
+            novelty: certainty(novelty_certain),
+            resolution: certainty(resolution_certain),
+            reasons: baseline_gaps(ComparisonPass::Baseline, &earlier.gaps)
+                .chain(baseline_gaps(ComparisonPass::Current, &current))
+                .collect(),
+        });
+        let (new, unconfirmed) = established(novelty_certain, new);
+        let (gone, unobserved) = established(resolution_certain, gone);
+        let diff = BaselineDiff {
+            run,
+            new,
+            gone,
+            unconfirmed,
+            unobserved,
+            coverage,
+        };
         Self {
-            baseline: Some(BaselineDiff { run, new, gone }),
+            baseline: Some(diff),
             ..self
         }
     }
@@ -358,6 +482,35 @@ pub fn finding_waiver_json(
     out.insert("fingerprint".into(), fingerprint.into());
     out.insert("reason".into(), reason.into());
     Value::Object(out)
+}
+
+fn certainty(certain: bool) -> Certainty {
+    if certain {
+        Certainty::Certain
+    } else {
+        Certainty::Uncertain
+    }
+}
+
+/// `keys` as the established list when `certain`, else as the candidates
+/// beside a `null` list.
+fn established(certain: bool, keys: Vec<String>) -> (Option<Vec<String>>, Option<Vec<String>>) {
+    if certain {
+        (Some(keys), None)
+    } else {
+        (None, Some(keys))
+    }
+}
+
+fn baseline_gaps(
+    pass: ComparisonPass,
+    gaps: &[CoverageGap],
+) -> impl Iterator<Item = BaselineGap> + '_ {
+    gaps.iter().map(move |gap| BaselineGap {
+        pass,
+        code: gap.code.clone(),
+        message: gap.message.clone(),
+    })
 }
 
 /// Where `finding` goes in a report: see [`CheckReport::new`].
@@ -389,5 +542,7 @@ fn unique_keys<'a>(findings: impl Iterator<Item = &'a mut Finding>) {
     }
 }
 
+#[cfg(test)]
+mod baseline_tests;
 #[cfg(test)]
 mod tests;

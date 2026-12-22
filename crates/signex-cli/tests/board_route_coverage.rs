@@ -29,7 +29,7 @@ fn pad(n: u128, x: f64, y: f64, net: (u32, &str)) -> Value {
 /// B's P3 between them) with a net-A top pour over the route's way,
 /// hatched finer than a fill draws, so its fill fails; `shelved` shelves
 /// it. The pour repeats `signex-app`'s `failed_pour_fixture`.
-fn write_board(path: &Path, shelved: bool) {
+pub(crate) fn write_board(path: &Path, shelved: bool) {
     let outline = [(-2.0, -3.0), (12.0, -3.0), (12.0, 3.0), (-2.0, 3.0)];
     let board: signex_types::pcb::PcbBoard = serde_json::from_value(json!({
         "uuid": Uuid::from_u128(1),
@@ -55,7 +55,7 @@ fn write_board(path: &Path, shelved: bool) {
 }
 
 /// List `filename` as the fixture project's board.
-fn set_board(project: &Path, filename: &str) {
+pub(crate) fn set_board(project: &Path, filename: &str) {
     let mut data = signex_types::project::parse_project(project).expect("project");
     data.pcb_file = Some(filename.into());
     signex_types::project::write_project(project, &data).expect("project");
