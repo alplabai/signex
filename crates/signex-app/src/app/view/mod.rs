@@ -59,7 +59,8 @@ pub(in crate::app) const TAB_DRAG_THRESHOLD_PX: f32 = 6.0;
 
 impl Signex {
     /// Every window's content; covered by the busy overlay while a branch
-    /// switch's checkout runs (#3076).
+    /// switch's checkout runs (#3076). Text boxes in it, an extension's too,
+    /// show the window's text pointer (#4194).
     pub fn view(&self, window_id: iced::window::Id) -> Element<'_, Message> {
         view(self, window_id)
     }
@@ -117,7 +118,10 @@ impl Signex {
 }
 
 fn view(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
-    app.with_checkout_overlay(app.view_window(window_id))
+    crate::chrome::text_pointer::with_text_pointer(
+        app.with_checkout_overlay(app.view_window(window_id)),
+        app.ui_state.text_pointer_for(window_id),
+    )
 }
 
 fn view_window(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {

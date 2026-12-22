@@ -400,6 +400,7 @@ impl Signex {
                 },
                 window_size: (1400.0, 900.0),
                 window_os_scales: std::collections::HashMap::new(),
+                text_pointer: Box::default(),
                 undocked_window_sizes: std::collections::HashMap::new(),
                 panel_list_open: false,
                 grid_snap_popover: None,
@@ -1154,6 +1155,8 @@ impl Signex {
             app.load_project_thumbnails(),
             app.refresh_project_thumbnails(),
             app.prune_project_thumbnails(),
+            crate::chrome::text_pointer::read_source()
+                .map(|msg| Message::Window(WindowMsg::TextPointer(msg))),
         ]);
         // The panel context above was seeded with Signex tokens; point it at the
         // saved theme before the first frame, so a Graphite first launch does not
