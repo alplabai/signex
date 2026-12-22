@@ -11,7 +11,8 @@ use crate::app::state::WindowKind;
 impl Signex {
     /// After the findings changed (a kept run, a live check, a Clear, a
     /// project close): every canvas's markers from the sheet it draws, and
-    /// the Harness panel in the main slot.
+    /// the Harness panel in the main slot. Runs in the main context only,
+    /// never inside a `run_in_window` swap.
     pub(crate) fn refresh_erc_views(&mut self) {
         refresh_erc_views(self)
     }

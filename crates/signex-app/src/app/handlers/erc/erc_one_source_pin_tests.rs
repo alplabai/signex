@@ -1530,9 +1530,9 @@ fn another_project_coming_into_view_drops_a_live_wait_and_check_and_owes_a_new_o
     let elsewhere = tempfile::tempdir().expect("tempdir");
     let (other, b1) = open_a_second_project(&mut rig, elsewhere.path());
     rig.live_on();
-    let _first = draw_loose_wire(&mut rig, 300.0);
+    let first = draw_loose_wire(&mut rig, 300.0);
     let check = rig.live_check_out();
-    let _second = draw_loose_wire(&mut rig, 400.0);
+    let second = draw_loose_wire(&mut rig, 400.0);
     let owed = (rig.app.ui_state.live_erc.pending()).expect("the second edit's wait");
 
     rig.select_tab(b1);
@@ -1550,5 +1550,170 @@ fn another_project_coming_into_view_drops_a_live_wait_and_check_and_owes_a_new_o
     }
     assert!(rig.filed(&rig.a).is_empty(), "the old check lands nowhere");
 
-    let _new_check = rig.live_check_out();
+    // The new wait's check is of both edits made before the switch.
+    rig.live_check();
+    let filed = rig.filed(&rig.a);
+    assert!(filed.iter().any(|v| finds(v, &first)), "the first edit's");
+    assert!(filed.iter().any(|v| finds(v, &second)), "the second edit's");
+}
+
+/// Run ERC on project A, another project's sheet into view, then A's again:
+/// A's markers, ERC panel rows and Harness rows are what they were.
+#[test]
+fn switching_to_another_project_and_back_shows_the_same_erc_results() {
+    let mut rig = harness_rig();
+    let connector_a = rig.kept;
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (other, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    run_erc(&mut rig.app);
+    select_connector(&mut rig.app, connector_a);
+    let markers = rig.markers();
+    let rows = rig.rows().to_vec();
+    let harness = rig.app.document_view.panel_ctx.harness.mismatches.clone();
+    assert!(!markers.is_empty() && !rows.is_empty() && !harness.is_empty());
+
+    rig.select_tab(b1);
+    let in_view = rig.app.document_state.active_document_project();
+    assert_eq!(in_view.map(|p| p.id), Some(other), "the other project");
+    rig.select_tab(rig.a.clone());
+    select_connector(&mut rig.app, connector_a);
+
+    assert_eq!(rig.markers(), markers, "a's markers");
+    assert_eq!(rig.rows(), rows.as_slice(), "the ERC panel rows");
+    let after = &rig.app.document_view.panel_ctx.harness.mismatches;
+    assert_eq!(after, &harness, "the Harness rows");
+}
+
+/// #4225's views: `b` in its own window, a run's findings on the core, the
+/// ERC panel, both canvases and the Harness rows of `a`'s connector, then
+/// live ERC on. Returns `b`'s window.
+fn all_views_filled(rig: &mut Rig) -> iced::window::Id {
+    let window = rig.undock(rig.b.clone());
+    run_erc(&mut rig.app);
+    select_connector(&mut rig.app, rig.kept);
+    assert!(!rig.filed(&rig.a).is_empty(), "the core holds a's findings");
+    assert!(!rig.rows().is_empty(), "the ERC panel lists them");
+    assert!(!rig.markers().is_empty(), "a's canvas marks them");
+    assert!(
+        !window_markers(rig, window).is_empty(),
+        "so does b's window"
+    );
+    assert!(!no_harness_rows(&rig.app), "the Harness panel lists rows");
+    rig.live_on();
+    window
+}
+
+/// The core results, the ERC panel, the main and the undocked canvas and
+/// the Harness rows all empty, with `a`'s connector selected.
+fn assert_all_views_clear(rig: &mut Rig, window: iced::window::Id) {
+    select_connector(&mut rig.app, rig.kept);
+    let erc = &rig.app.document_state.erc;
+    assert!(erc.violations_by_path.is_empty(), "no finding in the core");
+    assert!(rig.rows().is_empty(), "no ERC panel row");
+    assert!(rig.markers().is_empty(), "no marker on the main canvas");
+    assert!(window_markers(rig, window).is_empty(), "none in b's window");
+    assert!(no_harness_rows(&rig.app), "no Harness row");
+}
+
+/// Whether the live check `check` brings back a finding of `w` on `path`.
+fn check_finds(check: &[Message], path: &Path, w: &Wire) -> bool {
+    check.iter().any(|message| match message {
+        Message::Erc(ErcMsg::Live(LiveErcMsg::Finished { result, .. })) => match &**result {
+            Ok(outcome) => {
+                (outcome.by_path.get(path)).is_some_and(|found| found.iter().any(|v| finds(v, w)))
+            }
+            Err(_) => false,
+        },
+        _ => false,
+    })
+}
+
+/// #4225, a live check in flight: Clear through the app, then its result,
+/// which holds a finding of the edit, lands on no view.
+#[test]
+fn clearing_refuses_a_live_check_in_flight_whose_result_holds_a_finding() {
+    let mut rig = harness_rig();
+    let window = all_views_filled(&mut rig);
+    let edit = draw_loose_wire(&mut rig, 300.0);
+    let check = rig.live_check_out();
+    assert!(check_finds(&check, &rig.a, &edit), "a known finding");
+
+    rig.clear();
+    assert_all_views_clear(&mut rig, window);
+    for message in check {
+        let _ = rig.app.update(message);
+    }
+
+    assert_all_views_clear(&mut rig, window);
+    assert!(!rig.app.ui_state.live_erc.is_running());
+}
+
+/// #4225, a debounce timer waiting: Clear through the app, then the old
+/// timer starts no check and every view stays clear.
+#[test]
+fn clearing_makes_a_waiting_live_timer_start_no_check() {
+    let mut rig = harness_rig();
+    let window = all_views_filled(&mut rig);
+    let _edit = draw_loose_wire(&mut rig, 300.0);
+    let owed = (rig.app.ui_state.live_erc.pending()).expect("the edit's wait");
+
+    rig.clear();
+    assert_all_views_clear(&mut rig, window);
+    let elapsed = Message::Erc(ErcMsg::Live(LiveErcMsg::DebounceElapsed(owed)));
+    let started = collect_messages(rig.app.update(elapsed));
+
+    assert!(started.is_empty(), "the old timer starts no check");
+    let live = &rig.app.ui_state.live_erc;
+    assert!(!live.is_running() && live.pending().is_none(), "none owed");
+    assert_all_views_clear(&mut rig, window);
+}
+
+/// #4225, an edit after Clear: it is owed a fresh check, and the check from
+/// before the Clear, arriving after that edit, neither replaces nor merges
+/// into the fresh result, whether it comes before or after it.
+#[test]
+fn a_live_check_from_before_clear_arriving_after_a_new_edit_leaves_the_fresh_result() {
+    let mut rig = rig();
+    rig.live_on();
+    let before = draw_loose_wire(&mut rig, 300.0);
+    let old = rig.live_check_out();
+    assert!(check_finds(&old, &rig.a, &before), "a known finding");
+
+    rig.clear();
+    let after = draw_loose_wire(&mut rig, 500.0);
+    assert!(
+        rig.app.ui_state.live_erc.pending().is_some(),
+        "a fresh wait"
+    );
+    let fresh = rig.live_check_out();
+    for message in old.clone() {
+        let _ = rig.app.update(message);
+    }
+    assert!(rig.filed(&rig.a).is_empty(), "the old check lands nowhere");
+    assert!(
+        rig.app.ui_state.live_erc.is_running(),
+        "the fresh one is out"
+    );
+    for message in fresh {
+        let _ = rig.app.update(message);
+    }
+    let filed = rig.filed(&rig.a);
+    assert!(filed.iter().any(|v| finds(v, &after)), "the fresh finding");
+    assert!(!filed.iter().any(|v| finds(v, &before)), "none from before");
+    let as_text = |rig: &Rig| -> Vec<String> {
+        (rig.filed(&rig.a).iter())
+            .map(|v| format!("{v:?}"))
+            .collect()
+    };
+    let fresh_result = as_text(&rig);
+    let markers = rig.markers();
+    let revision = rig.app.document_state.erc.result_revision;
+
+    for message in old {
+        let _ = rig.app.update(message);
+    }
+
+    assert_eq!(as_text(&rig), fresh_result, "the fresh result");
+    assert_eq!(rig.app.document_state.erc.result_revision, revision);
+    assert_eq!(rig.markers(), markers, "the fresh markers");
 }

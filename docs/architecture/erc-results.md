@@ -18,7 +18,7 @@ shows (Hakan, #4198):
 
 | Reader | Path it asks for |
 |---|---|
-| Main canvas markers (`refresh_active_erc_from_cache`) | `active_path`, the sheet the main slot draws (inside a window's swap, that window's sheet) |
+| Main canvas markers (`refresh_active_erc_from_cache`) | after a run, a live check, a Clear or a project close (`refresh_erc_views`) and after an edit: `active_path`, the sheet the main slot draws (after an edit inside a window's swap, that window's sheet); on a tab switch (`sync_active_tab`): `tabs[active_tab].path`, the same sheet for a schematic tab |
 | Undocked window canvas markers (`refresh_erc_views`) | the window's own sheet (`WindowKind::UndockedTab`) |
 | Harness panel rows (`harness_mismatch_rows`) | `active_path`: the main window's sheet for the main panel, the window's sheet for a window's panel |
 | ERC panel rows (`build_erc_diagnostic_entries`) | every filed sheet |
@@ -60,8 +60,10 @@ the key.
   the wait still owed and the check still out (`LiveErc::clear`), and the next
   check reads against the sheets as they are at the Clear, so it brings no
   finding of an edit made before it. Another project coming into view and a
-  project close drop them too (`LiveErc::restart_owed`); the edit is then
-  owed a new check after a new wait.
+  project close drop them too (`LiveErc::restart_owed`, as Hakan asked on
+  #4198); the edit is then owed a new check after a new wait. Open point:
+  that check, like every live check, reads `active_erc_rule_settings()`, the
+  rules of the project now in view, not of the project the edit was in.
 - Closing a project drops the findings and page frames of the sheets that
   close with it, decided as its engine sweep decides
   (`closes_with_project` in `close_project/mod.rs`; `ErcRun::forget_sheets`).

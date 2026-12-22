@@ -354,7 +354,10 @@ fn sync_active_tab(app: &mut Signex) {
         if app.document_state.active_project != Some(pid) {
             // A Re-prefix request is for one project (#1315).
             app.invalidate_reprefix();
-            // So is a live ERC wait or check, read with its rules (#4198).
+            // A live ERC wait or check from before is invalidated on a
+            // project switch, as Hakan asked on #4198; the edit is owed a new
+            // one. It reads the rules of the project now in view (open
+            // point, docs/architecture/erc-results.md).
             app.ui_state.live_erc.restart_owed();
         }
         app.document_state.active_project = Some(pid);
