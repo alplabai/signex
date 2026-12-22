@@ -81,6 +81,10 @@ pub(super) fn failure_words(failure: &Failure) -> String {
             "the journal or its lock file is a symbolic link or has multiple hard links".into()
         }
         Failure::RefusedReference | Failure::NotBound => UNREACHABLE.into(),
+        // The sink's wait for the journals' lock reached the cutoff (#4223).
+        Failure::TimedOut => {
+            "the time allowed for the journal ran out before it could be written".into()
+        }
         other => crate::app::store_failure::failure_text(
             other,
             "the project's folder",

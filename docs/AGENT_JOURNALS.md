@@ -113,7 +113,12 @@ admission stamped for the line:
    through it.
 2. The sibling `agent-journal.lock` is opened, or made owner-only, never
    through a link or a hard link (`Root::open_lock`), and an exclusive
-   advisory lock is taken on it (`File::lock`). Its handle is open to
+   advisory lock is taken on it (`File::try_lock`, tried again every
+   20 ms while another holder has it). The wait ends at the append's
+   cutoff (`AppendCutoff`, set by the quit or the project's close): then
+   the line is refused (`TimedOut`) and nothing is written. Once the lock
+   is taken, a cutoff that has come refuses the line too, so no line is
+   written after the caller stopped waiting (#4223). Its handle is open to
    write, so the lock holds on a network file system too, and it shares
    the file with every other opener, so two writers each open it. Nothing
    is written to it. Every journal shares it.
@@ -281,9 +286,13 @@ apart.
   stamp of the open it belongs to. Before S4 these lines were written by the
   direct writer (DECISIONS, 2026-12-21).
 - **At a project's close** its lines that had not started are taken, its own
-  writes in flight are waited for (at most 10 s, said if it ran out), the
-  taken lines are written under the stamps they were queued with, and only
-  then is its folder released. Lines waiting for a rename are stamped and
+  writes in flight are waited for, the taken lines are written under the
+  stamps they were queued with, and only then is its folder released; all
+  within 10 s in total, also while another process holds the journal lock
+  (#4223). From the close on, the project's appends stop at the end of
+  those 10 s. A taken line whose turn did not come by then is not written
+  and said so; a write in flight that has not ended is said as not
+  confirmed; none is tried again. Lines waiting for a rename are stamped and
   written with them when the root still recorded is their folder's; lines
   waiting for a bind that has not landed are not written, and said. Until
   that flush has run, the quit waits for it. Another project's writes are
@@ -311,8 +320,16 @@ journal.
 
 At quit the queue is flushed like the preference writes (`wait_for_journal_then`
 in `flush_quit_writes_then`): the lines that had not started are taken, the
-writes in flight are waited for (at most 10 s, said if it ran out), and the
-taken lines are written, all before the process exits. A connection still open
+writes in flight are waited for, and the taken lines are written, all before
+the process exits and within 10 s in total, also while another process holds
+a journal lock (#4223, Hakan 2026-12-22). From the flush's start every
+project's appends stop at the end of those 10 s, so a write blocked on a lock
+gives up then and no worker is left waiting. Each project's lines wait only
+for that project's writes in flight, side by side with the other projects',
+so one project's blocked journal does not use up another's time. A line
+whose turn did not come in time is not written and said so; a write in flight
+that has not ended is said as not confirmed (once, "still running"); none is
+tried again. A connection still open
 at quit gets its `closed` line (reason `app quit`) first.
 
 ## Settings

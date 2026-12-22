@@ -414,6 +414,8 @@ fn stamp(app: &Signex, project: ProjectId, line: Unstamped) -> Result<Queued, St
         kind: line.journal.kind(),
         line: line.line,
         max_lines: line.max_lines,
+        // Both queues share the gate, so either one's cutoff is the project's.
+        cutoff: app.agent.journal.cutoff(project),
     };
     let issued = Effect::AppendJournal(append)
         .issue(&admitted)

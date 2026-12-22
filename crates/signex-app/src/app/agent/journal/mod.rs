@@ -23,6 +23,8 @@ mod admission;
 pub mod append;
 pub(crate) mod enqueue;
 pub mod entry;
+pub(crate) mod flush;
+mod gate;
 pub(crate) mod queue;
 pub mod read;
 pub(crate) mod record;

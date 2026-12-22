@@ -201,7 +201,7 @@ impl AgentState {
             admission_journal,
             journal_waiting: std::collections::HashMap::new(),
             journal_binds_running: std::collections::HashSet::new(),
-            rename_journal_wait: super::journal::queue::CLOSE_WAIT,
+            rename_journal_wait: super::journal::flush::CLOSE_WAIT,
             journal_refused: Vec::new(),
             grants_seen: std::collections::BTreeMap::new(),
             connections: std::collections::BTreeMap::new(),

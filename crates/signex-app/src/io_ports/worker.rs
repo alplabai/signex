@@ -34,6 +34,23 @@ pub(crate) async fn run_job<T: Send + 'static>(
     run_pure(job).await
 }
 
+/// Run each of `jobs` on a thread of its own and wait for all of them, so
+/// one that waits long holds none of the others back (the quit's journal
+/// flush, one job per project, #4223). Every job has ended when this
+/// returns: no thread outlives it. A job that panicked comes back as text.
+pub(crate) fn run_side_by_side<'a, T: Send, F: FnOnce() -> T + Send + 'a>(
+    jobs: Vec<F>,
+) -> Vec<Result<T, String>> {
+    std::thread::scope(|scope| {
+        let running: Vec<_> = jobs.into_iter().map(|job| scope.spawn(job)).collect();
+        (running.into_iter())
+            .map(|thread| {
+                (thread.join()).map_err(|_| "the background task failed: it panicked".to_string())
+            })
+            .collect()
+    })
+}
+
 /// [`run_pure`] with no runtime: the job's thread sends its answer back.
 async fn run_on_thread<T: Send + 'static>(
     job: impl FnOnce() -> T + Send + 'static,
@@ -61,6 +78,28 @@ mod tests {
             futures::executor::block_on(super::run_job(move || std::thread::current().id()));
         assert_ne!(ran_on, Ok(caller));
         assert!(ran_on.is_ok());
+    }
+
+    /// Jobs run side by side: the first waits for what the second sends,
+    /// which run one after the other would never end. A panic is text.
+    #[test]
+    fn jobs_side_by_side_do_not_wait_on_each_other() {
+        let (sent, received) = std::sync::mpsc::channel::<u8>();
+        let jobs: Vec<Box<dyn FnOnce() -> Option<u8> + Send>> = vec![
+            Box::new(move || {
+                received
+                    .recv_timeout(std::time::Duration::from_secs(5))
+                    .ok()
+            }),
+            Box::new(move || sent.send(7).ok().map(|()| 0)),
+            Box::new(|| panic!("boom")),
+        ];
+
+        let answers = super::run_side_by_side(jobs);
+
+        assert_eq!(answers[0], Ok(Some(7)));
+        assert_eq!(answers[1], Ok(Some(0)));
+        assert!(answers[2].is_err());
     }
 
     /// A job that panics comes back as text, as it does on the pool.

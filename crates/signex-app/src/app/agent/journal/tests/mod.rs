@@ -5,6 +5,7 @@ mod bind_wait;
 mod concurrent;
 mod entries;
 mod journaled_commands;
+mod lock_held;
 mod outcome_classes;
 mod queue_wait;
 mod quit_order;
@@ -85,6 +86,7 @@ pub(super) fn sink_append(
         kind: journal.kind(),
         line: line.to_string(),
         max_lines,
+        cutoff: signex_io::AppendCutoff::default(),
     };
     signex_io_native::NativeJournalSink::new(fs).append(
         &scope,

@@ -83,7 +83,7 @@ fn recovery_files(scene: &Scene) -> Vec<(std::path::PathBuf, std::time::SystemTi
 
 /// The command of each line in the edit journal of `dir`, in file order,
 /// by which of `commands` it names.
-fn commands_in<'a>(dir: &Path, commands: &[&'a str]) -> Vec<&'a str> {
+pub(super) fn commands_in<'a>(dir: &Path, commands: &[&'a str]) -> Vec<&'a str> {
     (edits_in(dir).iter())
         .filter_map(|line| {
             (commands.iter())
@@ -95,7 +95,7 @@ fn commands_in<'a>(dir: &Path, commands: &[&'a str]) -> Vec<&'a str> {
 
 /// Run `task` (a journal write already started) on a thread of its own
 /// after [`WRITE_DELAY`], and hand back the messages it produced.
-fn run_later(task: Task<Message>) -> JoinHandle<Vec<Message>> {
+pub(super) fn run_later(task: Task<Message>) -> JoinHandle<Vec<Message>> {
     std::thread::spawn(move || {
         std::thread::sleep(WRITE_DELAY);
         let Some(stream) = iced_runtime::task::into_stream(task) else {
@@ -114,7 +114,7 @@ fn run_later(task: Task<Message>) -> JoinHandle<Vec<Message>> {
 
 /// Hand the messages of the write run by [`run_later`] to the app, then
 /// run what waited behind it.
-fn deliver(scene: &mut Scene, later: JoinHandle<Vec<Message>>) {
+pub(super) fn deliver(scene: &mut Scene, later: JoinHandle<Vec<Message>>) {
     for message in later.join().expect("the write ran") {
         let task = scene.app.update(message);
         settle(&mut scene.app, task);
@@ -326,7 +326,7 @@ fn a_first_bind_landing_mid_rename_stamps_nothing_until_the_rename_ends() {
 /// The person closes the project: it leaves the list, then its root is
 /// released, as Close Project does. The task that writes its lines and
 /// releases the root.
-fn close(scene: &mut Scene) -> Task<Message> {
+pub(super) fn close(scene: &mut Scene) -> Task<Message> {
     let project = scene.project;
     (scene.app.document_state.projects).retain(|open| open.id != project);
     (scene.app.release_project_root(project)).expect("a bound root")
