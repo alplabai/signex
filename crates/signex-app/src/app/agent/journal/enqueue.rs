@@ -16,17 +16,14 @@ use signex_io::JournalAppend;
 
 use super::append::Journal;
 use super::queue::{BindHold, JournalMark, Lane, Queued};
-use super::said::{UNCONFIRMED, not_written};
+use super::said::{UNCONFIRMED, UNREACHABLE, not_written};
 use crate::app::agent::AgentMsg;
+use crate::app::core::ports::admission::NotAdmitted;
 use crate::app::core::ports::effect::Effect;
 use crate::app::{Message, ProjectId, Signex};
 
 /// What replaces a secret in a line before it is queued.
 const REDACTED: &str = "[redacted]";
-
-/// Why a line for a project with no bind is not written.
-const NOT_BOUND: &str = "the project's folder is not bound as a store root, so no journal is \
-                         written there; a line is never written later under another open";
 
 /// A line not stamped yet: it waits for its project's bind.
 #[derive(Clone)]
@@ -168,7 +165,7 @@ fn journal_bind_finished(app: &mut Signex, project: ProjectId, bound: bool) -> T
         let stamped = if bound {
             stamp(app, project, line)
         } else {
-            Err(NOT_BOUND.to_string())
+            Err(UNREACHABLE.to_string())
         };
         match stamped {
             // Counted when it began to wait.
@@ -206,7 +203,7 @@ fn journal_close_flush(app: &mut Signex, project: ProjectId) -> Option<Task<Mess
                 &line.folder,
                 Some(project),
                 line.journal,
-                "the project closed before its folder was bound",
+                "the project closed before the line was written",
             );
         }
     }
@@ -362,15 +359,20 @@ fn stamp(app: &Signex, project: ProjectId, line: Unstamped) -> Result<Queued, St
     let ports = app
         .effect_ports
         .clone()
-        .ok_or_else(|| NOT_BOUND.to_string())?;
+        .ok_or_else(|| UNREACHABLE.to_string())?;
     let admission = &app.document_state.admission;
     let root = admission
         .project_root(project)
         .cloned()
-        .ok_or_else(|| NOT_BOUND.to_string())?;
-    let admitted = admission
-        .admit_journal(&line.subject, project)
-        .map_err(|refused| format!("it was not admitted: {refused}"))?;
+        .ok_or_else(|| UNREACHABLE.to_string())?;
+    let admitted =
+        admission
+            .admit_journal(&line.subject, project)
+            .map_err(|refused| match refused {
+                // A scope refusal would name the bind state.
+                NotAdmitted::Scope(_) => UNREACHABLE.to_string(),
+                other => format!("it was not admitted: {other}"),
+            })?;
     let append = JournalAppend {
         project: root,
         kind: line.journal.kind(),

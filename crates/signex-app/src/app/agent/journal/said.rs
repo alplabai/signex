@@ -14,6 +14,12 @@ use super::append::Journal;
 /// not known (Hakan 2026-12-21).
 pub(crate) const UNCONFIRMED: &str = "Journal write could not be confirmed";
 
+/// Why a line is not written when its journal is out of reach: the
+/// refused reference's words, also for a project with no bind. It names no
+/// bind state (Hakan 2026-12-21, 2026-12-22).
+pub(crate) const UNREACHABLE: &str =
+    "the journal cannot be reached within the permitted project folder";
+
 /// What is said of one append's outcome, if anything.
 pub(crate) fn said_of_outcome(
     folder: &Path,
@@ -74,9 +80,7 @@ pub(super) fn failure_words(failure: &Failure) -> String {
         Failure::LinkAtName => {
             "the journal or its lock file is a symbolic link or has multiple hard links".into()
         }
-        Failure::RefusedReference => {
-            "the journal cannot be reached within the permitted project folder".into()
-        }
+        Failure::RefusedReference => UNREACHABLE.into(),
         other => crate::app::store_failure::failure_text(
             other,
             "the project's folder",

@@ -219,6 +219,36 @@ fn a_line_for_a_project_with_no_bind_is_said_and_never_written() {
     assert!(lines(dir.path(), Journal::Edits).is_empty());
 }
 
+/// Hakan, 2026-12-22: what is said of the line names no bind state, as
+/// for a refused reference (S3's contract), and still says it was not
+/// written.
+#[test]
+fn a_line_for_a_project_with_no_bind_names_no_bind_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = new_app();
+    with_native_ports(&mut app);
+    let file = dir.path().join("unbound.snxprj");
+    let _ = loaded(&mut app, &file);
+    let subject = app.agent_subject();
+
+    app.hold_journal_line(&file, Journal::Edits, edit_line("lost"), subject);
+
+    let said: Vec<&str> = (app.agent.journal_refused.iter())
+        .map(|(_, _, _, line)| line.as_str())
+        .collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].contains(
+            "was not written: the journal cannot be reached within the permitted project folder"
+        ),
+        "{said:?}"
+    );
+    assert!(
+        !said[0].contains("bound") && !said[0].contains("store root"),
+        "{said:?}"
+    );
+}
+
 #[test]
 fn a_line_queued_while_its_bind_runs_waits_and_is_written_under_it() {
     let dir = tempfile::tempdir().unwrap();
