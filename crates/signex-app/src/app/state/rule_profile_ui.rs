@@ -217,12 +217,15 @@ pub struct WriteGate {
     /// The execution lock, held across a write's IO, over the newest
     /// sequence number run per profile key.
     ran: Mutex<HashMap<String, u64>>,
-    /// Each write that ran and failed, by sequence number: its profile key,
-    /// why, and whether a runner has logged it. A write that ran and is not
-    /// here landed, the core's queue has ended it, or it was a machine-rules
-    /// write a newer one of them replaced. Never held across IO, so the
-    /// update thread may take it.
-    failed: Mutex<Failures>,
+    /// The shared end of each joined write, by sequence number, with its
+    /// profile key, until the core's queue ends the write (`forget`). Every
+    /// dispatch joined to the write holds the same end, so one that runs
+    /// after `forget` still reads it. Never held across IO, so the update
+    /// thread may take it.
+    held: Mutex<HashMap<u64, (String, SharedEnd)>>,
+    /// The newest landed machine-rules write per profile key. An older failed
+    /// one is stale: the landed one is the whole rule set.
+    landed: Mutex<HashMap<String, u64>>,
     /// The newest ended writes whose failure was logged, at most
     /// [`LOGGED_ENDED_KEPT`]: a drain that met the failure before the queue
     /// ended it can report it after, and must not log it again.
@@ -231,8 +234,32 @@ pub struct WriteGate {
     failing: Mutex<HashMap<u64, String>>,
 }
 
-/// Failed writes by sequence number: (profile key, why, logged).
-type Failures = HashMap<u64, (String, String, bool)>;
+/// How one write ended, shared by the gate and every dispatch joined to it:
+/// `None` until a runner ran it, then [`RunEnd`].
+type SharedEnd = Arc<Mutex<Option<RunEnd>>>;
+
+/// Why the write failed (`None`: it landed, or a newer machine-rules write
+/// replaced its failure while the gate held it), and whether a runner has
+/// logged that failure.
+type RunEnd = (Option<String>, bool);
+
+fn lock_end(end: &SharedEnd) -> std::sync::MutexGuard<'_, Option<RunEnd>> {
+    end.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Why the write of `end` failed, if a runner ran it and it failed.
+fn failure_of(end: &SharedEnd) -> Option<String> {
+    lock_end(end).as_ref().and_then(|(why, _)| why.clone())
+}
+
+/// Whether the caller is the first to log the failure of `end`; `None` when
+/// it holds no failure.
+fn claim_end(end: &SharedEnd) -> Option<bool> {
+    match lock_end(end).as_mut() {
+        Some((Some(_), logged)) => Some(!std::mem::replace(logged, true)),
+        _ => None,
+    }
+}
 
 /// How many ended, logged failures the gate remembers. A drain reports
 /// within one run of the queue, so a few are enough; the bound keeps the
@@ -240,14 +267,18 @@ type Failures = HashMap<u64, (String, String, bool)>;
 const LOGGED_ENDED_KEPT: usize = 64;
 
 impl WriteGate {
-    /// The core's queue has ended the write `seq`: no runner needs its
-    /// failure any more. A runner that meets it later gets `Skipped`, and the
-    /// worker's own report has already been applied. A logged failure is
+    /// The core's queue has ended the write `seq`: the gate lets go of its
+    /// end. A dispatch joined to the write before keeps it, so a runner that
+    /// meets the write later (a New Project or quit snapshot still waiting)
+    /// gets the same failure and never runs it again. A logged failure is
     /// remembered as logged, for a drain's report still on its way.
     pub fn forget(&self, seq: u64) {
-        let Some((_, _, true)) = self.failures().remove(&seq) else {
+        let Some((_, end)) = self.held().remove(&seq) else {
             return;
         };
+        if !matches!(*lock_end(&end), Some((Some(_), true))) {
+            return;
+        }
         let mut logged = self.logged_ended();
         logged.push_back(seq);
         if logged.len() > LOGGED_ENDED_KEPT {
@@ -257,13 +288,24 @@ impl WriteGate {
 
     /// Whether the caller is the first runner to log the failure of the
     /// write `seq`, so a failure several runners report is logged once. One
-    /// the gate does not keep and does not remember as logged (never run,
-    /// or reported failed by a worker that died) is logged.
+    /// the gate does not hold as failed and does not remember as logged
+    /// (never run, or reported failed by a worker that died) is logged.
     pub fn claim_log(&self, seq: u64) -> bool {
-        if let Some((_, _, logged)) = self.failures().get_mut(&seq) {
-            return !std::mem::replace(logged, true);
+        let held = self.held().get(&seq).map(|(_, end)| end.clone());
+        if let Some(first) = held.as_ref().and_then(claim_end) {
+            return first;
         }
         !self.logged_ended().contains(&seq)
+    }
+
+    /// The end of the write `seq` of `key`, shared with every other dispatch
+    /// joined to it while the gate holds it.
+    fn end_of(&self, key: &str, seq: u64) -> SharedEnd {
+        let mut held = self.held();
+        let (_, end) = held
+            .entry(seq)
+            .or_insert_with(|| (key.to_string(), SharedEnd::default()));
+        end.clone()
     }
 
     fn logged_ended(&self) -> std::sync::MutexGuard<'_, VecDeque<u64>> {
@@ -272,33 +314,48 @@ impl WriteGate {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn failures(&self) -> std::sync::MutexGuard<'_, Failures> {
-        self.failed
+    fn held(&self) -> std::sync::MutexGuard<'_, HashMap<u64, (String, SharedEnd)>> {
+        self.held
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Keep how the write `seq` of `key` ended. A landed machine-rules write
-    /// is the whole rule set, so it replaces every older failed one. A
-    /// library-profile edit is one change on the file, so a later landed
-    /// edit does not hold a failed one: that failure stays until `forget`.
+    fn landed(&self) -> std::sync::MutexGuard<'_, HashMap<String, u64>> {
+        self.landed
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Keep how `write` ended in its shared end. A landed machine-rules write
+    /// is the whole rule set, so it replaces every older failed one the gate
+    /// still holds (a runner then gets `Skipped`); one the gate has let go
+    /// keeps its failure, and the report leaves it out
+    /// ([`Dispatch::replaced`]). A library-profile edit is one change on the
+    /// file, so a later landed edit does not hold a failed one.
     fn record(&self, write: &Dispatch, result: &Result<WriteOutcome, String>) {
-        let mut failures = self.failures();
-        match result {
-            Err(why) => {
-                failures.insert(write.seq, (write.key.clone(), why.clone(), false));
+        *lock_end(&write.end) = Some((result.as_ref().err().cloned(), false));
+        if result.is_err() || !supersedes_older_failures(write.target()) {
+            return;
+        }
+        let mut landed = self.landed();
+        let newest = landed.entry(write.key.clone()).or_insert(0);
+        *newest = (*newest).max(write.seq);
+        drop(landed);
+        for (older, (key, end)) in self.held().iter() {
+            if *key == write.key
+                && *older < write.seq
+                && let Some((why, _)) = lock_end(end).as_mut()
+            {
+                *why = None;
             }
-            Ok(_) if supersedes_older_failures(write.target()) => {
-                failures.retain(|older, failure| failure.0 != write.key || *older > write.seq);
-            }
-            Ok(_) => {}
         }
     }
 }
 
 /// Whether a landed write of `target` makes an older failed write of its
 /// profile stale: only a full machine-rules snapshot does. `WriteGate::record`
-/// asks it of the landed write, `EndedWrites::failures` of the failed one.
+/// asks it of the landed write, `Dispatch::replaced` and
+/// `EndedWrites::failures` of the failed one.
 /// They agree because every write of one key has one target: edits of the
 /// `User Default` profile are queued as machine-rules writes
 /// (`app/handlers/preferences/profiles.rs`), never as library-profile edits.
@@ -326,9 +383,12 @@ impl WriteGate {
         ran.get(key).is_some_and(|newest| seq <= *newest)
     }
 
-    /// How many failures the gate still keeps.
+    /// How many failed writes the gate itself still holds.
     pub fn kept_failures(&self) -> usize {
-        self.failures().len()
+        let held = self.held();
+        held.values()
+            .filter(|(_, end)| failure_of(end).is_some())
+            .count()
     }
 }
 
@@ -339,26 +399,30 @@ pub enum WriteOutcome {
     /// (boxed: a profile is large next to `Skipped`).
     Done(Option<Box<RuleProfile>>),
     /// Another runner (the quit path, New Project) already ran this write and
-    /// it landed, or a newer machine-rules write replaced it. That runner
-    /// reports it. A write that failed on another runner comes back as that
-    /// failure until the core's queue has ended it.
+    /// it landed, or a newer machine-rules write replaced it while the gate
+    /// held it. That runner reports it. A write that failed on another runner
+    /// comes back as that failure, also after the core's queue has ended it.
     Skipped,
 }
 
 /// A write of the core's order joined to the shell's gate, to be run on a
-/// worker.
+/// worker. Every copy holds the write's shared end, so a copy that runs after
+/// the queue ended the write still reads how it ended.
 #[derive(Debug, Clone)]
 pub struct Dispatch {
     pub key: String,
     pub seq: u64,
     pub write: QueuedWrite,
     gate: Arc<WriteGate>,
+    end: SharedEnd,
 }
 
 impl Dispatch {
-    /// The ordered write `write`, run behind `gate`.
+    /// The ordered write `write`, run behind `gate`, sharing its end with
+    /// every other dispatch joined to it while the gate holds it.
     pub fn join(write: OrderedWrite, gate: &Arc<WriteGate>) -> Self {
         Self {
+            end: gate.end_of(&write.key, write.seq),
             key: write.key,
             seq: write.seq,
             write: write.write,
@@ -379,8 +443,8 @@ impl Dispatch {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let newest = ran.entry(self.key.clone()).or_insert(0);
         if self.seq <= *newest {
-            return match self.gate.failures().get(&self.seq) {
-                Some((_, why, _)) => Err(why.clone()),
+            return match failure_of(&self.end) {
+                Some(why) => Err(why),
                 None => Ok(WriteOutcome::Skipped),
             };
         }
@@ -406,9 +470,21 @@ impl Dispatch {
     }
 
     /// Whether the caller is the first runner to log this write's failure
-    /// ([`WriteGate::claim_log`]).
+    /// ([`WriteGate::claim_log`]), read from its shared end, so it holds after
+    /// the gate let the write go.
     pub fn claim_log(&self) -> bool {
-        self.gate.claim_log(self.seq)
+        claim_end(&self.end).unwrap_or_else(|| self.gate.claim_log(self.seq))
+    }
+
+    /// Whether a newer machine-rules write of this profile has landed, which
+    /// makes a failure of this one stale ([`EndedWrites::failures`]).
+    fn replaced(&self) -> bool {
+        supersedes_older_failures(self.target())
+            && self
+                .gate
+                .landed()
+                .get(&self.key)
+                .is_some_and(|newest| *newest > self.seq)
     }
 }
 
@@ -467,6 +543,9 @@ pub struct EndedWrite {
     pub target: ProfileWriteTarget,
     /// Why it failed; `None` when it landed.
     pub failed: Option<String>,
+    /// A failed machine-rules write that a newer landed one had replaced
+    /// when this runner met it: stale, so left out of the failures.
+    pub replaced: bool,
 }
 
 /// The end of every write one run of the queued writes ran itself, in order,
@@ -477,15 +556,16 @@ pub struct EndedWrites(pub Vec<EndedWrite>);
 
 impl EndedWrites {
     /// The failures among them, in order. A failed machine-rules write older
-    /// than one that landed in this run is stale and left out: the landed one
-    /// is the whole rule set. A failed library-profile edit always stays, as
-    /// a later landed edit does not hold it.
+    /// than one that landed, in this run or before it, is stale and left
+    /// out: the landed one is the whole rule set. A failed library-profile
+    /// edit always stays, as a later landed edit does not hold it.
     pub fn failures(&self) -> Result<(), FailedWrites> {
         let landed_later = |failed: &EndedWrite| {
-            supersedes_older_failures(failed.target)
-                && self.0.iter().any(|later| {
-                    later.key == failed.key && later.seq > failed.seq && later.failed.is_none()
-                })
+            failed.replaced
+                || (supersedes_older_failures(failed.target)
+                    && self.0.iter().any(|later| {
+                        later.key == failed.key && later.seq > failed.seq && later.failed.is_none()
+                    }))
         };
         let failed: Vec<FailedWrite> = self
             .0
@@ -522,6 +602,7 @@ pub fn run_in_order(dir: &Path, writes: &[Dispatch]) -> EndedWrites {
             key: write.key.clone(),
             seq: write.seq,
             target: write.target(),
+            replaced: failed.is_some() && write.replaced(),
             failed,
         })
     });
@@ -555,7 +636,7 @@ impl ProfileWriteQueue {
     }
 
     /// The running write ended, as the app's completion ends it: the gate
-    /// forgets its failure, then the next write starts.
+    /// lets go of its end, then the next write starts.
     pub fn finished(&mut self) -> Option<Dispatch> {
         if let Some(ended) = self.order.running() {
             self.gate.forget(ended.seq);

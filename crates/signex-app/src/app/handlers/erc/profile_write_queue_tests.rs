@@ -1075,3 +1075,317 @@ fn a_late_landed_report_older_than_a_new_project_failure_leaves_the_machine_rule
         Some("disk full")
     );
 }
+
+// ---- a snapshot taken before the worker failed runs after the queue ended the write ----
+
+/// Write 1, the first queued write, of "Company" (cell 1) or of the
+/// machine's rules (`unused_pin` off), made to fail through the gate's hook
+/// with a reason unique to the test. The hook fails one run only, so were
+/// the write run again it would land. Returns the app, the library and the
+/// reason.
+fn write_1_will_fail(machine: bool) -> (Signex, std::path::PathBuf, String) {
+    let mut app = app();
+    let lib = library_with_company();
+    if machine {
+        // The boot read's origin, as the edited-rules tests above start from.
+        app.document_state.set_machine_rules_origin(
+            crate::app::core::checks::machine_rules::MachineRulesOrigin::UserDefault,
+        );
+        let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
+    } else {
+        let _ = app.submit_profile_write("Company", pin_cell("Company", 1, Severity::Off));
+    }
+    let seqs = queued_seqs(&app);
+    assert_eq!(seqs.len(), 1, "setup: write 1 alone is queued");
+    let reason = format!("disk full {}", uuid::Uuid::now_v7());
+    app.profile_write_gate.fail_write(seqs[0], &reason);
+    (app, lib, reason)
+}
+
+/// The queue's worker runs write 1, it fails, and the app processes its
+/// completion: the queue has ended the write and the gate let go of it.
+fn worker_fails_write_1_and_it_ends(app: &mut Signex, lib: &std::path::Path, reason: &str) {
+    let ran = app.running_profile_write().unwrap().run(lib);
+    assert_eq!(ran, Err(reason.to_string()), "setup: write 1 failed");
+    let _ = app.handle_profile_write_finished(&ran);
+    assert!(app.document_state.profile_writes_idle(), "setup: ended");
+    assert_eq!(app.profile_write_gate.kept_failures(), 0, "setup");
+}
+
+/// A newer write of the same profile lands and the app processes its
+/// completion: "Company" cell 2, or the machine's rules with `unused_pin`
+/// at info.
+fn newer_write_lands(app: &mut Signex, lib: &std::path::Path, machine: bool) {
+    if machine {
+        let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Info);
+    } else {
+        let _ = app.submit_profile_write("Company", pin_cell("Company", 2, Severity::Warning));
+    }
+    let landed = app.running_profile_write().unwrap().run(lib);
+    assert!(
+        matches!(landed, Ok(WriteOutcome::Done(_))),
+        "setup: the newer write landed: {landed:?}"
+    );
+    let _ = app.handle_profile_write_finished(&landed);
+    assert!(app.document_state.profile_writes_idle(), "setup");
+}
+
+/// What a New Project report says of each write its drain met:
+/// `(seq, why it failed)`, and the failures it reports.
+fn late_report(message: &Message) -> (Vec<(u64, Option<String>)>, Result<(), FailedWrites>) {
+    match message {
+        Message::File(FileMsg::NewProjectWritten {
+            profile_writes: Some(ended),
+            ..
+        }) => (
+            ended.0.iter().map(|w| (w.seq, w.failed.clone())).collect(),
+            ended.failures(),
+        ),
+        other => panic!("no New Project report of profile writes: {other:?}"),
+    }
+}
+
+/// What a quit drain reported, from its messages.
+fn flushed_of(messages: &[Message]) -> Vec<Result<(), FailedWrites>> {
+    let flushed = messages.iter().filter_map(|message| match message {
+        Message::Erc(ErcMsg::ProfileWritesFlushed(result)) => Some(result.as_ref().clone()),
+        _ => None,
+    });
+    flushed.collect()
+}
+
+/// Write 1 of "Company" as the late drain reports it.
+fn company_write_1(seq: u64, reason: &str) -> FailedWrites {
+    FailedWrites(vec![FailedWrite {
+        key: "company".into(),
+        seq,
+        target: ProfileWriteTarget::LibraryProfile,
+        why: reason.to_string(),
+    }])
+}
+
+/// The "Company" pin matrix without write 1 (cell 1): empty, or with only
+/// the edit of `newer_write_lands` (cell 2) when `newer`.
+fn company_matrix_with(newer: bool) -> std::collections::BTreeMap<String, String> {
+    let mut expected = signex_types::project::ErcRules::default();
+    if newer {
+        RuleEdit::PinCell(2, 2, Severity::Warning).apply(&mut expected);
+    }
+    expected.pin_matrix
+}
+
+/// The quit takes its snapshot of the queue; the worker fails write 1 of
+/// "Company" and the app processes that completion; then the quit's drain
+/// runs. It reports the worker's failure, never runs the write again, and
+/// adds no Messages line; on screen the profile stays marked as the worker
+/// left it, and no result line comes back.
+#[test]
+fn a_quit_snapshot_taken_before_the_worker_failed_gets_that_failure_after_the_queue_ended_it() {
+    let _scope = TestScope::begin();
+    let (mut app, lib, reason) = write_1_will_fail(false);
+    let seq = queued_seqs(&app)[0];
+    let quit = app.wait_for_profile_writes_then(Task::none());
+    let before = reports_of(&reason);
+
+    worker_fails_write_1_and_it_ends(&mut app, &lib, &reason);
+    assert_eq!(
+        reports_of(&reason),
+        before + 1,
+        "setup: the worker logged it"
+    );
+    app.ui_state.profile_manager.clear_transient();
+
+    let messages = outputs(quit);
+    assert_eq!(flushed_of(&messages), [Err(company_write_1(seq, &reason))]);
+    for message in messages {
+        let _ = app.update(message);
+    }
+    assert_eq!(
+        company_pin_matrix(&lib),
+        company_matrix_with(false),
+        "not run again"
+    );
+    assert_eq!(reports_of(&reason), before + 1, "one Messages line");
+    let manager = &app.ui_state.profile_manager;
+    assert_eq!(manager.failed_write.as_deref(), Some("company"));
+    assert_eq!(manager.status, None, "the late report shows nothing again");
+}
+
+/// As above for New Project: its snapshot is taken when it starts, its
+/// drain runs after the worker's failure was processed.
+#[test]
+fn a_new_project_snapshot_taken_before_the_worker_failed_gets_that_failure_after_the_queue_ended_it()
+ {
+    let _scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, lib, reason) = write_1_will_fail(false);
+    let seq = queued_seqs(&app)[0];
+    let create = app
+        .start_new_project(tmp.path().join("Late.snxprj"), Default::default())
+        .expect("started");
+    let before = reports_of(&reason);
+
+    worker_fails_write_1_and_it_ends(&mut app, &lib, &reason);
+    app.ui_state.profile_manager.clear_transient();
+
+    let written = take_new_project_written(outputs(create));
+    let (met, failures) = late_report(&written);
+    assert_eq!(met, [(seq, Some(reason.clone()))], "the worker's failure");
+    assert_eq!(failures, Err(company_write_1(seq, &reason)));
+    let _ = app.update(written);
+    assert_eq!(
+        company_pin_matrix(&lib),
+        company_matrix_with(false),
+        "not run again"
+    );
+    assert_eq!(reports_of(&reason), before + 1, "one Messages line");
+    let manager = &app.ui_state.profile_manager;
+    assert_eq!(manager.failed_write.as_deref(), Some("company"));
+    assert_eq!(manager.status, None, "the late report shows nothing again");
+}
+
+/// The quit's snapshot holds write 1 of "Company"; the worker fails it and
+/// its completion is processed; a newer edit of "Company" lands; then the
+/// quit's drain runs. The newer edit is one change on the file and does not
+/// hold write 1, so the drain reports write 1's failure. It is not run again
+/// and gets no second line; the late report leaves the profile saved, as
+/// the newer edit left it.
+#[test]
+fn a_late_quit_drain_reports_a_failed_profile_edit_although_a_newer_edit_landed_first() {
+    let _scope = TestScope::begin();
+    let (mut app, lib, reason) = write_1_will_fail(false);
+    let seq = queued_seqs(&app)[0];
+    let quit = app.wait_for_profile_writes_then(Task::none());
+    let before = reports_of(&reason);
+    worker_fails_write_1_and_it_ends(&mut app, &lib, &reason);
+    newer_write_lands(&mut app, &lib, false);
+    assert_eq!(app.ui_state.profile_manager.failed_write, None, "setup");
+    app.ui_state.profile_manager.clear_transient();
+
+    let messages = outputs(quit);
+    assert_eq!(flushed_of(&messages), [Err(company_write_1(seq, &reason))]);
+    for message in messages {
+        let _ = app.update(message);
+    }
+    assert_eq!(
+        company_pin_matrix(&lib),
+        company_matrix_with(true),
+        "write 1 not run again"
+    );
+    assert_eq!(reports_of(&reason), before + 1, "one Messages line");
+    let manager = &app.ui_state.profile_manager;
+    assert_eq!(
+        manager.failed_write, None,
+        "the late report changes nothing"
+    );
+    assert_eq!(manager.status, None);
+}
+
+/// As above for New Project.
+#[test]
+fn a_late_new_project_drain_reports_a_failed_profile_edit_although_a_newer_edit_landed_first() {
+    let _scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, lib, reason) = write_1_will_fail(false);
+    let seq = queued_seqs(&app)[0];
+    let create = app
+        .start_new_project(tmp.path().join("Late newer.snxprj"), Default::default())
+        .expect("started");
+    let before = reports_of(&reason);
+    worker_fails_write_1_and_it_ends(&mut app, &lib, &reason);
+    newer_write_lands(&mut app, &lib, false);
+    app.ui_state.profile_manager.clear_transient();
+
+    let written = take_new_project_written(outputs(create));
+    let (met, failures) = late_report(&written);
+    assert_eq!(met, [(seq, Some(reason.clone()))], "the worker's failure");
+    assert_eq!(failures, Err(company_write_1(seq, &reason)));
+    let _ = app.update(written);
+    assert_eq!(
+        company_pin_matrix(&lib),
+        company_matrix_with(true),
+        "write 1 not run again"
+    );
+    assert_eq!(reports_of(&reason), before + 1, "one Messages line");
+    let manager = &app.ui_state.profile_manager;
+    assert_eq!(
+        manager.failed_write, None,
+        "the late report changes nothing"
+    );
+    assert_eq!(manager.status, None);
+}
+
+/// The machine's rules as written by the newer write, from their file.
+fn stored_unused_pin(lib: &std::path::Path) -> Option<String> {
+    let stored = crate::rule_profiles::load_user_default(lib).unwrap();
+    stored.and_then(|profile| profile.erc.severity.get("unused_pin").cloned())
+}
+
+/// The quit's snapshot holds write 1 of the machine's rules; the worker
+/// fails it and its completion is processed; a newer machine-rules write
+/// lands; then the quit's drain runs. A runner joined with the snapshot
+/// still sees the original failure, but the drain reports none: the newer
+/// write holds the whole rule set, so the rules are saved. Write 1 is not
+/// run again, gets no second line, and the rules stay saved.
+#[test]
+fn a_late_quit_drain_meets_a_replaced_machine_rules_failure_and_reports_none() {
+    let _scope = TestScope::begin();
+    let (mut app, lib, reason) = write_1_will_fail(true);
+    let quit = app.wait_for_profile_writes_then(Task::none());
+    let snapshot = app.pending_profile_writes();
+    let before = reports_of(&reason);
+    worker_fails_write_1_and_it_ends(&mut app, &lib, &reason);
+    newer_write_lands(&mut app, &lib, true);
+    assert_eq!(app.ui_state.machine_rules_problem, None, "setup");
+    let stored = stored_unused_pin(&lib);
+    assert!(stored.is_some(), "setup: the newer write is on file");
+
+    let messages = outputs(quit);
+    assert_eq!(flushed_of(&messages), [Ok(())], "the rules are saved");
+    for message in messages {
+        let _ = app.update(message);
+    }
+    assert_eq!(
+        snapshot[0].run(&lib),
+        Err(reason.clone()),
+        "a runner joined with the snapshot sees the original failure"
+    );
+    assert_eq!(stored_unused_pin(&lib), stored, "write 1 not run again");
+    assert_eq!(reports_of(&reason), before + 1, "one Messages line");
+    assert_eq!(app.ui_state.machine_rules_problem, None);
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "user_default"
+    );
+}
+
+/// As above for New Project: its drain meets write 1 as the original
+/// failure, and its report lists no failure.
+#[test]
+fn a_late_new_project_drain_meets_a_replaced_machine_rules_failure_and_reports_none() {
+    let _scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, lib, reason) = write_1_will_fail(true);
+    let seq = queued_seqs(&app)[0];
+    let create = app
+        .start_new_project(tmp.path().join("Late machine.snxprj"), Default::default())
+        .expect("started");
+    let before = reports_of(&reason);
+    worker_fails_write_1_and_it_ends(&mut app, &lib, &reason);
+    newer_write_lands(&mut app, &lib, true);
+    let stored = stored_unused_pin(&lib);
+    assert!(stored.is_some(), "setup: the newer write is on file");
+
+    let written = take_new_project_written(outputs(create));
+    let (met, failures) = late_report(&written);
+    assert_eq!(met, [(seq, Some(reason.clone()))], "the original failure");
+    assert_eq!(failures, Ok(()), "the rules are saved");
+    let _ = app.update(written);
+    assert_eq!(stored_unused_pin(&lib), stored, "write 1 not run again");
+    assert_eq!(reports_of(&reason), before + 1, "one Messages line");
+    assert_eq!(app.ui_state.machine_rules_problem, None);
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "user_default"
+    );
+}

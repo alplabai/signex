@@ -480,7 +480,8 @@ fn mixed_edits_keep_their_order_the_newest_per_profile_wins_and_profiles_stay_ap
 /// hook fails one run only, so a second run would land the edit. A drain
 /// (New Project, quit) then meets the write before the queue has ended it.
 /// The drain reports the worker's failure with its reason and does not run
-/// the edit again; once the queue ends the write, the gate lets it go.
+/// the edit again. Once the queue ends the write, the gate lets go of its
+/// end, but a dispatch joined before still gets the failure.
 #[test]
 fn a_drain_after_the_worker_failed_a_write_reports_that_failure_and_never_runs_it_again() {
     let dir = library_with_p();
@@ -510,8 +511,12 @@ fn a_drain_after_the_worker_failed_a_write_reports_that_failure_and_never_runs_i
 
     assert_eq!(queue.gate.kept_failures(), 1);
     assert!(queue.finished().is_none(), "the queue ended the write");
-    assert_eq!(queue.gate.kept_failures(), 0, "its failure is let go");
-    assert_eq!(worker.run(dir.path()), Ok(WriteOutcome::Skipped));
+    assert_eq!(queue.gate.kept_failures(), 0, "the gate let go of it");
+    assert_eq!(
+        worker.run(dir.path()),
+        Err("disk full".to_string()),
+        "a copy joined before still holds the failure"
+    );
     assert!(stored_p(dir.path()).erc.pin_matrix.is_empty());
 }
 
