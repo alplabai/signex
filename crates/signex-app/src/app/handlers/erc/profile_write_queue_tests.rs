@@ -1026,6 +1026,11 @@ fn a_late_landed_report_older_than_a_new_project_failure_leaves_the_machine_rule
     let _scope = TestScope::begin();
     let tmp = tempfile::tempdir().unwrap();
     let mut app = app();
+    // The boot read's origin: `Signex::new` leaves it `NotRead`, which no
+    // edit in the app meets (edits wait for the boot read).
+    app.document_state.set_machine_rules_origin(
+        crate::app::core::checks::machine_rules::MachineRulesOrigin::UserDefault,
+    );
     let lib = crate::rule_profiles::profiles_dir().expect("the test's config root");
     let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
     let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Info);
