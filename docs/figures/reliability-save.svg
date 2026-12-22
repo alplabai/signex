@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="496" viewBox="0 0 1000 496" role="img" aria-labelledby="title desc">
+  <title id="title">A successful save of revision 41 leaves revision 42 unsaved</title>
+  <desc id="desc">Read downwards. The front end asks AppCore to save revision 41. The runner dispatches the admitted write through DocumentStore. The user edits the board to revision 42 before the adapter replies. The shell delivers completion for 41. The core compares revisions and leaves the unsaved marker on 42.</desc>
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; font-size: 19px; fill: #163047; text-anchor: middle }
+    .head { font-weight: 700; font-size: 20px; fill: #fff }
+    .tag { font-weight: 700; font-size: 16px; letter-spacing: 1.2px; fill: #005e5a }
+    .track { stroke: #8ba4b2; stroke-width: 2; stroke-dasharray: 5 5 }
+    .send { fill: #006d69 }
+    .back { fill: #163047 }
+    .edit { fill: #933a14; font-weight: 700 }
+  </style>
+  <rect width="1000" height="496" rx="16" fill="#f4f8fa"/>
+  <text x="18" y="32" class="tag" style="text-anchor:start">TARGET SAVE PATH  /  TIME RUNS DOWN</text>
+  <g fill="#163047">
+    <rect x="16" y="51" width="212" height="49" rx="9"/>
+    <rect x="268" y="51" width="212" height="49" rx="9"/>
+    <rect x="520" y="51" width="212" height="49" rx="9"/>
+    <rect x="772" y="51" width="212" height="49" rx="9"/>
+  </g>
+  <text x="122" y="83" class="head">Front end</text>
+  <text x="374" y="83" class="head">AppCore</text>
+  <text x="626" y="83" class="head">Shell runner</text>
+  <text x="878" y="83" class="head">DocumentStore</text>
+  <path d="M122 100V415M374 100V415M626 100V415M878 100V415" class="track"/>
+  <text x="248" y="129">Save board</text>
+  <text x="500" y="172">Effect for rev 41</text>
+  <text x="752" y="215">Write snapshot</text>
+  <path d="M122 141H362M374 184H614M626 227H866" stroke="#006d69" stroke-width="3"/>
+  <path class="send" d="M374 141l-13 -7v14ZM626 184l-13 -7v14ZM878 227l-13 -7v14Z"/>
+  <rect x="97" y="238" width="302" height="57" rx="8" fill="#ffebdc"/>
+  <text x="248" y="261" class="edit">Edit creates rev 42</text>
+  <path d="M122 280H362" stroke="#933a14" stroke-width="3"/>
+  <path d="M374 280l-13 -7v14Z" fill="#933a14"/>
+  <rect x="863" y="227" width="30" height="84" rx="5" fill="#006d69"/>
+  <text x="752" y="299">Rev 41 written</text>
+  <text x="500" y="342">Complete rev 41</text>
+  <text x="248" y="385">Keep unsaved marker</text>
+  <path d="M878 311H638M626 354H386M374 397H134" stroke="#163047" stroke-width="3"/>
+  <path class="back" d="M626 311l13 -7v14ZM374 354l13 -7v14ZM122 397l13 -7v14Z"/>
+  <rect x="16" y="420" width="968" height="60" rx="10" fill="#dcefea"/>
+  <text x="500" y="458" font-weight="700">Disk holds revision 41. The editor holds revision 42 with unsaved changes.</text>
+</svg>
