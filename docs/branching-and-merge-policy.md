@@ -166,9 +166,10 @@ sections below describe the same state in prose.
 
 - `main` may warrant **2** approvals once the team grows; `trunk` stays at 1
   for velocity.
-- Keep `strict` (up-to-date) on: with no merge queue it is the only check
-  that a PR's CI ran on top of the current `trunk`. Turning it off needs the
-  merge queue back on first.
+- Keep `strict` (up-to-date) on: with no merge queue it is the only setting
+  that makes a PR's CI run on top of the current `trunk`. Turning it off
+  would leave nothing that tests a PR against the latest `trunk`, so it is
+  best paired with turning the merge queue back on.
 - To require the entire License-Guard suite as separate contexts, add each
   guard job name to the required list; today `license guard · clean-room` is
   the only context from that workflow.

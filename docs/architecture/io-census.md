@@ -542,15 +542,16 @@ check on a base that passes it.
 baseline line; git merges the identical edit cleanly, and the tree then holds
 fewer sites than the line (each PR removed one). The gate fails only on
 growth, against the base's baseline and above this baseline, so that is a
-notice, not a failure, and the merge queue does not eject the second PR. The
+notice, not a failure, and the second PR still passes the gate. The
 next PR that runs `--generate` (or a scheduled one) lowers the line. The
 slack is no room for new calls: with `--no-growth`, each total is also
 capped at the lower of the base's baseline line and the total the census
 finds on the base's tree (with this change's rules, under the base's own
 shell-own list, moved by the scope delta below),
 so a PR that adds a call where an earlier PR left slack fails, with the
-function named. Each queued PR's base is its own merge-group base, so two
-PRs that each lower a total still pass.
+function named. The second PR is brought up to date with `trunk` before it
+merges (the strict check), so its base already holds the identical lowered
+line, and two PRs that each lower a total still pass.
 
 **The scope delta** (#3999, ruling of 2026-12-18). When a change edits
 `shell-own.txt`, the base is counted twice per total (crate and kind,

@@ -30,8 +30,9 @@ policy (and the same settings in prose, for audit) lives in
 - **Required status checks** on both: `ci · required` (the aggregate of the CI
   jobs), `license guard · clean-room` and `PR-description self-declaration`.
 - **No merge queue.** A `trunk` PR is squash-merged directly once its checks
-  are green on an up-to-date branch. The queue was turned off on 2026-12-22
-  and its `merge_queue` rule removed from `trunk-protection.json`; the
+  are green on an up-to-date branch. The queue was turned off on 2026-12-22;
+  `trunk-protection.json` was edited by hand to match (its `merge_queue`
+  rule removed), not re-exported. The
   workflows' `merge_group` triggers stay, so turning it back on needs only the
   ruleset.
 - **Merge methods:** `merge` or `squash` on `trunk`; **merge commit only** on
