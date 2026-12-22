@@ -1,0 +1,454 @@
+//! Today's ERC result copies, pinned before `DocumentState::erc` becomes the
+//! one source: the panel rows, the canvas markers and the stale-result guards
+//! after a full run, a live check, a tab switch, an edit and a clear, each
+//! driven through `update`. The ignored probes ask candidates 3 to 5 of the
+//! ERC readers map (`perf/hex/erc-readers.md`) for the behaviour a person
+//! expects; they are run on their own.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+use signex_erc::{LocationSpace, Violation};
+use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind, Wire};
+use uuid::Uuid;
+
+use super::LiveErcMsg;
+use super::erc_page_frame_tests::run_erc;
+use crate::app::handlers::document_files::restore_commit_tests::collect_messages;
+use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::{EditMsg, ErcMsg, Message, ProjectMsg, Signex, WindowMsg};
+use crate::dock::DockMessage;
+use crate::menu_bar::MenuMessage;
+use crate::panels::{ErcDiagnosticEntry, PanelMsg};
+use crate::tab_bar::TabMessage;
+
+/// Two open sheets of one project, `a` in view. `a` holds the dangling wires
+/// `kept` and `spare`, `b` the dangling wire `other`. Nothing has run.
+struct Rig {
+    _dir: tempfile::TempDir,
+    app: Signex,
+    a: PathBuf,
+    b: PathBuf,
+    kept: Uuid,
+    spare: Uuid,
+    other: Uuid,
+}
+
+fn wire(from: (f64, f64), to: (f64, f64)) -> Wire {
+    Wire {
+        uuid: Uuid::now_v7(),
+        start: Point::new(from.0, from.1),
+        end: Point::new(to.0, to.1),
+        ..Default::default()
+    }
+}
+
+fn sheet_of(wires: &[&Wire]) -> SchematicSheet {
+    let mut sheet = SchematicSheet {
+        uuid: Uuid::now_v7(),
+        ..Default::default()
+    };
+    sheet.wires.extend(wires.iter().map(|w| (*w).clone()));
+    sheet
+}
+
+fn rig() -> Rig {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().to_string_lossy().into_owned();
+    let mut app = app_workspace(&root, &["a.snxsch", "b.snxsch"]);
+    app.ui_state.first_run_tour_open = false;
+    let kept = wire((0.0, 50.0), (10.0, 50.0));
+    let spare = wire((100.0, 0.0), (110.0, 0.0));
+    let other = wire((20.0, 80.0), (30.0, 80.0));
+    let (a, b) = (dir.path().join("a.snxsch"), dir.path().join("b.snxsch"));
+    app.open_schematic_tab(a.clone(), "a".into(), sheet_of(&[&kept, &spare]));
+    app.open_schematic_tab(b.clone(), "b".into(), sheet_of(&[&other]));
+    let mut rig = Rig {
+        _dir: dir,
+        app,
+        a,
+        b,
+        kept: kept.uuid,
+        spare: spare.uuid,
+        other: other.uuid,
+    };
+    rig.select_tab(rig.a.clone());
+    assert_eq!(
+        rig.app.document_state.active_path.as_deref(),
+        Some(rig.a.as_path()),
+        "a is in view"
+    );
+    rig
+}
+
+impl Rig {
+    fn select_tab(&mut self, path: PathBuf) {
+        let index = (self.app.document_state.tabs.iter())
+            .position(|t| t.path == path)
+            .expect("the sheet's tab");
+        let window_id = self.app.ui_state.main_window_id.expect("main window");
+        let msg = TabMessage::Select(index);
+        let _ = self.app.update(Message::Tab { window_id, msg });
+    }
+
+    /// Select `wire` on the sheet in view and press Delete.
+    fn delete_wire(&mut self, wire: Uuid) {
+        self.app.interaction_state.active_canvas_mut().selected =
+            vec![SelectedItem::new(wire, SelectedKind::Wire)];
+        let _ = self.app.update(Message::Edit(EditMsg::DeleteSelected));
+    }
+
+    fn undo(&mut self) {
+        let _ = self.app.update(Message::Edit(EditMsg::Undo));
+    }
+
+    /// Turn the live ERC preference on, as its toggle does. The preference
+    /// write it returns is dropped unrun.
+    fn live_on(&mut self) {
+        if !self.app.ui_state.live_erc.enabled {
+            let _write = self
+                .app
+                .update(Message::Erc(ErcMsg::Live(LiveErcMsg::Toggled)));
+        }
+        assert!(self.app.ui_state.live_erc.is_active(), "live ERC is on");
+    }
+
+    /// The owed wait ends, and the live check it starts lands.
+    fn live_check(&mut self) {
+        let token = (self.app.ui_state.live_erc.pending()).expect("an edit owes a live check");
+        let elapsed = LiveErcMsg::DebounceElapsed(token);
+        let task = self.app.update(Message::Erc(ErcMsg::Live(elapsed)));
+        let messages = collect_messages(task);
+        assert!(!messages.is_empty(), "the wait started a check");
+        for message in messages {
+            let _ = self.app.update(message);
+        }
+    }
+
+    fn clear(&mut self) {
+        let msg = DockMessage::Panel(PanelMsg::ClearErc);
+        let _ = self.app.update(Message::Dock(msg));
+    }
+
+    /// Undock the tab at `path` and let its window open.
+    fn undock(&mut self, path: PathBuf) -> iced::window::Id {
+        let index = (self.app.document_state.tabs.iter())
+            .position(|t| t.path == path)
+            .expect("the sheet's tab");
+        let before: HashSet<iced::window::Id> = self.app.ui_state.windows.keys().copied().collect();
+        let _ = self
+            .app
+            .update(Message::Window(WindowMsg::UndockTab(index)));
+        let id = *(self.app.ui_state.windows.keys())
+            .find(|id| !before.contains(id))
+            .expect("an undocked window");
+        let opened = WindowMsg::UndockedTabOpened { path, id };
+        let _ = self.app.update(Message::Window(opened));
+        id
+    }
+
+    /// The findings the core holds for the sheet at `path`.
+    fn filed(&self, path: &Path) -> &[Violation] {
+        (self.app.document_state.erc.violations_by_path.get(path))
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+    }
+
+    /// The main ERC panel's rows.
+    fn rows(&self) -> &[ErcDiagnosticEntry] {
+        &self.app.document_view.panel_ctx.erc_diagnostics
+    }
+
+    fn rows_on(&self, path: &Path) -> usize {
+        self.rows().iter().filter(|r| r.sheet_path == path).count()
+    }
+
+    /// The canvas markers in view, as sorted points.
+    fn markers(&self) -> Vec<(f64, f64)> {
+        let canvas = self.app.interaction_state.active_canvas();
+        sorted(canvas.erc_markers.iter().map(|m| (m.x, m.y)))
+    }
+
+    /// The points of the findings filed for `path` that `keep` holds and
+    /// that sit in that sheet's own space, sorted.
+    fn drawable(&self, path: &Path, keep: impl Fn(&Violation) -> bool) -> Vec<(f64, f64)> {
+        let in_sheet = |v: &&Violation| {
+            matches!(
+                v.location_space,
+                LocationSpace::ThisSheet | LocationSpace::Net
+            )
+        };
+        let points = (self.filed(path).iter())
+            .filter(in_sheet)
+            .filter(|v| keep(*v))
+            .map(|v| (v.location.x, v.location.y));
+        sorted(points)
+    }
+}
+
+fn sorted(points: impl Iterator<Item = (f64, f64)>) -> Vec<(f64, f64)> {
+    let mut points: Vec<(f64, f64)> = points.collect();
+    points.sort_by(|p, q| p.partial_cmp(q).expect("finite points"));
+    points
+}
+
+fn involves(v: &Violation, wire: Uuid) -> bool {
+    [v.primary, v.peer].iter().flatten().any(|o| o.uuid == wire)
+}
+
+fn row_on(row: &ErcDiagnosticEntry, wire: Uuid) -> bool {
+    row.select.is_some_and(|o| o.uuid == wire)
+}
+
+#[test]
+fn a_full_run_files_both_sheets_lists_both_in_the_panel_and_marks_only_the_sheet_in_view() {
+    let mut rig = rig();
+    run_erc(&mut rig.app);
+
+    let (a, b) = (&rig.a, &rig.b);
+    assert!(rig.filed(a).iter().any(|v| involves(v, rig.kept)));
+    assert!(rig.filed(a).iter().any(|v| involves(v, rig.spare)));
+    assert!(rig.filed(b).iter().any(|v| involves(v, rig.other)));
+
+    let app = &rig.app;
+    assert_eq!(rig.rows(), app.build_erc_diagnostic_entries().as_slice());
+    assert_eq!(rig.rows_on(a), rig.filed(a).len(), "every finding of a");
+    assert_eq!(rig.rows_on(b), rig.filed(b).len(), "every finding of b");
+
+    assert!(!rig.markers().is_empty());
+    assert_eq!(rig.markers(), rig.drawable(a, |_| true), "a's alone");
+
+    let erc = &app.document_state.erc;
+    assert!(!erc.running);
+    assert_eq!(erc.epoch, app.document_state.sheet_edit_epoch);
+    assert!(!app.erc_results_stale());
+    let panel = &app.document_view.panel_ctx;
+    assert!(panel.erc_ran);
+    assert!(!panel.erc_running);
+    assert!(!panel.erc_results_stale);
+}
+
+#[test]
+fn a_run_overtaken_by_a_newer_run_is_dropped_and_only_the_newer_run_lands() {
+    let mut rig = rig();
+    let first = rig.app.update(Message::Erc(ErcMsg::Run));
+    let second = rig.app.update(Message::Erc(ErcMsg::Run));
+
+    for message in collect_messages(first) {
+        let _ = rig.app.update(message);
+    }
+    assert!(rig.app.document_state.erc.running, "the newer run is out");
+    assert!(rig.app.document_state.erc.violations_by_path.is_empty());
+    assert!(rig.rows().is_empty());
+    assert!(rig.markers().is_empty());
+    assert!(rig.app.document_view.panel_ctx.erc_running);
+
+    for message in collect_messages(second) {
+        let _ = rig.app.update(message);
+    }
+    assert!(!rig.app.document_state.erc.running);
+    assert!(!rig.filed(&rig.a).is_empty());
+    assert_eq!(rig.rows_on(&rig.a), rig.filed(&rig.a).len());
+    assert_eq!(rig.markers(), rig.drawable(&rig.a, |_| true));
+    assert!(!rig.app.document_view.panel_ctx.erc_running);
+}
+
+#[test]
+fn a_live_check_files_a_restored_wire_on_the_sheet_in_view_and_leaves_the_results_stale() {
+    let mut rig = rig();
+    rig.delete_wire(rig.spare);
+    rig.live_on();
+    run_erc(&mut rig.app);
+    assert!(
+        !rig.filed(&rig.a).iter().any(|v| involves(v, rig.spare)),
+        "the run read a without the spare wire"
+    );
+    let generation = rig.app.document_state.erc.generation;
+
+    rig.undo();
+    rig.live_check();
+
+    let a = &rig.a;
+    assert!(rig.filed(a).iter().any(|v| involves(v, rig.spare)), "filed");
+    assert!(
+        rig.filed(a).iter().any(|v| involves(v, rig.kept)),
+        "the run's findings outside the edit stay"
+    );
+    assert!(!rig.filed(&rig.b).is_empty(), "b keeps its findings");
+
+    let app = &rig.app;
+    assert_eq!(rig.rows(), app.build_erc_diagnostic_entries().as_slice());
+    assert!(rig.rows().iter().any(|r| row_on(r, rig.spare)));
+    assert_eq!(rig.rows_on(a), rig.filed(a).len());
+    assert_eq!(rig.markers(), rig.drawable(a, |_| true));
+    let spare = rig.drawable(a, |v| involves(v, rig.spare));
+    assert!(!spare.is_empty(), "the spare wire's findings are drawable");
+    let markers = rig.markers();
+    assert!(spare.iter().all(|p| markers.contains(p)), "and drawn");
+
+    let erc = &app.document_state.erc;
+    assert_eq!(
+        erc.generation, generation,
+        "a live check takes no run token"
+    );
+    assert!(!erc.running);
+    assert!(app.erc_results_stale(), "the undo is past the run's epoch");
+    assert!(app.document_view.panel_ctx.erc_results_stale);
+    assert!(app.document_view.panel_ctx.erc_ran);
+}
+
+#[test]
+fn a_tab_switch_moves_the_markers_to_the_new_sheet_and_keeps_the_rows_and_the_flags() {
+    let mut rig = rig();
+    run_erc(&mut rig.app);
+    let rows = rig.rows().to_vec();
+    let filed = rig.app.document_state.erc.violations_by_path.len();
+
+    rig.select_tab(rig.b.clone());
+    assert!(!rig.markers().is_empty());
+    assert_eq!(rig.markers(), rig.drawable(&rig.b, |_| true), "b's alone");
+    assert_eq!(rig.rows(), rows.as_slice(), "the panel lists every sheet");
+    assert_eq!(rig.app.document_state.erc.violations_by_path.len(), filed);
+    assert!(!rig.app.erc_results_stale(), "a tab switch is no edit");
+    assert!(!rig.app.document_view.panel_ctx.erc_results_stale);
+    assert!(rig.app.document_view.panel_ctx.erc_ran);
+
+    rig.select_tab(rig.a.clone());
+    assert_eq!(rig.markers(), rig.drawable(&rig.a, |_| true), "a's again");
+    assert_eq!(rig.rows(), rows.as_slice());
+}
+
+#[test]
+fn deleting_a_flagged_wire_drops_its_rows_and_markers_keeps_the_cache_and_marks_the_results_stale()
+{
+    let mut rig = rig();
+    run_erc(&mut rig.app);
+    let filed = rig.filed(&rig.a).len();
+    let rows_on_b = rig.rows_on(&rig.b);
+    assert!(rig.rows().iter().any(|r| row_on(r, rig.kept)));
+
+    rig.delete_wire(rig.kept);
+
+    let (a, kept) = (&rig.a, rig.kept);
+    assert_eq!(rig.filed(a).len(), filed, "the cache keeps every finding");
+    let app = &rig.app;
+    assert_eq!(rig.rows(), app.build_erc_diagnostic_entries().as_slice());
+    assert!(!rig.rows().iter().any(|r| row_on(r, kept)), "its rows went");
+    let left = rig.filed(a).iter().filter(|v| !involves(v, kept)).count();
+    assert_eq!(rig.rows_on(a), left);
+    assert_eq!(rig.rows_on(&rig.b), rows_on_b, "b's rows stay");
+    assert_eq!(rig.markers(), rig.drawable(a, |v| !involves(v, kept)));
+
+    assert!(app.erc_results_stale());
+    assert!(app.document_view.panel_ctx.erc_results_stale);
+    assert!(!app.document_state.erc.running);
+}
+
+#[test]
+fn clearing_empties_the_cache_the_rows_and_the_markers_and_resets_the_flags() {
+    let mut rig = rig();
+    run_erc(&mut rig.app);
+    rig.delete_wire(rig.kept);
+    assert!(rig.app.erc_results_stale());
+
+    rig.clear();
+
+    let app = &rig.app;
+    assert!(app.document_state.erc.violations_by_path.is_empty());
+    assert!(rig.rows().is_empty());
+    assert!(rig.markers().is_empty());
+    assert!(!app.document_state.erc.running);
+    assert!(!app.erc_results_stale());
+    let panel = &app.document_view.panel_ctx;
+    assert!(!panel.erc_ran);
+    assert!(!panel.erc_results_stale);
+    assert!(!panel.erc_running);
+}
+
+#[test]
+fn clearing_while_a_run_is_out_refuses_that_runs_result() {
+    let mut rig = rig();
+    let run = rig.app.update(Message::Erc(ErcMsg::Run));
+    assert!(rig.app.document_state.erc.running);
+
+    rig.clear();
+    assert!(!rig.app.document_state.erc.running);
+    for message in collect_messages(run) {
+        let _ = rig.app.update(message);
+    }
+
+    assert!(rig.app.document_state.erc.violations_by_path.is_empty());
+    assert!(rig.rows().is_empty());
+    assert!(rig.markers().is_empty());
+    assert!(!rig.app.document_view.panel_ctx.erc_ran);
+}
+
+#[test]
+#[ignore = "probe: candidate 3 of the ERC map; expected to fail if the disagreement is real"]
+fn a_detached_erc_panel_shows_a_live_check_result() {
+    let mut rig = rig();
+    rig.delete_wire(rig.spare);
+    rig.live_on();
+    run_erc(&mut rig.app);
+    let window = rig.undock(rig.b.clone());
+    assert!(
+        (rig.app.document_view.window_panel_ctx).contains_key(&window),
+        "the window keeps a panel context of its own"
+    );
+
+    rig.undo();
+    rig.live_check();
+
+    let main = rig.rows();
+    assert!(main.iter().any(|r| row_on(r, rig.spare)), "main lists it");
+    let detached = &rig.app.panel_ctx_for(window).erc_diagnostics;
+    assert_eq!(detached.as_slice(), main, "the window lists what main does");
+}
+
+#[test]
+#[ignore = "probe: candidate 4 of the ERC map; expected to fail if the disagreement is real"]
+fn clearing_erc_results_leaves_no_rule_set_or_waiver_facts_for_the_report() {
+    let mut rig = rig();
+    run_erc(&mut rig.app);
+    assert!(rig.app.document_state.erc.rule_set.is_some(), "the run's");
+
+    rig.clear();
+
+    let erc = &rig.app.document_state.erc;
+    assert!(erc.rule_set.is_none(), "the cleared run's rule set");
+    assert!(erc.waived_hidden.is_empty());
+    assert!(erc.waived_findings.is_empty());
+    assert!(erc.lapsed_waivers.is_empty());
+    let report = rig
+        .app
+        .erc_report_options(signex_output::ErcReportFormat::Text);
+    assert!(report.violations.is_none(), "the report says not run");
+    assert!(report.rule_set.is_none(), "no header from a cleared run");
+    assert!(report.waivers.is_empty());
+}
+
+#[test]
+#[ignore = "probe: candidate 5 of the ERC map; expected to fail if the disagreement is real"]
+fn closing_the_project_leaves_no_findings_of_its_sheets() {
+    let mut rig = rig();
+    run_erc(&mut rig.app);
+    assert!(!rig.rows().is_empty());
+    let project_id = rig.app.document_state.projects[0].id;
+
+    let _ = rig.app.update(Message::Menu(MenuMessage::CloseProject));
+    let result = rig.app.resolve_sheet_refs_blocking();
+    let resolved = ProjectMsg::CloseRefsResolved { project_id, result };
+    let _ = rig.app.update(Message::Project(resolved));
+    assert!(
+        rig.app.document_state.projects.is_empty(),
+        "the project closed"
+    );
+    let open = |p: &PathBuf| (rig.app.document_state.tabs.iter()).any(|t| &t.path == p);
+    assert!(!open(&rig.a) && !open(&rig.b), "its sheets closed with it");
+
+    let cache = &rig.app.document_state.erc.violations_by_path;
+    assert!(!cache.contains_key(&rig.a), "a's findings went");
+    assert!(!cache.contains_key(&rig.b), "b's findings went");
+    assert!(rig.rows().is_empty(), "the panel lists nothing");
+    assert!(!rig.app.document_view.panel_ctx.erc_ran);
+}
