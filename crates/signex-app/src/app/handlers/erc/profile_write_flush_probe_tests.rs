@@ -185,7 +185,7 @@ fn a_profile_write_failing_in_the_quit_flush_is_told_to_the_person_before_the_ap
 }
 
 #[test]
-#[ignore = "probe: profile write failing during the quit flush"]
+#[ignore = "probe: the quit goes on over a failed profile write; holding it (before teardown, not in the flush) is the follow-up to #4197"]
 fn a_profile_write_failing_in_the_quit_flush_holds_the_quit() {
     let mut app = app();
     let name = missing_profile("quit hold");
