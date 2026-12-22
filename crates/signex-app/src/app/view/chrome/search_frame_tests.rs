@@ -9,8 +9,8 @@ use signex_types::theme::{ThemeId, theme_tokens};
 
 use super::graphite::{SEARCH_TEXT_MIN_W, SearchSlot};
 use super::item_sizes::{ItemMeasure, ItemSizes};
-use super::search_field::{SearchButton, SearchFieldMetrics};
-use super::title_bar_order_tests::{four, pill};
+use super::search_field::{SearchButton, SearchFieldFonts, SearchFieldMetrics};
+use super::title_bar_order_tests::{NARROWEST, four, pill};
 use super::unsaved_pill::PillSize;
 use crate::app::Signex;
 use crate::app::view::CHROME_SEARCH_LEFT_GAP;
@@ -161,19 +161,39 @@ fn the_drawn_field_insets_its_input_and_key_cap_by_its_lengths() {
     );
 }
 
-/// At the default size the field's measured minimum with the English
-/// placeholder is above the 330 px step, so narrowing goes from the field
-/// with the item text straight to the button: the field never shows with
-/// the items' text dropped. The stage order for a minimum under the step
-/// is pinned by `narrowing_moves_through_the_stages_once_each`.
+/// At the default size with the English placeholder, the key cap decides on
+/// which side of the 330 px step the field's measured minimum lies: over it
+/// with `Ctrl+K`, so the field never shows with the items' text dropped;
+/// under it with `⌃K`, the same keys as macOS writes them, so it does. The
+/// app measures with the cap its own keymap shows.
+/// `narrowing_moves_through_the_stages_once_each` pins the stages on both
+/// sides.
 #[test]
-fn at_the_default_size_the_field_minimum_is_above_the_330_px_step() {
+fn the_key_cap_puts_the_default_field_minimum_over_or_under_the_step() {
+    const SPELLED: &str = "Ctrl+K";
+    const MAC: &str = "⌃K";
     let (app, _boot) = Signex::new();
-    let min_w = app.search_field_min_w();
-    assert!(
-        min_w > SEARCH_TEXT_MIN_W,
-        "measured minimum {min_w} px, step {SEARCH_TEXT_MIN_W} px"
-    );
+    let says = |id| app.ui_state.i18n.message(id, &[]).into_string();
+    let placeholder = says(ids::MENU_BAR_SEARCH_PLACEHOLDER);
+    let esc = says(signex_i18n::shortcut_ids::PALETTE_KEY_ESC);
+    let fonts = SearchFieldFonts {
+        input: app.chrome_ui_font(),
+        cap: crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT),
+    };
+    let minimum = |hint: &str| {
+        SearchFieldMetrics::at(TextScale::DEFAULT).content_width(
+            &placeholder,
+            &[hint, esc.as_str()],
+            fonts,
+        )
+    };
+    let (spelled, mac) = (minimum(SPELLED), minimum(MAC));
+    assert!(spelled > SEARCH_TEXT_MIN_W, "{SPELLED}: {spelled} px");
+    assert!(mac < SEARCH_TEXT_MIN_W, "{MAC}: {mac} px");
+
+    let hint = app.palette_key_hint();
+    assert!([SPELLED, MAC].contains(&hint.as_str()), "fixture: {hint}");
+    assert_eq!(app.search_field_min_w(), minimum(&hint), "{hint}");
 }
 
 /// The widest window at or under 1400 px whose search is the button.
@@ -317,7 +337,7 @@ fn items() -> [ItemMeasure; 3] {
 /// The search and the item text at one width, in the order narrowing goes
 /// through them: field with text, field without, button with text, button
 /// without.
-fn stage(sizes: &ItemSizes, slot: SearchSlot) -> u8 {
+pub(super) fn stage(sizes: &ItemSizes, slot: SearchSlot) -> u8 {
     match (slot, sizes.with_text()) {
         (SearchSlot::Field { .. }, true) => 0,
         (SearchSlot::Field { .. }, false) => 1,
@@ -326,40 +346,66 @@ fn stage(sizes: &ItemSizes, slot: SearchSlot) -> u8 {
     }
 }
 
-/// From 2400 px down to 480 px, one pixel at a time, for a field minimum
-/// under the 330 px step and one over it: each width has one layout and the
-/// stages only ever move forward, so the bar never flips between the button
-/// with text and the field without. Under the step, the text the items
-/// dropped for the field comes back beside the button; over it, the field
-/// never shows without the text.
+/// From 2400 px down, one pixel at a time, for field minimums under the
+/// 330 px step, exactly at it and over it, with the menu row in the window
+/// and with the menus in the system menu bar (no row): each width has one
+/// layout and the stages only ever move forward, so the bar never flips
+/// between the button with text and the field without. Up to the step, the
+/// text the items dropped for the field comes back beside the button; over
+/// it, the field never shows without the text. The field is never narrower
+/// than its minimum, nor than 330 px beside the text.
 #[test]
 fn narrowing_moves_through_the_stages_once_each() {
+    const IN_WINDOW_MENU: f32 = 420.0;
+    const SYSTEM_MENU: f32 = 0.0;
+    let step = SEARCH_TEXT_MIN_W;
+    for menu_w in [IN_WINDOW_MENU, SYSTEM_MENU] {
+        for field_min in [300.0, step - 1.0, step, step + 1.0, 380.0] {
+            narrowing_moves_forward(menu_w, field_min);
+        }
+    }
+}
+
+fn narrowing_moves_forward(menu_w: f32, field_min: f32) {
     const LEADING: f32 = 0.0;
     const TRAILING: f32 = 138.0;
-    const MENU: f32 = 420.0;
-    for field_min in [300.0_f32, 380.0] {
-        let mut seen = [false; 4];
-        let mut last = 0;
-        for step in (480..=2400).rev() {
-            let width = step as f32;
-            let button = SearchButton::at(TextScale::DEFAULT);
-            let lay_out =
-                || ItemSizes::lay_out(&items(), width, LEADING, TRAILING, MENU, field_min, button);
-            let (sizes, slot) = lay_out();
-            assert_eq!((sizes.clone(), slot), lay_out(), "two layouts at {width}");
-            let now = stage(&sizes, slot);
-            assert!(
-                now >= last,
-                "stage {now} after {last} at {width} (minimum {field_min})"
-            );
-            last = now;
-            seen[now as usize] = true;
-        }
-        assert!(seen[0] && seen[2] && seen[3], "{field_min}: {seen:?}");
+    let case = format!("menu {menu_w}, minimum {field_min}");
+    let button = SearchButton::at(TextScale::DEFAULT);
+    let mut seen = [false; 4];
+    let mut last = 0;
+    for step in (NARROWEST..=2400).rev() {
+        let width = step as f32;
+        let lay_out = || {
+            ItemSizes::lay_out(
+                &items(),
+                width,
+                LEADING,
+                TRAILING,
+                menu_w,
+                field_min,
+                button,
+            )
+        };
+        let (sizes, slot) = lay_out();
         assert_eq!(
-            seen[1],
-            field_min < SEARCH_TEXT_MIN_W,
-            "{field_min}: {seen:?}"
+            (sizes.clone(), slot),
+            lay_out(),
+            "two layouts at {width}: {case}"
         );
+        let now = stage(&sizes, slot);
+        assert!(now >= last, "stage {now} after {last} at {width}: {case}");
+        last = now;
+        seen[now as usize] = true;
+        if let SearchSlot::Field { w, .. } = slot {
+            assert!(w >= field_min, "the field is {w} px at {width}: {case}");
+            assert!(
+                w >= SEARCH_TEXT_MIN_W || !sizes.with_text(),
+                "the field is {w} px beside the text at {width}: {case}"
+            );
+        }
     }
+    // Without the text the field is capped at the step, and only a minimum
+    // wider than the step makes it the button (#4153): at the step it fits.
+    let field_without_text = field_min <= SEARCH_TEXT_MIN_W;
+    assert_eq!(seen, [true, field_without_text, true, true], "{case}");
 }
