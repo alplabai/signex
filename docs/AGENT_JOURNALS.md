@@ -245,6 +245,21 @@ apart.
 
 - **While the project's bind runs**, its lines wait, in order, and are
   stamped when it lands.
+- **While the project's folder is renamed**, its lines wait too, from the
+  rename's start: the lines stamped that no task has taken yet are taken
+  back and wait before the ones made since, to be stamped again by
+  admission (an old stamp is never re-pointed). The lines a task already
+  took are written before the folder moves: the move waits for them first,
+  for at most 10 seconds, and when they have not finished by then the
+  rename is refused and nothing moves ("An agent journal write is still
+  running. Rename the project once it has finished."). A bind that lands
+  during the rename stamps nothing. When the folder moved, the rebind to
+  the new folder stamps the waiting lines when it answers; a rebind that
+  is refused, not issued or whose answer is lost writes none of them and
+  says each. When the move failed, the folder is where it was and the
+  waiting lines are stamped under its bind (or wait for a first bind still
+  running). The project's counted lines follow it to the new folder, so a
+  commit there waits for them.
 - **A project with no bind** (the bind was refused, on a volume without a
   stable identity for instance, or never made) gets no journal: each line is
   not written, and that is said in Messages as a line that was not written.

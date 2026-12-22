@@ -8,7 +8,9 @@ mod journaled_commands;
 mod outcome_classes;
 mod queue_wait;
 mod quit_order;
+mod rebind;
 mod refusals;
+mod rename_wait;
 mod rotation;
 
 mod sink_authority;

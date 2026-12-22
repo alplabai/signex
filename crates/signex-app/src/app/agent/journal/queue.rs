@@ -20,6 +20,7 @@ use iced::Task;
 use signex_io::{Lost, Reply};
 
 use super::append::Journal;
+use super::enqueue::Unstamped;
 use super::said::{UNCONFIRMED, said_of_outcome, unconfirmed};
 use crate::app::Message;
 use crate::app::ProjectId;
@@ -37,20 +38,33 @@ pub(crate) const CLOSE_WAIT: Duration = Duration::from_secs(10);
 const APPEND_WAIT: Duration = Duration::from_secs(30);
 
 /// One line waiting to be appended: the append admission stamped for it,
-/// and the ports it is performed through.
+/// the ports it is performed through, and the line as it was before its
+/// stamp, for admission to stamp again under a rebind.
 pub(crate) struct Queued {
     pub(crate) journal: Journal,
     issued: Issued,
     ports: Arc<InstalledPorts>,
+    unstamped: Unstamped,
 }
 
 impl Queued {
-    pub(crate) fn new(journal: Journal, issued: Issued, ports: Arc<InstalledPorts>) -> Self {
+    pub(crate) fn new(
+        journal: Journal,
+        issued: Issued,
+        ports: Arc<InstalledPorts>,
+        unstamped: Unstamped,
+    ) -> Self {
         Self {
             journal,
             issued,
             ports,
+            unstamped,
         }
+    }
+
+    /// The line without its stamp; the stamp is dropped unused.
+    pub(crate) fn into_unstamped(self) -> Unstamped {
+        self.unstamped
     }
 }
 
@@ -424,6 +438,29 @@ impl JournalQueue {
         Task::batch(tasks)
     }
 
+    /// `project`'s folder moved to `to` (a rename keeps its id): its lines
+    /// counted, queued and failing are of `to` from now on, so a mark
+    /// taken for `to` waits for them and a close names `to`.
+    pub(crate) fn moved(&mut self, project: ProjectId, to: &Path) {
+        if let Some(lines) = (self.gate.lines.lock())
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(&project)
+        {
+            lines.folder = to.to_path_buf();
+        }
+        if let Some(queue) = self.projects.get_mut(&project) {
+            queue.folder = to.to_path_buf();
+        }
+        let was_failing = self
+            .failing
+            .iter()
+            .any(|(owner, _)| *owner == Some(project));
+        if was_failing {
+            self.failing.retain(|(owner, _)| *owner != Some(project));
+            self.failing.insert((Some(project), to.to_path_buf()));
+        }
+    }
+
     /// The lines of the projects in `folder` queued so far, to be waited
     /// for by a worker that reads its journal.
     pub(crate) fn mark(&self, folder: &Path) -> JournalMark {
@@ -435,6 +472,22 @@ impl JournalQueue {
             .iter()
             .filter(|(_, lines)| lines.folder == folder)
             .map(|(project, lines)| (*project, lines.pushed))
+            .collect();
+        JournalMark {
+            gate: Some(Arc::clone(&self.gate)),
+            targets,
+        }
+    }
+
+    /// The lines of `project` a task has taken, to be waited for: every
+    /// line counted less the `waiting` ones no task will take (as
+    /// [`Self::close_flush`] counts its writes in flight).
+    pub(crate) fn in_flight_mark(&self, project: ProjectId, waiting: usize) -> JournalMark {
+        let targets = (self.gate.lines.lock())
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&project)
+            .map(|lines| (project, lines.pushed.saturating_sub(waiting as u64)))
+            .into_iter()
             .collect();
         JournalMark {
             gate: Some(Arc::clone(&self.gate)),
@@ -454,6 +507,15 @@ impl JournalQueue {
             return Task::none();
         }
         Self::start_if_idle(&self.gate, project, queue)
+    }
+
+    /// `project`'s lines that have not started, taken so no task starts
+    /// them; its queue stays, so a task running for it still ends first.
+    pub(crate) fn take_pending(&mut self, project: ProjectId) -> Vec<Queued> {
+        self.projects
+            .get_mut(&project)
+            .map(|queue| queue.pending.drain(..).collect())
+            .unwrap_or_default()
     }
 
     /// `project` closes: take its lines that have not started, so no task

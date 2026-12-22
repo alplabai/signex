@@ -73,6 +73,12 @@ impl Signex {
         handle_root_bound(self, project, result)
     }
 
+    /// `project`'s folder rename ended: its journal lines that waited are
+    /// stamped where it is now, or wait on for a bind running.
+    pub(crate) fn journal_rename_ended(&mut self, project: ProjectId) -> Task<Message> {
+        journal_rename_ended(self, project)
+    }
+
     /// The configurator's step at a run's start, before anything opens:
     /// bind `run_folder` and each of `allow` as store roots, inline, as the
     /// CLI runs its effects (ADR-0006, "How the runner runs").
@@ -187,6 +193,11 @@ fn rebind_project_root(app: &mut Signex, project: ProjectId, to: &Path) -> Task<
         app.document_state
             .admission
             .issue_rebind(&app.window_subject(), project, to_key.clone());
+    if issued.is_ok() {
+        // Lines made from here wait for the rebind's answer, not the old
+        // root still recorded (IO grant series S4).
+        app.journal_bind_started(project);
+    }
     owed.chain(bind_off_thread(app, project, &to_key, issued))
 }
 
@@ -225,10 +236,35 @@ fn handle_root_bound(
     result: Result<BindCompletion, String>,
 ) -> Task<Message> {
     let recorded = record_root_bound(app, project, result);
-    // The project's journal lines that waited for this bind: stamped under
-    // it when it is the project's now, else not written, and said.
-    let is_bound = app.document_state.admission.project_root(project).is_some();
+    if app.document_state.project_folder_renames.contains(&project) {
+        // A bind that lands while the folder moves stamps nothing: the
+        // lines wait until the rename ends (`journal_rename_ended`).
+        app.agent.journal_binds_running.remove(&project);
+        return recorded;
+    }
+    let is_bound = is_bound_where_it_is(app, project);
     Task::batch([recorded, app.journal_bind_finished(project, is_bound)])
+}
+
+/// Is the root recorded for `project` the key of the folder it is in now?
+/// A rebind whose answer was lost leaves the old folder's root recorded,
+/// and that never stamps the project's lines.
+fn is_bound_where_it_is(app: &Signex, project: ProjectId) -> bool {
+    let current = project_folder(app, project).as_deref().and_then(folder_key);
+    let root_now = app.document_state.admission.project_root(project);
+    root_now.is_some() && root_now == current.as_ref()
+}
+
+/// `project`'s folder rename ended, moved or not, and no bind of it runs
+/// now (a rebind not issued, a failed move): the lines that waited are
+/// stamped under the root it has where it is, else not written, and said.
+/// While a bind runs they wait for its answer.
+fn journal_rename_ended(app: &mut Signex, project: ProjectId) -> Task<Message> {
+    if app.agent.journal_binds_running.contains(&project) {
+        return Task::none();
+    }
+    let is_bound = is_bound_where_it_is(app, project);
+    app.journal_bind_finished(project, is_bound)
 }
 
 fn record_root_bound(

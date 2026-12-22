@@ -15,7 +15,7 @@ use signex_commands::admission::Subject;
 use signex_io::JournalAppend;
 
 use super::append::Journal;
-use super::queue::{BindHold, Lane, Queued};
+use super::queue::{BindHold, JournalMark, Lane, Queued};
 use super::said::{UNCONFIRMED, not_written};
 use crate::app::agent::AgentMsg;
 use crate::app::core::ports::effect::Effect;
@@ -29,6 +29,7 @@ const NOT_BOUND: &str = "the project's folder is not bound as a store root, so n
                          written there; a line is never written later under another open";
 
 /// A line not stamped yet: it waits for its project's bind.
+#[derive(Clone)]
 pub(crate) struct Unstamped {
     folder: PathBuf,
     journal: Journal,
@@ -42,6 +43,16 @@ pub(crate) struct Unstamped {
 pub(crate) struct Waiting {
     lines: Vec<Unstamped>,
     hold: BindHold,
+}
+
+impl Waiting {
+    /// The project's folder was renamed to `to`: the waiting lines are of
+    /// `to` (they are stamped for the project's bind, not by folder).
+    pub(crate) fn moved(&mut self, to: &Path) {
+        for line in &mut self.lines {
+            line.folder = to.to_path_buf();
+        }
+    }
 }
 
 /// Where a line went.
@@ -108,6 +119,12 @@ impl Signex {
     /// wait for it.
     pub(crate) fn journal_bind_started(&mut self, project: ProjectId) {
         journal_bind_started(self, project)
+    }
+
+    /// `project`'s folder rename begins: its lines wait until it ends, and
+    /// the mark the move waits for first is that of its writes in flight.
+    pub(crate) fn journal_rename_started(&mut self, project: ProjectId) -> JournalMark {
+        journal_rename_started(self, project)
     }
 }
 
@@ -245,6 +262,43 @@ fn report_unwritten_journal_lines(app: &mut Signex) -> Task<Message> {
 
 fn journal_bind_started(app: &mut Signex, project: ProjectId) {
     app.agent.journal_binds_running.insert(project);
+    take_back_pending(app, project);
+}
+
+fn journal_rename_started(app: &mut Signex, project: ProjectId) -> JournalMark {
+    take_back_pending(app, project);
+    let waiting =
+        (app.agent.journal_waiting.get(&project)).map_or(0, |waiting| waiting.lines.len());
+    app.agent.journal.in_flight_mark(project, waiting)
+}
+
+/// `project`'s lines stamped that no task has taken wait again, before the
+/// ones made since, for admission to stamp them under the bind the project
+/// has once its rename or rebind ends (or to refuse them, said). A line a
+/// task already took is not taken back.
+fn take_back_pending(app: &mut Signex, project: ProjectId) {
+    let mut taken = app.agent.journal.take_pending(project);
+    taken.extend(app.agent.admission_journal.take_pending(project));
+    if taken.is_empty() {
+        return;
+    }
+    let folder = (app.document_state.projects.iter())
+        .find(|open| open.id == project)
+        .and_then(|open| open.path.parent().map(Path::to_path_buf));
+    let agent = &mut app.agent;
+    let waiting = (agent.journal_waiting.entry(project)).or_insert_with(|| Waiting {
+        lines: Vec::new(),
+        hold: agent.journal.hold_for_bind(project),
+    });
+    // Counted when they were queued.
+    let again = taken.into_iter().map(|queued| {
+        let mut line = queued.into_unstamped();
+        if let Some(folder) = &folder {
+            line.folder.clone_from(folder);
+        }
+        line
+    });
+    waiting.lines.splice(0..0, again);
 }
 
 fn place(
@@ -277,10 +331,13 @@ fn place(
         max_lines,
         subject,
     };
-    let is_bound = app.document_state.admission.project_root(project).is_some();
     let waits = app.agent.journal_waiting.contains_key(&project);
     // A line behind waiting ones waits too, so the order stays the events'.
-    if waits || (!is_bound && app.agent.journal_binds_running.contains(&project)) {
+    // A rebind running waits as a first bind does: the root still recorded
+    // is the old folder's, which never stamps a line made after the move.
+    // A folder rename running too: the line waits until the move ends.
+    let renaming = app.document_state.project_folder_renames.contains(&project);
+    if waits || renaming || app.agent.journal_binds_running.contains(&project) {
         let agent = &mut app.agent;
         let waiting = (agent.journal_waiting.entry(project)).or_insert_with(|| Waiting {
             lines: Vec::new(),
@@ -301,6 +358,7 @@ fn place(
 
 /// Admission's stamp of `line` for `project`, as the append it issues.
 fn stamp(app: &Signex, project: ProjectId, line: Unstamped) -> Result<Queued, String> {
+    let unstamped = line.clone();
     let ports = app
         .effect_ports
         .clone()
@@ -322,7 +380,7 @@ fn stamp(app: &Signex, project: ProjectId, line: Unstamped) -> Result<Queued, St
     let issued = Effect::AppendJournal(append)
         .issue(&admitted)
         .map_err(|refused| format!("it was not admitted: {refused}"))?;
-    Ok(Queued::new(line.journal, issued, ports))
+    Ok(Queued::new(line.journal, issued, ports, unstamped))
 }
 
 /// Note a line of `journal` of the project instance `owner` in `folder`
