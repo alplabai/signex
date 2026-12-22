@@ -143,8 +143,8 @@ mod tests {
 
     const STEPS: usize = 10;
 
-    /// Ten undo steps in the sheet engine, the symbol editor and the
-    /// footprint editor of `app_with_every_history`.
+    /// Ten undo steps in the sheet engine, both board engines, the symbol
+    /// editor and the footprint editor of `app_with_every_history`.
     fn app_with_steps() -> Signex {
         let mut app = app_with_every_history();
         let docs = &mut app.document_state;
@@ -163,6 +163,19 @@ mod tests {
                 .execute(signex_engine::Command::PlaceWireSegment { wire })
                 .expect("the wire is placed");
         }
+        for engine in docs.board_engines_mut() {
+            for i in 0..STEPS {
+                let corner = |x: f64, y: f64| signex_types::pcb::Point { x, y };
+                let outline = vec![
+                    corner(0.0, 0.0),
+                    corner(i as f64 + 1.0, 0.0),
+                    corner(0.0, 5.0),
+                ];
+                engine
+                    .execute(signex_engine::pcb::BoardCommand::SetBoardOutline { outline })
+                    .expect("the outline is set");
+            }
+        }
         for editor in docs.symbol_editors.values_mut() {
             for _ in 0..STEPS {
                 let snap = editor.snapshot();
@@ -178,19 +191,28 @@ mod tests {
         app
     }
 
-    /// Undo steps held by the sheet engine, the symbol and the footprint
-    /// editor, in that order. Undoes the sheet engine to count it.
-    fn steps_held(app: &mut Signex) -> [usize; 3] {
+    /// Undo steps held by the sheet engine, the open board, the parked
+    /// board, the symbol and the footprint editor, in that order. Undoes the
+    /// sheet engine to count it.
+    fn steps_held(app: &mut Signex) -> [usize; 5] {
         let docs = &mut app.document_state;
         let engine = docs.engines.values_mut().next().expect("a sheet engine");
         let mut sheet = 0;
         while engine.undo().expect("undo").is_some() {
             sheet += 1;
         }
+        let open = docs.boards.values().next().expect("an open board");
+        let parked = docs
+            .parked_pcb_boards
+            .values()
+            .next()
+            .expect("a parked board");
         let symbol = docs.symbol_editors.values().next().expect("a symbol");
         let footprint = docs.footprint_editors.values().next().expect("a footprint");
         [
             sheet,
+            open.undo_len(),
+            parked.undo_len(),
             symbol.draft.history.undo_len(),
             footprint.draft.history.undo_len(),
         ]
@@ -203,7 +225,7 @@ mod tests {
             assert!(!app.set_undo_depth(bad), "{bad}");
         }
         assert_eq!(app.document_state.settings.undo_depth, 100);
-        assert_eq!(steps_held(&mut app), [STEPS; 3], "no history was trimmed");
+        assert_eq!(steps_held(&mut app), [STEPS; 5], "no history was trimmed");
     }
 
     #[test]
@@ -211,7 +233,7 @@ mod tests {
         let mut app = app_with_steps();
         assert!(app.set_undo_depth(4));
         assert_eq!(depths(&app), vec![4; 9]);
-        assert_eq!(steps_held(&mut app), [4; 3], "the newest four stay");
+        assert_eq!(steps_held(&mut app), [4; 5], "four steps stay in each");
     }
 
     #[test]
