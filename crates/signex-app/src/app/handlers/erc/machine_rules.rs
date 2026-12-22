@@ -107,23 +107,23 @@ impl Signex {
     }
 
     /// The quit ran the queued writes: each failure ends as a failed write
-    /// of the queue's worker does, and is logged as lost at quit.
+    /// of the queue's worker does, and is logged as lost at quit. A failure
+    /// the worker logged before the quit met it is in Messages already, so
+    /// the quit adds no line.
     pub(crate) fn handle_profile_writes_flushed(
         &mut self,
         result: &Result<(), FailedWrites>,
     ) -> Task<Message> {
         if let Err(failed) = result {
             for write in &failed.0 {
-                // Logged once, by whichever runner met the failure first.
+                // Logged once, by whichever runner met the failure first. The
+                // reason comes first, so the 160-byte cut keeps it.
                 if self.profile_write_gate.claim_log(write.seq) {
-                    crate::diagnostics::log_warning(&write.why);
+                    crate::diagnostics::log_warning(format!(
+                        "{} (profile {:?}, at quit)",
+                        write.why, write.key
+                    ));
                 }
-                tracing::warn!(
-                    target: "signex::rule_profiles",
-                    "rule profile write for {:?} failed at quit: {}",
-                    write.key,
-                    write.why
-                );
             }
             self.end_failed_profile_writes(failed);
         }

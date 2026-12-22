@@ -2,7 +2,7 @@
 //! dialog, the Preferences profile editor, and the shell's side of the
 //! profile file writes (running them; their order is the core's, #4197).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -223,6 +223,10 @@ pub struct WriteGate {
     /// write a newer one of them replaced. Never held across IO, so the
     /// update thread may take it.
     failed: Mutex<Failures>,
+    /// The newest ended writes whose failure was logged, at most
+    /// [`LOGGED_ENDED_KEPT`]: a drain that met the failure before the queue
+    /// ended it can report it after, and must not log it again.
+    logged_ended: Mutex<VecDeque<u64>>,
     #[cfg(test)]
     failing: Mutex<HashMap<u64, String>>,
 }
@@ -230,22 +234,42 @@ pub struct WriteGate {
 /// Failed writes by sequence number: (profile key, why, logged).
 type Failures = HashMap<u64, (String, String, bool)>;
 
+/// How many ended, logged failures the gate remembers. A drain reports
+/// within one run of the queue, so a few are enough; the bound keeps the
+/// memory fixed.
+const LOGGED_ENDED_KEPT: usize = 64;
+
 impl WriteGate {
     /// The core's queue has ended the write `seq`: no runner needs its
     /// failure any more. A runner that meets it later gets `Skipped`, and the
-    /// worker's own report has already been applied.
+    /// worker's own report has already been applied. A logged failure is
+    /// remembered as logged, for a drain's report still on its way.
     pub fn forget(&self, seq: u64) {
-        self.failures().remove(&seq);
+        let Some((_, _, true)) = self.failures().remove(&seq) else {
+            return;
+        };
+        let mut logged = self.logged_ended();
+        logged.push_back(seq);
+        if logged.len() > LOGGED_ENDED_KEPT {
+            logged.pop_front();
+        }
     }
 
     /// Whether the caller is the first runner to log the failure of the
     /// write `seq`, so a failure several runners report is logged once. One
-    /// the gate does not keep (already ended, or never run) is logged.
+    /// the gate does not keep and does not remember as logged (never run,
+    /// or reported failed by a worker that died) is logged.
     pub fn claim_log(&self, seq: u64) -> bool {
-        match self.failures().get_mut(&seq) {
-            Some((_, _, logged)) => !std::mem::replace(logged, true),
-            None => true,
+        if let Some((_, _, logged)) = self.failures().get_mut(&seq) {
+            return !std::mem::replace(logged, true);
         }
+        !self.logged_ended().contains(&seq)
+    }
+
+    fn logged_ended(&self) -> std::sync::MutexGuard<'_, VecDeque<u64>> {
+        self.logged_ended
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn failures(&self) -> std::sync::MutexGuard<'_, Failures> {

@@ -854,14 +854,12 @@ fn a_quit_drain_after_the_worker_failed_a_write_reports_that_failure() {
 
 // ---- one Messages line per failure ----
 
-/// The Messages lines that report the failure `why`. The quit's own trace
-/// line ("… failed at quit: …") is a separate line, kept by decision, and is
-/// not counted.
+/// How many Messages lines contain the failure reason `why`.
 fn reports_of(why: &str) -> usize {
     let _ = crate::diagnostics::init_logging();
     crate::diagnostics::recent_entries()
         .iter()
-        .filter(|entry| entry.message.contains(why) && !entry.message.contains("failed at quit"))
+        .filter(|entry| entry.message.contains(why))
         .count()
 }
 
@@ -883,8 +881,9 @@ fn worker_failed_a_company_write() -> (Signex, Result<WriteOutcome, String>, Str
     (app, worker, reason)
 }
 
-/// The worker fails a write, the quit drain meets the same failure, then the
-/// worker's report is applied: the failure is in Messages once.
+/// The worker fails a write and the quit's drain meets the same failure.
+/// The worker's report is applied first and logs it; the quit's report,
+/// applied after the queue ended the write, adds no line.
 #[test]
 fn a_failure_the_worker_and_the_quit_both_meet_is_logged_once() {
     let _scope = TestScope::begin();
@@ -896,16 +895,54 @@ fn a_failure_the_worker_and_the_quit_both_meet_is_logged_once() {
         matches!(flushed.as_slice(), [Err(failed)] if failed.contains(&reason)),
         "setup: the quit met the failure: {flushed:?}"
     );
+    let _ = app.handle_profile_write_finished(&worker);
+    assert_eq!(reports_of(&reason), before + 1, "the worker logged it");
     for message in messages {
         let _ = app.update(message);
     }
-    let _ = app.handle_profile_write_finished(&worker);
 
     assert_eq!(reports_of(&reason), before + 1, "logged once");
     assert_eq!(
         app.ui_state.profile_manager.failed_write.as_deref(),
         Some("company")
     );
+}
+
+/// The quit's drain runs a write first and it fails; the quit's report is
+/// applied, then the worker meets the same failure. The quit's line is the
+/// only one, and it names the profile and says the write failed at quit.
+#[test]
+fn a_failure_the_quit_meets_first_is_logged_once_at_quit_naming_the_profile() {
+    let _scope = TestScope::begin();
+    let mut app = app();
+    let lib = library_with_company();
+    let _ = app.submit_profile_write("Company", cell_edit("Company"));
+    let running = app.running_profile_write().unwrap();
+    let reason = format!("disk full {}", uuid::Uuid::now_v7());
+    app.profile_write_gate.fail_write(running.seq, &reason);
+    let before = reports_of(&reason);
+
+    let (flushed, messages) = quit_drain(&mut app);
+    assert!(
+        matches!(flushed.as_slice(), [Err(failed)] if failed.contains(&reason)),
+        "setup: the quit's write failed: {flushed:?}"
+    );
+    for message in messages {
+        let _ = app.update(message);
+    }
+    let worker = running.run(&lib);
+    assert_eq!(worker, Err(reason.clone()), "setup: the worker met it");
+    let _ = app.handle_profile_write_finished(&worker);
+
+    let lines: Vec<String> = crate::diagnostics::recent_entries()
+        .into_iter()
+        .map(|entry| entry.message)
+        .filter(|message| message.contains(&reason))
+        .collect();
+    assert_eq!(lines.len(), before + 1, "one line: {lines:?}");
+    let line = lines.last().unwrap();
+    assert!(line.contains("at quit"), "{line}");
+    assert!(line.contains("\"company\""), "names the profile: {line}");
 }
 
 /// The worker fails a write, New Project's drain meets the same failure,
