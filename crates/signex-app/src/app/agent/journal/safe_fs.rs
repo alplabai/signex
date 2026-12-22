@@ -205,8 +205,9 @@ mod imp {
 
     pub(super) fn open_file(dir: &SignexDir, name: &str) -> Result<File, String> {
         let path = dir.path.join(name);
-        OpenOptions::new()
-            .read(true)
+        let mut options = OpenOptions::new();
+        options.read(true);
+        options
             .custom_flags(OPEN_REPARSE_POINT)
             .open(&path)
             .map_err(|error| format!("cannot open {}: {error}", path.display()))
