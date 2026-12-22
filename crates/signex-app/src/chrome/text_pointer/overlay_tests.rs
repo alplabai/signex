@@ -4,9 +4,11 @@ use iced::advanced::layout::{Layout, Limits};
 use iced::advanced::widget::{self, Tree};
 use iced::advanced::{Overlay, Widget, overlay, renderer};
 use iced::mouse::{Cursor, Interaction};
-use iced::widget::text_input;
+use iced::widget::Widget as _;
 use iced::window::cursor;
 use iced::{Element, Length, Point, Rectangle, Renderer, Size, Theme, Vector};
+use signex_i18n::UserText;
+use signex_widgets::text_input;
 
 use super::tests::{WINDOW, dropdown, input, interaction_at, text_point_under_field};
 use super::{TextPointerMsg, with_text_pointer};
@@ -22,7 +24,7 @@ struct Host<'a> {
 }
 
 fn host(content: Element<'_, ()>, nested: Option<Interaction>) -> Element<'_, ()> {
-    Element::new(Host { content, nested })
+    Host { content, nested }.boxed()
 }
 
 impl widget::Meta for Host<'_> {}
@@ -180,10 +182,10 @@ fn a_windows_view_shows_the_cursor_made_for_its_scale() {
     let id = cursor::Id::unique();
     let _ = app.update(pointer_message(TextPointerMsg::CursorCreated { size: 32, id }));
     let text_box = || -> Element<'static, Message> {
-        text_input("", "")
+        text_input(UserText::new(String::new()), "")
             .on_input(|_| Message::Window(WindowMsg::UntileRequested))
             .width(200.0)
-            .into()
+            .boxed()
     };
     let at = Point::new(20.0, 8.0);
     let shown = interaction_at(with_window_text_pointer(&app, main, text_box()), at);

@@ -8,17 +8,18 @@ use iced::advanced::overlay::Group;
 use iced::advanced::widget::Tree;
 use iced::advanced::{Layout, Widget as _};
 use iced::mouse::{Cursor, Interaction};
-use iced::widget::{Widget as _, column, container, text_editor, text_input};
+use iced::widget::{Column, Widget as _, container, text_editor};
 use iced::window::cursor;
 use iced::{Element, Point, Rectangle, Size, Vector};
+use signex_i18n::UserText;
+use signex_widgets::text_input;
 
 use super::image::{self, Beam, CLEAR, DARK, LIGHT, PointerImage};
 use super::source::{
     DEFAULT_BASE_PX, PointerSource, RawRead, STATUS_FILE_NOT_FOUND, STATUS_SUCCESS, read_verdict,
 };
 use super::{TextPointer, TextPointerMsg, pixel_size, remap, with_text_pointer};
-use crate::app::state::WindowKind;
-use crate::app::{Message, Signex, WindowMsg};
+use crate::app::{Message, Signex, WindowKind, WindowMsg};
 use crate::layout_probe::headless_renderer;
 use crate::panels::field_dropdown::FieldDropdown;
 
@@ -341,7 +342,10 @@ pub(super) fn interaction_at<M>(mut element: Element<'_, M>, at: Point) -> Inter
 }
 
 pub(super) fn input<'a>() -> Element<'a, ()> {
-    text_input("", "").on_input(|_| ()).width(200.0).into()
+    text_input(UserText::new(String::new()), "")
+        .on_input(|_| ())
+        .width(200.0)
+        .boxed()
 }
 
 fn editor(content: &text_editor::Content) -> Element<'_, ()> {
@@ -349,7 +353,7 @@ fn editor(content: &text_editor::Content) -> Element<'_, ()> {
         .on_action(|_| ())
         .width(200.0)
         .height(60.0)
-        .into()
+        .boxed()
 }
 
 /// Fails before #4194: no `with_text_pointer`.
@@ -378,8 +382,10 @@ fn a_text_input_under_the_wrapper_asks_for_the_custom_pointer() {
 
 /// A field 300 x 20 px with a text input floating under it.
 pub(super) fn dropdown<'a>() -> Element<'a, ()> {
-    let field = container(column![]).width(300.0).height(20.0);
-    FieldDropdown::new(field.into(), input(), 4.0).boxed()
+    let field = container(Column::<Element<'a, ()>>::new())
+        .width(300.0)
+        .height(20.0);
+    FieldDropdown::new(field.boxed(), input(), 4.0).boxed()
 }
 
 /// The first point under the 20 px field of [`dropdown`] where `make()`
