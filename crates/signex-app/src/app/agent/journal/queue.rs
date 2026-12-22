@@ -298,7 +298,9 @@ impl BindHold {
 /// writes in flight are done.
 pub(crate) struct QuitFlush {
     gate: Arc<Gate>,
-    lines: Vec<(PathBuf, Vec<Queued>)>,
+    lines: Vec<(ProjectId, PathBuf, Vec<Queued>)>,
+    /// How many lines each project whose lines were taken had counted then.
+    pushed: Vec<(ProjectId, u64)>,
 }
 
 impl QuitFlush {
@@ -313,30 +315,43 @@ impl QuitFlush {
                 == 0
     }
 
-    /// Wait (bounded) for the writes in flight, then write the rest in order.
-    /// What could not be written, each said once.
+    /// Wait (bounded) for the writes in flight of the projects whose lines
+    /// were taken, write those lines in order and count them written (so a
+    /// close of one of them waits for them, not for this flush), then wait
+    /// for every write still running. What could not be written, each said
+    /// once.
     pub(crate) fn run(self) -> Vec<String> {
+        let deadline = std::time::Instant::now() + QUIT_WAIT;
+        let targets: Vec<(ProjectId, u64)> = (self.pushed.iter())
+            .map(|&(project, pushed)| {
+                let taken: usize = (self.lines.iter())
+                    .filter(|(owner, ..)| *owner == project)
+                    .map(|(.., batch)| batch.len())
+                    .sum();
+                (project, pushed.saturating_sub(taken as u64))
+            })
+            .collect();
+        let mut timed_out = !self.gate.wait_written(&targets, QUIT_WAIT);
+        let mut written = Vec::new();
+        for (project, dir, batch) in self.lines {
+            let taken = batch.len();
+            written.extend(write_batch(&dir, batch));
+            self.gate.count_written(project, taken);
+        }
+        let running = (self.gate.running.lock()).unwrap_or_else(PoisonError::into_inner);
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        let (_running, wait) = (self.gate.idle)
+            .wait_timeout_while(running, left, |running| *running > 0)
+            .unwrap_or_else(PoisonError::into_inner);
+        timed_out |= wait.timed_out();
         let mut failures = Vec::new();
-        let running = self
-            .gate
-            .running
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let (running, wait) = self
-            .gate
-            .idle
-            .wait_timeout_while(running, QUIT_WAIT, |running| *running > 0)
-            .unwrap_or_else(PoisonError::into_inner);
-        if wait.timed_out() {
+        if timed_out {
             failures.push(format!(
                 "{UNCONFIRMED}: a journal write was still running after {} s at quit",
                 QUIT_WAIT.as_secs()
             ));
         }
-        drop(running);
-        for (dir, batch) in self.lines {
-            failures.extend(write_batch(&dir, batch));
-        }
+        failures.extend(written);
         failures
     }
 
@@ -345,6 +360,11 @@ impl QuitFlush {
     pub(crate) fn and(mut self, other: Self) -> Self {
         debug_assert!(Arc::ptr_eq(&self.gate, &other.gate), "a gate of its own");
         self.lines.extend(other.lines);
+        for counted in other.pushed {
+            if !self.pushed.iter().any(|(project, _)| *project == counted.0) {
+                self.pushed.push(counted);
+            }
+        }
         self
     }
 }
@@ -387,7 +407,7 @@ impl CloseFlush {
         {
             failures.push(format!(
                 "{UNCONFIRMED} for the project in {}: a journal write was still running after \
-                 {} s at its close, and the folder is released now",
+                 {} s at its close",
                 self.folder.display(),
                 limit.as_secs()
             ));
@@ -626,18 +646,25 @@ impl JournalQueue {
     /// The quit path: take every line that has not started (so no task starts
     /// for them), to be written after the writes in flight.
     pub(crate) fn take_for_quit(&mut self) -> QuitFlush {
-        let lines = self
+        let lines: Vec<(ProjectId, PathBuf, Vec<Queued>)> = self
             .projects
-            .values_mut()
-            .filter(|queue| !queue.pending.is_empty())
-            .map(|queue| {
+            .iter_mut()
+            .filter(|(_, queue)| !queue.pending.is_empty())
+            .map(|(&project, queue)| {
                 queue.release_held(&self.gate);
-                (queue.folder.clone(), queue.pending.drain(..).collect())
+                let batch = queue.pending.drain(..).collect();
+                (project, queue.folder.clone(), batch)
             })
             .collect();
+        let counted = (self.gate.lines.lock()).unwrap_or_else(PoisonError::into_inner);
+        let pushed = (lines.iter())
+            .filter_map(|(project, ..)| Some((*project, counted.get(project)?.pushed)))
+            .collect();
+        drop(counted);
         QuitFlush {
             gate: Arc::clone(&self.gate),
             lines,
+            pushed,
         }
     }
 

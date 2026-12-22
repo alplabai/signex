@@ -506,6 +506,37 @@ fn a_rename_taking_back_lines_behind_a_stuck_write_releases_their_hold() {
     assert!(scene.app.agent.journal.take_for_quit().is_idle());
 }
 
+/// A project closed after the quit took its line queued behind a write in
+/// flight: both flushes end once that write does, say nothing, and the
+/// line is written once, before the close releases the folder.
+#[test]
+fn a_close_after_the_quit_took_its_line_ends_with_the_write_in_flight() {
+    let mut scene = scene();
+    let said = said_anywhere(&scene);
+    let in_flight = scene.line("in-flight");
+    let behind = scene.line("behind");
+    let admission = scene.app.agent.admission_journal.take_for_quit();
+    let flush = scene.app.agent.journal.take_for_quit().and(admission);
+    let closed = close(&mut scene);
+    let later = run_later(in_flight);
+    let started = std::time::Instant::now();
+
+    let quit = std::thread::spawn(move || flush.run());
+    settle(&mut scene.app, Task::batch([closed, behind]));
+    let failures = quit.join().expect("the quit's flush ran");
+    deliver(&mut scene, later);
+
+    assert!(failures.is_empty(), "{failures:?}");
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        started.elapsed()
+    );
+    let all = ["before", "in-flight", "behind"];
+    assert_eq!(commands_in(&scene.old, &all), all);
+    assert_eq!(said_anywhere(&scene), said, "nothing was said");
+}
+
 #[test]
 fn a_quit_mid_rename_writes_the_waiting_line_once_the_rename_ends() {
     let mut scene = scene();

@@ -30,6 +30,19 @@ fn a_line_refused_before_any_write_was_not_written() {
     assert!(!said.contains(UNCONFIRMED), "{said}");
 }
 
+/// A root not bound is said as a refused reference is: no bind state.
+#[test]
+fn a_line_refused_for_a_root_not_bound_names_no_bind_state() {
+    let not_bound = said(appended(Err(NotAppended::Refused(Failure::NotBound)))).expect("said");
+    let refused = said(appended(Err(NotAppended::Refused(
+        Failure::RefusedReference,
+    ))))
+    .expect("said");
+
+    assert_eq!(not_bound, refused);
+    assert!(!not_bound.contains("bound"), "{not_bound}");
+}
+
 #[test]
 fn a_line_written_whose_rotation_failed_is_said_written() {
     let said = said(appended(Ok(Appended {

@@ -80,7 +80,7 @@ pub(super) fn failure_words(failure: &Failure) -> String {
         Failure::LinkAtName => {
             "the journal or its lock file is a symbolic link or has multiple hard links".into()
         }
-        Failure::RefusedReference => UNREACHABLE.into(),
+        Failure::RefusedReference | Failure::NotBound => UNREACHABLE.into(),
         other => crate::app::store_failure::failure_text(
             other,
             "the project's folder",
