@@ -36,7 +36,7 @@ pub(crate) fn chosen<T: Clone + PartialEq>(choices: &[Choice<T>], value: &T) -> 
 mod tests {
     use super::*;
     use crate::annotate_undo::{AnnotateUndo, annotate_undo_label};
-    use crate::paste_prefs::PasteDesignators;
+    use crate::paste_prefs::{PasteDesignators, paste_designators_label};
 
     fn labels<T>(choices: Vec<Choice<T>>) -> Vec<String> {
         choices.into_iter().map(|c| c.label).collect()
@@ -46,7 +46,7 @@ mod tests {
     #[test]
     fn choices_render_their_names_from_the_catalog() {
         let i18n = I18n::en_us();
-        let modes = Choice::named(PasteDesignators::ALL, PasteDesignators::label, &i18n);
+        let modes = Choice::named(PasteDesignators::ALL, paste_designators_label, &i18n);
         assert_eq!(
             chosen(&modes, &PasteDesignators::Reset).map(|c| c.label),
             Some("Reset (R?, U?, ...)".to_owned())
