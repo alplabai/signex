@@ -3,7 +3,9 @@
 //! core state (#2448, ADR-0006 slice 4b).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+use crate::app::core::project_id::ProjectId;
 
 pub(crate) use signex_erc::project_run::ViolationsByPath;
 /// A finding a per-finding waiver hid, with the waiver that hid it.
@@ -38,8 +40,10 @@ pub type PageFrames = HashMap<PathBuf, (signex_types::schematic::PageOrigin, f64
 
 /// The ERC run in flight and what the newest applied run found. Reads go
 /// through the fields; a handler writes through the `impl DocumentState`
-/// methods of `app/state/erc_run.rs`. The waiver draft, the focused row and
-/// the active sheet's list stay in the GUI.
+/// methods of `app/state/erc_run.rs`. The waiver draft and the focused row
+/// stay in the GUI. A sheet's findings are a query over `violations_by_path`;
+/// the canvas markers and panel rows are GUI copies of it, rebuilt where it
+/// changes (docs/architecture/erc-results.md).
 #[derive(Debug, Default)]
 pub struct ErcRun {
     /// Per-sheet findings, keyed by the sheet's on-disk file path. Run ERC
@@ -65,19 +69,39 @@ pub struct ErcRun {
     /// The epoch the newest run read the sheets at, adopted by `epoch` when
     /// that run's results are kept (#1768).
     pub run_epoch: u64,
+    /// The project in view when the newest run began; `None` for a run on
+    /// sheets of no project.
+    pub run_project: Option<ProjectId>,
     /// The rule set the newest run used, for the report header (#1085).
     pub rule_set: Option<signex_output::ErcReportRuleSet>,
 }
 
 impl ErcRun {
-    /// Start a run on the sheets as they are at `epoch`; the token its result
-    /// must bring back. A run still in flight is superseded. The kept results
-    /// keep their own epoch until this run's are kept.
-    pub fn begin(&mut self, epoch: u64) -> u64 {
+    /// Start a run on the sheets as they are at `epoch`, for the project in
+    /// view; the token its result must bring back. A run still in flight is
+    /// superseded. The kept results keep their own epoch until this run's
+    /// are kept.
+    pub fn begin(&mut self, epoch: u64, project: Option<ProjectId>) -> u64 {
         self.run_epoch = epoch;
+        self.run_project = project;
         self.generation += 1;
         self.running = true;
         self.generation
+    }
+
+    /// Whether the newest run's result may still be kept: its project is
+    /// open and no other project came into view. `is_open` answers for a
+    /// project id; `in_view` is the project in view now. A run of no project
+    /// is not judged here.
+    pub fn lands_in(
+        &self,
+        is_open: impl Fn(ProjectId) -> bool,
+        in_view: Option<ProjectId>,
+    ) -> bool {
+        let Some(run) = self.run_project else {
+            return true;
+        };
+        is_open(run) && in_view.is_none_or(|id| id == run)
     }
 
     /// Run `generation` ended, with or without an outcome. False when a newer
@@ -111,6 +135,16 @@ impl ErcRun {
         self.violations_by_path.clear();
     }
 
+    /// Drop the findings and page frames of every sheet `gone` holds, as when
+    /// its project closes. Whether any finding went.
+    pub fn forget_sheets(&mut self, gone: impl Fn(&Path) -> bool) -> bool {
+        let before = self.violations_by_path.len();
+        self.violations_by_path
+            .retain(|path, _| !gone(path.as_path()));
+        self.page_frames.retain(|path, _| !gone(path.as_path()));
+        self.violations_by_path.len() != before
+    }
+
     /// File a live check's merged findings for the sheet at `path`.
     pub fn file_sheet(&mut self, path: PathBuf, findings: Vec<signex_erc::Violation>) {
         self.violations_by_path.insert(path, findings);
@@ -131,8 +165,8 @@ mod tests {
     #[test]
     fn a_superseded_run_is_refused() {
         let mut erc = ErcRun::default();
-        let first = erc.begin(3);
-        let second = erc.begin(4);
+        let first = erc.begin(3, None);
+        let second = erc.begin(4, None);
         assert!(!erc.end(first));
         assert!(erc.running);
         assert!(erc.end(second));
@@ -143,12 +177,47 @@ mod tests {
     #[test]
     fn clearing_refuses_the_run_in_flight() {
         let mut erc = ErcRun::default();
-        let run = erc.begin(1);
+        let run = erc.begin(1, None);
         erc.file_sheet(PathBuf::from("a.snxsch"), Vec::new());
         erc.clear(7);
         assert!(!erc.end(run));
         assert!(!erc.running);
         assert_eq!(erc.epoch, 7);
         assert!(erc.violations_by_path.is_empty());
+    }
+
+    #[test]
+    fn a_run_lands_only_while_its_project_is_open_and_no_other_is_in_view() {
+        let (p, q) = (ProjectId::test_id(1), ProjectId::test_id(2));
+        let mut erc = ErcRun::default();
+        erc.begin(1, Some(p));
+        let open = |id: ProjectId| id == p || id == q;
+        assert!(erc.lands_in(open, Some(p)));
+        assert!(erc.lands_in(open, None), "no project in view");
+        assert!(!erc.lands_in(open, Some(q)), "another project in view");
+        assert!(!erc.lands_in(|id| id == q, None), "its project closed");
+
+        erc.begin(2, None);
+        assert!(erc.lands_in(|_| false, Some(q)), "a run of no project");
+    }
+
+    #[test]
+    fn forgetting_sheets_drops_their_findings_and_frames_only() {
+        let (a, b) = (PathBuf::from("a.snxsch"), PathBuf::from("b.snxsch"));
+        let mut erc = ErcRun::default();
+        erc.file_sheet(a.clone(), Vec::new());
+        erc.file_sheet(b.clone(), Vec::new());
+        let frame = (signex_types::schematic::PageOrigin::default(), 100.0);
+        erc.page_frames.insert(a.clone(), frame);
+        erc.page_frames.insert(b.clone(), frame);
+        let generation = erc.generation;
+
+        assert!(erc.forget_sheets(|p| p == a));
+        assert!(!erc.violations_by_path.contains_key(&a));
+        assert!(!erc.page_frames.contains_key(&a));
+        assert!(erc.violations_by_path.contains_key(&b));
+        assert!(erc.page_frames.contains_key(&b));
+        assert_eq!(erc.generation, generation, "no run token is taken");
+        assert!(!erc.forget_sheets(|p| p == a), "nothing left to drop");
     }
 }

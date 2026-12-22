@@ -173,7 +173,10 @@ fn harness_facts_key(app: &Signex) -> u64 {
         document_view.panel_ctx.selected_kind,
     )
         .hash(&mut hasher);
-    for v in &app.ui_state.erc_violations {
+    // The sheet's filed mismatches: with the revisions above they settle
+    // which of them the rows show.
+    let filed = (docs.active_path.as_ref()).and_then(|p| docs.erc.violations_by_path.get(p));
+    for v in filed.into_iter().flatten() {
         if v.rule_id.as_str() == MISMATCH_RULE {
             (v.primary, &v.tag).hash(&mut hasher);
         }
@@ -255,9 +258,11 @@ fn harness_mismatch_rows(
     app: &Signex,
     c: &signex_types::schematic::HarnessConnector,
 ) -> Vec<HarnessMismatchRow> {
-    app.ui_state
-        .erc_violations
-        .iter()
+    let Some(path) = app.document_state.active_path.as_deref() else {
+        return Vec::new();
+    };
+    app.erc_findings_shown_on(path)
+        .into_iter()
         .filter_map(|v| {
             let (entry, far, expects) = far_side_mismatch(v)?;
             let index = c.entry_index(entry)?;

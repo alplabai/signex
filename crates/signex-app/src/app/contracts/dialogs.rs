@@ -245,8 +245,8 @@ pub enum AnnotateMsg {
 /// `Message::Erc` and routed to `dispatch_erc_message`.
 #[derive(Debug, Clone)]
 pub enum ErcMsg {
-    /// Run the ERC engine against the active schematic snapshot and populate
-    /// `ui_state.erc_violations`. Bound to F8.
+    /// Run the ERC engine against the open sheets and keep the findings in
+    /// `DocumentState::erc`. Bound to F8.
     Run,
     /// Show the ERC modal (severity matrix + pin-compatibility matrix).
     OpenDialog,

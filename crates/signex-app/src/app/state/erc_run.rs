@@ -6,17 +6,39 @@ use std::path::PathBuf;
 
 use super::DocumentState;
 use crate::app::core::checks::erc::{ErcRunOutcome, PageFrames};
+use crate::app::core::project_id::ProjectId;
 
 impl DocumentState {
     /// [`ErcRun::begin`](crate::app::core::checks::erc::ErcRun::begin) on
-    /// the sheets as they are now.
+    /// the sheets as they are now, for the active document's project.
     pub(crate) fn begin_erc_run(&mut self) -> u64 {
-        self.erc.begin(self.sheet_edit_epoch)
+        let project = self.active_document_project().map(|p| p.id);
+        self.erc.begin(self.sheet_edit_epoch, project)
     }
 
     /// [`ErcRun::end`](crate::app::core::checks::erc::ErcRun::end).
     pub(crate) fn end_erc_run(&mut self, generation: u64) -> bool {
         self.erc.end(generation)
+    }
+
+    /// [`ErcRun::lands_in`](crate::app::core::checks::erc::ErcRun::lands_in)
+    /// the open projects, with the active document's project in view.
+    pub(crate) fn erc_run_lands_here(&self) -> bool {
+        let in_view = self.active_document_project().map(|p| p.id);
+        self.erc
+            .lands_in(|id| self.project_by_id(id).is_some(), in_view)
+    }
+
+    /// Drop the ERC findings of every sheet `project` owns but those in
+    /// `kept`, before the project closes. Whether any finding went.
+    pub(crate) fn forget_erc_findings_of(&mut self, project: ProjectId, kept: &[PathBuf]) -> bool {
+        let gone: Vec<PathBuf> = (self.erc.violations_by_path.keys())
+            .filter(|path| !kept.contains(*path))
+            .filter(|path| self.document_project(path).is_some_and(|p| p.id == project))
+            .cloned()
+            .collect();
+        self.erc
+            .forget_sheets(|path| gone.iter().any(|g| g == path))
     }
 
     /// [`ErcRun::keep`](crate::app::core::checks::erc::ErcRun::keep).

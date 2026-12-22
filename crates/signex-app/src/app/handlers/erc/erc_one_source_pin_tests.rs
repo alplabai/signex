@@ -1,12 +1,11 @@
-//! Today's ERC result copies, pinned before `DocumentState::erc` becomes the
-//! one source: the panel rows, the canvas markers and the stale-result guards
-//! after a full run, a live check, a tab switch, an edit and a clear, each
-//! driven through `update`. The ignored probes ask candidates 3 to 5 and Q3
-//! of the ERC readers map (`perf/hex/erc-readers.md`) for the behaviour a
-//! person expects; they are run on their own. The last section covers the
-//! rest of #4198's "Done when": no run yet, a run with zero findings, a late
-//! result after a project close or switch or a Clear, and the panel against
-//! `check_erc`.
+//! The ERC results with `DocumentState::erc` as their one source (#4198): the
+//! panel rows, the canvas markers, the harness rows and the stale-result
+//! guards after a full run, a live check, a tab switch, an edit, a clear and
+//! a project close, each driven through `update`. The ignored probes ask
+//! open questions about behaviour a person expects; they are run on their
+//! own. The last section covers the rest of #4198's "Done when": no run yet,
+//! a run with zero findings, a late result after a project close or switch
+//! or a Clear, and the panel against `check_erc`.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -125,14 +124,20 @@ impl Rig {
 
     /// The owed wait ends, and the live check it starts lands.
     fn live_check(&mut self) {
+        for message in self.live_check_out() {
+            let _ = self.app.update(message);
+        }
+    }
+
+    /// The owed wait ends and the live check it starts goes out: what it
+    /// will bring back, not yet landed.
+    fn live_check_out(&mut self) -> Vec<Message> {
         let token = (self.app.ui_state.live_erc.pending()).expect("an edit owes a live check");
         let elapsed = LiveErcMsg::DebounceElapsed(token);
         let task = self.app.update(Message::Erc(ErcMsg::Live(elapsed)));
         let messages = collect_messages(task);
         assert!(!messages.is_empty(), "the wait started a check");
-        for message in messages {
-            let _ = self.app.update(message);
-        }
+        messages
     }
 
     fn clear(&mut self) {
@@ -503,7 +508,6 @@ fn waive_a_finding_on(rig: &mut Rig, object: Uuid) {
 }
 
 #[test]
-#[ignore = "probe: candidate 5 of the ERC map; expected to fail if the disagreement is real"]
 fn closing_the_project_leaves_no_findings_of_its_sheets() {
     let mut rig = rig();
     run_erc(&mut rig.app);
@@ -663,7 +667,7 @@ fn rebuild_main_harness_panel(app: &mut Signex) {
 }
 
 #[test]
-#[ignore = "probe: Q3 of the ERC map; expected to fail if the disagreement is real"]
+#[ignore = "probe: open question, which path projects ERC findings (tabs[active_tab].path or active_path) in a detached window's edit"]
 fn the_main_windows_harness_rows_stay_on_its_sheet_after_an_edit_in_a_detached_window() {
     let mut rig = harness_rig();
     let (connector_a, loose_b) = (rig.kept, rig.spare);
@@ -818,7 +822,6 @@ fn assert_nothing_landed(rig: &Rig) {
 }
 
 #[test]
-#[ignore = "probe: #4198, closing the project does not refuse the result of a run that was out"]
 fn a_run_out_when_its_project_closes_lands_nowhere() {
     let mut rig = rig();
     let run = rig.app.update(Message::Erc(ErcMsg::Run));
@@ -833,7 +836,6 @@ fn a_run_out_when_its_project_closes_lands_nowhere() {
 }
 
 #[test]
-#[ignore = "probe: #4198, another project coming into view does not refuse a run that was out"]
 fn a_run_out_when_another_project_comes_into_view_lands_nowhere() {
     let mut rig = rig();
     let run = rig.app.update(Message::Erc(ErcMsg::Run));
@@ -854,6 +856,64 @@ fn a_run_out_when_another_project_comes_into_view_lands_nowhere() {
     assert_eq!(in_view.map(|p| p.id), Some(other), "the other project");
 
     for message in collect_messages(run) {
+        let _ = rig.app.update(message);
+    }
+
+    assert_nothing_landed(&rig);
+}
+
+#[test]
+fn a_run_out_while_another_sheet_of_its_project_comes_into_view_still_lands() {
+    let mut rig = rig();
+    let run = rig.app.update(Message::Erc(ErcMsg::Run));
+    rig.select_tab(rig.b.clone());
+
+    for message in collect_messages(run) {
+        let _ = rig.app.update(message);
+    }
+
+    assert!(!rig.filed(&rig.a).is_empty(), "a filed");
+    assert!(!rig.filed(&rig.b).is_empty(), "b filed");
+    assert_eq!(
+        rig.rows(),
+        rig.app.build_erc_diagnostic_entries().as_slice()
+    );
+    assert_eq!(rig.markers(), rig.drawable(&rig.b, |_| true), "b's");
+    assert!(rig.app.document_view.panel_ctx.erc_ran);
+}
+
+#[test]
+fn clearing_while_a_live_check_is_out_refuses_its_result() {
+    let mut rig = rig();
+    rig.delete_wire(rig.spare);
+    rig.live_on();
+    run_erc(&mut rig.app);
+    rig.undo();
+    let check = rig.live_check_out();
+
+    rig.clear();
+    for message in check {
+        let _ = rig.app.update(message);
+    }
+
+    let cache = &rig.app.document_state.erc.violations_by_path;
+    assert!(cache.is_empty(), "the late check filed nothing");
+    assert!(rig.rows().is_empty(), "no panel row");
+    assert!(rig.markers().is_empty(), "no canvas marker");
+    assert!(!rig.app.document_view.panel_ctx.erc_ran);
+}
+
+#[test]
+fn a_live_check_out_when_its_project_closes_lands_nowhere() {
+    let mut rig = rig();
+    rig.live_on();
+    // A check of every open sheet is owed, as after a template change: no
+    // edit, so the project closes without a save prompt.
+    rig.app.ui_state.live_erc.recheck_every_sheet();
+    let check = rig.live_check_out();
+
+    rig.close_the_project();
+    for message in check {
         let _ = rig.app.update(message);
     }
 
@@ -888,7 +948,6 @@ fn after_a_clear_and_after_a_late_result_a_selected_connector_lists_no_mismatch(
 }
 
 #[test]
-#[ignore = "probe: #4198, Clear rebuilds no Harness panel, so the rows shown outlive it"]
 fn clearing_empties_the_harness_rows_of_the_connector_already_selected() {
     let mut rig = harness_rig();
     let connector_a = rig.kept;

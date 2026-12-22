@@ -64,7 +64,7 @@ fn deleting_the_flagged_part_drops_its_finding_everywhere_but_keeps_the_rest() {
     let markers = &app.interaction_state.active_canvas().erc_markers;
     assert_eq!(markers.len(), 1, "only the sheet-level marker is left");
     assert_eq!((markers[0].x, markers[0].y), (5.0, 5.0));
-    assert_eq!(app.ui_state.erc_violations.len(), 1);
+    assert_eq!(app.erc_findings_shown_on(&path).len(), 1);
     assert_eq!(
         app.document_state.erc.violations_by_path[&path].len(),
         2,

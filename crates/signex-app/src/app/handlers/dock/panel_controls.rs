@@ -322,9 +322,9 @@ fn handle_dock_panel_control_message(
             app.refresh_panel_ctx();
         }
         crate::panels::PanelMsg::ClearErc => {
-            // Drop any in-flight run's result too.
+            // Drop any in-flight run's or live check's result too.
             app.document_state.clear_erc_results();
-            app.ui_state.erc_violations.clear();
+            app.ui_state.live_erc.supersede();
             app.ui_state.erc_focus_global_index = None;
             app.interaction_state
                 .active_canvas_mut()
@@ -334,6 +334,8 @@ fn handle_dock_panel_control_message(
                 .active_canvas_mut()
                 .clear_overlay_cache();
             app.refresh_panel_ctx();
+            // The Harness panel in view lists no mismatch of the cleared run.
+            app.refresh_harness_panel();
         }
         crate::panels::PanelMsg::RunDrc => {
             follow = app.update(Message::Pcb(PcbMsg::DrcRequested));

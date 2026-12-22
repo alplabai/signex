@@ -601,7 +601,6 @@ impl Signex {
                 rich_notes: Default::default(),
                 timing: Default::default(),
                 selection_filter_custom: None,
-                erc_violations: Vec::new(),
                 erc_waive_draft: None,
                 validation_panels: Default::default(),
                 erc_focus_global_index: None,

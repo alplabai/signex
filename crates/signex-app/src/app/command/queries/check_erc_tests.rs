@@ -391,7 +391,8 @@ fn erc_state(app: &Signex) -> (u64, bool, u64, usize, usize, usize) {
         erc.running,
         erc.epoch,
         erc.violations_by_path.len(),
-        app.ui_state.erc_violations.len(),
+        (app.document_state.active_path.as_deref())
+            .map_or(0, |p| app.erc_findings_shown_on(p).len()),
         app.document_state.erc_fallback_noted.len(),
     )
 }

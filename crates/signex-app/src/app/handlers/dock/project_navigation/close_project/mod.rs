@@ -422,6 +422,9 @@ fn execute_close_project(
         }
     }
 
+    // Its sheets' ERC findings go with it, while it still owns them.
+    app.forget_erc_of_closing_project(target_id, kept);
+
     // Collect tab indices owned by this project, highest first —
     // `close_tab_now` removes by index, so descending order keeps
     // untouched indices valid as we iterate.

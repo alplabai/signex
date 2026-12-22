@@ -107,15 +107,26 @@ impl Signex {
         apply_erc_run_result(self, generation, result)
     }
 
-    /// Repoint `erc_violations` + canvas markers at whatever the
-    /// per-sheet cache holds for `active_path`. Empty vec when the
-    /// sheet has never had ERC run, which is the right behaviour
-    /// pre-Run-ERC.
+    /// Rebuild the active canvas's ERC markers from the findings the core
+    /// holds for `active_path` ([`Self::erc_findings_shown_on`]). None when
+    /// the sheet has never had ERC run.
     pub(crate) fn refresh_active_erc_from_cache(
         &mut self,
         active_path: Option<&std::path::PathBuf>,
     ) {
         refresh_active_erc_from_cache(self, active_path)
+    }
+
+    /// Before the project `project` closes: drop the findings of its sheets
+    /// but `kept`, and a live check still out, which read them. A Run ERC
+    /// still out is refused when it lands
+    /// ([`crate::app::state::DocumentState::erc_run_lands_here`]).
+    pub(crate) fn forget_erc_of_closing_project(
+        &mut self,
+        project: ProjectId,
+        kept: &[std::path::PathBuf],
+    ) {
+        forget_erc_of_closing_project(self, project, kept)
     }
 
     /// The Y an ERC finding's location shows: from the page origin of the
@@ -357,6 +368,12 @@ fn apply_erc_run_result(
     if !app.document_state.end_erc_run(generation) {
         return false;
     }
+    // The run's project closed, or another came into view: what it found
+    // belongs to sheets no longer in view, so nothing is kept.
+    if !app.document_state.erc_run_lands_here() {
+        app.refresh_panel_ctx();
+        return false;
+    }
     let outcome = match result {
         Ok(outcome) => outcome,
         Err(why) => {
@@ -397,26 +414,15 @@ fn apply_erc_run_result(
 }
 
 fn refresh_active_erc_from_cache(app: &mut Signex, active_path: Option<&std::path::PathBuf>) {
-    let violations: Vec<signex_erc::Violation> = active_path
-        .and_then(|p| {
-            let cached = app.document_state.erc.violations_by_path.get(p)?;
-            let present = app.findings_present_in(p, cached);
-            Some(
-                cached
-                    .iter()
-                    .zip(present)
-                    .filter(|(_, present)| *present)
-                    .map(|(v, _)| v.clone())
-                    .collect(),
-            )
-        })
+    let shown = active_path
+        .map(|p| app.erc_findings_shown_on(p))
         .unwrap_or_default();
     // Only a point in THIS sheet's own coordinates may be drawn here; a
     // child-space or unplaced one would land on empty canvas (#956).
     // A net-level finding is drawn at its net's representative pin with the
     // distinct net marker; a No-ERC directive never reaches it.
-    let markers: Vec<crate::canvas::ErcMarker> = violations
-        .iter()
+    let markers: Vec<crate::canvas::ErcMarker> = shown
+        .into_iter()
         .filter(|v| {
             matches!(
                 v.location_space,
@@ -440,7 +446,27 @@ fn refresh_active_erc_from_cache(app: &mut Signex, active_path: Option<&std::pat
     let canvas = app.interaction_state.active_canvas_mut();
     canvas.erc_markers = markers;
     canvas.clear_overlay_cache();
-    app.ui_state.erc_violations = violations;
+}
+
+fn forget_erc_of_closing_project(
+    app: &mut Signex,
+    project: ProjectId,
+    kept: &[std::path::PathBuf],
+) {
+    let live = &mut app.ui_state.live_erc;
+    if live.is_running() {
+        // The edit it checked is still owed a check of the sheets left open.
+        live.supersede();
+        live.rearm();
+    }
+    if app.document_state.forget_erc_findings_of(project, kept) {
+        // The cache shrank: no row stays selected under another finding.
+        app.ui_state.erc_focus_global_index = None;
+    }
+    let in_view = (app.document_state.tabs)
+        .get(app.document_state.active_tab)
+        .map(|t| t.path.clone());
+    app.refresh_active_erc_from_cache(in_view.as_ref());
 }
 
 fn erc_shown_y(app: &Signex, path: &std::path::Path, v: &signex_erc::Violation) -> f64 {
