@@ -6,20 +6,23 @@
 # lowered; nothing raises it. A public or behind form is counted toward the
 # wrapper it ends in; calls inside the 28 functions of the slice 6 inventory
 # are not counted. Every line has a comment block right above it with what:,
-# evidence: and principle:. The rows behind each count are section 1.3 of
+# evidence: and principle:. When the last of the three is gone the file cannot
+# simply be deleted: the slice that removes it deletes this file, IO_FORMS,
+# BASELINE_IO and the second check_group call of the script, and its controls,
+# in the same change. The rows behind each count are section 1.3 of
 # docs/architecture/adr-0006-command-inventory.md.
 
 # what: calls of open_schematic_tab (5) and of its behind form (1).
 # evidence: 6 on trunk 9e6b02899 (inventory 1.2).
-# principle: removed in slice 5b; the line goes with it.
+# principle: removed in slice 5b; that slice deletes this line and the wrapper's IO_FORMS entry in the script together.
 open_schematic_tab 6
 
 # what: calls of restore_loaded.
 # evidence: 1 on trunk 9e6b02899 (inventory 1.2).
-# principle: removed in slice 5b; the line goes with it.
+# principle: removed in slice 5b; that slice deletes this line and the wrapper's IO_FORMS entry in the script together.
 restore_loaded 1
 
 # what: calls of install_reloaded_schematic.
 # evidence: 1 on trunk 9e6b02899 (inventory 1.2).
-# principle: removed in slice 5c; the line goes with it.
+# principle: removed in slice 5c; that slice deletes this line and the wrapper's IO_FORMS entry in the script together.
 install_reloaded_schematic 1

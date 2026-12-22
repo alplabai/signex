@@ -220,6 +220,27 @@ growth_case growth_lowered 0 "$R2" "$R1" 1
 growth_case growth_unchanged 0 "$R1" "$R1" 1
 growth_case growth_bad_ref 1 "$R1" "$R1" 1 no-such-ref "is no commit here"
 growth_case growth_base_without_guard 0 - "$R1" 1 HEAD "nothing to compare"
+# A base that has the guard and the main baseline but no 5b/5c file fails.
+growth_base_no_io() {
+  local tree="$TMP/growth_base_no_io" status=0 out
+  mkdir -p "$tree/scripts" "$tree/$SRC"
+  printf 'fn one(app: &mut Signex) { app.apply_engine_command(c(), true, true); }\n' > "$tree/$SRC/one.rs"
+  : > "$tree/scripts/check_wrapper_call_sites.sh"
+  printf '%s\n' "$R1" > "$tree/scripts/wrapper-call-sites-baseline.txt"
+  git -C "$tree" init -q
+  git -C "$tree" add -A
+  git -C "$tree" -c user.name=t -c user.email=t@example.invalid commit -q -m base
+  printf '%s\n' "$IO_ZERO" > "$tree/scripts/wrapper-call-sites-io-baseline.txt"
+  out="$(WRAPPER_CALL_SITES_ROOT="$tree" bash "$GATE" --no-growth HEAD 2>&1)" || status=$?
+  if [[ $status -eq 1 ]] && grep -q "has the guard but no scripts/wrapper-call-sites-io-baseline.txt" <<<"$out"; then
+    echo "ok    growth_base_no_io"
+  else
+    echo "FAIL  growth_base_no_io — expected exit 1 with the missing-file message, gate exit $status"
+    sed 's/^/        /' <<<"$out"
+    failures=$((failures + 1))
+  fi
+}
+growth_base_no_io
 
 # A broken tree is an error, never a pass.
 for missing in baseline io_baseline crates; do

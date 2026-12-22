@@ -1593,6 +1593,8 @@ jobs:
       # wrappers (ADR-0006 "Consequences", #2704): an exact count per wrapper
       # whose baseline may only shrink, also against the base; each slice 6
       # area lowers it. Rules and blind spots live in the script. Hard gate.
+      # It also bounds, apart, the 5b/5c load wrappers
+      # (scripts/wrapper-call-sites-io-baseline.txt).
       - name: Wrapper call-site count
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         env:
