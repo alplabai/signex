@@ -1,8 +1,9 @@
 //! A profile write that fails while quit or New Project runs the queued
 //! writes ("the flush"). The flush marks the write as run, so the queue's own
-//! worker then reports it `Skipped`; the flush's failure must still reach the
-//! person, as a failed write of the worker does (#4197). Holding the quit
-//! over such a failure is a follow-up, so that probe is ignored.
+//! worker does not run it again and gets the flush's failure; the failure
+//! must reach the person, as a failed write of the worker does (#4197).
+//! Holding the quit over such a failure is a follow-up, so that probe is
+//! ignored.
 //!
 //! As in `profile_write_queue_tests`, the writes name a profile no library
 //! holds, so they fail without touching a file.
@@ -10,7 +11,7 @@
 use iced::Task;
 use signex_erc::Severity;
 
-use crate::app::state::rule_profile_ui::{Dispatch, QueuedWrite, WriteOutcome};
+use crate::app::state::rule_profile_ui::{Dispatch, QueuedWrite};
 use crate::app::{ErcMsg, FileMsg, Message, Signex};
 use crate::persist::run_task::outputs;
 use crate::rule_profiles::RuleEdit;
@@ -87,10 +88,9 @@ fn a_profile_write_failing_in_the_new_project_flush_is_shown_to_the_person() {
     // The queue's own worker reports afterwards, as it does in the app.
     let dir = crate::rule_profiles::profiles_dir().expect("setup: no test config root");
     let outcome = running.run(&dir);
-    assert_eq!(
-        outcome,
-        Ok(WriteOutcome::Skipped),
-        "setup: the write did not run in the New Project flush"
+    assert!(
+        matches!(&outcome, Err(why) if why.contains(&name)),
+        "setup: the write did not fail in the New Project flush: {outcome:?}"
     );
     let _ = app.handle_profile_write_finished(&outcome);
 
@@ -142,10 +142,9 @@ fn quit_with_a_failing_write(app: &mut Signex, name: &str) -> Vec<Message> {
         "setup: the write did not fail in the quit flush"
     );
     let dir = crate::rule_profiles::profiles_dir().expect("setup: no test config root");
-    assert_eq!(
-        running.run(&dir),
-        Ok(WriteOutcome::Skipped),
-        "setup: the write did not run in the quit flush"
+    assert!(
+        matches!(running.run(&dir), Err(why) if why.contains(name)),
+        "setup: the write did not fail in the quit flush"
     );
     messages
 }

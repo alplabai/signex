@@ -60,9 +60,9 @@ pub struct ProfileWriteOrder {
     running: Option<OrderedWrite>,
     waiting: VecDeque<OrderedWrite>,
     next_seq: u64,
-    /// The newest write that landed, per profile key: a failure older than it
-    /// is stale.
-    landed: HashMap<String, u64>,
+    /// The newest write whose end was applied, per profile key: an end of
+    /// that write or an older one is stale (a late or repeated report).
+    ended: HashMap<String, u64>,
 }
 
 impl ProfileWriteOrder {
@@ -111,9 +111,11 @@ impl ProfileWriteOrder {
     }
 
     /// The write `seq` of the profile `key`, to `target`, ended: what that
-    /// changes. A failure older than a write of the same profile that landed
-    /// changes nothing, so a late report ends as the worker's in-order
-    /// reports would.
+    /// changes. Several runners can report one write, and a drain's report can
+    /// arrive after newer writes ended. An end no newer than the newest end
+    /// already applied for the profile changes nothing, so the reports end as
+    /// the worker's in-order reports would: a failure older than a landed
+    /// write is stale, and so is a landed write older than a shown failure.
     pub fn end(
         &mut self,
         target: ProfileWriteTarget,
@@ -121,14 +123,14 @@ impl ProfileWriteOrder {
         seq: u64,
         end: ProfileWriteEnd<'_>,
     ) -> ProfileWriteDecision {
-        let landed = self.landed.get(key).copied().unwrap_or(0);
+        let newest = self.ended.get(key).copied().unwrap_or(0);
         match end {
-            ProfileWriteEnd::Failed(_) if seq < landed => ProfileWriteDecision::Unchanged,
-            ProfileWriteEnd::Landed => {
-                self.landed.insert(key.to_string(), landed.max(seq));
+            ProfileWriteEnd::RanElsewhere => target.decide(key, end),
+            _ if seq <= newest => ProfileWriteDecision::Unchanged,
+            _ => {
+                self.ended.insert(key.to_string(), seq);
                 target.decide(key, end)
             }
-            _ => target.decide(key, end),
         }
     }
 }
@@ -141,8 +143,8 @@ pub enum ProfileWriteEnd<'a> {
     Failed(&'a str),
     /// The write ran and its file holds it.
     Landed,
-    /// Another runner had already run it (or a newer write of its profile);
-    /// that says nothing about the file.
+    /// Another runner had already landed it (or a newer write of its
+    /// profile) and reports it; that says nothing more about the file.
     RanElsewhere,
 }
 
@@ -301,6 +303,39 @@ mod tests {
                 order.end(target, &second.key, second.seq + 1, late),
                 D::Unchanged,
                 "{name}: a newer failure"
+            );
+        }
+    }
+
+    /// The worker and a drain both report one failed write: the second
+    /// report changes nothing. A drain's landed write that reports after a
+    /// newer write of its profile failed changes nothing either, so the
+    /// failure stays shown.
+    #[test]
+    fn a_repeated_end_and_a_landed_write_older_than_a_shown_failure_change_nothing() {
+        use ProfileWriteDecision as D;
+        use ProfileWriteTarget::{LibraryProfile, MachineRules};
+        for (target, name) in [(LibraryProfile, "Company"), (MachineRules, "User Default")] {
+            let mut order = ProfileWriteOrder::default();
+            let first = order.submit(name, edit(name)).unwrap();
+            let _ = order.finished();
+            let second = order.submit(name, edit(name)).unwrap();
+            let failed = ProfileWriteEnd::Failed("disk full");
+
+            assert_ne!(
+                order.end(target, &second.key, second.seq, failed),
+                D::Unchanged,
+                "{name}: setup, the failure shows"
+            );
+            assert_eq!(
+                order.end(target, &second.key, second.seq, failed),
+                D::Unchanged,
+                "{name}: the same failure reported again"
+            );
+            assert_eq!(
+                order.end(target, &first.key, first.seq, ProfileWriteEnd::Landed),
+                D::Unchanged,
+                "{name}: an older landed write reported late"
             );
         }
     }

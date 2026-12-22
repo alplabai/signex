@@ -213,7 +213,8 @@ fn two_runners_of_one_write_at_the_same_time_apply_it_once() {
 
 /// `drain` (quit, New Project) tries every write in order and reports every
 /// failure, in order. A write that failed there counts as run: the queue's
-/// worker then skips it, so it is not tried again.
+/// worker is not let try it again and gets the drain's failure, even once
+/// the write could land.
 #[test]
 fn drain_tries_every_write_reports_every_failure_in_order_and_a_failed_one_is_not_tried_again() {
     let dir = library_with_p();
@@ -236,7 +237,12 @@ fn drain_tries_every_write_reports_every_failure_in_order_and_a_failed_one_is_no
         1,
         "the write after the failure ran"
     );
-    assert_eq!(gone.run(dir.path()).unwrap(), WriteOutcome::Skipped);
+    crate::rule_profiles::save_named_profile(dir.path(), "Gone", "1.0", ErcRules::default(), false)
+        .unwrap();
+    assert_eq!(gone.run(dir.path()), Err(failed.0[0].why.clone()));
+    let stored = std::fs::read(dir.path().join("gone.snxrules")).unwrap();
+    let stored = RuleProfile::from_json_bytes(&stored).unwrap();
+    assert!(stored.erc.pin_matrix.is_empty(), "not tried again");
 }
 
 // ---- #4197 "Done when" ----
@@ -465,5 +471,75 @@ fn mixed_edits_keep_their_order_the_newest_per_profile_wins_and_profiles_stay_ap
     assert_eq!(
         stored.erc.severity["unused_pin"], "off",
         "the newest machine rules win"
+    );
+}
+
+// ---- a write that already ran comes back as it ended ----
+
+/// The worker runs write 1 of P and it fails, through the gate's hook: the
+/// hook fails one run only, so a second run would land the edit. A drain
+/// (New Project, quit) then meets the write before the queue has ended it.
+/// The drain reports the worker's failure with its reason and does not run
+/// the edit again; once the queue ends the write, the gate lets it go.
+#[test]
+fn a_drain_after_the_worker_failed_a_write_reports_that_failure_and_never_runs_it_again() {
+    let dir = library_with_p();
+    let mut queue = ProfileWriteQueue::default();
+    let worker = queue.submit("P", cell_edit("P")).unwrap();
+    queue.gate.fail_write(worker.seq, "disk full");
+    assert_eq!(worker.run(dir.path()), Err("disk full".to_string()));
+
+    let drained = drain(dir.path(), &queue.pending());
+
+    let failed = FailedWrite {
+        key: "p".into(),
+        seq: worker.seq,
+        target: ProfileWriteTarget::LibraryProfile,
+        why: "disk full".into(),
+    };
+    assert_eq!(drained, Err(FailedWrites(vec![failed])));
+    assert_eq!(
+        worker.run(dir.path()),
+        Err("disk full".to_string()),
+        "every runner gets the same failure"
+    );
+    assert!(
+        stored_p(dir.path()).erc.pin_matrix.is_empty(),
+        "the file is unchanged: the edit was not run again"
+    );
+
+    assert_eq!(queue.gate.kept_failures(), 1);
+    assert!(queue.finished().is_none(), "the queue ended the write");
+    assert_eq!(queue.gate.kept_failures(), 0, "its failure is let go");
+    assert_eq!(worker.run(dir.path()), Ok(WriteOutcome::Skipped));
+    assert!(stored_p(dir.path()).erc.pin_matrix.is_empty());
+}
+
+/// The worker fails the write of profile "A", which no library holds, so
+/// the file write itself fails. A drain over A's write and P's then reports
+/// A's failure only, and lands P's: one profile's failure neither blocks
+/// nor fails another's.
+#[test]
+fn a_failed_write_of_one_profile_neither_blocks_nor_fails_another_profiles_write() {
+    let dir = library_with_p();
+    let mut queue = ProfileWriteQueue::default();
+    let a = queue.submit("A", cell_edit("A")).unwrap();
+    let _ = queue.submit("P", cell_edit("P"));
+    let why = a.run(dir.path()).unwrap_err();
+    assert!(why.contains("\"A\""), "setup: A's file write failed: {why}");
+
+    let drained = drain(dir.path(), &queue.pending());
+
+    let failed = drained.expect_err("A's failure is reported");
+    let reported: Vec<(&str, u64, &str)> = failed
+        .0
+        .iter()
+        .map(|w| (w.key.as_str(), w.seq, w.why.as_str()))
+        .collect();
+    assert_eq!(reported, [("a", a.seq, why.as_str())], "only A");
+    assert_eq!(
+        stored_p(dir.path()).erc.pin_matrix,
+        matrix_after(1, Severity::Off),
+        "P's write landed in the same drain"
     );
 }

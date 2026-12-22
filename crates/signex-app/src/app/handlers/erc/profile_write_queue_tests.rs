@@ -76,7 +76,7 @@ fn quit_runs_the_queued_profile_writes_before_it_goes_on() {
 }
 
 #[test]
-fn the_profile_wait_leaves_the_queue_as_it_was_and_its_worker_then_skips() {
+fn the_profile_wait_leaves_the_queue_as_it_was_and_its_worker_then_gets_the_same_failure() {
     let mut app = app();
     let name = missing_profile("wait");
     let _worker = app.submit_profile_write(&name, cell_edit(&name));
@@ -91,9 +91,13 @@ fn the_profile_wait_leaves_the_queue_as_it_was_and_its_worker_then_skips() {
         "the wait does not drain the queue"
     );
 
-    // The queue's worker, when it runs, finds the write already run.
+    // The queue's worker, when it runs, finds the write already run and
+    // gets its failure.
     let dir = crate::rule_profiles::profiles_dir().expect("the test config root");
-    assert_eq!(running.run(&dir).unwrap(), WriteOutcome::Skipped);
+    assert!(
+        matches!(running.run(&dir), Err(why) if why.contains(&name)),
+        "the wait's failure, not a skip"
+    );
 }
 
 #[test]
@@ -175,9 +179,8 @@ fn a_profile_write_queued_after_new_project_started_is_not_waited_for() {
 /// Submit, a completion and every drain (the queue's worker, New Project,
 /// the quit's profile step and the whole quit flush) hand their work back as
 /// a Task, and none of them runs a write on the way. Detected through the
-/// shared gate: a write any runner has run comes back `Skipped`, one nobody
-/// ran fails here (its profile is missing). The log is also untouched until
-/// a Task runs.
+/// shared gate: it has run none of them, and each then fails here (its
+/// profile is missing). The log is also untouched until a Task runs.
 #[test]
 fn submit_completion_and_every_drain_return_a_task_and_run_no_write_inside_update() {
     let tmp = tempfile::tempdir().unwrap();
@@ -222,6 +225,12 @@ fn submit_completion_and_every_drain_return_a_task_and_run_no_write_inside_updat
     let owed = std::iter::once(first).chain(app.pending_profile_writes());
     for (write, name) in owed.zip(&names) {
         assert_eq!(write.key, name.to_lowercase());
+        // A write that ran and failed comes back as its failure too, so the
+        // gate is asked first whether any runner ran it.
+        assert!(
+            !app.profile_write_gate.has_run(&write.key, write.seq),
+            "the write of {name} already ran inside update"
+        );
         assert!(
             matches!(write.run(&dir), Err(why) if why.contains(name.as_str())),
             "the write of {name} already ran inside update"
@@ -324,9 +333,10 @@ fn take_new_project_written(messages: Vec<Message>) -> Message {
         .expect("the New Project worker reported")
 }
 
-/// New Project's drain fails write 1 of a library profile; the person edits
-/// the profile again and write 2 lands; only then does New Project report.
-/// The old failure is logged but marks nothing.
+/// New Project's drain fails write 1 of a library profile; the queue's
+/// worker reports the same failure; the person edits the profile again and
+/// write 2 lands; only then does New Project report. The old failure is
+/// logged but marks nothing and puts back no result line.
 #[test]
 fn a_new_project_failure_older_than_a_landed_write_of_its_profile_marks_nothing() {
     let tmp = tempfile::tempdir().unwrap();
@@ -347,13 +357,18 @@ fn a_new_project_failure_older_than_a_landed_write_of_its_profile_marks_nothing(
     );
     let dir = crate::rule_profiles::profiles_dir().expect("the test config root");
     let first = app.running_profile_write().unwrap().run(&dir);
-    assert_eq!(first, Ok(WriteOutcome::Skipped), "setup: the drain ran it");
+    assert!(
+        matches!(&first, Err(why) if why.contains(&name)),
+        "setup: the drain ran it and the worker gets its failure: {first:?}"
+    );
     let _ = app.handle_profile_write_finished(&first);
 
     // 2. The person edits it again; write 2 lands.
     let _ = app.submit_profile_write(&name, cell_edit(&name));
     let _ = app.handle_profile_write_finished(&Ok(WriteOutcome::Done(None)));
     assert!(app.document_state.profile_writes_idle());
+    // The person reopens Preferences: the worker's result line goes.
+    app.ui_state.profile_manager.clear_transient();
 
     // 3. New Project reports.
     let _ = app.update(written);
@@ -386,7 +401,11 @@ fn a_new_project_failure_older_than_a_landed_write_of_the_machine_rules_marks_no
     let written = new_project_report(&mut app, tmp.path(), "Stale machine");
     assert_eq!(ran_writes(&written), [(first.seq, false)], "setup");
     let worker = first.run(&lib);
-    assert_eq!(worker, Ok(WriteOutcome::Skipped), "setup: the drain ran it");
+    assert_eq!(
+        worker,
+        Err("disk full".to_string()),
+        "setup: the drain ran it and the worker gets its failure"
+    );
     let _ = app.handle_profile_write_finished(&worker);
 
     // 2. The person edits them again; write 2 lands.
@@ -544,4 +563,145 @@ fn a_new_project_drain_that_lands_a_machine_rules_write_then_fails_a_newer_one_s
         app.document_state.machine_rules.rule_source(false),
         "edited_unsaved"
     );
+}
+
+// ---- a write that already ran ends the same for every runner ----
+
+/// The profile "Company", with no rules of its own, in the test's own
+/// library. Returns the library folder.
+fn library_with_company() -> std::path::PathBuf {
+    let lib = crate::rule_profiles::profiles_dir().expect("the test's config root");
+    std::fs::create_dir_all(&lib).unwrap();
+    crate::rule_profiles::save_named_profile(&lib, "Company", "1.0", Default::default(), false)
+        .unwrap();
+    lib
+}
+
+/// The pin matrix the "Company" file holds.
+fn company_pin_matrix(lib: &std::path::Path) -> std::collections::BTreeMap<String, String> {
+    let file = lib.join(crate::rule_profiles::file_name_for("Company"));
+    let bytes = std::fs::read(file).unwrap();
+    let profile = signex_types::project::RuleProfile::from_json_bytes(&bytes).unwrap();
+    profile.erc.pin_matrix
+}
+
+fn pin_cell(name: &str, cell: u8, severity: Severity) -> QueuedWrite {
+    QueuedWrite::ProfileEdit {
+        name: name.into(),
+        edit: RuleEdit::PinCell(cell, cell, severity),
+    }
+}
+
+/// New Project's drain runs write 1 of "Company" and it fails, through the
+/// gate's hook: the hook fails one run only, so were the write run again it
+/// would land. The queue's worker then gets that failure, not a skip.
+/// Ended through the app's completion, the profile shows "not saved" once:
+/// the repeated report neither puts the result line back nor clears the
+/// mark.
+#[test]
+fn the_worker_gets_the_failure_new_projects_drain_met_and_the_profile_is_marked_once() {
+    let _scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let lib = library_with_company();
+    let _ = app.submit_profile_write("Company", cell_edit("Company"));
+    let running = app.running_profile_write().unwrap();
+    app.profile_write_gate.fail_write(running.seq, "disk full");
+
+    let written = new_project_report(&mut app, tmp.path(), "Drain first");
+    assert_eq!(ran_writes(&written), [(running.seq, false)], "setup");
+    let _ = app.update(written);
+    let manager = &app.ui_state.profile_manager;
+    assert_eq!(manager.failed_write.as_deref(), Some("company"), "setup");
+    assert_eq!(manager.status, Some((true, "disk full".to_string())));
+    // The person reopens Preferences: the result line goes, the mark stays.
+    app.ui_state.profile_manager.clear_transient();
+
+    let worker = running.run(&lib);
+    assert_eq!(
+        worker,
+        Err("disk full".to_string()),
+        "the drain's failure, not a skip"
+    );
+    let next = app.handle_profile_write_finished(&worker);
+
+    assert_eq!(next.units(), 0, "nothing else is queued");
+    assert!(app.document_state.profile_writes_idle());
+    let manager = &app.ui_state.profile_manager;
+    assert_eq!(
+        manager.failed_write.as_deref(),
+        Some("company"),
+        "the mark is not cleared"
+    );
+    assert_eq!(
+        manager.status, None,
+        "the failure is not shown a second time"
+    );
+    assert!(
+        company_pin_matrix(&lib).is_empty(),
+        "the edit was not run again"
+    );
+    assert_eq!(
+        app.profile_write_gate.kept_failures(),
+        0,
+        "the gate let the ended write go"
+    );
+}
+
+/// Write 1 of "Company" (cell 1) fails through the gate's hook, and write 2
+/// (cell 2) lands in the same quit drain. Write 1's failure is stale: the
+/// drain reports none, and once the queue's worker has ended both writes no
+/// "not saved" mark stays. The file holds write 2's edit on top of the file
+/// as it was; write 1 is never applied later.
+#[test]
+fn a_failure_a_later_landed_write_of_its_profile_made_stale_leaves_no_mark() {
+    let _scope = TestScope::begin();
+    let mut app = app();
+    let lib = library_with_company();
+    let _ = app.submit_profile_write("Company", pin_cell("Company", 1, Severity::Off));
+    let _ = app.submit_profile_write("Company", pin_cell("Company", 2, Severity::Warning));
+    let seqs = queued_seqs(&app);
+    app.profile_write_gate.fail_write(seqs[0], "disk full");
+
+    let messages = outputs(app.wait_for_profile_writes_then(Task::none()));
+    let flushed: Vec<_> = messages
+        .iter()
+        .filter_map(|message| match message {
+            Message::Erc(ErcMsg::ProfileWritesFlushed(result)) => Some(result.as_ref().clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        matches!(flushed.as_slice(), [Ok(())]),
+        "write 2 landed after write 1 failed: {flushed:?}"
+    );
+    for message in messages {
+        let _ = app.update(message);
+    }
+
+    // The queue's worker then meets both writes as run.
+    for seq in seqs {
+        let write = app.running_profile_write().expect("queued");
+        assert_eq!(write.seq, seq);
+        let outcome = write.run(&lib);
+        assert_eq!(outcome, Ok(WriteOutcome::Skipped), "write {seq} again");
+        let _ = app.handle_profile_write_finished(&outcome);
+    }
+
+    assert!(app.document_state.profile_writes_idle());
+    let manager = &app.ui_state.profile_manager;
+    assert_eq!(manager.failed_write, None, "no \"not saved\" mark stays");
+    assert_eq!(manager.status, None);
+    let mut expected = signex_types::project::ErcRules::default();
+    RuleEdit::PinCell(2, 2, Severity::Warning).apply(&mut expected);
+    assert!(
+        !expected.pin_matrix.is_empty(),
+        "setup: write 2 changes the file"
+    );
+    assert_eq!(
+        company_pin_matrix(&lib),
+        expected.pin_matrix,
+        "write 2's edit on the file as it was, and not write 1's"
+    );
+    assert_eq!(app.profile_write_gate.kept_failures(), 0);
 }

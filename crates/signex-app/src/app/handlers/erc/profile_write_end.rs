@@ -29,9 +29,11 @@ impl Signex {
         apply_profile_write_decision(self, decision);
     }
 
-    /// The writes New Project ran itself, in order, each ended as the queue's
-    /// own worker ends it: a landed one clears an older "not saved" of its
-    /// profile, a failure older than a landed write changes nothing.
+    /// The writes New Project ran itself or found failed by another runner,
+    /// in order, each ended as the queue's own worker ends it: a landed one
+    /// clears an older "not saved" of its profile, a failure older than a
+    /// landed write changes nothing, and a write already ended changes
+    /// nothing again.
     pub(crate) fn end_ran_profile_writes(&mut self, ended: &EndedWrites) {
         for write in &ended.0 {
             let end = match &write.failed {

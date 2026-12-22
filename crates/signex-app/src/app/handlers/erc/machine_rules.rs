@@ -314,12 +314,13 @@ fn handle_profile_write_finished(
     if let Some((target, key, seq)) = ended {
         let end = match result {
             Err(why) => ProfileWriteEnd::Failed(why),
-            // Another runner already ran this write; that says nothing
-            // about the file.
+            // Another runner landed this write and reports it.
             Ok(WriteOutcome::Skipped) => ProfileWriteEnd::RanElsewhere,
             Ok(WriteOutcome::Done(_)) => ProfileWriteEnd::Landed,
         };
         app.end_profile_write(target, &key, seq, end);
+        // Ended in the core, so no runner needs its failure any more.
+        app.profile_write_gate.forget(seq);
     }
     if let Ok(WriteOutcome::Done(Some(profile))) = result {
         app.ui_state

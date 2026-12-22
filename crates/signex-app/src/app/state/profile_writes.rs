@@ -25,8 +25,8 @@ impl DocumentState {
         self.profile_writes.finished()
     }
 
-    /// What the end of the write `seq` of the profile `key` changes; a
-    /// failure older than a landed write of that profile changes nothing
+    /// What the end of the write `seq` of the profile `key` changes; an end
+    /// no newer than the newest end applied for that profile changes nothing
     /// (`ProfileWriteOrder::end`).
     pub(crate) fn decide_profile_write_end(
         &mut self,

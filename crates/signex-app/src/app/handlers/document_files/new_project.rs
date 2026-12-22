@@ -359,8 +359,9 @@ pub(crate) struct RuleSeed {
 /// Run the profile writes still queued when New Project was chosen, before
 /// the library is read, so an edit made a moment ago is in the profile the
 /// new project copies. A failure does not stop the project; each is logged
-/// here. How every write it ran ended, landed or failed, goes back to the UI
-/// thread, which ends them as the queue's worker would.
+/// here, a write that failed on another runner included. How every write it
+/// ran ended, landed or failed, goes back to the UI thread, which ends them
+/// as the queue's worker would.
 fn run_queued_profile_writes(seed: &RuleSeed) -> Option<EndedWrites> {
     let dir = seed.dir.as_deref()?;
     let ended = crate::app::rule_profile_ui::run_in_order(dir, &seed.pending);

@@ -203,31 +203,78 @@ fn execute(write: &QueuedWrite, dir: &Path) -> Result<Option<RuleProfile>, Strin
     }
 }
 
-/// The newest write sequence number each profile's file has seen, behind the
-/// lock every profile write holds while it runs. It lets the quit path (and a
-/// New Project that must read the library) run the writes still queued
-/// without any of them being applied twice or out of order.
+/// What every runner of a profile write shares: the queue's worker, New
+/// Project and the quit. It lets them run the same queued writes without any
+/// of them being applied twice or out of order, and makes each of them see
+/// how a write another runner ran ended.
 ///
 /// Test builds add the writes a test makes fail, by sequence number: within
 /// one run of the queue a disk failure cannot fail one write of a profile and
 /// let the next land, since a failed write leaves the disk as it was.
 #[derive(Debug, Default)]
-pub struct WriteGate(
-    Mutex<HashMap<String, u64>>,
-    #[cfg(test)] Mutex<HashMap<u64, String>>,
-);
+pub struct WriteGate {
+    /// The execution lock, held across a write's IO, over the newest
+    /// sequence number run per profile key.
+    ran: Mutex<HashMap<String, u64>>,
+    /// Each write that ran and failed, by sequence number: its profile key
+    /// and why. A write that ran and is not here landed, or a newer write of
+    /// its profile landed. Never held across IO, so the update thread may
+    /// take it.
+    failed: Mutex<HashMap<u64, (String, String)>>,
+    #[cfg(test)]
+    failing: Mutex<HashMap<u64, String>>,
+}
+
+impl WriteGate {
+    /// The core's queue has ended the write `seq`: no runner needs its
+    /// failure any more. A runner that meets it later gets `Skipped`, and the
+    /// worker's own report has already been applied.
+    pub fn forget(&self, seq: u64) {
+        self.failures().remove(&seq);
+    }
+
+    fn failures(&self) -> std::sync::MutexGuard<'_, HashMap<u64, (String, String)>> {
+        self.failed
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Keep how the write `seq` of `key` ended. One that landed makes every
+    /// older failure of its profile stale, as the core's order does.
+    fn record(&self, key: &str, seq: u64, result: &Result<WriteOutcome, String>) {
+        let mut failures = self.failures();
+        match result {
+            Err(why) => {
+                failures.insert(seq, (key.to_string(), why.clone()));
+            }
+            Ok(_) => failures.retain(|older, failure| failure.0 != key || *older > seq),
+        }
+    }
+}
 
 #[cfg(test)]
 impl WriteGate {
     /// The write `seq` fails for `why` when it runs, as a disk error would.
     pub fn fail_write(&self, seq: u64, why: &str) {
-        let mut failing = self.1.lock().unwrap_or_else(|p| p.into_inner());
+        let mut failing = self.failing.lock().unwrap_or_else(|p| p.into_inner());
         failing.insert(seq, why.to_string());
     }
 
     fn failing_now(&self, seq: u64) -> Option<String> {
-        let mut failing = self.1.lock().unwrap_or_else(|p| p.into_inner());
+        let mut failing = self.failing.lock().unwrap_or_else(|p| p.into_inner());
         failing.remove(&seq)
+    }
+
+    /// Whether any runner has run the write `seq` of `key`, or a newer
+    /// write of that profile.
+    pub fn has_run(&self, key: &str, seq: u64) -> bool {
+        let ran = self.ran.lock().unwrap_or_else(|p| p.into_inner());
+        ran.get(key).is_some_and(|newest| seq <= *newest)
+    }
+
+    /// How many failures the gate still keeps.
+    pub fn kept_failures(&self) -> usize {
+        self.failures().len()
     }
 }
 
@@ -237,8 +284,9 @@ pub enum WriteOutcome {
     /// The write ran; for a library-profile edit, the profile the file holds
     /// (boxed: a profile is large next to `Skipped`).
     Done(Option<Box<RuleProfile>>),
-    /// Another runner (the quit path, New Project) already ran this write.
-    /// Says nothing about whether the file is healthy.
+    /// Another runner (the quit path, New Project) already ran this write and
+    /// it landed, or a newer write of its profile landed. That runner reports
+    /// it. A write that failed on another runner comes back as that failure.
     Skipped,
 }
 
@@ -264,18 +312,32 @@ impl Dispatch {
     }
 
     /// Run the write unless it (or a later one for the same profile) already
-    /// ran, which is [`WriteOutcome::Skipped`].
+    /// ran. A write that already ran is never run again: one that failed
+    /// comes back as that failure, else [`WriteOutcome::Skipped`]. The lock is
+    /// held across the IO, so a runner that meets a running write waits for
+    /// it and then reads how it ended.
     pub fn run(&self, dir: &Path) -> Result<WriteOutcome, String> {
-        let mut applied = self
+        let mut ran = self
             .gate
-            .0
+            .ran
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let newest = applied.entry(self.key.clone()).or_insert(0);
+        let newest = ran.entry(self.key.clone()).or_insert(0);
         if self.seq <= *newest {
-            return Ok(WriteOutcome::Skipped);
+            return match self.gate.failures().get(&self.seq) {
+                Some((_, why)) => Err(why.clone()),
+                None => Ok(WriteOutcome::Skipped),
+            };
         }
         *newest = self.seq;
+        let result = self.run_io(dir);
+        self.gate.record(&self.key, self.seq, &result);
+        drop(ran);
+        result
+    }
+
+    /// The file IO of the write; test builds fail it first when asked.
+    fn run_io(&self, dir: &Path) -> Result<WriteOutcome, String> {
         #[cfg(test)]
         if let Some(why) = self.gate.failing_now(self.seq) {
             return Err(why);
@@ -334,7 +396,8 @@ impl FailedWrites {
     }
 }
 
-/// How one write a runner ran itself ended.
+/// How one write a runner ran itself, or found failed by another runner,
+/// ended.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EndedWrite {
     /// The write-queue key of its profile.
@@ -346,17 +409,25 @@ pub struct EndedWrite {
 }
 
 /// The end of every write one run of the queued writes ran itself, in order,
-/// landed or failed. A write another runner ran is left to that runner's
-/// report.
+/// landed or failed, and of every write it found failed by another runner.
+/// A write another runner landed is left to that runner's report.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct EndedWrites(pub Vec<EndedWrite>);
 
 impl EndedWrites {
-    /// The failures among them, in order.
+    /// The failures among them, in order. A failure older than a write of
+    /// the same profile that landed in this run is stale and left out, as
+    /// the core's order leaves it (`ProfileWriteOrder::end`).
     pub fn failures(&self) -> Result<(), FailedWrites> {
+        let landed_later = |failed: &EndedWrite| {
+            self.0.iter().any(|later| {
+                later.key == failed.key && later.seq > failed.seq && later.failed.is_none()
+            })
+        };
         let failed: Vec<FailedWrite> = self
             .0
             .iter()
+            .filter(|ended| !landed_later(ended))
             .filter_map(|ended| {
                 Some(FailedWrite {
                     key: ended.key.clone(),
@@ -375,7 +446,8 @@ impl EndedWrites {
 }
 
 /// Run `writes` in order on the calling (blocking) thread and return how
-/// each one it ran ended. A failure does not stop the writes after it.
+/// each one it ran ended, and each one another runner ran that failed. A
+/// failure does not stop the writes after it.
 pub fn run_in_order(dir: &Path, writes: &[Dispatch]) -> EndedWrites {
     let ended = writes.iter().filter_map(|write| {
         let failed = match write.run(dir) {
@@ -394,8 +466,10 @@ pub fn run_in_order(dir: &Path, writes: &[Dispatch]) -> EndedWrites {
 }
 
 /// Run `writes` in order on the calling (blocking) thread and report every
-/// failure, in order. A failure does not stop the writes after it, and a
-/// write another runner ran comes back as that runner left it.
+/// failure, in order. A failure does not stop the writes after it. A write
+/// another runner ran is not run again: a failure there is reported here
+/// too, with its reason. A failure a later landed write of its profile made
+/// stale is not reported ([`EndedWrites::failures`]).
 pub fn drain(dir: &Path, writes: &[Dispatch]) -> Result<(), FailedWrites> {
     run_in_order(dir, writes).failures()
 }
@@ -417,7 +491,12 @@ impl ProfileWriteQueue {
         Some(Dispatch::join(write, &self.gate))
     }
 
+    /// The running write ended, as the app's completion ends it: the gate
+    /// forgets its failure, then the next write starts.
     pub fn finished(&mut self) -> Option<Dispatch> {
+        if let Some(ended) = self.order.running() {
+            self.gate.forget(ended.seq);
+        }
         let write = self.order.finished()?;
         Some(Dispatch::join(write, &self.gate))
     }
