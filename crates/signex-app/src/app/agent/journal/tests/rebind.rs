@@ -11,10 +11,12 @@ use std::time::Duration;
 use iced::Task;
 
 use super::super::Journal;
-use super::super::tests_support::{bind, loaded, queue_line_for, with_native_ports};
+use super::super::tests_support::{bind, loaded, queue_line_for};
 use super::edit;
 use crate::app::handlers::menu::export::settle;
 use crate::app::{Message, ProjectId, ProjectMsg, ProjectRenameJob, Signex};
+use crate::configure::PortSet;
+use crate::configure::native::native_ports;
 
 fn new_app() -> Signex {
     let _ = crate::diagnostics::init_logging();
@@ -42,7 +44,12 @@ pub(super) struct Scene {
 }
 
 pub(super) fn scene() -> Scene {
-    let scene = unbound_scene();
+    scene_with(native_ports())
+}
+
+/// [`scene`] over the ports `ports`.
+pub(super) fn scene_with(ports: PortSet) -> Scene {
+    let scene = unbound_scene_with(ports);
     let Scene { mut app, .. } = scene;
     bind(&mut app, scene.project, &scene.old);
     let first = queue_line_for(&mut app, scene.project, Journal::Edits, edit_line("before"));
@@ -53,12 +60,16 @@ pub(super) fn scene() -> Scene {
 
 /// [`scene`] before its bind and its first line.
 pub(super) fn unbound_scene() -> Scene {
+    unbound_scene_with(native_ports())
+}
+
+fn unbound_scene_with(ports: PortSet) -> Scene {
     let base = tempfile::tempdir().unwrap();
     let (old, new) = (base.path().join("Foo"), base.path().join("Bar"));
     std::fs::create_dir(&old).unwrap();
     std::fs::write(old.join("Foo.snxprj"), b"{}").unwrap();
     let mut app = new_app();
-    with_native_ports(&mut app);
+    app.configure_ports(ports).expect("every required port");
     let project = loaded(&mut app, &old.join("Foo.snxprj"));
     Scene {
         _base: base,

@@ -159,6 +159,20 @@ impl PortSet {
         }
     }
 
+    /// The set with its journal sink handed to `wrap`, for a test that
+    /// answers some appends itself.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn wrap_journal_sink(
+        self,
+        wrap: impl FnOnce(Box<dyn JournalSink>) -> Box<dyn JournalSink>,
+    ) -> Self {
+        Self {
+            journal_sink: self.journal_sink.map(wrap),
+            ..self
+        }
+    }
+
     /// The optional `ArtifactSink` (ADR-0006, port table: "Required: no").
     #[must_use]
     pub fn with_artifact_sink(self, sink: Box<dyn ArtifactSink>) -> Self {
