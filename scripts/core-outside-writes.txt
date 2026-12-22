@@ -169,15 +169,22 @@ group admission 0
 field admission admission
 field admission consents
 
-# what: the project histories and undo groups, and the one live undo depth
-#   they take (`settings`, a CoreSettings, #4199; its one outside write is
-#   the validated setter call in app/undo_depth.rs).
+# what: the project histories and undo groups, and the personal settings the
+#   core acts on (`settings`, a CoreSettings, #4199): the one live undo depth
+#   they take (its one outside write is the validated setter call in
+#   app/undo_depth.rs) and, since #4201, the annotate scope, the not-fitted
+#   cross-out, the PCB dimension defaults and the paste designators default,
+#   which Preferences Save changes only through the one typed
+#   `DocumentState::commit_editing_settings` (app/state/editing_settings.rs).
 # evidence: 17 on 1246d2831, five of them in the `impl DocumentState` blocks of
 #   app/parked_sheets.rs and app/undo_groups.rs, which are outside app/state/.
 #   The `undo_depth` field became `settings.undo_depth` with the same single
 #   write, so the count stays 17. The chosen rule profile (`settings.
 #   default_rule_profile`, #4200) is changed only by the `impl DocumentState`
-#   method of app/state/default_rule_profile.rs, so it adds none either.
+#   method of app/state/default_rule_profile.rs, so it adds none either. The
+#   four values of #4201 are changed only by the `impl DocumentState` method
+#   of app/state/editing_settings.rs, a core op: 17 stays 17 with them moved
+#   in (555 outside writes in 13 groups before and after, by --list).
 # principle: histories are core state (ADR-0006 slice table, #2975).
 group histories 17
 field histories rules_history

@@ -21,9 +21,11 @@ STATE='pub struct DocumentState {
     pub projects: Vec<LoadedProject>,
     pub active_path: Option<PathBuf>,
     pub tabs: Vec<TabInfo>,
+    pub settings: CoreSettings,
 }
 impl DocumentState {
     pub(crate) fn mark_dirty(&mut self, p: PathBuf) { self.engines.clear(); }
+    pub(crate) fn commit_editing_settings(&mut self, v: EditingSettings) { self.settings.annotate_undo = v.annotate_undo; }
     pub(crate) fn project_by_id(&mut self, id: u32) -> Option<&mut LoadedProject> { self.projects.first_mut() }
     pub(crate) fn peek(&self) -> bool { true }
 }
@@ -50,6 +52,7 @@ $WHY
 group documents $2
 field documents engines
 field documents active_path
+field documents settings
 $WHY
 counted-method documents open_doc
 $WHY
@@ -127,6 +130,10 @@ run_case stays_field pass app/handlers.rs "$(in_fn 'self.document_state.tabs.pus
 run_case destructure_reads pass app/handlers.rs "$(in_fn 'let Signex { ref document_state, .. } = *self;
         let Signex { document_state: _, ui_state, .. } = self;')"
 run_case free_fn_named_like_counted pass app/handlers.rs "$(in_fn 'library_state::open_doc(&drafts);')"
+# The core settings (#4201): Preferences Save goes through the one typed
+# DocumentState operation, a core op like any other method of the struct.
+run_case settings_commit_through_the_core_op pass app/handlers.rs "$(in_fn 'self.document_state.commit_editing_settings(values);
+        let _ = self.document_state.settings.annotate_undo;')"
 
 # Assignments, plain and compound, through a field or index chain.
 run_case assign_field fail app/handlers.rs "$(in_fn 'self.document_state.active_path = None;')"
@@ -136,6 +143,12 @@ run_case assign_split fail app/handlers.rs "$(in_fn 'self
 run_case assign_nested fail app/handlers.rs "$(in_fn 'self.document_state.projects[0].name = n;')"
 run_case assign_compound fail app/handlers.rs "$(in_fn 'self.document_state.projects[0].count += 1;')"
 run_case assign_whole fail app/handlers.rs "$(in_fn 'self.document_state = DocumentState::default();')"
+# The negative controls of #4201: a write to a setting from outside the core
+# is counted, whether it sets one value, takes a `&mut` of the settings, or
+# replaces them all from an older draft.
+run_case settings_direct_write_from_outside fail app/handlers.rs "$(in_fn 'self.document_state.settings.annotate_undo = scope;')"
+run_case settings_mut_ref_from_outside fail app/handlers.rs "$(in_fn 'let s = &mut self.document_state.settings;')"
+run_case settings_replaced_from_outside fail app/handlers.rs "$(in_fn 'self.document_state.settings = CoreSettings::default();')"
 run_case assign_other_receiver fail app/handlers.rs "$(in_fn 'app.document_state.active_path = None;')"
 # `&mut` escapes.
 run_case let_mut_ref fail app/handlers.rs "$(in_fn 'let x = &mut self.document_state.projects;')"

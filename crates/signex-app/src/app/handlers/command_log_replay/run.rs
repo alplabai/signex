@@ -417,9 +417,9 @@ fn dispatch_on_targets(
 
 fn read_duplicate_numbers(app: &mut Signex, document: &Path) -> bool {
     let mode = app
-        .interaction_state
-        .paste_designators_override
-        .unwrap_or(app.ui_state.paste_designators);
+        .document_state
+        .settings
+        .effective_paste_designators(app.interaction_state.paste_designators_override);
     if !mode.reads_project() {
         return true;
     }

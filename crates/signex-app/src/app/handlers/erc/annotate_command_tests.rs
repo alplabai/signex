@@ -74,7 +74,7 @@ fn triple(sheet: &str, old: &str, new: &str) -> (String, String, String) {
 #[test]
 fn the_quiet_annotate_answers_each_change_as_one_undo_group() {
     let (mut app, dir) = project(vec![unit("R?", 1, 0.0)], vec![unit("C?", 1, 0.0)]);
-    app.ui_state.annotate_undo = AnnotateUndo::Project;
+    app.document_state.settings.annotate_undo = AnnotateUndo::Project;
     show_root_tab(&mut app, &dir);
     let child = child_path(&dir);
     let on_disk = std::fs::read(&child).expect("child");
@@ -162,12 +162,12 @@ fn the_menu_run_and_the_named_run_group_their_undo_alike_for_both_scopes() {
             )
         };
         let (mut gui, gui_dir) = fixture();
-        gui.ui_state.annotate_undo = scope;
+        gui.document_state.settings.annotate_undo = scope;
         show_root_tab(&mut gui, &gui_dir);
         let task = gui.update(Message::Annotate(AnnotateMsg::Run(ResetAndRenumber)));
         settle_task(&mut gui, task);
         let (mut cli, cli_dir) = fixture();
-        cli.ui_state.annotate_undo = scope;
+        cli.document_state.settings.annotate_undo = scope;
         show_root_tab(&mut cli, &cli_dir);
         run_named(
             &mut cli,

@@ -194,7 +194,7 @@ fn sheet_pdf_options(app: &Signex, ctx: &ExportContext, source: &Path) -> PdfOpt
         palette,
         variant: Some(variant),
         // The user's "Cross out not-fitted parts" preference (#1294).
-        draw_not_fitted: app.ui_state.cross_out_not_fitted,
+        draw_not_fitted: app.document_state.settings.cross_out_not_fitted,
         // Rich notes compile in the model's slots (#3248).
         note_compiler: app.ui_state.rich_notes.compiler.clone(),
         // A timing diagram that does not read prints greyed from the last

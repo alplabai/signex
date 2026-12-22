@@ -2,13 +2,19 @@
 //!
 //! The shell hands the values in: boot reads `prefs.json` once and builds the
 //! struct, the headless option and later changes go through the setters. The
-//! core reads no file. `undo_depth` and `default_rule_profile` are here so
-//! far; the one-time import into `PersonalStore` lands at 5e.
+//! core reads no file. `undo_depth`, `default_rule_profile` and the four
+//! editing and output values below are here so far; the one-time import into
+//! `PersonalStore` lands at 5e. The classification of the values that stay in
+//! the shell is in docs/architecture/adr-0006-application-core.md, "Core and
+//! adapter state".
 
 use signex_history::{DEFAULT_UNDO_DEPTH, undo_depth_in_range};
+use signex_types::paste_designators::PasteDesignators;
+use signex_types::pcb_dimension_style::DimensionDefaults;
+use signex_types::project::AnnotateUndo;
 
 /// The values of the personal settings the core acts on.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CoreSettings {
     /// How many undo steps every history keeps; always within
     /// `MIN_UNDO_DEPTH..=MAX_UNDO_DEPTH` once set through
@@ -21,6 +27,20 @@ pub struct CoreSettings {
     /// a name no profile file answers to is not checked here, the seed falls
     /// back and says so.
     pub default_rule_profile: Option<String>,
+    /// How many undo steps one annotate run is when the project stores no
+    /// choice of its own, and what a new project stores (#4201).
+    pub annotate_undo: AnnotateUndo,
+    /// Whether an exported or printed page draws a not-fitted part greyed
+    /// with a cross, where the output follows the preference (#4201). The
+    /// schematic PDF job does not read it: it always draws the cross.
+    pub cross_out_not_fitted: bool,
+    /// What a new board dimension starts from when its project stores no
+    /// defaults, and what a new project stores (#4201). Always sound
+    /// (`DimensionDefaults::is_sound`).
+    pub pcb_dimension_defaults: DimensionDefaults,
+    /// What a paste does to the designators when the command names none
+    /// (#4201).
+    pub paste_designators: PasteDesignators,
 }
 
 impl Default for CoreSettings {
@@ -28,11 +48,41 @@ impl Default for CoreSettings {
         Self {
             undo_depth: DEFAULT_UNDO_DEPTH,
             default_rule_profile: None,
+            annotate_undo: AnnotateUndo::default(),
+            cross_out_not_fitted: true,
+            pcb_dimension_defaults: DimensionDefaults::default(),
+            paste_designators: PasteDesignators::default(),
         }
     }
 }
 
 impl CoreSettings {
+    /// The annotate scope of a run: the project's own choice, else the
+    /// setting.
+    pub fn effective_annotate_undo(&self, project_choice: Option<AnnotateUndo>) -> AnnotateUndo {
+        project_choice.unwrap_or(self.annotate_undo)
+    }
+
+    /// The dimension defaults of a board: its project's own, else the
+    /// setting.
+    pub fn effective_pcb_dimension_defaults(
+        &self,
+        project_choice: Option<&DimensionDefaults>,
+    ) -> DimensionDefaults {
+        project_choice
+            .cloned()
+            .unwrap_or_else(|| self.pcb_dimension_defaults.clone())
+    }
+
+    /// What a paste does to designators: the mode the command named, else
+    /// the setting.
+    pub fn effective_paste_designators(
+        &self,
+        explicit: Option<PasteDesignators>,
+    ) -> PasteDesignators {
+        explicit.unwrap_or(self.paste_designators)
+    }
+
     /// Start new projects from the profile `name`, or from the automatic
     /// choice for `None`. The name is kept as given.
     pub fn set_default_rule_profile(&mut self, name: Option<String>) {

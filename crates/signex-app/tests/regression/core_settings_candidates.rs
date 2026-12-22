@@ -6,8 +6,10 @@
 //!
 //! The drafts stay with the Preferences dialog whatever the saved value's
 //! home becomes: Cancel must never reach the saved value, Apply must commit
-//! the draft. The reads below name `UiState`; the PR that moves a value
-//! changes only its `get` and `set` closures.
+//! the draft. The assertions are the prep pins'; the annotate scope, the
+//! cross-out, the PCB defaults and the paste designators default moved to
+//! `CoreSettings` (#4201), so only their `get` and `set` closures and reads
+//! changed, to the new home of the saved value.
 
 use signex_app::annotate_undo::AnnotateUndo;
 use signex_app::app::{Message, PreferencesMsg, Signex};
@@ -67,8 +69,8 @@ fn apply_and_cancel<T: Copy + PartialEq + std::fmt::Debug>(
 fn annotate_undo_save_commits_each_scope_and_cancel_keeps_the_saved_one() {
     apply_and_cancel(
         AnnotateUndo::ALL,
-        |app| app.ui_state.annotate_undo,
-        |app, value| app.ui_state.annotate_undo = value,
+        |app| app.document_state.settings.annotate_undo,
+        |app, value| app.document_state.settings.annotate_undo = value,
         PrefMsg::DraftAnnotateUndo,
         |app| app.ui_state.preferences_draft_annotate_undo,
     );
@@ -91,8 +93,8 @@ fn move_keeps_wires_save_commits_each_value_and_cancel_keeps_the_saved_one() {
 fn cross_out_not_fitted_save_commits_each_value_and_cancel_keeps_the_saved_one() {
     apply_and_cancel(
         &[true, false],
-        |app| app.ui_state.cross_out_not_fitted,
-        |app, value| app.ui_state.cross_out_not_fitted = value,
+        |app| app.document_state.settings.cross_out_not_fitted,
+        |app, value| app.document_state.settings.cross_out_not_fitted = value,
         PrefMsg::DraftCrossOutNotFitted,
         |app| app.ui_state.preferences_draft_cross_out_not_fitted,
     );
@@ -113,8 +115,8 @@ fn increment_step_save_commits_each_value_and_cancel_keeps_the_saved_one() {
 fn paste_designators_save_commits_each_mode_and_cancel_keeps_the_saved_one() {
     apply_and_cancel(
         PasteDesignators::ALL,
-        |app| app.ui_state.paste_designators,
-        |app, value| app.ui_state.paste_designators = value,
+        |app| app.document_state.settings.paste_designators,
+        |app, value| app.document_state.settings.paste_designators = value,
         PrefMsg::DraftPasteDesignators,
         |app| app.ui_state.preferences_draft_paste_designators,
     );
@@ -128,7 +130,7 @@ fn pcb_dimension_defaults_save_commits_the_draft_and_cancel_reseeds_it_from_the_
     use signex_app::preferences::PcbDefaultsMsg;
 
     let (mut app, _task) = Signex::new();
-    let saved = app.ui_state.pcb_dimension_defaults.clone();
+    let saved = app.document_state.settings.pcb_dimension_defaults.clone();
     let other = if saved.precision == 4 { 3 } else { 4 };
 
     let _ = app.update(Message::Preferences(PreferencesMsg::Open));
@@ -144,12 +146,15 @@ fn pcb_dimension_defaults_save_commits_the_draft_and_cancel_reseeds_it_from_the_
         "a picked precision is unsaved"
     );
     assert_eq!(
-        app.ui_state.pcb_dimension_defaults, saved,
+        app.document_state.settings.pcb_dimension_defaults, saved,
         "not before Save"
     );
 
     let _ = app.update(pref(PrefMsg::DiscardAndClose));
-    assert_eq!(app.ui_state.pcb_dimension_defaults, saved, "Cancel");
+    assert_eq!(
+        app.document_state.settings.pcb_dimension_defaults, saved,
+        "Cancel"
+    );
     assert_eq!(app.ui_state.preferences_pcb_defaults.defaults, saved);
     assert!(app.ui_state.preferences_pcb_defaults.texts.is_empty());
     assert!(app.ui_state.preferences_pcb_defaults.refused.is_empty());
@@ -160,18 +165,21 @@ fn pcb_dimension_defaults_save_commits_the_draft_and_cancel_reseeds_it_from_the_
         other,
     ))));
     let _ = app.update(pref(PrefMsg::Save));
-    assert_eq!(app.ui_state.pcb_dimension_defaults.precision, other, "Save");
+    assert_eq!(
+        app.document_state.settings.pcb_dimension_defaults.precision, other,
+        "Save"
+    );
 }
 
 /// One Save commits the five together, and one Cancel leaves the five.
 #[test]
 fn one_save_commits_every_candidate_and_one_cancel_leaves_every_candidate() {
     let (mut app, _task) = Signex::new();
-    app.ui_state.annotate_undo = AnnotateUndo::Project;
+    app.document_state.settings.annotate_undo = AnnotateUndo::Project;
     app.ui_state.move_keeps_wires = true;
-    app.ui_state.cross_out_not_fitted = true;
+    app.document_state.settings.cross_out_not_fitted = true;
     app.ui_state.increment_step = 1;
-    app.ui_state.paste_designators = PasteDesignators::KeepIfFree;
+    app.document_state.settings.paste_designators = PasteDesignators::KeepIfFree;
     let _ = app.update(Message::Preferences(PreferencesMsg::Open));
     let _ = app.update(pref(PrefMsg::DraftAnnotateUndo(AnnotateUndo::PerSheet)));
     let _ = app.update(pref(PrefMsg::DraftMoveKeepsWires(false)));
@@ -182,11 +190,12 @@ fn one_save_commits_every_candidate_and_one_cancel_leaves_every_candidate() {
     )));
 
     let _ = app.update(pref(PrefMsg::DiscardAndClose));
-    assert_eq!(app.ui_state.annotate_undo, AnnotateUndo::Project);
+    let core = &app.document_state.settings;
+    assert_eq!(core.annotate_undo, AnnotateUndo::Project);
     assert!(app.ui_state.move_keeps_wires);
-    assert!(app.ui_state.cross_out_not_fitted);
+    assert!(core.cross_out_not_fitted);
     assert_eq!(app.ui_state.increment_step, 1);
-    assert_eq!(app.ui_state.paste_designators, PasteDesignators::KeepIfFree);
+    assert_eq!(core.paste_designators, PasteDesignators::KeepIfFree);
 
     let _ = app.update(Message::Preferences(PreferencesMsg::Open));
     let _ = app.update(pref(PrefMsg::DraftAnnotateUndo(AnnotateUndo::PerSheet)));
@@ -197,9 +206,10 @@ fn one_save_commits_every_candidate_and_one_cancel_leaves_every_candidate() {
         PasteDesignators::Reset,
     )));
     let _ = app.update(pref(PrefMsg::Save));
-    assert_eq!(app.ui_state.annotate_undo, AnnotateUndo::PerSheet);
+    let core = &app.document_state.settings;
+    assert_eq!(core.annotate_undo, AnnotateUndo::PerSheet);
     assert!(!app.ui_state.move_keeps_wires);
-    assert!(!app.ui_state.cross_out_not_fitted);
+    assert!(!core.cross_out_not_fitted);
     assert_eq!(app.ui_state.increment_step, 5);
-    assert_eq!(app.ui_state.paste_designators, PasteDesignators::Reset);
+    assert_eq!(core.paste_designators, PasteDesignators::Reset);
 }

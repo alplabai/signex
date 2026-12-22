@@ -376,7 +376,10 @@ fn saving_the_setting_off_ends_the_subscription_and_on_starts_one() {
     let inner = |msg| Message::Preferences(crate::app::PreferencesMsg::Inner(msg));
     let _t = app.update(Message::Preferences(crate::app::PreferencesMsg::Open));
     let _t = app.update(inner(PrefMsg::DraftAgentConnectionsEnabled(false)));
-    assert!(app.ui_state.preferences_draft_differs());
+    assert!(
+        app.ui_state
+            .preferences_draft_differs(&app.document_state.settings)
+    );
     assert_eq!(
         app.agent_listener_subscription().units(),
         1,

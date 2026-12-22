@@ -192,16 +192,20 @@ fn defaults() {
     machine.prefs(&serde_json::json!({}));
     let mut session = Session::boot();
     let ui = &session.app.ui_state;
+    let core = &session.app.document_state.settings;
 
-    assert_eq!(ui.annotate_undo, AnnotateUndo::Project);
+    assert_eq!(core.annotate_undo, AnnotateUndo::Project);
     assert!(ui.move_keeps_wires, "wires follow a move by default");
-    assert!(ui.cross_out_not_fitted, "not-fitted parts are crossed out");
+    assert!(
+        core.cross_out_not_fitted,
+        "not-fitted parts are crossed out"
+    );
     assert_eq!(
         ui.increment_step,
         signex_types::text_increment::STEP_DEFAULT
     );
-    assert_eq!(ui.paste_designators, PasteDesignators::KeepIfFree);
-    assert_eq!(ui.pcb_dimension_defaults, DimensionDefaults::default());
+    assert_eq!(core.paste_designators, PasteDesignators::KeepIfFree);
+    assert_eq!(core.pcb_dimension_defaults, DimensionDefaults::default());
 
     let place = tempfile::tempdir().expect("location");
     let made = session.create_with_command("Defaults", place.path());
@@ -220,13 +224,14 @@ fn saved() {
     machine.prefs(&non_default_prefs(0.37));
     let mut session = Session::boot();
     let ui = &session.app.ui_state;
+    let core = &session.app.document_state.settings;
 
-    assert_eq!(ui.annotate_undo, AnnotateUndo::PerSheet);
+    assert_eq!(core.annotate_undo, AnnotateUndo::PerSheet);
     assert!(!ui.move_keeps_wires);
-    assert!(!ui.cross_out_not_fitted);
+    assert!(!core.cross_out_not_fitted);
     assert_eq!(ui.increment_step, 4);
-    assert_eq!(ui.paste_designators, PasteDesignators::NextFree);
-    assert_eq!(ui.pcb_dimension_defaults.line_width, 0.37);
+    assert_eq!(core.paste_designators, PasteDesignators::NextFree);
+    assert_eq!(core.pcb_dimension_defaults.line_width, 0.37);
 
     let place = tempfile::tempdir().expect("location");
     let by_command = session.create_with_command("ByCommand", place.path());
@@ -250,9 +255,9 @@ fn live_values() {
 
     // A saved change of the machine's values after boot. The file is not
     // read again, so only the live values can reach the next project; these
-    // two lines are the ones the PR that moves a value changes.
-    session.app.ui_state.annotate_undo = AnnotateUndo::Project;
-    session.app.ui_state.pcb_dimension_defaults = DimensionDefaults {
+    // lines name the values' new home, `CoreSettings` (#4201).
+    session.app.document_state.settings.annotate_undo = AnnotateUndo::Project;
+    session.app.document_state.settings.pcb_dimension_defaults = DimensionDefaults {
         line_width: 0.51,
         ..DimensionDefaults::default()
     };

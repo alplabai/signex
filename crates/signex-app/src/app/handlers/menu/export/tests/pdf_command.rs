@@ -130,7 +130,7 @@ fn the_cli_pdf_options_follow_the_cross_out_preference() {
         super::super::build_export_scope_for_source(&app.document_state, &source, &templates)
             .expect("the sheet's scope");
     for on in [true, false] {
-        app.ui_state.cross_out_not_fitted = on;
+        app.document_state.settings.cross_out_not_fitted = on;
         assert_eq!(
             app.sheet_pdf_options(&ctx, &source).draw_not_fitted,
             on,

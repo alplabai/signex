@@ -32,6 +32,9 @@ mod document_view;
 #[cfg(test)]
 mod draft_ownership_tests;
 mod edit_preview;
+pub(crate) mod editing_settings;
+#[cfg(test)]
+mod editing_settings_tests;
 mod erc_run;
 mod error_notice;
 #[cfg(test)]
@@ -529,6 +532,9 @@ pub struct DocumentState {
     /// [`Signex::set_undo_depth`](crate::app::Signex::set_undo_depth).
     /// `default_rule_profile` names the profile new projects start from; see
     /// [`Signex::set_default_rule_profile`](crate::app::Signex::set_default_rule_profile).
+    /// The annotate scope, the not-fitted cross-out, the PCB dimension
+    /// defaults and the paste designators default change only through
+    /// `DocumentState::commit_editing_settings` (#4201).
     pub settings: crate::app::core::settings::CoreSettings,
     /// Engines (`Engine::instance_id`) already told, once per open, that an
     /// edit was refused because the sheet is read-only (#1402).

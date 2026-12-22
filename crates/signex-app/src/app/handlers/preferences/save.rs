@@ -6,6 +6,7 @@ use iced::Task;
 
 use super::super::super::*;
 use super::keymap_save::KeymapCommit;
+use crate::app::state::editing_settings::EditingSettings;
 
 impl Signex {
     pub(super) fn handle_preferences_save(&mut self) -> Task<Message> {
@@ -27,23 +28,34 @@ fn handle_preferences_save(app: &mut Signex) -> Task<Message> {
     if app.refuse_invalid_save_drafts() {
         return Task::none();
     }
+    // The values the core holds are checked before anything is committed.
+    let ui = &app.ui_state;
+    let Ok(editing) = EditingSettings::new(
+        ui.preferences_draft_annotate_undo,
+        ui.preferences_draft_cross_out_not_fitted,
+        ui.preferences_pcb_defaults.defaults.clone(),
+        ui.preferences_draft_paste_designators,
+    ) else {
+        app.recompute_preferences_dirty();
+        return Task::none();
+    };
     app.ui_state.theme_id = app.ui_state.preferences_draft_theme;
     app.ui_state.ui_font_name = app.ui_state.preferences_draft_font.clone();
     app.ui_state.grid_style = app.ui_state.preferences_draft_grid_style;
     app.ui_state.pcb_gpu_render = app.ui_state.preferences_draft_pcb_gpu_render;
     app.ui_state.schematic_gpu.saved = app.ui_state.schematic_gpu.draft;
     app.ui_state.antialiasing = app.ui_state.preferences_draft_antialiasing;
-    app.ui_state.annotate_undo = app.ui_state.preferences_draft_annotate_undo;
+    // One operation commits the annotate scope, the cross-out, the PCB
+    // dimension defaults and the paste designators default (#4201).
+    app.document_state.commit_editing_settings(editing);
     app.ui_state.move_keeps_wires = app.ui_state.preferences_draft_move_keeps_wires;
     app.ui_state.net_hover_enabled = app.ui_state.preferences_draft_net_hover_enabled;
     app.ui_state.edge_pan = app.ui_state.preferences_draft_edge_pan;
     // Repainted by `sync_theme` below: the canvas colours carry it.
     app.ui_state.symbol_body_fill = app.ui_state.preferences_draft_symbol_body_fill;
     // #1294: the canvases redraw their parts with or without the cross.
-    app.ui_state.cross_out_not_fitted = app.ui_state.preferences_draft_cross_out_not_fitted;
     app.refresh_all_not_fitted();
-    // #2868: the next dimension placed starts from these.
-    app.ui_state.pcb_dimension_defaults = app.ui_state.preferences_pcb_defaults.defaults.clone();
+    // #2868: the next dimension placed starts from the committed defaults.
     app.ui_state.preferences_pcb_defaults.texts.clear();
     // #2514: nets in focus redraw the board with the new amount; the
     // sync does nothing when no copper dims.
@@ -64,7 +76,6 @@ fn handle_preferences_save(app: &mut Signex) -> Task<Message> {
     app.ui_state.remember_window_geometry = app.ui_state.preferences_draft_remember_window_geometry;
     app.ui_state.drag_direction_select = app.ui_state.preferences_draft_drag_direction_select;
     app.ui_state.increment_step = app.ui_state.preferences_draft_increment_step;
-    app.ui_state.paste_designators = app.ui_state.preferences_draft_paste_designators;
     app.refresh_paste_ghost();
     app.ui_state.window_controls_placement =
         app.ui_state.preferences_draft_window_controls_placement;

@@ -88,7 +88,8 @@ fn app_with_block_over(dir: &Path, pages: &[&str], main: SchematicSheet) -> (Sig
     app.ui_state.snap_enabled = true;
     app.ui_state.grid_size_mm = GRID as f32;
     // The default Designators on paste: Keep unless taken.
-    app.ui_state.paste_designators = crate::paste_prefs::PasteDesignators::KeepIfFree;
+    app.document_state.settings.paste_designators =
+        crate::paste_prefs::PasteDesignators::KeepIfFree;
     add_sheet_with(&mut app, &dir.join("main.snxsch"), main);
     let folder = dir.join("snippets");
     std::fs::create_dir_all(&folder).expect("snippets folder");
@@ -268,7 +269,7 @@ fn with_the_keep_preference_two_placements_still_give_unique_designators() {
     use crate::paste_prefs::PasteDesignators;
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, file) = app_with_block(dir.path());
-    app.ui_state.paste_designators = PasteDesignators::Keep;
+    app.document_state.settings.paste_designators = PasteDesignators::Keep;
     for (x, expect) in [(76.2, "R2"), (152.4, "R3")] {
         block_on_cursor(&mut app, &file);
         let session = app.interaction_state.placement.as_ref().expect("armed");
@@ -284,7 +285,10 @@ fn with_the_keep_preference_two_placements_still_give_unique_designators() {
         .collect();
     references.sort_unstable();
     assert_eq!(references, vec!["R1", "R2", "R3"]);
-    assert_eq!(app.ui_state.paste_designators, PasteDesignators::Keep);
+    assert_eq!(
+        app.document_state.settings.paste_designators,
+        PasteDesignators::Keep
+    );
     assert_eq!(app.interaction_state.paste_designators_override, None);
     assert!(app.ui_state.snippets.reuse_block_read.is_none());
 }

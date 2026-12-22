@@ -199,14 +199,16 @@ pub struct UiState {
     pub preferences_draft_font: String,
     pub grid_style: GridStyle,
     pub preferences_draft_grid_style: GridStyle,
-    /// Saved "Annotate undo" preference: one undo step per annotate run for
-    /// the whole project, or one per sheet. Read when an annotate run starts.
-    pub annotate_undo: crate::annotate_undo::AnnotateUndo,
-    /// Draft mirror of [`Self::annotate_undo`] for the Preferences dialog.
+    /// Draft of the "Annotate undo" preference for the Preferences dialog:
+    /// one undo step per annotate run for the whole project, or one per
+    /// sheet. The saved value is `CoreSettings::annotate_undo` (#4201).
     pub preferences_draft_annotate_undo: crate::annotate_undo::AnnotateUndo,
     /// Saved "Keep wires connected when moving" preference: a schematic move
     /// (drag, Move, Move By, align) drags the wires attached to the moved
-    /// symbols' pins along with them. Default on.
+    /// symbols' pins along with them. Default on. Stays in the shell: every
+    /// reader is a gesture that passes it as the `keep_wires` operand of the
+    /// command, and a command that omits it keeps wires (DECISIONS.md, the
+    /// move operand row; ADR-0006, "Core and adapter state").
     pub move_keeps_wires: bool,
     /// Draft mirror of [`Self::move_keeps_wires`] for the Preferences dialog.
     pub preferences_draft_move_keeps_wires: bool,
@@ -225,17 +227,16 @@ pub struct UiState {
     pub symbol_body_fill: crate::symbol_fill_prefs::SymbolBodyFill,
     /// Draft mirror of [`Self::symbol_body_fill`] for the Preferences dialog.
     pub preferences_draft_symbol_body_fill: crate::symbol_fill_prefs::SymbolBodyFill,
-    /// Saved "Cross out not-fitted parts" (#1294): a part that is DNP or not
-    /// fitted in the active variant draws greyed with a cross, on the canvas
-    /// and in PDF and SVG. On by default.
-    pub cross_out_not_fitted: bool,
-    /// Draft mirror of [`Self::cross_out_not_fitted`] for the Preferences
-    /// dialog.
+    /// Draft of "Cross out not-fitted parts" (#1294) for the Preferences
+    /// dialog: a part that is DNP or not fitted in the active variant draws
+    /// greyed with a cross, on the canvas and in the output that follows the
+    /// preference. The saved value is `CoreSettings::cross_out_not_fitted`
+    /// (#4201).
     pub preferences_draft_cross_out_not_fitted: bool,
-    /// Saved PCB Defaults: what each new board dimension starts from (#2868).
-    pub pcb_dimension_defaults: signex_types::pcb_dimension_style::DimensionDefaults,
-    /// Draft of [`Self::pcb_dimension_defaults`] for the Preferences dialog,
-    /// boxed like the other dialog drafts (#2412).
+    /// Draft of the PCB Defaults (#2868) for the Preferences dialog, boxed
+    /// like the other dialog drafts (#2412). The saved value, what each new
+    /// board dimension starts from, is
+    /// `CoreSettings::pcb_dimension_defaults` (#4201).
     pub preferences_pcb_defaults: Box<crate::pcb_defaults_prefs::PcbDefaultsDraft>,
     /// The fill colour field's preset palette is open (view state only).
     pub preferences_body_fill_palette_open: bool,
@@ -285,13 +286,14 @@ pub struct UiState {
     /// Draft mirror of [`Self::drag_direction_select`] for Preferences.
     pub preferences_draft_drag_direction_select: bool,
     /// Saved "Increment step" (#1253): how far a repeated label placement and
-    /// Paste Array move the trailing number of a text. Never zero.
+    /// Paste Array move the trailing number of a text. Never zero. Stays in
+    /// the shell: it only seeds the Paste Array dialog and prepares the next
+    /// label or note text; the commands carry the resolved text and step.
     pub increment_step: i32,
     /// Draft mirror of [`Self::increment_step`] for Preferences.
     pub preferences_draft_increment_step: i32,
-    /// Saved "Designators on paste" (#1263).
-    pub paste_designators: crate::paste_prefs::PasteDesignators,
-    /// Draft mirror of [`Self::paste_designators`] for Preferences.
+    /// Draft of "Designators on paste" (#1263) for Preferences. The saved
+    /// value is `CoreSettings::paste_designators` (#4201).
     pub preferences_draft_paste_designators: crate::paste_prefs::PasteDesignators,
     /// Saved "Window controls" placement (where min/max/close go).
     pub window_controls_placement: crate::chrome::controls::WindowControlsPlacement,

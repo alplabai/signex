@@ -326,9 +326,9 @@ pub(super) fn capture_rule_seed(app: &Signex) -> RuleSeed {
         dir: crate::rule_profiles::profiles_dir(),
         selected: app.default_rule_profile().map(str::to_owned),
         pending: app.pending_profile_writes(),
-        annotate_undo: Some(app.ui_state.annotate_undo),
+        annotate_undo: Some(app.document_state.settings.annotate_undo),
         // #2868: the project keeps its own copy from now on.
-        dimension: Some(app.ui_state.pcb_dimension_defaults.clone()),
+        dimension: Some(app.document_state.settings.pcb_dimension_defaults.clone()),
     }
 }
 

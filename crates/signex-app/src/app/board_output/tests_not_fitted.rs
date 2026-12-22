@@ -24,7 +24,7 @@ fn pdf_cross() -> String {
 
 /// The variant Lite leaves R1 out and is active.
 fn lite_leaves_out_r1(app: &mut Signex) {
-    app.ui_state.cross_out_not_fitted = true;
+    app.document_state.settings.cross_out_not_fitted = true;
     let data = &mut app.document_state.projects[0].data;
     data.variant_definitions = vec!["Lite".to_string()];
     data.active_variant = Some("Lite".to_string());
@@ -56,10 +56,10 @@ fn a_print_marks_what_the_board_view_crosses_out() {
     let r1 = uuid_of(&app, &board, "R1");
     assert_eq!(app.printed_not_fitted(&board), HashSet::from([r1]));
 
-    app.ui_state.cross_out_not_fitted = false;
+    app.document_state.settings.cross_out_not_fitted = false;
     assert!(app.printed_not_fitted(&board).is_empty(), "preference off");
 
-    app.ui_state.cross_out_not_fitted = true;
+    app.document_state.settings.cross_out_not_fitted = true;
     app.document_state.projects[0].data.active_variant = None;
     assert!(app.printed_not_fitted(&board).is_empty(), "Base fits R1");
 }
@@ -148,6 +148,6 @@ fn an_output_job_crosses_out_the_board_views_set_for_the_active_variant_only() {
 
     assert_eq!(crossed(&app, "Lite"), HashSet::from([r1]), "the active one");
     assert!(crossed(&app, BASE_VARIANT).is_empty(), "another variant");
-    app.ui_state.cross_out_not_fitted = false;
+    app.document_state.settings.cross_out_not_fitted = false;
     assert!(crossed(&app, "Lite").is_empty(), "preference off");
 }
