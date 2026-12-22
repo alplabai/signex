@@ -14,6 +14,7 @@ mod block_diagram_export;
 mod board_against_schematic;
 mod board_areas;
 mod board_route;
+mod board_route_coverage;
 mod bom;
 mod check_drc;
 mod check_erc;

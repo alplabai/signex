@@ -3130,6 +3130,71 @@ check finished`, `the board changed before the check finished`) and
 `drc_summary` repeats it. The check is not run again. A save or a switch
 to another document changes nothing of the answer.
 
+When the check did not cover the whole board, one of these answers, and
+the answer of a `set_footprint_position` that dragged copper, says so in
+`drc_coverage` (#4141). A complete check has no `drc_coverage`: its answer
+is exactly as described above, byte for byte. Read `drc_coverage.status`
+when it is there, never the English of `drc_summary`:
+
+- `incomplete`: a pass skipped part of the board (a pour whose fill failed,
+  an item or keepout that did not convert, the board edge, a rule not
+  applied, a clearance taken from the default). `drc` is `null`, since its
+  findings are not the whole answer; what the check did find is under
+  `drc_coverage.partial_findings`, in the same finding shape. `drc_summary`
+  says the check is incomplete. A Messages WARN line says it too, once per
+  edit, with the reasons.
+- `failed`: the check did not run. `drc` is `null` and a Messages WARN
+  line says why. A failed check is never a failed edit: the answer is
+  still `answered`, and nothing is retried.
+  - After an applied edit (rules that did not compile,
+    `rules_not_compiled`; a check that failed in its worker,
+    `check_failed`) the edit landed, once, as one undo step.
+  - On a dry run (`preview_not_applied`: the dry run's commands would not
+    apply to a copy of the board) nothing was edited, as for every dry
+    run; there is no board after the edit to check.
+- `stale`: the board was closed or changed before the check landed, as
+  above. No finding of any kind is published and no WARN line is said.
+
+`passes` lists the checks that were attempted: `after` (the board after
+the edit), then `before` when the edit moved copper the board already had
+(a pushed track, dragged copper). A `before` pass that failed is still
+listed; its failure is its `reasons` entry (`pass` `before`, `code`
+`check_failed`), and `novelty` is `uncertain`. A route that pushed nothing
+attempts no `before` pass: every piece of copper it made has a new id, so
+no finding before the edit can name it, and `novelty` is `certain`.
+`reasons` lists what was not covered, each
+`{"pass", "code", "message"}`: `pass` is `after` or `before`, or `null`
+for a `failed` or `stale` check; `code` is the catalog id of the DRC note
+(`drc-note-pour-not-filled`, say), `unclassified` for a note without one,
+`check_failed` for a `before` pass that failed, or for a `failed`
+check `preview_not_applied`, `rules_not_compiled` or `check_failed`, and
+for a `stale` one `board_closed` or `board_changed`. `novelty`, for an
+`incomplete` check, is `certain`, or `uncertain` when the `before` pass
+was incomplete or failed (`check_failed`): the partial findings may then
+include ones the board already had. When the `before` pass failed, the `after`
+pass's findings on the edit's copper are all kept as partial findings. A
+caution (a rule that lowers a clearance, one below the fab floor) is no
+gap, as in Validate; a clearance taken from the default (none set, or 0)
+is a gap, so an assumed constraint stays visible. An incomplete check is
+never a baseline: an incomplete `before` pass takes no finding away from
+the `after` one, even one with the same key, so each is kept as partial
+with `novelty` `uncertain`. `check_drc`'s JSON is unchanged.
+
+`drc` is a list only for a complete check, so a client written before
+#4141 that reads `"drc": null` as "not checked" stays safe. A drag answer
+has no `drc`, except a stale one, which keeps the `"drc": null` and
+`drc_reason` it had before #4141; its `drc_coverage` is the same object.
+Its WARN lines name the shorts of the copper the check covered: "now
+touches another net's copper" only when `novelty` is `certain`, else that
+whether the move made the short is uncertain. A person's run whose check
+is incomplete or failed, whether it failed at once or in its worker,
+settles its Command Log row as a warning.
+
+These rules were decided by Hakan (2026-12-20 and 2026-12-21). No tagged
+release contains the ambiguous answer (28 remote tags checked,
+2026-12-21); untagged builds and independent backports are not covered by
+this check.
+
 Refused with the reason, nothing changed: a pad that is not on the board or
 names more than one pad, a layer the board does not have, a net it does not
 have, a leg with no way that keeps the clearance, a leg that ends on a pad

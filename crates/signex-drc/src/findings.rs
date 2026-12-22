@@ -10,7 +10,7 @@ use pcb_geom::{FailedFill, GeomError, ItemRef, NM_PER_MM, PointNm, Rejected, cop
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use signex_i18n_ids::{MessageId, MessageRenderer, Translatable, ids};
-use signex_types::check::{CheckReport, Finding, WaivedFinding};
+use signex_types::check::{CheckReport, CoverageGap, Finding, UNCLASSIFIED_GAP, WaivedFinding};
 use signex_types::format::pcb_layer_token;
 use signex_types::pcb::{PcbBoard, Point};
 use signex_types::pcb_layer::PcbLayer;
@@ -29,7 +29,8 @@ pub const DRC_CHECK: &str = "drc";
 /// `warnings`, then what the rule text and the setup said, then one per item
 /// the run could not check (keepouts, then items), the run's own rendered
 /// by `i18n` (#3675); a remark is not a warning, and the cautions are also
-/// in `cautions` ([`NoteLevel`], #3919). `rule_set` gets the clearance the
+/// in `cautions` ([`NoteLevel`], #3919). Each warning that is not a caution
+/// is also a typed gap (`gaps`, #4141). `rule_set` gets the clearance the
 /// run used.
 /// The board's own waivers (`options.drc_waivers`, #2307) move a waived
 /// finding to `waived`; a lapsed one stays a finding and its waiver goes to
@@ -77,6 +78,17 @@ pub fn check_report<R: MessageRenderer + ?Sized>(
             .collect()
     };
     let cautions = rendered(|level| level == NoteLevel::Caution);
+    let unclassified = (warnings.iter()).map(|warning| CoverageGap {
+        code: UNCLASSIFIED_GAP.to_string(),
+        message: warning.clone(),
+    });
+    let gaps = unclassified
+        .chain(
+            (said.iter())
+                .filter(|(level, _)| *level == NoteLevel::Incomplete)
+                .map(|(_, note)| coverage_gap(note, i18n)),
+        )
+        .collect();
     let warnings = warnings
         .into_iter()
         .chain(rendered(|level| level != NoteLevel::Remark))
@@ -86,7 +98,17 @@ pub fn check_report<R: MessageRenderer + ?Sized>(
     rule_set.insert("from_default".into(), json!(report.rules.from_default));
     CheckReport::new(DRC_CHECK, findings, waived, lapsed, warnings)
         .with_cautions(cautions)
+        .with_gaps(gaps)
         .with_rule_set(Value::Object(rule_set))
+}
+
+/// `note`, one the run could not check, as a gap: coded by its catalog id.
+fn coverage_gap<R: MessageRenderer + ?Sized>(note: &Translatable, i18n: &R) -> CoverageGap {
+    let code = note.id().map_or(UNCLASSIFIED_GAP, MessageId::as_str);
+    CoverageGap {
+        code: code.to_string(),
+        message: note.render(i18n),
+    }
 }
 
 /// What `report`'s run says beside its findings, in Run DRC's order:

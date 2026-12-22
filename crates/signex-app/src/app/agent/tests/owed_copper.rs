@@ -32,18 +32,22 @@ fn pad(n: u128, x: f64) -> Value {
 /// [`app_in`] with the project's board, net A's pads P1 at (0, 0) and P2
 /// at (10, 0), written and open in its tab.
 fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
-    let board = json!({
+    app_with(dir, route_board())
+}
+
+/// Net A's pads P1 at (0, 0) and P2 at (10, 0).
+pub(super) fn route_board() -> Value {
+    json!({
         "uuid": Uuid::from_u128(1),
         "setup": {"grid_size": 0.5, "trace_width": 0.25, "clearance": 0.2},
         "nets": [{"number": 1, "name": "A"}],
         "footprints": [pad(1, 0.0), pad(2, 10.0)]
-    });
-    app_with(dir, board)
+    })
 }
 
 /// [`app_in`] with `board` as the project's board, written and open in its
 /// tab.
-fn app_with(dir: &Path, board: Value) -> (Signex, PathBuf) {
+pub(super) fn app_with(dir: &Path, board: Value) -> (Signex, PathBuf) {
     let mut app = app_in(dir);
     let board: PcbBoard = serde_json::from_value(board).unwrap();
     let text = signex_types::format::SnxPcb::new(board.clone())
@@ -56,13 +60,13 @@ fn app_with(dir: &Path, board: Value) -> (Signex, PathBuf) {
     (app, path)
 }
 
-fn route(path: &Path) -> Value {
+pub(super) fn route(path: &Path) -> Value {
     json!({"document": path.display().to_string(), "start": "P1.1", "end": "P2.1"})
 }
 
 /// Nothing of the answer is left: in flight as before, no waiting reply,
 /// no owed check and no outcome kept for a headless run.
-fn assert_settled(app: &Signex, in_flight: usize) {
+pub(super) fn assert_settled(app: &Signex, in_flight: usize) {
     assert_eq!(app.document_state.agent_edits.in_flight, in_flight);
     assert!(app.agent.waiting.is_empty(), "no reply waits");
     assert!(app.agent.owed_copper.is_empty(), "no check is owed");
@@ -192,12 +196,12 @@ fn a_via_on_the_socket_is_answered_once_its_check_lands() {
     assert_settled(&app, in_flight);
 }
 
-const R1: Uuid = Uuid::from_u128(7);
+pub(super) const R1: Uuid = Uuid::from_u128(7);
 const TRACK: Uuid = Uuid::from_u128(900);
 
 /// R1 at (10, 10) with its net A pad at (11, 10) and net A's track from
 /// (20, 10) onto it; net B's track from (15, 0) to (15, 9).
-fn drag_board() -> Value {
+pub(super) fn drag_board() -> Value {
     let track = |id: Uuid, a: (f64, f64), b: (f64, f64), net: u32| {
         json!({
             "uuid": id, "start": {"x": a.0, "y": a.1}, "end": {"x": b.0, "y": b.1},

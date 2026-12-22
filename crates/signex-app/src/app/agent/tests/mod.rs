@@ -42,6 +42,7 @@ mod opened;
 mod opened_deferred;
 mod origin;
 mod owed_copper;
+mod owed_copper_coverage;
 mod owed_repaint;
 mod owed_sketch;
 mod owed_work;

@@ -21,7 +21,7 @@ use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::board_copper_layers;
 use uuid::Uuid;
 
-use super::copper_findings::{self, CheckedAnswer, CopperCheck};
+use super::copper_findings::{self, CheckFailure, CheckedAnswer, CopperCheck};
 use super::operand_handlers::refused;
 use super::operand_mm::operand_mm;
 use super::{CommandArgs, CommandOutcome, OperandValue};
@@ -194,7 +194,7 @@ fn route_drc(
     check: RouteCheck,
     board: &PcbBoard,
     made: &RouteMade,
-) -> Result<CopperCheck, String> {
+) -> Result<CopperCheck, CheckFailure> {
     let RouteCheck {
         rules,
         before,
@@ -218,9 +218,9 @@ fn via_drc(
     board: &PcbBoard,
     preview: Option<&Result<PcbBoard, String>>,
     via: &Via,
-) -> Result<CopperCheck, String> {
+) -> Result<CopperCheck, CheckFailure> {
     let after = copper_findings::checked_board(board, preview)?;
-    let (rules, _) = app.board_design_rules(path, after)?;
+    let rules = copper_findings::board_rules(app, path, after)?;
     let copper = BTreeSet::from([via.uuid.to_string()]);
     Ok(CopperCheck::new(path, rules, None, after, copper))
 }
@@ -567,3 +567,11 @@ mod loop_operand_tests;
 #[cfg(test)]
 #[path = "route_drc_answer_tests.rs"]
 mod drc_answer_tests;
+
+#[cfg(test)]
+#[path = "route_drc_coverage_tests.rs"]
+mod drc_coverage_tests;
+
+#[cfg(test)]
+#[path = "route_drc_golden.rs"]
+mod drc_golden_tests;
