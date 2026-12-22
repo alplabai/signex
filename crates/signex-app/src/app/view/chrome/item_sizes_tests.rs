@@ -14,6 +14,8 @@ use signex_widgets::text;
 use super::graphite::{RIGHT_CLUSTER_W, SEARCH_MAX_W, SEARCH_TEXT_MIN_W, SearchSlot};
 use super::item_sizes::{ARROW_W, ItemMeasure, ItemSizes, item_width};
 use super::items::ITEM_W;
+use super::search_field::SearchButton;
+use crate::app::view::{CHROME_SEARCH_LEFT_GAP, CHROME_SEARCH_RIGHT_GAP};
 use crate::app::{Message, Signex};
 use crate::extension::{
     Extension, ExtensionHost, ExtensionMsg, ExtensionPoints, TitleBarBodyPressed,
@@ -171,43 +173,50 @@ fn on_common_widths_the_field_stays_and_both_items_keep_their_text() {
     }
 }
 
-/// From 1920 px down to 480 px: the field shrinks to 330 px before the text
-/// goes, the text never comes back on a narrower window, and the field (or
-/// its button) never runs under the items.
+/// From 1920 px down to 480 px: the items keep their text exactly while the
+/// room for the search field beside the texted items is at least 330 px
+/// (#4039; the search's own measured minimum plays no part, #4153), the
+/// text never comes back on a narrower window, and the field (or its
+/// button) never runs under the items.
 #[test]
-fn a_narrow_window_shrinks_the_field_to_330_before_the_item_text_drops() {
-    let mut dropped_at_330 = false;
+fn a_narrow_window_drops_the_item_text_below_330_px_of_room() {
     let mut text_gone = false;
     let (mut app, _) = app(1920.0);
+    let full = ItemSizes::of(&super::title_bar_item_measures(&app), true).total();
     for step in (48..=192).rev() {
         let width = step as f32 * 10.0;
         app.ui_state.window_size = (width, 900.0);
+        let (leading, trailing, menu_w) = super::chrome_room(&app, None, true);
+        // As `search_geometry` counts it beside the texted items.
+        let right_limit = width - (trailing + full + RIGHT_CLUSTER_W + CHROME_SEARCH_RIGHT_GAP);
+        let menu_end = leading + menu_w + CHROME_SEARCH_LEFT_GAP;
+        let room = right_limit - menu_end;
         let sizes = app.title_bar_item_sizes(None);
         let slot = app.chrome_search_slot();
-        let wide_field = matches!(slot, SearchSlot::Field { w, .. } if w >= SEARCH_TEXT_MIN_W);
-        if !wide_field {
-            assert!(
-                !sizes.with_text(),
-                "the field went under 330 px while the items kept their text at {width}: {slot:?}"
-            );
-        }
+        // Beside the search button the text stays while the button, left of
+        // the texted items, still clears the menu row (#4153).
+        let button = SearchButton::at(crate::styles::TextScale::DEFAULT);
+        let button_x = right_limit + CHROME_SEARCH_RIGHT_GAP - button.gap - button.w;
+        let with_text = match slot {
+            SearchSlot::Field { .. } => room >= SEARCH_TEXT_MIN_W,
+            SearchSlot::Button { .. } => button_x >= menu_end,
+        };
+        assert_eq!(
+            sizes.with_text(),
+            with_text,
+            "the item text at {width} px with {room} px of room: {slot:?}"
+        );
         if text_gone {
             assert!(!sizes.with_text(), "the text came back at {width}");
         }
-        if !sizes.with_text() {
-            text_gone = true;
-            dropped_at_330 |= wide_field;
-        }
+        text_gone |= !sizes.with_text();
         let (x, w) = slot.anchor();
         assert!(
             x + w <= items_left(&app, &sizes) + 0.01,
             "the search runs under the items at {width}: {slot:?}"
         );
     }
-    assert!(
-        dropped_at_330,
-        "no width dropped the text while the field kept 330 px"
-    );
+    assert!(text_gone, "no width dropped the text");
     // Without their text the items are drawn without it.
     app.ui_state.window_size = (700.0, 900.0);
     assert!(!app.title_bar_item_sizes(None).with_text());

@@ -122,6 +122,9 @@ pub struct Panel<'a, M> {
     /// bar's band and controls (`actions`, `end_controls`, the drag), with
     /// this where the title would be. Takes the title's place when set.
     pub header: Option<Element<'a, M>>,
+    /// Sent when the pointer enters and leaves the body, the whole area
+    /// between the bars, scrolled or not.
+    pub on_body_hover: Option<(M, M)>,
 }
 
 impl<'a, M> Panel<'a, M> {
@@ -149,7 +152,15 @@ impl<'a, M> Panel<'a, M> {
             body,
             footer: None,
             header: None,
+            on_body_hover: None,
         }
+    }
+
+    /// Send `enter` when the pointer enters the body and `exit` when it
+    /// leaves it.
+    pub fn on_body_hover(mut self, enter: M, exit: M) -> Self {
+        self.on_body_hover = Some((enter, exit));
+        self
     }
 
     pub fn subtitle(mut self, subtitle: Label<'a>) -> Self {
@@ -561,7 +572,11 @@ pub fn panel<'a, M: Clone + 'a>(tokens: &ThemeTokens, spec: Panel<'a, M>) -> Ele
             .boxed(),
         );
     }
-    column = column.push(body_element(tokens, spec.body));
+    let body = body_element(tokens, spec.body);
+    column = column.push(match spec.on_body_hover {
+        Some((enter, exit)) => mouse_area(body).on_enter(enter).on_exit(exit).boxed(),
+        None => body,
+    });
     if let Some(footer) = spec.footer {
         column = column.push(
             container(footer)

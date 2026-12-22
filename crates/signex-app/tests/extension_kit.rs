@@ -65,6 +65,28 @@ fn the_button_faces_are_the_apps() {
     );
 }
 
+/// #4125: the tab close face reached through the public path is the app's,
+/// every style value in every state.
+#[test]
+fn the_tab_close_face_is_the_apps() {
+    use signex_app::extension::kit::button_faces::tab_close;
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let tokens = theme_tokens(id);
+        let theme = Theme::Dark;
+        for status in [
+            button::Status::Active,
+            button::Status::Hovered,
+            button::Status::Pressed,
+        ] {
+            assert_eq!(
+                tab_close(&tokens)(&theme, status),
+                signex_app::kit::button_faces::tab_close(&tokens)(&theme, status),
+                "{id:?} {status:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn the_segment_check_pip_mark_and_pill_tone_are_the_apps_types() {
     let segment = Segment::new(3_u8, UserText::new("Three"));

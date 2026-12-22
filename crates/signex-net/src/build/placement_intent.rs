@@ -17,7 +17,7 @@ use signex_types::schematic::{Point, SchematicSheet, pin_tips};
 use super::wire_intent::{
     EndSpec, ExtraItem, ExtraKind, names_of_root, net_names_of_root, wire_intent,
 };
-use super::{SegmentIndex, merged_connectivity, pt_key};
+use super::{SegmentIndex, SheetConnectivity, merged_connectivity, pt_key};
 use crate::join_rule::{NetNames, needs_allow_merge};
 use crate::uf::Key;
 
@@ -137,7 +137,12 @@ pub fn net_reaches_other_sheets(sheet: &SchematicSheet, p: Point) -> bool {
     on_pin || carries_label || carries_port
 }
 
-fn net_changes(before: &SchematicSheet, after: &SchematicSheet) -> Vec<NameChange> {
+/// Every net point of `before` as its net root on `before` and on `after`,
+/// with both connectivities for reading names off those roots.
+pub(super) fn point_roots(
+    before: &SchematicSheet,
+    after: &SchematicSheet,
+) -> (Vec<(Key, Key)>, SheetConnectivity, SheetConnectivity) {
     let index = |s: &SchematicSheet| {
         SegmentIndex::new(&s.wires.iter().map(|w| (w.start, w.end)).collect::<Vec<_>>())
     };
@@ -157,6 +162,11 @@ fn net_changes(before: &SchematicSheet, after: &SchematicSheet) -> Vec<NameChang
         .iter()
         .map(|p| (b.root_of(p), a.root_of(p)))
         .collect();
+    (pairs, b, a)
+}
+
+fn net_changes(before: &SchematicSheet, after: &SchematicSheet) -> Vec<NameChange> {
+    let (pairs, mut b, mut a) = point_roots(before, after);
     // The rule the project check uses: hierarchical labels are aliases.
     name_changes(
         &pairs,

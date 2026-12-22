@@ -1003,6 +1003,7 @@ mod bus_runs_tests;
 mod bus_tests;
 mod completeness_tests;
 mod index_equivalence;
+mod layout_parameter_tests;
 mod layout_tests;
 mod padded_names;
 mod sheet_nets_tests;

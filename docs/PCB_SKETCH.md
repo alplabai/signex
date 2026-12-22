@@ -73,7 +73,9 @@ records that token.
 its keepouts, cutouts, holes and V-scores, or a sketch-owned outline change.
 Build it with `BoardCommand::set_board_sketch(sketch, baked)`;
 `BoardCommand::remove_board_sketch()` takes the sketch off and leaves the
-outline as the last bake drew it, the board's own again.
+outline as the last bake drew it, the board's own again. While the sketch
+owns the outline, `set_board_outline` (#4092) and Board Shape from
+Selection are refused.
 
 - One undo step. Values move by `mem::replace`, so undo and redo restore the
   board bit for bit. Its inverse is another `SetBoardSketch`.

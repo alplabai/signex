@@ -198,12 +198,14 @@ mod tests {
         let v = found(&b);
         let names = std::collections::BTreeMap::new();
         let line = crate::findings::messages_line(&v[0], Some(&b), &names);
+        // The place in the edit frame (#4104).
+        let (x, y) = crate::findings::edit_frame_nm(v[0].at, b.options.origin);
         assert_eq!(
             line,
             format!(
                 "DRC: R2 is 1.75 mm outside room dcdc at ({}, {}) mm",
-                mm(v[0].at.x),
-                mm(v[0].at.y)
+                mm(x),
+                mm(y)
             )
         );
         assert!(!line.contains("net 0"), "{line}");

@@ -20,6 +20,9 @@ use crate::app::{FileMsg, Message, ProjectMsg, Signex, UiMsg, WindowMsg};
 use crate::library::LibraryMessage;
 use crate::panels::history::HistoryRepoEvent;
 
+#[path = "branch_checkout_edits.rs"]
+mod edits;
+
 /// A checkout that is running: the branch it moves to, for the overlay, the
 /// messages held until it reports back, and whether a refusal was said.
 #[derive(Debug)]
@@ -62,9 +65,17 @@ pub(crate) fn during_checkout(message: &Message) -> DuringCheckout {
         Message::BlockDiagram(diagram) => block_diagram_during_checkout(diagram),
         Message::Export(export) => export_during_checkout(export),
         Message::Preferences(preferences) => preferences_during_checkout(preferences),
-        Message::Edit(crate::app::EditMsg::Timing(timing)) => timing.during_checkout(),
-        // A person's actions: edits, tools, menus, the palette, keys, the
-        // pointer, drags, renames, removals and in-place text.
+        Message::Edit(edit) => edits::edit_during_checkout(edit),
+        Message::TextEdit(text) => edits::text_edit_during_checkout(text),
+        // The pointer crossing an extension panel's body writes nothing
+        // (#4151).
+        Message::Dock(
+            crate::dock::DockMessage::ExtensionPanelPointerEntered(_)
+            | crate::dock::DockMessage::ExtensionPanelPointerLeft(_),
+        ) => DuringCheckout::Run,
+        // A person's actions: tools, menus, the palette, keys, the pointer,
+        // drags, renames and removals. Edits and in-place text, which also
+        // carry task results, are sorted in `edits`.
         Message::Menu(_)
         | Message::PassiveCalculator(_)
         | Message::Tool(_)
@@ -74,12 +85,10 @@ pub(crate) fn during_checkout(message: &Message) -> DuringCheckout {
         | Message::CanvasEventInWindow { .. }
         | Message::GridProperties(_)
         | Message::SelectionFilter(_)
-        | Message::Edit(_)
         | Message::Selection(_)
         | Message::Input(_)
         | Message::Overlay(_)
         | Message::ActiveBar(_)
-        | Message::TextEdit(_)
         | Message::ContextMenu(_)
         | Message::Rename(_)
         | Message::Remove(_)
@@ -286,6 +295,7 @@ fn project_during_checkout(message: &ProjectMsg) -> DuringCheckout {
         ProjectMsg::SetupProfilesWritten { .. }
         | ProjectMsg::Thumbnail { .. }
         | ProjectMsg::CloseRefsResolved { .. }
+        | ProjectMsg::UnreviewedWorkAnswered(_)
         | ProjectMsg::CaseProbed { .. }
         | ProjectMsg::RootBound { .. }
         | ProjectMsg::RootReleased { .. }
@@ -542,6 +552,7 @@ fn agent_during_checkout(message: &AgentMsg) -> DuringCheckout {
         | AgentMsg::AnnotationsListed(_)
         | AgentMsg::NotebookRead(_)
         | AgentMsg::QueryAnswered(_)
+        | AgentMsg::SaveSettled(_)
         | AgentMsg::CopperChecked(_)
         | AgentMsg::ConnectionOpened { .. }
         | AgentMsg::ConnectionClosed { .. }
@@ -781,10 +792,18 @@ impl Signex {
             Message::Agent(AgentMsg::EditReadsLoaded(loaded)) => {
                 (loaded.ticket, loaded.command.as_str().to_string())
             }
-            Message::Agent(AgentMsg::CheckFinished(finished)) => (
-                finished.request.ticket,
-                finished.request.command.as_str().to_string(),
-            ),
+            Message::Agent(AgentMsg::CheckFinished(finished)) => {
+                // A refused check keeps no DRC run either (#4093).
+                if let Some(generation) = finished.request.drc_run
+                    && self.document_state.abandon_pcb_drc(generation)
+                {
+                    self.refresh_panel_ctx();
+                }
+                (
+                    finished.request.ticket,
+                    finished.request.command.as_str().to_string(),
+                )
+            }
             _ => return,
         };
         self.document_state.agent_edit_landed();

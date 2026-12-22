@@ -353,9 +353,12 @@ Apply then runs:
    (after step 1 changed the board) leaves every footprint's link as it
    was.
 
-The schematic side is one undo step in the schematic; the board side, when
-there is one, is its own step in the board, and the links a further one
-(the two documents keep separate histories). On success the dialog closes and Messages says how many changes went each
+All three steps share one undo group (#4146): one Undo, on the board or on
+a sheet, takes the whole Apply back. A schematic side or links step refused
+after the board changed takes the board change back; when a lease on the
+board refuses that too, the message says the board keeps the change. A
+board-only Apply's group is named Compare Board with Schematic, one with a
+schematic side Back annotate. On success the dialog closes and Messages says how many changes went each
 way. Export report… writes the report, directions included, as plain text
 through the file port.
 
@@ -363,11 +366,11 @@ through the file port.
 
 `check_board_against_schematic` answers the same report as JSON, with an
 id for every row, and changes nothing; `apply_board_schematic_differences`
-takes rows by id to the board or to the schematic and runs this Apply (one
-board undo step, one schematic undo group, and the board links step when a
-part is added under a new uuid). `board_status` counts the same
-differences. Operands, answers and limits: [CLI.md](CLI.md), "Board against
-schematic" and "Board status".
+takes rows by id to the board or to the schematic and runs this Apply (the
+board step, the schematic entries and the board links step when a part is
+added under a new uuid, all in one undo group, #4146). `board_status`
+counts the same differences. Operands, answers and limits:
+[CLI.md](CLI.md), "Board against schematic" and "Board status".
 
 ### Footprint mismatches
 

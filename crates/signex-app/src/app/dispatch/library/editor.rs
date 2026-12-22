@@ -32,6 +32,8 @@ mod primitive_save_tests;
 mod primitive_write;
 mod project_local;
 #[cfg(test)]
+mod project_local_symbol_tests;
+#[cfg(test)]
 mod project_local_tests;
 #[cfg(test)]
 mod symbol_repair_save_tests;

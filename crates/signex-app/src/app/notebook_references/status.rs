@@ -199,14 +199,15 @@ fn sheet_summary(canvas: &CanvasSlot, marks: &NotebookBadges, i18n: &I18n) -> Op
 /// "Selected R7 · 3 notebook blocks" when the selection is one part the
 /// notebook writes about.
 fn selected_part_blocks(canvas: &CanvasSlot, badges: &[Badge], i18n: &I18n) -> Option<Localized> {
-    let objects = selected_objects(&canvas.selected);
+    let snapshot = canvas.active_snapshot()?;
+    // A parameter text counts with its part (#4070).
+    let objects = selected_objects(&snapshot.texts_with_their_parts(&canvas.selected));
     let [only] = objects.as_slice() else {
         return None;
     };
     if only.kind != SelectedKind::Symbol {
         return None;
     }
-    let snapshot = canvas.active_snapshot()?;
     let symbol = snapshot.symbols.iter().find(|s| s.uuid == only.uuid)?;
     let name = shown_designator(&canvas.designators, symbol);
     let count = badge_of(badges, &BadgeTarget::Part(name.to_string()))?.count();

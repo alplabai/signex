@@ -395,7 +395,7 @@ variant-manager-compare-footer =
        *[other] { $differences } differences
     } · parts { $from } → { $to }
 variant-manager-compare-close = Close
-# Settings... (mockup row 59, "Not-fitted parts on the canvas"): the
+# Settings… (mockup row 59, "Not-fitted parts on the canvas"): the
 # not-fitted style picker's heading, where it is opened from, the note under
 # its cards and its Close; each card's number, name and line, the NF mark of
 # the "Fitted, marked" preview, and the designator and value of the sample
@@ -796,7 +796,7 @@ project-fonts-replace = Replace with another font…
 project-fonts-show-texts = Show texts
 project-fonts-sheet-not-open = { $document } is not open; open it to change its texts
 project-fonts-no-texts = No text on { $document } uses { $family } now
-# Replace with another font... changes the family on every sheet of the
+# Replace with another font… changes the family on every sheet of the
 # project as one undo step (Caner, 2026-12-02, #3401 Q1); $sheets is how
 # many sheets changed.
 project-fonts-replaced = Texts in { $family } now use { $with } on { $sheets ->
@@ -846,7 +846,7 @@ project-fonts-no-installed-files = No font files of { $family } were found on th
 project-fonts-replace-why-shared = { $path } is also part of the open project { $project }, whose texts would change with it.
 project-fonts-replace-another-project = another project
 
-## Add installed font... (Caner, 2026-12-02, #3401 Q13): the picker of this
+## Add installed font… (Caner, 2026-12-02, #3401 Q13): the picker of this
 ## machine's font families. $why is the system's reason.
 project-fonts-picker-title = Add installed font
 project-fonts-picker-filter = Filter fonts

@@ -47,6 +47,8 @@ impl Signex {
         if self.refuse_if_project_leased(project_id, edit).is_some() {
             return;
         }
+        // A save that writes the value tells the extension (#3901).
+        self.note_extension_data_edit(project_id, &extension);
         let command = ProjectExtensionCommand {
             extension,
             value: Some(value),

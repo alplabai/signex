@@ -10,6 +10,7 @@
 use iced::Task;
 
 use super::ExtensionId;
+use super::requester::{Requester, stamped};
 use crate::app::{Message, OverlayMsg, PreferencesMsg};
 use crate::panels::PanelKind;
 use crate::preferences::PrefMsg;
@@ -19,8 +20,20 @@ use crate::preferences::PrefMsg;
 /// for an agent, read when it was called, so a message the task sends later
 /// keeps it. `owner` is the extension whose `update` returned it.
 pub(crate) fn guard(task: Task<Message>, from_agent: bool, owner: &ExtensionId) -> Task<Message> {
+    guard_for(task, Requester::from_agent_flag(from_agent), owner)
+}
+
+/// [`guard`] for an `update` that ran for `requester` (#4045): each
+/// `Message::Extension` the task sends carries that requester too, so a
+/// request the extension passes to itself keeps it.
+pub(crate) fn guard_for(
+    task: Task<Message>,
+    requester: Requester,
+    owner: &ExtensionId,
+) -> Task<Message> {
     let owner = owner.clone();
-    task.map(move |message| screen(message, from_agent, &owner))
+    let from_agent = !requester.is_person();
+    task.map(move |message| stamped(screen(message, from_agent, &owner), requester))
 }
 
 /// One message of an extension's task, as the application runs it.

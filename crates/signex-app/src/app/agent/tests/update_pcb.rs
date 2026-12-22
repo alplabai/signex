@@ -134,7 +134,9 @@ fn the_persons_open_of_a_board_opening_behind_brings_it_to_the_front() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
     let path = write_board(dir.path());
-    let _read = app.open_board_behind(path.clone()).expect("opened behind");
+    let _read = app
+        .open_document_behind(path.clone(), false)
+        .expect("opened behind");
     assert!(app.document_state.pending_opens.is_behind(&path));
     let _none = app
         .open_path_reported(path.clone())
@@ -156,7 +158,9 @@ fn a_behind_open_of_a_board_the_person_is_opening_leaves_it_in_front() {
         .open_path_reported(path.clone())
         .expect("the person's open");
     assert!(app.document_state.pending_opens.contains(&path));
-    let _none = app.open_board_behind(path.clone()).expect("opened behind");
+    let _none = app
+        .open_document_behind(path.clone(), false)
+        .expect("opened behind");
     assert!(
         !app.document_state.pending_opens.is_behind(&path),
         "the person's open stays in front"
@@ -170,8 +174,12 @@ fn a_second_behind_open_of_a_board_opening_behind_keeps_it_behind() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
     let path = write_board(dir.path());
-    let _read = app.open_board_behind(path.clone()).expect("opened behind");
-    let _none = app.open_board_behind(path.clone()).expect("again behind");
+    let _read = app
+        .open_document_behind(path.clone(), false)
+        .expect("opened behind");
+    let _none = app
+        .open_document_behind(path.clone(), false)
+        .expect("again behind");
     assert!(app.document_state.pending_opens.is_behind(&path));
 }
 
@@ -188,7 +196,9 @@ fn a_board_opened_behind_keeps_the_persons_active_project() {
     let theirs = other.id;
     app.document_state.projects.push(other);
     app.document_state.active_project = Some(theirs);
-    let _read = app.open_board_behind(path).expect("opened behind");
+    let _read = app
+        .open_document_behind(path, false)
+        .expect("opened behind");
     assert_eq!(app.document_state.active_project, Some(theirs));
 }
 
@@ -220,7 +230,7 @@ fn a_behind_open_landing_on_a_parked_board_adds_its_tab_behind() {
     app.document_state
         .park_pcb_board(path.clone(), signex_engine::pcb::BoardEngine::new(empty, 1));
     assert!(app.document_state.pending_opens.insert(path.clone()));
-    app.document_state.pending_opens.mark_behind(&path);
+    app.document_state.pending_opens.mark_behind(&path, false);
     let (active, tabs) = (app.document_state.active_tab, app.document_state.tabs.len());
     board_read_landed(&mut app, &path, None);
     assert!(app.has_tab_for(&path), "the parked board's tab is added");
@@ -246,7 +256,7 @@ fn a_behind_open_through_a_symlink_to_an_open_board_leaves_the_active_tab() {
         .set_real_path(held.clone(), real.clone());
     let link = dir.path().join("link.snxpcb");
     assert!(app.document_state.pending_opens.insert(link.clone()));
-    app.document_state.pending_opens.mark_behind(&link);
+    app.document_state.pending_opens.mark_behind(&link, false);
     let (active, tabs) = (app.document_state.active_tab, app.document_state.tabs.len());
     assert_ne!(
         app.document_state.tabs[active].path, held,

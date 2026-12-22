@@ -50,6 +50,8 @@ fn dock_message_runs_in_window(message: &crate::dock::DockMessage) -> bool {
         // An extension's own message: it acts on no sheet.
         | D::Extension(..)
         | D::ScopedToWindow(..) => false,
+        // The pointer over an extension panel's body: no sheet either.
+        D::ExtensionPanelPointerEntered(..) | D::ExtensionPanelPointerLeft(..) => false,
     }
 }
 

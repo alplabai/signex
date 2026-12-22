@@ -152,6 +152,7 @@ fn add_part(part: &NewPart<'_>, at: Point) -> Vec<Command> {
         is_power: false,
         ref_text: None,
         val_text: None,
+        field_texts: Vec::new(),
         fields_autoplaced: false,
         fields_user_placed: false,
         dnp: false,

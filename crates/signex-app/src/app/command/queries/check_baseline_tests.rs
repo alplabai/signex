@@ -78,8 +78,10 @@ fn answer(
             document: scope.clone(),
             scope,
             baseline,
+            drc_run: None,
         },
         report: Arc::new(Ok(report)),
+        drc_run: None,
     };
     match app.check_answer(&finished) {
         CommandOutcome::Answered(value) => value,

@@ -126,9 +126,20 @@ impl Signex {
         let owed = |path: &std::path::PathBuf| undo || recorded.undone.contains(path);
         let (mut sheets, mut boards, mut blocked, mut skipped) =
             (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        // #4146: a member holds the group as one run of steps on top, all
+        // of which move; a later step between them blocks like one on top.
+        let split = |top: usize, all: usize| undo && top < all;
         for path in &recorded.live {
             match self.document_state.engines.get(path) {
-                Some(engine) if direction.top(engine) == Some(group) => sheets.push(path.clone()),
+                Some(engine)
+                    if direction.top(engine) == Some(group)
+                        && !split(
+                            engine.undo_group_top_len(group),
+                            engine.undo_group_len(group),
+                        ) =>
+                {
+                    sheets.push(path.clone())
+                }
                 // A redo with no history at all: reopened, not edited.
                 Some(engine)
                     if (undo && engine.has_undo_group(group))
@@ -152,7 +163,11 @@ impl Signex {
             } else {
                 engine.next_redo_group()
             };
-            if top == Some(group) {
+            let whole = !split(
+                engine.undo_group_top_len(group),
+                engine.undo_group_len(group),
+            );
+            if top == Some(group) && whole {
                 boards.push(path.clone());
             } else if (undo && engine.has_undo_group(group)) || (!undo && owed(path)) {
                 blocked.push(path.clone());
@@ -184,16 +199,16 @@ impl Signex {
             let Some(engine) = self.document_state.engines.get_mut(path) else {
                 continue;
             };
-            match if undo { engine.undo() } else { engine.redo() } {
-                Ok(Some(pair)) => {
+            match step_sheet_run(engine, group, direction) {
+                Ok(Some(patch)) => {
                     moved.push(path.clone());
                     // Undo/redo can bring back an older embedded library symbol.
                     self.library.drift.check_pending = true;
                     if active.as_ref() == Some(path) {
-                        active_patch = Some(pair.document);
+                        active_patch = Some(patch);
                     } else {
                         self.document_state.sync_history_dirty(path);
-                        self.repaint_member_sheet(path, pair.document);
+                        self.repaint_member_sheet(path, patch);
                     }
                 }
                 Ok(None) => {}
@@ -204,7 +219,7 @@ impl Signex {
             }
         }
         for path in &boards {
-            if self.step_board_once(path, undo) {
+            if self.step_board_run(path, group, undo) {
                 moved.push(path.clone());
             }
         }
@@ -216,4 +231,59 @@ impl Signex {
         self.refresh_panel_ctx();
         true
     }
+
+    /// Undo (`undo`) or redo every step of `group` on top of the board at
+    /// `path` (#4146): a command that made several board steps moves as one.
+    /// Whether any moved.
+    fn step_board_run(
+        &mut self,
+        path: &std::path::Path,
+        group: signex_engine::UndoGroupId,
+        undo: bool,
+    ) -> bool {
+        step_board_run(self, path, group, undo)
+    }
+}
+
+fn step_board_run(
+    app: &mut Signex,
+    path: &std::path::Path,
+    group: signex_engine::UndoGroupId,
+    undo: bool,
+) -> bool {
+    let mut moved = false;
+    loop {
+        let top = app.document_state.board_engine(path).and_then(|engine| {
+            if undo {
+                engine.next_undo_group()
+            } else {
+                engine.next_redo_group()
+            }
+        });
+        if top != Some(group) || !app.step_board_once(path, undo) {
+            return moved;
+        }
+        moved = true;
+    }
+}
+
+/// Undo or redo every entry of `group` on top of `engine`'s stack in
+/// `direction` (#4146): the patches of all of them, `None` when none moved.
+pub(super) fn step_sheet_run(
+    engine: &mut signex_engine::Engine,
+    group: signex_engine::UndoGroupId,
+    direction: StepDirection,
+) -> Result<Option<signex_engine::DocumentPatch>, signex_engine::EngineError> {
+    let mut patch: Option<signex_engine::DocumentPatch> = None;
+    while direction.top(engine) == Some(group) {
+        let stepped = match direction {
+            StepDirection::Undo => engine.undo()?,
+            StepDirection::Redo => engine.redo()?,
+        };
+        let Some(pair) = stepped else {
+            break;
+        };
+        patch = Some(patch.map_or(pair.document, |sum| sum | pair.document));
+    }
+    Ok(patch)
 }

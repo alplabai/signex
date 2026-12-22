@@ -55,7 +55,7 @@ pub(super) fn restore_board(
             )));
         }
     };
-    let label = format!("Agent: restore_revisions on {}", file_name(path));
+    let label = super::step_label::command_on("restore_revisions", &file_name(path));
     let step = CheckedStep {
         label: &label,
         expected_revision: engine.revision(),

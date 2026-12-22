@@ -145,14 +145,7 @@ pub(crate) fn view<'a>(
     }
 
     let footer = footer_strip(
-        vec![
-            // An accent text link, not a bordered button (mockup row 131).
-            button(text(t!(i18n, ids::LIBRARY_PRIMITIVE_PICKER_BROWSE)).size(TS.body))
-                .padding([SP.xs, SP.m])
-                .style(crate::kit::link(tokens))
-                .on_press(msg(PrimitivePickerMsg::Browse))
-                .boxed(),
-        ],
+        vec![browse_button(tokens, i18n)],
         vec![
             cancel_btn(
                 t!(i18n, ids::DIALOG_BUTTON_CANCEL),
@@ -177,6 +170,33 @@ pub(crate) fn view<'a>(
     .style(crate::styles::modal_card(tokens))
     .clip(true)
     .boxed()
+}
+
+/// "Browse filesystem…" at the footer's left (mockup row 131, `.btn
+/// quiet`): a folder glyph and the label in the secondary ink, no border
+/// and no fill at rest, the hover wash.
+fn browse_button<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, LibraryMessage> {
+    let ink = crate::styles::ti(tokens.text_secondary);
+    let glyph = crate::styles::tinted_glyph(
+        crate::icons::icon_dd_folder(signex_types::theme::ThemeId::DEFAULT),
+        TS.body,
+        ink,
+    );
+    let face = row![
+        glyph,
+        text(t!(i18n, ids::LIBRARY_PRIMITIVE_PICKER_BROWSE))
+            .size(TS.body)
+            .color(ink),
+    ]
+    .spacing(crate::kit::metrics::BUTTON_GAP)
+    .align_y(iced::Alignment::Center);
+    let size = crate::kit::button::size(false);
+    button(crate::kit::button::centred(face))
+        .height(size.height)
+        .padding(size.padding)
+        .style(crate::kit::ghost(tokens))
+        .on_press(msg(PrimitivePickerMsg::Browse))
+        .boxed()
 }
 
 /// The highlighted choice, while the list shows its row.
@@ -516,6 +536,39 @@ mod tests {
         picker.selection.highlight(choice);
         assert!(shown_highlight(&shown, &picker).is_some());
         assert!(shown_highlight(&[], &picker).is_none(), "filtered out");
+    }
+
+    /// Mockup row 131: Browse filesystem… is a quiet button led by a folder
+    /// glyph, so its label starts a glyph's width inside the button, and a
+    /// press browses, in both Graphite themes.
+    #[test]
+    fn browse_is_a_quiet_button_led_by_a_folder_glyph() {
+        let i18n = I18n::en_us_ref();
+        let label = t!(i18n, ids::LIBRARY_PRIMITIVE_PICKER_BROWSE).into_string();
+        let window = iced::Size::new(400.0, 60.0);
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = signex_types::theme::theme_tokens(id);
+            let texts = crate::layout_probe::lay_out_texts(browse_button(&tokens, i18n), window);
+            let words = crate::layout_probe::find(&texts, &label).bounds;
+            let frames = crate::layout_probe::lay_out_frames(browse_button(&tokens, i18n), window);
+            let face = crate::layout_probe::frame_around(&frames, words);
+            assert!(
+                words.x - face.x >= TS.body,
+                "{id:?}: the glyph comes first: {words:?} in {face:?}"
+            );
+            let sent = crate::layout_probe::messages_on_click(
+                browse_button(&tokens, i18n),
+                window,
+                &label,
+            );
+            assert!(
+                matches!(
+                    sent.as_slice(),
+                    [LibraryMessage::PrimitivePicker(PrimitivePickerMsg::Browse)]
+                ),
+                "{id:?}: {sent:?}"
+            );
+        }
     }
 
     /// The titles read the catalog.

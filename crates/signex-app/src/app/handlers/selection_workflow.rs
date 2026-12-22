@@ -39,7 +39,9 @@ pub(crate) fn selection_filter_of(
         SelectedKind::ChildSheet | SelectedKind::SheetPin => SelectionFilter::SheetSymbols,
         SelectedKind::Label => SelectionFilter::NetLabels,
         SelectedKind::TextNote => SelectionFilter::Texts,
-        SelectedKind::SymbolRefField | SelectedKind::SymbolValField => SelectionFilter::Parameters,
+        SelectedKind::SymbolRefField
+        | SelectedKind::SymbolValField
+        | SelectedKind::SymbolParamField => SelectionFilter::Parameters,
         SelectedKind::Drawing => SelectionFilter::DrawingObjects,
         SelectedKind::Junction
         | SelectedKind::NoConnect
@@ -151,6 +153,12 @@ fn valid_selection_items(
 ) -> Vec<signex_types::schematic::SelectedItem> {
     use signex_types::schematic::SelectedKind;
 
+    // A part's parameter texts (#4070) are selected by their own ids.
+    let parameter_texts = (snapshot.symbols.iter())
+        .flat_map(|s| s.field_texts.iter())
+        .map(|t| {
+            signex_types::schematic::SelectedItem::new(t.uuid, SelectedKind::SymbolParamField)
+        });
     let valid_items: std::collections::HashSet<_> = all_selectable_items(snapshot)
         .into_iter()
         .flat_map(|item| match item.kind {
@@ -161,6 +169,7 @@ fn valid_selection_items(
             ],
             _ => vec![item],
         })
+        .chain(parameter_texts)
         .collect();
 
     items

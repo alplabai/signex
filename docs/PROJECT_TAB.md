@@ -630,7 +630,9 @@ default, `annotate_undo_effective`, `numbering` `continuous` /
 `present` / `absent` / `unknown`, `pending_commits`) and the requirements:
 `requirements` (each entry as stored), `unreadable` (`index`, `reason` of
 each entry this build cannot read) and `list_unreadable`, and the fonts:
-`fonts` (the list as stored) and `fonts_unreadable`.
+`fonts` (the list as stored) and `fonts_unreadable`. A run attached to the
+app is told only the `libraries` whose path is inside its folders (#4054,
+[CLI.md](CLI.md)).
 
 Each edit runs the tab's own commit path and answers with its section plus
 `changed` (false when nothing changed, as for a move at the end of the

@@ -104,6 +104,39 @@ fn an_attachment_is_found_on_the_page_its_figure_prints_on() {
     assert_eq!(notebook.page_of_figure(0, ""), None);
 }
 
+/// #4016: an uncaptioned image figure the Outline does not count (as a
+/// Python cell's plot is) before an uncaptioned attachment: the
+/// attachment's row reads its own page, never the plot's.
+#[test]
+fn an_uncaptioned_attachment_is_not_given_an_uncounted_plots_page() {
+    let text = format!(
+        "{PACKAGE_IMPORT}\n\
+         = Bring-up\n\
+         #{{ let plot = figure; plot(kind: image, rect(width: 1cm)) }}\n\
+         #pagebreak()\n\
+         #attachment(\"scope/ripple.csv\")\n"
+    );
+    let mut sources = NotebookSources::new(FILE, text);
+    sources.insert("attachments/scope/ripple.csv", "t,v\n0,1\n1,2\n");
+    let compilation = compile_with_inputs(&sources, &CompileOptions::default(), &[]);
+    assert!(!compilation.has_errors(), "{:?}", compilation.diagnostics);
+    let notebook = compilation.notebook.expect("pages");
+    assert_eq!(notebook.page_count(), 2);
+    let outline = crate::outline(&sources);
+    assert!(outline.figures.is_empty(), "the plot is not an outline row");
+    let attachment = &outline.attachments[0];
+    assert_eq!((attachment.number, attachment.caption.as_str()), (1, ""));
+    // By figure ordinal the plot's page would be read.
+    assert_eq!(notebook.page_of_figure(1, ""), Some(0));
+    assert_eq!(
+        notebook.page_of_attachment(0, &attachment.file),
+        Some(1),
+        "page 2, 0-based"
+    );
+    assert_eq!(notebook.page_of_attachment(0, "scope/other.csv"), None);
+    assert_eq!(notebook.page_of_attachment(1, &attachment.file), None);
+}
+
 #[test]
 fn a_click_inside_a_word_maps_to_its_source_line() {
     let notebook = preview(&[]);

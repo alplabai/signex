@@ -90,10 +90,18 @@ fn view_status_bar(app: &Signex, window_id: iced::window::Id) -> Element<'_, Mes
     let (cursor_x, cursor_y) = app.status_cursor(window_id);
     let grid = app.status_grid(window_id);
     let symbol = app.status_symbol_path(window_id);
+    // A parameter text counts with its part (#4070).
+    let canvas = app.interaction_state.canvas_for_window(window_id);
+    let by_part: Vec<signex_types::schematic::SelectedItem> = match canvas.active_snapshot() {
+        Some(sheet) if symbol.is_none() => sheet.texts_with_their_parts(&canvas.selected),
+        _ => Vec::new(),
+    };
     let selected: &[signex_types::schematic::SelectedItem] = if symbol.is_some() {
         &[]
+    } else if canvas.active_snapshot().is_some() {
+        &by_part
     } else {
-        &app.interaction_state.canvas_for_window(window_id).selected
+        &canvas.selected
     };
     let activity = app.status_activity(window_id);
     let focused_pin = if symbol.is_some() {

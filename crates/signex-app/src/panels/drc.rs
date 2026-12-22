@@ -26,6 +26,8 @@ pub struct DrcRow {
     pub required_mm: String,
     /// Over a maximum rather than under a minimum (a track width).
     pub over_maximum: bool,
+    /// Where, in the edit frame: from the board origin, Y up, as the status
+    /// bar shows the cursor (#4104). A click finds the finding by `index`.
     pub x_mm: String,
     pub y_mm: String,
     /// The first copper layer the two items share.
@@ -48,6 +50,9 @@ pub struct DrcRow {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct DrcPanel {
     pub running: bool,
+    /// The run in flight is a command client's `check_drc`: Run DRC
+    /// supersedes it instead of waiting (#4093).
+    pub by_check: bool,
     /// A report exists for this board.
     pub ran: bool,
     /// When that report's check finished, local time as the status bar
@@ -95,6 +100,14 @@ pub struct DrcPanel {
     pub waive_draft: Option<super::DrcWaiveDraft>,
     /// The board's copper by stack place: the names of its layers (#2569).
     pub copper: CopperOrder,
+}
+
+impl DrcPanel {
+    /// Whether Run DRC waits: only for a Run DRC of the board in flight,
+    /// as `Signex::pcb_drc_running` decides.
+    pub fn run_drc_waits(&self) -> bool {
+        self.running && !self.by_check
+    }
 }
 
 /// The name of a copper layer of `drc`'s board, from the shared layer-name

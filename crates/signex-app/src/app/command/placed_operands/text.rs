@@ -9,9 +9,10 @@ use serde_json::json;
 use signex_engine::TextTarget;
 use signex_types::schematic::{SchematicSheet, SelectedItem, SelectedKind};
 
-use super::super::CommandArgs;
 use super::super::placement_operands::{run_edit, text};
-use super::{Placed, PlacedRefusal, Ran, answered};
+use super::super::{CommandArgs, CommandOutcome, OperandValue};
+use super::text_nets::{regroup_json, regroup_refusal};
+use super::{Placed, PlacedRefusal, Ran};
 use crate::app::Signex;
 use crate::app::mutation_gateway::MutationOutcome as Applied;
 
@@ -69,7 +70,21 @@ pub(in crate::app::command) fn set_object_text(app: &mut Signex, args: &CommandA
                 .ok_or("no schematic is open")?;
             text_target(engine.document(), item, &field)?
         };
-        answered(app.set_object_text(item, target, &value))
+        // A rename that joins or splits nets needs `allow_merge`, as a
+        // placement that does (#4068).
+        let regroup = app.rename_regroup(target, &value);
+        if let Some(regroup) = &regroup
+            && !matches!(args.operand("allow_merge"), Some(OperandValue::Bool(true)))
+        {
+            return Err(regroup_refusal(target, &value, regroup));
+        }
+        let mut answer = app
+            .set_object_text(item, target, &value)
+            .map_err(|refusal| refusal.reason)?;
+        if let Some(regroup) = &regroup {
+            answer["regrouped"] = regroup_json(regroup);
+        }
+        Ok(CommandOutcome::Answered(answer))
     })
 }
 
@@ -118,9 +133,13 @@ fn set_object_text_body(
                     "a designator is set on the sheet in view, whose placement it names",
                 ));
             }
-            let commands = app.designator_edit_commands(symbol, value.to_string());
+            let commands = app
+                .designator_edit_commands(symbol, value.to_string())
+                .map_err(|why| PlacedRefusal {
+                    reason: format!("the designator cannot be written on this sheet: {why}"),
+                    logged: true,
+                })?;
             if commands.is_empty() {
-                // `designator_edit_commands` said why in Messages.
                 return Err(PlacedRefusal {
                     reason: "the designator cannot be written on this sheet".into(),
                     logged: true,

@@ -138,8 +138,8 @@ fn an_item_whose_text_changes_keeps_its_width_and_its_neighbours_stay() {
 }
 
 /// From 1920 px down to 480 px the item keeps its text only while the
-/// search field keeps at least 330 px; once the text goes it never comes
-/// back, and the item is its square.
+/// search field keeps at least 330 px or the search is its button (#4153);
+/// once the text goes it never comes back, and the item is its square.
 #[test]
 fn the_collapsed_square_is_unaffected_and_the_budget_holds() {
     let (mut app, _long) = app();
@@ -150,9 +150,11 @@ fn the_collapsed_square_is_unaffected_and_the_budget_holds() {
         let sizes = app.title_bar_item_sizes(None);
         if sizes.with_text() {
             assert!(!collapsed, "the text came back at {width}");
+            // Beside the search button the text may stay (#4153).
             let slot = app.chrome_search_slot();
             assert!(
-                matches!(slot, SearchSlot::Field { w, .. } if w >= SEARCH_TEXT_MIN_W),
+                matches!(slot, SearchSlot::Field { w, .. } if w >= SEARCH_TEXT_MIN_W)
+                    || matches!(slot, SearchSlot::Button { .. }),
                 "the field shrank while the item kept its text at {width}: {slot:?}"
             );
         } else {

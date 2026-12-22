@@ -86,8 +86,37 @@ pub(in crate::app::view) fn menu_card<'a>(
     tokens: &'a signex_types::theme::ThemeTokens,
     ui_family: &str,
 ) -> MenuCard<'a> {
-    let metrics = MenuMetrics::GRAPHITE;
-    let width = metrics.fitted_width(&entries, f32::MAX, ui_family);
+    menu_card_at_least(entries, tokens, ui_family, MenuMetrics::GRAPHITE.min_width)
+}
+
+/// The Graphite menu look fitting its cards from `min_width` up, for a menu
+/// the mockup draws at its own width (the grid picker's 220 px).
+pub(in crate::app::view) fn metrics_at_least(min_width: f32) -> MenuMetrics {
+    MenuMetrics {
+        min_width,
+        ..MenuMetrics::GRAPHITE
+    }
+}
+
+/// Width of the card [`menu_card_at_least`] draws for `entries`.
+pub(in crate::app::view) fn card_width(
+    entries: &[DropdownEntry<Message>],
+    ui_family: &str,
+    min_width: f32,
+) -> f32 {
+    metrics_at_least(min_width).fitted_width(entries, f32::MAX, ui_family)
+}
+
+/// [`menu_card`] with the card at least `min_width` wide (and fitted to its
+/// labels past that).
+pub(in crate::app::view) fn menu_card_at_least<'a>(
+    entries: Vec<DropdownEntry<Message>>,
+    tokens: &'a signex_types::theme::ThemeTokens,
+    ui_family: &str,
+    min_width: f32,
+) -> MenuCard<'a> {
+    let metrics = metrics_at_least(min_width);
+    let width = card_width(&entries, ui_family, min_width);
     // The flyout's first row lines up with the launcher: its top is one
     // card padding above the launcher's top.
     let flyout_offset = metrics

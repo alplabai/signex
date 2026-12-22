@@ -140,6 +140,15 @@ pub fn secondary(
     bordered(tokens, Radii::GRAPHITE.button)
 }
 
+/// A button faced like a field: the field fill, the border hairline and the
+/// control radius at rest, the hover wash over the fill. For a field
+/// collapsed to its icon, so both states read as the same control.
+pub fn field_faced(
+    tokens: &ThemeTokens,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    bordered(tokens, Radii::GRAPHITE.control)
+}
+
 /// `.btn.sm`: [`secondary`] with the small radius.
 pub fn small(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     bordered(tokens, Radii::GRAPHITE.small)
@@ -657,6 +666,23 @@ mod tests {
             assert_eq!(sm.background, fill(r.field), "{id:?}");
             assert_eq!(sm.border.radius, Radii::GRAPHITE.small.into(), "{id:?}");
             let hot = secondary(&t)(&Theme::Dark, button::Status::Hovered);
+            assert_ne!(hot.background, s.background, "{id:?}");
+        }
+    }
+
+    /// #4153: a field-faced button at rest is the field frame (its fill,
+    /// border hairline and control radius); hover washes the fill.
+    #[test]
+    fn a_field_faced_button_rests_as_the_field_frame() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let s = active(field_faced(&t));
+            let frame = crate::styles::field(&t, false)(&Theme::Dark);
+            assert_eq!(s.background, frame.background, "{id:?}");
+            assert_eq!(s.border, frame.border, "{id:?}");
+            assert_eq!(s.border.width, metrics::FIELD_BORDER, "{id:?}");
+            assert_eq!(s.border.radius, Radii::GRAPHITE.control.into(), "{id:?}");
+            let hot = field_faced(&t)(&Theme::Dark, button::Status::Hovered);
             assert_ne!(hot.background, s.background, "{id:?}");
         }
     }

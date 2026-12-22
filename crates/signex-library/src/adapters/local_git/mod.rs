@@ -619,8 +619,12 @@ use row_edit::RowChange;
 #[cfg(test)]
 mod write_oracle_tests;
 
+mod insert_part;
 #[cfg(test)]
 mod insert_row_tests;
+pub use insert_part::{NewPartFiles, part_primitives};
+#[cfg(test)]
+mod insert_part_tests;
 mod plain_token;
 #[cfg(test)]
 mod plain_token_tests;

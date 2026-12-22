@@ -178,3 +178,38 @@ fn marks_set_under_one_key_rule_are_found_and_dropped_under_the_next() {
     folds.set(true);
     assert_eq!(marks.on(sheet, &doc_key).count(), 0, "dropped on close");
 }
+
+/// #3896: a ghost mark is one of the layer's marks: set with the live ones,
+/// handed to the canvas with its last outline, and cleared with them.
+#[test]
+fn a_ghost_mark_is_set_and_drawn_with_the_layer_and_cleared_with_it() {
+    let mut points = ExtensionPoints::new(id("sample"));
+    let layer = points.canvas_marks.add("ext.sample.review").expect("added");
+    let marks: &mut CanvasMarks = &mut points.canvas_marks;
+    let doc_key = |path: &Path| path.display().to_string();
+    let sheet = Path::new("/p/a.snxsch");
+    let gone = MarkAnchor::Ghost {
+        min_x_mm: 1.0,
+        min_y_mm: 2.0,
+        max_x_mm: 3.0,
+        max_y_mm: 4.0,
+    };
+    let ghost = CanvasMark::new(gone, MarkStyle::Outline, MarkTone::Warning);
+    let (key, set) = change(layer.set(sheet, vec![dot(1.0), ghost.clone()]));
+    assert!(marks.apply(key, &set, &doc_key));
+
+    let held: Vec<CanvasMark> = marks.on(sheet, &doc_key).cloned().collect();
+    assert_eq!(held, [dot(1.0), ghost], "held with the live mark");
+    let i18n = signex_i18n::I18n::en_us();
+    let drawn = crate::canvas_marks::inputs(&held, &i18n);
+    assert_eq!(drawn.len(), 2, "both reach the canvas: {drawn:?}");
+    assert_eq!(drawn[1].anchor, gone, "with its last outline");
+
+    let (key, cleared) = change(layer.clear(sheet));
+    assert!(marks.apply(key, &cleared, &doc_key));
+    assert_eq!(
+        marks.on(sheet, &doc_key).count(),
+        0,
+        "cleared with the rest"
+    );
+}

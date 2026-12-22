@@ -2,11 +2,11 @@
 //! nesting, the cross-sheet join and the golden netlist of the fixture.
 
 use super::*;
-use crate::build_netlist;
 use crate::harness_fixture::{
     bridge, carry_fixture_netlist, connector, connectors, fixture_netlist, golden_text,
     harness_wire, mcu, mcu_through_bridge, place_part, sensor, stitch, wire,
 };
+use crate::{ProjectNetlist, build_netlist};
 use signex_types::schematic::{Label, LabelType, SchematicSheet};
 
 fn pt(x: f64, y: f64) -> Point {
@@ -301,4 +301,72 @@ fn a_point_on_a_harness_wire_is_on_the_harness() {
     assert!(on_harness(&s, &pt(0.0, 0.0)));
     assert!(on_harness(&s, &pt(5.0, 0.0)));
     assert!(!on_harness(&s, &pt(5.0, 1.0)));
+}
+
+/// #4061: a top sheet whose two sheet symbols' typed `SPI_BUS` entries are
+/// joined by a harness wire alone, no connector; the second entry typed
+/// `ty_b`. Its children are [`sensor`] (U1) and a copy of it with U2.
+fn two_sensors(ty_b: &str) -> ProjectNetlist {
+    let mut top = SchematicSheet {
+        paper_size: "A4".into(),
+        ..Default::default()
+    };
+    let (a, b) = (pt(40.0, 20.0), pt(80.0, 20.0));
+    let typed = crate::harness_fixture::typed_sheet_symbol;
+    typed(&mut top, "sensor", "sensor.snxsch", "SPI_BUS", "SPI_BUS", a);
+    typed(&mut top, "sensor_b", "sensor_b.snxsch", "SPI_BUS", ty_b, b);
+    top.harness.wires.push(harness_wire(a, b));
+    let mut other = sensor();
+    for symbol in other.symbols.iter_mut().filter(|s| s.reference == "U1") {
+        symbol.reference = "U2".into();
+    }
+    stitch(
+        top,
+        vec![("sensor.snxsch", sensor()), ("sensor_b.snxsch", other)],
+    )
+}
+
+/// The terminals of the net holding `reference.pin`, as `R.p`.
+fn net_of(netlist: &ProjectNetlist, reference: &str, pin: &str) -> Vec<String> {
+    let net = netlist
+        .netlist
+        .nets
+        .iter()
+        .find(|n| {
+            n.terminals
+                .iter()
+                .any(|t| t.reference == reference && t.pin == pin)
+        })
+        .unwrap_or_else(|| panic!("{reference}.{pin} is on a net"));
+    let mut pins: Vec<String> = net
+        .terminals
+        .iter()
+        .map(|t| format!("{}.{}", t.reference, t.pin))
+        .collect();
+    pins.sort();
+    pins
+}
+
+#[test]
+fn a_harness_wire_between_two_typed_sheet_entries_joins_their_children() {
+    let stitched = two_sensors("SPI_BUS");
+    // SCK, MOSI, MISO and CS each join U1 to U2 by entry name.
+    for pin in ["1", "2", "3", "4"] {
+        assert_eq!(
+            net_of(&stitched, "U1", pin),
+            [format!("U1.{pin}"), format!("U2.{pin}")],
+            "pin {pin}"
+        );
+    }
+}
+
+#[test]
+fn two_typed_sheet_entries_of_different_types_are_not_joined() {
+    let stitched = two_sensors("UART");
+    for pin in ["1", "2", "3", "4"] {
+        assert!(
+            !net_of(&stitched, "U1", pin).contains(&format!("U2.{pin}")),
+            "pin {pin}"
+        );
+    }
 }

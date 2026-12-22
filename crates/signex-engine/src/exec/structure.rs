@@ -115,13 +115,9 @@ impl Engine {
                 }
                 symbol.position.x = x;
                 symbol.position.y = y;
-                if let Some(rt) = symbol.ref_text.as_mut() {
-                    rt.position.x += dx;
-                    rt.position.y += dy;
-                }
-                if let Some(vt) = symbol.val_text.as_mut() {
-                    vt.position.x += dx;
-                    vt.position.y += dy;
+                for text in symbol.part_texts_mut() {
+                    text.position.x += dx;
+                    text.position.y += dy;
                 }
                 let patch_pair = PatchPair {
                     semantic: SemanticPatch::SelectionMoved,

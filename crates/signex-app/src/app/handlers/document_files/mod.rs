@@ -30,6 +30,7 @@ mod instance_note;
 mod lfs_skipped_tests;
 pub(crate) mod new_project;
 mod open;
+mod open_behind;
 mod open_read;
 #[cfg(test)]
 mod open_read_tests;

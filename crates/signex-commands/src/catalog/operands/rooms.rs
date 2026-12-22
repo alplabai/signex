@@ -36,16 +36,30 @@ pub const ARRANGE_ROOM: &[Operand] = &[
     required("document", OperandKind::Document),
     required("room", OperandKind::Text),
 ];
+/// `set_board_room`: the room by name or uuid; its new outline by two
+/// corners (`start`, `end`) or by its `corners`, in the board's frame; and
+/// whether it is `locked`. `dry_run` only reports.
+pub const SET_BOARD_ROOM: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("room", OperandKind::Text),
+    optional("start", OperandKind::Point),
+    optional("end", OperandKind::Point),
+    optional("corners", OperandKind::Text),
+    optional("locked", OperandKind::Bool),
+    optional("dry_run", OperandKind::Bool),
+];
 /// `auto_place`: the `rooms` to place by name or uuid, comma separated
 /// (every room when left out), the priority `weights`
 /// (`connection:3,thermal:1,separation:2,edges:5`), the gaps hot parts
 /// (`thermal_gap`) and noisy and sensitive parts (`separation_gap`) keep,
-/// and `dry_run`.
+/// the `marks` of parts for this run only (`U3:hot,U5:quiet`), and
+/// `dry_run`.
 pub const AUTO_PLACE: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("rooms", OperandKind::Text),
     optional("weights", OperandKind::Text),
     optional("thermal_gap", OperandKind::Length),
     optional("separation_gap", OperandKind::Length),
+    optional("marks", OperandKind::Text),
     optional("dry_run", OperandKind::Bool),
 ];

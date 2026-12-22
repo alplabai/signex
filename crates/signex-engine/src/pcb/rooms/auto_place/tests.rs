@@ -281,6 +281,74 @@ fn roles_come_from_the_placement_property_and_connector_designators() {
     assert!(!roles[2].connector, "a jumper is no connector");
 }
 
+/// The roles `words` (comma separated) of part `n`, as a mark names them.
+fn marked(n: u128, words: &str) -> (Uuid, PartRoles) {
+    let mut roles = PartRoles::default();
+    for word in words.split(',') {
+        assert!(roles.set(word), "{word} is a role");
+    }
+    (id(n), roles)
+}
+
+#[test]
+fn marks_count_as_the_weight_says_and_for_the_run_only() {
+    // Neither part has a `Placement` property: only the marks make them hot.
+    let parts = vec![
+        part(1, "U1", (5.0, 35.0), 0, "", false),
+        part(9, "U9", (12.0, 15.0), 0, "", true),
+    ];
+    let b = board((10.0, 10.0, 40.0, 10.0), parts);
+    let gap = |options: AutoPlaceOptions| {
+        let (after, _) = placed(&b, &options);
+        score::box_gap(&box_of(&after, 1), &box_of(&after, 9))
+    };
+    let marks = vec![marked(1, "hot"), marked(9, "hot")];
+    let with = |weight: f64| {
+        gap(AutoPlaceOptions {
+            marks: marks.clone(),
+            ..only(Priority::Thermal, weight)
+        })
+    };
+    let unmarked = gap(only(Priority::Thermal, 1.0));
+    assert!(with(1.0) > unmarked, "the marks push the hot parts apart");
+    assert!(with(1.0) >= DEFAULT_THERMAL_GAP_MM - 1e-6, "{}", with(1.0));
+    assert_eq!(with(0.0), unmarked, "at weight 0 a mark counts for nothing");
+    let property = b.footprints[0].properties.is_empty() && b.footprints[1].properties.is_empty();
+    assert!(property, "a mark writes no property");
+}
+
+#[test]
+fn a_mark_replaces_the_placement_property_for_the_run() {
+    // U1 is `hot` by property; marked `sensitive` it is no thermal pair of
+    // the hot U9, so the thermal weight no longer pushes it away.
+    let parts = vec![
+        part(1, "U1", (5.0, 35.0), 0, "hot", false),
+        part(9, "U9", (12.0, 15.0), 0, "hot", true),
+    ];
+    let b = board((10.0, 10.0, 40.0, 10.0), parts);
+    let gap = |options: AutoPlaceOptions| {
+        let (after, _) = placed(&b, &options);
+        score::box_gap(&box_of(&after, 1), &box_of(&after, 9))
+    };
+    let by_property = gap(only(Priority::Thermal, 1.0));
+    let replaced = gap(AutoPlaceOptions {
+        marks: vec![marked(1, "sensitive")],
+        ..only(Priority::Thermal, 1.0)
+    });
+    assert!(
+        by_property >= DEFAULT_THERMAL_GAP_MM - 1e-6,
+        "{by_property}"
+    );
+    assert!(replaced < by_property, "{replaced} < {by_property}");
+    // A connector by designator stays one under a mark.
+    let j = board(
+        (20.0, 12.0, 20.0, 24.0),
+        vec![part(1, "J1", (5.0, 38.0), 0, "", false)],
+    );
+    let roles = marked(1, "hot").1.with_designator_role(&j.footprints[0]);
+    assert!(roles.hot && roles.connector);
+}
+
 /// #2985: with `rooms=[A]`, a part of the nested room B (a child sheet of
 /// A's) is B's, not A's, and B is not placed: it stays where it is.
 #[test]

@@ -27,9 +27,9 @@ impl OutlinePages {
             .chain(outline.blocks.iter().map(|b| &b.at));
         let mut pages = HashMap::new();
         // An attachment's line holds no printed text: its page is its
-        // figure's, by number (#3469).
-        for attachment in &outline.attachments {
-            if let Some(page) = notebook.page_of_figure(attachment.number, &attachment.caption) {
+        // figure's, found by the attachment's own marker (#3469, #4016).
+        for (ordinal, attachment) in outline.attachments.iter().enumerate() {
+            if let Some(page) = notebook.page_of_attachment(ordinal, &attachment.file) {
                 let at = &attachment.at;
                 pages.insert((at.file.clone(), at.line), page + 1);
             }

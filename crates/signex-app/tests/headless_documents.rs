@@ -305,14 +305,20 @@ fn ids_persist() {
     );
     assert!(listed_project["dirty"] == false);
 
-    // An unloaded sheet is read without a tab (#2172).
+    // An unloaded sheet is read without a tab (#2172). The headless run
+    // keeps it loaded tabless, so its revision is one an edit can match
+    // (#4056).
+    let sub_bytes = std::fs::read(dir.join("Sub.snxsch")).expect("sub bytes");
     let read = session.answer("read_document", &[&format!("document={SUB}")]);
-    assert_eq!(read["document"]["loaded"], false);
-    assert!(read["total"].is_number() && read["revision"].is_null());
+    assert_eq!(read["document"]["loaded"], true);
+    assert!(read["total"].is_number() && read["revision"].is_u64());
+    let kept = session.entry("Sub.snxsch");
+    assert_eq!(kept["loaded"], true, "kept for the run");
+    assert_eq!(kept["dirty"], false, "a read changes nothing");
     assert_eq!(
-        session.entry("Sub.snxsch")["loaded"],
-        false,
-        "nothing is kept"
+        std::fs::read(dir.join("Sub.snxsch")).expect("sub bytes"),
+        sub_bytes,
+        "a read writes nothing"
     );
     assert!(
         session.app.document_state.tabs.is_empty(),

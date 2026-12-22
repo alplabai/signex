@@ -32,6 +32,7 @@ fn symbol(uuid: uuid::Uuid, ref_text: TextProp) -> Symbol {
         is_power: false,
         ref_text: Some(ref_text),
         val_text: None,
+        field_texts: Vec::new(),
         fields_autoplaced: false,
         fields_user_placed: false,
         dnp: false,

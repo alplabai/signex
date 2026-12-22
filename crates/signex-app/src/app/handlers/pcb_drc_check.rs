@@ -6,12 +6,16 @@
 //! board's own project (else this machine's layer and a loose-board
 //! warning; Run DRC takes the same project, #2332). An open board is read
 //! from memory, in the GUI process, in headless runs and over the agent
-//! channel (#2331). A closed board is read off the UI thread. It changes no
-//! DRC state and says nothing in Messages; what it found comes back as a
-//! `signex_types::check` report, the board's own waivers applied (#2307).
-//! See `docs/CLI.md`, "Checks on demand".
+//! channel (#2331). A closed board is read off the UI thread. The job
+//! changes no DRC state and says nothing in Messages; what it found comes
+//! back as a `signex_types::check` report, the board's own waivers applied
+//! (#2307). A check of an open board lands as that board's last DRC run
+//! (#4093, [`Signex::land_drc_check_run`]). See `docs/CLI.md`, "Checks on
+//! demand".
 
+use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 use signex_types::check::CheckReport;
@@ -21,7 +25,12 @@ use signex_types::project::ProjectRules;
 use super::pcb_drc::{Layers, drc_layers, run_check_with};
 use super::pcb_drc_bodies::DrcLibraries;
 use crate::app::Signex;
+use crate::app::command::queries::CheckFinished;
 use crate::app::state::LoadedProject;
+
+/// The DRC run behind a check: its report and the board's net names, what
+/// the board's last run keeps (#4093).
+pub(crate) type DrcRunOutput = (signex_drc::DrcReport, BTreeMap<u32, String>);
 
 /// The id a report names its check by.
 pub(crate) const DRC_CHECK: &str = signex_drc::findings::DRC_CHECK;
@@ -56,6 +65,25 @@ impl Signex {
         drc_check_job_with(self, board, project, libraries)
     }
 
+    /// [`Self::drc_check_job_with`], handing back the run itself too, so a
+    /// check of an open board can keep it as the board's last run (#4093).
+    pub(crate) fn drc_check_run_job_with(
+        &self,
+        board: &Path,
+        project: Option<&LoadedProject>,
+        libraries: DrcLibraries,
+    ) -> impl FnOnce() -> Result<(CheckReport, DrcRunOutput), String> + Send + 'static {
+        drc_check_run_job_with(self, board, project, libraries)
+    }
+
+    /// A check that began the board's DRC run `finished.request.drc_run`
+    /// landed: its run is kept as the board's last one, unless a newer run
+    /// began since; a check that failed lets the run go and keeps the last
+    /// report. As Run DRC lands, without its Messages lines (#4093).
+    pub(crate) fn land_drc_check_run(&mut self, finished: &CheckFinished) {
+        land_drc_check_run(self, finished)
+    }
+
     /// Where the rule layers came from: the project's stored rules or this
     /// machine's, its profile (as the ERC report names it) and the hash of
     /// the `drc` section used. `stored` is `project`'s stored rule set.
@@ -88,6 +116,39 @@ fn drc_check_job_with(
     project: Option<&LoadedProject>,
     libraries: DrcLibraries,
 ) -> impl FnOnce() -> Result<CheckReport, String> + Send + 'static {
+    let job = drc_check_run_job_with(app, board, project, libraries);
+    move || job().map(|(report, _)| report)
+}
+
+fn land_drc_check_run(app: &mut Signex, finished: &CheckFinished) {
+    let Some(generation) = finished.request.drc_run else {
+        return;
+    };
+    match &finished.drc_run {
+        Some(run) => {
+            let (report, names) = Arc::unwrap_or_clone(Arc::clone(run));
+            // Read through the clock port, as Run DRC reads it.
+            let now = std::time::SystemTime::from(app.ui_state.io.clock.now());
+            if app
+                .document_state
+                .finish_pcb_drc(generation, report, names, now)
+            {
+                app.ui_state.board_status.now = Some(now);
+            }
+        }
+        None => {
+            app.document_state.abandon_pcb_drc(generation);
+        }
+    }
+    app.refresh_panel_ctx();
+}
+
+fn drc_check_run_job_with(
+    app: &Signex,
+    board: &Path,
+    project: Option<&LoadedProject>,
+    libraries: DrcLibraries,
+) -> impl FnOnce() -> Result<(CheckReport, DrcRunOutput), String> + Send + 'static {
     let open = app.document_state.pcb_board(board).cloned();
     let classes = project
         .map(|p| p.data.net_classes.clone())
@@ -124,9 +185,10 @@ fn drc_check_job_with(
         let name = path.display().to_string();
         // An agent's answer: the run's notes in en-US, as Messages says them.
         let en_us = signex_i18n::I18n::en_us();
-        Ok(signex_drc::findings::check_report(
+        let checked = signex_drc::findings::check_report(
             &report, &board, &names, &name, warnings, rule_set, &*en_us,
-        ))
+        );
+        Ok((checked, (report, names)))
     }
 }
 

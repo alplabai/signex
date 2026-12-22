@@ -68,6 +68,8 @@ impl DockArea {
             editor_seeds: EditorSeeds::default(),
             preferred_left_width: super::DEFAULT_LEFT_DOCK_WIDTH,
             preferred_right_width: super::DEFAULT_RIGHT_DOCK_WIDTH,
+            left_width_dragged: false,
+            right_width_dragged: false,
         }
     }
 
@@ -357,6 +359,9 @@ impl DockArea {
             }
             // Routed by `handle_dock_message` to the extension.
             DockMessage::Extension(_) => {}
+            // Routed by `handle_dock_message` to the extension host (#4151).
+            DockMessage::ExtensionPanelPointerEntered(_)
+            | DockMessage::ExtensionPanelPointerLeft(_) => {}
         }
     }
 

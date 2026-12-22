@@ -28,6 +28,8 @@ fn image(sheet: &SchematicSheet, item: &SelectedItem) -> Option<Value> {
         SelectedKind::Symbol | SelectedKind::SymbolRefField | SelectedKind::SymbolValField => {
             json(sheet.symbols.iter().find(|x| x.uuid == id))
         }
+        // A parameter text (#4070) reads its part too.
+        SelectedKind::SymbolParamField => json(sheet.field_text_by_id(id).map(|(s, _)| s)),
         SelectedKind::Wire => json(sheet.wires.iter().find(|x| x.uuid == id)),
         SelectedKind::Bus => json(sheet.buses.iter().find(|x| x.uuid == id)),
         SelectedKind::BusEntry => json(sheet.bus_entries.iter().find(|x| x.uuid == id)),
@@ -103,7 +105,8 @@ fn anchors_of(sheet: &SchematicSheet, kind: SelectedKind) -> Vec<(Uuid, Vec<Poin
         | SelectedKind::ChildSheet
         | SelectedKind::Drawing
         | SelectedKind::SymbolRefField
-        | SelectedKind::SymbolValField => Vec::new(),
+        | SelectedKind::SymbolValField
+        | SelectedKind::SymbolParamField => Vec::new(),
     }
 }
 

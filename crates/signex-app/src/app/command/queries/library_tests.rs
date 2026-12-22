@@ -303,3 +303,80 @@ fn a_library_row_answers_only_the_library_object_it_declares() {
         assert_eq!(in_project_a(path), is_a, "{path}");
     }
 }
+
+/// #4096: the id of a symbol of the library names the rows that use it, with
+/// `resolved_from.library_symbol`: one row answers alone, several as a list,
+/// and a symbol no row uses is refused naming it. In a list it is one item.
+#[test]
+fn a_library_symbol_id_resolves_to_the_rows_that_use_it() {
+    use signex_library::{PrimitiveKind, PrimitiveSummary};
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = mounted(&dir);
+    let library = format!("library={id}");
+    let r1 = answer(in_window(&mut app, &[library.as_str(), "part=R-1"]));
+    let symbol = r1["rows"][0]["symbol"]["id"].as_str().unwrap().to_string();
+
+    let by_symbol = format!("part={symbol}");
+    let one = answer(in_window(&mut app, &[library.as_str(), &by_symbol]));
+    assert_eq!(one["rows"], r1["rows"]);
+    assert_eq!(one["count"], 1);
+    assert_eq!(one["resolved_from"]["library_symbol"], symbol);
+    assert_eq!(
+        answer(headless(&mut app, &[library.as_str(), &by_symbol])),
+        one
+    );
+    let keyed = format!("part={id}:{symbol}");
+    let by_key = answer(in_window(&mut app, &[library.as_str(), &keyed]));
+    assert_eq!(by_key["rows"], r1["rows"], "the placed symbol's key form");
+
+    let listed = format!(r#"part=["{symbol}","R-1"]"#);
+    let listed = answer(in_window(&mut app, &[library.as_str(), &listed]));
+    let parts = listed["parts"].as_array().expect("parts");
+    assert_eq!(parts.len(), 2, "{listed}");
+    assert_eq!(parts[0], one);
+    assert_eq!(parts[1], r1);
+
+    // C-1 now uses R-1's symbol too: both rows answer, tables in name order.
+    let shared: Uuid = symbol.parse().unwrap();
+    let open = app
+        .library
+        .open_libraries
+        .iter_mut()
+        .find(|open| open.library_id == id)
+        .expect("the mounted library");
+    for row in open.tables.get_mut("C").expect("table C") {
+        row.symbol_ref = PrimitiveRef::new(id, shared);
+    }
+    let unused = Uuid::now_v7();
+    open.cached_symbols.push(PrimitiveSummary {
+        uuid: unused,
+        name: "Spare".into(),
+        kind: PrimitiveKind::Symbol,
+        used_by_count: 0,
+        file: None,
+    });
+    let both = answer(in_window(&mut app, &[library.as_str(), &by_symbol]));
+    assert_eq!(both["library"]["id"], id.to_string());
+    let parts = both["parts"]
+        .as_array()
+        .expect("several rows answer as a list");
+    let numbers: Vec<Vec<String>> = parts.iter().map(part_numbers).collect();
+    assert_eq!(numbers, [vec!["C-1"], vec!["R-1"]]);
+    for part in parts {
+        assert_eq!(part["count"], 1);
+        assert_eq!(part["resolved_from"]["library_symbol"], symbol);
+    }
+
+    let spare = format!("part={unused}");
+    let CommandOutcome::Disabled { reason } = in_window(&mut app, &[library.as_str(), &spare])
+    else {
+        panic!("a symbol no row uses is refused");
+    };
+    let expected = format!("`{unused}` is a symbol of parts that no part uses");
+    assert!(
+        reason.render_en_us().contains(&expected),
+        "{}",
+        reason.render_en_us()
+    );
+}

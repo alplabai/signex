@@ -14,6 +14,7 @@ use signex_types::schematic::{SchDirective, parse_erc_exclusions};
 use super::placement_operands::run_edit;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
+use crate::app::engine_ids::next_app_id;
 use crate::app::handlers::canvas::{
     blanket_directive, compile_mask_directive, diff_pair_directive, net_parameters_directive,
 };
@@ -26,7 +27,13 @@ pub(super) fn blanket(app: &mut Signex, args: &CommandArgs) -> Ran {
         let (start, end) = app.region_corners(args)?;
         let class = optional_text(args, "class");
         let exclusions = exclusions(args)?.unwrap_or_default();
-        app.place_and_answer(blanket_directive(start, end, class, exclusions))
+        app.place_and_answer(blanket_directive(
+            next_app_id(),
+            start,
+            end,
+            class,
+            exclusions,
+        ))
     })
 }
 
@@ -34,7 +41,7 @@ pub(super) fn blanket(app: &mut Signex, args: &CommandArgs) -> Ran {
 pub(super) fn compile_mask(app: &mut Signex, args: &CommandArgs) -> Ran {
     run_edit(app, args, |app| {
         let (start, end) = app.region_corners(args)?;
-        app.place_and_answer(compile_mask_directive(start, end))
+        app.place_and_answer(compile_mask_directive(next_app_id(), start, end))
     })
 }
 
@@ -42,7 +49,7 @@ pub(super) fn compile_mask(app: &mut Signex, args: &CommandArgs) -> Ran {
 pub(super) fn diff_pair(app: &mut Signex, args: &CommandArgs) -> Ran {
     run_edit(app, args, |app| {
         let at = app.grid_point(args, "at")?;
-        app.place_and_answer(diff_pair_directive(at))
+        app.place_and_answer(diff_pair_directive(next_app_id(), at))
     })
 }
 
@@ -53,7 +60,7 @@ pub(super) fn diff_pair(app: &mut Signex, args: &CommandArgs) -> Ran {
 pub(super) fn net_parameters(app: &mut Signex, args: &CommandArgs) -> Ran {
     run_edit(app, args, |app| {
         let at = app.grid_point(args, "at")?;
-        let mut directive = net_parameters_directive(at);
+        let mut directive = net_parameters_directive(next_app_id(), at);
         if let SchDirective::NetParameters {
             net_class,
             diff_pair_class,

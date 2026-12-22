@@ -32,6 +32,24 @@ impl Signex {
         window: window::Id,
         path: PathBuf,
     ) -> Task<Message> {
+        // An extension view in front may take the file (EXTENSION_API.md,
+        // "Files dropped on a surface"); the viewer then forgets its hover.
+        if let Some(taken) = crate::extension::extension_file_drop(self, window, &path) {
+            let viewer = &mut self.document_view.gerber_viewer;
+            let had_hover = !viewer.hovered.is_empty();
+            viewer.hovered.retain(|hovered| *hovered != path);
+            // The taken file may have been the last one the hover waited
+            // for: the files already dropped then settle now.
+            let settled = had_hover
+                && !viewer.dropped.is_empty()
+                && viewer.dropped.len() >= viewer.hovered.len();
+            let rest = settled.then(|| viewer.take_drop());
+            let taken = self.update(taken);
+            return match rest {
+                Some(paths) => Task::batch([taken, self.open_dropped_paths(window, paths)]),
+                None => taken,
+            };
+        }
         let viewer = &mut self.document_view.gerber_viewer;
         if viewer.hovered.is_empty() {
             let first = viewer.dropped.is_empty();

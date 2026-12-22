@@ -109,11 +109,15 @@ fn app(dir: &std::path::Path) -> Signex {
     app
 }
 
+/// The answer once its reads land (#4112).
 fn run(app: &mut Signex, document: &str) -> CommandOutcome {
     let command = AppCommandId::new("list_diff_pairs").expect("a catalog id");
     let operand = format!("document={document}");
     let args = CommandArgs::parse_operands(&command, &[operand.as_str()]).expect("operands");
-    app.run_query(&command, &args).expect("a query").0
+    match app.run_query(&command, &args).expect("a query") {
+        (CommandOutcome::Deferred { ticket }, task) => app.settle_deferred(ticket, task).0,
+        (outcome, _) => outcome,
+    }
 }
 
 fn answer(app: &mut Signex, document: &str) -> Value {
@@ -130,7 +134,15 @@ fn the_pairs_of_the_project_are_listed_with_class_and_how_they_were_found() {
     let project = app.document_state.projects[0].path.display().to_string();
     let value = answer(&mut app, &project);
     assert_eq!(value["count"], 2, "{value}");
-    assert_eq!(value["unread_sheets"], true, "b.snxsch is not open");
+    // #4112: b.snxsch is not open and not on disk, so it is named as unread.
+    assert_eq!(
+        value["unread_sheets"],
+        json!([{
+            "path": dir.path().join("b.snxsch").display().to_string(),
+            "reason": "missing",
+        }]),
+        "{value}"
+    );
     assert_eq!(
         value["pairs"],
         json!([
@@ -171,6 +183,145 @@ fn a_sheet_of_the_project_names_the_same_list() {
     let classes = vec![DiffPairClass::named("USB90")];
     let listed = signex_net::listed_pairs(&app.project_open_sheets(id), &classes);
     assert_eq!(by_project["count"], listed.len());
+}
+
+/// Write `sheet` to `dir/name`, as a saved sheet that is not open.
+fn save(dir: &std::path::Path, name: &str, sheet: SchematicSheet) {
+    let text = signex_types::format::SnxSchematic::new(sheet)
+        .write_string()
+        .expect("encode");
+    std::fs::write(dir.join(name), text).expect("write sheet");
+}
+
+/// #4112: with no sheet open, the pairs are read from the saved sheets: one
+/// found by name, one a directive places, the same list as with them open.
+#[test]
+fn the_pairs_of_sheets_that_are_not_open_are_listed() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch", "b.snxsch"]);
+    app.document_state.projects[0]
+        .data
+        .schematic_design
+        .diff_pair_classes = vec![DiffPairClass::named("USB90")];
+    let mut a = nets(&["USB_D_P", "USB_D_N"]);
+    a.directives.push(SchDirective::DiffPair {
+        uuid: Uuid::from_u128(DIRECTIVE),
+        position: Point::new(5.0, 0.0),
+        class: Some("USB90".to_string()),
+        display: Default::default(),
+    });
+    save(dir.path(), "a.snxsch", a);
+    save(dir.path(), "b.snxsch", nets(&["D+", "D-"]));
+    let project = app.document_state.projects[0].path.display().to_string();
+
+    let closed = answer(&mut app, &project);
+
+    assert_eq!(closed["unread_sheets"], json!([]), "{closed}");
+    assert_eq!(
+        closed["pairs"],
+        json!([
+            {
+                "name": "USB_D",
+                "positive": "USB_D_P",
+                "negative": "USB_D_N",
+                "class": "USB90",
+                "found_by": "directive",
+                "directive": Uuid::from_u128(DIRECTIVE).to_string(),
+                "sheet": "a.snxsch",
+            },
+            {
+                "name": "D",
+                "positive": "D+",
+                "negative": "D-",
+                "class": null,
+                "found_by": "suffix",
+                "directive": null,
+                "sheet": "b.snxsch",
+            },
+        ]),
+        "{closed}"
+    );
+
+    // The same pairs with both sheets open.
+    for name in ["a.snxsch", "b.snxsch"] {
+        let path = dir.path().join(name);
+        let text = std::fs::read_to_string(&path).expect("read sheet");
+        let sheet = signex_types::format::SnxSchematic::parse(&text)
+            .expect("parse")
+            .sheet;
+        open_with(&mut app.document_state, &path, sheet);
+    }
+    assert_eq!(answer(&mut app, &project), closed);
+}
+
+/// The names of the pairs an answer lists, in its order.
+fn pair_names(value: &Value) -> Vec<String> {
+    (value["pairs"].as_array().expect("pairs").iter())
+        .map(|pair| pair["name"].as_str().unwrap_or("-").to_string())
+        .collect()
+}
+
+/// #4112 review: in a confined run (a headless run or a command client) a
+/// declared page outside the project folder is refused, even when the person
+/// holds it open: it is named in `unread_sheets` as `refused` and none of its
+/// pairs, held or on disk, are listed (#3080). A closed page inside the folder
+/// is still read. The person's own list takes the held page.
+#[test]
+fn a_confined_list_names_a_held_page_outside_the_folder_as_refused() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let outside = tempfile::tempdir().expect("tempdir");
+    let far = outside.path().join("c.snxsch");
+    let far_name = far.display().to_string();
+    let mut app = app_workspace(
+        &dir.path().to_string_lossy(),
+        &["a.snxsch", "b.snxsch", far_name.as_str()],
+    );
+    save(dir.path(), "a.snxsch", nets(&["CLK+", "CLK-"]));
+    save(dir.path(), "b.snxsch", nets(&["D+", "D-"]));
+    save(outside.path(), "c.snxsch", nets(&["X+", "X-"]));
+    open_with(&mut app.document_state, &far, nets(&["HELD+", "HELD-"]));
+    let project = app.document_state.projects[0].path.display().to_string();
+
+    let person = answer(&mut app, &project);
+    assert!(
+        pair_names(&person).contains(&"HELD".to_string()),
+        "{person}"
+    );
+
+    app.agent.serving = true;
+    let confined = answer(&mut app, &project);
+
+    assert_eq!(
+        confined["unread_sheets"],
+        json!([{ "path": far_name, "reason": "refused" }]),
+        "{confined}"
+    );
+    assert_eq!(pair_names(&confined), vec!["CLK", "D"], "{confined}");
+    assert_eq!(confined["count"], 2, "{confined}");
+}
+
+/// #4112: a sheet that exists but is not a sheet is named with why, and
+/// the pairs of the sheets read are still listed.
+#[test]
+fn a_sheet_that_cannot_be_read_is_named_with_why() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch", "b.snxsch"]);
+    save(dir.path(), "a.snxsch", nets(&["CLK+", "CLK-"]));
+    std::fs::write(dir.path().join("b.snxsch"), "not a sheet").expect("write");
+    let project = app.document_state.projects[0].path.display().to_string();
+
+    let value = answer(&mut app, &project);
+
+    assert_eq!(value["count"], 1, "{value}");
+    assert_eq!(value["pairs"][0]["name"], "CLK", "{value}");
+    assert_eq!(
+        value["unread_sheets"],
+        json!([{
+            "path": dir.path().join("b.snxsch").display().to_string(),
+            "reason": "not_a_sheet",
+        }]),
+        "{value}"
+    );
 }
 
 #[test]

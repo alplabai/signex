@@ -42,24 +42,39 @@ four kinds, distinguished by `LabelType`:
 | Label kind | Shape | Anchor / alignment |
 |---|---|---|
 | `Net`  | None — plain text at the anchor point | Bottom-aligned at the wire endpoint |
-| `Global` | Pentagon-/arrow-shaped flag determined by `label.shape` (`input` / `output` / `bidir` / `passive`) | Text inside the flag, vertically centred |
-| `Hier` | Pentagon (flag) shape with directional notch per `label.shape` | Text inside the flag, vertically centred |
+| `Global` | Port flag whose ends follow `label.shape` (see "Port flags") | Text inside the flag, vertically centred |
+| `Hier` | Port flag whose ends follow `label.shape` (see "Port flags") | Text inside the flag, vertically centred |
 | `Power` | Rendered via the parent `LibSymbol` in the symbol pass — skipped here |
 
-### Global / Hier flag geometry
+### Port flags
 
-The flag is drawn as a 5-sided polygon: a rectangle with one short
-edge replaced by a triangular point. The point direction follows
-the label's `rotation` field — 0° points right, 90° points up,
-180° left, 270° down.
+Global and hierarchical labels (ports) draw a flag (#4060). Its one
+geometry is `signex_types::schematic::PortFlag`; the canvas, its hit
+box, the placement preview, the PDF/SVG/PNG exports and the
+cross-reference marks all read it, so they cannot differ.
 
-Flag dimensions are derived from the rendered text height
-(`font_size`) times Signex-tuned multipliers — flag width is
-`text_width + 2 × pad`, height is `text_height × M_HEIGHT`,
-point depth is `text_height × M_POINT`. The actual multiplier
-values used live in `label.rs` as named constants and are
-chosen by Signex to match the visual proportions seen in
-Altium's rendering of equivalent labels.
+The flag runs from the anchor along the label's `rotation` (0° right,
+90° down, 180° left, 270° up on the y-down sheet). The wire end sits
+on the anchor, which is also the connection point. The stored
+direction sets the two ends:
+
+| Direction (`label.shape`) | End at the wire | Far end |
+|---|---|---|
+| `input` | pointed | flat |
+| `output` | flat | pointed |
+| `bidirectional`, `tri_state` | pointed | pointed |
+| `passive`, empty or unknown | flat | flat |
+
+Sizes are in ems of the label text, at its own size and never below
+the schematic default: half height `PORT_FLAG_HALF_HEIGHT_EM`
+(0.62), point depth `PORT_FLAG_POINT_EM` (0.52), text padding
+`PORT_FLAG_PAD_EM` (0.325) each side of the text, so the name is
+centred in the body. The outline is drawn in the port colour and
+filled with the wire colour at `PORT_FLAG_TINT_ALPHA` (12 %) over the
+paper. Text that would read upside down or top to bottom turns half a
+revolution and is right-aligned at the same start
+(`port_flag_text_turn`). A cross-reference mark starts past the far
+end, tip included.
 
 ---
 

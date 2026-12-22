@@ -3,7 +3,7 @@
 //! every sheet, so one Undo reverses it everywhere and `revert` takes it
 //! back; all or nothing. See `docs/AGENT_EDITS.md`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use signex_engine::{DocumentPatch, Engine, UndoGroupId};
 use signex_types::schematic::SchematicSheet;
@@ -63,4 +63,10 @@ pub(super) fn land_sheets(
         })
         .collect();
     Ok((group, revisions))
+}
+
+/// The revision of the call's sheet at `path` as it is now, landed on or
+/// not: what a take-back answers as the next edit's expected revision.
+pub(super) fn revision_now(app: &Signex, path: &Path) -> u64 {
+    (app.document_state.engines.get(path)).map_or(0, Engine::revision)
 }

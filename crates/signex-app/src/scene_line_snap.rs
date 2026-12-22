@@ -249,6 +249,44 @@ mod tests {
         }
     }
 
+    /// Device pixel rows a stroke covers, and whether both its edges sit on
+    /// device pixel boundaries (so no row is only partly covered).
+    fn device_rows(centre: f32, width: f32, dpr: f32) -> (f32, bool) {
+        let (lo, hi) = ((centre - width / 2.0) * dpr, (centre + width / 2.0) * dpr);
+        let on_boundary = |v: f32| (v - v.round()).abs() < 1e-3;
+        ((hi - lo).round(), on_boundary(lo) && on_boundary(hi))
+    }
+
+    /// At 100 %, 125 % and 150 % display scale both legs of an elbow cover the
+    /// same whole number of device pixel rows at every sub-pixel phase, and
+    /// meet on one point, so the corner has no notch or overhang (#1717).
+    #[test]
+    fn elbow_legs_get_equal_device_thickness_at_fractional_scales() {
+        for dpr in [1.0, 1.25, 1.5] {
+            for width in [0.6, 1.2, 1.5, 1.9, 2.4] {
+                let mut first_rows = None;
+                for phase in 0..40 {
+                    let corner =
+                        Point::new(50.0 + phase as f32 * 0.037, 20.0 + phase as f32 * 0.053);
+                    let (h0, h1, hw) =
+                        snap_hairline(Point::new(10.3, corner.y), corner, width, dpr);
+                    let (v0, v1, vw) =
+                        snap_hairline(corner, Point::new(corner.x, 80.2), width, dpr);
+                    let at = format!("{width} px at {dpr}x, phase {phase}");
+                    assert_eq!(hw, vw, "{at}");
+                    assert_eq!(h1, v0, "the corner, {at}");
+                    assert_eq!((h0.y, v0.x), (h1.y, v1.x), "{at}");
+                    let (h_rows, h_on_grid) = device_rows(h0.y, hw, dpr);
+                    let (v_rows, v_on_grid) = device_rows(v0.x, vw, dpr);
+                    assert!(h_on_grid && v_on_grid, "edges on device pixels, {at}");
+                    assert_eq!(h_rows, v_rows, "{at}");
+                    let rows = *first_rows.get_or_insert(h_rows);
+                    assert_eq!(rows, h_rows, "thickness alternates, {at}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_sub_pixel_width_becomes_one_whole_pixel() {
         let (a, _, w) = snap_hairline(Point::new(0.0, 5.3), Point::new(9.0, 5.3), 0.6, 1.0);

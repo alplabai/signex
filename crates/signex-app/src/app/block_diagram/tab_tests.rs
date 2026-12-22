@@ -119,6 +119,27 @@ fn the_view_switch_reads_and_draws_the_projects_power_tree() {
     assert!(texts(&app, &path).iter().any(|t| t == "Add Block"));
 }
 
+/// Mockup row 171 (#3479 T11): Re-sync leads with its refresh glyph and the
+/// SVG and PDF… exports with the download glyph, so each label starts at
+/// least a glyph in from the face around it.
+#[test]
+fn resync_and_the_exports_lead_with_their_glyphs() {
+    use crate::layout_probe::{find as find_text, frame_around, lay_out_frames};
+    let dir = tempfile::tempdir().unwrap();
+    let (app, path) = with_diagram(&dir);
+    let laid = lay_out_texts(app.view_block_diagram_tab(path.clone()), WINDOW);
+    let frames = lay_out_frames(app.view_block_diagram_tab(path.clone()), WINDOW);
+    for label in ["Re-sync", "SVG", "PDF…"] {
+        let words = find_text(&laid, label).bounds;
+        let face = frame_around(&frames, words);
+        assert!(
+            words.x - face.x >= crate::kit::metrics::BUTTON_GLYPH,
+            "{label} starts {} in from its face",
+            words.x - face.x
+        );
+    }
+}
+
 #[test]
 fn resync_on_the_toolbar_sends_the_tabs_regenerate() {
     let dir = tempfile::tempdir().unwrap();

@@ -406,6 +406,9 @@
     kind: image,
     caption: a.at("caption", default: none),
     block(width: 100%, {
+      // The marker the Outline finds this figure's page by
+      // (signex_notebook page_map, page_of_attachment).
+      metadata("signex-attachment:" + if file == none { "" } else { str(file) })
       if stale { place(top + right, _stale-badge) }
       shown
       if file != none { _source-line(file, a) }

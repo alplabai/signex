@@ -105,6 +105,7 @@ fn every_field_is_accounted_for() {
         is_power: _,
         ref_text: _,
         val_text: _,
+        field_texts: _,
         fields_autoplaced: _,
         fields_user_placed: _,
         dnp: _,

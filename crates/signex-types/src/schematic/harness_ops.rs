@@ -7,8 +7,8 @@
 use uuid::Uuid;
 
 use super::{
-    Aabb, HARNESS_TIP_MM, HarnessConnector, HarnessDefinition, HarnessEntry, HarnessWire, Point,
-    SCHEMATIC_RENDER_BUS_STROKE_MM, SheetHarness,
+    Aabb, GRID_MM, HARNESS_TIP_MM, HarnessConnector, HarnessDefinition, HarnessEntry, HarnessWire,
+    Point, SCHEMATIC_RENDER_BUS_STROKE_MM, SheetHarness,
 };
 
 /// Harness wire stroke width (mm). The mockup draws a harness wire 5 px
@@ -279,6 +279,64 @@ impl HarnessConnector {
         let b = self.bounds();
         vec![Point::new(b.min_x, b.min_y), Point::new(b.max_x, b.max_y)]
     }
+
+    /// The middle of the flat side.
+    pub fn flat_point(&self) -> Point {
+        let (ux, uy) = self.tip_direction();
+        let tip = self.tip_point();
+        let reach = self.width + HARNESS_TIP_MM;
+        Point::new(tip.x - ux * reach, tip.y - uy * reach)
+    }
+
+    /// Where the resize grip `grip` sits.
+    pub fn grip_point(&self, grip: HarnessGrip) -> Point {
+        match grip {
+            HarnessGrip::Tip => self.tip_point(),
+            HarnessGrip::Flat => self.flat_point(),
+        }
+    }
+
+    /// The connector with `grip` dragged to `to`. The width is the reach
+    /// from the other end along the tip direction, less the tip, rounded to
+    /// `grid_mm` when that is above zero and never below [`GRID_MM`]; the
+    /// other end stays where it is (#4142).
+    pub fn resized_by_grip(&self, grip: HarnessGrip, to: Point, grid_mm: f64) -> Self {
+        let (ux, uy) = self.tip_direction();
+        let (stay, toward) = match grip {
+            HarnessGrip::Tip => (HarnessGrip::Flat, 1.0),
+            HarnessGrip::Flat => (HarnessGrip::Tip, -1.0),
+        };
+        let fixed = self.grip_point(stay);
+        let along = (to.x - fixed.x) * ux + (to.y - fixed.y) * uy;
+        let mut out = self.clone();
+        out.width = snapped_width(toward * along - HARNESS_TIP_MM, grid_mm).unwrap_or(self.width);
+        let moved = out.grip_point(stay);
+        out.translate(fixed.x - moved.x, fixed.y - moved.y);
+        out
+    }
+}
+
+/// An end of a connector a resize grip holds (#4142): the tip end sets the
+/// width, the flat end moves the flat side. The height follows the entries
+/// and has no grip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HarnessGrip {
+    Tip,
+    Flat,
+}
+
+/// `reach` rounded to `grid_mm` (none at zero or below), at least
+/// [`GRID_MM`]; `None` when it is not a finite number.
+fn snapped_width(reach: f64, grid_mm: f64) -> Option<f64> {
+    if !reach.is_finite() {
+        return None;
+    }
+    let width = if grid_mm > 0.0 {
+        (reach / grid_mm).round() * grid_mm
+    } else {
+        reach
+    };
+    Some(width.max(GRID_MM))
 }
 
 impl HarnessWire {

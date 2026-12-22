@@ -271,6 +271,16 @@ mod tests {
         assert_eq!(cap("revert"), Capability::Edit);
     }
 
+    /// A preview changes no document: it is a read, whatever the edits it
+    /// shows would need.
+    #[test]
+    fn the_edit_preview_commands_are_reads() {
+        for id in ["preview_edits", "clear_preview"] {
+            assert_eq!(cap(id), Capability::Read, "{id}");
+            assert_eq!(cap(id).permission_class(), PermissionClass::Read, "{id}");
+        }
+    }
+
     /// #2936, #2937: the footprint edits change a document in memory as one
     /// undo step; the assignment query only reads.
     #[test]
@@ -296,9 +306,16 @@ mod tests {
             "create_rooms_from_sheets",
             "arrange_in_room",
             "auto_place",
+            "set_board_room",
         ] {
             assert_eq!(cap(id), Capability::Edit, "{id}");
         }
+    }
+
+    /// Listing the unrouted connections reads the board and changes nothing.
+    #[test]
+    fn the_unrouted_connections_are_read() {
+        assert_eq!(cap("query_unrouted_connections"), Capability::Read);
     }
 
     /// #2462, #2460: comparing the board with the schematic and reading the

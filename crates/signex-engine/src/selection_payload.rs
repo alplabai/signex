@@ -148,7 +148,7 @@ impl PlacementPayload {
                 s.position.x + 5.08,
                 s.position.y + 5.08,
             ));
-            for text in [&s.ref_text, &s.val_text].into_iter().flatten() {
+            for text in s.part_texts() {
                 add(dot(&text.position, 1.27));
             }
         }

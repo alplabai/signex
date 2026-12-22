@@ -36,3 +36,13 @@ pub const QUERY_PINS: &[Operand] = &[
     required("document", OperandKind::Document),
     required("designator", OperandKind::Text),
 ];
+/// `preview_edits`: the edit list of `apply_edits` run on a throwaway copy of
+/// the named sheet, shown on its canvas as a pending ghost. The sheet never
+/// changes; a stale `expect_revision` refuses the call.
+pub const PREVIEW_EDITS: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("expect_revision", OperandKind::Text),
+    required("edits", OperandKind::Text),
+];
+/// `clear_preview`: take the pending ghost off the named sheet.
+pub const CLEAR_PREVIEW: &[Operand] = &[required("document", OperandKind::Document)];

@@ -33,6 +33,7 @@ fn symbol(uuid: uuid::Uuid, reference: &str, x: f64) -> Symbol {
         is_power: false,
         ref_text: None,
         val_text: None,
+        field_texts: Vec::new(),
         fields_autoplaced: false,
         fields_user_placed: false,
         dnp: false,

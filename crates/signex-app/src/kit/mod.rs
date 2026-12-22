@@ -31,6 +31,7 @@ pub mod button;
 pub mod button_faces;
 pub mod callout;
 pub mod canvas_ink;
+pub(crate) mod canvas_legend;
 pub mod card;
 pub mod check_pip;
 pub mod chip;
@@ -118,7 +119,9 @@ pub use field_row::{
     property_row_padded,
 };
 pub use glyph_button::{GlyphButtonKind, glyph_button};
-pub use icon_button::{icon_button, icon_button_of};
+pub use icon_button::{
+    FieldIconSize, field_icon_button, field_icon_ink, icon_button, icon_button_of,
+};
 pub use inline_confirm::{InlineConfirm, inline_confirm};
 pub use key_cap::key_cap;
 pub use list_box::list_box;

@@ -90,3 +90,24 @@ $env:SIGNEX_SCHEMATIC_GPU = "1"
 On Linux or macOS: `SIGNEX_SCHEMATIC_GPU=1 ./signex`.
 
 The switch goes away when the build flag is turned on.
+
+## The Windows backend at startup
+
+`gpu_backend.rs` picks the backend after logging starts and before iced
+opens a window, unless `WGPU_BACKEND` is set. When a hardware DX12 adapter
+opens a device, DX12 is asked for. The probe asks for what iced's compositor
+asks for: its default limits, then the downlevel ones, each with
+`max_non_sampler_bindings` at 2048, and iced's optional features where the
+adapter has them. When DX12 has hardware but no device opens, Vulkan is
+probed the same way and asked for if it opens (#2728); iced's own default on
+Windows leaves Vulkan out and would end in the software renderer. A machine
+with no DX12 hardware keeps iced's default. The log gives each probe's time.
+
+What the probe does not cover:
+
+- iced picks one adapter (power preference, a compatible surface); the probe
+  counts any hardware adapter that opens a device, so on a machine with two
+  GPUs it can answer for one iced does not pick.
+- The probe has no window, so a surface that DX12 refuses after the window
+  opens still ends in the software renderer: retrying there needs the
+  compositor in the iced fork to do it.

@@ -15,7 +15,8 @@ const MIN_SIDE_MM: f64 = 0.5;
 
 /// The box of each object of `document` the uuids in `ids` name, as
 /// `[min_x, min_y, max_x, max_y]` in mm. A uuid the document does not hold
-/// has no box.
+/// has no box. A footprint's own uuid boxes the whole footprint; nothing in a
+/// library symbol has a uuid.
 pub fn highlight_boxes(document: ViewedDocument<'_>, ids: &[Uuid]) -> Vec<[f64; 4]> {
     if ids.is_empty() {
         return Vec::new();
@@ -45,6 +46,9 @@ pub fn highlight_boxes(document: ViewedDocument<'_>, ids: &[Uuid]) -> Vec<[f64; 
             .into_iter()
             .filter_map(|item| pcb_geom::items_extent(board, &[item]))
             .collect(),
+        // A library symbol's pins and graphics carry no uuid.
+        ViewedDocument::Symbol(_) => Vec::new(),
+        ViewedDocument::Footprint(model) => super::parts::footprint_boxes(model, ids),
     };
     boxes.into_iter().map(at_least_min_side).collect()
 }
@@ -52,13 +56,15 @@ pub fn highlight_boxes(document: ViewedDocument<'_>, ids: &[Uuid]) -> Vec<[f64; 
 /// The boxes a followed change is framed with: its own, and for a sheet those
 /// of the parts, wires and junctions on the nets it touches. Net membership is
 /// the connectivity core's (`signex_net::net_members`, `flood_net_elements`);
-/// a board's change is framed alone.
+/// a board's, a symbol's or a footprint's change is framed alone.
 pub(super) fn framed_boxes(document: ViewedDocument<'_>, ids: &[Uuid]) -> Vec<[f64; 4]> {
     match document {
         ViewedDocument::Schematic(sheet) | ViewedDocument::SchematicAt(sheet, _) => {
             highlight_boxes(document, &with_neighbours(sheet, ids))
         }
-        ViewedDocument::Board(_) => highlight_boxes(document, ids),
+        ViewedDocument::Board(_) | ViewedDocument::Symbol(_) | ViewedDocument::Footprint(_) => {
+            highlight_boxes(document, ids)
+        }
     }
 }
 

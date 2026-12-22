@@ -131,6 +131,9 @@ impl Signex {
         let start = self.start_rows(project_id, &dir);
         let word = t!(i18n, ids::TABLE_TOC_HEADING).into_string();
         let target = path.clone();
+        // Running work, like a snippet save: no branch switch starts while
+        // it writes into the project (#4081).
+        self.begin_project_write(&path);
         Task::perform(
             async move {
                 crate::app::path_op_jobs::run_blocking(move || {
@@ -156,6 +159,7 @@ impl Signex {
         path: PathBuf,
         result: Result<(), String>,
     ) -> Task<Message> {
+        self.end_project_write(&path);
         let i18n = std::sync::Arc::clone(&self.ui_state.i18n);
         let file = path.display().to_string();
         match result {

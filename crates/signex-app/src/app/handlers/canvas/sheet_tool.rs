@@ -7,7 +7,8 @@ use std::path::PathBuf;
 
 use crate::app::engine_ids::app_ids;
 use iced::Task;
-use signex_types::schematic::Point;
+use signex_types::object_id::IdSource;
+use signex_types::schematic::{ChildSheet, Point, SchematicSheet, SheetPin};
 
 use super::super::super::*;
 
@@ -87,12 +88,48 @@ impl Signex {
 fn place_sheet_click(app: &mut Signex, world_x: f64, world_y: f64) -> Task<Message> {
     let corner = Point::new(world_x, world_y);
     let Some(anchor) = app.interaction_state.shape_anchor.take() else {
-        app.set_shape_anchor(Some((corner, crate::canvas::ShapePreviewKind::Rect)));
+        // The preview names the symbol as the sheets in memory leave free;
+        // the folder listing at the commit can still take that name.
+        let stem = app.unused_child_sheet_stem(Vec::new());
+        let stem_number = stem_number(&stem);
+        let preview = crate::canvas::ShapePreviewKind::ChildSheet { stem_number };
+        app.set_shape_anchor(Some((corner, preview)));
         return Task::none();
     };
     app.set_shape_anchor(None);
     app.begin_sheet_place(anchor, corner)
 }
+
+/// The `n` of a default stem `sheet<n>`; 0 for the bare `sheet` the stem
+/// falls back to.
+fn stem_number(stem: &str) -> u32 {
+    stem.strip_prefix(DEFAULT_STEM)
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0)
+}
+
+/// The symbol the Place Sheet preview shows from the corner `anchor` to
+/// `cursor`, named by `stem_number` (see [`stem_number`]): the one the
+/// second click places, or `None` under the minimum size (#4142).
+pub(crate) fn previewed_child_sheet(
+    anchor: Point,
+    cursor: Point,
+    stem_number: u32,
+) -> Option<signex_types::schematic::ChildSheet> {
+    let stem = match stem_number {
+        0 => DEFAULT_STEM.to_string(),
+        n => format!("{DEFAULT_STEM}{n}"),
+    };
+    signex_engine::child_sheet_from_corners(
+        anchor,
+        cursor,
+        &stem,
+        &mut crate::app::engine_ids::app_ids(),
+    )
+}
+
+/// The word `signex_engine::unused_sheet_stem` numbers.
+const DEFAULT_STEM: &str = "sheet";
 
 fn begin_sheet_place(app: &mut Signex, anchor: Point, corner: Point) -> Task<Message> {
     let (Some(sheet), Some(engine)) = (
@@ -188,22 +225,29 @@ fn place_sheet_entry_click(app: &mut Signex, world_x: f64, world_y: f64) {
     let Some(engine) = app.document_state.active_engine() else {
         return;
     };
-    let Some(symbol) = signex_engine::sheet_symbol_at(engine.document(), cursor) else {
+    let Some((symbol, pin)) = sheet_entry_at(engine.document(), cursor, &mut app_ids()) else {
         crate::diagnostics::log_info("Sheet entry not placed: click on or next to a sheet symbol");
         return;
     };
-    let pin = signex_engine::new_sheet_entry(
-        symbol,
-        cursor,
-        &signex_engine::unused_entry_name(symbol),
-        None,
-        &mut app_ids(),
-    );
     let command = signex_engine::Command::PlaceSheetPin {
         sheet_id: symbol.uuid,
         pin,
     };
     app.apply_engine_command(command, false, true);
+}
+
+/// What a Sheet Entry click at `cursor` adds to `sheet`: the sheet symbol it
+/// lands on and the entry on that symbol's nearest edge, its id from `ids`.
+/// `None` off every sheet symbol.
+pub(crate) fn sheet_entry_at<'a>(
+    sheet: &'a SchematicSheet,
+    cursor: Point,
+    ids: &mut dyn IdSource,
+) -> Option<(&'a ChildSheet, SheetPin)> {
+    let symbol = signex_engine::sheet_symbol_at(sheet, cursor)?;
+    let name = signex_engine::unused_entry_name(symbol);
+    let pin = signex_engine::new_sheet_entry(symbol, cursor, &name, None, ids);
+    Some((symbol, pin))
 }
 
 fn unused_child_sheet_stem(app: &Signex, on_disk: Vec<String>) -> String {

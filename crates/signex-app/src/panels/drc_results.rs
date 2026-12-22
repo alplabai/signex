@@ -493,7 +493,7 @@ fn notices<'a>(
         let again = dialog_button(
             t!(i18n, ids::DRC_RUN),
             DialogButtonKind::Primary,
-            (!drc.running).then_some(PanelMsg::RunDrc),
+            (!drc.run_drc_waits()).then_some(PanelMsg::RunDrc),
             tokens,
         );
         col = col.push(banner(
@@ -520,7 +520,7 @@ fn notices<'a>(
 /// The top of the panel after a run.
 fn results_top<'a>(ctx: &'a PanelContext, drc: &'a DrcPanel) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
-    let (label, on_press) = if drc.running {
+    let (label, on_press) = if drc.run_drc_waits() {
         (t!(i18n, ids::DRC_RUNNING), None)
     } else {
         (t!(i18n, ids::DRC_RUN), Some(PanelMsg::RunDrc))

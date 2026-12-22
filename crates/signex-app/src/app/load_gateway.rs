@@ -81,6 +81,7 @@ impl Signex {
             // marker would make every later Save All fail on it.
             self.document_state.clear_document_dirty(&old_path);
             self.document_state.rekey_undo_sheets(&old_path, &to);
+            self.document_state.rekey_preview(&old_path, &to);
             self.document_state.forget_parked_mark(&to);
             self.rekey_page_setup(&old_path, &to);
             // The new file is not what any sheet symbol places.
@@ -237,73 +238,21 @@ impl Signex {
         &mut self,
         path: PathBuf,
         title: String,
-        mut sheet: SchematicSheet,
+        sheet: SchematicSheet,
     ) {
-        warn_if_read_only(
-            &self.ui_state.branding.product_name,
-            &path,
-            sheet.unknown.newer_minor_source.as_deref(),
-        );
-        report_unrecognized_sheet_size(&path, &sheet.paper_size);
-        // Pins touching a wire with no dot are reported, never fixed on open.
-        super::pin_junction_repair::report_bare_pin_taps(&path, &sheet);
-        // A variable named `pi` keeps its value and is said once (#2684).
-        let reserved =
-            super::reserved_variables::sheet_lines(&path, &sheet.variables, &self.ui_state.i18n);
-        super::reserved_variables::report(reserved);
-        // Rows kept under a net number no label names load as they are (#3529).
-        let unnamed =
-            super::unnamed_net_parameters::sheet_lines(&path, &sheet, &self.ui_state.i18n);
-        super::reserved_variables::report(unnamed);
-        // A read-only sheet cannot be saved, so a repair to it stays a report.
-        let repaired = super::sheet_repairs::log_sheet_repairs(&path, &sheet.take_load_repairs())
-            && !sheet.is_read_only();
-        self.park_active_schematic_session();
-        let scan_path = path.clone();
-        let previous_path = self.document_state.active_path.clone();
-        let opened = !self.document_state.holds_document(&path);
-        self.document_state.register_schematic_tab(path, title);
+        open_schematic_tab(self, path, title, sheet, true)
+    }
 
-        let installed = self.apply_loaded_schematic(Some(sheet), true, true, true);
-        // Over a held engine this is a reload, a change (ADR-0008 D7).
-        if opened {
-            self.document_state.note_document_opened(&scan_path);
-        }
-        // The selection belongs to the sheet it was picked in, as on a tab
-        // switch (#102).
-        if previous_path != self.document_state.active_path {
-            self.interaction_state.active_canvas_mut().selected.clear();
-            self.update_selection_info();
-        }
-        // Read from disk: the opened document is the saved state, so undoing
-        // every edit made since returns to a clean sheet. (A recovery copy
-        // is installed by a different path and stays dirty-safe.) Every
-        // schematic open funnels through here: File > Open, the project
-        // tree, a child sheet and ERC navigation (#1208), so here autosave
-        // is held for an earlier run's recovery copy and the per-placement
-        // designator note is queued.
-        self.document_state
-            .settle_opened_sheet(&scan_path, installed, repaired);
-        self.note_sheet_focused();
-        crate::oversize_text::rearm_warning();
-
-        // A document naming a font this machine lacks is told to the user
-        // once per open (#510); until the scan lands this is a no-op and
-        // the scan's completion reports instead.
-        self.forget_missing_font_reports(&scan_path);
-        self.report_missing_fonts(&scan_path);
-
-        // Stage 16 §3.5 — Library Updates Available scan.
-        // Walks placed Symbols whose `library_id` is set and
-        // surfaces drift against the source library row's current
-        // version. Personal-mode libraries auto-apply silently; Team
-        // mode opens the "Library Updates Available" modal on the
-        // next view tick.
-        self.scan_library_updates_for_open_schematic(scan_path);
-        self.library.drift.check_pending = true;
-        // A copied file that repeats an id is told and repaired as it opens,
-        // not when an agent first asks (#2172).
-        self.reconcile_document_ids();
+    /// [`Self::open_schematic_tab`] behind the person's tab (#4147): the
+    /// sheet's engine and tab are added; the active tab, the canvas, the
+    /// selection, the text being typed and focus stay as they are.
+    pub(crate) fn open_schematic_tab_behind(
+        &mut self,
+        path: PathBuf,
+        title: String,
+        sheet: SchematicSheet,
+    ) {
+        open_schematic_tab(self, path, title, sheet, false)
     }
 
     /// Reattach a tab to a schematic engine that's already parked in
@@ -317,13 +266,13 @@ impl Signex {
     /// the parked entry's dirty mark, the active engine is the parked entry, and the
     /// canvas reflects the parked sheet's current state.
     pub(crate) fn attach_parked_schematic_tab(&mut self, path: PathBuf, title: String) {
-        self.park_active_schematic_session();
-        self.document_state.reattach_parked_sheet(path, title);
-        // `apply_loaded_schematic` with `schematic = None` skips the
-        // `engines.insert` overwrite path and just refreshes the canvas /
-        // panel against the existing engine.
-        self.apply_loaded_schematic(None, true, true, true);
-        self.note_sheet_focused();
+        attach_parked_schematic_tab(self, path, title, true)
+    }
+
+    /// [`Self::attach_parked_schematic_tab`] behind the person's tab
+    /// (#4147): the tab is added and the active one stays.
+    pub(crate) fn attach_parked_schematic_tab_behind(&mut self, path: PathBuf, title: String) {
+        attach_parked_schematic_tab(self, path, title, false)
     }
 
     pub(crate) fn open_pcb_tab(&mut self, path: PathBuf, title: String, board: PcbBoard) {
@@ -599,6 +548,105 @@ impl Signex {
     }
 }
 
+fn open_schematic_tab(
+    app: &mut Signex,
+    path: PathBuf,
+    title: String,
+    mut sheet: SchematicSheet,
+    front: bool,
+) {
+    let repaired = report_opened_sheet(app, &path, &mut sheet);
+    let opened = !app.document_state.holds_document(&path);
+    if !front {
+        // Behind the person's tab (#4147): the engine is installed as behind
+        // a tab not in view, then its tab is added. Nothing the person sees
+        // or holds moves. The sheet's Library Updates scan, which may open a
+        // dialog, is left out: its offer comes when one of its libraries
+        // mounts or the sheet is opened again after its tab closed, not when
+        // the tab is first shown (DECISIONS 2026-12-21, #4147).
+        // The bodies of the project owning this sheet, not the active one's.
+        app.hydrate_from_project_of(&mut sheet, &path);
+        let result = app.engine_for_sheet_behind_tab(&path, sheet);
+        let install = app.document_state.replace_engine_at(&path, result);
+        if !logged_active_install(&app.ui_state.i18n, install) {
+            return;
+        }
+        app.document_state
+            .register_schematic_tab_behind(path.clone(), title);
+        if opened {
+            app.document_state.note_document_opened(&path);
+        }
+        app.document_state
+            .settle_opened_sheet(&path, true, repaired);
+        crate::oversize_text::rearm_warning();
+        app.forget_missing_font_reports(&path);
+        app.report_missing_fonts(&path);
+        app.library.drift.check_pending = true;
+        app.reconcile_document_ids();
+        return;
+    }
+    app.park_active_schematic_session();
+    let scan_path = path.clone();
+    let previous_path = app.document_state.active_path.clone();
+    app.document_state.register_schematic_tab(path, title);
+
+    let installed = app.apply_loaded_schematic(Some(sheet), true, true, true);
+    // Over a held engine this is a reload, a change (ADR-0008 D7).
+    if opened {
+        app.document_state.note_document_opened(&scan_path);
+    }
+    // The selection belongs to the sheet it was picked in, as on a tab
+    // switch (#102).
+    if previous_path != app.document_state.active_path {
+        app.interaction_state.active_canvas_mut().selected.clear();
+        app.update_selection_info();
+    }
+    // Read from disk: the opened document is the saved state, so undoing
+    // every edit made since returns to a clean sheet. (A recovery copy
+    // is installed by a different path and stays dirty-safe.) Every
+    // schematic open funnels through here: File > Open, the project
+    // tree, a child sheet and ERC navigation (#1208), so here autosave
+    // is held for an earlier run's recovery copy and the per-placement
+    // designator note is queued.
+    app.document_state
+        .settle_opened_sheet(&scan_path, installed, repaired);
+    app.note_sheet_focused();
+    crate::oversize_text::rearm_warning();
+
+    // A document naming a font this machine lacks is told to the user
+    // once per open (#510); until the scan lands this is a no-op and
+    // the scan's completion reports instead.
+    app.forget_missing_font_reports(&scan_path);
+    app.report_missing_fonts(&scan_path);
+
+    // Stage 16 §3.5 — Library Updates Available scan.
+    // Walks placed Symbols whose `library_id` is set and
+    // surfaces drift against the source library row's current
+    // version. Personal-mode libraries auto-apply silently; Team
+    // mode opens the "Library Updates Available" modal on the
+    // next view tick.
+    app.scan_library_updates_for_open_schematic(scan_path);
+    app.library.drift.check_pending = true;
+    // A copied file that repeats an id is told and repaired as it opens,
+    // not when an agent first asks (#2172).
+    app.reconcile_document_ids();
+}
+
+fn attach_parked_schematic_tab(app: &mut Signex, path: PathBuf, title: String, front: bool) {
+    if !front {
+        app.document_state
+            .register_schematic_tab_behind(path, title);
+        return;
+    }
+    app.park_active_schematic_session();
+    app.document_state.reattach_parked_sheet(path, title);
+    // `apply_loaded_schematic` with `schematic = None` skips the
+    // `engines.insert` overwrite path and just refreshes the canvas /
+    // panel against the existing engine.
+    app.apply_loaded_schematic(None, true, true, true);
+    app.note_sheet_focused();
+}
+
 /// Tell the user, once per open or reload, about zone holes the renderer
 /// will not cut out, naming each zone and why (#897). Both render paths skip
 /// them, so without this the zone would just look solid there.
@@ -650,6 +698,31 @@ pub(crate) fn report_unrecognized_sheet_size(path: &std::path::Path, paper_size:
             path.display()
         ));
     }
+}
+
+/// The reports a sheet just read from disk gets as it opens, in front of
+/// the person's tab or behind it (#4147): read-only, paper size, bare pin
+/// taps, reserved and unnamed variables, load repairs. Takes the repairs off
+/// `sheet`; whether one left it differing from its file.
+fn report_opened_sheet(app: &Signex, path: &std::path::Path, sheet: &mut SchematicSheet) -> bool {
+    warn_if_read_only(
+        &app.ui_state.branding.product_name,
+        path,
+        sheet.unknown.newer_minor_source.as_deref(),
+    );
+    report_unrecognized_sheet_size(path, &sheet.paper_size);
+    // Pins touching a wire with no dot are reported, never fixed on open.
+    super::pin_junction_repair::report_bare_pin_taps(path, sheet);
+    // A variable named `pi` keeps its value and is said once (#2684).
+    let reserved =
+        super::reserved_variables::sheet_lines(path, &sheet.variables, &app.ui_state.i18n);
+    super::reserved_variables::report(reserved);
+    // Rows kept under a net number no label names load as they are (#3529).
+    let unnamed = super::unnamed_net_parameters::sheet_lines(path, sheet, &app.ui_state.i18n);
+    super::reserved_variables::report(unnamed);
+    // A read-only sheet cannot be saved, so a repair to it stays a report.
+    super::sheet_repairs::log_sheet_repairs(path, &sheet.take_load_repairs())
+        && !sheet.is_read_only()
 }
 
 /// A document written by a newer Signex loads for viewing only: saving it

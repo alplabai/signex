@@ -236,7 +236,9 @@ The DRC results panel lists the last run's violations grouped by rule, each
 group with its count. A row shows the severity, what broke, the nets, the
 objects involved and the location; a click selects its objects and centres
 the view on it at the zoom in use (`show_drc_violation`). The filters (rule, layer, severity,
-Show waived) are `filter_drc_results`. Waive opens a note field; its Waive
+Show waived) are `filter_drc_results`; its `layer` is a copper layer of the
+board, and another name is refused with the board's copper layers (#4120).
+Waive opens a note field; its Waive
 stores the waiver with the note in the board (`waive_drc_violation`, one
 board undo step), and Unwaive takes it back (`unwaive_drc_violation`). A
 waived violation is hidden until Show waived is on. The results are marked
@@ -382,8 +384,8 @@ open, the confirmation before Apply).
 
 Each row picks Update PCB, Update schematic or Skip; Extra on board and
 Footprint mismatches start skipped. Apply asks first when a chosen
-row deletes from the board, then runs the PCB side as one board undo step
-and the schematic side as one undo group. Rows, defaults and Apply:
+row deletes from the board, then runs the PCB side and the schematic side
+as one undo group (#4146). Rows, defaults and Apply:
 [UPDATE_PCB.md](UPDATE_PCB.md#compare-board-with-schematic).
 
 ## Project ▸ Design Notebook {#project-design-notebook}
@@ -878,7 +880,11 @@ a junction", and that row has a Repair Pin Junctions link. The link carries the
 sheet the row names (`diagnostics::MessageLink`): it brings that sheet's tab to
 the front and repairs it, whatever sheet is in view; a sheet closed since is
 refused with a notice (`panels::messages_row::row_actions`). After a rename or
-a Save As the link follows the sheet to its new name (#2684). The menu row and
+a Save As the link follows the sheet to its new name (#2684). Every change to
+an open sheet recounts its row (#4110): the row goes when no bare touch is
+left, however the dots came, and states the new count when it changed; an undo
+that brings touches back to a sheet without a row logs one. A closed sheet
+keeps its last row. The menu row and
 the command run one repair (`Signex::repair_pin_junctions_on_target`): a
 read-only sheet is refused before anything is computed, and both say in
 Messages what they added.

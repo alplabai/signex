@@ -47,6 +47,7 @@ pub mod net_tie_mark;
 mod not_fitted_marks;
 pub mod notebook_badges;
 pub mod overlay;
+mod parameter_bounds;
 mod repeat_stack;
 pub mod rich_note;
 mod scene_cache;
@@ -672,6 +673,7 @@ fn collect_item_bounds_with(
                 anchor: val_text.position,
             });
         }
+        out.extend(parameter_bounds::parameter_bounds(snapshot, symbol, widths));
     }
 
     for wire in &snapshot.wires {
@@ -1131,6 +1133,10 @@ mod multiline_note_tests;
 #[cfg(test)]
 mod not_fitted_tests;
 #[cfg(test)]
+mod parameter_text_tests;
+#[cfg(test)]
+mod port_flag_tests;
+#[cfg(test)]
 mod reference_sign_tests;
 #[cfg(test)]
 mod sample_layout_tests;
@@ -1138,6 +1144,8 @@ mod sample_layout_tests;
 mod scene_cache_tests;
 #[cfg(test)]
 mod selection_bounds_tests;
+#[cfg(test)]
+mod sheet_entry_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
