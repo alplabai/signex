@@ -495,10 +495,11 @@ fn new_project_runs_two_machine_writes(failing: usize) -> Signex {
     app
 }
 
-/// The drain fails write 1 and lands write 2 of a library profile: the
-/// profile ends saved, as the worker's reports in that order leave it.
+/// The drain fails write 1 and lands write 2 of a library profile: its "not
+/// saved" mark is cleared, as the worker's reports in that order clear it.
 #[test]
-fn a_new_project_drain_that_fails_a_profile_write_then_lands_a_newer_one_leaves_it_saved() {
+fn a_new_project_drain_that_fails_a_profile_write_then_lands_a_newer_one_clears_its_not_saved_mark()
+{
     let _scope = TestScope::begin();
     let app = new_project_runs_two_company_writes(0);
     assert_eq!(app.ui_state.profile_manager.failed_write, None);
