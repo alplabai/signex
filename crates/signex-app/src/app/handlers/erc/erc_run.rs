@@ -7,6 +7,11 @@ use super::super::super::*;
 type RuleOverrides = std::collections::HashMap<signex_erc::RuleKind, signex_erc::Severity>;
 type PinMatrixOverrides = std::collections::HashMap<(u8, u8), signex_erc::Severity>;
 
+/// Said when a Run ERC result is dropped because its project closed or
+/// another project came into view while it ran.
+pub(super) const ERC_RUN_DROPPED_NOTE: &str =
+    "ERC results were dropped: the project changed while ERC ran; run ERC again.";
+
 /// Said for a project rule entry this build does not know.
 pub(super) fn unrecognised_rule_note(entry: impl std::fmt::Display) -> String {
     format!("Project ERC rules: ignoring unrecognised entry ({entry})")
@@ -117,16 +122,18 @@ impl Signex {
         refresh_active_erc_from_cache(self, active_path)
     }
 
-    /// Before the project `project` closes: drop the findings of its sheets
-    /// but `kept`, and a live check still out, which read them. A Run ERC
-    /// still out is refused when it lands
-    /// ([`crate::app::state::DocumentState::erc_run_lands_here`]).
+    /// Before the project `project` closes: drop the findings of the sheets
+    /// `gone` that close with it (a Run ERC still out will not file them
+    /// either), a live check still out, which read them, and, when the
+    /// newest run was of this project, that run's rule set, waiver facts and
+    /// checked counts. A Run ERC of this project still out is refused when
+    /// it lands ([`crate::app::state::DocumentState::erc_run_lands_here`]).
     pub(crate) fn forget_erc_of_closing_project(
         &mut self,
         project: ProjectId,
-        kept: &[std::path::PathBuf],
+        gone: &[std::path::PathBuf],
     ) {
-        forget_erc_of_closing_project(self, project, kept)
+        forget_erc_of_closing_project(self, project, gone)
     }
 
     /// The Y an ERC finding's location shows: from the page origin of the
@@ -371,6 +378,7 @@ fn apply_erc_run_result(
     // The run's project closed, or another came into view: what it found
     // belongs to sheets no longer in view, so nothing is kept.
     if !app.document_state.erc_run_lands_here() {
+        crate::diagnostics::log_info(ERC_RUN_DROPPED_NOTE);
         app.refresh_panel_ctx();
         return false;
     }
@@ -451,7 +459,7 @@ fn refresh_active_erc_from_cache(app: &mut Signex, active_path: Option<&std::pat
 fn forget_erc_of_closing_project(
     app: &mut Signex,
     project: ProjectId,
-    kept: &[std::path::PathBuf],
+    gone: &[std::path::PathBuf],
 ) {
     let live = &mut app.ui_state.live_erc;
     if live.is_running() {
@@ -459,9 +467,13 @@ fn forget_erc_of_closing_project(
         live.supersede();
         live.rearm();
     }
-    if app.document_state.forget_erc_findings_of(project, kept) {
+    if app.document_state.forget_erc_sheets(gone) {
         // The cache shrank: no row stays selected under another finding.
         app.ui_state.erc_focus_global_index = None;
+    }
+    if app.document_state.forget_erc_run_facts_of(project) {
+        // The clean-run banner must not show the closed project's counts.
+        app.ui_state.validation_panels.erc_checked = None;
     }
     let in_view = (app.document_state.tabs)
         .get(app.document_state.active_tab)

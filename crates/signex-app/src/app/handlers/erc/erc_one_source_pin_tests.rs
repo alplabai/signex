@@ -23,7 +23,7 @@ use super::erc_page_frame_tests::run_erc;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::document_files::restore_commit_tests::collect_messages;
 use crate::app::handlers::menu::export::tests::{add_project, app_workspace};
-use crate::app::state::WindowKind;
+use crate::app::state::{ProjectId, WindowKind};
 use crate::app::{EditMsg, ErcMsg, Message, ProjectMsg, Signex, UiMsg, WindowMsg};
 use crate::dock::DockMessage;
 use crate::keymap::AppCommandId;
@@ -913,11 +913,108 @@ fn a_live_check_out_when_its_project_closes_lands_nowhere() {
     let check = rig.live_check_out();
 
     rig.close_the_project();
+    let live = &rig.app.ui_state.live_erc;
+    assert!(!live.is_running(), "the close dropped the check out");
+    assert!(
+        live.pending().is_some(),
+        "and owes the open sheets a new one"
+    );
     for message in check {
         let _ = rig.app.update(message);
     }
 
     assert_nothing_landed(&rig);
+}
+
+/// Close the project `project_id`, as its row in the project tree does.
+fn close_project_of(rig: &mut Rig, project_id: ProjectId) {
+    let _ = rig.app.close_project_by_id(project_id, true);
+    let result = rig.app.resolve_sheet_refs_blocking();
+    let resolved = ProjectMsg::CloseRefsResolved { project_id, result };
+    let _ = rig.app.update(Message::Project(resolved));
+    let ds = &rig.app.document_state;
+    assert!(ds.project_by_id(project_id).is_none(), "the project closed");
+}
+
+/// A second project in `dir` whose sheet `b1`, a dangling wire, is open
+/// beside the rig's; `a` stays in view. Its id and `b1`'s path.
+fn open_a_second_project(rig: &mut Rig, dir: &Path) -> (ProjectId, PathBuf) {
+    add_project(&mut rig.app, &dir.to_string_lossy(), &["b1.snxsch"]);
+    let id = rig.app.document_state.projects[1].id;
+    let b1 = dir.join("b1.snxsch");
+    let loose = wire((0.0, 0.0), (10.0, 0.0));
+    (rig.app).open_schematic_tab(b1.clone(), "b1".into(), sheet_of(&[&loose]));
+    rig.select_tab(rig.a.clone());
+    (id, b1)
+}
+
+#[test]
+fn a_run_out_when_another_open_project_closes_files_none_of_its_sheets() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (other, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    run_erc(&mut rig.app);
+    assert!(!rig.filed(&b1).is_empty(), "the fixture: a run files b1");
+
+    let run = rig.app.update(Message::Erc(ErcMsg::Run));
+    close_project_of(&mut rig, other);
+    for message in collect_messages(run) {
+        let _ = rig.app.update(message);
+    }
+
+    assert!(!rig.app.document_state.erc.running);
+    assert!(
+        !rig.filed(&rig.a).is_empty(),
+        "the run of a's project landed"
+    );
+    let cache = &rig.app.document_state.erc.violations_by_path;
+    assert!(!cache.contains_key(&b1), "b1 was not filed again");
+    assert!(!rig.app.document_state.erc.page_frames.contains_key(&b1));
+    assert!(
+        rig.rows().iter().all(|r| r.sheet_path != b1),
+        "no row of b1"
+    );
+}
+
+#[test]
+fn closing_the_project_of_the_newest_run_drops_its_rule_set_waiver_facts_and_counts() {
+    let mut rig = rig();
+    run_erc(&mut rig.app);
+    assert!(rig.app.document_state.erc.rule_set.is_some());
+    assert!(rig.app.ui_state.validation_panels.erc_checked.is_some());
+
+    rig.close_the_project();
+
+    let erc = &rig.app.document_state.erc;
+    assert!(erc.rule_set.is_none(), "no header from the closed project");
+    assert!(erc.waived_hidden.is_empty());
+    assert!(erc.waived_findings.is_empty());
+    assert!(erc.lapsed_waivers.is_empty());
+    let checked = &rig.app.ui_state.validation_panels.erc_checked;
+    assert!(checked.is_none(), "no clean banner with its counts");
+}
+
+#[test]
+fn a_dropped_run_says_so_in_messages_and_stops_running() {
+    let mut rig = rig();
+    let run = rig.app.update(Message::Erc(ErcMsg::Run));
+    assert!(rig.app.document_view.panel_ctx.erc_running);
+    let mark = crate::diagnostics::newest_entry_id();
+
+    rig.close_the_project();
+    for message in collect_messages(run) {
+        let _ = rig.app.update(message);
+    }
+
+    assert!(!rig.app.document_state.erc.running);
+    let panel = &rig.app.document_view.panel_ctx;
+    assert!(!panel.erc_running, "Running… cleared");
+    let said = crate::diagnostics::entries_since(mark).entries;
+    let note = super::erc_run::ERC_RUN_DROPPED_NOTE;
+    assert!(
+        said.iter().any(|e| e.message == note),
+        "Messages says the results were dropped"
+    );
 }
 
 #[test]

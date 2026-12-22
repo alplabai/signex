@@ -29,16 +29,20 @@ impl DocumentState {
             .lands_in(|id| self.project_by_id(id).is_some(), in_view)
     }
 
-    /// Drop the ERC findings of every sheet `project` owns but those in
-    /// `kept`, before the project closes. Whether any finding went.
-    pub(crate) fn forget_erc_findings_of(&mut self, project: ProjectId, kept: &[PathBuf]) -> bool {
-        let gone: Vec<PathBuf> = (self.erc.violations_by_path.keys())
-            .filter(|path| !kept.contains(*path))
-            .filter(|path| self.document_project(path).is_some_and(|p| p.id == project))
-            .cloned()
-            .collect();
-        self.erc
-            .forget_sheets(|path| gone.iter().any(|g| g == path))
+    /// [`ErcRun::forget_sheets`](crate::app::core::checks::erc::ErcRun::forget_sheets).
+    pub(crate) fn forget_erc_sheets(&mut self, gone: &[PathBuf]) -> bool {
+        self.erc.forget_sheets(gone)
+    }
+
+    /// [`ErcRun::forget_run_facts`](crate::app::core::checks::erc::ErcRun::forget_run_facts)
+    /// when the newest run was of `project`, which is closing. Whether they
+    /// went.
+    pub(crate) fn forget_erc_run_facts_of(&mut self, project: ProjectId) -> bool {
+        if self.erc.run_project != Some(project) {
+            return false;
+        }
+        self.erc.forget_run_facts();
+        true
     }
 
     /// [`ErcRun::keep`](crate::app::core::checks::erc::ErcRun::keep).

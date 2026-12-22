@@ -47,11 +47,17 @@ correct as long as every writer is followed by its rebuild above.
   (a newer run or a Clear moves it) and `ErcRun::lands_in` holds: the project
   in view at the start (`run_project`) is still open and no other project is
   in view. A run started with no project in view is not judged by project.
+  A dropped run says so in Messages.
 - A live check result is kept only if its live token is current. Clear and a
   project close drop a check still out (`LiveErc::supersede`); a close owes
-  the remaining sheets a new check.
-- Closing a project drops the findings and page frames of the sheets it owns
-  (`ErcRun::forget_sheets`), except documents kept open without it.
+  the remaining sheets a new check. Another project coming into view does
+  not drop it.
+- Closing a project drops the findings and page frames of the sheets that
+  close with it, decided as its engine sweep decides
+  (`closes_with_project` in `close_project/mod.rs`; `ErcRun::forget_sheets`).
+  A run still out records them in `ErcRun::forgotten` and does not file them
+  when it is kept. When the newest run was of the closing project, its rule
+  set, waiver facts and checked counts go too (`ErcRun::forget_run_facts`).
 
 What the panel and `check_erc` list with a loose sheet open, or in a project
 with no declared root, is an open question; see the ignored probes in

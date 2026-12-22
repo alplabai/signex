@@ -3,7 +3,7 @@
 //! core state (#2448, ADR-0006 slice 4b).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::app::core::project_id::ProjectId;
 
@@ -72,6 +72,9 @@ pub struct ErcRun {
     /// The project in view when the newest run began; `None` for a run on
     /// sheets of no project.
     pub run_project: Option<ProjectId>,
+    /// Sheets forgotten while the newest run was out (their project
+    /// closed); that run's result does not file them again.
+    pub forgotten: BTreeSet<PathBuf>,
     /// The rule set the newest run used, for the report header (#1085).
     pub rule_set: Option<signex_output::ErcReportRuleSet>,
 }
@@ -84,6 +87,7 @@ impl ErcRun {
     pub fn begin(&mut self, epoch: u64, project: Option<ProjectId>) -> u64 {
         self.run_epoch = epoch;
         self.run_project = project;
+        self.forgotten.clear();
         self.generation += 1;
         self.running = true;
         self.generation
@@ -115,15 +119,23 @@ impl ErcRun {
     }
 
     /// Keep the outcome of the run that just ended. Only a successful,
-    /// current run may name its rule set in the report header.
+    /// current run may name its rule set in the report header. A sheet
+    /// forgotten while the run was out is not filed.
     pub fn keep(&mut self, outcome: &ErcRunOutcome) {
+        let forgotten = std::mem::take(&mut self.forgotten);
         self.rule_set = Some(outcome.rule_set.clone());
         self.epoch = self.run_epoch;
-        self.violations_by_path = outcome.by_path.clone();
+        self.violations_by_path = (outcome.by_path.iter())
+            .filter(|(path, _)| !forgotten.contains(*path))
+            .map(|(path, list)| (path.clone(), list.clone()))
+            .collect();
         self.waived_hidden = outcome.waived_hidden.clone();
         self.waived_findings = outcome.waived_findings.clone();
         self.lapsed_waivers = outcome.lapsed_waivers.clone();
-        self.page_frames = outcome.page_frames.clone();
+        self.page_frames = (outcome.page_frames.iter())
+            .filter(|(path, _)| !forgotten.contains(*path))
+            .map(|(path, frame)| (path.clone(), *frame))
+            .collect();
     }
 
     /// Drop the per-sheet findings and any run in flight; nothing is stale
@@ -133,16 +145,30 @@ impl ErcRun {
         self.running = false;
         self.epoch = epoch;
         self.violations_by_path.clear();
+        self.forgotten.clear();
     }
 
-    /// Drop the findings and page frames of every sheet `gone` holds, as when
-    /// its project closes. Whether any finding went.
-    pub fn forget_sheets(&mut self, gone: impl Fn(&Path) -> bool) -> bool {
+    /// Drop the findings and page frames of the sheets `gone`, as when their
+    /// project closes; a run still out will not file them. Whether any
+    /// finding went.
+    pub fn forget_sheets(&mut self, gone: &[PathBuf]) -> bool {
         let before = self.violations_by_path.len();
         self.violations_by_path
-            .retain(|path, _| !gone(path.as_path()));
-        self.page_frames.retain(|path, _| !gone(path.as_path()));
+            .retain(|path, _| !gone.contains(path));
+        self.page_frames.retain(|path, _| !gone.contains(path));
+        if self.running {
+            self.forgotten.extend(gone.iter().cloned());
+        }
         self.violations_by_path.len() != before
+    }
+
+    /// Drop what the newest kept run says beside its findings (rule set,
+    /// waiver facts), as when its project closes.
+    pub fn forget_run_facts(&mut self) {
+        self.rule_set = None;
+        self.waived_hidden.clear();
+        self.waived_findings.clear();
+        self.lapsed_waivers.clear();
     }
 
     /// File a live check's merged findings for the sheet at `path`.
@@ -212,12 +238,77 @@ mod tests {
         erc.page_frames.insert(b.clone(), frame);
         let generation = erc.generation;
 
-        assert!(erc.forget_sheets(|p| p == a));
+        assert!(erc.forget_sheets(std::slice::from_ref(&a)));
         assert!(!erc.violations_by_path.contains_key(&a));
         assert!(!erc.page_frames.contains_key(&a));
         assert!(erc.violations_by_path.contains_key(&b));
         assert!(erc.page_frames.contains_key(&b));
         assert_eq!(erc.generation, generation, "no run token is taken");
-        assert!(!erc.forget_sheets(|p| p == a), "nothing left to drop");
+        assert!(erc.forgotten.is_empty(), "no run was out");
+        assert!(
+            !erc.forget_sheets(std::slice::from_ref(&a)),
+            "nothing left to drop"
+        );
+    }
+
+    fn outcome_on(paths: &[&PathBuf]) -> ErcRunOutcome {
+        let frame = (signex_types::schematic::PageOrigin::default(), 100.0);
+        ErcRunOutcome {
+            by_path: paths.iter().map(|p| ((*p).clone(), Vec::new())).collect(),
+            warnings: Vec::new(),
+            infos: Vec::new(),
+            rule_set: signex_output::ErcReportRuleSet {
+                profile_name: None,
+                sha256: String::new(),
+                rule_source: None,
+                rule_source_note: None,
+            },
+            waived_hidden: BTreeMap::new(),
+            waived_findings: Vec::new(),
+            lapsed_waivers: BTreeSet::new(),
+            page_frames: paths.iter().map(|p| ((*p).clone(), frame)).collect(),
+            checked: [paths.len(), 0, 0],
+        }
+    }
+
+    #[test]
+    fn a_sheet_forgotten_while_a_run_is_out_is_not_filed_by_it() {
+        let (a, b) = (PathBuf::from("a.snxsch"), PathBuf::from("b1.snxsch"));
+        let mut erc = ErcRun::default();
+        let run = erc.begin(1, None);
+        assert!(!erc.forget_sheets(std::slice::from_ref(&b)), "none filed");
+        assert!(erc.end(run));
+        erc.keep(&outcome_on(&[&a, &b]));
+
+        assert!(erc.violations_by_path.contains_key(&a));
+        assert!(!erc.violations_by_path.contains_key(&b), "b1 stays out");
+        assert!(!erc.page_frames.contains_key(&b));
+        assert!(erc.forgotten.is_empty(), "spent by the keep");
+
+        let next = erc.begin(2, None);
+        assert!(erc.end(next));
+        erc.keep(&outcome_on(&[&a, &b]));
+        assert!(
+            erc.violations_by_path.contains_key(&b),
+            "a new run files it"
+        );
+    }
+
+    #[test]
+    fn forgetting_the_run_facts_drops_the_rule_set_and_waiver_facts() {
+        let mut erc = ErcRun::default();
+        let run = erc.begin(1, None);
+        assert!(erc.end(run));
+        let mut outcome = outcome_on(&[]);
+        outcome.waived_hidden.insert(("r".into(), "n".into()), 2);
+        outcome.lapsed_waivers.insert(("r".into(), Vec::new()));
+        erc.keep(&outcome);
+        assert!(erc.rule_set.is_some());
+
+        erc.forget_run_facts();
+        assert!(erc.rule_set.is_none());
+        assert!(erc.waived_hidden.is_empty());
+        assert!(erc.waived_findings.is_empty());
+        assert!(erc.lapsed_waivers.is_empty());
     }
 }
