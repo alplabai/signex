@@ -180,18 +180,18 @@ fn check_answer(app: &mut Signex, finished: &CheckFinished) -> CommandOutcome {
     };
     let runs = &mut app.document_state.check_runs;
     let earlier = match request.baseline {
-        Some(run) => match runs.keys_of(run, request.check, &request.scope) {
-            Ok(keys) => Some((run, keys.to_vec())),
+        Some(run) => match runs.baseline_of(run, request.check, &request.scope) {
+            Ok(kept) => Some((run, kept.clone())),
             Err(why) => return CommandOutcome::disabled(why),
         },
         None => None,
     };
-    let run = runs.record(request.check, &request.scope, report.keys());
+    let run = runs.record(request.check, &request.scope, report.kept_baseline());
     let report = CheckReport { run, ..report };
     // The newest run, for a design report from the last results (#2945).
     runs.keep_report(&request.scope, report.clone());
     let report = match earlier {
-        Some((baseline, keys)) => report.compared_with(baseline, &keys),
+        Some((baseline, kept)) => report.compared_with(baseline, &kept),
         None => report,
     };
     match serde_json::to_value(&report) {

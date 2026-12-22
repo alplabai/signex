@@ -1882,7 +1882,13 @@ too):
  "incomplete": true,
  "rule_set": {"source": "project", "profile": "...", "sha256": "<64 hex>",
    "rule_source": "project"},
- "baseline": {"run": 1, "new": ["<key>"], "gone": ["<key>"]}}
+ "baseline": {"run": 1, "new": ["<key>"], "gone": null, "unobserved": ["<key>"],
+   "coverage": {"status": "incomplete", "novelty": "certain",
+     "resolution": "uncertain", "reasons": [
+       {"pass": "current", "code": "unclassified",
+        "message": "ERC: sheet /abs/x.snxsch could not be read (<error>)"},
+       {"pass": "current", "code": "unclassified",
+        "message": "ERC: sheet /abs/../y.snxsch is not read: <reason>"}]}}}
 ```
 
 - `rule`, `severity` (`error`, `warning`, `info`), `message`, `items` (the
@@ -1959,14 +1965,48 @@ too):
   from memory. A loose sheet (in no project) is held to its own folder the
   same way, and a loose board's `check_drc` too (#3886). Run ERC is not
   limited this way.
-- `run`: this run's number. The app keeps the last 8 runs' keys in memory
-  (`KEPT_CHECK_RUNS`). With `baseline=<run>` the answer also has `baseline`:
+- `run`: this run's number. The app keeps the last 8 runs in memory
+  (`KEPT_CHECK_RUNS`), each with its finding keys and what it did not cover.
+  The count of runs is bounded; the number and size of each run's coverage
+  reasons is not. With `baseline=<run>` the answer also has `baseline`:
   `new` lists the keys of this run that run did not have, `gone` the keys only
   it had. A baseline that is not kept (never made, or older than the last 8)
   or that checked another project is refused with the reason, and the refused
   run is not numbered or kept. The runs are kept by the process: a headless
   `run` keeps them for its own command lines, a running Signex for every
-  agent request until it quits.
+  agent request until it quits. A run a design notebook made
+  (`generate_design_notebook`) is kept the same way and can be named as a
+  baseline.
+- A comparison with an incomplete run (#4158) says only what both runs
+  observed. `new` is established only when the earlier run was complete,
+  and `gone` only when this run is. A side that is not established is
+  `null`, even when it would be empty, and the keys it would list are under
+  `unconfirmed` (in this run, not in an incomplete earlier run: it may have
+  missed them) or `unobserved` (in the earlier run, not in this incomplete
+  one: it may not have looked). `baseline.coverage` is then present:
+  `status` `incomplete`, `novelty` (`new`) and `resolution` (`gone`), each
+  `certain` or `uncertain`, and `reasons`, each `{"pass", "code",
+  "message"}` with `pass` `baseline` (the earlier run) or `current` (this
+  one), the earlier run's first. `code` is the note's catalog id where the
+  check types it (DRC, as in `drc_coverage`), else `unclassified`; a
+  caution is no reason. Read `baseline.coverage`, never `warnings`. The
+  findings, `warnings` and `incomplete` of this run are unchanged. When
+  both runs are complete, `baseline` is `{"run", "new", "gone"}` exactly as
+  before, with no `coverage`. `check_drc` and `check_requirements` compare
+  the same way.
+
+  | earlier | this run | `new` | `gone` |
+  |---|---|---|---|
+  | complete | complete | list | list |
+  | incomplete | complete | `null`, `unconfirmed` | list |
+  | complete | incomplete | list | `null`, `unobserved` |
+  | incomplete | incomplete | `null`, `unconfirmed` | `null`, `unobserved` |
+
+  No check reuses an earlier run's results today. When incremental checks
+  come (#4139), they must ask
+  `signex_types::check::KeptBaseline::is_reuse_eligible` before reusing a
+  kept run, which is true only for a complete one, and run in full
+  otherwise.
 
 Known limits:
 
@@ -2186,7 +2226,10 @@ The answer is a check report (above), `"check": "drc"`:
   is refused when the board changed since that run
   (`docs/architecture/pcb-drc.md`, "Waivers").
 - The baseline is scoped to the board file: a run of another board, or an
-  ERC run, is refused as a baseline.
+  ERC run, is refused as a baseline. A comparison with an incomplete run
+  (a pour whose fill failed, say) is qualified as for `check_erc` above
+  (#4158): `baseline.coverage.reasons` carry the DRC note's catalog id
+  (`drc-note-pour-not-filled`), the codes `drc_coverage` uses.
 
 Known limits:
 
@@ -2368,7 +2411,9 @@ The report:
 - `check` is `requirements`; the run is numbered and kept like the other
   checks, and `baseline=` compares with an earlier run of the same project
   (any document of the project names it). A run of another check is refused
-  as a baseline.
+  as a baseline. A comparison with an incomplete run (a requirement note, an
+  ERC or DRC run it made that skipped a part) is qualified as for
+  `check_erc` (#4158).
 - A finding's `rule` is `req::<id>`, its `severity` the requirement's.
   `evidence` holds the `kind` and what was measured: the board's
   `width_mm`/`height_mm` and the limits; a part's `designator`, `library_row`
@@ -3390,7 +3435,9 @@ gap, as in Validate; a clearance taken from the default (none set, or 0)
 is a gap, so an assumed constraint stays visible. An incomplete check is
 never a baseline: an incomplete `before` pass takes no finding away from
 the `after` one, even one with the same key, so each is kept as partial
-with `novelty` `uncertain`. `check_drc`'s JSON is unchanged.
+with `novelty` `uncertain`. `check_drc`'s findings are unchanged by this;
+its `baseline=` comparison with an incomplete run is qualified (#4158,
+"Checks on demand").
 
 `drc` is a list only for a complete check, so a client written before
 #4141 that reads `"drc": null` as "not checked" stays safe. A drag answer

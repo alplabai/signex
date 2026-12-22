@@ -404,7 +404,7 @@ fn a_baseline_of_another_board_or_an_erc_run_is_refused() {
     let erc = app.document_state.check_runs.record(
         "erc",
         &app.document_state.projects[0].path.clone(),
-        Vec::new(),
+        signex_types::check::KeptBaseline::default(),
     );
     let why = refusal(check(&mut app, &path, &[&format!("baseline={erc}")]));
     assert!(why.contains("`erc` check"), "{why}");
@@ -887,7 +887,7 @@ fn a_board_that_cannot_be_read_is_refused_with_the_reason() {
     assert!(
         app.document_state
             .check_runs
-            .keys_of(1, "drc", &path)
+            .baseline_of(1, "drc", &path)
             .is_err()
     );
 }
