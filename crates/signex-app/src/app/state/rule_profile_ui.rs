@@ -400,4 +400,182 @@ mod tests {
         let stored = RuleProfile::from_json_bytes(&bytes).unwrap();
         assert_eq!(stored.erc.pin_matrix.len(), 1);
     }
+
+    // ---- pins for the move to the application core (ADR-0006) ----
+
+    /// The machine's rules with `unused_pin` at `severity`.
+    fn machine(severity: &str) -> ErcRules {
+        let mut erc = ErcRules::default();
+        erc.severity.insert("unused_pin".into(), severity.into());
+        erc
+    }
+
+    /// A library holding the profile "P" with no rules of its own.
+    fn library_with_p() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        crate::rule_profiles::save_named_profile(
+            dir.path(),
+            "P",
+            "1.0",
+            ErcRules::default(),
+            false,
+        )
+        .unwrap();
+        dir
+    }
+
+    fn cell_edit(name: &str) -> QueuedWrite {
+        QueuedWrite::ProfileEdit {
+            name: name.into(),
+            edit: RuleEdit::PinCell(1, 1, signex_erc::Severity::Off),
+        }
+    }
+
+    fn stored_p(dir: &Path) -> RuleProfile {
+        RuleProfile::from_json_bytes(&std::fs::read(dir.join("p.snxrules")).unwrap()).unwrap()
+    }
+
+    /// The quit path or New Project can run a newer write of a profile before
+    /// the queue's worker reaches an older one; the older one is then skipped
+    /// and never lands over the newer one.
+    #[test]
+    fn an_older_write_of_a_profile_is_skipped_once_a_newer_one_of_it_ran() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut queue = ProfileWriteQueue::default();
+        let older = queue
+            .submit("User Default", QueuedWrite::UserDefault(machine("error")))
+            .unwrap();
+        assert!(
+            queue
+                .submit("User Default", QueuedWrite::UserDefault(machine("off")))
+                .is_none()
+        );
+        let newer = queue.finished().expect("the newer write starts");
+        assert!(newer.seq > older.seq, "sequence numbers grow");
+
+        assert_eq!(newer.run(dir.path()).unwrap(), WriteOutcome::Done(None));
+        assert_eq!(older.run(dir.path()).unwrap(), WriteOutcome::Skipped);
+        let stored = crate::rule_profiles::load_user_default(dir.path())
+            .unwrap()
+            .expect("written");
+        assert_eq!(stored.erc.severity["unused_pin"], "off", "the newer one");
+    }
+
+    /// The skip is kept per profile, keyed by the lower-cased name: a newer
+    /// write of another profile skips nothing, a newer write under another
+    /// spelling of the same name does.
+    #[test]
+    fn the_skip_is_per_profile_and_ignores_the_case_of_the_name() {
+        let dir = library_with_p();
+        let mut queue = ProfileWriteQueue::default();
+        let edit = queue.submit("P", cell_edit("P")).unwrap();
+        let _ = queue.submit("User Default", QueuedWrite::UserDefault(machine("off")));
+        let machine_write = queue.finished().unwrap();
+        assert_eq!(
+            machine_write.run(dir.path()).unwrap(),
+            WriteOutcome::Done(None)
+        );
+        assert!(
+            matches!(edit.run(dir.path()).unwrap(), WriteOutcome::Done(Some(_))),
+            "a newer write of another profile does not skip this one"
+        );
+
+        let mut queue = ProfileWriteQueue::default();
+        let first = queue
+            .submit("User Default", QueuedWrite::UserDefault(machine("error")))
+            .unwrap();
+        let _ = queue.submit("USER default", QueuedWrite::UserDefault(machine("info")));
+        let second = queue.finished().unwrap();
+        assert_eq!(
+            (first.key.as_str(), second.key.as_str()),
+            ("user default", "user default")
+        );
+        let other = tempfile::tempdir().unwrap();
+        assert_eq!(second.run(other.path()).unwrap(), WriteOutcome::Done(None));
+        assert_eq!(first.run(other.path()).unwrap(), WriteOutcome::Skipped);
+    }
+
+    /// `pending` is the running write, then the waiting ones oldest first;
+    /// `finished` hands them out in that order. Nothing is merged: two writes
+    /// of one profile both stay queued.
+    #[test]
+    fn pending_is_the_running_write_then_the_waiting_ones_oldest_first() {
+        let mut queue = ProfileWriteQueue::default();
+        let _ = queue.submit("A", cell_edit("A"));
+        let _ = queue.submit("B", cell_edit("B"));
+        let _ = queue.submit("A", cell_edit("A"));
+        let order: Vec<(String, u64)> = queue
+            .pending()
+            .iter()
+            .map(|d| (d.key.clone(), d.seq))
+            .collect();
+        assert_eq!(
+            order,
+            [
+                ("a".to_string(), 1),
+                ("b".to_string(), 2),
+                ("a".to_string(), 3)
+            ],
+            "running first, then by sequence"
+        );
+        assert_eq!(queue.running().map(|d| d.seq), Some(1));
+        assert_eq!(queue.finished().map(|d| d.seq), Some(2));
+        assert_eq!(queue.running().map(|d| d.seq), Some(2));
+        assert_eq!(queue.pending().len(), 2, "the ended write left the queue");
+    }
+
+    /// The quit path's `run_all` and the queue's own worker can hold the same
+    /// write at the same moment; it is applied once (a cell cycled twice
+    /// would undo the edit).
+    #[test]
+    fn two_runners_of_one_write_at_the_same_time_apply_it_once() {
+        let dir = library_with_p();
+        let mut queue = ProfileWriteQueue::default();
+        let write = queue.submit("P", cell_edit("P")).unwrap();
+        let barrier = std::sync::Barrier::new(2);
+        let outcomes: Vec<WriteOutcome> = std::thread::scope(|scope| {
+            let runners: Vec<_> = (0..2)
+                .map(|_| {
+                    let (write, barrier, dir) = (write.clone(), &barrier, dir.path());
+                    scope.spawn(move || {
+                        barrier.wait();
+                        write.run(dir).unwrap()
+                    })
+                })
+                .collect();
+            runners.into_iter().map(|r| r.join().unwrap()).collect()
+        });
+        let skipped = outcomes
+            .iter()
+            .filter(|o| **o == WriteOutcome::Skipped)
+            .count();
+        let done = outcomes
+            .iter()
+            .filter(|o| matches!(o, WriteOutcome::Done(Some(_))))
+            .count();
+        assert_eq!((done, skipped), (1, 1), "{outcomes:?}");
+        assert_eq!(stored_p(dir.path()).erc.pin_matrix.len(), 1);
+    }
+
+    /// `run_all` (quit, New Project) tries every write in order and returns
+    /// the first error. A write that failed there counts as run: the queue's
+    /// worker then skips it, so it is not tried again.
+    #[test]
+    fn run_all_tries_every_write_and_a_failed_one_is_not_tried_again() {
+        let dir = library_with_p();
+        let mut queue = ProfileWriteQueue::default();
+        let gone = queue.submit("Gone", cell_edit("Gone")).unwrap();
+        let _ = queue.submit("P", cell_edit("P"));
+        let _ = queue.submit("Lost", cell_edit("Lost"));
+
+        let why = run_all(dir.path(), &queue.pending()).unwrap_err();
+        assert!(why.contains("\"Gone\""), "the first error: {why}");
+        assert!(!why.contains("\"Lost\""), "{why}");
+        assert_eq!(
+            stored_p(dir.path()).erc.pin_matrix.len(),
+            1,
+            "the write after the failure ran"
+        );
+        assert_eq!(gone.run(dir.path()).unwrap(), WriteOutcome::Skipped);
+    }
 }
