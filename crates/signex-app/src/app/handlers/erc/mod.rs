@@ -69,6 +69,11 @@ mod net_focus;
 mod net_waivers;
 #[cfg(test)]
 mod net_waivers_tests;
+mod profile_write_end;
+#[cfg(test)]
+mod profile_write_flush_probe_tests;
+#[cfg(test)]
+mod profile_write_queue_tests;
 #[cfg(test)]
 mod rule_profile_dialog_tests;
 mod rule_profiles;

@@ -850,7 +850,7 @@ fn dispatch_erc_message(app: &mut Signex, msg: ErcMsg) -> Task<Message> {
         ErcMsg::ProfileSaveCancelled => app.handle_profile_save_cancelled(),
         ErcMsg::UserDefaultLoaded(result) => app.handle_user_default_loaded(&result),
         ErcMsg::ProfileWriteFinished(result) => app.handle_profile_write_finished(&result),
-        ErcMsg::ProfileWritesFlushed(result) => Signex::handle_profile_writes_flushed(&result),
+        ErcMsg::ProfileWritesFlushed(result) => app.handle_profile_writes_flushed(&result),
         ErcMsg::ProfileSaved { project, result } => app.handle_profile_saved(project, &result),
         ErcMsg::ProfileUpdateRequested => app.handle_profile_update_requested(),
         ErcMsg::ProfileLoadedForUpdate { project, result } => {

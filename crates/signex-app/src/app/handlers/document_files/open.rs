@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 
 use super::super::super::*;
 use super::new_project::{
-    NewProjectPlan, RuleSeed, new_project_parts, write_new_project_files_with,
+    NewProjectPlan, RuleSeed, new_project_parts, write_new_project_files_reporting,
 };
 use super::spelling::OpenGate;
 
@@ -298,11 +298,21 @@ fn start_new_project(
                 super::super::dock::project_navigation::add_io::on_blocking_pool({
                     let path = path.clone();
                     move || {
-                        write_new_project_files_with(&path, &seed, &plan)
+                        write_new_project_files_reporting(&path, &seed, &plan)
                             .map_err(|e| format!("{e:#}"))
                     }
                 }),
-                move |result| Message::File(FileMsg::NewProjectWritten { path, result }),
+                move |done| {
+                    let (result, profile_writes) = match done {
+                        Ok((written, ended)) => (Ok(written), ended),
+                        Err(why) => (Err(why), None),
+                    };
+                    Message::File(FileMsg::NewProjectWritten {
+                        path,
+                        result,
+                        profile_writes,
+                    })
+                },
             ))
         }
         Err(error) => {

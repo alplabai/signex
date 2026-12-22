@@ -613,7 +613,7 @@ fn quitting_writes_the_profile_edits_still_queued() {
         Severity::Info,
     )));
     let _more = app.update(erc(ErcMsg::PinMatrixCellCycled { row: 1, col: 1 }));
-    assert!(!app.ui_state.profile_writes.is_idle());
+    assert!(!app.document_state.profile_writes.is_idle());
     assert!(
         !library().join("user-default.snxrules").exists(),
         "nothing written yet"

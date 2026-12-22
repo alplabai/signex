@@ -264,7 +264,7 @@ mod tests {
         fn page(app: &Signex) -> Vec<String> {
             let element = content_profiles(
                 &app.ui_state.profile_manager,
-                !app.ui_state.profile_writes.is_idle(),
+                !app.document_state.profile_writes_idle(),
                 app.machine_rules_issue(),
                 None,
                 app.ui_state.live_erc.enabled,
