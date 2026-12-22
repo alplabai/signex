@@ -208,18 +208,19 @@ fn execute(write: &QueuedWrite, dir: &Path) -> Result<Option<RuleProfile>, Strin
 /// of them being applied twice or out of order, and makes each of them see
 /// how a write another runner ran ended.
 ///
-/// Test builds add the writes a test makes fail, by sequence number: within
-/// one run of the queue a disk failure cannot fail one write of a profile and
-/// let the next land, since a failed write leaves the disk as it was.
+/// Test builds add the writes a test makes fail, by sequence number. A real
+/// failure can fail one write of a profile and let the next land (a passing
+/// write error, an edit its file refuses), but a test cannot set one up on
+/// its own disk.
 #[derive(Debug, Default)]
 pub struct WriteGate {
     /// The execution lock, held across a write's IO, over the newest
     /// sequence number run per profile key.
     ran: Mutex<HashMap<String, u64>>,
     /// Each write that ran and failed, by sequence number: its profile key
-    /// and why. A write that ran and is not here landed, or a newer write of
-    /// its profile landed. Never held across IO, so the update thread may
-    /// take it.
+    /// and why. A write that ran and is not here landed, the core's queue
+    /// has ended it, or it was a machine-rules write a newer one of them
+    /// replaced. Never held across IO, so the update thread may take it.
     failed: Mutex<HashMap<u64, (String, String)>>,
     #[cfg(test)]
     failing: Mutex<HashMap<u64, String>>,
@@ -239,17 +240,28 @@ impl WriteGate {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Keep how the write `seq` of `key` ended. One that landed makes every
-    /// older failure of its profile stale, as the core's order does.
-    fn record(&self, key: &str, seq: u64, result: &Result<WriteOutcome, String>) {
+    /// Keep how the write `seq` of `key` ended. A landed machine-rules write
+    /// is the whole rule set, so it replaces every older failed one. A
+    /// library-profile edit is one change on the file, so a later landed
+    /// edit does not hold a failed one: that failure stays until `forget`.
+    fn record(&self, write: &Dispatch, result: &Result<WriteOutcome, String>) {
         let mut failures = self.failures();
         match result {
             Err(why) => {
-                failures.insert(seq, (key.to_string(), why.clone()));
+                failures.insert(write.seq, (write.key.clone(), why.clone()));
             }
-            Ok(_) => failures.retain(|older, failure| failure.0 != key || *older > seq),
+            Ok(_) if supersedes_older_failures(write.target()) => {
+                failures.retain(|older, failure| failure.0 != write.key || *older > write.seq);
+            }
+            Ok(_) => {}
         }
     }
+}
+
+/// Whether a landed write of `target` makes an older failed write of its
+/// profile stale: only a full machine-rules snapshot does.
+fn supersedes_older_failures(target: ProfileWriteTarget) -> bool {
+    target == ProfileWriteTarget::MachineRules
 }
 
 #[cfg(test)]
@@ -285,8 +297,9 @@ pub enum WriteOutcome {
     /// (boxed: a profile is large next to `Skipped`).
     Done(Option<Box<RuleProfile>>),
     /// Another runner (the quit path, New Project) already ran this write and
-    /// it landed, or a newer write of its profile landed. That runner reports
-    /// it. A write that failed on another runner comes back as that failure.
+    /// it landed, or a newer machine-rules write replaced it. That runner
+    /// reports it. A write that failed on another runner comes back as that
+    /// failure until the core's queue has ended it.
     Skipped,
 }
 
@@ -331,7 +344,7 @@ impl Dispatch {
         }
         *newest = self.seq;
         let result = self.run_io(dir);
-        self.gate.record(&self.key, self.seq, &result);
+        self.gate.record(self, &result);
         drop(ran);
         result
     }
@@ -415,14 +428,16 @@ pub struct EndedWrite {
 pub struct EndedWrites(pub Vec<EndedWrite>);
 
 impl EndedWrites {
-    /// The failures among them, in order. A failure older than a write of
-    /// the same profile that landed in this run is stale and left out, as
-    /// the core's order leaves it (`ProfileWriteOrder::end`).
+    /// The failures among them, in order. A failed machine-rules write older
+    /// than one that landed in this run is stale and left out: the landed one
+    /// is the whole rule set. A failed library-profile edit always stays, as
+    /// a later landed edit does not hold it.
     pub fn failures(&self) -> Result<(), FailedWrites> {
         let landed_later = |failed: &EndedWrite| {
-            self.0.iter().any(|later| {
-                later.key == failed.key && later.seq > failed.seq && later.failed.is_none()
-            })
+            supersedes_older_failures(failed.target)
+                && self.0.iter().any(|later| {
+                    later.key == failed.key && later.seq > failed.seq && later.failed.is_none()
+                })
         };
         let failed: Vec<FailedWrite> = self
             .0
@@ -468,8 +483,8 @@ pub fn run_in_order(dir: &Path, writes: &[Dispatch]) -> EndedWrites {
 /// Run `writes` in order on the calling (blocking) thread and report every
 /// failure, in order. A failure does not stop the writes after it. A write
 /// another runner ran is not run again: a failure there is reported here
-/// too, with its reason. A failure a later landed write of its profile made
-/// stale is not reported ([`EndedWrites::failures`]).
+/// too, with its reason. A failed machine-rules write a later landed one
+/// replaced is not reported ([`EndedWrites::failures`]).
 pub fn drain(dir: &Path, writes: &[Dispatch]) -> Result<(), FailedWrites> {
     run_in_order(dir, writes).failures()
 }
