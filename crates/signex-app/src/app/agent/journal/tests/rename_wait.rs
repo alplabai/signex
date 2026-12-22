@@ -432,6 +432,80 @@ fn a_quit_after_a_refused_rename_writes_the_line_queued_behind_a_stuck_write() {
     assert_eq!(at_quit, 1, "the line is written before the quit goes on");
 }
 
+/// A rename refused while a write is stuck: its line "after" is queued
+/// behind that write, which holds the quit for it. The stuck write's task,
+/// not run yet.
+fn behind_a_stuck_write() -> (Scene, Task<Message>) {
+    let mut scene = scene();
+    scene.app.agent.rename_journal_wait = Duration::from_millis(50);
+    let stuck = scene.line("stuck");
+    let rename = scene.submit();
+    let after = scene.line("after");
+    settle(&mut scene.app, after);
+    settle(&mut scene.app, rename);
+    assert!(!scene.new.exists(), "the rename was refused");
+    (scene, stuck)
+}
+
+/// The hold for lines behind a stuck write ends when the quit takes them:
+/// the quit's flush does not wait its full time for it.
+#[test]
+fn the_quit_taking_lines_behind_a_stuck_write_releases_their_hold() {
+    let (mut scene, stuck) = behind_a_stuck_write();
+    let admission = scene.app.agent.admission_journal.take_for_quit();
+    let flush = scene.app.agent.journal.take_for_quit().and(admission);
+    let later = run_later(stuck);
+    let started = std::time::Instant::now();
+
+    let failures = flush.run();
+
+    assert!(failures.is_empty(), "{failures:?}");
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        started.elapsed()
+    );
+    deliver(&mut scene, later);
+    assert_eq!(
+        commands_in(&scene.old, &["stuck", "after"]),
+        ["stuck", "after"]
+    );
+    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+}
+
+/// ... and when a close takes them.
+#[test]
+fn a_close_taking_lines_behind_a_stuck_write_releases_their_hold() {
+    let (mut scene, stuck) = behind_a_stuck_write();
+    let closed = close(&mut scene);
+    let later = run_later(stuck);
+
+    settle(&mut scene.app, closed);
+    deliver(&mut scene, later);
+
+    assert_eq!(
+        commands_in(&scene.old, &["stuck", "after"]),
+        ["stuck", "after"]
+    );
+    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+}
+
+/// ... and when a rename takes them back.
+#[test]
+fn a_rename_taking_back_lines_behind_a_stuck_write_releases_their_hold() {
+    let (mut scene, stuck) = behind_a_stuck_write();
+    scene.app.agent.rename_journal_wait = Duration::from_secs(5);
+    let later = run_later(stuck);
+
+    let rename = scene.submit();
+    settle(&mut scene.app, rename);
+    deliver(&mut scene, later);
+
+    let all = ["before", "stuck", "after"];
+    assert_eq!(commands_in(&scene.new, &all), all);
+    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+}
+
 #[test]
 fn a_quit_mid_rename_writes_the_waiting_line_once_the_rename_ends() {
     let mut scene = scene();

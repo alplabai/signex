@@ -17,6 +17,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
 use iced::Task;
+use signex_commands::admission::Subject;
 use signex_io::{Lost, Reply};
 
 use super::append::Journal;
@@ -44,27 +45,42 @@ pub(crate) struct Queued {
     pub(crate) journal: Journal,
     issued: Issued,
     ports: Arc<InstalledPorts>,
-    unstamped: Unstamped,
+    // The line as it was before its stamp, in its parts.
+    folder: PathBuf,
+    line: String,
+    max_lines: u32,
+    subject: Subject,
 }
 
 impl Queued {
-    pub(crate) fn new(
-        journal: Journal,
-        issued: Issued,
-        ports: Arc<InstalledPorts>,
-        unstamped: Unstamped,
-    ) -> Self {
+    pub(crate) fn new(issued: Issued, ports: Arc<InstalledPorts>, unstamped: Unstamped) -> Self {
+        let Unstamped {
+            folder,
+            journal,
+            line,
+            max_lines,
+            subject,
+        } = unstamped;
         Self {
             journal,
             issued,
             ports,
-            unstamped,
+            folder,
+            line,
+            max_lines,
+            subject,
         }
     }
 
     /// The line without its stamp; the stamp is dropped unused.
     pub(crate) fn into_unstamped(self) -> Unstamped {
-        self.unstamped
+        Unstamped {
+            folder: self.folder,
+            journal: self.journal,
+            line: self.line,
+            max_lines: self.max_lines,
+            subject: self.subject,
+        }
     }
 }
 
@@ -73,9 +89,21 @@ struct ProjectQueue {
     pending: VecDeque<Queued>,
     /// A task is appending this project's lines now.
     draining: bool,
-    /// Keeps the quit waiting for lines queued behind the running task
-    /// until their own task starts ([`JournalQueue::hold_until_started`]).
-    held: Option<Running>,
+    /// The gate's running count is raised for lines queued behind the
+    /// running task, until their own task starts, so the quit waits for
+    /// them ([`JournalQueue::hold_until_started`]).
+    held: bool,
+}
+
+impl ProjectQueue {
+    /// Lower the count [`Self::held`] raised, once: every take of the
+    /// pending lines, every start and every removal of the queue goes
+    /// through here.
+    fn release_held(&mut self, gate: &Gate) {
+        if std::mem::take(&mut self.held) {
+            gate.leave();
+        }
+    }
 }
 
 /// How many drain tasks are running or about to, and the way to wait for none.
@@ -97,6 +125,17 @@ struct Lines {
 }
 
 impl Gate {
+    /// One more running, which the quit waits for.
+    fn enter(&self) {
+        *self.running.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+    }
+
+    /// One running fewer; the quit wakes to look again.
+    fn leave(&self) {
+        *self.running.lock().unwrap_or_else(PoisonError::into_inner) -= 1;
+        self.idle.notify_all();
+    }
+
     /// One more line of `project` in `folder` put on a queue, or waiting
     /// for its bind to be.
     fn count_pushed(&self, project: ProjectId, folder: &Path) {
@@ -153,7 +192,7 @@ struct Running {
 
 impl Running {
     fn enter(gate: &Arc<Gate>, project: ProjectId, lines: usize) -> Self {
-        *gate.running.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+        gate.enter();
         Self {
             gate: Arc::clone(gate),
             project,
@@ -165,13 +204,7 @@ impl Running {
 impl Drop for Running {
     fn drop(&mut self) {
         self.gate.count_written(self.project, self.lines);
-        let mut running = self
-            .gate
-            .running
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        *running -= 1;
-        self.gate.idle.notify_all();
+        self.gate.leave();
     }
 }
 
@@ -430,7 +463,7 @@ impl JournalQueue {
                 folder: folder.to_path_buf(),
                 pending: VecDeque::new(),
                 draining: false,
-                held: None,
+                held: false,
             });
         queue.pending.push_back(item);
     }
@@ -509,6 +542,7 @@ impl JournalQueue {
         };
         queue.draining = false;
         if queue.pending.is_empty() {
+            queue.release_held(&self.gate);
             self.projects.remove(&project);
             return Task::none();
         }
@@ -518,10 +552,11 @@ impl JournalQueue {
     /// `project`'s lines that have not started, taken so no task starts
     /// them; its queue stays, so a task running for it still ends first.
     pub(crate) fn take_pending(&mut self, project: ProjectId) -> Vec<Queued> {
+        let gate = &self.gate;
         self.projects
             .get_mut(&project)
             .map(|queue| {
-                queue.held = None;
+                queue.release_held(gate);
                 queue.pending.drain(..).collect()
             })
             .unwrap_or_default()
@@ -535,9 +570,10 @@ impl JournalQueue {
         if let Some(queue) = self.projects.get_mut(&project)
             && queue.draining
             && !queue.pending.is_empty()
-            && queue.held.is_none()
+            && !queue.held
         {
-            queue.held = Some(Running::enter(gate, project, 0));
+            gate.enter();
+            queue.held = true;
         }
     }
 
@@ -546,7 +582,10 @@ impl JournalQueue {
     pub(crate) fn take_project(&mut self, project: ProjectId) -> Vec<Queued> {
         self.projects
             .remove(&project)
-            .map(|queue| queue.pending.into_iter().collect())
+            .map(|mut queue| {
+                queue.release_held(&self.gate);
+                queue.pending.into_iter().collect()
+            })
             .unwrap_or_default()
     }
 
@@ -592,7 +631,7 @@ impl JournalQueue {
             .values_mut()
             .filter(|queue| !queue.pending.is_empty())
             .map(|queue| {
-                queue.held = None;
+                queue.release_held(&self.gate);
                 (queue.folder.clone(), queue.pending.drain(..).collect())
             })
             .collect();
@@ -622,7 +661,7 @@ impl JournalQueue {
         queue.draining = true;
         let batch: Vec<Queued> = queue.pending.drain(..).collect();
         let running = Running::enter(gate, project, batch.len());
-        queue.held = None;
+        queue.release_held(gate);
         drain_task(project, queue.folder.clone(), batch, running)
     }
 }

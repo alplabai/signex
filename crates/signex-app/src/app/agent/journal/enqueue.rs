@@ -29,11 +29,11 @@ const REDACTED: &str = "[redacted]";
 /// A line not stamped yet: it waits for its project's bind.
 #[derive(Clone)]
 pub(crate) struct Unstamped {
-    folder: PathBuf,
-    journal: Journal,
-    line: String,
-    max_lines: u32,
-    subject: Subject,
+    pub(super) folder: PathBuf,
+    pub(super) journal: Journal,
+    pub(super) line: String,
+    pub(super) max_lines: u32,
+    pub(super) subject: Subject,
 }
 
 /// A project's lines waiting for its bind, in order, and the hold that
@@ -418,7 +418,7 @@ fn stamp(app: &Signex, project: ProjectId, line: Unstamped) -> Result<Queued, St
     let issued = Effect::AppendJournal(append)
         .issue(&admitted)
         .map_err(|refused| format!("it was not admitted: {refused}"))?;
-    Ok(Queued::new(line.journal, issued, ports, unstamped))
+    Ok(Queued::new(issued, ports, unstamped))
 }
 
 /// Note a line of `journal` of the project instance `owner` in `folder`
