@@ -30,6 +30,9 @@ gerber-compare-failed-parse = Gerber Viewer: { $board } is not a board { -brand-
 # #4012: the board's copper cannot be drawn; $pours is the list of
 # fab-outputs-pour-not-filled items.
 gerber-compare-failed-pours = Gerber Viewer: the copper of { $count } pour(s) of { $board } could not be computed, so nothing was compared: { $pours }. Fix each pour, then compare again.
+# #4211: the same for solid zones; $zones is the list of
+# fab-outputs-zone-not-held items.
+gerber-compare-failed-zones = Gerber Viewer: the copper of { $count } solid zone(s) of { $board } could not be computed, so nothing was compared: { $zones }. Fix each zone, then compare again.
 
 ## The blue banner when the board was saved after the package was written.
 ## $saved and $written are local times.

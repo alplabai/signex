@@ -6,15 +6,19 @@ use pcb_geom::{FailedFill, Unfilled};
 use signex_i18n_ids::{Arg, Translatable, ids};
 use signex_types::output_job::GerberSettings;
 use signex_types::pcb::{PcbBoard, Zone};
+use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_panel::BoardPanel;
 use signex_types::project::FabOutputKinds;
+use signex_types::zone_keepout::KEEPOUT_FILL;
 use signex_types::zone_pour::POUR_FILL;
 use signex_types::zone_pour_shape::PourFillMode;
 use uuid::Uuid;
 
 use super::fixture::{fixture_board, p};
 use super::{FabError, FabExtras, FabNote, FabOptions, FabSet, golden_path, zone};
-use crate::fab::{BuildProblem, BuildRequest, OdbForm, build_files, generate, refused_message};
+use crate::fab::{
+    BuildProblem, BuildRequest, FailedZone, OdbForm, build_files, generate, refused_message,
+};
 
 /// A pour of `net` on `layer` over `(x0, y0)..(x1, y1)` mm.
 fn pour(n: u128, net: (u32, &str), layer: &str, rect: (f64, f64, f64, f64)) -> Zone {
@@ -284,6 +288,126 @@ fn a_gerber_set_is_refused_only_when_it_writes_the_failed_pours_layer() {
     assert!(bottom.is_ok(), "{bottom:?}");
     assert_eq!(generated(&board, &gerber_of(&["copper-top"])), refusal);
     assert_eq!(generated(&board, &gerber_of(&["copper"])), refusal);
+}
+
+/// [`poured_board`] with a solid zone on the top copper whose last corner is
+/// beyond the 1 km the geometry holds; the board format stores it.
+fn with_unconvertible_solid_zone() -> PcbBoard {
+    let mut board = poured_board();
+    board.zones.push(Zone {
+        fill_type: "solid".into(),
+        outline: vec![p(1.0, 1.0), p(4.0, 1.0), p(2_000_000.0, 4.0)],
+        ..pour(96, (2, "VCC"), "TopCopper", (0.0, 0.0, 1.0, 1.0))
+    });
+    board
+}
+
+/// #4211: a solid zone the geometry cannot hold, beside zones that hold
+/// copper, was left out of the set and no note said so.
+#[test]
+fn an_unconvertible_solid_zone_refuses_each_copper_output() {
+    let board = with_unconvertible_solid_zone();
+    for options in [
+        only(|o| o.gerber = true),
+        only(|o| o.ipc2581 = true),
+        only(|o| o.odb = Some(OdbForm::Archive)),
+        only(|o| o.odb = Some(OdbForm::Directory)),
+    ] {
+        assert_eq!(generated(&board, &options), zone_refusal(), "{options:?}");
+    }
+    let drill = generated(&board, &only(|o| o.drill = true)).expect("drill is written");
+    assert!(!drill.files.is_empty());
+}
+
+/// What a set that would write [`with_unconvertible_solid_zone`]'s top
+/// copper answers.
+fn zone_refusal() -> Result<FabSet, FabError> {
+    Err(FabError::ZoneOutlinesFailed(vec![FailedZone {
+        zone: Uuid::from_u128(96),
+        copper: CopperLayer::Top,
+        layer: "TopCopper".into(),
+    }]))
+}
+
+/// #4211: alone, the zone was noted as not filled and the set was written.
+#[test]
+fn an_unconvertible_solid_zone_alone_refuses_naming_its_layer() {
+    let mut board = with_unconvertible_solid_zone();
+    board.zones.retain(|z| z.uuid == Uuid::from_u128(96));
+    let refused = generated(&board, &all());
+    assert_eq!(refused, zone_refusal());
+    let message = refused_message(&refused.expect_err("refused"));
+    assert_eq!(message.id(), ids::FAB_OUTPUTS_ZONES_FAILED);
+    let named = Translatable::new(ids::FAB_OUTPUTS_ZONE_NOT_HELD)
+        .arg("zone", Uuid::from_u128(96).to_string())
+        .arg("layer", "TopCopper");
+    assert_eq!(
+        message.args(),
+        [("count", Arg::from(1_usize)), ("zones", Arg::from(named))]
+    );
+}
+
+#[test]
+fn a_gerber_set_is_refused_only_when_it_writes_the_unconvertible_zones_layer() {
+    let board = with_unconvertible_solid_zone();
+    for layers in [
+        &["legend-top", "soldermask-top"],
+        &["copper-bottom", "profile"],
+    ] {
+        let set = generated(&board, &gerber_of(layers));
+        assert!(set.is_ok(), "{layers:?}: {set:?}");
+    }
+    assert_eq!(
+        generated(&board, &gerber_of(&["copper-top"])),
+        zone_refusal()
+    );
+}
+
+/// A keepout holds no copper, so one the geometry cannot hold leaves none
+/// out.
+#[test]
+fn an_unconvertible_keepout_is_no_missing_copper() {
+    let mut board = with_unconvertible_solid_zone();
+    let zone = board.zones.last_mut().expect("a zone");
+    zone.fill_type = KEEPOUT_FILL.into();
+    assert!(FabExtras::of_board(&board).failed_zones.is_empty());
+}
+
+/// #4211: a usable hole lies inside the outline, so an outline at the edge
+/// of what the geometry holds still converts with its hole.
+#[test]
+fn a_usable_hole_converts_whenever_its_outline_does() {
+    let far = 1_000_000.0;
+    let solid = Zone {
+        fill_type: "solid".into(),
+        outline: vec![p(0.0, 0.0), p(far, 0.0), p(far, far), p(0.0, far)],
+        holes: vec![vec![
+            p(1.0, 1.0),
+            p(far - 0.000_001, 1.0),
+            p(far - 0.000_001, far - 0.000_001),
+        ]],
+        ..pour(97, (1, "GND"), "TopCopper", (0.0, 0.0, 1.0, 1.0))
+    };
+    assert_eq!(solid.usable_holes(), [0]);
+    let area = pcb_geom::zone_area(&solid).expect("converts");
+    assert_eq!(area.holes.len(), 1);
+}
+
+/// #4211: a whole-panel set names the zone of the board once, as for pours.
+#[test]
+fn a_panel_refusal_names_each_solid_zone_of_the_board_once() {
+    let mut board = with_unconvertible_solid_zone();
+    board.options.panel = Some(BoardPanel::default());
+    let request = BuildRequest {
+        kinds: &FabOutputKinds::default(),
+        name: "fab",
+        whole_panel: true,
+        designator_standard: None,
+        gerber: &GerberSettings::default(),
+    };
+    let refused = build_files(board, &request).err();
+    let want = zone_refusal().expect_err("a refusal");
+    assert_eq!(refused, Some(BuildProblem::Refused(want)));
 }
 
 /// Review of #4012: a whole-panel set names each failed pour once, by the

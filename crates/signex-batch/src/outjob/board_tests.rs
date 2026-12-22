@@ -553,6 +553,33 @@ fn a_board_with_a_failed_fill_is_refused_naming_the_pour() {
     nothing_written(&files);
 }
 
+/// #4211: a board file with a good solid zone and one that has a corner
+/// beyond what the geometry holds opens, and its Gerber output is refused by
+/// zone and layer.
+#[test]
+fn a_board_file_with_an_unconvertible_solid_zone_is_refused_naming_it() {
+    let solid = |id: u128, far: f64| {
+        serde_json::from_value(json!({
+            "uuid": Uuid::from_u128(id), "net": 0, "layer": "TopCopper", "fill_type": "solid",
+            "outline": [{"x": 1.0, "y": 1.0}, {"x": 9.0, "y": 1.0}, {"x": far, "y": 9.0}],
+        }))
+        .expect("a zone")
+    };
+    let mut board = bare_board();
+    board.zones = vec![solid(0x4210, 9.0), solid(0x4211, 2_000_000.0)];
+    let files = on_board(&job_text("", &[&fab("gerber")], None), &board);
+
+    let outcome = run_p(&files);
+
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    let said = stderr(&outcome).replace(['\u{2068}', '\u{2069}'], "");
+    let named = format!("zone {} on TopCopper", Uuid::from_u128(0x4211));
+    assert!(said.contains(&named), "{said}");
+    let good = Uuid::from_u128(0x4210).to_string();
+    assert!(!said.contains(&good), "{said}");
+    nothing_written(&files);
+}
+
 /// #4013: Validate's DRC over a board with a failed fill did not cover the
 /// board, an error: a job that stops on errors stops and says the pour.
 #[test]

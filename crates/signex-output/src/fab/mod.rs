@@ -50,6 +50,7 @@ use signex_types::pcb::{PcbBoard, Point, Zone};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::zone_keepout::KEEPOUT_FILL;
 use thiserror::Error;
+use uuid::Uuid;
 
 pub use build::{
     BuildProblem, BuildRequest, Built, MadeFile, build_files, fab_board, fab_files, fab_options,
@@ -57,7 +58,8 @@ pub use build::{
 };
 pub use frame::FabFrame;
 pub use messages::{
-    FabMessage, failed_fills_list, note_message, panel_refused_message, refused_message,
+    FabMessage, failed_fills_list, failed_zones_list, note_message, panel_refused_message,
+    refused_message,
 };
 pub use notes::{DrawnCopperItem, FabNote};
 pub use pcb_geom::DrawnCopperFault;
@@ -152,6 +154,19 @@ pub struct FabExtras {
     /// The pours whose fill could not be computed (#4012): the copper
     /// outputs are refused while any is listed.
     pub failed_fills: Vec<FailedFill>,
+    /// The solid zones whose outline the geometry cannot hold (#4211): the
+    /// copper outputs are refused while any is listed.
+    pub failed_zones: Vec<FailedZone>,
+}
+
+/// A copper zone filled solid whose outline the geometry cannot hold
+/// (#4211): its copper is in no image.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FailedZone {
+    pub zone: Uuid,
+    pub copper: CopperLayer,
+    /// The layer as the board names it.
+    pub layer: String,
 }
 
 /// What a file holds.
@@ -228,6 +243,11 @@ pub enum FabError {
     /// and ODB++ would leave their copper out. Listed in board order.
     #[error("the fill of {} pour(s) could not be computed", .0.len())]
     PourFillsFailed(Vec<FailedFill>),
+    /// Solid zones whose outline the geometry cannot hold (#4211): the same
+    /// outputs would leave their copper out. Listed in board order; a board
+    /// that also has failed pours reports those first.
+    #[error("the outline of {} copper zone(s) could not be converted", .0.len())]
+    ZoneOutlinesFailed(Vec<FailedZone>),
 }
 
 /// Characters a file-name stem may not hold on any platform.
@@ -246,11 +266,12 @@ pub fn check_job<'a>(board: &PcbBoard, name: &'a str) -> Result<&'a str, FabErro
     Ok(name)
 }
 
-/// Refuse the set when a pour whose fill could not be computed (#4012) is
-/// on copper it writes: IPC-2581 and ODB++ write every copper layer, the
-/// Gerber images the copper its layer list names. A failed pour clears
-/// nothing, so the other layers hold what they would hold anyway.
-fn check_failed_fills(
+/// Refuse the set when a pour whose fill could not be computed (#4012), or a
+/// solid zone the geometry cannot hold (#4211), is on copper it writes:
+/// IPC-2581 and ODB++ write every copper layer, the Gerber images the copper
+/// its layer list names. Neither clears anything, so the other layers hold
+/// what they would hold anyway.
+fn check_failed_copper(
     board: &PcbBoard,
     extras: &FabExtras,
     options: &FabOptions,
@@ -275,9 +296,16 @@ fn check_failed_fills(
         .filter(|failed| layer_of(failed.zone).is_none_or(written))
         .copied()
         .collect();
+    if !refused.is_empty() {
+        return Err(FabError::PourFillsFailed(refused));
+    }
+    let refused: Vec<FailedZone> = (extras.failed_zones.iter())
+        .filter(|failed| written(failed.copper))
+        .cloned()
+        .collect();
     match refused.is_empty() {
         true => Ok(()),
-        false => Err(FabError::PourFillsFailed(refused)),
+        false => Err(FabError::ZoneOutlinesFailed(refused)),
     }
 }
 
@@ -292,7 +320,7 @@ pub fn generate(
     }
     let name = check_job(board, &options.name)?;
     let pours = options.gerber || options.ipc2581 || options.odb.is_some();
-    check_failed_fills(board, extras, options)?;
+    check_failed_copper(board, extras, options)?;
     let stack = CopperStack::of(board, collect::used_copper(board, extras).into_iter());
     let mut tally = Tally::default();
     let mut skipped = 0;

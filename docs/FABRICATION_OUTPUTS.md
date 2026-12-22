@@ -526,3 +526,10 @@ to export anyway: fix the pour, or shelve it or unfill it (#2523, #2506),
 the deliberate ways to hold no copper, which export as before (a shelved
 pour is left out, an unfilled one is noted as not filled). A pour whose fill
 computed but holds no copper is no failure and is not refused.
+
+A solid copper zone (one that is not a pour) whose outline has a corner
+beyond 1 km, which the geometry cannot hold, is refused by the same rule
+(#4211, `FabError::ZoneOutlinesFailed`): the same outputs, the same layer
+test, the zone named by id and layer, a panel's copies once. Move its corners
+back or delete it. A board that also has failed pours reports the pours
+first.

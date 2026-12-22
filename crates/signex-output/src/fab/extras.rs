@@ -6,21 +6,36 @@ use pcb_geom::{PointNm, Polygon, ZoneFills, zone_area, zone_fills};
 use signex_types::pcb::{PcbBoard, Point, Zone};
 use signex_types::pcb_layer::PcbLayer;
 
-use super::{FabExtras, FilledRegion};
+use super::{FabExtras, FailedZone, FilledRegion};
 
 impl FabExtras {
     /// The extras of `board`: its zones' copper. Its text is written from
     /// the board itself (#2368), so `strokes` is empty.
     /// A pour whose fill could not be computed is listed in `failed_fills`
-    /// (#4012), which refuses the copper outputs.
+    /// (#4012) and a solid zone the geometry cannot hold in `failed_zones`
+    /// (#4211); either refuses the copper outputs.
     pub fn of_board(board: &PcbBoard) -> Self {
         let fills = zone_fills(board);
         FabExtras {
             zone_fills: zone_regions(board, &fills),
             strokes: Vec::new(),
             failed_fills: fills.failed_fills(),
+            failed_zones: board.zones.iter().filter_map(failed_zone).collect(),
         }
     }
+}
+
+/// `zone` when it is solid copper with no area [`zone_regions`] can draw.
+fn failed_zone(zone: &Zone) -> Option<FailedZone> {
+    let copper = zone.pcb_layer()?.copper()?;
+    if zone.is_rule_area() || zone.is_pour() || zone_area(zone).is_some() {
+        return None;
+    }
+    Some(FailedZone {
+        zone: zone.uuid,
+        copper,
+        layer: zone.layer.clone(),
+    })
 }
 
 /// Every copper area of `board`'s zones, in board order: each piece of a
