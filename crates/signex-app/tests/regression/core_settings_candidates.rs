@@ -120,6 +120,49 @@ fn paste_designators_save_commits_each_mode_and_cancel_keeps_the_saved_one() {
     );
 }
 
+/// The PCB Defaults draft is a struct of its own (values, typed texts,
+/// refusals). Today Cancel reseeds it from the saved defaults and leaves the
+/// saved value alone; Save commits the draft.
+#[test]
+fn pcb_dimension_defaults_save_commits_the_draft_and_cancel_reseeds_it_from_the_saved_value() {
+    use signex_app::preferences::PcbDefaultsMsg;
+
+    let (mut app, _task) = Signex::new();
+    let saved = app.ui_state.pcb_dimension_defaults.clone();
+    let other = if saved.precision == 4 { 3 } else { 4 };
+
+    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+    let _ = app.update(pref(PrefMsg::PcbDefaults(PcbDefaultsMsg::PrecisionPicked(
+        other,
+    ))));
+    assert_eq!(
+        app.ui_state.preferences_pcb_defaults.defaults.precision,
+        other
+    );
+    assert!(
+        app.ui_state.preferences_dirty,
+        "a picked precision is unsaved"
+    );
+    assert_eq!(
+        app.ui_state.pcb_dimension_defaults, saved,
+        "not before Save"
+    );
+
+    let _ = app.update(pref(PrefMsg::DiscardAndClose));
+    assert_eq!(app.ui_state.pcb_dimension_defaults, saved, "Cancel");
+    assert_eq!(app.ui_state.preferences_pcb_defaults.defaults, saved);
+    assert!(app.ui_state.preferences_pcb_defaults.texts.is_empty());
+    assert!(app.ui_state.preferences_pcb_defaults.refused.is_empty());
+    assert!(!app.ui_state.preferences_dirty);
+
+    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+    let _ = app.update(pref(PrefMsg::PcbDefaults(PcbDefaultsMsg::PrecisionPicked(
+        other,
+    ))));
+    let _ = app.update(pref(PrefMsg::Save));
+    assert_eq!(app.ui_state.pcb_dimension_defaults.precision, other, "Save");
+}
+
 /// One Save commits the five together, and one Cancel leaves the five.
 #[test]
 fn one_save_commits_every_candidate_and_one_cancel_leaves_every_candidate() {

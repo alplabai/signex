@@ -112,3 +112,42 @@ fn the_assembly_svg_and_the_agents_drawing_cross_out_the_part() {
     let svg = answer["svg"].as_str().expect("svg");
     assert!(svg.contains(SVG_CROSS), "agent drawing: {svg}");
 }
+
+/// #4201: an Export Job's board work (`output_job/board_work.rs`
+/// `job_not_fitted`) takes the board view's set through `printed_not_fitted`,
+/// so today it follows the preference, and it is empty for a variant other
+/// than the active one. A move of the preference keeps these results.
+#[test]
+fn an_output_job_crosses_out_the_board_views_set_for_the_active_variant_only() {
+    use signex_types::output_job::{GerberSettings, OutputKind, PlannedOutput};
+    use signex_types::project::BASE_VARIANT;
+
+    use crate::app::handlers::menu::export::job_outputs::JobWork;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    lite_leaves_out_r1(&mut app);
+    let r1 = uuid_of(&app, &board, "R1");
+    // A kind that lists no parts, so the writer takes any variant name; the
+    // set is decided for every board output the same way.
+    let output = PlannedOutput {
+        name: "Gerbers".to_string(),
+        kind: OutputKind::Gerber,
+        file: "board".to_string(),
+        dpi: 0,
+        odb_folder: false,
+        gerber: GerberSettings::default(),
+    };
+    let crossed = |app: &Signex, variant: &str| -> HashSet<Uuid> {
+        match app.board_job_work(&board, &output, variant) {
+            Ok(JobWork::Board { job, .. }) => job.documents.not_fitted.clone(),
+            Ok(_) => panic!("a board output makes board work"),
+            Err(why) => panic!("{why}"),
+        }
+    };
+
+    assert_eq!(crossed(&app, "Lite"), HashSet::from([r1]), "the active one");
+    assert!(crossed(&app, BASE_VARIANT).is_empty(), "another variant");
+    app.ui_state.cross_out_not_fitted = false;
+    assert!(crossed(&app, "Lite").is_empty(), "preference off");
+}
