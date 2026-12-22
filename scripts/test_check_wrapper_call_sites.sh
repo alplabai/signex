@@ -3,8 +3,9 @@
 # Controls for scripts/check_wrapper_call_sites.sh (ADR-0006 "Consequences",
 # #2704): a new call of a counted wrapper or of one of its forms fails, a
 # removed one fails until the baseline is lowered, comments, test code, calls
-# inside the wrapper set and the 5b/5c load wrappers are left alone, and a
-# broken baseline or tree fails.
+# inside the wrapper set are left alone, the 5b/5c load wrappers are bounded
+# by their own baseline and kept out of the slice 6 total, nothing raises a
+# baseline, and a broken baseline or tree fails.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,6 +15,7 @@ trap 'rm -rf "$TMP"' EXIT
 failures=0
 SRC="crates/signex-app/src/app"
 WRAPPERS="apply_engine_commands_reporting apply_engine_command_recording finish_schematic_mutation apply_engine_step mark_active_document_dirty execute_on_sheet step_sheet_on after_sheet_change refuse_if_read_only_at apply_loaded_schematic attach_parked_schematic_tab sync_visible_document_from_active_tab clear_schematic_ui_state"
+IO_WRAPPERS="open_schematic_tab restore_loaded install_reloaded_schematic"
 
 # baseline [<wrapper>=<count>..]: every wrapper at 0 but those named.
 baseline() {
@@ -24,6 +26,16 @@ baseline() {
     printf '# what: a. evidence: b. principle: c.\n%s %s\n' "$w" "$n"
   done
 }
+# io_baseline [<wrapper>=<count>..]: the same for the 5b/5c file.
+io_baseline() {
+  local w n
+  for w in $IO_WRAPPERS; do
+    n=0
+    for kv in "$@"; do [[ "${kv%%=*}" == "$w" ]] && n="${kv#*=}"; done
+    printf '# what: a. evidence: b. principle: c.\n%s %s\n' "$w" "$n"
+  done
+}
+IO_ZERO="$(io_baseline)"
 # The fixture's one counted call: `apply_engine_command` toward
 # `apply_engine_command_recording`.
 ONE='fn one(app: &mut Signex) { app.apply_engine_command(c(), true, true); }'
@@ -34,6 +46,7 @@ run_case() {
   mkdir -p "$tree/scripts" "$tree/$SRC/$(dirname "$4")"
   printf '%s\n' "$ONE" > "$tree/$SRC/one.rs"
   printf '%s\n' "$3" > "$tree/scripts/wrapper-call-sites-baseline.txt"
+  printf '%s\n' "${IO_TEXT:-$IO_ZERO}" > "$tree/scripts/wrapper-call-sites-io-baseline.txt"
   printf '%s\n' "$5" >> "$tree/$SRC/$4"
   out="$(WRAPPER_CALL_SITES_ROOT="$tree" bash "$GATE" 2>&1)" || status=$?
   if [[ $status -ne $expect ]]; then
@@ -82,7 +95,18 @@ run_case inside_set 0 "$BASE" gateway.rs "impl Signex {
     fn apply_engine_command(&mut self, c: C) -> bool { self.apply_engine_command_checked(c, true, true) }
     fn restore_loaded(&mut self) { self.apply_loaded_schematic(None, true, false, true); self.mark_active_document_dirty(); }
 }"
-run_case left_out_wrappers 0 "$BASE" two.rs "$(in_fn 'app.open_schematic_tab(p, t, s); app.open_schematic_tab_behind(p, t, s); app.restore_loaded(l); app.install_reloaded_schematic(i, p, s, c, b);')"
+# The 5b/5c load wrappers: bounded by their own baseline, apart from the
+# slice 6 total (one counted call there, three here).
+IO_CALLS='app.open_schematic_tab(p, t, s); app.open_schematic_tab_behind(p, t, s); app.restore_loaded(l); app.install_reloaded_schematic(i, p, s, c, b);'
+IO_TEXT="$(io_baseline open_schematic_tab=2 restore_loaded=1 install_reloaded_schematic=1)" \
+  run_case io_wrappers_apart 0 "$BASE" two.rs "$(in_fn "$IO_CALLS")" "not in that total: 4, match"
+IO_TEXT="$(io_baseline restore_loaded=1)" \
+  run_case io_not_in_total 0 "$BASE" two.rs "$(in_fn 'app.restore_loaded(l);')" "OK — 1 call sites, counts match"
+run_case io_new_call 1 "$BASE" two.rs "$(in_fn 'app.open_schematic_tab(p, t, s);')" "open_schematic_tab has 1 call sites, above its baseline 0"
+run_case io_new_behind_call 1 "$BASE" two.rs "$(in_fn 'app.open_schematic_tab_behind(p, t, s);')" "open_schematic_tab has 1 call sites, above its baseline 0"
+IO_TEXT="$(io_baseline restore_loaded=1)" \
+  run_case io_below_baseline 1 "$BASE" two.rs 'fn g() {}' "restore_loaded has 0 call sites, below its baseline 1"
+run_case io_calls_inside_set 0 "$BASE" gateway.rs 'impl Signex { fn restore_loaded(&mut self) { self.open_schematic_tab(p, t, s); self.open_schematic_tab_behind(p, t, s); } }'
 run_case other_names 0 "$BASE" two.rs "$(in_fn 'app.apply_engine_command_x(c); my_after_sheet_change(p); let f = Signex::after_sheet_change;')"
 # A new call fails, counted toward the wrapper its form ends in.
 run_case new_method_call 1 "$BASE" two.rs "$(in_fn 'app.after_sheet_change(p, x);')" "after_sheet_change has 1 call sites, above its baseline 0"
@@ -114,11 +138,16 @@ growth_case() {
   mkdir -p "$tree/scripts" "$tree/$SRC"
   : > "$tree/$SRC/one.rs"
   for ((i = 0; i < $5; i++)); do printf 'fn one%s(app: &mut Signex) { app.apply_engine_command(c(), true, true); }\n' "$i" >> "$tree/$SRC/one.rs"; done
+  for ((i = 0; i < ${IO_N:-0}; i++)); do printf 'fn io%s(app: &mut Signex) { app.restore_loaded(l); }\n' "$i" >> "$tree/$SRC/one.rs"; done
   git -C "$tree" init -q
-  if [[ "$3" != - ]]; then printf '%s\n' "$3" > "$tree/scripts/wrapper-call-sites-baseline.txt"; fi
+  if [[ "$3" != - ]]; then
+    printf '%s\n' "$3" > "$tree/scripts/wrapper-call-sites-baseline.txt"
+    printf '%s\n' "${IO_BASE:-$IO_ZERO}" > "$tree/scripts/wrapper-call-sites-io-baseline.txt"
+  fi
   git -C "$tree" add -A
   git -C "$tree" -c user.name=t -c user.email=t@example.invalid commit -q -m base
   printf '%s\n' "$4" > "$tree/scripts/wrapper-call-sites-baseline.txt"
+  printf '%s\n' "${IO_NOW:-$IO_ZERO}" > "$tree/scripts/wrapper-call-sites-io-baseline.txt"
   out="$(WRAPPER_CALL_SITES_ROOT="$tree" bash "$GATE" --no-growth "${6:-HEAD}" 2>&1)" || status=$?
   if [[ $status -ne $expect ]]; then
     echo "FAIL  $name — expected exit $expect, gate exit $status"
@@ -131,26 +160,34 @@ growth_case() {
     echo "ok    $name"
   fi
 }
-URL="https://github.com/alplabai/signex/issues/2704#issuecomment-1"
-approve() { printf '%s\n%s\n' "# what: a. evidence: b. principle: c." "approved raise $1 $URL"; }
 R1="$(baseline apply_engine_command_recording=1)"
 R2="$(baseline apply_engine_command_recording=2)"
 growth_case growth_raised 1 "$R1" "$R2" 2 HEAD "apply_engine_command_recording baseline grew from 1 in HEAD to 2"
-growth_case growth_raised_approved 0 "$R1" "$R2
-$(approve apply_engine_command_recording:2)" 2
-growth_case growth_approved_stale 1 "$R2" "$R2
-$(approve apply_engine_command_recording:2)" 2 HEAD "names no raise against HEAD"
+# Nothing raises a baseline: an approval line is no baseline line at all.
+growth_case growth_no_raise_line 1 "$R1" "$R2
+# what: a. evidence: b. principle: c.
+approved raise apply_engine_command_recording:2 https://github.com/alplabai/signex/issues/1" 2 HEAD "is not .<wrapper> <count>."
+# The 5b/5c baseline only shrinks too.
+IO_BASE="$(io_baseline restore_loaded=1)" IO_NOW="$(io_baseline restore_loaded=2)" IO_N=2 \
+  growth_case growth_io_raised 1 "$R1" "$R1" 1 HEAD "restore_loaded baseline grew from 1 in HEAD to 2"
+IO_BASE="$(io_baseline restore_loaded=2)" IO_NOW="$(io_baseline restore_loaded=1)" IO_N=1 \
+  growth_case growth_io_lowered 0 "$R1" "$R1" 1
 growth_case growth_lowered 0 "$R2" "$R1" 1
 growth_case growth_unchanged 0 "$R1" "$R1" 1
 growth_case growth_bad_ref 1 "$R1" "$R1" 1 no-such-ref "is no commit here"
 growth_case growth_base_without_guard 0 - "$R1" 1 HEAD "nothing to compare"
 
 # A broken tree is an error, never a pass.
-for missing in baseline crates; do
+for missing in baseline io_baseline crates; do
   tree="$TMP/no_$missing" status=0
   mkdir -p "$tree/scripts" "$tree/$SRC"
   baseline > "$tree/scripts/wrapper-call-sites-baseline.txt"
-  if [[ "$missing" == baseline ]]; then rm "$tree/scripts/wrapper-call-sites-baseline.txt"; else rm -r "$tree/crates"; fi
+  printf '%s\n' "$IO_ZERO" > "$tree/scripts/wrapper-call-sites-io-baseline.txt"
+  case "$missing" in
+    baseline) rm "$tree/scripts/wrapper-call-sites-baseline.txt" ;;
+    io_baseline) rm "$tree/scripts/wrapper-call-sites-io-baseline.txt" ;;
+    *) rm -r "$tree/crates" ;;
+  esac
   WRAPPER_CALL_SITES_ROOT="$tree" bash "$GATE" >/dev/null 2>&1 || status=$?
   if [[ $status -ne 2 ]]; then
     echo "FAIL  no_$missing — expected exit 2, gate exit $status"

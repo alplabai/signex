@@ -109,7 +109,7 @@ Per name, at `9e6b02899`. "grep" is what the per-name command of section 5 print
 | `clear_schematic_ui_state` | 2 | 0 | 2 | 0 | **2** |
 | **all 28** | **241** | **20** | **221** | **22** | **199** |
 
-**Per wrapper**, with each public form and forwarding method added to the wrapper it ends in. The slice that removes a wrapper takes all its rows. The call-site count ratchet (`scripts/check_wrapper_call_sites.sh`, baseline `scripts/wrapper-call-sites-baseline.txt`, open question 8) holds these totals for the nine edit-tail wrappers and the four load wrappers that end in slice 6: 180 + 11 = 191. The three load wrappers that end in slices 5b and 5c (8 sites) are left out; their own slices remove them.
+**Per wrapper**, with each public form and forwarding method added to the wrapper it ends in. The slice that removes a wrapper takes all its rows. The call-site count ratchet (`scripts/check_wrapper_call_sites.sh`, baseline `scripts/wrapper-call-sites-baseline.txt`, open question 8) holds these totals for the nine edit-tail wrappers and the four load wrappers that end in slice 6: 180 + 11 = 191. The three load wrappers that end in slices 5b and 5c (8 sites) are not in that number. The same script counts them apart, against `scripts/wrapper-call-sites-io-baseline.txt` (`open_schematic_tab` 6 with its behind form, `restore_loaded` 1, `install_reloaded_schematic` 1): the 8 is its own total, printed on its own line and never added to the 191. It bounds them as the 191 is bounded, exact and only falling; no line, exception or approval raises either file. Their own slices remove them, and the slice that removes one deletes its line.
 
 | Wrapper | Its own sites | Sites of the forms that end in it | **Total** |
 |---|---|---|---|
@@ -895,7 +895,8 @@ git grep -nP "\b($N)\s*\(" $R -- 'crates/**/*.rs' "${X[@]}" \
   | grep -vP '^\S+?:\d+:\s*(//|\*)' | grep -vP "\bfn\s+($N)\b" \
   | grep -oP "\b($N)(?=\s*\()" | sort | uniq -c
 
-# The same totals per wrapper, as the ratchet counts them (191 for the 13 wrappers it covers):
+# The same totals per wrapper, as the ratchet counts them (191 for the 13 wrappers it covers,
+# and on its own last line 8 for the three 5b/5c load wrappers):
 bash scripts/check_wrapper_call_sites.sh
 
 # The wrapper lists (9 and 7 names):
@@ -966,8 +967,8 @@ For the maintainers; this document does not rule on them, and each stays a sugge
    *Suggestion:* the GUI site switches to the id's handler in its area's PR, and the pair, once mapped here, is not counted as a dual path before that PR. Both sides then move together, which is what the stop-if protects. Where the two commits behave differently today, that PR names the difference and asks before it changes anything.
 7. **Wrapper calls inside operand handlers.** 27 rows sit under `app/command/` and are already the id's handler. Are they mapped by being the handler, moving with their area and calling the wrapper until the wrapper goes?
    *Suggestion:* yes. They move with their area and switch from the wrapper to the core half when the wrapper goes; mapping them again would add nothing.
-8. **The call-site count ratchet.** "Consequences" places it in the inventory PR, and this PR adds it (`scripts/check_wrapper_call_sites.sh`). Is its counting rule the right one: production code only, one count per call, per wrapper, the nine edit-tail wrappers and the four load wrappers that end in slice 6, a public or `_behind` form counted toward the wrapper it ends in, and the three load wrappers that end in slices 5b and 5c left out?
-   *Suggestion:* yes. It starts at 191 (180 edit-tail, 11 load) and only falls; the 5b/5c wrappers stay out because they end in the IO slices, so the count never gets in the way of the IO work that removes them. Until slice 5b lands, those three wrappers stay unguarded by any count: `open_schematic_tab` has 6 call sites today (with its behind form), `restore_loaded` 1 and `install_reloaded_schematic` 1.
+8. **The call-site count ratchet.** "Consequences" places it in the inventory PR, and this PR adds it (`scripts/check_wrapper_call_sites.sh`). Is its counting rule the right one: production code only, one count per call, per wrapper, the nine edit-tail wrappers and the four load wrappers that end in slice 6, a public or `_behind` form counted toward the wrapper it ends in, and the three load wrappers that end in slices 5b and 5c counted apart, in a number of their own?
+   *Suggestion:* yes. It starts at 191 (180 edit-tail, 11 load) and only falls, and nothing raises it: a count above its baseline fails, with no approval line. The 5b/5c wrappers are not in the 191, because they end in the IO slices, so that count never gets in the way of the IO work that removes them. They are bounded by their own baseline, `scripts/wrapper-call-sites-io-baseline.txt`: `open_schematic_tab` has 6 call sites today (with its behind form), `restore_loaded` 1 and `install_reloaded_schematic` 1, 8 in all. The script prints that 8 on its own line, and slice 5b or 5c deletes its wrappers' lines.
 9. **Calls that serve every operand command.** `command/agent_edits/single.rs:130` (the command client's one-step run) and `command/placement_operands.rs:126` (`on_edit_target`) map to no single id. Both serve every operand command, and `on_edit_target` also has GUI callers (the bound tables after a compile, Sheet Sync and the timing drafts; row 22). A core handler cannot call them while they are in the shell. When do they move? The ways, without a choice made here:
    - (a) they move last; then no area whose handlers use `run_edit` meets "runs in the core" before the end of slice 6;
    - (b) their core part moves first, as its own step before any area: choosing the document, the read-only refusal and the core half of the edit tail; the shell part (what the window shows) follows from the returned events;

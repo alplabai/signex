@@ -3,21 +3,25 @@
 # Wrapper call-site count (ADR-0006 "Consequences", #2704; the slice 6
 # inventory, docs/architecture/adr-0006-command-inventory.md). From the
 # inventory on, the production call sites of the edit-tail and load wrappers
-# that end in slice 6 may only get fewer: each area of slice 6 moves its sites
-# with its handlers and lowers this count in the same change.
+# may only get fewer: each area of slice 6 moves its sites with its handlers
+# and lowers this count in the same change.
 #
-# Counted, per wrapper:
-#   - the nine edit-tail wrappers of scripts/sheet-change-wrappers.txt and the
-#     four load wrappers of scripts/document-load-wrappers.txt that end in
-#     slice 6 (`apply_loaded_schematic`, `attach_parked_schematic_tab`,
+# Two groups, two baselines, two totals that are never added:
+#   - the slice 6 count, scripts/wrapper-call-sites-baseline.txt: the nine
+#     edit-tail wrappers of scripts/sheet-change-wrappers.txt and the four load
+#     wrappers of scripts/document-load-wrappers.txt that end in slice 6
+#     (`apply_loaded_schematic`, `attach_parked_schematic_tab`,
 #     `sync_visible_document_from_active_tab`, `clear_schematic_ui_state`);
-#   - a call of a public form or forwarding method counts toward the wrapper it
-#     ends in (`apply_engine_command` toward `apply_engine_command_recording`,
-#     `attach_parked_schematic_tab_behind` toward
-#     `attach_parked_schematic_tab`, and so on; the map is FORMS below).
-# The three load wrappers that end in slices 5b and 5c (`open_schematic_tab`,
-# `restore_loaded`, `install_reloaded_schematic`, and the behind form of the
-# first) are left out: their own slices remove them.
+#   - the 5b/5c count, scripts/wrapper-call-sites-io-baseline.txt: the three
+#     load wrappers that end in slices 5b and 5c (`open_schematic_tab` and its
+#     behind form, `restore_loaded`, `install_reloaded_schematic`). Their own
+#     slices remove them. The file only bounds them until then; it is a visible
+#     number of its own and is not part of the slice 6 count.
+# In both, a call of a public form or forwarding method counts toward the
+# wrapper it ends in (`apply_engine_command` toward
+# `apply_engine_command_recording`, `attach_parked_schematic_tab_behind` toward
+# `attach_parked_schematic_tab`, and so on; the maps are FORMS and IO_FORMS
+# below).
 #
 # A call site is a call expression whose callee is one of those names: a
 # method call `x.name(..)`, a path call `Self::name(..)` / `Signex::name(..)`
@@ -25,20 +29,16 @@
 # the 28 functions of the inventory (the wrappers, their forms and the 5b/5c
 # load wrappers) is delegation inside the set and is not counted.
 #
-# Each count must equal its line `<wrapper> <count>` in
-# scripts/wrapper-call-sites-baseline.txt: above it fails (map the new site in
-# the inventory and route it to a catalog command instead), below it fails too,
-# so the PR that removes a call lowers the baseline in the same change. The
-# comment block right above each line says `what:`, `evidence:` and
-# `principle:`.
+# Each count must equal its line `<wrapper> <count>` in its baseline file:
+# above it fails (map the new site in the inventory and route it to a catalog
+# command instead), below it fails too, so the PR that removes a call lowers
+# the baseline in the same change. The comment block right above each line
+# says `what:`, `evidence:` and `principle:`.
 #
-# The baselines only shrink. With `--no-growth <ref>`, a wrapper whose baseline
-# is higher than in `<ref>`'s file fails (a wrapper the ref lacks is 0 there),
-# unless this change adds `approved raise <wrapper>:<count> <url>`, with <url>
-# an issue or comment on github.com/alplabai/signex where a maintainer
-# approved exactly that count. An `approved` line the ref already has is never
-# honoured again; a new one that names no raise fails as stale. A ref without
-# the file passes only if it has no guard script either.
+# The baselines only shrink, and nothing raises them: no exception, no
+# approval line. With `--no-growth <ref>`, a wrapper whose baseline is higher
+# than in `<ref>`'s file fails (a wrapper the ref lacks is 0 there). A ref
+# without the files passes only if it has no guard script either.
 #
 # Test code is left out: files named `tests.rs`, `tests_*.rs` or `*_tests.rs`,
 # anything under a `tests/` or `*_tests/` folder, the file of a module declared
@@ -49,12 +49,9 @@
 # is not parsed; callees are matched by name, so another type's method with a
 # wrapper's name counts too; a wrapper named as a value (a fn pointer) is not
 # counted; a `#[cfg(test)]` module loaded through `#[path]` is found only if
-# its file name is test-named; a call is credited to the first counted name in
-# its text, so a counted call whose receiver holds another counted call
-# (`a.apply_engine_command(..).after_sheet_change(..)`) is credited to the
-# inner call's wrapper (the total stays right); the inside-the-set exemption
-# matches the enclosing function by name only, so a fn of any type named like
-# one of the 28 is exempt too. Neither of the last two occurs at 9e6b02899.
+# its file name is test-named; the inside-the-set exemption matches the
+# enclosing function by name only, so a fn of any type named like one of the 28
+# is exempt too. None occurs at 9e6b02899.
 #
 # Usage: scripts/check_wrapper_call_sites.sh                    # check
 #        scripts/check_wrapper_call_sites.sh --no-growth <ref>  # check, and no baseline above <ref>'s (CI)
@@ -79,6 +76,7 @@ done
 
 ROOT="${WRAPPER_CALL_SITES_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 BASELINE="scripts/wrapper-call-sites-baseline.txt"
+BASELINE_IO="scripts/wrapper-call-sites-io-baseline.txt"
 CRATES="crates"
 # <wrapper>:<name>,<name>..: the names whose calls count toward the wrapper.
 FORMS="
@@ -95,13 +93,17 @@ apply_loaded_schematic:apply_loaded_schematic
 attach_parked_schematic_tab:attach_parked_schematic_tab,attach_parked_schematic_tab_behind
 sync_visible_document_from_active_tab:sync_visible_document_from_active_tab
 clear_schematic_ui_state:clear_schematic_ui_state"
-# Wrappers of the inventory left out of the count (they end in 5b / 5c).
-LEFT_OUT="open_schematic_tab open_schematic_tab_behind restore_loaded install_reloaded_schematic"
+# The load wrappers that end in 5b / 5c: counted apart, never added to FORMS'.
+IO_FORMS="
+open_schematic_tab:open_schematic_tab,open_schematic_tab_behind
+restore_loaded:restore_loaded
+install_reloaded_schematic:install_reloaded_schematic"
 TEST_FILE='(^|/)tests(_[A-Za-z0-9_]+)?\.rs$|_tests\.rs$|(^|/|_)tests/'
 
 WRAPPERS="$(awk -F: 'NF { print $1 }' <<<"$FORMS" | paste -sd ' ' -)"
-COUNTED="$(awk -F: 'NF { print $2 }' <<<"$FORMS" | tr ',' '\n' | paste -sd '|' -)"
-INSIDE_SET="$COUNTED|$(tr ' ' '|' <<<"$LEFT_OUT")"
+IO_WRAPPERS="$(awk -F: 'NF { print $1 }' <<<"$IO_FORMS" | paste -sd ' ' -)"
+COUNTED="$(awk -F: 'NF { print $2 }' <<<"$FORMS"$'\n'"$IO_FORMS" | tr ',' '\n' | paste -sd '|' -)"
+INSIDE_SET="$COUNTED"
 
 cd "$ROOT"
 for tool in ast-grep jq; do
@@ -110,17 +112,19 @@ for tool in ast-grep jq; do
     exit 2
   fi
 done
-if [[ ! -f "$BASELINE" ]]; then
-  echo "Wrapper call sites: FAIL — no $BASELINE under $ROOT."
-  exit 2
-fi
+for file in "$BASELINE" "$BASELINE_IO"; do
+  if [[ ! -f "$file" ]]; then
+    echo "Wrapper call sites: FAIL — no $file under $ROOT."
+    exit 2
+  fi
+done
 if [[ ! -d "$CRATES" ]]; then
   echo "Wrapper call sites: FAIL — no $CRATES under $ROOT."
   exit 2
 fi
 
-# parse_baseline <name>: the file on stdin as `count\t<wrapper>\t<n>`,
-# `approved\t<wrapper>:<n>\t<url>` or `BAD\t<message>` rows.
+# parse_baseline <name>: the file on stdin as `count\t<wrapper>\t<n>` or
+# `BAD\t<message>` rows.
 parse_baseline() {
   tr -d '\r' | awk -v file="$1" '
     function bad(why) { print "BAD\t" file ":" NR ": " why ": " $0 }
@@ -130,25 +134,15 @@ parse_baseline() {
       n = split($0, w, " ")
       row = ""
       if (n == 2 && w[2] ~ /^[0-9]+$/) row = "count\t" w[1] "\t" w[2]
-      else if (n == 4 && w[1] == "approved" && w[2] == "raise" && w[3] ~ /^[A-Za-z_]+:[0-9]+$/) {
-        if (w[4] ~ /^https:\/\/github\.com\/alplabai\/signex\/(issues|pull)\/[0-9]+(#issuecomment-[0-9]+)?$/) row = "approved\t" w[3] "\t" w[4]
-        else { bad("needs an issue or comment URL on github.com/alplabai/signex"); block = ""; next }
-      }
-      if (row == "") bad("is not `<wrapper> <count>` or `approved raise <wrapper>:<count> <url>`")
+      if (row == "") bad("is not `<wrapper> <count>`")
       else if (!(block ~ /what:/ && block ~ /evidence:/ && block ~ /principle:/)) bad("needs a comment block above it with what:, evidence: and principle:")
       else print row
       block = ""
     }'
 }
-parsed="$(parse_baseline "$BASELINE" < "$BASELINE")"
 
 status=0
 fail() { printf 'Wrapper call sites: FAIL — %s\n' "$*"; status=1; }
-while IFS=$'\t' read -r _ msg; do fail "$msg"; done < <(grep '^BAD' <<<"$parsed" || true)
-while IFS=$'\t' read -r kind w _; do
-  [[ "$kind" == count ]] || continue
-  [[ " $WRAPPERS " == *" $w "* ]] || fail "$BASELINE names $w, which is no counted wrapper ($WRAPPERS)."
-done <<<"$parsed"
 
 if ! scan="$(ast-grep scan --json=stream --inline-rules "
 id: wrapper-call
@@ -226,62 +220,80 @@ calls="$(jq -r --arg tf "$TEST_FILE" --arg names "$COUNTED" '
         print $2 "\t" $3 }' <(printf '%s\n' "$test_mod_paths") - \
   | LC_ALL=C sort -u)"
 
-total=0
-while IFS=: read -r w names; do
-  [[ -z "$w" ]] && continue
-  re="^($(tr ',' '|' <<<"$names"))"$'\t'
-  sites="$(grep -E "$re" <<<"$calls" | cut -f2- || true)"
-  now="$(grep -c . <<<"$sites" || true)"
-  total=$((total + now))
-  base="$(awk -F'\t' -v w="$w" '$1 == "count" && $2 == w { print $3 }' <<<"$parsed" | tail -n 1)"
-  if [[ -z "$base" ]]; then
-    fail "$BASELINE has no line for $w ($now call sites today)."
-  elif (( now > base )); then
-    fail "$w has $now call sites, above its baseline $base:"
-    awk '{ print "    " $0 }' <<<"$sites"
-    echo "  Map the new site in the slice 6 inventory and route it to a catalog command instead (#2704)."
-  elif (( now < base )); then
-    fail "$w has $now call sites, below its baseline $base. Lock in the gain:"
-    echo "  set \`$w $now\` in $BASELINE and update its evidence."
-  else
-    printf 'Wrapper call sites: %-40s %3d\n' "$w" "$now"
-  fi
-done <<<"$FORMS"
+# check_group <baseline file> <wrappers> <forms>: each count against its line;
+# the group's total lands in `group_total`.
+group_total=0
+check_group() {
+  local file="$1" wrappers="$2" forms="$3" parsed kind w names re sites now base
+  parsed="$(parse_baseline "$file" < "$file")"
+  while IFS=$'\t' read -r _ msg; do fail "$msg"; done < <(grep '^BAD' <<<"$parsed" || true)
+  while IFS=$'\t' read -r kind w _; do
+    [[ "$kind" == count ]] || continue
+    [[ " $wrappers " == *" $w "* ]] || fail "$file names $w, which is no counted wrapper ($wrappers)."
+  done <<<"$parsed"
+  group_total=0
+  while IFS=: read -r w names; do
+    [[ -z "$w" ]] && continue
+    re="^($(tr ',' '|' <<<"$names"))"$'\t'
+    sites="$(grep -E "$re" <<<"$calls" | cut -f2- || true)"
+    now="$(grep -c . <<<"$sites" || true)"
+    group_total=$((group_total + now))
+    base="$(awk -F'\t' -v w="$w" '$1 == "count" && $2 == w { print $3 }' <<<"$parsed" | tail -n 1)"
+    if [[ -z "$base" ]]; then
+      fail "$file has no line for $w ($now call sites today)."
+    elif (( now > base )); then
+      fail "$w has $now call sites, above its baseline $base:"
+      awk '{ print "    " $0 }' <<<"$sites"
+      echo "  Map the new site in the slice 6 inventory and route it to a catalog command instead (#2704)."
+    elif (( now < base )); then
+      fail "$w has $now call sites, below its baseline $base. Lock in the gain:"
+      echo "  set \`$w $now\` in $file and update its evidence."
+    else
+      printf 'Wrapper call sites: %-40s %3d\n' "$w" "$now"
+    fi
+  done <<<"$forms"
+}
 
-# Shrink-only against <ref>: no wrapper's baseline above its baseline there,
-# unless this change adds `approved raise <wrapper>:<count> <url>` for it.
-if [[ -n "$growth_ref" ]]; then
-  if ! git rev-parse -q --verify "$growth_ref^{commit}" >/dev/null; then
-    fail "--no-growth: $growth_ref is no commit here."
-  elif ! old="$(git show "$growth_ref:$BASELINE" 2>/dev/null)"; then
+check_group "$BASELINE" "$WRAPPERS" "$FORMS"
+total=$group_total
+check_group "$BASELINE_IO" "$IO_WRAPPERS" "$IO_FORMS"
+io_total=$group_total
+
+# Shrink-only against <ref>: no wrapper's baseline above its baseline there.
+# check_growth <baseline file>
+check_growth() {
+  local file="$1" old verdicts v
+  if ! old="$(git show "$growth_ref:$file" 2>/dev/null)"; then
     # Only the change that adds the guard has a base without either file.
     if git cat-file -e "$growth_ref:scripts/check_wrapper_call_sites.sh" 2>/dev/null; then
-      fail "--no-growth: $growth_ref has the guard but no $BASELINE."
+      fail "--no-growth: $growth_ref has the guard but no $file."
     else
       echo "Wrapper call sites: $growth_ref has no wrapper call-site count yet; nothing to compare."
     fi
+    return
+  fi
+  verdicts="$({
+    parse_baseline "$growth_ref:$file" <<<"$old" | awk -F'\t' '$1 != "BAD" { print "R\t" $0 }'
+    parse_baseline "$file" < "$file" | awk -F'\t' '$1 != "BAD" { print "P\t" $0 }'
+  } | awk -F'\t' -v ref="$growth_ref" '
+    $1 == "R" { was[$3] = $4 + 0; next }
+    $1 == "P" { now[$3] = $4 + 0; next }
+    END {
+      for (w in now)
+        if (now[w] > was[w] + 0)
+          print w " baseline grew from " was[w] + 0 " in " ref " to " now[w] "; the baselines only shrink (#2704)."
+    }')"
+  while IFS= read -r v; do
+    [[ -z "$v" ]] && continue
+    fail "$v"
+  done <<<"$verdicts"
+}
+if [[ -n "$growth_ref" ]]; then
+  if ! git rev-parse -q --verify "$growth_ref^{commit}" >/dev/null; then
+    fail "--no-growth: $growth_ref is no commit here."
   else
-    verdicts="$({
-      parse_baseline "$growth_ref:$BASELINE" <<<"$old" | awk -F'\t' '$1 != "BAD" { print "R\t" $0 }'
-      awk -F'\t' '$1 != "BAD" { print "P\t" $0 }' <<<"$parsed"
-    } | awk -F'\t' -v ref="$growth_ref" '
-      $1 == "R" && $2 == "count" { was[$3] = $4 + 0; next }
-      $1 == "R" && $2 == "approved" { rappr[$3 " " $4] = 1; next }
-      $1 == "P" && $2 == "count" { now[$3] = $4 + 0; next }
-      $1 == "P" && $2 == "approved" { if (!(($3 " " $4) in rappr)) fresh[$3] = $4; next }
-      END {
-        for (w in now) {
-          if (now[w] <= was[w] + 0) continue
-          key = w ":" now[w]
-          if (key in fresh) { used[key] = 1; continue }
-          print w " baseline grew from " was[w] + 0 " in " ref " to " now[w] "; the baselines only shrink (#2704). A maintainer-approved raise adds `approved raise " key " <issue or comment url>` with its what:, evidence: and principle:."
-        }
-        for (k in fresh) if (!(k in used)) print "the baseline file has `approved raise " k " " fresh[k] "`, which names no raise against " ref "; delete it."
-      }')"
-    while IFS= read -r v; do
-      [[ -z "$v" ]] && continue
-      fail "$v"
-    done <<<"$verdicts"
+    check_growth "$BASELINE"
+    check_growth "$BASELINE_IO"
   fi
 fi
 
@@ -289,3 +301,4 @@ if (( status )); then
   exit 1
 fi
 echo "Wrapper call sites: OK — $total call sites, counts match $BASELINE."
+echo "Wrapper call sites: 5b/5c load wrappers, counted apart and not in that total: $io_total, match $BASELINE_IO."

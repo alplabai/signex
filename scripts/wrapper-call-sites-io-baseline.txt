@@ -1,0 +1,25 @@
+# Wrapper call-site count of the load wrappers that end in slices 5b and 5c
+# (scripts/check_wrapper_call_sites.sh, ADR-0006 "Consequences", #2704). A
+# number of its own: it is not part of the slice 6 count in
+# scripts/wrapper-call-sites-baseline.txt, and the two are never added. It
+# only bounds these wrappers until their slice removes them: exact, and only
+# lowered; nothing raises it. A public or behind form is counted toward the
+# wrapper it ends in; calls inside the 28 functions of the slice 6 inventory
+# are not counted. Every line has a comment block right above it with what:,
+# evidence: and principle:. The rows behind each count are section 1.3 of
+# docs/architecture/adr-0006-command-inventory.md.
+
+# what: calls of open_schematic_tab (5) and of its behind form (1).
+# evidence: 6 on trunk 9e6b02899 (inventory 1.2).
+# principle: removed in slice 5b; the line goes with it.
+open_schematic_tab 6
+
+# what: calls of restore_loaded.
+# evidence: 1 on trunk 9e6b02899 (inventory 1.2).
+# principle: removed in slice 5b; the line goes with it.
+restore_loaded 1
+
+# what: calls of install_reloaded_schematic.
+# evidence: 1 on trunk 9e6b02899 (inventory 1.2).
+# principle: removed in slice 5c; the line goes with it.
+install_reloaded_schematic 1
