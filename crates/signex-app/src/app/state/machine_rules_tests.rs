@@ -35,14 +35,15 @@ fn locked() -> DocumentState {
     d
 }
 
-/// The rules and their origin, to compare before and after a refusal.
-fn rules_of(
-    d: &DocumentState,
-) -> (
+/// The rule severities, the pin matrix and the origin.
+type RulesSnapshot = (
     HashMap<RuleKind, Severity>,
     HashMap<(u8, u8), Severity>,
     MachineRulesOrigin,
-) {
+);
+
+/// The rules and their origin, to compare before and after a refusal.
+fn rules_of(d: &DocumentState) -> RulesSnapshot {
     let rules = &d.machine_rules;
     (
         rules.severity.clone(),
