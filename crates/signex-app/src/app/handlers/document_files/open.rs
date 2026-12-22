@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 
 use super::super::super::*;
 use super::new_project::{
-    NewProjectPlan, RuleSeed, new_project_parts, write_new_project_files_with,
+    NewProjectPlan, RuleSeed, new_project_parts, write_new_project_files_reporting,
 };
 use super::spelling::OpenGate;
 
@@ -286,23 +286,26 @@ fn start_new_project(
                 return Err(reason);
             }
             app.document_state.new_project_writes.insert(path.clone());
-            let seed = RuleSeed {
-                dir: crate::rule_profiles::profiles_dir(),
-                selected: app.ui_state.default_rule_profile.clone(),
-                pending: app.pending_profile_writes(),
-                annotate_undo: Some(app.ui_state.annotate_undo),
-                // #2868: the project keeps its own copy from now on.
-                dimension: Some(app.ui_state.pcb_dimension_defaults.clone()),
-            };
+            let seed = capture_rule_seed(app);
             Ok(iced::Task::perform(
                 super::super::dock::project_navigation::add_io::on_blocking_pool({
                     let path = path.clone();
                     move || {
-                        write_new_project_files_with(&path, &seed, &plan)
+                        write_new_project_files_reporting(&path, &seed, &plan)
                             .map_err(|e| format!("{e:#}"))
                     }
                 }),
-                move |result| Message::File(FileMsg::NewProjectWritten { path, result }),
+                move |done| {
+                    let (result, profile_writes) = match done {
+                        Ok((written, ended)) => (Ok(written), ended),
+                        Err(why) => (Err(why), None),
+                    };
+                    Message::File(FileMsg::NewProjectWritten {
+                        path,
+                        result,
+                        profile_writes,
+                    })
+                },
             ))
         }
         Err(error) => {
@@ -311,6 +314,21 @@ fn start_new_project(
             app.note_command_refusal(&path, &reason);
             Err(reason)
         }
+    }
+}
+
+/// What New Project starts from, taken in one place on the UI thread: the
+/// chosen profile name and the profile writes still queued, so the worker
+/// reads the library after exactly those writes for exactly that name. A
+/// later pick or edit is for the next New Project (#4200).
+pub(super) fn capture_rule_seed(app: &Signex) -> RuleSeed {
+    RuleSeed {
+        dir: crate::rule_profiles::profiles_dir(),
+        selected: app.default_rule_profile().map(str::to_owned),
+        pending: app.pending_profile_writes(),
+        annotate_undo: Some(app.ui_state.annotate_undo),
+        // #2868: the project keeps its own copy from now on.
+        dimension: Some(app.ui_state.pcb_dimension_defaults.clone()),
     }
 }
 

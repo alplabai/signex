@@ -94,7 +94,7 @@ fn handle_profiles_message(app: &mut Signex, msg: ProfilesMsg) -> Task<Message> 
             // A listing read before a pending write landed is older than
             // the screen: applying it would show (and the next edit build
             // on) a state the user already changed. Read again after.
-            if !app.ui_state.profile_writes.is_idle() {
+            if !app.document_state.profile_writes_idle() {
                 app.ui_state.profile_manager.relist_pending = true;
                 return Task::none();
             }
@@ -266,7 +266,7 @@ fn rename_selected_profile(app: &mut Signex) -> Task<Message> {
 }
 
 fn choose_default_profile(app: &mut Signex, name: Option<String>) -> Task<Message> {
-    app.ui_state.default_rule_profile = name.clone();
+    app.set_default_rule_profile(name.clone());
     crate::fonts::background_pref_write("default_rule_profile", move || {
         crate::fonts::write_default_rule_profile_pref(name.as_deref())
     })
@@ -291,7 +291,7 @@ fn library_action(
     app: &mut Signex,
     work: impl FnOnce(&std::path::Path) -> Result<ProfileAction, String> + Send + 'static,
 ) -> Task<Message> {
-    if !app.ui_state.profile_writes.is_idle() || app.ui_state.profile_manager.busy {
+    if !app.document_state.profile_writes_idle() || app.ui_state.profile_manager.busy {
         app.ui_state.profile_manager.status = Some((
             true,
             "A change is still being saved; try again in a moment.".into(),
@@ -333,7 +333,7 @@ fn profile_action_finished(
                     (format!("Created profile \"{name}\"."), Some(name.clone()))
                 }
                 ProfileAction::Renamed { old, new } => {
-                    if app.ui_state.default_rule_profile.as_deref() == Some(old.as_str()) {
+                    if app.default_rule_profile() == Some(old.as_str()) {
                         follow.push(app.choose_default_profile(Some(new.clone())));
                     }
                     (
@@ -349,7 +349,7 @@ fn profile_action_finished(
                         "Deleted profile \"{name}\". Projects that recorded it keep their \
                              rules but can no longer find it for Update from profile."
                     );
-                    if app.ui_state.default_rule_profile.as_deref() == Some(name.as_str()) {
+                    if app.default_rule_profile() == Some(name.as_str()) {
                         text.push_str(" New projects now use the automatic default.");
                         follow.push(app.choose_default_profile(None));
                     }

@@ -9,6 +9,7 @@ use signex_erc::{RuleKind, Severity};
 use signex_types::project::DrcRuleSet;
 
 use super::DocumentState;
+use crate::app::core::checks::machine_rules::MachineRulesRefused;
 
 impl DocumentState {
     /// [`MachineRules::expect_load`](crate::app::core::checks::machine_rules::MachineRules::expect_load).
@@ -50,17 +51,25 @@ impl DocumentState {
     }
 
     /// [`MachineRules::set_severity`](crate::app::core::checks::machine_rules::MachineRules::set_severity).
-    pub(crate) fn set_machine_rule_severity(&mut self, rule: RuleKind, severity: Severity) {
-        self.machine_rules.set_severity(rule, severity);
+    pub(crate) fn set_machine_rule_severity(
+        &mut self,
+        rule: RuleKind,
+        severity: Severity,
+    ) -> Result<(), MachineRulesRefused> {
+        self.machine_rules.set_severity(rule, severity)
     }
 
     /// [`MachineRules::cycle_pin_pair`](crate::app::core::checks::machine_rules::MachineRules::cycle_pin_pair).
-    pub(crate) fn cycle_machine_pin_pair(&mut self, row: u8, col: u8) {
-        self.machine_rules.cycle_pin_pair(row, col);
+    pub(crate) fn cycle_machine_pin_pair(
+        &mut self,
+        row: u8,
+        col: u8,
+    ) -> Result<(), MachineRulesRefused> {
+        self.machine_rules.cycle_pin_pair(row, col)
     }
 
     /// [`MachineRules::reset_erc`](crate::app::core::checks::machine_rules::MachineRules::reset_erc).
-    pub(crate) fn reset_machine_erc_rules(&mut self) {
-        self.machine_rules.reset_erc();
+    pub(crate) fn reset_machine_erc_rules(&mut self) -> Result<(), MachineRulesRefused> {
+        self.machine_rules.reset_erc()
     }
 }

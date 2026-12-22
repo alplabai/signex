@@ -133,6 +133,10 @@ struct crates/signex-app/src/app/state/mod.rs MovedProjectDir
 # result or saved file reads it (classification test step 3, H7).
 # `pending_profile_update` is an "Update from profile" confirmation waiting on
 # the person, so it stays out.
+# `default_rule_profile` (the profile a new project starts from, #4200) is
+# CoreSettings::default_rule_profile; the UiState line names it because its
+# name matches none of the globs, so a field of that name coming back on
+# UiState would otherwise be unscanned (ADR-0006 row 4, amended 2026-12-12).
 struct crates/signex-app/src/app/core/check_runs.rs CheckRuns
 struct crates/signex-app/src/app/core/check_runs.rs KeptRun
 struct crates/signex-app/src/app/core/checks/erc.rs ErcRunOutcome
@@ -141,12 +145,13 @@ struct crates/signex-app/src/app/core/checks/machine_rules.rs MachineRules
 struct crates/signex-app/src/app/core/checks/drc.rs PcbDrc
 struct crates/signex-app/src/app/core/checks/drc.rs DrcDone
 struct crates/signex-app/src/app/core/checks/drc.rs DrcInput
-struct crates/signex-app/src/app/state/rule_profile_ui.rs ProfileWriteQueue
+struct crates/signex-app/src/app/core/checks/profile_writes.rs ProfileWriteOrder
+struct crates/signex-app/src/app/core/checks/profile_writes.rs OrderedWrite
+enum crates/signex-app/src/app/core/checks/profile_writes.rs QueuedWrite
+enum crates/signex-app/src/app/core/checks/rule_edit.rs RuleEdit
 struct crates/signex-app/src/app/state/rule_profile_ui.rs Dispatch
 struct crates/signex-app/src/app/state/rule_profile_ui.rs WriteGate
-enum crates/signex-app/src/app/state/rule_profile_ui.rs QueuedWrite
-enum crates/signex-app/src/rule_profiles/manage.rs RuleEdit
-struct crates/signex-app/src/app/state/ui.rs UiState erc_*,!erc_waive_draft,!erc_dialog_open,!erc_focus_global_index,!erc_rule_list,profile_*,!profile_manager,machine_*,io
+struct crates/signex-app/src/app/state/ui.rs UiState erc_*,!erc_waive_draft,!erc_dialog_open,!erc_focus_global_index,!erc_rule_list,profile_*,!profile_manager,machine_*,default_rule_profile,io
 # The agent journal (slice 5a).
 struct crates/signex-app/src/app/agent/journal/queue.rs JournalQueue
 struct crates/signex-app/src/app/agent/journal/queue.rs ProjectQueue

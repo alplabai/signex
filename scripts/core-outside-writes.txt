@@ -172,10 +172,12 @@ field admission consents
 # what: the project histories and undo groups, and the one live undo depth
 #   they take (`settings`, a CoreSettings, #4199; its one outside write is
 #   the validated setter call in app/undo_depth.rs).
-# evidence: 17 on e72fe7d47, five of them in the `impl DocumentState` blocks of
+# evidence: 17 on 1246d2831, five of them in the `impl DocumentState` blocks of
 #   app/parked_sheets.rs and app/undo_groups.rs, which are outside app/state/.
 #   The `undo_depth` field became `settings.undo_depth` with the same single
-#   write, so the count stays 17.
+#   write, so the count stays 17. The chosen rule profile (`settings.
+#   default_rule_profile`, #4200) is changed only by the `impl DocumentState`
+#   method of app/state/default_rule_profile.rs, so it adds none either.
 # principle: histories are core state (ADR-0006 slice table, #2975).
 group histories 17
 field histories rules_history
@@ -199,10 +201,12 @@ field agent_journal agent_edits
 field agent_journal command_refusal
 
 # what: the kept ERC check runs, the ERC run state and results (#2448), the
-#   machine's rule set (#2448) and the board DRC run state (#2449).
-# evidence: 3 on e72fe7d47; `erc`, `machine_rules` and `pcb_drc` add none,
-#   their writers are the `impl DocumentState` methods of
-#   app/state/erc_run.rs, app/state/machine_rules.rs and app/state/pcb_drc.rs.
+#   machine's rule set (#2448), the board DRC run state (#2449) and the order
+#   of the rule-profile file writes (#4197).
+# evidence: 3 on e72fe7d47; `erc`, `machine_rules`, `pcb_drc` and
+#   `profile_writes` add none, their writers are the `impl DocumentState`
+#   methods of app/state/erc_run.rs, app/state/machine_rules.rs,
+#   app/state/pcb_drc.rs and app/state/profile_writes.rs.
 # principle: check results and rule profiles are core state (ADR-0006 slice
 #   table, "Checks hold run state only", #2199; option (a) of #2448).
 group check_results 3
@@ -210,6 +214,7 @@ field check_results check_runs
 field check_results erc
 field check_results machine_rules
 field check_results pcb_drc
+field check_results profile_writes
 
 # what: the loaded projects, their ids and the setup profiles, and the open
 #   libraries' files a footprint's project is read from (#3803).

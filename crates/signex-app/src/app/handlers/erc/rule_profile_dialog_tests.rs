@@ -63,7 +63,7 @@ fn the_dialog_opens_with_the_project_name_and_version_one_and_writes_nothing() {
     assert_eq!(d.name, "ProjectA rules");
     assert_eq!(d.version, "1.0");
     assert!(!d.confirm_overwrite && !d.busy && d.error.is_none());
-    assert!(app.ui_state.profile_writes.is_idle());
+    assert!(app.document_state.profile_writes_idle());
     assert!(!is_dirty(&app));
 }
 
@@ -133,7 +133,7 @@ fn a_taken_name_asks_before_replacing_and_changes_nothing_yet() {
         "the project does not record anything yet"
     );
     assert!(!is_dirty(&app));
-    assert!(app.ui_state.profile_writes.is_idle());
+    assert!(app.document_state.profile_writes_idle());
 }
 
 #[test]
@@ -263,7 +263,7 @@ fn escape_closes_the_save_form_first_then_the_erc_dialog() {
 // ---- the machine's rules are the User Default profile ----
 
 fn queued_user_default(app: &crate::app::Signex) -> signex_types::project::ErcRules {
-    match app.ui_state.profile_writes.running().map(|d| &d.write) {
+    match app.document_state.running_profile_write().map(|d| &d.write) {
         Some(QueuedWrite::UserDefault(erc)) => erc.clone(),
         other => panic!("expected a queued User Default write, got {other:?}"),
     }
@@ -280,12 +280,7 @@ fn the_no_project_dialog_writes_the_user_default_profile_not_prefs() {
     );
 
     // Run the queued write as the worker would, against a temp library.
-    let write = app
-        .ui_state
-        .profile_writes
-        .running()
-        .cloned()
-        .expect("queued");
+    let write = app.running_profile_write().expect("queued");
     write.run(lib.path()).unwrap();
     let stored = rule_profiles::load_user_default(lib.path())
         .unwrap()
@@ -297,7 +292,7 @@ fn the_no_project_dialog_writes_the_user_default_profile_not_prefs() {
             .units(),
         0
     );
-    assert!(app.ui_state.profile_writes.is_idle());
+    assert!(app.document_state.profile_writes_idle());
 
     // Loading it back gives the dialog the same rules (a restart).
     let mut fresh = no_project();
@@ -334,7 +329,7 @@ fn quick_edits_are_written_in_order_and_the_last_snapshot_wins() {
     let lib = tempfile::tempdir().unwrap();
     let mut app = no_project();
     let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
-    let first = app.ui_state.profile_writes.running().cloned().unwrap();
+    let first = app.running_profile_write().unwrap();
     // Two more edits while the first write is still running.
     assert_eq!(
         app.handle_erc_severity_changed(RuleKind::DanglingWire, Severity::Info)
@@ -348,7 +343,7 @@ fn quick_edits_are_written_in_order_and_the_last_snapshot_wins() {
     let mut started = 0;
     while let Some(write) = {
         let next = app.handle_profile_write_finished(&Ok(WriteOutcome::Done(None)));
-        (next.units() == 1).then(|| app.ui_state.profile_writes.running().cloned().unwrap())
+        (next.units() == 1).then(|| app.running_profile_write().unwrap())
     } {
         started += 1;
         write.run(lib.path()).unwrap();
@@ -363,7 +358,7 @@ fn quick_edits_are_written_in_order_and_the_last_snapshot_wins() {
         "the newest edit is on disk"
     );
     assert_eq!(stored.erc.severity["dangling_wire"], "info");
-    assert!(app.ui_state.profile_writes.is_idle());
+    assert!(app.document_state.profile_writes_idle());
 }
 
 #[test]
@@ -374,7 +369,7 @@ fn a_project_with_its_own_rules_leaves_the_machine_rules_alone() {
     let _ = app.handle_pin_matrix_cell_cycled(1, 1);
     assert!(app.document_state.machine_rules.severity.is_empty());
     assert!(app.document_state.machine_rules.pin_matrix.is_empty());
-    assert!(app.ui_state.profile_writes.is_idle());
+    assert!(app.document_state.profile_writes_idle());
 }
 
 #[test]
@@ -385,7 +380,7 @@ fn machine_rules_are_not_editable_until_the_profile_has_loaded() {
     assert_eq!(task.units(), 0);
     assert!(app.document_state.machine_rules.severity.is_empty());
     assert!(
-        app.ui_state.profile_writes.is_idle(),
+        app.document_state.profile_writes_idle(),
         "no snapshot of defaults is written"
     );
     assert_eq!(app.handle_pin_matrix_cell_cycled(1, 1).units(), 0);
@@ -405,7 +400,7 @@ fn an_unreadable_user_default_is_reported_and_never_replaced_by_an_edit() {
     assert!(!app.document_state.machine_rules.loading);
 
     let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
-    let write = app.ui_state.profile_writes.running().cloned().unwrap();
+    let write = app.running_profile_write().unwrap();
     assert!(write.run(lib.path()).is_err());
     assert_eq!(std::fs::read(&file).unwrap(), b"{not json");
 }
@@ -830,7 +825,7 @@ fn a_refused_migration_keeps_the_machine_rules_read_only_for_the_session() {
     assert!(app.document_state.machine_rules.severity.is_empty());
     assert!(app.document_state.machine_rules.pin_matrix.is_empty());
     assert!(
-        app.ui_state.profile_writes.is_idle(),
+        app.document_state.profile_writes_idle(),
         "nothing queued, nothing written"
     );
 }

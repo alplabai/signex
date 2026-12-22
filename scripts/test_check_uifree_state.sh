@@ -43,6 +43,16 @@ fi
 
 failures=0
 SRC=crates/signex-app/src
+# The field globs of the real rule file's UiState line, so the controls on the
+# 4b rule-profile choice run on the line the gate runs on. The line must name
+# the choice (#4200).
+UISTATE_GLOBS="$(awk '$1 == "struct" && $3 == "UiState" { print $4 }' "$ROOT/scripts/uifree-state.txt")"
+if [[ ",$UISTATE_GLOBS," == *",default_rule_profile,"* ]]; then
+  echo "ok    ui_state_line_names_default_rule_profile"
+else
+  echo "FAIL  ui_state_line_names_default_rule_profile — scripts/uifree-state.txt: '$UISTATE_GLOBS'"
+  failures=$((failures + 1))
+fi
 DOC=signex_app::app::state::Doc
 COLOR=iced_core::color::Color
 CORE_ID=signex_app::app::core::id::CoreId
@@ -298,6 +308,27 @@ run_case listed_module_fn_scope_use_binds pass
 FACTS="$(docf settings 10 "$SETTINGS_ID")"
 run_case core_settings_as_document_field pass
 
+# The 4b rule-profile choice (#4200) is a plain name in CoreSettings.
+SETTINGS_SRC='pub struct CoreSettings { pub undo_depth: usize, pub default_rule_profile: Option<String> }'
+FACTS="$(field "$SETTINGS_ID" - default_rule_profile app/core/settings.rs 1 core::option::Option alloc::string::String)"
+run_case core_settings_holds_the_default_rule_profile pass
+
+# The UiState line of the real rule file: GUI fields are excluded by name,
+# and `default_rule_profile` is named. `Gui` stands for UiState; its `erc_`
+# field counts nothing, so the line has a field to scan.
+GUI_ID=signex_app::app::kept::Gui
+GUI_RULE="struct crates/signex-app/src/app/kept.rs Gui $UISTATE_GLOBS"
+GUI_BASE='pub struct Gui { pub erc_rows: u8, pub erc_dialog_open: bool, pub profile_manager: iced::Color }'
+GUI_FACTS="$(adt "$GUI_ID" struct app/kept.rs
+  field "$GUI_ID" - erc_rows app/kept.rs 3 core::primitive::u8
+  field "$GUI_ID" - erc_dialog_open app/kept.rs 3 core::primitive::bool
+  field "$GUI_ID" - profile_manager app/kept.rs 3 "$COLOR")"
+KEPT="$BASE_KEPT
+$GUI_BASE"
+RULES_EXTRA="$GUI_RULE"
+FACTS="$GUI_FACTS"
+run_case ui_state_line_leaves_excluded_gui_fields pass
+
 # A core type that holds itself: the transitive walk ends.
 FACTS="$(field "$CORE_ID" - next app/core/id.rs 1 alloc::boxed::Box "$CORE_ID"; docf id 10 "$CORE_ID")"
 run_case transitive_cycle_terminates pass
@@ -403,6 +434,27 @@ run_case core_settings_document_field_gains_iced fail "Doc.settings uses $SETTIN
 SETTINGS_SRC='pub struct CoreSettings { pub undo_depth: usize, pub cam: Camera }'
 FACTS="$(field "$SETTINGS_ID" - cam app/core/settings.rs 1 signex_app::canvas::Camera)"
 run_case core_settings_gains_unlisted_app_type fail 'CoreSettings.cam uses signex_app::canvas::Camera'
+
+# The 4b rule-profile choice (#4200): the choice coming back on UiState with a
+# GUI type fails, because the UiState line names it. The control just above
+# (`ui_state_line_leaves_excluded_gui_fields`) is the same tree without it.
+SETTINGS_SRC='pub struct CoreSettings { pub undo_depth: usize, pub default_rule_profile: Option<Camera> }'
+FACTS="$(field "$SETTINGS_ID" - default_rule_profile app/core/settings.rs 1 core::option::Option signex_app::canvas::Camera)"
+run_case core_settings_default_rule_profile_gains_gui_type fail 'CoreSettings.default_rule_profile uses signex_app::canvas::Camera'
+KEPT="$BASE_KEPT
+pub struct Gui { pub erc_rows: u8, pub erc_dialog_open: bool, pub profile_manager: iced::Color, pub default_rule_profile: Option<Camera> }"
+RULES_EXTRA="$GUI_RULE"
+FACTS="$GUI_FACTS
+$(field "$GUI_ID" - default_rule_profile app/kept.rs 3 core::option::Option signex_app::canvas::Camera)"
+run_case ui_state_default_rule_profile_comes_back fail 'Gui.default_rule_profile uses signex_app::canvas::Camera'
+# Without the name in the line the same field is not scanned: this is why the
+# UiState line names it (the gap the 2026-12-12 amendment of ADR-0006 closes).
+KEPT="$BASE_KEPT
+pub struct Gui { pub erc_rows: u8, pub erc_dialog_open: bool, pub profile_manager: iced::Color, pub default_rule_profile: Option<Camera> }"
+RULES_EXTRA="struct crates/signex-app/src/app/kept.rs Gui ${UISTATE_GLOBS/default_rule_profile,/}"
+FACTS="$GUI_FACTS
+$(field "$GUI_ID" - default_rule_profile app/kept.rs 3 core::option::Option signex_app::canvas::Camera)"
+run_case ui_state_line_without_the_name_misses_it pass
 
 KEPT='pub struct Inner { pub n: u64, pub ui: iced::Color }
 pub enum Kind { Unit, Tuple(u8), Named { at: std::path::PathBuf } }'
