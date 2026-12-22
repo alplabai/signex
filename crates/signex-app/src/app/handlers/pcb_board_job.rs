@@ -182,7 +182,7 @@ fn handle_board_work_done(
                 "board" => board,
                 "reason" => reason
             );
-            crate::diagnostics::log_warning(line.into_string());
+            crate::diagnostics::log_worded_warning(line.into_string());
             app.after_board_work_landed();
             if let Some(only) = owed {
                 app.report_pours(&key.0, only.as_ref());
