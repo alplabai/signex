@@ -264,7 +264,11 @@ apart.
   root the project still has and writes them with its other lines, after
   its writes in flight and in order: in the old folder when the close runs
   before the move; when the move ran first, the store refuses them and each
-  is said once, never written. The project's counted lines follow it to
+  is said once, never written. That close (the folder moved on disk, the
+  rename's result not handled yet) is the one exception to every line
+  being written once: such a line goes to no other project instance and is
+  not tried again when the project is opened again (DECISIONS,
+  2026-12-22). The project's counted lines follow it to
   the new folder, so a commit there waits for them.
 - **A project with no bind** (the bind was refused, on a volume without a
   stable identity for instance, or never made) gets no journal: each line is

@@ -15,7 +15,7 @@ use signex_io::{EffectScope, Failure, JournalAppend, JournalOutcome, JournalSink
 
 use super::super::Journal;
 use super::super::said::UNCONFIRMED;
-use super::super::tests_support::{another_bound_project, queue_line_for};
+use super::super::tests_support::{another_bound_project, bind, loaded, queue_line_for};
 use super::rebind::{Scene, edit_line, edits_in, scene, scene_with, unbound_scene};
 use crate::app::Message;
 use crate::app::handlers::menu::export::settle;
@@ -380,6 +380,22 @@ fn a_close_mid_rename_after_the_move_says_each_line_once() {
     assert_eq!(said_anywhere(&scene) - said, 2);
     assert!(scene.app.agent.journal_waiting.is_empty());
     assert!(scene.app.agent.journal.take_for_quit().is_idle());
+
+    // Opened and bound again in the new folder, a new instance: its line
+    // is written there; the refused lines are not tried again or said again.
+    let reopened = loaded(&mut scene.app, &scene.new.join("Foo.snxprj"));
+    bind(&mut scene.app, reopened, &scene.new);
+    let line = queue_line_for(
+        &mut scene.app,
+        reopened,
+        Journal::Edits,
+        edit_line("reopened"),
+    );
+    settle(&mut scene.app, line);
+
+    let all = ["before", "queued", "during", "reopened"];
+    assert_eq!(commands_in(&scene.new, &all), ["before", "reopened"]);
+    assert_eq!(said_anywhere(&scene) - said, 2, "not said a second time");
 }
 
 /// A close during the rename does not end the rename's wait for a write
