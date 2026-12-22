@@ -23,10 +23,7 @@ pub(crate) enum Core {
 impl Shape {
     /// Whether the two shapes share a point; touching counts.
     pub fn overlaps(&self, other: &Shape) -> bool {
-        let theirs = other.cores();
-        self.cores()
-            .iter()
-            .any(|own| theirs.iter().any(|their| cores_overlap(own, their)))
+        any_cores_overlap(&self.cores(), &other.cores())
     }
 
     /// Whether the shape shares a point with the simple polygon `poly`
@@ -91,6 +88,12 @@ impl Shape {
             }
         }
     }
+}
+
+/// [`Shape::overlaps`] of two shapes already reduced to their cores.
+pub(crate) fn any_cores_overlap(ours: &[Core], theirs: &[Core]) -> bool {
+    ours.iter()
+        .any(|own| theirs.iter().any(|their| cores_overlap(own, their)))
 }
 
 /// Whether two convex pieces share a point; touching counts.

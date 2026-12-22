@@ -66,6 +66,68 @@ fn a_shape_across_an_edge_touches() {
     assert_eq!(gaps[0].at, PointNm::new(10 * MM, 3 * MM));
 }
 
+/// The query shape is reduced once for all edges (#4137): the gap, the
+/// point it is measured at and which of two equally near edges wins stay
+/// those of measuring each edge on its own with [`Shape::separation`].
+#[test]
+fn each_shape_is_measured_as_edge_by_edge() {
+    let fill = holed();
+    let index = FillIndex::new([(1, fill.as_slice())]);
+    let p = |x: i64, y: i64| PointNm::new(x * MM / 10, y * MM / 10);
+    // An L (not convex), each corner of it the nearest at some place.
+    let l = |x: i64, y: i64, radius: i64| Shape::Polygon {
+        ring: vec![
+            p(x, y),
+            p(x + 9, y),
+            p(x + 9, y + 3),
+            p(x + 3, y + 3),
+            p(x + 3, y + 9),
+            p(x, y + 9),
+        ]
+        .into(),
+        radius,
+    };
+    let rect = |x: i64, y: i64| Shape::Rect {
+        center: p(x, y),
+        half_w: MM / 4,
+        half_h: MM / 3,
+        rotation_deg: 30.0,
+    };
+    let (mut touching, mut apart) = (0, 0);
+    for x in (-20..=115).step_by(5) {
+        for y in (-20..=115).step_by(5) {
+            for shape in [
+                l(x, y, 0),
+                l(x, y, MM / 20),
+                rect(x, y),
+                disc(x * MM / 10, y * MM / 10, MM / 5),
+            ] {
+                let query = envelope_of(&shape.aabb().inflate(MM));
+                let mut nearest: Option<(Separation, &Edge)> = None;
+                for edge in index.edges.locate_in_envelope_intersecting(&query) {
+                    let gap = shape.separation(&edge.shape());
+                    if nearest.is_none_or(|(held, _)| gap.is_nearer_than(&held)) {
+                        nearest = Some((gap, edge));
+                    }
+                }
+                let gaps = index.near_shape(&shape, 1, MM, |_| true);
+                let found = gaps.first().and_then(|g| g.separation);
+                assert_eq!(found, nearest.map(|(gap, _)| gap), "{shape:?}");
+                let Some((gap, edge)) = nearest else { continue };
+                if shape.overlaps(&edge.shape()) {
+                    touching += 1;
+                    let at = closest_on_segment(edge.a, edge.b, point_on(&shape));
+                    assert!(gaps[0].touches && gaps[0].at == at, "{shape:?}");
+                } else if !gaps[0].touches {
+                    apart += 1;
+                    assert_eq!(gaps[0].at, gap.midpoint(), "{shape:?}");
+                }
+            }
+        }
+    }
+    assert!(touching > 100 && apart > 100, "{touching} {apart}");
+}
+
 #[test]
 fn pairs_of_fills_report_overlap_containment_and_gaps() {
     let a = vec![Polygon::new(ring(0, 0, 10, 10), Vec::new())];
