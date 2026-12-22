@@ -15,6 +15,7 @@ use signex_commands::admission::Subject;
 use signex_io::JournalAppend;
 
 use super::append::Journal;
+use super::flush::CloseSaid;
 use super::queue::{BindHold, JournalMark, Lane, Queued};
 use super::said::{UNCONFIRMED, UNREACHABLE, not_written};
 use crate::app::agent::AgentMsg;
@@ -250,34 +251,68 @@ fn journal_close_flush(app: &mut Signex, project: ProjectId) -> Option<Task<Mess
         return None;
     }
     let report = report_unwritten_journal_lines(app);
+    // A close after the folder moved, before the rename's answer, says
+    // every line not written (Hakan 2026-12-22): no admission line is kept
+    // to the once-per-run rule then.
+    let renaming = app.document_state.project_folder_renames.contains(&project);
     let flush = flush.map(|flush| {
         let folder = flush.folder().to_path_buf();
         Task::perform(
             async move {
                 crate::io_ports::worker::run_job(move || flush.run())
                     .await
-                    .unwrap_or_else(|error| {
-                        vec![format!(
-                            "{UNCONFIRMED}: the journal flush at close did not finish: \
-                                 {error}"
-                        )]
+                    .unwrap_or_else(|error| CloseSaid {
+                        records: vec![format!(
+                            "{UNCONFIRMED}: the journal flush at close did not finish: {error}"
+                        )],
+                        admission: Vec::new(),
                     })
             },
-            move |failures| {
-                Message::Agent(AgentMsg::JournalDrained {
-                    project: folder.clone(),
-                    queue: None,
-                    owner: Some(project),
-                    lane: Lane::Records,
-                    failures,
-                })
-            },
+            std::convert::identity,
         )
+        .then(move |said| close_said(folder.clone(), project, renaming, said))
     });
     match flush {
         Some(flush) => Some(Task::batch([report, flush])),
         None => Some(report),
     }
+}
+
+/// What a close's flush of `project` in `folder` said, to Messages: the
+/// edit and access lines each; the admission lines by the once-per-run
+/// rule (#4224), unless the close came mid-rename (`renaming`).
+fn close_said(
+    folder: PathBuf,
+    project: ProjectId,
+    renaming: bool,
+    said: CloseSaid,
+) -> Task<Message> {
+    let CloseSaid {
+        mut records,
+        admission,
+    } = said;
+    let admission = if renaming {
+        records.extend(admission);
+        Vec::new()
+    } else {
+        admission
+    };
+    let records = Task::done(Message::Agent(AgentMsg::JournalDrained {
+        project: folder.clone(),
+        queue: None,
+        owner: Some(project),
+        lane: Lane::Records,
+        failures: records,
+    }));
+    if admission.is_empty() {
+        return records;
+    }
+    let admission = Task::done(Message::Agent(AgentMsg::AdmissionJournalFlushedAtClose {
+        project: folder,
+        owner: project,
+        failures: admission,
+    }));
+    records.chain(admission)
 }
 
 fn report_unwritten_journal_lines(app: &mut Signex) -> Task<Message> {

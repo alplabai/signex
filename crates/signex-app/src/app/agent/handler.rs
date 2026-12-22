@@ -299,7 +299,7 @@ fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
             if lane == Lane::Admission {
                 failures.dedup();
                 let queue = &mut app.agent.admission_journal;
-                let newly = queue.newly_failing(owner, &project, !failures.is_empty());
+                let newly = queue.newly_failing(owner, &project, &failures);
                 if !newly && app.headless_answers().is_none() {
                     failures.clear();
                 }
@@ -311,6 +311,21 @@ fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
                 Some(drained) => app.agent.queue_of(lane).drained(drained),
                 None => Task::none(),
             }
+        }
+        AgentMsg::AdmissionJournalFlushedAtClose {
+            project,
+            owner,
+            mut failures,
+        } => {
+            // A headless run's reply says what its own request met.
+            if app.headless_answers().is_none() {
+                let queue = &mut app.agent.admission_journal;
+                failures = queue.unsaid_at_close(Some(owner), &project, failures);
+            }
+            for failure in failures {
+                crate::diagnostics::log_warning(format!("Agent journal: {failure}"));
+            }
+            Task::none()
         }
         AgentMsg::ListenerStarted { boot_id, endpoint } => {
             // A start that lands after the setting went off, or from a

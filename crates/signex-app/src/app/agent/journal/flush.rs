@@ -11,7 +11,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
+use super::append::Journal;
 use super::gate::{Gate, Running};
+use super::queue::Lane;
 use super::queue::{Queued, append_within, said_of};
 use super::said::{UNCONFIRMED, not_written};
 use crate::app::ProjectId;
@@ -141,7 +143,8 @@ fn flush_project(
     let mut said = Vec::new();
     for (folder, batch) in batches {
         let taken = batch.len();
-        said.extend(write_or_say(&folder, batch, ready, deadline, limit, "quit"));
+        let lines = write_or_say(&folder, batch, ready, deadline, limit, "quit");
+        said.extend(lines.into_iter().map(|(_, said)| said));
         gate.count_written(project, taken);
     }
     (!ready, said)
@@ -149,7 +152,8 @@ fn flush_project(
 
 /// Append `batch` in order while `deadline` allows, or none of it when the
 /// writes before it had not ended (`in_turn` false); each line not handed
-/// to the sink is said as not written. What is said of each line, once.
+/// to the sink is said as not written. What is said of each line, once,
+/// with the line's journal.
 fn write_or_say(
     folder: &Path,
     batch: Vec<Queued>,
@@ -157,7 +161,7 @@ fn write_or_say(
     deadline: &TimeLimit,
     limit: Duration,
     at: &str,
-) -> Vec<String> {
+) -> Vec<(Journal, String)> {
     let late = || {
         format!(
             "its turn did not come within the {} s the {at} waits for the journal",
@@ -168,10 +172,12 @@ fn write_or_say(
         .filter_map(|item| {
             let journal = item.journal;
             let left = deadline.left();
-            if !in_turn || left.is_zero() {
-                return Some(not_written(folder, journal, &late()));
-            }
-            said_of(folder, journal, append_within(item, left))
+            let said = if !in_turn || left.is_zero() {
+                Some(not_written(folder, journal, &late()))
+            } else {
+                said_of(folder, journal, append_within(item, left))
+            };
+            said.map(|said| (journal, said))
         })
         .collect()
 }
@@ -197,16 +203,23 @@ impl CloseFlush {
         &self.folder
     }
 
-    /// [`Self::run_within`] [`CLOSE_WAIT`].
-    pub(crate) fn run(self) -> Vec<String> {
-        self.run_within(CLOSE_WAIT)
+    /// [`Self::run_by_lane_within`] [`CLOSE_WAIT`].
+    pub(crate) fn run(self) -> CloseSaid {
+        self.run_by_lane_within(CLOSE_WAIT)
+    }
+
+    /// [`Self::run_by_lane_within`], all said together.
+    #[cfg(test)]
+    pub(crate) fn run_within(self, limit: Duration) -> Vec<String> {
+        let CloseSaid { records, admission } = self.run_by_lane_within(limit);
+        records.into_iter().chain(admission).collect()
     }
 
     /// Wait for the project's writes in flight, then write its lines that
     /// had not started, in order, under the stamps they were queued with;
-    /// all within `limit`. What could not be written, each said once; a
-    /// wait that ran out is said too.
-    pub(crate) fn run_within(self, limit: Duration) -> Vec<String> {
+    /// all within `limit`. What could not be written, each said once, by
+    /// the lane of its line; a wait that ran out is said too.
+    pub(crate) fn run_by_lane_within(self, limit: Duration) -> CloseSaid {
         let deadline = TimeLimit::starting(limit);
         self.gate.cut(self.project, deadline.ends_at());
         let mut failures = Vec::new();
@@ -222,15 +235,26 @@ impl CloseFlush {
             ));
         }
         let taken = self.lines.len();
-        failures.extend(write_or_say(
-            &self.folder,
-            self.lines,
-            in_turn,
-            &deadline,
-            limit,
-            "close",
-        ));
+        let lines = write_or_say(&self.folder, self.lines, in_turn, &deadline, limit, "close");
         self.gate.count_written(self.project, taken);
-        failures
+        let mut admission = Vec::new();
+        for (journal, said) in lines {
+            match Lane::of_journal(journal) {
+                Lane::Records => failures.push(said),
+                Lane::Admission => admission.push(said),
+            }
+        }
+        CloseSaid {
+            records: failures,
+            admission,
+        }
     }
+}
+
+/// What a close's flush says: of the edit and access lines (and a wait
+/// that ran out), each; of the admission lines, kept apart, as the window
+/// says them once per failure run (#4224).
+pub(crate) struct CloseSaid {
+    pub(crate) records: Vec<String>,
+    pub(crate) admission: Vec<String>,
 }

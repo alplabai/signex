@@ -11,7 +11,7 @@
 //! for every project (`take_for_quit`). See `docs/AGENT_JOURNALS.md`,
 //! "Writing".
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, mpsc};
 use std::time::Duration;
@@ -137,8 +137,8 @@ pub(crate) struct JournalQueue {
     gate: Arc<Gate>,
     /// The project instances (with their folder; no instance for a line of
     /// none) whose last write failed and was said (the admission queue's;
-    /// the other queue says every failure).
-    failing: HashSet<(Option<ProjectId>, PathBuf)>,
+    /// the other queue says every failure), with what was said in that run.
+    failing: HashMap<(Option<ProjectId>, PathBuf), Vec<String>>,
 }
 
 /// Which queue a drain belongs to: the edit and access lines, or the
@@ -194,28 +194,58 @@ impl JournalQueue {
         Self {
             projects: HashMap::new(),
             gate: Arc::clone(&self.gate),
-            failing: HashSet::new(),
+            failing: HashMap::new(),
         }
     }
 
-    /// A write of `owner`'s lines in `project_dir` ended, `failed` or not:
-    /// whether its failure is said. The first failure is; the next are not
-    /// until a write of that project instance's lines succeeds again, so
-    /// the admission journal, written at every request, does not flood
-    /// Messages when it cannot be written. Two projects in one folder each
-    /// have their own run of failures.
+    /// A write of `owner`'s lines in `project_dir` ended with `failures`
+    /// (none when it succeeded): whether they are said. The first failure
+    /// is; the next are not until a write of that project instance's lines
+    /// succeeds again, so the admission journal, written at every request,
+    /// does not flood Messages when it cannot be written. Two projects in
+    /// one folder each have their own run of failures.
     pub(crate) fn newly_failing(
         &mut self,
         owner: Option<ProjectId>,
         project_dir: &Path,
-        failed: bool,
+        failures: &[String],
     ) -> bool {
         let key = (owner, project_dir.to_path_buf());
-        if !failed {
+        if failures.is_empty() {
             self.failing.remove(&key);
             return false;
         }
-        self.failing.insert(key)
+        if self.failing.contains_key(&key) {
+            return false;
+        }
+        self.failing.insert(key, failures.to_vec());
+        true
+    }
+
+    /// What of `failures`, the admission lines of `owner` in `project_dir`
+    /// a close could not write, is said: each failure not said yet in the
+    /// project's run of failures, once (#4224). A failure already said is
+    /// not said again; another one is.
+    pub(crate) fn unsaid_at_close(
+        &mut self,
+        owner: Option<ProjectId>,
+        project_dir: &Path,
+        failures: Vec<String>,
+    ) -> Vec<String> {
+        if failures.is_empty() {
+            return failures;
+        }
+        let said = (self.failing)
+            .entry((owner, project_dir.to_path_buf()))
+            .or_default();
+        let mut unsaid = Vec::new();
+        for failure in failures {
+            if !said.contains(&failure) {
+                said.push(failure.clone());
+                unsaid.push(failure);
+            }
+        }
+        unsaid
     }
 
     /// Queue `item` for `project`, whose folder is `folder`. The task to
@@ -278,13 +308,13 @@ impl JournalQueue {
         if let Some(queue) = self.projects.get_mut(&project) {
             queue.folder = to.to_path_buf();
         }
-        let was_failing = self
-            .failing
-            .iter()
-            .any(|(owner, _)| *owner == Some(project));
-        if was_failing {
-            self.failing.retain(|(owner, _)| *owner != Some(project));
-            self.failing.insert((Some(project), to.to_path_buf()));
+        let runs: Vec<Vec<String>> = (self.failing)
+            .extract_if(|(owner, _), _| *owner == Some(project))
+            .map(|(_, said)| said)
+            .collect();
+        if !runs.is_empty() {
+            let said = runs.into_iter().flatten().collect();
+            self.failing.insert((Some(project), to.to_path_buf()), said);
         }
     }
 

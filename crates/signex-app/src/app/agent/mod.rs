@@ -140,6 +140,14 @@ pub enum AgentMsg {
         lane: journal::Lane,
         failures: Vec<String>,
     },
+    /// A close's flush of project instance `owner` (folder `project`)
+    /// could not write some admission lines: `failures`, said in the
+    /// window each once per failure run of the project (#4224).
+    AdmissionJournalFlushedAtClose {
+        project: std::path::PathBuf,
+        owner: crate::app::ProjectId,
+        failures: Vec<String>,
+    },
 }
 
 /// What a connection read, before the app has looked at it.

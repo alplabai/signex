@@ -2,6 +2,7 @@
 
 mod append;
 mod bind_wait;
+mod close_admission;
 mod concurrent;
 mod entries;
 mod journaled_commands;

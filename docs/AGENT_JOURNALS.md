@@ -292,7 +292,12 @@ apart.
   (#4223). From the close on, the project's appends stop at the end of
   those 10 s. A taken line whose turn did not come by then is not written
   and said so; a write in flight that has not ended is said as not
-  confirmed; none is tried again. Lines waiting for a rename are stamped and
+  confirmed; none is tried again. What the close could not write is said
+  by lane: each edit and access line, and the admission lines by the
+  once-per-run rule below, so a failure Messages already named in the
+  project's run is not named again while a different one is (#4224). A
+  close that comes while the project's folder is being renamed says every
+  line not written, admission lines included. Lines waiting for a rename are stamped and
   written with them when the root still recorded is their folder's; lines
   waiting for a bind that has not landed are not written, and said. Until
   that flush has run, the quit waits for it. Another project's writes are
