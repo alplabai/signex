@@ -7,7 +7,7 @@ use iced::Size;
 use signex_i18n::ids;
 use signex_types::theme::{ThemeId, theme_tokens};
 
-use super::graphite::{SEARCH_TEXT_MIN_W, SearchSlot};
+use super::graphite::{SEARCH_TEXT_MIN_W, SearchSlot, search_room};
 use super::item_sizes::{ItemMeasure, ItemSizes};
 use super::search_field::{SearchButton, SearchFieldFonts, SearchFieldMetrics};
 use super::title_bar_order_tests::{NARROWEST, four, pill};
@@ -164,8 +164,9 @@ fn the_drawn_field_insets_its_input_and_key_cap_by_its_lengths() {
 /// At the default size with the English placeholder, the key cap decides on
 /// which side of the 330 px step the field's measured minimum lies: over it
 /// with `Ctrl+K`, so the field never shows with the items' text dropped;
-/// under it with `⌃K`, the same keys as macOS writes them, so it does. The
-/// app measures with the cap its own keymap shows.
+/// under it with `⌃K`, the same keys as macOS writes them, where the `Esc`
+/// cap is the wider one, so it does. The app measures with the cap its own
+/// keymap shows.
 /// `narrowing_moves_through_the_stages_once_each` pins the stages on both
 /// sides.
 #[test]
@@ -344,6 +345,22 @@ pub(super) fn stage(sizes: &ItemSizes, slot: SearchSlot) -> u8 {
         (SearchSlot::Button { .. }, true) => 2,
         (SearchSlot::Button { .. }, false) => 3,
     }
+}
+
+/// The items keep their text with exactly 330 px of room for the field and
+/// drop it with half a pixel less (#4039). The sweeps never land on the
+/// step itself: the item gaps are fractional.
+#[test]
+fn exactly_330_px_of_room_keeps_the_item_text() {
+    const WINDOW: f32 = 800.0;
+    let items = items();
+    let texted = ItemSizes::of(&items, true).total();
+    let room = |leading| search_room(WINDOW, leading, texted, 0.0);
+    let leading = room(0.0) - SEARCH_TEXT_MIN_W;
+    assert_eq!(room(leading), SEARCH_TEXT_MIN_W, "fixture: at the step");
+    let keeps_text = |leading| ItemSizes::fit(&items, WINDOW, leading, 0.0, 0.0).with_text();
+    assert!(keeps_text(leading), "at the step");
+    assert!(!keeps_text(leading + 0.5), "under the step");
 }
 
 /// From 2400 px down, one pixel at a time, for field minimums under the
