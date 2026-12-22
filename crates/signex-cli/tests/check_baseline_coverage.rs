@@ -55,7 +55,8 @@ impl Session {
     }
 
     /// Every comparison in the shape option A decided; `code` is the code
-    /// of the gap the incomplete runs report.
+    /// of the gap the incomplete runs report. A `null` side is read with
+    /// `get`: indexing answers `Null` for a missing field too.
     fn assert_option_a(&self, code: &str) {
         // complete -> complete: as before, no qualifier.
         let cc = self.baseline(2);
@@ -65,19 +66,23 @@ impl Session {
         // complete -> incomplete: `gone` is not established.
         let ci = self.baseline(3);
         assert!(ci["new"].is_array(), "{ci}");
-        assert!(ci["gone"].is_null() && ci["unobserved"].is_array(), "{ci}");
+        assert_eq!(ci.get("gone"), Some(&Value::Null), "{ci}");
+        assert!(ci["unobserved"].is_array(), "{ci}");
         assert!(ci.get("unconfirmed").is_none(), "{ci}");
         assert_coverage(ci, "certain", "uncertain", &["current"], code);
 
         // incomplete -> incomplete: neither side is.
         let ii = self.baseline(4);
-        assert!(ii["new"].is_null() && ii["unconfirmed"].is_array(), "{ii}");
-        assert!(ii["gone"].is_null() && ii["unobserved"].is_array(), "{ii}");
+        assert_eq!(ii.get("new"), Some(&Value::Null), "{ii}");
+        assert!(ii["unconfirmed"].is_array(), "{ii}");
+        assert_eq!(ii.get("gone"), Some(&Value::Null), "{ii}");
+        assert!(ii["unobserved"].is_array(), "{ii}");
         assert_coverage(ii, "uncertain", "uncertain", &["baseline", "current"], code);
 
         // incomplete -> complete: `new` is not established.
         let ic = self.baseline(5);
-        assert!(ic["new"].is_null() && ic["unconfirmed"].is_array(), "{ic}");
+        assert_eq!(ic.get("new"), Some(&Value::Null), "{ic}");
+        assert!(ic["unconfirmed"].is_array(), "{ic}");
         assert!(
             ic["gone"].is_array() && ic.get("unobserved").is_none(),
             "{ic}"

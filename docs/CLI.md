@@ -1763,7 +1763,7 @@ too):
        {"pass": "current", "code": "unclassified",
         "message": "ERC: sheet /abs/x.snxsch could not be read (<error>)"},
        {"pass": "current", "code": "unclassified",
-        "message": "ERC: sheet /abs/../y.snxsch is not read: /abs/../y.snxsch is outside the project folder (or a link out of it); a headless run does not read it"}]}}}
+        "message": "ERC: sheet /abs/../y.snxsch is not read: <reason>"}]}}}
 ```
 
 - `rule`, `severity` (`error`, `warning`, `info`), `message`, `items` (the

@@ -126,8 +126,8 @@ fn two_incomplete_runs_establish_neither_new_nor_gone() {
 fn an_uncertain_side_is_null_even_with_no_candidates() {
     let compared = report(&["k1"], &[SKIPPED_SHEET]).compared_with(1, &pour_not_filled(&["k1"]));
     let baseline = baseline_of(&compared);
-    assert_eq!(baseline["new"], Value::Null, "{baseline}");
-    assert_eq!(baseline["gone"], Value::Null, "{baseline}");
+    assert_eq!(baseline.get("new"), Some(&Value::Null), "{baseline}");
+    assert_eq!(baseline.get("gone"), Some(&Value::Null), "{baseline}");
     assert!(
         baseline.as_object().unwrap().contains_key("new"),
         "{baseline}"

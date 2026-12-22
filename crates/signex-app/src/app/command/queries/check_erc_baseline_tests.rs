@@ -82,7 +82,7 @@ fn an_erc_run_that_skips_a_sheet_never_reads_its_findings_as_fixed() {
         "unobserved findings read as fixed {fixed:?}: {second}"
     );
     let baseline = &second["baseline"];
-    assert_eq!(baseline["gone"], Value::Null, "{second}");
+    assert_eq!(baseline.get("gone"), Some(&Value::Null), "{second}");
     let unobserved = baseline["unobserved"].as_array().expect("unobserved");
     assert!(
         on_child
@@ -129,7 +129,7 @@ fn an_erc_baseline_that_skipped_a_sheet_never_establishes_its_findings_as_new() 
         "findings the baseline could not see read as new {new:?}: {second}"
     );
     let baseline = &second["baseline"];
-    assert_eq!(baseline["new"], Value::Null, "{second}");
+    assert_eq!(baseline.get("new"), Some(&Value::Null), "{second}");
     let unconfirmed = baseline["unconfirmed"].as_array().expect("unconfirmed");
     assert!(
         on_child
@@ -175,7 +175,11 @@ fn a_notebook_run_that_skipped_a_sheet_is_an_incomplete_baseline() {
     write_readable_child(&child);
     let second = check_erc(&mut app, &top, &[baseline.as_str()]);
     assert_eq!(second["incomplete"], Value::Bool(false), "{second}");
-    assert_eq!(second["baseline"]["new"], Value::Null, "{second}");
+    assert_eq!(
+        second["baseline"].get("new"),
+        Some(&Value::Null),
+        "{second}"
+    );
     assert_eq!(
         second["baseline"]["coverage"]["novelty"], "uncertain",
         "{second}"
