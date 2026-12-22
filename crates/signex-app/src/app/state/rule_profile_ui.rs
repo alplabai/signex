@@ -217,14 +217,18 @@ pub struct WriteGate {
     /// The execution lock, held across a write's IO, over the newest
     /// sequence number run per profile key.
     ran: Mutex<HashMap<String, u64>>,
-    /// Each write that ran and failed, by sequence number: its profile key
-    /// and why. A write that ran and is not here landed, the core's queue
-    /// has ended it, or it was a machine-rules write a newer one of them
-    /// replaced. Never held across IO, so the update thread may take it.
-    failed: Mutex<HashMap<u64, (String, String)>>,
+    /// Each write that ran and failed, by sequence number: its profile key,
+    /// why, and whether a runner has logged it. A write that ran and is not
+    /// here landed, the core's queue has ended it, or it was a machine-rules
+    /// write a newer one of them replaced. Never held across IO, so the
+    /// update thread may take it.
+    failed: Mutex<Failures>,
     #[cfg(test)]
     failing: Mutex<HashMap<u64, String>>,
 }
+
+/// Failed writes by sequence number: (profile key, why, logged).
+type Failures = HashMap<u64, (String, String, bool)>;
 
 impl WriteGate {
     /// The core's queue has ended the write `seq`: no runner needs its
@@ -234,7 +238,17 @@ impl WriteGate {
         self.failures().remove(&seq);
     }
 
-    fn failures(&self) -> std::sync::MutexGuard<'_, HashMap<u64, (String, String)>> {
+    /// Whether the caller is the first runner to log the failure of the
+    /// write `seq`, so a failure several runners report is logged once. One
+    /// the gate does not keep (already ended, or never run) is logged.
+    pub fn claim_log(&self, seq: u64) -> bool {
+        match self.failures().get_mut(&seq) {
+            Some((_, _, logged)) => !std::mem::replace(logged, true),
+            None => true,
+        }
+    }
+
+    fn failures(&self) -> std::sync::MutexGuard<'_, Failures> {
         self.failed
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -248,7 +262,7 @@ impl WriteGate {
         let mut failures = self.failures();
         match result {
             Err(why) => {
-                failures.insert(write.seq, (write.key.clone(), why.clone()));
+                failures.insert(write.seq, (write.key.clone(), why.clone(), false));
             }
             Ok(_) if supersedes_older_failures(write.target()) => {
                 failures.retain(|older, failure| failure.0 != write.key || *older > write.seq);
@@ -259,7 +273,11 @@ impl WriteGate {
 }
 
 /// Whether a landed write of `target` makes an older failed write of its
-/// profile stale: only a full machine-rules snapshot does.
+/// profile stale: only a full machine-rules snapshot does. `WriteGate::record`
+/// asks it of the landed write, `EndedWrites::failures` of the failed one.
+/// They agree because every write of one key has one target: edits of the
+/// `User Default` profile are queued as machine-rules writes
+/// (`app/handlers/preferences/profiles.rs`), never as library-profile edits.
 fn supersedes_older_failures(target: ProfileWriteTarget) -> bool {
     target == ProfileWriteTarget::MachineRules
 }
@@ -338,7 +356,7 @@ impl Dispatch {
         let newest = ran.entry(self.key.clone()).or_insert(0);
         if self.seq <= *newest {
             return match self.gate.failures().get(&self.seq) {
-                Some((_, why)) => Err(why.clone()),
+                Some((_, why, _)) => Err(why.clone()),
                 None => Ok(WriteOutcome::Skipped),
             };
         }
@@ -361,6 +379,12 @@ impl Dispatch {
     /// Which file the write goes to.
     pub fn target(&self) -> ProfileWriteTarget {
         self.write.target()
+    }
+
+    /// Whether the caller is the first runner to log this write's failure
+    /// ([`WriteGate::claim_log`]).
+    pub fn claim_log(&self) -> bool {
+        self.gate.claim_log(self.seq)
     }
 }
 

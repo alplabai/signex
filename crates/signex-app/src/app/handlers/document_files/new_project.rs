@@ -359,15 +359,23 @@ pub(crate) struct RuleSeed {
 /// Run the profile writes still queued when New Project was chosen, before
 /// the library is read, so an edit made a moment ago is in the profile the
 /// new project copies. A failure does not stop the project; each is logged
-/// here, a write that failed on another runner included. How every write it
-/// ran ended, landed or failed, goes back to the UI thread, which ends them
-/// as the queue's worker would.
+/// here with its profile, unless another runner that met it logged it
+/// first. How every write it ran ended, landed or failed, goes back to the
+/// UI thread, which ends them as the queue's worker would.
 fn run_queued_profile_writes(seed: &RuleSeed) -> Option<EndedWrites> {
     let dir = seed.dir.as_deref()?;
     let ended = crate::app::rule_profile_ui::run_in_order(dir, &seed.pending);
-    for why in ended.0.iter().filter_map(|write| write.failed.as_ref()) {
+    let first_to_log = |seq: u64| {
+        let write = seed.pending.iter().find(|write| write.seq == seq);
+        write.is_none_or(crate::app::rule_profile_ui::Dispatch::claim_log)
+    };
+    let failed = ended
+        .0
+        .iter()
+        .filter_map(|write| Some((&write.key, write.seq, write.failed.as_ref()?)));
+    for (key, _, why) in failed.filter(|(_, seq, _)| first_to_log(*seq)) {
         crate::diagnostics::log_warning(format!(
-            "[new project] a queued profile change was not saved first: {why}"
+            "[new project] a queued profile change was not saved first: {why} (profile {key:?})"
         ));
     }
     Some(ended)

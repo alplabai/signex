@@ -474,6 +474,12 @@ fn queued_seqs(app: &Signex) -> Vec<u64> {
 /// the `failing` one (0 or 1) made to fail through the gate. Returns the app
 /// after New Project's drain ran both and its report was applied.
 fn new_project_runs_two_company_writes(failing: usize) -> Signex {
+    new_project_runs_two_company_writes_failing_for(failing, "disk full")
+}
+
+/// [`new_project_runs_two_company_writes`], the failing write failing for
+/// `why`.
+fn new_project_runs_two_company_writes_failing_for(failing: usize, why: &str) -> Signex {
     let tmp = tempfile::tempdir().unwrap();
     let mut app = app();
     let lib = crate::rule_profiles::profiles_dir().expect("the test's config root");
@@ -483,8 +489,7 @@ fn new_project_runs_two_company_writes(failing: usize) -> Signex {
     let _ = app.submit_profile_write("Company", cell_edit("Company"));
     let _ = app.submit_profile_write("Company", cell_edit("Company"));
     let seqs = queued_seqs(&app);
-    app.profile_write_gate
-        .fail_write(seqs[failing], "disk full");
+    app.profile_write_gate.fail_write(seqs[failing], why);
 
     let written = new_project_report(&mut app, tmp.path(), "Company writes");
     let landed = [failing != 0, failing != 1];
@@ -523,12 +528,25 @@ fn new_project_runs_two_machine_writes(failing: usize) -> Signex {
 
 /// The drain fails write 1 and lands write 2 of a library profile: its "not
 /// saved" mark is cleared, as the worker's reports in that order clear it.
+/// Write 1's failure is in Messages exactly once, naming the profile and
+/// the reason.
 #[test]
 fn a_new_project_drain_that_fails_a_profile_write_then_lands_a_newer_one_clears_its_not_saved_mark()
 {
     let _scope = TestScope::begin();
-    let app = new_project_runs_two_company_writes(0);
+    let reason = format!("disk full {}", uuid::Uuid::now_v7());
+    let app = new_project_runs_two_company_writes_failing_for(0, &reason);
     assert_eq!(app.ui_state.profile_manager.failed_write, None);
+    let lines: Vec<String> = crate::diagnostics::recent_entries()
+        .into_iter()
+        .map(|entry| entry.message)
+        .filter(|message| message.contains(&reason))
+        .collect();
+    assert_eq!(lines.len(), 1, "one Messages line for write 1: {lines:?}");
+    assert!(
+        lines[0].contains("\"company\""),
+        "the line names the profile: {lines:?}"
+    );
 }
 
 /// The drain lands write 1 and fails write 2 of a library profile: the
@@ -832,4 +850,186 @@ fn a_quit_drain_after_the_worker_failed_a_write_reports_that_failure() {
     assert_eq!(manager.failed_write, Some(name.to_lowercase()));
     assert_eq!(manager.status, None, "not shown a second time");
     assert_eq!(app.profile_write_gate.kept_failures(), 0);
+}
+
+// ---- one Messages line per failure ----
+
+/// The Messages lines that report the failure `why`. The quit's own trace
+/// line ("… failed at quit: …") is a separate line, kept by decision, and is
+/// not counted.
+fn reports_of(why: &str) -> usize {
+    let _ = crate::diagnostics::init_logging();
+    crate::diagnostics::recent_entries()
+        .iter()
+        .filter(|entry| entry.message.contains(why) && !entry.message.contains("failed at quit"))
+        .count()
+}
+
+/// The queue's worker runs write 1 of "Company" and it fails; its report is
+/// not applied yet. Returns the app, the worker's result and the reason.
+fn worker_failed_a_company_write() -> (Signex, Result<WriteOutcome, String>, String) {
+    let mut app = app();
+    let lib = library_with_company();
+    let _ = app.submit_profile_write("Company", cell_edit("Company"));
+    let running = app.running_profile_write().unwrap();
+    let reason = format!("disk full {}", uuid::Uuid::now_v7());
+    app.profile_write_gate.fail_write(running.seq, &reason);
+    let worker = running.run(&lib);
+    assert_eq!(
+        worker,
+        Err(reason.clone()),
+        "setup: the worker's write failed"
+    );
+    (app, worker, reason)
+}
+
+/// The worker fails a write, the quit drain meets the same failure, then the
+/// worker's report is applied: the failure is in Messages once.
+#[test]
+fn a_failure_the_worker_and_the_quit_both_meet_is_logged_once() {
+    let _scope = TestScope::begin();
+    let (mut app, worker, reason) = worker_failed_a_company_write();
+    let before = reports_of(&reason);
+
+    let (flushed, messages) = quit_drain(&mut app);
+    assert!(
+        matches!(flushed.as_slice(), [Err(failed)] if failed.contains(&reason)),
+        "setup: the quit met the failure: {flushed:?}"
+    );
+    for message in messages {
+        let _ = app.update(message);
+    }
+    let _ = app.handle_profile_write_finished(&worker);
+
+    assert_eq!(reports_of(&reason), before + 1, "logged once");
+    assert_eq!(
+        app.ui_state.profile_manager.failed_write.as_deref(),
+        Some("company")
+    );
+}
+
+/// The worker fails a write, New Project's drain meets the same failure,
+/// then the worker's report is applied: the failure is in Messages once.
+#[test]
+fn a_failure_the_worker_and_new_project_both_meet_is_logged_once() {
+    let _scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, worker, reason) = worker_failed_a_company_write();
+    let before = reports_of(&reason);
+
+    let written = new_project_report(&mut app, tmp.path(), "Logged once");
+    assert!(
+        matches!(&written, Message::File(FileMsg::NewProjectWritten { profile_writes: Some(ended), .. })
+            if ended.failures().is_err_and(|failed| failed.contains(&reason))),
+        "setup: New Project met the failure: {written:?}"
+    );
+    let _ = app.update(written);
+    let _ = app.handle_profile_write_finished(&worker);
+
+    assert_eq!(reports_of(&reason), before + 1, "logged once");
+    assert_eq!(
+        app.ui_state.profile_manager.failed_write.as_deref(),
+        Some("company")
+    );
+}
+
+// ---- New Project fails a newer write; the worker's older landed write reports late ----
+
+/// Library profile "Company": the worker lands write 1 but its report is
+/// late. New Project's drain then fails write 2, and its report is applied
+/// first. The worker's late report that write 1 landed clears neither the
+/// "not saved" mark nor the result line, since write 2 is not in the file.
+#[test]
+fn a_late_landed_report_older_than_a_new_project_failure_leaves_the_profile_not_saved() {
+    let _scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let lib = library_with_company();
+    let _ = app.submit_profile_write("Company", pin_cell("Company", 1, Severity::Off));
+    let _ = app.submit_profile_write("Company", pin_cell("Company", 2, Severity::Warning));
+    let seqs = queued_seqs(&app);
+    let landed = app.running_profile_write().unwrap().run(&lib);
+    assert!(
+        matches!(landed, Ok(WriteOutcome::Done(Some(_)))),
+        "setup: write 1 landed"
+    );
+    app.profile_write_gate.fail_write(seqs[1], "disk full");
+
+    let written = new_project_report(&mut app, tmp.path(), "Late landed");
+    assert_eq!(ran_writes(&written), [(seqs[1], false)], "setup");
+    let _ = app.update(written);
+    assert_eq!(
+        app.ui_state.profile_manager.failed_write.as_deref(),
+        Some("company"),
+        "setup: New Project marked write 2"
+    );
+
+    let _ = app.handle_profile_write_finished(&landed);
+    let manager = &app.ui_state.profile_manager;
+    assert_eq!(manager.failed_write.as_deref(), Some("company"));
+    assert_eq!(manager.status, Some((true, "disk full".to_string())));
+
+    let seen = work_off(&mut app, &lib);
+    assert_eq!(
+        seen,
+        [Err("disk full".to_string())],
+        "write 2, not run again"
+    );
+    assert_eq!(
+        app.ui_state.profile_manager.failed_write.as_deref(),
+        Some("company")
+    );
+}
+
+/// The machine's rules, in the same order: the worker lands write 1 late,
+/// New Project fails write 2 and reports first. The late landed report does
+/// not clear the machine-rules problem, and the rules still run unsaved.
+#[test]
+fn a_late_landed_report_older_than_a_new_project_failure_leaves_the_machine_rules_not_saving() {
+    let _scope = TestScope::begin();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let lib = crate::rule_profiles::profiles_dir().expect("the test's config root");
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Info);
+    let seqs = queued_seqs(&app);
+    assert_eq!(seqs.len(), 2, "setup: both writes are queued");
+    let landed = app.running_profile_write().unwrap().run(&lib);
+    assert_eq!(
+        landed,
+        Ok(WriteOutcome::Done(None)),
+        "setup: write 1 landed"
+    );
+    app.profile_write_gate.fail_write(seqs[1], "disk full");
+
+    let written = new_project_report(&mut app, tmp.path(), "Late landed machine");
+    assert_eq!(ran_writes(&written), [(seqs[1], false)], "setup");
+    let _ = app.update(written);
+    assert_eq!(
+        app.ui_state.machine_rules_problem.as_deref(),
+        Some("disk full"),
+        "setup: New Project's failure shows"
+    );
+
+    let _ = app.handle_profile_write_finished(&landed);
+    assert_eq!(
+        app.ui_state.machine_rules_problem.as_deref(),
+        Some("disk full"),
+        "the late landed report does not clear it"
+    );
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "edited_unsaved"
+    );
+
+    let seen = work_off(&mut app, &lib);
+    assert_eq!(
+        seen,
+        [Err("disk full".to_string())],
+        "write 2, not run again"
+    );
+    assert_eq!(
+        app.ui_state.machine_rules_problem.as_deref(),
+        Some("disk full")
+    );
 }

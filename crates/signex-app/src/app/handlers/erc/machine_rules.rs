@@ -114,7 +114,10 @@ impl Signex {
     ) -> Task<Message> {
         if let Err(failed) = result {
             for write in &failed.0 {
-                crate::diagnostics::log_warning(&write.why);
+                // Logged once, by whichever runner met the failure first.
+                if self.profile_write_gate.claim_log(write.seq) {
+                    crate::diagnostics::log_warning(&write.why);
+                }
                 tracing::warn!(
                     target: "signex::rule_profiles",
                     "rule profile write for {:?} failed at quit: {}",
@@ -304,13 +307,19 @@ fn handle_profile_write_finished(
     result: &Result<WriteOutcome, String>,
 ) -> Task<Message> {
     use crate::app::core::checks::profile_writes::ProfileWriteEnd;
-    if let Err(why) = result {
-        crate::diagnostics::log_warning(why);
-    }
     let ended = app
         .document_state
         .running_profile_write()
         .map(|w| (w.write.target(), w.key.clone(), w.seq));
+    // A failure another runner met and logged is not logged again.
+    let gate = &app.profile_write_gate;
+    if let Err(why) = result
+        && ended
+            .as_ref()
+            .is_none_or(|(_, _, seq)| gate.claim_log(*seq))
+    {
+        crate::diagnostics::log_warning(why);
+    }
     if let Some((target, key, seq)) = ended {
         let end = match result {
             Err(why) => ProfileWriteEnd::Failed(why),
