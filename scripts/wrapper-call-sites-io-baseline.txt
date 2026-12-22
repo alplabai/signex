@@ -8,8 +8,9 @@
 # are not counted. Every line has a comment block right above it with what:,
 # evidence: and principle:. When the last of the three is gone the file cannot
 # simply be deleted: the slice that removes it deletes this file, IO_FORMS,
-# BASELINE_IO and the second check_group call of the script, and its controls,
-# in the same change. The rows behind each count are section 1.3 of
+# every BASELINE_IO use of the script (the existence loop, the second
+# check_group call, check_growth and the io_total echo) and its controls, in
+# the same change. The rows behind each count are section 1.3 of
 # docs/architecture/adr-0006-command-inventory.md.
 
 # what: calls of open_schematic_tab (5) and of its behind form (1).

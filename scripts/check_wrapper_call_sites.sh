@@ -54,8 +54,9 @@
 # is not parsed; callees are matched by name, so another type's method with a
 # wrapper's name counts too; a wrapper named as a value (a fn pointer) is not
 # counted, and neither is a free-function wrapper imported under another name
-# (`use path::name as other;`, then `other(..)`); a `#[cfg(test)]` module loaded through `#[path]` is found only if
-# its file name is test-named; the inside-the-set exemption matches the
+# (`use path::name as other;`, then `other(..)`); a `#[cfg(test)]` module
+# loaded through `#[path]` is found only if its file name is test-named; the
+# inside-the-set exemption matches the
 # enclosing function by name only, so a fn of any type named like one of the 28
 # is exempt too. None occurs at 9e6b02899.
 #

@@ -1,6 +1,6 @@
 # ADR-0006 slice 6: command inventory
 
-- **Tree:** `9e6b02899` (`origin/trunk` after #4148, 2026-12-22). Every count below was taken there.
+- **Tree:** `9e6b02899` (`origin/trunk` after #4148, 2026-12-22). Every count below was taken there. The file:line references are at the head of this PR, which includes #4213 (`state/mod.rs` +2 lines).
 - **Where it differs from the slice 6 row of ADR-0006:** it adds no command id where none exists, because #4203 sends the missing ids through catalog review (question 3).
 - **Kind:** an inventory. It moves no handler, adds no command id, and changes no `gui_only` flag, guard list or command behaviour. With it comes the call-site count ratchet the slice 6 row asks for (`scripts/check_wrapper_call_sites.sh`, section 1.2).
 - **Record:** [ADR-0006](adr-0006-application-core.md), slice 6; issue #4203 (this inventory); tracking issues #2326 and #2704.
@@ -505,7 +505,7 @@ An area is a module of `crates/signex-commands/src/catalog/` (#2447), the unit s
 
 ### 2.2 Tracking issues checked against `9e6b02899`
 
-| Issue | What it asks | State in the code at `9e6b02899` | Bears on |
+| Issue | What it asks | State in the code (counts at `9e6b02899`; `state/mod.rs` lines at the PR head, with #4213) | Bears on |
 |---|---|---|---|
 | #2448 (open): ERC on the core | step 1 ERC types UI-free; step 2 Run ERC reads the engine; step 3 results into core state; step 4 one handler for `run_erc` and `check_erc` | steps 1-3 done: `ErcRunOutcome`, `WaivedFinding`, `PageFrames` are in `app/core/checks/erc.rs`; ERC reads the engines (`handlers/erc/erc_run.rs`, every tab has an engine); results are `DocumentState::erc` (`state/mod.rs:632`), `UiState::erc_violations` is a projection. Step 4 open: `run_erc` bridges to `ErcMsg::Run` (`command/bridge.rs:496`), `check_erc` is a query (`command/queries/check_erc.rs`) | area `erc` (rows 143-145, 175, 176): not movable as an area until step 4 |
 | #2449 (open): DRC on the core | step 1 board out of its tab; step 2 `PcbDrc` core state; step 3 one handler for `run_drc` and the headless check | steps 1-2 done: `DocumentState::boards` and `pcb_drc` (`state/mod.rs:615`, `:638`). Step 3 open: `run_drc` has an operand handler since #4148 (`operand_handlers.rs:428`) and still a bridge arm (`bridge.rs:430`) | area `drc`; no wrapper row of this inventory (board edit tails are not wrappers) |
