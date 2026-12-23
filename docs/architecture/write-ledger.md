@@ -534,6 +534,10 @@ Stage A inventory (trunk `ee0f9187c`): end results and refusals of the four oper
 
 ## F. Stages (each a separate PR; characterization first)
 
+**Slice 5a lands in three PRs (decided 2026-12-23, Hakan):** "5a'yı bu üç PR'la bitirmemi ... onaylıyor musun?" / "onaylıyorum" ("do you approve finishing 5a with these three PRs?" / "I approve"). The stages below stay as the steps, each with its own stop condition and its own proof (red first, green, the old route removed before the next writer class starts); only the PR split changes: (1) IO grant series S5a (#4238); (2) every save, Stages C and D together, Stage C's schematic Ctrl+S first; (3) the renames, moves, deletes and the `SaveBarrier` removal, Stages E to G, after (2) is in trunk.
+
+**A save asked while its project's bind is still running waits for the bind** (*this record's reading*, Stage C, 2026-12-23), as the journal lines and the commit summary do (section F, `JournalSink` and `JournalReader`): it is admitted when the bind lands, or refused with the bind's own reason when the bind is refused. It is never written on the old route meanwhile.
+
 **The 2026-12-15 clarifications (status) must be in trunk before Stage C implementation starts** (Hakan, 2026-12-15): B2 rule 2's "Until Stage G: what a new-path save keeps doing to be seen", B1's one set of records, B3's project-file baseline through Stages D to F, and Stage C's `Lost`/`Overdue` safe exit below. "In flight" in this table has B2 rule 2's meaning (admission to the end of the code that performs the physical write).
 
 | Stage | Content | Stop if |
