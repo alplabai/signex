@@ -305,7 +305,8 @@ zoom about the centre of the view. `PageUp` / `PageDown` (Signex Standard profil
 you choose in **Tools ▸ Preferences… ▸ Editing ▸ Grid** (1.27 mm and 2.54 mm
 out of the box). Each field shows the grid in mil as you type, and a value
 that cannot be a grid (not a number above zero, or finer than 1 nm) is marked
-on its row with the reason; Save refuses it until you fix it. The snap preview
+on its row with the reason; Save refuses it until you fix it. A board takes no
+grid finer than 0.025 mm, so a finer fast grid is refused there. The snap preview
 under the fields draws Fast grid 1 as dots and Fast grid 2 as rings. Click a
 pitch on the drawing to type it (Enter commits, Tab moves to the other pitch,
 Esc cancels), or drag its handle; the field follows, and the other way round.
