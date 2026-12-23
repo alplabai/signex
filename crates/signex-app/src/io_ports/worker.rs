@@ -42,19 +42,23 @@ pub(crate) struct SideJobs<'scope, 'env: 'scope> {
 }
 
 impl<'scope> SideJobs<'scope, '_> {
-    /// Start `job`; its answer goes to `answers`, a panic as text.
+    /// Start `job`; its answer goes to `answers`, a panic as text. `false`
+    /// when the system refused the thread: the job was dropped unrun and
+    /// gave no answer.
     pub(crate) fn spawn<T: Send + 'scope>(
         &self,
         answers: &'scope std::sync::Mutex<Vec<Result<T, String>>>,
         job: impl FnOnce() -> T + Send + 'scope,
-    ) {
-        self.scope.spawn(move || {
-            let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job))
-                .map_err(|_| "the background task failed: it panicked".to_string());
-            (answers.lock())
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .push(answer);
-        });
+    ) -> bool {
+        std::thread::Builder::new()
+            .spawn_scoped(self.scope, move || {
+                let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job))
+                    .map_err(|_| "the background task failed: it panicked".to_string());
+                (answers.lock())
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .push(answer);
+            })
+            .is_ok()
     }
 }
 
@@ -114,7 +118,7 @@ mod tests {
 
         super::with_side_jobs(|side| {
             for job in jobs {
-                side.spawn(&answers, job);
+                assert!(side.spawn(&answers, job), "the thread started");
             }
         });
 

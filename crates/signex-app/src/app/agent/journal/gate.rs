@@ -64,13 +64,13 @@ enum AfterQuit {
     Closed,
 }
 
-/// A line collected for the quit, and the ids of its project's lines it
-/// waits for: those counted before it and not ended when it was collected.
+/// A line collected for the quit. It waits for its project's lines with a
+/// lower id: those were counted before it, and no line counted later gets
+/// one, so what it waits for is fixed when it is collected.
 pub(super) struct Collected {
     pub(super) project: ProjectId,
     pub(super) folder: PathBuf,
     pub(super) item: Queued,
-    pub(super) earlier: Vec<u64>,
 }
 
 /// What [`Gate::next_collected`] found.
@@ -184,12 +184,28 @@ impl Gate {
             .unwrap_or_else(PoisonError::into_inner)
             .get_mut(&project)
         {
-            counted.written += ids.len() as u64;
             for id in ids {
-                counted.open.remove(id);
+                // A line ended twice (its job's guard ends it again) counts once.
+                if counted.open.remove(id) {
+                    counted.written += 1;
+                }
             }
         }
         self.written.notify_all();
+    }
+
+    /// Wait, at most `limit`, until no line of `project` with an id below
+    /// `id` is open: its turn. `false` when the time ran out first.
+    pub(super) fn wait_turn(&self, project: ProjectId, id: u64, limit: Duration) -> bool {
+        let lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
+        let (_lines, wait) = self
+            .written
+            .wait_timeout_while(lines, limit, |lines| {
+                (lines.get(&project))
+                    .is_some_and(|lines| lines.open.first().is_some_and(|open| *open < id))
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+        !wait.timed_out()
     }
 
     /// The ids of `project`'s lines not ended yet.
@@ -294,16 +310,10 @@ impl Gate {
         match &mut *after {
             AfterQuit::Open => Offered::Open(Box::new(item)),
             AfterQuit::Collecting(lines) => {
-                // The project's earlier work, fixed now: its lines counted
-                // before this one and not ended (#4229).
-                let earlier = (self.open_lines(project).into_iter())
-                    .filter(|id| *id < item.id)
-                    .collect();
                 lines.push(Collected {
                     project,
                     folder: folder.to_path_buf(),
                     item,
-                    earlier,
                 });
                 self.changed.notify_all();
                 Offered::Collected
@@ -353,19 +363,32 @@ impl Gate {
         matches!(&*after, AfterQuit::Collecting(lines) if !lines.is_empty())
     }
 
-    /// Wait, within `deadline`, for lines collected for the quit, and take
-    /// them. None collected and no write running: the collecting ends
-    /// here, in one step, so no line can come in between.
-    pub(super) fn next_collected(&self, deadline: &TimeLimit) -> NextCollected {
+    /// Wait, within `deadline`, for lines collected for the quit of a
+    /// project with no quit job running (`busy` false), and take that
+    /// project's, in id order. A busy project's lines stay, so a close can
+    /// still take them. None collected and no write running: the
+    /// collecting ends here, in one step, so no line can come in between.
+    pub(super) fn next_collected(
+        &self,
+        deadline: &TimeLimit,
+        busy: impl Fn(ProjectId) -> bool,
+    ) -> NextCollected {
         let mut after = (self.after_quit.lock()).unwrap_or_else(PoisonError::into_inner);
         loop {
             let AfterQuit::Collecting(lines) = &mut *after else {
                 return NextCollected::Closed;
             };
-            if !lines.is_empty() {
-                return NextCollected::Lines(std::mem::take(lines));
+            if let Some(project) = (lines.iter().map(|line| line.project)).find(|p| !busy(*p)) {
+                let (mut mine, rest): (Vec<_>, _) = std::mem::take(lines)
+                    .into_iter()
+                    .partition(|line| line.project == project);
+                *lines = rest;
+                mine.sort_by_key(|line| line.item.id);
+                return NextCollected::Lines(mine);
             }
-            if self.is_idle() {
+            // A busy project's job counts as running, so lines left here
+            // never meet an idle gate.
+            if lines.is_empty() && self.is_idle() {
                 *after = AfterQuit::Closed;
                 return NextCollected::Closed;
             }

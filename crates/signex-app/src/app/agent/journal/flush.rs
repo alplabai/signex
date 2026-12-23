@@ -7,8 +7,9 @@
 //! again. See
 //! `docs/AGENT_JOURNALS.md`, "Writing".
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::append::Journal;
@@ -61,36 +62,39 @@ impl QuitFlush {
         self.run_within(QUIT_WAIT)
     }
 
-    /// Write each line collected (the taken ones and those queued after),
-    /// once its project's earlier lines have ended, and count it ended (so
-    /// a close of its project waits for it, not for this flush), until none
-    /// is left and no write runs, its own included. All within `limit`, the
-    /// lines side by side, so one project's blocked journal does not use up
-    /// another's time. What could not be written, each said once.
+    /// Write the lines collected (the taken ones and those queued after),
+    /// one job per project at a time, each line once its project's lines
+    /// with a lower id have ended, and count it ended (so a close of its
+    /// project waits for it, not for this flush), until none is left and no
+    /// write runs, its own included. All within `limit`, the projects side
+    /// by side, so one project's blocked journal does not use up another's
+    /// time. What could not be written, each said once.
     pub(crate) fn run_within(self, limit: Duration) -> Vec<String> {
         let deadline = TimeLimit::starting(limit);
         self.gate.cut_all(appends_stop(&deadline, limit));
         let (gate, deadline_ref) = (&self.gate, &deadline);
+        let busy = Mutex::new(HashSet::new());
         let answers = Mutex::new(Vec::new());
+        let mut said = Vec::new();
         let mut timed_out = with_side_jobs(|side| {
             loop {
-                match gate.next_collected(deadline_ref) {
+                let is_busy = |project| lock(&busy).contains(&project);
+                match gate.next_collected(deadline_ref, is_busy) {
                     NextCollected::Lines(lines) => {
-                        for line in lines {
-                            // Counted from before it starts until it ends,
-                            // so the collecting stays open while it waits.
-                            let running = Running::enter(gate, line.project, Vec::new());
-                            side.spawn(&answers, move || {
-                                #[cfg(test)]
-                                gate.count_quit_job(line.project, true);
-                                #[cfg(test)]
-                                let project = line.project;
-                                let said = write_collected(gate, line, deadline_ref, limit);
-                                #[cfg(test)]
-                                gate.count_quit_job(project, false);
-                                drop(running);
-                                said
-                            });
+                        let unstarted: Vec<_> = (lines.iter())
+                            .map(|line| (line.folder.clone(), line.item.journal))
+                            .collect();
+                        let job = QuitJob::enter(gate, &busy, &lines);
+                        let started = side.spawn(&answers, move || {
+                            let said = write_batch(gate, lines, deadline_ref, limit);
+                            drop(job);
+                            said
+                        });
+                        // Refused, the job was dropped unrun: its lines
+                        // ended, none of them began.
+                        if !started {
+                            let why = "the quit could not start its journal write";
+                            said.extend(unstarted.iter().map(|(f, j)| not_written(f, *j, why)));
                         }
                     }
                     NextCollected::Closed => break false,
@@ -98,7 +102,6 @@ impl QuitFlush {
                 }
             }
         });
-        let mut said = Vec::new();
         for answer in answers.into_inner().unwrap_or_else(PoisonError::into_inner) {
             match answer {
                 Ok((late, lines)) => {
@@ -147,26 +150,75 @@ impl QuitFlush {
     }
 }
 
-/// Write a line collected for the quit once its project's lines before it
-/// (fixed when it was collected) have ended, within `deadline`. Whether
-/// that wait ran out, and what is said.
-fn write_collected(
+/// The lock on the set of projects with a quit job running.
+fn lock(busy: &Mutex<HashSet<ProjectId>>) -> MutexGuard<'_, HashSet<ProjectId>> {
+    busy.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// One project's quit job, from before its thread starts until it ends,
+/// run or dropped unrun: its project busy, its lines counted running, so a
+/// panic or a thread refused ends them too.
+struct QuitJob<'a> {
+    busy: &'a Mutex<HashSet<ProjectId>>,
+    project: ProjectId,
+    /// Dropped after the project is no longer busy, so the quit's loop
+    /// wakes to a project it may start again.
+    _running: Running,
+    #[cfg(test)]
+    gate: Arc<Gate>,
+}
+
+impl<'a> QuitJob<'a> {
+    /// The job for `lines`, one project's, not empty.
+    fn enter(gate: &Arc<Gate>, busy: &'a Mutex<HashSet<ProjectId>>, lines: &[Collected]) -> Self {
+        let project = lines[0].project;
+        lock(busy).insert(project);
+        #[cfg(test)]
+        gate.count_quit_job(project, true);
+        let ids = lines.iter().map(|line| line.item.id).collect();
+        Self {
+            busy,
+            project,
+            _running: Running::enter(gate, project, ids),
+            #[cfg(test)]
+            gate: Arc::clone(gate),
+        }
+    }
+}
+
+impl Drop for QuitJob<'_> {
+    fn drop(&mut self) {
+        #[cfg(test)]
+        self.gate.count_quit_job(self.project, false);
+        lock(self.busy).remove(&self.project);
+    }
+}
+
+/// Write one project's collected `lines`, in id order, each once its
+/// project's lines with a lower id have ended, within `deadline`. Whether
+/// a wait ran out, and what is said.
+fn write_batch(
     gate: &Gate,
-    line: Collected,
+    lines: Vec<Collected>,
     deadline: &TimeLimit,
     limit: Duration,
 ) -> (bool, Vec<String>) {
-    let Collected {
+    let mut late = false;
+    let mut said = Vec::new();
+    for Collected {
         project,
         folder,
         item,
-        earlier,
-    } = line;
-    let in_turn = gate.wait_lines_ended(&[(project, earlier)], deadline.left());
-    let id = item.id;
-    let said = write_or_say(&folder, vec![item], in_turn, deadline, limit, "quit");
-    gate.lines_ended(project, &[id]);
-    (!in_turn, said.into_iter().map(|(_, said)| said).collect())
+    } in lines
+    {
+        let id = item.id;
+        let in_turn = gate.wait_turn(project, id, deadline.left());
+        late |= !in_turn;
+        let lines = write_or_say(&folder, vec![item], in_turn, deadline, limit, "quit");
+        said.extend(lines.into_iter().map(|(_, said)| said));
+        gate.lines_ended(project, &[id]);
+    }
+    (late, said)
 }
 
 /// Why a line whose turn did not come within `limit` of the `at` (close,
