@@ -35,20 +35,6 @@
 
 # --- The wrappers, their definitions and their direct callers ----------------
 
-# what: the agent journals' read-only file access over handle_fs (its write
-#   half went behind the JournalSink port in IO grant series S4).
-# evidence: `handle_fs::openat` (Unix), the `handle_fs::windows` handle
-#   queries, and the `SignexDir` type it defines and uses.
-# principle: temporary freeze (decided 2026-12-17, Hakan); the reads move
-#   behind a port in a later slice.
-16 crates/signex-app/src/app/agent/journal/safe_fs.rs
-
-# what: the journal read through the journals' folder.
-# evidence: `use super::safe_fs::SignexDir;` and `SignexDir::open_folder`.
-# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind the
-#   JournalSink port.
-2 crates/signex-app/src/app/agent/journal/read.rs
-
 # what: the board notes read of a placed annotation.
 # evidence: `read_file_in(confine, path)` in `read_board_notes`, the private
 #   wrapper, and its call.

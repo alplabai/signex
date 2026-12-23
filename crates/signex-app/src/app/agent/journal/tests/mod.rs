@@ -1,16 +1,26 @@
 //! #2253: the journal writer and reader, on real folders.
 
+mod after_quit;
+mod after_quit_waits;
 mod append;
 mod bind_wait;
+mod close_admission;
 mod concurrent;
 mod entries;
 mod journaled_commands;
+mod lock_held;
+mod mark_lines;
 mod outcome_classes;
 mod queue_wait;
+mod quit_offer_order;
 mod quit_order;
+mod quit_overlap;
+mod quit_owns_lines;
+mod quit_said_once;
 mod rebind;
 mod refusals;
 mod rename_wait;
+mod report;
 mod rotation;
 
 mod sink_authority;
@@ -19,8 +29,9 @@ mod summary;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use super::tests_support::sink_read;
 use super::{AccessEntry, EditEntry};
-use super::{JOURNAL_VERSION, Journal, read_journal};
+use super::{JOURNAL_VERSION, Journal};
 
 /// An edit entry whose line is long enough to be a real one.
 pub(super) fn edit(command: &str, revision: u64) -> EditEntry {
@@ -54,7 +65,7 @@ pub(super) fn journal_path(dir: &Path, journal: Journal) -> std::path::PathBuf {
 }
 
 pub(super) fn read_edits(dir: &Path) -> super::Report<EditEntry> {
-    read_journal(&journal_path(dir, Journal::Edits)).unwrap()
+    sink_read(&journal_path(dir, Journal::Edits)).unwrap()
 }
 
 pub(super) const CAP: u32 = 10_000;
@@ -85,6 +96,7 @@ pub(super) fn sink_append(
         kind: journal.kind(),
         line: line.to_string(),
         max_lines,
+        cutoff: signex_io::AppendCutoff::default(),
     };
     signex_io_native::NativeJournalSink::new(fs).append(
         &scope,

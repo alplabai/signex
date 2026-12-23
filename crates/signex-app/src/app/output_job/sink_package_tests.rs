@@ -281,6 +281,9 @@ fn ports_failing_the_second_write() -> PortSet {
         .with_document_store(Box::new(NativeDocumentStore::new(Arc::clone(&held))))
         .with_artifact_sink(Box::new(sink))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
+        .with_journal_reader(Box::new(signex_io_native::NativeJournalReader::new(
+            Arc::clone(&held),
+        )))
         .with_store_roots(Box::new(NativeRoots::new(held)))
 }
 
@@ -318,6 +321,9 @@ fn ports_counting_sink_calls(calls: &Arc<AtomicUsize>) -> PortSet {
         .with_document_store(Box::new(NativeDocumentStore::new(Arc::clone(&held))))
         .with_artifact_sink(Box::new(sink))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
+        .with_journal_reader(Box::new(signex_io_native::NativeJournalReader::new(
+            Arc::clone(&held),
+        )))
         .with_store_roots(Box::new(NativeRoots::new(held)))
 }
 

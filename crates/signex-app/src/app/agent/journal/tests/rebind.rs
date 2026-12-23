@@ -220,7 +220,7 @@ fn a_refused_rebind_writes_none_of_the_lines_made_during_it_and_says_each() {
     assert_eq!(edits_in(&scene.old).len(), 1, "the old folder got nothing");
     assert!(!scene.new.join(".signex").exists(), "nothing was made");
     assert!(scene.app.agent.journal_waiting.is_empty());
-    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+    assert!(scene.app.agent.journal.is_settled());
 }
 
 #[test]
@@ -242,7 +242,7 @@ fn a_rebind_whose_answer_is_lost_says_its_waiting_lines_and_holds_nothing() {
     assert_eq!(edits_in(&scene.new).len(), 1, "only the line from before");
     assert!(scene.app.agent.journal_waiting.is_empty());
     assert!(scene.app.agent.journal_binds_running.is_empty());
-    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+    assert!(scene.app.agent.journal.is_settled());
 }
 
 #[test]
@@ -264,7 +264,7 @@ fn a_close_during_the_rebind_says_its_waiting_lines_and_holds_nothing() {
     assert_eq!(scene.said_for_new() - before, 1);
     assert!(scene.app.agent.journal_waiting.is_empty());
     assert!(scene.app.agent.journal_binds_running.is_empty());
-    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+    assert!(scene.app.agent.journal.is_settled());
 }
 
 #[test]
