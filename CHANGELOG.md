@@ -23,7 +23,7 @@ Each release section is authored **before** the `vX.Y.Z` tag is created, so the 
 > **Warning: a board made with one of eight stock footprints does not fit the part.** The stock multi-pad footprints SOIC-8, SOIC-14, SOIC-16, QFN-16, SOT-23, Crystal-3225-4Pad, PinHeader-2x05-P2.54mm and PinHeader-2x10-P2.54mm were drawn mirrored before 0.0.2, so they put the part's pins on the wrong pads, and a board keeps the pads it placed.
 >
 > - **A board already designed:** replace each such footprint with the 0.0.2 one. Update PCB offers it for a part that has a library reference; a part without a library reference needs its footprint replaced by hand. The new DRC caution names each affected part.
-> - **A copy in your own library:** a copy of one of these footprints made before this release stays mirrored and gets no Update PCB row. Delete it and copy it again from Stock, or redraw it, then replace the footprint.
+> - **A copy in your own library:** a copy of one of these footprints made before this release stays mirrored and gets no Update PCB row. Redraw it, or delete it, copy it again from Stock and link your parts to the new copy, since a new copy is a new footprint. Then replace the footprint.
 > - **A board already ordered:** check each of these parts against its datasheet before assembly.
 
 The design check does not yet find shorts made by a solid copper zone; use a pour, or check the Gerbers before ordering.
