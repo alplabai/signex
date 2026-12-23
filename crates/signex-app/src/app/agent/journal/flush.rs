@@ -182,11 +182,12 @@ fn late_for(limit: Duration, at: &str) -> String {
     )
 }
 
+/// One project's taken lines: each batch with the folder it was taken in.
+type Batches = Vec<(PathBuf, Vec<Queued>)>;
+
 /// The taken lines by project instance, in the order they were taken.
-fn by_project(
-    lines: Vec<(ProjectId, PathBuf, Vec<Queued>)>,
-) -> Vec<(ProjectId, Vec<(PathBuf, Vec<Queued>)>)> {
-    let mut grouped: Vec<(ProjectId, Vec<(PathBuf, Vec<Queued>)>)> = Vec::new();
+fn by_project(lines: Vec<(ProjectId, PathBuf, Vec<Queued>)>) -> Vec<(ProjectId, Batches)> {
+    let mut grouped: Vec<(ProjectId, Batches)> = Vec::new();
     for (project, folder, batch) in lines {
         match grouped.iter_mut().find(|(owner, _)| *owner == project) {
             Some((_, batches)) => batches.push((folder, batch)),
@@ -203,7 +204,7 @@ fn flush_project(
     gate: &Gate,
     project: ProjectId,
     tickets: &[u64],
-    batches: Vec<(PathBuf, Vec<Queued>)>,
+    batches: Batches,
     deadline: &TimeLimit,
     limit: Duration,
 ) -> (bool, Vec<String>) {

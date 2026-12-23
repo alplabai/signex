@@ -288,7 +288,7 @@ impl JournalQueue {
     /// said as not written (#4229).
     pub(crate) fn hold_counted(&mut self, project: ProjectId, folder: &Path, item: Queued) {
         let item = match self.gate.offer(project, folder, item) {
-            Offered::Open(item) => item,
+            Offered::Open(item) => *item,
             Offered::Collected => return,
             Offered::Closed(journal, id) => {
                 self.gate.lines_ended(project, &[id]);

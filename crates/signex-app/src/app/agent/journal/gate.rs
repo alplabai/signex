@@ -68,7 +68,7 @@ pub(super) enum NextCollected {
 /// What became of a line offered to [`Gate::offer`].
 pub(super) enum Offered {
     /// No quit: queue it as ever.
-    Open(Queued),
+    Open(Box<Queued>),
     /// The quit's flush writes it.
     Collected,
     /// The quit's flush has ended: it is not written, of this journal; its
@@ -281,7 +281,7 @@ impl Gate {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         match &mut *after {
-            AfterQuit::Open => Offered::Open(item),
+            AfterQuit::Open => Offered::Open(Box::new(item)),
             AfterQuit::Collecting(lines) => {
                 // The project's earlier work, fixed now: its lines counted
                 // before this one and not ended (#4229).
