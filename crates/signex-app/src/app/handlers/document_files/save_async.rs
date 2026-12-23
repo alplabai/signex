@@ -299,7 +299,7 @@ fn begin_schematic_save_checked(
     let store = match asked {
         Some(asked) => match app.store_route(&target, asked)? {
             SaveRoute::Sink => None,
-            SaveRoute::Store(store) => Some(store),
+            SaveRoute::Store(store) => Some(*store),
             SaveRoute::Held(task) => return Ok(task),
         },
         None => None,

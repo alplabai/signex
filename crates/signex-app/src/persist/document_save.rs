@@ -253,8 +253,9 @@ enum PhysicalWrite<'a> {
     /// Through the sink, after the job compared the file itself; `new_file`
     /// lands it only where nothing is.
     Sink { new_file: bool },
-    /// Through a store that compares the file itself.
-    Store(Box<dyn FnOnce() -> Landing + 'a>),
+    /// Through a store that compares the file itself with the version it is
+    /// handed.
+    Store(Box<dyn FnOnce(super::ContentHash) -> Landing + 'a>),
 }
 
 /// One blocking write. Run it off the UI thread.
@@ -331,10 +332,14 @@ impl DocumentSaveJob {
     }
 
     /// [`Self::run`] with the physical write done by `write`, a store that
-    /// compares the file with the version it was handed itself (write-ledger.md,
-    /// Stage C). This job holds its barrier token and its file's order slot
-    /// until `write` returns.
-    pub fn run_through(self, write: impl FnOnce() -> Landing) -> Result<SaveOutcome, String> {
+    /// compares the file with the version it is handed (write-ledger.md,
+    /// Stage C): chosen under the file's slot, so a write of this process
+    /// that landed first is no change. This job holds its barrier token and
+    /// its file's order slot until `write` returns.
+    pub fn run_through(
+        self,
+        write: impl FnOnce(super::ContentHash) -> Landing,
+    ) -> Result<SaveOutcome, String> {
         let path = self.path.clone();
         self.run_landing(PhysicalWrite::Store(Box::new(write)))?
             .ok_or_else(|| format!("write {}: something is there already", path.display()))
@@ -376,7 +381,11 @@ impl DocumentSaveJob {
         let new_file = match write {
             PhysicalWrite::Sink { new_file } => new_file,
             PhysicalWrite::Store(write) => {
-                match write() {
+                let Some(version) = self.version_on_file(&files, &matches) else {
+                    let path = self.path.display();
+                    return Err(format!("write {path}: no version of it is recorded"));
+                };
+                match write(version) {
                     Landing::Written => {}
                     Landing::Changed(drift) => return Ok(Some(SaveOutcome::DiskChanged(drift))),
                     Landing::Failed(why) => return Err(why),
@@ -422,6 +431,23 @@ impl DocumentSaveJob {
         }
         self.record_landed(&mut files, &matches);
         Ok(Some(SaveOutcome::Written))
+    }
+
+    /// What the file holds as far as this process knows: the newest of its
+    /// own writes to this very file still trusted, else what the document
+    /// was loaded or last saved as. An outside change is none of these.
+    fn version_on_file(
+        &self,
+        files: &[Newest],
+        matches: &[SameFile],
+    ) -> Option<super::ContentHash> {
+        let own = files
+            .iter()
+            .zip(matches)
+            .filter(|(_, relation)| **relation == SameFile::Same)
+            .filter_map(|(newest, _)| newest.hash.map(|hash| (newest.sequence, hash)))
+            .max_by_key(|(sequence, _)| *sequence);
+        own.map(|(_, hash)| hash).or(self.expected)
     }
 
     /// The slot's record of the snapshot that just landed.

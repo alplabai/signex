@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use iced::Task;
 use signex_io::{
@@ -37,6 +37,8 @@ struct Watch {
     writes: AtomicUsize,
     reads: AtomicUsize,
     drops: AtomicUsize,
+    /// While set, a write waits inside the store before it lands.
+    held: AtomicBool,
 }
 
 struct Watched {
@@ -56,6 +58,9 @@ impl DocumentStore for Watched {
             drops.fetch_sub(1, Ordering::SeqCst);
             return drop(reply);
         }
+        while self.watch.held.load(Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
         self.inner.write(scope, write, reply);
     }
 
@@ -73,6 +78,13 @@ struct Scene {
     sheet: PathBuf,
     project: ProjectId,
     watch: Arc<Watch>,
+}
+
+impl Drop for Scene {
+    fn drop(&mut self) {
+        // A failed test must not leave a held write waiting forever.
+        self.watch.held.store(false, Ordering::SeqCst);
+    }
 }
 
 impl Scene {
@@ -207,14 +219,11 @@ fn a_saves_commit_carries_the_subject_that_asked() {
     let task = ctrl_s(&mut s.app);
     // Only the save: its commit stays queued to be looked at.
     let saved = crate::persist::run_task::outputs(task);
-    let ended = saved.into_iter().filter(|message| {
-        matches!(
-            message,
-            Message::File(FileMsg::PortSave(PortSaveMsg::Ended { .. }))
-        )
-    });
-    for message in ended {
-        let _ = s.app.update(message);
+    // Handled without the update's tail, which would start the commit.
+    for message in saved {
+        if let Message::File(FileMsg::PortSave(ended @ PortSaveMsg::Ended { .. })) = message {
+            let _ = s.app.dispatch_port_save(ended);
+        }
     }
     let person = s.app.window_subject();
     let commits = &s.app.document_state.pending_git_commits;
@@ -233,10 +242,12 @@ fn a_second_ctrl_s_during_the_write_runs_after_it() {
     let second = ctrl_s(&mut s.app);
     let third = ctrl_s(&mut s.app);
     assert_eq!(s.writes(), 0, "nothing ran yet");
+    // A clean sheet with no tab drops its engine once saved.
+    let last = encoded(&s.app, &s.sheet);
     settle(&mut s.app, Task::batch([first, second, third]));
 
     assert_eq!(s.writes(), 2, "the queued save ran once, after the first");
-    assert_eq!(s.on_disk(), encoded(&s.app, &s.sheet));
+    assert_eq!(s.on_disk(), last);
     assert!(!s.is_dirty());
     assert!(!s.app.document_state.document_saves.is_saving(&s.sheet));
 }
@@ -349,10 +360,11 @@ fn an_unbound_project_is_refused_and_its_copy_saves() {
     bound_project(&mut there.app, there.dir.path());
     edit(&mut there.app, &there.sheet, 2);
     let task = ctrl_s(&mut there.app);
+    let edited = encoded(&there.app, &there.sheet);
     settle(&mut there.app, task);
     assert_eq!(there.writes(), 1);
     assert!(!there.is_dirty());
-    assert_eq!(there.on_disk(), encoded(&there.app, &there.sheet));
+    assert_eq!(there.on_disk(), edited);
 }
 
 /// A Ctrl+S asked while the project's bind runs waits for the bind, then
@@ -369,4 +381,74 @@ fn a_save_asked_while_the_bind_runs_waits_for_it() {
     settle(&mut s.app, Task::batch([bind, task]));
     assert_eq!(s.writes(), 1);
     assert!(!s.is_dirty());
+}
+
+/// A sink save of the sheet (Save All, an agent's save) lands while a
+/// Ctrl+S waits for the file: our own write is no outside change, so the
+/// Ctrl+S lands its bytes with no "changed on disk" card.
+#[test]
+fn a_ctrl_s_behind_our_own_sink_save_lands_without_a_card() {
+    let mut s = scene();
+    edit(&mut s.app, &s.sheet, 1);
+    let sink = (s.app.begin_schematic_save(s.sheet.clone(), None)).expect("a sink save");
+    edit(&mut s.app, &s.sheet, 2);
+    let last = encoded(&s.app, &s.sheet);
+    let store = ctrl_s(&mut s.app);
+    // The sink write lands first; its completion is handled after.
+    let sink_done = crate::persist::run_task::outputs(sink);
+    settle(&mut s.app, store);
+    for message in sink_done {
+        let _ = s.app.update(message);
+    }
+
+    assert_eq!(s.writes(), 1, "the store wrote");
+    assert_eq!(s.on_disk(), last, "the last bytes are on disk");
+    let saves = &s.app.document_state.document_saves;
+    assert_eq!(saves.failure(&s.sheet), None, "no card");
+    assert!(!s.is_dirty());
+}
+
+/// An old sheet rename issued while a store save of the sheet holds its
+/// place waits for the save: the old file is not written back (write-ledger
+/// Stage C, M1).
+#[test]
+fn a_sheet_rename_during_a_store_save_waits_for_it() {
+    use crate::app::{RenameDialogState, RenameMsg};
+
+    let mut s = scene();
+    edit(&mut s.app, &s.sheet, 1);
+    s.watch.held.store(true, Ordering::SeqCst);
+    let save = ctrl_s(&mut s.app);
+    let saving = std::thread::spawn(move || crate::persist::run_task::outputs(save));
+    let barrier = s.app.document_state.document_saves.barrier();
+    let watch = Arc::clone(&s.watch);
+    let releaser = std::thread::spawn(move || {
+        let waited = std::panic::catch_unwind(|| barrier.until_waiting(1)).is_ok();
+        watch.held.store(false, Ordering::SeqCst);
+        waited
+    });
+    let renamed = s.dir.path().join("b.snxsch");
+    s.app.ui_state.rename_dialog = Some(Box::new(RenameDialogState {
+        project_id: None,
+        target_path: s.sheet.clone(),
+        tree_path: vec![0],
+        buffer: "b.snxsch".to_string(),
+        error: None,
+        is_project_rename: false,
+        placing_symbols: Vec::new(),
+        name_clash: None,
+        placing_known: true,
+    }));
+    let rename = s.app.update(Message::Rename(RenameMsg::Submit));
+    settle(&mut s.app, rename);
+    assert!(releaser.join().expect("the releaser"), "the rename waited");
+    for message in saving.join().expect("the save") {
+        let _ = s.app.update(message);
+    }
+
+    assert!(
+        !s.sheet.exists(),
+        "the save did not write the old name back"
+    );
+    assert!(renamed.exists());
 }

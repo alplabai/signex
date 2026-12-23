@@ -60,7 +60,7 @@ pub(super) enum SaveRoute {
     /// ports, a sheet outside every open project's folder).
     Sink,
     /// Through the document store, under this stamp.
-    Store(StoreSave),
+    Store(Box<StoreSave>),
     /// Not written now: queued behind a write, waiting for a bind, or read
     /// first after a lost write.
     Held(Task<Message>),
@@ -192,7 +192,7 @@ fn store_route(app: &mut Signex, path: &Path, asked_by: Subject) -> Result<SaveR
     {
         return Ok(SaveRoute::Held(verify_after_lost(path, save)?));
     }
-    Ok(SaveRoute::Store(save))
+    Ok(SaveRoute::Store(Box::new(save)))
 }
 
 /// The stamp of `asked_by`'s save of `path`, a sheet of `project` in `folder`.
@@ -250,15 +250,17 @@ fn begin_store_write(
     revision: u64,
 ) -> Result<Task<Message>> {
     let deadline = save_deadline(Instant::now());
-    let write = DocumentWrite {
-        key: save.key,
-        bytes: bytes.clone(),
-        expect: Expect::Version(version_of(expected)),
-        deadline,
+    let (key, admitted, body) = (save.key, save.admitted, bytes.clone());
+    // Issued under the file's slot, for the version the job finds there.
+    let issue = move |version| {
+        let write = DocumentWrite {
+            key,
+            bytes: body,
+            expect: Expect::Version(version_of(version)),
+            deadline,
+        };
+        Effect::WriteDocument(write).issue(&admitted)
     };
-    let issued = Effect::WriteDocument(write)
-        .issue(&save.admitted)
-        .map_err(|refused| anyhow::anyhow!("{} was not saved: {refused:?}", target.display()))?;
     let saves = &mut app.document_state.document_saves;
     saves.store_write_started(&target);
     let job = saves.begin(target.clone(), bytes).expecting(Some(expected));
@@ -280,8 +282,13 @@ fn begin_store_write(
         }));
         let write = Box::pin(crate::io_ports::worker::run_job(move || {
             let mut lost = None;
-            let result = job
-                .run_through(|| landing(&path, perform_here(&ports, issued), carried, &mut lost));
+            let result = job.run_through(|version| match issue(version) {
+                Ok(issued) => landing(&path, perform_here(&ports, issued), carried, &mut lost),
+                Err(refused) => Landing::Failed(format!(
+                    "write {}: it was not issued: {refused:?}",
+                    path.display()
+                )),
+            });
             drop(ended);
             (result, lost)
         }));
