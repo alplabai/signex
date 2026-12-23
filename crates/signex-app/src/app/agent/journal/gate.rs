@@ -370,6 +370,8 @@ impl Gate {
             .into_iter()
             .partition(|line| line.project == project);
         *lines = rest;
+        #[cfg(test)]
+        self.report_took(false, &mine);
         mine
     }
 

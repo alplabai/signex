@@ -463,8 +463,6 @@ impl JournalQueue {
         // the lines gone with nothing running.
         let running = Running::enter(&self.gate, project, Vec::new());
         let collected = self.gate.take_collected(project);
-        #[cfg(test)]
-        self.gate.report_took(false, &collected);
         lines.extend(collected.into_iter().map(|line| line.item));
         lines.sort_by_key(|line| line.id);
         // Its lines not ended less those it takes.
