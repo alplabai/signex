@@ -587,23 +587,28 @@ Eight stock lands were drawn mirrored before 0.0.2 (`docs/STOCK_LIBRARY.md`,
 "Multi-pad lands are drawn as seen from the top (0.0.2)"). A board keeps the
 pads it placed, so the run names each footprint that still has one
 (`signex_drc::stale_stock_lands`, #4244): its `footprint_id` is the land's
-name, and its pads are the 0.0.1 land's pads, each number once, at the same
-place and size to the micrometre (`Point::um_key`). The pads are compared
-in the footprint's own frame, as the board stores them, so the part's
-rotation and side do not matter. A land with a pad added, removed, moved,
-resized, turned or renumbered is not named, nor is the redrawn 0.0.2 land. The
-table of old pads is `signex-drc`'s `stale_stock_lands.rs`, copied from the
-0.0.1 files.
+name, or the land's name with the ` (2)`, ` (3)`, ... suffix a library copy
+gets when the name is taken (`signex_library::unique_copy_name`), and its
+pads are the 0.0.1 land's numbers, each once, at the same place to the
+micrometre (`Point::um_key`). The places of the numbers are what make the
+land mirrored, so pad size and pad rotation are not compared: a pad resized
+or turned by hand is still named. The pads are compared in the footprint's
+own frame, as the board stores them, so the part's rotation and side do not
+matter. A land with a pad added, removed, moved or renumbered is not named,
+nor is the redrawn 0.0.2 land or a copy given another name. The table of
+old pad numbers and places is `signex-drc`'s `stale_stock_lands.rs`, copied
+from the 0.0.1 files.
 
 Each is listed in `DrcReport::stale_stock_lands` and is a caution
 (`NoteLevel::Caution`), not a gap: `is_clean()` stays true, the check report
 (Validate in the app and headless, `check_drc`) lists `DRC: footprint <designator>
-has the mirrored stock land <land> from before 0.0.2. Replace the footprint:
-...` in `warnings` without making the run incomplete (it never sets
+has the mirrored stock land <land> from before 0.0.2. For a part from the
+Stock library, ...` in `warnings` without making the run incomplete (it never sets
 `check_drc`'s `incomplete` by itself), Validate counts it as a warning and
 passes, and Run DRC's Messages say the same line as a warning, on a clean
-run too. Update PCB offers the replacement for a part with a library
-reference; a part without one is replaced by hand.
+run too. Update PCB offers the new footprint for a part from the Stock
+library; a copy in the user's own library keeps the mirrored pads and has
+to be copied again from Stock or redrawn before the footprint is replaced.
 
 ## Not checked yet
 
