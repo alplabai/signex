@@ -233,7 +233,9 @@ fn run_drc_and_check_drc_name_an_old_mirrored_stock_land() {
     };
     let warnings = listed("warnings");
     assert_eq!(warnings.len(), 1, "{report}");
-    assert_eq!(listed("cautions"), warnings, "{report}");
+    // A caution, not a gap: the answer lists it in `warnings` only and
+    // the run stays complete.
+    assert_eq!(report["incomplete"], Value::Bool(false), "{report}");
     let shown = logged[0].1.trim_end_matches("...");
     assert!(warnings[0].starts_with(shown), "{report}");
 }

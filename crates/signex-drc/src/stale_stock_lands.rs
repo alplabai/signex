@@ -203,7 +203,8 @@ pub fn stale_stock_lands(board: &PcbBoard) -> Vec<StaleStockLand> {
 
 /// The old land `footprint` has: its name is the land's and its pads are
 /// the land's pads, each number once, at the same place and size to the
-/// micrometre. A land with any pad added, removed, moved or resized is not.
+/// micrometre. A land with any pad added, removed, moved, resized or
+/// turned is not.
 pub fn old_stock_land(footprint: &Footprint) -> Option<&'static str> {
     let land = (OLD_LANDS.iter()).find(|land| land.name == footprint.footprint_id)?;
     let same = footprint.pads.len() == land.pads.len()
@@ -212,13 +213,15 @@ pub fn old_stock_land(footprint: &Footprint) -> Option<&'static str> {
 }
 
 /// Whether exactly one of `pads` has `old`'s number, and that pad is at
-/// `old`'s place with its size.
+/// `old`'s place with its size, unturned as every old pad was.
 fn one_pad_matches(pads: &[Pad], old: &OldPad) -> bool {
     let mut numbered = pads.iter().filter(|pad| pad.number == old.number);
     let (Some(pad), None) = (numbered.next(), numbered.next()) else {
         return false;
     };
-    same_point(pad.position, old.at) && same_point(pad.size, old.size)
+    same_point(pad.position, old.at)
+        && same_point(pad.size, old.size)
+        && pad.rotation.rem_euclid(360.0) == 0.0
 }
 
 /// The one "same point" of the model: the 1 µm key (`Point::um_key`).

@@ -165,6 +165,13 @@ fn an_old_land_with_one_pad_moved_by_hand_is_quiet() {
 }
 
 #[test]
+fn an_old_land_with_one_pad_turned_by_hand_is_quiet() {
+    let mut fp = old_footprint("SOT-23");
+    fp.pads[2].rotation = 90.0;
+    assert!(report_of(vec![fp]).stale_stock_lands.is_empty());
+}
+
+#[test]
 fn an_old_land_with_one_pad_resized_by_hand_is_quiet() {
     let mut fp = old_footprint("PinHeader-2x05-P2.54mm");
     fp.pads[0].size = Point::new(1.8, 1.8);
