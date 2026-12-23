@@ -4,7 +4,7 @@
 //! its appends stop at (#4223). What the quit, a close and a commit's mark
 //! wait on. See `docs/AGENT_JOURNALS.md`, "Writing".
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -50,8 +50,9 @@ pub(super) enum Offered {
     Open(Queued),
     /// The quit's flush writes it.
     Collected,
-    /// The quit's flush has ended: it is not written, of this journal.
-    Closed(Journal),
+    /// The quit's flush has ended: it is not written, of this journal; its
+    /// id.
+    Closed(Journal, u64),
 }
 
 pub(super) struct Lines {
@@ -63,6 +64,12 @@ pub(super) struct Lines {
     /// The tickets of its drain tasks still running: what a quit that
     /// takes the project's lines waits on, and nothing begun after.
     pub(super) live: Vec<u64>,
+    /// The id given to the last line counted.
+    last_line: u64,
+    /// The ids of its lines counted and not ended: what a mark waits on,
+    /// line by line, so a line queued later cannot stand in for one of
+    /// them (#4230).
+    pub(super) open: BTreeSet<u64>,
 }
 
 /// The cutoff of each project instance's appends, and the one the quit set
@@ -89,19 +96,22 @@ impl Gate {
 
     /// One more line of `project` in `folder` put on a queue, or waiting
     /// for its bind to be.
-    pub(super) fn count_pushed(&self, project: ProjectId, folder: &Path) {
-        self.lines
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(project)
-            .or_insert_with(|| Lines {
-                folder: folder.to_path_buf(),
-                pushed: 0,
-                written: 0,
-                tickets: 0,
-                live: Vec::new(),
-            })
-            .pushed += 1;
+    /// The line's id, open until [`Self::lines_ended`].
+    pub(super) fn count_pushed(&self, project: ProjectId, folder: &Path) -> u64 {
+        let mut lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
+        let counted = lines.entry(project).or_insert_with(|| Lines {
+            folder: folder.to_path_buf(),
+            pushed: 0,
+            written: 0,
+            tickets: 0,
+            live: Vec::new(),
+            last_line: 0,
+            open: BTreeSet::new(),
+        });
+        counted.pushed += 1;
+        counted.last_line += 1;
+        counted.open.insert(counted.last_line);
+        counted.last_line
     }
 
     /// A drain task of `project` begins: its ticket, live until it ends.
@@ -139,16 +149,49 @@ impl Gate {
         !wait.timed_out()
     }
 
-    pub(super) fn count_written(&self, project: ProjectId, lines: usize) {
+    /// The lines `ids` of `project` ended: written, failed or abandoned.
+    pub(super) fn lines_ended(&self, project: ProjectId, ids: &[u64]) {
         if let Some(counted) = self
             .lines
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get_mut(&project)
         {
-            counted.written += lines as u64;
+            counted.written += ids.len() as u64;
+            for id in ids {
+                counted.open.remove(id);
+            }
         }
         self.written.notify_all();
+    }
+
+    /// The ids of `project`'s lines not ended yet.
+    pub(super) fn open_lines(&self, project: ProjectId) -> Vec<u64> {
+        (self.lines.lock().unwrap_or_else(PoisonError::into_inner))
+            .get(&project)
+            .map(|lines| lines.open.iter().copied().collect())
+            .unwrap_or_default()
+    }
+
+    /// Wait, at most `limit`, until none of the lines in `targets` (by
+    /// project) is open. `false` when the time ran out first.
+    pub(super) fn wait_lines_ended(
+        &self,
+        targets: &[(ProjectId, Vec<u64>)],
+        limit: Duration,
+    ) -> bool {
+        let lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
+        let (_lines, wait) = self
+            .written
+            .wait_timeout_while(lines, limit, |lines| {
+                targets.iter().any(|(project, ids)| {
+                    lines
+                        .get(project)
+                        .is_some_and(|lines| ids.iter().any(|id| lines.open.contains(id)))
+                })
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+        !wait.timed_out()
     }
 
     /// Wait, at most `limit`, until each of `targets` has that many lines
@@ -235,7 +278,7 @@ impl Gate {
                 lines.push((project, folder.to_path_buf(), item));
                 Offered::Collected
             }
-            AfterQuit::Closed => Offered::Closed(item.journal),
+            AfterQuit::Closed => Offered::Closed(item.journal, item.id),
         }
     }
 
@@ -282,19 +325,21 @@ impl Gate {
 pub(super) struct Running {
     pub(super) gate: Arc<Gate>,
     pub(super) project: ProjectId,
-    lines: usize,
+    /// The ids of the lines it carries.
+    lines: Vec<u64>,
     /// A task carrying lines has one; a hold or a close's flush has none.
     ticket: Option<u64>,
 }
 
 impl Running {
-    pub(super) fn enter(gate: &Arc<Gate>, project: ProjectId, lines: usize) -> Self {
+    pub(super) fn enter(gate: &Arc<Gate>, project: ProjectId, lines: Vec<u64>) -> Self {
         gate.enter();
+        let ticket = (!lines.is_empty()).then(|| gate.ticket(project)).flatten();
         Self {
             gate: Arc::clone(gate),
             project,
             lines,
-            ticket: (lines > 0).then(|| gate.ticket(project)).flatten(),
+            ticket,
         }
     }
 }
@@ -304,7 +349,7 @@ impl Drop for Running {
         if let Some(ticket) = self.ticket {
             self.gate.end_ticket(self.project, ticket);
         }
-        self.gate.count_written(self.project, self.lines);
+        self.gate.lines_ended(self.project, &self.lines);
         self.gate.leave();
     }
 }

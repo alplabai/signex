@@ -8,6 +8,7 @@ mod concurrent;
 mod entries;
 mod journaled_commands;
 mod lock_held;
+mod mark_lines;
 mod outcome_classes;
 mod queue_wait;
 mod quit_order;

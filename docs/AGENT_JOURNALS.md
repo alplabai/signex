@@ -416,7 +416,9 @@ message is byte for byte what it was.
 - **Where it runs.** In the worker that makes the commit, never in `update`;
   `update` only copies the setting when the commit is queued. The worker first
   waits, at most 5 seconds, until every journal line queued by then has been
-  written (a line still on the queue is not on disk to read); if that runs out,
+  written (a line still on the queue is not on disk to read). The wait is for
+  those very lines, each by its id, so a line queued later and written first
+  does not end it (#4230); if that runs out,
   the plain message is used and Messages says so. A journal or a last-commit
   time that cannot be read (or lines the reader skipped) is said in Messages;
   the commit is still made, with the plain message.

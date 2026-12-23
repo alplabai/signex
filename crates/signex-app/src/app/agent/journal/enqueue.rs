@@ -35,6 +35,8 @@ pub(crate) struct Unstamped {
     pub(super) line: String,
     pub(super) max_lines: u32,
     pub(super) subject: Subject,
+    /// Its id on the gate once counted, 0 before.
+    pub(super) id: u64,
 }
 
 /// A project's lines waiting for its bind, in order, and the hold that
@@ -163,7 +165,7 @@ fn journal_bind_finished(app: &mut Signex, project: ProjectId, bound: bool) -> T
         return Task::none();
     };
     for line in lines {
-        let (journal, folder) = (line.journal, line.folder.clone());
+        let (journal, folder, id) = (line.journal, line.folder.clone(), line.id);
         let stamped = if bound {
             stamp(app, project, line)
         } else {
@@ -177,7 +179,7 @@ fn journal_bind_finished(app: &mut Signex, project: ProjectId, bound: bool) -> T
                     .hold_counted(project, &folder, item);
             }
             Err(why) => {
-                hold.line_refused();
+                hold.line_refused(id);
                 refuse(app, &folder, Some(project), journal, &why);
             }
         }
@@ -221,7 +223,7 @@ fn stamp_waiting_at_close(
         "the project closed before the line was written"
     };
     for line in waiting {
-        let (journal, folder) = (line.journal, line.folder.clone());
+        let (journal, folder, id) = (line.journal, line.folder.clone(), line.id);
         let stamped = if root.is_some() && root == folder_key(&folder) {
             stamp(app, project, line)
         } else {
@@ -231,7 +233,7 @@ fn stamp_waiting_at_close(
             // Counted when it began to wait; the flush counts it written.
             Ok(item) => lines.push(item),
             Err(why) => {
-                hold.line_refused();
+                hold.line_refused(id);
                 refuse(app, &folder, Some(project), journal, &why);
             }
         }
@@ -335,9 +337,10 @@ fn journal_bind_started(app: &mut Signex, project: ProjectId) {
 
 fn journal_rename_started(app: &mut Signex, project: ProjectId) -> JournalMark {
     take_back_pending(app, project);
-    let waiting =
-        (app.agent.journal_waiting.get(&project)).map_or(0, |waiting| waiting.lines.len());
-    app.agent.journal.in_flight_mark(project, waiting)
+    let waiting: Vec<u64> = (app.agent.journal_waiting.get(&project))
+        .map(|waiting| waiting.lines.iter().map(|line| line.id).collect())
+        .unwrap_or_default();
+    app.agent.journal.in_flight_mark(project, &waiting)
 }
 
 /// `project`'s lines stamped that no task has taken wait again, before the
@@ -392,12 +395,13 @@ fn place(
         Some(token) if !token.is_empty() => line.replace(token, REDACTED),
         _ => line,
     };
-    let unstamped = Unstamped {
+    let mut unstamped = Unstamped {
         folder: folder.clone(),
         journal,
         line,
         max_lines,
         subject,
+        id: 0,
     };
     let waits = app.agent.journal_waiting.contains_key(&project);
     // A line behind waiting ones waits too, so the order stays the events'.
@@ -411,7 +415,7 @@ fn place(
             lines: Vec::new(),
             hold: agent.journal.hold_for_bind(project),
         });
-        waiting.hold.count_line(&folder);
+        unstamped.id = waiting.hold.count_line(&folder);
         waiting.lines.push(unstamped);
         return Placed::Elsewhere;
     }

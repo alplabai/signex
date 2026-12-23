@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use super::append::Journal;
 use super::gate::{Gate, Running};
 use super::queue::Lane;
-use super::queue::{Queued, append_within, said_of};
+use super::queue::{Queued, append_within, ids_of, said_of};
 use super::said::{UNCONFIRMED, not_written};
 use crate::app::ProjectId;
 use crate::io_ports::TimeLimit;
@@ -107,7 +107,7 @@ impl QuitFlush {
             said.extend(lines);
         }
         for (project, folder, item) in self.gate.close_after_quit() {
-            self.gate.count_written(project, 1);
+            self.gate.lines_ended(project, &[item.id]);
             said.push(not_written(&folder, item.journal, &late_for(limit, "quit")));
         }
         let mut failures = Vec::new();
@@ -207,10 +207,10 @@ fn flush_project(
     let ready = gate.wait_ended(project, tickets, deadline.left());
     let mut said = Vec::new();
     for (folder, batch) in batches {
-        let taken = batch.len();
+        let taken = ids_of(&batch);
         let lines = write_or_say(&folder, batch, ready, deadline, limit, "quit");
         said.extend(lines.into_iter().map(|(_, said)| said));
-        gate.count_written(project, taken);
+        gate.lines_ended(project, &taken);
     }
     (!ready, said)
 }
@@ -294,9 +294,9 @@ impl CloseFlush {
                 limit.as_secs()
             ));
         }
-        let taken = self.lines.len();
+        let taken = ids_of(&self.lines);
         let lines = write_or_say(&self.folder, self.lines, in_turn, &deadline, limit, "close");
-        self.gate.count_written(self.project, taken);
+        self.gate.lines_ended(self.project, &taken);
         let mut admission = Vec::new();
         for (journal, said) in lines {
             match Lane::of_journal(journal) {
