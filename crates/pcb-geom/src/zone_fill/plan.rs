@@ -32,7 +32,7 @@ pub struct FillPlan<'a> {
 
 /// The pours of one layer: one part of a [`FillPlan`].
 #[derive(Clone, Copy)]
-pub struct FillChain<'p> {
+struct FillChain<'p> {
     plan: &'p FillPlan<'p>,
     at: usize,
     pours: &'p [usize],
@@ -40,7 +40,7 @@ pub struct FillChain<'p> {
 
 /// What one [`FillChain`] filled.
 #[derive(Debug, Clone)]
-pub struct ChainFills {
+struct ChainFills {
     at: usize,
     fills: Vec<ZoneFill>,
     unfilled: Vec<(usize, Uuid, Unfilled)>,
@@ -93,7 +93,7 @@ impl<'a> FillPlan<'a> {
     }
 
     /// The parts, each to be filled once.
-    pub fn chains(&self) -> impl ExactSizeIterator<Item = FillChain<'_>> {
+    fn chains(&self) -> impl ExactSizeIterator<Item = FillChain<'_>> {
         (self.chains.iter().enumerate()).map(|(at, pours)| FillChain {
             plan: self,
             at,
@@ -106,10 +106,7 @@ impl<'a> FillPlan<'a> {
     /// # Errors
     ///
     /// [`MissingFills`] when a part of the plan is not among `parts`.
-    pub fn join(
-        &self,
-        parts: impl IntoIterator<Item = ChainFills>,
-    ) -> Result<ZoneFills, MissingFills> {
+    fn join(&self, parts: impl IntoIterator<Item = ChainFills>) -> Result<ZoneFills, MissingFills> {
         let parts: BTreeMap<usize, ChainFills> =
             parts.into_iter().map(|part| (part.at, part)).collect();
         let of = self.chains.len();
@@ -170,13 +167,8 @@ impl<'a> FillPlan<'a> {
 }
 
 impl FillChain<'_> {
-    /// How many pours the part fills.
-    pub fn pours(&self) -> usize {
-        self.pours.len()
-    }
-
     /// Fills the part's pours, in fill order.
-    pub fn fill(&self) -> ChainFills {
+    fn fill(&self) -> ChainFills {
         self.fill_keeping(&|_| None)
     }
 

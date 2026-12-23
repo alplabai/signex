@@ -38,7 +38,8 @@ pub fn run_with_bodies(
 ///
 /// # Errors
 ///
-/// [`MissingFills`] when `workers` lost a part, so the board is not checked.
+/// [`MissingFills`] when `workers` lost a part of the fills, so the board is
+/// not checked. A lost part of a later stage is run here instead.
 pub fn run_on(
     board: &PcbBoard,
     rules: &DrcRules,

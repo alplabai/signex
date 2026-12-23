@@ -28,7 +28,7 @@ mod relief;
 mod shape;
 
 pub use affected::zones_affected_by;
-pub use plan::{ChainFills, FillChain, FillPlan, MissingFills};
+pub use plan::{FillPlan, MissingFills};
 pub use refill::zone_fills_after;
 pub use shape::shaped_outline_mm;
 

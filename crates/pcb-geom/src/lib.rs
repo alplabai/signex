@@ -171,7 +171,7 @@ pub use units::{GeomError, MAX_ABS_NM, NM_PER_MM, PointNm, mm_to_nm, nm_to_mm};
 pub use via_barrel::{net_matched_length_mm, net_via_barrels_mm};
 pub use workers::{OneWorker, Workers, results_on};
 pub use zone_fill::{
-    ChainFills, FailedFill, FillChain, FillPlan, MissingFills, Unfilled, ZoneFill, ZoneFills,
-    pour_fill_order, shaped_outline_mm, zone_area, zone_fills, zone_fills_after,
-    zone_fills_of_nets, zones_affected_by,
+    FailedFill, FillPlan, MissingFills, Unfilled, ZoneFill, ZoneFills, pour_fill_order,
+    shaped_outline_mm, zone_area, zone_fills, zone_fills_after, zone_fills_of_nets,
+    zones_affected_by,
 };

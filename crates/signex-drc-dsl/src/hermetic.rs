@@ -68,7 +68,8 @@ pub fn compile_rules(
 }
 
 /// The run of already compiled `rules`, the parts' 3D bodies from `bodies`,
-/// on the caller's `workers` (#4138); a headless caller passes `OneWorker`.
+/// on the caller's `workers` (#4138); a caller without its own threads
+/// passes `OneWorker`.
 pub fn run_compiled(
     board: &PcbBoard,
     rules: &DrcRules,

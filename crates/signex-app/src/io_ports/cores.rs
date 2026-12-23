@@ -1,10 +1,11 @@
-//! The cores the shell lends to checks (#4138): one budget for every check
-//! that runs at the same time. Its threads are shell-own (ADR-0006, "One IO
+//! The helper threads the shell lends to checks (#4138): one budget for every
+//! check that runs at the same time. They are shell-own (ADR-0006, "One IO
 //! path"); what they run is pure and names no thread.
 //!
-//! A check never waits for a core. It runs its jobs on its own thread and
-//! borrows the helpers that are free, so two checks share the budget and
-//! neither can block the other.
+//! A check never waits for a helper. It runs its jobs on its own thread and
+//! borrows the helpers that are free, so two checks share them and neither
+//! can block the other. Each check's own thread, and the board view's fill
+//! and ratsnest job, come on top of the budget.
 
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -15,7 +16,7 @@ use pcb_geom::Workers;
 /// single-worker reference path.
 const WORKERS_ENV: &str = "SIGNEX_DRC_WORKERS";
 
-/// The machine's cores but one, which stays with the UI.
+/// By default one check may use the machine's cores but one.
 static CHECKS: LazyLock<Cores> = LazyLock::new(|| {
     let asked = std::env::var(WORKERS_ENV).ok().and_then(|n| n.parse().ok());
     let spare = || std::thread::available_parallelism().map_or(1, |n| n.get() - 1);
@@ -79,20 +80,24 @@ impl Workers for Cores {
                 job(at);
             }
         };
-        // The scope joins its threads and panics if one of them did, so a
-        // lost job is a failed check (`worker::run_pure`), never a short one.
+        // A helper's panic goes on here with its own reason, so a lost job is
+        // a failed check that says why (`worker::run_pure`), never a short one.
         std::thread::scope(|scope| {
-            for _ in 0..loan.helpers {
-                scope.spawn(work);
-            }
+            let helpers: Vec<_> = (0..loan.helpers).map(|_| scope.spawn(work)).collect();
             work();
+            for helper in helpers {
+                if let Err(reason) = helper.join() {
+                    std::panic::resume_unwind(reason);
+                }
+            }
         });
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
+    use std::panic::AssertUnwindSafe;
+    use std::sync::{Barrier, Mutex};
 
     use super::*;
 
@@ -111,6 +116,24 @@ mod tests {
             assert_eq!(ran_on(&cores, 10), (0..10).collect::<Vec<_>>());
             assert_eq!(cores.free.into_inner(), workers - 1, "all given back");
         }
+    }
+
+    /// The reason reaches Messages and the agent's answer.
+    #[test]
+    fn a_helpers_panic_keeps_its_reason_and_gives_the_helper_back() {
+        let cores = Cores::new(2);
+        let caller = std::thread::current().id();
+        // Neither job ends before both have begun, so the helper has one.
+        let both = Barrier::new(2);
+        let run = AssertUnwindSafe(|| {
+            cores.run(2, &|_| {
+                both.wait();
+                assert!(std::thread::current().id() == caller, "bad ring");
+            });
+        });
+        let reason = std::panic::catch_unwind(run).expect_err("the helper panics");
+        assert_eq!(reason.downcast_ref::<&str>(), Some(&"bad ring"));
+        assert_eq!(cores.free.into_inner(), 1);
     }
 
     /// Two edits are checked at the same time: the second finds no helper
