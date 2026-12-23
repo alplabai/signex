@@ -9,6 +9,8 @@
 //! (`obstacles`), and a drawing with no free spot for a label grows taller
 //! (`fitted_height`).
 
+use std::collections::HashSet;
+
 use iced::{Point, Rectangle, Size, Vector};
 
 use super::draw::label_placement;
@@ -160,21 +162,42 @@ fn free_spot(
     xs.retain(|x| *x == inside.x || (*x >= 0.0 && *x <= max_x));
     ys.retain(|y| *y == inside.y || (*y >= 0.0 && *y <= max_y));
 
+    nearest_free(inside, &distinct(&xs), &distinct(&ys), |spot| {
+        let candidate = Rectangle::new(spot, wanted.size());
+        !placed
+            .iter()
+            .any(|(p, r)| crowds_by(candidate, *p, gaps(rank, *r, clearance)))
+            && !obstacles.iter().any(|o| o.crowds(candidate, clearance))
+    })
+}
+
+/// `values` without repeats, each at its first place: the points of a grid
+/// share their columns and rows.
+fn distinct(values: &[f32]) -> Vec<f32> {
+    let mut seen = HashSet::with_capacity(values.len());
+    values
+        .iter()
+        .copied()
+        .filter(|v| seen.insert(v.to_bits()))
+        .collect()
+}
+
+/// The spot nearest to `from` among every x of `xs` with every y of `ys`
+/// for which `is_free` holds; the first of equally near ones. `is_free` is
+/// the costly part, so only a spot nearer than the best so far is asked.
+fn nearest_free(
+    from: Point,
+    xs: &[f32],
+    ys: &[f32],
+    is_free: impl Fn(Point) -> bool,
+) -> Option<Point> {
     let mut best: Option<(f32, Point)> = None;
-    for &x in &xs {
-        for &y in &ys {
-            let spot = Point::new(x, y);
-            let candidate = Rectangle::new(spot, wanted.size());
-            if placed
-                .iter()
-                .any(|(p, r)| crowds_by(candidate, *p, gaps(rank, *r, clearance)))
-                || obstacles.iter().any(|o| o.crowds(candidate, clearance))
-            {
-                continue;
-            }
-            let (dx, dy) = (x - inside.x, y - inside.y);
+    for &x in xs {
+        for &y in ys {
+            let (dx, dy) = (x - from.x, y - from.y);
             let cost = dx * dx + dy * dy;
-            if best.is_none_or(|(least, _)| cost < least) {
+            let spot = Point::new(x, y);
+            if best.is_none_or(|(least, _)| cost < least) && is_free(spot) {
                 best = Some((cost, spot));
             }
         }
@@ -538,6 +561,70 @@ mod tests {
             assert!(r.x >= 0.0 && r.x + r.width <= BOUNDS.width, "{r:?}");
             assert!(r.y >= 0.0 && r.y + r.height <= BOUNDS.height, "{r:?}");
         }
+    }
+
+    /// Every spot asked, farther ones and repeats too: the search
+    /// `nearest_free` must agree with.
+    fn full_search(
+        from: Point,
+        xs: &[f32],
+        ys: &[f32],
+        is_free: impl Fn(Point) -> bool,
+    ) -> Option<Point> {
+        let mut best: Option<(f32, Point)> = None;
+        for &x in xs {
+            for &y in ys {
+                let spot = Point::new(x, y);
+                let cost = (x - from.x).powi(2) + (y - from.y).powi(2);
+                if is_free(spot) && best.is_none_or(|(least, _)| cost < least) {
+                    best = Some((cost, spot));
+                }
+            }
+        }
+        best.map(|(_, spot)| spot)
+    }
+
+    /// The columns and rows of a `n` x `n` grid as its points give them:
+    /// each column once per row and each row once per column.
+    fn grid_candidates(n: u16) -> (Vec<f32>, Vec<f32>) {
+        (0..n)
+            .flat_map(|row| (0..n).map(move |column| (column, row)))
+            .map(|(column, row)| (f32::from(column) * 6.0, f32::from(row) * 6.0))
+            .unzip()
+    }
+
+    #[test]
+    fn the_short_search_finds_the_spot_of_the_full_search() {
+        let (xs, ys) = grid_candidates(9);
+        // Off-grid starts, and one amid four equally near spots.
+        for from in [(0.0, 0.0), (21.0, 21.0), (17.3, 40.9), (48.0, 5.0)] {
+            let from = Point::new(from.0, from.1);
+            for blocked in [0.0, 5.0, 13.0, 29.0, 100.0] {
+                let is_free = |p: Point| from.distance(p) >= blocked;
+                assert_eq!(
+                    nearest_free(from, &distinct(&xs), &distinct(&ys), is_free),
+                    full_search(from, &xs, &ys, is_free),
+                    "from {from:?}, blocked within {blocked}"
+                );
+            }
+        }
+    }
+
+    /// A label over a dense grid asked every pair of candidates, repeats
+    /// included, against every grid point: the Grid popover took minutes in
+    /// a debug build.
+    #[test]
+    fn a_dense_grid_asks_few_spots() {
+        let (xs, ys) = grid_candidates(30);
+        let asked = std::cell::Cell::new(0_usize);
+        let found = nearest_free(Point::ORIGIN, &distinct(&xs), &distinct(&ys), |spot| {
+            asked.set(asked.get() + 1);
+            spot.x >= 12.0
+        });
+        assert_eq!(found, Some(Point::new(12.0, 0.0)));
+        // Two blocked columns of 30, then the spot itself; the full search
+        // asks 900 x 900.
+        assert_eq!(asked.get(), 61);
     }
 
     /// The labels of the pad drawing (mockup row 125) on its 264 x 140 view.
