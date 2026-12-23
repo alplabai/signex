@@ -506,22 +506,25 @@ fn journal_access_to(
 }
 
 fn wait_for_journal_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
-    // Every connection still open ends with the app: its `closed` line is
-    // queued first, so the flush below writes it.
+    // The lines are taken first, so every line queued from here on, the
+    // `closed` line of each connection still open included, is collected
+    // for the flush below and starts no write of its own: the flush's one
+    // limit covers them all (#4223). The admission queue shares the
+    // journal's gate: one wait, both queues.
+    let admission = app.agent.admission_journal.take_for_quit();
+    let flush = app.agent.journal.take_for_quit().and(admission);
+    let limit = app.agent.quit_journal_wait;
     // Lines not written and not said yet are said before the app goes.
     let closed = Task::batch([
         app.journal_connections_closed_at_quit(),
         app.report_unwritten_journal_lines(),
     ]);
-    // The admission queue shares the journal's gate: one wait, both queues.
-    let admission = app.agent.admission_journal.take_for_quit();
-    let flush = app.agent.journal.take_for_quit().and(admission);
     // What the quit queued or said goes first; `next` only after it. The
     // flush runs even with nothing taken: a line queued from here on is
     // its to write or to say (#4229).
     let flushed = Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || flush.run())
+            crate::io_ports::worker::run_job(move || flush.run_within(limit))
                 .await
                 .unwrap_or_else(|error| {
                     vec![format!(

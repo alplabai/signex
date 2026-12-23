@@ -75,6 +75,9 @@ pub(crate) struct AgentState {
     /// How long a project's close waits for its journal writes and the
     /// summary read it makes (a test shortens it).
     pub(crate) close_journal_wait: std::time::Duration,
+    /// How long the quit waits for the journal in total, counted from when
+    /// its journal step runs (a test shortens it).
+    pub(crate) quit_journal_wait: std::time::Duration,
     /// The read a project's close makes of its edit journal for the
     /// commits that want a summary, by project: made for a commit running
     /// or queued, dropped once none uses it.
@@ -211,6 +214,7 @@ impl AgentState {
             journal_binds_running: std::collections::HashSet::new(),
             rename_journal_wait: super::journal::flush::CLOSE_WAIT,
             close_journal_wait: super::journal::flush::CLOSE_WAIT,
+            quit_journal_wait: super::journal::flush::QUIT_WAIT,
             closing_reads: std::collections::HashMap::new(),
             journal_refused: Vec::new(),
             grants_seen: std::collections::BTreeMap::new(),

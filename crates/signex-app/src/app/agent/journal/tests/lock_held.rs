@@ -30,7 +30,7 @@ pub(super) fn lock_held_elsewhere(dir: &Path) -> std::fs::File {
 
 /// The quit's flush of both queues, run on a thread within [`LIMIT`]: what
 /// it said, or `None` when it had not ended within [`NO_END`].
-fn quit_within_limit(scene: &mut Scene) -> Option<Vec<String>> {
+pub(super) fn quit_within_limit(scene: &mut Scene) -> Option<Vec<String>> {
     let admission = scene.app.agent.admission_journal.take_for_quit();
     let flush = scene.app.agent.journal.take_for_quit().and(admission);
     let (ended, said) = mpsc::channel();
@@ -38,7 +38,7 @@ fn quit_within_limit(scene: &mut Scene) -> Option<Vec<String>> {
     said.recv_timeout(NO_END).ok()
 }
 
-fn not_written(said: &[String], command_dir: &Path) -> usize {
+pub(super) fn not_written(said: &[String], command_dir: &Path) -> usize {
     let journal = command_dir.join(".signex").join("agent-edits.jsonl");
     (said.iter())
         .filter(|line| {
@@ -73,6 +73,40 @@ fn a_quit_with_the_journal_locked_elsewhere_ends_at_its_limit() {
     let said = said.expect("the quit ended within its limit");
     assert_eq!(not_written(&said, &scene.old), 1, "{said:?}");
     assert!(commands_in(&scene.old, &["taken"]).is_empty());
+}
+
+/// An agent connection still open at quit, with the lock held elsewhere:
+/// its `closed` line is collected for the quit's flush, not started on its
+/// own, so the quit ends within its one limit, says that line once as not
+/// written, and then runs what comes after it, the lock still held.
+#[test]
+fn a_quit_with_a_connection_open_and_the_lock_held_ends_within_its_limit() {
+    let mut scene = scene();
+    crate::app::agent::journal::tests_support::journals_on(&mut scene.app);
+    let opened = scene
+        .app
+        .update(Message::Agent(AgentMsg::ConnectionOpened { pid: Some(9) }));
+    crate::app::handlers::menu::export::settle(&mut scene.app, opened);
+    let held = lock_held_elsewhere(&scene.old);
+    scene.app.agent.quit_journal_wait = LIMIT;
+    let (next_ran, ran) = mpsc::channel();
+    let next = iced::Task::perform(async move { next_ran.send(()).ok() }, |_| {
+        Message::Ui(crate::app::UiMsg::Noop)
+    });
+
+    let quit = run_later(scene.app.wait_for_journal_then(next));
+    let ended = ran.recv_timeout(NO_END);
+
+    drop(held);
+    let said = drained_failures(&quit.join().expect("the quit ran"));
+    assert!(ended.is_ok(), "the quit did not end within its limit");
+    let access = scene.old.join(".signex").join("agent-access.jsonl");
+    let closed_unsaid = (said.iter())
+        .filter(|line| {
+            line.contains("was not written") && line.contains(&*access.to_string_lossy())
+        })
+        .count();
+    assert_eq!(closed_unsaid, 1, "{said:?}");
 }
 
 /// A write in flight blocked on the lock, and a line behind it the quit

@@ -65,7 +65,9 @@ impl QuitFlush {
                 == 0
     }
 
-    /// [`Self::run_within`] [`QUIT_WAIT`].
+    /// [`Self::run_within`] [`QUIT_WAIT`]; the app runs it within
+    /// `quit_journal_wait`, which a test shortens.
+    #[cfg(test)]
     pub(crate) fn run(self) -> Vec<String> {
         self.run_within(QUIT_WAIT)
     }
