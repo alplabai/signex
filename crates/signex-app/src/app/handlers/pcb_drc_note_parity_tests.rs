@@ -176,7 +176,7 @@ fn run_drc_and_check_drc_name_an_old_mirrored_stock_land() {
     ];
     let (mut app, path) = board_app(&dir, board);
     let named =
-        |line: &str| line.starts_with("DRC: footprint Q1 has the mirrored stock land SOT-23 ");
+        |line: &str| line.starts_with("DRC: footprint Q1 has the mirrored stock land SOT-23, ");
     let logged: Vec<(DiagnosticLevel, String)> = press_run_drc(&mut app)
         .into_iter()
         .filter(|(_, line)| named(line))
