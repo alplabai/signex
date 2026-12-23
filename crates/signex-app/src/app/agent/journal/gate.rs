@@ -43,6 +43,8 @@ pub(super) struct Lines {
 struct Cutoffs {
     by_project: HashMap<ProjectId, AppendCutoff>,
     all: Option<Instant>,
+    /// What drain tasks that ended once the quit began handed to it to say.
+    handed: Vec<String>,
 }
 
 impl Gate {
@@ -167,6 +169,24 @@ impl Gate {
         for cutoff in cutoffs.by_project.values() {
             cutoff.cut_at(at);
         }
+    }
+
+    /// A drain task ended with `failures`: once the quit has begun they are
+    /// handed to it, which says them before the app exits, and none is
+    /// left for the task's own answer; before, they are the answer's.
+    pub(super) fn hand_over(&self, failures: Vec<String>) -> Vec<String> {
+        let mut cutoffs = self.cutoffs.lock().unwrap_or_else(PoisonError::into_inner);
+        if cutoffs.all.is_none() {
+            return failures;
+        }
+        cutoffs.handed.extend(failures);
+        Vec::new()
+    }
+
+    /// What the drain tasks handed to the quit, taken once.
+    pub(super) fn take_handed(&self) -> Vec<String> {
+        let mut cutoffs = self.cutoffs.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::take(&mut cutoffs.handed)
     }
 }
 

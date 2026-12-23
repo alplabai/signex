@@ -1,15 +1,16 @@
 //! What the quit and a project's close write of the lines that had not
 //! started (IO grant series S4), within one time limit in total (#4223,
-//! Hakan 2026-12-22). From its start the appends they cover stop at its
-//! end: the sink writes nothing after it. A line whose turn did not come by
-//! then is not written and said so; a write that began and whose answer
-//! did not come is said as not confirmed; none is tried again. See
+//! Hakan 2026-12-22). From its start the appends they cover stop a little
+//! before its end: the sink writes nothing after that. A line whose turn
+//! did not come by then is not written and said so; a write that began and
+//! whose answer did not come is said as not confirmed; none is tried
+//! again. See
 //! `docs/AGENT_JOURNALS.md`, "Writing".
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::append::Journal;
 use super::gate::{Gate, Running};
@@ -25,6 +26,20 @@ pub(crate) const QUIT_WAIT: Duration = Duration::from_secs(10);
 /// How long a project's close waits for its journal, in total, before its
 /// folder is released.
 pub(crate) const CLOSE_WAIT: Duration = Duration::from_secs(10);
+
+/// How long before the end of a flush's limit its appends stop, at most
+/// half the limit: a write blocked on the lock gives up while the flush
+/// still waits for it, so its line is said as not written, not as a write
+/// still running.
+const APPEND_MARGIN: Duration = Duration::from_millis(500);
+
+/// When the appends `deadline` (of `limit`) covers stop: [`APPEND_MARGIN`]
+/// before it ends.
+fn appends_stop(deadline: &TimeLimit, limit: Duration) -> Instant {
+    let ends = deadline.ends_at();
+    ends.checked_sub(APPEND_MARGIN.min(limit / 2))
+        .unwrap_or(ends)
+}
 
 /// What the quit path writes: the lines that had not started, after the
 /// writes in flight are done.
@@ -61,7 +76,7 @@ impl QuitFlush {
     /// could not be written, each said once.
     pub(crate) fn run_within(self, limit: Duration) -> Vec<String> {
         let deadline = TimeLimit::starting(limit);
-        self.gate.cut_all(deadline.ends_at());
+        self.gate.cut_all(appends_stop(&deadline, limit));
         let (gate, live) = (&self.gate, &self.live);
         let jobs: Vec<_> = (by_project(self.lines).into_iter())
             .map(|(project, batches)| {
@@ -94,6 +109,7 @@ impl QuitFlush {
                 limit.as_secs()
             ));
         }
+        failures.extend(self.gate.take_handed());
         failures.extend(said);
         failures
     }
@@ -221,7 +237,7 @@ impl CloseFlush {
     /// the lane of its line; a wait that ran out is said too.
     pub(crate) fn run_by_lane_within(self, limit: Duration) -> CloseSaid {
         let deadline = TimeLimit::starting(limit);
-        self.gate.cut(self.project, deadline.ends_at());
+        self.gate.cut(self.project, appends_stop(&deadline, limit));
         let mut failures = Vec::new();
         let in_turn = self
             .gate

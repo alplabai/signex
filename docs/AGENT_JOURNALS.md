@@ -289,10 +289,12 @@ apart.
   writes in flight are waited for, the taken lines are written under the
   stamps they were queued with, and only then is its folder released; all
   within 10 s in total, also while another process holds the journal lock
-  (#4223). From the close on, the project's appends stop at the end of
-  those 10 s. A taken line whose turn did not come by then is not written
-  and said so; a write in flight that has not ended is said as not
-  confirmed; none is tried again. What the close could not write is said
+  (#4223). From the close on, the project's appends stop a little before
+  the end of those 10 s (half a second, or half the limit if that is
+  less), so a write blocked on the lock gives up while the close still
+  waits and its line is said once, as not written. A taken line whose
+  turn did not come by then is not written and said so; a write in flight
+  that has not answered is said as not confirmed; none is tried again. What the close could not write is said
   by lane: each edit and access line, and the admission lines by the
   once-per-run rule below, so a failure Messages already named in the
   project's run is not named again while a different one is (#4224). A
@@ -328,13 +330,19 @@ in `flush_quit_writes_then`): the lines that had not started are taken, the
 writes in flight are waited for, and the taken lines are written, all before
 the process exits and within 10 s in total, also while another process holds
 a journal lock (#4223, Hakan 2026-12-22). From the flush's start every
-project's appends stop at the end of those 10 s, so a write blocked on a lock
-gives up then and no worker is left waiting. Each project's lines wait only
-for that project's writes in flight, side by side with the other projects',
-so one project's blocked journal does not use up another's time. A line
-whose turn did not come in time is not written and said so; a write in flight
-that has not ended is said as not confirmed (once, "still running"); none is
-tried again. A connection still open
+project's appends stop a little before the end of those 10 s, so a write
+blocked on a lock gives up while the quit still waits and no worker is left
+waiting. What such a write has to say it hands to the quit before it counts
+as ended, and the quit says it, once, before the app exits; its own answer
+then says nothing more. Each project's lines wait only for that project's
+writes in flight, side by side with the other projects', so one project's
+blocked journal does not use up another's time. A line whose turn did not
+come in time is not written and said so; a write in flight that has not
+answered is said as not confirmed (once, "still running"); none is tried
+again. The 10 s cover waiting for the lock and for each line's turn; a write
+or folder call that hangs inside the operating system (a network share that
+stopped answering) is not bounded by them, because the native sink answers
+inside its call and the quit joins its per-project threads. A connection still open
 at quit gets its `closed` line (reason `app quit`) first.
 
 ## Settings

@@ -508,7 +508,9 @@ fn drain_task(
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
-                let failures = write_batch(&folder, batch);
+                // Handed over before the task counts as ended, so a quit
+                // waiting for it says them (#4223).
+                let failures = running.gate.hand_over(write_batch(&folder, batch));
                 drop(running);
                 failures
             })

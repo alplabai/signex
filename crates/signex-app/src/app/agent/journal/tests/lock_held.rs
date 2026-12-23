@@ -13,7 +13,7 @@ use crate::app::Message;
 use crate::app::agent::AgentMsg;
 
 /// The limit the flushes are given here, so no test waits ten seconds.
-const LIMIT: Duration = Duration::from_millis(300);
+const LIMIT: Duration = Duration::from_secs(1);
 
 /// Long enough that a wait with no end is told from one that ended.
 const NO_END: Duration = Duration::from_secs(5);
@@ -76,10 +76,10 @@ fn a_quit_with_the_journal_locked_elsewhere_ends_at_its_limit() {
 }
 
 /// A write in flight blocked on the lock, and a line behind it the quit
-/// took: the quit ends at its limit and says the line behind as not
-/// written; the write in flight gives
-/// up at the limit and says its line as not written. Neither is written
-/// once the lock is free, then or later.
+/// took: the write in flight gives up while the quit still waits, and the
+/// quit's own answer says both lines as not written, with no write said
+/// as still running; the drain task's answer, handled after, says nothing
+/// more. Neither is written once the lock is free, then or later.
 #[test]
 fn a_write_blocked_on_the_lock_at_quit_gives_up_and_writes_nothing_later() {
     let mut scene = scene();
@@ -94,9 +94,13 @@ fn a_write_blocked_on_the_lock_at_quit_gives_up_and_writes_nothing_later() {
     drop(held);
     let said = said.expect("the quit ended within its limit");
     let drained = blocked.join().expect("the write in flight ended");
-    assert_eq!(not_written(&said, &scene.old), 1, "{said:?}");
+    assert_eq!(not_written(&said, &scene.old), 2, "{said:?}");
+    assert!(
+        !said.iter().any(|line| line.contains("still running")),
+        "{said:?}"
+    );
     let drained = drained_failures(&drained);
-    assert_eq!(not_written(&drained, &scene.old), 1, "{drained:?}");
+    assert!(drained.is_empty(), "{drained:?}");
     assert!(commands_in(&scene.old, &["in-flight", "behind"]).is_empty());
 }
 
@@ -147,4 +151,38 @@ fn a_close_with_the_journal_locked_elsewhere_ends_at_its_limit() {
     let said = said.expect("the close ended within its limit");
     assert_eq!(not_written(&said, &scene.old), 1, "{said:?}");
     assert!(commands_in(&scene.old, &["taken"]).is_empty());
+}
+
+/// A close with a write in flight blocked on the lock and a line behind
+/// it: the write gives up while the close still waits, so each line is
+/// said once in all as not written, and no write as still running.
+#[test]
+fn a_write_blocked_on_the_lock_at_close_is_said_once_as_not_written() {
+    let mut scene = scene();
+    let held = lock_held_elsewhere(&scene.old);
+    let in_flight = scene.line("in-flight");
+    scene.held(scene.project, "behind");
+    let blocked = run_later(in_flight);
+    let project = scene.project;
+    let mut taken = scene.app.agent.journal.take_project(project);
+    taken.extend(scene.app.agent.admission_journal.take_project(project));
+    let flush = (scene.app.agent.journal)
+        .close_flush(project, taken)
+        .expect("a line to write");
+    let (ended, said) = mpsc::channel();
+    std::thread::spawn(move || ended.send(flush.run_within(LIMIT)).ok());
+
+    let said = said.recv_timeout(NO_END).ok();
+
+    drop(held);
+    let said = said.expect("the close ended within its limit");
+    let drained = blocked.join().expect("the write in flight ended");
+    let mut all = drained_failures(&drained);
+    all.extend(said);
+    assert_eq!(not_written(&all, &scene.old), 2, "{all:?}");
+    assert!(
+        !all.iter().any(|line| line.contains("still running")),
+        "{all:?}"
+    );
+    assert!(commands_in(&scene.old, &["in-flight", "behind"]).is_empty());
 }
