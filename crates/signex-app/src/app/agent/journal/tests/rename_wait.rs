@@ -157,7 +157,7 @@ fn a_line_made_while_the_folder_moves_waits_and_is_written_once_in_order() {
     let all = ["before", "queued", "during"];
     assert_eq!(commands_in(&scene.new, &all), all);
     assert!(scene.app.agent.journal_waiting.is_empty());
-    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+    assert!(scene.app.agent.journal.is_settled());
 }
 
 #[test]
@@ -298,7 +298,7 @@ fn a_rebind_not_issued_after_the_move_says_each_waiting_line_and_holds_nothing()
     assert_eq!(said_anywhere(&scene) - said, 1);
     assert!(commands_in(&scene.new, &["during"]).is_empty());
     assert!(scene.app.agent.journal_waiting.is_empty());
-    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+    assert!(scene.app.agent.journal.is_settled());
 }
 
 #[test]
@@ -353,7 +353,7 @@ fn a_close_mid_rename_before_the_move_writes_the_lines_once_in_order() {
     assert_eq!(said_anywhere(&scene), said, "nothing was said unwritten");
     assert!(scene.app.agent.journal_waiting.is_empty());
     assert!(scene.app.agent.journal_binds_running.is_empty());
-    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+    assert!(scene.app.agent.journal.is_settled());
     settle(&mut scene.app, rename);
 }
 
@@ -379,7 +379,7 @@ fn a_close_mid_rename_after_the_move_says_each_line_once() {
     assert_eq!(commands_in(&scene.new, &all), ["before"]);
     assert_eq!(said_anywhere(&scene) - said, 2);
     assert!(scene.app.agent.journal_waiting.is_empty());
-    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+    assert!(scene.app.agent.journal.is_settled());
 
     // Opened and bound again in the new folder, a new instance: its line
     // is written there; the refused lines are not tried again or said again.
@@ -486,7 +486,7 @@ fn the_quit_taking_lines_behind_a_stuck_write_releases_their_hold() {
         commands_in(&scene.old, &["stuck", "after"]),
         ["stuck", "after"]
     );
-    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+    assert!(scene.app.agent.journal.is_settled());
 }
 
 /// ... and when a close takes them.
@@ -503,7 +503,7 @@ fn a_close_taking_lines_behind_a_stuck_write_releases_their_hold() {
         commands_in(&scene.old, &["stuck", "after"]),
         ["stuck", "after"]
     );
-    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+    assert!(scene.app.agent.journal.is_settled());
 }
 
 /// ... and when a rename takes them back.
@@ -519,7 +519,7 @@ fn a_rename_taking_back_lines_behind_a_stuck_write_releases_their_hold() {
 
     let all = ["before", "stuck", "after"];
     assert_eq!(commands_in(&scene.new, &all), all);
-    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+    assert!(scene.app.agent.journal.is_settled());
 }
 
 /// A project closed after the quit took its line queued behind a write in

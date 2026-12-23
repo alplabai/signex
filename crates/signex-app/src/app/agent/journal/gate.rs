@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 
 use signex_io::AppendCutoff;
 
+use super::append::Journal;
+use super::queue::Queued;
 use crate::app::ProjectId;
 
 /// How many drain tasks are running or about to, and the way to wait for none.
@@ -24,6 +26,32 @@ pub(super) struct Gate {
     pub(super) lines: Mutex<HashMap<ProjectId, Lines>>,
     written: Condvar,
     cutoffs: Mutex<Cutoffs>,
+    after_quit: Mutex<AfterQuit>,
+}
+
+/// Where a line queued once the quit took its lines goes (#4229): into the
+/// quit's own flush, behind what it took, until that flush has ended; then
+/// nowhere, and it is said as not written.
+#[derive(Default)]
+enum AfterQuit {
+    /// No quit has taken the lines: a line starts its own write.
+    #[default]
+    Open,
+    /// The quit took the lines and its flush has not ended: lines collect
+    /// here, in the order queued, for it to write.
+    Collecting(Vec<(ProjectId, PathBuf, Queued)>),
+    /// The quit's flush has ended: no line is written any more.
+    Closed,
+}
+
+/// What became of a line offered to [`Gate::offer`].
+pub(super) enum Offered {
+    /// No quit: queue it as ever.
+    Open(Queued),
+    /// The quit's flush writes it.
+    Collected,
+    /// The quit's flush has ended: it is not written, of this journal.
+    Closed(Journal),
 }
 
 pub(super) struct Lines {
@@ -181,6 +209,64 @@ impl Gate {
         }
         cutoffs.handed.extend(failures);
         Vec::new()
+    }
+
+    /// The quit took the lines: from now on a line queued goes to its
+    /// flush ([`Self::offer`]).
+    pub(super) fn collect_for_quit(&self) {
+        let mut after = self
+            .after_quit
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if matches!(*after, AfterQuit::Open) {
+            *after = AfterQuit::Collecting(Vec::new());
+        }
+    }
+
+    /// A line of `project` in `folder`, already counted, is queued.
+    pub(super) fn offer(&self, project: ProjectId, folder: &Path, item: Queued) -> Offered {
+        let mut after = self
+            .after_quit
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        match &mut *after {
+            AfterQuit::Open => Offered::Open(item),
+            AfterQuit::Collecting(lines) => {
+                lines.push((project, folder.to_path_buf(), item));
+                Offered::Collected
+            }
+            AfterQuit::Closed => Offered::Closed(item.journal),
+        }
+    }
+
+    /// The lines collected for the quit since this was last asked. None,
+    /// and no write running: the collecting ends here, in one step, so no
+    /// line can come in between (`None`).
+    pub(super) fn collected_or_close(&self) -> Option<Vec<(ProjectId, PathBuf, Queued)>> {
+        let mut after = self
+            .after_quit
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let AfterQuit::Collecting(lines) = &mut *after else {
+            return None;
+        };
+        if lines.is_empty() && *self.running.lock().unwrap_or_else(PoisonError::into_inner) == 0 {
+            *after = AfterQuit::Closed;
+            return None;
+        }
+        Some(std::mem::take(lines))
+    }
+
+    /// The quit's flush ends now: what was collected and not written yet.
+    pub(super) fn close_after_quit(&self) -> Vec<(ProjectId, PathBuf, Queued)> {
+        let mut after = self
+            .after_quit
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        match std::mem::replace(&mut *after, AfterQuit::Closed) {
+            AfterQuit::Collecting(lines) => lines,
+            AfterQuit::Open | AfterQuit::Closed => Vec::new(),
+        }
     }
 
     /// What the drain tasks handed to the quit, taken once.

@@ -1,5 +1,6 @@
 //! #2253: the journal writer and reader, on real folders.
 
+mod after_quit;
 mod append;
 mod bind_wait;
 mod close_admission;

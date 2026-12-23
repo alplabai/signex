@@ -516,10 +516,9 @@ fn wait_for_journal_then(app: &mut Signex, next: Task<Message>) -> Task<Message>
     // The admission queue shares the journal's gate: one wait, both queues.
     let admission = app.agent.admission_journal.take_for_quit();
     let flush = app.agent.journal.take_for_quit().and(admission);
-    // What the quit queued or said goes first; `next` only after it.
-    if flush.is_idle() {
-        return closed.chain(next);
-    }
+    // What the quit queued or said goes first; `next` only after it. The
+    // flush runs even with nothing taken: a line queued from here on is
+    // its to write or to say (#4229).
     let flushed = Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || flush.run())

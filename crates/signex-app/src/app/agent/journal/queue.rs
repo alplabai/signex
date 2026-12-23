@@ -23,8 +23,8 @@ use signex_io::{AppendCutoff, Lost, Reply};
 use super::append::Journal;
 use super::enqueue::Unstamped;
 pub(crate) use super::flush::{CloseFlush, QuitFlush};
-use super::gate::{Gate, Running};
-use super::said::{UNCONFIRMED, said_of_outcome, unconfirmed};
+use super::gate::{Gate, Offered, Running};
+use super::said::{UNCONFIRMED, not_written, said_of_outcome, unconfirmed};
 use crate::app::Message;
 use crate::app::ProjectId;
 use crate::app::agent::AgentMsg;
@@ -267,13 +267,26 @@ impl JournalQueue {
     /// Queue `item` for `project` without starting its task, for a line
     /// made where no task can be returned: [`Self::start_idle`] starts it.
     pub(crate) fn hold(&mut self, project: ProjectId, folder: &Path, item: Queued) {
-        self.hold_counted(project, folder, item);
         self.gate.count_pushed(project, folder);
+        self.hold_counted(project, folder, item);
     }
 
     /// [`Self::hold`] for a line already counted while it waited for its
-    /// bind ([`BindHold::count_line`]).
+    /// bind ([`BindHold::count_line`]). Once the quit took the lines, it
+    /// goes to the quit's flush, behind them, or, once that has ended, is
+    /// said as not written (#4229).
     pub(crate) fn hold_counted(&mut self, project: ProjectId, folder: &Path, item: Queued) {
+        let item = match self.gate.offer(project, folder, item) {
+            Offered::Open(item) => item,
+            Offered::Collected => return,
+            Offered::Closed(journal) => {
+                self.gate.count_written(project, 1);
+                let said =
+                    not_written(folder, journal, "it was queued after the quit's last write");
+                crate::diagnostics::log_warning(format!("Agent journal: {said}"));
+                return;
+            }
+        };
         let queue = self
             .projects
             .entry(project)
@@ -449,6 +462,7 @@ impl JournalQueue {
     /// The quit path: take every line that has not started (so no task starts
     /// for them), to be written after the writes in flight.
     pub(crate) fn take_for_quit(&mut self) -> QuitFlush {
+        self.gate.collect_for_quit();
         let lines: Vec<(ProjectId, PathBuf, Vec<Queued>)> = self
             .projects
             .iter_mut()
@@ -469,6 +483,19 @@ impl JournalQueue {
             lines,
             live,
         }
+    }
+
+    /// Nothing waits to be written and no write runs, for tests: what a
+    /// quit taking the lines now would find, without taking them.
+    #[cfg(test)]
+    pub(crate) fn is_settled(&self) -> bool {
+        self.projects.values().all(|queue| queue.pending.is_empty())
+            && *self
+                .gate
+                .running
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                == 0
     }
 
     /// How many lines wait to be written, for tests.

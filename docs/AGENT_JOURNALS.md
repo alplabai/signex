@@ -339,7 +339,13 @@ writes in flight, side by side with the other projects', so one project's
 blocked journal does not use up another's time. A line whose turn did not
 come in time is not written and said so; a write in flight that has not
 answered is said as not confirmed (once, "still running"); none is tried
-again. The 10 s cover waiting for the lock and for each line's turn; a write
+again. The quit takes the lines when it builds its chain, which runs
+later; a line queued in between starts no write of its own but goes to
+the quit's flush, which writes it after the lines it took, in the order
+queued, once no write runs. The flush ends when none is left and no write
+runs, in one step, so no line slips between; a line queued after that, or
+still waiting when the 10 s are over, is not written and is said so
+(#4229). The flush runs even when the quit took nothing. The 10 s cover waiting for the lock and for each line's turn; a write
 or folder call that hangs inside the operating system (a network share that
 stopped answering) is not bounded by them, because the native sink answers
 inside its call and the quit joins its per-project threads. A connection still open
