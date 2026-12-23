@@ -46,6 +46,13 @@ pub fn confine(path: &Path, roots: &[PathBuf]) -> Result<PathBuf, String> {
     }
 }
 
+/// The project path named on the command line, resolved by [`canonical`];
+/// the error names the path as given. A path that does not exist is an
+/// error, never its parent.
+pub fn named_project(path: &Path) -> Result<PathBuf, String> {
+    canonical(path).map_err(|error| format!("{}: {error}", path.display()))
+}
+
 /// `fs::canonicalize` without the `\\?\` prefix Windows adds to a plain drive
 /// path, so keys the app builds from it match the ones it builds itself.
 pub fn canonical(path: &Path) -> std::io::Result<PathBuf> {

@@ -19,18 +19,21 @@ pub enum Which {
 }
 
 /// The project folder whose journals are read: `project` when it is a
-/// folder, a project file's folder otherwise, as the file system names it.
-/// A path that does not exist is an error and never falls back to its
-/// parent.
+/// folder; for a project file, the folder it is named in (the path as
+/// given, so a linked `.snxprj` reads the journal beside the link, not its
+/// target's), the current folder for a bare file name; then resolved as
+/// the file system names it. A path that does not exist is an error and
+/// never falls back to its parent.
 fn journal_folder(project: &Path) -> Result<PathBuf, String> {
-    let real = crate::confine::canonical(project)
-        .map_err(|error| format!("{}: {error}", project.display()))?;
+    let real = crate::confine::named_project(project)?;
     if real.is_dir() {
         return Ok(real);
     }
-    real.parent()
-        .map(Path::to_path_buf)
-        .ok_or_else(|| format!("{} has no folder", project.display()))
+    let named_in = project
+        .parent()
+        .filter(|folder| !folder.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    crate::confine::named_project(named_in)
 }
 
 /// Print the journal of the project `project` (its `.snxprj` or its
