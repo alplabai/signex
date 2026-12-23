@@ -526,6 +526,11 @@ jobs:
     needs: changes
     if: needs.changes.outputs.build == 'true'
     runs-on: ubuntu-latest
+    # No debug info: Linux puts it into every test binary, and all six parts
+    # download the archive of them. A failed test still names its file and
+    # line; only the frames of a backtrace lose theirs.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: none
     steps:
       - uses: actions/checkout@v5
         with:
@@ -631,8 +636,8 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # Six parts: with more, the slowest single test (over 4 minutes) and the
-  # build set the time, and each part holds one of the org's 20 job slots.
+  # Six parts: with more, the build and each part's download of the archive
+  # set the time, and each part holds one of the org's 20 job slots.
   # To change the count, change `part` and `of` together.
   test:
     name: test · workspace · ${{ matrix.part }}/${{ matrix.of }}
