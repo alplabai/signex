@@ -42,12 +42,14 @@ fn resolved(path: &Path) -> Result<PathBuf, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::named_project_folder;
+    use super::{named_project_folder, resolved};
 
     #[test]
     fn a_folder_a_project_file_and_a_missing_path() {
         let dir = tempfile::tempdir().expect("a folder");
-        let real = std::fs::canonicalize(dir.path()).expect("resolves");
+        let real = resolved(dir.path()).expect("resolves");
+        #[cfg(windows)]
+        assert!(!real.display().to_string().starts_with(r"\\?\"));
         let project = dir.path().join("p.snxprj");
         std::fs::write(&project, "").expect("a project file");
 
