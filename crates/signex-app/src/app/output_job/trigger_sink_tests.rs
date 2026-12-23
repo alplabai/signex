@@ -20,6 +20,7 @@ use crate::app::Signex;
 use crate::app::agent::journal::Journal;
 use crate::app::command::CommandOutcome;
 use crate::app::handlers::menu::export::settle;
+use crate::app::output_job::file::write_output_job;
 use crate::configure::PortSet;
 
 /// What the ports were asked, in order.
@@ -204,6 +205,39 @@ fn a_run_before_close_writes_and_then_the_folder_is_released() {
     assert!(bom_in(dir.path()).is_file(), "written");
     let person = Asked::Wrote(OriginClass::Person);
     assert_eq!(asked(&log), [person, Asked::Released]);
+}
+
+/// The same close with a short and a long before-close job: the short one
+/// ends first and does not release the folder under the other, whose files
+/// would be lost.
+#[test]
+fn two_runs_before_close_both_write_before_the_folder_is_released() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let (mut app, log) = noting_app(dir.path());
+    let short = bom_job(|p| p.triggers.before_close = BeforeClose::Always);
+    write_job(dir.path(), &short);
+    let mut long = bom_job(|p| {
+        p.triggers.before_close = BeforeClose::Always;
+        p.folder = Some("out2".into());
+        p.outputs = vec!["PDF".into(), "Netlist".into(), "BOM".into()];
+    });
+    long.outputs.extend([
+        JobOutput::new("PDF", OutputKind::SchematicPdf),
+        JobOutput::new("Netlist", OutputKind::Netlist),
+    ]);
+    write_output_job(&dir.path().join("long.snxout"), &long).expect("the job file");
+    save_main(&mut app, dir.path());
+
+    let task = app.close_active_project();
+    settle(&mut app, task);
+
+    assert!(app.document_state.projects.is_empty(), "closed");
+    let person = Asked::Wrote(OriginClass::Person);
+    let mut every_write = vec![person; 4];
+    every_write.push(Asked::Released);
+    assert_eq!(asked(&log), every_write);
+    let second = dir.path().join("out2").join("ProjectA-bom.csv");
+    assert!(bom_in(dir.path()).is_file() && second.is_file(), "written");
 }
 
 /// The same close with a run that cannot write its package (a file sits
