@@ -5,11 +5,13 @@
 
 use std::path::{Path, PathBuf};
 
+use pcb_geom::{ItemRef, PickKind, layer_mask};
 use signex_drc::{DrcReport, DrcRules, ViolationKind, run as run_drc};
 use signex_types::format::SnxPcb;
 use signex_types::net_class::NetClass;
 use signex_types::pcb::PcbBoard;
 use signex_types::project::parse_project_bytes;
+use uuid::Uuid;
 
 fn real_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../signex-types/tests/corpus/pcb/real")
@@ -110,6 +112,47 @@ fn a_track_moved_to_another_net_shorts_on_every_real_board() {
             "{name}"
         );
     }
+}
+
+/// #4155: the GND solid zone on the bottom copper of linear-regulator
+/// (0.5..35.5 x 0.5..19.5 mm) covers the through-hole pads J1.1 (+5V) and
+/// J2.1 (+3V3), the Gerbers write them inside it: two shorts, nothing else.
+#[test]
+fn the_linear_regulators_solid_gnd_zone_shorts_both_power_header_pins() {
+    let (board, classes) = load("linear-regulator");
+    let rules = DrcRules::for_board(&board, &classes).expect("rules");
+    let report = run_drc(&board, &rules);
+    let uuid = |s: &str| Uuid::parse_str(s).expect("a uuid");
+    let gnd_zone = uuid("5ca1ab1e-0001-4000-8000-00000000002d");
+    let j1_1 = uuid("5ca1ab1e-0001-4000-8000-000000000003");
+    let j2_1 = uuid("5ca1ab1e-0001-4000-8000-000000000017");
+    let net = |name: &str| board.nets.iter().find(|n| n.name == name).unwrap().number;
+    let names_pad = |v: &signex_drc::Violation, id: Uuid| {
+        v.items
+            .iter()
+            .any(|i| matches!(i, ItemRef::Pad { pad, .. } if *pad == id))
+    };
+    let shorts: Vec<_> = report
+        .violations
+        .iter()
+        .filter(|v| v.kind == ViolationKind::Short)
+        .collect();
+    assert_eq!(shorts.len(), 2, "{:?}", report.violations);
+    for (pad, power) in [(j1_1, "+5V"), (j2_1, "+3V3")] {
+        let short = shorts
+            .iter()
+            .find(|v| names_pad(v, pad))
+            .unwrap_or_else(|| panic!("no short on the {power} pin: {shorts:?}"));
+        let zone = ItemRef::Zone {
+            zone: gnd_zone,
+            kind: PickKind::Fills,
+        };
+        assert!(short.items.contains(&zone), "{short:?}");
+        let nets = [short.nets.0, short.nets.1];
+        assert!(nets.contains(&net("GND")) && nets.contains(&net(power)));
+        assert_eq!(short.layers, layer_mask(std::iter::once("BottomCopper")));
+    }
+    assert_eq!(report.count(ViolationKind::Clearance), 0);
 }
 
 #[test]
