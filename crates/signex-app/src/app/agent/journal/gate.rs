@@ -12,6 +12,8 @@ use std::time::{Duration, Instant};
 use signex_io::AppendCutoff;
 
 use super::append::Journal;
+use super::gate_state::{AfterQuit, Count, Cutoffs};
+pub(super) use super::gate_state::{Collected, Lines};
 use super::queue::Queued;
 use crate::app::ProjectId;
 use crate::io_ports::TimeLimit;
@@ -63,43 +65,6 @@ pub(crate) struct Took {
     pub(crate) idle: bool,
 }
 
-/// What runs on the gate: every drain task, close flush and hold, and of
-/// them the holds for a bind, changed together under one lock so the quit
-/// never sees a write hidden behind a hold or a hold taken for a write.
-#[derive(Default)]
-struct Count {
-    all: usize,
-    holds: usize,
-}
-
-/// Where a line not started goes once the quit took the lines (#4229): the
-/// lines it took and each queued after, into the quit's own flush, until
-/// that flush has ended; then nowhere, and it is said as not written. A
-/// close takes its project's lines from here, so each has one owner.
-#[derive(Default)]
-enum AfterQuit {
-    /// No quit has taken the lines: a line starts its own write.
-    #[default]
-    Open,
-    /// The quit took the lines and its flush has not ended: lines collect
-    /// here, in the order queued, for it to write.
-    Collecting(Vec<Collected>),
-    /// The quit's flush has ended: no line is written any more.
-    Closed,
-}
-
-/// A line collected for the quit. It waits for its project's lines with a
-/// lower id: those were counted before it, and no line counted later gets
-/// one. Once the quit's flush runs, a project's lines are offered in id
-/// order, so when a job takes a line each lower one is already collected,
-/// taken (by a drain task, a quit job or a close) or ended, never still to
-/// come.
-pub(super) struct Collected {
-    pub(super) project: ProjectId,
-    pub(super) folder: PathBuf,
-    pub(super) item: Queued,
-}
-
 /// What [`Gate::next_collected`] found.
 pub(super) enum NextCollected {
     /// One project's lines, in id order, and the job that holds them.
@@ -119,28 +84,6 @@ pub(super) enum Offered {
     /// The quit's flush has ended: it is not written, of this journal; its
     /// id.
     Closed(Journal, u64),
-}
-
-pub(super) struct Lines {
-    pub(super) folder: PathBuf,
-    pub(super) pushed: u64,
-    pub(super) written: u64,
-    /// The id given to the last line counted.
-    last_line: u64,
-    /// The ids of its lines counted and not ended: what a mark waits on,
-    /// line by line, so a line queued later cannot stand in for one of
-    /// them (#4230).
-    pub(super) open: BTreeSet<u64>,
-}
-
-/// The cutoff of each project instance's appends, and the one the quit set
-/// for every instance, a later one included.
-#[derive(Default)]
-struct Cutoffs {
-    by_project: HashMap<ProjectId, AppendCutoff>,
-    all: Option<Instant>,
-    /// What drain tasks that ended once the quit began handed to it to say.
-    handed: Vec<String>,
 }
 
 impl Gate {

@@ -27,6 +27,7 @@ pub(crate) mod enqueue;
 pub mod entry;
 pub(crate) mod flush;
 mod gate;
+mod gate_state;
 mod kept;
 pub(crate) mod queue;
 pub mod read;

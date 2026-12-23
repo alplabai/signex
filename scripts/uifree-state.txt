@@ -145,9 +145,9 @@ struct crates/signex-app/src/app/state/ui.rs UiState erc_*,!erc_waive_draft,!erc
 # The agent journal (slice 5a).
 struct crates/signex-app/src/app/agent/journal/queue.rs JournalQueue
 struct crates/signex-app/src/app/agent/journal/queue.rs ProjectQueue
-struct crates/signex-app/src/app/agent/journal/queue.rs Queued
+struct crates/signex-app/src/app/agent/journal/gate_state.rs Queued
 struct crates/signex-app/src/app/agent/journal/gate.rs Gate
-struct crates/signex-app/src/app/agent/journal/gate.rs Lines
+struct crates/signex-app/src/app/agent/journal/gate_state.rs Lines
 struct crates/signex-app/src/app/agent/journal/gate.rs Running
 struct crates/signex-app/src/app/agent/journal/queue.rs JournalMark
 enum crates/signex-app/src/app/agent/journal/append.rs Journal
