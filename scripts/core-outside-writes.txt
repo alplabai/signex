@@ -178,6 +178,11 @@ field admission consents
 #   write, so the count stays 17. The chosen rule profile (`settings.
 #   default_rule_profile`, #4200) is changed only by the `impl DocumentState`
 #   method of app/state/default_rule_profile.rs, so it adds none either.
+# grouping: `settings` fits this group while `undo_depth` is its only field.
+#   A PR that gives CoreSettings a field that is not about history (such as
+#   the autosave interval) revisits the grouping (Hakan, #4199).
+#   `default_rule_profile` (#4200) is such a field: its grouping is open in
+#   #4200.
 # principle: histories are core state (ADR-0006 slice table, #2975).
 group histories 17
 field histories rules_history
