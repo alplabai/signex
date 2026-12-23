@@ -602,7 +602,17 @@ What this does **not** change:
 What stays on the direct file system, each with its reason:
 - *Clear's deletes* and Clear's own checks, for every run. A delete needs the `delete` capability, which no catalog row holds yet. Deleting under `run_output_job`'s `export` would widen its authority (ADR-0008 D7).
 - *The written-files list* (`<data>/signex/output-job-written/`), for every run. It is the person's own data outside every bound root, a `PersonalStore` concern (5e), not an artifact.
-- *Every other export* (the save-dialog exports, the notebook PDF, the block diagram). A person picks their destination anywhere on disk. Maintainer decision A (Hakan 2026-12-19) decides how that is granted: a single file the person explicitly picks in the trusted GUI save dialog may create a one-shot permission bound to that target only, for that export, with no right on its folder, which agent, headless and extension callers cannot inherit; admission, the confine, overwrite and the existing write guards stay. It is not implemented in S3: these exports stay on the direct file system until a later slice.
+- *Exports a command names a path for* (`path=`, `folder=`; the block diagram tab's popover runs one). They keep their own checks until a later slice.
+- *Files made into a folder a person picks* (Fabrication Outputs, Export PNG Pages, the board SVG layers). What a picked folder grants outside the project is not decided.
+
+#### A picked file
+
+Maintainer decision A (Hakan 2026-12-19) decides how an export to a destination anywhere on disk is granted: a single file the person explicitly picks in the trusted GUI save dialog may create a one-shot permission bound to that target only, for that export, with no right on its folder, which agent, headless and extension callers cannot inherit; admission, the confine, overwrite and the existing write guards stay. Slice 5a implements it for every export whose save dialog names one file, the command log's Save log as… included.
+
+- **Who may write.** Admission alone makes the stamp (`Admission::admit_picked_file`), apart from every command row, on the update thread once the dialog has answered. The subject must be allowed to `export` and be a person whose confine reaches the whole store. That is the person in the window: an agent is refused, and so is a headless run, whose person is confined to the project. The stamp issues only `Effect::WritePickedFile` at that one key (`Purpose::PickedFile`); no command stamp issues that effect. The grant is consumed by its one write (`app/picked_file.rs`).
+- **What the port does.** `ArtifactSink::write_picked` opens the file's folder for that one write and keeps no hold on it, so no other effect reaches the folder. The write is the package write's: a temporary file renamed over the target, a file that is there replaced, a link at the name refused and kept (`Failure::LinkAtName`). The folder is not made when it is not there.
+- **What stays.** The dialog's own overwrite question, the `begin_project_write` registration and the refusal while a project folder is being renamed, for the exports that had them.
+- **Open: a volume whose folders keep no stable identity** (`Failure::NoStableIdentity`). Such an export is written directly, as before, in one place (`write_on_volume_without_identity`), until the maintainer decides whether it stays. #4025 refuses to open a project on such a volume and says "There is no weak fallback"; it does not speak of a file picked there.
 
 ### `JournalSink`: the journal append grant
 
