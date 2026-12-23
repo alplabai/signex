@@ -366,8 +366,9 @@ never for later work or for another project, and is then written; one
 quit job per project at a time writes them in that order, and a line
 queued while it runs waits in the same place for the next job. A
 project's lines reach that place in id order (lines taken back for a bind
-wait again in id order across both queues), so a lower line is already
-there or ended when a job takes a higher one. A
+wait again in id order across both queues), so when a job takes a higher
+line a lower one is already there, taken (by a drain task, a quit job or
+a close) or ended, never still to come. A
 project closed meanwhile counts itself running, then takes all of its
 lines not started, those the quit took included, and writes them in its
 close in the order they were queued, so its folder is released only after
