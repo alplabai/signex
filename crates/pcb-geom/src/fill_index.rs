@@ -3,6 +3,7 @@
 //! reads the edges near what it measures, so the cost follows the copper
 //! close to an item, not the size of the fills.
 
+use std::cell::LazyCell;
 use std::collections::BTreeMap;
 
 use rstar::{AABB, RTree, RTreeObject};
@@ -11,7 +12,8 @@ use crate::index::envelope_of;
 use crate::rect::RectNm;
 use crate::region::Polygon;
 use crate::shape::{Shape, closest_on_segment, orientation};
-use crate::shape_gap::Separation;
+use crate::shape_gap::{Separation, cores_separation};
+use crate::shape_overlap::{Core, any_cores_overlap};
 use crate::units::PointNm;
 
 /// A piece of one fill: the fill's place in the list the index was built
@@ -36,6 +38,15 @@ type NearestEdges<'a> = BTreeMap<(usize, usize), (Separation, (&'a Edge, &'a Edg
 impl Edge {
     fn shape(&self) -> Shape {
         Shape::Capsule {
+            a: self.a,
+            b: self.b,
+            radius: 0,
+        }
+    }
+
+    /// The one core of [`Self::shape`].
+    fn core(&self) -> Core {
+        Core::Stadium {
             a: self.a,
             b: self.b,
             radius: 0,
@@ -143,13 +154,15 @@ impl FillIndex {
     ) -> Vec<FillGap> {
         let takes = |fill: usize| self.layers[fill] & layers != 0 && want(fill);
         let query = envelope_of(&shape.aabb().inflate(reach));
+        // Reduced once for all edges: a polygon is split into triangles.
+        let cores = LazyCell::new(|| shape.cores());
         let mut nearest: BTreeMap<usize, (Separation, &Edge)> = BTreeMap::new();
         for edge in self.edges.locate_in_envelope_intersecting(&query) {
             if takes(edge.of.fill) {
                 keep_nearest(
                     &mut nearest,
                     edge.of.fill,
-                    shape.separation(&edge.shape()),
+                    cores_separation(&cores, &[edge.core()]),
                     edge,
                 );
             }
@@ -158,7 +171,7 @@ impl FillIndex {
         let mut gaps: Vec<FillGap> = nearest
             .into_iter()
             .map(|(fill, (gap, edge))| {
-                let touches = shape.overlaps(&edge.shape());
+                let touches = any_cores_overlap(&cores, &[edge.core()]);
                 FillGap {
                     fill,
                     touches,

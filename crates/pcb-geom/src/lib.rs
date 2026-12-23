@@ -48,6 +48,7 @@ mod progress;
 mod ratsnest;
 mod rect;
 mod region;
+mod ring_cross;
 pub mod route;
 mod route_rats;
 mod selection;
