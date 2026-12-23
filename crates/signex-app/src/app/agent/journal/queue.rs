@@ -463,6 +463,8 @@ impl JournalQueue {
         // the lines gone with nothing running.
         let running = Running::enter(&self.gate, project, Vec::new());
         let collected = self.gate.take_collected(project);
+        #[cfg(test)]
+        self.gate.report_took(false, &collected);
         lines.extend(collected.into_iter().map(|line| line.item));
         lines.sort_by_key(|line| line.id);
         // Its lines not ended less those it takes.
@@ -543,9 +545,13 @@ impl JournalQueue {
     }
 
     /// Run `hook` with each line's id before it is offered, and send
-    /// `taken` the ids of each batch the quit's loop takes, for tests.
+    /// `taken` each batch the quit's loop or a close takes, for tests.
     #[cfg(test)]
-    pub(crate) fn watch_offers(&self, hook: super::gate::OfferHook, taken: mpsc::Sender<Vec<u64>>) {
+    pub(crate) fn watch_offers(
+        &self,
+        hook: super::gate::OfferHook,
+        taken: mpsc::Sender<super::gate::Took>,
+    ) {
         *self
             .gate
             .before_offer

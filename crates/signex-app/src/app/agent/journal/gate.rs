@@ -41,14 +41,24 @@ pub(super) struct Gate {
     /// interleaving.
     #[cfg(test)]
     pub(super) before_offer: Mutex<Option<OfferHook>>,
-    /// Told the ids of each batch the quit's loop takes.
+    /// Told each batch the quit's loop or a close takes from the collecting.
     #[cfg(test)]
-    pub(super) taken: Mutex<Option<std::sync::mpsc::Sender<Vec<u64>>>>,
+    pub(super) taken: Mutex<Option<std::sync::mpsc::Sender<Took>>>,
 }
 
 /// A test's hook on each line's id before it is offered.
 #[cfg(test)]
 pub(crate) type OfferHook = Box<dyn FnMut(u64) + Send>;
+
+/// Lines taken from the collecting, for tests: by the quit's loop or a
+/// close, their ids, and whether the gate was idle right after the take
+/// (a quit seeing that may end its flush).
+#[cfg(test)]
+pub(crate) struct Took {
+    pub(crate) by_quit: bool,
+    pub(crate) ids: Vec<u64>,
+    pub(crate) idle: bool,
+}
 
 /// What runs on the gate: every drain task, close flush and hold, and of
 /// them the holds for a bind, changed together under one lock so the quit
@@ -378,6 +388,18 @@ impl Gate {
         jobs.get(&project).map_or(0, |(_, most)| *most)
     }
 
+    /// Tell a watching test that `lines` were taken from the collecting.
+    #[cfg(test)]
+    pub(super) fn report_took(&self, by_quit: bool, lines: &[Collected]) {
+        use crate::ignore::IgnoreResult as _;
+        let taken = (self.taken.lock()).unwrap_or_else(PoisonError::into_inner);
+        if let Some(taken) = taken.as_ref() {
+            let ids = lines.iter().map(|line| line.item.id).collect();
+            let idle = self.is_idle();
+            (taken.send(Took { by_quit, ids, idle })).ignore("the test no longer listens");
+        }
+    }
+
     /// Whether lines wait in the quit's collecting, for tests.
     #[cfg(test)]
     pub(super) fn has_collected(&self) -> bool {
@@ -407,13 +429,7 @@ impl Gate {
                 *lines = rest;
                 mine.sort_by_key(|line| line.item.id);
                 #[cfg(test)]
-                if let Some(taken) =
-                    (self.taken.lock().unwrap_or_else(PoisonError::into_inner)).as_ref()
-                {
-                    use crate::ignore::IgnoreResult as _;
-                    let ids = mine.iter().map(|line| line.item.id).collect();
-                    taken.send(ids).ignore("the test no longer listens");
-                }
+                self.report_took(true, &mine);
                 return NextCollected::Lines(mine);
             }
             // A busy project's job counts as running, so lines left here

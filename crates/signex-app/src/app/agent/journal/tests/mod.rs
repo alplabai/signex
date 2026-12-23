@@ -14,6 +14,7 @@ mod outcome_classes;
 mod queue_wait;
 mod quit_offer_order;
 mod quit_order;
+mod quit_overlap;
 mod quit_owns_lines;
 mod quit_said_once;
 mod rebind;

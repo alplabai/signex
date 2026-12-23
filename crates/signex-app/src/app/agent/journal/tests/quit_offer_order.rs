@@ -7,6 +7,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use super::super::Journal;
+use super::super::gate::Took;
 use super::after_quit_waits::{LIMIT, quit_takes, run_quit};
 use super::rebind::{Scene, edit_line, scene};
 use super::rename_wait::commands_in;
@@ -34,14 +35,14 @@ fn bind_answers_during_the_quit(scene: &mut Scene) -> mpsc::Receiver<Vec<String>
     };
     scene.app.journal_bind_started(project);
     let quit = run_quit(quit_takes(scene));
-    let (taken, told) = mpsc::channel::<Vec<u64>>();
+    let (taken, told) = mpsc::channel::<Took>();
     let mut e3_offered = false;
     let hook = move |id: u64| {
         if id == e3 {
             e3_offered = true;
         } else if id == a2 && e3_offered {
-            while let Ok(batch) = told.recv_timeout(LIMIT) {
-                if batch.contains(&e3) {
+            while let Ok(took) = told.recv_timeout(LIMIT) {
+                if took.by_quit && took.ids.contains(&e3) {
                     break;
                 }
             }
