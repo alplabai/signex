@@ -7,9 +7,8 @@
 //! again. See
 //! `docs/AGENT_JOURNALS.md`, "Writing".
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::append::Journal;
@@ -73,18 +72,15 @@ impl QuitFlush {
         let deadline = TimeLimit::starting(limit);
         self.gate.cut_all(appends_stop(&deadline, limit));
         let (gate, deadline_ref) = (&self.gate, &deadline);
-        let busy = Mutex::new(HashSet::new());
         let answers = Mutex::new(Vec::new());
         let mut said = Vec::new();
         let mut timed_out = with_side_jobs(|side| {
             loop {
-                let is_busy = |project| lock(&busy).contains(&project);
-                match gate.next_collected(deadline_ref, is_busy) {
-                    NextCollected::Lines(lines) => {
+                match gate.next_collected(deadline_ref) {
+                    NextCollected::Lines(job, lines) => {
                         let unstarted: Vec<_> = (lines.iter())
                             .map(|line| (line.folder.clone(), line.item.journal))
                             .collect();
-                        let job = QuitJob::enter(gate, &busy, &lines);
                         let started = side.spawn(&answers, move || {
                             let said = write_batch(gate, lines, deadline_ref, limit);
                             drop(job);
@@ -147,50 +143,6 @@ impl QuitFlush {
     pub(crate) fn and(self, other: Self) -> Self {
         debug_assert!(Arc::ptr_eq(&self.gate, &other.gate), "a gate of its own");
         self
-    }
-}
-
-/// The lock on the set of projects with a quit job running.
-fn lock(busy: &Mutex<HashSet<ProjectId>>) -> MutexGuard<'_, HashSet<ProjectId>> {
-    busy.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// One project's quit job, from before its thread starts until it ends,
-/// run or dropped unrun: its project busy, its lines counted running, so a
-/// panic or a thread refused ends them too.
-struct QuitJob<'a> {
-    busy: &'a Mutex<HashSet<ProjectId>>,
-    project: ProjectId,
-    /// Dropped after the project is no longer busy, so the quit's loop
-    /// wakes to a project it may start again.
-    _running: Running,
-    #[cfg(test)]
-    gate: Arc<Gate>,
-}
-
-impl<'a> QuitJob<'a> {
-    /// The job for `lines`, one project's, not empty.
-    fn enter(gate: &Arc<Gate>, busy: &'a Mutex<HashSet<ProjectId>>, lines: &[Collected]) -> Self {
-        let project = lines[0].project;
-        lock(busy).insert(project);
-        #[cfg(test)]
-        gate.count_quit_job(project, true);
-        let ids = lines.iter().map(|line| line.item.id).collect();
-        Self {
-            busy,
-            project,
-            _running: Running::enter(gate, project, ids),
-            #[cfg(test)]
-            gate: Arc::clone(gate),
-        }
-    }
-}
-
-impl Drop for QuitJob<'_> {
-    fn drop(&mut self) {
-        #[cfg(test)]
-        self.gate.count_quit_job(self.project, false);
-        lock(self.busy).remove(&self.project);
     }
 }
 

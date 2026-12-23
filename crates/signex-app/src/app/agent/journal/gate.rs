@@ -4,7 +4,7 @@
 //! stop at (#4223). What the quit, a close and a commit's mark
 //! wait on. See `docs/AGENT_JOURNALS.md`, "Writing".
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -34,6 +34,9 @@ pub(super) struct Gate {
     pub(super) kept: super::kept::Kept,
     /// The lines waiting for their bind, and the holds they keep.
     pub(super) bind_waits: super::bind_waits::BindWaits,
+    /// The projects a quit job runs for, shared by every quit flush on
+    /// this gate.
+    quit_busy: Mutex<HashSet<ProjectId>>,
     /// Per project: the quit's jobs alive now, and the most alive at once.
     #[cfg(test)]
     quit_jobs: Mutex<HashMap<ProjectId, (usize, usize)>>,
@@ -89,7 +92,8 @@ enum AfterQuit {
 /// lower id: those were counted before it, and no line counted later gets
 /// one. Once the quit's flush runs, a project's lines are offered in id
 /// order, so when a job takes a line each lower one is already collected,
-/// taken (by a job or a close) or ended, never still to come.
+/// taken (by a drain task, a quit job or a close) or ended, never still to
+/// come.
 pub(super) struct Collected {
     pub(super) project: ProjectId,
     pub(super) folder: PathBuf,
@@ -98,7 +102,8 @@ pub(super) struct Collected {
 
 /// What [`Gate::next_collected`] found.
 pub(super) enum NextCollected {
-    Lines(Vec<Collected>),
+    /// One project's lines, in id order, and the job that holds them.
+    Lines(QuitJob, Vec<Collected>),
     /// The collecting has ended.
     Closed,
     /// The time ran out with a write still running.
@@ -408,29 +413,31 @@ impl Gate {
     }
 
     /// Wait, within `deadline`, for lines collected for the quit of a
-    /// project with no quit job running (`busy` false), and take that
-    /// project's, in id order. A busy project's lines stay, so a close can
-    /// still take them. None collected and no write running: the
-    /// collecting ends here, in one step, so no line can come in between.
-    pub(super) fn next_collected(
-        &self,
-        deadline: &TimeLimit,
-        busy: impl Fn(ProjectId) -> bool,
-    ) -> NextCollected {
+    /// project with no quit job running, of this flush or another quit's on
+    /// the same gate, and take that project's, in id order, with their job:
+    /// the project busy and its lines running in the step that takes them.
+    /// A busy project's lines stay, so a close can still take them. None
+    /// collected and no write running: the collecting ends here, in one
+    /// step, so no line can come in between.
+    pub(super) fn next_collected(self: &Arc<Self>, deadline: &TimeLimit) -> NextCollected {
         let mut after = (self.after_quit.lock()).unwrap_or_else(PoisonError::into_inner);
         loop {
             let AfterQuit::Collecting(lines) = &mut *after else {
                 return NextCollected::Closed;
             };
-            if let Some(project) = (lines.iter().map(|line| line.project)).find(|p| !busy(*p)) {
+            let busy = (self.quit_busy.lock()).unwrap_or_else(PoisonError::into_inner);
+            let free = (lines.iter().map(|line| line.project)).find(|p| !busy.contains(p));
+            drop(busy);
+            if let Some(project) = free {
                 let (mut mine, rest): (Vec<_>, _) = std::mem::take(lines)
                     .into_iter()
                     .partition(|line| line.project == project);
                 *lines = rest;
                 mine.sort_by_key(|line| line.item.id);
+                let job = QuitJob::enter(self, project, &mine);
                 #[cfg(test)]
                 self.report_took(true, &mine);
-                return NextCollected::Lines(mine);
+                return NextCollected::Lines(job, mine);
             }
             // A busy project's job counts as running, so lines left here
             // never meet an idle gate.
@@ -528,5 +535,46 @@ impl Drop for Running {
     fn drop(&mut self) {
         self.gate.lines_ended(self.project, &self.lines);
         self.gate.leave_as(self.hold);
+    }
+}
+
+/// One project's quit job, from the step that takes its lines until it
+/// ends, run or dropped unrun: its project busy for every quit flush on the
+/// gate, its lines counted running, so a panic or a thread refused ends
+/// them too.
+pub(super) struct QuitJob {
+    /// Dropped after the project is no longer busy, so a quit's loop wakes
+    /// to a project it may start again.
+    running: Running,
+}
+
+impl QuitJob {
+    /// Called under the `after_quit` lock, so no quit sees the lines gone
+    /// before they count.
+    fn enter(gate: &Arc<Gate>, project: ProjectId, lines: &[Collected]) -> Self {
+        (gate
+            .quit_busy
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner))
+        .insert(project);
+        #[cfg(test)]
+        gate.count_quit_job(project, true);
+        let ids = lines.iter().map(|line| line.item.id).collect();
+        Self {
+            running: Running::enter(gate, project, ids),
+        }
+    }
+}
+
+impl Drop for QuitJob {
+    fn drop(&mut self) {
+        let (gate, project) = (&self.running.gate, self.running.project);
+        #[cfg(test)]
+        gate.count_quit_job(project, false);
+        (gate
+            .quit_busy
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner))
+        .remove(&project);
     }
 }
