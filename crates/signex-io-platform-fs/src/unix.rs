@@ -24,8 +24,8 @@ use std::path::{Path, PathBuf};
 use crate::files::WriteOpen;
 use crate::handle::openat;
 use crate::root::{
-    Entry, Parent, Root, TEMP_ATTEMPTS, Unwritten, WriteWarning, Written, before_land, before_mode,
-    permission_copy_fault, temp_created, temp_name,
+    Entry, Landing, Parent, Root, TEMP_ATTEMPTS, Unwritten, WriteWarning, Written, before_land,
+    before_mode, permission_copy_fault, temp_created, temp_name,
 };
 use crate::{ConfineError, RenameLanding};
 
@@ -390,8 +390,8 @@ pub(crate) fn entry(folder: &Folder, name: &OsStr) -> Result<Entry, ConfineError
 }
 
 /// Write `bytes` to `name` in `folder` (found at `path`) through a temporary
-/// file: renamed over the name, or with `new` put in by a create-only
-/// primitive (`link_new`). The held folder is checked to be still at `path`
+/// file: renamed over the name, or for [`Landing::New`] put in by a
+/// create-only primitive (`link_new`). The held folder is checked to be still at `path`
 /// right before it lands; a move after that check still lands the file in
 /// the moved folder (module doc, B6).
 pub(crate) fn write(
@@ -400,7 +400,7 @@ pub(crate) fn write(
     path: &Path,
     name: &OsStr,
     bytes: &mut dyn io::Read,
-    new: bool,
+    landing: Landing,
 ) -> Result<Written, Unwritten> {
     let target = c_name(name)?;
     let mut notes = Vec::new();
@@ -421,7 +421,13 @@ pub(crate) fn write(
         }
         // Permission bits only: setuid, setgid and sticky are never carried
         // onto bytes this write made.
-        Some(stat) => Some(FinalMode::Kept(u32::from(stat.st_mode & 0o777))),
+        Some(stat) => {
+            let bits = u32::from(stat.st_mode & 0o777);
+            Some(match landing {
+                Landing::ReplaceWhereModesAreFixed => FinalMode::KeptOrNarrower(bits),
+                Landing::Replace | Landing::New => FinalMode::Kept(bits),
+            })
+        }
         None => match default_mode(folder, name, &mut notes) {
             Ok(mode) => Some(FinalMode::Default(mode)),
             Err(cause) => {
@@ -432,7 +438,7 @@ pub(crate) fn write(
     };
     let temp = write_temp(folder, name, bytes, mode, &mut notes, &mut warnings)?;
     let landed = still_in_place(root, folder, path).and_then(|()| {
-        if new {
+        if landing == Landing::New {
             link_new(folder, temp.name(), &target)
         } else {
             rename_at(folder, temp.name(), &target)
@@ -465,6 +471,9 @@ pub(crate) fn write(
 enum FinalMode {
     /// The replaced file's mode: given, or the replace is refused.
     Kept(u32),
+    /// [`Self::Kept`], but where the volume refuses to set a mode the one
+    /// the new file has stands when it is no wider, with a warning.
+    KeptOrNarrower(u32),
     /// What a plain create in the folder gives: given, or the new file stays
     /// owner-only with a warning.
     Default(u32),
@@ -483,17 +492,50 @@ fn give_mode(
     let Some(mode) = mode else {
         return Ok(());
     };
-    let (FinalMode::Kept(bits) | FinalMode::Default(bits)) = mode;
+    let (FinalMode::Kept(bits) | FinalMode::KeptOrNarrower(bits) | FinalMode::Default(bits)) = mode;
     let given = permission_copy_fault()
         .and_then(|()| file.set_permissions(std::fs::Permissions::from_mode(bits)));
     match (mode, given) {
         (_, Ok(())) => Ok(()),
-        (FinalMode::Kept(_), Err(error)) => Err(ConfineError::PermissionsNotKept(error)),
+        (FinalMode::KeptOrNarrower(_), Err(error)) if volume_refuses_modes(&error) => {
+            if !is_no_wider(file, bits)? {
+                return Err(ConfineError::PermissionsNotKept(io::Error::other(
+                    "the volume sets no permissions, and the new file would be open to more people than the old one",
+                )));
+            }
+            warnings.push(WriteWarning::ModeNotKept(error));
+            Ok(())
+        }
+        (FinalMode::Kept(_) | FinalMode::KeptOrNarrower(_), Err(error)) => {
+            Err(ConfineError::PermissionsNotKept(error))
+        }
         (FinalMode::Default(_), Err(error)) => {
             warnings.push(WriteWarning::LeftPrivate(ConfineError::Io(error)));
             Ok(())
         }
     }
+}
+
+/// Whether a failed mode change of a file this write made is the volume
+/// saying it sets no modes, not a failure of the storage.
+fn volume_refuses_modes(error: &io::Error) -> bool {
+    const REFUSALS: [i32; 6] = [
+        libc::EPERM,
+        libc::EACCES,
+        libc::ENOSYS,
+        libc::ENOTSUP,
+        libc::EOPNOTSUPP,
+        libc::EINVAL,
+    ];
+    error
+        .raw_os_error()
+        .is_some_and(|code| REFUSALS.contains(&code))
+}
+
+/// Whether the mode `file` has now lets nobody do more than `bits` does.
+fn is_no_wider(file: &File, bits: u32) -> Result<bool, ConfineError> {
+    let has = file.metadata().map_err(ConfineError::from_io)?;
+    Ok(has.permissions().mode() & 0o777 & !bits == 0)
 }
 
 /// The mode a plain create of a file in `folder` gives (the umask and the

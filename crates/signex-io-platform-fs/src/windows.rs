@@ -58,7 +58,7 @@ use windows_sys::Wdk::Storage::FileSystem::{
 
 use crate::files::WriteOpen;
 use crate::root::{
-    Entry, Parent, Root, TEMP_ATTEMPTS, Unwritten, Written, before_hold, before_land,
+    Entry, Landing, Parent, Root, TEMP_ATTEMPTS, Unwritten, Written, before_hold, before_land,
     before_reopen, permission_copy_fault, temp_created, temp_name,
 };
 use crate::windows_dacl::Dacl;
@@ -535,8 +535,9 @@ pub(crate) fn write(
     _path: &Path,
     name: &OsStr,
     bytes: &mut dyn io::Read,
-    new: bool,
+    landing: Landing,
 ) -> Result<Written, Unwritten> {
+    let new = landing == Landing::New;
     let mut notes = Vec::new();
     let (dacl, target) = if new {
         (None, name.to_os_string())

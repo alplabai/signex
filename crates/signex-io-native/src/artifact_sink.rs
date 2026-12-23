@@ -32,7 +32,7 @@ impl NativeArtifactSink {
 
     fn write_now(&self, scope: &EffectScope, write: &ArtifactWrite) -> ArtifactOutcome {
         let scoped = self.fs.for_write_or_unbound(scope, &write.key)?;
-        land(scoped.root(), scoped.path(), write)
+        land(scoped.root(), scoped.path(), write, Landing::Replace)
     }
 
     fn make_folder_now(&self, scope: &EffectScope, folder: &StoreKey) -> ArtifactOutcome {
@@ -72,7 +72,8 @@ fn write_picked_now(scope: &EffectScope, write: &ArtifactWrite) -> ArtifactOutco
     let path = path_of(&write.key).ok_or(Failure::UnsupportedKey)?;
     let folder = path.parent().ok_or(Failure::UnsupportedKey)?;
     let root = Root::open(folder).map_err(picked_folder_failure)?;
-    land(&root, &path, write)
+    // The person may pick on a network volume that sets no modes.
+    land(&root, &path, write, Landing::ReplaceWhereModesAreFixed)
 }
 
 /// Why the folder of a picked file cannot be opened.
@@ -84,10 +85,9 @@ fn picked_folder_failure(error: ConfineError) -> Failure {
     }
 }
 
-/// Land `write` at `path` beneath `root`: a file there is replaced, a link
-/// refused.
-fn land(root: &Root, path: &Path, write: &ArtifactWrite) -> ArtifactOutcome {
-    match root.write(path, &write.bytes, Landing::Replace, Links::Refuse) {
+/// Land `write` at `path` beneath `root` as `landing` says, a link refused.
+fn land(root: &Root, path: &Path, write: &ArtifactWrite, landing: Landing) -> ArtifactOutcome {
+    match root.write(path, &write.bytes, landing, Links::Refuse) {
         Ok(written) => {
             for note in &written.notes {
                 tracing::warn!(key = %write.key, "after the output was written: {note}");

@@ -1,11 +1,56 @@
 //! A file picked in a save dialog, written through the app's own route: it
 //! lands anywhere for the window's person, and a link at its name is kept.
 
+use signex_io::{
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, ProbeOutcome, Reply,
+    StoreKey,
+};
+
 use crate::app::Signex;
 
 fn window_app() -> Signex {
     let (app, _boot) = Signex::new();
     app
+}
+
+/// The sink on a volume whose folders keep no stable identity (FAT, exFAT,
+/// some network shares on Windows): every call says so.
+struct NoIdentitySink;
+
+impl ArtifactSink for NoIdentitySink {
+    fn write(&self, _: &EffectScope, _: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
+        reply.send(Err(Failure::NoStableIdentity));
+    }
+
+    fn write_picked(&self, _: &EffectScope, _: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
+        reply.send(Err(Failure::NoStableIdentity));
+    }
+
+    fn make_folder(&self, _: &EffectScope, _: StoreKey, reply: Reply<ArtifactOutcome>) {
+        reply.send(Err(Failure::NoStableIdentity));
+    }
+
+    fn probe(&self, _: &EffectScope, _: StoreKey, reply: Reply<ProbeOutcome>) {
+        reply.send(Err(Failure::NoStableIdentity));
+    }
+}
+
+/// An export picked on a USB stick or such a share still lands, by the
+/// maintainer decision of 2026-12-23.
+#[test]
+fn a_file_picked_on_a_volume_without_identity_still_lands() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let picked = dir.path().join("report.csv");
+    std::fs::write(&picked, b"old").expect("an old report");
+    let mut app = window_app();
+    let ports =
+        crate::configure::native::native_ports().with_artifact_sink(Box::new(NoIdentitySink));
+    app.configure_ports(ports).expect("every port is there");
+
+    let written = app.admit_picked_file(&picked).write(b"new");
+
+    assert_eq!(written, Ok(()));
+    assert_eq!(std::fs::read(&picked).expect("read"), b"new");
 }
 
 #[test]
