@@ -8,8 +8,9 @@
 //! The real `Stock.snxlib`: STOCK-IC_Generic's default footprint is SOIC-8,
 //! STOCK-Q_NPN's is SOT-23, STOCK-Conn_2x05's is PinHeader-2x05.
 //!
-//! The last test reads every committed stock land with more than two pads
-//! and checks its numbering against the kind declared for it in [`TURNS`].
+//! `every_stock_land_with_more_than_two_pads_is_numbered_as_seen_from_the_top`
+//! reads every committed stock land with more than two pads and checks its
+//! numbering against the kind declared for it in [`TURNS`].
 
 use std::path::{Path, PathBuf};
 
