@@ -464,8 +464,8 @@ In short:
   `ci:macos`, not on trunk pushes; `check · macos-latest` still runs on every
   PR. When a PR touches platform code (window chrome, keymaps, file paths,
   `cfg(target_os)` code), add the label, then "Re-run all jobs" (or push).
-- PRs merge through the **merge queue**, which squashes: one logical change,
-  one commit.
+- PRs are **squash-merged directly** (there is no merge queue): one logical
+  change, one commit.
 - A merge waits until the trunk run of the previous merge has finished
   green, so a red trunk is always traced to one merge (#3337).
 

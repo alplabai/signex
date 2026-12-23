@@ -34,8 +34,8 @@ main   ← tested, releasable baseline. Tags are cut here. Protected.
 | Approval of the most recent push   | No | Yes |
 | Conversations resolved             | Yes | Yes |
 | Required status checks, branch up to date | Yes (below) | Yes (below) |
-| Merge queue                        | Yes, squash | No |
-| Allowed merge methods              | merge, squash (the queue squashes) | merge only |
+| Merge queue                        | No (off since 2026-12-22) | No |
+| Allowed merge methods              | merge, squash (PRs are squash-merged) | merge only |
 | Force-push / deletion              | **Forbidden** | **Forbidden** |
 | Bypass                             | Organization admins (always) | One named user (always) |
 
@@ -55,7 +55,7 @@ Branch protection requires exactly three status contexts on both branches:
   ruleset edit.
 - `license guard · clean-room` (`.github/workflows/license-guard.yml`) — the
   case-insensitive grep for GPL-tool-shaped names under `crates/` and the other
-  clean-room checks. It also runs on the merge queue.
+  clean-room checks.
 - `PR-description self-declaration` (`.github/workflows/pr-license-declaration.yml`)
   — the license-compliance block is present and does not admit a license-gated
   source.
@@ -92,10 +92,11 @@ lints (the whole `correctness` group), and every warn-level lint through
 
 ## Merge method
 
-- **Feature / fix branch → `trunk`**: through the **merge queue**, which
-  squashes (one PR = one trunk commit). The queue builds the merge group with
-  all checks (`ALLGREEN`), with at most 2 entries building and 5 merging at a
-  time and a 60-minute check timeout.
+- **Feature / fix branch → `trunk`**: **squash-merged directly** (one PR =
+  one trunk commit), once the required checks are green on a branch that is
+  up to date with `trunk` (strict). There is no merge queue since 2026-12-22;
+  the workflows keep their `merge_group` triggers, so it can be turned back on
+  in the ruleset alone.
 - **`trunk` → `main`** (release gate): **merge commit (`--no-ff`)**, crossed
   only after `trunk` is green and tested. Tags are then cut on `main`.
 - **Never** a plain fast-forward that erases the branch boundary on a
@@ -149,8 +150,7 @@ sections below describe the same state in prose.
   separate approval. Merge methods `merge` and `squash`.
 - Status checks (strict, so the branch must be up to date): `ci · required`,
   `license guard · clean-room`, `PR-description self-declaration`.
-- Merge queue: method `SQUASH`, grouping `ALLGREEN`, min 1 / max 5 entries to
-  merge, max 2 to build, 60-minute check timeout.
+- No merge queue (removed 2026-12-22); PRs are squash-merged directly.
 - Bypass: the Organization admin role, always.
 
 ### `main-protection`
@@ -166,9 +166,10 @@ sections below describe the same state in prose.
 
 - `main` may warrant **2** approvals once the team grows; `trunk` stays at 1
   for velocity.
-- Set `strict` (up-to-date) off if rebase-before-merge friction outweighs the
-  safety on a small team; the merge queue already tests each entry on top of
-  the queue ahead of it.
+- Keep `strict` (up-to-date) on: with no merge queue it is the only setting
+  that makes a PR's CI run on top of the current `trunk`. Turning it off
+  would leave nothing that tests a PR against the latest `trunk`, so it is
+  best paired with turning the merge queue back on.
 - To require the entire License-Guard suite as separate contexts, add each
   guard job name to the required list; today `license guard · clean-room` is
   the only context from that workflow.

@@ -626,7 +626,7 @@ a pointer or an empty corpus instead.
   `SIGNEX_REQUIRE_ROUTING_CORPUS=1`, so a board left as a pointer fails the
   long runs too. `test · workspace` fetches
   them from a `.git/lfs` cache keyed on the boards' object ids, and sets
-  `SIGNEX_REQUIRE_ROUTING_CORPUS=1`, on pushes, the merge queue and on a PR
+  `SIGNEX_REQUIRE_ROUTING_CORPUS=1`, on pushes and on a PR
   that changes the corpus, `signex-types`, `pcb-geom` or the routing tests.
 
 ## Differential Pair Routing and Multi-Route

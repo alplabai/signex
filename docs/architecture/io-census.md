@@ -542,15 +542,16 @@ check on a base that passes it.
 baseline line; git merges the identical edit cleanly, and the tree then holds
 fewer sites than the line (each PR removed one). The gate fails only on
 growth, against the base's baseline and above this baseline, so that is a
-notice, not a failure, and the merge queue does not eject the second PR. The
+notice, not a failure, and the second PR still passes the gate. The
 next PR that runs `--generate` (or a scheduled one) lowers the line. The
 slack is no room for new calls: with `--no-growth`, each total is also
 capped at the lower of the base's baseline line and the total the census
 finds on the base's tree (with this change's rules, under the base's own
 shell-own list, moved by the scope delta below),
 so a PR that adds a call where an earlier PR left slack fails, with the
-function named. Each queued PR's base is its own merge-group base, so two
-PRs that each lower a total still pass.
+function named. The second PR is brought up to date with `trunk` before it
+merges (the strict check), so its base already holds the identical lowered
+line, and two PRs that each lower a total still pass.
 
 **The scope delta** (#3999, ruling of 2026-12-18). When a change edits
 `shell-own.txt`, the base is counted twice per total (crate and kind,
@@ -591,7 +592,7 @@ CI installs ast-grep 0.51.3 (`.github/workflows/ci.yml`); another grammar
 version can change the counts, so the script warns when `ast-grep --version`
 differs, and a local run should use the same version.
 
-**On every run (PRs, the merge queue, trunk pushes): Linux** (*decided
+**On every run (PRs and trunk pushes): Linux** (*decided
 2026-12-05*, Hakan: the per-PR cost of three OSes and a base run was too
 high). `check · ubuntu-latest` collects the Linux facts (the workspace and
 the cell worker) of the base and of the head, uploads the head's as
@@ -603,8 +604,8 @@ part of `check`, so `ci · required` stands for it.
   the base's tree and trunk's commit has the head's census rules, lint and
   `dylint.toml` (`verify_facts.sh --same-rules-as`; no lint run at all, the
   common case for a PR). Otherwise (a change to the rules, the lint or its
-  config; a merge-queue entry after the first; a base whose trunk run is not
-  done or not green) the base is checked out in place and linted with
+  config; a base whose trunk run is not done or not green, as when a PR's
+  run starts right after another PR merged) the base is checked out in place and linted with
   the head's tools and shell-own list (`IO_CENSUS_SHELL_OWN`) and `--reuse`
   of trunk's facts, so only the crates that differ between trunk's facts
   and the base are linted. Without usable trunk facts that is a full run.
@@ -662,8 +663,9 @@ the census's name listing), cold about 100 s plus dependencies. On a CI
 runner (4 cores) expect per PR, Linux only: warm cache about 2 to 4 min
 (the nightly download, the base's facts from trunk with no lint run, the
 head's lint run, the census's head and base runs), plus about 1 to 2 min
-when the base's facts must be linted (a merge-queue entry after the first;
-only the crates that differ from trunk's facts), cold about 10 to 15 min
+when the base's facts must be linted (a change to the rules, the lint or its
+config, or a base whose trunk run is not done or not green; only the crates
+that differ from trunk's facts), cold about 10 to 15 min
 (the nightly download, every dependency checked once with the nightly).
 Every run also rebuilds the dylint driver (`~/.dylint_drivers` is not
 cached); it builds into the cached target directory, so a warm run redoes
