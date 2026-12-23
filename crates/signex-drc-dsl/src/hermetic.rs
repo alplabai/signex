@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde_json::{Map, Value, json};
 use signex_drc::{
-    BodyModels, CheckParts, CheckScope, DrcReport, DrcRules, Earlier, LimitKind, OneWorker, Workers,
+    BodyModels, CheckParts, CheckScope, DrcReport, DrcRules, Known, LimitKind, OneWorker, Workers,
 };
 use signex_erc::rule_source::{self, RuleSource};
 use signex_i18n_ids::{MessageRenderer, Translatable};
@@ -123,7 +123,8 @@ pub fn check_report_in_memory<R: MessageRenderer + ?Sized>(
     i18n: &R,
     workers: &dyn Workers,
 ) -> Result<CheckReport, String> {
-    check_report_after(None, board, rules, path, i18n, workers).map(|checked| checked.report)
+    check_report_after(Known::default(), board, rules, path, i18n, workers)
+        .map(|checked| checked.report)
 }
 
 /// A report, and what the check of the board after the next edit can start
@@ -134,17 +135,18 @@ pub struct CheckedReport {
     pub scope: CheckScope,
 }
 
-/// [`check_report_in_memory`], starting from the check of the board before
-/// an edit when that is sound (#4139): the same report.
+/// [`check_report_in_memory`], starting from what is `known`: the check of
+/// the board before an edit when that is sound, and the board's own fills
+/// and ratsnest (#4139). The same report.
 pub fn check_report_after<R: MessageRenderer + ?Sized>(
-    earlier: Option<Earlier<'_>>,
+    known: Known<'_>,
     board: &PcbBoard,
     rules: &DrcRules,
     path: &str,
     i18n: &R,
     workers: &dyn Workers,
 ) -> Result<CheckedReport, String> {
-    let checked = signex_drc::run_after(earlier, board, rules, &BodyModels::new(), workers)
+    let checked = signex_drc::run_known(known, board, rules, &BodyModels::new(), workers)
         .map_err(|e| e.to_string())?;
     let report = signex_drc::findings::check_report(
         &checked.report,

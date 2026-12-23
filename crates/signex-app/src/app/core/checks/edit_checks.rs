@@ -10,7 +10,8 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use signex_drc::{DrcRules, Earlier};
+use pcb_geom::{RatLine, ZoneFills};
+use signex_drc::{Drawn, DrcRules, Earlier};
 use signex_drc_dsl::hermetic::CheckedReport;
 use signex_types::check::CheckReport;
 use signex_types::pcb::PcbBoard;
@@ -79,6 +80,24 @@ impl CheckedBoard {
     /// baseline (#4141, #4158).
     fn is_reusable(&self) -> bool {
         self.report().kept_baseline().is_reuse_eligible()
+    }
+}
+
+/// A board and the pour fills and ratsnest its view made of it.
+pub(crate) struct DrawnBoard {
+    pub(crate) board: Arc<PcbBoard>,
+    pub(crate) fills: Arc<ZoneFills>,
+    pub(crate) lines: Vec<RatLine>,
+}
+
+impl DrawnBoard {
+    /// The fills and ratsnest for the check of `board`; `None` when they are
+    /// of another board.
+    pub(crate) fn of(&self, board: &PcbBoard) -> Option<Drawn<'_>> {
+        (*self.board == *board).then_some(Drawn {
+            fills: &self.fills,
+            lines: &self.lines,
+        })
     }
 }
 
@@ -153,6 +172,17 @@ mod tests {
         assert!(!kept.is_of(Path::new("a"), &rules(&same), &other));
         assert!(!kept.is_of(Path::new("a"), &rules(&other), &same));
         assert!(!kept.is_of(Path::new("b"), &rules(&same), &same));
+    }
+
+    #[test]
+    fn a_views_fills_and_ratsnest_are_for_a_check_of_its_own_board_only() {
+        let drawn = DrawnBoard {
+            board: Arc::new(board(0.2)),
+            fills: Arc::default(),
+            lines: Vec::new(),
+        };
+        assert!(drawn.of(&board(0.2)).is_some());
+        assert!(drawn.of(&board(0.3)).is_none());
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! The check of a board, in full or from the check of the board before an
 //! edit (#4139), and how two pieces of copper are measured.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use signex_types::pcb::PcbBoard;
@@ -8,8 +9,8 @@ use uuid::Uuid;
 
 use pcb_geom::{
     BoardIndex, CheckedCopper, CopperItem, FillPlan, ItemRef, MissingFills, OneWorker, PointNm,
-    Rejected, Workers, ZoneFills, both_on, checked_copper, ratsnest_with_copper, zone_fills,
-    zone_fills_after_on,
+    RatLine, Rejected, Workers, ZoneFills, both_on, checked_copper, ratsnest_with_copper,
+    zone_fills, zone_fills_after_on, zones_affected_by,
 };
 
 use super::near::{midpoint, overlap_centre};
@@ -30,6 +31,22 @@ pub struct Earlier<'a> {
     pub board: &'a PcbBoard,
     pub rules: &'a DrcRules,
     pub parts: &'a CheckParts,
+}
+
+/// The pour fills and the ratsnest of the very board to check, made already
+/// for its view: [`zone_fills`] of it and [`pcb_geom::ratsnest_with_fills`]
+/// through them.
+#[derive(Debug, Clone, Copy)]
+pub struct Drawn<'a> {
+    pub fills: &'a ZoneFills,
+    pub lines: &'a [RatLine],
+}
+
+/// What a check can take instead of making it (#4139).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Known<'a> {
+    pub earlier: Option<Earlier<'a>>,
+    pub drawn: Option<Drawn<'a>>,
 }
 
 /// How much of a check [`run_after`] ran.
@@ -81,7 +98,7 @@ pub fn run_with_bodies(
         fills: zone_fills(board),
         pairs: copper_pairs::all(&copper, rules, &net_tie_footprints(board)),
     };
-    check_parts(board, rules, models, copper, &parts, &OneWorker)
+    check_parts(board, rules, models, copper, &parts, None, &OneWorker)
 }
 
 /// [`run_with_bodies`], its independent parts run on `workers` (#4138): the
@@ -114,37 +131,67 @@ pub fn run_after(
     models: &crate::BodyModels,
     workers: &dyn Workers,
 ) -> Result<Checked, MissingFills> {
+    let known = Known {
+        earlier,
+        drawn: None,
+    };
+    run_known(known, board, rules, models, workers)
+}
+
+/// [`run_after`], which also takes the fills and the ratsnest the board's
+/// view made already.
+///
+/// # Errors
+///
+/// As [`run_on`].
+pub fn run_known(
+    known: Known<'_>,
+    board: &PcbBoard,
+    rules: &DrcRules,
+    models: &crate::BodyModels,
+    workers: &dyn Workers,
+) -> Result<Checked, MissingFills> {
     let copper = checked_copper(board);
     let ties = net_tie_footprints(board);
-    let local = (earlier.ok_or(FullCheck::NoEarlier))
-        .and_then(|earlier| parts_after(earlier, board, rules, &copper, &ties, workers));
-    let (parts, scope) = match local {
-        Ok(parts) => (parts?, CheckScope::Local),
+    let from = (known.earlier.ok_or(FullCheck::NoEarlier))
+        .and_then(|earlier| comparable(earlier, board, rules, &ties));
+    let refilled = |earlier: &Earlier<'_>| {
+        zone_fills_after_on(earlier.board, &earlier.parts.fills, board, workers)
+    };
+    let fills = match (known.drawn, &from) {
+        (Some(drawn), _) => drawn.fills.clone(),
+        (None, Ok(earlier)) => {
+            refilled(earlier).unwrap_or_else(|| FillPlan::new(board).fill_on(workers))?
+        }
+        (None, Err(_)) => FillPlan::new(board).fill_on(workers)?,
+    };
+    let (pairs, scope) = match from {
+        Ok(earlier) => {
+            let (before, found) = (checked_copper(earlier.board), &earlier.parts.pairs);
+            let pairs = copper_pairs::after(&before, found, &copper, rules, &ties);
+            (pairs, CheckScope::Local)
+        }
         Err(why) => {
-            let parts = CheckParts {
-                fills: FillPlan::new(board).fill_on(workers)?,
-                pairs: copper_pairs::all(&copper, rules, &ties),
-            };
-            (parts, CheckScope::Full(why))
+            let pairs = copper_pairs::all(&copper, rules, &ties);
+            (pairs, CheckScope::Full(why))
         }
     };
+    let parts = CheckParts { fills, pairs };
+    let lines = known.drawn.map(|drawn| drawn.lines);
     Ok(Checked {
-        report: check_parts(board, rules, models, copper, &parts, workers),
+        report: check_parts(board, rules, models, copper, &parts, lines, workers),
         parts,
         scope,
     })
 }
 
-/// The parts of the check of `board` from those of `earlier`, or why they
-/// must be made in full.
-fn parts_after(
-    earlier: Earlier<'_>,
+/// `earlier` when the check of `board` can start from it, or why not.
+fn comparable<'a>(
+    earlier: Earlier<'a>,
     board: &PcbBoard,
     rules: &DrcRules,
-    copper: &CheckedCopper,
     ties: &HashSet<Uuid>,
-    workers: &dyn Workers,
-) -> Result<Result<CheckParts, MissingFills>, FullCheck> {
+) -> Result<Earlier<'a>, FullCheck> {
     if earlier.rules != rules {
         return Err(FullCheck::Rules);
     }
@@ -153,28 +200,20 @@ fn parts_after(
     }
     // Also `None` for items equal in every field but in another order: of
     // equally near places `copper_pairs::after` names the first in order.
-    let fills = zone_fills_after_on(earlier.board, &earlier.parts.fills, board, workers)
-        .ok_or(FullCheck::Board)?;
-    Ok(fills.map(|fills| CheckParts {
-        fills,
-        pairs: copper_pairs::after(
-            &checked_copper(earlier.board),
-            &earlier.parts.pairs,
-            copper,
-            rules,
-            ties,
-        ),
-    }))
+    zones_affected_by(earlier.board, board)
+        .map(|_| earlier)
+        .ok_or(FullCheck::Board)
 }
 
-/// The check of `board` with its copper and its parts made already, the
-/// rest of it on `workers`.
+/// The check of `board` with its copper and its parts made already, and its
+/// ratsnest `lines` when they are too; the rest of it on `workers`.
 fn check_parts(
     board: &PcbBoard,
     rules: &DrcRules,
     models: &crate::BodyModels,
     copper: CheckedCopper,
     parts: &CheckParts,
+    lines: Option<&[RatLine]>,
     workers: &dyn Workers,
 ) -> DrcReport {
     // A pad or via is one item per piece of its copper: its size on each
@@ -194,7 +233,11 @@ fn check_parts(
             let fills_of = fills.iter();
             let mut found =
                 super::pours::pour_violations(board, fills_of, &items, &no_net, workers);
-            found.extend(unconnected(board, &items, &index, fills, workers));
+            let lines = lines.map_or_else(
+                || ratsnest_with_copper(board, fills, &items, &index, workers).into(),
+                Cow::Borrowed,
+            );
+            found.extend(unconnected(&items, &lines));
             found
         },
         || super::keepout::check(board),
@@ -360,16 +403,8 @@ fn shared_point(a: &CopperItem, b: &CopperItem) -> PointNm {
         .unwrap_or(meet)
 }
 
-/// One violation per link the ratsnest of the netted `items` and the
-/// board's `index` still draws, through `fills`, the board's own
-/// [`zone_fills`].
-fn unconnected(
-    board: &PcbBoard,
-    items: &[CopperItem],
-    index: &BoardIndex,
-    fills: &ZoneFills,
-    workers: &dyn Workers,
-) -> Vec<Violation> {
+/// One violation per link of the ratsnest `lines` of the netted `items`.
+fn unconnected(items: &[CopperItem], lines: &[RatLine]) -> Vec<Violation> {
     let mut pads: HashMap<(u32, PointNm), ItemRef> = HashMap::new();
     for pad in items.iter().filter(|c| c.pad_center.is_some()) {
         if let Some(center) = pad.pad_center {
@@ -378,8 +413,8 @@ fn unconnected(
                 .or_insert(pad.item);
         }
     }
-    ratsnest_with_copper(board, fills, items, index, workers)
-        .into_iter()
+    lines
+        .iter()
         .map(|line| {
             let mut items: Vec<ItemRef> = [line.from, line.to]
                 .iter()

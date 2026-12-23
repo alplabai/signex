@@ -18,6 +18,7 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use super::pcb_board_job::{BoardJob, BoardJobs, BoardWorked};
+use crate::app::core::checks::edit_checks::DrawnBoard;
 
 /// A board and the revision of it the lines were computed for.
 pub(crate) type RatsnestKey = (PathBuf, u64);
@@ -82,6 +83,18 @@ impl PcbRatsnest {
     pub(super) fn refill_base(&self) -> Option<(Arc<PcbBoard>, Arc<ZoneFills>)> {
         let board = self.board.as_ref()?;
         Some((Arc::clone(board), Arc::clone(&self.fills)))
+    }
+
+    /// The board last installed with its fills and lines, for a check of the
+    /// same board (#4139); `None` once a Repour threw them away.
+    pub(crate) fn drawn(&self) -> Option<DrawnBoard> {
+        let (board, fills) = self.refill_base()?;
+        let lines = self.lines.clone();
+        Some(DrawnBoard {
+            board,
+            fills,
+            lines,
+        })
     }
 
     /// Hold `worked` as the fills, lines and board of `key`, with its

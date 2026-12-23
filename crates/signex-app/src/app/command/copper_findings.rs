@@ -21,8 +21,8 @@ use std::sync::Arc;
 
 use iced::Task;
 use serde_json::{Value, json};
-use signex_drc::DrcRules;
 use signex_drc::edit_findings::EditFindings;
+use signex_drc::{DrcRules, Known};
 use signex_drc_dsl::hermetic::{CheckedReport, check_report_after};
 use signex_types::check::CheckReport;
 use signex_types::pcb::PcbBoard;
@@ -31,7 +31,7 @@ use super::drc_coverage;
 use super::operand_handlers::refused;
 use super::{CommandOutcome, Ran};
 use crate::app::agent::{AgentMsg, CheckedEdit};
-use crate::app::core::checks::edit_checks::CheckedBoard;
+use crate::app::core::checks::edit_checks::{CheckedBoard, DrawnBoard};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -76,20 +76,25 @@ impl CheckFailure {
 pub(crate) type CheckResult = Result<EditFindings, CheckFailure>;
 
 /// The check of `board` as the board at `path` is reported, started from
-/// the check `earlier` where that is sound.
+/// the check `earlier` where that is sound and from what its view made of
+/// the same board, when `drawn` is of it.
 fn report_of(
     path: &Path,
     rules: &DrcRules,
     board: &PcbBoard,
     earlier: Option<&CheckedBoard>,
+    drawn: Option<&DrawnBoard>,
 ) -> Result<CheckedReport, CheckFailure> {
     #[cfg(test)]
     REPORT_RUNS.with(|runs| runs.set(runs.get() + 1));
     let name = path.display().to_string();
     let en_us = signex_i18n::I18n::en_us();
     let workers = crate::io_ports::cores::checks();
-    let earlier = earlier.and_then(CheckedBoard::as_earlier);
-    check_report_after(earlier, board, rules, &name, &*en_us, workers)
+    let known = Known {
+        earlier: earlier.and_then(CheckedBoard::as_earlier),
+        drawn: drawn.and_then(|drawn| drawn.of(board)),
+    };
+    check_report_after(known, board, rules, &name, &*en_us, workers)
         .map_err(|why| CheckFailure::new(CheckFailure::CHECK_FAILED, why))
 }
 
@@ -100,11 +105,13 @@ fn checked(
     rules: &DrcRules,
     board: PcbBoard,
     earlier: &[Arc<CheckedBoard>],
+    drawn: Option<&DrawnBoard>,
 ) -> Result<Arc<CheckedBoard>, CheckFailure> {
     if let Some(same) = (earlier.iter()).find(|check| check.is_of(path, rules, &board)) {
         return Ok(Arc::clone(same));
     }
-    let report = report_of(path, rules, &board, earlier.first().map(Arc::as_ref))?;
+    let start = earlier.first().map(Arc::as_ref);
+    let report = report_of(path, rules, &board, start, drawn)?;
     Ok(Arc::new(CheckedBoard::new(path, rules, board, report)))
 }
 
@@ -182,6 +189,8 @@ pub(crate) struct CopperCheck {
     dry_run: bool,
     /// The checks kept of this board when the check started.
     earlier: Vec<Arc<CheckedBoard>>,
+    /// The board in view then, with its fills and ratsnest.
+    drawn: Option<DrawnBoard>,
 }
 
 /// What a [`CopperCheck`] found, and the checks it leaves for the next edit,
@@ -216,6 +225,7 @@ impl CopperCheck {
             copper,
             dry_run: false,
             earlier: Vec::new(),
+            drawn: None,
         }
     }
 
@@ -230,7 +240,8 @@ impl CopperCheck {
     /// board before is checked first, so the check of the board after can
     /// start from it (#4139).
     fn run(self) -> Landed {
-        let check = |board, earlier: &[_]| checked(&self.path, &self.rules, board, earlier);
+        let drawn = self.drawn.as_ref();
+        let check = |board, earlier: &[_]| checked(&self.path, &self.rules, board, earlier, drawn);
         let mut earlier = self.earlier;
         let before = self.before.map(|board| check(board, &earlier));
         if crate::io_ports::cores::reuse_checks()
@@ -290,12 +301,15 @@ pub(super) fn checked_command(id: &str) -> Result<AppCommandId, Ran> {
 /// Start `check` off the UI thread for `edit`, which landed: its command
 /// waits on the ticket and is answered when the check lands.
 pub(super) fn start_check(app: &mut Signex, edit: CheckedEdit<'_>, check: CopperCheck) -> Ran {
-    let earlier = if crate::io_ports::cores::reuse_checks() {
-        app.document_state.edit_checks.of(&check.path)
+    let check = if crate::io_ports::cores::reuse_checks() {
+        CopperCheck {
+            earlier: app.document_state.edit_checks.of(&check.path),
+            drawn: app.interaction_state.pcb_ratsnest.drawn(),
+            ..check
+        }
     } else {
-        Vec::new()
+        check
     };
-    let check = CopperCheck { earlier, ..check };
     let ticket = app.owe_copper_check(edit);
     let task = Task::perform(
         crate::io_ports::worker::run_pure(move || check.run()),

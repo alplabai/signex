@@ -49,7 +49,8 @@ pub use pcb_geom::{OneWorker, Workers};
 
 pub use bodies::{BodyModel, BodyModels, HeightSource, PartBody, part_bodies, part_body};
 pub use check::{
-    CheckParts, CheckScope, Checked, Earlier, FullCheck, run, run_after, run_on, run_with_bodies,
+    CheckParts, CheckScope, Checked, Drawn, Earlier, FullCheck, Known, run, run_after, run_known,
+    run_on, run_with_bodies,
 };
 pub use checklist::RuleResult;
 pub use drawings::{SkippedDrawing, skipped_drawing_warning};

@@ -5,7 +5,10 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_drc::{BodyModels, CheckScope, DrcRules, Earlier, OneWorker, run_after, run_on};
+use signex_drc::{
+    BodyModels, CheckScope, Drawn, DrcRules, Earlier, Known, OneWorker, run_after, run_known,
+    run_on,
+};
 use signex_types::format::SnxPcb;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
@@ -92,6 +95,17 @@ fn local_checks(name: &str, mut before: PcbBoard) -> usize {
         let checked = check(Some(earlier), &after);
         let full = run_on(&after, &rules, &models, &OneWorker).expect("every pour part ran");
         assert!(checked.report == full, "{name}: {edit}");
+        let view = pcb_geom::fills_and_rats(&after, None);
+        let known = Known {
+            earlier: Some(earlier),
+            drawn: Some(Drawn {
+                fills: &view.fills,
+                lines: &view.lines,
+            }),
+        };
+        let from_view = run_known(known, &after, &rules, &models, &OneWorker).expect("a check");
+        assert!(from_view.report == full, "{name}: {edit}, the view's fills");
+        assert_eq!(from_view.scope, checked.scope, "{name}: {edit}");
         local += usize::from(checked.scope == CheckScope::Local);
         (before, parts) = (after, checked.parts);
     }

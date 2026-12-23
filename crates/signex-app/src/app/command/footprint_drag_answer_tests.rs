@@ -355,16 +355,21 @@ fn the_next_move_reuses_the_check_of_the_board_the_last_one_left() {
     assert_eq!(scopes, expected, "only the first check ran in full");
 }
 
-/// #4139: moves whose checks start from kept ones answer what moves with no
-/// kept check answer. The last one drags net A's track across net B's.
+/// #4139: moves whose checks start from kept ones, and take the fills and
+/// ratsnest the headless view made, answer what moves whose checks make
+/// everything answer. The last one drags net A's track across net B's.
 #[test]
 fn moves_that_reuse_checks_say_what_new_checks_say() {
     let (dir, new_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (mut app, path) = app_with_board(dir.path());
     let (mut new, new_path) = app_with_board(new_dir.path());
+    app.interaction_state.pcb_ratsnest.run_inline();
     let mut warnings = Vec::new();
     for (x, y) in [(10.0, 11.0), (10.0, 4.0), (18.0, 4.0)] {
         let (answer, lines) = move_r1(&mut app, &path, x, y);
+        let drawn = (app.interaction_state.pcb_ratsnest.drawn()).expect("the view's fills");
+        let board = app.document_state.pcb_board(&path).expect("the board");
+        assert!(drawn.of(board).is_some(), "of the board the move left");
         new.document_state.forget_edit_checks(&new_path);
         let (new_answer, new_lines) = move_r1(&mut new, &new_path, x, y);
         let said = nets_and_warnings(&answer, &lines);

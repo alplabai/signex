@@ -406,6 +406,12 @@ gives. Two parts are taken from the earlier check:
   The search from a changed item reaches as far as the rule of any net asks,
   since the other item of the pair is not searched from.
 
+The board view works out the same pour fills and ratsnest. When it has done
+so for the very board to check, the check takes them
+(`signex_drc::run_known`); the worker compares the whole boards first. That is
+every edit of a headless run, which fills the view before it answers. In the
+window the view's job usually still runs, and the check makes its own.
+
 Everything else (copper against pours, unconnected nets, keepouts, holes,
 edge, silkscreen, mask, courtyards, bodies) runs in full. So does the whole
 check when there is no complete earlier one, when the compiled rules differ,
