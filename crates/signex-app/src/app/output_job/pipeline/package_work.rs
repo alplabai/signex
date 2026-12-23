@@ -62,8 +62,7 @@ pub(super) fn write_bound(layout: &Layout) -> PathBuf {
 }
 
 /// Who `run` is admitted as: the caller that waits for it, else the
-/// window's person (only the window starts runs on save, to keep outputs up
-/// to date and before close).
+/// window's person.
 fn subject_of_run(app: &Signex, run: &JobRun) -> Subject {
     match &run.waiting {
         Some(waiting) => app.subject_of(&waiting.origin),
