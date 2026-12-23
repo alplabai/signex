@@ -3451,8 +3451,9 @@ caution (a rule that lowers a clearance, one below the fab floor, an old
 mirrored stock land) is no gap, as in Validate; a clearance taken from the
 default (none set, or 0) is a gap, so an assumed constraint stays visible.
 An incomplete check is never a baseline: an incomplete `before` pass takes
-no finding away from the `after` one, even one with the same key, so each is kept as partial
-with `novelty` `uncertain`. `check_drc`'s findings are unchanged by this;
+no finding away from the `after` one, even one with the same key, so each is
+kept as partial with `novelty` `uncertain`. `check_drc`'s findings are
+unchanged by this;
 its `baseline=` comparison with an incomplete run is qualified (#4158,
 "Checks on demand").
 
