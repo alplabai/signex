@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use signex_io::{
     ActorId, ArtifactSink, ArtifactWrite, BindEpoch, Confine, EffectScope, Failure, Lost,
-    OriginClass, PlaceKind, Placement, Reply, StoreKey,
+    OriginClass, PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement, Reply, StoreKey,
 };
 
 use crate::tests::{key_in, root_key, scope_at, scope_for};
@@ -264,6 +264,69 @@ fn a_link_at_a_picked_name_is_refused_and_its_target_is_untouched() {
 
     assert_eq!(written, Err(Failure::LinkAtName));
     assert_eq!(std::fs::read(&design).expect("kept"), b"design");
+}
+
+fn write_folder(
+    sink: &NativeArtifactSink,
+    folder: &StoreKey,
+    files: &[&StoreKey],
+) -> PickedFolderOutcome {
+    let write = PickedFolderWrite {
+        folder: folder.clone(),
+        files: files
+            .iter()
+            .map(|&key| ArtifactWrite {
+                key: key.clone(),
+                bytes: b"new".to_vec(),
+            })
+            .collect(),
+    };
+    answer(|reply| sink.write_picked_folder(&picked_scope(folder), write, reply))
+}
+
+/// A folder picked where nothing is bound is made and takes the files, and
+/// leaves no hold behind; a key beside it writes nothing.
+#[test]
+fn a_picked_folder_takes_its_files_and_nothing_beside_it() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let sink = NativeArtifactSink::new(Arc::new(ScopedFs::default()));
+    let folder = key_in(dir.path(), &["fab", "out"]);
+    let inside = key_in(dir.path(), &["fab", "out", "odb", "info"]);
+    let beside = key_in(dir.path(), &["fab", "a.gbr"]);
+
+    let refused = write_folder(&sink, &folder, &[&inside, &beside]).expect_err("refused");
+    assert_eq!(refused.failure, Failure::RefusedReference);
+    assert_eq!(refused.at, beside);
+    assert!(!dir.path().join("fab").exists(), "nothing made");
+
+    assert_eq!(write_folder(&sink, &folder, &[&inside]), Ok(()));
+    let landed = std::fs::read(dir.path().join("fab/out/odb/info")).expect("written");
+    assert_eq!(landed, b"new");
+    let later = write(&sink, &picked_scope(&folder), inside, b"x");
+    assert_eq!(later, Err(Failure::NotBound), "nothing is held");
+}
+
+/// Data loss: a link at a file's name leaves the design it leads to, and
+/// the files before it in the list, as they were.
+#[cfg(unix)]
+#[test]
+fn a_link_at_a_name_in_a_picked_folder_writes_nothing() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    std::fs::write(dir.path().join("board.snxpcb"), b"design").expect("a design");
+    std::os::unix::fs::symlink(dir.path().join("board.snxpcb"), dir.path().join("b.svg"))
+        .expect("a link");
+    let sink = NativeArtifactSink::new(Arc::new(ScopedFs::default()));
+    let folder = key_in(dir.path(), &[]);
+    let first = key_in(dir.path(), &["a.svg"]);
+    let linked = key_in(dir.path(), &["b.svg"]);
+
+    let refused = write_folder(&sink, &folder, &[&first, &linked]).expect_err("refused");
+
+    assert_eq!(refused.failure, Failure::LinkAtName);
+    assert_eq!((refused.at, refused.landed), (linked, 0));
+    assert!(!dir.path().join("a.svg").exists());
+    let kept = std::fs::read(dir.path().join("board.snxpcb")).expect("kept");
+    assert_eq!(kept, b"design");
 }
 
 /// A scope stamped before its granted root's current bind is a stale grant:

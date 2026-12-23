@@ -1,7 +1,9 @@
-//! The one-shot grant of a file the person picked in a save dialog
-//! (maintainer decision A of 2026-12-19; write-ledger.md, "A picked file").
-//! Only admission makes it, here, apart from every command row: it reaches
-//! that one file, gives no right on its folder and records no bind.
+//! The one-shot grants of a file or a folder the person picked in a dialog
+//! (maintainer decisions of 2026-12-19 and 2026-12-23; write-ledger.md, "A
+//! picked file", "A picked folder"). Only admission makes them, here, apart
+//! from every command row: a file's reaches that one file and gives no right
+//! on its folder, a folder's reaches the files of one export under it, and
+//! neither records a bind.
 
 use signex_commands::admission::{ConfineReach, Decision, RuleId, ScopeRefusal, Subject};
 use signex_commands::capability::Capability;
@@ -31,6 +33,31 @@ impl Admission {
         subject: &Subject,
         file: StoreKey,
     ) -> Result<Admitted, NotAdmitted> {
+        self.picked_scope(subject, &file)
+            .map(|scope| Admitted::stamp_picked_file(scope, file))
+    }
+
+    /// The stamp of one export's files under `folder`, which `subject`
+    /// picked.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::admit_picked_file`].
+    pub(crate) fn admit_picked_folder(
+        &self,
+        subject: &Subject,
+        folder: StoreKey,
+    ) -> Result<Admitted, NotAdmitted> {
+        self.picked_scope(subject, &folder)
+            .map(|scope| Admitted::stamp_picked_folder(scope, folder))
+    }
+
+    /// The scope of an export to the `picked` place alone.
+    fn picked_scope(
+        &self,
+        subject: &Subject,
+        picked: &StoreKey,
+    ) -> Result<EffectScope, NotAdmitted> {
         let decision = self.decide(subject, &EXPORT, None);
         if decision.verdict != PermissionVerdict::Allow {
             return Err(NotAdmitted::Decided(decision));
@@ -41,14 +68,13 @@ impl Admission {
         else {
             return Err(NotAdmitted::Decided(Decision::deny(RuleId::PersonOnly)));
         };
-        let confine = Confine::new([file.clone()], [file.clone()])
+        let confine = Confine::new([picked.clone()], [picked.clone()])
             .map_err(|error| NotAdmitted::Scope(ScopeRefusal::Confine(error)))?;
-        let scope = EffectScope::new(
+        Ok(EffectScope::new(
             OriginClass::Person,
             actor.clone(),
             confine,
             self.roots.epoch(),
-        );
-        Ok(Admitted::stamp_picked_file(scope, file))
+        ))
     }
 }

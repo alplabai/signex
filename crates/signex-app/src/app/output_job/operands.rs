@@ -11,6 +11,7 @@ use signex_types::output_job::{MAX_PNG_DPI, MIN_PNG_DPI, OUTPUT_JOB_EXTENSION, R
 
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
+use crate::app::folder_export::FolderTarget;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -140,7 +141,8 @@ pub(crate) fn export_sheet_png(app: &mut Signex, args: &CommandArgs) -> Ran {
     app.commit_drafts_in_scope_of(Some(&source));
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
-    match app.start_sheet_png(&source, folder, dpi, Some(waiting)) {
+    let target = FolderTarget::Command(folder);
+    match app.start_sheet_png(&source, target, dpi, Some(waiting)) {
         Ok(task) => (CommandOutcome::Deferred { ticket }, task),
         Err(reason) => refused(reason),
     }

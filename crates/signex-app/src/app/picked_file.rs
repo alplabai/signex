@@ -57,7 +57,7 @@ fn grant_picked_file(app: &Signex, path: &Path) -> Result<PickedGrant, String> {
     })
 }
 
-fn ports_of(app: &Signex) -> Option<Arc<InstalledPorts>> {
+pub(super) fn ports_of(app: &Signex) -> Option<Arc<InstalledPorts>> {
     let installed = app.effect_ports.clone();
     // A test app that installs no ports writes through the native ones, as
     // the window does.

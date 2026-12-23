@@ -22,16 +22,6 @@ pub(crate) struct WriteRule {
     pub(crate) replace: bool,
 }
 
-impl WriteRule {
-    /// A file made into the folder a person picked: one there is replaced.
-    fn picked_folder() -> Self {
-        Self {
-            confine: None,
-            replace: true,
-        }
-    }
-}
-
 /// What an export write says besides its outcome.
 struct ExportNotes {
     success_log: String,
@@ -66,8 +56,8 @@ fn export_task(
     )
 }
 
-/// Write `bytes` to `path` crash-safely off the UI thread, landing as
-/// `rule` says: a command's export, or a file made into a picked folder.
+/// Write a command's `bytes` to `path` crash-safely off the UI thread,
+/// landing as `rule` says.
 fn write_export_task(
     path: PathBuf,
     bytes: Vec<u8>,
@@ -157,7 +147,11 @@ pub(super) struct PdfJob {
 }
 
 /// The failure text of an export write.
-fn not_written(why: impl std::fmt::Display, what: &str, path: &std::path::Path) -> String {
+pub(super) fn not_written(
+    why: impl std::fmt::Display,
+    what: &str,
+    path: &std::path::Path,
+) -> String {
     format!("{why}: could not write {what} to {}", path.display())
 }
 
@@ -302,19 +296,6 @@ impl Signex {
         write_export(self, path, bytes, what, success_log, advisory, warnings)
     }
 
-    /// Write one file made into the folder a person picked, refused like
-    /// [`Self::write_export`] while the target's project folder is being
-    /// renamed.
-    pub(crate) fn write_into_picked_folder(
-        &mut self,
-        path: PathBuf,
-        bytes: Vec<u8>,
-        what: &'static str,
-        success_log: String,
-    ) -> Task<Message> {
-        write_into_picked_folder(self, path, bytes, what, success_log)
-    }
-
     /// [`Self::write_export`] of a command's file (#2470), with no notice
     /// and no advisory, landing as `rule` says. The caller has checked the
     /// folder is not being renamed (`refuse_while_project_moves`).
@@ -402,25 +383,6 @@ fn write_export(
         file.write(&bytes)
             .map_err(|why| not_written(why, what, &path))
     })
-}
-
-fn write_into_picked_folder(
-    app: &mut Signex,
-    path: PathBuf,
-    bytes: Vec<u8>,
-    what: &'static str,
-    success_log: String,
-) -> Task<Message> {
-    if app.refuse_with_notice_while_project_moves(&path, "export to", ErrorNotice::export) {
-        return Task::none();
-    }
-    app.begin_project_write(&path);
-    let notes = ExportNotes {
-        success_log,
-        advisory: None,
-        warnings: Vec::new(),
-    };
-    write_export_task(path, bytes, what, notes, WriteRule::picked_folder())
 }
 
 fn write_command_export(

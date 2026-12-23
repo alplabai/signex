@@ -126,6 +126,40 @@ impl std::ops::Deref for SavePick {
     }
 }
 
+/// The folder a folder dialog was answered with, made by
+/// [`FileDialog::pick_folder`] and, for its own dialog, by
+/// [`Self::from_fab_folder_field`]. The grant of a picked folder needs one
+/// (write-ledger.md, "A picked folder").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderPick(PathBuf);
+
+impl FolderPick {
+    pub fn into_path(self) -> PathBuf {
+        self.0
+    }
+
+    /// The Folder field of Fabrication Outputs, where the person types the
+    /// folder or browses for it: that dialog is the folder dialog. Only its
+    /// Generate calls this.
+    pub(crate) fn from_fab_folder_field(path: PathBuf) -> Self {
+        Self(path)
+    }
+
+    /// A dialog's answer, for tests.
+    #[cfg(any(test, feature = "__internal_tests"))]
+    pub fn for_test(path: impl Into<PathBuf>) -> Self {
+        Self(path.into())
+    }
+}
+
+impl std::ops::Deref for FolderPick {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
 impl Picker {
     /// A dialog with no title, filter, folder or name yet.
     pub fn dialog(&self) -> FileDialog {
@@ -228,11 +262,12 @@ impl FileDialog {
     }
 
     /// The folder picked; `None` when cancelled or refused.
-    pub async fn pick_folder(self) -> Option<PathBuf> {
+    pub async fn pick_folder(self) -> Option<FolderPick> {
         match &self.picker {
             Picker::Native => native::pick_folder(&self).await,
             Picker::Headless(answers) => self.headless_path(&mut answers.take_all()),
         }
+        .map(FolderPick)
     }
 
     /// The file to save to; `None` when cancelled or refused. Headless, an

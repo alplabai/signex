@@ -18,8 +18,8 @@ use signex_io::{
     ActorId, AppendCutoff, ArtifactOutcome, ArtifactSink, ArtifactWrite, BindEpoch, BindOutcome,
     Confine, DocumentStore, DocumentWrite, EffectScope, Expect, JOURNAL_FOLDER, JournalAppend,
     JournalKind, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader, JournalSink,
-    OriginClass, ProbeOutcome, ReadOutcome, Reply, StoreCapabilities, StoreKey, StoreRoots,
-    VersionToken, WriteOutcome,
+    OriginClass, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome, Reply,
+    StoreCapabilities, StoreKey, StoreRoots, VersionToken, WriteOutcome,
 };
 
 use super::bound_roots::Recorded;
@@ -103,6 +103,10 @@ fn one_of_each(now: Instant) -> Vec<Effect> {
             key: root(),
             bytes: b"x".to_vec(),
         }),
+        Effect::WritePickedFolder(PickedFolderWrite {
+            folder: root(),
+            files: Vec::new(),
+        }),
         Effect::MakeArtifactFolder(root()),
         Effect::ProbeArtifact(root()),
         Effect::AppendJournal(JournalAppend {
@@ -137,7 +141,7 @@ fn one_of_each(now: Instant) -> Vec<Effect> {
 }
 
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 12;
+const VARIANTS_LAST: usize = 13;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -157,6 +161,7 @@ fn variant(effect: &Effect) -> usize {
         Effect::Probe(_) => 10,
         Effect::ProbeWrite(_) => 11,
         Effect::WritePickedFile(_) => 12,
+        Effect::WritePickedFolder(_) => 13,
     }
 }
 
@@ -414,6 +419,15 @@ impl ArtifactSink for Seen {
     }
     fn write_picked(&self, _: &EffectScope, _: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
         self.saw("picked file write");
+        drop(reply);
+    }
+    fn write_picked_folder(
+        &self,
+        _: &EffectScope,
+        _: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        self.saw("picked folder write");
         drop(reply);
     }
     fn make_folder(&self, _: &EffectScope, _: StoreKey, reply: Reply<ArtifactOutcome>) {

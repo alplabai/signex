@@ -603,7 +603,6 @@ What stays on the direct file system, each with its reason:
 - *Clear's deletes* and Clear's own checks, for every run. A delete needs the `delete` capability, which no catalog row holds yet. Deleting under `run_output_job`'s `export` would widen its authority (ADR-0008 D7).
 - *The written-files list* (`<data>/signex/output-job-written/`), for every run. It is the person's own data outside every bound root, a `PersonalStore` concern (5e), not an artifact.
 - *Exports a command names a path for* (`path=`, `folder=`; the block diagram tab's popover runs one). They keep their own checks until a later slice.
-- *Files made into a folder a person picks* (Fabrication Outputs, Export PNG Pages, the board SVG layers). What a picked folder grants outside the project is not decided.
 
 #### A picked file
 
@@ -614,6 +613,16 @@ Maintainer decision A (Hakan 2026-12-19) decides how an export to a destination 
 - **What stays.** The dialog's own overwrite question, the `begin_project_write` registration and the refusal while a project folder is being renamed, for the exports that had them.
 - **A volume whose folders keep no stable identity** (`Failure::NoStableIdentity`; a USB stick, a network volume). A file picked there is written directly, as before, in one place (`write_on_volume_without_identity`), under the same grant and so for the person in the window only (maintainer decision, Hakan 2026-12-23). That write replaces a link at the name and leaves the file behind it as it was. It says nothing of opening a project on such a volume, which #4025 refuses.
 - **The notebook PDF.** Its dialog's Save to field, browsed or typed, is taken as the pick. The `export_notebook_pdf` command shares the build but never gets the grant: it writes as a command export.
+
+#### A picked folder
+
+Maintainer decision (Hakan 2026-12-23): a folder picked outside the project gives access to files under that folder, for that one export, for the person in the window only; agents and headless runs get none. Slice 5a implements it for the exports that make several files in a folder the person picks: Fabrication Outputs, Export PNG Pages and the assembly drawings as SVG. A folder inside the project is granted the same way.
+
+- **Who may write.** As for a picked file: `Admission::admit_picked_folder` makes the stamp for the window's person once the dialog has answered, and the grant needs that answer, a `FolderPick` that only the picker port makes. The stamp issues only `Effect::WritePickedFolder` for that folder and files under it (`Purpose::PickedFolder`) and is consumed by the one export (`app/folder_export.rs`), so a second export asks again.
+- **What the port does.** `ArtifactSink::write_picked_folder` opens the folder for that one export, making it when it is missing, and keeps no hold on it. Every name and every place is checked before the first file lands: a key outside the folder, a link at a file's name or on its way below the folder, and a folder where a file goes each refuse the whole export. A picked folder that is itself a link is followed, as the person picked it. Each file then lands as a picked file does. An export that stops part way answers with the file it stopped at and how many landed before it (`NotLanded`); those files stay.
+- **What stays.** The `begin_project_write` registration and the refusal while a project folder is being renamed, for the exports that had them; Fabrication Outputs' stale file listing reads the folder directly.
+- **A volume whose folders keep no stable identity.** The files are written directly (`write_directly`), under the same grant and with the same name and link checks. The maintainer decision of 2026-12-23 names a picked file; carrying it over to a picked folder is proposed.
+- **Fabrication Outputs.** Its Folder field, browsed or typed, is taken as the pick. The `fabrication_outputs`, `export_sheet_png` and `export_assembly_svg` commands share the builds but never get the grant.
 
 ### `JournalSink`: the journal append grant
 

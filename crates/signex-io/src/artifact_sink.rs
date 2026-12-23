@@ -16,6 +16,24 @@ pub struct ArtifactWrite {
     pub bytes: Vec<u8>,
 }
 
+/// The files of one export into a folder the person picked. Each key lies
+/// below `folder`; the folder and the ones on a file's way are made when
+/// they are missing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickedFolderWrite {
+    pub folder: StoreKey,
+    pub files: Vec<ArtifactWrite>,
+}
+
+/// Why an export into a picked folder stopped at `at`, and how many of its
+/// files had landed by then, in the order given.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotLanded {
+    pub at: StoreKey,
+    pub failure: Failure,
+    pub landed: usize,
+}
+
 /// What a probed place holds, its links followed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlaceKind {
@@ -42,6 +60,9 @@ pub struct Placement {
 /// A write or a folder made, or why not.
 pub type ArtifactOutcome = Result<(), Failure>;
 
+/// Every file of an export into a picked folder landed, or where it stopped.
+pub type PickedFolderOutcome = Result<(), NotLanded>;
+
 /// A probe's placement, or why the place cannot be named.
 pub type ProbeOutcome = Result<Placement, Failure>;
 
@@ -60,6 +81,19 @@ pub trait ArtifactSink: Send + Sync {
         scope: &EffectScope,
         write: ArtifactWrite,
         reply: Reply<ArtifactOutcome>,
+    );
+
+    /// Land the files of `write` in its folder, the one folder `scope`'s
+    /// write confine names itself: a folder the person picked, which no root
+    /// store bound. The store reaches it for this one export and keeps no
+    /// hold on it. Every place is checked before the first file lands: a key
+    /// outside the folder is `Failure::RefusedReference`, a link at a file's
+    /// name or on its way below the folder `Failure::LinkAtName`.
+    fn write_picked_folder(
+        &self,
+        scope: &EffectScope,
+        write: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
     );
 
     /// Make the folder `folder` and every missing folder above it, within

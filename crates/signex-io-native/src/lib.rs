@@ -14,6 +14,7 @@ mod document_store;
 mod journal_reader;
 mod journal_sink;
 mod named_folder;
+mod picked_folder;
 mod roots;
 mod scoped_fs;
 

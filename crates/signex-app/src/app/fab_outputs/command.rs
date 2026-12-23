@@ -21,6 +21,7 @@ use super::{
 use crate::app::agent::WaitingCommand;
 use crate::app::board_output::output_board;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::folder_export::FolderTarget;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -98,10 +99,9 @@ pub(crate) fn fabrication_outputs(app: &mut Signex, args: &CommandArgs) -> Ran {
     else {
         return refused(Translatable::new(ids::FAB_OUTPUTS_BOARD_GONE));
     };
-    let mut job = app.generate_job(&state, kinds, copy);
+    let job = app.generate_job(&state, kinds, copy);
     // An agent's files stay in its project's folder (#2470).
     let confine = app.agent_write_root(&board);
-    job.folder = folder;
     let command = AppCommandId::new("fabrication_outputs").expect("a catalog id is valid");
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
@@ -114,9 +114,9 @@ pub(crate) fn fabrication_outputs(app: &mut Signex, args: &CommandArgs) -> Ran {
     };
     let task = Task::perform(
         crate::app::path_op_jobs::run_blocking(move || {
-            crate::app::notebook_project::confined_write(confine.as_deref(), &job.folder)
+            crate::app::notebook_project::confined_write(confine.as_deref(), &folder)
                 .map_err(FabProblem::WriteFailed)?;
-            run_generate_listed(job)
+            run_generate_listed(job, FolderTarget::Command(folder))
         }),
         move |result| {
             Message::from(FabOutputsMsg::CommandWritten {

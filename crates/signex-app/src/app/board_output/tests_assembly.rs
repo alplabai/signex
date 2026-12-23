@@ -11,6 +11,7 @@ use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::settle;
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult;
+use crate::io_ports::FolderPick;
 use crate::keymap::AppCommandId;
 
 fn headless(
@@ -86,7 +87,7 @@ fn export_svg_writes_both_drawings_when_no_assembly_set_is_chosen() {
         BoardOutputMsg::SvgFolderChosen {
             board,
             options: Box::new(BoardPrintOptions::default()),
-            folder: dir.path().to_path_buf(),
+            folder: FolderPick::for_test(dir.path()),
             replaced: Vec::new(),
         },
     );
@@ -112,7 +113,7 @@ fn export_svg_writes_the_chosen_assembly_sets_only() {
         BoardOutputMsg::SvgFolderChosen {
             board,
             options: Box::new(options),
-            folder: dir.path().to_path_buf(),
+            folder: FolderPick::for_test(dir.path()),
             replaced: Vec::new(),
         },
     );
@@ -222,7 +223,7 @@ fn an_export_over_existing_drawings_says_it_replaced_them() {
         BoardOutputMsg::SvgFolderChosen {
             board,
             options: Box::new(BoardPrintOptions::default()),
-            folder: dir.path().to_path_buf(),
+            folder: FolderPick::for_test(dir.path()),
             replaced,
         },
     );

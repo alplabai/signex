@@ -2,21 +2,21 @@
 //! lands anywhere for the window's person, and a link at its name is kept.
 
 use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, ProbeOutcome, Reply,
-    StoreKey,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, NotLanded,
+    PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, Reply, StoreKey,
 };
 
 use crate::app::Signex;
 use crate::io_ports::SavePick;
 
-fn window_app() -> Signex {
+pub(super) fn window_app() -> Signex {
     let (app, _boot) = Signex::new();
     app
 }
 
 /// The sink on a volume whose folders keep no stable identity (FAT, exFAT,
 /// some network shares on Windows): every call says so.
-struct NoIdentitySink;
+pub(super) struct NoIdentitySink;
 
 impl ArtifactSink for NoIdentitySink {
     fn write(&self, _: &EffectScope, _: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
@@ -25,6 +25,19 @@ impl ArtifactSink for NoIdentitySink {
 
     fn write_picked(&self, _: &EffectScope, _: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
         reply.send(Err(Failure::NoStableIdentity));
+    }
+
+    fn write_picked_folder(
+        &self,
+        _: &EffectScope,
+        write: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        reply.send(Err(NotLanded {
+            at: write.folder,
+            failure: Failure::NoStableIdentity,
+            landed: 0,
+        }));
     }
 
     fn make_folder(&self, _: &EffectScope, _: StoreKey, reply: Reply<ArtifactOutcome>) {

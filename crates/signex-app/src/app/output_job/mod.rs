@@ -109,7 +109,7 @@ pub enum OutputJobMsg {
     /// The picker answered for the pages of `source`; `None` when cancelled.
     PngFolderPicked {
         source: PathBuf,
-        folder: Option<PathBuf>,
+        folder: Option<crate::io_ports::FolderPick>,
     },
     /// The PNG pages were written off the UI thread.
     PngWritten(Box<JobWritten>),

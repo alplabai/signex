@@ -95,7 +95,7 @@ pub enum BoardOutputMsg {
     SvgFolderChosen {
         board: PathBuf,
         options: Box<BoardPrintOptions>,
-        folder: PathBuf,
+        folder: crate::io_ports::FolderPick,
         replaced: Vec<PathBuf>,
     },
     /// Close, Esc or the header's close button.
@@ -279,7 +279,7 @@ impl crate::app::Signex {
                 options,
                 folder,
                 replaced,
-            } => return self.write_assembly_svgs(&board, &options, &folder, &replaced),
+            } => return self.write_assembly_svgs(&board, &options, folder, &replaced),
             M::Closed => self.ui_state.board_output.dialog = None,
             M::StepExportRequested => return self.request_board_step(),
             M::StepPathChosen { board, path } => {

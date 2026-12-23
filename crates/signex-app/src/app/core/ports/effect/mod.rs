@@ -14,7 +14,8 @@ use std::time::{Duration, Instant};
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, DocumentStore, DocumentWrite, EffectScope,
     JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader, JournalSink,
-    ProbeOutcome, ReadOutcome, Reply, StoreKey, StoreRoots, Unsupported, WriteOutcome,
+    PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome, Reply, StoreKey, StoreRoots,
+    Unsupported, WriteOutcome,
 };
 
 use super::admission::{Admitted, BindCompletion, BindHolder, Purpose, effect_refusal};
@@ -53,6 +54,8 @@ pub(crate) enum Effect {
     WriteArtifact(ArtifactWrite),
     /// Land the one file a person picked in a save dialog.
     WritePickedFile(ArtifactWrite),
+    /// Land the files of one export in the folder a person picked.
+    WritePickedFolder(PickedFolderWrite),
     /// Make an output folder and the missing folders above it.
     MakeArtifactFolder(StoreKey),
     /// Where an output's place really lies and what is there.
@@ -91,6 +94,9 @@ pub(crate) enum EffectResult {
     ReadDocument(ReadOutcome),
     /// An output written or its folder made, or why not.
     ArtifactWritten(ArtifactOutcome),
+    /// The files of an export into a picked folder landed, or where it
+    /// stopped.
+    PickedFolderWritten(PickedFolderOutcome),
     /// An output place's placement, or why it cannot be named.
     ArtifactProbed(ProbeOutcome),
     /// A journal line appended, or why not.
@@ -281,9 +287,10 @@ impl Effect {
     pub(crate) const fn needs(&self) -> Capability {
         match *self {
             Self::WriteDocument(_) | Self::AppendJournal(_) => Capability::Save,
-            Self::WriteArtifact(_) | Self::WritePickedFile(_) | Self::MakeArtifactFolder(_) => {
-                Capability::Export
-            }
+            Self::WriteArtifact(_)
+            | Self::WritePickedFile(_)
+            | Self::WritePickedFolder(_)
+            | Self::MakeArtifactFolder(_) => Capability::Export,
             // A read; holding a folder open reads and writes nothing.
             Self::ReadDocument(_)
             | Self::ReadJournal(_)
@@ -309,6 +316,7 @@ impl Effect {
             Self::AppendJournal(_) => Purpose::JournalAppend,
             Self::ReadJournal(_) => Purpose::JournalRead,
             Self::WritePickedFile(_) => Purpose::PickedFile,
+            Self::WritePickedFolder(_) => Purpose::PickedFolder,
             Self::WriteDocument(_)
             | Self::ReadDocument(_)
             | Self::WriteArtifact(_)
@@ -324,6 +332,9 @@ impl Effect {
         match self {
             Self::WriteDocument(write) => vec![&write.key],
             Self::WriteArtifact(write) | Self::WritePickedFile(write) => vec![&write.key],
+            Self::WritePickedFolder(write) => std::iter::once(&write.folder)
+                .chain(write.files.iter().map(|file| &file.key))
+                .collect(),
             Self::AppendJournal(append) => vec![&append.project],
             Self::ReadJournal(read) => vec![&read.project],
             Self::ReadDocument(key)
@@ -392,6 +403,13 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
         },
         Effect::WritePickedFile(write) => match &ports.artifact_sink {
             Some(sink) => sink.write_picked(scope, write, reply.map(EffectResult::ArtifactWritten)),
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
+        Effect::WritePickedFolder(write) => match &ports.artifact_sink {
+            Some(sink) => {
+                let reply = reply.map(EffectResult::PickedFolderWritten);
+                sink.write_picked_folder(scope, write, reply);
+            }
             None => reply.send(EffectResult::Unsupported(Unsupported)),
         },
         Effect::MakeArtifactFolder(folder) => match &ports.artifact_sink {

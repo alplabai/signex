@@ -1,9 +1,9 @@
-//! The picked file grant (maintainer decision A of 2026-12-19): the person
-//! in the window alone gets it, and it issues the write of that one file and
-//! nothing else.
+//! The picked file and picked folder grants (maintainer decisions of
+//! 2026-12-19 and 2026-12-23): the person in the window alone gets them, and
+//! each issues the write of its own place and nothing else.
 
 use signex_commands::admission::{ConfineRule, Decision, RuleId, Subject, unrestricted};
-use signex_io::{ArtifactWrite, StoreKey};
+use signex_io::{ArtifactWrite, PickedFolderWrite, StoreKey};
 
 use super::stamp::NotAdmitted;
 use super::{Admission, EffectTarget};
@@ -54,20 +54,61 @@ fn a_picked_file_stamp_issues_the_write_of_that_file_and_nothing_else() {
     }
 }
 
-/// Neither an agent nor a headless run, whose person is confined to the
-/// project, gets the grant.
+fn into_folder(folder: &str, file: StoreKey) -> Effect {
+    Effect::WritePickedFolder(PickedFolderWrite {
+        folder: key(folder),
+        files: vec![ArtifactWrite {
+            key: file,
+            bytes: Vec::new(),
+        }],
+    })
+}
+
 #[test]
-fn only_the_person_in_the_window_is_granted_a_picked_file() {
+fn a_picked_folder_stamp_issues_an_export_under_that_folder_and_nothing_else() {
+    let admission = Admission::desktop(unrestricted().0).0;
+    let stamp = admission
+        .admit_picked_folder(&person(), key("out"))
+        .expect("admitted");
+    let inside = key("out").join("a.gbr").expect("a key");
+
+    assert!(into_folder("out", inside.clone()).issue(&stamp).is_ok());
+    assert_eq!(
+        into_folder("out", key("a.gbr")).issue(&stamp).err(),
+        Some(IssueRefused::OutsideTarget(key("a.gbr")))
+    );
+    for other in [
+        Effect::WriteArtifact(output("out")),
+        Effect::WritePickedFile(output("out")),
+        Effect::MakeArtifactFolder(inside.clone()),
+        Effect::ReadDocument(inside),
+    ] {
+        assert_eq!(
+            other.issue(&stamp).err(),
+            Some(IssueRefused::Rule(RuleId::EffectExceedsCapability))
+        );
+    }
+}
+
+/// Neither an agent nor a headless run, whose person is confined to the
+/// project, gets either grant.
+#[test]
+fn only_the_person_in_the_window_is_granted_a_picked_place() {
     let person_only = NotAdmitted::Decided(Decision::deny(RuleId::PersonOnly));
     let mut admission = Admission::desktop(unrestricted().0).0;
-    let agent = Subject::agent(unrestricted().1);
+    let both = |admission: &Admission, subject: &Subject| {
+        [
+            admission.admit_picked_file(subject, key("a.pdf")).err(),
+            admission.admit_picked_folder(subject, key("out")).err(),
+        ]
+    };
+    let refused = [Some(person_only.clone()), Some(person_only)];
 
-    let to_agent = admission.admit_picked_file(&agent, key("a.pdf"));
-    assert_eq!(to_agent.err(), Some(person_only.clone()));
+    let agent = Subject::agent(unrestricted().1);
+    assert_eq!(both(&admission, &agent), refused);
 
     admission.narrow_confine(&ConfineRule::project_only());
-    let headless = admission.admit_picked_file(&person(), key("a.pdf"));
-    assert_eq!(headless.err(), Some(person_only));
+    assert_eq!(both(&admission, &person()), refused);
 }
 
 /// No command stamp writes a picked file, an export on that very key

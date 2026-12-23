@@ -105,7 +105,6 @@ fn board_job_work(
             step,
             not_fitted,
         },
-        folder: PathBuf::new(),
         designator_standard: app.document_state.designator_standard_for(&path),
         gerber: output.gerber.clone(),
         stop: None,

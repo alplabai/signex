@@ -207,7 +207,10 @@ impl Signex {
                 if let Some(dir) = start.filter(|d| d.is_dir()) {
                     dialog = dialog.set_directory(dir);
                 }
-                dialog.pick_folder().await
+                dialog
+                    .pick_folder()
+                    .await
+                    .map(crate::io_ports::FolderPick::into_path)
             },
             |picked| Message::from(SaveProjectAsMsg::LocationPicked(picked)),
         )

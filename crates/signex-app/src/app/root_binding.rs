@@ -26,7 +26,7 @@ use crate::io_ports::worker::run_job;
 use super::state::ProjectId;
 
 /// The host's path separators, a shell fact (ADR-0006, "Host facts").
-const HOST_SEPARATORS: SeparatorRule = if cfg!(windows) {
+pub(super) const HOST_SEPARATORS: SeparatorRule = if cfg!(windows) {
     SeparatorRule::SlashAndBackslash
 } else {
     SeparatorRule::Slash

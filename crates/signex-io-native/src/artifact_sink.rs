@@ -11,12 +11,13 @@ use std::path::{Component, Path};
 use std::sync::Arc;
 
 use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, PlaceKind, Placement,
-    ProbeOutcome, Reply, StoreKey,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, PickedFolderOutcome,
+    PickedFolderWrite, PlaceKind, Placement, ProbeOutcome, Reply, StoreKey,
 };
 use signex_io_platform_fs::{ConfineError, Landing, Links, Root};
 
 use crate::ScopedFs;
+use crate::picked_folder;
 use crate::scoped_fs::{failure_of, path_of};
 
 /// The native artifact sink: outputs under the roots of `fs`.
@@ -71,22 +72,18 @@ fn write_picked_now(scope: &EffectScope, write: &ArtifactWrite) -> ArtifactOutco
     }
     let path = path_of(&write.key).ok_or(Failure::UnsupportedKey)?;
     let folder = path.parent().ok_or(Failure::UnsupportedKey)?;
-    let root = Root::open(folder).map_err(picked_folder_failure)?;
+    let root = Root::open(folder).map_err(picked_folder::folder_failure)?;
     // The person may pick on a network volume that sets no modes.
     land(&root, &path, write, Landing::ReplaceWhereModesAreFixed)
 }
 
-/// Why the folder of a picked file cannot be opened.
-fn picked_folder_failure(error: ConfineError) -> Failure {
-    match error {
-        ConfineError::NotFound => Failure::MissingParentDir,
-        ConfineError::NoStableIdentity => Failure::NoStableIdentity,
-        other => failure_of(other),
-    }
-}
-
 /// Land `write` at `path` beneath `root` as `landing` says, a link refused.
-fn land(root: &Root, path: &Path, write: &ArtifactWrite, landing: Landing) -> ArtifactOutcome {
+pub(crate) fn land(
+    root: &Root,
+    path: &Path,
+    write: &ArtifactWrite,
+    landing: Landing,
+) -> ArtifactOutcome {
     match root.write(path, &write.bytes, landing, Links::Refuse) {
         Ok(written) => {
             for note in &written.notes {
@@ -108,7 +105,7 @@ fn land(root: &Root, path: &Path, write: &ArtifactWrite, landing: Landing) -> Ar
 
 /// An output's failure: a link at the name is said as such, not as a
 /// reference out of the confine.
-fn artifact_failure(error: ConfineError) -> Failure {
+pub(crate) fn artifact_failure(error: ConfineError) -> Failure {
     match error {
         ConfineError::Link => Failure::LinkAtName,
         other => failure_of(other),
@@ -137,6 +134,15 @@ impl ArtifactSink for NativeArtifactSink {
         reply: Reply<ArtifactOutcome>,
     ) {
         reply.send(write_picked_now(scope, &write));
+    }
+
+    fn write_picked_folder(
+        &self,
+        scope: &EffectScope,
+        write: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        reply.send(picked_folder::write_now(scope, &write));
     }
 
     fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ArtifactOutcome>) {

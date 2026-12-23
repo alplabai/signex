@@ -9,7 +9,8 @@ use signex_commands::capability::Capability;
 use signex_i18n::{I18n, Translatable};
 use signex_io::{
     ActorId, ArtifactOutcome, ArtifactSink, ArtifactWrite, BindEpoch, Confine, EffectScope,
-    OriginClass, PlaceKind, Placement, ProbeOutcome, Reply, StoreKey,
+    OriginClass, PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement, ProbeOutcome, Reply,
+    StoreKey,
 };
 
 use super::SinkDisk;
@@ -42,6 +43,16 @@ impl ArtifactSink for PlacingSink {
         reply: Reply<ArtifactOutcome>,
     ) {
         self.write(scope, write, reply);
+    }
+
+    fn write_picked_folder(
+        &self,
+        _: &EffectScope,
+        _: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        self.wrote.store(true, Ordering::SeqCst);
+        reply.send(Ok(()));
     }
 
     fn make_folder(&self, _scope: &EffectScope, _folder: StoreKey, reply: Reply<ArtifactOutcome>) {
