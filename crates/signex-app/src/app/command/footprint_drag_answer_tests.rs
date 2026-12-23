@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use iced::Task;
 use serde_json::{Value, json};
+use signex_drc::{CheckScope, FullCheck};
 use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
@@ -348,6 +349,10 @@ fn the_next_move_reuses_the_check_of_the_board_the_last_one_left() {
 
     assert_eq!(second.len(), 2, "never more than two");
     assert!(Arc::ptr_eq(&second[1], &first[0]), "no second check of it");
+    let scopes = [&first[1], &first[0], &second[0]].map(|check| check.scope());
+    let full = CheckScope::Full(FullCheck::NoEarlier);
+    let expected = [full, CheckScope::Local, CheckScope::Local];
+    assert_eq!(scopes, expected, "only the first check ran in full");
 }
 
 /// #4139: moves whose checks start from kept ones answer what moves with no

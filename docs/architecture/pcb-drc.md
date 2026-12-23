@@ -361,8 +361,12 @@ invalid rule (#2335), so one track never gives two findings of one rule.
 
 ## How it stays fast
 
-Candidate pairs come from the `BoardIndex` R-tree: one bounding-box query per
-item, grown by the largest rule, then the exact test on the pairs it returns.
+Candidate pairs come from an R-tree over the checked copper itself
+(`pcb_geom::PieceIndex`): one bounding-box query per piece, grown by the
+largest rule, then the exact test on the pairs it returns. Before #4139 they
+came from `BoardIndex`, which holds what can be picked: a via or pad with
+per-layer sizes is in it by its base size only, so two vias whose inner rings
+are wider than that base could be too near and not be found.
 `crates/signex-drc/tests/drc_corpus.rs` times a 10,000-track board in both a
 clean and a 29,502-violation run and asserts a loose bound (10 s in debug CI;
 a debug run takes about 0.35 s).
@@ -386,6 +390,30 @@ when the path, the rules and the whole board are equal, so the board before
 an edit is usually not checked twice, also after an undo. An incomplete check
 and the board of a dry run are not kept, and a board's checks go when its tab
 closes or its file is renamed. `SIGNEX_DRC_REUSE=0` runs every check in full.
+
+### Checking an edit
+
+A check the app cannot take whole starts from the newest kept one
+(`signex_drc::run_after`, #4139). Its report is the one a check in full
+gives. Two parts are taken from the earlier check:
+
+- **Pour fills.** Only the pours the edit can reach fill again, a pour cut by
+  one of those included (`pcb_geom::zone_fills_after_on`, #3957).
+- **Shorts and clearance between copper.** An item is changed when its net,
+  layers or shape differ, or only one of the boards has it. A finding of two
+  unchanged items is kept; every pair with a changed item is measured again.
+  The search from a changed item reaches as far as the rule of any net asks,
+  since the other item of the pair is not searched from.
+
+Everything else (copper against pours, unconnected nets, keepouts, holes,
+edge, silkscreen, mask, courtyards, bodies) runs in full. So does the whole
+check when there is no complete earlier one, when the compiled rules differ,
+when a footprint became or stopped being a net tie, or when the edit changed
+more than copper (an outline, a pour, a cutout). `CheckScope` says which.
+
+The report does not depend on where the search started: pairs are measured
+in the order of the copper list, and of two equally bad places the first in
+that order is reported.
 
 ## In the app
 

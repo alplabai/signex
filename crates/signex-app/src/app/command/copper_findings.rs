@@ -1,6 +1,6 @@
 //! What an edit's own copper broke (docs/DECISIONS.md, 2026-12-20): DRC of
 //! the board after the edit, in the shape `check_drc` reports
-//! (`hermetic::check_report_in_memory`), and the findings that name the
+//! (`hermetic::check_report_after`), and the findings that name the
 //! items the edit added or moved (`signex_drc::edit_findings`). The board
 //! before the edit is checked too only when the edit moved copper the board
 //! already had, so the findings that copper had before are not listed. That
@@ -23,6 +23,7 @@ use iced::Task;
 use serde_json::{Value, json};
 use signex_drc::DrcRules;
 use signex_drc::edit_findings::EditFindings;
+use signex_drc_dsl::hermetic::{CheckedReport, check_report_after};
 use signex_types::check::CheckReport;
 use signex_types::pcb::PcbBoard;
 
@@ -74,19 +75,26 @@ impl CheckFailure {
 /// not run.
 pub(crate) type CheckResult = Result<EditFindings, CheckFailure>;
 
-/// The check of `board` as the board at `path` is reported.
-fn report_of(path: &Path, rules: &DrcRules, board: &PcbBoard) -> Result<CheckReport, CheckFailure> {
+/// The check of `board` as the board at `path` is reported, started from
+/// the check `earlier` where that is sound.
+fn report_of(
+    path: &Path,
+    rules: &DrcRules,
+    board: &PcbBoard,
+    earlier: Option<&CheckedBoard>,
+) -> Result<CheckedReport, CheckFailure> {
     #[cfg(test)]
     REPORT_RUNS.with(|runs| runs.set(runs.get() + 1));
     let name = path.display().to_string();
     let en_us = signex_i18n::I18n::en_us();
     let workers = crate::io_ports::cores::checks();
-    signex_drc_dsl::hermetic::check_report_in_memory(board, rules, &name, &*en_us, workers)
+    let earlier = earlier.and_then(CheckedBoard::as_earlier);
+    check_report_after(earlier, board, rules, &name, &*en_us, workers)
         .map_err(|why| CheckFailure::new(CheckFailure::CHECK_FAILED, why))
 }
 
 /// The check of `board`: the one of `earlier` made from the same board and
-/// rules (#4139), or a new one.
+/// rules (#4139), or a new one, started from the first of `earlier`.
 fn checked(
     path: &Path,
     rules: &DrcRules,
@@ -96,7 +104,7 @@ fn checked(
     if let Some(same) = (earlier.iter()).find(|check| check.is_of(path, rules, &board)) {
         return Ok(Arc::clone(same));
     }
-    let report = report_of(path, rules, &board)?;
+    let report = report_of(path, rules, &board, earlier.first().map(Arc::as_ref))?;
     Ok(Arc::new(CheckedBoard::new(path, rules, board, report)))
 }
 
@@ -218,14 +226,22 @@ impl CopperCheck {
 
     /// The findings of the board after the edit that name its copper; with
     /// a board before an edit that moved existing copper, only those that
-    /// board did not have. With what each check did not cover (#4141).
+    /// board did not have. With what each check did not cover (#4141). The
+    /// board before is checked first, so the check of the board after can
+    /// start from it (#4139).
     fn run(self) -> Landed {
-        let check = |board| checked(&self.path, &self.rules, board, &self.earlier);
-        let after = match check(self.after) {
+        let check = |board, earlier: &[_]| checked(&self.path, &self.rules, board, earlier);
+        let mut earlier = self.earlier;
+        let before = self.before.map(|board| check(board, &earlier));
+        if crate::io_ports::cores::reuse_checks()
+            && let Some(Ok(before)) = &before
+        {
+            earlier.insert(0, Arc::clone(before));
+        }
+        let after = match check(self.after, &earlier) {
             Ok(after) => after,
             Err(failure) => return Landed::failed(failure),
         };
-        let before = self.before.map(check);
         let report_before = (before.as_ref()).map(|before| match before {
             Ok(before) => Ok(before.report()),
             Err(failure) => Err(failure.clone()),

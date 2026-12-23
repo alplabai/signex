@@ -12,7 +12,9 @@
 use std::collections::{BTreeMap, HashMap};
 
 use serde_json::{Map, Value, json};
-use signex_drc::{BodyModels, DrcReport, DrcRules, LimitKind, OneWorker, Workers};
+use signex_drc::{
+    BodyModels, CheckParts, CheckScope, DrcReport, DrcRules, Earlier, LimitKind, OneWorker, Workers,
+};
 use signex_erc::rule_source::{self, RuleSource};
 use signex_i18n_ids::{MessageRenderer, Translatable};
 use signex_types::check::CheckReport;
@@ -77,12 +79,13 @@ pub fn run_compiled(
     workers: &dyn Workers,
 ) -> RunResult {
     let report = signex_drc::run_on(board, rules, bodies, workers).map_err(|e| e.to_string())?;
-    let names = board
-        .nets
-        .iter()
+    Ok((report, net_names(board)))
+}
+
+fn net_names(board: &PcbBoard) -> BTreeMap<u32, String> {
+    (board.nets.iter())
         .map(|n| (n.number, n.name.clone()))
-        .collect();
-    Ok((report, names))
+        .collect()
 }
 
 /// [`run_compiled`] with the parts' 3D bodies from `read_bodies`, asked
@@ -120,16 +123,43 @@ pub fn check_report_in_memory<R: MessageRenderer + ?Sized>(
     i18n: &R,
     workers: &dyn Workers,
 ) -> Result<CheckReport, String> {
-    let (report, names) = run_compiled(board, rules, &BodyModels::new(), workers)?;
-    Ok(signex_drc::findings::check_report(
-        &report,
+    check_report_after(None, board, rules, path, i18n, workers).map(|checked| checked.report)
+}
+
+/// A report, and what the check of the board after the next edit can start
+/// from.
+pub struct CheckedReport {
+    pub report: CheckReport,
+    pub parts: CheckParts,
+    pub scope: CheckScope,
+}
+
+/// [`check_report_in_memory`], starting from the check of the board before
+/// an edit when that is sound (#4139): the same report.
+pub fn check_report_after<R: MessageRenderer + ?Sized>(
+    earlier: Option<Earlier<'_>>,
+    board: &PcbBoard,
+    rules: &DrcRules,
+    path: &str,
+    i18n: &R,
+    workers: &dyn Workers,
+) -> Result<CheckedReport, String> {
+    let checked = signex_drc::run_after(earlier, board, rules, &BodyModels::new(), workers)
+        .map_err(|e| e.to_string())?;
+    let report = signex_drc::findings::check_report(
+        &checked.report,
         board,
-        &names,
+        &net_names(board),
         path,
         Vec::new(),
         Map::new(),
         i18n,
-    ))
+    );
+    Ok(CheckedReport {
+        report,
+        parts: checked.parts,
+        scope: checked.scope,
+    })
 }
 
 /// The whole check: [`compile_rules`] then [`run_compiled`]. `bodies` are

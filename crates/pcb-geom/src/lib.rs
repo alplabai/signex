@@ -42,6 +42,7 @@ mod obstacle;
 mod off_board;
 pub mod panel;
 mod pick_filter;
+mod piece_index;
 mod pocket_copper;
 mod pour_edit;
 mod progress;
@@ -125,6 +126,7 @@ pub use off_board::{
     off_board_footprints, parts_off_board,
 };
 pub use pick_filter::{PickFilter, PickKind};
+pub use piece_index::PieceIndex;
 pub use pocket_copper::{PocketCopper, pocket_copper, unresolved_pockets};
 pub use pour_edit::{AreaShape, cut_area, slice_area};
 pub use progress::total_routed_length_mm;
@@ -172,6 +174,6 @@ pub use via_barrel::{net_matched_length_mm, net_via_barrels_mm};
 pub use workers::{OneWorker, Workers, results_on};
 pub use zone_fill::{
     FailedFill, FillPlan, MissingFills, Unfilled, ZoneFill, ZoneFills, pour_fill_order,
-    shaped_outline_mm, zone_area, zone_fills, zone_fills_after, zone_fills_of_nets,
-    zones_affected_by,
+    shaped_outline_mm, zone_area, zone_fills, zone_fills_after, zone_fills_after_on,
+    zone_fills_of_nets, zones_affected_by,
 };

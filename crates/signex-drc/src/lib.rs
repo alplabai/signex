@@ -11,6 +11,7 @@
 pub mod bodies;
 mod check;
 mod checklist;
+mod copper_pairs;
 mod courtyard;
 mod drawings;
 mod edge;
@@ -47,7 +48,9 @@ use signex_types::violation::Severity;
 pub use pcb_geom::{OneWorker, Workers};
 
 pub use bodies::{BodyModel, BodyModels, HeightSource, PartBody, part_bodies, part_body};
-pub use check::{run, run_on, run_with_bodies};
+pub use check::{
+    CheckParts, CheckScope, Checked, Earlier, FullCheck, run, run_after, run_on, run_with_bodies,
+};
 pub use checklist::RuleResult;
 pub use drawings::{SkippedDrawing, skipped_drawing_warning};
 pub use explain::{Candidate, Effective, Explanation, Source, Verdict};
@@ -261,6 +264,8 @@ mod pours_tests;
 mod profile_tests;
 #[cfg(test)]
 mod removed_rings_tests;
+#[cfg(test)]
+mod run_after_tests;
 #[cfg(test)]
 mod severity_tests;
 #[cfg(test)]

@@ -29,7 +29,7 @@ mod shape;
 
 pub use affected::zones_affected_by;
 pub use plan::{FillPlan, MissingFills};
-pub use refill::zone_fills_after;
+pub use refill::{zone_fills_after, zone_fills_after_on};
 pub use shape::shaped_outline_mm;
 
 use std::cmp::Reverse;
@@ -183,7 +183,7 @@ impl ZoneFills {
 /// which of the last five it is (a shelved pour is left out on purpose and is
 /// not listed).
 pub fn zone_fills(board: &PcbBoard) -> ZoneFills {
-    FillPlan::new(board).fill_here(|_| None)
+    FillPlan::new(board).fill_here()
 }
 
 /// The fills of the pours of `nets` (#3498), each as [`zone_fills`] gives
@@ -196,7 +196,7 @@ pub fn zone_fills_of_nets(board: &PcbBoard, nets: &BTreeSet<u32>) -> ZoneFills {
         .iter()
         .rposition(|&index| nets.contains(&board.zones[index].net));
     order.truncate(last.map_or(0, |at| at + 1));
-    FillPlan::of(board, order, false).fill_here(|_| None)
+    FillPlan::of(board, order, false).fill_here()
 }
 
 /// The pours of `board` in the order they fill, as indices of

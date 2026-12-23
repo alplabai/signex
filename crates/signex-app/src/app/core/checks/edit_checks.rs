@@ -10,7 +10,8 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use signex_drc::DrcRules;
+use signex_drc::{DrcRules, Earlier};
+use signex_drc_dsl::hermetic::CheckedReport;
 use signex_types::check::CheckReport;
 use signex_types::pcb::PcbBoard;
 
@@ -23,7 +24,7 @@ pub(crate) struct CheckedBoard {
     path: PathBuf,
     rules: DrcRules,
     board: PcbBoard,
-    report: CheckReport,
+    checked: CheckedReport,
 }
 
 /// The path only: a board and its report are too long for a log line.
@@ -36,13 +37,27 @@ impl std::fmt::Debug for CheckedBoard {
 }
 
 impl CheckedBoard {
-    pub(crate) fn new(path: &Path, rules: &DrcRules, board: PcbBoard, report: CheckReport) -> Self {
+    pub(crate) fn new(
+        path: &Path,
+        rules: &DrcRules,
+        board: PcbBoard,
+        checked: CheckedReport,
+    ) -> Self {
         Self {
             path: path.to_path_buf(),
             rules: rules.clone(),
             board,
-            report,
+            checked,
         }
+    }
+
+    /// This check as the start of the next one; `None` for a partial one.
+    pub(crate) fn as_earlier(&self) -> Option<Earlier<'_>> {
+        self.is_complete().then_some(Earlier {
+            board: &self.board,
+            rules: &self.rules,
+            parts: &self.checked.parts,
+        })
     }
 
     /// Whether this is the check of `board` at `path` with `rules`.
@@ -51,13 +66,19 @@ impl CheckedBoard {
     }
 
     pub(crate) fn report(&self) -> &CheckReport {
-        &self.report
+        &self.checked.report
+    }
+
+    /// How much of it ran.
+    #[cfg(test)]
+    pub(crate) fn scope(&self) -> signex_drc::CheckScope {
+        self.checked.scope
     }
 
     /// Whether the check covered the whole board: a partial report is no
     /// baseline (#4141).
     fn is_complete(&self) -> bool {
-        self.report.coverage_gaps().is_empty()
+        self.report().coverage_gaps().is_empty()
     }
 }
 
@@ -94,6 +115,7 @@ impl EditChecks {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+    use signex_drc_dsl::hermetic::check_report_after;
 
     use super::*;
 
@@ -112,8 +134,15 @@ mod tests {
     fn check(path: &str, clearance: f64, warnings: Vec<String>) -> Arc<CheckedBoard> {
         let board = board(clearance);
         let rules = rules(&board);
-        let report = CheckReport::new("drc", vec![], vec![], vec![], warnings);
-        Arc::new(CheckedBoard::new(Path::new(path), &rules, board, report))
+        let en_us = signex_i18n::I18n::en_us();
+        let one = &signex_drc::OneWorker;
+        let checked =
+            check_report_after(None, &board, &rules, path, &*en_us, one).expect("a check");
+        let checked = CheckedReport {
+            report: CheckReport::new("drc", vec![], vec![], vec![], warnings),
+            ..checked
+        };
+        Arc::new(CheckedBoard::new(Path::new(path), &rules, board, checked))
     }
 
     #[test]
@@ -129,7 +158,9 @@ mod tests {
     #[test]
     fn an_incomplete_check_is_not_kept() {
         let mut checks = EditChecks::default();
-        checks.keep(&[check("a", 0.2, vec!["a pour was not filled".into()])]);
+        let incomplete = check("a", 0.2, vec!["a pour was not filled".into()]);
+        checks.keep(&[Arc::clone(&incomplete)]);
+        assert!(incomplete.as_earlier().is_none(), "nor started from");
         assert!(checks.of(Path::new("a")).is_empty());
     }
 

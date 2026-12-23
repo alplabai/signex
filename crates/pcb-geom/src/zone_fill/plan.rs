@@ -123,10 +123,20 @@ impl<'a> FillPlan<'a> {
     ///
     /// [`MissingFills`] when `workers` did not run every part.
     pub fn fill_on(&self, workers: &dyn Workers) -> Result<ZoneFills, MissingFills> {
+        self.fill_keeping_on(workers, |_| None)
+    }
+
+    /// [`Self::fill_on`]; a pour `kept` has a result for takes that result
+    /// and is not filled again (`refill`, #3957).
+    pub(super) fn fill_keeping_on(
+        &self,
+        workers: &dyn Workers,
+        kept: impl Fn(usize) -> Option<Result<ZoneFill, Unfilled>> + Sync,
+    ) -> Result<ZoneFills, MissingFills> {
         let chains: Vec<FillChain<'_>> = self.chains().collect();
         let done = Mutex::new(Vec::with_capacity(chains.len()));
         workers.run(chains.len(), &|at| {
-            let part = chains[at].fill();
+            let part = chains[at].fill_keeping(&kept);
             done.lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(part);
@@ -134,14 +144,9 @@ impl<'a> FillPlan<'a> {
         self.join(done.into_inner().unwrap_or_else(PoisonError::into_inner))
     }
 
-    /// Fills every part here, one after the other; a pour `kept` has a
-    /// result for takes that result and is not filled again (`refill`,
-    /// #3957).
-    pub(super) fn fill_here(
-        &self,
-        kept: impl Fn(usize) -> Option<Result<ZoneFill, Unfilled>>,
-    ) -> ZoneFills {
-        self.assemble(self.chains().map(|chain| chain.fill_keeping(&kept)))
+    /// Fills every part here, one after the other.
+    pub(super) fn fill_here(&self) -> ZoneFills {
+        self.assemble(self.chains().map(|chain| chain.fill()))
     }
 
     fn assemble(&self, parts: impl Iterator<Item = ChainFills>) -> ZoneFills {
