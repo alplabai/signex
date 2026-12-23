@@ -405,6 +405,9 @@ fn take_back_pending(app: &mut Signex, project: ProjectId) {
         line
     });
     waiting.lines.splice(0..0, again);
+    // The two queues share one id sequence: in id order, the bind's answer
+    // offers the project's lines in the order they were made.
+    waiting.lines.sort_by_key(|line| line.id);
 }
 
 fn place(
