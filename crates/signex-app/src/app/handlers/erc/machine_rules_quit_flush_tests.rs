@@ -45,10 +45,11 @@ fn four_waiting_writes(app: &mut Signex, names: &[String; 3]) -> Vec<Dispatch> {
 }
 
 /// The flush's worker really dies (its job panics), and its result goes
-/// through `quit_flush_result` as the quit's flush sends it.
+/// through `quit_flush_result` as the quit's flush sends it. The panic text is
+/// short, so each Messages line keeps its profile within the 160-byte cut.
 fn flushed_by_a_dead_worker(ran: Vec<Dispatch>) -> Message {
     let task = blocking(
-        || -> Result<(), FailedWrites> { panic!("the flush's worker stops here") },
+        || -> Result<(), FailedWrites> { panic!("died") },
         move |joined| {
             Message::Erc(ErcMsg::ProfileWritesFlushed(Arc::new(quit_flush_result(
                 joined, &ran,
@@ -104,7 +105,12 @@ fn a_dead_quit_worker_reports_every_waiting_write_by_name_as_not_saved() {
         .into_iter()
         .map(|entry| entry.message)
         .collect();
-    for name in &names {
+    // Every waiting write, the machine's rules included.
+    for name in names
+        .iter()
+        .map(String::as_str)
+        .chain([USER_DEFAULT_PROFILE_NAME])
+    {
         let at_quit = format!("(profile {:?}, at quit)", name.to_lowercase());
         assert!(
             lines
