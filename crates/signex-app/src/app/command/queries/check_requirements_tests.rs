@@ -10,6 +10,7 @@ use signex_i18n::RenderTranslatable;
 use serde_json::{Value, json};
 use signex_types::format::{SnxPcb, SnxSchematic};
 use signex_types::pcb::{PcbBoard, Point};
+use signex_types::project::VariantPart;
 use signex_types::schematic::{SchematicSheet, Symbol};
 use uuid::Uuid;
 
@@ -275,6 +276,36 @@ fn parts_state_checks_the_variant_it_names_and_its_fitted_parts() {
         messages_of(&value, "req::gone"),
         ["The parts could not be listed: the project has no variant `Gone`"]
     );
+}
+
+/// A Part lifecycle requirement reads the fit the Variant Manager stores in
+/// the project, as the other parts lists do.
+#[test]
+fn parts_state_follows_a_fit_set_in_the_projects_variant_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    write_child_with_parts(&dir);
+    let data = &mut app.document_state.projects[0].data;
+    data.variant_definitions = vec!["Lite".into()];
+    data.variant_settings.parts.push(VariantPart {
+        variant: "Lite".into(),
+        designator: "R2".into(),
+        fitted: Some(false),
+        ..Default::default()
+    });
+    set_requirements(
+        &mut app,
+        json!([
+            {"id": "base", "kind": "parts_state"},
+            {"id": "lite", "kind": "parts_state", "variant": "Lite"},
+        ]),
+    );
+    let project = project_path(&app);
+    let value = report(&mut app, &project, &[]);
+    let r1 = "R1's library row is in no open library".to_string();
+    let r2 = "R2 was not placed from a library row".to_string();
+    assert_eq!(messages_of(&value, "req::base"), [r1.clone(), r2]);
+    assert_eq!(messages_of(&value, "req::lite"), [r1]);
 }
 
 /// #2686: the catalog command sets the new fields through the tab's path

@@ -16,7 +16,7 @@ use signex_library::{
     RowPricing,
 };
 use signex_types::format::SnxSchematic;
-use signex_types::project::BomLineAlternates;
+use signex_types::project::{BomLineAlternates, VALUE_PARAMETER, VariantPart};
 use signex_types::schematic::Symbol;
 use uuid::Uuid;
 
@@ -313,6 +313,61 @@ fn query_bom_of_a_variant_leaves_out_its_unfitted_parts() {
     assert!(reason.contains("no variant `Pro`"), "{reason}");
     let reason = refusal(&mut app, "query_bom", &[&document, "quantity=0"]);
     assert!(reason.contains("whole number from 1"), "{reason}");
+}
+
+/// The designators of each line of `bom`, in order.
+fn designators(bom: &Value) -> Vec<Value> {
+    bom["lines"]
+        .as_array()
+        .expect("lines")
+        .iter()
+        .map(|line| line["designators"].clone())
+        .collect()
+}
+
+#[test]
+fn query_bom_follows_a_fit_set_in_the_projects_variant_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _rows, document) = bom_app(&dir);
+    // R2 is fitted on its sheet; the Variant Manager leaves it out of Lite.
+    app.document_state.projects[0]
+        .data
+        .variant_settings
+        .parts
+        .push(VariantPart {
+            variant: "Lite".into(),
+            designator: "R2".into(),
+            fitted: Some(false),
+            ..Default::default()
+        });
+    let bom = answer(&mut app, "query_bom", &[&document, "variant=Lite"]);
+    assert_eq!(designators(&bom), [json!(["R1"]), json!(["U1"])]);
+    // The base design has no such setting: R2 stays.
+    let base = answer(&mut app, "query_bom", &[&document, "variant=Base"]);
+    assert_eq!(line(&base, &["R1", "R2"])["quantity"], 2);
+}
+
+#[test]
+fn query_bom_follows_a_value_set_in_the_projects_variant_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _rows, document) = bom_app(&dir);
+    let mut regulator = VariantPart {
+        variant: "Lite".into(),
+        designator: "U1".into(),
+        ..Default::default()
+    };
+    regulator
+        .parameters
+        .insert(VALUE_PARAMETER.to_string(), "LDO-1V8".to_string());
+    app.document_state.projects[0]
+        .data
+        .variant_settings
+        .parts
+        .push(regulator);
+    let bom = answer(&mut app, "query_bom", &[&document, "variant=Lite"]);
+    assert_eq!(line(&bom, &["U1"])["value"], "LDO-1V8");
+    let base = answer(&mut app, "query_bom", &[&document, "variant=Base"]);
+    assert_eq!(line(&base, &["U1"])["value"], "LDO");
 }
 
 #[test]

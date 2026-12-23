@@ -15,6 +15,7 @@ use signex_output::{ExportContext, ProjectMetadata};
 use signex_types::pcb::PcbBoard;
 
 use crate::app::Signex;
+use crate::app::handlers::menu::export::export_metadata_with;
 use crate::app::handlers::menu::export::placements::{
     netlist_placements, stamp_channel_designators,
 };
@@ -43,6 +44,9 @@ pub(crate) struct BomInputs {
     part_variants: Vec<(String, Result<Option<String>, String>)>,
     /// The project's saved channel naming.
     naming: SavedChannelNaming,
+    /// The project's metadata as the other BOM outputs read it, so the
+    /// variant settings (fit and values) apply here too.
+    metadata: ProjectMetadata,
 }
 
 /// The BOM grouped as it is bought, one row per part, and what could not be
@@ -96,6 +100,7 @@ impl Signex {
             names: self.library.drift.names.clone(),
             variant,
             naming: SavedChannelNaming::of(&project.data),
+            metadata: export_metadata_with(Some(project), &HashMap::new()),
         }
     }
 }
@@ -172,7 +177,7 @@ pub(crate) fn project_boms(
     stamp_channel_designators(&mut netlist_sheets, &placements, &channels);
     let ctx = ExportContext {
         sheets: Vec::new(),
-        metadata: ProjectMetadata::default(),
+        metadata: inputs.metadata,
         netlist: None,
         netlist_placements: placements,
         netlist_sheets,
