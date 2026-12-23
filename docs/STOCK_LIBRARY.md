@@ -361,6 +361,10 @@ binding maps the symbol's pin 2 to pad 3 (pin 1 stays on pad 1), so pads 2
 and 4 carry no symbol pin; tie them to ground on the board as the maker
 shows.
 
+Open check: the pad numbering and the crystal diagonal of this land are not
+yet compared with the maker's package drawing; the turning direction is
+pinned by `regression::stock_land_orientation`.
+
 ### Flagged for review: SOT-23 and SOIC-8 (Caner, 2026-12-02)
 
 The two older lands are not changed here and are flagged for later review:
@@ -372,7 +376,9 @@ The two older lands are not changed here and are flagged for later review:
   for it. Its numbers match the TI D0014A example land the SOIC-14 above
   uses, but it has not been checked against an 8-lead part's data sheet.
 
-Neither row names a land source until that review.
+Neither row names a land source until that review. Their pad numbering is
+corrected in 0.0.2 (see "Multi-pad lands are drawn as seen from the top");
+the pad sizes above are unchanged and stay flagged.
 
 ### Regenerating
 
@@ -390,9 +396,13 @@ and the Gerber mirrored. They are redrawn with the same ids and pad sizes:
 the IC rings, SOT-23 and the 3225 crystal number counter-clockwise seen
 from the top, and the dual-row headers start at the top left. These eight
 footprints, and the rows they are the default of, are at version 0.0.2;
-every other land stays at 0.0.1. A board keeps the pads it placed: Update
-PCB lists a linked part on one of these lands as another library version,
-unticked, and replaces it only when that row is ticked.
+every other land stays at 0.0.1. Stock is applied in Personal mode, so a
+design that uses one of those rows shows as changed once it is opened with
+the new library; nothing is written until it is saved. A board keeps the
+pads it placed: Update PCB lists a linked part on one of these lands as
+another library version, unticked, and replaces it only when that row is
+ticked. A part placed without a library reference is matched by name and
+gets no row: its footprint has to be replaced by hand.
 
 `regression::stock_land_orientation` checks every stock land with more than
 two pads against its declared kind (ring, two-row zigzag or single row), and
