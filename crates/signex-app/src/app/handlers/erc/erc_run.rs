@@ -8,7 +8,8 @@ type RuleOverrides = std::collections::HashMap<signex_erc::RuleKind, signex_erc:
 type PinMatrixOverrides = std::collections::HashMap<(u8, u8), signex_erc::Severity>;
 
 /// Said when a Run ERC result is dropped because its project closed or
-/// another project came into view while it ran.
+/// another project came into view while it ran. A failed run's line goes on
+/// with the run's own error.
 pub(super) const ERC_RUN_DROPPED_NOTE: &str =
     "ERC results were dropped: the project changed while ERC ran; run ERC again.";
 
@@ -378,7 +379,13 @@ fn apply_erc_run_result(
     // The run's project closed, or another came into view: what it found
     // belongs to sheets no longer in view, so nothing is kept.
     if !app.document_state.erc_run_lands_here() {
-        crate::diagnostics::log_info(ERC_RUN_DROPPED_NOTE);
+        match result {
+            Ok(_) => crate::diagnostics::log_info(ERC_RUN_DROPPED_NOTE),
+            // A failed run's own error stays in the line, kept whole.
+            Err(why) => {
+                crate::diagnostics::log_worded_warning(format!("{ERC_RUN_DROPPED_NOTE} {why}"))
+            }
+        }
         app.refresh_panel_ctx();
         return false;
     }

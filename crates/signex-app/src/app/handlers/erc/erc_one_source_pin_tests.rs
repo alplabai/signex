@@ -26,6 +26,7 @@ use crate::app::handlers::document_files::restore_commit_tests::collect_messages
 use crate::app::handlers::menu::export::tests::{add_project, app_workspace};
 use crate::app::state::{ProjectId, WindowKind};
 use crate::app::{EditMsg, ErcMsg, Message, ProjectMsg, Signex, UiMsg, WindowMsg};
+use crate::diagnostics::DiagnosticLevel;
 use crate::dock::DockMessage;
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
@@ -884,24 +885,64 @@ fn a_run_out_when_another_project_comes_into_view_lands_nowhere() {
     assert!(rig.app.document_state.erc.running);
 
     let elsewhere = tempfile::tempdir().expect("tempdir");
-    add_project(
-        &mut rig.app,
-        &elsewhere.path().to_string_lossy(),
-        &["x.snxsch"],
-    );
-    let other = rig.app.document_state.projects[1].id;
-    let x = elsewhere.path().join("x.snxsch");
-    let loose = wire((0.0, 0.0), (10.0, 0.0));
-    (rig.app).open_schematic_tab(x.clone(), "x".into(), sheet_of(&[&loose]));
-    rig.select_tab(x);
-    let in_view = rig.app.document_state.active_document_project();
-    assert_eq!(in_view.map(|p| p.id), Some(other), "the other project");
+    bring_another_project_into_view(&mut rig, elsewhere.path());
 
     for message in collect_messages(run) {
         let _ = rig.app.update(message);
     }
 
     assert_nothing_landed(&rig);
+}
+
+/// A second project in `dir` comes into view with its sheet `x`, a dangling
+/// wire.
+fn bring_another_project_into_view(rig: &mut Rig, dir: &Path) {
+    add_project(&mut rig.app, &dir.to_string_lossy(), &["x.snxsch"]);
+    let other = rig.app.document_state.projects[1].id;
+    let x = dir.join("x.snxsch");
+    let loose = wire((0.0, 0.0), (10.0, 0.0));
+    (rig.app).open_schematic_tab(x.clone(), "x".into(), sheet_of(&[&loose]));
+    rig.select_tab(x);
+    let in_view = rig.app.document_state.active_document_project();
+    assert_eq!(in_view.map(|p| p.id), Some(other), "the other project");
+}
+
+#[test]
+fn a_failed_run_dropped_after_a_project_switch_keeps_its_error_in_messages() {
+    // Messages reads the logger's ring; each test process installs its own.
+    let _ = crate::diagnostics::init_logging();
+    let mut rig = rig();
+    let run = rig.app.update(Message::Erc(ErcMsg::Run));
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    bring_another_project_into_view(&mut rig, elsewhere.path());
+    // The run's own error, unique so that no other test's line matches it.
+    let why = format!("ERC worker failed: probe {}", Uuid::now_v7());
+    let mark = crate::diagnostics::newest_entry_id();
+
+    for message in collect_messages(run) {
+        let message = match message {
+            Message::Erc(ErcMsg::RunFinished { generation, .. }) => {
+                let result = std::sync::Arc::new(Err(why.clone()));
+                Message::Erc(ErcMsg::RunFinished { generation, result })
+            }
+            other => other,
+        };
+        let _ = rig.app.update(message);
+    }
+
+    assert!(!rig.app.document_state.erc.running);
+    assert_nothing_landed(&rig);
+    let said = crate::diagnostics::entries_since(mark).entries;
+    let lines: Vec<(DiagnosticLevel, &str)> = (said.iter())
+        .filter(|e| e.message.contains(why.as_str()))
+        .map(|e| (e.level, e.message.as_str()))
+        .collect();
+    let line = format!("{} {why}", super::erc_run::ERC_RUN_DROPPED_NOTE);
+    assert_eq!(
+        lines,
+        [(DiagnosticLevel::Warning, line.as_str())],
+        "one Messages line: the drop, then the run's own error"
+    );
 }
 
 #[test]
@@ -1034,6 +1075,113 @@ fn closing_the_project_of_the_newest_run_drops_its_rule_set_waiver_facts_and_cou
     assert!(erc.lapsed_waivers.is_empty());
     let checked = &rig.app.ui_state.validation_panels.erc_checked;
     assert!(checked.is_none(), "no clean banner with its counts");
+}
+
+/// What the newest kept run says about `sheets`, whole: their findings, the
+/// rule set, the waiver facts and the checked counts.
+#[derive(Debug, PartialEq)]
+struct RunFacts {
+    findings: Vec<Vec<Finding>>,
+    rule_set: Option<signex_output::ErcReportRuleSet>,
+    waived_hidden: std::collections::BTreeMap<(String, String), usize>,
+    /// The waived findings as their debug text: they compare only so.
+    waived_findings: String,
+    lapsed_waivers: std::collections::BTreeSet<(String, Vec<String>)>,
+    checked: Option<crate::panels::ErcChecked>,
+}
+
+fn run_facts(app: &Signex, sheets: &[&Path]) -> RunFacts {
+    let erc = &app.document_state.erc;
+    let findings_on = |path: &Path| -> Vec<Finding> {
+        let sheet = path.display().to_string();
+        let filed = erc.violations_by_path.get(path).expect("filed");
+        (filed.iter())
+            .map(|v| signex_erc::check::finding(v, &sheet))
+            .collect()
+    };
+    RunFacts {
+        findings: sheets.iter().map(|p| findings_on(p)).collect(),
+        rule_set: erc.rule_set.clone(),
+        waived_hidden: erc.waived_hidden.clone(),
+        waived_findings: format!("{:?}", erc.waived_findings),
+        lapsed_waivers: erc.lapsed_waivers.clone(),
+        checked: app.ui_state.validation_panels.erc_checked,
+    }
+}
+
+#[test]
+fn closing_another_project_leaves_the_newest_runs_findings_rule_set_waiver_facts_and_counts() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (other, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    run_erc(&mut rig.app);
+    let kept = rig.kept;
+    waive_a_finding_on(&mut rig, kept);
+    run_erc(&mut rig.app);
+    let (a, b) = (rig.a.clone(), rig.b.clone());
+    let before = run_facts(&rig.app, &[&a, &b]);
+    assert!(before.findings.iter().all(|f| !f.is_empty()), "the fixture");
+    assert!(before.rule_set.is_some(), "the fixture: a rule set");
+    assert_ne!(before.waived_findings, "[]", "the fixture: a waiver fact");
+    assert!(before.checked.is_some(), "the fixture: checked counts");
+    assert!(!rig.filed(&b1).is_empty(), "the fixture: b1 filed");
+
+    close_project_of(&mut rig, other);
+
+    assert!(rig.filed(&b1).is_empty(), "b1's findings went");
+    assert_eq!(
+        run_facts(&rig.app, &[&a, &b]),
+        before,
+        "the open project's run is untouched"
+    );
+}
+
+/// Select the main ERC panel's row of `wire` on `a`, as a click on it does.
+/// Its index.
+fn select_row_of(rig: &mut Rig, wire: Uuid) -> usize {
+    let row = (rig.rows().iter())
+        .find(|r| row_on(r, wire) && r.locatable)
+        .cloned()
+        .expect("a row of the wire");
+    let msg = PanelMsg::FocusErcViolation(row.global_index);
+    let _ = rig.app.update(Message::Dock(DockMessage::Panel(msg)));
+    let focus = rig.app.ui_state.erc_focus_global_index;
+    assert_eq!(focus, Some(row.global_index), "the row is selected");
+    row.global_index
+}
+
+#[test]
+fn closing_a_project_whose_sheets_had_findings_deselects_the_selected_erc_row() {
+    let mut rig = rig();
+    run_erc(&mut rig.app);
+    let kept = rig.kept;
+    select_row_of(&mut rig, kept);
+    assert!(!rig.filed(&rig.a).is_empty(), "the fixture: a has findings");
+
+    rig.close_the_project();
+
+    assert!(rig.rows().is_empty(), "the panel lists nothing");
+    let focus = rig.app.ui_state.erc_focus_global_index;
+    assert_eq!(focus, None, "no row stays selected");
+}
+
+#[test]
+fn closing_a_project_none_of_whose_sheets_a_run_filed_keeps_the_selected_erc_row() {
+    let mut rig = rig();
+    run_erc(&mut rig.app);
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (other, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    let cache = &rig.app.document_state.erc.violations_by_path;
+    assert!(!cache.contains_key(&b1), "the fixture: no run filed b1");
+    let kept = rig.kept;
+    let selected = select_row_of(&mut rig, kept);
+    let rows = rig.rows().to_vec();
+
+    close_project_of(&mut rig, other);
+
+    assert_eq!(rig.rows(), rows.as_slice(), "the same rows");
+    let focus = rig.app.ui_state.erc_focus_global_index;
+    assert_eq!(focus, Some(selected), "the row stays selected");
 }
 
 #[test]
@@ -1272,9 +1420,10 @@ fn a_loose_sheet_open_is_checked_by_run_erc_and_not_by_check_erc() {
 
 /// `a -> b`, both open with `b` in view, in a project that declares no root
 /// sheet. `a` has the Port `VBUS` on the wire to `b`'s entry `P`; `b` has the
-/// local label `VBUS` on the wire of its port `P`. Rooted at `a`, `b`'s label
-/// is on `a`'s `VBUS` net; rooted at `b`, `b` is also a design of its own,
-/// where the label misses that net. `a` also holds the dangling wire `spare`.
+/// local label `VBUS` on the wire of its port `P`, so the net has several
+/// names. Rooted at either sheet, `b` is walked once, as `a`'s child: both
+/// are listed pages and `a` reaches `b` (see the test below). `a` also holds
+/// the dangling wire `spare`.
 fn rootless_rig() -> Rig {
     let dir = tempfile::tempdir().expect("tempdir");
     let root = dir.path().to_string_lossy().into_owned();
@@ -1375,11 +1524,13 @@ fn roots(rig: &Rig, sheet: &Path) -> (Option<PathBuf>, PathBuf) {
 
 /// #4198: with no declared root sheet, Run ERC starts at the sheet in view
 /// (`resolve_netlist_root` falls back to the active document) and
-/// `check_erc` at the sheet it names (`resolve_netlist_root_for`). Kept as
-/// current behaviour: each side gives exactly what a run from its own root
-/// gives, and the two differ.
+/// `check_erc` at the sheet it names (`resolve_netlist_root_for`), and both
+/// find the same. Every listed page is a root too (signex-net
+/// `project/assemble/mod.rs`, `project_roots`), and `order_roots`
+/// (`project/root_order.rs`) walks a page that reaches another first, so the
+/// other is walked once, as its child, whichever sheet is the root.
 #[test]
-fn with_no_declared_root_run_erc_starts_at_the_sheet_in_view_and_check_erc_at_the_named_sheet() {
+fn with_no_declared_root_run_erc_and_check_erc_start_at_different_sheets_and_find_the_same() {
     let mut rig = rootless_rig();
     let (a, b) = (rig.a.clone(), rig.b.clone());
     let in_view = rig.app.document_state.active_path.clone();
@@ -1397,9 +1548,18 @@ fn with_no_declared_root_run_erc_starts_at_the_sheet_in_view_and_check_erc_at_th
         run, checked_at_b,
         "Run ERC gives what a check rooted at b gives"
     );
-    assert_ne!(
+    assert_eq!(
         run, checked_at_a,
-        "the fixture: the roots give different findings"
+        "Run ERC from b and check_erc at a find the same"
+    );
+    let several_names = (run.iter()).any(|f| {
+        f.rule == "builtin::net_has_multiple_names"
+            && f.message.contains("'VBUS' (global) on sheet a.snxsch")
+            && f.message.contains("'P' (hierarchical) on sheet b")
+    });
+    assert!(
+        several_names,
+        "the shared result names a's VBUS and b's P on one net: b was walked under a"
     );
     let mut core: Vec<FindingKey> = (run.iter())
         .map(|f| (f.rule.clone(), f.sheet.clone(), f.message.clone()))
@@ -1469,9 +1629,55 @@ fn a_run_fills_a_detached_windows_canvas_from_its_own_sheet_and_clear_empties_it
     assert!(rig.markers().is_empty(), "nor in main");
 }
 
+/// `b` undocked after the run, so its window starts with no marker, and an
+/// edit in main leaves it so: the live check that lands fills it from `b`.
+#[test]
+fn a_live_check_landing_fills_a_detached_windows_canvas_from_its_own_sheet() {
+    let mut rig = rig();
+    run_erc(&mut rig.app);
+    let window = rig.undock(rig.b.clone());
+    rig.live_on();
+    assert!(
+        window_markers(&rig, window).is_empty(),
+        "the fixture: no marker in b's window before the check"
+    );
+    let edit = draw_loose_wire(&mut rig, 300.0);
+    assert!(window_markers(&rig, window).is_empty(), "the edit left it");
+
+    rig.live_check();
+
+    let filed = rig.filed(&rig.a);
+    assert!(filed.iter().any(|v| finds(v, &edit)), "the check landed");
+    let of_b = rig.drawable(&rig.b, |_| true);
+    assert!(!of_b.is_empty(), "b's markers");
+    assert_eq!(window_markers(&rig, window), of_b, "b's in b's window");
+    assert_eq!(rig.markers(), rig.drawable(&rig.a, |_| true), "main: a's");
+}
+
+#[test]
+fn closing_its_project_empties_a_detached_windows_canvas() {
+    let mut rig = rig();
+    let window = rig.undock(rig.b.clone());
+    run_erc(&mut rig.app);
+    let of_b = rig.drawable(&rig.b, |_| true);
+    assert!(!of_b.is_empty(), "b's markers");
+    assert_eq!(window_markers(&rig, window), of_b, "b's in b's window");
+
+    rig.close_the_project();
+
+    // The window's own close is a task this test does not run, so its
+    // canvas is still there to read.
+    assert!(window_markers(&rig, window).is_empty(), "none left in b's");
+    assert_eq!(window_markers(&rig, window), rig.drawable(&rig.b, |_| true));
+    assert!(rig.markers().is_empty(), "nor in main");
+}
+
 /// Hakan's view case with plain findings: after an edit in the detached
 /// `b`, a row of the main sheet `a` still shows its finding in main, which
-/// stays on `a`; `b`'s canvas follows the edit.
+/// stays on `a`; `b`'s canvas follows the edit. It pins the panel row and
+/// the navigation; `b`'s window opens after the run, so its markers are
+/// checked by
+/// `a_delete_in_a_detached_window_drops_its_marker_there_and_main_keeps_its_sheets`.
 #[test]
 fn after_an_edit_in_a_detached_window_a_row_of_the_main_sheet_still_shows_its_finding() {
     let mut rig = rig();

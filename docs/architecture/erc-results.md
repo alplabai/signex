@@ -55,7 +55,8 @@ the key.
   (a newer run or a Clear moves it) and `ErcRun::lands_in` holds: the project
   in view at the start (`run_project`) is still open and no other project is
   in view. A run started with no project in view is not judged by project.
-  A dropped run says so in Messages.
+  A dropped run says so in Messages; a failed one adds its own error to
+  that line.
 - A live check result is kept only if its live token is current. Clear drops
   the wait still owed and the check still out (`LiveErc::clear`), and the next
   check reads against the sheets as they are at the Clear, so it brings no
@@ -82,10 +83,15 @@ Run ERC also checks every loose sheet open in a tab, and lists it in
 `covered_sheets`; `check_erc` of a project sheet checks the project only.
 That difference is current behaviour, pinned by
 `a_loose_sheet_open_is_checked_by_run_erc_and_not_by_check_erc`; changing it
-needs a decision of its own. In a project with no declared root sheet, Run
-ERC starts at the sheet in view and `check_erc` at the sheet it names, so the
-two agree only when that sheet is in view. That is current behaviour too,
-pinned by
-`with_no_declared_root_run_erc_starts_at_the_sheet_in_view_and_check_erc_at_the_named_sheet`
+needs a decision of its own.
+
+For the sheets of a project with no declared root sheet, Run ERC starts at
+the sheet in view and `check_erc` at the sheet it names. Every listed page is
+walked too, and a page reached from another is walked as its child
+(signex-net `project_roots` and `order_roots`), so the findings are the same
+whichever project sheet is in view. This is pinned by
+`with_no_declared_root_run_erc_and_check_erc_start_at_different_sheets_and_find_the_same`
 and `with_no_declared_root_and_the_named_sheet_in_view_run_erc_and_check_erc_agree`
-(`handlers/erc/erc_one_source_pin_tests.rs`).
+(`handlers/erc/erc_one_source_pin_tests.rs`). Left open: a sheet outside the
+project (pinned by `a_loose_sheet_open_is_checked_by_run_erc_and_not_by_check_erc`)
+and reference cycles, which have not been compared.
