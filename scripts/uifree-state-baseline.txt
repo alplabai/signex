@@ -1,13 +1,10 @@
 # UI-free state baseline (scripts/check_uifree_state.sh, ADR-0006). The count may only go down.
 # Regenerate with: bash scripts/check_uifree_state.sh --generate
-count=65
-field=crate::app::agent::journal::queue::Gate.lines
+count=62
+field=crate::app::agent::journal::gate::Running.gate
 field=crate::app::agent::journal::queue::JournalMark.gate
 field=crate::app::agent::journal::queue::JournalQueue.gate
 field=crate::app::agent::journal::queue::JournalQueue.projects
-field=crate::app::agent::journal::queue::ProjectQueue.pending
-field=crate::app::agent::journal::queue::Queued.journal
-field=crate::app::agent::journal::queue::Running.gate
 field=crate::app::board_reuse::store::ProjectBlocks.state
 field=crate::app::board_reuse::store::ReuseBlockStore.projects
 field=crate::app::board_reuse::store::ReuseBlockStore.writes

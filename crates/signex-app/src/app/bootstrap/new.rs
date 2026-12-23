@@ -1162,6 +1162,13 @@ impl Signex {
     }
 }
 
+/// The membership a standalone journal read is admitted under, and the
+/// local user its agent acts for: the same unrestricted ceiling every boot
+/// here holds (ADR-0008 D6).
+pub(super) fn standalone_member() -> (signex_commands::admission::Membership, signex_io::ActorId) {
+    signex_commands::admission::unrestricted()
+}
+
 /// Whether this launch shows the first-run tour card, and the write that
 /// makes it the only launch that does: the card is shown once, so the pref is
 /// set as soon as it opens, even if the user never closes it (#1994).

@@ -46,6 +46,11 @@ mod imp;
 mod imp;
 #[cfg(target_os = "macos")]
 mod macos_volume;
+mod own;
+#[cfg(test)]
+mod own_tests;
+#[cfg(all(test, unix))]
+mod own_tests_unix;
 mod probe;
 mod root;
 #[cfg(all(test, target_os = "macos"))]
@@ -70,6 +75,7 @@ mod unix_landing_tests;
 
 pub use error::{ConfineError, ConfineKind};
 pub use files::RenameLanding;
+pub use own::OwnName;
 pub use probe::{PlaceKind, Probed};
 pub use root::{Landing, Links, Root, Unwritten, WriteWarning, Written};
 

@@ -146,10 +146,10 @@ struct crates/signex-app/src/app/state/ui.rs UiState erc_*,!erc_waive_draft,!erc
 # The agent journal (slice 5a).
 struct crates/signex-app/src/app/agent/journal/queue.rs JournalQueue
 struct crates/signex-app/src/app/agent/journal/queue.rs ProjectQueue
-struct crates/signex-app/src/app/agent/journal/queue.rs Queued
-struct crates/signex-app/src/app/agent/journal/queue.rs Gate
-struct crates/signex-app/src/app/agent/journal/queue.rs Lines
-struct crates/signex-app/src/app/agent/journal/queue.rs Running
+struct crates/signex-app/src/app/agent/journal/gate_state.rs Queued
+struct crates/signex-app/src/app/agent/journal/gate.rs Gate
+struct crates/signex-app/src/app/agent/journal/gate_state.rs Lines
+struct crates/signex-app/src/app/agent/journal/gate.rs Running
 struct crates/signex-app/src/app/agent/journal/queue.rs JournalMark
 enum crates/signex-app/src/app/agent/journal/append.rs Journal
 
@@ -184,3 +184,16 @@ module crates/signex-app/src/app/footprint_solve.rs
 # std only and nothing from its parent. Principle: the listed Ledger holds it,
 # and a std-only type is UI-free. Approved by Hakan, 2026-12-16.
 module crates/signex-app/src/persist/document_save/barrier_observer.rs
+# The agent journal's plain data (IO grant series S5a, #4229): which journal a
+# line goes to (append.rs), what a close said and keeps for the quit (kept.rs),
+# the lines waiting for their project's bind (bind_waits.rs), and the lines,
+# counts, cutoffs and quit collecting the queues and their gate hold
+# (gate_state.rs). Evidence: they name std, signex_commands, signex_io, app/core
+# (ProjectId, the effect ports) and each other; the waits, the clock and the
+# effect runs stay in the unlisted gate.rs and queue.rs. Principle: step 1,
+# the journal is core-bound state that names no UI. Approved by Hakan,
+# 2026-12-23.
+module crates/signex-app/src/app/agent/journal/append.rs
+module crates/signex-app/src/app/agent/journal/kept.rs
+module crates/signex-app/src/app/agent/journal/bind_waits.rs
+module crates/signex-app/src/app/agent/journal/gate_state.rs

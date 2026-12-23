@@ -7,8 +7,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use signex_io::{
-    Appended, BindEpoch, EffectScope, Failure, JournalAppend, JournalKind, JournalOutcome,
-    JournalSink, NotAppended, Reply,
+    AppendCutoff, Appended, BindEpoch, EffectScope, Failure, JournalAppend, JournalKind,
+    JournalOutcome, JournalSink, NotAppended, Reply,
 };
 
 use crate::tests::{root_key, scope_at};
@@ -49,6 +49,27 @@ fn append_raw(
     raw: String,
     max_lines: u32,
 ) -> JournalOutcome {
+    append_until(
+        sink,
+        scope,
+        dir,
+        kind,
+        raw,
+        max_lines,
+        AppendCutoff::default(),
+    )
+}
+
+/// [`append_raw`] that stops at `cutoff`.
+fn append_until(
+    sink: &NativeJournalSink,
+    scope: &EffectScope,
+    dir: &Path,
+    kind: JournalKind,
+    raw: String,
+    max_lines: u32,
+    cutoff: AppendCutoff,
+) -> JournalOutcome {
     let answer = Arc::new(Mutex::new(None));
     let kept = Arc::clone(&answer);
     let request = JournalAppend {
@@ -56,6 +77,7 @@ fn append_raw(
         kind,
         line: raw,
         max_lines,
+        cutoff,
     };
     sink.append(
         scope,
@@ -385,4 +407,104 @@ fn a_reader_holding_the_journal_open_does_not_stop_its_rotation() {
     let text = std::fs::read_to_string(&journal).expect("read");
     assert!(text.lines().count() <= 10, "{text}");
     assert!(text.ends_with(&format!("{}\n", line("new"))), "{text}");
+}
+
+/// Another process's hold on the journals' lock, taken through a handle of
+/// its own: the `.signex` folder made by a first append.
+fn lock_held_elsewhere(dir: &Path) -> std::fs::File {
+    let lock = std::fs::OpenOptions::new()
+        .write(true)
+        .open(dir.join(".signex/agent-journal.lock"))
+        .expect("the lock file");
+    lock.lock().expect("locked");
+    lock
+}
+
+/// [`append_until`] on a thread of its own: its answer, or `None` when it
+/// had none within five seconds (a wait with no end).
+fn append_on_thread(
+    sink: &NativeJournalSink,
+    scope: &EffectScope,
+    dir: &Path,
+    text: &str,
+    cutoff: AppendCutoff,
+) -> Option<JournalOutcome> {
+    let (sink, scope, dir, raw) = (sink.clone(), scope.clone(), dir.to_path_buf(), line(text));
+    let (answer, answered) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let outcome = append_until(&sink, &scope, &dir, JournalKind::Edits, raw, 100, cutoff);
+        answer.send(outcome).ok();
+    });
+    answered
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .ok()
+}
+
+/// #4223: a lock another process holds past the cutoff refuses the line
+/// once the cutoff comes; nothing is written, then or later.
+#[test]
+fn a_lock_held_past_the_cutoff_refuses_the_line_and_writes_nothing() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (_fs, sink, scope, _) = bound(dir.path());
+    append(&sink, &scope, dir.path(), JournalKind::Edits, "before", 100).expect("appended");
+    let held = lock_held_elsewhere(dir.path());
+    let cutoff = AppendCutoff::default();
+    cutoff.cut_at(std::time::Instant::now() + std::time::Duration::from_millis(100));
+
+    let answered = append_on_thread(&sink, &scope, dir.path(), "late", cutoff);
+
+    drop(held);
+    assert_eq!(
+        answered,
+        Some(Err(NotAppended::Refused(Failure::TimedOut))),
+        "the wait for the lock ends at the cutoff"
+    );
+    let text = std::fs::read_to_string(dir.path().join(".signex/agent-edits.jsonl")).unwrap();
+    assert!(!text.contains("late"), "{text}");
+}
+
+/// A lock held only briefly: the line waits for it and is written.
+#[test]
+fn a_lock_held_briefly_lets_the_line_be_written_once_it_is_free() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (_fs, sink, scope, _) = bound(dir.path());
+    append(&sink, &scope, dir.path(), JournalKind::Edits, "before", 100).expect("appended");
+    let held = lock_held_elsewhere(dir.path());
+    let cutoff = AppendCutoff::default();
+    cutoff.cut_at(std::time::Instant::now() + std::time::Duration::from_secs(30));
+    let released = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        drop(held);
+    });
+
+    let answered = append_on_thread(&sink, &scope, dir.path(), "after", cutoff);
+
+    released.join().expect("released");
+    assert_eq!(answered, Some(Ok(Appended { rotation: None })));
+    let text = std::fs::read_to_string(dir.path().join(".signex/agent-edits.jsonl")).unwrap();
+    assert!(text.ends_with(&format!("{}\n", line("after"))), "{text}");
+}
+
+/// A cutoff already come refuses the line even with the lock free: a
+/// caller that stopped waiting never sees it written afterwards.
+#[test]
+fn an_append_after_its_cutoff_writes_nothing() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (_fs, sink, scope, _) = bound(dir.path());
+    let cutoff = AppendCutoff::default();
+    cutoff.cut_at(std::time::Instant::now());
+
+    let answered = append_until(
+        &sink,
+        &scope,
+        dir.path(),
+        JournalKind::Edits,
+        line("late"),
+        100,
+        cutoff,
+    );
+
+    assert_eq!(answered, Err(NotAppended::Refused(Failure::TimedOut)));
+    let journal = dir.path().join(".signex/agent-edits.jsonl");
+    assert!(!journal.exists() || !std::fs::read_to_string(&journal).unwrap().contains("late"));
 }

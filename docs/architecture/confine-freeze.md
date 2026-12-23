@@ -41,8 +41,8 @@ identifier read as syntax by ast-grep that names:
 - a frozen copy's own entry point, `read_file_in`, `write_file_in`,
   `confined_fs` or `handle_fs`, in any crate;
 - an app wrapper built on them that other files can call (`read_notebook_file`,
-  `read_confined`, `write_cache`, `write_bytes`, and the journals'
-  `SignexDir` over `handle_fs`), and a wrapper of those (`read_library_sheet`,
+  `read_confined`, `write_cache`, `write_bytes`), and a wrapper of those
+  (`read_library_sheet`,
   `assemble_project_sheets_confined_from`, `read_cells_on_disk`,
   `read_notebook_files`), in any file of signex-app (they are crate-visible,
   so no other crate can call them);
@@ -410,6 +410,7 @@ a child folder is ever built.
 | `rename`: open the source as itself (`DELETE`, never creating), then `FileRenameInformation` with `RootDirectory` | handles | nothing before the check; then renames that handle into the held target folder | the source is checked on its own handle (not a link or folder, final path in its held folder) |
 | `create_folder`: open the name as a folder, itself, with `FILE_OPEN_IF` | held folder handle + name | may create an empty folder at the name in the held folder | an existing link is opened as itself and refused; the folder's final path must lie in the held folder |
 | `into_root` (`sub_root`): identity of the held folder | handle, read only | nothing | the folder was found through `open_folder` |
+| `read_own_in` (the journal read, S5a): `root_in_place`, `open_folder` of the one folder name, `entry` and `open_file` (read) of the one file name, then the bytes, capped | held folder handle + names, read only, never creates | nothing | as `root_in_place`, `open_folder`, `entry` and `open_file`; the file must be a regular file with one link; a missing folder or file is missing only while the root is still in place; a lookup a rename raced is made again a few times and then refused |
 
 What this guarantees: nothing is created, renamed or deleted outside the
 root. The creating calls (`create_temp`, `append`, `create_folder`) create
