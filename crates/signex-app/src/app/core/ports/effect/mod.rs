@@ -3,8 +3,9 @@
 //! and its port member. The root binds of a project open are the first
 //! effects a front end issues; a project tree's symbol open is the first
 //! document read, issued through a [`Performer`]; an Export Job package run
-//! by a person is the first output written (IO grant series S3); the
-//! document write of write-ledger.md Stage C is issued by no command yet.
+//! by a person is the first output written (IO grant series S3); a
+//! person's Ctrl+S of a project sheet is the first document write
+//! (write-ledger.md, Stage C).
 
 use signex_commands::admission::RuleId;
 use signex_commands::capability::Capability;
@@ -31,10 +32,6 @@ pub(crate) const SAVE_OVERDUE_AFTER: Duration = Duration::from_secs(30);
 
 /// The deadline of a save issued at `issued_at`. The caller passes the time
 /// in: the core never reads a clock (ADR-0006, S3).
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "Stage C's save command issues the first write")
-)]
 pub(crate) fn save_deadline(issued_at: Instant) -> Instant {
     issued_at + SAVE_OVERDUE_AFTER
 }
@@ -42,10 +39,6 @@ pub(crate) fn save_deadline(issued_at: Instant) -> Instant {
 /// One IO request the core hands its caller's effect runner.
 pub(crate) enum Effect {
     /// Write a whole document when its `Expect` holds.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "Stage C's save command issues the first write")
-    )]
     WriteDocument(DocumentWrite),
     /// Read the whole document at a key.
     ReadDocument(StoreKey),
@@ -80,10 +73,7 @@ pub(crate) enum Effect {
 pub(crate) enum EffectResult {
     /// The effect names an optional port the shell did not install.
     Unsupported(Unsupported),
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "Stage C's save command reads the first write")
-    )]
+    /// A document write's outcome.
     WriteDocument(WriteOutcome),
     /// A document read's bytes, or why the store could not read them.
     ReadDocument(ReadOutcome),

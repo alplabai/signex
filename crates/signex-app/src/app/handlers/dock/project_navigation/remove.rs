@@ -818,7 +818,11 @@ fn settle_removed_entry(app: &mut Signex, request: &DeleteRequest, entry: EntryP
                 app.commit_bytes_to_project_git(
                     &project_file,
                     &format!("Delete {name}"),
-                    crate::app::state::CommitBytes { bytes, sequence: 0 },
+                    crate::app::state::CommitBytes {
+                        bytes,
+                        sequence: 0,
+                        asked_by: None,
+                    },
                 );
             }
             return;

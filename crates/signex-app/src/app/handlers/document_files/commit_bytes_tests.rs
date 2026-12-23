@@ -40,6 +40,7 @@ fn commit_bytes(bytes: &[u8], sequence: u64) -> CommitBytes {
     CommitBytes {
         bytes: Arc::new(bytes.to_vec()),
         sequence,
+        asked_by: None,
     }
 }
 

@@ -812,6 +812,9 @@ pub struct PendingGitCommit {
     /// "Summarise agent changes in the commit message" was on as the commit
     /// was queued (#2253); `None`: no summary.
     pub summary: Option<crate::app::ProjectId>,
+    /// Who the summary's journal is read as: the asker of the save this
+    /// commit records; `None`: the window's person.
+    pub asked_by: Option<signex_commands::admission::Subject>,
 }
 
 impl PendingGitCommit {
@@ -832,4 +835,8 @@ pub struct CommitBytes {
     /// The write's position in its document-save ledger; `0` is exempt from
     /// ordering (a restore).
     pub sequence: u64,
+    /// Who asked for the save, when it carries its asker: what the save
+    /// triggers (its commit's summary read) goes as that subject. `None`:
+    /// the window's person.
+    pub asked_by: Option<signex_commands::admission::Subject>,
 }

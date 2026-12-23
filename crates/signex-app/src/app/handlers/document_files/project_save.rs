@@ -147,6 +147,7 @@ impl Signex {
             let saved = crate::app::state::CommitBytes {
                 bytes: std::sync::Arc::new(bytes),
                 sequence,
+                asked_by: None,
             };
             self.finish_clean_project_save(path, saved);
             // The file holds what the copy held: the copy goes (#2141).

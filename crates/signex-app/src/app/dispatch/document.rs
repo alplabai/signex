@@ -235,6 +235,10 @@ fn dispatch_file_message(app: &mut Signex, msg: FileMsg) -> Task<Message> {
             let task = app.handle_document_saved(done);
             iced::Task::batch([task, app.finish_update()])
         }
+        FileMsg::PortSave(msg) => {
+            let task = app.dispatch_port_save(msg);
+            iced::Task::batch([task, app.finish_update()])
+        }
         FileMsg::PrimitiveSaved(done) => {
             let task = app.handle_primitive_saved(*done);
             iced::Task::batch([task, app.finish_update()])

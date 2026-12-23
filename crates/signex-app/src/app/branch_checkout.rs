@@ -674,6 +674,7 @@ fn file_during_checkout(message: &FileMsg) -> DuringCheckout {
         | FileMsg::DiskReloadFinished { .. }
         | FileMsg::DocumentDiskPolled(_)
         | FileMsg::DocumentSaved(_)
+        | FileMsg::PortSave(_)
         | FileMsg::PrimitiveSaved(_)
         | FileMsg::SaveAllProbed(_)
         | FileMsg::DirCaseProbed { .. }

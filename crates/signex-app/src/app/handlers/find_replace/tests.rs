@@ -757,6 +757,7 @@ fn open_edit_save_close_mid_flight_refuses_the_replace_and_keeps_the_saved_edit(
     let saved_bytes = crate::app::state::CommitBytes {
         bytes: std::sync::Arc::new(std::fs::read(&child).unwrap()),
         sequence: 1,
+        asked_by: None,
     };
     app.mark_saved(&child, revision, saved_bytes);
     let idx = app

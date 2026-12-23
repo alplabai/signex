@@ -478,7 +478,8 @@ fn save_sheet_pcb_and_project(
         // by this write (#1447).
         match app.guard_spelling_save(&path)? {
             super::dir_case::SaveGuard::Clear => {
-                saves.push(app.begin_schematic_save(path, None)?);
+                let person = app.window_subject();
+                saves.push(app.begin_schematic_save_asked(path, person)?);
             }
             super::dir_case::SaveGuard::Waiting(probe) => saves.push(probe),
         }

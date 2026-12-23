@@ -792,7 +792,11 @@ fn commit_restore(
         .map(|f| f.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.display().to_string());
     let message = format!("Restore {label}");
-    let content = restored.map(|bytes| crate::app::state::CommitBytes { bytes, sequence: 0 });
+    let content = restored.map(|bytes| crate::app::state::CommitBytes {
+        bytes,
+        sequence: 0,
+        asked_by: None,
+    });
     app.commit_restore_to_project_git(path, &message, content);
 }
 

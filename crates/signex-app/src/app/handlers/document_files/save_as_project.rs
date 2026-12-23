@@ -376,7 +376,11 @@ fn handle_save_as_project_patched(app: &mut Signex, done: SaveAsProjectPatched) 
                 app.commit_bytes_to_project_git(
                     &project_file,
                     &format!("Save sheet as {name}"),
-                    crate::app::state::CommitBytes { bytes, sequence: 0 },
+                    crate::app::state::CommitBytes {
+                        bytes,
+                        sequence: 0,
+                        asked_by: None,
+                    },
                 );
             }
         }

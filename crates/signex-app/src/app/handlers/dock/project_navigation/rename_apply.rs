@@ -287,7 +287,11 @@ fn report_entry_patch(
         app.commit_bytes_to_project_git(
             project_file,
             &format!("Rename sheet {old} to {new}"),
-            crate::app::state::CommitBytes { bytes, sequence: 0 },
+            crate::app::state::CommitBytes {
+                bytes,
+                sequence: 0,
+                asked_by: None,
+            },
         );
     } else if repointed {
         app.document_state.mark_document_dirty(project_file);

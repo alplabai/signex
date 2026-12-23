@@ -270,7 +270,11 @@ impl Signex {
                 self.commit_bytes_to_project_git(
                     &project_path,
                     &format!("Add sheet {name}"),
-                    crate::app::state::CommitBytes { bytes, sequence: 0 },
+                    crate::app::state::CommitBytes {
+                        bytes,
+                        sequence: 0,
+                        asked_by: None,
+                    },
                 );
             }
         } else if self.register_project_file(project_id, &path) {

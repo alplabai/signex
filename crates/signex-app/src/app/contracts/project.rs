@@ -96,6 +96,9 @@ pub enum FileMsg {
     /// dirty marker clears only if the document has not changed since the
     /// snapshot; see `handlers/document_files/save_async.rs`.
     DocumentSaved(crate::persist::DocumentSaveDone),
+    /// A save through the document store: overdue, ended, or its file read
+    /// after a lost write (`handlers/document_files/save_port.rs`).
+    PortSave(crate::app::handlers::document_files::PortSaveMsg),
     /// Completion of an off-thread symbol / footprint container write
     /// (Save / Save As). The draft stays dirty if it was edited meanwhile;
     /// see `app/dispatch/library/editor/primitive_save.rs`.

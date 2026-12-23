@@ -11,7 +11,9 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use iced::Task;
+use signex_commands::admission::Subject;
 
+use super::save_port::SaveRoute;
 use crate::app::images::reencode::{Reencode, ReencodedWrite};
 use crate::app::{FileMsg, Message, Signex, TabKind};
 use crate::persist::{DocumentSaveDone, SaveOutcome};
@@ -62,13 +64,25 @@ impl Signex {
         begin_schematic_save_onto_own_file(self, from, target)
     }
 
+    /// A plain save of the sheet at `target` asked by `asked_by`: through the
+    /// document store when its project's folder is bound
+    /// (`save_port.rs`).
+    pub(crate) fn begin_schematic_save_asked(
+        &mut self,
+        target: PathBuf,
+        asked_by: Subject,
+    ) -> Result<Task<Message>> {
+        begin_schematic_save_checked(self, target, None, DiskCheck::Compare, Some(asked_by))
+    }
+
     fn begin_schematic_save_checked(
         &mut self,
         target: PathBuf,
         save_as_from: Option<PathBuf>,
         check: DiskCheck,
+        asked: Option<Subject>,
     ) -> Result<Task<Message>> {
-        begin_schematic_save_checked(self, target, save_as_from, check)
+        begin_schematic_save_checked(self, target, save_as_from, check, asked)
     }
 
     /// Snapshot the board of the PCB at `path` (its tab's, or the one parked
@@ -135,7 +149,17 @@ impl Signex {
     /// the document is unchanged since the snapshot; the project git commit
     /// is queued here, after the file is on disk.
     pub(crate) fn handle_document_saved(&mut self, done: DocumentSaveDone) -> Task<Message> {
-        handle_document_saved(self, done)
+        handle_document_saved(self, done, None)
+    }
+
+    /// [`Self::handle_document_saved`] for a save `asked_by` asked: what the
+    /// save triggers (its commit's summary read) goes as that subject.
+    pub(crate) fn handle_document_saved_by(
+        &mut self,
+        done: DocumentSaveDone,
+        asked_by: Option<Subject>,
+    ) -> Task<Message> {
+        handle_document_saved(self, done, asked_by)
     }
 
     /// The Start screen preview of the project that owns the document just
@@ -239,11 +263,11 @@ fn begin_schematic_save(
     target: PathBuf,
     save_as_from: Option<PathBuf>,
 ) -> Result<Task<Message>> {
-    app.begin_schematic_save_checked(target, save_as_from, DiskCheck::Compare)
+    app.begin_schematic_save_checked(target, save_as_from, DiskCheck::Compare, None)
 }
 
 fn begin_schematic_save_unchecked(app: &mut Signex, target: PathBuf) -> Result<Task<Message>> {
-    app.begin_schematic_save_checked(target, None, DiskCheck::Skip)
+    app.begin_schematic_save_checked(target, None, DiskCheck::Skip, None)
 }
 
 fn begin_schematic_save_onto_own_file(
@@ -252,7 +276,7 @@ fn begin_schematic_save_onto_own_file(
     target: PathBuf,
 ) -> Result<Task<Message>> {
     let save_as_from = (from != target).then_some(from);
-    app.begin_schematic_save_checked(target, save_as_from, DiskCheck::CompareWritingMissing)
+    app.begin_schematic_save_checked(target, save_as_from, DiskCheck::CompareWritingMissing, None)
 }
 
 fn begin_schematic_save_checked(
@@ -260,6 +284,7 @@ fn begin_schematic_save_checked(
     target: PathBuf,
     save_as_from: Option<PathBuf>,
     check: DiskCheck,
+    asked: Option<Subject>,
 ) -> Result<Task<Message>> {
     let source = save_as_from.clone().unwrap_or_else(|| target.clone());
     // A rename or delete still moving either file would recreate it or
@@ -271,6 +296,14 @@ fn begin_schematic_save_checked(
     // A checkout still running would be raced by the write.
     app.refuse_during_branch_switch(&source)?;
     app.refuse_during_branch_switch(&target)?;
+    let store = match asked {
+        Some(asked) => match app.store_route(&target, asked)? {
+            SaveRoute::Sink => None,
+            SaveRoute::Store(store) => Some(store),
+            SaveRoute::Held(task) => return Ok(task),
+        },
+        None => None,
+    };
     // A plain save of a project sheet may leave its library symbol
     // bodies in the project's table (#2212); a Save As embeds them.
     let refs_only = save_as_from
@@ -322,6 +355,13 @@ fn begin_schematic_save_checked(
         (DiskCheck::Skip, _) | (DiskCheck::Compare, Some(_)) => None,
         _ => app.document_state.document_saves.baseline(&source),
     };
+    // A sheet that owes picture copies, or has no recorded version, stays
+    // on the sink route until its own stage (write-ledger.md, Stage D).
+    if let Some(store) = store.filter(|_| !copies_owed)
+        && let Some(expected) = expected
+    {
+        return app.begin_store_write(store, target, bytes, expected, revision);
+    }
     let mut job = app
         .document_state
         .document_saves
@@ -407,7 +447,11 @@ fn begin_pcb_save_checked(
     )))
 }
 
-fn handle_document_saved(app: &mut Signex, done: DocumentSaveDone) -> Task<Message> {
+fn handle_document_saved(
+    app: &mut Signex,
+    done: DocumentSaveDone,
+    asked_by: Option<Subject>,
+) -> Task<Message> {
     app.document_state.document_saves.finish(&done.path);
     // A lane scope's read of this file is read again (#3626).
     app.forget_saved_closed_sheet(&done.path);
@@ -423,7 +467,11 @@ fn handle_document_saved(app: &mut Signex, done: DocumentSaveDone) -> Task<Messa
         // removal below was registered with the quit barrier.
         recovery_hold: _recovery_hold,
     } = done;
-    let saved = crate::app::state::CommitBytes { bytes, sequence };
+    let saved = crate::app::state::CommitBytes {
+        bytes,
+        sequence,
+        asked_by,
+    };
     // The copies a Save As landed, released whether or not it wrote.
     let landed = if save_as_from.is_some() {
         app.take_save_as_landed(&path)

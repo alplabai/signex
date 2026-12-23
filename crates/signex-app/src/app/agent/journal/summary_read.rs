@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use signex_commands::admission::Subject;
 use signex_io::{JournalKind, JournalRead, StoreKey};
 
 use super::append::Journal;
@@ -194,13 +195,15 @@ impl ClosingJob {
 impl Signex {
     /// How the queued commit of `project`'s repository in `folder` gets
     /// its summary; `None` while it waits (a bind or a closing read of the
-    /// project runs).
+    /// project runs). The journal is read as `asked_by`, the asker of the
+    /// save the commit records; `None`: the window's person.
     pub(crate) fn summary_read(
         &mut self,
         project: ProjectId,
         folder: &Path,
+        asked_by: Option<Subject>,
     ) -> Option<SummaryRead> {
-        summary_read(self, project, folder)
+        summary_read(self, project, folder, asked_by)
     }
 
     /// `project` is released: the read its close makes for the commits
@@ -225,7 +228,12 @@ fn forget_unused_closing_reads(app: &mut Signex) {
     });
 }
 
-fn summary_read(app: &mut Signex, project: ProjectId, folder: &Path) -> Option<SummaryRead> {
+fn summary_read(
+    app: &mut Signex,
+    project: ProjectId,
+    folder: &Path,
+    asked_by: Option<Subject>,
+) -> Option<SummaryRead> {
     let quitting = app.agent.journal.quit_started();
     let at_quit = || SummaryRead::Unread(unread(folder, Journal::Edits, QUIT_BEFORE_READ));
     if app.agent.journal_binds_running.contains(&project) {
@@ -234,7 +242,7 @@ fn summary_read(app: &mut Signex, project: ProjectId, folder: &Path) -> Option<S
     let is_open = (app.document_state.projects.iter()).any(|open| open.id == project);
     let root = app.document_state.admission.project_root(project);
     if is_open && root.is_some() && root == folder_key(folder).as_ref() {
-        return Some(match admit_read(app, project, folder) {
+        return Some(match admit_read(app, project, folder, asked_by) {
             Ok(read) => {
                 let slot = (app.agent.closing_reads.entry(project))
                     .or_insert_with(|| ClosingRead::new(folder));
@@ -258,7 +266,8 @@ fn summary_read(app: &mut Signex, project: ProjectId, folder: &Path) -> Option<S
 fn closing_summary_read(app: &mut Signex, project: ProjectId) -> Option<ClosingJob> {
     let queued = (app.document_state.pending_git_commits.iter())
         .find(|commit| commit.summary == Some(project))
-        .map(|commit| commit.project_root.clone());
+        .map(|commit| (commit.project_root.clone(), commit.asked_by.clone()));
+    let (queued, asked_by) = queued.map_or((None, None), |(root, asked)| (Some(root), asked));
     let running = (app.agent.closing_reads.get(&project))
         .filter(|slot| slot.is_held())
         .map(|slot| slot.folder.clone());
@@ -272,7 +281,7 @@ fn closing_summary_read(app: &mut Signex, project: ProjectId) -> Option<ClosingJ
     }
     // The recorded root must be the folder's own: after a refused rebind it
     // is the old folder, which is not read (the refusal fills the slot).
-    match admit_read(app, project, &folder) {
+    match admit_read(app, project, &folder, asked_by) {
         Ok(read) => Some(ClosingJob { slot, read }),
         Err(why) => {
             slot.fill(Err(why));
@@ -282,8 +291,15 @@ fn closing_summary_read(app: &mut Signex, project: ProjectId) -> Option<ClosingJ
 }
 
 /// Admission's stamp of the read of `project`'s edit journal in `folder`,
-/// for the window's subject, at the project's own bind of that folder.
-fn admit_read(app: &Signex, project: ProjectId, folder: &Path) -> Result<AdmittedRead, String> {
+/// for `asked_by` (the window's subject when `None`), at the project's own
+/// bind of that folder.
+fn admit_read(
+    app: &Signex,
+    project: ProjectId,
+    folder: &Path,
+    asked_by: Option<Subject>,
+) -> Result<AdmittedRead, String> {
+    let subject = asked_by.unwrap_or_else(|| app.window_subject());
     let refused = |why: &str| unread(folder, Journal::Edits, why);
     let ports = app
         .effect_ports
@@ -295,7 +311,7 @@ fn admit_read(app: &Signex, project: ProjectId, folder: &Path) -> Result<Admitte
         return Err(refused(UNREACHABLE));
     }
     let admitted = admission
-        .admit_journal_read(&app.window_subject(), project, JournalKind::Edits)
+        .admit_journal_read(&subject, project, JournalKind::Edits)
         .map_err(|not| match not {
             // A scope refusal would name the bind state.
             NotAdmitted::Scope(_) => refused(UNREACHABLE),
