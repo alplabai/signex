@@ -9,16 +9,17 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::append::Journal;
-use super::gate::{Gate, Running};
+use super::gate::{Collected, Gate, NextCollected, Running};
 use super::queue::Lane;
 use super::queue::{Queued, append_within, ids_of, said_of};
 use super::said::{UNCONFIRMED, not_written};
 use crate::app::ProjectId;
 use crate::io_ports::TimeLimit;
+use crate::io_ports::worker::with_side_jobs;
 
 /// How long the quit path waits for the journal, in total.
 pub(crate) const QUIT_WAIT: Duration = Duration::from_secs(10);
@@ -78,37 +79,49 @@ impl QuitFlush {
     pub(crate) fn run_within(self, limit: Duration) -> Vec<String> {
         let deadline = TimeLimit::starting(limit);
         self.gate.cut_all(appends_stop(&deadline, limit));
-        let (mut timed_out, mut said) =
-            write_side_by_side(&self.gate, self.lines, &self.live, &deadline, limit);
-        // The lines queued after the take, behind it, in turn, until none
-        // is left and no write runs (#4229).
-        loop {
-            let running = (self.gate.running.lock()).unwrap_or_else(PoisonError::into_inner);
-            let (running, wait) = (self.gate.idle)
-                .wait_timeout_while(running, deadline.left(), |running| *running > 0)
-                .unwrap_or_else(PoisonError::into_inner);
-            // Let go before the collected lines are asked for: that asks
-            // for this lock too.
-            drop(running);
-            if wait.timed_out() {
-                timed_out = true;
-                break;
+        let gate = &self.gate;
+        let (deadline_ref, live) = (&deadline, &self.live);
+        let answers = Mutex::new(Vec::new());
+        let mut timed_out = with_side_jobs(|side| {
+            for (project, batches) in by_project(self.lines) {
+                let tickets = live.get(&project).cloned().unwrap_or_default();
+                side.spawn(&answers, move || {
+                    flush_project(gate, project, &tickets, batches, deadline_ref, limit)
+                });
             }
-            let Some(collected) = self.gate.collected_or_close() else {
-                break;
-            };
-            let lines = collected
-                .into_iter()
-                .map(|(project, folder, item)| (project, folder, vec![item]))
-                .collect();
-            let (late, lines) =
-                write_side_by_side(&self.gate, lines, &HashMap::new(), &deadline, limit);
-            timed_out |= late;
-            said.extend(lines);
+            // The lines queued after the take, each once its own project's
+            // earlier lines have ended, until none is left and no write runs
+            // (#4229).
+            loop {
+                match gate.next_collected(deadline_ref) {
+                    NextCollected::Lines(lines) => {
+                        for line in lines {
+                            side.spawn(&answers, move || {
+                                write_collected(gate, line, deadline_ref, limit)
+                            });
+                        }
+                    }
+                    NextCollected::Closed => break false,
+                    NextCollected::TimedOut => break true,
+                }
+            }
+        });
+        let mut said = Vec::new();
+        for answer in answers.into_inner().unwrap_or_else(PoisonError::into_inner) {
+            match answer {
+                Ok((late, lines)) => {
+                    timed_out |= late;
+                    said.extend(lines);
+                }
+                Err(error) => said.push(format!(
+                    "{UNCONFIRMED}: the journal flush at quit did not finish: {error}"
+                )),
+            }
         }
-        for (project, folder, item) in self.gate.close_after_quit() {
-            self.gate.lines_ended(project, &[item.id]);
-            said.push(not_written(&folder, item.journal, &late_for(limit, "quit")));
+        for line in self.gate.close_after_quit() {
+            self.gate.lines_ended(line.project, &[line.item.id]);
+            let why = late_for(limit, "quit");
+            said.push(not_written(&line.folder, line.item.journal, &why));
         }
         let mut failures = Vec::new();
         if timed_out {
@@ -138,36 +151,26 @@ impl QuitFlush {
     }
 }
 
-/// Write `lines`, each project's in order once its writes in `live` have
-/// ended, the projects side by side, within `deadline`. Whether a wait ran
-/// out, and what is said.
-fn write_side_by_side(
+/// Write a line collected for the quit once its project's lines before it
+/// (fixed when it was collected) have ended, within `deadline`. Whether
+/// that wait ran out, and what is said.
+fn write_collected(
     gate: &Gate,
-    lines: Vec<(ProjectId, PathBuf, Vec<Queued>)>,
-    live: &HashMap<ProjectId, Vec<u64>>,
+    line: Collected,
     deadline: &TimeLimit,
     limit: Duration,
 ) -> (bool, Vec<String>) {
-    let jobs: Vec<_> = (by_project(lines).into_iter())
-        .map(|(project, batches)| {
-            let tickets = live.get(&project).cloned().unwrap_or_default();
-            move || flush_project(gate, project, &tickets, batches, deadline, limit)
-        })
-        .collect();
-    let mut timed_out = false;
-    let mut said = Vec::new();
-    for flushed in crate::io_ports::worker::run_side_by_side(jobs) {
-        match flushed {
-            Ok((late, lines)) => {
-                timed_out |= late;
-                said.extend(lines);
-            }
-            Err(error) => said.push(format!(
-                "{UNCONFIRMED}: the journal flush at quit did not finish: {error}"
-            )),
-        }
-    }
-    (timed_out, said)
+    let Collected {
+        project,
+        folder,
+        item,
+        earlier,
+    } = line;
+    let in_turn = gate.wait_lines_ended(&[(project, earlier)], deadline.left());
+    let id = item.id;
+    let said = write_or_say(&folder, vec![item], in_turn, deadline, limit, "quit");
+    gate.lines_ended(project, &[id]);
+    (!in_turn, said.into_iter().map(|(_, said)| said).collect())
 }
 
 /// Why a line whose turn did not come within `limit` of the `at` (close,
@@ -251,7 +254,7 @@ pub(crate) struct CloseFlush {
     pub(super) folder: PathBuf,
     /// The lines written once those in flight are: every line queued
     /// before the close but the ones taken here.
-    pub(super) in_flight: u64,
+    pub(super) in_flight: Vec<u64>,
     pub(super) lines: Vec<Queued>,
     /// Keeps the quit waiting until this flush has run.
     pub(super) _running: Running,
@@ -279,13 +282,12 @@ impl CloseFlush {
     /// had not started, in order, under the stamps they were queued with;
     /// all within `limit`. What could not be written, each said once, by
     /// the lane of its line; a wait that ran out is said too.
-    pub(crate) fn run_by_lane_within(self, limit: Duration) -> CloseSaid {
+    pub(crate) fn run_by_lane_within(mut self, limit: Duration) -> CloseSaid {
         let deadline = TimeLimit::starting(limit);
         self.gate.cut(self.project, appends_stop(&deadline, limit));
         let mut failures = Vec::new();
-        let in_turn = self
-            .gate
-            .wait_written(&[(self.project, self.in_flight)], deadline.left());
+        let in_flight = [(self.project, std::mem::take(&mut self.in_flight))];
+        let in_turn = self.gate.wait_lines_ended(&in_flight, deadline.left());
         if !in_turn {
             failures.push(format!(
                 "{UNCONFIRMED} for the project in {}: a journal write was still running after \

@@ -431,15 +431,16 @@ impl JournalQueue {
     /// queue that shares this gate, after the project's writes in flight.
     /// `None` when the project has nothing taken and nothing in flight.
     pub(crate) fn close_flush(&self, project: ProjectId, lines: Vec<Queued>) -> Option<CloseFlush> {
-        let (folder, pushed, written) = self
-            .gate
-            .lines
-            .lock()
+        let folder = (self.gate.lines.lock())
             .unwrap_or_else(PoisonError::into_inner)
             .get(&project)
-            .map(|lines| (lines.folder.clone(), lines.pushed, lines.written))?;
-        let in_flight = pushed - lines.len() as u64;
-        if lines.is_empty() && written >= in_flight {
+            .map(|lines| lines.folder.clone())?;
+        // Its lines not ended less those it takes, and less those collected
+        // for the quit, which come after them and wait for them (#4229).
+        let (taken, collected) = (ids_of(&lines), self.gate.collected_ids(project));
+        let mut in_flight = self.gate.open_lines(project);
+        in_flight.retain(|id| !taken.contains(id) && !collected.contains(id));
+        if lines.is_empty() && in_flight.is_empty() {
             return None;
         }
         Some(CloseFlush {

@@ -34,21 +34,36 @@ pub(crate) async fn run_job<T: Send + 'static>(
     run_pure(job).await
 }
 
-/// Run each of `jobs` on a thread of its own and wait for all of them, so
-/// one that waits long holds none of the others back (the quit's journal
-/// flush, one job per project, #4223). Every job has ended when this
-/// returns: no thread outlives it. A job that panicked comes back as text.
-pub(crate) fn run_side_by_side<'a, T: Send, F: FnOnce() -> T + Send + 'a>(
-    jobs: Vec<F>,
-) -> Vec<Result<T, String>> {
-    std::thread::scope(|scope| {
-        let running: Vec<_> = jobs.into_iter().map(|job| scope.spawn(job)).collect();
-        (running.into_iter())
-            .map(|thread| {
-                (thread.join()).map_err(|_| "the background task failed: it panicked".to_string())
-            })
-            .collect()
-    })
+/// Jobs started while [`with_side_jobs`] runs, each on a thread of its own,
+/// so one that waits long holds none of the others back (the quit's journal
+/// flush, #4223, #4229).
+pub(crate) struct SideJobs<'scope, 'env: 'scope> {
+    scope: &'scope std::thread::Scope<'scope, 'env>,
+}
+
+impl<'scope> SideJobs<'scope, '_> {
+    /// Start `job`; its answer goes to `answers`, a panic as text.
+    pub(crate) fn spawn<T: Send + 'scope>(
+        &self,
+        answers: &'scope std::sync::Mutex<Vec<Result<T, String>>>,
+        job: impl FnOnce() -> T + Send + 'scope,
+    ) {
+        self.scope.spawn(move || {
+            let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job))
+                .map_err(|_| "the background task failed: it panicked".to_string());
+            (answers.lock())
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(answer);
+        });
+    }
+}
+
+/// Run `body`, which may start [`SideJobs`], and wait for every job it
+/// started: no thread outlives this call.
+pub(crate) fn with_side_jobs<'env, R>(
+    body: impl for<'scope> FnOnce(&SideJobs<'scope, 'env>) -> R,
+) -> R {
+    std::thread::scope(|scope| body(&SideJobs { scope }))
 }
 
 /// [`run_pure`] with no runtime: the job's thread sends its answer back.
@@ -95,11 +110,19 @@ mod tests {
             Box::new(|| panic!("boom")),
         ];
 
-        let answers = super::run_side_by_side(jobs);
+        let answers = std::sync::Mutex::new(Vec::new());
 
-        assert_eq!(answers[0], Ok(Some(7)));
-        assert_eq!(answers[1], Ok(Some(0)));
-        assert!(answers[2].is_err());
+        super::with_side_jobs(|side| {
+            for job in jobs {
+                side.spawn(&answers, job);
+            }
+        });
+
+        let answers = answers.into_inner().unwrap();
+        assert_eq!(answers.len(), 3);
+        assert!(answers.contains(&Ok(Some(7))));
+        assert!(answers.contains(&Ok(Some(0))));
+        assert!(answers.iter().any(Result::is_err));
     }
 
     /// A job that panics comes back as text, as it does on the pool.

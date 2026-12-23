@@ -19,7 +19,7 @@ const LIMIT: Duration = Duration::from_secs(1);
 const NO_END: Duration = Duration::from_secs(5);
 
 /// Another process's hold on the project's journal lock.
-fn lock_held_elsewhere(dir: &Path) -> std::fs::File {
+pub(super) fn lock_held_elsewhere(dir: &Path) -> std::fs::File {
     let lock = std::fs::OpenOptions::new()
         .write(true)
         .open(dir.join(".signex/agent-journal.lock"))

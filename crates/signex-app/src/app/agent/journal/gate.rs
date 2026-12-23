@@ -14,6 +14,7 @@ use signex_io::AppendCutoff;
 use super::append::Journal;
 use super::queue::Queued;
 use crate::app::ProjectId;
+use crate::io_ports::TimeLimit;
 
 /// How many drain tasks are running or about to, and the way to wait for none.
 #[derive(Default)]
@@ -27,6 +28,8 @@ pub(super) struct Gate {
     written: Condvar,
     cutoffs: Mutex<Cutoffs>,
     after_quit: Mutex<AfterQuit>,
+    /// Paired with `after_quit`: a line was collected or a write ended.
+    changed: Condvar,
 }
 
 /// Where a line queued once the quit took its lines goes (#4229): into the
@@ -39,9 +42,27 @@ enum AfterQuit {
     Open,
     /// The quit took the lines and its flush has not ended: lines collect
     /// here, in the order queued, for it to write.
-    Collecting(Vec<(ProjectId, PathBuf, Queued)>),
+    Collecting(Vec<Collected>),
     /// The quit's flush has ended: no line is written any more.
     Closed,
+}
+
+/// A line collected for the quit, and the ids of its project's lines it
+/// waits for: those counted before it and not ended when it was collected.
+pub(super) struct Collected {
+    pub(super) project: ProjectId,
+    pub(super) folder: PathBuf,
+    pub(super) item: Queued,
+    pub(super) earlier: Vec<u64>,
+}
+
+/// What [`Gate::next_collected`] found.
+pub(super) enum NextCollected {
+    Lines(Vec<Collected>),
+    /// The collecting has ended.
+    Closed,
+    /// The time ran out with a write still running.
+    TimedOut,
 }
 
 /// What became of a line offered to [`Gate::offer`].
@@ -92,6 +113,10 @@ impl Gate {
     pub(super) fn leave(&self) {
         *self.running.lock().unwrap_or_else(PoisonError::into_inner) -= 1;
         self.idle.notify_all();
+        // Under the quit's own lock, so a quit that just found a write
+        // running and is about to wait cannot miss this.
+        let _after = (self.after_quit.lock()).unwrap_or_else(PoisonError::into_inner);
+        self.changed.notify_all();
     }
 
     /// One more line of `project` in `folder` put on a queue, or waiting
@@ -124,7 +149,7 @@ impl Gate {
     }
 
     /// The drain task holding `ticket` has ended; whoever waits on it wakes
-    /// through [`Gate::count_written`].
+    /// through [`Gate::lines_ended`].
     fn end_ticket(&self, project: ProjectId, ticket: u64) {
         if let Some(counted) = (self.lines.lock())
             .unwrap_or_else(PoisonError::into_inner)
@@ -188,23 +213,6 @@ impl Gate {
                     lines
                         .get(project)
                         .is_some_and(|lines| ids.iter().any(|id| lines.open.contains(id)))
-                })
-            })
-            .unwrap_or_else(PoisonError::into_inner);
-        !wait.timed_out()
-    }
-
-    /// Wait, at most `limit`, until each of `targets` has that many lines
-    /// written. `false` when the time ran out first.
-    pub(super) fn wait_written(&self, targets: &[(ProjectId, u64)], limit: Duration) -> bool {
-        let lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
-        let (_lines, wait) = self
-            .written
-            .wait_timeout_while(lines, limit, |lines| {
-                targets.iter().any(|(project, target)| {
-                    lines
-                        .get(project)
-                        .is_some_and(|lines| lines.written < *target)
                 })
             })
             .unwrap_or_else(PoisonError::into_inner);
@@ -275,33 +283,64 @@ impl Gate {
         match &mut *after {
             AfterQuit::Open => Offered::Open(item),
             AfterQuit::Collecting(lines) => {
-                lines.push((project, folder.to_path_buf(), item));
+                // The project's earlier work, fixed now: its lines counted
+                // before this one and not ended (#4229).
+                let earlier = (self.open_lines(project).into_iter())
+                    .filter(|id| *id < item.id)
+                    .collect();
+                lines.push(Collected {
+                    project,
+                    folder: folder.to_path_buf(),
+                    item,
+                    earlier,
+                });
+                self.changed.notify_all();
                 Offered::Collected
             }
             AfterQuit::Closed => Offered::Closed(item.journal, item.id),
         }
     }
 
-    /// The lines collected for the quit since this was last asked. None,
-    /// and no write running: the collecting ends here, in one step, so no
-    /// line can come in between (`None`).
-    pub(super) fn collected_or_close(&self) -> Option<Vec<(ProjectId, PathBuf, Queued)>> {
-        let mut after = self
-            .after_quit
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let AfterQuit::Collecting(lines) = &mut *after else {
-            return None;
-        };
-        if lines.is_empty() && *self.running.lock().unwrap_or_else(PoisonError::into_inner) == 0 {
-            *after = AfterQuit::Closed;
-            return None;
+    /// The ids of `project`'s lines collected for the quit, not taken yet.
+    pub(super) fn collected_ids(&self, project: ProjectId) -> Vec<u64> {
+        let after = (self.after_quit.lock()).unwrap_or_else(PoisonError::into_inner);
+        match &*after {
+            AfterQuit::Collecting(lines) => (lines.iter())
+                .filter(|line| line.project == project)
+                .map(|line| line.item.id)
+                .collect(),
+            AfterQuit::Open | AfterQuit::Closed => Vec::new(),
         }
-        Some(std::mem::take(lines))
+    }
+
+    /// Wait, within `deadline`, for lines collected for the quit, and take
+    /// them. None collected and no write running: the collecting ends
+    /// here, in one step, so no line can come in between.
+    pub(super) fn next_collected(&self, deadline: &TimeLimit) -> NextCollected {
+        let mut after = (self.after_quit.lock()).unwrap_or_else(PoisonError::into_inner);
+        loop {
+            let AfterQuit::Collecting(lines) = &mut *after else {
+                return NextCollected::Closed;
+            };
+            if !lines.is_empty() {
+                return NextCollected::Lines(std::mem::take(lines));
+            }
+            if *self.running.lock().unwrap_or_else(PoisonError::into_inner) == 0 {
+                *after = AfterQuit::Closed;
+                return NextCollected::Closed;
+            }
+            let left = deadline.left();
+            if left.is_zero() {
+                return NextCollected::TimedOut;
+            }
+            after = (self.changed.wait_timeout(after, left))
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
     }
 
     /// The quit's flush ends now: what was collected and not written yet.
-    pub(super) fn close_after_quit(&self) -> Vec<(ProjectId, PathBuf, Queued)> {
+    pub(super) fn close_after_quit(&self) -> Vec<Collected> {
         let mut after = self
             .after_quit
             .lock()
