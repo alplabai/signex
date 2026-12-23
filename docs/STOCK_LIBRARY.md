@@ -425,11 +425,30 @@ A copy of one of these lands in your own library (copied from Stock
 before this release) keeps the mirrored pads: this update changes only
 the Stock library. Update PCB finds the copy at the same version and shows
 no row for a part placed from it, and placing or replacing from the copy
-brings the mirrored land back. Copy the land again from Stock, or redraw
-it, then replace the footprint on the board. While the old copy is in a
-library, Copy to Library into that library finds the old copy and makes
-no new one, so delete the old copy first or copy into another
-library.
+brings the mirrored land back. Redraw it, or delete it, copy it again
+from Stock and link your parts to the new copy. Then replace the
+footprint on the board:
+
+- **Redrawn in place.** Update PCB offers the copy's new version once the
+  part's library row is at it (`OtherVersion`). In Personal mode the save
+  bumps the footprint's version and moves the rows bound to it
+  (`signex-library` `cascade.rs`). In Team and Enterprise mode the save
+  does not bump: bump the version yourself (release or bump dialog), and
+  the cascade then moves the unreleased rows; a released row stays at its
+  old pin and is reported, and Update PCB offers nothing for its parts
+  until that row moves.
+- **Copied again.** A library row binds its footprint by library and
+  footprint uuid (`PrimitiveRef`, `component.rs`), and a copy gives every
+  footprint a new uuid (`FootprintFile::copy_for_library`). Deleting the
+  old copy leaves the rows that used it dangling (the dangling sweep
+  reports them, and the recovery dialog offers Re-bind…). Link those parts
+  to the new copy; the board's footprint still names the old uuid, so
+  Update PCB then offers the footprint change (`ChangeReason::Footprint`,
+  `signex-engine` `pcb/eco/diff.rs`).
+
+While the old copy is in a library, Copy to Library into that library
+finds the old copy and makes no new one, so delete the old copy first or
+copy into another library.
 
 DRC names each board footprint that still has one of the eight old lands
 (#4244): its name is the land's, or the land's with the suffix a copy gets
@@ -438,9 +457,12 @@ numbers at the 0.0.1 places, whatever its rotation or side. A pad resized
 or turned by hand is still named, since the places of the numbers are what
 make the land mirrored; a pad moved, added, removed or renumbered is not,
 nor is a copy given another name. The note is a caution, so the run stays
-clean and Validate passes; it says the designator and the land, that
-Update PCB offers the new footprint for a part from the Stock library, and
-that a copy in your own library has to be copied again or redrawn first.
+clean and Validate passes. It reads: "DRC: footprint U1 has the mirrored
+stock land SOIC-8 from before 0.0.2. For a part from the Stock library,
+Update PCB offers the new footprint. A part without a library reference:
+replace its footprint by hand. A copy in your own library is still
+mirrored: redraw it, or delete it, copy it again from Stock and link your
+parts to the new copy. Then replace the footprint."
 See `docs/architecture/pcb-drc.md`, "Old mirrored stock lands".
 
 `regression::stock_land_orientation` checks every stock land with more than
