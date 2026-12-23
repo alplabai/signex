@@ -8,6 +8,9 @@ use std::path::PathBuf;
 use iced::Task;
 
 use super::super::super::super::*;
+use super::command_file::CommandFile;
+use crate::app::agent::WaitingCommand;
+use crate::app::command_export::{CommandRoute, write_admitted};
 use crate::app::contracts::ExportWriteOutcome;
 use crate::app::picked_file::PickedFile;
 use crate::app::state::ErrorNotice;
@@ -56,22 +59,55 @@ fn export_task(
     )
 }
 
-/// Write a command's `bytes` to `path` crash-safely off the UI thread,
-/// landing as `rule` says.
+/// Write a command's `bytes` off the UI thread to `target`.
 fn write_export_task(
-    path: PathBuf,
+    target: CommandTarget,
     bytes: Vec<u8>,
     what: &'static str,
     notes: ExportNotes,
-    rule: WriteRule,
 ) -> Task<Message> {
-    let target = path.clone();
-    export_task(target, what, notes, move || {
-        land_by_rule(&rule, &path, &bytes, what)
+    export_task(target.path.clone(), what, notes, move || {
+        target.land(&bytes, what)
     })
 }
 
-/// Blocking: land `bytes` at `path` crash-safely, as `rule` says.
+/// The file a command's export goes to and how it lands there.
+struct CommandTarget {
+    path: PathBuf,
+    route: CommandRoute,
+    replace: bool,
+}
+
+impl CommandTarget {
+    /// The target of the export `waiting` asked for, landing as `rule` says.
+    fn of(app: &Signex, waiting: &WaitingCommand, path: PathBuf, rule: WriteRule) -> Self {
+        let folder = path.parent().unwrap_or(&path);
+        Self {
+            route: app.admit_command_export(waiting, folder, rule.confine.as_deref()),
+            replace: rule.replace,
+            path,
+        }
+    }
+
+    /// Blocking: land `bytes` crash-safely.
+    fn land(self, bytes: &[u8], what: &str) -> Result<(), String> {
+        let Self {
+            path,
+            route,
+            replace,
+        } = self;
+        match route {
+            CommandRoute::Project(export) => write_admitted(export, &path, bytes, replace)
+                .map_err(|refusal| refusal.worded(|why| not_written(why, what, &path))),
+            CommandRoute::Direct { confine } => {
+                land_by_rule(&WriteRule { confine, replace }, &path, bytes, what)
+            }
+        }
+    }
+}
+
+/// Blocking: land `bytes` at `path`, outside every open project,
+/// crash-safely, as `rule` says.
 fn land_by_rule(
     rule: &WriteRule,
     path: &std::path::Path,
@@ -115,14 +151,14 @@ enum PdfTarget {
     /// The file a person picked, under the grant of that file.
     Picked(PickedFile),
     /// A command's file.
-    Command { path: PathBuf, rule: WriteRule },
+    Command(CommandTarget),
 }
 
 impl PdfTarget {
     fn path(&self) -> &std::path::Path {
         match self {
             Self::Picked(file) => file.path(),
-            Self::Command { path, .. } => path,
+            Self::Command(target) => &target.path,
         }
     }
 
@@ -134,7 +170,7 @@ impl PdfTarget {
                 file.write(bytes)
                     .map_err(|why| not_written(why, "PDF", &path))
             }
-            Self::Command { path, rule } => land_by_rule(&rule, &path, bytes, "PDF"),
+            Self::Command(target) => target.land(bytes, "PDF"),
         }
     }
 }
@@ -296,19 +332,15 @@ impl Signex {
         write_export(self, path, bytes, what, success_log, advisory, warnings)
     }
 
-    /// [`Self::write_export`] of a command's file (#2470), with no notice
-    /// and no advisory, landing as `rule` says. The caller has checked the
-    /// folder is not being renamed (`refuse_while_project_moves`).
+    /// Write `file`, made for the command `waiting` (#2470), as the subject
+    /// that asked for it, with no notice and no advisory. The caller has
+    /// checked its folder is not being renamed (`refuse_while_project_moves`).
     pub(crate) fn write_command_export(
         &mut self,
-        rule: WriteRule,
-        path: PathBuf,
-        bytes: Vec<u8>,
-        what: &'static str,
-        success_log: String,
-        warnings: Vec<String>,
+        waiting: &WaitingCommand,
+        file: CommandFile,
     ) -> Task<Message> {
-        write_command_export(self, rule, path, bytes, what, success_log, warnings)
+        write_command_export(self, waiting, file)
     }
 
     /// [`export_pdf_task`] to the picked `path`, refused like
@@ -322,17 +354,19 @@ impl Signex {
         export_pdf(self, job, path)
     }
 
-    /// [`export_pdf_task`] to a command's `path`, landing as `rule` says.
-    /// The caller has checked the folder is not being renamed.
+    /// [`export_pdf_task`] to the `path` of the command `waiting`, landing as
+    /// `rule` says. The caller has checked the folder is not being renamed.
     pub(super) fn export_command_pdf(
         &mut self,
+        waiting: &WaitingCommand,
         job: PdfJob,
         path: PathBuf,
         rule: WriteRule,
     ) -> Task<Message> {
         self.begin_project_write(&path);
         let images = self.export_image_reads(&job.ctx);
-        export_pdf_task(job, PdfTarget::Command { path, rule }, images)
+        let target = CommandTarget::of(self, waiting, path, rule);
+        export_pdf_task(job, PdfTarget::Command(target), images)
     }
 
     /// An export failed for real (building or writing the file): the notice
@@ -387,20 +421,25 @@ fn write_export(
 
 fn write_command_export(
     app: &mut Signex,
-    rule: WriteRule,
-    path: PathBuf,
-    bytes: Vec<u8>,
-    what: &'static str,
-    success_log: String,
-    warnings: Vec<String>,
+    waiting: &WaitingCommand,
+    file: CommandFile,
 ) -> Task<Message> {
+    let CommandFile {
+        what,
+        path,
+        rule,
+        bytes,
+        success_log,
+        warnings,
+    } = file;
     app.begin_project_write(&path);
     let notes = ExportNotes {
         success_log,
         advisory: None,
         warnings,
     };
-    write_export_task(path, bytes, what, notes, rule)
+    let target = CommandTarget::of(app, waiting, path, rule);
+    write_export_task(target, bytes, what, notes)
 }
 
 fn export_pdf(app: &mut Signex, job: PdfJob, path: crate::io_ports::SavePick) -> Task<Message> {

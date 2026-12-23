@@ -20,6 +20,7 @@ fn output(name: &str) -> ArtifactWrite {
     ArtifactWrite {
         key: key(name),
         bytes: Vec::new(),
+        replace: true,
     }
 }
 
@@ -60,6 +61,7 @@ fn into_folder(folder: &str, file: StoreKey) -> Effect {
         files: vec![ArtifactWrite {
             key: file,
             bytes: Vec::new(),
+            replace: true,
         }],
     })
 }

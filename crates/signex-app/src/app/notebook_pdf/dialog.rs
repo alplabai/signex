@@ -15,6 +15,7 @@ use super::{
 };
 use crate::app::command::CommandOutcome;
 use crate::app::contracts::{ExportMsg, ExportWriteOutcome};
+use crate::app::handlers::menu::export::command_file::CommandFile;
 use crate::app::handlers::menu::export::write::WriteRule;
 use crate::app::{Message, Signex};
 use crate::io_ports::SavePick;
@@ -249,12 +250,19 @@ impl Signex {
             .collect();
         // Only the dialog's file is the person's pick; a command's, an
         // agent's included, never gets that grant.
-        let write = if request.waiting.is_some() {
-            let rule = WriteRule {
-                confine: None,
-                replace: true,
+        let write = if let Some(waiting) = &request.waiting {
+            let file = CommandFile {
+                what: "PDF",
+                path,
+                rule: WriteRule {
+                    confine: None,
+                    replace: request.overwrite != Some(false),
+                },
+                bytes: export.pdf,
+                success_log: log,
+                warnings,
             };
-            self.write_command_export(rule, path, export.pdf, "PDF", log, warnings)
+            self.write_command_export(waiting, file)
         } else {
             let pick = SavePick::from_notebook_pdf_field(path);
             self.write_export(pick, export.pdf, "PDF", log, None, warnings)

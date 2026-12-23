@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 
+use super::command_file::OwedExport;
 use super::write::not_written;
 use crate::app::contracts::ExportWriteOutcome;
 use crate::app::folder_export::{FolderFile, FolderRefusal, FolderTarget};
@@ -27,10 +28,45 @@ impl Signex {
         what: &'static str,
         files: Vec<ExportedFile>,
     ) -> Task<Message> {
-        let folder = target.folder().to_path_buf();
-        if self.refuse_with_notice_while_project_moves(&folder, "export to", ErrorNotice::export) {
+        let folder = target.folder();
+        if self.refuse_with_notice_while_project_moves(folder, "export to", ErrorNotice::export) {
             return Task::none();
         }
+        self.land_folder_files(target, what, files)
+            .then(|outcomes| Task::batch(outcomes.into_iter().map(reported)))
+    }
+
+    /// [`Self::write_folder_files`] for a command, with one file or more:
+    /// `owed` is settled last, by the first file that was not written, else
+    /// by the last one. The caller has checked the folder is not being
+    /// renamed (`refuse_while_project_moves`).
+    pub(crate) fn write_owed_folder(
+        &mut self,
+        owed: OwedExport,
+        target: FolderTarget,
+        what: &'static str,
+        files: Vec<ExportedFile>,
+    ) -> Task<Message> {
+        self.land_folder_files(target, what, files)
+            .then(move |mut outcomes| {
+                let failed = outcomes.iter().position(|file| file.result.is_err());
+                let decisive = failed.or(outcomes.len().checked_sub(1));
+                let Some(decisive) = decisive.map(|at| outcomes.remove(at)) else {
+                    return Task::none();
+                };
+                Task::batch(outcomes.into_iter().map(reported))
+                    .chain(Task::done(owed.clone().settled(decisive)))
+            })
+    }
+
+    /// Write `files` into `target` off the UI thread: what came of each.
+    fn land_folder_files(
+        &mut self,
+        target: FolderTarget,
+        what: &'static str,
+        files: Vec<ExportedFile>,
+    ) -> Task<Vec<ExportWriteOutcome>> {
+        let folder = target.folder().to_path_buf();
         let (files, reports): (Vec<FolderFile>, Vec<(PathBuf, String)>) = files
             .into_iter()
             .map(|made| {
@@ -50,12 +86,11 @@ impl Signex {
             },
             |outcomes| outcomes,
         )
-        .then(|outcomes| {
-            Task::batch(outcomes.into_iter().map(|outcome| {
-                Task::done(Message::Export(ExportMsg::FileWritten(Box::new(outcome))))
-            }))
-        })
     }
+}
+
+fn reported(outcome: ExportWriteOutcome) -> Task<Message> {
+    Task::done(Message::Export(ExportMsg::FileWritten(Box::new(outcome))))
 }
 
 fn did_not_finish(folder: &Path, why: String) -> FolderRefusal {

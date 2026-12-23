@@ -70,6 +70,7 @@ pub(super) fn board() -> PcbBoard {
 pub(super) fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
     let path = dir.join("board.snxpcb");
     app.open_pcb_tab(path.clone(), "board".into(), board());

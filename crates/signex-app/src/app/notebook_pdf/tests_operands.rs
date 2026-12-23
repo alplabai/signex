@@ -14,7 +14,7 @@ use signex_types::schematic::{SchematicSheet, Symbol};
 use super::operands::{export_options, notebook_file};
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
-use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::handlers::menu::export::tests::{app_workspace, bind_projects};
 use crate::keymap::AppCommandId;
 
 const R7_AND_U1: &str = "= Power\nSee #component(\"R7\") and #component(\"U1\").\n";
@@ -28,7 +28,9 @@ fn notebook_with(dir: &tempfile::TempDir, body: &str) {
 
 fn app_with_notebook(dir: &tempfile::TempDir) -> Signex {
     notebook_with(dir, R7_AND_U1);
-    app_workspace(&dir.path().to_string_lossy(), &[])
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    bind_projects(&mut app);
+    app
 }
 
 /// A project whose one sheet, on disk and not open, holds U1 alone (with no
@@ -46,7 +48,9 @@ fn project_with_u1(dir: &tempfile::TempDir, body: &str) -> Signex {
     let text = SnxSchematic::new(sheet).write_string().expect("encode");
     std::fs::write(dir.path().join("top.snxsch"), text).expect("write sheet");
     notebook_with(dir, body);
-    app_workspace(&dir.path().to_string_lossy(), &["top.snxsch"])
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &["top.snxsch"]);
+    bind_projects(&mut app);
+    app
 }
 
 fn project_path(app: &Signex) -> PathBuf {
@@ -292,8 +296,8 @@ fn block_source_is_read_and_python_source_is_its_old_name() {
 
 /// #3080 review: an agent's export writes its default file only inside the
 /// project. With `Project Outputs` linked out of the project the export is
-/// refused and nothing lands outside; a person's export goes through. The
-/// command names the project's sheet, as an agent does.
+/// refused and nothing lands outside, and so is the one a person's command
+/// asks for (#2326). The command names the project's sheet, as an agent does.
 #[cfg(unix)]
 #[test]
 fn an_agents_default_export_is_not_written_through_a_link_out() {
@@ -306,11 +310,11 @@ fn an_agents_default_export_is_not_written_through_a_link_out() {
     app.agent.serving = true;
     let reason = refusal(app.run_operands_settled(&id, &args(&[], &sheet)).0);
     assert!(reason.contains("so it is not written"), "{reason}");
+    app.agent.serving = false;
+    let reason = refusal(app.run_operands_settled(&id, &args(&[], &sheet)).0);
+    assert!(reason.contains("lies outside the project"), "{reason}");
     let left: Vec<_> = std::fs::read_dir(outside.path()).unwrap().collect();
     assert!(left.is_empty(), "the outside folder stays empty");
-    app.agent.serving = false;
-    let value = answer(app.run_operands_settled(&id, &args(&[], &sheet)).0);
-    assert!(value["path"].as_str().is_some(), "{value}");
 }
 
 /// #3080: an agent's export reads the design's sheets only inside the

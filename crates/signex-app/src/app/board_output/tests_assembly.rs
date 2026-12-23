@@ -156,6 +156,26 @@ fn the_cli_writes_the_named_sides_into_the_folder() {
     );
 }
 
+/// A script is not told of drawings that were never written.
+#[test]
+fn the_cli_is_refused_when_the_drawings_are_not_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let document = format!("document={}", board.display());
+    let taken = dir.path().join("taken");
+    std::fs::write(&taken, "a file").expect("a file where the folder goes");
+    let path = format!("path={}", taken.display());
+
+    let (outcome, task) = headless(&mut app, "export_assembly_svg", &[&document, &path]);
+
+    settle(&mut app, task);
+    let CommandOutcome::Disabled { reason } = outcome else {
+        panic!("not refused: {outcome:?}");
+    };
+    let reason = reason.render_en_us();
+    assert!(reason.contains("could not write SVG"), "{reason}");
+}
+
 #[test]
 fn an_agent_reads_a_drawing_as_svg_text_and_nothing_is_written() {
     let dir = tempfile::tempdir().unwrap();

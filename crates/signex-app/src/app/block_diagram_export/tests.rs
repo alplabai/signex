@@ -21,6 +21,7 @@ const DCDC: &str =
 fn app_with_diagram(dir: &Path) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     let diagram = dir.join("dcdc-buck.snxblk");
     std::fs::write(&diagram, DCDC).expect("write the diagram");
     (app, diagram)

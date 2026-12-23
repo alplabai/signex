@@ -183,7 +183,7 @@ fn the_jobs_step_model_reports_its_progress_through_the_watch() {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("fab");
     let (job, mut receiver) = watched(dir.path(), &folder, &StopFlag::default());
-    run_generate(job, FolderTarget::Command(folder.clone())).expect("written");
+    run_generate(job, FolderTarget::outside_projects(&folder)).expect("written");
     let mut percents = Vec::new();
     while let Ok(message) = receiver.try_recv() {
         if let Message::Pcb(PcbMsg::FabOutputs(FabOutputsMsg::Progressed {
@@ -209,7 +209,7 @@ fn the_kernel_stops_the_model_and_the_dialog_reports_it_stopped() {
     job.stop = None;
     stop.set();
     let problem =
-        run_generate(job, FolderTarget::Command(folder.clone())).expect_err("the kernel stopped");
+        run_generate(job, FolderTarget::outside_projects(&folder)).expect_err("the kernel stopped");
     assert!(
         matches!(problem, FabProblem::StepRefused(_)),
         "the kernel's stop: {problem:?}"

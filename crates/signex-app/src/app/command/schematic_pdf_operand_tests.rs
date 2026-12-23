@@ -34,6 +34,7 @@ fn contents_sheet() -> SchematicSheet {
 fn project(dir: &Path) -> (Signex, PathBuf, PathBuf) {
     let mut app = app_workspace(&dir.to_string_lossy(), &["contents.snxsch", "power.snxsch"]);
     app.ui_state.first_run_tour_open = false;
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     let contents = dir.join("contents.snxsch");
     let power = dir.join("power.snxsch");
     open_with(&mut app.document_state, &contents, contents_sheet());

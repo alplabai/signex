@@ -26,6 +26,22 @@ pub struct OwedExport {
     answer: Value,
 }
 
+impl OwedExport {
+    /// The command that asked for the export.
+    pub(crate) fn waiting(&self) -> &WaitingCommand {
+        &self.waiting
+    }
+
+    /// The message that settles this answer with `outcome`.
+    pub(super) fn settled(self, outcome: ExportWriteOutcome) -> Message {
+        let owed = self;
+        Message::Export(ExportMsg::CommandWritten(Box::new(CommandWritten {
+            owed,
+            outcome,
+        })))
+    }
+}
+
 /// What [`ExportMsg::CommandWritten`] carries: the owed answer and what the
 /// write came to.
 #[derive(Debug, Clone)]
@@ -47,12 +63,7 @@ pub(crate) struct CommandFile {
 /// `task` with its write's outcome settling `owed`.
 pub(super) fn settling(task: Task<Message>, owed: OwedExport) -> Task<Message> {
     task.map(move |message| match message {
-        Message::Export(ExportMsg::FileWritten(outcome)) => {
-            Message::Export(ExportMsg::CommandWritten(Box::new(CommandWritten {
-                owed: owed.clone(),
-                outcome: *outcome,
-            })))
-        }
+        Message::Export(ExportMsg::FileWritten(outcome)) => owed.clone().settled(*outcome),
         other => other,
     })
 }
@@ -85,15 +96,7 @@ impl Signex {
         owed: OwedExport,
         file: CommandFile,
     ) -> Task<Message> {
-        let CommandFile {
-            what,
-            path,
-            rule,
-            bytes,
-            success_log,
-            warnings,
-        } = file;
-        let task = self.write_command_export(rule, path, bytes, what, success_log, warnings);
+        let task = self.write_command_export(&owed.waiting, file);
         settling(task, owed)
     }
 

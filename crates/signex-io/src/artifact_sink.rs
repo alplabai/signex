@@ -7,13 +7,16 @@
 
 use crate::{EffectScope, Failure, Reply, StoreKey};
 
-/// One output file: its bytes replace what is at `key`, crash-safely. The
-/// folder must be there; a link at the name is refused
-/// (`Failure::LinkAtName`), so an output never writes through one.
+/// One output file, landed crash-safely at `key`. The folder must be there;
+/// a link at the name is refused (`Failure::LinkAtName`), so an output never
+/// writes through one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArtifactWrite {
     pub key: StoreKey,
     pub bytes: Vec<u8>,
+    /// Whether a file at `key` is replaced. Without it the write lands only
+    /// where nothing is, decided as the name is taken.
+    pub replace: bool,
 }
 
 /// The files of one export into a folder the person picked. Each key lies

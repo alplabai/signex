@@ -183,6 +183,23 @@ fn a_run_by_a_command_writes_as_the_agent() {
     assert_eq!(asked(&log), [Asked::Wrote(OriginClass::Agent)]);
 }
 
+/// The same for a command that writes its files itself.
+#[test]
+fn an_export_by_a_command_writes_as_the_agent() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let (mut app, log) = noting_app(dir.path());
+    let sheet = format!("document={}", dir.path().join("main.snxsch").display());
+    let path = format!("path={}", dir.path().join("png").display());
+
+    let outcome = headless(&mut app, "export_sheet_png", &[&sheet, &path, "dpi=50"]);
+
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    assert_eq!(asked(&log), [Asked::Wrote(OriginClass::Agent)]);
+}
+
 #[test]
 fn a_run_on_save_writes_through_the_sink() {
     let dir = tempfile::tempdir().expect("a temp folder");

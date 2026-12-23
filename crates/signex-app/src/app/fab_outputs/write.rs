@@ -159,7 +159,7 @@ pub(crate) fn write_fab_outputs(
     let mut made = Vec::new();
     let notes =
         signex_output::fab::fab_files(board, options, &mut made).map_err(FabProblem::Refused)?;
-    let target = FolderTarget::Command(folder.to_path_buf());
+    let target = FolderTarget::outside_projects(folder);
     write_made(made, target, options.name.trim(), notes, Vec::new())
 }
 

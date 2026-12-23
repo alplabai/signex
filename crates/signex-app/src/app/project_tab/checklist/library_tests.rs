@@ -59,6 +59,7 @@ pub(super) fn click(app: &mut Signex, id: ProjectId, label: &str) -> Task<Messag
 pub(super) fn app_as_jberg() -> (Signex, ProjectId, tempfile::TempDir) {
     let (mut app, id, dir) = app();
     app.ui_state.validation_panels.identity = crate::panels::UserIdentity::Known("j.berg".into());
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     (app, id, dir)
 }
 

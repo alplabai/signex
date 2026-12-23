@@ -34,6 +34,9 @@ pub(crate) use bootstrap::standalone_journal::{read_access_journal, read_edit_jo
 pub(crate) mod branch_checkout;
 pub(crate) mod channel_view;
 pub(crate) mod command;
+pub(crate) mod command_export;
+#[cfg(test)]
+mod command_export_tests;
 pub mod command_palette;
 pub(crate) mod compare_board;
 pub(crate) mod compiled_design;

@@ -385,7 +385,7 @@ pub(crate) fn export_schematic_pdf(app: &mut Signex, args: &CommandArgs) -> Ran 
         replace: true,
     };
     let (owed, outcome) = app.owe_export("export_schematic_pdf", args, &source, answer);
-    let task = app.export_command_pdf(job, path, rule);
+    let task = app.export_command_pdf(owed.waiting(), job, path, rule);
     (outcome, settling(task, owed))
 }
 

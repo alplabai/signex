@@ -9,14 +9,14 @@ use std::sync::Arc;
 
 use signex_io::{ArtifactWrite, Failure, NotLanded, PickedFolderWrite, StoreKey};
 
+use super::command_export::CommandRoute;
 use super::picked_file::ports_of;
 use super::root_binding::{HOST_SEPARATORS, folder_key};
-use super::store_failure::{OVERDUE, failure_text};
+use super::store_failure::{failure_text, unanswered};
 use crate::app::Signex;
 use crate::app::core::ports::admission::Admitted;
-use crate::app::core::ports::effect::{
-    Effect, EffectResult, InstalledPorts, NotPerformed, Performer,
-};
+use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, Performer};
+use crate::app::notebook_project::confined_write;
 use crate::io_ports::FolderPick;
 
 /// One made file and its name in the folder, `/`-separated when it goes
@@ -37,7 +37,7 @@ pub(crate) struct FolderRefusal {
 
 impl FolderRefusal {
     /// `why`, before any file landed.
-    fn nothing_landed(at: &Path, why: impl Into<String>) -> Self {
+    pub(super) fn nothing_landed(at: &Path, why: impl Into<String>) -> Self {
         Self {
             at: at.to_path_buf(),
             why: why.into(),
@@ -56,8 +56,22 @@ impl fmt::Display for FolderRefusal {
 pub(crate) enum FolderTarget {
     /// The folder the person picked, under the grant of that folder.
     Picked(PickedFolder),
-    /// A command's folder.
-    Command(PathBuf),
+    /// The folder a command named.
+    Command {
+        folder: PathBuf,
+        route: CommandRoute,
+    },
+}
+
+#[cfg(test)]
+impl FolderTarget {
+    /// `folder` as a command names it outside every open project.
+    pub(crate) fn outside_projects(folder: &Path) -> Self {
+        Self::Command {
+            folder: folder.to_path_buf(),
+            route: CommandRoute::Direct { confine: None },
+        }
+    }
 }
 
 /// A picked folder and the grant to write one export into it. A refused
@@ -104,7 +118,7 @@ impl FolderTarget {
     pub(crate) fn folder(&self) -> &Path {
         match self {
             Self::Picked(picked) => &picked.path,
-            Self::Command(folder) => folder,
+            Self::Command { folder, .. } => folder,
         }
     }
 
@@ -119,7 +133,18 @@ impl FolderTarget {
     pub(crate) fn write(self, files: Vec<FolderFile>) -> Result<(), FolderRefusal> {
         match self {
             Self::Picked(picked) => picked.write(files),
-            Self::Command(folder) => write_directly(&folder, &files),
+            Self::Command { folder, route } => {
+                let refused = |why| FolderRefusal::nothing_landed(&folder, why);
+                match route {
+                    CommandRoute::Project(export) => {
+                        export.map_err(refused)?.write_files(&folder, &files)
+                    }
+                    CommandRoute::Direct { confine } => {
+                        confined_write(confine.as_deref(), &folder).map_err(refused)?;
+                        write_directly(&folder, &files)
+                    }
+                }
+            }
         }
     }
 }
@@ -153,11 +178,7 @@ impl PickedFolder {
                 ..
             }))) => write_directly(&path, &files),
             Ok(EffectResult::PickedFolderWritten(Err(stopped))) => Err(refusal(&path, &stopped)),
-            Ok(EffectResult::Unsupported(_)) => Err(refused("no output store is installed".into())),
-            Ok(_) => Err(refused("the store answered something else".into())),
-            Err(NotPerformed::Refused(why)) => Err(refused(why.to_string())),
-            Err(NotPerformed::Lost) => Err(refused("the store lost the write".into())),
-            Err(NotPerformed::Overdue) => Err(refused(OVERDUE.into())),
+            other => Err(refused(unanswered(other))),
         }
     }
 }
@@ -184,7 +205,7 @@ fn refusal(folder: &Path, stopped: &NotLanded) -> FolderRefusal {
 }
 
 /// `file` as a write below the folder of `key`.
-fn artifact_of(
+pub(super) fn artifact_of(
     folder: &Path,
     key: &StoreKey,
     file: &FolderFile,
@@ -199,6 +220,7 @@ fn artifact_of(
     Ok(ArtifactWrite {
         key,
         bytes: file.bytes.clone(),
+        replace: true,
     })
 }
 
@@ -226,8 +248,9 @@ fn not_a_name(folder: &Path, name: &str) -> FolderRefusal {
     )
 }
 
-/// The write on the direct file system: a command's folder, and a picked one
-/// on a volume whose folders keep no stable identity.
+/// The write on the direct file system: a command's folder outside every
+/// open project, and a picked one on a volume whose folders keep no stable
+/// identity.
 fn write_directly(folder: &Path, files: &[FolderFile]) -> Result<(), FolderRefusal> {
     // Every name is checked before anything is written.
     let paths = files

@@ -9,12 +9,10 @@ use std::sync::Arc;
 use signex_io::{ArtifactWrite, Failure, StoreKey};
 
 use super::root_binding::folder_key;
-use super::store_failure::{OVERDUE, failure_text};
+use super::store_failure::{failure_text, unanswered};
 use crate::app::Signex;
 use crate::app::core::ports::admission::Admitted;
-use crate::app::core::ports::effect::{
-    Effect, EffectResult, InstalledPorts, NotPerformed, Performer,
-};
+use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, Performer};
 use crate::io_ports::SavePick;
 
 /// A picked file and the grant to write it once: [`Self::write`] consumes
@@ -89,6 +87,7 @@ impl PickedFile {
         let write = ArtifactWrite {
             key,
             bytes: bytes.to_vec(),
+            replace: true,
         };
         let answer = Performer::within(&ports, admitted, |performer| {
             performer.perform(Effect::WritePickedFile(write))
@@ -103,11 +102,7 @@ impl PickedFile {
                 "the file that was picked",
                 "the store could not write it",
             )),
-            Ok(EffectResult::Unsupported(_)) => Err("no output store is installed".into()),
-            Ok(_) => Err("the store answered something else".into()),
-            Err(NotPerformed::Refused(refused)) => Err(refused.to_string()),
-            Err(NotPerformed::Lost) => Err("the store lost the write".into()),
-            Err(NotPerformed::Overdue) => Err(OVERDUE.into()),
+            other => Err(unanswered(other)),
         }
     }
 }

@@ -20,6 +20,7 @@ use super::words::problem_refusal;
 use super::{ChecklistMsg, ChecklistNotice, message};
 use crate::app::agent::{AgentMsg, OwedWork, QueryAnswered, WaitingCommand};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::handlers::menu::export::command_file::CommandFile;
 use crate::app::handlers::menu::export::write::WriteRule;
 use crate::app::notebook_project::{because, export_target, overwrite};
 use crate::app::state::ProjectId;
@@ -181,7 +182,15 @@ pub(crate) fn project_export_checklist_csv(app: &mut Signex, args: &CommandArgs)
     };
     let answer = json!({"path": target.display().to_string(), "rows": rows});
     let log = csv_written_log(&target, rows);
-    let task = app.write_command_export(rule, target, bytes, "CSV", log, Vec::new());
+    let file = CommandFile {
+        what: "CSV",
+        path: target,
+        rule,
+        bytes,
+        success_log: log,
+        warnings: Vec::new(),
+    };
+    let task = app.write_command_export(&waiting, file);
     (
         CommandOutcome::Deferred { ticket },
         answered_when_written(task, waiting, document, answer),

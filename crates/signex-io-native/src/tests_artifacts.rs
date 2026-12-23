@@ -38,6 +38,7 @@ fn write(
     let write = ArtifactWrite {
         key,
         bytes: bytes.to_vec(),
+        replace: true,
     };
     answer(|reply| sink.write(scope, write, reply))
 }
@@ -65,6 +66,28 @@ fn an_output_lands_in_a_folder_the_sink_made_under_the_bound_root() {
         std::fs::read(dir.path().join("out/rel/a.gbr")).expect("written"),
         b"G05*"
     );
+}
+
+/// Data loss: a write that may not replace leaves the file there as it is.
+#[test]
+fn a_write_that_may_not_replace_lands_only_where_nothing_is() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let sink = sink_over(dir.path());
+    let scope = scope_for(dir.path());
+    let new = |bytes: &[u8]| {
+        let write = ArtifactWrite {
+            key: key_in(dir.path(), &["a.csv"]),
+            bytes: bytes.to_vec(),
+            replace: false,
+        };
+        answer(|reply| sink.write(&scope, write, reply))
+    };
+
+    assert_eq!(new(b"first"), Ok(()));
+    assert!(new(b"second").is_err(), "a file is there");
+
+    let kept = std::fs::read(dir.path().join("a.csv")).expect("written");
+    assert_eq!(kept, b"first");
 }
 
 #[test]
@@ -222,6 +245,7 @@ fn write_picked(
     let write = ArtifactWrite {
         key: key.clone(),
         bytes: b"new".to_vec(),
+        replace: true,
     };
     answer(|reply| sink.write_picked(scope, write, reply))
 }
@@ -278,6 +302,7 @@ fn write_folder(
             .map(|&key| ArtifactWrite {
                 key: key.clone(),
                 bytes: b"new".to_vec(),
+                replace: true,
             })
             .collect(),
     };

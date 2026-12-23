@@ -284,6 +284,7 @@ impl SinkDisk<'_, '_> {
         self.land(Effect::WriteArtifact(ArtifactWrite {
             key,
             bytes: file.bytes.clone(),
+            replace: true,
         }))
         .map_err(failed)
     }

@@ -141,7 +141,8 @@ pub(crate) fn export_sheet_png(app: &mut Signex, args: &CommandArgs) -> Ran {
     app.commit_drafts_in_scope_of(Some(&source));
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
-    let target = FolderTarget::Command(folder);
+    let route = app.admit_command_export(&waiting, &folder, None);
+    let target = FolderTarget::Command { folder, route };
     match app.start_sheet_png(&source, target, dpi, Some(waiting)) {
         Ok(task) => (CommandOutcome::Deferred { ticket }, task),
         Err(reason) => refused(reason),

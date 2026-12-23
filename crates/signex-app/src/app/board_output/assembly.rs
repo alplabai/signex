@@ -227,7 +227,8 @@ fn look(args: &CommandArgs) -> AssemblySvgOptions {
 }
 
 /// `export_assembly_svg document=<board> path=<folder> [sides] [...]`: the
-/// drawings written off the UI thread; the answer lists the files.
+/// drawings written off the UI thread; answered with the files once they are
+/// written, or refused with why they were not.
 pub(crate) fn export_assembly_svg(app: &mut Signex, args: &CommandArgs) -> Ran {
     let board = match app.named_output_board(args) {
         Ok(board) => board,
@@ -271,9 +272,14 @@ pub(crate) fn export_assembly_svg(app: &mut Signex, args: &CommandArgs) -> Ran {
         "document": board.display().to_string(),
         "files": listed,
     });
-    let target = FolderTarget::Command(folder);
-    let task = app.write_folder_files(target, "SVG", exported(files, &[]));
-    (CommandOutcome::Answered(answer), task)
+    if let Err(why) = app.refuse_while_project_moves(&folder, "export to") {
+        return refused(why.to_string());
+    }
+    let (owed, outcome) = app.owe_export("export_assembly_svg", args, &board, answer);
+    let route = app.admit_command_export(owed.waiting(), &folder, None);
+    let target = FolderTarget::Command { folder, route };
+    let task = app.write_owed_folder(owed, target, "SVG", exported(files, &[]));
+    (outcome, task)
 }
 
 /// `board_assembly_drawing document=<board> side=<top|bottom>`: the drawing

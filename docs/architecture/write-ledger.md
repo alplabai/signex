@@ -602,7 +602,17 @@ What this does **not** change:
 What stays on the direct file system, each with its reason:
 - *Clear's deletes* and Clear's own checks, for every run. A delete needs the `delete` capability, which no catalog row holds yet. Deleting under `run_output_job`'s `export` would widen its authority (ADR-0008 D7).
 - *The written-files list* (`<data>/signex/output-job-written/`), for every run. It is the person's own data outside every bound root, a `PersonalStore` concern (5e), not an artifact.
-- *Exports a command names a path for* (`path=`, `folder=`; the block diagram tab's popover runs one). They keep their own checks until a later slice.
+- *A command's export outside every open project*, or one whose path is relative, holds `..` or reaches the project under another name ("A command's export" below). The command's own path checks stay.
+
+#### A command's export
+
+An export a command names a path for (`path=`; the block diagram tab's popover runs one) goes through the `ArtifactSink` when its place lies inside an open project (`app/command_export.rs`).
+
+- **Who may write.** The export is admitted on the command's own catalog row, all of which need `export`, for the subject that asked: an agent's or a script's export as that agent, never as the window's person. The stamp covers the folder the files go in and nothing beside it. No command stamp issues a picked file's or folder's effect.
+- **Which project.** The innermost open project that holds the folder, by its bound root key. An agent's export counts only the project of the document it named. A project whose folder is not bound takes no export: there is no fallback to the direct write.
+- **What the port does.** One file: a link at the name is refused and kept, a place that is not a file is refused, missing folders are made, and a file that is there is replaced only when the command may replace it. `ArtifactWrite::replace` carries that to the adapter, so a file that appears between the check and the write is kept. Several files in a folder: every name and place is checked before the first file lands, and a link on the way below the folder refuses the whole export. A folder that leads out of the project through a link is refused.
+- **What stays direct.** An export outside every open project, with the checks it had: a person's and a script's command may name any path its caller allows, and an agent's is confined to its project first. Commands that write `.` or `..` in a path, or name the project's folder through another link, are not matched to the project and take this route too.
+- **What stays.** The commands' own path rules (extension, Signex documents, `.git`), the `begin_project_write` registration and the refusal while a project folder is being renamed, for the exports that had them. The notebook timeline and timing diagram commands have no rename check, as before.
 
 #### A picked file
 

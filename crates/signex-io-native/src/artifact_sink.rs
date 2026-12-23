@@ -77,13 +77,19 @@ fn write_picked_now(scope: &EffectScope, write: &ArtifactWrite) -> ArtifactOutco
     land(&root, &path, write, Landing::ReplaceWhereModesAreFixed)
 }
 
-/// Land `write` at `path` beneath `root` as `landing` says, a link refused.
+/// Land `write` at `path` beneath `root`, a link refused. A write that may
+/// replace a file does it as `replacing` says.
 pub(crate) fn land(
     root: &Root,
     path: &Path,
     write: &ArtifactWrite,
-    landing: Landing,
+    replacing: Landing,
 ) -> ArtifactOutcome {
+    let landing = if write.replace {
+        replacing
+    } else {
+        Landing::New
+    };
     match root.write(path, &write.bytes, landing, Links::Refuse) {
         Ok(written) => {
             for note in &written.notes {

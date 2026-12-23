@@ -28,6 +28,7 @@ use signex_types::atomic_io::atomic_write;
 
 use super::design::DesignInputs;
 use crate::app::agent::WaitingCommand;
+use crate::app::command_export::{CommandRoute, write_admitted};
 use crate::app::document_ids::{Landing, write_file_in};
 use crate::app::notebook_project::{because, read_notebook_file};
 use crate::app::state::ProjectId;
@@ -44,11 +45,13 @@ pub(crate) enum Ask {
         reference: Reference,
         quantity: Option<String>,
     },
-    /// `export_notebook_timeline`: the timeline's list as CSV at `path`.
+    /// `export_notebook_timeline`: the timeline's list as CSV at `path`,
+    /// over a file there only with `replace`.
     ExportTimeline {
         reference: Reference,
         quantity: Option<String>,
         path: PathBuf,
+        replace: bool,
     },
     /// `mark_notebook_attachment_valid`.
     MarkValid(StaleTarget),
@@ -80,6 +83,8 @@ pub(crate) struct Job {
     /// The project folder a headless or agent run reads only inside
     /// (#2172, #3020); `None` for a person.
     pub(crate) confine: Option<PathBuf>,
+    /// How the file an export writes lands; `None` when `ask` writes none.
+    pub(crate) route: Option<CommandRoute>,
 }
 
 /// What a job did: the answer, and the edit of the notebook file that goes
@@ -171,19 +176,10 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
             reference,
             quantity,
             path,
+            replace,
         } => {
             let report = timeline_report(&sources, &reference, quantity.as_deref());
-            if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| {
-                    because(format!("the folder {} was not made: {e}", parent.display()))
-                })?;
-            }
-            atomic_write(&path, report.csv.as_bytes()).map_err(|e| {
-                because(format!(
-                    "the timeline was not written to {}: {e}",
-                    path.display()
-                ))
-            })?;
+            write_timeline(job.route, &path, report.csv.as_bytes(), replace).map_err(because)?;
             json!({ "path": path.display().to_string(), "readings": report.timeline.readings })
         }
         Ask::MarkValid(target) => {
@@ -212,13 +208,31 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
         Ask::TimingSvg { label, path } => crate::app::notebook_tab::timing_svg_answer(
             &sources,
             &label,
-            path.as_deref(),
-            place.confine,
+            path.as_deref().zip(job.route),
         )?,
     };
     answer["notebook"] = json!(notebook);
     answer["load_problems"] = to_value(&problems)?;
     Ok(Done { answer, tab_edit })
+}
+
+/// Blocking: land a timeline's `csv` at `path`, or why not.
+fn write_timeline(
+    route: Option<CommandRoute>,
+    path: &Path,
+    csv: &[u8],
+    replace: bool,
+) -> Result<(), String> {
+    let failed = |why| format!("the timeline was not written to {}: {why}", path.display());
+    if let Some(CommandRoute::Project(export)) = route {
+        return write_admitted(export, path, csv, replace)
+            .map_err(|refusal| refusal.worded(failed));
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("the folder {} was not made: {e}", parent.display()))?;
+    }
+    atomic_write(path, csv).map_err(|e| failed(e.to_string()))
 }
 
 /// The notebook file (as the tab holds it, when it does), its chapters and

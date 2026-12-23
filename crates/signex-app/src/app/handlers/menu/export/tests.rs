@@ -151,6 +151,19 @@ fn netlist_references(ctx: &signex_output::ExportContext) -> Vec<String> {
     refs
 }
 
+/// Install the native ports and bind every open project's folder, as opening
+/// a project does: a command's export into one goes through the sink.
+pub(crate) fn bind_projects(app: &mut Signex) {
+    app.configure_ports(crate::configure::native::native_ports())
+        .expect("the set has every required port");
+    let projects = app.document_state.projects.iter();
+    let folders: Vec<_> = projects.map(|p| (p.id, p.dir().to_path_buf())).collect();
+    for (project, folder) in folders {
+        let bind = app.bind_project_root(project, &folder);
+        super::settle(app, bind);
+    }
+}
+
 /// A `Signex` with one loaded, *active* project whose persisted sheet list is
 /// `listed`. Sheets are not opened here — callers add the engines they need
 /// with [`open`].

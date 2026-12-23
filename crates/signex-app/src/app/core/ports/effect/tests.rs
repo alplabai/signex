@@ -783,6 +783,7 @@ fn output_write() -> ArtifactWrite {
     ArtifactWrite {
         key: document_key("a.gbr"),
         bytes: b"G04*".to_vec(),
+        replace: true,
     }
 }
 
@@ -816,6 +817,7 @@ fn output_effects_outside_the_runs_folder_are_refused_when_issued() {
         Effect::WriteArtifact(ArtifactWrite {
             key: key.clone(),
             bytes: Vec::new(),
+            replace: true,
         })
     };
     assert!(write(&inside).issue(&stamp).is_ok());

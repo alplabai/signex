@@ -7,7 +7,7 @@
 //! when it lands ([`CommandOutcome::Deferred`]). Refusals are catalog
 //! lines (`notebook_tab.ftl`, "Commands").
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
@@ -107,6 +107,7 @@ pub(crate) fn export_notebook_timeline(app: &mut Signex, args: &CommandArgs) -> 
             reference,
             quantity,
             path: path(args, id)?,
+            replace: overwrite(args),
         })
     });
     start_by_id(app, id, args, ask)
@@ -227,18 +228,27 @@ impl Signex {
         let design = DesignInputs::of(project, open_sheets_snapshot(&self.document_state))
             .map(|design| design.confined(confine.clone()));
         let mut ask = ask;
-        if let Ask::ExportTimeline { path, .. } = &mut ask {
-            *path = export_target(project.dir(), path, "csv", overwrite(args))?;
-        }
-        // #3522: a timing block's SVG replaces the file `path` names; it is
-        // still an `.svg`, never a Signex document or a reserved place.
-        if let Ask::TimingSvg {
-            path: Some(path), ..
-        } = &mut ask
-        {
-            *path = crate::app::notebook_project::export_path(project.dir(), path, "svg")?;
-        }
+        let route_to = |path: &Path, confine: Option<&Path>| {
+            self.admit_running_export(id, path.parent().unwrap_or(path), confine)
+        };
+        let route = match &mut ask {
+            Ask::ExportTimeline { path, replace, .. } => {
+                *path = export_target(project.dir(), path, "csv", *replace)?;
+                Some(route_to(path, None))
+            }
+            // #3522: a timing block's SVG replaces the file `path` names; it
+            // is still an `.svg`, never a Signex document or a reserved
+            // place.
+            Ask::TimingSvg {
+                path: Some(path), ..
+            } => {
+                *path = crate::app::notebook_project::export_path(project.dir(), path, "svg")?;
+                Some(route_to(path, confine.as_deref()))
+            }
+            _ => None,
+        };
         let job = Job {
+            route,
             ask,
             project_dir: project.dir().to_path_buf(),
             design,

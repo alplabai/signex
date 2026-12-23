@@ -105,6 +105,8 @@ pub(crate) fn fabrication_outputs(app: &mut Signex, args: &CommandArgs) -> Ran {
     let command = AppCommandId::new("fabrication_outputs").expect("a catalog id is valid");
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
+    let route = app.admit_command_export(&waiting, &folder, confine.as_deref());
+    let target = FolderTarget::Command { folder, route };
     let run = FabCommandRun {
         waiting,
         board,
@@ -113,11 +115,7 @@ pub(crate) fn fabrication_outputs(app: &mut Signex, args: &CommandArgs) -> Ran {
         whole_panel: state.whole_panel,
     };
     let task = Task::perform(
-        crate::app::path_op_jobs::run_blocking(move || {
-            crate::app::notebook_project::confined_write(confine.as_deref(), &folder)
-                .map_err(FabProblem::WriteFailed)?;
-            run_generate_listed(job, FolderTarget::Command(folder))
-        }),
+        crate::app::path_op_jobs::run_blocking(move || run_generate_listed(job, target)),
         move |result| {
             Message::from(FabOutputsMsg::CommandWritten {
                 run: Box::new(run),

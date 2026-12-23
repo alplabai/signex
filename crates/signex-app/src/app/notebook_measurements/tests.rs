@@ -14,7 +14,7 @@ use uuid::Uuid;
 use super::design::placed_values_of;
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
-use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::handlers::menu::export::tests::{app_workspace, bind_projects};
 use crate::keymap::AppCommandId;
 
 const NOTEBOOK: &str = "+++\nformat = \"snxnbk/1\"\n+++\n#import \"@signex/notebook:0.1.0\": *\n= Bring-up\n\n#include \"chapters/bench.snxnbk\"\n";
@@ -44,7 +44,8 @@ pub(crate) fn project(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
     std::fs::create_dir_all(notebook.join("chapters")).expect("folders");
     std::fs::write(notebook.join("design.snxnbk"), NOTEBOOK).expect("notebook");
     std::fs::write(notebook.join("chapters/bench.snxnbk"), BENCH).expect("chapter");
-    let app = app_workspace(&dir.path().to_string_lossy(), &["top.snxsch"]);
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &["top.snxsch"]);
+    bind_projects(&mut app);
     let project = app.document_state.projects[0].path.clone();
     (app, project)
 }

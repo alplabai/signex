@@ -183,6 +183,8 @@ pub(crate) fn export_block_diagram(app: &mut Signex, args: &CommandArgs) -> Ran 
     } else {
         None
     };
+    let folder = job.path.parent().unwrap_or(&job.path);
+    let landing = Landing::Command(app.admit_running_export("export_block_diagram", folder, None));
     // The tab's popover (the translator) is answered as the dialogs' export
     // is: a notice and a Messages line once the file is written.
     if args.context.from_view {
@@ -190,13 +192,13 @@ pub(crate) fn export_block_diagram(app: &mut Signex, args: &CommandArgs) -> Ran 
             "started": "export_block_diagram",
             "path": job.path.display().to_string(),
         });
-        let task = app.start_block_diagram_export(job, None, None, power);
+        let task = app.start_block_diagram_export(job, landing, None, power);
         return (CommandOutcome::Answered(started), task);
     }
     let command = AppCommandId::new("export_block_diagram").expect("a catalog id is valid");
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
-    let task = app.start_block_diagram_export(job, None, Some(waiting), power);
+    let task = app.start_block_diagram_export(job, landing, Some(waiting), power);
     (CommandOutcome::Deferred { ticket }, task)
 }
 

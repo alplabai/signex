@@ -20,7 +20,7 @@ fn made(name: &str) -> FolderFile {
 fn both_targets(app: &Signex, folder: &Path) -> [FolderTarget; 2] {
     [
         app.admit_picked_folder(FolderPick::for_test(folder)),
-        FolderTarget::Command(folder.to_path_buf()),
+        FolderTarget::outside_projects(folder),
     ]
 }
 

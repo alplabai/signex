@@ -98,10 +98,12 @@ fn one_of_each(now: Instant) -> Vec<Effect> {
         Effect::WriteArtifact(ArtifactWrite {
             key: root(),
             bytes: b"x".to_vec(),
+            replace: true,
         }),
         Effect::WritePickedFile(ArtifactWrite {
             key: root(),
             bytes: b"x".to_vec(),
+            replace: true,
         }),
         Effect::WritePickedFolder(PickedFolderWrite {
             folder: root(),
