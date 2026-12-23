@@ -7,7 +7,8 @@
 
 use crate::rect::RectNm;
 use crate::region::Polygon;
-use crate::shape::{Shape, segments_intersect};
+use crate::ring_cross::rings_cross;
+use crate::shape::Shape;
 use crate::shape_overlap::{point_in_polygon, polygons_meet};
 use crate::units::PointNm;
 
@@ -59,15 +60,7 @@ fn ring_inside_hole(ring: &[PointNm], hole: &[PointNm]) -> bool {
     {
         return false;
     }
-    let edge = |p: &[PointNm], i: usize| (p[i], p[(i + 1) % p.len()]);
-    let crossed = (0..ring.len()).any(|i| {
-        let (a, b) = edge(ring, i);
-        (0..hole.len()).any(|j| {
-            let (c, d) = edge(hole, j);
-            segments_intersect(a, b, c, d)
-        })
-    });
-    !crossed && point_in_polygon(hole, first)
+    !rings_cross(ring, hole) && point_in_polygon(hole, first)
 }
 
 #[cfg(test)]
