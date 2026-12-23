@@ -234,6 +234,7 @@ fn custom_grid_submitted(app: &mut Signex, window: iced::window::Id) -> Task<Mes
         }
         None => {
             popover.custom_refused = true;
+            app.say_pcb_grid_too_fine();
             Task::none()
         }
     }

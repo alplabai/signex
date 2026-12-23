@@ -580,7 +580,7 @@ fn open_grid_properties_on(app: &mut Signex, target: Option<std::path::PathBuf>)
     if let (Some(opts), Some(target)) = (editor_snap, target) {
         let step = opts.grid_step_mm;
         app.ui_state.grid_properties = Some(Box::new(crate::app::GridPropertiesState {
-            step_mm: format!("{step:.4}"),
+            step_mm: grid_step_text(step),
             fine_display: opts.fine_grid_display,
             coarse_display: opts.coarse_grid_display,
             multiplier: opts.coarse_multiplier,
@@ -588,6 +588,11 @@ fn open_grid_properties_on(app: &mut Signex, target: Option<std::path::PathBuf>)
             ..crate::app::GridPropertiesState::default()
         }));
     }
+}
+
+/// The text Grid Properties opens its Step field with.
+fn grid_step_text(step_mm: f64) -> String {
+    format!("{step_mm:.4}")
 }
 
 fn dispatch_grid_properties_message(app: &mut Signex, msg: GridPropertiesMsg) -> Task<Message> {
@@ -690,14 +695,16 @@ fn dispatch_grid_properties_message(app: &mut Signex, msg: GridPropertiesMsg) ->
             // A step that is not a number, or finer than the footprint
             // minimum, is refused with its reason in the Messages panel;
             // the previous value is kept and the dialog stays open so the
-            // user can correct it (#972).
+            // user can correct it (#972). The text the dialog opened with
+            // keeps the step the grid holds, a finer saved one included.
             let held = draft
                 .as_ref()
                 .and_then(|d| app.footprint_editor_at(&d.target))
                 .map(|e| e.gui.state.snap_options.grid_step_mm);
-            let step = match draft.as_ref().map(|s| {
-                crate::numeric_field::validated_grid_step(&s.step_mm)
-                    .and_then(|step| crate::numeric_field::footprint_grid_step(step, held))
+            let step = match draft.as_ref().map(|s| match held {
+                Some(held) if s.step_mm == grid_step_text(held) => Ok(held),
+                _ => crate::numeric_field::validated_grid_step(&s.step_mm)
+                    .and_then(crate::numeric_field::footprint_grid_step),
             }) {
                 Some(Ok(step)) => Some(step),
                 Some(Err(reason)) => {

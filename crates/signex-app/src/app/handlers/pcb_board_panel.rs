@@ -61,6 +61,11 @@ impl Signex {
         say_pcb_grid_refused(self, why)
     }
 
+    /// Say that `board_grid_step` refused a step, and the finest it takes.
+    pub(crate) fn say_pcb_grid_too_fine(&self) {
+        self.say_pcb_grid_refused(t!(self.ui_state.i18n, ids::PCB_BOARD_GRID_STEP_INVALID));
+    }
+
     /// Set the board's snap step as one undo step; the step it already has
     /// is no edit. A refusal is said in the Messages panel.
     fn set_pcb_grid_step(&mut self, grid_mm: f64) {
@@ -294,7 +299,7 @@ fn apply_pcb_grid_step(app: &mut Signex) {
         .filter(|mm| *mm > 0.0 && Signex::board_grid_step(*mm).is_some());
     match typed {
         Some(grid_mm) => app.set_pcb_grid_step(grid_mm),
-        None => app.say_pcb_grid_refused(t!(app.ui_state.i18n, ids::PCB_BOARD_GRID_INVALID)),
+        None => app.say_pcb_grid_too_fine(),
     }
 }
 
@@ -307,7 +312,7 @@ fn apply_pcb_fast_grid(app: &mut Signex, index: usize) {
 fn set_pcb_grid_preset(app: &mut Signex, mm: f32) {
     match Signex::board_grid_step(f64::from(mm)) {
         Some(step) => app.set_pcb_grid_step(step),
-        None => app.say_pcb_grid_refused(t!(app.ui_state.i18n, ids::PCB_BOARD_GRID_INVALID)),
+        None => app.say_pcb_grid_too_fine(),
     }
 }
 
@@ -328,7 +333,7 @@ fn set_pcb_grid_in_effect(app: &mut Signex, mm: f32) {
         return;
     };
     let Some(step) = Signex::board_grid_step(f64::from(mm)) else {
-        app.say_pcb_grid_refused(t!(app.ui_state.i18n, ids::PCB_BOARD_GRID_INVALID));
+        app.say_pcb_grid_too_fine();
         return;
     };
     app.edit_pcb_board_options(|options| {

@@ -204,12 +204,12 @@ fn the_properties_panel_refuses_a_step_under_the_footprint_minimum() {
 }
 
 /// A footprint saved with a finer grid keeps it when Grid Properties
-/// changes something else.
+/// changes something else, though the field shows it rounded (0.0064).
 #[test]
 fn a_saved_finer_step_does_not_block_grid_properties() {
     let (mut app, path) = footprint_app();
     let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
-    editor.gui.state.set_active_grid_step(0.005);
+    editor.gui.state.set_active_grid_step(0.00635);
 
     let _ = app.update(Message::GridProperties(GridPropertiesMsg::Open));
     let _ = app.update(Message::GridProperties(GridPropertiesMsg::SetMultiplier(2)));
@@ -222,6 +222,6 @@ fn a_saved_finer_step_does_not_block_grid_properties() {
         .snap_options;
     assert_eq!(
         (options.grid_step_mm, options.coarse_multiplier),
-        (0.005, 2)
+        (0.00635, 2)
     );
 }

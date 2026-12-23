@@ -560,6 +560,54 @@ fn a_custom_pitch_too_small_to_store_is_refused() {
     assert!(popover.custom_refused);
 }
 
+/// #4241: a step finer than a board takes is refused with the finest it
+/// takes, from the Grid Manager, the popover and a fast grid key alike.
+#[test]
+fn a_step_finer_than_a_board_takes_says_the_minimum() {
+    let _ = crate::diagnostics::init_logging();
+    let typed = |rig: &mut Rig| {
+        rig.panel(PcbBoardMsg::GridStepTyped("0.03".into()));
+        rig.panel(PcbBoardMsg::GridStepSubmitted);
+    };
+    let popover = |rig: &mut Rig| {
+        rig.open_popover();
+        rig.popover(BoardPopoverEvent::CustomGridEdited("0.03".into()));
+        rig.popover(BoardPopoverEvent::CustomGridSubmitted);
+    };
+    let fast_grid = |rig: &mut Rig| {
+        rig.app.ui_state.fast_grids_mm = [0.025, 2.54];
+        rig.run("fast_grid_1");
+    };
+    let refusals = |rig: &Rig| {
+        let lines = &rig.app.document_view.panel_ctx.diagnostics;
+        lines
+            .iter()
+            .filter(|e| e.message.contains("0.05 mm"))
+            .count()
+    };
+    let mut rig = rig();
+    for (path, set) in [
+        ("Grid Manager", &typed as &dyn Fn(&mut Rig)),
+        ("popover", &popover),
+        ("fast grid key", &fast_grid),
+    ] {
+        let before = refusals(&rig);
+        set(&mut rig);
+        rig.app.refresh_panel_ctx();
+        assert_eq!(rig.board_grid(), 0.5, "{path}: the grid stays");
+        assert_eq!(refusals(&rig), before + 1, "{path}: one line says why");
+    }
+}
+
+/// #4241: a fast grid finer than a board takes does not hold the cycle up.
+#[test]
+fn the_fast_grid_cycle_passes_over_a_step_the_board_refuses() {
+    let mut rig = rig();
+    rig.app.ui_state.fast_grids_mm = [0.025, 2.54];
+    rig.run("cycle_fast_grid");
+    assert_eq!(rig.status(), 2.54);
+}
+
 /// On a sheet the grid commands stay app-wide.
 #[test]
 fn a_sheet_still_steps_the_app_wide_grid() {

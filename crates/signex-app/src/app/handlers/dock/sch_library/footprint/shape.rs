@@ -533,7 +533,7 @@ fn fp_editor_set_snap_grid_step(app: &mut Signex, value: &str) -> bool {
     };
     // Zero is a step still being typed ("0.0" on the way to "0.05"); one
     // above it and under the minimum is not.
-    if let Err(reason) = crate::numeric_field::footprint_grid_step(parsed, None) {
+    if let Err(reason) = crate::numeric_field::footprint_grid_step(parsed) {
         crate::diagnostics::log_warning(format!(
             "Grid step refused, previous value kept: {reason}"
         ));
