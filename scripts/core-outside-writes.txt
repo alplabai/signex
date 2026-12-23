@@ -185,6 +185,11 @@ field admission consents
 #   four values of #4201 are changed only by the `impl DocumentState` method
 #   of app/state/editing_settings.rs, a core op: 17 stays 17 with them moved
 #   in (555 outside writes in 13 groups before and after, by --list).
+# grouping: `settings` fits this group while `undo_depth` is its only field.
+#   A PR that gives CoreSettings a field that is not about history (such as
+#   the autosave interval) revisits the grouping (Hakan, #4199).
+#   `default_rule_profile` (#4200) and the four values of #4201 are such
+#   fields: their grouping is open in #4200 and #4201.
 # principle: histories are core state (ADR-0006 slice table, #2975).
 group histories 17
 field histories rules_history
