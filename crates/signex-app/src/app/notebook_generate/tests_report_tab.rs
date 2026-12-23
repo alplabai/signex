@@ -401,7 +401,7 @@ fn a_failed_report_pdf_is_an_export_failure_notice() {
         send(
             app,
             ReportTabMsg::ExportPdfBuilt {
-                path: dir.path().join("failed.pdf"),
+                path: crate::io_ports::SavePick::for_test(dir.path().join("failed.pdf")),
                 result: std::sync::Arc::new(Err("no room".to_string())),
             },
         );

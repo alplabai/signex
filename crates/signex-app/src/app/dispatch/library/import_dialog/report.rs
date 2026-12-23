@@ -20,7 +20,10 @@ impl Signex {
 
     /// Copy the readable report to `target` on a worker, under the picked
     /// file's grant; a failed copy leaves `target` as it was.
-    pub(super) fn save_import_report(&mut self, target: Option<PathBuf>) -> Task<Message> {
+    pub(super) fn save_import_report(
+        &mut self,
+        target: Option<crate::io_ports::SavePick>,
+    ) -> Task<Message> {
         save_import_report(self, target)
     }
 
@@ -89,7 +92,10 @@ fn pick_import_report_target(app: &mut Signex) -> Task<Message> {
     })
 }
 
-fn save_import_report(app: &mut Signex, target: Option<PathBuf>) -> Task<Message> {
+fn save_import_report(
+    app: &mut Signex,
+    target: Option<crate::io_ports::SavePick>,
+) -> Task<Message> {
     let Some(target) = target else {
         return Task::none();
     };
@@ -103,6 +109,7 @@ fn save_import_report(app: &mut Signex, target: Option<PathBuf>) -> Task<Message
         return Task::none();
     };
     let file = app.admit_picked_file(&target);
+    let target = target.into_path();
     Task::perform(
         async move {
             let saved = crate::io_ports::worker::run_job(move || {

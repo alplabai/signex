@@ -7,6 +7,7 @@ use signex_io::{
 };
 
 use crate::app::Signex;
+use crate::io_ports::SavePick;
 
 fn window_app() -> Signex {
     let (app, _boot) = Signex::new();
@@ -47,7 +48,9 @@ fn a_file_picked_on_a_volume_without_identity_still_lands() {
         crate::configure::native::native_ports().with_artifact_sink(Box::new(NoIdentitySink));
     app.configure_ports(ports).expect("every port is there");
 
-    let written = app.admit_picked_file(&picked).write(b"new");
+    let written = app
+        .admit_picked_file(&SavePick::for_test(&picked))
+        .write(b"new");
 
     assert_eq!(written, Ok(()));
     assert_eq!(std::fs::read(&picked).expect("read"), b"new");
@@ -60,7 +63,9 @@ fn a_file_picked_outside_any_project_lands_over_the_one_there() {
     std::fs::write(&picked, b"old").expect("an old report");
     let app = window_app();
 
-    let written = app.admit_picked_file(&picked).write(b"new");
+    let written = app
+        .admit_picked_file(&SavePick::for_test(&picked))
+        .write(b"new");
 
     assert_eq!(written, Ok(()));
     assert_eq!(std::fs::read(&picked).expect("read"), b"new");
@@ -73,7 +78,9 @@ fn a_headless_run_gets_no_picked_file() {
     let mut app = window_app();
     app.configure_headless(Default::default());
 
-    let written = app.admit_picked_file(&picked).write(b"new");
+    let written = app
+        .admit_picked_file(&SavePick::for_test(&picked))
+        .write(b"new");
 
     assert!(written.is_err(), "{written:?}");
     assert!(!picked.exists(), "nothing written");
@@ -91,7 +98,9 @@ fn an_export_onto_a_link_keeps_the_link_and_the_design_behind_it() {
     std::os::unix::fs::symlink(&design, &picked).expect("a link");
     let app = window_app();
 
-    let refused = app.admit_picked_file(&picked).write(b"%PDF");
+    let refused = app
+        .admit_picked_file(&SavePick::for_test(&picked))
+        .write(b"%PDF");
 
     let why = refused.expect_err("a link is refused");
     assert!(why.contains("link"), "{why}");

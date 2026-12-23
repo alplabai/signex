@@ -232,7 +232,11 @@ impl Signex {
 
     /// Write project `id`'s checklist as CSV to `path`, off the UI thread;
     /// the export writer reports the outcome in Messages.
-    pub(super) fn write_checklist_csv(&mut self, id: ProjectId, path: PathBuf) -> Task<Message> {
+    pub(super) fn write_checklist_csv(
+        &mut self,
+        id: ProjectId,
+        path: crate::io_ports::SavePick,
+    ) -> Task<Message> {
         write_checklist_csv(self, id, path)
     }
 
@@ -284,7 +288,11 @@ fn export_csv_dialog(app: &mut Signex, project_id: ProjectId) -> Task<Message> {
     })
 }
 
-fn write_checklist_csv(app: &mut Signex, id: ProjectId, path: PathBuf) -> Task<Message> {
+fn write_checklist_csv(
+    app: &mut Signex,
+    id: ProjectId,
+    path: crate::io_ports::SavePick,
+) -> Task<Message> {
     let Ok((rows, bytes)) = app.checklist_csv(id) else {
         return Task::none();
     };

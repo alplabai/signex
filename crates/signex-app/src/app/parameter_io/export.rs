@@ -78,10 +78,11 @@ impl Signex {
         &mut self,
         sheet: PathBuf,
         all_sheets: Option<usize>,
-        path: PathBuf,
+        path: crate::io_ports::SavePick,
         bytes: Vec<u8>,
     ) -> Task<Message> {
         let file = self.admit_picked_file(&path);
+        let path = path.into_path();
         Task::perform(
             crate::app::path_op_jobs::run_blocking(move || file.write(&bytes)),
             move |written| {

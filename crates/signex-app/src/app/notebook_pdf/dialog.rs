@@ -17,6 +17,7 @@ use crate::app::command::CommandOutcome;
 use crate::app::contracts::{ExportMsg, ExportWriteOutcome};
 use crate::app::handlers::menu::export::write::WriteRule;
 use crate::app::{Message, Signex};
+use crate::io_ports::SavePick;
 
 impl Signex {
     /// Open the dialog on the notebook of the project in view and read it.
@@ -119,6 +120,7 @@ impl Signex {
                     .set_file_name(file_name)
                     .save_file()
                     .await
+                    .map(crate::io_ports::SavePick::into_path)
             },
             move |path| match path {
                 Some(path) => Message::from(NotebookPdfMsg::PathChosen { generation, path }),
@@ -254,7 +256,8 @@ impl Signex {
             };
             self.write_command_export(rule, path, export.pdf, "PDF", log, warnings)
         } else {
-            self.write_export(path, export.pdf, "PDF", log, None, warnings)
+            let pick = SavePick::from_notebook_pdf_field(path);
+            self.write_export(pick, export.pdf, "PDF", log, None, warnings)
         };
         let request = Box::new(request);
         let summary = Box::new(export.summary);

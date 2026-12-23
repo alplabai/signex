@@ -582,14 +582,14 @@ pub enum ExportMsg {
     PdfFinished {
         // Boxed: the options make this the largest `Message` variant.
         request: Box<crate::app::state::PdfExportRequest>,
-        result: Result<std::path::PathBuf, String>,
+        result: Result<crate::io_ports::SavePick, String>,
     },
     /// Completion of netlist export — carries the document the export was
     /// started from (captured when the dialog opened, #852) plus either the
     /// saved path or error.
     NetlistFinished {
         source: std::path::PathBuf,
-        result: Result<std::path::PathBuf, String>,
+        result: Result<crate::io_ports::SavePick, String>,
     },
     /// User invoked File → Export → Bill of Materials… — open the
     /// BOM preview modal instead of going straight to the file
@@ -600,10 +600,10 @@ pub enum ExportMsg {
     BomFinished {
         source: std::path::PathBuf,
         options: Box<signex_output::BomOptions>,
-        result: Result<std::path::PathBuf, String>,
+        result: Result<crate::io_ports::SavePick, String>,
     },
     /// User picked a path for File → Export → ERC Report — format and write.
-    ErcReportPathChosen(Result<std::path::PathBuf, String>),
+    ErcReportPathChosen(Result<crate::io_ports::SavePick, String>),
     /// #431 — user clicked "Export anyway (incomplete)" on the
     /// netlist-incomplete prompt. Writes the partial `.net` (a clean file, no
     /// header) and logs the omitted pages as a warning, then clears the prompt.

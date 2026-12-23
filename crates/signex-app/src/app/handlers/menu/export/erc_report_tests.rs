@@ -145,7 +145,7 @@ fn the_refusal_card_renders_the_menu_path_in_the_view() {
 fn picking_a_path_without_erc_surfaces_the_refusal() {
     let (mut app, _task) = Signex::new();
     let _ = app.update(Message::Export(ExportMsg::ErcReportPathChosen(Ok(
-        PathBuf::from("erc.csv"),
+        crate::io_ports::SavePick::for_test("erc.csv"),
     ))));
     let notice = app.document_view.error_notice.as_ref().expect("notice");
     assert!(
@@ -164,7 +164,7 @@ fn erc_ran_clean_exports_a_header_only_report_without_refusal() {
         .insert(PathBuf::from("clean.snxsch"), Vec::new());
     assert_eq!(app.erc_report_rows().expect("ERC has run").len(), 0);
     let _ = app.update(Message::Export(ExportMsg::ErcReportPathChosen(Ok(
-        PathBuf::from("erc.txt"),
+        crate::io_ports::SavePick::for_test("erc.txt"),
     ))));
     assert!(app.document_view.error_notice.is_none());
 }
@@ -229,7 +229,8 @@ fn the_report_is_formatted_and_written_off_the_update_thread() {
     let mut app = app_with_erc();
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("erc.html");
-    let task = app.handle_erc_report_path_chosen(Ok(path.clone()));
+    let task =
+        app.handle_erc_report_path_chosen(Ok(crate::io_ports::SavePick::for_test(path.clone())));
     assert!(!path.exists(), "nothing is written inside update");
     crate::app::handlers::menu::export::write::settle(&mut app, task);
     let html = std::fs::read_to_string(&path).expect("written");

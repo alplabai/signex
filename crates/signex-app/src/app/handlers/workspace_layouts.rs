@@ -192,7 +192,7 @@ impl Signex {
         pick_layouts_export(self)
     }
 
-    fn write_layouts_export(&self, path: PathBuf) -> Task<Message> {
+    fn write_layouts_export(&self, path: crate::io_ports::SavePick) -> Task<Message> {
         write_layouts_export(self, path)
     }
 }
@@ -789,9 +789,10 @@ fn pick_layouts_export(app: &Signex) -> Task<Message> {
     })
 }
 
-fn write_layouts_export(app: &Signex, path: PathBuf) -> Task<Message> {
+fn write_layouts_export(app: &Signex, path: crate::io_ports::SavePick) -> Task<Message> {
     let value = store::export_json(app.ui_state.workspace_layouts.layouts.user());
     let file = app.admit_picked_file(&path);
+    let path = path.into_path();
     Task::perform(
         on_blocking_pool(move || {
             // The store's or serialiser's reason; the Messages line

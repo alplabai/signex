@@ -404,7 +404,7 @@ pub enum PrefMsg {
     /// The export dialog answered with `path`; `text` is the profile as it
     /// was when Export was pressed.
     KeymapExportPicked {
-        path: std::path::PathBuf,
+        path: crate::io_ports::SavePick,
         text: String,
     },
     /// Outcome of the keymap-export write (#533). `Ok` carries the path

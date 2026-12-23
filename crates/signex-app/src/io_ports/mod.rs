@@ -27,7 +27,7 @@ pub(crate) use new_file::{
     create_folders, create_noclobber, move_no_replace, move_to_free_slot, write_new,
 };
 pub(crate) use picker::replace_refusal;
-pub use picker::{FileDialog, HeadlessAnswers, Picker};
+pub use picker::{FileDialog, HeadlessAnswers, Picker, SavePick};
 #[cfg(any(test, feature = "__internal_tests"))]
 pub use recycle_bin::FakeBin;
 pub use recycle_bin::{BinRefusal, RecycleBin, bin_name, bin_name_for};

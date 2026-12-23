@@ -319,7 +319,11 @@ impl Signex {
 
     /// The save dialog answered: write `text` to the picked `path`, off the
     /// update thread.
-    fn write_command_log(&mut self, path: PathBuf, text: String) -> Task<Message> {
+    fn write_command_log(
+        &mut self,
+        path: crate::io_ports::SavePick,
+        text: String,
+    ) -> Task<Message> {
         write_command_log(self, path, text)
     }
 }
@@ -868,8 +872,13 @@ fn save_command_log(app: &mut Signex) -> Task<Message> {
     })
 }
 
-fn write_command_log(app: &mut Signex, path: PathBuf, text: String) -> Task<Message> {
+fn write_command_log(
+    app: &mut Signex,
+    path: crate::io_ports::SavePick,
+    text: String,
+) -> Task<Message> {
     let file = app.admit_picked_file(&path);
+    let path = path.into_path();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || match file.write(text.as_bytes()) {

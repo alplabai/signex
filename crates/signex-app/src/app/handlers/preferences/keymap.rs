@@ -393,6 +393,7 @@ fn handle_keymap_pref_message(app: &mut Signex, msg: crate::preferences::PrefMsg
             // The write failure is reported too (#533). It is crash-safe: an
             // export over an existing file never leaves it half written.
             let file = app.admit_picked_file(&path);
+            let path = path.into_path();
             return Task::future(async move {
                 let written = crate::io_ports::worker::run_job(move || file.write(text.as_bytes()))
                     .await

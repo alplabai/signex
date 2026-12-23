@@ -674,7 +674,7 @@ fn an_export_into_a_moving_project_is_refused_and_creates_nothing() {
     let out = fx.folder.join("outputs").join("netlist.net");
 
     let task = fx.app.write_export(
-        out.clone(),
+        crate::io_ports::SavePick::for_test(out.clone()),
         b"x".to_vec(),
         "netlist",
         String::new(),
@@ -690,7 +690,9 @@ fn an_export_into_a_moving_project_is_refused_and_creates_nothing() {
     );
 
     let report = fx.folder.join("outputs").join("erc.txt");
-    let task = fx.app.handle_erc_report_path_chosen(Ok(report));
+    let task = fx
+        .app
+        .handle_erc_report_path_chosen(Ok(crate::io_ports::SavePick::for_test(report)));
     assert!(iced_runtime::task::into_stream(task).is_none(), "no write");
     let notice = fx.app.document_view.error_notice.take().expect("notice");
     assert!(
@@ -705,7 +707,7 @@ fn an_export_into_a_moving_project_is_refused_and_creates_nothing() {
     fx.app.document_state.project_folder_renames.clear();
     std::fs::create_dir(fx.folder.join("outputs")).expect("outputs");
     let task = fx.app.write_export(
-        out.clone(),
+        crate::io_ports::SavePick::for_test(out.clone()),
         b"x".to_vec(),
         "netlist",
         String::new(),

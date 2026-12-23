@@ -7,8 +7,6 @@
 //! with a visible message, and nothing is written until the user has picked a
 //! path in the save dialog.
 
-use std::path::PathBuf;
-
 use iced::Task;
 use signex_output::erc::run_facts;
 use signex_output::{
@@ -122,7 +120,7 @@ impl Signex {
     /// update thread. The format follows the saved-as extension.
     pub(crate) fn handle_erc_report_path_chosen(
         &mut self,
-        result: Result<PathBuf, String>,
+        result: Result<crate::io_ports::SavePick, String>,
     ) -> Task<Message> {
         handle_erc_report_path_chosen(self, result)
     }
@@ -210,7 +208,7 @@ fn handle_erc_report_requested(app: &mut Signex) -> Task<Message> {
 
 fn handle_erc_report_path_chosen(
     app: &mut Signex,
-    result: Result<PathBuf, String>,
+    result: Result<crate::io_ports::SavePick, String>,
 ) -> Task<Message> {
     let path = match result {
         Ok(p) => p,

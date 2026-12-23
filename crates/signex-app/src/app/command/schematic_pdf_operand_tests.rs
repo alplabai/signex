@@ -127,7 +127,7 @@ fn in_a_window_it_opens_print_preview_and_its_export_writes_the_links() {
     let file = dir.path().join("gui.pdf");
     let task = app.update(Message::Export(ExportMsg::PdfFinished {
         request: Box::new(request),
-        result: Ok(file.clone()),
+        result: Ok(crate::io_ports::SavePick::for_test(file.clone())),
     }));
     settle(&mut app, task);
     assert_eq!(

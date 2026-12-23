@@ -197,8 +197,13 @@ impl Signex {
 
     /// The save dialog answered: write `text` to the picked `path`, off the
     /// update thread.
-    pub(super) fn csv_export_picked(&mut self, path: PathBuf, text: String) -> Task<Message> {
+    pub(super) fn csv_export_picked(
+        &mut self,
+        path: crate::io_ports::SavePick,
+        text: String,
+    ) -> Task<Message> {
         let file = self.admit_picked_file(&path);
+        let path = path.into_path();
         Task::perform(
             crate::app::path_op_jobs::run_blocking(move || file.write(text.as_bytes())),
             move |written| {

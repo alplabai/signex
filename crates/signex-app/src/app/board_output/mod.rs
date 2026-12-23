@@ -64,7 +64,7 @@ pub enum BoardOutputMsg {
     CsvPathChosen {
         board: PathBuf,
         kind: BoardReportKind,
-        path: PathBuf,
+        path: crate::io_ports::SavePick,
     },
     /// `print` or `export_board_pdf` on a board: Board Print / PDF opens.
     PrintRequested,
@@ -84,7 +84,7 @@ pub enum BoardOutputMsg {
     PdfPathChosen {
         board: PathBuf,
         options: Box<BoardPrintOptions>,
-        path: PathBuf,
+        path: crate::io_ports::SavePick,
     },
     /// The dialog's Export Assembly SVG or `export_assembly_svg`: the
     /// folder dialog.
@@ -106,7 +106,7 @@ pub enum BoardOutputMsg {
     /// The save dialog answered with `path` for `board`.
     StepPathChosen {
         board: PathBuf,
-        path: PathBuf,
+        path: crate::io_ports::SavePick,
     },
     /// The STEP model of `board` was made off the update thread, or why it
     /// could not be; `path` is where it goes.

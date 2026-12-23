@@ -65,7 +65,10 @@ pub enum TablesMsg {
     CsvExportRequested(uuid::Uuid),
     /// The save dialog answered with `path` for the table's `text`, taken
     /// when Export… was pressed.
-    CsvExportPicked { path: PathBuf, text: String },
+    CsvExportPicked {
+        path: crate::io_ports::SavePick,
+        text: String,
+    },
     /// The CSV file was written, or why not.
     CsvExported {
         path: PathBuf,

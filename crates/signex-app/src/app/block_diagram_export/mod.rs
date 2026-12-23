@@ -47,7 +47,10 @@ pub enum BlockDiagramExportMsg {
     /// The open dialog answered with the diagram to export.
     DiagramPicked(PathBuf),
     /// The save dialog answered with `path` for `diagram`.
-    PathChosen { diagram: PathBuf, path: PathBuf },
+    PathChosen {
+        diagram: PathBuf,
+        path: crate::io_ports::SavePick,
+    },
     /// An export ran off the update thread. Boxed: the largest variant.
     Written(Box<ExportWritten>),
 }
@@ -144,7 +147,11 @@ impl Signex {
 
     /// The dialogs' export: refused with a notice for a file that is not
     /// `.svg` or `.pdf`, which the diagram itself never is.
-    fn export_block_diagram_to(&mut self, diagram: PathBuf, path: PathBuf) -> Task<Message> {
+    fn export_block_diagram_to(
+        &mut self,
+        diagram: PathBuf,
+        path: crate::io_ports::SavePick,
+    ) -> Task<Message> {
         let Some(format) = BlockDiagramFormat::from_path(&path) else {
             self.refuse_export(
                 Translatable::new(ids::BLOCK_DIAGRAM_EXPORT_UNKNOWN_EXTENSION)
@@ -157,7 +164,7 @@ impl Signex {
         }
         let settings = ExportSettings::default();
         let file = self.admit_picked_file(&path);
-        let job = self.block_diagram_job(diagram, path, format, &settings);
+        let job = self.block_diagram_job(diagram, path.into_path(), format, &settings);
         self.start_block_diagram_export(job, Some(file), None, None)
     }
 

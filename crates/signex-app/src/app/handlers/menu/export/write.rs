@@ -292,7 +292,7 @@ impl Signex {
     /// is refused with a notice instead.
     pub(crate) fn write_export(
         &mut self,
-        path: PathBuf,
+        path: crate::io_ports::SavePick,
         bytes: Vec<u8>,
         what: &'static str,
         success_log: String,
@@ -333,7 +333,11 @@ impl Signex {
     /// [`export_pdf_task`] to the picked `path`, refused like
     /// [`Self::write_export`] while the target's project folder is being
     /// renamed.
-    pub(super) fn export_pdf(&mut self, job: PdfJob, path: PathBuf) -> Task<Message> {
+    pub(super) fn export_pdf(
+        &mut self,
+        job: PdfJob,
+        path: crate::io_ports::SavePick,
+    ) -> Task<Message> {
         export_pdf(self, job, path)
     }
 
@@ -376,7 +380,7 @@ impl Signex {
 
 fn write_export(
     app: &mut Signex,
-    path: PathBuf,
+    path: crate::io_ports::SavePick,
     bytes: Vec<u8>,
     what: &'static str,
     success_log: String,
@@ -393,8 +397,8 @@ fn write_export(
         advisory,
         warnings,
     };
-    let target = path.clone();
-    export_task(target, what, notes, move || {
+    let path = path.into_path();
+    export_task(path.clone(), what, notes, move || {
         file.write(&bytes)
             .map_err(|why| not_written(why, what, &path))
     })
@@ -437,7 +441,7 @@ fn write_command_export(
     write_export_task(path, bytes, what, notes, rule)
 }
 
-fn export_pdf(app: &mut Signex, job: PdfJob, path: PathBuf) -> Task<Message> {
+fn export_pdf(app: &mut Signex, job: PdfJob, path: crate::io_ports::SavePick) -> Task<Message> {
     if app.refuse_with_notice_while_project_moves(&path, "export to", ErrorNotice::export) {
         return Task::none();
     }

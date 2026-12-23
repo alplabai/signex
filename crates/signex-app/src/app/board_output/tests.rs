@@ -216,7 +216,7 @@ fn export_csv_writes_the_table_in_view() {
         BoardOutputMsg::CsvPathChosen {
             board,
             kind: BoardReportKind::Components,
-            path: file.clone(),
+            path: crate::io_ports::SavePick::for_test(file.clone()),
         },
     );
     settle(&mut app, task);

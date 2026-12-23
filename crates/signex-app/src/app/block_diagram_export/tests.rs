@@ -64,7 +64,7 @@ fn the_save_dialogs_answer_writes_the_svg_the_extension_names() {
         &mut app,
         BlockDiagramExportMsg::PathChosen {
             diagram,
-            path: path.clone(),
+            path: crate::io_ports::SavePick::for_test(path.clone()),
         },
     );
     let svg = std::fs::read_to_string(&path).expect("written");
@@ -95,7 +95,7 @@ fn a_file_that_is_neither_svg_nor_pdf_or_the_diagram_itself_is_refused() {
         &mut app,
         BlockDiagramExportMsg::PathChosen {
             diagram: diagram.clone(),
-            path: path.clone(),
+            path: crate::io_ports::SavePick::for_test(path.clone()),
         },
     );
     assert!(!path.exists());
@@ -107,7 +107,7 @@ fn a_file_that_is_neither_svg_nor_pdf_or_the_diagram_itself_is_refused() {
         &mut app,
         BlockDiagramExportMsg::PathChosen {
             diagram: diagram.clone(),
-            path: diagram.clone(),
+            path: crate::io_ports::SavePick::for_test(diagram.clone()),
         },
     );
     assert!(app.document_view.error_notice.is_some());

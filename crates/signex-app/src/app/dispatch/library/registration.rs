@@ -583,6 +583,7 @@ fn handle_create_library_for_project(
                 .set_file_name(&suggested_filename)
                 .save_file()
                 .await
+                .map(crate::io_ports::SavePick::into_path)
         },
         move |picked| match picked {
             Some(lib_path) => Message::Library(LibraryMessage::CreateLibraryAtPath {

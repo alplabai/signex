@@ -28,7 +28,7 @@ impl Signex {
     /// its end; a save asked for meanwhile is not written, and Messages
     /// says why. Without a graphics card the view shows only the card that
     /// says so, so nothing is captured and Messages says why (#3724).
-    pub(super) fn start_board_3d_capture(&mut self, save_to: Option<PathBuf>) {
+    pub(super) fn start_board_3d_capture(&mut self, save_to: Option<crate::io_ports::SavePick>) {
         start_board_3d_capture(self, save_to)
     }
 
@@ -54,7 +54,7 @@ impl Signex {
     /// for the second, and the two are matted into one.
     pub(super) fn take_board_3d_shot(
         &mut self,
-        save_to: Option<PathBuf>,
+        save_to: Option<crate::io_ports::SavePick>,
         shot: Option<Arc<Board3dShot>>,
     ) -> Task<Message> {
         take_board_3d_shot(self, save_to, shot)
@@ -104,7 +104,7 @@ fn ask_board_3d_png(app: &mut Signex) -> Task<Message> {
     )
 }
 
-fn start_board_3d_capture(app: &mut Signex, save_to: Option<PathBuf>) {
+fn start_board_3d_capture(app: &mut Signex, save_to: Option<crate::io_ports::SavePick>) {
     if app.board_3d_is_capturing() {
         if let Some(path) = save_to.as_deref() {
             let why = t!(app.ui_state.i18n, ids::PCB_3D_SHOT_BUSY).into_string();
@@ -171,7 +171,7 @@ fn capture_board_3d(app: &mut Signex) -> Task<Message> {
 
 fn take_board_3d_shot(
     app: &mut Signex,
-    save_to: Option<PathBuf>,
+    save_to: Option<crate::io_ports::SavePick>,
     shot: Option<Arc<Board3dShot>>,
 ) -> Task<Message> {
     let awaited = app
@@ -216,6 +216,7 @@ fn take_board_3d_shot(
         .map(|written| board_3d_message(Board3dMsg::ScreenshotCopied(written))),
         Some(path) => {
             let file = app.admit_picked_file(&path);
+            let path = path.into_path();
             Task::perform(
                 async move {
                     let error = crate::io_ports::worker::run_job(move || {
@@ -536,7 +537,7 @@ mod tests {
     fn a_transparent_save_captures_over_black_then_over_white() {
         use crate::app::state::MatteBackdrop;
 
-        let target = PathBuf::from("board-3d.png");
+        let target = crate::io_ports::SavePick::for_test("board-3d.png");
         let mut session = Board3dSession::open(Path::new("board.snxpcb"));
         session.begin_transparent_capture(Some(target.clone()));
         assert_eq!(session.matte_backdrop(), Some(MatteBackdrop::Black));
@@ -575,7 +576,8 @@ mod tests {
         );
         assert!(!session.is_capturing());
 
-        session.begin_transparent_capture(Some(PathBuf::from("board-3d.png")));
+        session
+            .begin_transparent_capture(Some(crate::io_ports::SavePick::for_test("board-3d.png")));
         assert_eq!(session.finish_pass(None), CaptureResult::Plain(None));
         assert!(!session.is_capturing());
     }
@@ -637,7 +639,7 @@ mod tests {
         let task = view_3d(
             app,
             Board3dMsg::ScreenshotTaken {
-                save_to: Some(save_to.to_path_buf()),
+                save_to: Some(crate::io_ports::SavePick::for_test(save_to.to_path_buf())),
                 shot: Some(Arc::new(row_shot(pixels))),
             },
         );
@@ -662,7 +664,9 @@ mod tests {
         let _ = view_3d(app, Board3dMsg::ScreenshotTransparentToggled(true));
         let _ = view_3d(
             app,
-            Board3dMsg::ScreenshotSavePicked(Some(target.to_path_buf())),
+            Board3dMsg::ScreenshotSavePicked(Some(crate::io_ports::SavePick::for_test(
+                target.to_path_buf(),
+            ))),
         );
     }
 
@@ -799,7 +803,10 @@ mod tests {
 
         let other = dir.path().join("other.png");
         let refused = crate::diagnostics::logged_count(&busy);
-        let _ = view_3d(&mut app, Board3dMsg::ScreenshotSavePicked(Some(other)));
+        let _ = view_3d(
+            &mut app,
+            Board3dMsg::ScreenshotSavePicked(Some(crate::io_ports::SavePick::for_test(other))),
+        );
         assert_eq!(crate::diagnostics::logged_count(&busy), refused + 1);
         assert!(
             session(&app).awaits_pass(Some(&target)),
@@ -834,7 +841,9 @@ mod tests {
         let target = dir.path().join("board-3d.png");
         let _ = view_3d(
             &mut app,
-            Board3dMsg::ScreenshotSavePicked(Some(target.clone())),
+            Board3dMsg::ScreenshotSavePicked(Some(crate::io_ports::SavePick::for_test(
+                target.clone(),
+            ))),
         );
         assert!(!session(&app).is_capturing(), "no save is captured");
         frame(&mut app);

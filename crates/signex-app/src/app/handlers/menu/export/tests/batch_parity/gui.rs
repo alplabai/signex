@@ -170,7 +170,11 @@ pub(super) fn bom(app: &mut Signex, variant: Option<&str>, extension: &str) -> V
     let (source, options) = (preview.source.clone(), preview.options.clone());
     let dir = tempfile::tempdir().expect("a temp dir");
     let out = dir.path().join(format!("bom.{extension}"));
-    let task = app.handle_export_bom_finished(source, options, Ok(out.clone()));
+    let task = app.handle_export_bom_finished(
+        source,
+        options,
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
+    );
     settle(app, task);
     std::fs::read(&out).expect("the BOM was written")
 }

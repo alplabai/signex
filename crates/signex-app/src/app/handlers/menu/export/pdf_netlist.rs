@@ -34,7 +34,7 @@ impl Signex {
     pub(crate) fn handle_export_pdf_finished(
         &mut self,
         request: Box<crate::app::state::PdfExportRequest>,
-        result: Result<PathBuf, String>,
+        result: Result<crate::io_ports::SavePick, String>,
     ) -> Task<Message> {
         handle_export_pdf_finished(self, request, result)
     }
@@ -46,7 +46,7 @@ impl Signex {
     pub(crate) fn handle_export_netlist_finished(
         &mut self,
         source: PathBuf,
-        result: Result<PathBuf, String>,
+        result: Result<crate::io_ports::SavePick, String>,
     ) -> Task<Message> {
         handle_export_netlist_finished(self, source, result)
     }
@@ -110,7 +110,7 @@ fn handle_export_pdf_open_dialog(app: &mut Signex) -> iced::Task<Message> {
 fn handle_export_pdf_finished(
     app: &mut Signex,
     request: Box<crate::app::state::PdfExportRequest>,
-    result: Result<PathBuf, String>,
+    result: Result<crate::io_ports::SavePick, String>,
 ) -> Task<Message> {
     let save_path = match result {
         Ok(p) => p,
@@ -236,7 +236,7 @@ fn handle_export_netlist_requested(app: &mut Signex) -> Option<Task<Message>> {
 fn handle_export_netlist_finished(
     app: &mut Signex,
     source: PathBuf,
-    result: Result<PathBuf, String>,
+    result: Result<crate::io_ports::SavePick, String>,
 ) -> Task<Message> {
     let save_path = match result {
         Ok(p) => p,

@@ -209,7 +209,10 @@ pub enum CommandLogMsg {
     SaveRequested,
     /// The save dialog answered with `path`; `text` is the log as it was
     /// when Save log as… was pressed.
-    SavePicked { path: PathBuf, text: String },
+    SavePicked {
+        path: crate::io_ports::SavePick,
+        text: String,
+    },
     /// The save finished: the file written, or why it failed.
     Saved(Result<PathBuf, String>),
     /// Pause logging or Resume logging was pressed.

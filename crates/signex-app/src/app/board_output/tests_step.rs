@@ -43,7 +43,7 @@ fn the_chosen_file_gets_the_board_and_its_parts() {
         &mut app,
         BoardOutputMsg::StepPathChosen {
             board,
-            path: file.clone(),
+            path: crate::io_ports::SavePick::for_test(file.clone()),
         },
     );
     settle(&mut app, task);
@@ -64,7 +64,7 @@ fn a_model_that_could_not_be_made_is_reported_and_nothing_is_written() {
         &mut app,
         BoardOutputMsg::StepPathChosen {
             board: board.clone(),
-            path: file.clone(),
+            path: crate::io_ports::SavePick::for_test(file.clone()),
         },
     );
     let task = app.dispatch_board_output_message(BoardOutputMsg::StepBuilt {
@@ -207,7 +207,7 @@ fn a_running_export_is_tracked_until_its_model_comes_back() {
         &mut app,
         BoardOutputMsg::StepPathChosen {
             board,
-            path: file.clone(),
+            path: crate::io_ports::SavePick::for_test(file.clone()),
         },
     );
     let run = app
@@ -240,14 +240,14 @@ fn a_second_export_is_refused_while_one_runs() {
         &mut app,
         BoardOutputMsg::StepPathChosen {
             board: board.clone(),
-            path: dir.path().join("a.step"),
+            path: crate::io_ports::SavePick::for_test(dir.path().join("a.step")),
         },
     );
     let second = output(
         &mut app,
         BoardOutputMsg::StepPathChosen {
             board: board.clone(),
-            path: dir.path().join("b.step"),
+            path: crate::io_ports::SavePick::for_test(dir.path().join("b.step")),
         },
     );
     assert_eq!(second.units(), 0, "nothing started");
@@ -275,7 +275,7 @@ fn a_cancelled_export_writes_nothing() {
         &mut app,
         BoardOutputMsg::StepPathChosen {
             board,
-            path: file.clone(),
+            path: crate::io_ports::SavePick::for_test(file.clone()),
         },
     );
     let _ = app.update(Message::Ui(crate::app::UiMsg::StatusBar(
@@ -335,7 +335,7 @@ fn the_cli_leaves_the_vias_out_by_default() {
         &mut app,
         BoardOutputMsg::StepPathChosen {
             board,
-            path: menu_file.clone(),
+            path: crate::io_ports::SavePick::for_test(menu_file.clone()),
         },
     );
     settle(&mut app, task);

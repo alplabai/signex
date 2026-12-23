@@ -152,7 +152,11 @@ fn bom_finished_exports_the_document_it_started_from() {
     let out = std::env::temp_dir().join(format!("signex-852-{}.csv", Uuid::now_v7()));
 
     app.document_state.active_path = Some(b);
-    let task = app.handle_export_bom_finished(a, Default::default(), Ok(out.clone()));
+    let task = app.handle_export_bom_finished(
+        a,
+        Default::default(),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
+    );
     crate::app::handlers::menu::export::settle(&mut app, task);
 
     let text = std::fs::read_to_string(&out).expect("the BOM is written");
@@ -208,7 +212,11 @@ fn a_detached_bom_preview_exports_the_document_it_was_built_for() {
     let _ = app.handle_bom_preview_export();
     // The dialog task is not run here; its completion is what the preview's
     // captured source and options feed, so build that message by hand.
-    let task = app.handle_export_bom_finished(a, Default::default(), Ok(out.clone()));
+    let task = app.handle_export_bom_finished(
+        a,
+        Default::default(),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
+    );
     crate::app::handlers::menu::export::settle(&mut app, task);
 
     let text = std::fs::read_to_string(&out).expect("the BOM is written");

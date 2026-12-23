@@ -54,7 +54,7 @@ struct FlipTween {
 /// coverage.
 #[derive(Clone, Debug)]
 struct Capture {
-    save_to: Option<PathBuf>,
+    save_to: Option<crate::io_ports::SavePick>,
     asked: bool,
     transparent: bool,
     over_black: Option<Arc<Board3dShot>>,
@@ -321,7 +321,7 @@ impl Board3dSession {
 
     /// Start a screenshot: the toolbar and its overlays hide, and the next
     /// frame is captured. `save_to` is the PNG to write; `None` copies it.
-    pub fn begin_capture(&mut self, save_to: Option<PathBuf>) {
+    pub fn begin_capture(&mut self, save_to: Option<crate::io_ports::SavePick>) {
         self.explode_open = false;
         self.shot_menu_open = false;
         self.capture = Some(Capture {
@@ -335,7 +335,7 @@ impl Board3dSession {
     /// Start a screenshot with a transparent backdrop, written to `save_to`
     /// or copied when `None` (#2624): like [`Self::begin_capture`], over
     /// black and then over white.
-    pub fn begin_transparent_capture(&mut self, save_to: Option<PathBuf>) {
+    pub fn begin_transparent_capture(&mut self, save_to: Option<crate::io_ports::SavePick>) {
         self.begin_capture(save_to);
         if let Some(capture) = self.capture.as_mut() {
             capture.transparent = true;
@@ -382,7 +382,7 @@ impl Board3dSession {
     }
 
     /// The capture a frame should run now, marked as run: `Some(save_to)`.
-    pub fn take_capture(&mut self) -> Option<Option<PathBuf>> {
+    pub fn take_capture(&mut self) -> Option<Option<crate::io_ports::SavePick>> {
         let capture = self.capture.as_mut().filter(|c| !c.asked)?;
         capture.asked = true;
         Some(capture.save_to.clone())

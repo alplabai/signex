@@ -234,7 +234,9 @@ fn save_report_copies_the_readable_report_and_says_where() {
     assert!(dialog(&app).report_note.is_none());
     let target = dir.path().join("out").join("saved.md");
     std::fs::create_dir(dir.path().join("out")).unwrap();
-    let task = app.update(d(ImportDialogMsg::ReportSavePicked(Some(target.clone()))));
+    let task = app.update(d(ImportDialogMsg::ReportSavePicked(Some(
+        crate::io_ports::SavePick::for_test(target.clone()),
+    ))));
     TaskDriver::new().settle(&mut app, task).unwrap();
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "# Loss report\n");
     assert_eq!(dialog(&app).report_note, Some(ReportNote::Saved(target)));
@@ -242,7 +244,9 @@ fn save_report_copies_the_readable_report_and_says_where() {
     std::fs::remove_file(dir.path().join(REPORT_MD)).unwrap();
     let kept = dir.path().join("out").join("kept.md");
     std::fs::write(&kept, "mine").unwrap();
-    let task = app.update(d(ImportDialogMsg::ReportSavePicked(Some(kept.clone()))));
+    let task = app.update(d(ImportDialogMsg::ReportSavePicked(Some(
+        crate::io_ports::SavePick::for_test(kept.clone()),
+    ))));
     TaskDriver::new().settle(&mut app, task).unwrap();
     assert!(matches!(
         dialog(&app).report_note,

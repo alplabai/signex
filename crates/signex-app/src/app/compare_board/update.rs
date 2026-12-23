@@ -101,7 +101,7 @@ impl Signex {
 
     /// The user picked where the report goes: write it there, off the
     /// update thread, directions included.
-    fn write_compare_report(&mut self, path: Option<PathBuf>) -> Task<Message> {
+    fn write_compare_report(&mut self, path: Option<crate::io_ports::SavePick>) -> Task<Message> {
         write_compare_report(self, path)
     }
 
@@ -481,7 +481,10 @@ fn pick_compare_report(app: &mut Signex) -> Task<Message> {
     )
 }
 
-fn write_compare_report(app: &mut Signex, path: Option<PathBuf>) -> Task<Message> {
+fn write_compare_report(
+    app: &mut Signex,
+    path: Option<crate::io_ports::SavePick>,
+) -> Task<Message> {
     let (Some(path), Some(report)) = (
         path,
         app.ui_state
@@ -494,7 +497,9 @@ fn write_compare_report(app: &mut Signex, path: Option<PathBuf>) -> Task<Message
     let text = report.report_text();
     let file = app.admit_picked_file(&path);
     Task::perform(
-        crate::app::path_op_jobs::run_blocking(move || file.write(text.as_bytes()).map(|()| path)),
+        crate::app::path_op_jobs::run_blocking(move || {
+            file.write(text.as_bytes()).map(|()| path.into_path())
+        }),
         |result| Message::from(CompareBoardMsg::Exported(result.unwrap_or_else(Err))),
     )
 }

@@ -29,6 +29,7 @@ use crate::app::handlers::menu::export::write::WriteRule;
 use crate::app::notebook_project::because;
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult as _;
+use crate::io_ports::SavePick;
 
 /// Progress messages queued before one is dropped; progress is display
 /// only, the result is never dropped.
@@ -61,7 +62,7 @@ pub struct StepExportRun {
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum StepTarget {
     /// The one picked in the save dialog.
-    Picked,
+    Picked(SavePick),
     /// A command's, landing as `rule` says, with the answer it owes.
     Command {
         rule: WriteRule,
@@ -165,7 +166,11 @@ impl Signex {
 
     /// Make the STEP model of the open board at `board`, as it is now, for
     /// the picked `path`. Refused while another STEP export runs.
-    pub(super) fn build_board_step(&mut self, board: &Path, path: PathBuf) -> Task<Message> {
+    pub(super) fn build_board_step(
+        &mut self,
+        board: &Path,
+        path: crate::io_ports::SavePick,
+    ) -> Task<Message> {
         if self.ui_state.board_output.step_export.is_some() {
             let line = signex_i18n::t!(self.ui_state.i18n, ids::BOARD_STEP_RUNNING);
             crate::diagnostics::log_warning(line.into_string());
@@ -176,7 +181,8 @@ impl Signex {
             self.refuse_board_gone(board);
             return Task::none();
         };
-        self.start_board_step(board.to_path_buf(), path, job, StepTarget::Picked)
+        let target = StepTarget::Picked(path.clone());
+        self.start_board_step(board.to_path_buf(), path.into_path(), job, target)
     }
 
     /// Make the model of `job` off the update thread for `path`, written as
@@ -350,8 +356,8 @@ impl Signex {
             .map(|built| built.step.bytes)
             .unwrap_or_else(|shared| shared.step.bytes.clone());
         let (rule, owed) = match run.target {
-            StepTarget::Picked => {
-                return self.write_export(path, bytes, "STEP", log, None, warnings);
+            StepTarget::Picked(pick) => {
+                return self.write_export(pick, bytes, "STEP", log, None, warnings);
             }
             StepTarget::Command { rule, owed } => (rule, *owed),
         };
@@ -373,7 +379,7 @@ impl Signex {
     /// The export made no file: refuse the command that asked, if one did.
     fn end_step_target(&mut self, target: StepTarget, reason: Translatable) -> Task<Message> {
         match target {
-            StepTarget::Picked => Task::none(),
+            StepTarget::Picked(_) => Task::none(),
             StepTarget::Command { owed, .. } => self.refuse_owed_export(*owed, reason),
         }
     }

@@ -413,7 +413,7 @@ fn save_png_asks_for_a_path_and_writes_the_png() {
         Some(Action::Window(iced_runtime::window::Action::Screenshot(..)))
     ));
     f.view_3d(Board3dMsg::ScreenshotTaken {
-        save_to: Some(target.clone()),
+        save_to: Some(signex_app::io_ports::SavePick::for_test(target.clone())),
         shot: Some(red_shot()),
     });
     let png = image::open(&target).expect("the PNG is written").to_rgba8();

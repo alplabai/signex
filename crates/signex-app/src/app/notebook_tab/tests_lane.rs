@@ -95,7 +95,7 @@ fn the_timeline_exports_as_csv_to_the_picked_file() {
         &mut app,
         NotebookMsg::TimelineExportChosen {
             project_id: id,
-            path: Some(path.clone()),
+            path: Some(crate::io_ports::SavePick::for_test(path.clone())),
         },
     );
     let csv = std::fs::read_to_string(&path).expect("the CSV was written");
@@ -127,7 +127,9 @@ fn a_failed_timeline_export_is_a_warning() {
         &mut app,
         NotebookMsg::TimelineExportChosen {
             project_id: id,
-            path: Some(blocker.join("ripple.csv")),
+            path: Some(crate::io_ports::SavePick::for_test(
+                blocker.join("ripple.csv"),
+            )),
         },
     );
     let said: Vec<_> = crate::diagnostics::recent_entries()
@@ -197,7 +199,7 @@ fn the_timeline_shows_one_quantity_and_a_pick_shows_another() {
         &mut app,
         NotebookMsg::TimelineExportChosen {
             project_id: id,
-            path: Some(path.clone()),
+            path: Some(crate::io_ports::SavePick::for_test(path.clone())),
         },
     );
     let csv = std::fs::read_to_string(&path).expect("the CSV was written");
@@ -244,7 +246,7 @@ fn assert_export_refused(
         app,
         NotebookMsg::TimelineExportChosen {
             project_id: id,
-            path: Some(path.to_path_buf()),
+            path: Some(crate::io_ports::SavePick::for_test(path.to_path_buf())),
         },
     );
     assert!(!path.exists(), "a timeline not shown was written");

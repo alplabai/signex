@@ -508,7 +508,7 @@ fn a_timing_figure_right_click_copies_saves_and_shows_its_source() {
         TimingMsg::SvgPathPicked {
             project_id: id,
             label: "rd".to_string(),
-            path: Some(out.clone()),
+            path: Some(crate::io_ports::SavePick::for_test(out.clone())),
         },
     );
     let saved = std::fs::read_to_string(&out).expect("Save SVG wrote it");

@@ -737,7 +737,9 @@ fn the_report_is_written_where_the_user_saves_it() {
     let path = f.sheet.with_file_name("report.txt");
     up(
         &mut f.app,
-        UpdatePcbMsg::ReportPathPicked(Some(path.clone())),
+        UpdatePcbMsg::ReportPathPicked(Some(signex_app::io_ports::SavePick::for_test(
+            path.clone(),
+        ))),
     );
     let text = std::fs::read_to_string(&path).expect("the report");
     assert!(text.contains("Add R1"), "{text}");

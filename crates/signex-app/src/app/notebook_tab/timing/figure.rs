@@ -4,8 +4,6 @@
 //! typed, in the print theme on a transparent background (Q-N8); a block
 //! whose source does not read has none and Messages says why.
 
-use std::path::PathBuf;
-
 use iced::Task;
 use signex_i18n::{RenderTranslatable as _, Translatable, ids, t};
 use signex_notebook::PagePoint;
@@ -66,7 +64,7 @@ impl Signex {
         &mut self,
         id: ProjectId,
         label: String,
-        path: Option<PathBuf>,
+        path: Option<crate::io_ports::SavePick>,
     ) -> Task<Message> {
         timing_svg_path_picked(self, id, label, path)
     }
@@ -170,7 +168,7 @@ fn timing_svg_path_picked(
     app: &mut Signex,
     id: ProjectId,
     label: String,
-    path: Option<PathBuf>,
+    path: Option<crate::io_ports::SavePick>,
 ) -> Task<Message> {
     let Some(path) = path else {
         return Task::none();
@@ -180,13 +178,11 @@ fn timing_svg_path_picked(
     };
     let folder = project.dir().to_path_buf();
     let i18n = app.ui_state.i18n.clone();
-    let path = match crate::app::notebook_project::export_path(&folder, &path, "svg") {
-        Ok(path) => path,
-        Err(why) => {
-            crate::diagnostics::log_info(why.localized(&i18n).into_string());
-            return Task::none();
-        }
-    };
+    // A dialog answers with a whole path, so the checked file is the pick.
+    if let Err(why) = crate::app::notebook_project::export_path(&folder, &path, "svg") {
+        crate::diagnostics::log_info(why.localized(&i18n).into_string());
+        return Task::none();
+    }
     let Some((doc, _)) = app.notebook_parts(id) else {
         return Task::none();
     };

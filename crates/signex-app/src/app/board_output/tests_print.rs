@@ -109,7 +109,7 @@ fn export_writes_one_page_per_chosen_set() {
         BoardOutputMsg::PdfPathChosen {
             board,
             options: Box::new(options),
-            path: file.clone(),
+            path: crate::io_ports::SavePick::for_test(file.clone()),
         },
     );
     settle(&mut app, task);

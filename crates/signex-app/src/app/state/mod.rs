@@ -426,7 +426,7 @@ pub use crate::app::core::loaded_project::LoadedProject;
 #[derive(Debug, Clone)]
 pub struct NetlistIncompletePrompt {
     /// Where the file dialog said to write the `.net`.
-    pub save_path: PathBuf,
+    pub save_path: crate::io_ports::SavePick,
     /// One user-facing line per omitted / uncovered page — the same
     /// `ExportIssues::messages()` logged as a warning when the user exports
     /// anyway.

@@ -15,6 +15,7 @@ use crate::app::core::ports::admission::Admitted;
 use crate::app::core::ports::effect::{
     Effect, EffectResult, InstalledPorts, NotPerformed, Performer,
 };
+use crate::io_ports::SavePick;
 
 /// A picked file and the grant to write it once: [`Self::write`] consumes
 /// it. A refused grant is kept and said by that write, so every export
@@ -31,11 +32,12 @@ struct PickedGrant {
 }
 
 impl Signex {
-    /// Admit the window's person's write of `path`, which they picked.
-    pub(crate) fn admit_picked_file(&self, path: &Path) -> PickedFile {
+    /// Admit the window's person's write of the file they picked. The grant
+    /// needs the save dialog's own answer.
+    pub(crate) fn admit_picked_file(&self, pick: &SavePick) -> PickedFile {
         PickedFile {
-            path: path.to_path_buf(),
-            grant: grant_picked_file(self, path),
+            path: pick.to_path_buf(),
+            grant: grant_picked_file(self, pick),
         }
     }
 }

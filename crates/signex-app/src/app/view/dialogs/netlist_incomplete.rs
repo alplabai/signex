@@ -270,7 +270,7 @@ mod tests {
         };
         app.document_view.netlist_incomplete_prompt =
             Some(crate::app::state::NetlistIncompletePrompt {
-                save_path: "out.net".into(),
+                save_path: crate::io_ports::SavePick::for_test("out.net"),
                 messages: Vec::new(),
                 ctx: signex_output::ExportContext {
                     sheets: Vec::new(),

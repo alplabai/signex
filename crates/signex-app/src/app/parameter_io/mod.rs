@@ -40,7 +40,7 @@ pub enum ParameterIoMsg {
     ExportPicked {
         sheet: PathBuf,
         all_sheets: Option<usize>,
-        path: PathBuf,
+        path: crate::io_ports::SavePick,
         bytes: Vec<u8>,
     },
     /// The export to `path` was written, or why not.

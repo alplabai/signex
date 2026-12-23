@@ -68,7 +68,7 @@ fn export_from_dialog(app: &mut Signex, file: &Path) {
     };
     let task = app.update(Message::Export(ExportMsg::PdfFinished {
         request: Box::new(request),
-        result: Ok(file.to_path_buf()),
+        result: Ok(crate::io_ports::SavePick::for_test(file.to_path_buf())),
     }));
     settle(app, task);
 }

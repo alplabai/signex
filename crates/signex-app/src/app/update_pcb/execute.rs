@@ -152,7 +152,10 @@ impl Signex {
 
     /// The user picked where the report goes: write it there, off the update
     /// thread. The report is the list as it stands, ticks included.
-    pub(super) fn write_update_pcb_report(&mut self, path: Option<PathBuf>) -> Task<Message> {
+    pub(super) fn write_update_pcb_report(
+        &mut self,
+        path: Option<crate::io_ports::SavePick>,
+    ) -> Task<Message> {
         write_update_pcb_report(self, path)
     }
 
@@ -554,7 +557,10 @@ fn pick_update_pcb_report(app: &mut Signex) -> Task<Message> {
     )
 }
 
-fn write_update_pcb_report(app: &mut Signex, path: Option<PathBuf>) -> Task<Message> {
+fn write_update_pcb_report(
+    app: &mut Signex,
+    path: Option<crate::io_ports::SavePick>,
+) -> Task<Message> {
     let (Some(path), Some(list)) = (
         path,
         app.ui_state
@@ -568,9 +574,11 @@ fn write_update_pcb_report(app: &mut Signex, path: Option<PathBuf>) -> Task<Mess
     let file = app.admit_picked_file(&path);
     Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || file.write(text.as_bytes()).map(|()| path))
-                .await
-                .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
+            crate::io_ports::worker::run_job(move || {
+                file.write(text.as_bytes()).map(|()| path.into_path())
+            })
+            .await
+            .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
         },
         |result| Message::from(UpdatePcbMsg::ReportWritten(result)),
     )

@@ -356,7 +356,7 @@ fn an_export_started_during_the_checkout_is_refused_and_not_replayed() {
     let mut fx = checking_out();
     let report = fx.root.join("erc-report.txt");
     let start = Message::Export(crate::app::ExportMsg::ErcReportPathChosen(Ok(
-        report.clone()
+        crate::io_ports::SavePick::for_test(report.clone()),
     )));
     assert_refused(&mut fx, start, "an export start");
 
@@ -1024,7 +1024,7 @@ fn edit_task_results_are_held_and_edit_actions_refused() {
             picked: None,
         })),
         edit(EditMsg::Tables(TablesMsg::CsvExportPicked {
-            path: PathBuf::from("/p/table.csv"),
+            path: crate::io_ports::SavePick::for_test("/p/table.csv"),
             text: String::new(),
         })),
         edit(EditMsg::Tables(TablesMsg::CsvExported {
