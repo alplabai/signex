@@ -11,46 +11,28 @@
 //! for every project (`take_for_quit`). See `docs/AGENT_JOURNALS.md`,
 //! "Writing".
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex, PoisonError, mpsc};
+use std::sync::{Arc, PoisonError, mpsc};
 use std::time::Duration;
 
 use iced::Task;
-use signex_commands::admission::Subject;
-use signex_io::{Lost, Reply};
+use signex_io::{AppendCutoff, Lost, Reply};
 
 use super::append::Journal;
 use super::enqueue::Unstamped;
-use super::said::{UNCONFIRMED, said_of_outcome, unconfirmed};
+pub(crate) use super::flush::{CloseFlush, QuitFlush};
+use super::gate::{Gate, Offered, Running};
+pub use super::gate_state::Lane;
+pub(crate) use super::gate_state::Queued;
+use super::said::{UNCONFIRMED, not_written, said_of_outcome, unconfirmed};
 use crate::app::Message;
 use crate::app::ProjectId;
 use crate::app::agent::AgentMsg;
 use crate::app::core::ports::effect::{EffectResult, InstalledPorts, Issued, perform};
 
-/// How long the quit path waits for a write in flight.
-pub(crate) const QUIT_WAIT: Duration = Duration::from_secs(10);
-
-/// How long a project's close waits for its writes in flight before its
-/// folder is released.
-pub(crate) const CLOSE_WAIT: Duration = Duration::from_secs(10);
-
 /// How long one append may go unanswered by the journal sink.
 const APPEND_WAIT: Duration = Duration::from_secs(30);
-
-/// One line waiting to be appended: the append admission stamped for it,
-/// the ports it is performed through, and the line as it was before its
-/// stamp, for admission to stamp again under a rebind.
-pub(crate) struct Queued {
-    pub(crate) journal: Journal,
-    issued: Issued,
-    ports: Arc<InstalledPorts>,
-    // The line as it was before its stamp, in its parts.
-    folder: PathBuf,
-    line: String,
-    max_lines: u32,
-    subject: Subject,
-}
 
 impl Queued {
     pub(crate) fn new(issued: Issued, ports: Arc<InstalledPorts>, unstamped: Unstamped) -> Self {
@@ -60,6 +42,7 @@ impl Queued {
             line,
             max_lines,
             subject,
+            id,
         } = unstamped;
         Self {
             journal,
@@ -69,6 +52,7 @@ impl Queued {
             line,
             max_lines,
             subject,
+            id,
         }
     }
 
@@ -80,8 +64,14 @@ impl Queued {
             line: self.line,
             max_lines: self.max_lines,
             subject: self.subject,
+            id: self.id,
         }
     }
+}
+
+/// The ids of `batch`'s lines.
+pub(super) fn ids_of(batch: &[Queued]) -> Vec<u64> {
+    batch.iter().map(|item| item.id).collect()
 }
 
 struct ProjectQueue {
@@ -106,169 +96,6 @@ impl ProjectQueue {
     }
 }
 
-/// How many drain tasks are running or about to, and the way to wait for none.
-#[derive(Default)]
-struct Gate {
-    running: Mutex<usize>,
-    idle: Condvar,
-    /// Per project instance: lines put on the queue, and lines whose write
-    /// has ended (done, failed or abandoned). What [`JournalMark`] and a
-    /// close wait on.
-    lines: Mutex<HashMap<ProjectId, Lines>>,
-    written: Condvar,
-}
-
-struct Lines {
-    folder: PathBuf,
-    pushed: u64,
-    written: u64,
-    /// The last ticket given to a drain task of this project.
-    tickets: u64,
-    /// The tickets of its drain tasks still running: what a quit that
-    /// takes the project's lines waits on, and nothing begun after.
-    live: Vec<u64>,
-}
-
-impl Gate {
-    /// One more running, which the quit waits for.
-    fn enter(&self) {
-        *self.running.lock().unwrap_or_else(PoisonError::into_inner) += 1;
-    }
-
-    /// One running fewer; the quit wakes to look again.
-    fn leave(&self) {
-        *self.running.lock().unwrap_or_else(PoisonError::into_inner) -= 1;
-        self.idle.notify_all();
-    }
-
-    /// One more line of `project` in `folder` put on a queue, or waiting
-    /// for its bind to be.
-    fn count_pushed(&self, project: ProjectId, folder: &Path) {
-        self.lines
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(project)
-            .or_insert_with(|| Lines {
-                folder: folder.to_path_buf(),
-                pushed: 0,
-                written: 0,
-                tickets: 0,
-                live: Vec::new(),
-            })
-            .pushed += 1;
-    }
-
-    /// A drain task of `project` begins: its ticket, live until it ends.
-    fn ticket(&self, project: ProjectId) -> Option<u64> {
-        let mut lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
-        let counted = lines.get_mut(&project)?;
-        counted.tickets += 1;
-        counted.live.push(counted.tickets);
-        Some(counted.tickets)
-    }
-
-    /// The drain task holding `ticket` has ended; whoever waits on it wakes
-    /// through [`Gate::count_written`].
-    fn end_ticket(&self, project: ProjectId, ticket: u64) {
-        if let Some(counted) = (self.lines.lock())
-            .unwrap_or_else(PoisonError::into_inner)
-            .get_mut(&project)
-        {
-            counted.live.retain(|live| *live != ticket);
-        }
-    }
-
-    /// Wait, at most `limit`, until every ticket of `tickets` of at least one
-    /// of `projects` has ended. The projects whose tickets have all ended,
-    /// empty when the time ran out first.
-    fn wait_any_ended(
-        &self,
-        projects: &[ProjectId],
-        tickets: &HashMap<ProjectId, Vec<u64>>,
-        limit: Duration,
-    ) -> Vec<ProjectId> {
-        let ended = |lines: &HashMap<ProjectId, Lines>, project: &ProjectId| {
-            let waited = tickets.get(project).map_or(&[][..], Vec::as_slice);
-            lines
-                .get(project)
-                .is_none_or(|counted| !counted.live.iter().any(|live| waited.contains(live)))
-        };
-        let lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
-        let (lines, _wait) = self
-            .written
-            .wait_timeout_while(lines, limit, |lines| {
-                !projects.iter().any(|project| ended(lines, project))
-            })
-            .unwrap_or_else(PoisonError::into_inner);
-        (projects.iter())
-            .filter(|project| ended(&lines, project))
-            .copied()
-            .collect()
-    }
-
-    fn count_written(&self, project: ProjectId, lines: usize) {
-        if let Some(counted) = self
-            .lines
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get_mut(&project)
-        {
-            counted.written += lines as u64;
-        }
-        self.written.notify_all();
-    }
-
-    /// Wait, at most `limit`, until each of `targets` has that many lines
-    /// written. `false` when the time ran out first.
-    fn wait_written(&self, targets: &[(ProjectId, u64)], limit: Duration) -> bool {
-        let lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
-        let (_lines, wait) = self
-            .written
-            .wait_timeout_while(lines, limit, |lines| {
-                targets.iter().any(|(project, target)| {
-                    lines
-                        .get(project)
-                        .is_some_and(|lines| lines.written < *target)
-                })
-            })
-            .unwrap_or_else(PoisonError::into_inner);
-        !wait.timed_out()
-    }
-}
-
-/// Counts a drain task for as long as it lives, and its lines as ended when
-/// it is dropped, whether they were written, the write panicked or the task
-/// was never run.
-struct Running {
-    gate: Arc<Gate>,
-    project: ProjectId,
-    lines: usize,
-    /// A task carrying lines has one; a hold or a close's flush has none.
-    ticket: Option<u64>,
-}
-
-impl Running {
-    fn enter(gate: &Arc<Gate>, project: ProjectId, lines: usize) -> Self {
-        gate.enter();
-        Self {
-            gate: Arc::clone(gate),
-            project,
-            lines,
-            ticket: (lines > 0).then(|| gate.ticket(project)).flatten(),
-        }
-    }
-}
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        if let Some(ticket) = self.ticket {
-            self.gate.end_ticket(self.project, ticket);
-        }
-        self.gate.count_written(self.project, self.lines);
-        self.gate.leave();
-    }
-}
-
 /// Every line queued, up to the moment it was taken, for the projects in
 /// one folder. A commit worker waits on it so that the edits of an agent
 /// that has just run are in the journal before it reads it (#2253, "Commit
@@ -276,7 +103,8 @@ impl Drop for Running {
 /// counted.
 pub(crate) struct JournalMark {
     gate: Option<Arc<Gate>>,
-    targets: Vec<(ProjectId, u64)>,
+    /// The lines, by id, not ended when the mark was taken (#4230).
+    targets: Vec<(ProjectId, Vec<u64>)>,
 }
 
 impl JournalMark {
@@ -294,7 +122,7 @@ impl JournalMark {
     pub(crate) fn wait(&self, limit: Duration) -> bool {
         self.gate
             .as_ref()
-            .is_none_or(|gate| gate.wait_written(&self.targets, limit))
+            .is_none_or(|gate| gate.wait_lines_ended(&self.targets, limit))
     }
 }
 
@@ -305,17 +133,8 @@ pub(crate) struct JournalQueue {
     gate: Arc<Gate>,
     /// The project instances (with their folder; no instance for a line of
     /// none) whose last write failed and was said (the admission queue's;
-    /// the other queue says every failure).
-    failing: HashSet<(Option<ProjectId>, PathBuf)>,
-}
-
-/// Which queue a drain belongs to: the edit and access lines, or the
-/// admission lines, which wait on a queue of their own (ADR-0008 D7). A
-/// queue holds one lane's lines, so its batch says which.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Lane {
-    Records,
-    Admission,
+    /// the other queue says every failure), with what was said in that run.
+    failing: HashMap<(Option<ProjectId>, PathBuf), Vec<String>>,
 }
 
 impl Lane {
@@ -343,143 +162,32 @@ pub(crate) struct BindHold {
 }
 
 impl BindHold {
-    /// A line of the held project in `folder` waits for its bind: counted
-    /// as queued, so a [`JournalMark`] taken now waits for it too.
-    pub(crate) fn count_line(&self, folder: &Path) {
-        self.running.gate.count_pushed(self.running.project, folder);
+    /// A line of the held project in `folder`, of `journal`, waits for its
+    /// bind: counted as queued, so a [`JournalMark`] taken now waits for it
+    /// too, and said by a quit that ends while it still waits.
+    pub(crate) fn count_line(&self, folder: &Path, journal: Journal) -> u64 {
+        let (gate, project) = (&self.running.gate, self.running.project);
+        let id = gate.count_pushed(project, folder);
+        gate.bind_waits.wait(project, id, journal);
+        id
     }
 
-    /// A waiting line was refused: it ends here, never written.
-    pub(crate) fn line_refused(&self) {
-        self.running.gate.count_written(self.running.project, 1);
-    }
-}
-
-/// What the quit path writes: the lines that had not started, after the
-/// writes in flight are done.
-pub(crate) struct QuitFlush {
-    gate: Arc<Gate>,
-    lines: Vec<(ProjectId, PathBuf, Vec<Queued>)>,
-    /// The drain tasks (both queues) each project whose lines were taken
-    /// had running then: its taken lines wait for these, and only these.
-    live: HashMap<ProjectId, Vec<u64>>,
-}
-
-impl QuitFlush {
-    /// Is there nothing to wait for and nothing to write?
-    pub(crate) fn is_idle(&self) -> bool {
-        self.lines.is_empty()
-            && *self
-                .gate
-                .running
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                == 0
+    /// The line `id`, counted earlier, of `journal`, waits for the bind
+    /// again.
+    pub(crate) fn wait_again(&self, id: u64, journal: Journal) {
+        (self.running.gate.bind_waits).wait(self.running.project, id, journal);
     }
 
-    /// Write each project's taken lines in order once its writes in flight
-    /// at the take have ended (bounded; another project's are not waited
-    /// for) and count them written (so a close of it waits for them, not
-    /// for this flush), then wait for every write still running. What could
-    /// not be written, each said once.
-    pub(crate) fn run(self) -> Vec<String> {
-        let deadline = crate::io_ports::TimeLimit::starting(QUIT_WAIT);
-        let mut timed_out = false;
-        let mut written = Vec::new();
-        let mut waiting = self.lines;
-        while !waiting.is_empty() {
-            let projects: Vec<ProjectId> = waiting.iter().map(|(project, ..)| *project).collect();
-            let left = deadline.left();
-            let ended = self.gate.wait_any_ended(&projects, &self.live, left);
-            timed_out |= ended.is_empty();
-            let (ready, rest) = (waiting.into_iter())
-                .partition::<Vec<_>, _>(|(project, ..)| timed_out || ended.contains(project));
-            for (project, dir, batch) in ready {
-                let taken = batch.len();
-                written.extend(write_batch(&dir, batch));
-                self.gate.count_written(project, taken);
-            }
-            waiting = rest;
-        }
-        let running = (self.gate.running.lock()).unwrap_or_else(PoisonError::into_inner);
-        let left = deadline.left();
-        let (_running, wait) = (self.gate.idle)
-            .wait_timeout_while(running, left, |running| *running > 0)
-            .unwrap_or_else(PoisonError::into_inner);
-        timed_out |= wait.timed_out();
-        let mut failures = Vec::new();
-        if timed_out {
-            failures.push(format!(
-                "{UNCONFIRMED}: a journal write was still running after {} s at quit",
-                QUIT_WAIT.as_secs()
-            ));
-        }
-        failures.extend(written);
-        failures
+    /// The waiting line `id` is taken to be stamped or refused: whether it
+    /// is still the taker's (`false`: a quit that ended said it as not
+    /// written, and it is dropped unsaid).
+    pub(crate) fn take_line(&self, id: u64) -> bool {
+        (self.running.gate.bind_waits).take(self.running.project, id)
     }
 
-    /// This flush and `other`, a flush of a queue that shares this one's gate
-    /// ([`JournalQueue::sharing_gate`]): one wait, then both queues' lines.
-    pub(crate) fn and(mut self, other: Self) -> Self {
-        debug_assert!(Arc::ptr_eq(&self.gate, &other.gate), "a gate of its own");
-        self.lines.extend(other.lines);
-        for (project, tickets) in other.live {
-            let live = self.live.entry(project).or_default();
-            live.extend(tickets);
-            live.sort_unstable();
-            live.dedup();
-        }
-        self
-    }
-}
-
-/// What one project's close writes before its folder is released: the
-/// project's lines that had not started, after its own writes in flight
-/// are done. Another project's writes are neither waited for nor counted.
-pub(crate) struct CloseFlush {
-    gate: Arc<Gate>,
-    project: ProjectId,
-    folder: PathBuf,
-    /// The lines written once those in flight are: every line queued
-    /// before the close but the ones taken here.
-    in_flight: u64,
-    lines: Vec<Queued>,
-    /// Keeps the quit waiting until this flush has run.
-    _running: Running,
-}
-
-impl CloseFlush {
-    /// The folder of the project closing.
-    pub(crate) fn folder(&self) -> &Path {
-        &self.folder
-    }
-
-    /// Wait (bounded by [`CLOSE_WAIT`]) for the project's writes in flight,
-    /// then write its lines that had not started, in order, under the
-    /// stamps they were queued with. What could not be written, each said
-    /// once; a wait that ran out is said too.
-    pub(crate) fn run(self) -> Vec<String> {
-        self.run_within(CLOSE_WAIT)
-    }
-
-    /// [`Self::run`], waiting at most `limit` for the writes in flight.
-    pub(crate) fn run_within(self, limit: Duration) -> Vec<String> {
-        let mut failures = Vec::new();
-        if !self
-            .gate
-            .wait_written(&[(self.project, self.in_flight)], limit)
-        {
-            failures.push(format!(
-                "{UNCONFIRMED} for the project in {}: a journal write was still running after \
-                 {} s at its close",
-                self.folder.display(),
-                limit.as_secs()
-            ));
-        }
-        let taken = self.lines.len();
-        failures.extend(write_batch(&self.folder, self.lines));
-        self.gate.count_written(self.project, taken);
-        failures
+    /// The waiting line `id` was refused: it ends here, never written.
+    pub(crate) fn line_refused(&self, id: u64) {
+        self.running.gate.lines_ended(self.running.project, &[id]);
     }
 }
 
@@ -490,28 +198,58 @@ impl JournalQueue {
         Self {
             projects: HashMap::new(),
             gate: Arc::clone(&self.gate),
-            failing: HashSet::new(),
+            failing: HashMap::new(),
         }
     }
 
-    /// A write of `owner`'s lines in `project_dir` ended, `failed` or not:
-    /// whether its failure is said. The first failure is; the next are not
-    /// until a write of that project instance's lines succeeds again, so
-    /// the admission journal, written at every request, does not flood
-    /// Messages when it cannot be written. Two projects in one folder each
-    /// have their own run of failures.
+    /// A write of `owner`'s lines in `project_dir` ended with `failures`
+    /// (none when it succeeded): whether they are said. The first failure
+    /// is; the next are not until a write of that project instance's lines
+    /// succeeds again, so the admission journal, written at every request,
+    /// does not flood Messages when it cannot be written. Two projects in
+    /// one folder each have their own run of failures.
     pub(crate) fn newly_failing(
         &mut self,
         owner: Option<ProjectId>,
         project_dir: &Path,
-        failed: bool,
+        failures: &[String],
     ) -> bool {
         let key = (owner, project_dir.to_path_buf());
-        if !failed {
+        if failures.is_empty() {
             self.failing.remove(&key);
             return false;
         }
-        self.failing.insert(key)
+        if self.failing.contains_key(&key) {
+            return false;
+        }
+        self.failing.insert(key, failures.to_vec());
+        true
+    }
+
+    /// What of `failures`, the admission lines of `owner` in `project_dir`
+    /// a close could not write, is said: each failure not said yet in the
+    /// project's run of failures, once (#4224). A failure already said is
+    /// not said again; another one is.
+    pub(crate) fn unsaid_at_close(
+        &mut self,
+        owner: Option<ProjectId>,
+        project_dir: &Path,
+        failures: Vec<String>,
+    ) -> Vec<String> {
+        if failures.is_empty() {
+            return failures;
+        }
+        let said = (self.failing)
+            .entry((owner, project_dir.to_path_buf()))
+            .or_default();
+        let mut unsaid = Vec::new();
+        for failure in failures {
+            if !said.contains(&failure) {
+                said.push(failure.clone());
+                unsaid.push(failure);
+            }
+        }
+        unsaid
     }
 
     /// Queue `item` for `project`, whose folder is `folder`. The task to
@@ -532,14 +270,27 @@ impl JournalQueue {
 
     /// Queue `item` for `project` without starting its task, for a line
     /// made where no task can be returned: [`Self::start_idle`] starts it.
-    pub(crate) fn hold(&mut self, project: ProjectId, folder: &Path, item: Queued) {
+    pub(crate) fn hold(&mut self, project: ProjectId, folder: &Path, mut item: Queued) {
+        item.id = self.gate.count_pushed(project, folder);
         self.hold_counted(project, folder, item);
-        self.gate.count_pushed(project, folder);
     }
 
     /// [`Self::hold`] for a line already counted while it waited for its
-    /// bind ([`BindHold::count_line`]).
+    /// bind ([`BindHold::count_line`]). Once the quit took the lines, it
+    /// goes to the quit's flush, behind them, or, once that has ended, is
+    /// said as not written (#4229).
     pub(crate) fn hold_counted(&mut self, project: ProjectId, folder: &Path, item: Queued) {
+        let item = match self.gate.offer(project, folder, item) {
+            Offered::Open(item) => *item,
+            Offered::Collected => return,
+            Offered::Closed(journal, id) => {
+                self.gate.lines_ended(project, &[id]);
+                let said =
+                    not_written(folder, journal, "it was queued after the quit's last write");
+                crate::diagnostics::log_warning(format!("Agent journal: {said}"));
+                return;
+            }
+        };
         let queue = self
             .projects
             .entry(project)
@@ -574,13 +325,13 @@ impl JournalQueue {
         if let Some(queue) = self.projects.get_mut(&project) {
             queue.folder = to.to_path_buf();
         }
-        let was_failing = self
-            .failing
-            .iter()
-            .any(|(owner, _)| *owner == Some(project));
-        if was_failing {
-            self.failing.retain(|(owner, _)| *owner != Some(project));
-            self.failing.insert((Some(project), to.to_path_buf()));
+        let runs: Vec<Vec<String>> = (self.failing)
+            .extract_if(|(owner, _), _| *owner == Some(project))
+            .map(|(_, said)| said)
+            .collect();
+        if !runs.is_empty() {
+            let said = runs.into_iter().flatten().collect();
+            self.failing.insert((Some(project), to.to_path_buf()), said);
         }
     }
 
@@ -594,7 +345,7 @@ impl JournalQueue {
             .unwrap_or_else(PoisonError::into_inner)
             .iter()
             .filter(|(_, lines)| lines.folder == folder)
-            .map(|(project, lines)| (*project, lines.pushed))
+            .map(|(project, lines)| (*project, lines.open.iter().copied().collect()))
             .collect();
         JournalMark {
             gate: Some(Arc::clone(&self.gate)),
@@ -603,15 +354,11 @@ impl JournalQueue {
     }
 
     /// The lines of `project` a task has taken, to be waited for: every
-    /// line counted less the `waiting` ones no task will take (as
-    /// [`Self::close_flush`] counts its writes in flight).
-    pub(crate) fn in_flight_mark(&self, project: ProjectId, waiting: usize) -> JournalMark {
-        let targets = (self.gate.lines.lock())
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&project)
-            .map(|lines| (project, lines.pushed.saturating_sub(waiting as u64)))
-            .into_iter()
-            .collect();
+    /// line not ended less the `waiting` ones no task will take.
+    pub(crate) fn in_flight_mark(&self, project: ProjectId, waiting: &[u64]) -> JournalMark {
+        let mut open = self.gate.open_lines(project);
+        open.retain(|id| !waiting.contains(id));
+        let targets = vec![(project, open)];
         JournalMark {
             gate: Some(Arc::clone(&self.gate)),
             targets,
@@ -674,18 +421,31 @@ impl JournalQueue {
     }
 
     /// What `project`'s close writes: `lines`, the lines taken from every
-    /// queue that shares this gate, after the project's writes in flight.
-    /// `None` when the project has nothing taken and nothing in flight.
-    pub(crate) fn close_flush(&self, project: ProjectId, lines: Vec<Queued>) -> Option<CloseFlush> {
-        let (folder, pushed, written) = self
-            .gate
-            .lines
-            .lock()
+    /// queue that shares this gate, and the project's lines a quit already
+    /// under way took or collected and has not started, in the order they
+    /// were queued, after the project's writes in flight; so its folder is
+    /// released only once they are written or said. `None` when the
+    /// project has nothing taken and nothing in flight.
+    pub(crate) fn close_flush(
+        &self,
+        project: ProjectId,
+        mut lines: Vec<Queued>,
+    ) -> Option<CloseFlush> {
+        let folder = (self.gate.lines.lock())
             .unwrap_or_else(PoisonError::into_inner)
             .get(&project)
-            .map(|lines| (lines.folder.clone(), lines.pushed, lines.written))?;
-        let in_flight = pushed - lines.len() as u64;
-        if lines.is_empty() && written >= in_flight {
+            .map(|lines| lines.folder.clone())?;
+        // Counted before it takes from the quit, so the quit never sees
+        // the lines gone with nothing running.
+        let running = Running::enter(&self.gate, project, Vec::new());
+        let collected = self.gate.take_collected(project);
+        lines.extend(collected.into_iter().map(|line| line.item));
+        lines.sort_by_key(|line| line.id);
+        // Its lines not ended less those it takes.
+        let taken = ids_of(&lines);
+        let mut in_flight = self.gate.open_lines(project);
+        in_flight.retain(|id| !taken.contains(id));
+        if lines.is_empty() && in_flight.is_empty() {
             return None;
         }
         Some(CloseFlush {
@@ -694,8 +454,19 @@ impl JournalQueue {
             folder,
             in_flight,
             lines,
-            _running: Running::enter(&self.gate, project, 0),
+            _running: running,
         })
+    }
+
+    /// A close's answer of `lane` for its kept lines `ticket` is handled:
+    /// whether it says them (`false`: the quit already did).
+    pub(crate) fn claim_kept(&self, ticket: u64, lane: Lane) -> bool {
+        self.gate.kept.claim(ticket, lane)
+    }
+
+    /// When `project`'s appends stop: set by its close or the quit.
+    pub(crate) fn cutoff(&self, project: ProjectId) -> AppendCutoff {
+        self.gate.cutoff(project)
     }
 
     /// A hold on the gate while `project`'s lines wait for its bind: the
@@ -703,33 +474,74 @@ impl JournalQueue {
     /// stamped and written, or said, before the app goes.
     pub(crate) fn hold_for_bind(&self, project: ProjectId) -> BindHold {
         BindHold {
-            running: Running::enter(&self.gate, project, 0),
+            running: Running::hold(&self.gate, project),
         }
     }
 
     /// The quit path: take every line that has not started (so no task starts
-    /// for them), to be written after the writes in flight.
+    /// for them) into the quit's collecting, each behind its project's
+    /// earlier lines, as a line queued later goes; a close takes its
+    /// project's from there, so every line not started has one owner.
     pub(crate) fn take_for_quit(&mut self) -> QuitFlush {
-        let lines: Vec<(ProjectId, PathBuf, Vec<Queued>)> = self
-            .projects
-            .iter_mut()
-            .filter(|(_, queue)| !queue.pending.is_empty())
-            .map(|(&project, queue)| {
-                queue.release_held(&self.gate);
-                let batch = queue.pending.drain(..).collect();
-                (project, queue.folder.clone(), batch)
+        self.gate.collect_for_quit();
+        let gate = &self.gate;
+        let taken: Vec<(ProjectId, PathBuf, Queued)> = (self.projects.iter_mut())
+            .flat_map(|(&project, queue)| {
+                queue.release_held(gate);
+                let folder = queue.folder.clone();
+                (queue.pending.drain(..)).map(move |item| (project, folder.clone(), item))
             })
             .collect();
-        let counted = (self.gate.lines.lock()).unwrap_or_else(PoisonError::into_inner);
-        let live = (lines.iter())
-            .filter_map(|(project, ..)| Some((*project, counted.get(project)?.live.clone())))
-            .collect();
-        drop(counted);
+        for (project, folder, item) in taken {
+            self.hold_counted(project, &folder, item);
+        }
         QuitFlush {
             gate: Arc::clone(&self.gate),
-            lines,
-            live,
         }
+    }
+
+    /// Whether the app quits: its quit path took the lines.
+    pub(crate) fn quit_started(&self) -> bool {
+        self.gate.quit_started()
+    }
+
+    /// Nothing waits to be written and no write runs, for tests: what a
+    /// quit taking the lines now would find, without taking them.
+    #[cfg(test)]
+    pub(crate) fn is_settled(&self) -> bool {
+        self.projects.values().all(|queue| queue.pending.is_empty()) && self.gate.is_idle()
+    }
+
+    /// The ids of `project`'s lines not ended, for tests.
+    #[cfg(test)]
+    pub(crate) fn open_line_ids(&self, project: ProjectId) -> Vec<u64> {
+        self.gate.open_lines(project)
+    }
+
+    /// Run `hook` with each line's id before it is offered, and send
+    /// `taken` each batch the quit's loop or a close takes, for tests.
+    #[cfg(test)]
+    pub(crate) fn watch_offers(
+        &self,
+        hook: super::gate::OfferHook,
+        taken: mpsc::Sender<super::gate::Took>,
+    ) {
+        *self
+            .gate
+            .before_offer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(hook);
+        *self
+            .gate
+            .taken
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(taken);
+    }
+
+    /// The most of the quit's jobs for `project` alive at once, for tests.
+    #[cfg(test)]
+    pub(crate) fn most_quit_jobs(&self, project: ProjectId) -> usize {
+        self.gate.most_quit_jobs(project)
     }
 
     /// How many lines wait to be written, for tests.
@@ -751,7 +563,7 @@ impl JournalQueue {
         }
         queue.draining = true;
         let batch: Vec<Queued> = queue.pending.drain(..).collect();
-        let running = Running::enter(gate, project, batch.len());
+        let running = Running::enter(gate, project, ids_of(&batch));
         queue.release_held(gate);
         drain_task(project, queue.folder.clone(), batch, running)
     }
@@ -769,7 +581,9 @@ fn drain_task(
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
-                let failures = write_batch(&folder, batch);
+                // Handed over before the task counts as ended, so a quit
+                // waiting for it says them (#4223).
+                let failures = running.gate.hand_over(write_batch(&folder, batch));
                 drop(running);
                 failures
             })
@@ -787,6 +601,7 @@ fn drain_task(
                 owner: Some(project),
                 lane,
                 failures,
+                kept: None,
             })
         },
     )
@@ -828,6 +643,11 @@ pub(crate) fn said_of(folder: &Path, journal: Journal, answer: Answer) -> Option
 
 /// Perform one stamped append and wait, bounded, for the sink's answer.
 fn append_now(item: Queued) -> Answer {
+    append_within(item, APPEND_WAIT)
+}
+
+/// [`append_now`], waiting at most `wait` for the answer.
+pub(super) fn append_within(item: Queued, wait: Duration) -> Answer {
     let Queued { issued, ports, .. } = item;
     let (answer, answered) = mpsc::channel();
     perform(
@@ -838,5 +658,5 @@ fn append_now(item: Queued) -> Answer {
             answer.send(done).ok();
         }),
     );
-    answered.recv_timeout(APPEND_WAIT)
+    answered.recv_timeout(wait)
 }
