@@ -1589,6 +1589,29 @@ jobs:
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_seam_tab_reads.sh
 
+      # Production call sites of the edit-tail wrappers and the slice 6 load
+      # wrappers (ADR-0006 "Consequences", #2704): an exact count per wrapper
+      # whose baseline may only shrink, also against the base; each slice 6
+      # area lowers it. Rules and blind spots live in the script. Hard gate.
+      # It also bounds, apart, the 5b/5c load wrappers
+      # (scripts/wrapper-call-sites-io-baseline.txt).
+      - name: Wrapper call-site count
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The base as in the core closure step.
+          base=HEAD^1
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            base="$BEFORE"
+          fi
+          bash scripts/check_wrapper_call_sites.sh --no-growth "$base"
+
+      - name: Wrapper call-site count controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_wrapper_call_sites.sh
+
       # `signex-app` cannot say `[lints] workspace = true` — cargo rejects
       # mixing inheritance with per-lint overrides, and that crate carries its
       # own `[lints.clippy] let_underscore_must_use` that the workspace
