@@ -373,11 +373,12 @@ a debug run takes about 0.35 s).
 
 The slow parts of a check run on several cores (#4138): the pour fills (one
 job per copper layer), the copper measured against the pours, and the
-question which copper a pour joins. `pcb-geom` and `signex-drc` name the jobs
+question which copper a pour joins; the keepout check, one job, runs beside
+the last two. `pcb-geom` and `signex-drc` name the jobs
 and start no thread (ADR-0006); the caller passes a `Workers`. The app's is
 `io_ports::cores`, for the window and `signex-cli` alike: one check uses up to
-the machine's cores but one, and checks that run together share its helper
-threads. A check borrows the helpers that are free and never waits for one.
+the machine's cores but one, and checks that run together, and the board
+view's fill and ratsnest job (#4139), share its helper threads. A check borrows the helpers that are free and never waits for one.
 `signex-batch` and `fix_drc` pass `OneWorker`. Results are put back in job
 order before findings are kept, so the report is the same with any number of
 workers. `SIGNEX_DRC_WORKERS=1` runs each of the app's checks on one core.

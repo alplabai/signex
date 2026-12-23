@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use pcb_geom::{
     BoardIndex, CheckedCopper, CopperItem, FillPlan, ItemRef, MissingFills, OneWorker, PointNm,
-    Rejected, Workers, ZoneFills, checked_copper, ratsnest_with_copper, zone_fills,
+    Rejected, Workers, ZoneFills, both_on, checked_copper, ratsnest_with_copper, zone_fills,
     zone_fills_after_on,
 };
 
@@ -187,10 +187,19 @@ fn check_parts(
     let fills = &parts.fills;
     let index = BoardIndex::build(board);
     let mut violations = parts.pairs.clone();
-    let pours = super::pours::pour_violations(board, fills.iter(), &items, &no_net, workers);
-    violations.extend(pours);
-    violations.extend(unconnected(board, &items, &index, fills, workers));
-    let keepouts = super::keepout::check(board);
+    // The keepout check is one job, so it runs beside the two that split.
+    let (of_copper, keepouts) = both_on(
+        workers,
+        || {
+            let fills_of = fills.iter();
+            let mut found =
+                super::pours::pour_violations(board, fills_of, &items, &no_net, workers);
+            found.extend(unconnected(board, &items, &index, fills, workers));
+            found
+        },
+        || super::keepout::check(board),
+    );
+    violations.extend(of_copper);
     violations.extend(keepouts.violations);
     violations.extend(super::limits::violations(board, rules));
     let (hole_findings, unread_holes) = super::holes::violations(board, rules);

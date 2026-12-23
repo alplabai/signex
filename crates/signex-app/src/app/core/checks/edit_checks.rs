@@ -115,7 +115,7 @@ impl EditChecks {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
-    use signex_drc_dsl::hermetic::check_report_after;
+    use signex_drc::BodyModels;
 
     use super::*;
 
@@ -134,13 +134,13 @@ mod tests {
     fn check(path: &str, clearance: f64, warnings: Vec<String>) -> Arc<CheckedBoard> {
         let board = board(clearance);
         let rules = rules(&board);
-        let en_us = signex_i18n::I18n::en_us();
         let one = &signex_drc::OneWorker;
-        let checked =
-            check_report_after(None, &board, &rules, path, &*en_us, one).expect("a check");
+        let ran =
+            signex_drc::run_after(None, &board, &rules, &BodyModels::new(), one).expect("a check");
         let checked = CheckedReport {
             report: CheckReport::new("drc", vec![], vec![], vec![], warnings),
-            ..checked
+            parts: ran.parts,
+            scope: ran.scope,
         };
         Arc::new(CheckedBoard::new(Path::new(path), &rules, board, checked))
     }

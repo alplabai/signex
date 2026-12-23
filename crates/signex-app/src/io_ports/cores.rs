@@ -1,11 +1,12 @@
-//! The helper threads the shell lends to checks (#4138): one budget for every
-//! check that runs at the same time. They are shell-own (ADR-0006, "One IO
-//! path"); what they run is pure and names no thread.
+//! The helper threads the shell lends to checks (#4138) and to the board
+//! view's fill and ratsnest job (#4139): one budget for all that run at the
+//! same time. They are shell-own (ADR-0006, "One IO path"); what they run is
+//! pure and names no thread.
 //!
 //! A check never waits for a helper. It runs its jobs on its own thread and
 //! borrows the helpers that are free, so two checks share them and neither
-//! can block the other. Each check's own thread, and the board view's fill
-//! and ratsnest job, come on top of the budget.
+//! can block the other. The own thread of each check and of the board job
+//! comes on top of the budget.
 
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -23,7 +24,7 @@ static CHECKS: LazyLock<Cores> = LazyLock::new(|| {
     Cores::new(asked.unwrap_or_else(spare))
 });
 
-/// The workers every check of this process shares.
+/// The workers every check and board job of this process shares.
 pub(crate) fn checks() -> &'static Cores {
     &CHECKS
 }

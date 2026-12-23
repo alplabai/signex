@@ -3,7 +3,7 @@
 //! many there are (ADR-0006), so this crate starts none.
 
 use std::collections::BTreeMap;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 /// Runs independent jobs, one after the other or at the same time.
 pub trait Workers: Sync {
@@ -31,6 +31,28 @@ pub fn results_on<T: Send>(
     (0..count)
         .map(|at| done.remove(&at).unwrap_or_else(|| job(at)))
         .collect()
+}
+
+/// What `first` and `second` give, run at the same time where `workers` can.
+/// Either may run jobs on `workers` itself. As in [`results_on`], a job
+/// `workers` left out is run here.
+pub fn both_on<A: Send + Sync, B: Send + Sync>(
+    workers: &dyn Workers,
+    first: impl Fn() -> A + Sync,
+    second: impl Fn() -> B + Sync,
+) -> (A, B) {
+    let (a, b) = (OnceLock::new(), OnceLock::new());
+    workers.run(2, &|at| {
+        if at == 0 {
+            a.get_or_init(&first);
+        } else {
+            b.get_or_init(&second);
+        }
+    });
+    (
+        a.into_inner().unwrap_or_else(first),
+        b.into_inner().unwrap_or_else(second),
+    )
 }
 
 /// Runs every job on the calling thread, in order: the reference the other
