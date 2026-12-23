@@ -20,10 +20,11 @@ Each release section is authored **before** the `vX.Y.Z` tag is created, so the 
 
 ## [26.12.2] — 2026-12-23
 
-> **Warning: eight stock footprints were drawn mirrored before 0.0.2.** The stock multi-pad footprints SOIC-8, SOIC-14, SOIC-16, QFN-16, SOT-23, Crystal-3225-4Pad, PinHeader-2x05-P2.54mm and PinHeader-2x10-P2.54mm placed their pads mirrored, and a board keeps the pads it placed.
+> **Warning: a board made with one of eight stock footprints does not fit the part.** The stock footprints SOIC-8, SOIC-14, SOIC-16, QFN-16, SOT-23, Crystal-3225-4Pad, PinHeader-2x05-P2.54mm and PinHeader-2x10-P2.54mm were drawn mirrored at footprint version 0.0.1, so they put the part's pins on the wrong pads, and a board keeps the pads it placed. 0.0.1 and 0.0.2 are the footprints' own versions, not Signex releases. Signex v1.0.0-rc.1 to v26.12.1 shipped the mirrored footprints: SOIC-8 and QFN-16 from v1.0.0-rc.1, SOT-23 from v26.11.1, the other five from v26.12.0. They are now drawn as seen from the top, at footprint version 0.0.2.
 >
-> - **A board already designed:** replace each such footprint with the 0.0.2 one. Update PCB offers it for a part that has a library reference; a part without a library reference needs its footprint replaced by hand. The new DRC caution names each affected part.
-> - **A board already ordered:** check each of these parts against its datasheet before assembly.
+> - **A board already designed:** Update PCB lists each such part as another library version, not ticked: tick the row, then execute. A part without a library reference: replace its footprint by hand.
+> - **A board already ordered:** Do not fit these parts. The footprint is mirrored, and power can reach the wrong pins. Run DRC on the board file to see which parts are affected. DRC does not find copies given another name, or footprints whose pads were moved by hand, so check those by eye.
+> - **A copy in your own library:** a copy of one of these footprints made before this release stays mirrored and gets no Update PCB row. Redraw it in place, then replace the footprint.
 
 The design check does not yet find shorts made by a solid copper zone; use a pour, or check the Gerbers before ordering.
 
