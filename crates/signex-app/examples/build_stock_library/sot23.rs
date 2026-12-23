@@ -9,8 +9,9 @@
 //!
 //! Not verified against JEDEC TO-236; held for a drawing check (#2479).
 //!
-//! Pin 1 is bottom left, pin 2 bottom right, pin 3 top centre (y up), the
-//! pinout of the stock bipolar (B, E, C) and MOSFET (G, S, D) symbols.
+//! Seen from the top, pin 1 is bottom left, pin 2 bottom right and pin 3
+//! top centre, counter-clockwise as on the real part: the pinout of the
+//! stock bipolar (B, E, C) and MOSFET (G, S, D) symbols.
 
 use signex_library::primitive::footprint::{Footprint, FpGraphic, FpGraphicKind, Polygon};
 use signex_sketch::SketchData;
@@ -50,10 +51,11 @@ pub fn build(ids: &StockIds) -> Footprint {
     sketch.parameters.insert("body_w", "2.9mm");
     sketch.parameters.insert("body_h", "1.3mm");
 
+    // The footprint frame's +y is down (docs/LIBRARY_FORMAT.md §4).
     let pads = [
-        ("1", "-pad_pitch", "-row_half"),
-        ("2", "pad_pitch", "-row_half"),
-        ("3", "0mm", "row_half"),
+        ("1", "-pad_pitch", "row_half"),
+        ("2", "pad_pitch", "row_half"),
+        ("3", "0mm", "-row_half"),
     ];
     for (label, x, y) in pads {
         let e = smd_pad(

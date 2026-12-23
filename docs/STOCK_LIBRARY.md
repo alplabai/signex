@@ -286,9 +286,12 @@ Both header series:
 | Pitch | 2.54 (and 2.54 between rows) |
 | Housing | 2.54 per contact along the row, 2.54 deep per row (5.08 for two rows), 2.54 high |
 
-A single row runs down the Y axis with pin 1 on top; a dual row numbers
-pins 1 and 2 on the top row (odd left, even right), as the `Conn_2xN`
-symbols do. The 1x07 and 1x09 lands have no row.
+The footprint frame is +Y down, seen from the top (`LIBRARY_FORMAT.md`
+§4). A single row runs along the Y axis with pin 1 at the +Y end, the
+bottom seen from the top, marked by its square pad. A dual row numbers pins
+1 and 2 on the top row seen from the top (odd left, even right), as the
+`Conn_2xN` symbols do, so pin 3 is under pin 1. The 1x07 and 1x09 lands
+have no row.
 
 ### Screw terminals 1x02, 1x03 (5.08 mm)
 
@@ -308,9 +311,12 @@ symbols do. The 1x07 and 1x09 lands have no row.
 | Body | 5.08 per way long (10.16, 15.24), 10.25 deep, 14.00 high |
 | Pin row | 4.90 from the rear face, 5.35 from the wire-entry face |
 
-The origin is the body centre, so the pin row sits 0.225 mm off it; the
-wire entry faces -Y and pin 1 is on the left seen from the wire side. The
-0.60 mm interlock tab on one end of the body is left out of the courtyard.
+The origin is the body centre, so the pin row sits 0.225 mm off it, toward
++Y and the rear face. In the footprint frame +Y is down, seen from the top
+(`LIBRARY_FORMAT.md` §4): the wire entry faces -Y, the top edge seen from
+the top, and pin 1, the square pad, is at -X, on the left seen from the
+top. The 0.60 mm interlock tab on one end of the body is left out of the
+courtyard.
 
 ### Crystal, HC-49/US SMD (the crystal's default)
 
@@ -347,7 +353,9 @@ pins 1 and 2.
 | Height | 0.80 maximum |
 
 Seen from the top, pad 1 is bottom left, 2 bottom right, 3 top right and 4
-top left. The crystal sits between pads 1 and 3; pads 2 and 4 are the lid
+top left, counter-clockwise; in the file (+Y down) pads 1 and 2 are at
++0.875 and pads 3 and 4 at -0.875. The crystal sits between pads 1 and 3,
+on one diagonal; pads 2 and 4 are the lid
 (GND). `STOCK-Crystal` offers this land as an alternate footprint whose
 binding maps the symbol's pin 2 to pad 3 (pin 1 stays on pad 1), so pads 2
 and 4 carry no symbol pin; tie them to ground on the board as the maker
@@ -372,3 +380,20 @@ The ids of SOIC-14/16 and the headers were reserved while the lands were
 held and keep their values; the screw terminal and crystal ids are new. The
 committed files under `assets/stock-library/` (the new `.snxfpt` files and
 the rows in `Stock.snxlib`) come from the generator with `--force`.
+
+## Multi-pad lands are drawn as seen from the top (0.0.2)
+
+The footprint frame is +Y down, seen from the top (`LIBRARY_FORMAT.md` §4).
+SOIC-8, SOIC-14, SOIC-16, QFN-16, SOT-23, Crystal-3225-4Pad and the two
+dual-row headers had been drawn with +Y up, so their pads reached the board
+and the Gerber mirrored. They are redrawn with the same ids and pad sizes:
+the IC rings, SOT-23 and the 3225 crystal number counter-clockwise seen
+from the top, and the dual-row headers start at the top left. These eight
+footprints, and the rows they are the default of, are at version 0.0.2;
+every other land stays at 0.0.1. A board keeps the pads it placed: Update
+PCB lists a linked part on one of these lands as another library version,
+unticked, and replaces it only when that row is ticked.
+
+`regression::stock_land_orientation` checks every stock land with more than
+two pads against its declared kind (ring, two-row zigzag or single row), and
+places SOIC-8, SOT-23 and PinHeader-2x05 through File ▸ Fabrication Outputs.
