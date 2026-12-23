@@ -41,6 +41,7 @@ fn a_later_line_of_another_project_does_not_release_the_wait() {
             "Save it",
             Ok::<_, Infallible>(None),
             &mark_p,
+            || super::summary::read_edits_in(&dir),
         )
     });
     std::thread::sleep(Duration::from_millis(300));

@@ -30,6 +30,7 @@ pub(crate) mod board_tools;
 // #2793: the BOM Studio page tab.
 pub(crate) mod bom_tab;
 mod bootstrap;
+pub(crate) use bootstrap::standalone_journal::{read_access_journal, read_edit_journal};
 pub(crate) mod branch_checkout;
 pub(crate) mod channel_view;
 pub(crate) mod command;

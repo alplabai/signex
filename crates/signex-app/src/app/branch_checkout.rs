@@ -558,7 +558,8 @@ fn agent_during_checkout(message: &AgentMsg) -> DuringCheckout {
         | AgentMsg::ConnectionClosed { .. }
         | AgentMsg::ApprovalTimedOut { .. }
         | AgentMsg::AnswerGuardEnded { .. }
-        | AgentMsg::JournalDrained { .. } => DuringCheckout::Hold,
+        | AgentMsg::JournalDrained { .. }
+        | AgentMsg::AdmissionJournalFlushedAtClose { .. } => DuringCheckout::Hold,
         // An approval runs the waiting request; the person answers again
         // once the checkout is done.
         AgentMsg::EditReadsLoaded(_)
