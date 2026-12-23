@@ -274,7 +274,7 @@ To come back later use **File ▸ Open…** or **File ▸ Open Recent**.
     active layer. **Layers panel** opens the panel. The `+` and `-` keys
     (**View ▸ Next Layer** and **Previous Layer**) step the layer too.
   - **Grid:** pick 0.100, 0.250, 0.500 or 1.270 mm, or type a pitch in mm
-    into **Custom…** and press Enter (a pitch under 0.05 mm is refused and
+    into **Custom…** and press Enter (a pitch under 0.025 mm is refused and
     shows red; a board saved with a finer grid keeps it). **Snap to grid** switches snapping; **Grids…** opens the
     board's grid settings in Properties.
   - **Unrouted connections:** each net with what it still has to join, for

@@ -347,10 +347,10 @@ fn set_pcb_grid_in_effect(app: &mut Signex, mm: f32) {
     });
 }
 
-/// The finest grid step a board takes, 0.05 mm: routing between fine-pitch
-/// pins needs no finer one. A board saved with a finer one keeps it until
-/// its grid is changed.
-const BOARD_GRID_MIN_NM: i64 = 50_000;
+/// The finest grid step a board takes, 0.025 mm, so 1 mil (0.0254 mm) is
+/// taken too. A board saved with a finer one keeps it until its grid is
+/// changed.
+const BOARD_GRID_MIN_NM: i64 = 25_000;
 
 fn board_grid_step(mm: f64) -> Option<f64> {
     pcb_geom::mm_to_nm(mm, "grid step")

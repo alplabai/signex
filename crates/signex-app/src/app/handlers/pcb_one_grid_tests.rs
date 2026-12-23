@@ -566,23 +566,23 @@ fn a_custom_pitch_too_small_to_store_is_refused() {
 fn a_step_finer_than_a_board_takes_says_the_minimum() {
     let _ = crate::diagnostics::init_logging();
     let typed = |rig: &mut Rig| {
-        rig.panel(PcbBoardMsg::GridStepTyped("0.03".into()));
+        rig.panel(PcbBoardMsg::GridStepTyped("0.02".into()));
         rig.panel(PcbBoardMsg::GridStepSubmitted);
     };
     let popover = |rig: &mut Rig| {
         rig.open_popover();
-        rig.popover(BoardPopoverEvent::CustomGridEdited("0.03".into()));
+        rig.popover(BoardPopoverEvent::CustomGridEdited("0.02".into()));
         rig.popover(BoardPopoverEvent::CustomGridSubmitted);
     };
     let fast_grid = |rig: &mut Rig| {
-        rig.app.ui_state.fast_grids_mm = [0.025, 2.54];
+        rig.app.ui_state.fast_grids_mm = [0.02, 2.54];
         rig.run("fast_grid_1");
     };
     let refusals = |rig: &Rig| {
         let lines = &rig.app.document_view.panel_ctx.diagnostics;
         lines
             .iter()
-            .filter(|e| e.message.contains("0.05 mm"))
+            .filter(|e| e.message.contains("0.025 mm"))
             .count()
     };
     let mut rig = rig();
@@ -603,7 +603,7 @@ fn a_step_finer_than_a_board_takes_says_the_minimum() {
 #[test]
 fn the_fast_grid_cycle_passes_over_a_step_the_board_refuses() {
     let mut rig = rig();
-    rig.app.ui_state.fast_grids_mm = [0.025, 2.54];
+    rig.app.ui_state.fast_grids_mm = [0.02, 2.54];
     rig.run("cycle_fast_grid");
     assert_eq!(rig.status(), 2.54);
 }
