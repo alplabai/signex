@@ -599,8 +599,8 @@ Each is listed in `DrcReport::stale_stock_lands` and is a caution
 (`NoteLevel::Caution`), not a gap: `is_clean()` stays true, the check report
 (Validate in the app and headless, `check_drc`) lists `DRC: footprint <designator>
 has the mirrored stock land <land> from before 0.0.2. Replace the footprint:
-...` in `warnings` without making the run incomplete (`check_drc`'s
-answer keeps `incomplete: false`), Validate counts it as a warning and
+...` in `warnings` without making the run incomplete (it never sets
+`check_drc`'s `incomplete` by itself), Validate counts it as a warning and
 passes, and Run DRC's Messages say the same line as a warning, on a clean
 run too. Update PCB offers the replacement for a part with a library
 reference; a part without one is replaced by hand.

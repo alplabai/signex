@@ -233,9 +233,10 @@ fn run_drc_and_check_drc_name_an_old_mirrored_stock_land() {
     };
     let warnings = listed("warnings");
     assert_eq!(warnings.len(), 1, "{report}");
-    // A caution, not a gap: the answer lists it in `warnings` only and
-    // the run stays complete.
-    assert_eq!(report["incomplete"], Value::Bool(false), "{report}");
+    // That it is a caution, not a gap, is not in the JSON (`cautions` and
+    // `gaps` are not serialised, and this board's rules already make the
+    // run incomplete): signex-drc's
+    // `an_old_land_caution_leaves_the_run_clean_and_validate_passing` pins it.
     let shown = logged[0].1.trim_end_matches("...");
     assert!(warnings[0].starts_with(shown), "{report}");
 }
