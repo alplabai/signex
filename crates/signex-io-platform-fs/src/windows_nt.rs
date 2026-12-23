@@ -13,8 +13,9 @@ use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _};
 
 use windows_sys::Wdk::Foundation::OBJECT_ATTRIBUTES;
 use windows_sys::Wdk::Storage::FileSystem::{
-    FILE_OPEN_REPARSE_POINT, FILE_RENAME_INFORMATION, FILE_SYNCHRONOUS_IO_NONALERT,
-    FileRenameInformation, NtCreateFile, NtSetInformationFile,
+    FILE_OPEN_REPARSE_POINT, FILE_RENAME_INFORMATION, FILE_RENAME_POSIX_SEMANTICS,
+    FILE_RENAME_REPLACE_IF_EXISTS, FILE_SYNCHRONOUS_IO_NONALERT, FileRenameInformation,
+    FileRenameInformationEx, NtCreateFile, NtSetInformationFile,
 };
 use windows_sys::Win32::Foundation::{
     HANDLE, OBJ_CASE_INSENSITIVE, RtlNtStatusToDosError, UNICODE_STRING,
@@ -122,8 +123,38 @@ pub(crate) fn open_in(dir: &File, name: &OsStr, how: How) -> io::Result<Opened> 
 /// relative to that handle, replacing a file there only when `replace`.
 /// The handle needs `DELETE` access. Without `replace`, a file at the name
 /// is `ERROR_ALREADY_EXISTS`.
+///
+/// A replace uses POSIX semantics where the file system has them, so a
+/// file at the name that a reader holds open (sharing delete) is still
+/// replaced, as on Unix; elsewhere (FAT, an older system) the plain replace.
 pub(crate) fn rename_in(file: &File, dir: &File, name: &OsStr, replace: bool) -> io::Result<()> {
     let wide = plain_name(name)?;
+    if !replace {
+        return set_name(file, dir, &wide, Rename::Plain { replace: false });
+    }
+    let posix = FILE_RENAME_REPLACE_IF_EXISTS | FILE_RENAME_POSIX_SEMANTICS;
+    match set_name(file, dir, &wide, Rename::Ex { flags: posix }) {
+        Err(error) if no_posix_rename(&error) => {
+            set_name(file, dir, &wide, Rename::Plain { replace: true })
+        }
+        renamed => renamed,
+    }
+}
+
+/// `ERROR_INVALID_PARAMETER`, `ERROR_NOT_SUPPORTED` or
+/// `ERROR_INVALID_FUNCTION`: no `FileRenameInformationEx` there.
+fn no_posix_rename(error: &io::Error) -> bool {
+    matches!(error.raw_os_error(), Some(87 | 50 | 1))
+}
+
+/// Which rename information class a rename sets.
+#[derive(Clone, Copy)]
+enum Rename {
+    Plain { replace: bool },
+    Ex { flags: u32 },
+}
+
+fn set_name(file: &File, dir: &File, wide: &[u16], how: Rename) -> io::Result<()> {
     let name_bytes = u32::try_from(wide.len() * 2).map_err(io::Error::other)?;
     let offset = std::mem::offset_of!(FILE_RENAME_INFORMATION, FileName);
     // The name runs past the struct's one-element array; u64 words keep the
@@ -135,7 +166,10 @@ pub(crate) fn rename_in(file: &File, dir: &File, name: &OsStr, replace: bool) ->
     // large enough for its fixed part and `wide.len() + 1` UTF-16 units from
     // `FileName` on.
     unsafe {
-        (*info).Anonymous.ReplaceIfExists = replace;
+        match how {
+            Rename::Plain { replace } => (*info).Anonymous.ReplaceIfExists = replace,
+            Rename::Ex { flags } => (*info).Anonymous.Flags = flags,
+        }
         (*info).RootDirectory = dir.as_raw_handle() as HANDLE;
         (*info).FileNameLength = name_bytes;
         std::ptr::copy_nonoverlapping(
@@ -154,7 +188,10 @@ pub(crate) fn rename_in(file: &File, dir: &File, name: &OsStr, replace: bool) ->
             &raw mut status_block,
             buffer.as_ptr().cast(),
             bytes,
-            FileRenameInformation,
+            match how {
+                Rename::Plain { .. } => FileRenameInformation,
+                Rename::Ex { .. } => FileRenameInformationEx,
+            },
         )
     };
     if status < 0 {

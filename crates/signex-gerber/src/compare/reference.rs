@@ -15,8 +15,8 @@ const REFERENCE_NAME: &str = "compare";
 
 /// The board's images read back; `Ok(None)` when the exporter refuses the
 /// board for another reason (no outline), and the refusal when a pour's
-/// fill could not be computed (#4012): images without that pour's copper
-/// are no reference.
+/// fill could not be computed (#4012) or a solid zone's outline could not be
+/// converted (#4211): images without that copper are no reference.
 pub(super) fn of_board(board: &PcbBoard) -> Result<Option<Package>, CompareRefusal> {
     // Every output off but the images and the drill files. Starting from
     // `all` keeps this compiling when an output kind is added.
@@ -29,6 +29,9 @@ pub(super) fn of_board(board: &PcbBoard) -> Result<Option<Package>, CompareRefus
         Ok(set) => set,
         Err(FabError::PourFillsFailed(failed)) => {
             return Err(CompareRefusal::PourFillsFailed(failed));
+        }
+        Err(FabError::ZoneOutlinesFailed(failed)) => {
+            return Err(CompareRefusal::ZoneOutlinesFailed(failed));
         }
         Err(_) => return Ok(None),
     };
