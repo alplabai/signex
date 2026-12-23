@@ -138,8 +138,9 @@ fn an_old_mirrored_stock_land_names_the_footprint_and_the_land() {
     assert_eq!(
         en_us(notes::stale_stock_land("U3", "SOIC-8")),
         "DRC: footprint U3 has the mirrored stock land SOIC-8 from before 0.0.2. \
-         Replace the footprint: Update PCB offers it for a part with a library reference; \
-         otherwise replace it by hand."
+         For a part from the Stock library, Update PCB offers the new footprint. \
+         A copy in your own library is still mirrored: copy it again from Stock or \
+         redraw it, then replace the footprint."
     );
 }
 
