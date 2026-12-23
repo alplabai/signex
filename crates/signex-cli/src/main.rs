@@ -1,6 +1,7 @@
 //! `signex-cli`: thin entry over the library; see `docs/CLI.md`.
 
 use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use signex_cli::cli::{self, Invocation, USAGE};
@@ -47,8 +48,12 @@ fn main() -> ExitCode {
             }
         }
         Ok(Invocation::AgentLog(project, which)) => {
+            let folder = match journal_folder(&project) {
+                Ok(folder) => folder,
+                Err(error) => return fail(&error),
+            };
             let mut out = io::stdout().lock();
-            match agent_log::run(&project, which, &mut out, &mut io::stderr().lock()) {
+            match agent_log::run(&folder, which, &mut out, &mut io::stderr().lock()) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => fail(&error),
             }
@@ -87,6 +92,26 @@ fn check_listing(command: &cli::library::LibraryCommand) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The project folder `agent-log` reads: `project` when it is a folder, a
+/// project file's folder otherwise, as the file system names it. A path
+/// that does not exist is an error and never falls back to its parent. The
+/// look at the path is this shell's IO; the read goes through the port.
+fn journal_folder(project: &Path) -> Result<PathBuf, String> {
+    let is_folder = std::fs::metadata(project)
+        .map_err(|error| format!("{}: {error}", project.display()))?
+        .is_dir();
+    let folder = if is_folder {
+        project.to_path_buf()
+    } else {
+        project
+            .parent()
+            .filter(|dir| !dir.as_os_str().is_empty())
+            .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
+    };
+    signex_cli::confine::canonical(&folder)
+        .map_err(|error| format!("{}: {error}", folder.display()))
 }
 
 fn print_line(text: &str) -> ExitCode {

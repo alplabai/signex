@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use signex_io::{BindEpoch, Failure, StoreKey};
 use signex_io_native::{
     NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink, NativeRoots,
     ScopedFs,
@@ -15,7 +16,24 @@ use super::PortSet;
 /// The native document store, artifact sink, journal sink, journal reader
 /// and root store over one set of held roots.
 pub fn native_ports() -> PortSet {
+    ports_over(Arc::new(ScopedFs::default()))
+}
+
+/// [`native_ports`] holding the one folder `root`, bound here before the
+/// core starts (ADR-0006 N12: confine roots are configurator input), and
+/// the epoch of that bind. For a standalone read of a journal in it; no
+/// later bind is made through these ports by that read.
+///
+/// # Errors
+///
+/// The store's failure when the folder cannot be held.
+pub(crate) fn native_ports_holding(root: StoreKey) -> Result<(PortSet, BindEpoch), Failure> {
     let held = Arc::new(ScopedFs::default());
+    let epoch = held.bind(root).map_err(|refused| refused.failure)?;
+    Ok((ports_over(held), epoch))
+}
+
+fn ports_over(held: Arc<ScopedFs>) -> PortSet {
     PortSet::default()
         .with_document_store(Box::new(NativeDocumentStore::new(Arc::clone(&held))))
         .with_artifact_sink(Box::new(NativeArtifactSink::new(Arc::clone(&held))))

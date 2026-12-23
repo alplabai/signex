@@ -1,12 +1,15 @@
 //! `signex-cli agent-log <project> [--access]` (#2253): print a project's agent
-//! journal as a table. Read-only: it opens the journal without following a
-//! link, skips a partial last line and lines of a newer version, and says so
-//! on standard error; it never writes anything. See `docs/AGENT_JOURNALS.md`.
+//! journal as a table. Read-only: the journal is read through the journal
+//! reader port under a bind of the project folder alone and an agent's read
+//! stamp of that one journal (`signex_app::headless::read_agent_edits`). A
+//! partial last line and lines of a newer version are skipped and said on
+//! standard error; nothing is written. See `docs/AGENT_JOURNALS.md`.
 
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use signex_app::headless::agent_journal::{AccessEntry, EditEntry, Journal, read_journal};
+use signex_app::headless::agent_journal::{AccessEntry, EditEntry, Journal};
+use signex_app::headless::{read_agent_access, read_agent_edits};
 
 /// Which journal to print.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,38 +18,26 @@ pub enum Which {
     Access,
 }
 
-/// The folder whose `.signex/` holds the journals: the project's folder, given
-/// as the `.snxprj` or as the folder itself.
-fn journal_dir(project: &Path) -> PathBuf {
-    if project.is_dir() {
-        return project.to_path_buf();
-    }
-    project
-        .parent()
-        .filter(|dir| !dir.as_os_str().is_empty())
-        .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
-}
-
-/// Print the journal to `out`; what the reader skipped goes to `problems`.
+/// Print the journal of the project folder `folder` to `out`; what the
+/// reader skipped goes to `problems`.
 pub fn run(
-    project: &Path,
+    folder: &Path,
     which: Which,
     out: &mut impl Write,
     problems: &mut impl Write,
 ) -> Result<(), String> {
-    let dir = journal_dir(project);
     let journal = match which {
         Which::Edits => Journal::Edits,
         Which::Access => Journal::Access,
     };
-    let path = dir.join(".signex").join(journal.file_name());
+    let path = folder.join(".signex").join(journal.file_name());
     let (table, skipped) = match which {
         Which::Edits => {
-            let report = read_journal::<EditEntry>(&path)?;
+            let report = read_agent_edits(folder)?;
             (edits_table(&report.entries), report.problems(&path))
         }
         Which::Access => {
-            let report = read_journal::<AccessEntry>(&path)?;
+            let report = read_agent_access(folder)?;
             (access_table(&report.entries), report.problems(&path))
         }
     };

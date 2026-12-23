@@ -45,6 +45,30 @@ use crate::keymap::AppCommandId;
 
 pub use signex_notebook::cell::TrustAnswers as CellTrustAnswers;
 
+/// `signex-cli agent-log`: the edit journal of the project folder `folder`,
+/// read with no app booted, under a bind of that folder alone and an
+/// agent's read stamp of that journal alone; nothing is written.
+///
+/// # Errors
+///
+/// Why the journal could not be read, naming its path.
+pub fn read_agent_edits(
+    folder: &std::path::Path,
+) -> Result<agent_journal::Report<agent_journal::EditEntry>, String> {
+    crate::app::read_edit_journal(folder)
+}
+
+/// [`read_agent_edits`] for the access journal.
+///
+/// # Errors
+///
+/// Why the journal could not be read, naming its path.
+pub fn read_agent_access(
+    folder: &std::path::Path,
+) -> Result<agent_journal::Report<agent_journal::AccessEntry>, String> {
+    crate::app::read_access_journal(folder)
+}
+
 /// The person's kept answers for running Python cells (Preferences ▸
 /// Notebook), read from their own `prefs.json` past the throwaway config
 /// root (the read-only carve-out of [`crate::config_root::user_config_root`]).

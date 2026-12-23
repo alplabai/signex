@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, mpsc};
 use std::time::Duration;
 
-use signex_io::{JournalKind, JournalRead};
+use signex_io::{JournalKind, JournalRead, StoreKey};
 
 use super::append::Journal;
 use super::said::{UNREACHABLE, read_failure_words, unread};
@@ -59,25 +59,55 @@ impl ClosingRead {
     }
 }
 
-/// A read of a project's edit journal, stamped, to be performed in a job.
+/// A read of one of a project's journals, stamped, to be performed in a
+/// job.
 pub(crate) struct AdmittedRead {
     ports: Arc<InstalledPorts>,
     admitted: Admitted,
     read: JournalRead,
     folder: PathBuf,
+    journal: Journal,
 }
 
 impl AdmittedRead {
+    /// The read of `journal` in `folder`, whose project's root is `root`,
+    /// under the stamp `admitted`, through `ports`.
+    pub(crate) fn new(
+        ports: Arc<InstalledPorts>,
+        admitted: Admitted,
+        root: StoreKey,
+        folder: &Path,
+        journal: Journal,
+    ) -> Self {
+        Self {
+            ports,
+            admitted,
+            read: JournalRead {
+                project: root,
+                kind: journal.kind(),
+            },
+            folder: folder.to_path_buf(),
+            journal,
+        }
+    }
+
+    /// The stamp it is performed under.
+    #[cfg(test)]
+    pub(crate) fn admitted(&self) -> &Admitted {
+        &self.admitted
+    }
+
     /// Perform the read and wait for its answer (bounded for an answer
     /// kept, as every performed effect is).
-    fn run(self) -> ReadAnswer {
+    pub(crate) fn run(self) -> ReadAnswer {
         let Self {
             ports,
             admitted,
             read,
             folder,
+            journal,
         } = self;
-        let unread = |why: &str| unread(&folder, Journal::Edits, why);
+        let unread = |why: &str| unread(&folder, journal, why);
         let done = Performer::within(&ports, admitted, |performer| {
             performer.perform(Effect::ReadJournal(read))
         });
@@ -278,13 +308,11 @@ fn admit_read(app: &Signex, project: ProjectId, folder: &Path) -> Result<Admitte
             NotAdmitted::Scope(_) => refused(UNREACHABLE),
             other => refused(&format!("it was not admitted: {other}")),
         })?;
-    Ok(AdmittedRead {
+    Ok(AdmittedRead::new(
         ports,
         admitted,
-        read: JournalRead {
-            project: root,
-            kind: JournalKind::Edits,
-        },
-        folder: folder.to_path_buf(),
-    })
+        root,
+        folder,
+        Journal::Edits,
+    ))
 }

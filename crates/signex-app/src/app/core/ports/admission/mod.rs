@@ -15,6 +15,7 @@ mod journal_grant;
 mod journal_read_grant;
 mod root_grants;
 mod stamp;
+mod standalone_read;
 mod tickets;
 
 use signex_commands::admission::{
