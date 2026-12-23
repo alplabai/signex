@@ -171,8 +171,9 @@ appends once more.
 The direct writer the app used before S4 (`append_line`, `rotate.rs` and the
 write half of `safe_fs.rs`) is removed (maintainer decision, 2026-12-21);
 its tests run against the adapter now (`app/agent/journal/tests/`, through
-the `NativeJournalSink` the app installs). The read-only `.signex/` handle
-(`safe_fs.rs`) stays for the reader until the reads move to a port.
+the `NativeJournalSink` the app installs). The direct reader and its
+read-only `.signex/` handle (`read_journal`, `safe_fs.rs`) are removed in
+S5a: journals are read through the `JournalReader` port (see "Reading").
 
 Two processes (a window and a headless run) append safely: the lock is the
 operating system's, so it holds across processes, and the #1924 project hold
@@ -200,10 +201,26 @@ history while the journals are kept in git; with git off they are discarded.
 
 ## Reading
 
-`read_journal` skips a trailing partial line, a line of a newer `v` and a whole
-line that is not an entry, and reports each (`Report::problems`). It opens the
-file the same safe way. `signex-cli agent-log <project> [--access]` prints the
-table and the problems on standard error; it writes nothing.
+A journal is read through the `JournalReader` port (IO grant series S5a)
+under a journal read stamp only admission makes (`admit_journal_read`): it
+reaches the project's root alone, tied to its bind, and issues a read of
+that project's one journal and nothing else. The adapter
+(`NativeJournalReader`) opens the file as the append does (no link at
+`.signex` or at the name, one link only, a regular file) and reads it whole,
+capped at 512 MiB. A missing `.signex` or journal is the empty journal; a
+journal that cannot be read is a refusal, never the empty journal. The bytes
+are parsed in `journal/read.rs` (`report`): a trailing partial line, a line
+of a newer `v` and a whole line that is not an entry are skipped, and each
+is reported (`Report::problems`).
+
+The readers are the commit message summary (below) and `signex-cli agent-log
+<project> [--access]`, which prints the table and the problems on standard
+error. `agent-log` binds, at its start, the one project folder named on the
+command line and reads as an agent for the local user: it binds no other
+folder, writes nothing (no `.signex`, no lock file, no journal line) and
+journals nothing. A path that does not exist exits 2 and never falls back to
+the parent folder; a folder that cannot be bound safely, a link and a
+journal over the cap exit 2 with the reason (`docs/CLI.md`).
 
 ## Who writes
 
@@ -363,7 +380,7 @@ untouched, so an old project re-saves byte-identical and the format token
 | Setting | Default | Meaning |
 |---|---|---|
 | `keep_in_git` | on | off adds `.signex/agent-*.jsonl` to the managed `.gitignore` block |
-| `summarise_in_commit` | off | stored only; the commit body is a later change |
+| `summarise_in_commit` | off | on lists the agent edits in a save commit's body (see "Commit message summary") |
 | `max_lines` | 10,000 | lines per journal, 100 to 1,000,000 |
 
 The `.gitignore` block follows `keep_in_git` when the project is saved, not when
@@ -425,6 +442,17 @@ message is byte for byte what it was.
   the plain message is used and Messages says so. A journal or a last-commit
   time that cannot be read (or lines the reader skipped) is said in Messages;
   the commit is still made, with the plain message.
+- **How the journal is read.** Through the `JournalReader` port (see
+  "Reading"), under a read stamp for the window's person and the project's
+  bind. While the project's bind is running, its summarised commits wait in
+  the queue, in order, until it answers. When the project closes with
+  summarised commits left, the close reads the edit journal once for them,
+  within the close's 10 seconds and before the folder is released; those
+  commits use that answer. A project with no bind, a refused rebind, a read
+  that did not finish in time or a read refused by the adapter gives the
+  commit its plain message and a Messages warning, reason first. At quit
+  nothing waits: a commit with no read yet goes out with the plain message
+  and the warning.
 - **Known gaps.** The comparison is in whole seconds, strictly after the last
   commit's second, so an edit made in that same second after the commit is not
   listed (the other choice lists an edit twice). A clock stepped backwards hides
