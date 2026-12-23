@@ -45,7 +45,7 @@ pub fn run_with_bodies(
     violations.extend(pours);
     // Solid zones (#4155): nothing is built on a board without one.
     let solids = super::solid_zones::violations(board, rules, fills.iter(), &items, &no_net);
-    violations.extend(solids);
+    violations.extend(solids.violations);
     violations.extend(unconnected(board, &items, &index, &fills));
     let keepouts = super::keepout::check(board);
     violations.extend(keepouts.violations);
@@ -80,6 +80,9 @@ pub fn run_with_bodies(
     list_once(&mut skipped, bodies.rejected);
     list_once(&mut skipped, unconverted);
     list_once(&mut skipped, unread_holes);
+    // A solid zone the board index refused is listed once; a teardrop the
+    // index does not hold is listed by the solid zone check (#4155).
+    list_once(&mut skipped, solids.skipped);
     DrcReport {
         rules: rules.clone(),
         violations,

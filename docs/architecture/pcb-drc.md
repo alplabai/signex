@@ -547,18 +547,23 @@ pocket cuts, and less copper can make no short. The check measures that
 copper as the outputs write it. Only the canvas's Messages say such a
 pocket today, once per board.
 
-**Solid zones are checked (#4155).** A solid zone (Fill, Solid Region, or
-any other copper zone that is neither a pour nor a rule area) is copper of
-its net, written whole to the Gerbers, and a `Clearance` or `Short` party
-named by the zone (`ItemRef::Zone`, kind Fills or Regions). Its area is its
-outline less its usable holes (`pcb_geom::zone_area`), on its layer. It is
-checked against:
+**Solid zones are checked (#4155).** A solid zone (Fill, Solid Region,
+teardrop, or any other copper zone that is neither a pour nor a rule area)
+is copper of its net, written whole to the Gerbers, and a `Clearance` or
+`Short` party named by the zone (`ItemRef::Zone`): kind Fills or Regions as
+the selection filter names it, kind Other for a teardrop and any other zone
+the selection index does not hold, as the board extent names them. Picking
+such a finding selects its other party only. Its area is its outline less
+its usable holes (`pcb_geom::zone_area`), on its layer. A solid zone whose
+outline or a usable hole does not convert is an item not checked, listed
+once whether or not the board index refused it too; one of fewer than
+three corners has no area and is left out. It is checked against:
 
 - every item of another net on its layer, as tracks and pads are paired:
   tracks, arcs, pads and free pads at their size on that layer (a
   through-hole pad on every layer), vias, and the copper of no net, at the
   clearance the copper rules ask between the two nets (net classes and
-  written rules included, `DrcRules::required_between`);
+  written rules included, `DrcRules::required_between_sides`);
 - every other solid zone of another net on a shared layer, at that same
   clearance;
 - the fill of every pour on a shared layer that keeps clear of it, at the
@@ -567,9 +572,11 @@ checked against:
 
 Copper of the zone's own net is never a pair. A solid zone of no net is
 paired as other copper of no net is: against every net's copper, never
-against copper of no net. The solid zones and the pour fills on their
-layers go into one `pcb_geom::FillIndex`; on a board without a solid zone
-the check builds nothing (`crates/signex-drc/src/solid_zones.rs`).
+against copper of no net. The copper is looked up in a
+`pcb_geom::FillIndex` of the solid zones alone; the solid zones and the
+pour fills on their layers go into a second one for the zone pairs, built
+only when there are two solid zones or a fill. On a board without a solid
+zone the check builds no index (`crates/signex-drc/src/solid_zones.rs`).
 
 The islands a pour keeps that join nothing are not reported.
 
@@ -610,7 +617,8 @@ Keepouts against copper drawings and strings, a board's and a footprint's
 (the rule language parses it), region-scoped rules (v2) and the board
 setup's minimum width and via sizes. The base rules of #2435 measure
 approximately where `DRC_RULES.md` says so (a part's silkscreen texts, a
-courtyard as a box). Each is its own follow-up.
+courtyard as a box). Solid zones against the board edge: they are written
+whole, and the edge check never reads them. Each is its own follow-up.
 
 From the board sketch (#2234): `no_pours` keepouts (zones are not tested
 against keepouts), board mounting holes in a `no_drilling` keepout, and

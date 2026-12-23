@@ -16,7 +16,7 @@ const RULE: i64 = 200_000;
 
 /// A solid zone of `net` on `layer` over the rectangle `(x0, y0, x1, y1)`
 /// mm.
-fn solid(n: u128, net: u32, layer: &str, rect: (f64, f64, f64, f64)) -> Zone {
+pub(super) fn solid(n: u128, net: u32, layer: &str, rect: (f64, f64, f64, f64)) -> Zone {
     let (x0, y0, x1, y1) = rect;
     serde_json::from_value(json!({
         "uuid": id(5000 + n), "net": net, "layer": layer, "fill_type": "solid",
@@ -26,12 +26,12 @@ fn solid(n: u128, net: u32, layer: &str, rect: (f64, f64, f64, f64)) -> Zone {
 }
 
 /// Whether `item` is the solid zone `n`.
-fn is_solid(item: &ItemRef, n: u128) -> bool {
+pub(super) fn is_solid(item: &ItemRef, n: u128) -> bool {
     matches!(item, ItemRef::Zone { zone, .. } if *zone == id(5000 + n))
 }
 
 /// The findings of `kind` that name the solid zone `n`.
-fn naming(report: &DrcReport, kind: ViolationKind, n: u128) -> Vec<&Violation> {
+pub(super) fn naming(report: &DrcReport, kind: ViolationKind, n: u128) -> Vec<&Violation> {
     report
         .violations
         .iter()
@@ -39,7 +39,7 @@ fn naming(report: &DrcReport, kind: ViolationKind, n: u128) -> Vec<&Violation> {
         .collect()
 }
 
-fn copper_findings(report: &DrcReport) -> usize {
+pub(super) fn copper_findings(report: &DrcReport) -> usize {
     report.count(ViolationKind::Short) + report.count(ViolationKind::Clearance)
 }
 
@@ -51,7 +51,7 @@ fn bottom() -> u32 {
     layer_mask(std::iter::once("BottomCopper"))
 }
 
-fn with_zones(mut b: PcbBoard, zones: Vec<Zone>) -> PcbBoard {
+pub(super) fn with_zones(mut b: PcbBoard, zones: Vec<Zone>) -> PcbBoard {
     b.zones = zones;
     b
 }
@@ -70,8 +70,10 @@ fn a_track_of_another_net_across_a_solid_zone_is_a_short() {
     let shorts = naming(&report, ViolationKind::Short, 1);
     assert_eq!(shorts.len(), 1, "{:?}", report.violations);
     let short = shorts[0];
-    assert!(short.items.contains(&ItemRef::Track(id(2001))), "{short:?}");
-    assert!([(1, 2), (2, 1)].contains(&short.nets), "{short:?}");
+    // Items in `ItemRef` order, a track before a zone; the nets follow them.
+    assert_eq!(short.items[0], ItemRef::Track(id(2001)), "{short:?}");
+    assert!(is_solid(&short.items[1], 1), "{short:?}");
+    assert_eq!(short.nets, (2, 1));
     assert_eq!(short.layers, top());
     assert_eq!(copper_findings(&report), 1, "{:?}", report.violations);
 }
@@ -95,7 +97,7 @@ fn a_track_of_another_net_closer_than_the_clearance_to_a_solid_zone_is_a_clearan
     let v = found[0];
     assert!(v.items.contains(&ItemRef::Track(id(2001))), "{v:?}");
     assert_eq!(v.required_nm, RULE);
-    assert!((74_000..=76_000).contains(&v.measured_nm), "{v:?}");
+    assert_eq!(v.measured_nm, 75_000, "{v:?}");
     assert_eq!(report.count(ViolationKind::Short), 0);
 
     // 0.275 mm off: over the rule, nothing to report.
@@ -170,12 +172,8 @@ fn a_solid_zone_with_no_net_over_a_track_is_a_short() {
     let report = run(&b, &DrcRules::new(RULE));
     let shorts = naming(&report, ViolationKind::Short, 1);
     assert_eq!(shorts.len(), 1, "{:?}", report.violations);
-    assert!(shorts[0].items.contains(&ItemRef::Track(id(2001))));
-    assert!(
-        [(0, 2), (2, 0)].contains(&shorts[0].nets),
-        "{:?}",
-        shorts[0]
-    );
+    assert_eq!(shorts[0].items[0], ItemRef::Track(id(2001)));
+    assert_eq!(shorts[0].nets, (2, 0), "{:?}", shorts[0]);
 }
 
 /// Two pieces of copper of no net are never a pair (#2515), a solid zone
@@ -226,11 +224,7 @@ fn two_solid_zones_of_different_nets_closer_than_the_clearance_are_a_clearance_f
     let found = naming(&report, ViolationKind::Clearance, 1);
     assert_eq!(found.len(), 1, "{:?}", report.violations);
     assert!(found[0].items.iter().any(|i| is_solid(i, 2)));
-    assert!(
-        (99_000..=101_000).contains(&found[0].measured_nm),
-        "{:?}",
-        found[0]
-    );
+    assert_eq!(found[0].measured_nm, 100_000, "{:?}", found[0]);
     assert_eq!(found[0].required_nm, RULE);
 }
 
@@ -269,7 +263,8 @@ fn copper_of_another_net_inside_a_hole_of_a_solid_zone_is_no_finding() {
 /// `fills`, drawn by hand as a fill fault would leave them.
 fn check_with_fills(board: &PcbBoard, fills: &[ZoneFill]) -> Vec<Violation> {
     let (items, no_net) = (collect_copper(board), no_net_copper(board));
-    solid_zones::violations(board, &DrcRules::new(RULE), fills, &items, &no_net)
+    let rules = DrcRules::new(RULE);
+    solid_zones::violations(board, &rules, fills, &items, &no_net).violations
 }
 
 fn is_pour(item: &ItemRef, n: u128) -> bool {
@@ -311,7 +306,7 @@ fn a_pour_fill_closer_than_its_clearance_to_a_solid_zone_is_a_clearance_finding(
     let v = &found[0];
     assert_eq!(v.kind, ViolationKind::Clearance);
     assert_eq!(v.required_nm, 500_000);
-    assert!((199_000..=201_000).contains(&v.measured_nm), "{v:?}");
+    assert_eq!(v.measured_nm, 200_000, "{v:?}");
 }
 
 #[test]
@@ -319,6 +314,28 @@ fn a_pour_fill_over_a_solid_zone_of_its_own_net_stays_quiet() {
     let b = solid_and_pour(1);
     let over = hand_fill(&b, 1, vec![rect_piece((0.0, 0.0, 10.0, 10.0))]);
     assert!(check_with_fills(&b, &[over]).is_empty());
+}
+
+/// A pour of no net keeps clear of every solid zone, one of no net too, as
+/// it keeps clear of all other copper.
+#[test]
+fn a_pour_fill_of_no_net_over_a_solid_zone_of_no_net_is_a_short() {
+    let b = with_zones(
+        board(vec![], vec![], vec![]),
+        vec![
+            solid(1, 0, "TopCopper", (4.5, 0.0, 8.0, 4.0)),
+            pour(1, 0, "TopCopper", (0.0, 0.0, 10.0, 10.0), 0.5),
+        ],
+    );
+    let over = hand_fill(&b, 1, vec![rect_piece((0.0, 0.0, 10.0, 10.0))]);
+    let found = check_with_fills(&b, &[over]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].kind, ViolationKind::Short);
+    assert!(
+        found[0].items.iter().any(|i| is_pour(i, 1)),
+        "{:?}",
+        found[0]
+    );
 }
 
 /// The fill clears a solid zone of another net by the pour's clearance, so

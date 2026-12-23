@@ -265,6 +265,8 @@ mod severity_tests;
 #[cfg(test)]
 mod slot_hole_tests;
 #[cfg(test)]
+mod solid_zone_rule_tests;
+#[cfg(test)]
 mod solid_zone_tests;
 #[cfg(test)]
 mod tests;

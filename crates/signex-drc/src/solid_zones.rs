@@ -1,22 +1,29 @@
-//! Solid zones against other copper (#4155): a Fill or a Solid Region (a
-//! copper zone that is neither a pour nor a rule area) is copper of its
-//! net, written whole to the Gerbers. It is checked for `Short` and
-//! `Clearance` as tracks and pads are: against other nets' copper at the
-//! clearance the rules ask between the two nets, copper of its own net
-//! left alone, and two pieces of no net never a pair (#2515). Against a
-//! pour's fill it is held to the pour's clearance, the gap the fill keeps
-//! from it. See `docs/architecture/pcb-drc.md`, "Zones".
+//! Solid zones against other copper (#4155): a Fill, a Solid Region or a
+//! teardrop (a copper zone that is neither a pour nor a rule area) is
+//! copper of its net, written whole to the Gerbers. It is checked for
+//! `Short` and `Clearance` as tracks and pads are: against other nets'
+//! copper at the clearance the rules ask between the two nets, copper of
+//! its own net left alone, and two pieces of no net never a pair (#2515).
+//! Against a pour's fill it is held to the pour's clearance, the gap the
+//! fill keeps from it. See `docs/architecture/pcb-drc.md`, "Zones".
 
 use std::collections::BTreeSet;
 
 use pcb_geom::{
-    CopperItem, FillIndex, ItemRef, PickKind, Polygon, ZoneFill, layer_mask, zone_area,
+    CopperItem, FillIndex, GeomError, ItemRef, PickKind, PointNm, Polygon, Rejected, ZoneFill,
+    layer_mask, zone_area,
 };
-use signex_types::pcb::PcbBoard;
+use signex_types::pcb::{PcbBoard, Zone};
 
 use crate::check::Findings;
 use crate::pours::{Pour, finding, pours};
 use crate::{DrcRules, Violation};
+
+/// What the solid zone check found, and the solid zones it could not check.
+pub(crate) struct Checked {
+    pub(crate) violations: Vec<Violation>,
+    pub(crate) skipped: Vec<Rejected>,
+}
 
 /// One solid zone: its identity, net, copper layers and area.
 struct Solid {
@@ -26,59 +33,55 @@ struct Solid {
     area: Polygon,
 }
 
-/// The board's solid zones and the pours' fills on their layers, indexed
-/// together: the solid zones first, then the fills.
+/// The board's solid zones and the pours' fills on their layers.
 struct Areas<'a> {
     solids: Vec<Solid>,
     pours: Vec<Pour<'a>>,
-    index: FillIndex,
     /// How far a pair is looked for.
     reach: i64,
 }
 
 /// The shorts and clearance violations of the board's solid zones against
 /// the netted copper `items`, the copper of no net `no_net`, each other and
-/// the pours' `fills`. A board with no solid zone costs one pass over its
-/// zones: no index is built and nothing is allocated.
+/// the pours' `fills`. A board with no solid zone builds no index: its cost
+/// is one pass over the zones, the rule-area test lowercasing the fill type
+/// and layer name of each zone that is not a pour.
 pub(crate) fn violations<'a>(
     board: &PcbBoard,
     rules: &DrcRules,
     fills: impl IntoIterator<Item = &'a ZoneFill>,
     items: &[CopperItem],
     no_net: &[CopperItem],
-) -> Vec<Violation> {
-    let solids = solids(board);
+) -> Checked {
+    let (solids, skipped) = solids(board);
     if solids.is_empty() {
-        return Vec::new();
+        return Checked {
+            violations: Vec::new(),
+            skipped,
+        };
     }
     let on = solids.iter().fold(0, |mask, s| mask | s.layers);
     let pours: Vec<Pour<'_>> = pours(board, fills)
         .into_iter()
         .filter(|p| p.fill.layers & on != 0)
         .collect();
-    let index = FillIndex::new(
-        (solids.iter())
-            .map(|s| (s.layers, std::slice::from_ref(&s.area)))
-            .chain(
-                pours
-                    .iter()
-                    .map(|p| (p.fill.layers, p.fill.pieces.as_slice())),
-            ),
-    );
     let reach = reach(rules, &solids, items, &pours);
     let areas = Areas {
         solids,
         pours,
-        index,
         reach,
     };
     let mut found = Findings::default();
     against_copper(&areas, rules, items.iter().chain(no_net), &mut found);
     against_areas(&areas, rules, &mut found);
-    found.found
+    Checked {
+        violations: found.found,
+        skipped,
+    }
 }
 
-/// Each piece of `copper` against the solid zones of other nets.
+/// Each piece of `copper` against the solid zones of other nets, over an
+/// index of the solid zones alone.
 fn against_copper<'c>(
     areas: &Areas<'_>,
     rules: &DrcRules,
@@ -86,12 +89,15 @@ fn against_copper<'c>(
     found: &mut Findings,
 ) {
     let solids = &areas.solids;
+    let index = FillIndex::new(
+        solids
+            .iter()
+            .map(|s| (s.layers, std::slice::from_ref(&s.area))),
+    );
     for copper in copper {
-        let gaps = areas
-            .index
-            .near_shape(&copper.shape, copper.layers, areas.reach, |i| {
-                i < solids.len() && solids[i].net != copper.net
-            });
+        let gaps = index.near_shape(&copper.shape, copper.layers, areas.reach, |i| {
+            solids[i].net != copper.net
+        });
         for gap in gaps {
             let solid = &solids[gap.fill];
             let layers = copper.layers & solid.layers;
@@ -104,11 +110,23 @@ fn against_copper<'c>(
 
 /// Each solid zone against the solid zones of other nets, and against the
 /// fills of the pours that keep clear of it; two fills are the pour
-/// check's.
+/// check's. The index holds the solid zones first, then the fills.
 fn against_areas(areas: &Areas<'_>, rules: &DrcRules, found: &mut Findings) {
     let (solids, pours) = (&areas.solids, &areas.pours);
     let count = solids.len();
-    let pairs = areas.index.near_pairs(areas.reach, |a, b| {
+    if count < 2 && pours.is_empty() {
+        return;
+    }
+    let index = FillIndex::new(
+        (solids.iter())
+            .map(|s| (s.layers, std::slice::from_ref(&s.area)))
+            .chain(
+                pours
+                    .iter()
+                    .map(|p| (p.fill.layers, p.fill.pieces.as_slice())),
+            ),
+    );
+    let pairs = index.near_pairs(areas.reach, |a, b| {
         a < count
             && match b.checked_sub(count) {
                 None => solids[a].net != solids[b].net,
@@ -135,30 +153,46 @@ fn against_areas(areas: &Areas<'_>, rules: &DrcRules, found: &mut Findings) {
     }
 }
 
-/// The board's solid zones on a copper layer whose area converts, in board
-/// order. A Fill or Region whose outline does not convert is listed among
-/// the items not checked by the board index.
-fn solids(board: &PcbBoard) -> Vec<Solid> {
-    (board.zones.iter())
-        .filter(|zone| !zone.is_pour() && !zone.is_rule_area())
-        .filter_map(|zone| {
-            let layers = layer_mask(std::iter::once(zone.layer.as_str()));
-            if layers == 0 {
-                return None;
-            }
-            let area = zone_area(zone).filter(|a| a.outer.len() >= 3)?;
-            let kind = PickKind::of_zone(zone).unwrap_or(PickKind::Regions);
-            Some(Solid {
-                item: ItemRef::Zone {
-                    zone: zone.uuid,
-                    kind,
-                },
+/// The board's solid zones on a copper layer, in board order, and those
+/// whose outline or a usable hole does not convert, to be listed among the
+/// items not checked. A Fill or a Solid Region is named by its pick kind; a
+/// teardrop, which the selection index does not hold, as `Other`, as the
+/// board extent names it. A zone of fewer than three corners has no area
+/// and is left out, as the board index leaves it out.
+fn solids(board: &PcbBoard) -> (Vec<Solid>, Vec<Rejected>) {
+    let (mut solids, mut skipped) = (Vec::new(), Vec::new());
+    let zones = (board.zones.iter()).filter(|zone| !zone.is_pour() && !zone.is_rule_area());
+    for zone in zones {
+        let layers = layer_mask(std::iter::once(zone.layer.as_str()));
+        if layers == 0 || zone.outline.len() < 3 {
+            continue;
+        }
+        let item = ItemRef::Zone {
+            zone: zone.uuid,
+            kind: PickKind::of_zone(zone).unwrap_or(PickKind::Other),
+        };
+        match zone_area(zone) {
+            Some(area) => solids.push(Solid {
+                item,
                 net: zone.net,
                 layers,
                 area,
-            })
-        })
-        .collect()
+            }),
+            None => skipped.push(Rejected {
+                item,
+                error: unconverted(zone),
+            }),
+        }
+    }
+    (solids, skipped)
+}
+
+/// Why `zone`'s area does not convert: the first corner of its outline the
+/// geometry cannot hold, else one of a hole's.
+fn unconverted(zone: &Zone) -> GeomError {
+    let mut outline = zone.outline.iter();
+    let error = outline.find_map(|&p| PointNm::from_mm(p, "zone.outline").err());
+    error.unwrap_or(GeomError::Unrepresentable("zone.hole"))
 }
 
 /// How far a solid zone's pairs are looked for: the widest clearance the

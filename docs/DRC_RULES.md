@@ -3,7 +3,7 @@
 The design rule check (Run DRC) checks a board against its rules. Without any
 rule text it checks what it always has: the board setup clearance (or 0.2 mm
 when the board sets none), raised by net-class clearances, plus shorts,
-unconnected links, keepouts and pour clearance. Rule text adds scoped rules on top. How the
+unconnected links, keepouts, pour clearance and solid zones. Rule text adds scoped rules on top. How the
 check works and how rules are resolved: [`architecture/pcb-drc.md`](architecture/pcb-drc.md).
 
 ## Where rules live
@@ -220,13 +220,23 @@ part as an item not checked by this rule (#4099).
 **Pour clearance** (#3616) is always checked and needs no rule text: a
 pour's fill against every other net's copper on its layer (tracks, arcs,
 pads, vias and their bare barrels, drawings and strings on copper) and
-against the fills of other nets' pours. It reports under Clearance and
+against the fills of other nets' pours and other nets' solid zones. It
+reports under Clearance and
 Short, naming the pour, and asks the gap the fill keeps: the pour's own
 clearance, else the board's pour clearance (Pour – Any), else its clearance;
 between two pours, that of the pour that fills second. Clearance rule text
 and net classes do not change it. A fill is never stored: Run DRC fills the
 pours of the board as it is, so a fill cannot be stale, and a finding here
 is a fault in the fill itself. How it is measured:
+[`architecture/pcb-drc.md`](architecture/pcb-drc.md#zones).
+
+**Solid zones** (#4155) are always checked and need no rule text: a Fill, a
+Solid Region or a teardrop is copper of its net, against every other net's
+track, pad, via and solid zone on its layer, under Short and Clearance at
+the clearance the rules ask between the two nets, net classes and
+clearance rule text included. Against a pour's fill it is held to the
+pour's clearance, as above. A solid zone whose outline does not convert is
+an item not checked. How it is measured:
 [`architecture/pcb-drc.md`](architecture/pcb-drc.md#zones).
 
 ## Component height and 3D body clearance
