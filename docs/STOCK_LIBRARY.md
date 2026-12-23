@@ -363,9 +363,13 @@ binding maps the symbol's pin 2 to pad 3 (pin 1 stays on pad 1), so pads 2
 and 4 carry no symbol pin; tie them to ground on the board as the maker
 shows.
 
-Open check: the pad numbering and the crystal diagonal of this land are not
-yet compared with the maker's package drawing; the turning direction is
-pinned by `regression::stock_land_orientation`. `STOCK-Crystal` stays at
+Compared with a second maker's top-view drawing (Kyocera CX3225GB): pad 1
+bottom left, counter-clockwise, the crystal on pads 1 and 3, as this land
+has it; the turning direction is pinned by
+`regression::stock_land_orientation`. That drawing marks pads 2 and 4 not
+connected, so tying them to ground suits both parts. Its pad (1.3 x 1.05)
+and X pitch (2.3) equal this land's; its Y pitch is 1.85 against this
+land's 1.75 (Abracon's), which is left as it is. `STOCK-Crystal` stays at
 its version, since this land is its alternate and not its default: a board
 part placed on it is still offered in Update PCB as another library version.
 
