@@ -37,6 +37,13 @@ pub(super) struct Gate {
     /// Per project: the quit's jobs alive now, and the most alive at once.
     #[cfg(test)]
     quit_jobs: Mutex<HashMap<ProjectId, (usize, usize)>>,
+    /// Run with each line's id before it is offered, for a test to fix an
+    /// interleaving.
+    #[cfg(test)]
+    pub(super) before_offer: Mutex<Option<Box<dyn FnMut(u64) + Send>>>,
+    /// Told the ids of each batch the quit's loop takes.
+    #[cfg(test)]
+    pub(super) taken: Mutex<Option<std::sync::mpsc::Sender<Vec<u64>>>>,
 }
 
 /// What runs on the gate: every drain task, close flush and hold, and of
@@ -66,7 +73,9 @@ enum AfterQuit {
 
 /// A line collected for the quit. It waits for its project's lines with a
 /// lower id: those were counted before it, and no line counted later gets
-/// one, so what it waits for is fixed when it is collected.
+/// one. Once the quit's flush runs, a project's lines are offered in id
+/// order, so when a job takes a line each lower one is already collected,
+/// taken (by a job or a close) or ended, never still to come.
 pub(super) struct Collected {
     pub(super) project: ProjectId,
     pub(super) folder: PathBuf,
@@ -303,6 +312,15 @@ impl Gate {
 
     /// A line of `project` in `folder`, already counted, is queued.
     pub(super) fn offer(&self, project: ProjectId, folder: &Path, item: Queued) -> Offered {
+        #[cfg(test)]
+        if let Some(hook) = (self
+            .before_offer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner))
+        .as_mut()
+        {
+            hook(item.id);
+        }
         let mut after = self
             .after_quit
             .lock()
@@ -384,6 +402,14 @@ impl Gate {
                     .partition(|line| line.project == project);
                 *lines = rest;
                 mine.sort_by_key(|line| line.item.id);
+                #[cfg(test)]
+                if let Some(taken) =
+                    (self.taken.lock().unwrap_or_else(PoisonError::into_inner)).as_ref()
+                {
+                    use crate::ignore::IgnoreResult as _;
+                    let ids = mine.iter().map(|line| line.item.id).collect();
+                    taken.send(ids).ignore("the test no longer listens");
+                }
                 return NextCollected::Lines(mine);
             }
             // A busy project's job counts as running, so lines left here

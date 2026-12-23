@@ -536,6 +536,32 @@ impl JournalQueue {
         self.projects.values().all(|queue| queue.pending.is_empty()) && self.gate.is_idle()
     }
 
+    /// The ids of `project`'s lines not ended, for tests.
+    #[cfg(test)]
+    pub(crate) fn open_line_ids(&self, project: ProjectId) -> Vec<u64> {
+        self.gate.open_lines(project)
+    }
+
+    /// Run `hook` with each line's id before it is offered, and send
+    /// `taken` the ids of each batch the quit's loop takes, for tests.
+    #[cfg(test)]
+    pub(crate) fn watch_offers(
+        &self,
+        hook: Box<dyn FnMut(u64) + Send>,
+        taken: mpsc::Sender<Vec<u64>>,
+    ) {
+        *self
+            .gate
+            .before_offer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(hook);
+        *self
+            .gate
+            .taken
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(taken);
+    }
+
     /// The most of the quit's jobs for `project` alive at once, for tests.
     #[cfg(test)]
     pub(crate) fn most_quit_jobs(&self, project: ProjectId) -> usize {

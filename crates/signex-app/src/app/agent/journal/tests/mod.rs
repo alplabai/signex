@@ -12,6 +12,7 @@ mod lock_held;
 mod mark_lines;
 mod outcome_classes;
 mod queue_wait;
+mod quit_offer_order;
 mod quit_order;
 mod quit_owns_lines;
 mod quit_said_once;
