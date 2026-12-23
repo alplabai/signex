@@ -13,6 +13,7 @@ mod artifact_sink;
 mod document_store;
 mod journal_reader;
 mod journal_sink;
+mod named_folder;
 mod roots;
 mod scoped_fs;
 
@@ -33,5 +34,6 @@ pub use artifact_sink::NativeArtifactSink;
 pub use document_store::{NativeDocumentStore, token_of};
 pub use journal_reader::NativeJournalReader;
 pub use journal_sink::NativeJournalSink;
+pub use named_folder::named_project_folder;
 pub use roots::NativeRoots;
 pub use scoped_fs::{RootRefused, Scoped, ScopedFs};

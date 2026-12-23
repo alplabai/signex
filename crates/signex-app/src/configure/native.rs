@@ -19,6 +19,17 @@ pub fn native_ports() -> PortSet {
     ports_over(Arc::new(ScopedFs::default()))
 }
 
+/// The folder of the project `named` on a command line, resolved by the
+/// native adapter before it is bound: the folder itself, or the folder a
+/// project file is named in; a path that does not exist is an error.
+///
+/// # Errors
+///
+/// The path, or the folder it is named in, does not resolve.
+pub(crate) fn named_project_folder(named: &std::path::Path) -> Result<std::path::PathBuf, String> {
+    signex_io_native::named_project_folder(named)
+}
+
 /// [`native_ports`] holding the one folder `root`, bound here before the
 /// core starts (ADR-0006 N12: confine roots are configurator input), and
 /// the epoch of that bind. For a standalone read of a journal in it; no

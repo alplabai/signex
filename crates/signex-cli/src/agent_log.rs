@@ -18,45 +18,29 @@ pub enum Which {
     Access,
 }
 
-/// The project folder whose journals are read: `project` when it is a
-/// folder; for a project file, the folder it is named in (the path as
-/// given, so a linked `.snxprj` reads the journal beside the link, not its
-/// target's), the current folder for a bare file name; then resolved as
-/// the file system names it. A path that does not exist is an error and
-/// never falls back to its parent.
-fn journal_folder(project: &Path) -> Result<PathBuf, String> {
-    let real = crate::confine::named_project(project)?;
-    if real.is_dir() {
-        return Ok(real);
-    }
-    let named_in = project
-        .parent()
-        .filter(|folder| !folder.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    crate::confine::named_project(named_in)
+/// The path of `journal` in the project folder `folder`.
+fn journal_path(folder: &Path, journal: Journal) -> PathBuf {
+    folder.join(".signex").join(journal.file_name())
 }
 
 /// Print the journal of the project `project` (its `.snxprj` or its
-/// folder) to `out`; what the reader skipped goes to `problems`.
+/// folder; the folder a project file is named in, never a missing path's
+/// parent) to `out`; what the reader skipped goes to `problems`.
 pub fn run(
     project: &Path,
     which: Which,
     out: &mut impl Write,
     problems: &mut impl Write,
 ) -> Result<(), String> {
-    let folder = &journal_folder(project)?;
-    let journal = match which {
-        Which::Edits => Journal::Edits,
-        Which::Access => Journal::Access,
-    };
-    let path = folder.join(".signex").join(journal.file_name());
     let (table, skipped) = match which {
         Which::Edits => {
-            let report = read_agent_edits(folder)?;
+            let (folder, report) = read_agent_edits(project)?;
+            let path = journal_path(&folder, Journal::Edits);
             (edits_table(&report.entries), report.problems(&path))
         }
         Which::Access => {
-            let report = read_agent_access(folder)?;
+            let (folder, report) = read_agent_access(project)?;
+            let path = journal_path(&folder, Journal::Access);
             (access_table(&report.entries), report.problems(&path))
         }
     };

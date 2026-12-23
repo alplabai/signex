@@ -45,29 +45,36 @@ use crate::keymap::AppCommandId;
 
 pub use signex_notebook::cell::TrustAnswers as CellTrustAnswers;
 
-/// `signex-cli agent-log`: the edit journal of the project folder `folder`,
-/// read with no app booted, under a bind of that folder alone and an
-/// agent's read stamp of that journal alone; nothing is written.
+/// `signex-cli agent-log`: the edit journal of the project `project` (its
+/// folder, or its `.snxprj` for the folder it is named in), read with no
+/// app booted, under a bind of that folder alone and an agent's read stamp
+/// of that journal alone; nothing is written. With the folder read.
 ///
 /// # Errors
 ///
-/// Why the journal could not be read, naming its path.
+/// A path that does not exist, naming it (never its parent), or why the
+/// journal could not be read, naming its path.
 pub fn read_agent_edits(
-    folder: &std::path::Path,
-) -> Result<agent_journal::Report<agent_journal::EditEntry>, String> {
-    crate::app::read_edit_journal(folder)
+    project: &std::path::Path,
+) -> Result<AgentJournalRead<agent_journal::EditEntry>, String> {
+    let folder = crate::configure::native::named_project_folder(project)?;
+    crate::app::read_edit_journal(&folder).map(|report| (folder, report))
 }
 
 /// [`read_agent_edits`] for the access journal.
 ///
 /// # Errors
 ///
-/// Why the journal could not be read, naming its path.
+/// As [`read_agent_edits`].
 pub fn read_agent_access(
-    folder: &std::path::Path,
-) -> Result<agent_journal::Report<agent_journal::AccessEntry>, String> {
-    crate::app::read_access_journal(folder)
+    project: &std::path::Path,
+) -> Result<AgentJournalRead<agent_journal::AccessEntry>, String> {
+    let folder = crate::configure::native::named_project_folder(project)?;
+    crate::app::read_access_journal(&folder).map(|report| (folder, report))
 }
+
+/// The project folder an `agent-log` read, and what it read there.
+pub type AgentJournalRead<E> = (std::path::PathBuf, agent_journal::Report<E>);
 
 /// The person's kept answers for running Python cells (Preferences ▸
 /// Notebook), read from their own `prefs.json` past the throwaway config

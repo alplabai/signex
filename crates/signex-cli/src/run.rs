@@ -110,7 +110,8 @@ pub fn run(
     input: &mut impl BufRead,
     out: &mut impl Write,
 ) -> Result<RunReport, String> {
-    let project = crate::confine::named_project(&options.project)?;
+    let project = canonical(&options.project)
+        .map_err(|error| format!("{}: {error}", options.project.display()))?;
     let size = std::fs::metadata(&project)
         .map_err(|error| format!("{}: {error}", project.display()))?
         .len();
