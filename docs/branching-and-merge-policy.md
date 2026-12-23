@@ -65,8 +65,10 @@ What the aggregated jobs run:
 - `check · ubuntu-latest`, `check · macos-latest`, `check · windows-latest` —
   `cargo check --workspace` on all three targets, and `cargo clippy
   --workspace --all-targets --all-features -- -D warnings`.
-- `test · workspace` — `cargo test --workspace` (headless GPU tests run on
-  lavapipe).
+- `test build · workspace` — compiles the workspace tests once, and runs the
+  doctests, the vendored `iced_aw` tests and `signex-batch` end to end.
+- `test · workspace · 1/6` to `6/6` — the workspace tests in six parallel
+  parts (headless GPU tests run on lavapipe).
 - `lint · repo gates` — as steps of one job: the path-filter controls,
   `cargo fmt --all -- --check`, `cargo deny` (`licenses`, `bans` and
   `sources` block; `advisories` is informational), the architecture guard
