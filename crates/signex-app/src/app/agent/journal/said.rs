@@ -72,6 +72,27 @@ fn path_of(folder: &Path, journal: Journal) -> PathBuf {
         .join(journal.file_name())
 }
 
+/// Why a journal could not be read, in Messages' words; as for a write, a
+/// refused reference names no bind.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the commit summary reads through the port from S5a commit 5"
+    )
+)]
+pub(crate) fn read_failure_words(failure: &Failure) -> String {
+    match failure {
+        Failure::LinkAtName => "the journal is a symbolic link or has multiple hard links".into(),
+        Failure::RefusedReference | Failure::NotBound => UNREACHABLE.into(),
+        other => crate::app::store_failure::failure_text(
+            other,
+            "the project's folder",
+            "the journal could not be read",
+        ),
+    }
+}
+
 /// Why, in Messages' words. A refused reference names no bind: it says the
 /// journal is out of reach, never whether a folder is bound (Hakan
 /// 2026-12-21).

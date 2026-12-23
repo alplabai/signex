@@ -117,6 +117,60 @@ pub(crate) fn bind(app: &mut Signex, id: ProjectId, dir: &Path) {
         .expect("the bind settles");
 }
 
+/// Read the journal at `path` (`<project>/.signex/<journal file>`) through
+/// the native `JournalReader` under a bind of its project made for this
+/// read alone, as the app reads it: a journal that cannot be read is an
+/// error, a missing one the empty report.
+pub(crate) fn sink_read<T: serde::de::DeserializeOwned>(
+    path: &Path,
+) -> Result<super::Report<T>, String> {
+    use signex_io::{
+        ActorId, Confine, EffectScope, JournalKind, JournalRead, JournalReader as _, OriginClass,
+        Reply, StoreKey,
+    };
+    let name = path.file_name().and_then(|name| name.to_str());
+    let kind = [
+        JournalKind::Edits,
+        JournalKind::Access,
+        JournalKind::Admission,
+    ]
+    .into_iter()
+    .find(|kind| Some(kind.file_name()) == name)
+    .ok_or_else(|| format!("{} is not a journal path", path.display()))?;
+    let dir = path
+        .parent()
+        .and_then(Path::parent)
+        .and_then(Path::to_str)
+        .ok_or_else(|| format!("{} is not a journal path", path.display()))?;
+    let project = StoreKey::root(dir).map_err(|error| error.to_string())?;
+    let fs = std::sync::Arc::new(signex_io_native::ScopedFs::default());
+    let epoch = fs
+        .bind(project.clone())
+        .map_err(|refused| format!("{refused:?}"))?;
+    let confine = Confine::new([project.clone()], [project.clone()]).map_err(|e| e.to_string())?;
+    let scope = EffectScope::new(OriginClass::Agent, ActorId::default_local(), confine, epoch)
+        .held_by(project.clone(), epoch);
+    let answer = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let kept = std::sync::Arc::clone(&answer);
+    signex_io_native::NativeJournalReader::new(fs).read(
+        &scope,
+        JournalRead { project, kind },
+        Reply::new(move |done| *kept.lock().expect("lock") = Some(done)),
+    );
+    let done = answer
+        .lock()
+        .expect("lock")
+        .take()
+        .expect("answered inline");
+    let bytes = done
+        .map_err(|_| "the read was lost".to_string())?
+        .map_err(|failure| {
+            let why = super::said::read_failure_words(&failure);
+            format!("cannot read {}: {why}", path.display())
+        })?;
+    Ok(super::read::report(bytes.as_deref()))
+}
+
 /// The project `file` pushed as loaded (no file is read): its id.
 pub(crate) fn loaded(app: &mut Signex, file: &Path) -> ProjectId {
     let dir = file.parent().expect("a project file is in a folder");

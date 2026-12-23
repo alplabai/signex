@@ -86,7 +86,13 @@ pub fn read_journal<T: DeserializeOwned>(path: &Path) -> Result<Report<T>, Strin
             path.display()
         ));
     }
-    Ok(parse_lines(&bytes))
+    Ok(report(Some(&bytes)))
+}
+
+/// The report of a journal's bytes, as a journal read answers them: `None`
+/// (no journal there) is the empty report.
+pub fn report<T: DeserializeOwned>(bytes: Option<&[u8]>) -> Report<T> {
+    bytes.map_or_else(Report::default, parse_lines)
 }
 
 fn parse_lines<T: DeserializeOwned>(bytes: &[u8]) -> Report<T> {

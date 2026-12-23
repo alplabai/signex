@@ -251,7 +251,8 @@ fn a_refused_agent_save_leaves_the_settled_value_as_one_undo_step() {
 /// group, and no journal line names one for it.
 #[test]
 fn reverting_the_agents_group_after_a_mid_typing_edit_keeps_the_persons_step() {
-    use crate::app::agent::journal::{Journal, read_journal};
+    use crate::app::agent::journal::Journal;
+    use crate::app::agent::journal::tests_support::sink_read;
     use crate::task_driver::TaskDriver;
 
     let dir = tempfile::tempdir().expect("tempdir");
@@ -308,7 +309,7 @@ fn reverting_the_agents_group_after_a_mid_typing_edit_keeps_the_persons_step() {
     assert_eq!(engine.next_undo_group(), None, "their step has no group");
 
     let path = dir.path().join(".signex").join(Journal::Edits.file_name());
-    let lines = read_journal::<crate::app::agent::journal::EditEntry>(&path)
+    let lines = sink_read::<crate::app::agent::journal::EditEntry>(&path)
         .expect("the journal")
         .entries;
     let commands: Vec<&str> = lines.iter().map(|e| e.command.as_str()).collect();

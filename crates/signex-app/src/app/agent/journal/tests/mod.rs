@@ -16,6 +16,7 @@ mod quit_order;
 mod rebind;
 mod refusals;
 mod rename_wait;
+mod report;
 mod rotation;
 
 mod sink_authority;
@@ -24,8 +25,9 @@ mod summary;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use super::tests_support::sink_read;
 use super::{AccessEntry, EditEntry};
-use super::{JOURNAL_VERSION, Journal, read_journal};
+use super::{JOURNAL_VERSION, Journal};
 
 /// An edit entry whose line is long enough to be a real one.
 pub(super) fn edit(command: &str, revision: u64) -> EditEntry {
@@ -59,7 +61,7 @@ pub(super) fn journal_path(dir: &Path, journal: Journal) -> std::path::PathBuf {
 }
 
 pub(super) fn read_edits(dir: &Path) -> super::Report<EditEntry> {
-    read_journal(&journal_path(dir, Journal::Edits)).unwrap()
+    sink_read(&journal_path(dir, Journal::Edits)).unwrap()
 }
 
 pub(super) const CAP: u32 = 10_000;
