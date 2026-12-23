@@ -17,7 +17,7 @@ use crate::app::handlers::menu::export::settle;
 
 /// The limit the flushes get: long, so a wait that runs into it is told
 /// from one that ended because its turn came.
-const LIMIT: Duration = Duration::from_secs(8);
+pub(super) const LIMIT: Duration = Duration::from_secs(8);
 
 /// Well inside [`LIMIT`]: a flush that ends within it did not wait for it.
 const WELL_BEFORE: Duration = Duration::from_secs(4);
@@ -29,13 +29,13 @@ fn quit_on_thread(scene: &mut Scene) -> mpsc::Receiver<Vec<String>> {
 }
 
 /// What the quit takes, from both queues; its flush not run yet.
-fn quit_takes(scene: &mut Scene) -> QuitFlush {
+pub(super) fn quit_takes(scene: &mut Scene) -> QuitFlush {
     let admission = scene.app.agent.admission_journal.take_for_quit();
     scene.app.agent.journal.take_for_quit().and(admission)
 }
 
 /// `flush` run on a thread: what it says, sent once it ends.
-fn run_quit(flush: QuitFlush) -> mpsc::Receiver<Vec<String>> {
+pub(super) fn run_quit(flush: QuitFlush) -> mpsc::Receiver<Vec<String>> {
     let (ended, said) = mpsc::channel();
     std::thread::spawn(move || ended.send(flush.run_within(LIMIT)).ok());
     said
