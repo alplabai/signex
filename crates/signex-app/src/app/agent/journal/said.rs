@@ -74,13 +74,6 @@ fn path_of(folder: &Path, journal: Journal) -> PathBuf {
 
 /// Why a journal could not be read, in Messages' words; as for a write, a
 /// refused reference names no bind.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the commit summary reads through the port from S5a commit 5"
-    )
-)]
 pub(crate) fn read_failure_words(failure: &Failure) -> String {
     match failure {
         Failure::LinkAtName => "the journal is a symbolic link or has multiple hard links".into(),
@@ -91,6 +84,16 @@ pub(crate) fn read_failure_words(failure: &Failure) -> String {
             "the journal could not be read",
         ),
     }
+}
+
+/// The journal of `journal` in `folder` could not be read, and `why`. The
+/// reason comes before the path, so a Messages line cut at its length
+/// limit still says it.
+pub(crate) fn unread(folder: &Path, journal: Journal, why: &str) -> String {
+    format!(
+        "the journal could not be read: {why} ({})",
+        path_of(folder, journal).display()
+    )
 }
 
 /// Why, in Messages' words. A refused reference names no bind: it says the

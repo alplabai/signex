@@ -493,6 +493,11 @@ impl JournalQueue {
         }
     }
 
+    /// Whether the app quits: its quit path took the lines.
+    pub(crate) fn quit_started(&self) -> bool {
+        self.gate.quit_started()
+    }
+
     /// Nothing waits to be written and no write runs, for tests: what a
     /// quit taking the lines now would find, without taking them.
     #[cfg(test)]

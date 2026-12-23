@@ -274,6 +274,15 @@ impl Gate {
         }
     }
 
+    /// Whether the quit took the lines.
+    pub(super) fn quit_started(&self) -> bool {
+        let after = self
+            .after_quit
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        !matches!(*after, AfterQuit::Open)
+    }
+
     /// A line of `project` in `folder`, already counted, is queued.
     pub(super) fn offer(&self, project: ProjectId, folder: &Path, item: Queued) -> Offered {
         let mut after = self

@@ -267,11 +267,6 @@ impl CloseFlush {
         &self.folder
     }
 
-    /// [`Self::run_by_lane_within`] [`CLOSE_WAIT`].
-    pub(crate) fn run(self) -> CloseSaid {
-        self.run_by_lane_within(CLOSE_WAIT)
-    }
-
     /// [`Self::run_by_lane_within`], all said together.
     #[cfg(test)]
     pub(crate) fn run_within(self, limit: Duration) -> Vec<String> {
@@ -317,6 +312,7 @@ impl CloseFlush {
 /// What a close's flush says: of the edit and access lines (and a wait
 /// that ran out), each; of the admission lines, kept apart, as the window
 /// says them once per failure run (#4224).
+#[derive(Default)]
 pub(crate) struct CloseSaid {
     pub(crate) records: Vec<String>,
     pub(crate) admission: Vec<String>,

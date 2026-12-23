@@ -18,11 +18,13 @@ use super::append::Journal;
 use super::flush::CloseSaid;
 use super::queue::{BindHold, JournalMark, Lane, Queued};
 use super::said::{UNCONFIRMED, UNREACHABLE, not_written};
+use super::summary_read::ClosingJob;
 use crate::app::agent::AgentMsg;
 use crate::app::core::ports::admission::NotAdmitted;
 use crate::app::core::ports::effect::Effect;
 use crate::app::root_binding::folder_key;
 use crate::app::{Message, ProjectId, Signex};
+use crate::io_ports::TimeLimit;
 
 /// What replaces a secret in a line before it is queued.
 const REDACTED: &str = "[redacted]";
@@ -104,9 +106,15 @@ impl Signex {
     /// started, after its own writes in flight (bounded), in both queues,
     /// under the stamps they were queued with. Its folder is released only
     /// after this task (`release_project_root`). Lines still waiting for a
-    /// bind are not written, and said. `None` when nothing is left.
-    pub(crate) fn journal_close_flush(&mut self, project: ProjectId) -> Option<Task<Message>> {
-        journal_close_flush(self, project)
+    /// bind are not written, and said. `closing`, the summary read the
+    /// close makes, runs after the flush within what is left of its time.
+    /// `None` when nothing is left.
+    pub(crate) fn journal_close_flush(
+        &mut self,
+        project: ProjectId,
+        closing: Option<ClosingJob>,
+    ) -> Option<Task<Message>> {
+        journal_close_flush(self, project, closing)
     }
 
     /// Say each line that was not written since this was last asked, as a
@@ -241,7 +249,11 @@ fn stamp_waiting_at_close(
     Some(hold)
 }
 
-fn journal_close_flush(app: &mut Signex, project: ProjectId) -> Option<Task<Message>> {
+fn journal_close_flush(
+    app: &mut Signex,
+    project: ProjectId,
+    closing: Option<ClosingJob>,
+) -> Option<Task<Message>> {
     app.agent.journal_binds_running.remove(&project);
     let mut lines = app.agent.journal.take_project(project);
     lines.extend(app.agent.admission_journal.take_project(project));
@@ -249,7 +261,7 @@ fn journal_close_flush(app: &mut Signex, project: ProjectId) -> Option<Task<Mess
     let flush = app.agent.journal.close_flush(project, lines);
     // The flush holds the quit from here.
     drop(hold);
-    if flush.is_none() && app.agent.journal_refused.is_empty() {
+    if flush.is_none() && closing.is_none() && app.agent.journal_refused.is_empty() {
         return None;
     }
     let report = report_unwritten_journal_lines(app);
@@ -257,27 +269,44 @@ fn journal_close_flush(app: &mut Signex, project: ProjectId) -> Option<Task<Mess
     // every line not written (Hakan 2026-12-22): no admission line is kept
     // to the once-per-run rule then.
     let renaming = app.document_state.project_folder_renames.contains(&project);
-    let flush = flush.map(|flush| {
-        let folder = flush.folder().to_path_buf();
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || flush.run())
-                    .await
-                    .unwrap_or_else(|error| CloseSaid {
-                        records: vec![format!(
-                            "{UNCONFIRMED}: the journal flush at close did not finish: {error}"
-                        )],
-                        admission: Vec::new(),
-                    })
-            },
-            std::convert::identity,
-        )
-        .then(move |said| close_said(folder.clone(), project, renaming, said))
-    });
-    match flush {
-        Some(flush) => Some(Task::batch([report, flush])),
-        None => Some(report),
-    }
+    let folder = (flush.as_ref().map(|flush| flush.folder().to_path_buf()))
+        .or_else(|| closing.as_ref().map(|job| job.folder().to_path_buf()));
+    let Some(folder) = folder else {
+        return Some(report);
+    };
+    let limit = app.agent.close_journal_wait;
+    let slot = closing.as_ref().map(ClosingJob::slot);
+    // The flush, then the summary read in what is left of the time, in
+    // one job: the release follows both. Its end is always a drain, so
+    // commits waiting for the read start.
+    let job = Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || {
+                let deadline = TimeLimit::starting(limit);
+                let said =
+                    flush.map_or_else(CloseSaid::default, |flush| flush.run_by_lane_within(limit));
+                if let Some(closing) = closing {
+                    closing.run_within(deadline.left());
+                }
+                said
+            })
+            .await
+            .unwrap_or_else(|error| {
+                if let Some(slot) = slot {
+                    slot.fail("the close's journal task did not finish");
+                }
+                CloseSaid {
+                    records: vec![format!(
+                        "{UNCONFIRMED}: the journal flush at close did not finish: {error}"
+                    )],
+                    admission: Vec::new(),
+                }
+            })
+        },
+        std::convert::identity,
+    )
+    .then(move |said| close_said(folder.clone(), project, renaming, said));
+    Some(Task::batch([report, job]))
 }
 
 /// What a close's flush of `project` in `folder` said, to Messages: the

@@ -58,13 +58,6 @@ pub(crate) enum Effect {
     /// Append one line to one of a project's journals (IO grant series S4).
     AppendJournal(JournalAppend),
     /// Read one of a project's journals (IO grant series S5a).
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the commit summary reads through it from S5a commit 5"
-        )
-    )]
     ReadJournal(JournalRead),
     /// Bind a store root for `holder` at a trusted open or a run's start.
     BindRoot { root: StoreKey, holder: BindHolder },
@@ -101,10 +94,6 @@ pub(crate) enum EffectResult {
     /// A journal line appended, or why not.
     JournalAppended(JournalOutcome),
     /// A journal's bytes, none, or why it could not be read.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the commit summary reads it from S5a commit 5")
-    )]
     JournalRead(JournalReadOutcome),
     /// A bind or rebind's answer, which only `perform` records.
     RootBound(BindCompletion),

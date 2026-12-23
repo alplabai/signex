@@ -124,6 +124,12 @@ pub(crate) fn bind(app: &mut Signex, id: ProjectId, dir: &Path) {
 pub(crate) fn sink_read<T: serde::de::DeserializeOwned>(
     path: &Path,
 ) -> Result<super::Report<T>, String> {
+    let bytes = sink_bytes(path)?;
+    Ok(super::read::report(bytes.as_deref()))
+}
+
+/// The bytes of the journal at `path`, read as [`sink_read`] reads them.
+pub(crate) fn sink_bytes(path: &Path) -> Result<Option<Vec<u8>>, String> {
     use signex_io::{
         ActorId, Confine, EffectScope, JournalKind, JournalRead, JournalReader as _, OriginClass,
         Reply, StoreKey,
@@ -162,13 +168,11 @@ pub(crate) fn sink_read<T: serde::de::DeserializeOwned>(
         .expect("lock")
         .take()
         .expect("answered inline");
-    let bytes = done
-        .map_err(|_| "the read was lost".to_string())?
+    done.map_err(|_| "the read was lost".to_string())?
         .map_err(|failure| {
             let why = super::said::read_failure_words(&failure);
             format!("cannot read {}: {why}", path.display())
-        })?;
-    Ok(super::read::report(bytes.as_deref()))
+        })
 }
 
 /// The project `file` pushed as loaded (no file is read): its id.

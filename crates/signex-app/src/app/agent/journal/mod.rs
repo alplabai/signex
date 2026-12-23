@@ -32,6 +32,7 @@ mod safe_fs;
 pub(crate) mod said;
 mod sub_steps;
 pub(crate) mod summary;
+pub(crate) mod summary_read;
 
 pub use append::Journal;
 pub use entry::{

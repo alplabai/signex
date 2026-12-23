@@ -28,13 +28,6 @@ impl Admission {
     ///
     /// `Decided` with the subject step's rule; `RootNotBound` while
     /// `project` has no recorded bind.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the commit summary reads through it from S5a commit 5"
-        )
-    )]
     pub(crate) fn admit_journal_read(
         &self,
         subject: &Subject,

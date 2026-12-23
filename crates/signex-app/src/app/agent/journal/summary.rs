@@ -13,7 +13,7 @@ use chrono::{DateTime, Utc};
 use super::append::Journal;
 use super::entry::EditEntry;
 use super::queue::JournalMark;
-use super::read::read_journal;
+use super::read::report;
 
 /// The most edits one body lists; the rest are counted in a last line.
 pub const MAX_LISTED: usize = 20;
@@ -193,16 +193,18 @@ fn warn(text: String) {
 }
 
 /// `message`, with the agent edits of `rel_path` since its last commit added
-/// as the body. `last_commit` is the answer of the git adapter. The message
-/// comes back unchanged when there are no such edits, and also when the journal
-/// or the last commit cannot be read: the save stands, Messages says why. Runs
-/// off the UI thread (it reads the journal).
+/// as the body. `last_commit` is the answer of the git adapter; `read` reads
+/// the edit journal's bytes (`None`: there is none) once the mark's lines
+/// are written. The message comes back unchanged when there are no such
+/// edits, and also when the journal or the last commit cannot be read: the
+/// save stands, Messages says why. Runs off the UI thread.
 pub fn message_with_agent_summary<E: Display>(
     project_root: &Path,
     rel_path: &Path,
     message: &str,
     last_commit: Result<Option<DateTime<Utc>>, E>,
     queued: &JournalMark,
+    read: impl FnOnce() -> Result<Option<Vec<u8>>, String>,
 ) -> String {
     // Lines the journal queue still holds are not on disk to be read.
     if !queued.wait(JOURNAL_WAIT) {
@@ -226,8 +228,8 @@ pub fn message_with_agent_summary<E: Display>(
     let journal = project_root
         .join(".signex")
         .join(Journal::Edits.file_name());
-    let report = match read_journal::<EditEntry>(&journal) {
-        Ok(report) => report,
+    let report = match read() {
+        Ok(bytes) => report::<EditEntry>(bytes.as_deref()),
         Err(error) => {
             warn(format!(
                 "The commit of {} was made without the agent edit summary: {error}",
