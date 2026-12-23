@@ -43,6 +43,9 @@ pub fn run_with_bodies(
     let mut violations = copper_pairs(&items, &no_net, &index, rules, &ties);
     let pours = super::pours::pour_violations(board, fills.iter(), &items, &no_net);
     violations.extend(pours);
+    // Solid zones (#4155): nothing is built on a board without one.
+    let solids = super::solid_zones::violations(board, rules, fills.iter(), &items, &no_net);
+    violations.extend(solids);
     violations.extend(unconnected(board, &items, &index, &fills));
     let keepouts = super::keepout::check(board);
     violations.extend(keepouts.violations);

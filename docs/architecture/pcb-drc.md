@@ -547,9 +547,31 @@ pocket cuts, and less copper can make no short. The check measures that
 copper as the outputs write it. Only the canvas's Messages say such a
 pocket today, once per board.
 
-Solid zones (Fill, Solid Region) are still no
-`Clearance` or `Short` party; the islands a pour keeps that join nothing are
-not reported.
+**Solid zones are checked (#4155).** A solid zone (Fill, Solid Region, or
+any other copper zone that is neither a pour nor a rule area) is copper of
+its net, written whole to the Gerbers, and a `Clearance` or `Short` party
+named by the zone (`ItemRef::Zone`, kind Fills or Regions). Its area is its
+outline less its usable holes (`pcb_geom::zone_area`), on its layer. It is
+checked against:
+
+- every item of another net on its layer, as tracks and pads are paired:
+  tracks, arcs, pads and free pads at their size on that layer (a
+  through-hole pad on every layer), vias, and the copper of no net, at the
+  clearance the copper rules ask between the two nets (net classes and
+  written rules included, `DrcRules::required_between`);
+- every other solid zone of another net on a shared layer, at that same
+  clearance;
+- the fill of every pour on a shared layer that keeps clear of it, at the
+  pour's clearance, the gap the fill keeps (a pour clears a solid zone of
+  another net, and a pour of no net clears every solid zone).
+
+Copper of the zone's own net is never a pair. A solid zone of no net is
+paired as other copper of no net is: against every net's copper, never
+against copper of no net. The solid zones and the pour fills on their
+layers go into one `pcb_geom::FillIndex`; on a board without a solid zone
+the check builds nothing (`crates/signex-drc/src/solid_zones.rs`).
+
+The islands a pour keeps that join nothing are not reported.
 
 ## Keepouts
 
@@ -584,7 +606,7 @@ a `no_components` keepout still reports the footprint by its body.
 ## Not checked yet
 
 Keepouts against copper drawings and strings, a board's and a footprint's
-(see "Keepouts" above). Solid zone clearance (pour clearance is checked, #3616), clearance between copper and holes
+(see "Keepouts" above). Clearance between copper and holes
 (the rule language parses it), region-scoped rules (v2) and the board
 setup's minimum width and via sizes. The base rules of #2435 measure
 approximately where `DRC_RULES.md` says so (a part's silkscreen texts, a

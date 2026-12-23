@@ -4,7 +4,7 @@
 //! holes, board edge, via-in-pad, silkscreen, mask, paste, courtyards and
 //! the parts' 3D bodies (#2939), and pockets that overlap or cut through
 //! copper (#3201), and parts outside the board outline. Pour fills are
-//! copper of their net (#3616).
+//! copper of their net (#3616), and so are solid zones (#4155).
 //! Pure: the board goes in, a report comes out, and nothing here edits it.
 //! Rules and what is not checked yet: `docs/architecture/pcb-drc.md`.
 
@@ -36,6 +36,7 @@ mod rule_notes;
 mod rules;
 mod severity;
 mod silk;
+mod solid_zones;
 mod user_rules;
 mod waiver;
 

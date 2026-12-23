@@ -4,10 +4,11 @@
 //! own net stays quiet, and a solid zone of no net is paired as the check
 //! pairs other copper of no net.
 
-use pcb_geom::layer_mask;
+use pcb_geom::{ZoneFill, collect_copper, layer_mask, no_net_copper};
 use serde_json::json;
-use signex_types::pcb::{PadType, PcbBoard, Zone};
+use signex_types::pcb::{PadType, PcbBoard, Point, Zone};
 
+use super::pours_tests::{hand_fill, pour, rect_piece};
 use super::tests::{board, footprint, id, pad, track, via};
 use super::*;
 
@@ -243,5 +244,87 @@ fn two_overlapping_solid_zones_of_one_net_stay_quiet() {
         ],
     );
     let report = run(&b, &DrcRules::new(RULE));
+    assert_eq!(copper_findings(&report), 0, "{:?}", report.violations);
+}
+
+#[test]
+fn copper_of_another_net_inside_a_hole_of_a_solid_zone_is_no_finding() {
+    let mut zone = solid(1, 1, "TopCopper", (-5.0, -5.0, 5.0, 5.0));
+    zone.holes = vec![vec![
+        Point::new(-1.0, -1.0),
+        Point::new(1.0, -1.0),
+        Point::new(1.0, 1.0),
+        Point::new(-1.0, 1.0),
+    ]];
+    // The via's ring (0.3 mm) is 0.7 mm inside the hole's edge.
+    let b = with_zones(
+        board(vec![], vec![], vec![via(1, (0.0, 0.0), 2)]),
+        vec![zone],
+    );
+    let report = run(&b, &DrcRules::new(RULE));
+    assert_eq!(copper_findings(&report), 0, "{:?}", report.violations);
+}
+
+/// The solid zone check of `board` with the pours' copper taken from
+/// `fills`, drawn by hand as a fill fault would leave them.
+fn check_with_fills(board: &PcbBoard, fills: &[ZoneFill]) -> Vec<Violation> {
+    let (items, no_net) = (collect_copper(board), no_net_copper(board));
+    solid_zones::violations(board, &DrcRules::new(RULE), fills, &items, &no_net)
+}
+
+fn is_pour(item: &ItemRef, n: u128) -> bool {
+    matches!(item, ItemRef::Zone { zone, .. } if *zone == id(4000 + n))
+}
+
+/// A solid zone of `solid_net` over (4.5, 0)..(8, 4) mm and a net-1 pour
+/// with a 0.5 mm clearance over (0, 0)..(10, 10) mm, both on top.
+fn solid_and_pour(solid_net: u32) -> PcbBoard {
+    with_zones(
+        board(vec![], vec![], vec![]),
+        vec![
+            solid(1, solid_net, "TopCopper", (4.5, 0.0, 8.0, 4.0)),
+            pour(1, 1, "TopCopper", (0.0, 0.0, 10.0, 10.0), 0.5),
+        ],
+    )
+}
+
+#[test]
+fn a_pour_fill_over_a_solid_zone_of_another_net_is_a_short() {
+    let b = solid_and_pour(2);
+    let over = hand_fill(&b, 1, vec![rect_piece((0.0, 0.0, 10.0, 10.0))]);
+    let found = check_with_fills(&b, &[over]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    let v = &found[0];
+    assert_eq!(v.kind, ViolationKind::Short);
+    assert!(v.items.iter().any(|i| is_solid(i, 1)), "{v:?}");
+    assert!(v.items.iter().any(|i| is_pour(i, 1)), "{v:?}");
+    assert_eq!(v.layers, top());
+}
+
+#[test]
+fn a_pour_fill_closer_than_its_clearance_to_a_solid_zone_is_a_clearance_finding() {
+    let b = solid_and_pour(2);
+    // The fill stops 0.2 mm short of the solid zone; the pour keeps 0.5.
+    let close = hand_fill(&b, 1, vec![rect_piece((0.0, 0.0, 4.3, 10.0))]);
+    let found = check_with_fills(&b, &[close]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    let v = &found[0];
+    assert_eq!(v.kind, ViolationKind::Clearance);
+    assert_eq!(v.required_nm, 500_000);
+    assert!((199_000..=201_000).contains(&v.measured_nm), "{v:?}");
+}
+
+#[test]
+fn a_pour_fill_over_a_solid_zone_of_its_own_net_stays_quiet() {
+    let b = solid_and_pour(1);
+    let over = hand_fill(&b, 1, vec![rect_piece((0.0, 0.0, 10.0, 10.0))]);
+    assert!(check_with_fills(&b, &[over]).is_empty());
+}
+
+/// The fill clears a solid zone of another net by the pour's clearance, so
+/// the board as filled has nothing to report.
+#[test]
+fn a_pour_filled_round_a_solid_zone_of_another_net_is_clean() {
+    let report = run(&solid_and_pour(2), &DrcRules::new(RULE));
     assert_eq!(copper_findings(&report), 0, "{:?}", report.violations);
 }
