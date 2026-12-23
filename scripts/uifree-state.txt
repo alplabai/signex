@@ -190,8 +190,8 @@ module crates/signex-app/src/persist/document_save/barrier_observer.rs
 # (gate_state.rs). Evidence: they name std, signex_commands, signex_io, app/core
 # (ProjectId, the effect ports) and each other; the waits, the clock and the
 # effect runs stay in the unlisted gate.rs and queue.rs. Principle: step 1,
-# the journal is core-bound state that names no UI. Proposed, awaiting a
-# maintainer's approval.
+# the journal is core-bound state that names no UI. Approved by Hakan,
+# 2026-12-23.
 module crates/signex-app/src/app/agent/journal/append.rs
 module crates/signex-app/src/app/agent/journal/kept.rs
 module crates/signex-app/src/app/agent/journal/bind_waits.rs
