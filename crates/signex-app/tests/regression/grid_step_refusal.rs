@@ -154,7 +154,12 @@ fn refusal_with(app: &Signex, needle: &str) -> bool {
 /// Apply: value kept, dialog still open, reason in the Messages panel.
 #[test]
 fn grid_properties_apply_refuses_bad_steps_and_keeps_the_dialog_open() {
-    for (text, needle) in [("0", "above zero"), ("-0.5", "above zero"), ("nan", "nan")] {
+    for (text, needle) in [
+        ("0", "above zero"),
+        ("-0.5", "above zero"),
+        ("nan", "nan"),
+        ("0.009", "0.01 mm minimum"),
+    ] {
         let (mut app, path) = footprint_app();
         let before = grid_step(&app, &path);
         apply_typed_step(&mut app, text);
@@ -179,4 +184,44 @@ fn grid_properties_apply_accepts_a_valid_step_and_closes() {
 
     assert_eq!(grid_step(&app, &path), 0.25);
     assert!(app.ui_state.grid_properties.is_none());
+}
+
+/// 0.01 mm is the finest step the Properties panel's field takes too.
+#[test]
+fn the_properties_panel_refuses_a_step_under_the_footprint_minimum() {
+    let (mut app, path) = footprint_app();
+    let type_step = |app: &mut Signex, text: &str| {
+        let _ = app.update(Message::Dock(DockMessage::Panel(
+            PanelMsg::FpEditorSetSnapGridStep(text.into()),
+        )));
+    };
+    type_step(&mut app, "0.01");
+    assert_eq!(grid_step(&app, &path), 0.01);
+
+    type_step(&mut app, "0.009");
+    assert_eq!(grid_step(&app, &path), 0.01, "the stored step is kept");
+    assert!(refusal_with(&app, "0.01 mm minimum"));
+}
+
+/// A footprint saved with a finer grid keeps it when Grid Properties
+/// changes something else.
+#[test]
+fn a_saved_finer_step_does_not_block_grid_properties() {
+    let (mut app, path) = footprint_app();
+    let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
+    editor.gui.state.set_active_grid_step(0.005);
+
+    let _ = app.update(Message::GridProperties(GridPropertiesMsg::Open));
+    let _ = app.update(Message::GridProperties(GridPropertiesMsg::SetMultiplier(2)));
+    let _ = app.update(Message::GridProperties(GridPropertiesMsg::Apply));
+
+    assert!(app.ui_state.grid_properties.is_none(), "applied and closed");
+    let options = &app.document_state.footprint_editors[&path]
+        .gui
+        .state
+        .snap_options;
+    assert_eq!(
+        (options.grid_step_mm, options.coarse_multiplier),
+        (0.005, 2)
+    );
 }

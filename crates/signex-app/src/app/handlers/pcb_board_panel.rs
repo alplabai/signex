@@ -39,8 +39,8 @@ impl Signex {
     }
 
     /// The board's snap step becomes a preset held as `f32`, without its
-    /// float noise (0.1 stays 0.1, not 0.10000000149). One below the
-    /// nanometre a board stores is refused, not read as the default step.
+    /// float noise (0.1 stays 0.1, not 0.10000000149). One finer than a
+    /// board takes is refused, not read as the default step.
     pub(crate) fn set_pcb_grid_preset(&mut self, mm: f32) {
         set_pcb_grid_preset(self, mm)
     }
@@ -51,8 +51,8 @@ impl Signex {
         set_pcb_grid_in_effect(self, mm)
     }
 
-    /// `mm` to the nanometre, or `None` when that leaves no step or lies
-    /// beyond the range the geometry holds.
+    /// `mm` to the nanometre, or `None` when that is finer than a board
+    /// takes (`BOARD_GRID_MIN_NM`) or beyond the range the geometry holds.
     pub(crate) fn board_grid_step(mm: f64) -> Option<f64> {
         board_grid_step(mm)
     }
@@ -342,10 +342,15 @@ fn set_pcb_grid_in_effect(app: &mut Signex, mm: f32) {
     });
 }
 
+/// The finest grid step a board takes, 0.05 mm: routing between fine-pitch
+/// pins needs no finer one. A board saved with a finer one keeps it until
+/// its grid is changed.
+const BOARD_GRID_MIN_NM: i64 = 50_000;
+
 fn board_grid_step(mm: f64) -> Option<f64> {
     pcb_geom::mm_to_nm(mm, "grid step")
         .ok()
-        .filter(|nm| *nm >= 1)
+        .filter(|nm| *nm >= BOARD_GRID_MIN_NM)
         .map(pcb_geom::nm_to_mm)
 }
 

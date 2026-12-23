@@ -531,6 +531,14 @@ fn fp_editor_set_snap_grid_step(app: &mut Signex, value: &str) -> bool {
         Some(v) if v > 0.0 => v,
         _ => return true,
     };
+    // Zero is a step still being typed ("0.0" on the way to "0.05"); one
+    // above it and under the minimum is not.
+    if let Err(reason) = crate::numeric_field::footprint_grid_step(parsed, None) {
+        crate::diagnostics::log_warning(format!(
+            "Grid step refused, previous value kept: {reason}"
+        ));
+        return true;
+    }
     if let Some(editor) = app.active_footprint_editor_mut() {
         // The active grid takes the step; typing is one undo step.
         let key = Some(("grid.step", editor.gui.state.active_grid_idx as u128));

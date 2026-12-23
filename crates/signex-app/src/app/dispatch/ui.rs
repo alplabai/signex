@@ -687,14 +687,18 @@ fn dispatch_grid_properties_message(app: &mut Signex, msg: GridPropertiesMsg) ->
             // `SnapOptions` stores one grid step for both axes, so the
             // dialog has a single Step field.
             let draft = app.ui_state.grid_properties.clone();
-            // A step that is not a finite number above zero is refused
-            // with its reason in the Messages panel; the previous
-            // value is kept and the dialog stays open so the user can
-            // correct it (#972).
-            let step = match draft
+            // A step that is not a number, or finer than the footprint
+            // minimum, is refused with its reason in the Messages panel;
+            // the previous value is kept and the dialog stays open so the
+            // user can correct it (#972).
+            let held = draft
                 .as_ref()
-                .map(|s| crate::numeric_field::validated_grid_step(&s.step_mm))
-            {
+                .and_then(|d| app.footprint_editor_at(&d.target))
+                .map(|e| e.gui.state.snap_options.grid_step_mm);
+            let step = match draft.as_ref().map(|s| {
+                crate::numeric_field::validated_grid_step(&s.step_mm)
+                    .and_then(|step| crate::numeric_field::footprint_grid_step(step, held))
+            }) {
                 Some(Ok(step)) => Some(step),
                 Some(Err(reason)) => {
                     crate::diagnostics::log_warning(format!(

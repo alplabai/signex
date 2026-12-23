@@ -226,7 +226,12 @@ fn submit_pcb_board_field(app: &mut Signex, field: BoardField) {
             });
         }
         BoardField::GridStep(id) => {
-            app.edit_pcb_board_options(|o| edit_grid(o, id, |g| set(&mut g.step_mm, mm)));
+            let Some(step) = Signex::board_grid_step(mm) else {
+                let why = t!(app.ui_state.i18n, ids::PCB_BOARD_GRID_STEP_INVALID).into_string();
+                app.say_pcb_options_refused(why);
+                return;
+            };
+            app.edit_pcb_board_options(|o| edit_grid(o, id, |g| set(&mut g.step_mm, step)));
         }
         BoardField::GridOriginX(id) => {
             app.edit_pcb_board_options(|o| {

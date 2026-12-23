@@ -278,10 +278,12 @@ fn an_extra_grid_governs_component_moves_until_it_stops_applying() {
 
     panel(&mut app, PcbBoardMsg::GridDeleted(grid.uuid));
     assert!(options(&app, &path).grids.is_empty());
-    // A step that is not above zero is refused.
+    // A step under 0.05 mm is refused, zero included.
     undo(&mut app);
-    type_in(&mut app, BoardField::GridStep(grid.uuid), "0");
-    assert_eq!(options(&app, &path).grids[0].step_mm, 0.5);
+    for bad in ["0", "0.04"] {
+        type_in(&mut app, BoardField::GridStep(grid.uuid), bad);
+        assert_eq!(options(&app, &path).grids[0].step_mm, 0.5, "{bad}");
+    }
 }
 
 #[test]
