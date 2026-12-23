@@ -6,7 +6,7 @@
 //! standard error; nothing is written. See `docs/AGENT_JOURNALS.md`.
 
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use signex_app::headless::agent_journal::{AccessEntry, EditEntry, Journal};
 use signex_app::headless::{read_agent_access, read_agent_edits};
@@ -18,14 +18,34 @@ pub enum Which {
     Access,
 }
 
-/// Print the journal of the project folder `folder` to `out`; what the
-/// reader skipped goes to `problems`.
+/// The project folder whose journals are read: `project` when it is a
+/// folder, a project file's folder otherwise, as the file system names it.
+/// A path that does not exist is an error and never falls back to its
+/// parent.
+fn journal_folder(project: &Path) -> Result<PathBuf, String> {
+    let is_folder = std::fs::metadata(project)
+        .map_err(|error| format!("{}: {error}", project.display()))?
+        .is_dir();
+    let folder = if is_folder {
+        project.to_path_buf()
+    } else {
+        project
+            .parent()
+            .filter(|dir| !dir.as_os_str().is_empty())
+            .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
+    };
+    crate::confine::canonical(&folder).map_err(|error| format!("{}: {error}", folder.display()))
+}
+
+/// Print the journal of the project `project` (its `.snxprj` or its
+/// folder) to `out`; what the reader skipped goes to `problems`.
 pub fn run(
-    folder: &Path,
+    project: &Path,
     which: Which,
     out: &mut impl Write,
     problems: &mut impl Write,
 ) -> Result<(), String> {
+    let folder = &journal_folder(project)?;
     let journal = match which {
         Which::Edits => Journal::Edits,
         Which::Access => Journal::Access,

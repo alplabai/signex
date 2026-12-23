@@ -154,8 +154,9 @@ crates/signex-app/src/app/handlers/input_bench.rs
 # evidence: main.rs reads arguments and writes results to standard streams.
 # principle: launch arguments and standard streams are shell-own. Path
 #   confinement (confine.rs, policy.rs, roots.rs) decides what the core admits,
-#   and agent_log.rs reads the project's .signex/ agent journal, so they stay
-#   on the baseline.
+#   and agent_log.rs looks at the project path it is given (the journal
+#   itself is read through the journal reader port), so they stay on the
+#   baseline.
 crates/signex-cli/src/main.rs
 
 # what: the batch command line's entry point.

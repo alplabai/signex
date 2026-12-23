@@ -91,7 +91,7 @@ put "$t" crates/signex-app/src/app/other.rs 'fn g() { crate::app::handlers::anno
 expect new_second_level_wrapper_caller fail "$t"
 
 t="$(new_tree new_wrapper_type_use)"
-put "$t" crates/signex-app/src/app/other.rs 'fn g(dir: &SignexDir) {}'
+put "$t" crates/signex-app/src/app/other.rs 'fn g(dir: &read_confined) {}'
 expect new_wrapper_type_use fail "$t"
 
 # A new call of a private wrapper in its own file.
