@@ -6,7 +6,7 @@
 //! that answer. See `docs/AGENT_JOURNALS.md`, "Commit message summary".
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock, mpsc};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use signex_io::{JournalKind, JournalRead, StoreKey};
@@ -178,23 +178,15 @@ impl ClosingJob {
     /// Read within `limit`, then fill the slot; a read still running then
     /// is left to end on its own (ADR-0008 D4) and counts as failed.
     pub(crate) fn run_within(self, limit: Duration) {
+        use crate::io_ports::worker::{NoAnswer, run_detached_within};
         let Self { slot, read } = self;
-        let (sender, answered) = mpsc::channel();
-        // ast-grep-ignore: no-raw-spawn (the read may never return, and a blocking-pool task would hold the app's exit; the close waits for it only within its limit and records the failure)
-        std::thread::spawn(move || sender.send(read.run()).ok());
-        let answer = match answered.recv_timeout(limit) {
-            Ok(answer) => answer,
-            Err(mpsc::RecvTimeoutError::Timeout) => Err(unread(
-                &slot.folder,
-                Journal::Edits,
-                "the read did not finish before the close's time ran out",
-            )),
-            Err(mpsc::RecvTimeoutError::Disconnected) => Err(unread(
-                &slot.folder,
-                Journal::Edits,
-                "the read failed: it panicked",
-            )),
+        let why = match run_detached_within(limit, move || read.run()) {
+            Ok(answer) => return slot.fill(answer),
+            Err(NoAnswer::TimedOut) => "the read did not finish before the close's time ran out",
+            Err(NoAnswer::Panicked) => "the read failed: it panicked",
+            Err(NoAnswer::NotStarted) => "the read failed: it could not start",
         };
+        let answer = Err(unread(&slot.folder, Journal::Edits, why));
         slot.fill(answer);
     }
 }

@@ -70,6 +70,39 @@ pub(crate) fn with_side_jobs<'env, R>(
     std::thread::scope(|scope| body(&SideJobs { scope }))
 }
 
+/// Why [`run_detached_within`] has no answer from its job.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoAnswer {
+    /// The job was still running when the limit ran out.
+    TimedOut,
+    /// The job panicked.
+    Panicked,
+    /// The system refused the job's thread: it never ran.
+    NotStarted,
+}
+
+/// Run `job` on a thread of its own and wait for its answer within
+/// `limit`. A job still running then is left to end on its own and holds
+/// nothing: not the caller, and not the app's exit (a blocking-pool task
+/// would). For a read that may never return (ADR-0008 D4).
+pub(crate) fn run_detached_within<T: Send + 'static>(
+    limit: std::time::Duration,
+    job: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, NoAnswer> {
+    use crate::ignore::IgnoreResult as _;
+    let (answer, answered) = std::sync::mpsc::channel();
+    let started = std::thread::Builder::new().spawn(move || {
+        answer.send(job()).ignore("the caller stopped waiting");
+    });
+    if started.is_err() {
+        return Err(NoAnswer::NotStarted);
+    }
+    answered.recv_timeout(limit).map_err(|error| match error {
+        std::sync::mpsc::RecvTimeoutError::Timeout => NoAnswer::TimedOut,
+        std::sync::mpsc::RecvTimeoutError::Disconnected => NoAnswer::Panicked,
+    })
+}
+
 /// [`run_pure`] with no runtime: the job's thread sends its answer back.
 async fn run_on_thread<T: Send + 'static>(
     job: impl FnOnce() -> T + Send + 'static,
