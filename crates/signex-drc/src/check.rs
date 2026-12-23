@@ -151,8 +151,8 @@ fn parts_after(
     if net_tie_footprints(earlier.board) != *ties {
         return Err(FullCheck::NetTies);
     }
-    // Also `None` for unchanged items in another order, which
-    // `copper_pairs::after` relies on.
+    // Also `None` for items equal in every field but in another order: of
+    // equally near places `copper_pairs::after` names the first in order.
     let fills = zone_fills_after_on(earlier.board, &earlier.parts.fills, board, workers)
         .ok_or(FullCheck::Board)?;
     Ok(fills.map(|fills| CheckParts {

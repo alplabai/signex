@@ -195,14 +195,17 @@ field agent_journal agent_edits
 field agent_journal command_refusal
 
 # what: the kept ERC check runs, the ERC run state and results (#2448), the
-#   machine's rule set (#2448) and the board DRC run state (#2449).
-# evidence: 3 on e72fe7d47; `erc`, `machine_rules` and `pcb_drc` add none,
-#   their writers are the `impl DocumentState` methods of
-#   app/state/erc_run.rs, app/state/machine_rules.rs and app/state/pcb_drc.rs.
+#   machine's rule set (#2448), the board DRC run state (#2449) and the last
+#   checks of edits (#4139).
+# evidence: 3 on e72fe7d47; `erc`, `machine_rules`, `pcb_drc` and
+#   `edit_checks` add none, their writers are the `impl DocumentState`
+#   methods of app/state/erc_run.rs, app/state/machine_rules.rs,
+#   app/state/pcb_drc.rs and app/state/edit_checks.rs.
 # principle: check results and rule profiles are core state (ADR-0006 slice
 #   table, "Checks hold run state only", #2199; option (a) of #2448).
 group check_results 3
 field check_results check_runs
+field check_results edit_checks
 field check_results erc
 field check_results machine_rules
 field check_results pcb_drc

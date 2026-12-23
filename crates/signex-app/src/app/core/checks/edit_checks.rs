@@ -53,7 +53,7 @@ impl CheckedBoard {
 
     /// This check as the start of the next one; `None` for a partial one.
     pub(crate) fn as_earlier(&self) -> Option<Earlier<'_>> {
-        self.is_complete().then_some(Earlier {
+        self.is_reusable().then_some(Earlier {
             board: &self.board,
             rules: &self.rules,
             parts: &self.checked.parts,
@@ -76,9 +76,9 @@ impl CheckedBoard {
     }
 
     /// Whether the check covered the whole board: a partial report is no
-    /// baseline (#4141).
-    fn is_complete(&self) -> bool {
-        self.report().coverage_gaps().is_empty()
+    /// baseline (#4141, #4158).
+    fn is_reusable(&self) -> bool {
+        self.report().kept_baseline().is_reuse_eligible()
     }
 }
 
@@ -99,7 +99,7 @@ impl EditChecks {
 
     /// Keep the complete ones of `checks`, newest first, over the older.
     pub(crate) fn keep(&mut self, checks: &[Arc<CheckedBoard>]) {
-        for check in checks.iter().rev().filter(|check| check.is_complete()) {
+        for check in checks.iter().rev().filter(|check| check.is_reusable()) {
             self.kept.retain(|kept| !Arc::ptr_eq(kept, check));
             self.kept.push_front(Arc::clone(check));
         }

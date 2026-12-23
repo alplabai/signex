@@ -21,11 +21,14 @@ fn checked(earlier: Option<Earlier<'_>>, board: &PcbBoard, rules: &DrcRules) -> 
 /// `after` checked from the check of `before`, which must be the report of a
 /// check in full and must have run only where the edit reaches.
 fn after_edit(before: &PcbBoard, after: &PcbBoard) -> DrcReport {
-    let rules = DrcRules::new(RULE);
-    let parts = checked(None, before, &rules).parts;
-    let local = checked(Some(earlier(before, &rules, &parts)), after, &rules);
+    after_edit_with(&DrcRules::new(RULE), before, after)
+}
+
+fn after_edit_with(rules: &DrcRules, before: &PcbBoard, after: &PcbBoard) -> DrcReport {
+    let parts = checked(None, before, rules).parts;
+    let local = checked(Some(earlier(before, rules, &parts)), after, rules);
     assert_eq!(local.scope, CheckScope::Local);
-    assert_eq!(local.report, run(after, &rules));
+    assert_eq!(local.report, run(after, rules));
     local.report
 }
 
@@ -148,6 +151,21 @@ fn the_place_named_does_not_depend_on_which_track_is_new() {
     let beside = track(2, (2.0, 0.3), (12.0, 0.3), 2, TOP);
     let report = after_edit(&before, &with_track(&before, beside));
     assert_eq!(pairs(&report).len(), 1, "{report:?}");
+}
+
+/// The new track's own net asks for 0.2 mm and is 0.3 mm off; the net class
+/// of the track that was there asks for 0.5 mm.
+#[test]
+fn a_new_track_is_searched_as_far_as_its_neighbours_class_asks() {
+    let mut rules = DrcRules::new(RULE);
+    rules.net_clearance.insert(1, 500_000);
+    let held = track(1, (0.0, 0.0), (10.0, 0.0), 1, TOP);
+    let before = board(vec![], vec![held], vec![]);
+    for net in [2, 0] {
+        let new = track(2, (0.0, 0.55), (10.0, 0.55), net, TOP);
+        let report = after_edit_with(&rules, &before, &with_track(&before, new));
+        assert_eq!(pairs(&report).len(), 1, "net {net}: {report:?}");
+    }
 }
 
 /// The pour that fills first is cut by a new track, so the pour around it,
@@ -274,7 +292,8 @@ fn edit(board: &PcbBoard, numbers: &mut Numbers, step: u128) -> PcbBoard {
 /// Each check starts from the one before it, so a fault would be carried on.
 #[test]
 fn every_check_of_a_run_of_edits_is_the_check_in_full() {
-    let rules = DrcRules::new(RULE);
+    let mut rules = DrcRules::new(RULE);
+    rules.net_clearance.insert(3, 500_000);
     for seed in 1..=4 {
         let mut numbers = Numbers(seed);
         let mut before = crowded_board(&mut numbers);

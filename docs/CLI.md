@@ -2002,11 +2002,10 @@ too):
   | complete | incomplete | list | `null`, `unobserved` |
   | incomplete | incomplete | `null`, `unconfirmed` | `null`, `unobserved` |
 
-  No check reuses an earlier run's results today. When incremental checks
-  come (#4139), they must ask
-  `signex_types::check::KeptBaseline::is_reuse_eligible` before reusing a
-  kept run, which is true only for a complete one, and run in full
-  otherwise.
+  These checks always run in full. Only the check of a route, via or
+  dragging `set_footprint_position` answer starts from an earlier one
+  (#4139), and only from one that was complete
+  (`signex_types::check::KeptBaseline::is_reuse_eligible`).
 
 Known limits:
 
