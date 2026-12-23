@@ -176,6 +176,9 @@ field admission consents
 #   app/parked_sheets.rs and app/undo_groups.rs, which are outside app/state/.
 #   The `undo_depth` field became `settings.undo_depth` with the same single
 #   write, so the count stays 17.
+# grouping: `settings` is in this group while `undo_depth` is its only field.
+#   A PR that gives CoreSettings a field that is not about history (such as
+#   the autosave interval) revisits the grouping (Hakan, #4199).
 # principle: histories are core state (ADR-0006 slice table, #2975).
 group histories 17
 field histories rules_history
