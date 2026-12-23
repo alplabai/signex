@@ -564,16 +564,16 @@ from the 0.0.1 files.
 
 Each is listed in `DrcReport::stale_stock_lands` and is a caution
 (`NoteLevel::Caution`), not a gap: `is_clean()` stays true, the check report
-(Validate in the app and headless, `check_drc`) lists `DRC: footprint <designator>
-has the mirrored stock land <land> from before 0.0.2. For a part from the
-Stock library, ...` in `warnings` without making the run incomplete (it never sets
-`check_drc`'s `incomplete` by itself), Validate counts it as a warning and
-passes, and Run DRC's Messages say the same line as a warning, on a clean
-run too. Update PCB offers the new footprint for a part from the Stock
-library; a part without a library reference is replaced by hand; a copy
-in the user's own library keeps the mirrored pads and is redrawn, or
-deleted, copied again from Stock and its parts linked to the new copy,
-before the footprint is replaced (`docs/STOCK_LIBRARY.md`).
+(Validate in the app and headless, `check_drc`) lists `DRC: footprint
+<designator> has the mirrored stock land <land>, footprint version 0.0.1.
+For a part from the Stock library, ...` in `warnings` without making the
+run incomplete (it never sets `check_drc`'s `incomplete` by itself),
+Validate counts it as a warning and passes, and Run DRC's Messages say the
+same line as a warning, on a clean run too. A part from the Stock library
+is fixed by ticking its Update PCB row and executing; a part without a
+library reference is replaced by hand; a copy in the user's own library
+keeps the mirrored pads and is redrawn there before the footprint is
+replaced (`docs/STOCK_LIBRARY.md`).
 
 ## Not checked yet
 
