@@ -540,6 +540,7 @@ fn wait_for_journal_then(app: &mut Signex, next: Task<Message>) -> Task<Message>
                 owner: None,
                 lane: super::Lane::Records,
                 failures,
+                kept: None,
             })
         },
     )

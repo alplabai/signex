@@ -30,6 +30,8 @@ pub(super) struct Gate {
     after_quit: Mutex<AfterQuit>,
     /// Paired with `after_quit`: a line was collected or a write ended.
     changed: Condvar,
+    /// What closes said, until their answer or the quit says it.
+    pub(super) kept: super::kept::Kept,
 }
 
 /// Where a line queued once the quit took its lines goes (#4229): into the

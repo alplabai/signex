@@ -133,6 +133,8 @@ impl QuitFlush {
             ));
         }
         failures.extend(self.gate.take_handed());
+        // What closes said that their answers have not said yet.
+        failures.extend(self.gate.kept.take());
         failures.extend(said);
         failures
     }
@@ -269,18 +271,31 @@ impl CloseFlush {
         &self.folder
     }
 
-    /// [`Self::run_by_lane_within`], all said together.
+    /// [`Self::run_by_lane_within`], all said together, and claimed as the
+    /// close's answer claims it.
     #[cfg(test)]
     pub(crate) fn run_within(self, limit: Duration) -> Vec<String> {
-        let CloseSaid { records, admission } = self.run_by_lane_within(limit);
-        records.into_iter().chain(admission).collect()
+        let gate = Arc::clone(&self.gate);
+        let said = self.run_by_lane_within(limit, true);
+        if let Some(ticket) = said.kept {
+            gate.kept.claim(ticket, Lane::Records);
+            gate.kept.claim(ticket, Lane::Admission);
+        }
+        said.records.into_iter().chain(said.admission).collect()
     }
 
     /// Wait for the project's writes in flight, then write its lines that
     /// had not started, in order, under the stamps they were queued with;
     /// all within `limit`. What could not be written, each said once, by
-    /// the lane of its line; a wait that ran out is said too.
-    pub(crate) fn run_by_lane_within(mut self, limit: Duration) -> CloseSaid {
+    /// the lane of its line (the admission lines with the others unless
+    /// `admission_apart`); a wait that ran out is said too. What it says
+    /// is kept in the gate before the quit stops waiting for it, so a quit
+    /// that ends before the close's answer is handled says it.
+    pub(crate) fn run_by_lane_within(
+        mut self,
+        limit: Duration,
+        admission_apart: bool,
+    ) -> CloseSaid {
         let deadline = TimeLimit::starting(limit);
         self.gate.cut(self.project, appends_stop(&deadline, limit));
         let mut failures = Vec::new();
@@ -300,13 +315,15 @@ impl CloseFlush {
         let mut admission = Vec::new();
         for (journal, said) in lines {
             match Lane::of_journal(journal) {
-                Lane::Records => failures.push(said),
-                Lane::Admission => admission.push(said),
+                Lane::Admission if admission_apart => admission.push(said),
+                Lane::Records | Lane::Admission => failures.push(said),
             }
         }
+        let kept = Some(self.gate.kept.keep(&failures, &admission));
         CloseSaid {
             records: failures,
             admission,
+            kept,
         }
     }
 }
@@ -318,4 +335,6 @@ impl CloseFlush {
 pub(crate) struct CloseSaid {
     pub(crate) records: Vec<String>,
     pub(crate) admission: Vec<String>,
+    /// Its ticket in the gate's kept lines, which its answer claims.
+    pub(crate) kept: Option<u64>,
 }

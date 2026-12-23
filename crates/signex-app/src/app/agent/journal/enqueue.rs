@@ -283,8 +283,9 @@ fn journal_close_flush(
         async move {
             crate::io_ports::worker::run_job(move || {
                 let deadline = TimeLimit::starting(limit);
-                let said =
-                    flush.map_or_else(CloseSaid::default, |flush| flush.run_by_lane_within(limit));
+                let said = flush.map_or_else(CloseSaid::default, |flush| {
+                    flush.run_by_lane_within(limit, !renaming)
+                });
                 if let Some(closing) = closing {
                     closing.run_within(deadline.left());
                 }
@@ -300,40 +301,33 @@ fn journal_close_flush(
                         "{UNCONFIRMED}: the journal flush at close did not finish: {error}"
                     )],
                     admission: Vec::new(),
+                    kept: None,
                 }
             })
         },
         std::convert::identity,
     )
-    .then(move |said| close_said(folder.clone(), project, renaming, said));
+    .then(move |said| close_said(folder.clone(), project, said));
     Some(Task::batch([report, job]))
 }
 
 /// What a close's flush of `project` in `folder` said, to Messages: the
 /// edit and access lines each; the admission lines by the once-per-run
-/// rule (#4224), unless the close came mid-rename (`renaming`).
-fn close_said(
-    folder: PathBuf,
-    project: ProjectId,
-    renaming: bool,
-    said: CloseSaid,
-) -> Task<Message> {
+/// rule (#4224), unless the close came mid-rename (the flush then said
+/// them with the others). Each answer claims its lines kept in the gate.
+fn close_said(folder: PathBuf, project: ProjectId, said: CloseSaid) -> Task<Message> {
     let CloseSaid {
-        mut records,
+        records,
         admission,
+        kept,
     } = said;
-    let admission = if renaming {
-        records.extend(admission);
-        Vec::new()
-    } else {
-        admission
-    };
     let records = Task::done(Message::Agent(AgentMsg::JournalDrained {
         project: folder.clone(),
         queue: None,
         owner: Some(project),
         lane: Lane::Records,
         failures: records,
+        kept,
     }));
     if admission.is_empty() {
         return records;
@@ -342,6 +336,7 @@ fn close_said(
         project: folder,
         owner: project,
         failures: admission,
+        kept,
     }));
     records.chain(admission)
 }
@@ -355,6 +350,7 @@ fn report_unwritten_journal_lines(app: &mut Signex) -> Task<Message> {
             owner,
             lane,
             failures: vec![failure],
+            kept: None,
         }))
     }))
 }

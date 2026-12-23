@@ -291,7 +291,13 @@ fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
             owner,
             lane,
             mut failures,
+            kept,
         } => {
+            if let Some(ticket) = kept
+                && !app.agent.journal.claim_kept(ticket, lane)
+            {
+                failures.clear();
+            }
             // The admission journal writes at every agent request, so the
             // window says its failure once per project instance until it
             // writes again (#3809 review); a headless run's reply says what
@@ -316,7 +322,13 @@ fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
             project,
             owner,
             mut failures,
+            kept,
         } => {
+            if let Some(ticket) = kept
+                && !app.agent.journal.claim_kept(ticket, Lane::Admission)
+            {
+                failures.clear();
+            }
             // A headless run's reply says what its own request met.
             if app.headless_answers().is_none() {
                 let queue = &mut app.agent.admission_journal;

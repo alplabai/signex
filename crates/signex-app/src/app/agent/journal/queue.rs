@@ -460,6 +460,12 @@ impl JournalQueue {
         })
     }
 
+    /// A close's answer of `lane` for its kept lines `ticket` is handled:
+    /// whether it says them (`false`: the quit already did).
+    pub(crate) fn claim_kept(&self, ticket: u64, lane: Lane) -> bool {
+        self.gate.kept.claim(ticket, lane)
+    }
+
     /// When `project`'s appends stop: set by its close or the quit.
     pub(crate) fn cutoff(&self, project: ProjectId) -> AppendCutoff {
         self.gate.cutoff(project)
@@ -575,6 +581,7 @@ fn drain_task(
                 owner: Some(project),
                 lane,
                 failures,
+                kept: None,
             })
         },
     )

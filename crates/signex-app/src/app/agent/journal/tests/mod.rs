@@ -13,6 +13,7 @@ mod mark_lines;
 mod outcome_classes;
 mod queue_wait;
 mod quit_order;
+mod quit_said_once;
 mod rebind;
 mod refusals;
 mod rename_wait;
