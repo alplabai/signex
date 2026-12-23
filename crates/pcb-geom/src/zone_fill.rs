@@ -22,11 +22,13 @@ mod changes;
 mod islands;
 mod laid_on;
 mod obstacles;
+mod plan;
 mod refill;
 mod relief;
 mod shape;
 
 pub use affected::zones_affected_by;
+pub use plan::{ChainFills, FillChain, FillPlan, MissingFills};
 pub use refill::zone_fills_after;
 pub use shape::shaped_outline_mm;
 
@@ -181,7 +183,7 @@ impl ZoneFills {
 /// which of the last five it is (a shelved pour is left out on purpose and is
 /// not listed).
 pub fn zone_fills(board: &PcbBoard) -> ZoneFills {
-    fill_in_order(board, pour_fill_order(board), true)
+    FillPlan::new(board).fill_here(|_| None)
 }
 
 /// The fills of the pours of `nets` (#3498), each as [`zone_fills`] gives
@@ -194,56 +196,7 @@ pub fn zone_fills_of_nets(board: &PcbBoard, nets: &BTreeSet<u32>) -> ZoneFills {
         .iter()
         .rposition(|&index| nets.contains(&board.zones[index].net));
     order.truncate(last.map_or(0, |at| at + 1));
-    fill_in_order(board, order, false)
-}
-
-/// The fills of the pours `order` names, in that order.
-fn fill_in_order(board: &PcbBoard, order: Vec<usize>, pockets: bool) -> ZoneFills {
-    fill_keeping(board, order, pockets, |_| None)
-}
-
-/// [`fill_in_order`], but a pour `kept` has a result for takes that result
-/// and is not filled again (`refill`, #3957).
-fn fill_keeping(
-    board: &PcbBoard,
-    order: Vec<usize>,
-    pockets: bool,
-    kept: impl Fn(usize) -> Option<Result<ZoneFill, Unfilled>>,
-) -> ZoneFills {
-    let inside = board_area(board);
-    let grown = GrownFills::default();
-    let mut fills: Vec<ZoneFill> = Vec::with_capacity(order.len());
-    let mut unfilled = Vec::new();
-    for index in order {
-        let zone = &board.zones[index];
-        if let Some(result) = kept(index) {
-            match result {
-                Ok(fill) => fills.push(fill),
-                Err(why) => unfilled.push((index, zone.uuid, why)),
-            }
-            continue;
-        }
-        if zone.is_unfilled_pour() {
-            unfilled.push((index, zone.uuid, Unfilled::UntilRepour));
-            continue;
-        }
-        match fill_pour(board, index, zone, &fills, &grown, inside.as_deref()) {
-            Ok(fill) => fills.push(fill),
-            Err(why) => unfilled.push((index, zone.uuid, why)),
-        }
-    }
-    fills.sort_by_key(|fill| fill.index);
-    unfilled.sort_by_key(|(index, _, _)| *index);
-    let unresolved_pockets = if fills.is_empty() || !pockets {
-        Vec::new()
-    } else {
-        crate::pocket_copper::unresolved_pockets(board)
-    };
-    ZoneFills {
-        fills,
-        unfilled,
-        unresolved_pockets,
-    }
+    FillPlan::of(board, order, false).fill_here(|_| None)
 }
 
 /// The pours of `board` in the order they fill, as indices of

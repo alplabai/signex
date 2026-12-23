@@ -1,0 +1,196 @@
+//! A board's pour fills as independent parts (#4138). A pour is cut by the
+//! pours filled before it on its own layer only (`obstacles`), so the pours
+//! of one layer fill in order and the layers in any order, at the same time
+//! or not. This crate starts no thread: the caller decides where each
+//! [`FillChain`] runs, and [`FillPlan::join`] gives what [`zone_fills`]
+//! gives whatever order they finish in.
+//!
+//! [`zone_fills`]: super::zone_fills
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use signex_types::pcb::PcbBoard;
+use uuid::Uuid;
+
+use super::obstacles::GrownFills;
+use super::{Unfilled, ZoneFill, ZoneFills, board_area, fill_pour, pour_fill_order};
+use crate::copper::layer_mask;
+use crate::region::Polygon;
+
+/// The fills of a board's pours, split into parts that need nothing from
+/// each other.
+pub struct FillPlan<'a> {
+    board: &'a PcbBoard,
+    inside: Option<Vec<Polygon>>,
+    /// The pours of each layer, in fill order.
+    chains: Vec<Vec<usize>>,
+    pockets: bool,
+}
+
+/// The pours of one layer: one part of a [`FillPlan`].
+#[derive(Clone, Copy)]
+pub struct FillChain<'p> {
+    plan: &'p FillPlan<'p>,
+    at: usize,
+    pours: &'p [usize],
+}
+
+/// What one [`FillChain`] filled.
+#[derive(Debug, Clone)]
+pub struct ChainFills {
+    at: usize,
+    fills: Vec<ZoneFill>,
+    unfilled: Vec<(usize, Uuid, Unfilled)>,
+}
+
+/// Parts of a [`FillPlan`] have no result, so the board's fills are not
+/// known. Never read as pours without copper.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissingFills {
+    /// How many parts have no result.
+    pub missing: usize,
+    /// How many parts the plan has.
+    pub of: usize,
+}
+
+impl fmt::Display for MissingFills {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} of {} pour fill parts have no result",
+            self.missing, self.of
+        )
+    }
+}
+
+impl std::error::Error for MissingFills {}
+
+impl<'a> FillPlan<'a> {
+    /// The plan of every pour of `board`.
+    pub fn new(board: &'a PcbBoard) -> Self {
+        Self::of(board, pour_fill_order(board), true)
+    }
+
+    /// The plan of the pours `order` names, in that order; `pockets` says
+    /// whether the joined fills list the unresolved pockets.
+    pub(super) fn of(board: &'a PcbBoard, order: Vec<usize>, pockets: bool) -> Self {
+        // A pour names one layer, so two masks are equal or share nothing.
+        let mut by_layer: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+        for index in order {
+            let layer = board.zones[index].layer.as_str();
+            let mask = layer_mask(std::iter::once(layer));
+            by_layer.entry(mask).or_default().push(index);
+        }
+        Self {
+            board,
+            inside: board_area(board),
+            chains: by_layer.into_values().collect(),
+            pockets,
+        }
+    }
+
+    /// The parts, each to be filled once.
+    pub fn chains(&self) -> impl ExactSizeIterator<Item = FillChain<'_>> {
+        (self.chains.iter().enumerate()).map(|(at, pours)| FillChain {
+            plan: self,
+            at,
+            pours,
+        })
+    }
+
+    /// The board's fills from what its parts filled, in any order.
+    ///
+    /// # Errors
+    ///
+    /// [`MissingFills`] when a part of the plan is not among `parts`.
+    pub fn join(
+        &self,
+        parts: impl IntoIterator<Item = ChainFills>,
+    ) -> Result<ZoneFills, MissingFills> {
+        let parts: BTreeMap<usize, ChainFills> =
+            parts.into_iter().map(|part| (part.at, part)).collect();
+        let of = self.chains.len();
+        let missing = (0..of).filter(|at| !parts.contains_key(at)).count();
+        if missing > 0 {
+            return Err(MissingFills { missing, of });
+        }
+        Ok(self.assemble(parts.into_values()))
+    }
+
+    /// Fills every part here, one after the other; a pour `kept` has a
+    /// result for takes that result and is not filled again (`refill`,
+    /// #3957).
+    pub(super) fn fill_here(
+        &self,
+        kept: impl Fn(usize) -> Option<Result<ZoneFill, Unfilled>>,
+    ) -> ZoneFills {
+        self.assemble(self.chains().map(|chain| chain.fill_keeping(&kept)))
+    }
+
+    fn assemble(&self, parts: impl Iterator<Item = ChainFills>) -> ZoneFills {
+        let mut fills = Vec::new();
+        let mut unfilled = Vec::new();
+        for part in parts {
+            fills.extend(part.fills);
+            unfilled.extend(part.unfilled);
+        }
+        fills.sort_by_key(|fill| fill.index);
+        unfilled.sort_by_key(|(index, _, _)| *index);
+        let unresolved_pockets = if fills.is_empty() || !self.pockets {
+            Vec::new()
+        } else {
+            crate::pocket_copper::unresolved_pockets(self.board)
+        };
+        ZoneFills {
+            fills,
+            unfilled,
+            unresolved_pockets,
+        }
+    }
+}
+
+impl FillChain<'_> {
+    /// How many pours the part fills.
+    pub fn pours(&self) -> usize {
+        self.pours.len()
+    }
+
+    /// Fills the part's pours, in fill order.
+    pub fn fill(&self) -> ChainFills {
+        self.fill_keeping(&|_| None)
+    }
+
+    fn fill_keeping(
+        &self,
+        kept: &impl Fn(usize) -> Option<Result<ZoneFill, Unfilled>>,
+    ) -> ChainFills {
+        let board = self.plan.board;
+        let inside = self.plan.inside.as_deref();
+        let grown = GrownFills::default();
+        let mut fills: Vec<ZoneFill> = Vec::with_capacity(self.pours.len());
+        let mut unfilled = Vec::new();
+        for &index in self.pours {
+            let zone = &board.zones[index];
+            let result = kept(index).unwrap_or_else(|| {
+                if zone.is_unfilled_pour() {
+                    return Err(Unfilled::UntilRepour);
+                }
+                fill_pour(board, index, zone, &fills, &grown, inside)
+            });
+            match result {
+                Ok(fill) => fills.push(fill),
+                Err(why) => unfilled.push((index, zone.uuid, why)),
+            }
+        }
+        ChainFills {
+            at: self.at,
+            fills,
+            unfilled,
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "plan_tests.rs"]
+mod tests;

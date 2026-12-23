@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use signex_types::pcb::PcbBoard;
 
 use super::affected::zones_affected_by;
-use super::{ZoneFills, fill_keeping, pour_fill_order, zone_fills};
+use super::{FillPlan, ZoneFills, pour_fill_order, zone_fills};
 
 /// The fills of every pour of `after`, as [`zone_fills`] gives them, from
 /// `before_fills`, which must be [`zone_fills`] of `before`: only the pours
@@ -49,7 +49,9 @@ pub(super) fn refill(
     let complete = order
         .iter()
         .all(|&index| affected.contains(&index) || kept(index).is_some());
-    complete.then(|| fill_keeping(after, order, true, |index| kept(index).map(|r| r.cloned())))
+    complete.then(|| {
+        FillPlan::of(after, order, true).fill_here(|index| kept(index).map(|r| r.cloned()))
+    })
 }
 
 #[cfg(test)]
