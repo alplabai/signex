@@ -315,10 +315,10 @@ The origin is the body centre, so the pin row sits 0.225 mm off it, toward
 +Y and the rear face. In the footprint frame +Y is down, seen from the top
 (`LIBRARY_FORMAT.md` §4): the wire entry faces -Y, the top edge seen from
 the top, and pin 1, the square pad, is at -X, on the left seen from the
-top and so on the right seen from the wire side. Open check: which end the
-maker's drawing numbers 1, seen from the wire side, is not yet compared;
-the pads are unchanged in 0.0.2. The 0.60 mm interlock tab on one end of the body is left out of the
-courtyard.
+top and so on the right seen from the wire side. The maker's sheet does
+not number the poles, so pin 1 is our convention; the pads are unchanged
+in 0.0.2. The 0.60 mm interlock tab on one end of the body is left out of
+the courtyard.
 
 ### Crystal, HC-49/US SMD (the crystal's default)
 
@@ -412,12 +412,36 @@ another library version, unticked, and replaces it only when that row is
 ticked. A part placed without a library reference is matched by name and
 gets no row: its footprint has to be replaced by hand.
 
+Releases that carry the mirrored lands: every tag from v1.0.0-rc.1 to
+v26.12.1 that has the file holds the 0.0.1 pad table of the old land.
+SOIC-8 and QFN-16 are in all of them (v1.0.0-rc.1, v26.11.0-rc.1,
+v26.11.0, v26.11.1, v26.12.0, v26.12.1), SOT-23 from v26.11.1, and
+SOIC-14, SOIC-16, Crystal-3225-4Pad and the two dual-row headers from
+v26.12.0. v0.13.0 to v0.15.0 have SOIC-8 and QFN-16 with an empty pad
+table, so no pads to mirror; the others are not in those tags, nor is any
+of the eight in an earlier tag.
+
+A copy of one of these lands in your own library (copied from Stock
+before this release) keeps the mirrored pads: this update changes only
+the Stock library. Update PCB finds the copy at the same version and shows
+no row for a part placed from it, and placing or replacing from the copy
+brings the mirrored land back. Copy the land again from Stock, or redraw
+it, then replace the footprint on the board. While the old copy is in a
+library, Copy to Library into that library finds the old copy and makes
+no new one, so delete the old copy first or copy into another
+library.
+
 DRC names each board footprint that still has one of the eight old lands
-(#4244): its name is the land's and its pads are the 0.0.1 land's, number,
-place and size, whatever its rotation or side. The note is a caution, so
-the run stays clean and Validate passes; it says the designator and the
-land and asks for the footprint to be replaced. A land edited by hand is
-not named. See `docs/architecture/pcb-drc.md`, "Old mirrored stock lands".
+(#4244): its name is the land's, or the land's with the suffix a copy gets
+when the name is taken (`SOIC-8 (2)`), and its pads are the 0.0.1 land's
+numbers at the 0.0.1 places, whatever its rotation or side. A pad resized
+or turned by hand is still named, since the places of the numbers are what
+make the land mirrored; a pad moved, added, removed or renumbered is not,
+nor is a copy given another name. The note is a caution, so the run stays
+clean and Validate passes; it says the designator and the land, that
+Update PCB offers the new footprint for a part from the Stock library, and
+that a copy in your own library has to be copied again or redrawn first.
+See `docs/architecture/pcb-drc.md`, "Old mirrored stock lands".
 
 `regression::stock_land_orientation` checks every stock land with more than
 two pads against its declared kind (ring, two-row zigzag or single row), and
