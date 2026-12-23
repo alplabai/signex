@@ -361,13 +361,21 @@ fn wait_for_profile_writes_then(app: &mut Signex, next: Task<Message>) -> Task<M
     blocking(
         move || drain(&dir, &pending),
         move |joined| {
-            // A worker that died leaves each write's end unknown: each
-            // counts as not saved.
-            let flushed = joined.unwrap_or_else(|why| Err(FailedWrites::all(&ran, &why)));
+            let flushed = quit_flush_result(joined, &ran);
             Message::Erc(ErcMsg::ProfileWritesFlushed(Arc::new(flushed)))
         },
     )
     .chain(next)
+}
+
+/// What the quit's flush reports: the worker's own result, or every write it
+/// held as failed when the worker died, since each write's end is unknown and
+/// so each counts as not saved.
+fn quit_flush_result(
+    joined: Result<Result<(), FailedWrites>, String>,
+    ran: &[Dispatch],
+) -> Result<(), FailedWrites> {
+    joined.unwrap_or_else(|why| Err(FailedWrites::all(ran, &why)))
 }
 
 fn pending_profile_writes(app: &Signex) -> Vec<Dispatch> {
@@ -498,3 +506,7 @@ fn run_profile_write(dispatch: Dispatch) -> Task<Message> {
         },
     )
 }
+
+#[cfg(test)]
+#[path = "machine_rules_quit_flush_tests.rs"]
+mod quit_flush_tests;
