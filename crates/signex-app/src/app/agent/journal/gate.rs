@@ -34,6 +34,9 @@ pub(super) struct Gate {
     pub(super) kept: super::kept::Kept,
     /// The lines waiting for their bind, and the holds they keep.
     pub(super) bind_waits: super::bind_waits::BindWaits,
+    /// Per project: the quit's jobs alive now, and the most alive at once.
+    #[cfg(test)]
+    quit_jobs: Mutex<HashMap<ProjectId, (usize, usize)>>,
 }
 
 /// What runs on the gate: every drain task, close flush and hold, and of
@@ -321,6 +324,26 @@ impl Gate {
             .partition(|line| line.project == project);
         *lines = rest;
         mine
+    }
+
+    /// One of the quit's jobs for `project` starts (`true`) or ends.
+    #[cfg(test)]
+    pub(super) fn count_quit_job(&self, project: ProjectId, starts: bool) {
+        let mut jobs = (self.quit_jobs.lock()).unwrap_or_else(PoisonError::into_inner);
+        let (alive, most) = jobs.entry(project).or_default();
+        if starts {
+            *alive += 1;
+            *most = (*most).max(*alive);
+        } else {
+            *alive -= 1;
+        }
+    }
+
+    /// The most of the quit's jobs for `project` alive at once.
+    #[cfg(test)]
+    pub(super) fn most_quit_jobs(&self, project: ProjectId) -> usize {
+        let jobs = (self.quit_jobs.lock()).unwrap_or_else(PoisonError::into_inner);
+        jobs.get(&project).map_or(0, |(_, most)| *most)
     }
 
     /// Whether lines wait in the quit's collecting, for tests.

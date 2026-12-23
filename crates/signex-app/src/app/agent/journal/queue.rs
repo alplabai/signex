@@ -536,6 +536,12 @@ impl JournalQueue {
         self.projects.values().all(|queue| queue.pending.is_empty()) && self.gate.is_idle()
     }
 
+    /// The most of the quit's jobs for `project` alive at once, for tests.
+    #[cfg(test)]
+    pub(crate) fn most_quit_jobs(&self, project: ProjectId) -> usize {
+        self.gate.most_quit_jobs(project)
+    }
+
     /// How many lines wait to be written, for tests.
     #[cfg(test)]
     pub(crate) fn outstanding(&self) -> usize {

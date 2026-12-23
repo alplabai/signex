@@ -99,6 +99,64 @@ fn a_close_before_the_quits_flush_writes_the_lines_the_quit_took() {
     assert_eq!(commands_in(&scene.old, &all), all);
 }
 
+/// How many lines wait behind the lock in [`a_backlog_is_written_by_one_job_per_project`].
+const BACKLOG: usize = 300;
+
+/// A backlog of lines taken by the quit while the lock is held elsewhere:
+/// one quit job for the project at a time writes them all, in order, once
+/// the lock is free, and nothing is said.
+#[test]
+fn a_backlog_is_written_by_one_job_per_project() {
+    let mut scene = scene();
+    let said = scene.said_for_old();
+    let held = lock_held_elsewhere(&scene.old);
+    let commands: Vec<String> = (0..BACKLOG).map(|line| format!("line-{line}")).collect();
+    for command in &commands {
+        scene.held(scene.project, command);
+    }
+    let quit = run_quit(quit_takes(&mut scene));
+    std::thread::sleep(WHILE_IT_WRITES);
+
+    drop(held);
+    let quitted = quit.recv_timeout(LIMIT).expect("the quit ended");
+
+    assert!(quitted.is_empty(), "{quitted:?}");
+    assert_eq!(scene.said_for_old(), said, "nothing was said");
+    let all: Vec<&str> = commands.iter().map(String::as_str).collect();
+    assert_eq!(commands_in(&scene.old, &all), all);
+    let most = scene.app.agent.journal.most_quit_jobs(scene.project);
+    assert_eq!(most, 1, "quit jobs alive at once for the project");
+}
+
+/// A line queued while the project's quit job runs, then the project's
+/// close: the close takes it, and it is written once, in order.
+#[test]
+fn a_line_queued_while_its_projects_quit_job_runs_is_written_once_by_the_close() {
+    let mut scene = scene();
+    let said = scene.said_for_old();
+    let held = lock_held_elsewhere(&scene.old);
+    scene.held(scene.project, "taken");
+    let quit = run_quit(quit_takes(&mut scene));
+    std::thread::sleep(WHILE_IT_WRITES);
+    let _never_run = scene.line("late");
+    let closing = std::thread::scope(|scope| {
+        let closing = scope.spawn(|| {
+            std::thread::sleep(WHILE_IT_WRITES);
+            drop(held);
+        });
+        let closed = close_within(&mut scene, LIMIT);
+        closing.join().expect("the lock was let go");
+        closed
+    });
+    let quitted = quit.recv_timeout(LIMIT).expect("the quit ended");
+
+    assert!(closing.is_empty(), "the close said nothing: {closing:?}");
+    assert!(quitted.is_empty(), "the quit said nothing: {quitted:?}");
+    assert_eq!(scene.said_for_old(), said, "nothing was said");
+    let all = ["before", "taken", "late"];
+    assert_eq!(commands_in(&scene.old, &all), all);
+}
+
 /// c. A line collected for the quit, then a rename whose lines wait, then
 /// the close before the move: the close writes the older collected line
 /// before the one that waited for the rename.

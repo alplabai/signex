@@ -81,7 +81,13 @@ impl QuitFlush {
                             // so the collecting stays open while it waits.
                             let running = Running::enter(gate, line.project, Vec::new());
                             side.spawn(&answers, move || {
+                                #[cfg(test)]
+                                gate.count_quit_job(line.project, true);
+                                #[cfg(test)]
+                                let project = line.project;
                                 let said = write_collected(gate, line, deadline_ref, limit);
+                                #[cfg(test)]
+                                gate.count_quit_job(project, false);
                                 drop(running);
                                 said
                             });
