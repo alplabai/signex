@@ -362,7 +362,9 @@ the quit's flush. The lines the quit takes go to the same place, so every
 line not started has one owner. Each line there waits only for its own
 project's earlier lines, fixed when it was collected (lines collected
 before it, a close's lines, writes in flight, lines waiting for a bind),
-never for later work or for another project, and is then written. A
+never for later work or for another project, and is then written; one
+quit job per project at a time writes them in that order, and a line
+queued while it runs waits in the same place for the next job. A
 project closed meanwhile counts itself running, then takes all of its
 lines not started, those the quit took included, and writes them in its
 close in the order they were queued, so its folder is released only after
@@ -375,7 +377,8 @@ or refusal says nothing more; only a write that began is said as still
 running. The flush runs even when the quit took nothing. The 10 s cover waiting for the lock and for each line's turn; a write
 or folder call that hangs inside the operating system (a network share that
 stopped answering) is not bounded by them, because the native sink answers
-inside its call and the quit joins its write threads. The 10 s are
+inside its call and the quit joins its per-project threads. A thread the
+system refuses to start writes nothing; its lines are said as not written. The 10 s are
 counted from when the flush runs, not from when the quit's chain is built.
 A connection still open at quit gets its `closed` line (reason `app quit`):
 queued after the lines are taken, so it goes to the flush and is bounded by
