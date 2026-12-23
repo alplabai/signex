@@ -112,7 +112,6 @@ pub struct Root {
     /// stops the folder or its parent from being renamed (decided
     /// 2026-12-17, Hakan); `id` is exact there without a hold.
     #[cfg(unix)]
-    #[allow(dead_code, reason = "held, never read: it pins the inode `id` names")]
     pub(crate) handle: File,
     /// The folder's identity, taken once when the configurator opened it.
     /// Unix: device and inode, which the opened folder of a file must reach
@@ -194,20 +193,7 @@ impl Root {
     ///
     /// As [`Root::open_read`], and `TooLarge` for a file over `max_bytes`.
     pub fn read(&self, path: &Path, max_bytes: u64) -> Result<Vec<u8>, ConfineError> {
-        let file = self.open_read(path)?;
-        let meta = file.metadata().map_err(ConfineError::from_io)?;
-        if meta.len() > max_bytes {
-            return Err(ConfineError::TooLarge { max_bytes });
-        }
-        // One byte past the cap tells a file that grew from one that fits.
-        let mut bytes = Vec::new();
-        file.take(max_bytes.saturating_add(1))
-            .read_to_end(&mut bytes)
-            .map_err(ConfineError::from_io)?;
-        if bytes.len() as u64 > max_bytes {
-            return Err(ConfineError::TooLarge { max_bytes });
-        }
-        Ok(bytes)
+        read_capped(self.open_read(path)?, max_bytes)
     }
 
     /// Write `bytes` at `target` crash-safely, as `landing` says, into its
@@ -369,6 +355,28 @@ impl Root {
         // Nothing resolved, so nothing is confirmed inside.
         Err(ConfineError::Outside)
     }
+}
+
+/// Read at most `max_bytes` of the open `file`.
+///
+/// # Errors
+///
+/// `TooLarge` for a file over `max_bytes`, also one that grew after its size
+/// was read; the platform's IO error.
+pub(crate) fn read_capped(file: File, max_bytes: u64) -> Result<Vec<u8>, ConfineError> {
+    let meta = file.metadata().map_err(ConfineError::from_io)?;
+    if meta.len() > max_bytes {
+        return Err(ConfineError::TooLarge { max_bytes });
+    }
+    // One byte past the cap tells a file that grew from one that fits.
+    let mut bytes = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(ConfineError::from_io)?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(ConfineError::TooLarge { max_bytes });
+    }
+    Ok(bytes)
 }
 
 /// Windows: refuse `path` (`UnsupportedName`) when one of its names is not a
