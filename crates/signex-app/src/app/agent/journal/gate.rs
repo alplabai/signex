@@ -40,11 +40,15 @@ pub(super) struct Gate {
     /// Run with each line's id before it is offered, for a test to fix an
     /// interleaving.
     #[cfg(test)]
-    pub(super) before_offer: Mutex<Option<Box<dyn FnMut(u64) + Send>>>,
+    pub(super) before_offer: Mutex<Option<OfferHook>>,
     /// Told the ids of each batch the quit's loop takes.
     #[cfg(test)]
     pub(super) taken: Mutex<Option<std::sync::mpsc::Sender<Vec<u64>>>>,
 }
+
+/// A test's hook on each line's id before it is offered.
+#[cfg(test)]
+pub(crate) type OfferHook = Box<dyn FnMut(u64) + Send>;
 
 /// What runs on the gate: every drain task, close flush and hold, and of
 /// them the holds for a bind, changed together under one lock so the quit

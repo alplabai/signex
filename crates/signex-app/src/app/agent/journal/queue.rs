@@ -545,11 +545,7 @@ impl JournalQueue {
     /// Run `hook` with each line's id before it is offered, and send
     /// `taken` the ids of each batch the quit's loop takes, for tests.
     #[cfg(test)]
-    pub(crate) fn watch_offers(
-        &self,
-        hook: Box<dyn FnMut(u64) + Send>,
-        taken: mpsc::Sender<Vec<u64>>,
-    ) {
+    pub(crate) fn watch_offers(&self, hook: super::gate::OfferHook, taken: mpsc::Sender<Vec<u64>>) {
         *self
             .gate
             .before_offer
