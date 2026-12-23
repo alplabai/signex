@@ -18,6 +18,38 @@ Each release section is authored **before** the `vX.Y.Z` tag is created, so the 
 
 ## [Unreleased]
 
+## [26.12.2] — 2026-12-23
+
+> **Warning: eight stock footprints were drawn mirrored before 0.0.2.** The stock multi-pad footprints SOIC-8, SOIC-14, SOIC-16, QFN-16, SOT-23, Crystal-3225-4Pad, PinHeader-2x05-P2.54mm and PinHeader-2x10-P2.54mm placed their pads mirrored, and a board keeps the pads it placed.
+>
+> - **A board already designed:** replace each such footprint with the 0.0.2 one. Update PCB offers it for a part that has a library reference; a part without a library reference needs its footprint replaced by hand. The new DRC caution names each affected part.
+> - **A board already ordered:** check each of these parts against its datasheet before assembly.
+
+The design check does not yet find shorts made by a solid copper zone; use a pour, or check the Gerbers before ordering.
+
+### Fixed
+
+- **Stock multi-pad footprints are placed as seen from the top (#4244)** — the eight footprints above and the stock parts that use one of them as their default footprint are at version 0.0.2, so a design that uses one shows as changed, and nothing is written until you save.
+- **DRC cautions about a footprint that still has an old mirrored stock land (#4244)** — the caution names the part and the land and does not fail the check.
+
+### Install
+
+| Platform | Download |
+|---|---|
+| Windows (x86_64, ARM64) | Installer `signex-setup-<x86_64\|aarch64>-26.12.2.exe`, or portable `signex-windows-<x86_64\|aarch64>-26.12.2.zip` |
+| macOS (Apple silicon and Intel) | `signex-macos-universal-26.12.2.dmg`, one universal app that runs natively on both |
+| Linux (x86_64, ARM64) | `signex_26.12.2_<amd64\|arm64>.deb`, `Signex-26.12.2-<x86_64\|aarch64>.AppImage`, or `signex-linux-<x86_64\|aarch64>-26.12.2.tar.gz` |
+
+`SHA256SUMS.txt` lists a checksum for every download, and `signex-26.12.2.cdx.json` is the CycloneDX software bill of materials.
+
+- **The downloads are not signed.**
+  - **Windows:** SmartScreen warns on first run; choose **More info** → **Run anyway**.
+  - **macOS:** right-click the app → **Open** on first launch.
+- **`SHA256SUMS.txt` checks integrity, not origin.** It shows that a download arrived intact (`sha256sum -c SHA256SUMS.txt --ignore-missing`). It does not prove who built it.
+- **Linux needs glibc 2.35 or later** (Ubuntu 22.04, Debian 12); check with `ldd --version`.
+
+[Full changelog](https://github.com/alplabai/signex/compare/v26.12.1...v26.12.2)
+
 ## [26.12.1] — 2026-12-15
 
 _An update release: the mouse works again beside the welcome card and a floating panel, Signex starts on Windows again, and large designs open, edit and check faster._
