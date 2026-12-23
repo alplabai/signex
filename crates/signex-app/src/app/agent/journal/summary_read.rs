@@ -180,6 +180,7 @@ impl ClosingJob {
     pub(crate) fn run_within(self, limit: Duration) {
         let Self { slot, read } = self;
         let (sender, answered) = mpsc::channel();
+        // ast-grep-ignore: no-raw-spawn (the read may never return, and a blocking-pool task would hold the app's exit; the close waits for it only within its limit and records the failure)
         std::thread::spawn(move || sender.send(read.run()).ok());
         let answer = match answered.recv_timeout(limit) {
             Ok(answer) => answer,
