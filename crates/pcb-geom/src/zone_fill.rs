@@ -263,14 +263,16 @@ pub fn pour_fill_order(board: &PcbBoard) -> Vec<usize> {
 }
 
 /// The copper area a zone's outline and usable holes enclose; `None` for an
-/// outline the geometry cannot hold.
+/// outline or a usable hole the geometry cannot hold. A usable hole lies
+/// inside the outline, so it converts whenever the outline does; were one
+/// not to, the zone is refused, never filled over the hole (#4211).
 pub fn zone_area(zone: &Zone) -> Option<Polygon> {
     let outer = ring_nm(&zone.outline)?;
     let holes = zone
         .usable_holes()
         .into_iter()
-        .filter_map(|i| ring_nm(&zone.holes[i]))
-        .collect();
+        .map(|i| ring_nm(&zone.holes[i]))
+        .collect::<Option<Vec<_>>>()?;
     Some(Polygon::new(outer, holes))
 }
 

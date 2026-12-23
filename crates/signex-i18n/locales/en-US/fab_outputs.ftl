@@ -94,6 +94,14 @@ fab-outputs-pour-not-filled-then = pour { $pour }: { $reason ->
     [clearance] { pcb-pour-unfilled-clearance }
    *[hatch] { pcb-pour-unfilled-hatch }
 }; { $rest }
+# Solid copper zones the geometry cannot hold (#4211); $zones is the list of
+# fab-outputs-zone-not-held items. The canvas does not index such a zone, so
+# it cannot be picked there; delete_selection takes its id.
+fab-outputs-zones-failed = Nothing was written: the copper of { $count } solid zone(s) could not be computed, and the files would leave it out: { $zones }. The canvas cannot select such a zone: delete it by its id with signex-cli (delete_selection), or correct its corners in the board file.
+# One zone of that list: its id and layer; the -then form is followed by the
+# next zones, $rest.
+fab-outputs-zone-not-held = zone { $zone } on { $layer }: its outline has a corner more than 1 km from the board file's zero point
+fab-outputs-zone-not-held-then = zone { $zone } on { $layer }: its outline has a corner more than 1 km from the board file's zero point; { $rest }
 fab-outputs-write-failed = The files were not written: { $why }
 # The whole-panel checkbox (#2410) in the info banner at the top, shown when
 # the board has a panel.

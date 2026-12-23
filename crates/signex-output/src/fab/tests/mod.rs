@@ -292,6 +292,7 @@ fn a_supplied_zone_fill_is_a_region_with_its_holes_cleared() {
         }],
         strokes: Vec::new(),
         failed_fills: Vec::new(),
+        failed_zones: Vec::new(),
     };
     let set = generate(&board, &extras, &FabOptions::all("fab")).expect("generates");
     assert!(set.notes.is_empty(), "{:?}", set.notes);
@@ -628,6 +629,7 @@ fn an_unfilled_pour_is_counted_as_not_filled_beside_supplied_fills() {
         }],
         strokes: Vec::new(),
         failed_fills: Vec::new(),
+        failed_zones: Vec::new(),
     };
     let set = generate(&board, &extras, &FabOptions::all("fab")).expect("generates");
     assert_eq!(set.notes, vec![FabNote::ZonesNotFilled { count: 1 }]);

@@ -34,6 +34,10 @@ pub enum CompareRefusal {
     /// board's images would miss their copper.
     #[error("the fill of {} pour(s) could not be computed", .0.len())]
     PourFillsFailed(Vec<FailedFill>),
+    /// Solid zones whose outline the geometry cannot hold (#4211), in board
+    /// order: the board's images would miss their copper too.
+    #[error("the outline of {} copper zone(s) could not be converted", .0.len())]
+    ZoneOutlinesFailed(Vec<signex_output::fab::FailedZone>),
 }
 
 /// The default tolerance: 0.010 mm.

@@ -12,7 +12,9 @@ use signex_types::project::{FabOutputKinds, is_base_variant};
 use uuid::Uuid;
 
 use super::messages::{FabMessage, panel_refused_message, refused_message};
-use super::{FabError, FabExtras, FabFileKind, FabNote, FabOptions, OdbForm, check_job, generate};
+use super::{
+    FabError, FabExtras, FabFileKind, FabNote, FabOptions, FailedZone, OdbForm, check_job, generate,
+};
 
 /// One made file: its name in the output folder (`/`-separated for the
 /// ODB++ folder form), its kind as the `fabrication_outputs` answer names it
@@ -95,20 +97,36 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
     })
 }
 
-/// `error` naming the pours of the board itself, `pours`: a panel's copy of
-/// a pour (#2410) is named by the pour it copies, once (#4012).
-fn on_source_board(error: FabError, pours: &[Uuid]) -> FabError {
-    let FabError::PourFillsFailed(failed) = error else {
-        return error;
-    };
-    let mut named: Vec<FailedFill> = Vec::with_capacity(failed.len());
-    for mut fill in failed {
-        fill.zone = pcb_geom::panel::panel_source_uuid(pours, fill.zone).unwrap_or(fill.zone);
-        if !named.contains(&fill) {
-            named.push(fill);
+/// `error` naming the zones of the board itself, `zones`: a panel's copy of
+/// a pour or a solid zone (#2410) is named by the zone it copies, once
+/// (#4012, #4211).
+fn on_source_board(error: FabError, zones: &[Uuid]) -> FabError {
+    let source = |id| pcb_geom::panel::panel_source_uuid(zones, id).unwrap_or(id);
+    match error {
+        FabError::PourFillsFailed(failed) => {
+            FabError::PourFillsFailed(each_once(failed.into_iter().map(|fill| FailedFill {
+                zone: source(fill.zone),
+                ..fill
+            })))
         }
+        FabError::ZoneOutlinesFailed(failed) => {
+            FabError::ZoneOutlinesFailed(each_once(failed.into_iter().map(|zone| FailedZone {
+                zone: source(zone.zone),
+                ..zone
+            })))
+        }
+        other => other,
     }
-    FabError::PourFillsFailed(named)
+}
+
+/// `items` in order, each once.
+fn each_once<T: PartialEq>(items: impl Iterator<Item = T>) -> Vec<T> {
+    items.fold(Vec::new(), |mut once, item| {
+        if !once.contains(&item) {
+            once.push(item);
+        }
+        once
+    })
 }
 
 /// The fabrication files of `board` into `made`; their notes.
