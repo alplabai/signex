@@ -152,6 +152,40 @@ fn a_linked_signex_folder_exits_2_with_nothing_printed() {
     assert!(out.stdout.is_empty(), "{}", out.stdout);
 }
 
+/// A journal larger than the read cap is refused, never read as empty.
+/// The file is sparse, so the test writes no data.
+#[test]
+fn a_journal_over_the_read_cap_exits_2_with_nothing_printed() {
+    let (_guard, root) = temp_root();
+    let fx = fixture(&root);
+    std::fs::create_dir_all(fx.dir.join(".signex")).unwrap();
+    let journal = std::fs::File::create(fx.dir.join(".signex/agent-edits.jsonl")).unwrap();
+    // One byte over `signex_io::JOURNAL_MAX_READ_BYTES` (512 MiB).
+    journal.set_len(512 * 1024 * 1024 + 1).unwrap();
+
+    let out = run_cli(&["agent-log", fx.project.to_str().unwrap()], "");
+
+    assert_eq!(out.code, Some(2), "{}", out.stderr);
+    assert!(out.stdout.is_empty(), "{}", out.stdout);
+}
+
+/// A linked project folder named on the command line: the folder the
+/// person named is resolved and its own journal read.
+#[cfg(unix)]
+#[test]
+fn a_linked_project_folder_reads_the_journal_of_the_folder_it_names() {
+    let (_guard, root) = temp_root();
+    let fx = fixture(&root);
+    with_journal(&fx.dir);
+    let link = root.join("linked");
+    std::os::unix::fs::symlink(&fx.dir, &link).unwrap();
+
+    let out = run_cli(&["agent-log", link.to_str().unwrap()], "");
+
+    assert_eq!(out.code, Some(0), "{}", out.stderr);
+    assert!(out.stdout.contains("color_net"), "{}", out.stdout);
+}
+
 #[test]
 fn a_folder_at_the_journal_exits_2_with_nothing_printed() {
     let (_guard, root) = temp_root();

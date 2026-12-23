@@ -30,7 +30,11 @@ what rights (`.signex/agent-access.jsonl`). It only reads; what it skipped (a
 partial last line, a line of a newer version) goes to standard error. See
 `docs/AGENT_JOURNALS.md`.
 
-`agent-log` takes the project's `.snxprj` or its folder. It exits `0` with
+`agent-log` takes the project's `.snxprj` or its folder. A `.snxprj` reads
+the journal of the folder it is named in (a linked `.snxprj` reads the
+journal beside the link, a bare file name the current folder's); a folder
+named on the command line, a linked one included, is resolved and its own
+journal read. It exits `0` with
 the table (an empty one when the project has no journal yet), and `2` with
 the reason on standard error and nothing on standard output when the
 journal cannot be read: a path that does not exist (it never falls back to
@@ -38,6 +42,9 @@ the parent folder), a folder that cannot be bound safely, a `.signex` or a
 journal that is a link, or a journal over the size cap. Folders that cannot
 be bound include FAT32 and exFAT volumes on macOS and Windows shares and
 mapped drives; copy the project to a local drive to read its journals there.
+Known limit: while a window has the project open, `agent-log` reads the
+journal as it is on disk then; lines the window has queued and not written
+yet are not in it. This case has no automated test.
 
 `<project>` is a `.snxprj` (or a loose `.snxsch`). The exit code is `0` when
 every command was ok, `1` when a command was refused or failed or a headless
