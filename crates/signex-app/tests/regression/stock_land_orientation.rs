@@ -467,3 +467,32 @@ fn every_stock_land_with_more_than_two_pads_is_numbered_as_seen_from_the_top() {
         );
     }
 }
+
+/// The ring test pins the turning direction only; QFN-16's pad 1 is also
+/// pinned: the top pad of the west side, seen from the top (y down here).
+#[test]
+fn the_stock_qfn16_starts_at_the_top_of_its_west_side() {
+    let land = std::fs::read_dir(stock_dir())
+        .expect("the stock footprints")
+        .map(|entry| entry.expect("a folder entry").path())
+        .filter(|path| path.extension().is_some_and(|x| x == "snxfpt"))
+        .map(|path| read_stock(&path))
+        .find(|land| land.name == "QFN-16")
+        .expect("QFN-16 in the stock library");
+    let pads = pads_in_number_order(&land, &[]);
+    let west = pads
+        .iter()
+        .map(|pad| pad.position[0])
+        .fold(f64::INFINITY, f64::min);
+    let west_side: Vec<[f64; 2]> = pads
+        .iter()
+        .map(|pad| pad.position)
+        .filter(|p| (p[0] - west).abs() < EPS)
+        .collect();
+    let top = west_side.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min);
+    let one = pads[0].position;
+    assert!(
+        (one[0] - west).abs() < EPS && (one[1] - top).abs() < EPS,
+        "QFN-16 pad 1 is at {one:?}, not the top of the west side {west_side:?}"
+    );
+}
