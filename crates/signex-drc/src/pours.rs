@@ -6,12 +6,16 @@
 //! `docs/architecture/pcb-drc.md`, "Zones".
 
 use pcb_geom::{
-    CopperItem, FillGap, FillIndex, ItemRef, PickKind, ZoneFill, mm_to_nm, pour_fill_order,
+    CopperItem, FillGap, FillIndex, ItemRef, PickKind, Workers, ZoneFill, mm_to_nm,
+    pour_fill_order, results_on,
 };
 use signex_types::pcb::PcbBoard;
 
 use crate::check::Findings;
 use crate::{Violation, ViolationKind};
+
+/// How many pieces of copper one job looks at: a small board is one job.
+const COPPER_PER_JOB: usize = 256;
 
 /// One fill and what the check holds it to.
 struct Pour<'a> {
@@ -32,12 +36,14 @@ impl Pour<'_> {
 }
 
 /// The shorts and clearance violations of the pours' `fills` against the
-/// netted copper `items`, the copper of no net `no_net`, and each other.
+/// netted copper `items`, the copper of no net `no_net`, and each other; the
+/// copper is looked at in groups on `workers` (#4138).
 pub(crate) fn pour_violations<'a>(
     board: &PcbBoard,
     fills: impl IntoIterator<Item = &'a ZoneFill>,
     items: &[CopperItem],
     no_net: &[CopperItem],
+    workers: &dyn Workers,
 ) -> Vec<Violation> {
     let pours = pours(board, fills);
     if pours.is_empty() {
@@ -50,16 +56,17 @@ pub(crate) fn pour_violations<'a>(
     );
     let reach = pours.iter().map(|p| p.clearance).max().unwrap_or(0);
     let mut found = Findings::default();
-    for copper in items.iter().chain(no_net) {
-        let gaps = index.near_shape(&copper.shape, copper.layers, reach, |i| {
-            pours[i].clears(copper.net)
-        });
-        for gap in gaps {
-            let pour = &pours[gap.fill];
-            let side = (copper.item, copper.net);
-            let layers = copper.layers & pour.fill.layers;
-            found.keep(finding(side, pour, layers, pour.clearance, &gap));
-        }
+    let copper: Vec<&CopperItem> = items.iter().chain(no_net).collect();
+    let groups: Vec<&[&CopperItem]> = copper.chunks(COPPER_PER_JOB).collect();
+    let by_group = results_on(workers, groups.len(), |at| {
+        (groups[at].iter())
+            .flat_map(|copper| copper_findings(copper, &pours, &index, reach))
+            .collect::<Vec<Violation>>()
+    });
+    // Kept in the copper's order: of two equally bad findings of a pair the
+    // first stays.
+    for violation in by_group.into_iter().flatten() {
+        found.keep(Some(violation));
     }
     // Of two pours, the one that fills second keeps its clearance from the
     // first (a pour of no net from every other).
@@ -82,6 +89,26 @@ pub(crate) fn pour_violations<'a>(
         found.keep(finding(side, other, layers, pours[second].clearance, &gap));
     }
     found.found
+}
+
+/// The findings of one piece of `copper` against the `pours` within `reach`.
+fn copper_findings(
+    copper: &CopperItem,
+    pours: &[Pour<'_>],
+    index: &FillIndex,
+    reach: i64,
+) -> Vec<Violation> {
+    let gaps = index.near_shape(&copper.shape, copper.layers, reach, |i| {
+        pours[i].clears(copper.net)
+    });
+    gaps.iter()
+        .filter_map(|gap| {
+            let pour = &pours[gap.fill];
+            let side = (copper.item, copper.net);
+            let layers = copper.layers & pour.fill.layers;
+            finding(side, pour, layers, pour.clearance, gap)
+        })
+        .collect()
 }
 
 /// The fills of `fills` with the pour each belongs to, in the list's order.

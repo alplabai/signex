@@ -63,7 +63,33 @@ fn rect_piece(rect: (f64, f64, f64, f64)) -> Polygon {
 /// The pour check of `board` with the pours' copper taken from `fills`.
 fn check_fills(board: &PcbBoard, fills: &[ZoneFill]) -> Vec<Violation> {
     let (items, no_net) = (collect_copper(board), no_net_copper(board));
-    pour_violations(board, fills, &items, &no_net)
+    pour_violations(board, fills, &items, &no_net, &OneWorker)
+}
+
+/// Workers whose last job ends first.
+struct LastFirst;
+
+impl Workers for LastFirst {
+    fn run(&self, count: usize, job: &(dyn Fn(usize) + Sync)) {
+        (0..count).rev().for_each(job);
+    }
+}
+
+#[test]
+fn copper_checked_in_groups_gives_the_same_findings_in_the_same_order() {
+    let tracks = (0u32..600).map(|n| {
+        let y = f64::from(n);
+        track(n.into(), (0.0, y), (10.0, y), 2, "TopCopper")
+    });
+    let mut b = board(vec![], tracks.collect(), vec![]);
+    b.zones
+        .push(pour(1, 1, "TopCopper", (0.0, 0.0, 10.0, 600.0), 0.5));
+    let over_all = [hand_fill(&b, 0, vec![rect_piece((0.0, -1.0, 10.0, 600.0))])];
+    let one = check_fills(&b, &over_all);
+    assert_eq!(one.len(), 600);
+    let (items, no_net) = (collect_copper(&b), no_net_copper(&b));
+    let grouped = pour_violations(&b, &over_all, &items, &no_net, &LastFirst);
+    assert_eq!(grouped, one);
 }
 
 fn of_kind(found: &[Violation], kind: ViolationKind) -> Vec<&Violation> {
@@ -306,6 +332,6 @@ fn a_correctly_filled_board_is_clean() {
     let report = run(&b, &DrcRules::new(RULE));
     assert!(report.is_clean(), "{:?}", report.violations);
     let (items, no_net) = (collect_copper(&b), no_net_copper(&b));
-    let found = pour_violations(&b, fills.iter(), &items, &no_net);
+    let found = pour_violations(&b, fills.iter(), &items, &no_net, &OneWorker);
     assert!(found.is_empty(), "{found:?}");
 }

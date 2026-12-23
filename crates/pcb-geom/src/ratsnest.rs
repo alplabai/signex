@@ -22,6 +22,7 @@ use crate::mst::{Edge, euclidean_mst, spanning_forest};
 use crate::region::Polygon;
 use crate::union_find::UnionFind;
 use crate::units::PointNm;
+use crate::workers::{OneWorker, Workers, results_on};
 use crate::zone_fill::{ZoneFills, zone_area, zone_fills};
 
 /// Up to this many pad pairs across a net's islands, they are joined at
@@ -29,6 +30,10 @@ use crate::zone_fill::{ZoneFills, zone_area, zone_fills};
 /// representative pad. Counted in pairs, not pads: a big mostly-routed net
 /// with a stray pad is few pairs and stays exact.
 const EXACT_PAIR_LIMIT: usize = 1 << 22;
+
+/// How many pairs of copper one job measures: few, as one pair with a big
+/// pour costs as much as many with a small one.
+const PAIRS_PER_JOB: usize = 32;
 
 /// One unrouted connection of net `net`, `from <= to` in `(x, y)` order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -50,7 +55,7 @@ pub fn ratsnest(board: &PcbBoard) -> Vec<RatLine> {
 /// [`zone_fills`] of this same board.
 pub fn ratsnest_with_fills(board: &PcbBoard, fills: &ZoneFills) -> Vec<RatLine> {
     let nodes = collect_copper(board);
-    ratsnest_with_copper(board, fills, &nodes, &BoardIndex::build(board))
+    ratsnest_with_copper(board, fills, &nodes, &BoardIndex::build(board), &OneWorker)
 }
 
 /// [`ratsnest_with_fills`] over the board's netted copper `nodes`
@@ -61,8 +66,9 @@ pub fn ratsnest_with_copper(
     fills: &ZoneFills,
     nodes: &[CopperItem],
     index: &BoardIndex,
+    workers: &dyn Workers,
 ) -> Vec<RatLine> {
-    let Some(mut islands) = copper_islands_with(board, fills, nodes, index) else {
+    let Some(mut islands) = copper_islands_with(board, fills, nodes, index, workers) else {
         return Vec::new();
     };
     // Per net: island root -> the pad centres of that island.
@@ -100,7 +106,8 @@ pub(crate) fn copper_islands(
     fills: &ZoneFills,
 ) -> Option<(Vec<CopperItem>, UnionFind)> {
     let nodes = collect_copper(board);
-    let islands = copper_islands_with(board, fills, &nodes, &BoardIndex::build(board))?;
+    let index = BoardIndex::build(board);
+    let islands = copper_islands_with(board, fills, &nodes, &index, &OneWorker)?;
     Some((nodes, islands))
 }
 
@@ -111,6 +118,7 @@ fn copper_islands_with(
     fills: &ZoneFills,
     nodes: &[CopperItem],
     index: &BoardIndex,
+    workers: &dyn Workers,
 ) -> Option<UnionFind> {
     if nodes.is_empty() {
         return None;
@@ -144,21 +152,22 @@ fn copper_islands_with(
     }
     // A zone's copper joins every same-net item it overlaps on a shared
     // layer; the zone pieces are nodes after the items and hold no pad.
+    let mut near = Vec::new();
     for (z, zone) in zones.iter().enumerate() {
         let Some(bounds) = zone.area.bounds() else {
             continue;
         };
         for hit in index.bounds_meeting(&bounds) {
-            for j in copies(&slots, nodes, hit) {
-                let other = &nodes[j];
-                if other.net == zone.net
-                    && other.layers & zone.layers != 0
-                    && shape_meets_area(&other.shape, &zone.area)
-                {
-                    islands.union(nodes.len() + z, j);
-                }
-            }
+            near.extend(
+                copies(&slots, nodes, hit)
+                    .filter(|&j| nodes[j].net == zone.net && nodes[j].layers & zone.layers != 0)
+                    .map(|j| (z, j)),
+            );
         }
+    }
+    let on_zone = |z: usize, j: usize| shape_meets_area(&nodes[j].shape, &zones[z].area);
+    for (z, j) in pairs_that_meet(workers, &near, on_zone) {
+        islands.union(nodes.len() + z, j);
     }
     // Same-net zone copper on a shared layer that meets is one copper.
     let tree = RTree::bulk_load(
@@ -168,20 +177,38 @@ fn copper_islands_with(
             .filter_map(|(z, zone)| ZoneBox::new(z, zone))
             .collect(),
     );
+    let mut near = Vec::new();
     for entry in tree.iter() {
         let zone = &zones[entry.zone];
         for other in tree.locate_in_envelope_intersecting(&entry.envelope) {
             let peer = &zones[other.zone];
-            if other.zone > entry.zone
-                && peer.net == zone.net
-                && peer.layers & zone.layers != 0
-                && areas_meet(&zone.area, &peer.area)
-            {
-                islands.union(nodes.len() + entry.zone, nodes.len() + other.zone);
+            if other.zone > entry.zone && peer.net == zone.net && peer.layers & zone.layers != 0 {
+                near.push((entry.zone, other.zone));
             }
         }
     }
+    let zones_meet = |a: usize, b: usize| areas_meet(&zones[a].area, &zones[b].area);
+    for (a, b) in pairs_that_meet(workers, &near, zones_meet) {
+        islands.union(nodes.len() + a, nodes.len() + b);
+    }
     Some(islands)
+}
+
+/// The pairs of `near` that `meets` takes, in their order in `near`, looked
+/// at in groups on `workers`: the measuring is the slow part of the islands,
+/// joining them is not (#4138).
+fn pairs_that_meet(
+    workers: &dyn Workers,
+    near: &[(usize, usize)],
+    meets: impl Fn(usize, usize) -> bool + Sync,
+) -> Vec<(usize, usize)> {
+    let groups: Vec<&[(usize, usize)]> = near.chunks(PAIRS_PER_JOB).collect();
+    let met = results_on(workers, groups.len(), |at| {
+        (groups[at].iter().copied())
+            .filter(|&(a, b)| meets(a, b))
+            .collect::<Vec<_>>()
+    });
+    met.into_iter().flatten().collect()
 }
 
 /// The nodes the index entry `hit` stands for: every copy of its item, or

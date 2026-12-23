@@ -169,7 +169,7 @@ pub use turned_marquee::{turned_marquee_corners, turned_marquee_mode, turned_mar
 pub use union_find::UnionFind;
 pub use units::{GeomError, MAX_ABS_NM, NM_PER_MM, PointNm, mm_to_nm, nm_to_mm};
 pub use via_barrel::{net_matched_length_mm, net_via_barrels_mm};
-pub use workers::{OneWorker, Workers};
+pub use workers::{OneWorker, Workers, results_on};
 pub use zone_fill::{
     ChainFills, FailedFill, FillChain, FillPlan, MissingFills, Unfilled, ZoneFill, ZoneFills,
     pour_fill_order, shaped_outline_mm, zone_area, zone_fills, zone_fills_after,

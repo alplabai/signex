@@ -8,8 +8,8 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use pcb_geom::{
-    BoardIndex, CheckedCopper, CopperItem, FillPlan, IndexedItem, ItemRef, MissingFills, PointNm,
-    Rejected, Workers, ZoneFills, checked_copper, ratsnest_with_copper, zone_fills,
+    BoardIndex, CheckedCopper, CopperItem, FillPlan, IndexedItem, ItemRef, MissingFills, OneWorker,
+    PointNm, Rejected, Workers, ZoneFills, checked_copper, ratsnest_with_copper, zone_fills,
 };
 
 use super::near::{midpoint, overlap_centre};
@@ -30,7 +30,7 @@ pub fn run_with_bodies(
     rules: &DrcRules,
     models: &crate::BodyModels,
 ) -> DrcReport {
-    check_filled(board, rules, models, &zone_fills(board))
+    check_filled(board, rules, models, &zone_fills(board), &OneWorker)
 }
 
 /// [`run_with_bodies`], its independent parts run on `workers` (#4138): the
@@ -46,15 +46,16 @@ pub fn run_on(
     workers: &dyn Workers,
 ) -> Result<DrcReport, MissingFills> {
     let fills = FillPlan::new(board).fill_on(workers)?;
-    Ok(check_filled(board, rules, models, &fills))
+    Ok(check_filled(board, rules, models, &fills, workers))
 }
 
-/// The check of `board` whose pours are filled as `fills`.
+/// The check of `board` whose pours are filled as `fills`, on `workers`.
 fn check_filled(
     board: &PcbBoard,
     rules: &DrcRules,
     models: &crate::BodyModels,
     fills: &ZoneFills,
+    workers: &dyn Workers,
 ) -> DrcReport {
     // A pad or via is one item per piece of its copper: its size on each
     // layer (#2401), and the bare barrel where its ring was removed (#3499).
@@ -66,9 +67,9 @@ fn check_filled(
     let index = BoardIndex::build(board);
     let ties = net_tie_footprints(board);
     let mut violations = copper_pairs(&items, &no_net, &index, rules, &ties);
-    let pours = super::pours::pour_violations(board, fills.iter(), &items, &no_net);
+    let pours = super::pours::pour_violations(board, fills.iter(), &items, &no_net, workers);
     violations.extend(pours);
-    violations.extend(unconnected(board, &items, &index, fills));
+    violations.extend(unconnected(board, &items, &index, fills, workers));
     let keepouts = super::keepout::check(board);
     violations.extend(keepouts.violations);
     violations.extend(super::limits::violations(board, rules));
@@ -316,6 +317,7 @@ fn unconnected(
     items: &[CopperItem],
     index: &BoardIndex,
     fills: &ZoneFills,
+    workers: &dyn Workers,
 ) -> Vec<Violation> {
     let mut pads: HashMap<(u32, PointNm), ItemRef> = HashMap::new();
     for pad in items.iter().filter(|c| c.pad_center.is_some()) {
@@ -325,7 +327,7 @@ fn unconnected(
                 .or_insert(pad.item);
         }
     }
-    ratsnest_with_copper(board, fills, items, index)
+    ratsnest_with_copper(board, fills, items, index, workers)
         .into_iter()
         .map(|line| {
             let mut items: Vec<ItemRef> = [line.from, line.to]
