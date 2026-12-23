@@ -114,8 +114,11 @@ impl ProfileWriteOrder {
     /// changes. Several runners can report one write, and a drain's report can
     /// arrive after newer writes ended. An end no newer than the newest end
     /// already applied for the profile changes nothing, so the reports end as
-    /// the worker's in-order reports would: a failure older than a landed
-    /// write is stale, and so is a landed write older than a shown failure.
+    /// the worker's in-order reports would, and a landed write older than a
+    /// shown failure is stale. A machine-rules failure older than a landed
+    /// write is stale too. A library-profile one is not
+    /// ([`ProfileWriteTarget::landed_write_replaces_older_failures`]): this
+    /// only leaves the screen as it is, and that edit is still lost (#4220).
     pub fn end(
         &mut self,
         target: ProfileWriteTarget,
@@ -165,6 +168,22 @@ pub enum ProfileWriteDecision {
 }
 
 impl ProfileWriteTarget {
+    /// Whether a landed write of this target makes an older failed write of
+    /// the same profile stale. A machine-rules write is the whole rule set, so
+    /// it holds what the failed one carried. A library-profile edit is one
+    /// change on the file, so it does not hold a failed one (#4220).
+    ///
+    /// The landed and the failed write give one answer, because every write of
+    /// one key has one target: edits of the `User Default` profile are queued
+    /// as machine-rules writes (`app/handlers/preferences/profiles.rs`), never
+    /// as library-profile edits.
+    pub fn landed_write_replaces_older_failures(self) -> bool {
+        match self {
+            Self::MachineRules => true,
+            Self::LibraryProfile => false,
+        }
+    }
+
     /// What the end of a write of this target, for the profile `key`, changes.
     pub fn decide(self, key: &str, end: ProfileWriteEnd<'_>) -> ProfileWriteDecision {
         match (self, end) {
@@ -267,6 +286,14 @@ mod tests {
                 D::Unchanged
             );
         }
+    }
+
+    /// A landed machine-rules write holds the whole rule set; a landed library
+    /// edit does not hold an older one that failed (#4220).
+    #[test]
+    fn only_a_landed_machine_rules_write_replaces_older_failures() {
+        assert!(ProfileWriteTarget::MachineRules.landed_write_replaces_older_failures());
+        assert!(!ProfileWriteTarget::LibraryProfile.landed_write_replaces_older_failures());
     }
 
     /// New Project's drain fails write 1 of a profile, write 2 of it lands,

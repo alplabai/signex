@@ -339,7 +339,7 @@ impl WriteGate {
     /// the file, so a later landed edit does not hold a failed one.
     fn record(&self, write: &Dispatch, result: &Result<WriteOutcome, String>) {
         *lock_end(&write.end) = Some((result.as_ref().err().cloned(), false, false));
-        if result.is_err() || !supersedes_older_failures(write.target()) {
+        if result.is_err() || !write.target().landed_write_replaces_older_failures() {
             return;
         }
         let mut landed = self.landed();
@@ -355,17 +355,6 @@ impl WriteGate {
             }
         }
     }
-}
-
-/// Whether a landed write of `target` makes an older failed write of its
-/// profile stale: only a full machine-rules snapshot does. `WriteGate::record`
-/// asks it of the landed write, `Dispatch::replaced` and
-/// `EndedWrites::failures` of the failed one.
-/// They agree because every write of one key has one target: edits of the
-/// `User Default` profile are queued as machine-rules writes
-/// (`app/handlers/preferences/profiles.rs`), never as library-profile edits.
-fn supersedes_older_failures(target: ProfileWriteTarget) -> bool {
-    target == ProfileWriteTarget::MachineRules
 }
 
 #[cfg(test)]
@@ -484,7 +473,7 @@ impl Dispatch {
     /// Whether a newer machine-rules write of this profile has landed, which
     /// makes a failure of this one stale ([`EndedWrites::failures`]).
     fn replaced(&self) -> bool {
-        supersedes_older_failures(self.target())
+        self.target().landed_write_replaces_older_failures()
             && self
                 .gate
                 .landed()
@@ -567,7 +556,7 @@ impl EndedWrites {
     pub fn failures(&self) -> Result<(), FailedWrites> {
         let landed_later = |failed: &EndedWrite| {
             failed.replaced
-                || (supersedes_older_failures(failed.target)
+                || (failed.target.landed_write_replaces_older_failures()
                     && self.0.iter().any(|later| {
                         later.key == failed.key && later.seq > failed.seq && later.failed.is_none()
                     }))
