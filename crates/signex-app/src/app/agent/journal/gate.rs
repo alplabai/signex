@@ -19,7 +19,7 @@ use crate::io_ports::TimeLimit;
 /// How many drain tasks are running or about to, and the way to wait for none.
 #[derive(Default)]
 pub(super) struct Gate {
-    pub(super) running: Mutex<usize>,
+    running: Mutex<Count>,
     pub(super) idle: Condvar,
     /// Per project instance: lines put on the queue, and lines whose write
     /// has ended (done, failed or abandoned). What a `JournalMark` and a
@@ -34,6 +34,15 @@ pub(super) struct Gate {
     pub(super) kept: super::kept::Kept,
     /// The lines waiting for their bind, and the holds they keep.
     pub(super) bind_waits: super::bind_waits::BindWaits,
+}
+
+/// What runs on the gate: every drain task, close flush and hold, and of
+/// them the holds for a bind, changed together under one lock so the quit
+/// never sees a write hidden behind a hold or a hold taken for a write.
+#[derive(Default)]
+struct Count {
+    all: usize,
+    holds: usize,
 }
 
 /// Where a line queued once the quit took its lines goes (#4229): into the
@@ -108,14 +117,41 @@ struct Cutoffs {
 }
 
 impl Gate {
-    /// One more running, which the quit waits for.
-    pub(super) fn enter(&self) {
-        *self.running.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+    /// One more running, which the quit waits for; `hold` when it is a hold
+    /// for a bind, not a write.
+    pub(super) fn enter_as(&self, hold: bool) {
+        let mut running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
+        running.all += 1;
+        running.holds += usize::from(hold);
     }
 
-    /// One running fewer; the quit wakes to look again.
+    /// [`Self::enter_as`] for a write.
+    pub(super) fn enter(&self) {
+        self.enter_as(false);
+    }
+
+    /// [`Self::leave_as`] for a write.
     pub(super) fn leave(&self) {
-        *self.running.lock().unwrap_or_else(PoisonError::into_inner) -= 1;
+        self.leave_as(false);
+    }
+
+    /// No write and no hold runs.
+    pub(super) fn is_idle(&self) -> bool {
+        self.running
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .all
+            == 0
+    }
+
+    /// One running fewer (`hold` as it entered); the quit wakes to look
+    /// again.
+    pub(super) fn leave_as(&self, hold: bool) {
+        {
+            let mut running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
+            running.all -= 1;
+            running.holds -= usize::from(hold);
+        }
         self.idle.notify_all();
         // Under the quit's own lock, so a quit that just found a write
         // running and is about to wait cannot miss this.
@@ -340,7 +376,7 @@ impl Gate {
             if !lines.is_empty() {
                 return NextCollected::Lines(std::mem::take(lines));
             }
-            if *self.running.lock().unwrap_or_else(PoisonError::into_inner) == 0 {
+            if self.is_idle() {
                 *after = AfterQuit::Closed;
                 return NextCollected::Closed;
             }
@@ -380,10 +416,11 @@ impl Gate {
         ended
     }
 
-    /// Whether a write is running, not only holds for a bind.
+    /// Whether a write is running, not only holds for a bind: both counts
+    /// read under the one lock they change under.
     pub(super) fn writes_running(&self) -> bool {
-        let running = *self.running.lock().unwrap_or_else(PoisonError::into_inner);
-        running > self.bind_waits.holds()
+        let running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
+        running.all > running.holds
     }
 
     /// What the drain tasks handed to the quit, taken once.
@@ -403,6 +440,8 @@ pub(super) struct Running {
     lines: Vec<u64>,
     /// A task carrying lines has one; a hold or a close's flush has none.
     ticket: Option<u64>,
+    /// A hold for a bind, which runs no write.
+    hold: bool,
 }
 
 impl Running {
@@ -414,6 +453,20 @@ impl Running {
             project,
             lines,
             ticket,
+            hold: false,
+        }
+    }
+
+    /// A hold on the gate while `project`'s lines wait for its bind,
+    /// counted as a hold in the same step as a running.
+    pub(super) fn hold(gate: &Arc<Gate>, project: ProjectId) -> Self {
+        gate.enter_as(true);
+        Self {
+            gate: Arc::clone(gate),
+            project,
+            lines: Vec::new(),
+            ticket: None,
+            hold: true,
         }
     }
 }
@@ -424,6 +477,6 @@ impl Drop for Running {
             self.gate.end_ticket(self.project, ticket);
         }
         self.gate.lines_ended(self.project, &self.lines);
-        self.gate.leave();
+        self.gate.leave_as(self.hold);
     }
 }

@@ -215,12 +215,6 @@ impl BindHold {
     }
 }
 
-impl Drop for BindHold {
-    fn drop(&mut self) {
-        self.running.gate.bind_waits.hold_ended();
-    }
-}
-
 impl JournalQueue {
     /// An empty queue whose writes count on this queue's gate: the quit path
     /// waits for both, and a [`JournalMark`] counts both queues' lines.
@@ -498,9 +492,8 @@ impl JournalQueue {
     /// quit path waits for it as for a write in flight, so those lines are
     /// stamped and written, or said, before the app goes.
     pub(crate) fn hold_for_bind(&self, project: ProjectId) -> BindHold {
-        self.gate.bind_waits.hold_began();
         BindHold {
-            running: Running::enter(&self.gate, project, Vec::new()),
+            running: Running::hold(&self.gate, project),
         }
     }
 
@@ -539,13 +532,7 @@ impl JournalQueue {
     /// quit taking the lines now would find, without taking them.
     #[cfg(test)]
     pub(crate) fn is_settled(&self) -> bool {
-        self.projects.values().all(|queue| queue.pending.is_empty())
-            && *self
-                .gate
-                .running
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                == 0
+        self.projects.values().all(|queue| queue.pending.is_empty()) && self.gate.is_idle()
     }
 
     /// How many lines wait to be written, for tests.

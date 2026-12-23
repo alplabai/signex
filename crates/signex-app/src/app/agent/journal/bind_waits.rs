@@ -1,9 +1,10 @@
 //! The lines waiting for their project's bind, as the journal gate knows
 //! them (IO grant series S5a review): a quit that ends while one still
 //! waits says it once as not written, and its later stamp or refusal says
-//! nothing more. The holds those lines keep on the gate are counted apart,
-//! so a quit that ran out of time with only a bind waiting does not say a
-//! write was still running. See `docs/AGENT_JOURNALS.md`, "Writing".
+//! nothing more. The holds those lines keep are counted by the gate with
+//! its running, so a quit that ran out of time with only a bind waiting
+//! does not say a write was still running. See `docs/AGENT_JOURNALS.md`,
+//! "Writing".
 
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
@@ -15,8 +16,6 @@ use crate::app::ProjectId;
 pub(super) struct BindWaits {
     /// Each waiting line's journal, by its project instance and id.
     lines: Mutex<HashMap<(ProjectId, u64), Journal>>,
-    /// How many of the gate's running are bind holds, not writes.
-    holds: Mutex<usize>,
 }
 
 impl BindWaits {
@@ -42,18 +41,5 @@ impl BindWaits {
             .collect();
         all.sort_by_key(|(_, id, _)| *id);
         all
-    }
-
-    pub(super) fn hold_began(&self) {
-        *self.holds.lock().unwrap_or_else(PoisonError::into_inner) += 1;
-    }
-
-    pub(super) fn hold_ended(&self) {
-        *self.holds.lock().unwrap_or_else(PoisonError::into_inner) -= 1;
-    }
-
-    /// How many bind holds there are.
-    pub(super) fn holds(&self) -> usize {
-        *self.holds.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

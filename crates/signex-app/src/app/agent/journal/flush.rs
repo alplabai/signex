@@ -56,13 +56,7 @@ impl QuitFlush {
     /// Is there nothing to wait for and nothing to write?
     #[cfg(test)]
     pub(crate) fn is_idle(&self) -> bool {
-        self.lines.is_empty()
-            && *self
-                .gate
-                .running
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                == 0
+        self.lines.is_empty() && self.gate.is_idle()
     }
 
     /// [`Self::run_within`] [`QUIT_WAIT`]; the app runs it within
