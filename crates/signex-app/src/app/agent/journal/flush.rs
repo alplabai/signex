@@ -7,7 +7,6 @@
 //! again. See
 //! `docs/AGENT_JOURNALS.md`, "Writing".
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -42,21 +41,17 @@ fn appends_stop(deadline: &TimeLimit, limit: Duration) -> Instant {
         .unwrap_or(ends)
 }
 
-/// What the quit path writes: the lines that had not started, after the
-/// writes in flight are done.
+/// What the quit path writes: the lines that had not started, collected in
+/// its gate, each after its project's earlier lines.
 pub(crate) struct QuitFlush {
     pub(super) gate: Arc<Gate>,
-    pub(super) lines: Vec<(ProjectId, PathBuf, Vec<Queued>)>,
-    /// The drain tasks (both queues) each project whose lines were taken
-    /// had running then: its taken lines wait for these, and only these.
-    pub(super) live: HashMap<ProjectId, Vec<u64>>,
 }
 
 impl QuitFlush {
     /// Is there nothing to wait for and nothing to write?
     #[cfg(test)]
     pub(crate) fn is_idle(&self) -> bool {
-        self.lines.is_empty() && self.gate.is_idle()
+        !self.gate.has_collected() && self.gate.is_idle()
     }
 
     /// [`Self::run_within`] [`QUIT_WAIT`]; the app runs it within
@@ -66,34 +61,29 @@ impl QuitFlush {
         self.run_within(QUIT_WAIT)
     }
 
-    /// Write each project's taken lines in order once its writes in flight
-    /// at the take have ended, and count them ended (so a close of it waits
-    /// for them, not for this flush); then wait for every write still
-    /// running. All within `limit`, the projects side by side, so one
-    /// project's blocked journal does not use up another's time. What
-    /// could not be written, each said once.
+    /// Write each line collected (the taken ones and those queued after),
+    /// once its project's earlier lines have ended, and count it ended (so
+    /// a close of its project waits for it, not for this flush), until none
+    /// is left and no write runs, its own included. All within `limit`, the
+    /// lines side by side, so one project's blocked journal does not use up
+    /// another's time. What could not be written, each said once.
     pub(crate) fn run_within(self, limit: Duration) -> Vec<String> {
         let deadline = TimeLimit::starting(limit);
         self.gate.cut_all(appends_stop(&deadline, limit));
-        let gate = &self.gate;
-        let (deadline_ref, live) = (&deadline, &self.live);
+        let (gate, deadline_ref) = (&self.gate, &deadline);
         let answers = Mutex::new(Vec::new());
         let mut timed_out = with_side_jobs(|side| {
-            for (project, batches) in by_project(self.lines) {
-                let tickets = live.get(&project).cloned().unwrap_or_default();
-                side.spawn(&answers, move || {
-                    flush_project(gate, project, &tickets, batches, deadline_ref, limit)
-                });
-            }
-            // The lines queued after the take, each once its own project's
-            // earlier lines have ended, until none is left and no write runs
-            // (#4229).
             loop {
                 match gate.next_collected(deadline_ref) {
                     NextCollected::Lines(lines) => {
                         for line in lines {
+                            // Counted from before it starts until it ends,
+                            // so the collecting stays open while it waits.
+                            let running = Running::enter(gate, line.project, Vec::new());
                             side.spawn(&answers, move || {
-                                write_collected(gate, line, deadline_ref, limit)
+                                let said = write_collected(gate, line, deadline_ref, limit);
+                                drop(running);
+                                said
                             });
                         }
                     }
@@ -143,17 +133,10 @@ impl QuitFlush {
     }
 
     /// This flush and `other`, a flush of a queue that shares this one's gate
-    /// ([`super::queue::JournalQueue::sharing_gate`]): one wait, then both
-    /// queues' lines.
-    pub(crate) fn and(mut self, other: Self) -> Self {
+    /// ([`super::queue::JournalQueue::sharing_gate`]): one flush, both
+    /// queues' lines collected in that gate.
+    pub(crate) fn and(self, other: Self) -> Self {
         debug_assert!(Arc::ptr_eq(&self.gate, &other.gate), "a gate of its own");
-        self.lines.extend(other.lines);
-        for (project, tickets) in other.live {
-            let live = self.live.entry(project).or_default();
-            live.extend(tickets);
-            live.sort_unstable();
-            live.dedup();
-        }
         self
     }
 }
@@ -187,43 +170,6 @@ fn late_for(limit: Duration, at: &str) -> String {
         "its turn did not come within the {} s the {at} waits for the journal",
         limit.as_secs()
     )
-}
-
-/// One project's taken lines: each batch with the folder it was taken in.
-type Batches = Vec<(PathBuf, Vec<Queued>)>;
-
-/// The taken lines by project instance, in the order they were taken.
-fn by_project(lines: Vec<(ProjectId, PathBuf, Vec<Queued>)>) -> Vec<(ProjectId, Batches)> {
-    let mut grouped: Vec<(ProjectId, Batches)> = Vec::new();
-    for (project, folder, batch) in lines {
-        match grouped.iter_mut().find(|(owner, _)| *owner == project) {
-            Some((_, batches)) => batches.push((folder, batch)),
-            None => grouped.push((project, vec![(folder, batch)])),
-        }
-    }
-    grouped
-}
-
-/// One project's share of the quit: its taken lines, once its writes in
-/// flight at the take (`tickets`) have ended, within `deadline`. Whether
-/// that wait ran out, and what is said.
-fn flush_project(
-    gate: &Gate,
-    project: ProjectId,
-    tickets: &[u64],
-    batches: Batches,
-    deadline: &TimeLimit,
-    limit: Duration,
-) -> (bool, Vec<String>) {
-    let ready = gate.wait_ended(project, tickets, deadline.left());
-    let mut said = Vec::new();
-    for (folder, batch) in batches {
-        let taken = ids_of(&batch);
-        let lines = write_or_say(&folder, batch, ready, deadline, limit, "quit");
-        said.extend(lines.into_iter().map(|(_, said)| said));
-        gate.lines_ended(project, &taken);
-    }
-    (!ready, said)
 }
 
 /// Append `batch` in order while `deadline` allows, or none of it when the

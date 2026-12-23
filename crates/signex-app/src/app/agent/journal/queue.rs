@@ -445,10 +445,11 @@ impl JournalQueue {
     }
 
     /// What `project`'s close writes: `lines`, the lines taken from every
-    /// queue that shares this gate, then the project's lines collected for
-    /// a quit already under way, after the project's writes in flight; so
-    /// its folder is released only once they are written or said.
-    /// `None` when the project has nothing taken and nothing in flight.
+    /// queue that shares this gate, and the project's lines a quit already
+    /// under way took or collected and has not started, in the order they
+    /// were queued, after the project's writes in flight; so its folder is
+    /// released only once they are written or said. `None` when the
+    /// project has nothing taken and nothing in flight.
     pub(crate) fn close_flush(
         &self,
         project: ProjectId,
@@ -458,8 +459,12 @@ impl JournalQueue {
             .unwrap_or_else(PoisonError::into_inner)
             .get(&project)
             .map(|lines| lines.folder.clone())?;
+        // Counted before it takes from the quit, so the quit never sees
+        // the lines gone with nothing running.
+        let running = Running::enter(&self.gate, project, Vec::new());
         let collected = self.gate.take_collected(project);
         lines.extend(collected.into_iter().map(|line| line.item));
+        lines.sort_by_key(|line| line.id);
         // Its lines not ended less those it takes.
         let taken = ids_of(&lines);
         let mut in_flight = self.gate.open_lines(project);
@@ -473,7 +478,7 @@ impl JournalQueue {
             folder,
             in_flight,
             lines,
-            _running: Running::enter(&self.gate, project, Vec::new()),
+            _running: running,
         })
     }
 
@@ -498,28 +503,24 @@ impl JournalQueue {
     }
 
     /// The quit path: take every line that has not started (so no task starts
-    /// for them), to be written after the writes in flight.
+    /// for them) into the quit's collecting, each behind its project's
+    /// earlier lines, as a line queued later goes; a close takes its
+    /// project's from there, so every line not started has one owner.
     pub(crate) fn take_for_quit(&mut self) -> QuitFlush {
         self.gate.collect_for_quit();
-        let lines: Vec<(ProjectId, PathBuf, Vec<Queued>)> = self
-            .projects
-            .iter_mut()
-            .filter(|(_, queue)| !queue.pending.is_empty())
-            .map(|(&project, queue)| {
-                queue.release_held(&self.gate);
-                let batch = queue.pending.drain(..).collect();
-                (project, queue.folder.clone(), batch)
+        let gate = &self.gate;
+        let taken: Vec<(ProjectId, PathBuf, Queued)> = (self.projects.iter_mut())
+            .flat_map(|(&project, queue)| {
+                queue.release_held(gate);
+                let folder = queue.folder.clone();
+                (queue.pending.drain(..)).map(move |item| (project, folder.clone(), item))
             })
             .collect();
-        let counted = (self.gate.lines.lock()).unwrap_or_else(PoisonError::into_inner);
-        let live = (lines.iter())
-            .filter_map(|(project, ..)| Some((*project, counted.get(project)?.live.clone())))
-            .collect();
-        drop(counted);
+        for (project, folder, item) in taken {
+            self.hold_counted(project, &folder, item);
+        }
         QuitFlush {
             gate: Arc::clone(&self.gate),
-            lines,
-            live,
         }
     }
 

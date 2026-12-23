@@ -1,7 +1,7 @@
 //! The gate both journal queues count on (#2253, IO grant series S4): the
 //! drain tasks running, the lines of each project instance queued and
-//! ended, the tickets of the drain tasks still running, and the cutoff
-//! its appends stop at (#4223). What the quit, a close and a commit's mark
+//! ended, the lines collected for the quit, and the cutoff its appends
+//! stop at (#4223). What the quit, a close and a commit's mark
 //! wait on. See `docs/AGENT_JOURNALS.md`, "Writing".
 
 use std::collections::{BTreeSet, HashMap};
@@ -45,9 +45,10 @@ struct Count {
     holds: usize,
 }
 
-/// Where a line queued once the quit took its lines goes (#4229): into the
-/// quit's own flush, behind what it took, until that flush has ended; then
-/// nowhere, and it is said as not written.
+/// Where a line not started goes once the quit took the lines (#4229): the
+/// lines it took and each queued after, into the quit's own flush, until
+/// that flush has ended; then nowhere, and it is said as not written. A
+/// close takes its project's lines from here, so each has one owner.
 #[derive(Default)]
 enum AfterQuit {
     /// No quit has taken the lines: a line starts its own write.
@@ -93,11 +94,6 @@ pub(super) struct Lines {
     pub(super) folder: PathBuf,
     pub(super) pushed: u64,
     pub(super) written: u64,
-    /// The last ticket given to a drain task of this project.
-    tickets: u64,
-    /// The tickets of its drain tasks still running: what a quit that
-    /// takes the project's lines waits on, and nothing begun after.
-    pub(super) live: Vec<u64>,
     /// The id given to the last line counted.
     last_line: u64,
     /// The ids of its lines counted and not ended: what a mark waits on,
@@ -168,8 +164,6 @@ impl Gate {
             folder: folder.to_path_buf(),
             pushed: 0,
             written: 0,
-            tickets: 0,
-            live: Vec::new(),
             last_line: 0,
             open: BTreeSet::new(),
         });
@@ -177,41 +171,6 @@ impl Gate {
         counted.last_line += 1;
         counted.open.insert(counted.last_line);
         counted.last_line
-    }
-
-    /// A drain task of `project` begins: its ticket, live until it ends.
-    fn ticket(&self, project: ProjectId) -> Option<u64> {
-        let mut lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
-        let counted = lines.get_mut(&project)?;
-        counted.tickets += 1;
-        counted.live.push(counted.tickets);
-        Some(counted.tickets)
-    }
-
-    /// The drain task holding `ticket` has ended; whoever waits on it wakes
-    /// through [`Gate::lines_ended`].
-    fn end_ticket(&self, project: ProjectId, ticket: u64) {
-        if let Some(counted) = (self.lines.lock())
-            .unwrap_or_else(PoisonError::into_inner)
-            .get_mut(&project)
-        {
-            counted.live.retain(|live| *live != ticket);
-        }
-    }
-
-    /// Wait, at most `limit`, until none of `tickets` of `project` is still
-    /// running. `false` when the time ran out first.
-    pub(super) fn wait_ended(&self, project: ProjectId, tickets: &[u64], limit: Duration) -> bool {
-        let lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
-        let (_lines, wait) = self
-            .written
-            .wait_timeout_while(lines, limit, |lines| {
-                lines
-                    .get(&project)
-                    .is_some_and(|counted| counted.live.iter().any(|live| tickets.contains(live)))
-            })
-            .unwrap_or_else(PoisonError::into_inner);
-        !wait.timed_out()
     }
 
     /// The lines `ids` of `project` ended: written, failed or abandoned.
@@ -364,6 +323,13 @@ impl Gate {
         mine
     }
 
+    /// Whether lines wait in the quit's collecting, for tests.
+    #[cfg(test)]
+    pub(super) fn has_collected(&self) -> bool {
+        let after = (self.after_quit.lock()).unwrap_or_else(PoisonError::into_inner);
+        matches!(&*after, AfterQuit::Collecting(lines) if !lines.is_empty())
+    }
+
     /// Wait, within `deadline`, for lines collected for the quit, and take
     /// them. None collected and no write running: the collecting ends
     /// here, in one step, so no line can come in between.
@@ -430,16 +396,14 @@ impl Gate {
     }
 }
 
-/// Counts a drain task for as long as it lives, and its lines as ended when
-/// it is dropped, whether they were written, the write panicked or the task
-/// was never run.
+/// Counts a drain task, a close's flush or one of the quit's own writes for
+/// as long as it lives, and its lines as ended when it is dropped, whether
+/// they were written, the write panicked or the task was never run.
 pub(super) struct Running {
     pub(super) gate: Arc<Gate>,
     pub(super) project: ProjectId,
     /// The ids of the lines it carries.
     lines: Vec<u64>,
-    /// A task carrying lines has one; a hold or a close's flush has none.
-    ticket: Option<u64>,
     /// A hold for a bind, which runs no write.
     hold: bool,
 }
@@ -447,12 +411,10 @@ pub(super) struct Running {
 impl Running {
     pub(super) fn enter(gate: &Arc<Gate>, project: ProjectId, lines: Vec<u64>) -> Self {
         gate.enter();
-        let ticket = (!lines.is_empty()).then(|| gate.ticket(project)).flatten();
         Self {
             gate: Arc::clone(gate),
             project,
             lines,
-            ticket,
             hold: false,
         }
     }
@@ -465,7 +427,6 @@ impl Running {
             gate: Arc::clone(gate),
             project,
             lines: Vec::new(),
-            ticket: None,
             hold: true,
         }
     }
@@ -473,9 +434,6 @@ impl Running {
 
 impl Drop for Running {
     fn drop(&mut self) {
-        if let Some(ticket) = self.ticket {
-            self.gate.end_ticket(self.project, ticket);
-        }
         self.gate.lines_ended(self.project, &self.lines);
         self.gate.leave_as(self.hold);
     }
