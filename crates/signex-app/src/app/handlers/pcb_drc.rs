@@ -612,6 +612,10 @@ fn log_report(
     if let Some(note) = findings::default_clearance_note(&report.rules) {
         crate::diagnostics::log_info(note.render_en_us());
     }
+    // A caution (#4244): said on a clean run too.
+    for stale in &report.stale_stock_lands {
+        crate::diagnostics::log_warning(findings::stale_stock_land_caution(stale).render_en_us());
+    }
     let unapplied = report.rules.rules_not_applied + report.rules.texts_not_applied > 0;
     if report.is_clean() && !unapplied {
         crate::diagnostics::log_info(summary);

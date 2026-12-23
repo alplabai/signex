@@ -288,6 +288,7 @@ fn an_unchecked_board_edge_is_said_and_never_shown_clean() {
         skipped_drawings: Vec::new(),
         edge_unchecked: Some(pcb_geom::GeomError::Unrepresentable("board outline")),
         failed_fills: Vec::new(),
+        stale_stock_lands: Vec::new(),
     };
     assert!(!report.is_clean());
     assert!(drc.finish(
@@ -333,6 +334,7 @@ fn a_failed_fill_is_an_item_not_checked_and_never_shown_clean() {
             zone: uuid::Uuid::from_u128(0x4013),
             why: pcb_geom::Unfilled::Hatch,
         }],
+        stale_stock_lands: Vec::new(),
     };
     assert!(!report.is_clean());
     let summary = super::pcb_drc::summary_line(&report);

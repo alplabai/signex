@@ -188,3 +188,52 @@ fn run_drc_and_check_drc_name_a_pour_whose_fill_failed() {
     let shown = logged[0].1.trim_end_matches("...");
     assert!(warnings[0].starts_with(shown), "{report}");
 }
+
+/// #4244: a footprint that still has the SOT-23 stock land drawn mirrored
+/// before 0.0.2 (turned 90°) is a Messages warning of Run DRC, and the same
+/// line is a warning and a caution of `check_drc`.
+#[test]
+fn run_drc_and_check_drc_name_an_old_mirrored_stock_land() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let pad = |n: u128, x: f64, y: f64| {
+        serde_json::json!({
+            "uuid": uuid::Uuid::from_u128(0x4244_0000 + n), "number": n.to_string(),
+            "pad_type": "smd", "shape": "rect",
+            "position": {"x": x, "y": y}, "size": {"x": 0.8, "y": 0.9},
+            "drill": null, "layers": ["TopCopper"], "net": null,
+        })
+    };
+    let mut board = bare_board();
+    board.footprints = vec![
+        serde_json::from_value(serde_json::json!({
+            "uuid": uuid::Uuid::from_u128(0x4244), "reference": "Q1",
+            "footprint_id": "SOT-23", "position": {"x": 20.0, "y": 10.0},
+            "rotation": 90.0, "layer": "TopCopper",
+            "pads": [pad(1, -0.95, -1.0), pad(2, 0.95, -1.0), pad(3, 0.0, 1.0)],
+        }))
+        .expect("a footprint"),
+    ];
+    let (mut app, path) = board_app(&dir, board);
+    let named =
+        |line: &str| line.starts_with("DRC: footprint Q1 has the mirrored stock land SOT-23 ");
+    let logged: Vec<(DiagnosticLevel, String)> = press_run_drc(&mut app)
+        .into_iter()
+        .filter(|(_, line)| named(line))
+        .collect();
+    assert_eq!(logged.len(), 1, "{logged:?}");
+    assert_eq!(logged[0].0, DiagnosticLevel::Warning);
+    let report = check_drc(&mut app, &path);
+    let listed = |key: &str| -> Vec<String> {
+        (report[key].as_array().into_iter().flatten())
+            .filter_map(Value::as_str)
+            .filter(|line| named(line))
+            .map(str::to_string)
+            .collect()
+    };
+    let warnings = listed("warnings");
+    assert_eq!(warnings.len(), 1, "{report}");
+    assert_eq!(listed("cautions"), warnings, "{report}");
+    let shown = logged[0].1.trim_end_matches("...");
+    assert!(warnings[0].starts_with(shown), "{report}");
+}

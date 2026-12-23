@@ -408,6 +408,13 @@ another library version, unticked, and replaces it only when that row is
 ticked. A part placed without a library reference is matched by name and
 gets no row: its footprint has to be replaced by hand.
 
+DRC names each board footprint that still has one of the eight old lands
+(#4244): its name is the land's and its pads are the 0.0.1 land's, number,
+place and size, whatever its rotation or side. The note is a caution, so
+the run stays clean and Validate passes; it says the designator and the
+land and asks for the footprint to be replaced. A land edited by hand is
+not named. See `docs/architecture/pcb-drc.md`, "Old mirrored stock lands".
+
 `regression::stock_land_orientation` checks every stock land with more than
 two pads against its declared kind (ring, two-row zigzag or single row), and
 places SOIC-8, SOT-23 and PinHeader-2x05 through File ▸ Fabrication Outputs.
