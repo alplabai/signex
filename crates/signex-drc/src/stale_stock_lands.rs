@@ -21,7 +21,8 @@ pub struct StaleStockLand {
     pub footprint: Uuid,
     /// The footprint's designator; its id when it has none.
     pub designator: String,
-    /// The stock land's name, the footprint's `footprint_id`.
+    /// The stock land's name: the footprint's `footprint_id`, less a copy's
+    /// ` (N)` suffix.
     pub land: &'static str,
 }
 
