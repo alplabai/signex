@@ -115,7 +115,7 @@ fn open(board: PcbBoard) -> Fixture {
     Fixture { app, tmp }
 }
 
-fn send(app: &mut Signex, message: Message) {
+pub(crate) fn send(app: &mut Signex, message: Message) {
     let task = app.update(message);
     crate::drive::drive(app, task);
 }
@@ -124,7 +124,7 @@ fn fab(msg: FabOutputsMsg) -> Message {
     Message::from(msg)
 }
 
-fn menu_row(app: &mut Signex) {
+pub(crate) fn menu_row(app: &mut Signex) {
     let id = AppCommandId::new("fabrication_outputs").expect("a catalog id");
     send(app, Message::Menu(MenuMessage::Command(id)));
 }
