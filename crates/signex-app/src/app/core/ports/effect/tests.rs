@@ -729,6 +729,15 @@ impl ArtifactSink for TestSink {
         reply.send(Ok(()));
     }
 
+    fn write_picked(
+        &self,
+        _scope: &EffectScope,
+        _write: ArtifactWrite,
+        reply: Reply<ArtifactOutcome>,
+    ) {
+        reply.send(Ok(()));
+    }
+
     fn make_folder(&self, scope: &EffectScope, _folder: StoreKey, reply: Reply<ArtifactOutcome>) {
         assert_eq!(scope, &test_scope(), "perform passes the stamped scope");
         reply.send(Ok(()));

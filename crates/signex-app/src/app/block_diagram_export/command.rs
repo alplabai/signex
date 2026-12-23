@@ -190,13 +190,13 @@ pub(crate) fn export_block_diagram(app: &mut Signex, args: &CommandArgs) -> Ran 
             "started": "export_block_diagram",
             "path": job.path.display().to_string(),
         });
-        let task = app.start_block_diagram_export(job, None, power);
+        let task = app.start_block_diagram_export(job, None, None, power);
         return (CommandOutcome::Answered(started), task);
     }
     let command = AppCommandId::new("export_block_diagram").expect("a catalog id is valid");
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
-    let task = app.start_block_diagram_export(job, Some(waiting), power);
+    let task = app.start_block_diagram_export(job, None, Some(waiting), power);
     (CommandOutcome::Deferred { ticket }, task)
 }
 

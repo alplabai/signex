@@ -284,16 +284,13 @@ fn write_notebook_timeline_csv(
         }
         Some(Ok(None)) | None => return Task::none(),
     };
+    let file = app.admit_picked_file(&path);
     Task::perform(
         async move {
-            let target = path.clone();
-            let written = crate::io_ports::worker::run_job(move || {
-                signex_types::atomic_io::atomic_write(&target, csv.as_bytes())
-                    .map_err(|error| error.to_string())
-            })
-            .await
-            .map_err(|error| error.to_string())
-            .and_then(|done| done);
+            let written = crate::io_ports::worker::run_job(move || file.write(csv.as_bytes()))
+                .await
+                .map_err(|error| error.to_string())
+                .and_then(|done| done);
             let shown = path.display().to_string();
             let ok = written.is_ok();
             let line = match written {

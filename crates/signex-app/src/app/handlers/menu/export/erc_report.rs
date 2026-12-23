@@ -18,6 +18,7 @@ use signex_output::{
 
 use super::super::super::super::*;
 use crate::app::contracts::ExportWriteOutcome;
+use crate::app::picked_file::PickedFile;
 use crate::panels::ErcDiagnosticEntry;
 
 #[cfg(test)]
@@ -42,11 +43,11 @@ fn report_row(entry: &ErcDiagnosticEntry, project_dir: Option<&std::path::Path>)
 /// Format the report and write it, both off the UI thread: a PDF or a large
 /// HTML report takes long enough to stall `update`. The outcome comes back as
 /// `ExportMsg::FileWritten`, like every other export write.
-fn export_erc_report_task(opts: ErcReportOptions, path: PathBuf) -> Task<Message> {
-    let target = path.clone();
+fn export_erc_report_task(opts: ErcReportOptions, file: PickedFile) -> Task<Message> {
+    let target = file.path().to_path_buf();
     Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || build_and_write_erc_report(&opts, &path))
+            crate::io_ports::worker::run_job(move || build_and_write_erc_report(&opts, file))
                 .await
                 .unwrap_or_else(|e| ExportWriteOutcome {
                     path: target,
@@ -61,11 +62,9 @@ fn export_erc_report_task(opts: ErcReportOptions, path: PathBuf) -> Task<Message
     )
 }
 
-/// Format `opts` and write the bytes atomically to `path`.
-fn build_and_write_erc_report(
-    opts: &ErcReportOptions,
-    path: &std::path::Path,
-) -> ExportWriteOutcome {
+/// Format `opts` and write the bytes to the picked `file`.
+fn build_and_write_erc_report(opts: &ErcReportOptions, file: PickedFile) -> ExportWriteOutcome {
+    let path = file.path().to_path_buf();
     // The exporter formats pre-derived rows and ignores the context.
     let ctx = ExportContext {
         sheets: Vec::new(),
@@ -79,13 +78,13 @@ fn build_and_write_erc_report(
         .export(&ctx, opts)
         .map_err(|e| format!("ERC report export failed: {e}"))
         .and_then(|output| {
-            signex_types::atomic_io::atomic_write(path, &output.bytes)
-                .map_err(|e| format!("{e}: could not write ERC report to {}", path.display()))
+            file.write(&output.bytes)
+                .map_err(|why| format!("{why}: could not write ERC report to {}", path.display()))
         });
     ExportWriteOutcome {
-        path: path.to_path_buf(),
-        result,
         success_log: format!("Wrote ERC report {}", path.display()),
+        path,
+        result,
         advisory: None,
         warnings: Vec::new(),
         preview_source: None,
@@ -242,5 +241,6 @@ fn handle_erc_report_path_chosen(
     }
     // Held like any export write, so a folder rename waits for it.
     app.begin_project_write(&path);
-    export_erc_report_task(opts, path)
+    let file = app.admit_picked_file(&path);
+    export_erc_report_task(opts, file)
 }

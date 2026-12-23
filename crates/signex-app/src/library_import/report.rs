@@ -111,9 +111,8 @@ pub fn read_stored_report(library_dir: &Path) -> Result<ImportReport, String> {
     read_report(&library_dir.join(REPORT_JSON))
 }
 
-/// Copy the stored readable report of `library_dir` to `target` with an
-/// atomic write, so a failed copy leaves `target` as it was. Blocking.
-pub fn save_stored_report(library_dir: &Path, target: &Path) -> Result<(), String> {
+/// The stored readable report of `library_dir`, whole. Blocking.
+pub fn read_readable_report(library_dir: &Path) -> Result<Vec<u8>, String> {
     use std::io::Read as _;
     let file = std::fs::File::open(library_dir.join(REPORT_MD)).map_err(|e| e.to_string())?;
     let mut bytes = Vec::new();
@@ -123,7 +122,7 @@ pub fn save_stored_report(library_dir: &Path, target: &Path) -> Result<(), Strin
     if bytes.len() as u64 > MAX_REPORT_BYTES {
         return Err(format!("larger than {MAX_REPORT_BYTES} bytes"));
     }
-    signex_types::atomic_io::atomic_write(target, &bytes).map_err(|e| e.to_string())
+    Ok(bytes)
 }
 
 #[cfg(test)]
@@ -146,17 +145,14 @@ mod tests {
     }
 
     #[test]
-    fn the_stored_report_is_read_and_its_readable_copy_saved_whole() {
+    fn the_stored_report_and_its_readable_copy_are_read_whole() {
         let dir = tempfile::tempdir().unwrap();
         assert!(read_stored_report(dir.path()).is_err(), "none yet");
         std::fs::write(dir.path().join(REPORT_JSON), FIXTURE).unwrap();
         assert_eq!(read_stored_report(dir.path()).unwrap().items.len(), 3);
-        let target = dir.path().join("saved.md");
-        assert!(save_stored_report(dir.path(), &target).is_err(), "no .md");
-        assert!(!target.exists(), "a failed save writes nothing");
+        assert!(read_readable_report(dir.path()).is_err(), "no .md");
         std::fs::write(dir.path().join(REPORT_MD), "# Report\n").unwrap();
-        save_stored_report(dir.path(), &target).unwrap();
-        assert_eq!(std::fs::read_to_string(&target).unwrap(), "# Report\n");
+        assert_eq!(read_readable_report(dir.path()).unwrap(), b"# Report\n");
     }
 
     #[test]

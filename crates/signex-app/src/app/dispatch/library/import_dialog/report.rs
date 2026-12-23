@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use super::*;
 use crate::library::import_dialog::result::ReportNote;
 use crate::library_import::ImportReport;
-use crate::library_import::report::{REPORT_MD, read_stored_report, save_stored_report};
+use crate::library_import::report::{REPORT_MD, read_readable_report, read_stored_report};
 
 impl Signex {
     /// Save report…: ask where; nothing is written until a file is picked.
@@ -18,7 +18,8 @@ impl Signex {
         pick_import_report_target(self)
     }
 
-    /// Copy the readable report to `target` on a worker, atomically.
+    /// Copy the readable report to `target` on a worker, under the picked
+    /// file's grant; a failed copy leaves `target` as it was.
     pub(super) fn save_import_report(&mut self, target: Option<PathBuf>) -> Task<Message> {
         save_import_report(self, target)
     }
@@ -101,13 +102,14 @@ fn save_import_report(app: &mut Signex, target: Option<PathBuf>) -> Task<Message
     else {
         return Task::none();
     };
+    let file = app.admit_picked_file(&target);
     Task::perform(
         async move {
-            let written = target.clone();
-            // ast-grep-ignore: no-raw-blocking-spawn (save_stored_report does file IO itself; census edit rule)
-            let saved = tokio::task::spawn_blocking(move || save_stored_report(&dir, &written))
-                .await
-                .unwrap_or_else(|e| Err(e.to_string()));
+            let saved = crate::io_ports::worker::run_job(move || {
+                read_readable_report(&dir).and_then(|report| file.write(&report))
+            })
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
             match saved {
                 Ok(()) => Ok(target),
                 Err(why) => Err((target, why)),

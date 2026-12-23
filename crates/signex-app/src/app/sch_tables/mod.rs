@@ -63,8 +63,14 @@ pub enum TablesMsg {
     },
     /// Export… was pressed for a typed table.
     CsvExportRequested(uuid::Uuid),
-    /// The CSV file was written (`None`: the dialog was cancelled).
-    CsvExported(Option<(PathBuf, Result<(), String>)>),
+    /// The save dialog answered with `path` for the table's `text`, taken
+    /// when Export… was pressed.
+    CsvExportPicked { path: PathBuf, text: String },
+    /// The CSV file was written, or why not.
+    CsvExported {
+        path: PathBuf,
+        result: Result<(), String>,
+    },
     /// A cell of a typed table was edited in place on the sheet.
     CellEdited {
         table: uuid::Uuid,
@@ -90,8 +96,9 @@ impl Signex {
                 picked,
             } => self.csv_import_read(&sheet, table, picked),
             TablesMsg::CsvExportRequested(table) => self.csv_export_dialog(table),
-            TablesMsg::CsvExported(written) => {
-                self.csv_exported(written);
+            TablesMsg::CsvExportPicked { path, text } => self.csv_export_picked(path, text),
+            TablesMsg::CsvExported { path, result } => {
+                self.csv_exported(&path, result);
                 Task::none()
             }
             TablesMsg::CellEdited {

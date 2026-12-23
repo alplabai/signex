@@ -24,6 +24,7 @@ use crate::app::block_diagram::{PowerTreeRun, is_block_diagram_path};
 use crate::app::command::CommandOutcome;
 use crate::app::contracts::ExportWriteOutcome;
 use crate::app::handlers::menu::export::uncovered_chars_warning;
+use crate::app::picked_file::PickedFile;
 use crate::app::state::ErrorNotice;
 use crate::app::{ExportMsg, Message, Signex};
 
@@ -155,16 +156,20 @@ impl Signex {
             return Task::none();
         }
         let settings = ExportSettings::default();
+        let file = self.admit_picked_file(&path);
         let job = self.block_diagram_job(diagram, path, format, &settings);
-        self.start_block_diagram_export(job, None, None)
+        self.start_block_diagram_export(job, Some(file), None, None)
     }
 
     /// Run `job` on the blocking pool, held as a project write so a folder
     /// rename waits for it; `power` reads the power tree its pages need
-    /// first, on the same worker. The caller checked the rename guard.
+    /// first, on the same worker. `picked` is the grant of a file picked in
+    /// the save dialog; a command's file is written directly. The caller
+    /// checked the rename guard.
     pub(super) fn start_block_diagram_export(
         &mut self,
         job: ExportJob,
+        picked: Option<PickedFile>,
         waiting: Option<WaitingCommand>,
         power: Option<PowerTreeRun>,
     ) -> Task<Message> {
@@ -172,7 +177,11 @@ impl Signex {
         let work = job.clone();
         Task::perform(
             crate::app::path_op_jobs::run_blocking(move || {
-                job::run(&work, power.map(|read| read()))
+                job::run(&work, power.map(|read| read()), |bytes| match picked {
+                    Some(file) => file.write(bytes),
+                    None => signex_types::atomic_io::atomic_write(&work.path, bytes)
+                        .map_err(|e| e.to_string()),
+                })
             }),
             move |result| {
                 Message::from(BlockDiagramExportMsg::Written(Box::new(ExportWritten {

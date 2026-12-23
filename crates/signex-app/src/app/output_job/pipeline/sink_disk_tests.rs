@@ -35,6 +35,15 @@ impl ArtifactSink for PlacingSink {
         reply.send(Ok(()));
     }
 
+    fn write_picked(
+        &self,
+        scope: &EffectScope,
+        write: ArtifactWrite,
+        reply: Reply<ArtifactOutcome>,
+    ) {
+        self.write(scope, write, reply);
+    }
+
     fn make_folder(&self, _scope: &EffectScope, _folder: StoreKey, reply: Reply<ArtifactOutcome>) {
         self.wrote.store(true, Ordering::SeqCst);
         reply.send(Ok(()));

@@ -12,7 +12,7 @@ fn rename_foo_to_bar(fx: &mut Fixture) -> iced::Task<crate::app::Message> {
 }
 
 fn export_into(fx: &mut Fixture) -> (std::path::PathBuf, iced::Task<crate::app::Message>) {
-    let out = fx.folder.join("outputs").join("netlist.net");
+    let out = fx.folder.join("netlist.net");
     let task = fx.app.write_export(
         out.clone(),
         b"x".to_vec(),
@@ -46,11 +46,7 @@ fn a_running_export_write_holds_the_folder_rename_until_it_lands() {
     let task = rename_foo_to_bar(&mut fx);
     run_task(&mut fx.app, task);
     assert!(
-        root.path()
-            .join("Bar")
-            .join("outputs")
-            .join("netlist.net")
-            .is_file(),
+        root.path().join("Bar").join("netlist.net").is_file(),
         "the export moved with the folder"
     );
 }
@@ -342,7 +338,7 @@ fn a_write_aimed_at_the_folder_before_the_move_is_refused_after_it() {
     assert!(fx.app.document_state.project_writes.is_empty());
 
     // The new folder takes writes.
-    let out = root.path().join("Bar").join("outputs").join("netlist.net");
+    let out = root.path().join("Bar").join("netlist.net");
     let task = fx.app.write_export(
         out.clone(),
         b"x".to_vec(),

@@ -700,8 +700,10 @@ fn an_export_into_a_moving_project_is_refused_and_creates_nothing() {
     );
     assert!(!fx.folder.join("outputs").exists(), "nothing was created");
 
-    // Once the move is over the same export writes.
+    // Once the move is over the same export writes, into a folder that is
+    // there: a picked file's folder is never made.
     fx.app.document_state.project_folder_renames.clear();
+    std::fs::create_dir(fx.folder.join("outputs")).expect("outputs");
     let task = fx.app.write_export(
         out.clone(),
         b"x".to_vec(),

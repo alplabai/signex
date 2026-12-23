@@ -13,6 +13,7 @@ mod bound_roots;
 mod consent;
 mod journal_grant;
 mod journal_read_grant;
+mod picked_file;
 mod root_grants;
 mod stamp;
 mod standalone_read;
@@ -301,6 +302,8 @@ mod journal_grant_tests;
 pub(crate) mod journal_read_grant_tests;
 #[cfg(test)]
 mod monotonicity_tests;
+#[cfg(test)]
+mod picked_file_tests;
 #[cfg(test)]
 mod refusal_table_tests;
 #[cfg(test)]

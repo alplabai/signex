@@ -311,10 +311,16 @@ impl Signex {
         jump_to_logged_object(self, seq)
     }
 
-    /// Save log as…: ask for a file, then write the log there as JSON Lines,
-    /// both off the update thread. Nothing is written unless asked.
+    /// Save log as…: ask for a file, off the update thread, for the log as
+    /// it is now, as JSON Lines. Nothing is written unless one is picked.
     fn save_command_log(&mut self) -> Task<Message> {
         save_command_log(self)
+    }
+
+    /// The save dialog answered: write `text` to the picked `path`, off the
+    /// update thread.
+    fn write_command_log(&mut self, path: PathBuf, text: String) -> Task<Message> {
+        write_command_log(self, path, text)
     }
 }
 
@@ -703,6 +709,7 @@ fn handle_command_log_message(app: &mut Signex, msg: CommandLogMsg) -> Task<Mess
             Task::none()
         }
         CommandLogMsg::SaveRequested => app.save_command_log(),
+        CommandLogMsg::SavePicked { path, text } => app.write_command_log(path, text),
         CommandLogMsg::Saved(result) => {
             command_log_saved(&app.ui_state.i18n, result);
             Task::none()
@@ -855,15 +862,19 @@ fn save_command_log(app: &mut Signex) -> Task<Message> {
         .filter_in(i18n, ids::COMMAND_LOG_SAVE_FILTER, &["jsonl"])
         .set_file_name(SAVE_FILE_NAME);
     let text = app.ui_state.command_log.log.to_jsonl();
+    Task::perform(dialog.save_file(), move |picked| match picked {
+        Some(path) => panel_message(CommandLogMsg::SavePicked { path, text }),
+        None => Message::noop(),
+    })
+}
+
+fn write_command_log(app: &mut Signex, path: PathBuf, text: String) -> Task<Message> {
+    let file = app.admit_picked_file(&path);
     Task::perform(
         async move {
-            let Some(path) = dialog.save_file().await else {
-                return Ok(None);
-            };
-            crate::io_ports::worker::run_job(move || {
-                signex_types::atomic_io::atomic_write(&path, text.as_bytes())
-                    .map(|()| Some(path.clone()))
-                    .map_err(|error| format!("{}: {error}", path.display()))
+            crate::io_ports::worker::run_job(move || match file.write(text.as_bytes()) {
+                Ok(()) => Ok(path),
+                Err(why) => Err(format!("{}: {why}", path.display())),
             })
             .await
             .unwrap_or_else(|error| Err(error.to_string()))
@@ -873,14 +884,13 @@ fn save_command_log(app: &mut Signex) -> Task<Message> {
 }
 
 /// Say in Messages where the log went, or why it did not.
-fn command_log_saved(i18n: &signex_i18n::I18n, result: Result<Option<PathBuf>, String>) {
+fn command_log_saved(i18n: &signex_i18n::I18n, result: Result<PathBuf, String>) {
     match result {
-        Ok(Some(path)) => {
+        Ok(path) => {
             let path = path.display().to_string();
             let line = t!(i18n, ids::COMMAND_LOG_SAVED_TO, "path" => path);
             crate::diagnostics::log_info(line.into_string());
         }
-        Ok(None) => {}
         Err(why) => {
             let line = t!(i18n, ids::COMMAND_LOG_NOT_SAVED, "why" => why);
             crate::diagnostics::log_warning(line.into_string());

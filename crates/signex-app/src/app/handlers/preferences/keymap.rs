@@ -355,10 +355,10 @@ fn handle_keymap_pref_message(app: &mut Signex, msg: crate::preferences::PrefMsg
                 .preferences_keymap_editor
                 .active_profile()
                 .clone();
-            // Serialised once here so a profile that cannot be written
-            // says so before the save dialog opens.
+            // Serialised here so a profile that cannot be written says so
+            // before the save dialog opens.
             match crate::keymap::export_custom_profile(&profile) {
-                Ok(_) => {
+                Ok(text) => {
                     let filename = format!("{}.toml", profile.id);
                     // The status line must describe this attempt, not
                     // the last one.
@@ -373,26 +373,12 @@ fn handle_keymap_pref_message(app: &mut Signex, msg: crate::preferences::PrefMsg
                             .set_file_name(&filename)
                             .save_file()
                             .await;
-                        let Some(path) = picked else {
-                            return Message::noop();
-                        };
-                        // The write failure is reported too (#533). It
-                        // is crash-safe (`atomic_write`): an export over
-                        // an existing file never leaves it half written.
-                        let target = path.clone();
-                        let written = crate::io_ports::worker::run_job(move || {
-                            crate::keymap::write_profile_file(&target, &profile)
-                                .map_err(|error| error.to_string())
-                        })
-                        .await
-                        .unwrap_or_else(|error| Err(error.to_string()));
-                        let outcome = match written {
-                            Ok(()) => Ok(path),
-                            Err(error) => Err(format!("{path}: {error}", path = path.display())),
-                        };
-                        Message::Preferences(PreferencesMsg::Inner(PrefMsg::KeymapExportFinished(
-                            outcome,
-                        )))
+                        match picked {
+                            Some(path) => Message::Preferences(PreferencesMsg::Inner(
+                                PrefMsg::KeymapExportPicked { path, text },
+                            )),
+                            None => Message::noop(),
+                        }
                     });
                 }
                 Err(error) => {
@@ -402,6 +388,23 @@ fn handle_keymap_pref_message(app: &mut Signex, msg: crate::preferences::PrefMsg
                     ));
                 }
             }
+        }
+        PrefMsg::KeymapExportPicked { path, text } => {
+            // The write failure is reported too (#533). It is crash-safe: an
+            // export over an existing file never leaves it half written.
+            let file = app.admit_picked_file(&path);
+            return Task::future(async move {
+                let written = crate::io_ports::worker::run_job(move || file.write(text.as_bytes()))
+                    .await
+                    .unwrap_or_else(|error| Err(error.to_string()));
+                let outcome = match written {
+                    Ok(()) => Ok(path),
+                    Err(error) => Err(format!("{path}: {error}", path = path.display())),
+                };
+                Message::Preferences(PreferencesMsg::Inner(PrefMsg::KeymapExportFinished(
+                    outcome,
+                )))
+            });
         }
         PrefMsg::KeymapExportFinished(result) => {
             app.ui_state.preferences_keymap_status.set(match result {

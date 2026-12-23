@@ -189,26 +189,28 @@ impl Signex {
             .title_in(i18n, ids::TABLE_CSV_EXPORT_TITLE)
             .set_file_name("table.csv")
             .filter_in(i18n, ids::FILE_FILTER_CSV_EXT, &["csv"]);
+        Task::perform(dialog.save_file(), move |picked| match picked {
+            Some(path) => Message::from(TablesMsg::CsvExportPicked { path, text }),
+            None => Message::noop(),
+        })
+    }
+
+    /// The save dialog answered: write `text` to the picked `path`, off the
+    /// update thread.
+    pub(super) fn csv_export_picked(&mut self, path: PathBuf, text: String) -> Task<Message> {
+        let file = self.admit_picked_file(&path);
         Task::perform(
-            async move {
-                let path = dialog.save_file().await?;
-                let target = path.clone();
-                let result = crate::app::path_op_jobs::run_blocking(move || {
-                    signex_types::atomic_io::atomic_write(&target, text.as_bytes())
-                        .map_err(|e| e.to_string())
+            crate::app::path_op_jobs::run_blocking(move || file.write(text.as_bytes())),
+            move |written| {
+                Message::from(TablesMsg::CsvExported {
+                    path,
+                    result: written.and_then(std::convert::identity),
                 })
-                .await
-                .and_then(std::convert::identity);
-                Some((path, result))
             },
-            |written| Message::from(TablesMsg::CsvExported(written)),
         )
     }
 
-    pub(super) fn csv_exported(&mut self, written: Option<(PathBuf, Result<(), String>)>) {
-        let Some((path, result)) = written else {
-            return;
-        };
+    pub(super) fn csv_exported(&mut self, path: &std::path::Path, result: Result<(), String>) {
         let i18n = &self.ui_state.i18n;
         match result {
             Ok(()) => crate::diagnostics::log_info(

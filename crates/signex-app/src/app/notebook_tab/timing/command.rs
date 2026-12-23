@@ -1,7 +1,8 @@
 //! A timing block's drawing as SVG (#3522, mockup row 230, Q-N8): the print
 //! theme on a transparent background, as the PDF shows it. The same text
-//! is what Copy as SVG puts on the clipboard, what Save SVG… writes and
-//! what `notebook_timing_svg` answers or writes to its `path`.
+//! is what Copy as SVG puts on the clipboard, what Save SVG… writes to the
+//! picked file and what `notebook_timing_svg` answers or writes to its
+//! `path`.
 
 use std::path::Path;
 
@@ -41,7 +42,7 @@ pub(crate) fn svg_of(sources: &NotebookSources, label: &str) -> Result<String, T
 /// Blocking: write `svg` to `path`, replacing a file that is there; with
 /// `confine` (a headless or agent run) only inside that project folder,
 /// through no link. The notebook jobs' one writer.
-pub(crate) fn write_svg(confine: Option<&Path>, path: &Path, svg: &str) -> Result<(), String> {
+fn write_svg(confine: Option<&Path>, path: &Path, svg: &str) -> Result<(), String> {
     let place = NotebookPlace {
         folder: path.parent().unwrap_or(path),
         confine,

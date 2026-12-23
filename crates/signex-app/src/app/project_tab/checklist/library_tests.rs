@@ -269,7 +269,7 @@ fn export_csv_writes_the_items_from_the_menu_and_the_command() {
     let (mut app, id, dir) = app_as_jberg();
     start(&mut app, id, ChecklistTemplate::PrototypeBuild);
     let answers = HeadlessAnswers::default();
-    app.configure_headless(answers.clone());
+    app.answer_window_dialogs(answers.clone());
     let menu_file = dir.path().join("from-menu.csv");
     answers.replace_all([("path".to_string(), menu_file.display().to_string())]);
     let _ = click(&mut app, id, "More");

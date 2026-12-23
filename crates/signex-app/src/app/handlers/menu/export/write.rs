@@ -9,6 +9,7 @@ use iced::Task;
 
 use super::super::super::super::*;
 use crate::app::contracts::ExportWriteOutcome;
+use crate::app::picked_file::PickedFile;
 use crate::app::state::ErrorNotice;
 use signex_i18n::Translatable;
 
@@ -22,8 +23,8 @@ pub(crate) struct WriteRule {
 }
 
 impl WriteRule {
-    /// A dialog's export: the person picked the file, so it is replaced.
-    fn dialog() -> Self {
+    /// A file made into the folder a person picked: one there is replaced.
+    fn picked_folder() -> Self {
         Self {
             confine: None,
             replace: true,
@@ -31,66 +32,33 @@ impl WriteRule {
     }
 }
 
-/// Write `bytes` to `path` crash-safely off the UI thread. `what` names the
-/// deliverable in the failure text ("PDF", "netlist", "BOM"); `rule` says
-/// where the file may land.
-fn write_export_task(
-    path: PathBuf,
-    bytes: Vec<u8>,
-    what: &'static str,
+/// What an export write says besides its outcome.
+struct ExportNotes {
     success_log: String,
     advisory: Option<ErrorNotice>,
     warnings: Vec<String>,
-    rule: WriteRule,
+}
+
+/// Run `write` off the UI thread and report it as the write of `path`.
+/// `what` names the deliverable in the failure text ("PDF", "netlist",
+/// "BOM").
+fn export_task(
+    path: PathBuf,
+    what: &'static str,
+    notes: ExportNotes,
+    write: impl FnOnce() -> Result<(), String> + Send + 'static,
 ) -> Task<Message> {
     Task::perform(
         async move {
-            let target = path.clone();
-            let result = crate::io_ports::worker::run_job(move || {
-                crate::app::notebook_project::confined_write(rule.confine.as_deref(), &path)?;
-                // A folder, a device or a pipe is never replaced (#3250).
-                if std::fs::metadata(&path).is_ok_and(|meta| !meta.is_file()) {
-                    return Err(Translatable::new(
-                        signex_i18n::ids::NOTEBOOK_TAB_CMD_TARGET_NOT_FILE,
-                    )
-                    .arg("value", path.display().to_string())
-                    .render_en_us());
-                }
-                // Confined, the opened folder decides where it lands (#3443).
-                let landing = if rule.replace {
-                    crate::app::document_ids::Landing::Replace
-                } else {
-                    crate::app::document_ids::Landing::New
-                };
-                let written = crate::app::document_ids::write_file_in(
-                    rule.confine.as_deref(),
-                    &path,
-                    &bytes,
-                    landing,
-                );
-                written.map_err(|e| {
-                    // Only the claim of a new file says the file is there;
-                    // a folder in the way of a replace is a plain failure.
-                    let taken = !rule.replace
-                        && e.kind() == std::io::ErrorKind::AlreadyExists
-                        && path.is_file();
-                    if taken {
-                        Translatable::new(signex_i18n::ids::NOTEBOOK_TAB_CMD_TARGET_EXISTS)
-                            .arg("value", path.display().to_string())
-                            .render_en_us()
-                    } else {
-                        format!("{e}: could not write {what} to {}", path.display())
-                    }
-                })
-            })
-            .await
-            .unwrap_or_else(|e| Err(format!("Could not write {what}: {e}")));
+            let result = crate::io_ports::worker::run_job(write)
+                .await
+                .unwrap_or_else(|e| Err(format!("Could not write {what}: {e}")));
             ExportWriteOutcome {
-                path: target,
+                path,
                 result,
-                success_log,
-                advisory,
-                warnings,
+                success_log: notes.success_log,
+                advisory: notes.advisory,
+                warnings: notes.warnings,
                 preview_source: None,
             }
         },
@@ -98,18 +66,71 @@ fn write_export_task(
     )
 }
 
-/// Build the PDF and write it to `path`, both off the UI thread: laying out
-/// and encoding a many-page document takes long enough to freeze the window
-/// if it ran inside `update`. The outcome comes back as
+/// Write `bytes` to `path` crash-safely off the UI thread, landing as
+/// `rule` says: a command's export, or a file made into a picked folder.
+fn write_export_task(
+    path: PathBuf,
+    bytes: Vec<u8>,
+    what: &'static str,
+    notes: ExportNotes,
+    rule: WriteRule,
+) -> Task<Message> {
+    let target = path.clone();
+    export_task(target, what, notes, move || {
+        crate::app::notebook_project::confined_write(rule.confine.as_deref(), &path)?;
+        // A folder, a device or a pipe is never replaced (#3250).
+        if std::fs::metadata(&path).is_ok_and(|meta| !meta.is_file()) {
+            return Err(
+                Translatable::new(signex_i18n::ids::NOTEBOOK_TAB_CMD_TARGET_NOT_FILE)
+                    .arg("value", path.display().to_string())
+                    .render_en_us(),
+            );
+        }
+        // Confined, the opened folder decides where it lands (#3443).
+        let landing = if rule.replace {
+            crate::app::document_ids::Landing::Replace
+        } else {
+            crate::app::document_ids::Landing::New
+        };
+        let written = crate::app::document_ids::write_file_in(
+            rule.confine.as_deref(),
+            &path,
+            &bytes,
+            landing,
+        );
+        written.map_err(|e| {
+            // Only the claim of a new file says the file is there;
+            // a folder in the way of a replace is a plain failure.
+            let taken =
+                !rule.replace && e.kind() == std::io::ErrorKind::AlreadyExists && path.is_file();
+            if taken {
+                Translatable::new(signex_i18n::ids::NOTEBOOK_TAB_CMD_TARGET_EXISTS)
+                    .arg("value", path.display().to_string())
+                    .render_en_us()
+            } else {
+                not_written(&e, what, &path)
+            }
+        })
+    })
+}
+
+/// The failure text of an export write.
+fn not_written(why: impl std::fmt::Display, what: &str, path: &std::path::Path) -> String {
+    format!("{why}: could not write {what} to {}", path.display())
+}
+
+/// Build the PDF and write it to the picked file, both off the UI thread:
+/// laying out and encoding a many-page document takes long enough to freeze
+/// the window if it ran inside `update`. The outcome comes back as
 /// `ExportMsg::FileWritten`, like every other export write.
 fn export_pdf_task(
     ctx: signex_output::ExportContext,
     options: signex_output::PdfOptions,
-    path: PathBuf,
+    file: PickedFile,
     source: PathBuf,
     images: crate::app::images::export::ExportImageReads,
 ) -> Task<Message> {
-    let target = path.clone();
+    let target = file.path().to_path_buf();
     let failed_source = source.clone();
     Task::perform(
         async move {
@@ -117,7 +138,7 @@ fn export_pdf_task(
                 // The placed images' files are read here, off the UI thread
                 // (#1116); a file left out is said, not hidden (#3249).
                 let (options, image_warnings) = images.into_options(options);
-                let mut outcome = build_and_write_pdf(&ctx, &options, &path, &source);
+                let mut outcome = build_and_write_pdf(&ctx, &options, file, &source);
                 outcome.warnings.extend(image_warnings);
                 outcome
             })
@@ -138,12 +159,13 @@ fn export_pdf_task(
 fn build_and_write_pdf(
     ctx: &signex_output::ExportContext,
     options: &signex_output::PdfOptions,
-    path: &std::path::Path,
+    file: PickedFile,
     source: &std::path::Path,
 ) -> ExportWriteOutcome {
     use signex_output::Exporter;
+    let path = file.path().to_path_buf();
     let failed = |reason: String| ExportWriteOutcome {
-        path: path.to_path_buf(),
+        path: path.clone(),
         result: Err(reason),
         success_log: String::new(),
         advisory: None,
@@ -160,10 +182,11 @@ fn build_and_write_pdf(
         output.page_count,
         output.bytes.len(),
     );
-    let result = signex_types::atomic_io::atomic_write(path, &output.bytes)
-        .map_err(|e| format!("{e}: could not write PDF to {}", path.display()));
+    let result = file
+        .write(&output.bytes)
+        .map_err(|why| not_written(why, "PDF", &path));
     ExportWriteOutcome {
-        path: path.to_path_buf(),
+        path,
         result,
         success_log,
         advisory: None,
@@ -219,10 +242,11 @@ pub(crate) fn settle(app: &mut Signex, task: Task<Message>) {
 }
 
 impl Signex {
-    /// [`write_export_task`], unless `path` lies in a project whose folder is
-    /// being renamed: the write would run during the move and either land in
-    /// the old folder before the re-key or recreate it as an orphan, so the
-    /// export is refused with a notice instead.
+    /// Write `bytes` to `path`, the file the person picked, under the grant
+    /// of that one file ([`Signex::admit_picked_file`]), unless `path` lies
+    /// in a project whose folder is being renamed: the write would run during
+    /// the move and land in the old folder before the re-key, so the export
+    /// is refused with a notice instead.
     pub(crate) fn write_export(
         &mut self,
         path: PathBuf,
@@ -233,6 +257,19 @@ impl Signex {
         warnings: Vec<String>,
     ) -> Task<Message> {
         write_export(self, path, bytes, what, success_log, advisory, warnings)
+    }
+
+    /// Write one file made into the folder a person picked, refused like
+    /// [`Self::write_export`] while the target's project folder is being
+    /// renamed.
+    pub(crate) fn write_into_picked_folder(
+        &mut self,
+        path: PathBuf,
+        bytes: Vec<u8>,
+        what: &'static str,
+        success_log: String,
+    ) -> Task<Message> {
+        write_into_picked_folder(self, path, bytes, what, success_log)
     }
 
     /// [`Self::write_export`] of a command's file (#2470), with no notice
@@ -299,15 +336,36 @@ fn write_export(
         return Task::none();
     }
     app.begin_project_write(&path);
-    write_export_task(
-        path,
-        bytes,
-        what,
+    let file = app.admit_picked_file(&path);
+    let notes = ExportNotes {
         success_log,
         advisory,
         warnings,
-        WriteRule::dialog(),
-    )
+    };
+    let target = path.clone();
+    export_task(target, what, notes, move || {
+        file.write(&bytes)
+            .map_err(|why| not_written(why, what, &path))
+    })
+}
+
+fn write_into_picked_folder(
+    app: &mut Signex,
+    path: PathBuf,
+    bytes: Vec<u8>,
+    what: &'static str,
+    success_log: String,
+) -> Task<Message> {
+    if app.refuse_with_notice_while_project_moves(&path, "export to", ErrorNotice::export) {
+        return Task::none();
+    }
+    app.begin_project_write(&path);
+    let notes = ExportNotes {
+        success_log,
+        advisory: None,
+        warnings: Vec::new(),
+    };
+    write_export_task(path, bytes, what, notes, WriteRule::picked_folder())
 }
 
 fn write_command_export(
@@ -320,7 +378,12 @@ fn write_command_export(
     warnings: Vec<String>,
 ) -> Task<Message> {
     app.begin_project_write(&path);
-    write_export_task(path, bytes, what, success_log, None, warnings, rule)
+    let notes = ExportNotes {
+        success_log,
+        advisory: None,
+        warnings,
+    };
+    write_export_task(path, bytes, what, notes, rule)
 }
 
 fn export_pdf(
@@ -336,7 +399,8 @@ fn export_pdf(
     // Held like any export write, so a folder rename waits for it.
     app.begin_project_write(&path);
     let images = app.export_image_reads(&ctx);
-    export_pdf_task(ctx, options, path, source, images)
+    let file = app.admit_picked_file(&path);
+    export_pdf_task(ctx, options, file, source, images)
 }
 
 fn report_export_failure(app: &mut Signex, detail: impl Into<Translatable>) {

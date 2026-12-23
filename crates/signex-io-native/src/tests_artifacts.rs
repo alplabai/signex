@@ -4,7 +4,8 @@
 use std::sync::{Arc, Mutex};
 
 use signex_io::{
-    ArtifactSink, ArtifactWrite, EffectScope, Failure, Lost, PlaceKind, Placement, Reply, StoreKey,
+    ActorId, ArtifactSink, ArtifactWrite, BindEpoch, Confine, EffectScope, Failure, Lost,
+    OriginClass, PlaceKind, Placement, Reply, StoreKey,
 };
 
 use crate::tests::{key_in, root_key, scope_at, scope_for};
@@ -200,6 +201,69 @@ fn every_operation_outside_the_confine_is_refused_whether_bound_or_not() {
     assert_eq!(while_unbound, [const { Err(Failure::RefusedReference) }; 3]);
     assert_eq!(while_bound, [const { Err(Failure::RefusedReference) }; 3]);
     assert!(!elsewhere.path().join("out").exists(), "nothing made");
+}
+
+/// The scope of a person's pick of `key` alone, over no bind.
+fn picked_scope(key: &StoreKey) -> EffectScope {
+    let confine = Confine::new([key.clone()], [key.clone()]).expect("a confine");
+    EffectScope::new(
+        OriginClass::Person,
+        ActorId::default_local(),
+        confine,
+        BindEpoch::NONE,
+    )
+}
+
+fn write_picked(
+    sink: &NativeArtifactSink,
+    scope: &EffectScope,
+    key: &StoreKey,
+) -> Result<(), Failure> {
+    let write = ArtifactWrite {
+        key: key.clone(),
+        bytes: b"new".to_vec(),
+    };
+    answer(|reply| sink.write_picked(scope, write, reply))
+}
+
+/// A picked file lands in a folder nothing bound, over a file that is
+/// there, and leaves no hold behind; the file beside it stays out of reach.
+#[test]
+fn a_picked_file_lands_and_gives_no_right_on_its_folder() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let sink = NativeArtifactSink::new(Arc::new(ScopedFs::default()));
+    let picked = key_in(dir.path(), &["report.csv"]);
+    let beside = key_in(dir.path(), &["other.csv"]);
+    std::fs::write(dir.path().join("report.csv"), b"old").expect("an old report");
+    let scope = picked_scope(&picked);
+
+    assert_eq!(write_picked(&sink, &scope, &picked), Ok(()));
+
+    let landed = std::fs::read(dir.path().join("report.csv")).expect("written");
+    assert_eq!(landed, b"new");
+    let refused = Err(Failure::RefusedReference);
+    assert_eq!(write_picked(&sink, &scope, &beside), refused);
+    assert!(!dir.path().join("other.csv").exists());
+    // Nothing is held after the write.
+    let later = write(&sink, &scope, picked, b"x");
+    assert_eq!(later, Err(Failure::NotBound));
+}
+
+/// A link at the picked name is refused, and the file it leads to is kept.
+#[cfg(unix)]
+#[test]
+fn a_link_at_a_picked_name_is_refused_and_its_target_is_untouched() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let design = dir.path().join("board.snxpcb");
+    std::fs::write(&design, b"design").expect("a design");
+    std::os::unix::fs::symlink(&design, dir.path().join("a.pdf")).expect("a link");
+    let sink = NativeArtifactSink::new(Arc::new(ScopedFs::default()));
+    let picked = key_in(dir.path(), &["a.pdf"]);
+
+    let written = write_picked(&sink, &picked_scope(&picked), &picked);
+
+    assert_eq!(written, Err(Failure::LinkAtName));
+    assert_eq!(std::fs::read(&design).expect("kept"), b"design");
 }
 
 /// A scope stamped before its granted root's current bind is a stale grant:

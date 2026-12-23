@@ -1023,7 +1023,14 @@ fn edit_task_results_are_held_and_edit_actions_refused() {
             table: uuid::Uuid::nil(),
             picked: None,
         })),
-        edit(EditMsg::Tables(TablesMsg::CsvExported(None))),
+        edit(EditMsg::Tables(TablesMsg::CsvExportPicked {
+            path: PathBuf::from("/p/table.csv"),
+            text: String::new(),
+        })),
+        edit(EditMsg::Tables(TablesMsg::CsvExported {
+            path: PathBuf::from("/p/table.csv"),
+            result: Ok(()),
+        })),
         edit(EditMsg::Images(ImagesMsg::FilePicked(None))),
         edit(EditMsg::Images(ImagesMsg::FolderShown(Ok(())))),
         edit(EditMsg::Images(ImagesMsg::Dialog(PlaceDialogMsg::Listed {

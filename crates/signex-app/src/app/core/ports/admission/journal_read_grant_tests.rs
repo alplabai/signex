@@ -99,6 +99,10 @@ fn one_of_each(now: Instant) -> Vec<Effect> {
             key: root(),
             bytes: b"x".to_vec(),
         }),
+        Effect::WritePickedFile(ArtifactWrite {
+            key: root(),
+            bytes: b"x".to_vec(),
+        }),
         Effect::MakeArtifactFolder(root()),
         Effect::ProbeArtifact(root()),
         Effect::AppendJournal(JournalAppend {
@@ -133,7 +137,7 @@ fn one_of_each(now: Instant) -> Vec<Effect> {
 }
 
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 11;
+const VARIANTS_LAST: usize = 12;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -152,6 +156,7 @@ fn variant(effect: &Effect) -> usize {
         Effect::RebindRoot { .. } => 9,
         Effect::Probe(_) => 10,
         Effect::ProbeWrite(_) => 11,
+        Effect::WritePickedFile(_) => 12,
     }
 }
 
@@ -405,6 +410,10 @@ impl StoreRoots for Seen {
 impl ArtifactSink for Seen {
     fn write(&self, _: &EffectScope, _: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
         self.saw("artifact write");
+        drop(reply);
+    }
+    fn write_picked(&self, _: &EffectScope, _: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
+        self.saw("picked file write");
         drop(reply);
     }
     fn make_folder(&self, _: &EffectScope, _: StoreKey, reply: Reply<ArtifactOutcome>) {

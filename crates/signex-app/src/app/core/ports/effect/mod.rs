@@ -51,6 +51,8 @@ pub(crate) enum Effect {
     ReadDocument(StoreKey),
     /// Land one output file.
     WriteArtifact(ArtifactWrite),
+    /// Land the one file a person picked in a save dialog.
+    WritePickedFile(ArtifactWrite),
     /// Make an output folder and the missing folders above it.
     MakeArtifactFolder(StoreKey),
     /// Where an output's place really lies and what is there.
@@ -279,7 +281,9 @@ impl Effect {
     pub(crate) const fn needs(&self) -> Capability {
         match *self {
             Self::WriteDocument(_) | Self::AppendJournal(_) => Capability::Save,
-            Self::WriteArtifact(_) | Self::MakeArtifactFolder(_) => Capability::Export,
+            Self::WriteArtifact(_) | Self::WritePickedFile(_) | Self::MakeArtifactFolder(_) => {
+                Capability::Export
+            }
             // A read; holding a folder open reads and writes nothing.
             Self::ReadDocument(_)
             | Self::ReadJournal(_)
@@ -304,6 +308,7 @@ impl Effect {
             }
             Self::AppendJournal(_) => Purpose::JournalAppend,
             Self::ReadJournal(_) => Purpose::JournalRead,
+            Self::WritePickedFile(_) => Purpose::PickedFile,
             Self::WriteDocument(_)
             | Self::ReadDocument(_)
             | Self::WriteArtifact(_)
@@ -318,7 +323,7 @@ impl Effect {
     fn keys(&self) -> Vec<&StoreKey> {
         match self {
             Self::WriteDocument(write) => vec![&write.key],
-            Self::WriteArtifact(write) => vec![&write.key],
+            Self::WriteArtifact(write) | Self::WritePickedFile(write) => vec![&write.key],
             Self::AppendJournal(append) => vec![&append.project],
             Self::ReadJournal(read) => vec![&read.project],
             Self::ReadDocument(key)
@@ -383,6 +388,10 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
         }
         Effect::WriteArtifact(write) => match &ports.artifact_sink {
             Some(sink) => sink.write(scope, write, reply.map(EffectResult::ArtifactWritten)),
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
+        Effect::WritePickedFile(write) => match &ports.artifact_sink {
+            Some(sink) => sink.write_picked(scope, write, reply.map(EffectResult::ArtifactWritten)),
             None => reply.send(EffectResult::Unsupported(Unsupported)),
         },
         Effect::MakeArtifactFolder(folder) => match &ports.artifact_sink {

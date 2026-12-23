@@ -214,17 +214,21 @@ fn take_board_3d_shot(
             size: iced::Size::new(shot.size[0], shot.size[1]),
         })
         .map(|written| board_3d_message(Board3dMsg::ScreenshotCopied(written))),
-        Some(path) => Task::perform(
-            async move {
-                let to = path.clone();
-                let error = crate::io_ports::worker::run_job(move || write_png(&to, &shot))
+        Some(path) => {
+            let file = app.admit_picked_file(&path);
+            Task::perform(
+                async move {
+                    let error = crate::io_ports::worker::run_job(move || {
+                        encode_png(&shot).and_then(|bytes| file.write(&bytes))
+                    })
                     .await
                     .unwrap_or_else(|e| Err(e.to_string()))
                     .err();
-                (path, error)
-            },
-            |(path, error)| board_3d_message(Board3dMsg::ScreenshotSaved { path, error }),
-        ),
+                    (path, error)
+                },
+                |(path, error)| board_3d_message(Board3dMsg::ScreenshotSaved { path, error }),
+            )
+        }
     }
 }
 
@@ -378,13 +382,6 @@ pub(crate) fn encode_png(shot: &Board3dShot) -> Result<Vec<u8>, String> {
         )
         .map_err(|e| e.to_string())?;
     Ok(bytes)
-}
-
-/// Write `shot` to `path` as a PNG, atomically (a temporary file renamed
-/// over it). Blocking IO.
-fn write_png(path: &Path, shot: &Board3dShot) -> Result<(), String> {
-    let bytes = encode_png(shot)?;
-    signex_types::atomic_io::atomic_write(path, &bytes).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

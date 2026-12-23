@@ -237,6 +237,15 @@ impl ArtifactSink for FailingWrite {
         }
     }
 
+    fn write_picked(
+        &self,
+        scope: &EffectScope,
+        write: ArtifactWrite,
+        reply: Reply<ArtifactOutcome>,
+    ) {
+        self.inner.write_picked(scope, write, reply);
+    }
+
     fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ArtifactOutcome>) {
         self.inner.make_folder(scope, folder, reply);
     }

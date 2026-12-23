@@ -492,12 +492,9 @@ fn write_compare_report(app: &mut Signex, path: Option<PathBuf>) -> Task<Message
         return Task::none();
     };
     let text = report.report_text();
+    let file = app.admit_picked_file(&path);
     Task::perform(
-        crate::app::path_op_jobs::run_blocking(move || {
-            signex_types::atomic_io::atomic_write(&path, text.as_bytes())
-                .map(|()| path)
-                .map_err(|e| e.to_string())
-        }),
+        crate::app::path_op_jobs::run_blocking(move || file.write(text.as_bytes()).map(|()| path)),
         |result| Message::from(CompareBoardMsg::Exported(result.unwrap_or_else(Err))),
     )
 }

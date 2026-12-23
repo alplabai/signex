@@ -207,14 +207,7 @@ impl Signex {
             .into_iter()
             .map(|file| {
                 let log = svg_written_log(&file, replaced.contains(&file.path));
-                self.write_export(
-                    file.path,
-                    file.svg.into_bytes(),
-                    "SVG",
-                    log,
-                    None,
-                    Vec::new(),
-                )
+                self.write_into_picked_folder(file.path, file.svg.into_bytes(), "SVG", log)
             })
             .collect();
         Task::batch(tasks)

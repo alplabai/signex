@@ -249,6 +249,14 @@ impl Signex {
         self.document_state.confine_to_project();
     }
 
+    /// The window's app for a test: its dialogs answered from `answers`, its
+    /// person confined as in the window, so a file picked anywhere may be
+    /// written. [`Self::configure_headless`] narrows that person too.
+    #[cfg(any(test, feature = "__internal_tests"))]
+    pub fn answer_window_dialogs(&mut self, answers: crate::io_ports::HeadlessAnswers) {
+        self.ui_state.io = crate::io_ports::IoPorts::headless(answers);
+    }
+
     /// The configurator's step for the host clock: a test pins it here
     /// (`Clock::Fixed`) instead of writing the port's field (ADR-0006 N12).
     #[cfg(test)]

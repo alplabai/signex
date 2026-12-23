@@ -50,6 +50,18 @@ pub trait ArtifactSink: Send + Sync {
     /// Land `write.bytes` at `write.key`, within `scope`'s write confine.
     fn write(&self, scope: &EffectScope, write: ArtifactWrite, reply: Reply<ArtifactOutcome>);
 
+    /// Land `write.bytes` at `write.key`, the one file `scope`'s write
+    /// confine names itself: a file the person picked, whose folder no root
+    /// store bound. The store reaches that folder for this one write and
+    /// keeps no hold on it. A key the confine does not name exactly is
+    /// `Failure::RefusedReference`.
+    fn write_picked(
+        &self,
+        scope: &EffectScope,
+        write: ArtifactWrite,
+        reply: Reply<ArtifactOutcome>,
+    );
+
     /// Make the folder `folder` and every missing folder above it, within
     /// `scope`'s write confine.
     fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ArtifactOutcome>);

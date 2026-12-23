@@ -105,6 +105,9 @@ pub mod parent_reference_disk;
 mod parked_sheets;
 pub mod path_op_jobs;
 pub mod path_ops;
+mod picked_file;
+#[cfg(test)]
+mod picked_file_tests;
 pub(crate) mod pin_import;
 pub(crate) mod pin_junction_repair;
 mod pin_table_tab;

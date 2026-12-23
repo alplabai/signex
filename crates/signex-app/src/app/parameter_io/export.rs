@@ -24,9 +24,8 @@ impl Signex {
         Some(parameter_csv::export(&sheets, with_sheet).map_err(|e| e.to_string()))
     }
 
-    /// Ask where to save, then write the file off the update thread. The
-    /// text is taken now, so edits made while the dialog is open are not in
-    /// it.
+    /// Ask where to save. The text is taken now, so edits made while the
+    /// dialog is open are not in it.
     pub(super) fn export_parameters(&mut self) -> Task<Message> {
         let Some(sheet) = self.document_state.active_path.clone() else {
             return Task::none();
@@ -61,23 +60,36 @@ impl Signex {
         if let Some(dir) = sheet.parent() {
             dialog = dialog.set_directory(dir);
         }
+        Task::perform(dialog.save_file(), move |picked| match picked {
+            Some(path) => ParameterIoMsg::ExportPicked {
+                sheet,
+                all_sheets,
+                path,
+                bytes,
+            }
+            .into(),
+            None => Message::noop(),
+        })
+    }
+
+    /// The save dialog answered: write `bytes` to the picked `path`, off the
+    /// update thread.
+    pub(super) fn write_parameters(
+        &mut self,
+        sheet: PathBuf,
+        all_sheets: Option<usize>,
+        path: PathBuf,
+        bytes: Vec<u8>,
+    ) -> Task<Message> {
+        let file = self.admit_picked_file(&path);
         Task::perform(
-            async move {
-                let path = dialog.save_file().await?;
-                let target = path.clone();
-                let result = crate::app::path_op_jobs::run_blocking(move || {
-                    signex_types::atomic_io::atomic_write(&target, &bytes)
-                        .map_err(|e| e.to_string())
-                })
-                .await
-                .and_then(std::convert::identity);
-                Some((path, result))
-            },
+            crate::app::path_op_jobs::run_blocking(move || file.write(&bytes)),
             move |written| {
                 ParameterIoMsg::Exported {
                     sheet,
                     all_sheets,
-                    written,
+                    path,
+                    result: written.and_then(std::convert::identity),
                 }
                 .into()
             },
@@ -90,11 +102,9 @@ impl Signex {
         &mut self,
         sheet: &Path,
         all_sheets: Option<usize>,
-        written: Option<(PathBuf, Result<(), String>)>,
+        path: &Path,
+        result: Result<(), String>,
     ) {
-        let Some((path, result)) = written else {
-            return;
-        };
         match result {
             Ok(()) => {
                 let i18n = &self.ui_state.i18n;
@@ -115,7 +125,7 @@ impl Signex {
                 };
                 crate::diagnostics::log_info(line.into_string());
             }
-            Err(why) => self.log_export_failed(&path, why),
+            Err(why) => self.log_export_failed(path, why),
         }
     }
 

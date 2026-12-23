@@ -565,15 +565,12 @@ fn write_update_pcb_report(app: &mut Signex, path: Option<PathBuf>) -> Task<Mess
         return Task::none();
     };
     let text = report_text(list);
+    let file = app.admit_picked_file(&path);
     Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || {
-                signex_types::atomic_io::atomic_write(&path, text.as_bytes())
-                    .map(|()| path)
-                    .map_err(|e| e.to_string())
-            })
-            .await
-            .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
+            crate::io_ports::worker::run_job(move || file.write(text.as_bytes()).map(|()| path))
+                .await
+                .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
         },
         |result| Message::from(UpdatePcbMsg::ReportWritten(result)),
     )

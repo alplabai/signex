@@ -4,19 +4,20 @@
 //! refused, so an output never writes through a link into a design file; a
 //! folder is made one name at a time beneath the held root; a probe says
 //! where a place really lies below its root, links followed, and opens
-//! nothing.
+//! nothing. A file the person picked lands the same way in its own folder,
+//! opened for that one write.
 
-use std::path::Component;
+use std::path::{Component, Path};
 use std::sync::Arc;
 
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, PlaceKind, Placement,
     ProbeOutcome, Reply, StoreKey,
 };
-use signex_io_platform_fs::{ConfineError, Landing, Links};
+use signex_io_platform_fs::{ConfineError, Landing, Links, Root};
 
 use crate::ScopedFs;
-use crate::scoped_fs::failure_of;
+use crate::scoped_fs::{failure_of, path_of};
 
 /// The native artifact sink: outputs under the roots of `fs`.
 #[derive(Debug, Clone)]
@@ -31,26 +32,7 @@ impl NativeArtifactSink {
 
     fn write_now(&self, scope: &EffectScope, write: &ArtifactWrite) -> ArtifactOutcome {
         let scoped = self.fs.for_write_or_unbound(scope, &write.key)?;
-        match scoped
-            .root()
-            .write(scoped.path(), &write.bytes, Landing::Replace, Links::Refuse)
-        {
-            Ok(written) => {
-                for note in &written.notes {
-                    tracing::warn!(key = %write.key, "after the output was written: {note}");
-                }
-                for warning in &written.warnings {
-                    tracing::warn!(key = %write.key, "{warning}");
-                }
-                Ok(())
-            }
-            Err(unwritten) => {
-                for note in &unwritten.notes {
-                    tracing::warn!(key = %write.key, "cleanup after a refused write: {note}");
-                }
-                Err(artifact_failure(unwritten.cause))
-            }
-        }
+        land(scoped.root(), scoped.path(), write)
     }
 
     fn make_folder_now(&self, scope: &EffectScope, folder: &StoreKey) -> ArtifactOutcome {
@@ -81,6 +63,49 @@ impl NativeArtifactSink {
     }
 }
 
+/// Write the one file `scope` names. Its folder is opened for this write
+/// alone and never joins the held roots, so no other effect reaches it.
+fn write_picked_now(scope: &EffectScope, write: &ArtifactWrite) -> ArtifactOutcome {
+    if !scope.confine().write().contains(&write.key) {
+        return Err(Failure::RefusedReference);
+    }
+    let path = path_of(&write.key).ok_or(Failure::UnsupportedKey)?;
+    let folder = path.parent().ok_or(Failure::UnsupportedKey)?;
+    let root = Root::open(folder).map_err(picked_folder_failure)?;
+    land(&root, &path, write)
+}
+
+/// Why the folder of a picked file cannot be opened.
+fn picked_folder_failure(error: ConfineError) -> Failure {
+    match error {
+        ConfineError::NotFound => Failure::MissingParentDir,
+        ConfineError::NoStableIdentity => Failure::NoStableIdentity,
+        other => failure_of(other),
+    }
+}
+
+/// Land `write` at `path` beneath `root`: a file there is replaced, a link
+/// refused.
+fn land(root: &Root, path: &Path, write: &ArtifactWrite) -> ArtifactOutcome {
+    match root.write(path, &write.bytes, Landing::Replace, Links::Refuse) {
+        Ok(written) => {
+            for note in &written.notes {
+                tracing::warn!(key = %write.key, "after the output was written: {note}");
+            }
+            for warning in &written.warnings {
+                tracing::warn!(key = %write.key, "{warning}");
+            }
+            Ok(())
+        }
+        Err(unwritten) => {
+            for note in &unwritten.notes {
+                tracing::warn!(key = %write.key, "cleanup after a refused write: {note}");
+            }
+            Err(artifact_failure(unwritten.cause))
+        }
+    }
+}
+
 /// An output's failure: a link at the name is said as such, not as a
 /// reference out of the confine.
 fn artifact_failure(error: ConfineError) -> Failure {
@@ -103,6 +128,15 @@ fn kind_of(kind: signex_io_platform_fs::PlaceKind) -> PlaceKind {
 impl ArtifactSink for NativeArtifactSink {
     fn write(&self, scope: &EffectScope, write: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
         reply.send(self.write_now(scope, &write));
+    }
+
+    fn write_picked(
+        &self,
+        scope: &EffectScope,
+        write: ArtifactWrite,
+        reply: Reply<ArtifactOutcome>,
+    ) {
+        reply.send(write_picked_now(scope, &write));
     }
 
     fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ArtifactOutcome>) {
