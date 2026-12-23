@@ -82,6 +82,10 @@ Run ERC also checks every loose sheet open in a tab, and lists it in
 `covered_sheets`; `check_erc` of a project sheet checks the project only.
 That difference is current behaviour, pinned by
 `a_loose_sheet_open_is_checked_by_run_erc_and_not_by_check_erc`; changing it
-needs a decision of its own. What the two list in a project with no declared
-root is still an open question (the ignored probe in
-`handlers/erc/erc_one_source_pin_tests.rs`).
+needs a decision of its own. In a project with no declared root sheet, Run
+ERC starts at the sheet in view and `check_erc` at the sheet it names, so the
+two agree only when that sheet is in view. That is current behaviour too,
+pinned by
+`with_no_declared_root_run_erc_starts_at_the_sheet_in_view_and_check_erc_at_the_named_sheet`
+and `with_no_declared_root_and_the_named_sheet_in_view_run_erc_and_check_erc_agree`
+(`handlers/erc/erc_one_source_pin_tests.rs`).

@@ -11,6 +11,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use signex_erc::{LocationSpace, RuleKind, Severity, Violation};
+use signex_types::check::Finding;
 use signex_types::format::SnxSchematic;
 use signex_types::schematic::{
     ChildSheet, FillType, HarnessConnector, HarnessEntry, HarnessWire, Label, LabelType, Point,
@@ -730,6 +731,45 @@ fn the_main_windows_harness_rows_stay_on_its_sheet_after_an_edit_in_a_detached_w
     assert_eq!(rig.markers(), rig.drawable(&rig.a, |_| true), "main: a's");
 }
 
+/// #4198: a drag in the detached `b` runs on the window's canvas without
+/// moving the main window off its tab `a` (`CanvasEventInWindow`). The
+/// markers the edit refills are `b`'s; main keeps `a`'s.
+#[test]
+fn a_drag_in_a_detached_window_refills_its_markers_from_its_own_sheet() {
+    let mut rig = rig();
+    let other = rig.other;
+    let window = rig.undock(rig.b.clone());
+    run_erc(&mut rig.app);
+    let of_a = rig.drawable(&rig.a, |_| true);
+    let of_b = rig.drawable(&rig.b, |_| true);
+    assert_ne!(of_a, of_b, "the fixture: a and b are marked apart");
+    assert!(!of_a.is_empty(), "a's markers");
+    assert!(!of_b.is_empty(), "b's markers");
+    assert_eq!(window_markers(&rig, window), of_b, "b's in b's window");
+
+    let b_revision = rig.app.document_state.engines[&rig.b].revision();
+    let slot = (rig.app.interaction_state.canvases.get_mut(&window)).expect("b's canvas");
+    slot.selected = vec![SelectedItem::new(other, SelectedKind::Wire)];
+    let event = crate::canvas::CanvasEvent::MoveSelected {
+        dx: 10.0,
+        dy: 0.0,
+        connections: Default::default(),
+    };
+    let window_id = window;
+    let _ = rig
+        .app
+        .update(Message::CanvasEventInWindow { window_id, event });
+
+    let app = &rig.app;
+    let b_now = app.document_state.engines[&rig.b].revision();
+    assert_ne!(b_now, b_revision, "the drag moved b");
+    let main_tab = app.document_state.tabs.get(app.document_state.active_tab);
+    assert_eq!(main_tab.map(|t| &t.path), Some(&rig.a), "a is main's tab");
+    assert_eq!(app.document_state.active_path.as_ref(), Some(&rig.a));
+    assert_eq!(window_markers(&rig, window), of_b, "b's, after the drag");
+    assert_eq!(rig.markers(), of_a, "main: a's");
+}
+
 // ---- #4198 "Done when": no run, zero findings, late results, parity ----
 
 /// Select `connector` on the main canvas, as a click does, and build the
@@ -1234,7 +1274,7 @@ fn a_loose_sheet_open_is_checked_by_run_erc_and_not_by_check_erc() {
 /// sheet. `a` has the Port `VBUS` on the wire to `b`'s entry `P`; `b` has the
 /// local label `VBUS` on the wire of its port `P`. Rooted at `a`, `b`'s label
 /// is on `a`'s `VBUS` net; rooted at `b`, `b` is also a design of its own,
-/// where the label misses that net.
+/// where the label misses that net. `a` also holds the dangling wire `spare`.
 fn rootless_rig() -> Rig {
     let dir = tempfile::tempdir().expect("tempdir");
     let root = dir.path().to_string_lossy().into_owned();
@@ -1243,7 +1283,8 @@ fn rootless_rig() -> Rig {
     app.document_state.projects[0].data.schematic_root = None;
 
     let to_b = wire((0.0, 0.0), (20.0, 0.0));
-    let mut a = sheet_of(&[&to_b]);
+    let free = wire((0.0, 50.0), (10.0, 50.0));
+    let mut a = sheet_of(&[&to_b, &free]);
     a.labels
         .push(Label::new("VBUS", Point::new(0.0, 0.0), LabelType::Global));
     let pin = SheetPin {
@@ -1290,27 +1331,117 @@ fn rootless_rig() -> Rig {
         a: a_path,
         b: b_path,
         kept: to_b.uuid,
-        spare: port.uuid,
+        spare: free.uuid,
         other: port.uuid,
     };
     rig.select_tab(rig.b.clone());
     rig
 }
 
-#[test]
-#[ignore = "probe: #4198, with no declared root Run ERC roots at the sheet in view (b) and check_erc at the named sheet (a)"]
-fn the_panel_after_a_run_lists_what_check_erc_answers_when_the_project_declares_no_root() {
-    let rig = rootless_rig();
-    let ds = &rig.app.document_state;
-    assert!(ds.projects[0].data.schematic_root.is_none());
-    assert_eq!(
-        ds.active_path.as_deref(),
-        Some(rig.b.as_path()),
-        "b in view"
-    );
-    let run_root = crate::app::project_sheets::resolve_netlist_root(ds);
-    assert_eq!(run_root.as_deref(), Some(rig.b.as_path()), "Run ERC: b");
+/// Every finding of the core result, whole, in `check_erc`'s shape.
+fn core_findings(app: &Signex) -> Vec<Finding> {
+    let erc = &app.document_state.erc;
+    let mut found: Vec<Finding> = (erc.violations_by_path.iter())
+        .flat_map(|(path, list)| {
+            let sheet = path.display().to_string();
+            list.iter()
+                .map(move |v| signex_erc::check::finding(v, &sheet))
+        })
+        .collect();
+    found.sort_by(|x, y| (&x.sheet, &x.key).cmp(&(&y.sheet, &y.key)));
+    found
+}
 
+/// Every finding `check_erc document=<sheet>` answers, whole.
+fn check_erc_findings(app: &mut Signex, sheet: &Path) -> Vec<Finding> {
+    let report = check_erc_report(app, sheet);
+    let findings = report["findings"].as_array().expect("findings");
+    let mut found: Vec<Finding> = (findings.iter())
+        .map(|f| serde_json::from_value(f.clone()).expect("a finding"))
+        .collect();
+    found.sort_by(|x, y| (&x.sheet, &x.key).cmp(&(&y.sheet, &y.key)));
+    found
+}
+
+/// The roots each side takes in the rootless project: Run ERC's, from the
+/// sheet in view, and `check_erc`'s for the named `sheet`.
+fn roots(rig: &Rig, sheet: &Path) -> (Option<PathBuf>, PathBuf) {
+    let ds = &rig.app.document_state;
+    assert!(ds.projects[0].data.schematic_root.is_none(), "no root");
+    let run = crate::app::project_sheets::resolve_netlist_root(ds);
+    let check = crate::app::project_sheets::resolve_netlist_root_for(ds, sheet);
+    (run, check)
+}
+
+/// #4198: with no declared root sheet, Run ERC starts at the sheet in view
+/// (`resolve_netlist_root` falls back to the active document) and
+/// `check_erc` at the sheet it names (`resolve_netlist_root_for`). Kept as
+/// current behaviour: each side gives exactly what a run from its own root
+/// gives, and the two differ.
+#[test]
+fn with_no_declared_root_run_erc_starts_at_the_sheet_in_view_and_check_erc_at_the_named_sheet() {
+    let mut rig = rootless_rig();
+    let (a, b) = (rig.a.clone(), rig.b.clone());
+    let in_view = rig.app.document_state.active_path.clone();
+    assert_eq!(in_view.as_deref(), Some(b.as_path()), "b in view");
+    let (run_root, check_root) = roots(&rig, &a);
+    assert_eq!(run_root.as_deref(), Some(b.as_path()), "Run ERC: b");
+    assert_eq!(check_root, a, "check_erc document=a: a");
+
+    run_erc(&mut rig.app);
+    let run = core_findings(&rig.app);
+    let shown = panel_keys(rig.rows());
+    let checked_at_a = check_erc_findings(&mut rig.app, &a);
+    let checked_at_b = check_erc_findings(&mut rig.app, &b);
+    assert_eq!(
+        run, checked_at_b,
+        "Run ERC gives what a check rooted at b gives"
+    );
+    assert_ne!(
+        run, checked_at_a,
+        "the fixture: the roots give different findings"
+    );
+    let mut core: Vec<FindingKey> = (run.iter())
+        .map(|f| (f.rule.clone(), f.sheet.clone(), f.message.clone()))
+        .collect();
+    core.sort();
+    assert_eq!(shown, core, "the panel lists the run's findings");
+
+    rig.select_tab(a.clone());
+    run_erc(&mut rig.app);
+    assert_eq!(
+        check_erc_findings(&mut rig.app, &a),
+        core_findings(&rig.app),
+        "check_erc document=a gives what a run rooted at a gives"
+    );
+    assert_eq!(
+        check_erc_findings(&mut rig.app, &a),
+        checked_at_a,
+        "unchanged"
+    );
+}
+
+/// #4198: with no declared root sheet and the named sheet in view, both
+/// sides start at that sheet and give exactly the same findings.
+#[test]
+fn with_no_declared_root_and_the_named_sheet_in_view_run_erc_and_check_erc_agree() {
+    let mut rig = rootless_rig();
+    let a = rig.a.clone();
+    rig.select_tab(a.clone());
+    let in_view = rig.app.document_state.active_path.clone();
+    assert_eq!(in_view.as_deref(), Some(a.as_path()), "a in view");
+    let (run_root, check_root) = roots(&rig, &a);
+    assert_eq!(run_root.as_deref(), Some(a.as_path()), "Run ERC: a");
+    assert_eq!(check_root, a, "check_erc document=a: a");
+
+    run_erc(&mut rig.app);
+    let run = core_findings(&rig.app);
+    assert!(!run.is_empty(), "the fixture: the run found something");
+    assert_eq!(
+        check_erc_findings(&mut rig.app, &a),
+        run,
+        "the same findings"
+    );
     assert_panel_matches_check_erc(rig);
 }
 
@@ -1377,6 +1508,54 @@ fn after_an_edit_in_a_detached_window_a_row_of_the_main_sheet_still_shows_its_fi
     assert!(selected.iter().any(|s| s.uuid == kept), "kept is selected");
     assert_eq!(rig.markers(), rig.drawable(&rig.a, |_| true), "main: a's");
     let in_b = rig.drawable(&rig.b, |v| !involves(v, other));
+    assert_eq!(window_markers(&rig, window), in_b, "b's, after the edit");
+}
+
+/// The same case with `b` detached before the run, so its window starts
+/// with `b`'s marker: the edit there drops the deleted wire's marker from
+/// that window, and main keeps `a`'s.
+#[test]
+fn a_delete_in_a_detached_window_drops_its_marker_there_and_main_keeps_its_sheets() {
+    let mut rig = rig();
+    let (kept, other) = (rig.kept, rig.other);
+    let window = rig.undock(rig.b.clone());
+    run_erc(&mut rig.app);
+    let before = window_markers(&rig, window);
+    assert!(!before.is_empty(), "b's marker of other in b's window");
+    assert_eq!(before, rig.drawable(&rig.b, |_| true));
+
+    let slot = (rig.app.interaction_state.canvases.get_mut(&window)).expect("b's canvas");
+    slot.selected = vec![SelectedItem::new(other, SelectedKind::Wire)];
+    let msg = MenuMessage::command("delete_selection");
+    let _ = rig
+        .app
+        .update(Message::Ui(UiMsg::MenuInWindow { window, msg }));
+    let b_wires = &rig.app.document_state.engines[&rig.b].document().wires;
+    assert!(b_wires.iter().all(|w| w.uuid != other), "the edit hit b");
+    let in_b = rig.drawable(&rig.b, |v| !involves(v, other));
+    assert!(in_b.is_empty(), "the fixture: b's findings are all other's");
+    assert_eq!(window_markers(&rig, window), in_b, "other's marker went");
+
+    let entries = rig.app.build_erc_diagnostic_entries();
+    assert!(entries.iter().all(|r| !row_on(r, other)), "b's row went");
+    let row = (entries.iter())
+        .find(|r| row_on(r, kept) && r.locatable)
+        .cloned()
+        .expect("a's row of kept");
+    let msg = PanelMsg::FocusErcViolation(row.global_index);
+    let _ = rig.app.update(Message::Dock(DockMessage::Panel(msg)));
+
+    let app = &rig.app;
+    assert_eq!(
+        app.active_tab_path().as_ref(),
+        Some(&rig.a),
+        "main stays on a"
+    );
+    assert_eq!(app.document_state.active_path.as_ref(), Some(&rig.a));
+    assert_eq!(app.ui_state.erc_focus_global_index, Some(row.global_index));
+    let selected = &app.interaction_state.active_canvas().selected;
+    assert!(selected.iter().any(|s| s.uuid == kept), "kept is selected");
+    assert_eq!(rig.markers(), rig.drawable(&rig.a, |_| true), "main: a's");
     assert_eq!(window_markers(&rig, window), in_b, "b's, after the edit");
 }
 
