@@ -125,8 +125,17 @@ impl QuitFlush {
             let why = late_for(limit, "quit");
             said.push(not_written(&line.folder, line.item.journal, &why));
         }
+        for (folder, journal) in self.gate.end_bind_waits() {
+            let why = format!(
+                "its project's bind did not answer within the {} s the quit waits for the journal",
+                limit.as_secs()
+            );
+            said.push(not_written(&folder, journal, &why));
+        }
         let mut failures = Vec::new();
-        if timed_out {
+        // Only a write that began is not confirmed; a bind still waited
+        // for began none.
+        if timed_out && self.gate.writes_running() {
             failures.push(format!(
                 "{UNCONFIRMED}: a journal write was still running after {} s at quit",
                 limit.as_secs()

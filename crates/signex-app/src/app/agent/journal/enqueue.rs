@@ -174,6 +174,10 @@ fn journal_bind_finished(app: &mut Signex, project: ProjectId, bound: bool) -> T
     };
     for line in lines {
         let (journal, folder, id) = (line.journal, line.folder.clone(), line.id);
+        // Said and ended by a quit that ended while it waited.
+        if !hold.take_line(id) {
+            continue;
+        }
         let stamped = if bound {
             stamp(app, project, line)
         } else {
@@ -232,6 +236,10 @@ fn stamp_waiting_at_close(
     };
     for line in waiting {
         let (journal, folder, id) = (line.journal, line.folder.clone(), line.id);
+        // Said and ended by a quit that ended while it waited.
+        if !hold.take_line(id) {
+            continue;
+        }
         let stamped = if root.is_some() && root == folder_key(&folder) {
             stamp(app, project, line)
         } else {
@@ -387,8 +395,10 @@ fn take_back_pending(app: &mut Signex, project: ProjectId) {
         hold: agent.journal.hold_for_bind(project),
     });
     // Counted when they were queued.
+    let hold = &waiting.hold;
     let again = taken.into_iter().map(|queued| {
         let mut line = queued.into_unstamped();
+        hold.wait_again(line.id, line.journal);
         if let Some(folder) = &folder {
             line.folder.clone_from(folder);
         }
@@ -440,7 +450,7 @@ fn place(
             lines: Vec::new(),
             hold: agent.journal.hold_for_bind(project),
         });
-        unstamped.id = waiting.hold.count_line(&folder);
+        unstamped.id = waiting.hold.count_line(&folder, journal);
         waiting.lines.push(unstamped);
         return Placed::Elsewhere;
     }

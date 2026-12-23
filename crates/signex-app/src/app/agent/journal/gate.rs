@@ -32,6 +32,8 @@ pub(super) struct Gate {
     changed: Condvar,
     /// What closes said, until their answer or the quit says it.
     pub(super) kept: super::kept::Kept,
+    /// The lines waiting for their bind, and the holds they keep.
+    pub(super) bind_waits: super::bind_waits::BindWaits,
 }
 
 /// Where a line queued once the quit took its lines goes (#4229): into the
@@ -362,6 +364,26 @@ impl Gate {
             AfterQuit::Collecting(lines) => lines,
             AfterQuit::Open | AfterQuit::Closed => Vec::new(),
         }
+    }
+
+    /// The quit's end: each line still waiting for its bind, ended, with
+    /// its folder and journal, for the quit to say as not written.
+    pub(super) fn end_bind_waits(&self) -> Vec<(PathBuf, Journal)> {
+        let mut ended = Vec::new();
+        for (project, id, journal) in self.bind_waits.take_all() {
+            let folder = (self.lines.lock().unwrap_or_else(PoisonError::into_inner))
+                .get(&project)
+                .map(|lines| lines.folder.clone());
+            self.lines_ended(project, &[id]);
+            ended.extend(folder.map(|folder| (folder, journal)));
+        }
+        ended
+    }
+
+    /// Whether a write is running, not only holds for a bind.
+    pub(super) fn writes_running(&self) -> bool {
+        let running = *self.running.lock().unwrap_or_else(PoisonError::into_inner);
+        running > self.bind_waits.holds()
     }
 
     /// What the drain tasks handed to the quit, taken once.

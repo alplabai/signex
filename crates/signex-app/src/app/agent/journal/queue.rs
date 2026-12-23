@@ -186,15 +186,38 @@ pub(crate) struct BindHold {
 }
 
 impl BindHold {
-    /// A line of the held project in `folder` waits for its bind: counted
-    /// as queued, so a [`JournalMark`] taken now waits for it too.
-    pub(crate) fn count_line(&self, folder: &Path) -> u64 {
-        self.running.gate.count_pushed(self.running.project, folder)
+    /// A line of the held project in `folder`, of `journal`, waits for its
+    /// bind: counted as queued, so a [`JournalMark`] taken now waits for it
+    /// too, and said by a quit that ends while it still waits.
+    pub(crate) fn count_line(&self, folder: &Path, journal: Journal) -> u64 {
+        let (gate, project) = (&self.running.gate, self.running.project);
+        let id = gate.count_pushed(project, folder);
+        gate.bind_waits.wait(project, id, journal);
+        id
+    }
+
+    /// The line `id`, counted earlier, of `journal`, waits for the bind
+    /// again.
+    pub(crate) fn wait_again(&self, id: u64, journal: Journal) {
+        (self.running.gate.bind_waits).wait(self.running.project, id, journal);
+    }
+
+    /// The waiting line `id` is taken to be stamped or refused: whether it
+    /// is still the taker's (`false`: a quit that ended said it as not
+    /// written, and it is dropped unsaid).
+    pub(crate) fn take_line(&self, id: u64) -> bool {
+        (self.running.gate.bind_waits).take(self.running.project, id)
     }
 
     /// The waiting line `id` was refused: it ends here, never written.
     pub(crate) fn line_refused(&self, id: u64) {
         self.running.gate.lines_ended(self.running.project, &[id]);
+    }
+}
+
+impl Drop for BindHold {
+    fn drop(&mut self) {
+        self.running.gate.bind_waits.hold_ended();
     }
 }
 
@@ -475,6 +498,7 @@ impl JournalQueue {
     /// quit path waits for it as for a write in flight, so those lines are
     /// stamped and written, or said, before the app goes.
     pub(crate) fn hold_for_bind(&self, project: ProjectId) -> BindHold {
+        self.gate.bind_waits.hold_began();
         BindHold {
             running: Running::enter(&self.gate, project, Vec::new()),
         }

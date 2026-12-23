@@ -22,6 +22,7 @@
 
 mod admission;
 pub mod append;
+mod bind_waits;
 pub(crate) mod enqueue;
 pub mod entry;
 pub(crate) mod flush;
