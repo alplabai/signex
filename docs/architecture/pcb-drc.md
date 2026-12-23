@@ -607,8 +607,10 @@ Stock library, ...` in `warnings` without making the run incomplete (it never se
 `check_drc`'s `incomplete` by itself), Validate counts it as a warning and
 passes, and Run DRC's Messages say the same line as a warning, on a clean
 run too. Update PCB offers the new footprint for a part from the Stock
-library; a copy in the user's own library keeps the mirrored pads and has
-to be copied again from Stock or redrawn before the footprint is replaced.
+library; a part without a library reference is replaced by hand; a copy
+in the user's own library keeps the mirrored pads and is redrawn, or
+deleted, copied again from Stock and its parts linked to the new copy,
+before the footprint is replaced (`docs/STOCK_LIBRARY.md`).
 
 ## Not checked yet
 
