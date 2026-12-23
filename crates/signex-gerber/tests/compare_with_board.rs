@@ -445,6 +445,30 @@ fn the_board_layers_are_the_ones_the_exporter_writes() {
     assert!(signex_gerber::board_layers(&board(value)).is_empty());
 }
 
+/// #4211: the same for a solid zone the geometry cannot hold.
+#[test]
+fn a_board_with_an_unconvertible_solid_zone_is_refused_naming_it() {
+    let package = read_back(&written_files(&board(written_board())));
+    let mut value = written_board();
+    value["zones"] = json!([{
+        "uuid": id(4211), "net": 1, "layer": "TopCopper", "fill_type": "solid",
+        "outline": [pt(1.0, 1.0), pt(9.0, 1.0), pt(2_000_000.0, 9.0)],
+    }]);
+    let failed = board(value);
+    let refused = compare_with_board(&package, &failed, &CompareOptions::default(), &[]);
+    let zone = signex_output::fab::FailedZone {
+        zone: failed.zones[0].uuid,
+        copper: signex_types::pcb_layer::CopperLayer::Top,
+        number: 1,
+    };
+    assert_eq!(
+        refused,
+        Err(signex_gerber::CompareRefusal::ZoneOutlinesFailed(vec![
+            zone
+        ]))
+    );
+}
+
 /// #4012 review: a board with a pour whose fill could not be computed is
 /// refused by name, never compared against images missing that copper.
 #[test]
