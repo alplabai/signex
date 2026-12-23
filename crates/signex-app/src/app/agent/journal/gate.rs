@@ -310,16 +310,18 @@ impl Gate {
         }
     }
 
-    /// The ids of `project`'s lines collected for the quit, not taken yet.
-    pub(super) fn collected_ids(&self, project: ProjectId) -> Vec<u64> {
-        let after = (self.after_quit.lock()).unwrap_or_else(PoisonError::into_inner);
-        match &*after {
-            AfterQuit::Collecting(lines) => (lines.iter())
-                .filter(|line| line.project == project)
-                .map(|line| line.item.id)
-                .collect(),
-            AfterQuit::Open | AfterQuit::Closed => Vec::new(),
-        }
+    /// Take `project`'s lines collected for the quit and not taken by it
+    /// yet: its close writes them, before its folder is released.
+    pub(super) fn take_collected(&self, project: ProjectId) -> Vec<Collected> {
+        let mut after = (self.after_quit.lock()).unwrap_or_else(PoisonError::into_inner);
+        let AfterQuit::Collecting(lines) = &mut *after else {
+            return Vec::new();
+        };
+        let (mine, rest) = std::mem::take(lines)
+            .into_iter()
+            .partition(|line| line.project == project);
+        *lines = rest;
+        mine
     }
 
     /// Wait, within `deadline`, for lines collected for the quit, and take

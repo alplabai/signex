@@ -428,18 +428,25 @@ impl JournalQueue {
     }
 
     /// What `project`'s close writes: `lines`, the lines taken from every
-    /// queue that shares this gate, after the project's writes in flight.
+    /// queue that shares this gate, then the project's lines collected for
+    /// a quit already under way, after the project's writes in flight; so
+    /// its folder is released only once they are written or said.
     /// `None` when the project has nothing taken and nothing in flight.
-    pub(crate) fn close_flush(&self, project: ProjectId, lines: Vec<Queued>) -> Option<CloseFlush> {
+    pub(crate) fn close_flush(
+        &self,
+        project: ProjectId,
+        mut lines: Vec<Queued>,
+    ) -> Option<CloseFlush> {
         let folder = (self.gate.lines.lock())
             .unwrap_or_else(PoisonError::into_inner)
             .get(&project)
             .map(|lines| lines.folder.clone())?;
-        // Its lines not ended less those it takes, and less those collected
-        // for the quit, which come after them and wait for them (#4229).
-        let (taken, collected) = (ids_of(&lines), self.gate.collected_ids(project));
+        let collected = self.gate.take_collected(project);
+        lines.extend(collected.into_iter().map(|line| line.item));
+        // Its lines not ended less those it takes.
+        let taken = ids_of(&lines);
         let mut in_flight = self.gate.open_lines(project);
-        in_flight.retain(|id| !taken.contains(id) && !collected.contains(id));
+        in_flight.retain(|id| !taken.contains(id));
         if lines.is_empty() && in_flight.is_empty() {
             return None;
         }

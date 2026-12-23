@@ -162,3 +162,20 @@ fn a_line_collected_while_the_quit_waits_is_written_soon() {
     quit.recv_timeout(LIMIT).expect("the quit ended");
     assert!(written, "the line was written while the quit still waited");
 }
+
+/// e. A project closed after the quit took the lines: its line collected
+/// for the quit is written by its own close, before its root is released,
+/// and nothing is said.
+#[test]
+fn a_line_collected_before_its_projects_close_is_written_before_the_release() {
+    let mut scene = scene();
+    let quit = quit_takes(&mut scene);
+    let _never_run = scene.line("late");
+
+    let release = (scene.app.release_project_root(scene.project)).expect("a bound root");
+    settle(&mut scene.app, release);
+    let said = run_quit(quit).recv_timeout(LIMIT).expect("the quit ended");
+
+    assert_eq!(commands_in(&scene.old, &["late"]), ["late"]);
+    assert!(said.is_empty(), "{said:?}");
+}
