@@ -203,6 +203,10 @@ mod board_designators;
 // #2388: File ▸ Fabrication Outputs and its dialog.
 #[path = "regression/fab_outputs.rs"]
 mod fab_outputs;
+// Stock multi-pad lands placed on the top side, read back from the top
+// copper Gerber: pin numbers run counter-clockwise seen from above.
+#[path = "regression/stock_land_orientation.rs"]
+mod stock_land_orientation;
 // #2354: the board Component Properties view.
 #[path = "regression/pcb_component_properties.rs"]
 mod pcb_component_properties;
