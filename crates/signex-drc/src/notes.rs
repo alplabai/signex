@@ -61,6 +61,14 @@ pub fn summary_edge_not_checked() -> Translatable {
     Translatable::new(ids::DRC_NOTE_SUMMARY_EDGE_NOT_CHECKED)
 }
 
+/// The footprint `designator` still has the stock land `land` as it was
+/// drawn, mirrored, before 0.0.2 (#4244).
+pub fn stale_stock_land(designator: &str, land: &str) -> Translatable {
+    Translatable::new(ids::DRC_NOTE_STALE_STOCK_LAND)
+        .arg("designator", designator)
+        .arg("land", land)
+}
+
 /// A footprint's copper drawing (#2912) left out of the check: its place
 /// `index` among the footprint's drawings (text, no digit grouping), the
 /// footprint's `designator`, the drawing's `id` and why. A geometry error

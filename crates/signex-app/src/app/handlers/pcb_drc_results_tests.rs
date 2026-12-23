@@ -284,6 +284,7 @@ fn an_unchecked_board_edge_is_said_and_never_shown_clean() {
         skipped_keepouts: Vec::new(),
         skipped_drawings: Vec::new(),
         edge_unchecked: Some(pcb_geom::GeomError::Unrepresentable("board outline")),
+        stale_stock_lands: Vec::new(),
     };
     assert!(!report.is_clean());
     assert!(drc.finish(

@@ -1666,7 +1666,8 @@ too):
   the design (a sheet it did not read, a rules file it did not load), which
   is when `warnings` has an entry other than a DRC caution; `false` for a run
   that covered it all. A DRC caution (a rule that lowers a clearance or asks
-  below the fab floor, #3919) is listed in `warnings` but does not make the
+  below the fab floor, #3919; a footprint that still has a stock land drawn
+  mirrored before 0.0.2, #4244) is listed in `warnings` but does not make the
   run incomplete. A script reads this instead of parsing `warnings`.
   Validate counts each entry of `warnings` as an error of its check, except
   a caution, which it counts as a warning.

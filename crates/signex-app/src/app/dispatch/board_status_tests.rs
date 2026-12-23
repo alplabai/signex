@@ -283,6 +283,7 @@ fn the_drc_counter_ages_and_counts_the_edits_since() {
         skipped_keepouts: Vec::new(),
         skipped_drawings: Vec::new(),
         edge_unchecked: None,
+        stale_stock_lands: Vec::new(),
     };
     let landed = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
     let drc = &mut app.document_state.pcb_drc;
@@ -340,6 +341,7 @@ fn drc_popover_texts(edit: impl FnOnce(&mut signex_drc::DrcReport)) -> Vec<Strin
         skipped_keepouts: Vec::new(),
         skipped_drawings: Vec::new(),
         edge_unchecked: None,
+        stale_stock_lands: Vec::new(),
     };
     edit(&mut report);
     assert!(!report.is_clean());

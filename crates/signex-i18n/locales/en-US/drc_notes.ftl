@@ -19,6 +19,9 @@ drc-note-item-not-checked = DRC: { $item } could not be checked: { $error }
 drc-note-edge-not-checked = DRC: board-edge clearance was not checked, a board outline point could not be read: { $error }
 # The same, as the tail of Run DRC's summary line in Messages.
 drc-note-summary-edge-not-checked = ; board-edge clearance not checked
+# A footprint that still has a stock land drawn mirrored before 0.0.2
+# (#4244): a caution, the run stays clean. $land is the land's name.
+drc-note-stale-stock-land = DRC: footprint { $designator } has the mirrored stock land { $land } from before 0.0.2. Replace the footprint: Update PCB offers it for a part with a library reference; otherwise replace it by hand.
 # A footprint's copper drawing (#2912) left out of the check; $index is its
 # place among the footprint's drawings (digits), $id its
 # `<footprint>/graphic/<n>` id, $why the geometry error when $fault is other.

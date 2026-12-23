@@ -544,6 +544,30 @@ board's own (#2883) and a footprint's own (#2912). A `no_copper` keepout
 does not report a footprint's copper drawing or a copper logo inside it;
 a `no_components` keepout still reports the footprint by its body.
 
+## Old mirrored stock lands
+
+Eight stock lands were drawn mirrored before 0.0.2 (`docs/STOCK_LIBRARY.md`,
+"Multi-pad lands are drawn as seen from the top (0.0.2)"). A board keeps the
+pads it placed, so the run names each footprint that still has one
+(`signex_drc::stale_stock_lands`, #4244): its `footprint_id` is the land's
+name, and its pads are the 0.0.1 land's pads, each number once, at the same
+place and size to the micrometre (`Point::um_key`). The pads are compared
+in the footprint's own frame, as the board stores them, so the part's
+rotation and side do not matter. A land with a pad added, removed, moved,
+resized, turned or renumbered is not named, nor is the redrawn 0.0.2 land. The
+table of old pads is `signex-drc`'s `stale_stock_lands.rs`, copied from the
+0.0.1 files.
+
+Each is listed in `DrcReport::stale_stock_lands` and is a caution
+(`NoteLevel::Caution`), not a gap: `is_clean()` stays true, the check report
+(Validate in the app and headless, `check_drc`) lists `DRC: footprint <designator>
+has the mirrored stock land <land> from before 0.0.2. Replace the footprint:
+...` in `warnings` without making the run incomplete (it never sets
+`check_drc`'s `incomplete` by itself), Validate counts it as a warning and
+passes, and Run DRC's Messages say the same line as a warning, on a clean
+run too. Update PCB offers the replacement for a part with a library
+reference; a part without one is replaced by hand.
+
 ## Not checked yet
 
 Keepouts against copper drawings and strings, a board's and a footprint's

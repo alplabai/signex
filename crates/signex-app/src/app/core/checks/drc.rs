@@ -157,6 +157,7 @@ mod tests {
             skipped_keepouts: Vec::new(),
             skipped_drawings: Vec::new(),
             edge_unchecked: None,
+            stale_stock_lands: Vec::new(),
         }
     }
 

@@ -468,6 +468,53 @@ fn every_stock_land_with_more_than_two_pads_is_numbered_as_seen_from_the_top() {
     }
 }
 
+/// The eight lands redrawn at 0.0.2 (#4244).
+const REDRAWN: [&str; 8] = [
+    "SOIC-8",
+    "SOIC-14",
+    "SOIC-16",
+    "QFN-16",
+    "SOT-23",
+    "Crystal-3225-4Pad",
+    "PinHeader-2x05-P2.54mm",
+    "PinHeader-2x10-P2.54mm",
+];
+
+/// #4244: DRC cautions on a footprint that still has one of the lands drawn
+/// mirrored before 0.0.2. No committed stock land, as the board holds its
+/// pads, is taken for one of them.
+#[test]
+fn no_committed_stock_land_is_taken_for_an_old_mirrored_land() {
+    let mut ids = signex_types::object_id::SequentialIds::default();
+    let mut seen = Vec::new();
+    for entry in std::fs::read_dir(stock_dir()).expect("the stock footprints") {
+        let path = entry.expect("a folder entry").path();
+        if path.extension().is_none_or(|x| x != "snxfpt") {
+            continue;
+        }
+        let land = read_stock(&path);
+        let drawn = signex_library::drawn_board_footprint(&land, &mut ids);
+        if REDRAWN.contains(&land.name.as_str()) {
+            // Every pad reaches the board, so the comparison sees them all.
+            assert!(drawn.unheld_pads.is_empty(), "{}", land.name);
+            assert_eq!(drawn.footprint.footprint_id, land.name);
+            seen.push(land.name.clone());
+        }
+        assert_eq!(
+            signex_drc::old_stock_land(&drawn.footprint),
+            None,
+            "{} is taken for an old mirrored land",
+            land.name
+        );
+    }
+    for name in REDRAWN {
+        assert!(
+            seen.iter().any(|s| s == name),
+            "{name} not in the stock library"
+        );
+    }
+}
+
 /// The ring test pins the turning direction only; QFN-16's pad 1 is also
 /// pinned: the top pad of the west side, seen from the top (y down here).
 #[test]
