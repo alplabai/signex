@@ -6,18 +6,20 @@
 use std::sync::Arc;
 
 use signex_io_native::{
-    NativeArtifactSink, NativeDocumentStore, NativeJournalSink, NativeRoots, ScopedFs,
+    NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink, NativeRoots,
+    ScopedFs,
 };
 
 use super::PortSet;
 
-/// The native document store, artifact sink, journal sink and root store
-/// over one set of held roots.
+/// The native document store, artifact sink, journal sink, journal reader
+/// and root store over one set of held roots.
 pub fn native_ports() -> PortSet {
     let held = Arc::new(ScopedFs::default());
     PortSet::default()
         .with_document_store(Box::new(NativeDocumentStore::new(Arc::clone(&held))))
         .with_artifact_sink(Box::new(NativeArtifactSink::new(Arc::clone(&held))))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
+        .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))
         .with_store_roots(Box::new(NativeRoots::new(held)))
 }

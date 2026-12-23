@@ -266,6 +266,44 @@ fn an_unreadable_folder_or_journal_is_permission_needed() {
     }
 }
 
+/// The scope a journal read stamp carries (read: the project root; write:
+/// the journal's own key, which no bind holds) reaches no write here: the
+/// second layer under the stamp, which alone issues no write in the core.
+#[test]
+fn a_read_stamps_scope_writes_nothing_through_the_native_adapter() {
+    let dir = tempfile::tempdir().unwrap();
+    let fs = Arc::new(ScopedFs::default());
+    let epoch = fs.bind(root_key(dir.path())).expect("bound");
+    let journal = key_in(dir.path(), &[".signex", EDITS.file_name()]);
+    let confine = Confine::new([root_key(dir.path())], [journal.clone()]).expect("a confine");
+    let scope = EffectScope::new(OriginClass::Agent, ActorId::default_local(), confine, epoch)
+        .held_by(root_key(dir.path()), epoch);
+    let sink = NativeJournalSink::new(Arc::clone(&fs));
+    let append = JournalAppend {
+        project: root_key(dir.path()),
+        kind: EDITS,
+        line: format!("{{\"v\":1,\"pad\":\"{}\"}}", "x".repeat(64)),
+        max_lines: 8,
+        cutoff: AppendCutoff::default(),
+    };
+    let appended = Arc::new(Mutex::new(None));
+    let kept = Arc::clone(&appended);
+
+    assert!(fs.for_write(&scope, &journal).is_err());
+    assert!(fs.for_write(&scope, &root_key(dir.path())).is_err());
+    sink.append(
+        &scope,
+        append,
+        Reply::new(move |done| *kept.lock().unwrap() = Some(done)),
+    );
+    assert!(matches!(appended.lock().unwrap().take(), Some(Ok(Err(_)))));
+    assert!(names_in(dir.path()).is_empty(), "nothing made");
+    assert_eq!(
+        read_in(&NativeJournalReader::new(fs), &scope, dir.path()),
+        Ok(None)
+    );
+}
+
 /// Reads in a loop while an appender rotates at a small cap: every read is
 /// whole lines and at most a cut last line, never a missing journal.
 #[test]

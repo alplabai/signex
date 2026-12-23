@@ -9,7 +9,7 @@
 //! the stamp holds the only one (round 13 of the IO grant series).
 
 use signex_commands::capability::Capability;
-use signex_io::{EffectScope, StoreKey};
+use signex_io::{EffectScope, JournalKind, JournalRead, StoreKey};
 
 /// What a stamp was made for. A root's lifecycle (bind, release, rebind)
 /// is stamped only by a person's grant (`Admission::admit_bind` and its
@@ -25,6 +25,10 @@ pub(crate) enum Purpose {
     /// `Admission::admit_journal` alone makes, which no command row gives
     /// and which issues no other effect (round 13 of the IO grant series).
     JournalAppend,
+    /// A read of one journal of one project: the stamp
+    /// `Admission::admit_journal_read` alone makes, which no command row
+    /// gives and which issues no other effect (IO grant series S5a).
+    JournalRead,
 }
 
 /// The keys an admitted command's effects may touch: its operation's own
@@ -51,13 +55,14 @@ impl EffectTarget {
 }
 
 /// What the stamp grants: a command's effects on its target, a root's
-/// lifecycle on the roots its scope names, or a journal line in the project
-/// at one root.
+/// lifecycle on the roots its scope names, a journal line in the project
+/// at one root, or a read of one journal of one project.
 #[derive(Debug, PartialEq, Eq)]
 enum Grant {
     Command(EffectTarget),
     RootLifecycle,
     JournalAppend { project: StoreKey },
+    JournalRead(JournalRead),
 }
 
 /// The scope, the row capability and the target admission stamped for one
@@ -105,6 +110,27 @@ impl Admitted {
         }
     }
 
+    /// Admission's stamp of a read of `read`'s journal: that read, and
+    /// nothing else. Its capability is `Read`, so no write is within it
+    /// either.
+    pub(super) fn stamp_journal_read(scope: EffectScope, read: JournalRead) -> Self {
+        Self {
+            scope,
+            capability: Capability::Read,
+            grant: Grant::JournalRead(read),
+        }
+    }
+
+    /// The journal a read stamp was made for; `None` for any other stamp,
+    /// which the purpose check keeps from reading a journal at all. The
+    /// project is checked as a key ([`Self::holds`]).
+    pub(crate) fn journal_read_kind(&self) -> Option<JournalKind> {
+        match &self.grant {
+            Grant::JournalRead(read) => Some(read.kind),
+            Grant::Command(_) | Grant::RootLifecycle | Grant::JournalAppend { .. } => None,
+        }
+    }
+
     pub(crate) fn scope(&self) -> &EffectScope {
         &self.scope
     }
@@ -119,17 +145,19 @@ impl Admitted {
             Grant::Command(_) => Purpose::Command,
             Grant::RootLifecycle => Purpose::RootLifecycle,
             Grant::JournalAppend { .. } => Purpose::JournalAppend,
+            Grant::JournalRead(_) => Purpose::JournalRead,
         }
     }
 
     /// Whether an effect under this stamp may touch `key`: a command's
     /// within its target, a root grant's only at a root its scope names, a
-    /// journal stamp's only at its project's root.
+    /// journal stamp's (append or read) only at its project's root.
     pub(crate) fn holds(&self, key: &StoreKey) -> bool {
         match &self.grant {
             Grant::Command(target) => target.holds(key),
             Grant::RootLifecycle => self.scope.confine().read().contains(key),
             Grant::JournalAppend { project } => key == project,
+            Grant::JournalRead(read) => key == &read.project,
         }
     }
 
@@ -142,6 +170,13 @@ impl Admitted {
         target: EffectTarget,
     ) -> Self {
         Self::stamp(scope, capability, target)
+    }
+
+    /// A journal read stamp over any `scope`, for the tests that show the
+    /// read stays read-only whatever its scope reaches.
+    #[cfg(test)]
+    pub(crate) fn journal_read_for_tests(scope: EffectScope, read: JournalRead) -> Self {
+        Self::stamp_journal_read(scope, read)
     }
 
     /// A root-lifecycle stamp for the effect tests.
