@@ -25,13 +25,17 @@ struct KeptSaid {
 
 impl Kept {
     /// Keep what a close said, `records` and `admission` apart: its
-    /// ticket, for its answer to claim.
+    /// ticket, for its answer to claim. A lane that said nothing is not
+    /// kept (its answer is not sent, or has nothing to say).
     pub(super) fn keep(&self, records: &[String], admission: &[String]) -> u64 {
         let mut kept = self.said.lock().unwrap_or_else(PoisonError::into_inner);
         kept.next += 1;
         let ticket = kept.next;
-        kept.lines.insert((ticket, false), records.to_vec());
-        kept.lines.insert((ticket, true), admission.to_vec());
+        for (is_admission, said) in [(false, records), (true, admission)] {
+            if !said.is_empty() {
+                kept.lines.insert((ticket, is_admission), said.to_vec());
+            }
+        }
         ticket
     }
 
@@ -51,5 +55,35 @@ impl Kept {
             .into_values()
             .flatten()
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Kept, Lane};
+
+    /// A close whose admission lines all were written keeps nothing for
+    /// them: once its one answer claims its edit lines, nothing is left.
+    #[test]
+    fn a_lane_that_said_nothing_is_not_kept() {
+        let kept = Kept::default();
+        let ticket = kept.keep(&["edit line".to_string()], &[]);
+
+        assert!(kept.claim(ticket, Lane::Records));
+
+        let said = kept.said.lock().expect("lock");
+        assert!(said.lines.is_empty(), "{:?}", said.lines.keys());
+    }
+
+    /// An answer handled after the quit said its lines says nothing.
+    #[test]
+    fn an_answer_after_the_quit_took_its_lines_says_nothing() {
+        let kept = Kept::default();
+        let ticket = kept.keep(&["edit line".to_string()], &["admission".to_string()]);
+
+        assert_eq!(kept.take(), ["edit line", "admission"]);
+
+        assert!(!kept.claim(ticket, Lane::Records));
+        assert!(!kept.claim(ticket, Lane::Admission));
     }
 }
