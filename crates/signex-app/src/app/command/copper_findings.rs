@@ -77,7 +77,8 @@ fn report_of(path: &Path, rules: &DrcRules, board: &PcbBoard) -> Result<CheckRep
     REPORT_RUNS.with(|runs| runs.set(runs.get() + 1));
     let name = path.display().to_string();
     let en_us = signex_i18n::I18n::en_us();
-    signex_drc_dsl::hermetic::check_report_in_memory(board, rules, &name, &*en_us)
+    let workers = crate::io_ports::cores::checks();
+    signex_drc_dsl::hermetic::check_report_in_memory(board, rules, &name, &*en_us, workers)
         .map_err(|why| CheckFailure::new(CheckFailure::CHECK_FAILED, why))
 }
 

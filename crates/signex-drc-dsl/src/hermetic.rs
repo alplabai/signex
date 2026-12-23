@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use serde_json::{Map, Value, json};
-use signex_drc::{BodyModels, DrcReport, DrcRules, LimitKind};
+use signex_drc::{BodyModels, DrcReport, DrcRules, LimitKind, OneWorker, Workers};
 use signex_erc::rule_source::{self, RuleSource};
 use signex_i18n_ids::{MessageRenderer, Translatable};
 use signex_types::check::CheckReport;
@@ -67,9 +67,15 @@ pub fn compile_rules(
     Ok(rules)
 }
 
-/// The run of already compiled `rules`, the parts' 3D bodies from `bodies`.
-pub fn run_compiled(board: &PcbBoard, rules: &DrcRules, bodies: &BodyModels) -> RunResult {
-    let report = signex_drc::run_with_bodies(board, rules, bodies);
+/// The run of already compiled `rules`, the parts' 3D bodies from `bodies`,
+/// on the caller's `workers` (#4138); a headless caller passes `OneWorker`.
+pub fn run_compiled(
+    board: &PcbBoard,
+    rules: &DrcRules,
+    bodies: &BodyModels,
+    workers: &dyn Workers,
+) -> RunResult {
+    let report = signex_drc::run_on(board, rules, bodies, workers).map_err(|e| e.to_string())?;
     let names = board
         .nets
         .iter()
@@ -88,6 +94,7 @@ pub fn run_reading_bodies(
     board: &PcbBoard,
     mut rules: DrcRules,
     read_bodies: impl FnOnce(&PcbBoard) -> (BodyModels, Vec<Translatable>),
+    workers: &dyn Workers,
 ) -> RunResult {
     let models = if rules.measures_bodies() {
         let (models, unread) = read_bodies(board);
@@ -96,7 +103,7 @@ pub fn run_reading_bodies(
     } else {
         BodyModels::new()
     };
-    run_compiled(board, &rules, &models)
+    run_compiled(board, &rules, &models, workers)
 }
 
 /// The check of `board` as it is in memory, with compiled `rules`, as
@@ -110,8 +117,9 @@ pub fn check_report_in_memory<R: MessageRenderer + ?Sized>(
     rules: &DrcRules,
     path: &str,
     i18n: &R,
+    workers: &dyn Workers,
 ) -> Result<CheckReport, String> {
-    let (report, names) = run_compiled(board, rules, &BodyModels::new())?;
+    let (report, names) = run_compiled(board, rules, &BodyModels::new(), workers)?;
     Ok(signex_drc::findings::check_report(
         &report,
         board,
@@ -132,7 +140,7 @@ pub fn run_check(
     bodies: &BodyModels,
 ) -> RunResult {
     let rules = compile_rules(board, classes, layers)?;
-    run_compiled(board, &rules, bodies)
+    run_compiled(board, &rules, bodies, &OneWorker)
 }
 
 /// The names of the active rules that measure a part's 3D body, which a

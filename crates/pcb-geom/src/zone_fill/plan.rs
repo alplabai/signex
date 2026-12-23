@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::{Mutex, PoisonError};
 
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
@@ -17,6 +18,7 @@ use super::obstacles::GrownFills;
 use super::{Unfilled, ZoneFill, ZoneFills, board_area, fill_pour, pour_fill_order};
 use crate::copper::layer_mask;
 use crate::region::Polygon;
+use crate::workers::Workers;
 
 /// The fills of a board's pours, split into parts that need nothing from
 /// each other.
@@ -116,6 +118,23 @@ impl<'a> FillPlan<'a> {
             return Err(MissingFills { missing, of });
         }
         Ok(self.assemble(parts.into_values()))
+    }
+
+    /// Fills every part on `workers`.
+    ///
+    /// # Errors
+    ///
+    /// [`MissingFills`] when `workers` did not run every part.
+    pub fn fill_on(&self, workers: &dyn Workers) -> Result<ZoneFills, MissingFills> {
+        let chains: Vec<FillChain<'_>> = self.chains().collect();
+        let done = Mutex::new(Vec::with_capacity(chains.len()));
+        workers.run(chains.len(), &|at| {
+            let part = chains[at].fill();
+            done.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(part);
+        });
+        self.join(done.into_inner().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// Fills every part here, one after the other; a pour `kept` has a

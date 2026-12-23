@@ -91,6 +91,24 @@ fn the_order_the_parts_finish_in_does_not_change_the_fills() {
     }
 }
 
+/// Workers whose last job ends first, as when the first layer is the slow one.
+struct LastFirst;
+
+impl Workers for LastFirst {
+    fn run(&self, count: usize, job: &(dyn Fn(usize) + Sync)) {
+        (0..count).rev().for_each(job);
+    }
+}
+
+#[test]
+fn the_workers_that_fill_the_board_do_not_change_the_fills() {
+    let board = layered_board();
+    let plan = FillPlan::new(&board);
+    let whole = filled_as_one_chain(&board);
+    assert_eq!(plan.fill_on(&crate::OneWorker).as_ref(), Ok(&whole));
+    assert_eq!(plan.fill_on(&LastFirst).as_ref(), Ok(&whole));
+}
+
 #[test]
 fn a_part_with_no_result_is_an_error_not_a_board_without_that_copper() {
     let board = layered_board();

@@ -8,8 +8,8 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use pcb_geom::{
-    BoardIndex, CheckedCopper, CopperItem, IndexedItem, ItemRef, PointNm, Rejected, ZoneFills,
-    checked_copper, ratsnest_with_copper, zone_fills,
+    BoardIndex, CheckedCopper, CopperItem, FillPlan, IndexedItem, ItemRef, MissingFills, PointNm,
+    Rejected, Workers, ZoneFills, checked_copper, ratsnest_with_copper, zone_fills,
 };
 
 use super::near::{midpoint, overlap_centre};
@@ -30,7 +30,32 @@ pub fn run_with_bodies(
     rules: &DrcRules,
     models: &crate::BodyModels,
 ) -> DrcReport {
-    let fills = zone_fills(board);
+    check_filled(board, rules, models, &zone_fills(board))
+}
+
+/// [`run_with_bodies`], its independent parts run on `workers` (#4138): the
+/// same report whatever their number.
+///
+/// # Errors
+///
+/// [`MissingFills`] when `workers` lost a part, so the board is not checked.
+pub fn run_on(
+    board: &PcbBoard,
+    rules: &DrcRules,
+    models: &crate::BodyModels,
+    workers: &dyn Workers,
+) -> Result<DrcReport, MissingFills> {
+    let fills = FillPlan::new(board).fill_on(workers)?;
+    Ok(check_filled(board, rules, models, &fills))
+}
+
+/// The check of `board` whose pours are filled as `fills`.
+fn check_filled(
+    board: &PcbBoard,
+    rules: &DrcRules,
+    models: &crate::BodyModels,
+    fills: &ZoneFills,
+) -> DrcReport {
     // A pad or via is one item per piece of its copper: its size on each
     // layer (#2401), and the bare barrel where its ring was removed (#3499).
     let CheckedCopper {
@@ -43,7 +68,7 @@ pub fn run_with_bodies(
     let mut violations = copper_pairs(&items, &no_net, &index, rules, &ties);
     let pours = super::pours::pour_violations(board, fills.iter(), &items, &no_net);
     violations.extend(pours);
-    violations.extend(unconnected(board, &items, &index, &fills));
+    violations.extend(unconnected(board, &items, &index, fills));
     let keepouts = super::keepout::check(board);
     violations.extend(keepouts.violations);
     violations.extend(super::limits::violations(board, rules));

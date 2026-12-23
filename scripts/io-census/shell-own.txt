@@ -22,6 +22,7 @@
 #   headless_tests.rs is #[cfg(test)], so not listed.
 # principle: an adapter is where shell IO lives (ADR-0006 H3, "One IO path").
 crates/signex-app/src/io_ports/clock.rs
+crates/signex-app/src/io_ports/cores.rs
 crates/signex-app/src/io_ports/mod.rs
 crates/signex-app/src/io_ports/native.rs
 crates/signex-app/src/io_ports/picker.rs

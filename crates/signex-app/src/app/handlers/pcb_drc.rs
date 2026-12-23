@@ -508,10 +508,9 @@ pub(super) fn run_check_with(
     libraries: &super::pcb_drc_bodies::DrcLibraries,
 ) -> DrcRunResult {
     let rules = compile_rules(board, classes, layers)?;
-    signex_drc_dsl::hermetic::run_reading_bodies(board, rules, |board| {
-        let (models, unread) = super::pcb_drc_bodies::body_models(board, libraries);
-        (models, unread)
-    })
+    let read = |board: &_| super::pcb_drc_bodies::body_models(board, libraries);
+    let workers = crate::io_ports::cores::checks();
+    signex_drc_dsl::hermetic::run_reading_bodies(board, rules, read, workers)
 }
 
 /// The summary line. Its wording changes only when the run has written
