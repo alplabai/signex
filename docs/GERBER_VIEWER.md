@@ -227,7 +227,9 @@ should come from (mockup row 193d).
   be computed is not compared: its images would miss that pour's copper,
   so every difference there would be false. `compare_with_board` returns
   `CompareRefusal::PourFillsFailed`, and the viewer's bar and Messages name
-  each pour and its reason (`docs/FABRICATION_OUTPUTS.md`, "Refusals").
+  each pour and its reason (`docs/FABRICATION_OUTPUTS.md`, "Refusals"). A
+  solid zone the geometry cannot hold (#4211) is refused the same way, with
+  `CompareRefusal::ZoneOutlinesFailed`, naming each zone and its layer.
 - Not decided here: the banner that says the board was saved after the
   package (it needs the files' times, so the viewer tab owns it).
 - `board_layers` lists the board layers a package layer may be compared
