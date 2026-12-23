@@ -69,7 +69,7 @@ cargo run --example build_stock_library -p signex-app -- --force
 The generator reproduces the committed library (#3472): on a clean
 checkout `--force` changes no file. It writes a file only when its content
 differs. A footprint that differs from the committed file only in its
-`format = "snxfpt/…"` line is left as committed: 19 stock footprints keep
+`format = "snxfpt/…"` line is left as committed: 16 stock footprints keep
 the older token `snxfpt/1`, which reads the same content as `snxfpt/1.1`.
 A footprint whose content changes is written whole, with the lowest token
 its new content needs (`FootprintFile::format_token`), so a change that
@@ -315,7 +315,9 @@ The origin is the body centre, so the pin row sits 0.225 mm off it, toward
 +Y and the rear face. In the footprint frame +Y is down, seen from the top
 (`LIBRARY_FORMAT.md` §4): the wire entry faces -Y, the top edge seen from
 the top, and pin 1, the square pad, is at -X, on the left seen from the
-top. The 0.60 mm interlock tab on one end of the body is left out of the
+top and so on the right seen from the wire side. Open check: which end the
+maker's drawing numbers 1, seen from the wire side, is not yet compared;
+the pads are unchanged in 0.0.2. The 0.60 mm interlock tab on one end of the body is left out of the
 courtyard.
 
 ### Crystal, HC-49/US SMD (the crystal's default)
@@ -363,7 +365,9 @@ shows.
 
 Open check: the pad numbering and the crystal diagonal of this land are not
 yet compared with the maker's package drawing; the turning direction is
-pinned by `regression::stock_land_orientation`.
+pinned by `regression::stock_land_orientation`. `STOCK-Crystal` stays at
+its version, since this land is its alternate and not its default: a board
+part placed on it is still offered in Update PCB as another library version.
 
 ### Flagged for review: SOT-23 and SOIC-8 (Caner, 2026-12-02)
 
