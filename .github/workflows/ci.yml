@@ -38,7 +38,8 @@ env:
   # debugger, and full debuginfo makes every link slower (each integration-test
   # binary is linked on its own) and the rust-cache archive bigger, so it also
   # slows the cache restore and save. `line-tables-only` keeps file:line in
-  # panic backtraces, which is all a CI failure needs.
+  # panic backtraces, which is all a CI failure needs. `test-build` goes
+  # further and leaves it out; its own comment says why.
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
   # On Windows, MSVC `link.exe` made the test build take 10m16s against 3m52s
   # on Linux. rust-lld ships with the toolchain and is much faster at linking.
