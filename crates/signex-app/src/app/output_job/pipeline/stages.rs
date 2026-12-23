@@ -230,6 +230,8 @@ fn stop_job_run(app: &mut Signex, run: u64, at: &str, reason: String) -> Task<Me
     job.work.clear();
     job.built.clear();
     job.checks_job = None;
+    // A stopped run writes nothing, so it keeps no stamp either.
+    job.admitted_at_close = None;
     for node in &mut job.nodes {
         if matches!(node.state, NodeState::Pending | NodeState::Running) {
             node.state = NodeState::Pending;

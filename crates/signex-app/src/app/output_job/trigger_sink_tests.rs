@@ -197,6 +197,26 @@ fn a_run_before_close_writes_and_then_the_folder_is_released() {
     assert_eq!(asked(&log), [person, Asked::Released]);
 }
 
+/// The same close with a run that cannot write its package (a file sits
+/// where its output folder goes): the folder is released all the same, once.
+#[test]
+fn a_run_before_close_that_fails_still_releases_the_folder_once() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let (mut app, log) = noting_app(dir.path());
+    let always = bom_job(|p| p.triggers.before_close = BeforeClose::Always);
+    write_job(dir.path(), &always);
+    save_main(&mut app, dir.path());
+    std::fs::write(dir.path().join("out"), b"in the way").expect("a file");
+
+    let task = app.close_active_project();
+    settle(&mut app, task);
+
+    assert!(app.document_state.projects.is_empty(), "closed");
+    let kept = std::fs::read(dir.path().join("out")).expect("kept");
+    assert_eq!(kept, b"in the way");
+    assert_eq!(asked(&log), [Asked::Released]);
+}
+
 /// The same close with an agent's journal line still queued: the line is
 /// written too, and the folder is released once, last.
 #[test]
