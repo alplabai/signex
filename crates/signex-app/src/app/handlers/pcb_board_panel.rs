@@ -63,7 +63,7 @@ impl Signex {
 
     /// Say that `board_grid_step` refused a step, and the finest it takes.
     pub(crate) fn say_pcb_grid_too_fine(&self) {
-        self.say_pcb_grid_refused(t!(self.ui_state.i18n, ids::PCB_BOARD_GRID_STEP_INVALID));
+        say_pcb_grid_too_fine(self)
     }
 
     /// Set the board's snap step as one undo step; the step it already has
@@ -362,6 +362,10 @@ fn board_grid_step(mm: f64) -> Option<f64> {
 fn say_pcb_grid_refused(app: &Signex, why: impl std::fmt::Display) {
     let line = t!(app.ui_state.i18n, ids::PCB_BOARD_GRID_REFUSED, "why" => why.to_string());
     crate::diagnostics::log_warning(line.into_string());
+}
+
+fn say_pcb_grid_too_fine(app: &Signex) {
+    say_pcb_grid_refused(app, t!(app.ui_state.i18n, ids::PCB_BOARD_GRID_STEP_INVALID));
 }
 
 fn set_pcb_grid_step(app: &mut Signex, grid_mm: f64) {
