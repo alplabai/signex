@@ -135,6 +135,8 @@ struct crates/signex-app/src/app/core/checks/erc.rs ErcRun
 struct crates/signex-app/src/app/core/checks/machine_rules.rs MachineRules
 struct crates/signex-app/src/app/core/checks/drc.rs PcbDrc
 struct crates/signex-app/src/app/core/checks/drc.rs DrcDone
+struct crates/signex-app/src/app/core/checks/edit_checks.rs EditChecks
+struct crates/signex-app/src/app/core/checks/edit_checks.rs CheckedBoard
 struct crates/signex-app/src/app/core/checks/drc.rs DrcInput
 struct crates/signex-app/src/app/state/rule_profile_ui.rs ProfileWriteQueue
 struct crates/signex-app/src/app/state/rule_profile_ui.rs Dispatch

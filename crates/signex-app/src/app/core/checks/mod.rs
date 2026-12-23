@@ -2,5 +2,6 @@
 //! rule set.
 
 pub(crate) mod drc;
+pub(crate) mod edit_checks;
 pub(crate) mod erc;
 pub(crate) mod machine_rules;

@@ -3,7 +3,9 @@
 //! (`hermetic::check_report_in_memory`), and the findings that name the
 //! items the edit added or moved (`signex_drc::edit_findings`). The board
 //! before the edit is checked too only when the edit moved copper the board
-//! already had, so the findings that copper had before are not listed.
+//! already had, so the findings that copper had before are not listed. That
+//! check is not run again when an earlier answer checked the same board
+//! with the same rules (`core::checks::edit_checks`, #4139).
 //! Every route command lists them in its answer; `set_footprint_position`
 //! warns of the shorts of the copper it dragged. The rules are the ones Run
 //! DRC uses, compiled once; no library is read, so a part's 3D body is its
@@ -28,6 +30,7 @@ use super::drc_coverage;
 use super::operand_handlers::refused;
 use super::{CommandOutcome, Ran};
 use crate::app::agent::{AgentMsg, CheckedEdit};
+use crate::app::core::checks::edit_checks::CheckedBoard;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -82,10 +85,23 @@ fn report_of(path: &Path, rules: &DrcRules, board: &PcbBoard) -> Result<CheckRep
         .map_err(|why| CheckFailure::new(CheckFailure::CHECK_FAILED, why))
 }
 
-/// The findings of the board `after` (the board at `path` after an edit)
-/// that name one of `copper`; with `before`, the board before an edit that
-/// moved existing copper, only those it did not have. With what each check
-/// did not cover (#4141).
+/// The check of `board`: the one of `earlier` made from the same board and
+/// rules (#4139), or a new one.
+fn checked(
+    path: &Path,
+    rules: &DrcRules,
+    board: PcbBoard,
+    earlier: &[Arc<CheckedBoard>],
+) -> Result<Arc<CheckedBoard>, CheckFailure> {
+    if let Some(same) = (earlier.iter()).find(|check| check.is_of(path, rules, &board)) {
+        return Ok(Arc::clone(same));
+    }
+    let report = report_of(path, rules, &board)?;
+    Ok(Arc::new(CheckedBoard::new(path, rules, board, report)))
+}
+
+/// What [`CopperCheck::run`] finds with no earlier check to reuse.
+#[cfg(test)]
 pub(super) fn findings_on(
     path: &Path,
     rules: &DrcRules,
@@ -93,9 +109,10 @@ pub(super) fn findings_on(
     after: &PcbBoard,
     copper: &BTreeSet<String>,
 ) -> CheckResult {
-    let after = report_of(path, rules, after)?;
-    let before = before.map(|board| report_of(path, rules, board));
-    Ok(edit_findings_of(&after, before, copper))
+    let (rules, before) = (rules.clone(), before.cloned());
+    CopperCheck::new(path, rules, before, after, copper.clone())
+        .run()
+        .found
 }
 
 /// The findings on `copper` of the check `after`, with the check `before`
@@ -103,13 +120,13 @@ pub(super) fn findings_on(
 /// partial ones whose novelty is uncertain (#4141), never losing them.
 pub(super) fn edit_findings_of(
     after: &CheckReport,
-    before: Option<Result<CheckReport, CheckFailure>>,
+    before: Option<Result<&CheckReport, CheckFailure>>,
     copper: &BTreeSet<String>,
 ) -> EditFindings {
     use signex_drc::edit_findings::{edit_check, edit_check_before_failed};
     match before {
         None => edit_check(None, after, copper),
-        Some(Ok(before)) => edit_check(Some(&before), after, copper),
+        Some(Ok(before)) => edit_check(Some(before), after, copper),
         Some(Err(failure)) => {
             let failed = signex_types::check::CoverageGap {
                 code: failure.code.to_string(),
@@ -153,6 +170,26 @@ pub(crate) struct CopperCheck {
     before: Option<PcbBoard>,
     after: PcbBoard,
     copper: BTreeSet<String>,
+    /// `after` is a dry run's preview: no edit starts from it.
+    dry_run: bool,
+    /// The checks kept of this board when the check started.
+    earlier: Vec<Arc<CheckedBoard>>,
+}
+
+/// What a [`CopperCheck`] found, and the checks it leaves for the next edit,
+/// newest first.
+struct Landed {
+    found: CheckResult,
+    checks: Vec<Arc<CheckedBoard>>,
+}
+
+impl Landed {
+    fn failed(failure: CheckFailure) -> Self {
+        Self {
+            found: Err(failure),
+            checks: Vec::new(),
+        }
+    }
 }
 
 impl CopperCheck {
@@ -169,12 +206,42 @@ impl CopperCheck {
             before,
             after: after.clone(),
             copper,
+            dry_run: false,
+            earlier: Vec::new(),
         }
     }
 
-    fn run(self) -> CheckResult {
-        let before = self.before.as_ref();
-        findings_on(&self.path, &self.rules, before, &self.after, &self.copper)
+    /// This check, of a dry run's preview when `dry_run`.
+    pub(super) fn of_dry_run(self, dry_run: bool) -> Self {
+        Self { dry_run, ..self }
+    }
+
+    /// The findings of the board after the edit that name its copper; with
+    /// a board before an edit that moved existing copper, only those that
+    /// board did not have. With what each check did not cover (#4141).
+    fn run(self) -> Landed {
+        let check = |board| checked(&self.path, &self.rules, board, &self.earlier);
+        let after = match check(self.after) {
+            Ok(after) => after,
+            Err(failure) => return Landed::failed(failure),
+        };
+        let before = self.before.map(check);
+        let report_before = (before.as_ref()).map(|before| match before {
+            Ok(before) => Ok(before.report()),
+            Err(failure) => Err(failure.clone()),
+        });
+        let found = Ok(edit_findings_of(
+            after.report(),
+            report_before,
+            &self.copper,
+        ));
+        let after = (!self.dry_run).then_some(after);
+        Landed {
+            found,
+            checks: (after.into_iter())
+                .chain(before.and_then(Result::ok))
+                .collect(),
+        }
     }
 }
 
@@ -194,6 +261,8 @@ pub(crate) enum CheckedAnswer {
 pub struct CopperChecked {
     pub(crate) ticket: u64,
     pub(crate) found: Arc<CheckResult>,
+    /// The checks it ran or reused, kept for the next edit (#4139).
+    pub(crate) checks: Vec<Arc<CheckedBoard>>,
 }
 
 /// The catalog id `id` of the command whose answer waits for a check, or
@@ -205,19 +274,24 @@ pub(super) fn checked_command(id: &str) -> Result<AppCommandId, Ran> {
 /// Start `check` off the UI thread for `edit`, which landed: its command
 /// waits on the ticket and is answered when the check lands.
 pub(super) fn start_check(app: &mut Signex, edit: CheckedEdit<'_>, check: CopperCheck) -> Ran {
+    let earlier = if crate::io_ports::cores::reuse_checks() {
+        app.document_state.edit_checks.of(&check.path)
+    } else {
+        Vec::new()
+    };
+    let check = CopperCheck { earlier, ..check };
     let ticket = app.owe_copper_check(edit);
     let task = Task::perform(
         crate::io_ports::worker::run_pure(move || check.run()),
-        move |found| {
-            let found = found
-                .map_err(|error| {
-                    let why = format!("the check did not finish: {error}");
-                    CheckFailure::new(CheckFailure::CHECK_FAILED, why)
-                })
-                .and_then(|found| found);
+        move |landed| {
+            let landed = landed.unwrap_or_else(|error| {
+                let why = format!("the check did not finish: {error}");
+                Landed::failed(CheckFailure::new(CheckFailure::CHECK_FAILED, why))
+            });
             let checked = CopperChecked {
                 ticket,
-                found: Arc::new(found),
+                found: Arc::new(landed.found),
+                checks: landed.checks,
             };
             Message::Agent(AgentMsg::CopperChecked(Box::new(checked)))
         },

@@ -199,6 +199,8 @@ fn a_dry_run_lists_what_its_route_would_make_and_changes_nothing() {
     assert!(short, "the short the route would make: {answer}");
     let after = app.document_state.pcb_board(&path).unwrap();
     assert_eq!(after.segments, before.segments, "nothing landed");
+    // #4139: the board it would leave is no edit's board before.
+    assert!(app.document_state.edit_checks.of(&path).is_empty());
 }
 
 #[test]

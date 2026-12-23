@@ -636,6 +636,9 @@ pub struct DocumentState {
     /// The board DRC run in flight and the last report (#2222); written
     /// through `state/pcb_drc.rs`.
     pub pcb_drc: crate::app::core::checks::drc::PcbDrc,
+    /// The last checks run for an edit's answer, reused as the next edit's
+    /// check before it (#4139).
+    pub(crate) edit_checks: crate::app::core::checks::edit_checks::EditChecks,
     /// Each open project's design reuse blocks, read or saved (#2410).
     pub(crate) reuse_blocks: crate::app::board_reuse::ReuseBlockStore,
     pub compiled_design: crate::app::core::compiled_design::CompiledDesigns,

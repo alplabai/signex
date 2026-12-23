@@ -157,6 +157,8 @@ fn note_copper_check_row(app: &mut Signex, ticket: u64, seq: u64) {
 }
 
 fn rekey_copper_checks(app: &mut Signex, old: &Path, new: &Path) {
+    // A report names the path it was made at, so it does not move.
+    app.document_state.edit_checks.forget(old);
     for owed in app.agent.owed_copper.values_mut() {
         if owed.board == old {
             owed.board = new.to_path_buf();
@@ -190,6 +192,7 @@ fn copper_check_landed(app: &mut Signex, checked: &CopperChecked) -> Task<Messag
             LogOutcome::Ok(None)
         }
         None => {
+            app.document_state.edit_checks.keep(&checked.checks);
             answer_landed_check(&mut answer, &shape, &checked.found);
             checked_row_outcome(&checked.found)
         }

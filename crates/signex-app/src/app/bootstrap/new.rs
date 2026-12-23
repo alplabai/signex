@@ -724,6 +724,7 @@ impl Signex {
                 // boot task loads them (`ErcMsg::UserDefaultLoaded`).
                 machine_rules: Default::default(),
                 pcb_drc: Default::default(),
+                edit_checks: Default::default(),
                 reuse_blocks: Default::default(),
                 compiled_design: Default::default(),
                 pending_git_commits: Vec::new(),

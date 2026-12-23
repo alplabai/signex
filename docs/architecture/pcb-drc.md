@@ -378,6 +378,15 @@ threads. A check borrows the helpers that are free and never waits for one.
 order before findings are kept, so the report is the same with any number of
 workers. `SIGNEX_DRC_WORKERS=1` runs each of the app's checks on one core.
 
+An edit that moves copper the board already had compares two checks: the
+board after it and the board before it. The app keeps the last two complete
+checks of an edit's answer (`core::checks::edit_checks`, #4139), each with
+the board and the compiled rules it was made from. A check is used again only
+when the path, the rules and the whole board are equal, so the board before
+an edit is usually not checked twice, also after an undo. An incomplete check
+and the board of a dry run are not kept, and a board's checks go when its tab
+closes or its file is renamed. `SIGNEX_DRC_REUSE=0` runs every check in full.
+
 ## In the app
 
 `run_drc` (command catalog, group PCB, enabled with a PCB document), the

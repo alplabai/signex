@@ -28,6 +28,18 @@ pub(crate) fn checks() -> &'static Cores {
     &CHECKS
 }
 
+/// Set to `0`, every check of an edit runs in full (#4139): the reference
+/// path the reused checks are compared with.
+const REUSE_ENV: &str = "SIGNEX_DRC_REUSE";
+
+static REUSE: LazyLock<bool> =
+    LazyLock::new(|| std::env::var(REUSE_ENV).map_or(true, |asked| asked != "0"));
+
+/// Whether an edit's check may use an earlier one of the same board.
+pub(crate) fn reuse_checks() -> bool {
+    *REUSE
+}
+
 /// A number of helper threads, lent out and given back.
 #[derive(Debug)]
 pub(crate) struct Cores {

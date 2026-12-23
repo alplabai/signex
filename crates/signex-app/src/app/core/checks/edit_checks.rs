@@ -1,0 +1,154 @@
+//! The last checks an edit's answer ran (#4139): the boards they checked and
+//! their complete reports. An edit that moves copper needs the report of the
+//! board before it, which is usually the board the edit before it left.
+//!
+//! A report is found by what it was made from, the board and the compiled
+//! rules, compared whole. A changed board or rule is another input, so a
+//! report never answers for a board it was not made from.
+
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use signex_drc::DrcRules;
+use signex_types::check::CheckReport;
+use signex_types::pcb::PcbBoard;
+
+/// The board before the last edit and the one after it: the first serves an
+/// edit made again after an undo, the second the next edit.
+const KEPT: usize = 2;
+
+/// A board, the rules it was checked with and the complete report.
+pub(crate) struct CheckedBoard {
+    path: PathBuf,
+    rules: DrcRules,
+    board: PcbBoard,
+    report: CheckReport,
+}
+
+/// The path only: a board and its report are too long for a log line.
+impl std::fmt::Debug for CheckedBoard {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CheckedBoard")
+            .field("path", &self.path)
+            .finish_non_exhaustive()
+    }
+}
+
+impl CheckedBoard {
+    pub(crate) fn new(path: &Path, rules: &DrcRules, board: PcbBoard, report: CheckReport) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            rules: rules.clone(),
+            board,
+            report,
+        }
+    }
+
+    /// Whether this is the check of `board` at `path` with `rules`.
+    pub(crate) fn is_of(&self, path: &Path, rules: &DrcRules, board: &PcbBoard) -> bool {
+        self.path == path && self.rules == *rules && self.board == *board
+    }
+
+    pub(crate) fn report(&self) -> &CheckReport {
+        &self.report
+    }
+
+    /// Whether the check covered the whole board: a partial report is no
+    /// baseline (#4141).
+    fn is_complete(&self) -> bool {
+        self.report.coverage_gaps().is_empty()
+    }
+}
+
+/// The newest [`KEPT`] checks, newest first.
+#[derive(Debug, Default)]
+pub struct EditChecks {
+    kept: VecDeque<Arc<CheckedBoard>>,
+}
+
+impl EditChecks {
+    /// The kept checks of the board at `path`, for a worker to look in.
+    pub(crate) fn of(&self, path: &Path) -> Vec<Arc<CheckedBoard>> {
+        (self.kept.iter())
+            .filter(|kept| kept.path == path)
+            .cloned()
+            .collect()
+    }
+
+    /// Keep the complete ones of `checks`, newest first, over the older.
+    pub(crate) fn keep(&mut self, checks: &[Arc<CheckedBoard>]) {
+        for check in checks.iter().rev().filter(|check| check.is_complete()) {
+            self.kept.retain(|kept| !Arc::ptr_eq(kept, check));
+            self.kept.push_front(Arc::clone(check));
+        }
+        self.kept.truncate(KEPT);
+    }
+
+    /// The board at `path` closed or moved: its checks go.
+    pub(crate) fn forget(&mut self, path: &Path) {
+        self.kept.retain(|kept| kept.path != path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn board(clearance: f64) -> PcbBoard {
+        serde_json::from_value(json!({
+            "uuid": uuid::Uuid::from_u128(1),
+            "setup": {"grid_size": 0.5, "trace_width": 0.25, "clearance": clearance}
+        }))
+        .expect("a board")
+    }
+
+    fn rules(board: &PcbBoard) -> DrcRules {
+        DrcRules::for_board(board, &[]).expect("rules")
+    }
+
+    fn check(path: &str, clearance: f64, warnings: Vec<String>) -> Arc<CheckedBoard> {
+        let board = board(clearance);
+        let rules = rules(&board);
+        let report = CheckReport::new("drc", vec![], vec![], vec![], warnings);
+        Arc::new(CheckedBoard::new(Path::new(path), &rules, board, report))
+    }
+
+    #[test]
+    fn a_check_is_of_its_own_board_rules_and_path_only() {
+        let kept = check("a", 0.2, vec![]);
+        let (same, other) = (board(0.2), board(0.3));
+        assert!(kept.is_of(Path::new("a"), &rules(&same), &same));
+        assert!(!kept.is_of(Path::new("a"), &rules(&same), &other));
+        assert!(!kept.is_of(Path::new("a"), &rules(&other), &same));
+        assert!(!kept.is_of(Path::new("b"), &rules(&same), &same));
+    }
+
+    #[test]
+    fn an_incomplete_check_is_not_kept() {
+        let mut checks = EditChecks::default();
+        checks.keep(&[check("a", 0.2, vec!["a pour was not filled".into()])]);
+        assert!(checks.of(Path::new("a")).is_empty());
+    }
+
+    #[test]
+    fn the_two_newest_checks_are_kept_until_their_board_is_forgotten() {
+        let (one, two, three) = (
+            check("a", 0.1, vec![]),
+            check("a", 0.2, vec![]),
+            check("b", 0.3, vec![]),
+        );
+        let mut checks = EditChecks::default();
+        checks.keep(&[Arc::clone(&two), Arc::clone(&one)]);
+        checks.keep(&[Arc::clone(&three), Arc::clone(&two)]);
+        let kept = checks.of(Path::new("a"));
+        assert_eq!(kept.len(), 1, "the oldest is gone");
+        assert!(Arc::ptr_eq(&kept[0], &two));
+
+        checks.forget(Path::new("a"));
+        assert!(checks.of(Path::new("a")).is_empty());
+        assert_eq!(checks.of(Path::new("b")).len(), 1);
+    }
+}
