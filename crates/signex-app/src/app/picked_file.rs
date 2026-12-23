@@ -112,9 +112,8 @@ impl PickedFile {
 
 /// The one branch for a picked file on a volume whose folders keep no
 /// stable identity (FAT, exFAT and some network shares on Windows): the
-/// direct write such an export has always had, kept until the maintainer
-/// decides whether it stays (write-ledger.md, "A picked file"). Refusing
-/// instead means deleting this function and its arm above.
+/// direct write such an export has always had, kept by maintainer decision
+/// of 2026-12-23 (write-ledger.md, "A picked file").
 fn write_on_volume_without_identity(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if std::fs::metadata(path).is_ok_and(|meta| !meta.is_file()) {
         return Err("it is not a regular file".into());
