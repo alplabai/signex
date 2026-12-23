@@ -193,6 +193,35 @@ fn a_board_with_a_failed_fill_is_refused_and_the_bar_names_the_pour() {
     assert!(shows(&app, &named), "the bar names the pour and why");
 }
 
+/// #4211: the same for a solid zone the geometry cannot hold; the bar names
+/// the zone and its layer.
+#[test]
+fn a_board_with_an_unconvertible_solid_zone_is_refused_and_the_bar_names_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut board = written_board();
+    let zone = uuid::Uuid::from_u128(0x4211);
+    board.zones = vec![
+        serde_json::from_value(serde_json::json!({
+            "uuid": zone, "net": 1, "layer": "TopCopper", "fill_type": "solid",
+            "outline": [{"x": 1.0, "y": 1.0}, {"x": 9.0, "y": 1.0}, {"x": 2_000_000.0, "y": 9.0}],
+        }))
+        .expect("a zone"),
+    ];
+    let path = save_board(dir.path(), &board);
+    let mut app = app_with_package(dir.path());
+    send(&mut app, CompareMsg::Requested);
+    let job = compare(&app).job;
+    let result = run_against(&app, &path);
+    assert!(matches!(
+        result,
+        Err(CompareFailure::ZoneOutlinesFailed { .. })
+    ));
+    send(&mut app, CompareMsg::Compared { job, result });
+    assert!(compare(&app).comparison.is_none(), "nothing compared");
+    let named = format!("zone {zone} on L1 (Top): its outline has a corner");
+    assert!(shows(&app, &named), "the bar names the zone and its layer");
+}
+
 /// Mockup row 193d: the bar and the board row appear once the board is read
 /// and compared; the first row is picked; the mask and paste chip is off.
 #[test]

@@ -161,6 +161,7 @@ bash scripts/check_ambient_origin.sh  # agent.origin / agent.serving touches and
 bash scripts/check_projector_writes.sh # app/projector writes no core state and calls no wrapper (needs ast-grep, jq)
 bash scripts/check_core_outside_writes.sh # writes to the slice 4 field groups from outside the core match scripts/core-outside-writes.txt (needs ast-grep, jq)
 bash scripts/check_seam_tab_reads.sh  # tabs / active_tab uses in the seam modules match scripts/seam-tab-reads-baseline.txt (needs ast-grep, jq)
+bash scripts/check_wrapper_call_sites.sh # call sites of the edit-tail and slice 6 load wrappers match scripts/wrapper-call-sites-baseline.txt, may only fall; the 5b/5c load wrappers have their own number in scripts/wrapper-call-sites-io-baseline.txt (needs ast-grep, jq)
 bash scripts/check_document_load_seam.sh # only the load wrappers call app/state/document_load (needs ast-grep, jq)
 bash scripts/check_test_mod_cfg.sh    # every mod that loads a test-named file (`*_tests.rs`, `tests/`, `test_support.rs`, `test_adapter/`) is under a test cfg (needs ast-grep, jq)
 bash scripts/changelog_assemble.sh --check   # changelog.d fragments
@@ -463,8 +464,8 @@ In short:
   `ci:macos`, not on trunk pushes; `check · macos-latest` still runs on every
   PR. When a PR touches platform code (window chrome, keymaps, file paths,
   `cfg(target_os)` code), add the label, then "Re-run all jobs" (or push).
-- PRs merge through the **merge queue**, which squashes: one logical change,
-  one commit.
+- PRs are **squash-merged directly** (there is no merge queue): one logical
+  change, one commit.
 - A merge waits until the trunk run of the previous merge has finished
   green, so a red trunk is always traced to one merge (#3337).
 
