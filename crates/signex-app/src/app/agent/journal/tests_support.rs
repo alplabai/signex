@@ -135,14 +135,11 @@ pub(crate) fn sink_bytes(path: &Path) -> Result<Option<Vec<u8>>, String> {
         Reply, StoreKey,
     };
     let name = path.file_name().and_then(|name| name.to_str());
-    let kind = [
-        JournalKind::Edits,
-        JournalKind::Access,
-        JournalKind::Admission,
-    ]
-    .into_iter()
-    .find(|kind| Some(kind.file_name()) == name)
-    .ok_or_else(|| format!("{} is not a journal path", path.display()))?;
+    let journal = [Journal::Edits, Journal::Access, Journal::Admission]
+        .into_iter()
+        .find(|journal| Some(journal.file_name()) == name)
+        .ok_or_else(|| format!("{} is not a journal path", path.display()))?;
+    let kind: JournalKind = journal.kind();
     let dir = path
         .parent()
         .and_then(Path::parent)
@@ -171,7 +168,7 @@ pub(crate) fn sink_bytes(path: &Path) -> Result<Option<Vec<u8>>, String> {
     done.map_err(|_| "the read was lost".to_string())?
         .map_err(|failure| {
             let why = super::said::read_failure_words(&failure);
-            format!("cannot read {}: {why}", path.display())
+            super::said::unread(Path::new(dir), journal, &why)
         })
 }
 

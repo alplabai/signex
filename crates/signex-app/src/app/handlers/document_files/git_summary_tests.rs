@@ -291,6 +291,29 @@ fn a_damaged_journal_does_not_stop_the_save() {
     );
 }
 
+/// The line that says why the summary was left out keeps the journal's
+/// path whole, in a folder whose name carries it past the 160-byte cut of
+/// a plain warning.
+#[test]
+fn the_summary_left_out_for_an_unreadable_journal_names_its_path_whole() {
+    let dir = tempfile::Builder::new()
+        .prefix(&"a-project-folder-with-a-long-name-".repeat(3))
+        .tempdir()
+        .unwrap();
+    let mut app = git_app(dir.path(), true);
+    let journal = dir.path().join(".signex").join(Journal::Edits.file_name());
+    std::fs::create_dir_all(&journal).unwrap();
+
+    save(&mut app, dir.path(), "a.snxsch", "Save A");
+
+    assert_eq!(messages(dir.path()), ["Save A"]);
+    assert!(
+        crate::diagnostics::said_whole(&journal, "without the agent edit summary"),
+        "Messages names {} whole",
+        journal.display()
+    );
+}
+
 /// Whether Messages said, since `before`, that a commit was made without
 /// its summary, in a line holding `text` (a line is cut at 160 bytes, so
 /// a long temporary path is not looked for).

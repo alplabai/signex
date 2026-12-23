@@ -231,8 +231,10 @@ pub fn message_with_agent_summary<E: Display>(
     let report = match read() {
         Ok(bytes) => report::<EditEntry>(bytes.as_deref()),
         Err(error) => {
-            warn(format!(
-                "The commit of {} was made without the agent edit summary: {error}",
+            // Kept whole: the journal's path comes last, past the cut of a
+            // plain warning line.
+            crate::diagnostics::log_worded_warning(format!(
+                "[git] The commit of {} was made without the agent edit summary: {error}",
                 rel_path.display()
             ));
             return message.to_string();
