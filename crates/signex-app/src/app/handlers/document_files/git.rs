@@ -260,7 +260,8 @@ fn queue_project_git_commit(
         return;
     }
     let project_root = std::path::PathBuf::from(&project.data.dir);
-    let summarise_agent_edits = with_summary && project.data.agent_journal.summarise_in_commit;
+    let summary =
+        (with_summary && project.data.agent_journal.summarise_in_commit).then_some(project.id);
     let Some(rel_path) = Signex::path_in_project(project, file_path) else {
         return;
     };
@@ -314,7 +315,7 @@ fn queue_project_git_commit(
         if replace_message {
             queued.message = default_message.to_string();
             // The message and its summary go together.
-            queued.summarise_agent_edits = summarise_agent_edits;
+            queued.summary = summary;
         }
         queued.content = content_bytes;
         if removed_rel_path.is_some() {
@@ -337,7 +338,7 @@ fn queue_project_git_commit(
             removed_rel_path,
             message: default_message.to_string(),
             content: content_bytes,
-            summarise_agent_edits,
+            summary,
         });
 }
 
@@ -360,31 +361,45 @@ fn path_in_project(
 }
 
 fn drain_pending_git_commits(app: &mut Signex) -> iced::Task<crate::app::Message> {
+    app.forget_unused_closing_reads();
     if app.document_state.pending_git_commits.is_empty() {
         return iced::Task::none();
     }
     let queued = std::mem::take(&mut app.document_state.pending_git_commits);
-    let mut drained: Vec<crate::app::state::PendingGitCommit> = Vec::new();
+    let mut drained = Vec::new();
+    // A repository whose commit waits for its summary's journal keeps its
+    // later commits queued too, so they run in order.
+    let mut waiting = std::collections::HashSet::new();
     for pending in queued {
-        if app
-            .document_state
-            .active_git_repos
-            .insert(pending.project_root.clone())
-        {
-            drained.push(pending);
-        } else {
-            app.document_state.pending_git_commits.push(pending);
+        let root = pending.project_root.clone();
+        let is_free =
+            !waiting.contains(&root) && !app.document_state.active_git_repos.contains(&root);
+        // `None` while it waits; else its summary's read, if it has one.
+        let started = is_free
+            .then(|| match pending.summary {
+                Some(project) => app.summary_read(project, &root).map(Some),
+                None => Some(None),
+            })
+            .flatten();
+        match started {
+            Some(summary) => {
+                app.document_state.active_git_repos.insert(root);
+                drained.push((pending, summary));
+            }
+            None => {
+                waiting.insert(root);
+                app.document_state.pending_git_commits.push(pending);
+            }
         }
     }
     let tasks: Vec<iced::Task<crate::app::Message>> = drained
             .into_iter()
-            .map(|pending| {
+            .map(|(pending, summary)| {
                 let project_root = pending.project_root.clone();
                 let rel_path = pending.rel_path.clone();
                 let removed_rel_path = pending.removed_rel_path.clone();
                 let message = pending.message.clone();
                 let content = pending.content.clone();
-                let summarise = pending.summarise_agent_edits;
                 let journal = app.agent.journal.mark(&project_root);
                 let response_root = project_root.clone();
                 let response_rel = rel_path.clone();
@@ -404,16 +419,16 @@ fn drain_pending_git_commits(app: &mut Signex) -> iced::Task<crate::app::Message
                                 )),
                             })?;
                             // Agent edits in the body: docs/AGENT_JOURNALS.md, "Commit message summary".
-                            let message = if summarise {
-                                crate::app::agent::journal::summary::message_with_agent_summary(
+                            let message = match summary {
+                                Some(read) => crate::app::agent::journal::summary::message_with_agent_summary(
                                     &project_root,
                                     &rel_path,
                                     &message,
                                     adapter.last_commit_time_for(&rel_path),
                                     &journal,
-                                )
-                            } else {
-                                message
+                                    || read.read(),
+                                ),
+                                None => message,
                             };
                             let committed = match (&removed_rel_path, &content) {
                                 (Some(removed), _) => {

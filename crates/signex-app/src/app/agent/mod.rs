@@ -132,13 +132,26 @@ pub enum AgentMsg {
     /// project instance whose queue drained, `None` for a write no queue
     /// task made (a close, the quit, a line refused before it was queued).
     /// `owner` is the project instance whose lines these are, `None` when
-    /// no one instance's (the quit, a line of a project not open).
+    /// no one instance's (the quit, a line of a project not open). `kept`,
+    /// a close's ticket for its failures kept in the journal gate: said
+    /// here only while kept, as a quit that ran first said them.
     JournalDrained {
         project: std::path::PathBuf,
         queue: Option<crate::app::ProjectId>,
         owner: Option<crate::app::ProjectId>,
         lane: journal::Lane,
         failures: Vec<String>,
+        kept: Option<u64>,
+    },
+    /// A close's flush of project instance `owner` (folder `project`)
+    /// could not write some admission lines: `failures`, said in the
+    /// window each once per failure run of the project (#4224), while
+    /// still `kept` (see `JournalDrained`).
+    AdmissionJournalFlushedAtClose {
+        project: std::path::PathBuf,
+        owner: crate::app::ProjectId,
+        failures: Vec<String>,
+        kept: Option<u64>,
     },
 }
 

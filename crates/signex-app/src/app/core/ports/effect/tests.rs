@@ -50,6 +50,19 @@ impl StoreRoots for AnyRoots {
 /// sees it fail.
 pub(crate) struct NoJournal;
 
+impl signex_io::JournalReader for NoJournal {
+    fn read(
+        &self,
+        _scope: &EffectScope,
+        _read: signex_io::JournalRead,
+        reply: Reply<signex_io::JournalReadOutcome>,
+    ) {
+        reply.send(Err(signex_io::Failure::Io(
+            "no journal in this test".into(),
+        )));
+    }
+}
+
 impl signex_io::JournalSink for NoJournal {
     fn append(
         &self,
@@ -72,7 +85,8 @@ fn ports_with(
         PortSet::default()
             .with_document_store(document_store)
             .with_store_roots(Box::new(AnyRoots))
-            .with_journal_sink(Box::new(NoJournal)),
+            .with_journal_sink(Box::new(NoJournal))
+            .with_journal_reader(Box::new(NoJournal)),
     )
     .expect("every required port is given");
     ports.probe = probe;
@@ -195,6 +209,7 @@ enum Seen {
     Artifact(ArtifactOutcome),
     Placed(ProbeOutcome),
     Journaled(signex_io::JournalOutcome),
+    JournalRead(signex_io::JournalReadOutcome),
     Lost,
 }
 
@@ -255,6 +270,7 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             Ok(EffectResult::ArtifactWritten(outcome)) => Seen::Artifact(outcome),
             Ok(EffectResult::ArtifactProbed(outcome)) => Seen::Placed(outcome),
             Ok(EffectResult::JournalAppended(outcome)) => Seen::Journaled(outcome),
+            Ok(EffectResult::JournalRead(outcome)) => Seen::JournalRead(outcome),
             Err(Lost) => Seen::Lost,
         };
         sink.lock().expect("seen lock").push(seen);
@@ -306,6 +322,15 @@ fn a_set_without_a_required_port_is_refused_at_install() {
     assert_eq!(
         InstalledPorts::install(no_journal).err(),
         Some(MissingPort(RequiredPort::JournalSink))
+    );
+    let (store, _) = TestStore::new(StoreAnswer::Written);
+    let no_reader = PortSet::default()
+        .with_document_store(Box::new(store))
+        .with_store_roots(Box::new(AnyRoots))
+        .with_journal_sink(Box::new(NoJournal));
+    assert_eq!(
+        InstalledPorts::install(no_reader).err(),
+        Some(MissingPort(RequiredPort::JournalReader))
     );
     assert!(InstalledPorts::install(PortSet::default()).is_err());
 }
@@ -727,7 +752,8 @@ fn sink_ports() -> InstalledPorts {
             .with_document_store(Box::new(store))
             .with_store_roots(Box::new(AnyRoots))
             .with_artifact_sink(Box::new(TestSink))
-            .with_journal_sink(Box::new(NoJournal)),
+            .with_journal_sink(Box::new(NoJournal))
+            .with_journal_reader(Box::new(NoJournal)),
     )
     .expect("every required port is given")
 }

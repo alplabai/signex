@@ -72,6 +72,17 @@ pub(crate) struct AgentState {
     /// How long a folder rename waits for its project's journal writes in
     /// flight before it is refused (a test shortens it).
     pub(crate) rename_journal_wait: std::time::Duration,
+    /// How long a project's close waits for its journal writes and the
+    /// summary read it makes (a test shortens it).
+    pub(crate) close_journal_wait: std::time::Duration,
+    /// How long the quit waits for the journal in total, counted from when
+    /// its journal step runs (a test shortens it).
+    pub(crate) quit_journal_wait: std::time::Duration,
+    /// The read a project's close makes of its edit journal for the
+    /// commits that want a summary, by project: made for a commit running
+    /// or queued, dropped once none uses it.
+    pub(crate) closing_reads:
+        std::collections::HashMap<crate::app::ProjectId, super::journal::summary_read::ClosingRead>,
     /// The lines not written since they were last said: the folder, the
     /// project instance (none for a project not open), the lane and the
     /// Messages line.
@@ -201,7 +212,10 @@ impl AgentState {
             admission_journal,
             journal_waiting: std::collections::HashMap::new(),
             journal_binds_running: std::collections::HashSet::new(),
-            rename_journal_wait: super::journal::queue::CLOSE_WAIT,
+            rename_journal_wait: super::journal::flush::CLOSE_WAIT,
+            close_journal_wait: super::journal::flush::CLOSE_WAIT,
+            quit_journal_wait: super::journal::flush::QUIT_WAIT,
+            closing_reads: std::collections::HashMap::new(),
             journal_refused: Vec::new(),
             grants_seen: std::collections::BTreeMap::new(),
             connections: std::collections::BTreeMap::new(),
