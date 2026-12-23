@@ -123,7 +123,8 @@ fn job_run_validated(app: &mut Signex, run: u64, outcome: ValidateOutcome) -> Ta
     match decision {
         ValidateDecision::Ask => {
             job.stage = RunStage::Asking;
-            Task::none()
+            let project = job.project;
+            app.release_after_runs(project)
         }
         ValidateDecision::Stop => app.stop_job_run(run, AT_VALIDATE, policy_stop_reason(&summary)),
         ValidateDecision::Continue => app.generate_next_output(run),

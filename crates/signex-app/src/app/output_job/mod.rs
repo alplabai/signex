@@ -47,6 +47,8 @@ mod tab_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod trigger_sink_tests;
+#[cfg(test)]
 mod view_tests;
 
 use std::path::PathBuf;

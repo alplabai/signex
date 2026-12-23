@@ -11,7 +11,7 @@ use signex_i18n::{RenderTranslatable, Translatable, ids};
 use signex_types::output_job::{AT_PACKAGE, RunRecord, RunResult, RunTrigger, stopped_text};
 
 use super::package::Packaged;
-use super::person_package::{PackageWork, admit_person_package, by_person};
+use super::package_work::admit_package;
 use super::{JobRun, NodeState, RunMsg, RunStage, Stopped};
 use crate::app::agent::WaitingCommand;
 use crate::app::command::CommandOutcome;
@@ -130,12 +130,15 @@ fn package_job_run(app: &mut Signex, run: u64) -> Task<Message> {
     job.package = NodeState::Running;
     let files = std::mem::take(&mut job.built);
     let layout = job.layout.clone();
-    let work = match by_person(job.trigger, job.waiting.is_some()) {
-        true => match admit_person_package(app, &layout) {
-            Ok(work) => work,
-            Err(why) => return app.job_run_packaged(run, Err(why)),
-        },
-        false => PackageWork::Local,
+    let at_close = job.admitted_at_close.take();
+    let admitted = at_close.or_else(|| {
+        let job = app.output_jobs().runs.get(run)?;
+        Some(admit_package(app, job))
+    });
+    let work = match admitted {
+        Some(Ok(work)) => work,
+        Some(Err(why)) => return app.job_run_packaged(run, Err(why)),
+        None => return Task::none(),
     };
     Task::perform(
         crate::app::path_op_jobs::run_blocking(move || work.write(&layout, files)),
@@ -221,6 +224,7 @@ fn end_job_run(app: &mut Signex, run: u64) -> Task<Message> {
     let job_path = job.job.clone();
     let waiting = job.waiting.take();
     let trigger = job.trigger;
+    let project = job.project;
     let record = record_of(job);
     // Only a finished run brings its outputs up to date: a run that stopped
     // part-way may have written only some files of an output.
@@ -241,7 +245,7 @@ fn end_job_run(app: &mut Signex, run: u64) -> Task<Message> {
     app.end_project_write(&job_path);
     app.note_job_outputs_written(&job_path, &current);
     app.show_run_end(&job_path, result.is_ok());
-    let mut tasks = Vec::new();
+    let mut tasks = vec![app.release_after_runs(project)];
     if waiting.is_none() && trigger != RunTrigger::Command {
         tasks.push(app.record_job_run(&job_path, record));
     }

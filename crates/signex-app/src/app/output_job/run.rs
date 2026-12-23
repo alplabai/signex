@@ -14,11 +14,13 @@ use super::write::JobReport;
 use super::{JobRead, OutputJobMsg};
 use crate::app::agent::WaitingCommand;
 use crate::app::output_job::file::read_output_job;
+use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
 /// The project a job belongs to and the open sheet its outputs are built
 /// from.
 pub(super) struct JobScope {
+    pub(super) project: ProjectId,
     pub(super) project_dir: PathBuf,
     /// The project's file name, which names the default files.
     pub(super) stem: String,
@@ -136,6 +138,7 @@ fn output_job_scope(app: &Signex, job: &Path) -> Result<JobScope, String> {
         .map(|stem| stem.to_string_lossy().into_owned())
         .unwrap_or_else(|| project.data.name.clone());
     Ok(JobScope {
+        project: id,
         project_dir: project.dir().to_path_buf(),
         stem,
         rev: signex_types::output_job::project_revision(&project.data.parameters),

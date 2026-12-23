@@ -6,13 +6,16 @@
 //! flow the tab shows (`view/flow.rs`). Rules: docs/OUTPUT_JOBS.md, "Runs".
 
 mod clear_disk;
+mod closing;
 mod disk;
 mod finish;
 mod package;
-mod person_package;
+mod package_work;
 mod sink_disk;
 mod stages;
 mod start;
+#[cfg(test)]
+mod test_package;
 mod validate;
 mod written;
 
@@ -22,27 +25,24 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use iced::Task;
+use signex_i18n::Translatable;
 use signex_types::output_job::{OnErrors, OnWarnings, OutputGroup, OutputKind, RunTrigger};
-
-/// Package as the app runs it, for the test that runs the same refusal cases
-/// through `signex-batch` (`handlers/menu/export/tests/batch_parity/package.rs`).
-#[cfg(test)]
-pub(crate) fn package_for_parity(
-    layout: &Layout,
-    files: Vec<crate::app::handlers::menu::export::job_outputs::JobFile>,
-) -> Result<Packaged, signex_i18n::Translatable> {
-    package::write_package(&disk::LocalDisk, &disk::LocalDisk, layout, files)
-}
 
 pub use package::Packaged;
 pub use signex_types::output_job::ValidateOutcome;
 pub use start::StartRun;
+#[cfg(test)]
+pub(crate) use test_package::package_for_parity;
 pub(crate) use validate::ChecksJob;
+
+use closing::HeldRelease;
+use package_work::PackageWork;
 
 use super::write::JobReport;
 use crate::app::agent::WaitingCommand;
 use crate::app::handlers::menu::export::job_outputs::{JobFile, JobWork};
 use crate::app::output_job::file::RecordWrite;
+use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 use crate::persist::ContentHash;
 
@@ -116,6 +116,8 @@ pub(crate) struct Layout {
 pub struct JobRun {
     pub id: u64,
     pub job: PathBuf,
+    /// The project of the job, open or closed since.
+    pub project: ProjectId,
     pub profile: Option<String>,
     pub variant: String,
     pub trigger: RunTrigger,
@@ -142,6 +144,9 @@ pub struct JobRun {
     pub(crate) built: Vec<JobFile>,
     pub(crate) checks_job: Option<ChecksJob>,
     pub(crate) waiting: Option<WaitingCommand>,
+    /// The package's admission, taken when the project closed before the
+    /// run came to package (`closing.rs`).
+    pub(crate) admitted_at_close: Option<Result<PackageWork, Translatable>>,
 }
 
 impl JobRun {
@@ -186,6 +191,8 @@ impl JobRun {
 pub struct RunBook {
     next: u64,
     runs: BTreeMap<u64, JobRun>,
+    /// Closed projects' folders, released when their last run ended.
+    held: Vec<HeldRelease>,
 }
 
 impl RunBook {
@@ -251,8 +258,11 @@ pub enum RunMsg {
     /// Every file was written, or why none was.
     Packaged {
         run: u64,
-        result: Arc<Result<Packaged, signex_i18n::Translatable>>,
+        result: Arc<Result<Packaged, Translatable>>,
     },
+    /// The journal lines of a closed project were written: its folder is
+    /// released once its last run ended.
+    CloseFlushed { project: ProjectId },
     /// The run was kept in its job file's history, or why not: the
     /// fingerprints of the file before and after the record was added. A
     /// plain pair keeps the crate-private `RecordWrite` out of this message.
@@ -284,6 +294,7 @@ fn dispatch_job_run_message(app: &mut Signex, msg: RunMsg) -> Task<Message> {
             app.job_output_built(run, node, Arc::unwrap_or_clone(result))
         }
         RunMsg::Packaged { run, result } => app.job_run_packaged(run, Arc::unwrap_or_clone(result)),
+        RunMsg::CloseFlushed { project } => app.close_flushed(project),
         RunMsg::Recorded { job, result } => {
             let result = result.map(|(before, after)| RecordWrite { before, after });
             app.output_job_recorded(job, result)

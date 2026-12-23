@@ -179,6 +179,7 @@ fn prepare_job_run(app: &mut Signex, start: &StartRun) -> Result<JobRun, String>
     Ok(JobRun {
         id,
         job: job_path.clone(),
+        project: scope.project,
         profile: run_plan.profile.clone(),
         variant: variant.clone(),
         trigger: start.trigger,
@@ -218,6 +219,7 @@ fn prepare_job_run(app: &mut Signex, start: &StartRun) -> Result<JobRun, String>
         built: Vec::new(),
         checks_job,
         waiting: None,
+        admitted_at_close: None,
     })
 }
 

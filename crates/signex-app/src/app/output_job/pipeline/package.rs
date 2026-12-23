@@ -8,10 +8,9 @@
 //! untrusted (#3247): every folder a file goes in, and the zip's, stays
 //! inside the project folder, links followed, and Clear never touches a
 //! folder that holds the project's own content. Rules: docs/OUTPUT_JOBS.md,
-//! "Package". Every probe, folder and file goes through a [`PackageDisk`]:
-//! the `ArtifactSink` for a person's run, the direct file system for the
-//! rest (`disk.rs`); Clear and the written-files list use the direct file
-//! system on both.
+//! "Package". Every probe, folder and file goes through the `ArtifactSink`
+//! ([`SinkDisk`]); Clear and the written-files list use the direct file
+//! system (`disk.rs`).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -26,7 +25,8 @@ use signex_types::output_job::{
 
 use super::Layout;
 use super::clear_disk::{ClearDisk, ClearStep, Seen};
-use super::disk::{PackageDisk, io_failed};
+use super::disk::io_failed;
+use super::sink_disk::SinkDisk;
 use super::written::WrittenList;
 use crate::app::handlers::menu::export::job_outputs::JobFile;
 use crate::app::output_job::write::WrittenOutput;
@@ -63,7 +63,7 @@ struct Placed {
 /// `name-3`, ... that does not exist, so a second run on the same day never
 /// writes into the first one's folder. `name` must be one plain name.
 fn release_folder(
-    disk: &dyn PackageDisk,
+    disk: &SinkDisk<'_, '_>,
     base: &Path,
     name: &str,
 ) -> Result<PathBuf, Translatable> {
@@ -116,7 +116,7 @@ fn place(layout: &Layout, files: Vec<JobFile>) -> Result<Vec<Placed>, Translatab
 /// `clear_disk`. Every name and folder is checked, and the zip built, before
 /// anything is written.
 pub(super) fn write_package(
-    disk: &dyn PackageDisk,
+    disk: &SinkDisk<'_, '_>,
     clear_disk: &dyn ClearDisk,
     layout: &Layout,
     files: Vec<JobFile>,
@@ -261,7 +261,7 @@ pub(super) fn write_package(
 
 /// Write one placed file at `path`, its folder made and checked first.
 fn write_placed(
-    disk: &dyn PackageDisk,
+    disk: &SinkDisk<'_, '_>,
     path: &Path,
     project: &Path,
     shown: &str,
@@ -323,7 +323,7 @@ fn stopped_after(
 /// see, such as the 8.3 short name `GIT~1` of a `.git` gitfile on Windows,
 /// or a link to the project file (#3247). Nothing on disk: `Ok`.
 fn real_name_writable(
-    disk: &dyn PackageDisk,
+    disk: &SinkDisk<'_, '_>,
     path: &Path,
     shown: &str,
 ) -> Result<(), Translatable> {
@@ -346,7 +346,7 @@ fn real_name_writable(
 /// refused as the name `.git` is, so no output replaces `.git/HEAD`, and no
 /// output replaces a placed image in `assets` (#3247). Checked before
 /// anything is written and again after a folder is made.
-fn writable(disk: &dyn PackageDisk, folder: &Path, project: &Path) -> Result<(), Translatable> {
+fn writable(disk: &SinkDisk<'_, '_>, folder: &Path, project: &Path) -> Result<(), Translatable> {
     disk.confined(folder, project)?;
     disk.refuse_owned_folder(folder, project)
 }
@@ -360,7 +360,7 @@ struct BuiltZip {
 }
 
 impl BuiltZip {
-    fn write(self, disk: &dyn PackageDisk) -> Result<String, Translatable> {
+    fn write(self, disk: &SinkDisk<'_, '_>) -> Result<String, Translatable> {
         real_name_writable(disk, &self.path, &self.name)?;
         disk.write(&self.path, &self.file)?;
         Ok(self.name)
@@ -372,7 +372,7 @@ impl BuiltZip {
 /// folder, or inside it when the folder is the job's own: beside it would be
 /// outside the job's folder (#3247).
 fn build_zip(
-    disk: &dyn PackageDisk,
+    disk: &SinkDisk<'_, '_>,
     folder: &Path,
     layout: &Layout,
     placed: &[Placed],

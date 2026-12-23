@@ -1,9 +1,9 @@
-//! A person's package run on the new path (IO grant series S3): every probe,
+//! The disk a package is written through (IO grant series S3): every probe,
 //! folder and file goes `Effect::issue` → `perform` → `ArtifactSink` through
-//! the run's [`Performer`], under the one stamp admission gave the person's
+//! the run's [`Performer`], under the one stamp admission gave the run's
 //! `run_output_job` (ADR-0006, "The effect contract (N10)", the temporary
 //! deviation). Nothing here touches the file system itself, and nothing is
-//! asked of the sink outside the run's write bound (`person_package.rs`):
+//! asked of the sink outside the run's write bound (`package_work.rs`):
 //! the project folder is never probed, it is known by its bound root key.
 //! A place counts only when the sink places it under that very root key,
 //! and, links followed, inside where the run's folder really lies:
@@ -18,9 +18,7 @@ use signex_i18n::{Translatable, ids};
 use signex_io::{ArtifactWrite, Failure, PlaceKind, Placement, StoreKey};
 use signex_types::output_job::release_candidates;
 
-use super::disk::{
-    PackageDisk, io_failed, is_a_folder, outside_project, owned_folder_refusal, read_failed,
-};
+use super::disk::{io_failed, is_a_folder, outside_project, owned_folder_refusal, read_failed};
 use crate::app::core::ports::effect::{Effect, EffectResult, NotPerformed, Performer};
 use crate::app::handlers::menu::export::job_outputs::JobFile;
 use crate::app::root_binding::folder_key;
@@ -208,14 +206,19 @@ impl SinkDisk<'_, '_> {
         }
         self.placement(path).ok().map(|placed| below_of(&placed))
     }
-}
 
-impl PackageDisk for SinkDisk<'_, '_> {
-    fn refuse_owned_folder(&self, folder: &Path, project: &Path) -> Result<(), Translatable> {
+    /// `Err` unless `folder`, links followed, lies below the real project
+    /// folder `project` and in no folder of its own content.
+    pub(super) fn refuse_owned_folder(
+        &self,
+        folder: &Path,
+        project: &Path,
+    ) -> Result<(), Translatable> {
         owned_folder_refusal(folder, self.real_below(folder, project))
     }
 
-    fn confined(&self, folder: &Path, project: &Path) -> Result<(), Translatable> {
+    /// `Err` unless `folder`, links followed, is inside `project`.
+    pub(super) fn confined(&self, folder: &Path, project: &Path) -> Result<(), Translatable> {
         if project != self.project {
             return Err(outside_project(folder, project));
         }
@@ -230,10 +233,11 @@ impl PackageDisk for SinkDisk<'_, '_> {
         }
     }
 
-    fn first_free(&self, base: &Path, name: &str) -> Option<PathBuf> {
+    /// The first release folder for `name` in `base` where nothing is.
+    pub(super) fn first_free(&self, base: &Path, name: &str) -> Option<PathBuf> {
         // Free only where the sink names nothing: a place it refuses (a link
-        // out of the project, a dangling link) is taken, as `exists()` takes
-        // a link, and the next name is tried.
+        // out of the project, a dangling link) is taken, and the next name
+        // is tried.
         let mut candidates = release_candidates(name).map(|candidate| base.join(candidate));
         candidates.find(|candidate| {
             self.placement(candidate)
@@ -241,10 +245,11 @@ impl PackageDisk for SinkDisk<'_, '_> {
         })
     }
 
-    /// A link at the name is refused here, in the check before the first
-    /// output is written, so a link found there writes no output at all
-    /// (maintainer decision B, 2026-12-19).
-    fn real_name(&self, path: &Path) -> Result<Option<PathBuf>, Translatable> {
+    /// The real place of what is at `path`, links followed; `None` when
+    /// nothing is there. A link at the name is refused here, in the check
+    /// before the first output is written, so a link found there writes no
+    /// output at all (maintainer decision B, 2026-12-19).
+    pub(super) fn real_name(&self, path: &Path) -> Result<Option<PathBuf>, Translatable> {
         match self.output_placement(path) {
             Err(NotPlaced::Failed(Failure::LinkAtName)) => Err(link_at_name(path)),
             Ok(placed) if placed.kind == PlaceKind::Nothing => Ok(None),
@@ -253,7 +258,9 @@ impl PackageDisk for SinkDisk<'_, '_> {
         }
     }
 
-    fn refuse_folder(&self, path: &Path) -> Result<(), Translatable> {
+    /// `Err` naming `path` when a folder is at it, links followed, where a
+    /// file goes.
+    pub(super) fn refuse_folder(&self, path: &Path) -> Result<(), Translatable> {
         if self
             .placement(path)
             .is_ok_and(|placed| placed.kind == PlaceKind::Folder)
@@ -263,13 +270,15 @@ impl PackageDisk for SinkDisk<'_, '_> {
         Ok(())
     }
 
-    fn make_folders(&self, folder: &Path) -> Result<(), Translatable> {
+    /// Make `folder` and the missing folders above it.
+    pub(super) fn make_folders(&self, folder: &Path) -> Result<(), Translatable> {
         let failed = |why: String| io_failed(ids::OUTPUT_JOB_PACKAGE_FOLDER_FAILED, folder, &why);
         let key = folder_key(folder).ok_or_else(|| failed(unnamed()))?;
         self.land(Effect::MakeArtifactFolder(key)).map_err(failed)
     }
 
-    fn write(&self, path: &Path, file: &JobFile) -> Result<(), Translatable> {
+    /// Write `file`'s bytes at `path` crash-safely, replacing a file there.
+    pub(super) fn write(&self, path: &Path, file: &JobFile) -> Result<(), Translatable> {
         let failed = |why: String| io_failed(ids::OUTPUT_JOB_PACKAGE_WRITE_FAILED, path, &why);
         let key = folder_key(path).ok_or_else(|| failed(unnamed()))?;
         self.land(Effect::WriteArtifact(ArtifactWrite {
