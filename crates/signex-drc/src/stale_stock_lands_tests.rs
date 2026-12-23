@@ -1,8 +1,9 @@
 //! #4244: a footprint that still has one of the eight stock lands drawn
 //! mirrored before 0.0.2 gets a caution naming it, on either side and at
-//! any rotation. A land edited by hand, the redrawn 0.0.2 land and another
-//! footprint name are quiet. The caution leaves the run clean and Validate
-//! passing.
+//! any rotation, and under a copy's name. A pad resized or turned by hand
+//! is still found; a pad moved, added, removed or renumbered, the redrawn
+//! 0.0.2 land and another footprint name are quiet. The caution leaves the
+//! run clean and Validate passing.
 
 use std::collections::BTreeMap;
 
@@ -29,14 +30,17 @@ fn land_pad(n: u128, number: &str, at: (f64, f64), size: (f64, f64)) -> Pad {
     }
 }
 
-/// U1 named `name`, with the pads of the old land `name` as the 0.0.1 file
-/// drew them.
+/// The size every test pad has; the match does not read it.
+const SIZE: (f64, f64) = (1.0, 0.6);
+
+/// U1 named `name`, with the pads of the old land `name` at the places the
+/// 0.0.1 file drew them.
 fn old_footprint(name: &str) -> Footprint {
     let land = (OLD_LANDS.iter())
         .find(|land| land.name == name)
         .unwrap_or_else(|| panic!("{name} is not an old land"));
     let pads = (land.pads.iter().zip(1..))
-        .map(|(old, n)| land_pad(n, old.number, old.at, old.size))
+        .map(|(old, n)| land_pad(n, old.number, old.at, SIZE))
         .collect();
     named(name, pads)
 }
@@ -73,8 +77,9 @@ fn assert_cautioned(name: &str) {
         said,
         [format!(
             "DRC: footprint U1 has the mirrored stock land {name} from before 0.0.2. \
-             Replace the footprint: Update PCB offers it for a part with a library \
-             reference; otherwise replace it by hand."
+             For a part from the Stock library, Update PCB offers the new footprint. \
+             A copy in your own library is still mirrored: copy it again from Stock \
+             or redraw it, then replace the footprint."
         )],
         "{name}"
     );
@@ -164,18 +169,62 @@ fn an_old_land_with_one_pad_moved_by_hand_is_quiet() {
     assert!(cautions(&report).is_empty());
 }
 
+/// The places of the numbers make the land mirrored; turning a pad in
+/// place does not change them.
 #[test]
-fn an_old_land_with_one_pad_turned_by_hand_is_quiet() {
+fn an_old_land_with_one_pad_turned_by_hand_is_still_found() {
     let mut fp = old_footprint("SOT-23");
     fp.pads[2].rotation = 90.0;
-    assert!(report_of(vec![fp]).stale_stock_lands.is_empty());
+    let report = report_of(vec![fp]);
+    assert_eq!(report.stale_stock_lands.len(), 1, "{report:?}");
+    assert_eq!(report.stale_stock_lands[0].land, "SOT-23");
 }
 
+/// A SOIC-8 whose pad 1 was only made longer is still mirrored.
 #[test]
-fn an_old_land_with_one_pad_resized_by_hand_is_quiet() {
-    let mut fp = old_footprint("PinHeader-2x05-P2.54mm");
-    fp.pads[0].size = Point::new(1.8, 1.8);
-    assert!(report_of(vec![fp]).stale_stock_lands.is_empty());
+fn an_old_land_with_one_pad_resized_by_hand_is_still_found() {
+    let mut fp = old_footprint("SOIC-8");
+    fp.pads[0].size = Point::new(2.2, 0.6);
+    let report = report_of(vec![fp]);
+    assert_eq!(report.stale_stock_lands.len(), 1, "{report:?}");
+    assert_eq!(report.stale_stock_lands[0].land, "SOIC-8");
+}
+
+/// A copy made into a library that already held the name is `SOIC-8 (2)`,
+/// `SOIC-8 (3)`, ... (`signex_library::unique_copy_name`).
+#[test]
+fn an_old_land_under_a_copy_name_is_found_as_the_land() {
+    for name in ["SOIC-8 (2)", "SOIC-8 (3)", "SOIC-8 (12)"] {
+        let fp = Footprint {
+            footprint_id: name.into(),
+            ..old_footprint("SOIC-8")
+        };
+        let report = report_of(vec![fp]);
+        assert_eq!(report.stale_stock_lands.len(), 1, "{name}");
+        assert_eq!(report.stale_stock_lands[0].land, "SOIC-8", "{name}");
+    }
+}
+
+/// Only the suffix the copy hands out: a space, then 2 or more in plain
+/// digits in brackets, at the end.
+#[test]
+fn an_old_land_under_another_suffix_is_quiet() {
+    for name in [
+        "SOIC-8 (1)",
+        "SOIC-8 (0)",
+        "SOIC-8 (02)",
+        "SOIC-8 (x)",
+        "SOIC-8 ()",
+        "SOIC-8(2)",
+        "SOIC-8 (2) (2)",
+        "SOIC-8 (2) copy",
+    ] {
+        let fp = Footprint {
+            footprint_id: name.into(),
+            ..old_footprint("SOIC-8")
+        };
+        assert!(report_of(vec![fp]).stale_stock_lands.is_empty(), "{name}");
+    }
 }
 
 #[test]

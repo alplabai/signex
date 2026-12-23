@@ -28,7 +28,7 @@ drc-note-pour-not-filled = DRC: pour { $pour } was not checked, its fill could n
 }
 # A footprint that still has a stock land drawn mirrored before 0.0.2
 # (#4244): a caution, the run stays clean. $land is the land's name.
-drc-note-stale-stock-land = DRC: footprint { $designator } has the mirrored stock land { $land } from before 0.0.2. Replace the footprint: Update PCB offers it for a part with a library reference; otherwise replace it by hand.
+drc-note-stale-stock-land = DRC: footprint { $designator } has the mirrored stock land { $land } from before 0.0.2. For a part from the Stock library, Update PCB offers the new footprint. A copy in your own library is still mirrored: copy it again from Stock or redraw it, then replace the footprint.
 # A footprint's copper drawing (#2912) left out of the check; $index is its
 # place among the footprint's drawings (digits), $id its
 # `<footprint>/graphic/<n>` id, $why the geometry error when $fault is other.
