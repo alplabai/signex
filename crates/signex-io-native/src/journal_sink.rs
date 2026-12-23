@@ -175,7 +175,7 @@ fn require_folder(root: &Root, folder: &Path) -> Result<(), Failure> {
     }
 }
 
-fn not_a_folder(folder: &Path) -> Failure {
+pub(crate) fn not_a_folder(folder: &Path) -> Failure {
     Failure::Io(format!("{} is not a folder", folder.display()))
 }
 
@@ -197,7 +197,7 @@ fn racing<T>(open: impl Fn() -> Result<T, ConfineError>) -> Result<T, ConfineErr
 /// A failure at the journal's or the lock's own name: a link there, or a
 /// file with a second name, is said as such, not as a reference out of the
 /// confine.
-fn journal_failure(error: ConfineError) -> Failure {
+pub(crate) fn journal_failure(error: ConfineError) -> Failure {
     match error {
         ConfineError::Link => Failure::LinkAtName,
         other => failure_of(other),
