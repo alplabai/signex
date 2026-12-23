@@ -517,46 +517,19 @@ jobs:
       - name: Clippy (vendored iced_aw)
         run: cargo clippy -p iced_aw --all-targets
 
-  test:
-    name: test · workspace
+  # The Linux tests build once and run in parts (#4236), as `test-os-*` below
+  # do: one job took 33 to 51 minutes, 20 to 34 of them running tests. This
+  # job compiles the test archive and runs what needs the build tree and not
+  # the archive: iced_aw, the doctests and signex-batch.
+  test-build:
+    name: test build · workspace
     needs: changes
     if: needs.changes.outputs.build == 'true'
     runs-on: ubuntu-latest
     steps:
-      # No lfs here: the routing corpus (#2481, ~90 MiB in Git LFS) is fetched
-      # below only when `changes` says its inputs moved, and from a cache of
-      # .git/lfs keyed on the boards' LFS object ids, so an unchanged corpus
-      # costs no LFS bandwidth.
       - uses: actions/checkout@v5
         with:
           submodules: false
-
-      # The key is a hash of the boards' LFS object ids (read from the pointer
-      # files in the checkout), so it changes exactly when a board does.
-      - name: Hash the routing corpus LFS objects
-        id: corpus_lfs
-        if: needs.changes.outputs.routing_corpus == 'true'
-        run: |
-          set -o pipefail
-          hash=$(git lfs ls-files --long --include 'testdata/routing-corpus/**' | cut -d ' ' -f1 | sort | sha256sum | cut -d ' ' -f1)
-          echo "hash=$hash" >> "$GITHUB_OUTPUT"
-
-      - name: Restore the routing corpus LFS cache
-        if: needs.changes.outputs.routing_corpus == 'true'
-        uses: actions/cache@v4
-        with:
-          path: .git/lfs
-          key: routing-corpus-lfs-${{ steps.corpus_lfs.outputs.hash }}
-
-      # With the cache warm this only checks the objects out; with it cold
-      # it downloads them once for the key. SIGNEX_REQUIRE_ROUTING_CORPUS
-      # makes the load check fail on a pointer left unfetched or an empty
-      # corpus instead of skipping it.
-      - name: Fetch the routing corpus
-        if: needs.changes.outputs.routing_corpus == 'true'
-        run: |
-          git lfs pull --include 'testdata/routing-corpus/**'
-          echo "SIGNEX_REQUIRE_ROUTING_CORPUS=1" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -579,20 +552,15 @@ jobs:
             libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
             mesa-vulkan-drivers
 
-      # signex-gfx's debug_pass smoke tests request a real wgpu adapter and
-      # panic if none is found. GitHub's headless runners have no GPU, so we
-      # provide lavapipe (mesa-vulkan-drivers, a software Vulkan ICD) above;
-      # wgpu picks it up automatically and the tests run on the CPU rasterizer.
-      - name: Test
-        env:
-          # Fail closed: pixel goldens must run strictly on lavapipe, and a
-          # missing reference fails the job.
-          SIGNEX_REQUIRE_LAVAPIPE: "1"
-          # Generation path for a new or changed scene: the rendered frame of a
-          # missing reference is written here (never into the source tree) and
-          # uploaded below for review and commit.
-          SIGNEX_GOLDEN_CANDIDATES: ${{ github.workspace }}/target/golden-candidates
-        run: cargo nextest run --workspace --profile ci
+      - name: Build the test archive
+        run: cargo nextest archive --workspace --profile ci --archive-file nextest-linux.tar.zst
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nextest-linux
+          path: nextest-linux.tar.zst
+          retention-days: 1
+          compression-level: 0 # already zstd
 
       # vendor/iced_aw is excluded from the workspace (a path dependency only),
       # so --workspace never runs its tests (#2206). -p still resolves it.
@@ -663,11 +631,95 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # Six parts: with more, the slowest single test (over 4 minutes) and the
+  # build set the time, and each part holds one of the org's 20 job slots.
+  # To change the count, change `part` and `of` together.
+  test:
+    name: test · workspace · ${{ matrix.part }}/${{ matrix.of }}
+    needs: [changes, test-build]
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+        of: [6]
+    steps:
+      # Tests read fixtures from the source tree; the archive holds only binaries.
+      # No lfs here: the routing corpus (#2481, ~90 MiB in Git LFS) is fetched
+      # below only when `changes` says its inputs moved, and from a cache of
+      # .git/lfs keyed on the boards' LFS object ids, so an unchanged corpus
+      # costs no LFS bandwidth.
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      # The key is a hash of the boards' LFS object ids (read from the pointer
+      # files in the checkout), so it changes exactly when a board does.
+      - name: Hash the routing corpus LFS objects
+        id: corpus_lfs
+        if: needs.changes.outputs.routing_corpus == 'true'
+        run: |
+          set -o pipefail
+          hash=$(git lfs ls-files --long --include 'testdata/routing-corpus/**' | cut -d ' ' -f1 | sort | sha256sum | cut -d ' ' -f1)
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the routing corpus LFS cache
+        if: needs.changes.outputs.routing_corpus == 'true'
+        uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: routing-corpus-lfs-${{ steps.corpus_lfs.outputs.hash }}
+
+      # With the cache warm this only checks the objects out; with it cold
+      # each part downloads them. SIGNEX_REQUIRE_ROUTING_CORPUS
+      # makes the load check fail on a pointer left unfetched or an empty
+      # corpus instead of skipping it.
+      - name: Fetch the routing corpus
+        if: needs.changes.outputs.routing_corpus == 'true'
+        run: |
+          git lfs pull --include 'testdata/routing-corpus/**'
+          echo "SIGNEX_REQUIRE_ROUTING_CORPUS=1" >> "$GITHUB_ENV"
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      - name: Install Linux dependencies
+        uses: ./.github/actions/linux-deps
+        with:
+          packages: >-
+            libxkbcommon-dev libwayland-dev libvulkan-dev
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
+            mesa-vulkan-drivers
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: nextest-linux
+
+      # Extracted into the checkout, so `CARGO_BIN_EXE_…` paths baked in at
+      # build time still resolve (see test-os-windows).
+      # signex-gfx's debug_pass smoke tests request a real wgpu adapter and
+      # panic if none is found. GitHub's headless runners have no GPU, so we
+      # provide lavapipe (mesa-vulkan-drivers, a software Vulkan ICD) above;
+      # wgpu picks it up automatically and the tests run on the CPU rasterizer.
+      - name: Test (part ${{ matrix.part }} of ${{ matrix.of }})
+        env:
+          # Fail closed: pixel goldens must run strictly on lavapipe, and a
+          # missing reference fails the job.
+          SIGNEX_REQUIRE_LAVAPIPE: "1"
+          # Generation path for a new or changed scene: the rendered frame of a
+          # missing reference is written here (never into the source tree) and
+          # uploaded below for review and commit.
+          SIGNEX_GOLDEN_CANDIDATES: ${{ github.workspace }}/target/golden-candidates
+        run: cargo nextest run --archive-file nextest-linux.tar.zst --workspace-remap . --extract-to . --extract-overwrite --profile ci --partition hash:${{ matrix.part }}/${{ matrix.of }}
+
+      # One artifact per part: the scenes are spread over the parts.
       - name: Upload pixel golden candidates
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
-          name: pixel-golden-candidates
+          name: pixel-golden-candidates-${{ matrix.part }}
           path: target/golden-candidates
           if-no-files-found: ignore
 
@@ -1756,7 +1808,7 @@ jobs:
     if: always()
     # The test-os-* jobs and library-server-pg stay out on purpose: none has
     # ever been a required check.
-    needs: [changes, check, test, lint, cell-worker, cell-escapes]
+    needs: [changes, check, test-build, test, lint, cell-worker, cell-escapes]
     runs-on: ubuntu-latest
     steps:
       - name: All required jobs passed or were skipped by the path filter
