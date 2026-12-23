@@ -226,7 +226,7 @@ fn pcb_during_checkout(message: &crate::app::PcbMsg) -> DuringCheckout {
             | CompareBoardMsg::Exported(_)
             | CompareBoardMsg::DiskChecked { .. },
         )
-        | M::Output(BoardOutputMsg::StepBuilt { .. } | BoardOutputMsg::CommandWritten(_))
+        | M::Output(BoardOutputMsg::StepBuilt { .. })
         | M::FootprintSwap(FootprintSwapMsg::Resolved { .. })
         | M::LayerSet(LayerSetMsg::Saved { .. })
         | M::DxfImport(DxfImportMsg::Read { .. } | DxfImportMsg::SketchRead { .. })
@@ -455,6 +455,7 @@ fn export_during_checkout(message: &crate::app::ExportMsg) -> DuringCheckout {
         | M::NetlistFinished { .. }
         | M::BomFinished { .. }
         | M::FileWritten { .. }
+        | M::CommandWritten(_)
         | M::BomWritten { .. }
         | M::OutputJob(
             J::JobRead(_)

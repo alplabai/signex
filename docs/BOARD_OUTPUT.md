@@ -309,9 +309,11 @@ board as it is in memory and changes nothing.
 
 Headless and CLI: `export_board_step document=<board> path=<file>` with the
 optional `schema` (`ap214`, `ap242`) and `vias` (`false`, the
-default, leaves the vias out; `true` cuts them); the answer names the board, the file, the schema and `vias`. It
+default, leaves the vias out; `true` cuts them). It is answered once the file
+is written; the answer names the board, the file, the schema and `vias`. It
 takes a path, so it is CLI only (`export` capability). It is refused while
-another STEP export runs.
+another STEP export runs, and with the reason when the model cannot be made,
+the export is cancelled or the write fails.
 
 Not yet: colours, copper and silkscreen on the faces, each part as its own
 product in an assembly, and a part's exact STEP geometry when its model was

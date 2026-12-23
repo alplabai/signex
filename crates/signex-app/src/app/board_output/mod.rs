@@ -121,24 +121,6 @@ pub enum BoardOutputMsg {
     /// The status bar's STEP export segment was clicked: stop the export
     /// in flight; nothing is written.
     StepCancelRequested,
-    /// The file of `export_board_report` or `export_board_pdf` run from its
-    /// operands was written to `path`, or why not (#2470): the export's
-    /// Messages lines, then the command answered with `answer` or refused.
-    CommandWritten(Box<CommandWritten>),
-}
-
-/// What [`BoardOutputMsg::CommandWritten`] carries.
-#[derive(Debug, Clone, PartialEq)]
-pub struct CommandWritten {
-    pub(crate) waiting: crate::app::agent::WaitingCommand,
-    /// The board the command named.
-    pub(crate) board: PathBuf,
-    pub(crate) answer: serde_json::Value,
-    pub(crate) path: PathBuf,
-    /// `Err` holds the complete failure text of the write.
-    pub(crate) result: Result<(), String>,
-    pub(crate) success_log: String,
-    pub(crate) warnings: Vec<String>,
 }
 
 /// The on/off settings of a board print.
@@ -301,19 +283,13 @@ impl crate::app::Signex {
             M::Closed => self.ui_state.board_output.dialog = None,
             M::StepExportRequested => return self.request_board_step(),
             M::StepPathChosen { board, path } => {
-                return self.build_board_step(
-                    &board,
-                    path,
-                    signex_renderer::board3d::StepSchema::default(),
-                    false,
-                );
+                return self.build_board_step(&board, path);
             }
             M::StepBuilt { board, path, built } => {
                 return self.write_board_step(&board, path, built);
             }
             M::StepProgressed(percent) => self.step_export_progressed(percent),
             M::StepCancelRequested => self.cancel_board_step(),
-            M::CommandWritten(written) => return self.finish_command_export(*written),
         }
         iced::Task::none()
     }

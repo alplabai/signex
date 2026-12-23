@@ -413,6 +413,10 @@ fn dispatch_export_message(app: &mut Signex, msg: ExportMsg) -> Task<Message> {
             let task = app.handle_export_written(*outcome);
             iced::Task::batch([task, app.finish_update()])
         }
+        ExportMsg::CommandWritten(written) => {
+            let task = app.finish_command_export(*written);
+            iced::Task::batch([task, app.finish_update()])
+        }
         ExportMsg::BomWritten { source, outcome } => {
             let task = app.handle_bom_written(source, *outcome);
             iced::Task::batch([task, app.finish_update()])

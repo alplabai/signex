@@ -13,6 +13,7 @@ use crate::app::state::UnreadableCause;
 
 mod bom;
 mod class_styles;
+pub(crate) mod command_file;
 #[cfg(test)]
 mod current_page_tests;
 mod erc_report;

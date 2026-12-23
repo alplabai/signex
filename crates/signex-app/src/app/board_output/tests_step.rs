@@ -60,6 +60,13 @@ fn a_model_that_could_not_be_made_is_reported_and_nothing_is_written() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, board) = app_with_board(dir.path());
     let file = dir.path().join("board.step");
+    let _model = output(
+        &mut app,
+        BoardOutputMsg::StepPathChosen {
+            board: board.clone(),
+            path: file.clone(),
+        },
+    );
     let task = app.dispatch_board_output_message(BoardOutputMsg::StepBuilt {
         board,
         path: file.clone(),
@@ -104,6 +111,60 @@ fn the_cli_writes_the_board_step_in_the_asked_schema() {
     let text = read_step(&file);
     assert!(text.contains("AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF"));
     assert!(text.contains("FILE_NAME('out.stp'"));
+}
+
+/// The command as `signex-cli` runs it, every subject confined to the
+/// project: it answers once the model is on disk, and a write that fails is
+/// a refusal with the reason, not an answer.
+#[test]
+fn a_headless_run_answers_only_for_a_written_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    app.configure_headless(Default::default());
+    let document = format!("document={}", board.display());
+    let file = elsewhere.path().join("board.step");
+
+    let (written, _) = headless(&mut app, &[&document, &format!("path={}", file.display())]);
+    assert!(
+        matches!(written, CommandOutcome::Answered(_)),
+        "{written:?}"
+    );
+    assert!(read_step(&file).starts_with("ISO-10303-21;"));
+
+    let folder = elsewhere.path().display();
+    let (failed, _) = headless(&mut app, &[&document, &format!("path={folder}")]);
+    assert!(
+        matches!(&failed, CommandOutcome::Disabled { reason }
+            if reason.render_en_us().contains(&folder.to_string())),
+        "{failed:?}"
+    );
+}
+
+/// A command's export cancelled in the status bar refuses the command.
+#[test]
+fn a_cancelled_command_export_refuses_the_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let file = dir.path().join("board.step");
+    let command = AppCommandId::new("export_board_step").unwrap();
+    let document = format!("document={}", board.display());
+    let path = format!("path={}", file.display());
+    let args = CommandArgs::parse_operands(&command, &[&document, &path]).expect("operands parse");
+    let (outcome, task) = app.run_operands(&command, &args);
+    let CommandOutcome::Deferred { ticket } = outcome else {
+        panic!("not deferred: {outcome:?}");
+    };
+
+    let _ = output(&mut app, BoardOutputMsg::StepCancelRequested);
+    let (outcome, _) = app.settle_deferred(ticket, task);
+
+    assert!(
+        matches!(&outcome, CommandOutcome::Disabled { reason }
+            if reason.render_en_us().contains("cancelled")),
+        "{outcome:?}"
+    );
+    assert!(!file.exists());
 }
 
 #[test]

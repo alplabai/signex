@@ -231,7 +231,8 @@ or the Pages list; `layers` is `all` or the ids of the groups visible on open
 `timing_diagrams`, `not_fitted`,
 `watermark`) and writes a flat PDF when left out; `variant` is Base or a
 variant the project defines. The watermark and link operands are under
-"Links" and in `docs/DECISIONS.md`. The answer names the sheet count, the
+"Links" and in `docs/DECISIONS.md`. The command is answered once the PDF is
+written, and refused with the reason when the write fails. The answer names the sheet count, the
 sheet numbers printed, the variant, the groups written, the watermark and
 whether links are written, and the printed pages' files and the table rows
 written as links ("Table of contents links"). In a window the command opens

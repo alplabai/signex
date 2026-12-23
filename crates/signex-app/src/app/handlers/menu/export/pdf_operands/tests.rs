@@ -173,6 +173,34 @@ fn the_cli_writes_a_watermarked_pdf_with_links() {
     assert!(app.document_view.preview.is_none(), "no dialog opens");
 }
 
+/// The command as `signex-cli` runs it, every subject confined to the
+/// project: it answers once the PDF is on disk, and a write that fails is a
+/// refusal with the reason, not an answer.
+#[test]
+fn a_headless_run_answers_only_for_a_written_pdf() {
+    let dir = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let (mut app, sheet) = app_with_sheet(dir.path());
+    app.configure_headless(Default::default());
+    let document = format!("document={}", sheet.display());
+    let file = elsewhere.path().join("sheet.pdf");
+
+    let (written, _) = headless(&mut app, &[&document, &format!("path={}", file.display())]);
+    assert!(
+        matches!(written, CommandOutcome::Answered(_)),
+        "{written:?}"
+    );
+    pdf_text(&file);
+
+    let folder = elsewhere.path().display();
+    let (failed, _) = headless(&mut app, &[&document, &format!("path={folder}")]);
+    assert!(
+        matches!(&failed, CommandOutcome::Disabled { reason }
+            if reason.render_en_us().contains(&folder.to_string())),
+        "{failed:?}"
+    );
+}
+
 #[test]
 fn the_cli_writes_no_watermark_by_default_and_no_links_when_asked() {
     let dir = tempfile::tempdir().unwrap();

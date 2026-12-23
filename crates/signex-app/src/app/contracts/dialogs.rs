@@ -613,6 +613,9 @@ pub enum ExportMsg {
     NetlistCancelIncomplete,
     /// An export deliverable's off-thread write finished (#859).
     FileWritten(Box<ExportWriteOutcome>),
+    /// The file of a command's export was written, or not (#2470): the
+    /// export's Messages lines, then the command answered or refused.
+    CommandWritten(Box<crate::app::handlers::menu::export::command_file::CommandWritten>),
     /// A BOM's off-thread write finished; `source` is the document its dialog
     /// was opened for, which closes when the file was written.
     BomWritten {
