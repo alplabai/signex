@@ -27,6 +27,9 @@ use signex_types::path_key::order_key;
 // The integration tests reach `until_waiting` through `__internal_tests`.
 #[cfg(any(test, feature = "__internal_tests"))]
 mod barrier_observer;
+mod port;
+
+pub use port::{AskedSave, QueuedAfter};
 
 /// Whether two paths name one file on disk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -233,6 +236,27 @@ impl Drop for InFlight {
     }
 }
 
+/// What a store's physical write of a job's bytes came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Landing {
+    /// The bytes are in the file.
+    Written,
+    /// The file did not hold the version the job expected; nothing landed.
+    Changed(super::DiskDrift),
+    /// Nothing landed, or it is not known whether it did: why, as Messages
+    /// says it.
+    Failed(String),
+}
+
+/// How a job's bytes reach its file once it holds the file's slot.
+enum PhysicalWrite<'a> {
+    /// Through the sink, after the job compared the file itself; `new_file`
+    /// lands it only where nothing is.
+    Sink { new_file: bool },
+    /// Through a store that compares the file itself.
+    Store(Box<dyn FnOnce() -> Landing + 'a>),
+}
+
 /// One blocking write. Run it off the UI thread.
 pub struct DocumentSaveJob {
     sink: Arc<dyn DocumentSink>,
@@ -302,7 +326,17 @@ impl DocumentSaveJob {
     /// reports [`SaveOutcome::Superseded`] and can never clobber it.
     pub fn run(self) -> Result<SaveOutcome, String> {
         let path = self.path.clone();
-        self.run_landing(false)?
+        self.run_landing(PhysicalWrite::Sink { new_file: false })?
+            .ok_or_else(|| format!("write {}: something is there already", path.display()))
+    }
+
+    /// [`Self::run`] with the physical write done by `write`, a store that
+    /// compares the file with the version it was handed itself (write-ledger.md,
+    /// Stage C). This job holds its barrier token and its file's order slot
+    /// until `write` returns.
+    pub fn run_through(self, write: impl FnOnce() -> Landing) -> Result<SaveOutcome, String> {
+        let path = self.path.clone();
+        self.run_landing(PhysicalWrite::Store(Box::new(write)))?
             .ok_or_else(|| format!("write {}: something is there already", path.display()))
     }
 
@@ -311,12 +345,12 @@ impl DocumentSaveJob {
     /// [`DocumentSink::write_new`] (#3750). `Ok(None)` when something is
     /// at the path; it is left as it is.
     pub fn run_as_new_file(self) -> Result<Option<SaveOutcome>, String> {
-        self.run_landing(true)
+        self.run_landing(PhysicalWrite::Sink { new_file: true })
     }
 
-    /// The write of [`Self::run`]; `new_file` lands it without replacing
-    /// anything, and `Ok(None)` says something was there.
-    fn run_landing(self, new_file: bool) -> Result<Option<SaveOutcome>, String> {
+    /// The write of [`Self::run`], done by `write` once the job holds its
+    /// file's slot; `Ok(None)` says a new file found something there.
+    fn run_landing(self, write: PhysicalWrite<'_>) -> Result<Option<SaveOutcome>, String> {
         let slot = Arc::clone(
             relock(&self.ledger.newest_written)
                 .entry(self.key.clone())
@@ -339,6 +373,18 @@ impl DocumentSaveJob {
         if newest_match.is_some_and(|newest| self.sequence <= newest) {
             return Ok(Some(SaveOutcome::Superseded));
         }
+        let new_file = match write {
+            PhysicalWrite::Sink { new_file } => new_file,
+            PhysicalWrite::Store(write) => {
+                match write() {
+                    Landing::Written => {}
+                    Landing::Changed(drift) => return Ok(Some(SaveOutcome::DiskChanged(drift))),
+                    Landing::Failed(why) => return Err(why),
+                }
+                self.record_landed(&mut files, &matches);
+                return Ok(Some(SaveOutcome::Written));
+            }
+        };
         if let Some(expected) = self.expected {
             // A sibling write of this process that already landed is not drift.
             let known = known_hashes(
@@ -374,6 +420,12 @@ impl DocumentSaveJob {
             }
             Err(error) => return Err(format!("write {}: {error}", self.path.display())),
         }
+        self.record_landed(&mut files, &matches);
+        Ok(Some(SaveOutcome::Written))
+    }
+
+    /// The slot's record of the snapshot that just landed.
+    fn record_landed(&self, files: &mut Vec<Newest>, matches: &[SameFile]) {
         let hash = super::ContentHash::of(&self.bytes);
         // Only a confirmed match is this file's record; an Unknown one may
         // belong to another file and must keep its sequence.
@@ -392,7 +444,6 @@ impl DocumentSaveJob {
                 hash: Some(hash),
             }),
         }
-        Ok(Some(SaveOutcome::Written))
     }
 
     /// The sheet's own file, when this path is another spelling of it that
@@ -483,6 +534,9 @@ pub struct DocumentSaves {
     /// The file each document resolved to when it was read, symlinks
     /// followed (#1827): two paths with one answer are one document.
     real_paths: HashMap<PathBuf, PathBuf>,
+    /// The saves that write through the document store (write-ledger.md,
+    /// Stage C).
+    port: port::PortSaves,
 }
 
 impl DocumentSaves {
@@ -499,6 +553,7 @@ impl DocumentSaves {
             generation: 0,
             baselines: HashMap::new(),
             real_paths: HashMap::new(),
+            port: port::PortSaves::default(),
         }
     }
 

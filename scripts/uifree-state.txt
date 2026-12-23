@@ -183,6 +183,9 @@ module crates/signex-app/src/app/footprint_solve.rs
 # std only and nothing from its parent. Principle: the listed Ledger holds it,
 # and a std-only type is UI-free. Approved by Hakan, 2026-12-16.
 module crates/signex-app/src/persist/document_save/barrier_observer.rs
+# Store saves' plain bookkeeping (write-ledger.md, Stage C): paths, hashes,
+# subjects. Proposed 2026-12-23, awaiting Caner's or Hakan's approval.
+module crates/signex-app/src/persist/document_save/port.rs
 # The agent journal's plain data (IO grant series S5a, #4229): which journal a
 # line goes to (append.rs), what a close said and keeps for the quit (kept.rs),
 # the lines waiting for their project's bind (bind_waits.rs), and the lines,
