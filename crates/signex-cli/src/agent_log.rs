@@ -23,18 +23,14 @@ pub enum Which {
 /// A path that does not exist is an error and never falls back to its
 /// parent.
 fn journal_folder(project: &Path) -> Result<PathBuf, String> {
-    let is_folder = std::fs::metadata(project)
-        .map_err(|error| format!("{}: {error}", project.display()))?
-        .is_dir();
-    let folder = if is_folder {
-        project.to_path_buf()
-    } else {
-        project
-            .parent()
-            .filter(|dir| !dir.as_os_str().is_empty())
-            .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
-    };
-    crate::confine::canonical(&folder).map_err(|error| format!("{}: {error}", folder.display()))
+    let real = crate::confine::canonical(project)
+        .map_err(|error| format!("{}: {error}", project.display()))?;
+    if real.is_dir() {
+        return Ok(real);
+    }
+    real.parent()
+        .map(Path::to_path_buf)
+        .ok_or_else(|| format!("{} has no folder", project.display()))
 }
 
 /// Print the journal of the project `project` (its `.snxprj` or its
