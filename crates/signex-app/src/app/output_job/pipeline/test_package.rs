@@ -37,6 +37,7 @@ pub(super) fn package_clearing_with(
     let ports = InstalledPorts::install(ports).expect("every required port");
     let bound = write_bound(layout);
     let confine = Confine::new([root.clone()], [root]).expect("a confine");
+    // ast-grep-ignore: no-raw-literal-widget (an actor id, not a widget)
     let actor = ActorId::opaque("package-tests").expect("an actor id");
     let scope = EffectScope::new(OriginClass::Person, actor, confine, epoch);
     let target = EffectTarget::Under(folder_key(&bound).expect("a folder key"));

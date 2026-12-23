@@ -15,6 +15,7 @@ use super::{
 };
 use crate::app::command::CommandOutcome;
 use crate::app::contracts::{ExportMsg, ExportWriteOutcome};
+use crate::app::handlers::menu::export::write::WriteRule;
 use crate::app::{Message, Signex};
 
 impl Signex {
@@ -244,19 +245,29 @@ impl Signex {
             .iter()
             .map(|d| format!("{}:{}:{}: {}", d.file, d.line, d.column, d.message))
             .collect();
+        // Only the dialog's file is the person's pick; a command's, an
+        // agent's included, never gets that grant.
+        let write = if request.waiting.is_some() {
+            let rule = WriteRule {
+                confine: None,
+                replace: true,
+            };
+            self.write_command_export(rule, path, export.pdf, "PDF", log, warnings)
+        } else {
+            self.write_export(path, export.pdf, "PDF", log, None, warnings)
+        };
         let request = Box::new(request);
         let summary = Box::new(export.summary);
-        self.write_export(path, export.pdf, "PDF", log, None, warnings)
-            .map(move |message| match message {
-                Message::Export(ExportMsg::FileWritten(outcome)) => {
-                    Message::from(NotebookPdfMsg::Written {
-                        request: request.clone(),
-                        summary: summary.clone(),
-                        outcome,
-                    })
-                }
-                other => other,
-            })
+        write.map(move |message| match message {
+            Message::Export(ExportMsg::FileWritten(outcome)) => {
+                Message::from(NotebookPdfMsg::Written {
+                    request: request.clone(),
+                    summary: summary.clone(),
+                    outcome,
+                })
+            }
+            other => other,
+        })
     }
 
     /// The write landed: the done card, or the command's answer.
