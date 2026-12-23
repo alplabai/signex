@@ -155,6 +155,11 @@ fn a_line_queued_while_its_projects_quit_job_runs_is_written_once_by_the_close()
     assert_eq!(scene.said_for_old(), said, "nothing was said");
     let all = ["before", "taken", "late"];
     assert_eq!(commands_in(&scene.old, &all), all);
+    let most = scene.app.agent.journal.most_quit_jobs(scene.project);
+    assert_eq!(
+        most, 1,
+        "the line waited for the next job, not one of its own"
+    );
 }
 
 /// c. A line collected for the quit, then a rename whose lines wait, then
