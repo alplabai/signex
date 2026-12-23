@@ -17,13 +17,14 @@ use std::sync::{Arc, PoisonError, mpsc};
 use std::time::Duration;
 
 use iced::Task;
-use signex_commands::admission::Subject;
 use signex_io::{AppendCutoff, Lost, Reply};
 
 use super::append::Journal;
 use super::enqueue::Unstamped;
 pub(crate) use super::flush::{CloseFlush, QuitFlush};
 use super::gate::{Gate, Offered, Running};
+pub use super::gate_state::Lane;
+pub(crate) use super::gate_state::Queued;
 use super::said::{UNCONFIRMED, not_written, said_of_outcome, unconfirmed};
 use crate::app::Message;
 use crate::app::ProjectId;
@@ -32,22 +33,6 @@ use crate::app::core::ports::effect::{EffectResult, InstalledPorts, Issued, perf
 
 /// How long one append may go unanswered by the journal sink.
 const APPEND_WAIT: Duration = Duration::from_secs(30);
-
-/// One line waiting to be appended: the append admission stamped for it,
-/// the ports it is performed through, and the line as it was before its
-/// stamp, for admission to stamp again under a rebind.
-pub(crate) struct Queued {
-    pub(crate) journal: Journal,
-    issued: Issued,
-    ports: Arc<InstalledPorts>,
-    // The line as it was before its stamp, in its parts.
-    folder: PathBuf,
-    line: String,
-    max_lines: u32,
-    subject: Subject,
-    /// Its id on the gate once counted ([`Gate::count_pushed`]), 0 before.
-    pub(super) id: u64,
-}
 
 impl Queued {
     pub(crate) fn new(issued: Issued, ports: Arc<InstalledPorts>, unstamped: Unstamped) -> Self {
@@ -150,15 +135,6 @@ pub(crate) struct JournalQueue {
     /// none) whose last write failed and was said (the admission queue's;
     /// the other queue says every failure), with what was said in that run.
     failing: HashMap<(Option<ProjectId>, PathBuf), Vec<String>>,
-}
-
-/// Which queue a drain belongs to: the edit and access lines, or the
-/// admission lines, which wait on a queue of their own (ADR-0008 D7). A
-/// queue holds one lane's lines, so its batch says which.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Lane {
-    Records,
-    Admission,
 }
 
 impl Lane {

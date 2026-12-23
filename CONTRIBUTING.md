@@ -441,7 +441,8 @@ In short:
 - Branch protection requires three status contexts: **`ci · required`**,
   **`license guard · clean-room`** and **`PR-description self-declaration`**.
   `ci · required` aggregates `check · <os>` (check + clippy `-D warnings` on
-  Linux, macOS and Windows), `test · workspace` and `lint · repo gates`
+  Linux, macOS and Windows), `test build · workspace`, the six
+  `test · workspace` parts and `lint · repo gates`
   (rustfmt, `cargo deny` licenses and bans, `arch guard`
   (`scripts/check_arch_guard.sh`: checks crate dependency edges against
   `scripts/arch-edges.txt` and keeps domain crates off the UI/GPU stack. A new
