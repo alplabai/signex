@@ -422,9 +422,12 @@ gives, up to the rounding named below. Two parts are taken from the earlier chec
   library's rounding: at most 0.13 % past a clearance of 0.1 mm or more
   (0.25 µm at 0.2 mm). Within that band the edge can sit elsewhere than when
   the pour is grown whole, so an exported pour edge can too. It never comes
-  nearer than the clearance. `zone_fill/clearance_tests.rs` measures both
-  edge to edge, without the polygon library: 0.124 % at most on the 50 corpus
-  boards. Hairs under 4 nm wide that the library leaves in a grown ring are
+  nearer than the clearance. Two tests measure this edge to edge, not with the
+  polygon library: `zone_fill/clearance_tests.rs` holds the grown edge to the
+  band, and `signex-engine`'s `tests/routing/pour_clearance_corpus.rs` holds
+  the finished pours of every corpus board to their clearance. Measured once
+  on those boards (2026-12-25), a grown edge lay at most 0.124 % past the
+  clearance. Hairs under 4 nm wide that the library leaves in a grown ring are
   closed, or a pour with no minimum thickness could touch the copper there.
   The check in full and the exports work the copper out the same way.
 - **Shorts and clearance between copper.** An item is changed when its net,

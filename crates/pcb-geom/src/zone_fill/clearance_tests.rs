@@ -1,28 +1,25 @@
-//! #4139: the gap between pours, measured edge to edge and not with the
-//! polygon library that made them. A pour keeps its whole clearance from
-//! each pour filled before it, and the ring grown round a fill for it stays
-//! in the band the clearance and the chord sag of a rounded corner allow.
-//! Every ring grown inside that band is a sound one, so two ways to grow a
-//! fill differ by the band's width at most.
+//! #4139: the ring grown round an earlier fill stays in the band the
+//! clearance and the chord sag of a rounded corner allow, measured edge to
+//! edge and not with the polygon library that made it. Every ring grown
+//! inside that band is a sound one, so two ways to grow a fill differ by the
+//! band's width at most. The gap between finished pours is measured on real
+//! boards by `signex-engine`'s `tests/routing/pour_clearance_corpus.rs`.
 
 use rstar::primitives::Line;
 use rstar::{PointDistance, RTree};
-use signex_types::format::SnxPcb;
 use signex_types::pcb::{PcbBoard, Zone};
 use signex_types::zone_pour::POUR_FILL;
 
 use super::*;
-use crate::mm_to_nm;
 use crate::tool_fixture::{empty_board, pad_part, track, zone};
-use crate::zone_fill::{ZoneFills, pour_fill_order, zone_fills};
+use crate::zone_fill::{splice, zone_fills, zone_fills_for_output};
+use crate::{FillIndex, OneWorker};
 
 /// How far a crossing the library rounds to the nm may lie from the true
 /// one, over the two steps that make a ring.
 const ROUNDING_NM: f64 = 3.0;
 
-type Edge = Line<[f64; 2]>;
-
-fn lines(pieces: &[Polygon]) -> Vec<Edge> {
+fn lines(pieces: &[Polygon]) -> Vec<Line<[f64; 2]>> {
     let at = |p: PointNm| [p.x as f64, p.y as f64];
     (pieces.iter())
         .flat_map(|piece| std::iter::once(&piece.outer).chain(&piece.holes))
@@ -32,100 +29,30 @@ fn lines(pieces: &[Polygon]) -> Vec<Edge> {
         .collect()
 }
 
-fn distance(edges: &RTree<Edge>, point: [f64; 2]) -> f64 {
-    let nearest = edges.nearest_neighbor(&point).expect("an edge");
-    nearest.distance_2(&point).sqrt()
-}
-
-/// The least distance between two areas that do not cross: it is found at a
-/// corner of one of them.
-fn gap(a: &[Polygon], b: &[Polygon]) -> f64 {
-    let from_corners = |from: &[Edge], to: &RTree<Edge>| {
-        (from.iter())
-            .map(|line| distance(to, line.from))
-            .fold(f64::MAX, f64::min)
-    };
-    let (a, b) = (lines(a), lines(b));
-    from_corners(&a, &RTree::bulk_load(b.clone())).min(from_corners(&b, &RTree::bulk_load(a)))
-}
-
-/// The least and the greatest distance from each of `pieces` to the border
-/// of the area it grows to, at that border's corners and the middles of its
-/// edges.
-fn border_distances(pieces: &[Polygon], by: i64) -> (f64, f64) {
-    let bounds = RectNm::bounding(pieces.iter().flat_map(|p| p.outer.iter().copied()));
-    let everywhere = bounds.expect("copper").inflate(by);
-    let grown = GrownFills::default();
-    let mut span = (f64::MAX, 0.0_f64);
-    for piece in pieces {
-        let edges = RTree::bulk_load(lines(std::slice::from_ref(piece)));
-        for line in lines(&grown.piece(piece, by, &everywhere)) {
+/// The least and the greatest distance from `piece` to the border of the
+/// area it grows to, at that border's corners and the middles of its edges.
+fn border_distances(piece: &Polygon, by: i64) -> (f64, f64) {
+    let everywhere = piece.bounds().expect("copper").inflate(by);
+    let edges = RTree::bulk_load(lines(std::slice::from_ref(piece)));
+    let border = lines(&GrownFills::default().piece(piece, by, &everywhere));
+    assert!(!border.is_empty(), "a piece grows into an area");
+    (border.iter())
+        .flat_map(|line| {
             let middle = [0, 1].map(|i| f64::midpoint(line.from[i], line.to[i]));
-            for point in [line.from, middle] {
-                let far = distance(&edges, point);
-                span = (span.0.min(far), span.1.max(far));
-            }
-        }
-    }
-    span
-}
-
-/// Each pour of `board` with a pour of another net filled before it on its
-/// layer: the earlier pour, the later one and the later one's clearance.
-fn pairs(board: &PcbBoard, fills: &ZoneFills) -> Vec<(usize, usize, i64)> {
-    let order: Vec<usize> = (pour_fill_order(board).into_iter())
-        .filter(|&index| fills.of(index).is_some_and(|fill| !fill.pieces.is_empty()))
-        .collect();
-    let mut out = Vec::new();
-    for (place, &later) in order.iter().enumerate() {
-        let zone = &board.zones[later];
-        let clearance = mm_to_nm(zone.pour_clearance_mm(board), "clearance").expect("a length");
-        for &earlier in &order[..place] {
-            let first = &board.zones[earlier];
-            if first.layer == zone.layer && (zone.net == 0 || first.net != zone.net) {
-                out.push((earlier, later, clearance));
-            }
-        }
-    }
-    out
-}
-
-/// Checks every pair of pours of `board`: how many it has, and the most any
-/// border grown for them is past a clearance of 0.1 mm or more, as a share
-/// of it in percent. Under that the 2 nm margin alone is a large share.
-fn check(name: &str, board: &PcbBoard) -> (usize, f64) {
-    let fills = zone_fills(board);
-    let pieces = |index: usize| &fills.of(index).expect("filled").pieces;
-    let pairs = pairs(board, &fills);
-    for &(earlier, later, clearance) in &pairs {
-        let least = gap(pieces(earlier), pieces(later));
-        assert!(
-            least >= clearance as f64,
-            "{name}: pour {later} is {least} nm from pour {earlier}, its clearance is {clearance}"
-        );
-    }
-    let mut grown: Vec<(usize, i64)> = pairs.iter().map(|&(e, _, by)| (e, by)).collect();
-    grown.sort_unstable();
-    grown.dedup();
-    let mut past = 0.0_f64;
-    for (earlier, clearance) in grown {
-        let by = clearance + chord_sag(clearance) + 2;
-        let (least, most) = border_distances(pieces(earlier), by);
-        assert!(
-            least >= clearance as f64 && most <= by as f64 + ROUNDING_NM,
-            "{name}: pour {earlier} grown by {by} nm has its border {least} to {most} nm away"
-        );
-        if clearance >= 100_000 {
-            past = past.max(100.0 * (most - clearance as f64) / clearance as f64);
-        }
-    }
-    (pairs.len(), past)
+            [line.from, middle]
+        })
+        .map(|point| {
+            let nearest = edges.nearest_neighbor(&point).expect("an edge");
+            nearest.distance_2(&point).sqrt()
+        })
+        .fold((f64::MAX, 0.0), |(least, most), far| {
+            (least.min(far), most.max(far))
+        })
 }
 
 /// A plane cut by pads and slanted tracks, a second one over it that fills
-/// after it, and a third after both.
-#[test]
-fn a_pour_keeps_its_clearance_from_the_pours_before_it() {
+/// after it, and a third after both: 0.2, 0.25 and 0.3 mm clear.
+fn three_pours() -> PcbBoard {
     let mut board = empty_board();
     let pour = |n: u32, rect| Zone {
         priority: 4 - n,
@@ -145,33 +72,76 @@ fn a_pour_keeps_its_clearance_from_the_pours_before_it() {
         let to = (at.0 + 2.9 - x * 0.7, at.1 + 1.1 + y * 0.6);
         board.segments.push(track(id + 5, at, to, net));
     }
-    assert_eq!(check("made", &board).0, 3);
+    board
 }
 
-/// Every board of the routing corpus; one whose Git LFS object was not
-/// fetched is skipped.
 #[test]
-#[ignore = "long: every corpus board; run in release"]
-fn every_corpus_board_keeps_the_clearance_between_its_pours() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/routing-corpus");
-    let (mut boards, mut checked, mut past) = (0, 0, 0.0_f64);
-    for entry in std::fs::read_dir(dir).expect("the corpus") {
-        let path = entry.expect("a file").path();
-        if path.extension().is_none_or(|ext| ext != "snxpcb") {
-            continue;
+fn a_grown_fill_ends_between_the_clearance_and_its_chord_sag() {
+    let fills = zone_fills(&three_pours());
+    let pieces: Vec<&Polygon> = (fills.of(0).into_iter().chain(fills.of(1)))
+        .flat_map(|fill| &fill.pieces)
+        .collect();
+    assert!(pieces.iter().any(|piece| piece.holes.len() > 3));
+    for clearance in [100_000, 200_000, 500_000] {
+        let by = clearance + chord_sag(clearance) + 2;
+        for piece in &pieces {
+            let (least, most) = border_distances(piece, by);
+            assert!(
+                least >= clearance as f64 && most <= by as f64 + ROUNDING_NM,
+                "grown by {by} nm the border lies {least} to {most} nm away"
+            );
+            // The share docs/architecture/pcb-drc.md states.
+            assert!(most <= clearance as f64 * 1.0013, "{most} for {clearance}");
         }
-        let text = std::fs::read_to_string(&path).expect("a board");
-        if text.starts_with("version https://git-lfs") {
-            continue;
-        }
-        let board = SnxPcb::parse(&text).expect("a board").board;
-        boards += 1;
-        let (pairs, most) = check(&path.display().to_string(), &board);
-        checked += pairs;
-        past = past.max(most);
     }
-    eprintln!(
-        "{checked} pairs of pours on {boards} boards, a grown border at most \
-         {past:.4} % past a clearance of 0.1 mm or more"
+}
+
+#[test]
+fn a_pour_keeps_its_clearance_from_the_pours_before_it() {
+    let fills = zone_fills(&three_pours());
+    let copper = [0, 1, 2].map(|at| fills.of(at).expect("a fill"));
+    let index = FillIndex::new(
+        copper.map(|fill| (fill.layers, fill.pieces.as_slice())),
+        &OneWorker,
     );
+    let near = index.near_pairs(400_000, |_, _| true, &OneWorker);
+    assert_eq!(near.len(), 3, "each pour comes near both others");
+    for (earlier, gap) in near {
+        let clearance = 200_000 + 50_000 * gap.fill as i64;
+        let apart = gap.separation.expect("edges in reach");
+        assert!(
+            !gap.touches && !apart.is_under(clearance),
+            "pour {} is {} nm from pour {earlier}",
+            gap.fill,
+            apart.distance_nm()
+        );
+    }
+}
+
+/// The exports write the copper the check judges; only the order of its
+/// pieces and rings differs.
+#[test]
+fn the_fills_for_output_are_the_checked_ones() {
+    let board = three_pours();
+    let (checked, output) = (zone_fills(&board), zone_fills_for_output(&board));
+    for at in 0..3 {
+        let checked = checked.of(at).expect("a fill").pieces.clone();
+        let output = output.of(at).expect("a fill").pieces.clone();
+        assert_eq!(splice::ordered(output), checked, "pour {at}");
+    }
+}
+
+#[test]
+fn a_hair_is_closed_and_a_narrow_slot_stays() {
+    let slot = |y: i64, wide: i64| {
+        [(1_000, 0), (1_000, wide), (1_001_000, wide), (1_001_000, 0)]
+            .map(|(x, up)| PointNm::new(x, y + up))
+            .to_vec()
+    };
+    let outer = [(0, 0), (2_000_000, 0), (2_000_000, 90_000), (0, 90_000)]
+        .map(|(x, y)| PointNm::new(x, y))
+        .to_vec();
+    let area = Polygon::new(outer, vec![slot(10_000, 3), slot(50_000, 1_000)]);
+    let kept = without_remnants(vec![area.clone(), Polygon::new(slot(0, 3), Vec::new())]);
+    assert_eq!(kept, [Polygon::new(area.outer, vec![slot(50_000, 1_000)])]);
 }
