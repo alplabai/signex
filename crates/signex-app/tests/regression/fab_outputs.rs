@@ -276,6 +276,7 @@ fn an_old_mirrored_stock_land_is_noted_and_the_files_are_still_written() {
         &mut f.app,
         fab(FabOutputsMsg::FolderPicked(Some(out.clone()))),
     );
+    let before = diagnostics::newest_entry_id();
     send(&mut f.app, fab(FabOutputsMsg::GenerateRequested));
     let state = f.app.ui_state.fab_outputs.as_ref().expect("the dialog");
     let note = FabNote::StaleStockLand {
@@ -310,6 +311,27 @@ fn an_old_mirrored_stock_land_is_noted_and_the_files_are_still_written() {
          then replace the footprint. \
          A routed board needs rerouting after the replacement, then a new DRC run."
     );
+    // The Messages line of the run keeps the note whole, past the 160-byte
+    // cap, under the code a plain warning line has.
+    let folder = out.display().to_string();
+    let logged = diagnostics::entries_since(before).entries;
+    let line = logged
+        .iter()
+        .find(|e| e.message.contains(&folder))
+        .unwrap_or_else(|| panic!("a Messages line for {folder}: {logged:?}"));
+    assert_eq!(line.level, diagnostics::DiagnosticLevel::Warning);
+    let shown = line.message.replace(['\u{2068}', '\u{2069}'], "");
+    assert!(shown.len() > 160, "{shown}");
+    assert!(shown.ends_with(&said), "{shown}");
+    let probe = "fab_outputs: a plain warning line for its code";
+    let since = diagnostics::newest_entry_id();
+    diagnostics::log_warning(probe);
+    let plain = diagnostics::entries_since(since).entries;
+    let plain = plain
+        .iter()
+        .find(|e| e.message == probe)
+        .unwrap_or_else(|| panic!("the plain warning: {plain:?}"));
+    assert_eq!(line.code, plain.code);
 }
 
 #[test]
