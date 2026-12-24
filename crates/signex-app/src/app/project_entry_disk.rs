@@ -13,13 +13,16 @@ use signex_types::project::{ProjectData, ProjectError, encode_project, parse_pro
 
 use crate::app::state::library_entry::{entry_resolves_to, with_new_leaf};
 use crate::app::state::scope::CaseFold;
+use crate::persist::ContentHash;
 
 /// What a patch did to the project file on disk.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EntryPatch {
     /// The saved project was changed and rewritten atomically; holds the
-    /// exact bytes written, so the follow-up git commit records them.
-    Patched(crate::persist::SharedBytes),
+    /// exact bytes written, so the follow-up git commit records them, and
+    /// the hash of what the file held before, so a change another program
+    /// made first still meets the next save's card.
+    Patched(crate::persist::SharedBytes, ContentHash),
     /// There is no `.snxprj` on disk yet; nothing was written.
     NoProjectFile,
     /// The saved project has no entry to change; nothing was written.
@@ -188,16 +191,22 @@ pub(crate) fn register_entry(data: &mut ProjectData, filename: &str, fold: CaseF
     true
 }
 
-/// Encode `data` and write exactly those bytes atomically.
+/// Encode `data`, read from the project file, and write exactly those bytes
+/// atomically.
 fn write_patched(project_file: &Path, data: &ProjectData) -> Result<EntryPatch, ProjectError> {
     let io = |source: std::io::Error| ProjectError::Io {
         path: project_file.display().to_string(),
         source,
     };
+    let read = (data.source_hash().map(ContentHash::from_raw)).ok_or_else(|| {
+        io(std::io::Error::other(
+            "the project was not read from a file",
+        ))
+    })?;
     let bytes = encode_project(data).map_err(|e| io(std::io::Error::other(e.to_string())))?;
     let written = signex_types::atomic_io::atomic_write_existing_dir(project_file, &bytes);
     settle_write(project_file, &bytes, written).map_err(io)?;
-    Ok(EntryPatch::Patched(std::sync::Arc::new(bytes)))
+    Ok(EntryPatch::Patched(std::sync::Arc::new(bytes), read))
 }
 
 /// `atomic_write` can fail after its rename already replaced the file (the

@@ -143,7 +143,8 @@ fn bom_in(dir: &Path) -> std::path::PathBuf {
 }
 
 fn save_main(app: &mut Signex, dir: &Path) {
-    let task = app.auto_runs_after_save(&dir.join("main.snxsch"));
+    let person = app.window_subject();
+    let task = app.auto_runs_after_save(&dir.join("main.snxsch"), Some(person));
     settle(app, task);
 }
 

@@ -207,6 +207,8 @@ fn handle_document_disk_polled(app: &mut Signex, seen: Vec<DiskRead>) -> Task<Me
         if !d.disk_poll.observe(path.clone(), observed, known) {
             continue;
         }
+        // What the card shows is what its Overwrite may replace.
+        d.document_saves.note_seen_version(&path, observed.ok());
         let drift = observed.err().unwrap_or(DiskDrift::Changed);
         let name = file_label(&path);
         crate::diagnostics::log_warning(format!(

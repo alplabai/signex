@@ -375,7 +375,9 @@ impl Signex {
             ),
         };
         if is_warning {
-            crate::diagnostics::log_warning(line);
+            // Kept whole: a note can carry its advice past the 160-byte cap
+            // (#4244). Same code as a plain warning line.
+            crate::diagnostics::log_worded_warning(line);
         } else {
             crate::diagnostics::log_info(line);
         }

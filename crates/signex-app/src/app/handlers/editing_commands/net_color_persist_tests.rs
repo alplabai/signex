@@ -3,7 +3,7 @@
 
 use super::super::super::*;
 use super::net_color_driver::{color, colour_of, paint};
-use crate::app::{FileMsg, Message};
+use crate::app::handlers::document_files::save_async_tests::save_ended;
 use signex_types::schematic::{Junction, SchematicSheet, Wire};
 use signex_types::theme::Color;
 
@@ -155,7 +155,8 @@ fn saving_writes_live_colours_and_prunes_the_stale() {
 }
 
 fn land(app: &mut Signex, revision: u64) {
-    let _ = app.update(Message::File(FileMsg::DocumentSaved(
+    let _ = app.update(save_ended(
+        app,
         crate::persist::DocumentSaveDone {
             path: path(),
             revision,
@@ -165,7 +166,7 @@ fn land(app: &mut Signex, revision: u64) {
             result: Ok(crate::persist::SaveOutcome::Written),
             recovery_hold: None,
         },
-    )));
+    ));
 }
 
 /// A save snapshot: the engine revision it saw.

@@ -81,6 +81,9 @@ drc-panel-keepouts-skipped =
     }
 # A board outline point did not convert, so the board-edge check was skipped.
 drc-panel-edge-not-checked = Board-edge clearance was not checked;
+# A footprint that still has a stock land drawn mirrored before 0.0.2
+# (#4244), in the words of the DRC caution.
+drc-panel-stale-stock-land = Footprint { $designator } { drc-note-stale-stock-land-detail }
 # Captions under the count tiles, short to fit four in a row.
 drc-panel-tile-clearance = clearance
 drc-panel-tile-short = short

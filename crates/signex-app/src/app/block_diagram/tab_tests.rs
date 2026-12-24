@@ -33,6 +33,7 @@ fn send(app: &mut Signex, path: &Path, event: TabEvent) {
 /// The project of `project_app` with a new diagram open in its tab.
 fn with_diagram(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
     let mut app = project_app(dir);
+    crate::test_adapter::saves_to_disk(&mut app);
     app.document_state.active_project = Some(app.document_state.projects[0].id);
     let _ = app.update(Message::from(BlockDiagramMsg::NewRequested));
     let path = dir.path().join("ProjectA.snxblk");

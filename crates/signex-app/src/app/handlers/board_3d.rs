@@ -11,7 +11,9 @@ use std::time::Duration;
 use iced::{Subscription, Task};
 use pcb_geom::ItemRef;
 use signex_i18n::{ids, t};
-use signex_library::footprint_model::{FootprintModel, LibraryRoot, read_footprint_models};
+use signex_library::footprint_model::{
+    FootprintModel, LibraryRoot, ModelsRead, read_footprint_models,
+};
 use signex_renderer::board3d::{AttachedModel, BodyExtrusion, ComponentModel, ModelMesh};
 use signex_types::part::FootprintSourceRef;
 use uuid::Uuid;
@@ -483,7 +485,12 @@ pub(crate) fn read_models(
         .iter()
         .map(|(id, file)| LibraryRoot::known(*id, file.clone()))
         .collect();
-    let read = read_footprint_models(sources, &roots, None);
+    component_models(read_footprint_models(sources, &roots, None))
+}
+
+/// The library models `read`, as the 3D view draws them, and why the
+/// others could not be read.
+pub(crate) fn component_models(read: ModelsRead) -> Board3dModelsRead {
     Board3dModelsRead {
         models: read
             .models

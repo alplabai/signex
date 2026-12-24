@@ -7,6 +7,7 @@ use super::super::*;
 mod altium_import;
 #[cfg(test)]
 mod block_diagram_restore_tests;
+mod board_save_as;
 #[cfg(test)]
 mod commit_bytes_tests;
 mod dir_case;
@@ -14,9 +15,15 @@ mod disk_poll;
 mod external_change;
 #[cfg(test)]
 mod external_change_tests;
+mod file_store_save;
+#[cfg(test)]
+mod file_store_save_tests;
 pub(crate) use dir_case::FoldAnswer;
 pub(crate) use disk_poll::{DiskPoll, DiskRead};
 pub(crate) use external_change::ReloadedFile;
+pub(crate) use file_store_save::{
+    FileContent, FileSave, FileWrite, FileWriteEnd, WaitingFileWrites,
+};
 #[cfg(test)]
 mod dir_case_tests;
 mod git;
@@ -36,12 +43,21 @@ mod open_behind;
 mod open_read;
 #[cfg(test)]
 mod open_read_tests;
+mod page_save;
+pub(crate) use page_save::{
+    PageExpect, PageFile, PageLanded, PageRefused, PageRoute, begin_command_writes, begin_page_save,
+};
+#[cfg(test)]
+mod page_save_tests;
 mod pinned;
 #[cfg(test)]
 mod project_open_tests;
 mod project_save;
 #[cfg(test)]
 mod project_save_tests;
+mod project_store_save;
+#[cfg(test)]
+mod project_store_save_tests;
 mod recent;
 mod reload_pause;
 #[cfg(test)]
@@ -52,6 +68,8 @@ pub(crate) mod restore_commit_tests;
 mod restore_epoch_tests;
 mod restore_fingerprint;
 #[cfg(test)]
+mod restore_kinds_tests;
+#[cfg(test)]
 mod restore_lease_tests;
 #[cfg(test)]
 mod restore_library_tests;
@@ -59,12 +77,17 @@ mod restore_library_tests;
 mod restore_pending_commit_tests;
 #[cfg(test)]
 mod restore_project_tests;
+mod restore_store;
+#[cfg(test)]
+mod restore_store_tests;
 mod save;
 mod save_as_target;
 #[cfg(test)]
 mod save_as_target_tests;
 #[cfg(test)]
 mod save_attach_library_tests;
+#[cfg(test)]
+mod save_in_flight_tests;
 mod schematic_open_finished;
 mod start_reads;
 #[cfg(test)]
@@ -72,6 +95,11 @@ mod start_reads_tests;
 mod start_rows;
 #[cfg(test)]
 mod start_rows_tests;
+pub(crate) mod store_create;
+#[cfg(test)]
+mod store_create_tests;
+mod store_write;
+pub(crate) use store_write::SaveExpect;
 #[cfg(test)]
 mod undocked_primitive_save_tests;
 pub(crate) use save::log_foreign_column_offenders;
@@ -82,12 +110,24 @@ mod save_as_project_tests;
 mod save_as_rekey_tests;
 mod save_async;
 pub(crate) use save_async::is_pcb_path;
+mod save_port;
+pub(crate) use save_port::{PortSaveMsg, UnboundSave};
+#[cfg(test)]
+mod board_store_save_tests;
 #[cfg(test)]
 pub(crate) mod save_async_tests;
 #[cfg(test)]
 mod save_extension_tests;
 #[cfg(test)]
 mod save_fold_tests;
+#[cfg(test)]
+mod save_loose_tests;
+#[cfg(test)]
+mod save_port_tests;
+#[cfg(test)]
+mod save_rest_tests;
+#[cfg(test)]
+mod save_unbound_tests;
 mod spelling;
 #[cfg(test)]
 mod spelling_tests;
@@ -192,7 +232,7 @@ pub(crate) fn blank_schematic_sheet_for_new_doc() -> signex_types::schematic::Sc
 fn blank_schematic_sheet() -> signex_types::schematic::SchematicSheet {
     signex_types::schematic::SchematicSheet {
         unknown: Default::default(),
-        uuid: uuid::Uuid::now_v7(),
+        uuid: crate::app::engine_ids::next_app_id(),
         version: 1,
         generator: "signex".into(),
         generator_version: env!("CARGO_PKG_VERSION").into(),

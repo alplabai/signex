@@ -136,11 +136,12 @@ struct crates/signex-app/src/app/core/checks/machine_rules.rs MachineRules
 struct crates/signex-app/src/app/core/checks/drc.rs PcbDrc
 struct crates/signex-app/src/app/core/checks/drc.rs DrcDone
 struct crates/signex-app/src/app/core/checks/drc.rs DrcInput
-struct crates/signex-app/src/app/state/rule_profile_ui.rs ProfileWriteQueue
+struct crates/signex-app/src/app/core/checks/profile_writes.rs ProfileWriteOrder
+struct crates/signex-app/src/app/core/checks/profile_writes.rs OrderedWrite
+enum crates/signex-app/src/app/core/checks/profile_writes.rs QueuedWrite
+enum crates/signex-app/src/app/core/checks/rule_edit.rs RuleEdit
 struct crates/signex-app/src/app/state/rule_profile_ui.rs Dispatch
 struct crates/signex-app/src/app/state/rule_profile_ui.rs WriteGate
-enum crates/signex-app/src/app/state/rule_profile_ui.rs QueuedWrite
-enum crates/signex-app/src/rule_profiles/manage.rs RuleEdit
 struct crates/signex-app/src/app/state/ui.rs UiState erc_*,!erc_waive_draft,!erc_dialog_open,!erc_focus_global_index,!erc_rule_list,profile_*,!profile_manager,machine_*,io
 # The agent journal (slice 5a).
 struct crates/signex-app/src/app/agent/journal/queue.rs JournalQueue
@@ -183,6 +184,10 @@ module crates/signex-app/src/app/footprint_solve.rs
 # std only and nothing from its parent. Principle: the listed Ledger holds it,
 # and a std-only type is UI-free. Approved by Hakan, 2026-12-16.
 module crates/signex-app/src/persist/document_save/barrier_observer.rs
+# Store saves' plain bookkeeping (write-ledger.md, Stage C): paths, hashes,
+# subjects. Approved by Hakan, 2026-12-24, as port.rs; the plain data moved to
+# this file on 2026-12-25 (Hakan to confirm the new name).
+module crates/signex-app/src/persist/document_save/store_saves.rs
 # The agent journal's plain data (IO grant series S5a, #4229): which journal a
 # line goes to (append.rs), what a close said and keeps for the quit (kept.rs),
 # the lines waiting for their project's bind (bind_waits.rs), and the lines,

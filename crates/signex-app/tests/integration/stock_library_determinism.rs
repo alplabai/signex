@@ -573,7 +573,8 @@ fn datasheet_derived_lands_follow_the_makers_numbers() {
         }
         let top = ((pins / 2) as f64 - 1.0) / 2.0 * 1.27;
         let y1 = fp.pads.iter().find(|p| p.number == "1").expect("pin 1");
-        assert!(near(y1.position[1], top), "{name} pin 1 is top left");
+        // Top is -y: the footprint frame is y down (LIBRARY_FORMAT.md §4).
+        assert!(near(y1.position[1], -top), "{name} pin 1 is top left");
     }
     let mut headers = 0;
     for fp in lands.iter().filter(|fp| fp.name.starts_with("PinHeader-")) {
@@ -632,12 +633,14 @@ fn datasheet_derived_lands_follow_the_makers_numbers() {
     }
     let p1 = c3225.pads.iter().find(|p| p.number == "1").expect("pad 1");
     let p3 = c3225.pads.iter().find(|p| p.number == "3").expect("pad 3");
+    // Bottom is +y: the footprint frame is y down (LIBRARY_FORMAT.md §4).
     assert!(
-        p1.position[0] < 0.0 && p1.position[1] < 0.0,
+        p1.position[0] < 0.0 && p1.position[1] > 0.0,
         "pad 1 bottom left"
     );
+    // Top is -y: the footprint frame is y down (LIBRARY_FORMAT.md §4).
     assert!(
-        p3.position[0] > 0.0 && p3.position[1] > 0.0,
+        p3.position[0] > 0.0 && p3.position[1] < 0.0,
         "pad 3 top right"
     );
 }

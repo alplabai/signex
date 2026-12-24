@@ -23,6 +23,8 @@ use crate::library::state::{
 use crate::library::writes::test_support::{run_task, run_write};
 use crate::persist::run_task::outputs;
 
+mod save_admission_tests;
+
 const TABLE: &str = "R";
 
 struct Fixture {

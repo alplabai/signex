@@ -273,9 +273,9 @@ To come back later use **File ▸ Open…** or **File ▸ Open Recent**.
   - **Active layer:** the board's shown layers; click one to make it the
     active layer. **Layers panel** opens the panel. The `+` and `-` keys
     (**View ▸ Next Layer** and **Previous Layer**) step the layer too.
-  - **Grid:** pick 0.100, 0.250, 0.500 or 1.270 mm, or type any pitch in mm
-    into **Custom…** and press Enter (a pitch of 0 or less is refused and
-    shows red). **Snap to grid** switches snapping; **Grids…** opens the
+  - **Grid:** pick 0.100, 0.250, 0.500 or 1.270 mm, or type a pitch in mm
+    into **Custom…** and press Enter (a pitch under 0.025 mm is refused and
+    shows red; a board saved with a finer grid keeps it). **Snap to grid** switches snapping; **Grids…** opens the
     board's grid settings in Properties.
   - **Unrouted connections:** each net with what it still has to join, for
     example `C1-1 → U1-2`, and *pour will connect* when a pour of that net is
@@ -305,7 +305,8 @@ zoom about the centre of the view. `PageUp` / `PageDown` (Signex Standard profil
 you choose in **Tools ▸ Preferences… ▸ Editing ▸ Grid** (1.27 mm and 2.54 mm
 out of the box). Each field shows the grid in mil as you type, and a value
 that cannot be a grid (not a number above zero, or finer than 1 nm) is marked
-on its row with the reason; Save refuses it until you fix it. The snap preview
+on its row with the reason; Save refuses it until you fix it. A board takes no
+grid finer than 0.025 mm, so a finer fast grid is refused there. The snap preview
 under the fields draws Fast grid 1 as dots and Fast grid 2 as rings. Click a
 pitch on the drawing to type it (Enter commits, Tab moves to the other pitch,
 Esc cancels), or drag its handle; the field follows, and the other way round.
@@ -619,8 +620,8 @@ press `Enter` or click elsewhere, or `Esc` to leave it. Text that is not a
 length is outlined red and the preview says why; `Enter` and **OK** wait until
 it is fixed or `Esc` closes the label. Typing in the **Step** field or picking
 a **Multiplier** closes an open label without using its text. The button in
-its corner draws it taller. **OK** applies; a step that is not a number above
-zero is refused and the dialog stays open. **Cancel** closes the dialog and
+its corner draws it taller. **OK** applies; a step that is not a number, or is
+under 0.01 mm, is refused and the dialog stays open. **Cancel** closes the dialog and
 discards the changes.
 
 The **Grid Manager** in the footprint Properties panel (Snap & Grid) lists

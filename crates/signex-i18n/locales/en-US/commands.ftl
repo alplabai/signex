@@ -831,6 +831,7 @@ cmd-board-assembly-drawing = Open Board Print / PDF for an assembly drawing
 cmd-menu-board-assembly-drawing = Assembly Drawing…
 cmd-export-board-step = Export the board and its parts as a STEP 3D model
 cmd-menu-export-board-step = STEP 3D Model…
+cmd-export-board-glb = Export the board and its parts as a binary glTF 3D model
 cmd-export-sheet-png = Export the schematic's pages as PNG images
 cmd-run-output-job = Run an Export Job: write the outputs its file lists
 cmd-new-output-job = New Export Job

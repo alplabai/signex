@@ -5,18 +5,16 @@ what the user did not mean.
 
 This page describes today's code. The decided end state (every write carries
 an expectation, one write ledger, `SaveBarrier` removed) is in
-[write-ledger.md](write-ledger.md) (ADR-0006 port design decision 1). It
-changes Overwrite below: the one-time consent covers only the version the
-user was shown (`Version(seen)`, write-ledger.md C7), so a further change asks
-again; it also gives `.snxprj`, sheets without a baseline and History restore
-an expectation (write-ledger.md B3, B4, B8).
+[write-ledger.md](write-ledger.md) (ADR-0006 port design decision 1). Sheet,
+board and project file saves already carry one (write-ledger.md, Stage D), and
+so does a History restore of a sheet, a board or a block diagram (B8).
 
 ## Missing folder (#1828)
 
 `atomic_write` creates parent folders, which is right for New Project, exports
-and caches. Document saves go through `atomic_write_existing_dir`
-(`signex-types/src/atomic_io.rs`): the sink behind every document write
-(`persist::AtomicFileSink`) and the engine's own saves use it, as do the library
+and caches. Document saves go through the document store, which makes no folder,
+or through `atomic_write_existing_dir` (`signex-types/src/atomic_io.rs`): the
+engine's own saves use it, as do the library
 adapter's primitive, symbol-container and manifest writes and `rewrite_file`
 (a library that means to create a folder does so first), so a save after the
 project or library folder moved fails with `MissingParentDir` instead of
@@ -45,9 +43,10 @@ disk.
 read from, or last written as. Opens record it (`DiskRead`), a landed write
 replaces it (only the newest write begun for the file may).
 
-The save job (`DocumentSaveJob::run`, on the worker) reads the file right before
-it writes and compares: the baseline, or any earlier write of this process to
-the same file, is accepted. Anything else returns `SaveOutcome::DiskChanged`
+The save job (`DocumentSaveJob::run_through`, on the worker) hands the document
+store the version it expects, and the store compares the file right before it
+writes: the baseline, or a later write of this process to the same file, is
+accepted. Anything else returns `SaveOutcome::DiskChanged`
 with `DiskDrift::Changed` or `Missing` and writes nothing. A rapid second save
 is therefore not drift, whatever order the jobs run in.
 
@@ -70,9 +69,11 @@ the save ledger (Save All lists it), and the notice card offers:
   after the card was cancelled, the changed file raises the card again instead
   of being replaced. A file deleted or moved away is written; a gone folder
   raises Folder Missing on Disk, as Ctrl+S does.
-- **Overwrite** (Missing: Re-create): one save that is not compared; a failed
-  write leaves the baseline, so the next save asks again. (Decided end state:
-  compared against the version the card showed, write-ledger.md C7.)
+- **Overwrite** (Missing: Re-create): one save over the version the card was
+  about. A sheet or board whose file changed once more since, or appeared
+  where the card said it was missing, is not written and the card asks again
+  (write-ledger.md C7). A failed write leaves the baseline, so the next save
+  asks again.
 - **Reload from disk**: read and parse the file on a worker, then replace the
   document as a History restore does. The unsaved edits are dropped only when
   the read succeeded and the document did not change meanwhile: the Reload
@@ -96,12 +97,29 @@ stops the save. That stop shows this same card; Overwrite keeps merging the
 siblings and Reload reads the container into a new editor. See
 `library-writes.md`, "Symbol and footprint saves".
 
+## Project files (#2326)
+
+Opening a project records its file's baseline, and a project save expects it.
+A changed file is found before the save creates any pending library, and again
+by the store at the write. The card offers Overwrite (or Re-create) and Cancel;
+nothing reloads a project in place, so its text says to close the project and
+open it again to take the file as it is. The decided Reopen project choice
+(write-ledger.md, B5) is not there yet.
+
+What Signex writes to the file outside a save (a sheet added, renamed or
+deleted, a library rename and its roll-back, a Save As that moves an entry)
+advances the baseline only when the file it patched was the one the project
+knew; a rename of the project's file or folder takes the baseline along. The
+disk poll does not cover the project file: a change is found when it is saved.
+
 ## Boards, bookkeeping and symlinks (#1863, #1865)
 
 PCB saves are compared exactly like sheet saves: opening a board records its
 baseline, `begin_pcb_save` expects it, and the card offers the same choices
-(Reload reads the board). A History restore records the restored bytes as the
-baseline for sheets and boards.
+(Reload reads the board). A block diagram gets the card from its restore only;
+its own save of a changed file keeps the notice that asks to close and open it.
+A History restore of a sheet, a board or a block diagram is compared too: a file another program changed raises the card and nothing is restored; a
+deleted file is written again. It records the restored bytes as the baseline.
 
 The baseline after a save is the hash of the bytes the job wrote (the
 completion carries them to `note_written_baseline`), never a re-read. A read that
@@ -116,9 +134,10 @@ the blocking Save All leg, when no job is in flight. A Reload applies the
 document without a "Restore" commit; opening a symlink to an open board shows
 that board.
 
-History restore and the `.snxprj` entry patch use the document write
-(`atomic_write_existing_dir`), so a symlink is written through and a missing
-folder is refused. A rename or Save As re-derives the document's real path,
+A History restore of a symbol or a footprint, and the `.snxprj` entry patch, use
+`atomic_write_existing_dir`: a symlink is written through and a missing folder is
+refused. The document store follows a symlink only inside the folder it bound
+(write-ledger.md, Stage C). A rename or Save As re-derives the document's real path,
 so a symlink to it still focuses the open tab. Closing a tab with nothing
 parked drops its baseline, real path and own-write hashes, so a later tabless
 engine for the file starts without a stale comparison.
@@ -130,9 +149,12 @@ the rule, not a gap; open the library at its real location instead.
 ## Not covered
 
 - A sheet with no baseline (created in memory, or opened by a route that does
-  not record one) is saved without the comparison. A renamed sheet keeps its
-  baseline; its real-path entry for symlink dedupe is dropped.
+  not record one) is written only where no file is: one found there raises the
+  card. A renamed sheet keeps its baseline; its real-path entry for symlink
+  dedupe is dropped.
 - A parent sheet re-pointed on disk by a rename (#1849) becomes the new baseline
   only when the text it patched was the file the document knew; otherwise the
   old baseline stays and the next save asks.
-- There is no background poll: a change is found when the user saves.
+- The idle poll (#1877) reads the open sheets, boards and Design Notebooks. A
+  change to a project file, a block diagram or an Export Job is found when it is
+  saved.

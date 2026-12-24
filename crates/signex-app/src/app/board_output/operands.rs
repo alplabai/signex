@@ -14,6 +14,7 @@ use signex_output::{
 };
 use signex_renderer::board3d::StepSchema;
 
+use super::glb::GlbRun;
 use super::step::StepTarget;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
@@ -330,4 +331,40 @@ pub(crate) fn export_board_step(app: &mut Signex, args: &CommandArgs) -> Ran {
         owed: Box::new(owed),
     };
     (outcome, app.start_board_step(board, path, job, target))
+}
+
+/// `export_board_glb document=<board> path=<file> [vias=true|false]
+/// [overwrite=true]`: the board and its parts as binary glTF, made and
+/// written off the UI thread, the via drills cut only with `vias=true`
+/// (`vias=false`, the default, leaves them out). `path` is checked
+/// by the one export rule ([`command_target`]). The command is answered
+/// once the file is written, with what is written where and its warnings;
+/// refused while another glTF export runs, or when a sheet of the project
+/// could not be taken, since which parts are fitted is then unknown.
+pub(crate) fn export_board_glb(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let board = match app.named_output_board(args) {
+        Ok(board) => board,
+        Err(reason) => return refused(reason),
+    };
+    let Some(path) = file(args) else {
+        return refused("needs the operand `path`");
+    };
+    let (path, rule) = match command_target(app, &board, &path, "glb", args) {
+        Ok(found) => found,
+        Err(ran) => return ran,
+    };
+    if app.ui_state.board_output.glb_export.is_some() {
+        let reason = signex_i18n::Translatable::new(signex_i18n::ids::BOARD_GLB_RUNNING);
+        return (CommandOutcome::Disabled { reason }, Task::none());
+    }
+    let include_vias = flag(args, "vias").unwrap_or(false);
+    let answer = json!({
+        "document": board.display().to_string(),
+        "path": path.display().to_string(),
+        "vias": include_vias,
+    });
+    let (owed, outcome) = app.owe_export("export_board_glb", args, &board, answer);
+    let target = CommandTarget::of(app, owed.waiting(), path.clone(), rule);
+    let run = GlbRun { path, target, owed };
+    (outcome, app.build_board_glb(&board, run, include_vias))
 }

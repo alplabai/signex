@@ -89,6 +89,7 @@ impl Signex {
             OverlayMsg::DiskConflictOverwriteChosen => self.handle_disk_conflict_overwrite(),
             OverlayMsg::DiskConflictReloadChosen => self.handle_disk_conflict_reload(),
             OverlayMsg::DiskConflictSaveAsChosen => self.handle_disk_conflict_save_as(),
+            OverlayMsg::UnboundSaveAsChosen => self.handle_unbound_save_as(),
             OverlayMsg::TimingDraftKeepOpenChosen => self.held_drafts_kept_open(),
             OverlayMsg::TimingDraftDiscardChosen => self.held_drafts_discarded(),
             OverlayMsg::ErrorNoticeCopyPressed => match &self.document_view.error_notice {
@@ -276,6 +277,9 @@ fn dispatch_project_message(app: &mut Signex, msg: ProjectMsg) -> Task<Message> 
             outcome,
         } => app.handle_case_probed(project_id, outcome),
         ProjectMsg::RootBound { project_id, result } => app.handle_root_bound(project_id, result),
+        ProjectMsg::LooseFolderBound { folder, result } => {
+            app.handle_loose_folder_bound(folder, result)
+        }
         ProjectMsg::RootReleased {
             root,
             epoch,
@@ -323,7 +327,6 @@ fn dispatch_project_message(app: &mut Signex, msg: ProjectMsg) -> Task<Message> 
         ProjectMsg::Git(msg) => app.dispatch_project_git_message(msg),
         ProjectMsg::MissingFont(msg) => app.dispatch_missing_font_message(msg),
         ProjectMsg::InstalledFontPicker(msg) => app.dispatch_installed_font_picker(msg),
-        ProjectMsg::FileSaved(done) => app.handle_project_file_saved(*done),
         ProjectMsg::AddExistingFilePicked { project_id, paths } => {
             app.handle_add_existing_file_picked(project_id, paths)
         }
@@ -850,7 +853,7 @@ fn dispatch_erc_message(app: &mut Signex, msg: ErcMsg) -> Task<Message> {
         ErcMsg::ProfileSaveCancelled => app.handle_profile_save_cancelled(),
         ErcMsg::UserDefaultLoaded(result) => app.handle_user_default_loaded(&result),
         ErcMsg::ProfileWriteFinished(result) => app.handle_profile_write_finished(&result),
-        ErcMsg::ProfileWritesFlushed(result) => Signex::handle_profile_writes_flushed(&result),
+        ErcMsg::ProfileWritesFlushed(result) => app.handle_profile_writes_flushed(&result),
         ErcMsg::ProfileSaved { project, result } => app.handle_profile_saved(project, &result),
         ErcMsg::ProfileUpdateRequested => app.handle_profile_update_requested(),
         ErcMsg::ProfileLoadedForUpdate { project, result } => {

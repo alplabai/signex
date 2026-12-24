@@ -927,6 +927,7 @@ fn an_export_jobs_results_are_held_and_its_starts_are_refused() {
         })),
         job(J::Auto(AutoMsg::JobsScanned {
             saved: PathBuf::from("/p/a.snxsch"),
+            asked_by: None,
             jobs: Vec::new(),
         })),
     ];

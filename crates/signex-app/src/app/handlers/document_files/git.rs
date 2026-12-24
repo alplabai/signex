@@ -287,6 +287,7 @@ fn queue_project_git_commit(
         }
         *newest = sequence;
     }
+    let asked_by = content.as_ref().and_then(|c| c.asked_by.clone());
     let content_bytes = content.map(|c| c.bytes);
 
     // A (project_root, rel_path) still queued has not started, so the
@@ -316,6 +317,7 @@ fn queue_project_git_commit(
             queued.message = default_message.to_string();
             // The message and its summary go together.
             queued.summary = summary;
+            queued.asked_by = asked_by;
         }
         queued.content = content_bytes;
         if removed_rel_path.is_some() {
@@ -339,6 +341,7 @@ fn queue_project_git_commit(
             message: default_message.to_string(),
             content: content_bytes,
             summary,
+            asked_by,
         });
 }
 
@@ -377,7 +380,9 @@ fn drain_pending_git_commits(app: &mut Signex) -> iced::Task<crate::app::Message
         // `None` while it waits; else its summary's read, if it has one.
         let started = is_free
             .then(|| match pending.summary {
-                Some(project) => app.summary_read(project, &root).map(Some),
+                Some(project) => {
+                    (app.summary_read(project, &root, pending.asked_by.clone())).map(Some)
+                }
                 None => Some(None),
             })
             .flatten();

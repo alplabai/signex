@@ -111,7 +111,8 @@ pub fn build_hc49_smd(ids: &StockIds) -> Footprint {
     fp
 }
 
-/// 3.2 x 2.5 mm, four pads numbered counter-clockwise from bottom left.
+/// 3.2 x 2.5 mm, four pads numbered counter-clockwise from bottom left,
+/// seen from the top; the crystal pads 1 and 3 are on one diagonal.
 pub fn build_3225(ids: &StockIds) -> Footprint {
     const PAD_W: f64 = 1.3;
     const PAD_H: f64 = 1.05;
@@ -126,11 +127,13 @@ pub fn build_3225(ids: &StockIds) -> Footprint {
     sketch.parameters.insert("y_half", mm(Y_HALF));
     sketch.parameters.insert("pad_w", mm(PAD_W));
     sketch.parameters.insert("pad_h", mm(PAD_H));
+    // The footprint frame's +y is down (docs/LIBRARY_FORMAT.md §4), so the
+    // bottom row is +y_half.
     let pads = [
-        ("1", "-x_half", "-y_half"),
-        ("2", "x_half", "-y_half"),
-        ("3", "x_half", "y_half"),
-        ("4", "-x_half", "y_half"),
+        ("1", "-x_half", "y_half"),
+        ("2", "x_half", "y_half"),
+        ("3", "x_half", "-y_half"),
+        ("4", "-x_half", "-y_half"),
     ];
     for (label, x, y) in pads {
         let e = smd_pad(

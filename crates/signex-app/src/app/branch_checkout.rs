@@ -303,12 +303,11 @@ fn project_during_checkout(message: &ProjectMsg) -> DuringCheckout {
         | ProjectMsg::UnreviewedWorkAnswered(_)
         | ProjectMsg::CaseProbed { .. }
         | ProjectMsg::RootBound { .. }
-        | ProjectMsg::RootReleased { .. }
+        | ProjectMsg::RootReleased { .. } | ProjectMsg::LooseFolderBound { .. }
         | ProjectMsg::DocumentHeadersRead { .. }
         | ProjectMsg::FsFactsProbed { .. }
         | ProjectMsg::NavigatorAssembled { .. }
         | ProjectMsg::WindowHierarchyAssembled { .. }
-        | ProjectMsg::FileSaved { .. }
         | ProjectMsg::AddExistingFilesCopied { .. }
         | ProjectMsg::AddNewSchematicWritten { .. }
         | ProjectMsg::CreateChildSheetBrowsed { .. }
@@ -682,7 +681,7 @@ fn file_during_checkout(message: &FileMsg) -> DuringCheckout {
         | FileMsg::HistoryRestoreFinished { .. }
         | FileMsg::DiskReloadFinished { .. }
         | FileMsg::DocumentDiskPolled(_)
-        | FileMsg::DocumentSaved(_)
+        | FileMsg::PortSave(_)
         | FileMsg::PrimitiveSaved(_)
         | FileMsg::SaveAllProbed(_)
         | FileMsg::DirCaseProbed { .. }

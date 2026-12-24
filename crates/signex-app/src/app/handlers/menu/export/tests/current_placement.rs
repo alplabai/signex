@@ -280,6 +280,7 @@ fn save_as_forgets_the_placement_of_the_old_file() {
     use crate::app::{FileMsg, Message};
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, _top, child) = placed_twice_on_disk(&dir);
+    crate::test_adapter::saves_to_disk(&mut app);
     descend_by_canvas(&mut app, PLACEMENT_B);
     let copy = dir.path().join("copy.snxsch");
 

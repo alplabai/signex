@@ -10,10 +10,18 @@ use signex_types::schematic::SchematicSheet;
 
 use crate::app::state::ProjectId;
 use crate::app::state::scope::{CaseFold, path_is_under};
+use crate::persist::ContentHash;
 
-/// Identity of one in-flight move or delete.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Identity of one in-flight move or delete. Ids rise in registration order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PathOpId(u64);
+
+impl PathOpId {
+    /// The id a [`PendingPathOps::next_mark`] named.
+    pub fn from_mark(mark: u64) -> Self {
+        Self(mark)
+    }
+}
 
 /// What the pending operation does, for the refusal text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -158,9 +166,22 @@ impl PendingPathOps {
     /// moves `documents_epoch` and the run drops itself (#1753). A restore or a
     /// Replace write still goes through `blocking_write` and is refused.
     pub fn blocking_save(&self, path: &Path) -> Option<PathOpConflict> {
+        self.blocking_save_before(path, PathOpId(u64::MAX))
+    }
+
+    /// As [`Self::blocking_save`], counting only operations registered
+    /// before `next`: a save queued then holds its barrier token, so an
+    /// operation registered after it waits for it (write-ledger M1).
+    pub fn blocking_save_before(&self, path: &Path, next: PathOpId) -> Option<PathOpConflict> {
         self.find(|op, root| {
-            op.kind != PathOpKind::ProjectRead && path_is_under(path, root, op.fold)
+            op.id < next && op.kind != PathOpKind::ProjectRead && path_is_under(path, root, op.fold)
         })
+    }
+
+    /// The id the next registered operation gets, as a plain mark a queued
+    /// save carries ([`PathOpId::from_mark`] reads it back).
+    pub fn next_mark(&self) -> u64 {
+        self.next_id
     }
 
     /// As [`Self::blocking_write`], and also an operation that sits below
@@ -255,6 +276,22 @@ fn refusal(conflict: &PathOpConflict, path: &Path, outcome: &str) -> String {
     }
 }
 
+fn refuse_save_while_path_op_before(
+    app: &crate::app::Signex,
+    path: &Path,
+    queued_before: Option<PathOpId>,
+) -> anyhow::Result<()> {
+    let ops = &app.document_state.pending_path_ops;
+    let blocking = match queued_before {
+        Some(next) => ops.blocking_save_before(path, next),
+        None => ops.blocking_save(path),
+    };
+    match blocking {
+        Some(conflict) => anyhow::bail!(refusal(&conflict, path, "saved")),
+        None => Ok(()),
+    }
+}
+
 impl crate::app::Signex {
     /// Refuse to write `path` (`outcome` is "saved", "restored", ...) while a
     /// rename or delete of it, or of a directory above it, is in flight.
@@ -268,10 +305,17 @@ impl crate::app::Signex {
     /// As [`Self::refuse_while_path_op`] for saving an open document, which a
     /// project read lets through (see [`PendingPathOps::blocking_save`]).
     pub(crate) fn refuse_save_while_path_op(&self, path: &Path) -> anyhow::Result<()> {
-        match self.document_state.pending_path_ops.blocking_save(path) {
-            Some(conflict) => anyhow::bail!(refusal(&conflict, path, "saved")),
-            None => Ok(()),
-        }
+        self.refuse_save_while_path_op_before(path, None)
+    }
+
+    /// As [`Self::refuse_save_while_path_op`]; with `queued_before`, only
+    /// operations registered before that id refuse (a save queued then).
+    pub(crate) fn refuse_save_while_path_op_before(
+        &self,
+        path: &Path,
+        queued_before: Option<PathOpId>,
+    ) -> anyhow::Result<()> {
+        refuse_save_while_path_op_before(self, path, queued_before)
     }
 
     /// Why the project at `project_id` cannot be saved or closed now, when a
@@ -453,6 +497,9 @@ pub enum LibraryRenameIo {
 pub struct LibraryRenameDone {
     pub request: LibraryRenameRequest,
     pub io: LibraryRenameIo,
+    /// The hashes of the saved project before and after the worker rewrote
+    /// it; `None` when it did not.
+    pub rewrite: Option<(ContentHash, ContentHash)>,
 }
 
 /// The follow-up worker that undoes a library rename the app could not follow.
@@ -465,6 +512,8 @@ pub struct LibraryRollbackDone {
     /// lists the new path.
     pub patch_undo: Result<(), String>,
     pub moved_back: Result<(), String>,
+    /// As [`LibraryRenameDone::rewrite`].
+    pub rewrite: Option<(ContentHash, ContentHash)>,
 }
 
 // ---- delete -------------------------------------------------------------------

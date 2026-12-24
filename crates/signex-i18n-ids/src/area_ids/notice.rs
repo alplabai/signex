@@ -38,6 +38,7 @@ define_ids! {
     NOTICE_LIBRARY_READ_ONLY_DETAIL = "notice-library-read-only-detail";
     NOTICE_LIBRARY_HISTORY_MISSING_DETAIL = "notice-library-history-missing-detail";
     NOTICE_DISK_CHANGED = "notice-disk-changed";
+    NOTICE_DISK_CHANGED_PROJECT = "notice-disk-changed-project";
     NOTICE_DISK_CHANGED_SAVE_AS = "notice-disk-changed-save-as";
     NOTICE_DISK_CHANGED_OVERWRITE = "notice-disk-changed-overwrite";
     NOTICE_DISK_CHANGED_RELOAD = "notice-disk-changed-reload";

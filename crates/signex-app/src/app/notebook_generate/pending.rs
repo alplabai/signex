@@ -1,26 +1,35 @@
 //! The report Generate made in the app (mockup row 201): held unsaved in
 //! `DocumentState::generated_reports`, its path in the dirty set so Save
 //! All and the close and quit prompts see it, and written by Save (Save
-//! All, or Save in those prompts) atomically to
+//! All, or Save in those prompts) through the document store to
 //! `notebook/generated/design-report.snxnbk`, replacing the report made
 //! before (Regenerate). Discard drops it.
 
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_commands::admission::Subject;
 
-use super::NotebookGenerateMsg;
+use crate::app::handlers::document_files::{
+    PageExpect, PageFile, PageLanded, PageRoute, begin_page_save,
+};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
-/// Blocking: write `text` to `path`, making its folder first.
-fn write_report(path: &Path, text: &str) -> Result<(), String> {
-    if let Some(folder) = path.parent() {
-        std::fs::create_dir_all(folder)
-            .map_err(|error| format!("{}: {error}", folder.display()))?;
+/// The document store answered the save of `id`'s report: a failure is kept
+/// for Save All to name and shows on the report's tab.
+pub(crate) fn generated_report_landed(
+    app: &mut Signex,
+    id: ProjectId,
+    text: &str,
+    result: Result<(), String>,
+) -> Task<Message> {
+    let failed = result.as_ref().err().cloned();
+    if let (Some(why), Some(path)) = (&failed, app.generated_report_path(id)) {
+        app.document_state.note_report_not_saved(&path, why);
     }
-    signex_types::atomic_io::atomic_write(path, text.as_bytes())
-        .map_err(|error| format!("{}: {error}", path.display()))
+    app.generated_report_saved(id, text, result);
+    app.report_tab_saved(id, failed)
 }
 
 impl Signex {
@@ -60,35 +69,32 @@ impl Signex {
         Some(id)
     }
 
-    /// Save All and the close and quit prompts: write the report held at
-    /// `path` in a task that lands as [`NotebookGenerateMsg::ReportSaved`].
+    /// The tab's Save, Save All and the close and quit prompts: write the
+    /// report held at `path` for `asked_by`, through the document store,
+    /// replacing the report made before.
     pub(crate) fn begin_generated_report_save_at(
         &mut self,
         path: &Path,
+        asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         let id = self
             .generated_report_at(path)
             .ok_or_else(|| anyhow::anyhow!("no design report is held at {}", path.display()))?;
         let text = self.document_state.generated_reports[&id].text.clone();
-        let target = path.to_path_buf();
-        Ok(Task::perform(
-            async move {
-                let written = text.clone();
-                // ast-grep-ignore: no-raw-blocking-spawn (write_report does file IO itself; census edit rule)
-                let result = tokio::task::spawn_blocking(move || write_report(&target, &text))
-                    .await
-                    .map_err(|error| format!("the save did not finish: {error}"))
-                    .and_then(|done| done);
-                (written, result)
-            },
-            move |(text, result)| {
-                Message::from(NotebookGenerateMsg::ReportSaved {
-                    project_id: id,
-                    text,
-                    result,
-                })
-            },
-        ))
+        let path = path.to_path_buf();
+
+        let file = PageFile {
+            path,
+            bytes: text.clone().into_bytes(),
+            expect: PageExpect::Found,
+        };
+        let landed = PageLanded::Report {
+            project_id: id,
+            text,
+        };
+        Ok(match begin_page_save(self, file, asked_by, landed)? {
+            PageRoute::Begun(task) | PageRoute::Held(task) => task,
+        })
     }
 
     /// A report write landed: written, it is no longer held, unless a newer
@@ -116,19 +122,6 @@ impl Signex {
             // A save that landed: no change (ADR-0008 D7).
             self.document_state.clear_saved_document_dirty(&path);
         }
-    }
-
-    /// Write the report held at `path` now, on this thread. For the blocking
-    /// save (`try_save_dirty_path`, tests only).
-    #[cfg(test)]
-    pub(crate) fn save_generated_report_blocking(&mut self, path: &Path) -> anyhow::Result<()> {
-        let id = self
-            .generated_report_at(path)
-            .ok_or_else(|| anyhow::anyhow!("no design report is held at {}", path.display()))?;
-        let text = self.document_state.generated_reports[&id].text.clone();
-        let result = write_report(path, &text);
-        self.generated_report_saved(id, &text, result.clone());
-        result.map_err(anyhow::Error::msg)
     }
 
     /// Discard All: the held report goes, and its dirty mark.

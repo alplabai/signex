@@ -225,6 +225,7 @@ fn the_dialog_runs_the_same_code_and_keeps_the_report_unsaved() {
 fn the_dialogs_report_is_unsaved_until_save_all_writes_it() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = project_app(&dir);
+    crate::test_adapter::saves_to_disk(&mut app);
     let _ = app.update(NotebookGenerateMsg::DialogOpened.into());
     let task = app.update(NotebookGenerateMsg::GenerateClicked.into());
     crate::task_driver::TaskDriver::new()

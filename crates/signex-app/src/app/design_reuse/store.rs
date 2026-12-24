@@ -151,18 +151,57 @@ pub(crate) fn apply_project_template_to(
     sheet_file: &Path,
     created: &mut Made,
 ) -> Result<(), String> {
+    let mut data = signex_types::project::parse_project(project_file)
+        .map_err(|error| format!("{}: {error}", project_file.display()))?;
+    for (path, bytes) in put_project_template(template, project_file, sheet_file, &mut data)? {
+        write_new(&path, &bytes, created)?;
+    }
+    signex_types::project::write_project(project_file, &data)
+        .map_err(|error| format!("{}: {error}", project_file.display()))?;
+    if template.sheet.is_none() {
+        return Ok(());
+    }
+    let made = load_sheet_file(sheet_file)?
+        .ok_or_else(|| said_of(ids::SETUP_TEMPLATE_NOT_WRITTEN, sheet_file))?;
+    let Some(root) = template.first_sheet(made.uuid) else {
+        return Ok(());
+    };
+    let text = encode(root, sheet_file)?;
+    signex_types::atomic_io::atomic_write(sheet_file, text.as_bytes())
+        .map_err(|error| format!("{}: {error}", sheet_file.display()))
+}
+
+impl ProjectTemplate {
+    /// The sheet the template starts at, as the new project's own sheet
+    /// `id`. The whole sheet, numbered as the template numbers it: the other
+    /// sheets keep their designators too.
+    pub(crate) fn first_sheet(&self, id: uuid::Uuid) -> Option<SchematicSheet> {
+        let mut root = self.sheet.clone()?;
+        root.uuid = id;
+        Some(root)
+    }
+}
+
+/// Put `template` on `data`, the new project at `project_file` whose own
+/// sheet is `sheet_file`; the other files it brings, each to be written new.
+pub(crate) fn put_project_template(
+    template: &ProjectTemplate,
+    project_file: &Path,
+    sheet_file: &Path,
+    data: &mut ProjectData,
+) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
     let dir = project_file
         .parent()
         .ok_or_else(|| said_of(ids::SETUP_TEMPLATE_NO_FOLDER, project_file))?;
     refuse_sheet_named_as_root(template, dir, sheet_file)?;
-    let mut data = signex_types::project::parse_project(project_file)
-        .map_err(|error| format!("{}: {error}", project_file.display()))?;
-    apply_project_template(&template.data, &mut data);
+    apply_project_template(&template.data, data);
+    let mut files = Vec::new();
     for (entry, sheet) in &template.others {
         let path = inside(dir, &entry.filename)?;
         let mut copy = sheet.clone();
-        copy.uuid = uuid::Uuid::now_v7();
-        write_new(&path, encode(copy, &path)?.as_bytes(), created)?;
+        copy.uuid = crate::app::engine_ids::next_app_id();
+        let text = encode(copy, &path)?;
+        files.push((path, text.into_bytes()));
         let listed = data
             .sheets
             .iter()
@@ -177,23 +216,10 @@ pub(crate) fn apply_project_template_to(
             .and_then(|s| s.to_str())
             .unwrap_or("board");
         let name = format!("{stem}.snxpcb");
-        write_new(&dir.join(&name), board, created)?;
+        files.push((dir.join(&name), board.clone()));
         data.pcb_file = Some(name);
     }
-    signex_types::project::write_project(project_file, &data)
-        .map_err(|error| format!("{}: {error}", project_file.display()))?;
-    let Some(source) = &template.sheet else {
-        return Ok(());
-    };
-    let made = load_sheet_file(sheet_file)?
-        .ok_or_else(|| said_of(ids::SETUP_TEMPLATE_NOT_WRITTEN, sheet_file))?;
-    // The whole sheet, numbered as the template numbers it: the other
-    // sheets keep their designators too. Only its own id is new.
-    let mut root = source.clone();
-    root.uuid = made.uuid;
-    let text = encode(root, sheet_file)?;
-    signex_types::atomic_io::atomic_write(sheet_file, text.as_bytes())
-        .map_err(|error| format!("{}: {error}", sheet_file.display()))
+    Ok(files)
 }
 
 /// A template sheet listed under the name the new project's own sheet

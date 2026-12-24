@@ -440,7 +440,11 @@ fn commit_written_parents(app: &mut Signex, disk: &ParentDiskOutcomes, message: 
         app.commit_bytes_to_project_git(
             &path,
             message,
-            crate::app::state::CommitBytes { bytes, sequence: 0 },
+            crate::app::state::CommitBytes {
+                bytes,
+                sequence: 0,
+                asked_by: None,
+            },
         );
     }
 }

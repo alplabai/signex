@@ -42,6 +42,7 @@ fn generated(dir: &tempfile::TempDir) -> (Signex, ProjectId) {
     let task = app.update(NotebookGenerateMsg::GenerateClicked.into());
     settle(&mut app, task);
     let id = app.document_state.projects[0].id;
+    crate::test_adapter::saves_to_disk(&mut app);
     (app, id)
 }
 

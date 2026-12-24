@@ -25,7 +25,7 @@ use crate::files::WriteOpen;
 use crate::handle::openat;
 use crate::root::{
     Entry, Landing, Parent, Root, TEMP_ATTEMPTS, Unwritten, WriteWarning, Written, before_land,
-    before_mode, permission_copy_fault, temp_created, temp_name,
+    before_mode, permission_copy_fault, read_capped, temp_created, temp_name,
 };
 use crate::{ConfineError, RenameLanding};
 
@@ -85,17 +85,86 @@ pub(crate) fn create_folder(
     path: &Path,
     name: &OsStr,
 ) -> Result<Folder, ConfineError> {
+    make_or_keep(root, folder, path, name).map(|(child, _)| child)
+}
+
+/// [`create_folder`], saying whether this call made the folder.
+pub(crate) fn make_folder(
+    root: &Root,
+    folder: &Folder,
+    path: &Path,
+    name: &OsStr,
+) -> Result<bool, ConfineError> {
+    make_or_keep(root, folder, path, name).map(|(_, made)| made)
+}
+
+fn make_or_keep(
+    root: &Root,
+    folder: &Folder,
+    path: &Path,
+    name: &OsStr,
+) -> Result<(Folder, bool), ConfineError> {
     let c = c_name(name)?;
     still_in_place(root, folder, path)?;
     // SAFETY: the folder handle is open and `c` is a valid C string.
-    let made = unsafe { libc::mkdirat(folder.handle.as_raw_fd(), c.as_ptr(), 0o777) };
-    if made != 0 {
+    let made = unsafe { libc::mkdirat(folder.handle.as_raw_fd(), c.as_ptr(), 0o777) } == 0;
+    if !made {
         let error = io::Error::last_os_error();
         if error.kind() != io::ErrorKind::AlreadyExists {
             return Err(ConfineError::from_io(error));
         }
     }
-    open_child(folder, name, &c)
+    Ok((open_child(folder, name, &c)?, made))
+}
+
+/// Remove the file `name` in `folder` (found at `path`) when `is_same` says
+/// so of its bytes and the name still is the file that was read. The check
+/// and the unlink are two calls (the limit [`Temp`] states).
+pub(crate) fn remove_file_if(
+    root: &Root,
+    folder: &Folder,
+    path: &Path,
+    name: &OsStr,
+    max_bytes: u64,
+    is_same: impl FnOnce(&[u8]) -> bool,
+) -> Result<bool, ConfineError> {
+    let file = open_file(folder, name)?;
+    let meta = file.metadata().map_err(ConfineError::from_io)?;
+    if !is_same(&read_capped(file, max_bytes)?) {
+        return Ok(false);
+    }
+    still_in_place(root, folder, path)?;
+    let c = c_name(name)?;
+    match stat_at(folder, &c).map_err(ConfineError::from_io)? {
+        Some(stat) if same_file(&stat, (meta.dev(), meta.ino())) => unlink_at(folder, &c)
+            .map(|()| true)
+            .map_err(ConfineError::from_io),
+        _ => Ok(false),
+    }
+}
+
+/// Remove the folder `name` in `folder` (found at `path`) when it is empty.
+pub(crate) fn remove_empty_folder(
+    root: &Root,
+    folder: &Folder,
+    path: &Path,
+    name: &OsStr,
+) -> Result<bool, ConfineError> {
+    let c = c_name(name)?;
+    still_in_place(root, folder, path)?;
+    // SAFETY: the folder handle is open and `c` is a valid C string.
+    let done = unsafe { libc::unlinkat(folder.handle.as_raw_fd(), c.as_ptr(), libc::AT_REMOVEDIR) };
+    if done == 0 {
+        return Ok(true);
+    }
+    let error = io::Error::last_os_error();
+    match error.kind() {
+        // Some systems answer `EEXIST` for a folder that holds something.
+        io::ErrorKind::DirectoryNotEmpty
+        | io::ErrorKind::AlreadyExists
+        | io::ErrorKind::NotFound => Ok(false),
+        _ => Err(ConfineError::from_io(error)),
+    }
 }
 
 /// Open the folder `name` in the held root, never through a link and never

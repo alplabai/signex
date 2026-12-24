@@ -8,6 +8,7 @@
 //! there is no undo step. Rules: `docs/BOARD_OUTPUT.md`.
 
 mod assembly;
+mod glb;
 mod operands;
 mod print;
 mod reports;
@@ -22,6 +23,7 @@ use signex_output::{
 };
 use signex_types::pcb_layer::BoardSide;
 
+pub use glb::{BoardGlbBuilt, GlbFailure, GlbRun};
 pub(crate) use print::{print_text, set_label};
 pub use reports::{ReportSort, shown_rows};
 pub use step::{BoardStepBuilt, StepExportRun};
@@ -30,7 +32,7 @@ pub(crate) use step::{StepContext, make_step_of, overall_percent};
 pub(crate) use assembly::{board_assembly_drawing, export_assembly_svg, side_operand};
 pub(crate) use operands::{
     board_report_bom, board_report_components, board_report_net_length, board_report_netlist,
-    export_board_pdf, export_board_report, export_board_step, output_board,
+    export_board_glb, export_board_pdf, export_board_report, export_board_step, output_board,
 };
 
 impl From<BoardOutputMsg> for crate::app::Message {
@@ -121,6 +123,13 @@ pub enum BoardOutputMsg {
     /// The status bar's STEP export segment was clicked: stop the export
     /// in flight; nothing is written.
     StepCancelRequested,
+    /// The glTF file of `board` was made off the update thread, or why it
+    /// could not be; `path` is where it goes.
+    GlbBuilt {
+        board: PathBuf,
+        path: PathBuf,
+        built: Result<Arc<BoardGlbBuilt>, GlbFailure>,
+    },
 }
 
 /// The on/off settings of a board print.
@@ -227,6 +236,8 @@ pub struct BoardOutputState {
     /// The board STEP export in flight (#2498), one at a time; the status
     /// bar shows its progress and cancels it.
     pub step_export: Option<StepExportRun>,
+    /// The board glTF export in flight, one at a time.
+    pub glb_export: Option<GlbRun>,
 }
 
 impl crate::app::Signex {
@@ -290,6 +301,9 @@ impl crate::app::Signex {
             }
             M::StepProgressed(percent) => self.step_export_progressed(percent),
             M::StepCancelRequested => self.cancel_board_step(),
+            M::GlbBuilt { board, path, built } => {
+                return self.write_board_glb(&board, &path, built);
+            }
         }
         iced::Task::none()
     }
@@ -327,6 +341,10 @@ mod tests;
 mod tests_assembly;
 #[cfg(test)]
 mod tests_dialogs;
+#[cfg(test)]
+mod tests_glb;
+#[cfg(test)]
+mod tests_glb_limits;
 #[cfg(test)]
 mod tests_not_fitted;
 #[cfg(test)]

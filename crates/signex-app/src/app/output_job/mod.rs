@@ -14,6 +14,7 @@ mod board_work;
 mod commands;
 mod disk;
 mod document;
+mod draft_save;
 pub(crate) mod file;
 mod gerber_commands;
 mod operands;
@@ -43,6 +44,8 @@ mod png_tests;
 #[cfg(test)]
 mod sink_package_tests;
 #[cfg(test)]
+mod store_tests;
+#[cfg(test)]
 mod tab_tests;
 #[cfg(test)]
 mod tests;
@@ -54,6 +57,7 @@ mod view_tests;
 use std::path::PathBuf;
 
 use iced::Task;
+use signex_commands::admission::Subject;
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, OutputJob};
 
 use crate::app::agent::WaitingCommand;
@@ -91,6 +95,11 @@ pub fn opens_by_name(file_name: &str) -> bool {
         .extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| ext.eq_ignore_ascii_case(OUTPUT_JOB_EXTENSION))
+}
+
+/// Whether `path` names an Export Job file.
+pub(crate) fn is_output_job_path(path: &std::path::Path) -> bool {
+    crate::app::file_extension::has_extension(path, OUTPUT_JOB_EXTENSION)
 }
 
 /// What happened to an Export Job, its tab, a run or a PNG export,
@@ -134,6 +143,7 @@ pub struct JobRead {
     pub(crate) job: PathBuf,
     /// The profile, the one output, Run Selected and what started it.
     pub(crate) ask: RunAsk,
+    pub(crate) asked_by: Subject,
     /// The headless or agent call answered when the run ends.
     pub(crate) waiting: Option<WaitingCommand>,
     pub(crate) result: Result<OutputJob, String>,

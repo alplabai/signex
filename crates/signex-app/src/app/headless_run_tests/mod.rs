@@ -10,6 +10,7 @@ mod board_fills;
 mod confine;
 #[cfg(unix)]
 mod confine_loose;
+mod glb_sheets;
 mod shown;
 mod surface;
 
@@ -106,7 +107,8 @@ fn probe() {
     let known = confine::run_scenario(&scenario)
         || surface::run_scenario(&scenario)
         || shown::run_scenario(&scenario)
-        || board_fills::run_scenario(&scenario);
+        || board_fills::run_scenario(&scenario)
+        || glb_sheets::run_scenario(&scenario);
     #[cfg(unix)]
     let known = known || confine_loose::run_scenario(&scenario);
     assert!(known, "unknown scenario {scenario}");

@@ -30,8 +30,10 @@ use super::design::DesignInputs;
 use crate::app::agent::WaitingCommand;
 use crate::app::command_export::{CommandRoute, write_admitted};
 use crate::app::document_ids::{Landing, write_file_in};
+use crate::app::handlers::document_files::{PageExpect, PageFile};
 use crate::app::notebook_project::{because, read_notebook_file};
 use crate::app::state::ProjectId;
+use crate::persist::ContentHash;
 
 /// What a command asks of the notebook.
 #[derive(Debug, Clone, PartialEq)]
@@ -85,14 +87,26 @@ pub(crate) struct Job {
     pub(crate) confine: Option<PathBuf>,
     /// How the file an export writes lands; `None` when `ask` writes none.
     pub(crate) route: Option<CommandRoute>,
+    /// The notebook's files are written through the document store once the
+    /// job landed; `false` in a shell without ports, whose job writes them.
+    pub(crate) plans_writes: bool,
 }
 
-/// What a job did: the answer, and the edit of the notebook file that goes
-/// through the notebook tab.
+/// What a job did: the answer, the files the document store writes before
+/// it is given, and the edit of the notebook file that goes through the
+/// notebook tab.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Done {
     pub(crate) answer: Value,
-    pub(crate) tab_edit: Option<TabEdit>,
+    pub(crate) edits: Edits,
+}
+
+/// What of the project's notebook a job leaves to do.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Edits {
+    /// In order: a file is written only when those before it were.
+    pub(crate) writes: Vec<PageFile>,
+    pub(crate) tab: Option<TabEdit>,
 }
 
 /// An edit of the notebook file the tab holds, made again on the tab's text
@@ -162,9 +176,10 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
     let place = NotebookPlace {
         folder: &folder,
         confine: job.confine.as_deref(),
+        plans_writes: job.plans_writes,
     };
     let notebook = format!("{NOTEBOOK_DIR}/{DEFAULT_NOTEBOOK_FILE}");
-    let mut tab_edit = None;
+    let mut edits = Edits::default();
     let mut answer = match job.ask {
         Ask::Measurements => to_value(&measurements_report(&sources))?,
         Ask::Attachments => to_value(&attachments_report(&sources))?,
@@ -184,7 +199,7 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
         }
         Ask::MarkValid(target) => {
             let (value, edited) = mark_valid(&place, &sources, &target, held)?;
-            tab_edit = edited;
+            edits = edited;
             value
         }
         Ask::Attach {
@@ -202,7 +217,7 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
                 &targets,
                 held,
             )?;
-            tab_edit = edited;
+            edits = edited;
             value
         }
         Ask::TimingSvg { label, path } => crate::app::notebook_tab::timing_svg_answer(
@@ -213,7 +228,7 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
     };
     answer["notebook"] = json!(notebook);
     answer["load_problems"] = to_value(&problems)?;
-    Ok(Done { answer, tab_edit })
+    Ok(Done { answer, edits })
 }
 
 /// Blocking: land a timeline's `csv` at `path`, or why not.
@@ -293,25 +308,40 @@ fn editable<'a>(sources: &'a NotebookSources, file: &str) -> Result<&'a str, Tra
     Ok(text)
 }
 
-/// Write `text` as notebook file `file`, or hand `edit` to the notebook tab
-/// when the tab holds the notebook: it is made again on the tab's text when
-/// the job lands; a chapter is refused (the tab would not see it). A
-/// headless or agent write stays inside the project (#3080).
+/// Write `text` as notebook file `file` over `was`, the bytes it was made
+/// from, or plan that write for the document store, or hand `edit` to the
+/// notebook tab when the tab holds the notebook: it is made again on the
+/// tab's text when the job lands; a chapter is refused (the tab would not
+/// see it). A headless or agent write stays inside the project (#3080).
 fn write_or_hand(
     place: &NotebookPlace<'_>,
     file: &str,
-    text: String,
+    (was, text): (&str, String),
     held: bool,
     edit: TabEdit,
-) -> Result<Option<TabEdit>, Translatable> {
+) -> Result<Edits, Translatable> {
     match (held, file == DEFAULT_NOTEBOOK_FILE) {
-        (true, true) => Ok(Some(edit)),
+        (true, true) => Ok(Edits {
+            tab: Some(edit),
+            ..Edits::default()
+        }),
         (true, false) => Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_CHAPTER_HELD)
             .arg("file", format!("{NOTEBOOK_DIR}/{file}"))),
         (false, _) => {
             let target = place.folder.join(file);
             crate::app::notebook_project::confined_write(place.confine, &target)
                 .map_err(because)?;
+            if place.plans_writes {
+                let write = PageFile {
+                    path: target,
+                    bytes: text.into_bytes(),
+                    expect: PageExpect::Exactly(ContentHash::of(was.as_bytes())),
+                };
+                return Ok(Edits {
+                    writes: vec![write],
+                    tab: None,
+                });
+            }
             write_file_in(
                 place.confine,
                 &target,
@@ -319,7 +349,7 @@ fn write_or_hand(
                 Landing::ReplaceInExistingFolder,
             )
             .map_err(|e| because(format!("{NOTEBOOK_DIR}/{file} was not written: {e}")))?;
-            Ok(None)
+            Ok(Edits::default())
         }
     }
 }
@@ -331,7 +361,7 @@ fn mark_valid(
     sources: &NotebookSources,
     target: &StaleTarget,
     held: bool,
-) -> Result<(Value, Option<TabEdit>), Translatable> {
+) -> Result<(Value, Edits), Translatable> {
     let named = match target {
         StaleTarget::Attachment(file) => format!("the attachment {file}"),
         StaleTarget::Reading(id) => format!("the reading {id}"),
@@ -358,14 +388,14 @@ fn mark_valid(
         target: target.clone(),
         values: values.clone(),
     };
-    let handed = write_or_hand(place, &file, marked, held, edit)?;
+    let edits = write_or_hand(place, &file, (text, marked), held, edit)?;
     let answer = json!({
         "file": format!("{NOTEBOOK_DIR}/{file}"),
         "line": line,
         "marked": named,
-        "in_tab": handed.is_some(),
+        "in_tab": edits.tab.is_some(),
     });
-    Ok((answer, handed))
+    Ok((answer, edits))
 }
 
 /// Where a job writes: the notebook folder, and for a headless or agent run
@@ -373,6 +403,8 @@ fn mark_valid(
 pub(crate) struct NotebookPlace<'a> {
     pub(crate) folder: &'a Path,
     pub(crate) confine: Option<&'a Path>,
+    /// [`Job::plans_writes`].
+    pub(crate) plans_writes: bool,
 }
 
 /// Blocking: write `bytes` as the file `target`, replacing one that is
@@ -421,7 +453,7 @@ fn attach(
     caption: &str,
     targets: &[Reference],
     held: bool,
-) -> Result<(Value, Option<TabEdit>), Translatable> {
+) -> Result<(Value, Edits), Translatable> {
     let folder = place.folder;
     let kind = AttachmentKind::of(&from.to_string_lossy());
     let sub = asked.unwrap_or_else(|| folder_for(kind));
@@ -442,23 +474,34 @@ fn attach(
         crate::app::notebook_project::confined_write(place.confine, &main).map_err(because)?;
     }
     crate::app::notebook_project::confined_write(place.confine, &target).map_err(because)?;
-    write_bytes(place, target, bytes)
-        .map_err(|e| because(format!("{NOTEBOOK_DIR}/{} was not written: {e}", copy.to)))?;
+    // The copy first: a figure never names a file that is not there. A
+    // notebook changed since it was read is refused after it, and the copy
+    // stays with no figure.
+    let copied = if place.plans_writes {
+        Some(PageFile {
+            path: target,
+            bytes,
+            expect: PageExpect::New,
+        })
+    } else {
+        write_bytes(place, target, bytes)
+            .map_err(|e| because(format!("{NOTEBOOK_DIR}/{} was not written: {e}", copy.to)))?;
+        None
+    };
     let edit = TabEdit::Append { call: call.clone() };
-    let handed = write_or_hand(
-        place,
-        DEFAULT_NOTEBOOK_FILE,
-        append_call(main, &call),
-        held,
-        edit,
-    )?;
+    let appended = (main, append_call(main, &call));
+    let figure = write_or_hand(place, DEFAULT_NOTEBOOK_FILE, appended, held, edit)?;
+    let edits = Edits {
+        writes: copied.into_iter().chain(figure.writes).collect(),
+        tab: figure.tab,
+    };
     let answer = json!({
         "file": copy.file(),
         "copied_to": format!("{NOTEBOOK_DIR}/{}", copy.to),
         "call": call,
-        "in_tab": handed.is_some(),
+        "in_tab": edits.tab.is_some(),
     });
-    Ok((answer, handed))
+    Ok((answer, edits))
 }
 
 fn to_value(value: &impl Serialize) -> Result<Value, Translatable> {

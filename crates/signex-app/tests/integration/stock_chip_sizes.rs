@@ -247,23 +247,46 @@ fn chip_outlines_courtyards_and_heights_are_the_tabled_ones() {
     }
 }
 
+/// The stock lands redrawn as seen from the top (their pads had been
+/// mirrored); they ship at 0.0.2.
+const REDRAWN: &[&str] = &[
+    "SOIC-8",
+    "QFN-16",
+    "SOIC-14",
+    "SOIC-16",
+    "SOT-23",
+    "Crystal-3225-4Pad",
+    "PinHeader-2x05-P2.54mm",
+    "PinHeader-2x10-P2.54mm",
+];
+
 /// #1938 — Stock is Personal mode and applies a newer row version silently
 /// on open, so the chip lands must not move any version: existing designs
-/// open clean and unchanged.
+/// open clean and unchanged. Only the redrawn lands moved, to 0.0.2, with
+/// the rows they are the default of (a row carries its footprint's
+/// version, #832).
 #[test]
-fn no_stock_footprint_or_row_version_was_bumped() {
+fn only_the_redrawn_lands_and_their_rows_moved_version() {
     let adapter = open_stock();
     for summary in adapter.list_footprints().expect("list footprints") {
         let fp = adapter.get_footprint(summary.uuid).expect("footprint");
-        assert_eq!(fp.version, "0.0.1", "{}", fp.name);
+        // 0.0.2 for the lands redrawn y down (LIBRARY_FORMAT.md §4).
+        let want = if REDRAWN.contains(&fp.name.as_str()) {
+            "0.0.2"
+        } else {
+            "0.0.1"
+        };
+        assert_eq!(fp.version, want, "{}", fp.name);
     }
     for (_, row) in adapter.iter_rows().expect("rows") {
         let pn = row.internal_pn.as_str().to_string();
-        assert_eq!(row.version, "0.0.1", "{pn}");
-        if let Some(default) = &row.footprint_ref {
-            assert_eq!(row.footprint_version, "0.0.1", "{pn}");
-            let fp = adapter.get_footprint(default.uuid).expect("default");
-            assert_eq!(row.footprint_version, fp.version, "{pn}");
-        }
+        let Some(default) = &row.footprint_ref else {
+            assert_eq!(row.version, "0.0.1", "{pn}");
+            continue;
+        };
+        let fp = adapter.get_footprint(default.uuid).expect("default");
+        assert_eq!(row.footprint_version, fp.version, "{pn}");
+        // A row on a redrawn land moved with it (#832).
+        assert_eq!(row.version, fp.version, "{pn}");
     }
 }

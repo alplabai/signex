@@ -13,6 +13,7 @@ mod bound_roots;
 mod consent;
 mod journal_grant;
 mod journal_read_grant;
+mod loose_roots;
 mod picked_file;
 mod root_grants;
 mod stamp;

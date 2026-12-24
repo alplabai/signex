@@ -372,6 +372,31 @@ fn a_library_id_already_open_elsewhere_is_not_recorded() {
     assert!(card.detail.render_en_us().contains("same library id"));
 }
 
+/// The converter writes into the project's folder: it does not start until
+/// the folder is bound for writing, and counts as saving until it ended.
+#[test]
+fn an_import_into_an_open_project_needs_its_folder_bound() {
+    use crate::app::agent::journal::tests_support::{bound_project, with_native_ports};
+    signex_library::git_identity::test_identity::install();
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = crate::app::app_workspace(&dir.path().to_string_lossy(), &[]);
+    with_native_ports(&mut app);
+
+    import_through_the_app(&mut app, job(dir.path(), RunMode::Import));
+    assert!(app.library.import.last.is_none(), "nothing ran");
+    assert!(!dir.path().join("Conformance.ran").exists());
+
+    bound_project(&mut app, dir.path());
+    let task = app.start_library_import(job(dir.path(), RunMode::Import), MountScope::AllProjects);
+    assert!(app.document_state.document_saves.is_any_saving());
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, task)
+        .unwrap();
+    assert!(!app.document_state.document_saves.is_any_saving());
+    let last = app.library.import.last.as_ref().expect("finished");
+    assert!(last.result.is_ok());
+}
+
 /// #3076: an import into a project whose file an extension holds is
 /// refused before the job starts: the converter never runs and no library
 /// is written, and the project file is as it was.

@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 
 use signex_types::format::SnxSchematic;
 
-use crate::app::Signex;
 use crate::app::handlers::menu::export::tests::{app_workspace, sheet_with_net};
 use crate::app::path_ops::settle_task;
+use crate::app::{FileMsg, Message, Signex};
 
 struct Fx {
     app: Signex,
@@ -35,6 +35,7 @@ fn fixture(dir: &Path) -> Fx {
         .expect("encode project");
     std::fs::write(&project, bytes).expect("write project");
     app.open_or_focus_sheet_path(top.clone());
+    crate::test_adapter::saves_to_disk(&mut app);
     Fx {
         app,
         top,
@@ -52,9 +53,10 @@ fn edit(app: &mut Signex, path: &Path) {
 }
 
 fn save_as(app: &mut Signex, from: &Path, to: PathBuf) {
-    let task = app
-        .save_active_document_as(from, to)
-        .expect("Save As starts");
+    let task = app.update(Message::File(FileMsg::SaveAs {
+        from_path: from.to_path_buf(),
+        to_path: to,
+    }));
     settle_task(app, task);
 }
 

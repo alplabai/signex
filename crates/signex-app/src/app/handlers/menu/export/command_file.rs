@@ -32,6 +32,13 @@ impl OwedExport {
         &self.waiting
     }
 
+    /// The answer with `value` under `name`, for what is known only once the
+    /// file is made.
+    pub(crate) fn answering(mut self, name: &str, value: Value) -> Self {
+        self.answer[name] = value;
+        self
+    }
+
     /// The message that settles this answer with `outcome`.
     pub(super) fn settled(self, outcome: ExportWriteOutcome) -> Message {
         let owed = self;

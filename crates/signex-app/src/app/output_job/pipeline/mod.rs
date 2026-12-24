@@ -25,6 +25,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use iced::Task;
+use signex_commands::admission::Subject;
 use signex_i18n::Translatable;
 use signex_types::output_job::{OnErrors, OnWarnings, OutputGroup, OutputKind, RunTrigger};
 
@@ -143,6 +144,7 @@ pub struct JobRun {
     pub(crate) work: Vec<Option<JobWork>>,
     pub(crate) built: Vec<JobFile>,
     pub(crate) checks_job: Option<ChecksJob>,
+    pub(crate) asked_by: Subject,
     pub(crate) waiting: Option<WaitingCommand>,
     /// The package's admission, taken when the project closed before the
     /// run came to package (`closing.rs`).

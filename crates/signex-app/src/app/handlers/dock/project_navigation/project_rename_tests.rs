@@ -350,6 +350,9 @@ fn a_save_started_while_the_folder_moves_writes_nothing_and_keeps_the_edit() {
     let root = tempfile::tempdir().expect("tempdir");
     let mut fx = fixture(root.path(), "Foo", false);
     let old_file = fx.folder.join("Foo.snxprj");
+    // The folder is bound and the sheet's file recorded before the rename,
+    // which must carry both along.
+    crate::test_adapter::saves_to_disk(&mut fx.app);
     // Dispatched, but the move has not reported back yet.
     let task = submit_rename(&mut fx.app, &old_file, "Bar");
     assert!(!fx.app.document_state.project_folder_renames.is_empty());
@@ -380,7 +383,11 @@ fn a_save_started_while_the_folder_moves_writes_nothing_and_keeps_the_edit() {
     assert!(fx.app.document_state.is_document_dirty(&new_sheet));
     // Once the move has landed, the same edit saves under the new path.
     let save = fx.app.begin_schematic_save(new_sheet.clone(), None);
-    assert!(save.is_ok());
+    crate::app::path_ops::settle_task(&mut fx.app, save.expect("begun"));
+    let text = std::fs::read_to_string(&new_sheet).expect("sheet");
+    signex_types::format::SnxSchematic::parse(&text).expect("the edit is on disk");
+    assert!(!fx.app.document_state.is_document_dirty(&new_sheet));
+    assert!(!fx.folder.exists(), "the save went to the new folder");
 }
 
 #[test]

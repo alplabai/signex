@@ -294,8 +294,8 @@ pub enum ErcMsg {
     /// A queued profile file write finished; the next one may start. Carries
     /// the profile the file now holds, for an edit of a library profile.
     ProfileWriteFinished(std::sync::Arc<Result<crate::app::rule_profile_ui::WriteOutcome, String>>),
-    /// The quit path ran the writes still queued.
-    ProfileWritesFlushed(std::sync::Arc<Result<(), String>>),
+    /// The quit path ran the writes still queued; every one that failed.
+    ProfileWritesFlushed(std::sync::Arc<Result<(), crate::app::rule_profile_ui::FailedWrites>>),
     /// "Update from profile": look up the profile the project was seeded
     /// from and show what applying it would change.
     ProfileUpdateRequested,

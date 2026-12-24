@@ -151,7 +151,7 @@ fn bind_project_root(app: &mut Signex, project: ProjectId, folder: &Path) -> Tas
 /// still owed; they run before the bind, so a key is never held twice
 /// for long. `Err` (said in Messages) when the release of a bind of
 /// `root` itself stays owed: the bind waits. Either way, the releases.
-fn release_owed_before_binding(
+pub(super) fn release_owed_before_binding(
     app: &mut Signex,
     root: &StoreKey,
 ) -> Result<Task<Message>, Task<Message>> {
@@ -248,7 +248,9 @@ fn handle_root_bound(
         return recorded;
     }
     let is_bound = is_bound_where_it_is(app, project);
-    Task::batch([recorded, app.journal_bind_finished(project, is_bound)])
+    let journal = app.journal_bind_finished(project, is_bound);
+    // The saves that waited for a bind run now; refused when it was not.
+    Task::batch([recorded, journal, app.saves_after_bind()])
 }
 
 /// Is the root recorded for `project` the key of the folder it is in now?
@@ -269,7 +271,8 @@ fn journal_rename_ended(app: &mut Signex, project: ProjectId) -> Task<Message> {
         return Task::none();
     }
     let is_bound = is_bound_where_it_is(app, project);
-    app.journal_bind_finished(project, is_bound)
+    let journal = app.journal_bind_finished(project, is_bound);
+    Task::batch([journal, app.saves_after_bind()])
 }
 
 fn record_root_bound(
@@ -460,7 +463,7 @@ fn release_project_root(app: &mut Signex, project: ProjectId) -> Option<Task<Mes
 /// Run `owed`'s release on the blocking pool; its answer comes back as
 /// `ProjectMsg::RootReleased`. A release that could not be stamped is
 /// said in Messages and stays owed.
-fn run_release(app: &Signex, owed: OwedRelease) -> Task<Message> {
+pub(super) fn run_release(app: &Signex, owed: OwedRelease) -> Task<Message> {
     let OwedRelease {
         root,
         epoch,
@@ -531,15 +534,45 @@ pub(crate) async fn run_effect(
     let Some(ports) = ports else {
         return Err("no ports are installed".into());
     };
-    let (answer, answered) = iced::futures::channel::oneshot::channel();
+    run_job(move || perform_here(&ports, issued).map_err(|lost| lost.to_string())).await?
+}
+
+/// Why an effect performed here came back without its answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoEffectAnswer {
+    /// The port dropped its reply unsent: whether its work happened is not
+    /// known.
+    Lost,
+    /// The reply went away without an answer or a drop.
+    NeverArrived,
+}
+
+impl std::fmt::Display for NoEffectAnswer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Lost => "the port lost its work",
+            Self::NeverArrived => "the port's answer never arrived",
+        })
+    }
+}
+
+/// Perform `issued` on this thread and wait, unbounded, for its one
+/// completion: the effect runner's worker half, which keeps what the effect
+/// holds (a save's barrier token and order slot) until the port answers.
+/// The deadline is a separate timer's (write-ledger.md, Stage C).
+pub(crate) fn perform_here(
+    ports: &InstalledPorts,
+    issued: Issued,
+) -> Result<EffectResult, NoEffectAnswer> {
+    let (answer, answered) = std::sync::mpsc::channel();
     let reply = Reply::new(move |done: Result<EffectResult, Lost>| {
-        answer.send(done).ignore("the waiting future was dropped");
+        answer.send(done).ignore("the waiting worker was dropped");
     });
-    run_job(move || perform(&ports, issued, reply)).await?;
-    match answered.await {
+    perform(ports, issued, reply);
+    match answered.recv() {
         Ok(Ok(result)) => Ok(result),
-        Ok(Err(Lost)) => Err("the port lost its work".into()),
-        Err(_) => Err("the port's answer never arrived".into()),
+        Ok(Err(Lost)) => Err(NoEffectAnswer::Lost),
+        Err(_) => Err(NoEffectAnswer::NeverArrived),
     }
 }
 
