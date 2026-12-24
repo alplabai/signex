@@ -24,13 +24,23 @@ pub enum ParseError {
     MalformedNumber { line: usize, value: String },
     #[error("no tessellatable geometry found")]
     EmptyGeometry,
+    #[error("faces are given in two length units ({first} and {second}) at line {line}")]
+    LengthUnitsDisagree {
+        line: usize,
+        first: String,
+        second: String,
+    },
+    #[error("unknown length unit {name} at line {line}")]
+    UnknownLengthUnit { line: usize, name: String },
 }
 
+/// One `#id = KIND(params);` statement. A complex instance,
+/// `#id = ( A() B() );`, has an empty kind and the records as its params.
 #[derive(Clone, Debug)]
-struct Entity {
-    kind: String,
-    params: String,
-    line: usize,
+pub(super) struct Entity {
+    pub(super) kind: String,
+    pub(super) params: String,
+    pub(super) line: usize,
 }
 
 /// Parse a STEP ISO-10303-21 DATA section into tessellated triangle meshes.
@@ -38,6 +48,10 @@ struct Entity {
 /// Supported paths:
 /// - `ADVANCED_FACE` + `FACE_OUTER_BOUND` + `POLY_LOOP` + `VERTEX_POINT`
 /// - `ADVANCED_FACE` + `FACE_BOUND` + `EDGE_LOOP` + `ORIENTED_EDGE` + `EDGE_CURVE`
+///
+/// A face's points are scaled to mm by the length unit of the context of
+/// the shape representation that reaches it (`units`); without one they
+/// are taken as mm.
 pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
     let data = extract_data_section(source).ok_or(ParseError::DataSectionMissing)?;
     let entities = parse_entities(data)?;
@@ -116,6 +130,8 @@ pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
             }
         }
     }
+    // mm per unit of each face a shape representation reaches; others are mm.
+    let face_mm = super::units::face_length_factors(&entities)?;
 
     // Every face joins this one mesh: they share one colour, so one glTF
     // mesh, material and node carry the whole model.
@@ -166,21 +182,25 @@ pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
     let mut cut_budget = MAX_FILE_CUT_VERTICES;
     // The same for outlines filled without a hole, which are ear-clipped too.
     let mut fill_budget = MAX_FILE_CUT_VERTICES;
-    for bound_refs in advanced_faces.values() {
+    for (face_id, bound_refs) in &advanced_faces {
         // A bound listed twice is one loop, not a second hole.
         let mut seen = std::collections::HashSet::new();
         let bound_refs: Vec<_> = bound_refs.iter().filter(|r| seen.insert(**r)).collect();
+        let mm = face_mm.get(face_id).copied().unwrap_or(1.0);
         // The face outline is its FACE_OUTER_BOUND, or, when none is marked
         // (legal STEP), the loop with the largest area. Every other bound is a
         // hole, cut out of the outline by `triangulate_with_holes`. A face
         // that cannot be cut keeps the outline fill and is counted (#708).
-        let mut loops: Vec<(Vec<[f32; 3]>, bool, bool)> = bound_refs
-            .iter()
-            .filter_map(|r| face_bounds.get(*r))
-            .map(|&(loop_id, is_outer)| {
-                (loop_points_of(loop_id), is_outer, loop_is_curved(loop_id))
-            })
-            .collect();
+        let mut loops: Vec<(Vec<[f32; 3]>, bool, bool)> = Vec::new();
+        for &(loop_id, is_outer) in bound_refs.iter().filter_map(|r| face_bounds.get(*r)) {
+            let Some(points) = super::units::points_in_mm(loop_points_of(loop_id), mm) else {
+                return Err(ParseError::MalformedEntity {
+                    line: entities.get(face_id).map_or(1, |e| e.line),
+                    reason: "a point leaves the number range in mm".to_owned(),
+                });
+            };
+            loops.push((points, is_outer, loop_is_curved(loop_id)));
+        }
         let outline = match loops.iter().position(|l| l.1) {
             Some(i) => Some(i),
             None => (0..loops.len())
@@ -455,7 +475,7 @@ fn parse_numbers(params: &str, line: usize) -> Result<Vec<f32>, ParseError> {
     Ok(out)
 }
 
-fn parse_refs(params: &str) -> Vec<u32> {
+pub(super) fn parse_refs(params: &str) -> Vec<u32> {
     let params = strip_strings(params);
     let params = params.as_str();
     let bytes = params.as_bytes();
