@@ -18,6 +18,7 @@ use signex_commands::admission::{ScopeRefusal, ScopeTarget, Subject};
 use signex_io::{BindRefusal, Failure, OriginClass, StoreKey};
 
 use super::project_store_save::{ProjectSaveEnd, is_project_path, project_save_ended};
+use super::restore_store::{RestoreEnd, store_restore_ended};
 use super::save_async::is_pcb_path;
 use super::store_write::{SaveExpect, StoreWrite, StoreWriteEnd};
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
@@ -58,6 +59,11 @@ pub enum PortSaveMsg {
     /// A project file's save ended: the store answered or lost it.
     ProjectEnded {
         end: Box<ProjectSaveEnd>,
+        asked_by: Subject,
+    },
+    /// A History restore ended: the store answered or lost it.
+    RestoreEnded {
+        end: Box<RestoreEnd>,
         asked_by: Subject,
     },
 }
@@ -154,6 +160,7 @@ fn dispatch_port_save(app: &mut Signex, msg: PortSaveMsg) -> Task<Message> {
     match msg {
         PortSaveMsg::Overdue { path } => store_save_overdue(app, &path),
         PortSaveMsg::ProjectEnded { end, asked_by } => project_save_ended(app, *end, asked_by),
+        PortSaveMsg::RestoreEnded { end, asked_by } => store_restore_ended(app, *end, asked_by),
         PortSaveMsg::Ended {
             done,
             asked_by,
@@ -322,6 +329,32 @@ fn waits_for_bind(app: &mut Signex, path: &Path, place: &SavePlace, asked_by: &S
         app.want_loose_folder_of(path);
     }
     is_new
+}
+
+/// The stamp under which `asked_by` replaces the open document's file at
+/// `path` with other content; `None` in a shell without ports. Refused while
+/// it is not known what the write would replace or whether it may write.
+pub(super) fn admit_replace(
+    app: &Signex,
+    path: &Path,
+    asked_by: Subject,
+) -> Result<Option<StoreSave>> {
+    let Some(ports) = app.effect_ports.clone() else {
+        return Ok(None);
+    };
+    let place = SavePlace::of(app, path, None);
+    let binds = &app.agent.journal_binds_running;
+    anyhow::ensure!(
+        !(place.project).is_some_and(|project| binds.contains(&project)),
+        "its project folder is still being bound; try again in a moment"
+    );
+    let lost = (app.document_state.document_saves).lost_store_write(path);
+    anyhow::ensure!(
+        lost.is_none(),
+        "its last write was not answered, so what its file holds is not known; save it first, \
+         then restore"
+    );
+    admit_save(app, ports, path, &place, asked_by).map(Some)
 }
 
 /// The stamp of `asked_by`'s save of `path`, a sheet of `project` in `folder`.

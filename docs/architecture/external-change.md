@@ -6,8 +6,8 @@ what the user did not mean.
 This page describes today's code. The decided end state (every write carries
 an expectation, one write ledger, `SaveBarrier` removed) is in
 [write-ledger.md](write-ledger.md) (ADR-0006 port design decision 1). Sheet,
-board and project file saves already carry one (write-ledger.md, Stage D); it
-still has to give History restore an expectation (write-ledger.md B8).
+board and project file saves already carry one (write-ledger.md, Stage D), and
+so does a History restore of a sheet or a board (B8).
 
 ## Missing folder (#1828)
 
@@ -115,8 +115,9 @@ disk poll does not cover the project file: a change is found when it is saved.
 
 PCB saves are compared exactly like sheet saves: opening a board records its
 baseline, `begin_pcb_save` expects it, and the card offers the same choices
-(Reload reads the board). A History restore records the restored bytes as the
-baseline for sheets and boards.
+(Reload reads the board). A History restore of a sheet or a board is compared
+too: a file another program changed raises the card and nothing is restored; a
+deleted file is written again. It records the restored bytes as the baseline.
 
 The baseline after a save is the hash of the bytes the job wrote (the
 completion carries them to `note_written_baseline`), never a re-read. A read that
@@ -131,8 +132,8 @@ the blocking Save All leg, when no job is in flight. A Reload applies the
 document without a "Restore" commit; opening a symlink to an open board shows
 that board.
 
-History restore and the `.snxprj` entry patch use the document write
-(`atomic_write_existing_dir`), so a symlink is written through and a missing
+A History restore of a symbol, footprint or block diagram and the `.snxprj`
+entry patch use the document write (`atomic_write_existing_dir`), so a symlink is written through and a missing
 folder is refused. A rename or Save As re-derives the document's real path,
 so a symlink to it still focuses the open tab. Closing a tab with nothing
 parked drops its baseline, real path and own-write hashes, so a later tabless

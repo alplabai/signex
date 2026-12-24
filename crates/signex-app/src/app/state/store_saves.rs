@@ -85,6 +85,24 @@ impl DocumentState {
         self.document_saves.store_write_verified(path);
     }
 
+    /// The restore of `path` ended, as [`Self::store_save_ended`]; `landed`
+    /// when the store answered that it wrote.
+    pub(crate) fn store_restore_ended(
+        &mut self,
+        path: &Path,
+        landed: bool,
+        lost: Option<ContentHash>,
+        seen: Option<SeenVersion>,
+    ) -> QueuedAfter {
+        self.document_saves.finish(path);
+        let after = self.store_save_ended(path, lost, seen);
+        if landed {
+            self.store_save_landed(path);
+            self.document_saves.clear_failure(path);
+        }
+        after
+    }
+
     /// The save queued behind `path`'s write began its own job, or was
     /// refused.
     pub(crate) fn queued_save_handed_over(&mut self, path: &Path) {
