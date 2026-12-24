@@ -266,7 +266,7 @@ impl Signex {
     }
 
     /// Answer each call in `waiting` with the save's `result`.
-    fn answer_job_write(
+    pub(super) fn answer_job_write(
         &mut self,
         job: &Path,
         waiting: Vec<WaitingCommand>,

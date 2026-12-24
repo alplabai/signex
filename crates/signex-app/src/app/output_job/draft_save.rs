@@ -7,7 +7,7 @@ use std::path::Path;
 
 use iced::Task;
 use signex_commands::admission::Subject;
-use signex_types::output_job::encode_output_job;
+use signex_types::output_job::{OutputJob, encode_output_job};
 
 use super::document::JobDocMsg;
 use crate::app::agent::WaitingCommand;
@@ -118,31 +118,7 @@ fn begin_draft_save(
     if waits_for_a_write(app, job, save) {
         return Ok(Task::none());
     }
-    let saves = &app.document_state.document_saves;
-    let expect = match save.overwrite {
-        true => (saves.seen_version(job)).map_or(SaveExpect::Recorded, SaveExpect::Seen),
-        false => SaveExpect::Recorded,
-    };
-    let hash = ContentHash::of(text.as_bytes());
-    let hold = app.document_state.autosave.hold_for_save();
-    let path = job.to_path_buf();
-    let write = FileWrite {
-        path: path.clone(),
-        asked_by: save.asked_by.clone(),
-        content: FileContent::Bytes {
-            bytes: text.into_bytes(),
-            expect,
-        },
-        done: Box::new(move |end| {
-            Message::from(JobDocMsg::Written {
-                path,
-                saved: Box::new(draft),
-                hash,
-                result: end.result,
-                hold: Some(hold),
-            })
-        }),
-    };
+    let write = draft_write(app, job, save, draft, text);
     let begun = app.begin_file_save(write)?;
     let waiting = std::mem::take(&mut save.waiting);
     match begun {
@@ -160,6 +136,41 @@ fn begin_draft_save(
             slot.in_flight = true;
             Ok(task)
         }
+    }
+}
+
+/// The write of `draft`, encoded as `text`, that `save` asks for.
+fn draft_write(
+    app: &mut Signex,
+    job: &Path,
+    save: &DraftSave,
+    draft: OutputJob,
+    text: String,
+) -> FileWrite {
+    let saves = &app.document_state.document_saves;
+    let expect = match save.overwrite {
+        true => (saves.seen_version(job)).map_or(SaveExpect::Recorded, SaveExpect::Seen),
+        false => SaveExpect::Recorded,
+    };
+    let hash = ContentHash::of(text.as_bytes());
+    let hold = app.document_state.autosave.hold_for_save();
+    let path = job.to_path_buf();
+    FileWrite {
+        path: path.clone(),
+        asked_by: save.asked_by.clone(),
+        content: FileContent::Bytes {
+            bytes: text.into_bytes(),
+            expect,
+        },
+        done: Box::new(move |end| {
+            Message::from(JobDocMsg::Written {
+                path,
+                saved: Box::new(draft),
+                hash,
+                result: end.result,
+                hold: Some(hold),
+            })
+        }),
     }
 }
 

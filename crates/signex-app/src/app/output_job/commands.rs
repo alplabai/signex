@@ -125,7 +125,18 @@ fn edit_job_by_command(app: &mut Signex, command: &str, args: &CommandArgs, edit
     let Ok(id) = AppCommandId::new(command) else {
         return refused(&job, "not a catalog command");
     };
-    let waiting = app.wait_for_command(&id, args);
+    edit_job_file(app, &id, args, job, edit)
+}
+
+/// Apply `edit` to the file of `job`, which no draft holds.
+fn edit_job_file(
+    app: &mut Signex,
+    id: &AppCommandId,
+    args: &CommandArgs,
+    job: PathBuf,
+    edit: JobEdit,
+) -> Ran {
+    let waiting = app.wait_for_command(id, args);
     let ticket = waiting.ticket;
     let path = job.clone();
     // What the edit answers, told once its write landed.
