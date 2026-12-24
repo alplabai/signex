@@ -254,12 +254,15 @@ fn write_notebook_timeline_csv(
         .map(|project| project.dir().to_path_buf())
         .unwrap_or_default();
     // A dialog answers with a whole path, so the checked file is the pick.
-    if let Err(why) = crate::app::notebook_project::export_target(&folder, &path, "csv", true) {
-        crate::diagnostics::log_info(
-            signex_i18n::RenderTranslatable::localized(&why, &app.ui_state.i18n).into_string(),
-        );
-        return Task::none();
-    }
+    let path = match crate::app::notebook_project::export_target(&folder, &path, "csv", true) {
+        Ok(_) => path,
+        Err(why) => {
+            crate::diagnostics::log_info(
+                signex_i18n::RenderTranslatable::localized(&why, &app.ui_state.i18n).into_string(),
+            );
+            return Task::none();
+        }
+    };
     let i18n = app.ui_state.i18n.clone();
     let csv = match app.ui_state.notebook_tabs.get(&id).map(shown_timeline_csv) {
         Some(Ok(Some(csv))) => csv,

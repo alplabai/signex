@@ -194,7 +194,18 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
             replace,
         } => {
             let report = timeline_report(&sources, &reference, quantity.as_deref());
-            write_timeline(job.route, &path, report.csv.as_bytes(), replace).map_err(because)?;
+            if let Some(CommandRoute::Project(export)) = job.route {
+                write_admitted(export, &path, report.csv.as_bytes(), replace)
+                    .map_err(|refusal| because(refusal.worded(|why| not_written(why, &path))))?;
+            } else {
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent).map_err(|e| {
+                        because(format!("the folder {} was not made: {e}", parent.display()))
+                    })?;
+                }
+                atomic_write(&path, report.csv.as_bytes())
+                    .map_err(|e| because(not_written(e.to_string(), &path)))?;
+            }
             json!({ "path": path.display().to_string(), "readings": report.timeline.readings })
         }
         Ask::MarkValid(target) => {
@@ -231,23 +242,9 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
     Ok(Done { answer, edits })
 }
 
-/// Blocking: land a timeline's `csv` at `path`, or why not.
-fn write_timeline(
-    route: Option<CommandRoute>,
-    path: &Path,
-    csv: &[u8],
-    replace: bool,
-) -> Result<(), String> {
-    let failed = |why| format!("the timeline was not written to {}: {why}", path.display());
-    if let Some(CommandRoute::Project(export)) = route {
-        return write_admitted(export, path, csv, replace)
-            .map_err(|refusal| refusal.worded(failed));
-    }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("the folder {} was not made: {e}", parent.display()))?;
-    }
-    atomic_write(path, csv).map_err(|e| failed(e.to_string()))
+/// The failure text of a timeline's write.
+fn not_written(why: String, path: &Path) -> String {
+    format!("the timeline was not written to {}: {why}", path.display())
 }
 
 /// The notebook file (as the tab holds it, when it does), its chapters and

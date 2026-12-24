@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use super::*;
 use crate::library::import_dialog::result::ReportNote;
 use crate::library_import::ImportReport;
-use crate::library_import::report::{REPORT_MD, read_readable_report, read_stored_report};
+use crate::library_import::report::{MAX_REPORT_BYTES, REPORT_MD, read_stored_report};
 
 impl Signex {
     /// Save report…: ask where; nothing is written until a file is picked.
@@ -113,7 +113,7 @@ fn save_import_report(
     Task::perform(
         async move {
             let saved = crate::io_ports::worker::run_job(move || {
-                read_readable_report(&dir).and_then(|report| file.write(&report))
+                readable_report(&dir).and_then(|report| file.write(&report))
             })
             .await
             .unwrap_or_else(|e| Err(e.to_string()));
@@ -124,6 +124,19 @@ fn save_import_report(
         },
         |saved| dialog_message(ImportDialogMsg::ReportSaved(saved)),
     )
+}
+
+/// Blocking: the stored readable report of `library_dir`, whole.
+fn readable_report(library_dir: &Path) -> Result<Vec<u8>, String> {
+    use crate::app::state::untrusted_file::UntrustedRead;
+    use crate::io_ports::{LocalRegularFiles, RegularFileRead};
+    let disk: &dyn RegularFileRead = &LocalRegularFiles;
+    disk.read_capped(&library_dir.join(REPORT_MD), MAX_REPORT_BYTES)
+        .map_err(|error| match error {
+            UntrustedRead::Io(error) => error.to_string(),
+            UntrustedRead::NotARegularFile => "not a regular file".to_string(),
+            UntrustedRead::TooLarge { .. } => format!("larger than {MAX_REPORT_BYTES} bytes"),
+        })
 }
 
 fn import_report_saved(

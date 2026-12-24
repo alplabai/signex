@@ -233,8 +233,8 @@ impl Signex {
             self.admit_command_export(waiting, path.parent().unwrap_or(path), confine)
         };
         let route = match &mut ask {
-            Ask::ExportTimeline { path, replace, .. } => {
-                *path = export_target(project.dir(), path, "csv", *replace)?;
+            Ask::ExportTimeline { path, .. } => {
+                *path = export_target(project.dir(), path, "csv", overwrite(args))?;
                 Some(route_to(path, None))
             }
             // #3522: a timing block's SVG replaces the file `path` names; it

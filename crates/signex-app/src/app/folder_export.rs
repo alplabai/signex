@@ -268,7 +268,7 @@ fn write_directly(folder: &Path, files: &[FolderFile]) -> Result<(), FolderRefus
     // Every name is checked before anything is written.
     let paths = files
         .iter()
-        .map(|file| place_of(folder, &file.name))
+        .map(|file| file_path(folder, &file.name))
         .collect::<Result<Vec<_>, _>>()?;
     std::fs::create_dir_all(folder)
         .map_err(|e| FolderRefusal::nothing_landed(folder, e.to_string()))?;
@@ -289,7 +289,7 @@ fn write_directly(folder: &Path, files: &[FolderFile]) -> Result<(), FolderRefus
 
 /// Where the file `name` goes under `folder`, with no link on its way below
 /// it (#2983): a committed `<name>-odb` link would carry the files out.
-fn place_of(folder: &Path, name: &str) -> Result<PathBuf, FolderRefusal> {
+fn file_path(folder: &Path, name: &str) -> Result<PathBuf, FolderRefusal> {
     let mut path = folder.to_path_buf();
     for part in parts_of(folder, name)? {
         path.push(part);

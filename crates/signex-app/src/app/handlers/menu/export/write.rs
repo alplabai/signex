@@ -67,7 +67,7 @@ fn write_export_task(
     notes: ExportNotes,
 ) -> Task<Message> {
     export_task(target.path.clone(), what, notes, move || {
-        target.land(&bytes, what)
+        target.land(bytes, what)
     })
 }
 
@@ -97,60 +97,56 @@ impl CommandTarget {
     }
 
     /// Blocking: land `bytes` crash-safely.
-    fn land(self, bytes: &[u8], what: &str) -> Result<(), String> {
+    fn land(self, bytes: Vec<u8>, what: &str) -> Result<(), String> {
         let Self {
             path,
             route,
             replace,
         } = self;
         match route {
-            CommandRoute::Project(export) => write_admitted(export, &path, bytes, replace)
+            CommandRoute::Project(export) => write_admitted(export, &path, &bytes, replace)
                 .map_err(|refusal| refusal.worded(|why| not_written(why, what, &path))),
+            // Outside every open project, as the rule says.
             CommandRoute::Direct { confine } => {
-                land_by_rule(&WriteRule { confine, replace }, &path, bytes, what)
+                let rule = WriteRule { confine, replace };
+                crate::app::notebook_project::confined_write(rule.confine.as_deref(), &path)?;
+                // A folder, a device or a pipe is never replaced (#3250).
+                if std::fs::metadata(&path).is_ok_and(|meta| !meta.is_file()) {
+                    return Err(Translatable::new(
+                        signex_i18n::ids::NOTEBOOK_TAB_CMD_TARGET_NOT_FILE,
+                    )
+                    .arg("value", path.display().to_string())
+                    .render_en_us());
+                }
+                // Confined, the opened folder decides where it lands (#3443).
+                let landing = if rule.replace {
+                    crate::app::document_ids::Landing::Replace
+                } else {
+                    crate::app::document_ids::Landing::New
+                };
+                let written = crate::app::document_ids::write_file_in(
+                    rule.confine.as_deref(),
+                    &path,
+                    &bytes,
+                    landing,
+                );
+                written.map_err(|e| {
+                    // Only the claim of a new file says the file is there;
+                    // a folder in the way of a replace is a plain failure.
+                    let taken = !rule.replace
+                        && e.kind() == std::io::ErrorKind::AlreadyExists
+                        && path.is_file();
+                    if taken {
+                        Translatable::new(signex_i18n::ids::NOTEBOOK_TAB_CMD_TARGET_EXISTS)
+                            .arg("value", path.display().to_string())
+                            .render_en_us()
+                    } else {
+                        not_written(&e, what, &path)
+                    }
+                })
             }
         }
     }
-}
-
-/// Blocking: land `bytes` at `path`, outside every open project,
-/// crash-safely, as `rule` says.
-fn land_by_rule(
-    rule: &WriteRule,
-    path: &std::path::Path,
-    bytes: &[u8],
-    what: &str,
-) -> Result<(), String> {
-    crate::app::notebook_project::confined_write(rule.confine.as_deref(), path)?;
-    // A folder, a device or a pipe is never replaced (#3250).
-    if std::fs::metadata(path).is_ok_and(|meta| !meta.is_file()) {
-        return Err(
-            Translatable::new(signex_i18n::ids::NOTEBOOK_TAB_CMD_TARGET_NOT_FILE)
-                .arg("value", path.display().to_string())
-                .render_en_us(),
-        );
-    }
-    // Confined, the opened folder decides where it lands (#3443).
-    let landing = if rule.replace {
-        crate::app::document_ids::Landing::Replace
-    } else {
-        crate::app::document_ids::Landing::New
-    };
-    let written =
-        crate::app::document_ids::write_file_in(rule.confine.as_deref(), path, bytes, landing);
-    written.map_err(|e| {
-        // Only the claim of a new file says the file is there;
-        // a folder in the way of a replace is a plain failure.
-        let taken =
-            !rule.replace && e.kind() == std::io::ErrorKind::AlreadyExists && path.is_file();
-        if taken {
-            Translatable::new(signex_i18n::ids::NOTEBOOK_TAB_CMD_TARGET_EXISTS)
-                .arg("value", path.display().to_string())
-                .render_en_us()
-        } else {
-            not_written(&e, what, path)
-        }
-    })
 }
 
 /// Where a PDF built off the UI thread goes.
@@ -170,11 +166,11 @@ impl PdfTarget {
     }
 
     /// Blocking: land the made `bytes`.
-    fn land(self, bytes: &[u8]) -> Result<(), String> {
+    fn land(self, bytes: Vec<u8>) -> Result<(), String> {
         match self {
             Self::Picked(file) => {
                 let path = file.path().to_path_buf();
-                file.write(bytes)
+                file.write(&bytes)
                     .map_err(|why| not_written(why, "PDF", &path))
             }
             Self::Command(target) => target.land(bytes, "PDF"),
@@ -264,7 +260,7 @@ fn build_and_write_pdf(
         output.page_count,
         output.bytes.len(),
     );
-    let result = file.land(&output.bytes);
+    let result = file.land(output.bytes);
     ExportWriteOutcome {
         path,
         result,

@@ -111,20 +111,6 @@ pub fn read_stored_report(library_dir: &Path) -> Result<ImportReport, String> {
     read_report(&library_dir.join(REPORT_JSON))
 }
 
-/// The stored readable report of `library_dir`, whole. Blocking.
-pub fn read_readable_report(library_dir: &Path) -> Result<Vec<u8>, String> {
-    use std::io::Read as _;
-    let file = std::fs::File::open(library_dir.join(REPORT_MD)).map_err(|e| e.to_string())?;
-    let mut bytes = Vec::new();
-    file.take(MAX_REPORT_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if bytes.len() as u64 > MAX_REPORT_BYTES {
-        return Err(format!("larger than {MAX_REPORT_BYTES} bytes"));
-    }
-    Ok(bytes)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,14 +131,11 @@ mod tests {
     }
 
     #[test]
-    fn the_stored_report_and_its_readable_copy_are_read_whole() {
+    fn the_stored_report_is_read() {
         let dir = tempfile::tempdir().unwrap();
         assert!(read_stored_report(dir.path()).is_err(), "none yet");
         std::fs::write(dir.path().join(REPORT_JSON), FIXTURE).unwrap();
         assert_eq!(read_stored_report(dir.path()).unwrap().items.len(), 3);
-        assert!(read_readable_report(dir.path()).is_err(), "no .md");
-        std::fs::write(dir.path().join(REPORT_MD), "# Report\n").unwrap();
-        assert_eq!(read_readable_report(dir.path()).unwrap(), b"# Report\n");
     }
 
     #[test]

@@ -172,7 +172,8 @@ fn write_made(
     notes: Vec<FabNote>,
     board_notes: Vec<BoardNote>,
 ) -> Result<FabWritten, FabProblem> {
-    let folder = target.folder().to_path_buf();
+    let into = target.folder().to_path_buf();
+    let folder = into.as_path();
     let files: Vec<String> = made.iter().map(|file| file.name.clone()).collect();
     let made = made
         .into_iter()
@@ -186,13 +187,13 @@ fn write_made(
         .map_err(|stopped| FabProblem::WriteFailed(stopped.said()))?;
     // Every file is written by now, so a folder that cannot be listed is
     // logged, not turned into a failed write.
-    let stale = stale_files(&folder, name, &files).unwrap_or_else(|e| {
+    let stale = stale_files(folder, name, &files).unwrap_or_else(|e| {
         crate::diagnostics::log_warning(format!("{}: {e}", folder.display()));
         Vec::new()
     });
     Ok(FabWritten {
         files,
-        folder,
+        folder: into,
         notes,
         board_notes,
         stale,

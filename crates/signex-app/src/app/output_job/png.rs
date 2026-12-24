@@ -117,8 +117,7 @@ fn start_sheet_png(
     };
     Ok(Task::perform(
         async move {
-            // ast-grep-ignore: no-raw-blocking-spawn (build_and_write does file IO itself; census edit rule)
-            tokio::task::spawn_blocking(move || build_and_write(target, work))
+            crate::io_ports::worker::run_job(move || build_and_write(target, work))
                 .await
                 .map_err(|e| format!("the export did not finish: {e}"))
                 .and_then(|written| written)

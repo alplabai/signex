@@ -13,7 +13,8 @@ use super::store_failure::{failure_text, unanswered};
 use crate::app::Signex;
 use crate::app::core::ports::admission::Admitted;
 use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, Performer};
-use crate::io_ports::SavePick;
+use crate::app::state::untrusted_file::UntrustedRead;
+use crate::io_ports::{LocalRegularFiles, RegularFileRead, SavePick};
 
 /// A picked file and the grant to write it once: [`Self::write`] consumes
 /// it. A refused grant is kept and said by that write, so every export
@@ -116,7 +117,8 @@ impl PickedFile {
 /// direct write such an export has always had, kept by maintainer decision
 /// of 2026-12-23 (write-ledger.md, "A picked file").
 fn write_on_volume_without_identity(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    if std::fs::metadata(path).is_ok_and(|meta| !meta.is_file()) {
+    let disk: &dyn RegularFileRead = &LocalRegularFiles;
+    if let Err(UntrustedRead::NotARegularFile) = disk.read_head(path, 0) {
         return Err("it is not a regular file".into());
     }
     signex_types::atomic_io::atomic_write(path, bytes).map_err(|error| error.to_string())
