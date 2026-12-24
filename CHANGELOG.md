@@ -18,7 +18,7 @@ Each release section is authored **before** the `vX.Y.Z` tag is created, so the 
 
 ## [Unreleased]
 
-## [26.12.2] — 2026-12-23
+## [26.12.2] — 2026-12-24
 
 > **Warning: a board made with one of eight stock footprints does not fit the part.** The stock footprints SOIC-8, SOIC-14, SOIC-16, QFN-16, SOT-23, Crystal-3225-4Pad, PinHeader-2x05-P2.54mm and PinHeader-2x10-P2.54mm were drawn mirrored at footprint version 0.0.1, so they put the part's pins on the wrong pads, and a board keeps the pads it placed. 0.0.1 and 0.0.2 are the footprints' own versions, not Signex releases. Signex v1.0.0-rc.1 to v26.12.1 shipped the mirrored footprints: SOIC-8 and QFN-16 from v1.0.0-rc.1, SOT-23 from v26.11.1, the other five from v26.12.0. They are now drawn as seen from the top, at footprint version 0.0.2.
 >
