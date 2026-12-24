@@ -83,14 +83,54 @@ What the aggregated jobs run:
   release PRs, and a fragment on every `feat`/`fix`/`perf` PR
   ([`changelog.d/README.md`](../changelog.d/README.md)).
 
-`test · library-server postgres` and `test · <os>` run on PRs but are not part
-of `ci · required`. Warn-level clippy output and the `cargo deny` `advisories` step
+`test · library-server postgres` and `test · <os>` run on the PRs that need them
+but are not part of `ci · required`. Warn-level clippy output and the `cargo deny` `advisories` step
 annotate a PR and do not block it.
 
 **Clippy is half a gate, by design.** It has no status-check context of its
 own; it is a step inside the three `check` jobs. Clippy's deny-by-default
 lints (the whole `correctness` group), and every warn-level lint through
 `-D warnings`, fail the step and so `ci · required`.
+
+## Platform tests
+
+The Linux tests run on every PR that changes code. The other platforms (#4236):
+
+| When | Tests |
+|---|---|
+| PR | Linux |
+| PR with platform-dependent changes | Linux and Windows |
+| PR that touches saving, recovery or manufacturing output | Linux and Windows |
+| PR with the label `ci:macos` | macOS too |
+| Push to `trunk` | Linux and Windows |
+| Saturday night (22:00 UTC), and manual runs | All three: the full test |
+
+The last PR before every release tag gets the label `ci:macos`.
+
+A PR has platform-dependent changes when a changed file contains
+`cfg(windows)`, `cfg(unix)`, `target_os` or a platform API (`std::os::windows`,
+`std::os::unix`, `windows_sys`), or is a platform's own file (`windows.rs`); when it touches a `signex-io*` crate, `Cargo.lock`,
+`rust-toolchain.toml` or `ci.yml`; or when its changed files could not be
+determined. The labels `ci:windows` and `ci:macos` add a platform by hand.
+`scripts/ci_platform_tests.sh` holds the rules.
+
+A PR names what it left out in a check, `not tested on this PR · Windows, macOS`.
+These rules cannot catch every platform fault, for example a path or
+line-ending assumption in a file without a `cfg`; the `trunk` run or the weekly
+full test then finds it after the merge.
+
+### When a run is red
+
+- A red `trunk` run or weekly full test opens an issue, or comments on the open
+  one, with the jobs that did not pass. Someone takes it. A `cancelled` job may
+  only have found no free runner; re-run it first.
+- While `trunk` is red, its fix goes in before any other merge. A PR does not
+  wait for the `trunk` run of the merge before it.
+- The weekly release is cut on Monday, if the full test is green. The date is a
+  target, and a release tag still needs Caner's OK.
+- A release is cut only from a commit whose full test is green. If another PR
+  goes in first, run the full test again by hand (`workflow_dispatch`).
+  `release.yml` itself runs the tests on Linux only.
 
 ## Merge method
 

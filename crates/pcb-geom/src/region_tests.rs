@@ -172,3 +172,97 @@ fn a_point_in_a_hole_is_not_in_the_polygon() {
         "an empty polygon holds nothing"
     );
 }
+
+/// A five-pointed star of radius `radius` round the origin, drawn as one
+/// self-crossing ring: each corner joined to the second one on.
+fn star(radius: i64) -> Vec<PointNm> {
+    (0..5)
+        .map(|k| {
+            let angle = (90.0 + 144.0 * f64::from(k)).to_radians();
+            let at = |v: f64| (radius as f64 * v).round() as i64;
+            PointNm::new(at(angle.cos()), at(angle.sin()))
+        })
+        .collect()
+}
+
+/// #4155: the star's centre is enclosed twice, so a crossing count calls
+/// it outside; normalised, the star is its outline, centre included.
+#[test]
+fn a_self_crossing_star_normalised_is_its_outline_with_the_centre_inside() {
+    let drawn = solid(star(10 * MM));
+    let centre = PointNm::new(0, 0);
+    assert!(!drawn.contains_point(centre), "the ring as drawn");
+    let pieces = normalised(vec![drawn]);
+    assert_eq!(pieces.len(), 1, "{pieces:?}");
+    assert_eq!(pieces[0].outer.len(), 10, "{pieces:?}");
+    assert!(pieces[0].holes.is_empty(), "{pieces:?}");
+    assert!(pieces[0].contains_point(centre), "{pieces:?}");
+}
+
+/// A plain outline with a hole comes back as drawn, start vertex and
+/// winding included, so the files written from it do not change (unless
+/// it has repeated or collinear corners).
+#[test]
+fn a_plain_polygon_normalised_is_returned_as_drawn() {
+    let cw: Vec<PointNm> = square(0, 0, 10 * MM).into_iter().rev().collect();
+    let drawn = Polygon::new(cw, vec![square(4 * MM, 4 * MM, 2 * MM)]);
+    assert_eq!(normalised(vec![drawn.clone()]), vec![drawn]);
+}
+
+/// Three corners on one line enclose nothing: no copper comes back.
+#[test]
+fn an_outline_with_no_area_normalised_is_nothing() {
+    let line = vec![
+        PointNm::new(0, 0),
+        PointNm::new(5 * MM, 0),
+        PointNm::new(10 * MM, 0),
+    ];
+    assert!(normalised(vec![solid(line)]).is_empty());
+}
+
+/// A point `(x, y)` in tenths of a mm.
+fn tenths(x: i64, y: i64) -> PointNm {
+    PointNm::new(x * MM / 10, y * MM / 10)
+}
+
+/// The rectangle `(x0, y0)..(x1, y1)` in tenths of a mm, counter-clockwise.
+fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Vec<PointNm> {
+    vec![
+        tenths(x0, y0),
+        tenths(x1, y0),
+        tenths(x1, y1),
+        tenths(x0, y1),
+    ]
+}
+
+/// An uneven figure-eight: (0, 0), (10, 8), (10, 0), (0, 4) mm, crossing
+/// near (3.33, 2.67). Wound by its total area, its smaller left lobe
+/// counts -1.
+fn figure_eight() -> Vec<PointNm> {
+    vec![tenths(0, 0), tenths(100, 80), tenths(100, 0), tenths(0, 40)]
+}
+
+/// Whether any of `pieces` holds `p`.
+fn held(pieces: &[Polygon], p: PointNm) -> bool {
+    pieces.iter().any(|piece| piece.contains_point(p))
+}
+
+/// #4155 review: a hole drawn in the smaller lobe is a cut-out, whatever
+/// the lobe's winding; the rest of both lobes is copper.
+#[test]
+fn a_hole_in_the_smaller_lobe_of_a_figure_eight_stays_open() {
+    let drawn = Polygon::new(figure_eight(), vec![rect(3, 12, 13, 24)]);
+    let pieces = normalised(vec![drawn]);
+    assert!(!held(&pieces, tenths(8, 18)), "the hole: {pieces:?}");
+    assert!(held(&pieces, tenths(1, 10)), "the left lobe: {pieces:?}");
+    assert!(held(&pieces, tenths(80, 30)), "the right lobe: {pieces:?}");
+}
+
+/// #4155 review: where another polygon of the net overlaps the smaller
+/// lobe, the two are copper, not a winding count of zero.
+#[test]
+fn a_polygon_over_the_smaller_lobe_of_a_figure_eight_is_copper_where_they_overlap() {
+    let pieces = normalised(vec![solid(figure_eight()), solid(rect(-50, 10, 10, 30))]);
+    assert!(held(&pieces, tenths(5, 20)), "the overlap: {pieces:?}");
+    assert!(held(&pieces, tenths(-20, 20)), "the rectangle: {pieces:?}");
+}

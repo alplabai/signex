@@ -66,7 +66,9 @@ pub(crate) use part_commands::{
     project_set_variant_fit, project_set_variant_override, variant_parameters_command,
 };
 pub(super) use parts_read_error::PartsReadError;
+pub(crate) use parts_read_error::WholeReadError;
 pub(super) use read::PartsReadInputs;
+pub(crate) use read::{PartsRead, read_whole_parts};
 pub use view_state::VariantManagerUi;
 
 use iced::font::Weight;
@@ -97,7 +99,7 @@ enum Parts<'v> {
 }
 
 /// The catalog message of a failed parts read.
-fn read_failed(i18n: &I18n, why: &PartsReadError) -> Localized {
+pub(crate) fn read_failed(i18n: &I18n, why: &PartsReadError) -> Localized {
     match why {
         PartsReadError::NoRootSheet => t!(i18n, ids::PROJECT_VARIANTS_READ_NO_ROOT),
         PartsReadError::RootUnreadable(path) => t!(

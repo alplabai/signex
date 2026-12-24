@@ -1942,7 +1942,8 @@ too):
   the design (a sheet it did not read, a rules file it did not load), which
   is when `warnings` has an entry other than a DRC caution; `false` for a run
   that covered it all. A DRC caution (a rule that lowers a clearance or asks
-  below the fab floor, #3919) is listed in `warnings` but does not make the
+  below the fab floor, #3919; a footprint that still has a stock land drawn
+  mirrored before 0.0.2, #4244) is listed in `warnings` but does not make the
   run incomplete. A script reads this instead of parsing `warnings`.
   Validate counts each entry of `warnings` as an error of its check, except
   a caution, which it counts as a warning.
@@ -3446,12 +3447,13 @@ for a `stale` one `board_closed` or `board_changed`. `novelty`, for an
 was incomplete or failed (`check_failed`): the partial findings may then
 include ones the board already had. When the `before` pass failed, the `after`
 pass's findings on the edit's copper are all kept as partial findings. A
-caution (a rule that lowers a clearance, one below the fab floor) is no
-gap, as in Validate; a clearance taken from the default (none set, or 0)
-is a gap, so an assumed constraint stays visible. An incomplete check is
-never a baseline: an incomplete `before` pass takes no finding away from
-the `after` one, even one with the same key, so each is kept as partial
-with `novelty` `uncertain`. `check_drc`'s findings are unchanged by this;
+caution (a rule that lowers a clearance, one below the fab floor, an old
+mirrored stock land) is no gap, as in Validate; a clearance taken from the
+default (none set, or 0) is a gap, so an assumed constraint stays visible.
+An incomplete check is never a baseline: an incomplete `before` pass takes
+no finding away from the `after` one, even one with the same key, so each is
+kept as partial with `novelty` `uncertain`. `check_drc`'s findings are
+unchanged by this;
 its `baseline=` comparison with an incomplete run is qualified (#4158,
 "Checks on demand").
 
@@ -4533,6 +4535,48 @@ export_board_pdf document=<board> path=<file.pdf> [overwrite=true] [layers=..] [
 - On the agent channel of a running Signex the `path` must also lie inside
   the board's project folder ([AGENT_SOCKET.md](AGENT_SOCKET.md),
   "Allowlist").
+
+## Board 3D models
+
+`export_board_step` writes the board and its parts as a STEP model and
+`export_board_glb` as a binary glTF file (`docs/BOARD_OUTPUT.md`, "STEP
+export" and "GLB export"). Both need the `export` capability (`--allow
+export`) and an open board. Both leave the via drills out of the board
+unless `vias=true`.
+
+```text
+export_board_step document=<board> path=<file.step> [schema=ap214|ap242] [vias=true|false]
+export_board_glb document=<board> path=<file.glb> [overwrite=true] [vias=true|false]
+```
+
+- `export_board_step` answers when the export starts, before the file is
+  written.
+- `export_board_glb` follows the export rule of "Board reports and PDF"
+  above: the `.glb` extension, never a Signex document, never inside a
+  `.git` folder, and a file already at `path` is kept unless
+  `overwrite=true`. Its result line comes once the file is written:
+  `answered` with `document`, `path`, `vias`, `parts` and `warnings`, or
+  `refused` with the reason.
+- `export_board_glb` is refused, and writes nothing, when a sheet of the
+  board's project cannot be read, is missing, or is a child sheet outside
+  its parent's folder: which parts are fitted would be unknown. The reason
+  names the sheet. In a headless run a sheet is read only inside the
+  project folder.
+- Each part is its library footprint's model or 3D Body, as in the 3D view,
+  else its plain body box. `warnings` lists a board body made up from the
+  copper because the board has no outline, the holes and pockets left out
+  of the board body, the copper zones with no copper in the file (a pour
+  whose fill could not be computed, a pour not filled, a solid zone whose
+  outline cannot be converted; each by its id and layer), the models that
+  could not be read (those parts are plain bodies), and the footprints with
+  no part because their placement could not be read.
+- The `.glb` file records its own limits: `asset.extras` holds `variant`
+  (`null` for a board in no project), `vias` and `warnings`, and each part
+  node's `extras.shape` is `model`, `body` or `placeholder`. The file's
+  `warnings` are the answer's, in the same order, worded for the file: it
+  never holds a local path. A model that could not be read is named there
+  by its parts' designators alone, with no source or reason; the answer
+  keeps the full reason.
 
 ## Fabrication outputs
 

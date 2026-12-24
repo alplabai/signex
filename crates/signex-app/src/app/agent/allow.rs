@@ -702,6 +702,7 @@ mod tests {
             "export_assembly_svg",
             "export_block_diagram",
             "export_board_step",
+            "export_board_glb",
             "save_document_as",
         ] {
             let why = refusal(&id(name)).unwrap_or_else(|| panic!("`{name}` was accepted"));

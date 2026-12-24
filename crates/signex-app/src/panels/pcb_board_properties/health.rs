@@ -21,10 +21,13 @@ const GLYPH_WARN: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0
 const GLYPH_IDLE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7.2v3.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="5.2" r="0.9" fill="currentColor"/></svg>"#;
 
 /// How a check stands, for its status icon.
-#[derive(Clone, Copy)]
-enum Status {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Status {
     Clean,
     Findings,
+    /// No violation, but a caution such as an old mirrored stock land
+    /// (#4244): never shown clean.
+    Caution,
     NotRun,
 }
 
@@ -41,24 +44,45 @@ fn findings(form: &Form<'_>, count: usize) -> Localized {
     t!(form.i18n, ids::PCB_BOARD_HEALTH_FINDINGS, "count" => count)
 }
 
-/// Design rules: status, the count (a link to the results above zero) or
-/// Not run, then Run DRC and Show results.
-fn design_rules<'a>(form: &Form<'a>) -> Element<'a, PanelMsg> {
-    let open = PanelMsg::PcbBoard(PcbBoardMsg::DrcResultsOpened);
-    let (status, value) = match info::drc_violations(form) {
-        Some(0) => (Status::Clean, caption(form, findings(form, 0))),
-        Some(n) => (
-            Status::Findings,
+/// How the design rules stand after the last run's `violations` (`None`
+/// before the first run) and its `cautions`, the footprints with an old
+/// mirrored stock land (#4244), and how many findings that is. Both count;
+/// any violation shows the error icon, cautions alone the warning icon.
+pub(super) fn drc_standing(violations: Option<usize>, cautions: usize) -> (Status, usize) {
+    match violations {
+        None => (Status::NotRun, 0),
+        Some(0) if cautions == 0 => (Status::Clean, 0),
+        Some(0) => (Status::Caution, cautions),
+        Some(n) => (Status::Findings, n + cautions),
+    }
+}
+
+/// The design rules card's status and value: the count (a link to the
+/// results above zero), or nothing before the first run.
+fn design_rules_status<'a>(form: &Form<'a>, open: &PanelMsg) -> (Status, Element<'a, PanelMsg>) {
+    let violations = info::drc_violations(form);
+    let cautions = info::drc_stale_stock_lands(form);
+    match drc_standing(violations, cautions) {
+        // Before the first run the card says only "Never run" and offers
+        // Run DRC (mockup row 93).
+        (Status::NotRun, _) => (Status::NotRun, Space::new().boxed()),
+        (Status::Clean, _) => (Status::Clean, caption(form, findings(form, 0))),
+        (status, n) => (
+            status,
             form.text_link(
                 findings(form, n),
                 open.clone(),
                 form.t(ids::PCB_BOARD_INFO_DRC_TIP),
             ),
         ),
-        // Before the first run the card says only "Never run" and offers
-        // Run DRC (mockup row 93).
-        None => (Status::NotRun, Space::new().boxed()),
-    };
+    }
+}
+
+/// Design rules: status, the count or Not run, then Run DRC and Show
+/// results.
+fn design_rules<'a>(form: &Form<'a>) -> Element<'a, PanelMsg> {
+    let open = PanelMsg::PcbBoard(PcbBoardMsg::DrcResultsOpened);
+    let (status, value) = design_rules_status(form, &open);
     let mut actions = row![form.primary(form.t(ids::PCB_BOARD_HEALTH_RUN_DRC), PanelMsg::RunDrc)]
         .spacing(SP.s)
         .align_y(Alignment::Center);
@@ -141,6 +165,7 @@ fn title_line<'a>(
     let (glyph, ink): (&'static [u8], Color) = match status {
         Status::Clean => (GLYPH_OK, ti(tokens.success)),
         Status::Findings => (GLYPH_WARN, ti(tokens.error)),
+        Status::Caution => (GLYPH_WARN, ti(tokens.warning)),
         Status::NotRun => (GLYPH_IDLE, form.faint()),
     };
     let icon = crate::kit::svg_glyph::svg_ink(crate::icons::static_glyph(glyph), TS.body, ink);

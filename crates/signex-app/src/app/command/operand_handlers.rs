@@ -301,6 +301,7 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("export_assembly_svg", output::export_assembly_svg),
     ("board_assembly_drawing", output::board_assembly_drawing),
     ("export_board_step", output::export_board_step),
+    ("export_board_glb", output::export_board_glb),
     // #1299: the PNG pages of a schematic, and an Export Job run.
     ("export_sheet_png", crate::app::output_job::export_sheet_png),
     ("run_output_job", crate::app::output_job::run_output_job),
