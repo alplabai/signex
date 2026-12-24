@@ -367,9 +367,8 @@ ENDSEC;";
             .iter()
             .find(|a| a["type"] == "VEC3")
             .expect("a POSITION accessor");
-        [0usize, 1, 2].map(|d| {
-            position["max"][d].as_f64().unwrap() - position["min"][d].as_f64().unwrap()
-        })
+        [0usize, 1, 2]
+            .map(|d| position["max"][d].as_f64().unwrap() - position["min"][d].as_f64().unwrap())
     }
 
     #[test]

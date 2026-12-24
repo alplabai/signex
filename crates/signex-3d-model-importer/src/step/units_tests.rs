@@ -396,7 +396,10 @@ fn a_model_whose_parts_use_different_units_scales_each_part() {
     let max_x = pts.iter().map(|p| p[0]).fold(f64::MIN, f64::max);
     let max_y = pts.iter().map(|p| p[1]).fold(f64::MIN, f64::max);
     assert!((max_x - 11.0).abs() < 1e-3, "inch part right edge {max_x}");
-    assert!((max_y - 2.0).abs() < 1e-4, "both parts 2 mm tall, got {max_y}");
+    assert!(
+        (max_y - 2.0).abs() < 1e-4,
+        "both parts 2 mm tall, got {max_y}"
+    );
     assert!(
         pts.iter().any(|p| (p[0] - 10.0).abs() < 1e-3),
         "inch part left edge at 10 mm: {pts:?}"
