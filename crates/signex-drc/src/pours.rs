@@ -53,6 +53,7 @@ pub(crate) fn pour_violations<'a>(
         pours
             .iter()
             .map(|p| (p.fill.layers, p.fill.pieces.as_slice())),
+        workers,
     );
     let reach = pours.iter().map(|p| p.clearance).max().unwrap_or(0);
     let mut found = Findings::default();
@@ -77,10 +78,14 @@ pub(crate) fn pour_violations<'a>(
             (b, a)
         }
     };
-    let pairs = index.near_pairs(reach, |a, b| {
-        let (second, first) = later(a, b);
-        pours[second].clears(pours[first].fill.net)
-    });
+    let pairs = index.near_pairs(
+        reach,
+        |a, b| {
+            let (second, first) = later(a, b);
+            pours[second].clears(pours[first].fill.net)
+        },
+        workers,
+    );
     for (a, gap) in pairs {
         let (second, _) = later(a, gap.fill);
         let (one, other) = (&pours[a], &pours[gap.fill]);

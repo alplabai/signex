@@ -245,7 +245,8 @@ fn check_parts(
     violations.extend(of_copper);
     // Solid zones (#4155), in full also after an edit: nothing is built on a
     // board without one.
-    let solids = super::solid_zones::violations(board, rules, fills.iter(), &items, &no_net);
+    let solids =
+        super::solid_zones::violations(board, rules, fills.iter(), &items, &no_net, workers);
     violations.extend(solids.violations);
     violations.extend(keepouts.violations);
     violations.extend(super::limits::violations(board, rules));
