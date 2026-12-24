@@ -381,7 +381,8 @@ the machine's cores but one, and checks that run together, and the board
 view's fill and ratsnest job (#4139), share its helper threads. A check borrows the helpers that are free and never waits for one.
 `signex-batch` and `fix_drc` pass `OneWorker`. Results are put back in job
 order before findings are kept, so the report is the same with any number of
-workers. `SIGNEX_DRC_WORKERS=1` runs each of the app's checks on one core.
+workers. `SIGNEX_DRC_WORKERS=1` runs each of the app's checks, and the board
+view's job, on one core.
 
 An edit that moves copper the board already had compares two checks: the
 board after it and the board before it. The app keeps the last two complete

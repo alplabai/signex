@@ -367,11 +367,12 @@ fn moves_that_reuse_checks_say_what_new_checks_say() {
     let mut warnings = Vec::new();
     for (x, y) in [(10.0, 11.0), (10.0, 4.0), (18.0, 4.0)] {
         let (answer, lines) = move_r1(&mut app, &path, x, y);
-        let drawn = (app.interaction_state.pcb_ratsnest.drawn()).expect("the view's fills");
-        let board = app.document_state.pcb_board(&path).expect("the board");
-        assert!(drawn.of(board).is_some(), "of the board the move left");
         new.document_state.forget_edit_checks(&new_path);
         let (new_answer, new_lines) = move_r1(&mut new, &new_path, x, y);
+        let kept = app.document_state.edit_checks.of(&path);
+        let new_kept = new.document_state.edit_checks.of(&new_path);
+        assert!(kept[0].from_view, "the view's fills were not made again");
+        assert!(!new_kept[0].from_view, "the view had made none yet");
         let said = nets_and_warnings(&answer, &lines);
         assert_eq!(said, nets_and_warnings(&new_answer, &new_lines), "{x},{y}");
         warnings = said.1;

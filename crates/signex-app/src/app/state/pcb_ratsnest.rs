@@ -13,12 +13,31 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use pcb_geom::{ConnectionCounts, PointNm, RatLine, RouteRats, ZoneFills};
+use signex_drc::Drawn;
 use signex_renderer::pcb::PcbSnapshot;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use super::pcb_board_job::{BoardJob, BoardJobs, BoardWorked};
-use crate::app::core::checks::edit_checks::DrawnBoard;
+
+/// A board and the pour fills and ratsnest made of it, for a check of that
+/// board (#4139).
+pub(crate) struct DrawnBoard {
+    board: Arc<PcbBoard>,
+    fills: Arc<ZoneFills>,
+    lines: Vec<RatLine>,
+}
+
+impl DrawnBoard {
+    /// The fills and ratsnest for the check of `board`; `None` when they are
+    /// of another board.
+    pub(crate) fn of(&self, board: &PcbBoard) -> Option<Drawn<'_>> {
+        (*self.board == *board).then_some(Drawn {
+            fills: &self.fills,
+            lines: &self.lines,
+        })
+    }
+}
 
 /// A board and the revision of it the lines were computed for.
 pub(crate) type RatsnestKey = (PathBuf, u64);
@@ -357,6 +376,20 @@ mod tests {
 
     fn key(revision: u64) -> Option<RatsnestKey> {
         Some((PathBuf::from("a.snxpcb"), revision))
+    }
+
+    #[test]
+    fn the_fills_and_lines_held_are_for_a_check_of_their_own_board_only() {
+        let mut state = PcbRatsnest::default();
+        assert!(state.drawn().is_none(), "nothing worked out yet");
+        let (held, other) = (board(&[0.0, 5.0]), board(&[0.0, 6.0]));
+        state.refresh(Some((PathBuf::from("a"), 1)), &held);
+        let drawn = state.drawn().expect("the board last worked out");
+        assert_eq!(drawn.of(&held).expect("its own board").lines, state.lines());
+        assert!(drawn.of(&other).is_none());
+
+        state.invalidate(Path::new("a"));
+        assert!(state.drawn().is_none(), "a Repour threw them away");
     }
 
     #[test]

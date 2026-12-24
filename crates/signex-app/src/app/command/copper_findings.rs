@@ -22,7 +22,7 @@ use std::sync::Arc;
 use iced::Task;
 use serde_json::{Value, json};
 use signex_drc::edit_findings::EditFindings;
-use signex_drc::{DrcRules, Known};
+use signex_drc::{Drawn, DrcRules, Known};
 use signex_drc_dsl::hermetic::{CheckedReport, check_report_after};
 use signex_types::check::CheckReport;
 use signex_types::pcb::PcbBoard;
@@ -31,7 +31,8 @@ use super::drc_coverage;
 use super::operand_handlers::refused;
 use super::{CommandOutcome, Ran};
 use crate::app::agent::{AgentMsg, CheckedEdit};
-use crate::app::core::checks::edit_checks::{CheckedBoard, DrawnBoard};
+use crate::app::core::checks::edit_checks::CheckedBoard;
+use crate::app::state::DrawnBoard;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -76,14 +77,14 @@ impl CheckFailure {
 pub(crate) type CheckResult = Result<EditFindings, CheckFailure>;
 
 /// The check of `board` as the board at `path` is reported, started from
-/// the check `earlier` where that is sound and from what its view made of
-/// the same board, when `drawn` is of it.
+/// the check `earlier` where that is sound and from `drawn`, the fills and
+/// ratsnest of the same board.
 fn report_of(
     path: &Path,
     rules: &DrcRules,
     board: &PcbBoard,
     earlier: Option<&CheckedBoard>,
-    drawn: Option<&DrawnBoard>,
+    drawn: Option<Drawn<'_>>,
 ) -> Result<CheckedReport, CheckFailure> {
     #[cfg(test)]
     REPORT_RUNS.with(|runs| runs.set(runs.get() + 1));
@@ -92,7 +93,7 @@ fn report_of(
     let workers = crate::io_ports::cores::checks();
     let known = Known {
         earlier: earlier.and_then(CheckedBoard::as_earlier),
-        drawn: drawn.and_then(|drawn| drawn.of(board)),
+        drawn,
     };
     check_report_after(known, board, rules, &name, &*en_us, workers)
         .map_err(|why| CheckFailure::new(CheckFailure::CHECK_FAILED, why))
@@ -111,8 +112,12 @@ fn checked(
         return Ok(Arc::clone(same));
     }
     let start = earlier.first().map(Arc::as_ref);
+    let drawn = drawn.and_then(|drawn| drawn.of(&board));
     let report = report_of(path, rules, &board, start, drawn)?;
-    Ok(Arc::new(CheckedBoard::new(path, rules, board, report)))
+    let check = CheckedBoard::new(path, rules, board, report);
+    #[cfg(test)]
+    let check = check.made_from_view(drawn.is_some());
+    Ok(Arc::new(check))
 }
 
 /// What [`CopperCheck::run`] finds with no earlier check to reuse.

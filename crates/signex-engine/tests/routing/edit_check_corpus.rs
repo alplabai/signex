@@ -1,32 +1,22 @@
 //! #4139 on real boards: after each of a run of edits, the check started
-//! from the check before it is the report a check in full gives. Per PR one
-//! small board; the `#[ignore]`d test takes every routing corpus board and
+//! from the check before it is the report a check in full gives. Per PR the
+//! fixed boards; the `#[ignore]`d test takes every routing corpus board and
 //! is run in release.
-
-use std::path::{Path, PathBuf};
 
 use signex_drc::{
     BodyModels, CheckScope, Drawn, DrcRules, Earlier, Known, OneWorker, run_after, run_known,
     run_on,
 };
-use signex_types::format::SnxPcb;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
+
+use crate::fixtures::{self, Corpus, Fixture, corpus_paths, load};
 
 /// How far an edit moves an item: enough to reach its neighbours.
 const STEP_MM: f64 = 0.3;
 
 /// The track the edits add and take back.
 const ADDED: Uuid = Uuid::from_u128(4139);
-
-fn corpus() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/routing-corpus")
-}
-
-fn board_of(path: &Path) -> PcbBoard {
-    let text = std::fs::read_to_string(path).expect("the board file");
-    SnxPcb::parse(&text).expect("the board parses").board
-}
 
 type Edit = (&'static str, fn(&mut PcbBoard));
 
@@ -113,25 +103,22 @@ fn local_checks(name: &str, mut before: PcbBoard) -> usize {
 }
 
 #[test]
-fn edits_of_a_real_board_are_checked_as_in_full() {
-    let board = board_of(&corpus().join("microwave-probe.snxpcb"));
-    assert!(!board.zones.is_empty(), "a board with pours");
-    assert_eq!(local_checks("microwave-probe", board), EDITS.len());
+fn edits_of_the_fixed_boards_are_checked_as_in_full() {
+    let boards = fixtures::boards(Corpus::None);
+    assert!(
+        boards.iter().any(|fixture| !fixture.board.zones.is_empty()),
+        "a board with pours"
+    );
+    for Fixture { name, board, .. } in boards {
+        assert_eq!(local_checks(&name, board), EDITS.len(), "{name}");
+    }
 }
 
 #[test]
-#[ignore = "every routing corpus board: run in release"]
-fn edits_of_every_routing_corpus_board_are_checked_as_in_full() {
-    let files = std::fs::read_dir(corpus()).expect("the corpus");
-    let mut boards: Vec<PathBuf> = files
-        .map(|entry| entry.expect("a corpus entry").path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "snxpcb"))
-        .collect();
-    boards.sort();
-    assert!(!boards.is_empty(), "the corpus is there");
-    for path in boards {
-        let name = path.file_stem().expect("a name").to_string_lossy();
-        let local = local_checks(&name, board_of(&path));
+#[ignore = "long: every routing corpus board; run in release"]
+fn edits_of_every_corpus_board_are_checked_as_in_full() {
+    for Fixture { name, board, .. } in corpus_paths().iter().filter_map(|path| load(path)) {
+        let local = local_checks(&name, board);
         println!("{name}: {local} of {} checks were local", EDITS.len());
     }
 }
