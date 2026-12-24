@@ -308,6 +308,37 @@ fn parts_state_follows_a_fit_set_in_the_projects_variant_settings() {
     assert_eq!(messages_of(&value, "req::lite"), [r1]);
 }
 
+/// With Lite active, a Part lifecycle requirement that names another variant
+/// lists that variant's parts by its own settings, not the active one's.
+#[test]
+fn parts_state_of_another_variant_than_the_active_one_reads_its_own_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    write_child_with_parts(&dir);
+    let data = &mut app.document_state.projects[0].data;
+    data.variant_definitions = vec!["Lite".into(), "Full".into()];
+    data.active_variant = Some("Lite".into());
+    data.variant_settings.parts.push(VariantPart {
+        variant: "Full".into(),
+        designator: "R2".into(),
+        fitted: Some(false),
+        ..Default::default()
+    });
+    set_requirements(
+        &mut app,
+        json!([
+            {"id": "lite", "kind": "parts_state", "variant": "Lite"},
+            {"id": "full", "kind": "parts_state", "variant": "Full"},
+        ]),
+    );
+    let project = project_path(&app);
+    let value = report(&mut app, &project, &[]);
+    let r1 = "R1's library row is in no open library".to_string();
+    let r2 = "R2 was not placed from a library row".to_string();
+    assert_eq!(messages_of(&value, "req::lite"), [r1.clone(), r2]);
+    assert_eq!(messages_of(&value, "req::full"), [r1]);
+}
+
 /// #2686: the catalog command sets the new fields through the tab's path
 /// and refuses a variant the project does not have.
 #[test]
