@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use signex_commands::admission::{ScopeTarget, Subject};
+use signex_commands::admission::Subject;
 use signex_i18n::{Translatable, ids};
 
 use super::disk::{LocalDisk, outside_project};
@@ -91,13 +91,10 @@ pub(super) fn admit_package(app: &Signex, run: &JobRun) -> Result<PackageWork, T
     let action = Action::of(crate::command::catalog::metadata_for_str(RUN_OUTPUT_JOB));
     let admitted = app
         .document_state
-        .admission
-        .admit(
+        .admit_in_project(
             &subject_of_run(app, run),
             &action,
-            None,
-            Some(run.project),
-            ScopeTarget::ProjectReference,
+            run.project,
             EffectTarget::Under(bound),
         )
         .map_err(|why| refused(why.to_string()))?;

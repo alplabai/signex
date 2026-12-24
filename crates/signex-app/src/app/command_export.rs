@@ -7,7 +7,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use signex_commands::admission::{ScopeTarget, Subject};
 use signex_i18n::{RenderTranslatable as _, Translatable, ids};
 use signex_io::{ArtifactWrite, Failure, PlaceKind, Placement, StoreKey};
 
@@ -69,35 +68,26 @@ impl Signex {
         folder: &Path,
         confine: Option<&Path>,
     ) -> CommandRoute {
-        let subject = self.subject_of(&waiting.origin);
-        route_of(self, waiting.command.as_str(), &subject, folder, confine)
-    }
-
-    /// [`Self::admit_command_export`] of `command` while it runs, for the
-    /// subject that runs it.
-    pub(crate) fn admit_running_export(
-        &self,
-        command: &str,
-        folder: &Path,
-        confine: Option<&Path>,
-    ) -> CommandRoute {
-        let subject = self.subject_of(&self.agent.origin);
-        route_of(self, command, &subject, folder, confine)
+        route_of(self, waiting, folder, confine)
     }
 
     /// `Err` when `path` lies in the `project` folder a command started in
     /// and that project is no longer open: the route decided at the write
     /// would then be the direct one.
     pub(crate) fn refuse_closed_project(&self, project: &Path, path: &Path) -> Result<(), String> {
-        let mut open = self.document_state.projects.iter();
-        let inside = folder_key(project)
-            .zip(folder_key(path))
-            .is_some_and(|(root, key)| key.starts_with(&root));
-        if inside && !open.any(|held| held.dir() == project) {
-            return Err(not_bound(project));
-        }
-        Ok(())
+        refuse_closed_project(self, project, path)
     }
+}
+
+fn refuse_closed_project(app: &Signex, project: &Path, path: &Path) -> Result<(), String> {
+    let mut open = app.document_state.projects.iter();
+    let inside = folder_key(project)
+        .zip(folder_key(path))
+        .is_some_and(|(root, key)| key.starts_with(&root));
+    if inside && !open.any(|held| held.dir() == project) {
+        return Err(not_bound(project));
+    }
+    Ok(())
 }
 
 /// Land `bytes` at `path` through the `export` of a
@@ -115,8 +105,7 @@ pub(crate) fn write_admitted(
 
 fn route_of(
     app: &Signex,
-    command: &str,
-    subject: &Subject,
+    waiting: &WaitingCommand,
     folder: &Path,
     confine: Option<&Path>,
 ) -> CommandRoute {
@@ -135,20 +124,18 @@ fn route_of(
             confine: confine.map(Path::to_path_buf),
         };
     };
-    let admission = &app.document_state.admission;
-    if admission.project_root(project.id) != Some(&root) {
+    if app.document_state.admission.project_root(project.id) != Some(&root) {
         return CommandRoute::Project(Err(not_bound(project.dir())));
     }
     let Some(ports) = app.effect_ports.clone() else {
         return CommandRoute::Project(Err("no ports are installed".into()));
     };
+    let command = waiting.command.as_str();
     let action = Action::of(crate::command::catalog::metadata_for_str(command));
-    let admitted = admission.admit(
-        subject,
+    let admitted = app.document_state.admit_in_project(
+        &app.subject_of(&waiting.origin),
         &action,
-        None,
-        Some(project.id),
-        ScopeTarget::ProjectReference,
+        project.id,
         EffectTarget::Under(folder.clone()),
     );
     let export = admitted.map(|admitted| {

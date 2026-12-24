@@ -17,7 +17,7 @@ use signex_notebook::{BlockId, Reference};
 
 use super::design::DesignInputs;
 use super::job::{Ask, Job, NotebookRead, TabEdit, run};
-use crate::app::agent::AgentMsg;
+use crate::app::agent::{AgentMsg, WaitingCommand};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::notebook_project::{because, export_target, needs_operand, overwrite, refusal};
 use crate::app::project_sheets::open_sheets_snapshot;
@@ -183,11 +183,11 @@ fn start(
         Ok(ask) => ask,
         Err(reason) => return refusal(reason),
     };
-    let (project, project_id, job) = match app.notebook_job(command.as_str(), args, ask) {
+    let waiting = app.wait_for_command(command, args);
+    let (project, project_id, job) = match app.notebook_job(&waiting, args, ask) {
         Ok(found) => found,
         Err(reason) => return refusal(reason),
     };
-    let waiting = app.wait_for_command(command, args);
     let ticket = waiting.ticket;
     let task = Task::perform(
         async move {
@@ -218,18 +218,18 @@ impl Signex {
     /// export path is not one it writes.
     fn notebook_job(
         &self,
-        id: &str,
+        waiting: &WaitingCommand,
         args: &CommandArgs,
         ask: Ask,
     ) -> Result<(PathBuf, ProjectId, Job), Translatable> {
-        let project = self.notebook_project_named(id, args)?;
+        let project = self.notebook_project_named(waiting.command.as_str(), args)?;
         let project_id = project.id;
         let confine = self.read_confinement(project.dir());
         let design = DesignInputs::of(project, open_sheets_snapshot(&self.document_state))
             .map(|design| design.confined(confine.clone()));
         let mut ask = ask;
         let route_to = |path: &Path, confine: Option<&Path>| {
-            self.admit_running_export(id, path.parent().unwrap_or(path), confine)
+            self.admit_command_export(waiting, path.parent().unwrap_or(path), confine)
         };
         let route = match &mut ask {
             Ask::ExportTimeline { path, replace, .. } => {

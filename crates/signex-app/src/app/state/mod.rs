@@ -31,6 +31,7 @@ mod document_view;
 #[cfg(test)]
 mod draft_ownership_tests;
 mod edit_preview;
+mod effect_admission;
 mod erc_run;
 mod error_notice;
 #[cfg(test)]
