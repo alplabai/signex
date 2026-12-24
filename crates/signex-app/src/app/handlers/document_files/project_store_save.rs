@@ -125,7 +125,7 @@ pub(super) fn project_save_ended(
     let path = done.path.clone();
 
     let after = app.document_state.store_save_ended(&path, lost, seen);
-    let completed = app.handle_project_file_saved_by(done, Some(asked_by));
+    let completed = app.handle_project_file_saved(done, Some(asked_by));
     Task::batch([completed, run_queued(app, &path, after)])
 }
 

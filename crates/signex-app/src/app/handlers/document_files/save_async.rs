@@ -15,7 +15,7 @@ use signex_commands::admission::Subject;
 
 use super::save_port::{SaveRoute, SheetSave};
 use super::store_write::SaveExpect;
-use crate::app::images::reencode::{Reencode, ReencodedWrite};
+use crate::app::images::reencode::Reencode;
 use crate::app::path_ops::PathOpId;
 use crate::app::{FileMsg, Message, Signex, TabKind};
 use crate::persist::{ContentHash, DocumentSaveDone, SaveOutcome};
@@ -121,7 +121,7 @@ impl Signex {
     /// write: a clean tab must not rewrite the open-time snapshot over a file
     /// another tool or a git operation changed, and a board opened read-only
     /// (newer minor) is refused with an error. The completion routes through the
-    /// same `DocumentSaved` message as a schematic save.
+    /// same `PortSaveMsg::Ended` as a schematic save.
     pub(crate) fn begin_pcb_save(&mut self, path: PathBuf) -> Result<Option<Task<Message>>> {
         begin_pcb_save(self, path)
     }
@@ -153,49 +153,11 @@ impl Signex {
         begin_pcb_save_unchecked(self, path)
     }
 
-    /// Run `job` off the UI thread. When the save's copies renamed one, the
-    /// job's sheet is encoded again there and written instead (#3275).
-    fn spawn_document_write(
-        job: ReencodedWrite,
-        target: PathBuf,
-        revision: u64,
-        save_as_from: Option<PathBuf>,
-        hold: crate::autosave::SaveHold,
-    ) -> Task<Message> {
-        let sequence = job.sequence();
-        let handed = job.bytes();
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || job.run())
-                    .await
-                    .unwrap_or_else(|join_error| {
-                        (Err(format!("the save task failed: {join_error}")), handed)
-                    })
-            },
-            move |(result, bytes)| {
-                Message::File(FileMsg::DocumentSaved(DocumentSaveDone {
-                    path: target.clone(),
-                    revision,
-                    save_as_from: save_as_from.clone(),
-                    bytes,
-                    sequence,
-                    result,
-                    recovery_hold: Some(hold.clone()),
-                }))
-            },
-        )
-    }
-
     /// A schematic write finished. Success clears the dirty marker only if
     /// the document is unchanged since the snapshot; the project git commit
-    /// is queued here, after the file is on disk.
-    pub(crate) fn handle_document_saved(&mut self, done: DocumentSaveDone) -> Task<Message> {
-        handle_document_saved(self, done, None)
-    }
-
-    /// [`Self::handle_document_saved`] for a save `asked_by` asked: what the
-    /// save triggers (its commit's summary read) goes as that subject.
-    pub(crate) fn handle_document_saved_by(
+    /// is queued here, after the file is on disk. What the save triggers (its
+    /// commit's summary read) goes as `asked_by`, the subject that asked it.
+    pub(super) fn handle_document_saved(
         &mut self,
         done: DocumentSaveDone,
         asked_by: Option<Subject>,
@@ -388,8 +350,7 @@ fn begin_schematic_save_checked(app: &mut Signex, request: SaveRequest) -> Resul
     let source = save_as_from.clone().unwrap_or_else(|| target.clone());
     refuse_while_files_move(app, &source, &target, queued_before)?;
     let store = match app.store_route(&target, save_as_from.as_deref(), asked_by)? {
-        SaveRoute::Sink => None,
-        SaveRoute::Store(store) => Some(*store),
+        SaveRoute::Store(store) => *store,
         SaveRoute::Held(task) => return Ok(task),
     };
     let sheet = encode_sheet(app, &source, &target, save_as_from.is_some())?;
@@ -410,10 +371,7 @@ fn begin_schematic_save_checked(app: &mut Signex, request: SaveRequest) -> Resul
     // The write's token is taken here, before its picture copies run, so
     // the quit waits for both, and its completion keeps the sheet unsaved
     // while a copy is still owed (#3249).
-    let write = match store {
-        Some(store) => app.begin_store_write(store, save),
-        None => begin_sink_write(app, save),
-    };
+    let write = app.begin_store_write(store, save);
     Ok(Signex::noting_renamed_copies(image_copies, renamed).chain(write))
 }
 
@@ -448,10 +406,9 @@ fn expectation(
         DiskCheck::CompareWritingMissing => SaveExpect::RecordedOrAbsent,
         // No refusal recorded what was found: compared again, so the
         // person sees what they would replace.
-        DiskCheck::Overwrite if app.effect_ports.is_some() => saves
+        DiskCheck::Overwrite => saves
             .seen_version(target)
             .map_or(SaveExpect::Recorded, SaveExpect::Seen),
-        DiskCheck::Overwrite => SaveExpect::Found,
     }
 }
 
@@ -501,35 +458,6 @@ fn encode_sheet(
         bytes,
         reencode,
     })
-}
-
-/// Write `save` through the sink: only a shell without ports.
-fn begin_sink_write(app: &mut Signex, save: SheetSave) -> Task<Message> {
-    let SheetSave {
-        target,
-        save_as_from,
-        bytes,
-        reencode,
-        revision,
-        expect,
-        recorded,
-    } = save;
-    let mut job = app
-        .document_state
-        .document_saves
-        .begin(target.clone(), bytes)
-        .expecting(recorded);
-    if expect == SaveExpect::RecordedOrAbsent {
-        job = job.writing_a_missing_file();
-        // A twin spelling that is a separate file is not the sheet's
-        // own file to compare (#3301).
-        if let Some(own) = &save_as_from {
-            job = job.onto_a_spelling_of(own.clone());
-        }
-    }
-    let hold = app.document_state.autosave.hold_for_save();
-    let job = ReencodedWrite::new(job, reencode);
-    Signex::spawn_document_write(job, target, revision, save_as_from, hold)
 }
 
 fn begin_pcb_save(app: &mut Signex, path: PathBuf) -> Result<Option<Task<Message>>> {
@@ -586,8 +514,7 @@ fn begin_pcb_save_checked(app: &mut Signex, request: SaveRequest) -> Result<Opti
     // Refused before it waits for a bind or a running write.
     saveable_board(app, &source)?;
     let store = match app.store_route(&target, save_as_from.as_deref(), asked_by)? {
-        SaveRoute::Sink => None,
-        SaveRoute::Store(store) => Some(*store),
+        SaveRoute::Store(store) => *store,
         SaveRoute::Held(task) => return Ok(Some(task)),
     };
     let expect = expectation(app, check, &target, is_save_as);
@@ -604,10 +531,7 @@ fn begin_pcb_save_checked(app: &mut Signex, request: SaveRequest) -> Result<Opti
         reencode: None,
         target,
     };
-    Ok(Some(match store {
-        Some(store) => app.begin_store_write(store, save),
-        None => begin_sink_write(app, save),
-    }))
+    Ok(Some(app.begin_store_write(store, save)))
 }
 
 /// What the file held when the document at `source` was loaded or last

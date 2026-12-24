@@ -797,6 +797,7 @@ fn a_reopened_project_is_no_longer_behind_its_file() {
 
     let new = app.document_state.projects[0].id;
     assert_ne!(new, old, "reopened from the file");
+    crate::test_adapter::saves_to_disk(&mut app);
     assert!(app.document_state.projects_behind_disk.is_empty());
     let path = app.document_state.projects[0].path.clone();
     app.document_state.mark_document_dirty(&path);

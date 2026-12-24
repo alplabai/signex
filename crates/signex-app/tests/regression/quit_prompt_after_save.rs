@@ -37,6 +37,7 @@ fn request_quit(app: &mut Signex) {
 }
 
 fn save_active(app: &mut Signex) {
+    signex_app::test_adapter::saves_to_disk(app);
     let task = app.update(Message::File(FileMsg::Save));
     crate::drive::drive(app, task);
 }

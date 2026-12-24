@@ -86,6 +86,8 @@ mod save_as_target;
 mod save_as_target_tests;
 #[cfg(test)]
 mod save_attach_library_tests;
+#[cfg(test)]
+mod save_in_flight_tests;
 mod schematic_open_finished;
 mod start_reads;
 #[cfg(test)]

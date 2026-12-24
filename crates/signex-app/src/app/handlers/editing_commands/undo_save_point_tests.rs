@@ -206,7 +206,17 @@ fn opened_from_disk() -> Disk {
     std::fs::write(&file, text).expect("write");
     let (mut app, _boot) = Signex::new();
     app.open_schematic_tab(file.clone(), "flow".to_string(), sheet);
+    crate::test_adapter::saves_to_disk(&mut app);
     Disk { app, id, file, dir }
+}
+
+/// A disk that takes no write.
+struct FullDisk;
+
+impl crate::test_adapter::DocumentWrites for FullDisk {
+    fn write(&self, _path: &std::path::Path, _bytes: &[u8]) -> std::io::Result<()> {
+        Err(std::io::Error::other("disk full"))
+    }
 }
 
 impl Disk {
@@ -336,23 +346,16 @@ fn closing_the_tab_after_an_undo_during_the_write_keeps_the_sheet() {
 #[test]
 fn a_failed_write_lets_an_undo_to_the_save_point_read_clean() {
     let mut d = opened_from_disk();
+    crate::test_adapter::record_saves(&mut d.app, std::sync::Arc::new(FullDisk));
     d.edit();
-    let _write = d.app.update(Message::File(FileMsg::Save));
+    let write = d.app.update(Message::File(FileMsg::Save));
     d.undo();
     assert!(d.dirty());
-    // The write never runs; its failure completes the save.
-    let _ = d.app.update(Message::File(FileMsg::DocumentSaved(
-        crate::persist::DocumentSaveDone {
-            path: d.file.clone(),
-            revision: 0,
-
-            save_as_from: None,
-            bytes: std::sync::Arc::new(Vec::new()),
-            sequence: 0,
-            result: Err("disk full".to_string()),
-            recovery_hold: None,
-        },
-    )));
+    drive(&mut d.app, write);
+    assert!(
+        d.app.document_view.error_notice.is_some(),
+        "the save failed"
+    );
     assert!(!d.dirty(), "the file still holds what the undo restored");
 }
 

@@ -148,7 +148,6 @@ pub(crate) fn begin_page_save(
             write_pages(app, vec![(file, *save)], landed).map(PageRoute::Begun)
         }
         SaveRoute::Held(task) => Ok(PageRoute::Held(task)),
-        SaveRoute::Sink => anyhow::bail!("no document store is installed"),
     }
 }
 

@@ -327,7 +327,6 @@ fn dispatch_project_message(app: &mut Signex, msg: ProjectMsg) -> Task<Message> 
         ProjectMsg::Git(msg) => app.dispatch_project_git_message(msg),
         ProjectMsg::MissingFont(msg) => app.dispatch_missing_font_message(msg),
         ProjectMsg::InstalledFontPicker(msg) => app.dispatch_installed_font_picker(msg),
-        ProjectMsg::FileSaved(done) => app.handle_project_file_saved(*done),
         ProjectMsg::AddExistingFilePicked { project_id, paths } => {
             app.handle_add_existing_file_picked(project_id, paths)
         }

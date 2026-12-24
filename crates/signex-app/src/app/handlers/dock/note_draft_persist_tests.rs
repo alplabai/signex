@@ -19,15 +19,15 @@ use crate::app::{Message, Signex};
 use crate::dock::DockMessage;
 use crate::menu_bar::MenuMessage;
 use crate::panels::{PanelMsg, PlacedEditMsg};
-use crate::persist::{DocumentSaves, DocumentSink};
 use crate::tab_bar::TabMessage;
+use crate::test_adapter::{DocumentWrites, record_saves};
 
 const NOTE: u128 = 47;
 
 #[derive(Default)]
 struct Recorder(Mutex<Vec<String>>);
 
-impl DocumentSink for Recorder {
+impl DocumentWrites for Recorder {
     fn write(&self, _path: &Path, bytes: &[u8]) -> io::Result<()> {
         let text = String::from_utf8_lossy(bytes).into_owned();
         self.0.lock().unwrap().push(text);
@@ -171,7 +171,7 @@ fn a_tab_close_applies_the_typed_note_and_parks_the_sheet_dirty() {
 fn a_save_while_typing_writes_the_typed_note() {
     let (_dir, mut app, a, _b) = two_sheets();
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    record_saves(&mut app, recorder.clone());
     type_into_note(&mut app, '!');
     let task = app.update(Message::Menu(MenuMessage::command("save_document")));
     settle(&mut app, task);
@@ -202,7 +202,7 @@ fn project_with_typed_note() -> (Signex, PathBuf, crate::app::ProjectId) {
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(sheet.clone());
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder);
+    record_saves(&mut app, recorder);
     type_into_note(&mut app, '!');
     assert_eq!(note_text(&app, &sheet), "note", "still a draft");
     (app, sheet, id)
@@ -271,7 +271,7 @@ fn remove_dialog_on_typed_note() -> (Signex, PathBuf, tempfile::TempDir, Arc<Rec
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(sheet.clone());
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    record_saves(&mut app, recorder.clone());
     type_into_note(&mut app, '!');
     app.ui_state.remove_dialog = Some(RemoveDialogState {
         target_path: sheet.clone(),
@@ -375,7 +375,7 @@ fn discard_on_the_exclude_prompt_drops_the_typed_note() {
 fn a_rename_keeps_the_typed_note() {
     let (dir, mut app, a, _b) = two_sheets();
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    record_saves(&mut app, recorder.clone());
     type_into_note(&mut app, '!');
     let new = dir.path().join("renamed.snxsch");
     app.rekey_document(&a, &new);

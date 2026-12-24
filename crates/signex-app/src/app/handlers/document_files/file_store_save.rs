@@ -147,10 +147,6 @@ fn refuse_save_while_files_move(
 
 fn begin_file_save(app: &mut Signex, write: FileWrite) -> anyhow::Result<FileSave> {
     match app.store_route(&write.path, None, write.asked_by.clone())? {
-        SaveRoute::Sink => anyhow::bail!(
-            "{} was not saved: no document store is installed",
-            write.path.display()
-        ),
         SaveRoute::Held(task) => Ok(FileSave::Held(task)),
         SaveRoute::Store(save) => Ok(FileSave::Begun(run_file_write(app, *save, write, true))),
     }

@@ -11,9 +11,9 @@ mod search_prefs;
 pub use debounced::{DebouncedStore, DebouncedSync, PendingWrite, WriteBarrier};
 pub use disk_baseline::{ContentHash, DiskDrift, DiskRead, drift_from};
 pub use document_save::{
-    AskedSave, AtomicFileSink, DocumentSaveDone, DocumentSaveJob, DocumentSaves, DocumentSink,
-    InFlight, Landing, QueuedAfter, SameFile, SaveBarrier, SaveClaim, SaveOutcome, SeenVersion,
-    SharedBytes, hold_claimed, run_for_a_person,
+    AskedSave, DocumentSaveDone, DocumentSaveJob, DocumentSaves, InFlight, Landing, QueuedAfter,
+    SameFile, SaveBarrier, SaveClaim, SaveOutcome, SeenVersion, SharedBytes, hold_claimed,
+    run_for_a_person,
 };
 pub use primitive_save::{
     PrimitiveConflict, PrimitiveSaveDone, PrimitiveSaveOutcome, PrimitiveWritten, SaveAsOrigin,

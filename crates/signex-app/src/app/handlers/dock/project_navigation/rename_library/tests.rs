@@ -184,6 +184,7 @@ impl LibraryFolder {
         let recovery = dir.path().join("recovery");
         app.document_state.autosave.set_dir(Some(recovery.clone()));
         app.open_pcb_tab(board.clone(), "demo".into(), empty_board());
+        crate::test_adapter::saves_to_disk(&mut app);
         // The open's recovery check is done: a rename waits for one.
         app.document_state.recovery_check_due.clear();
         app.document_state.autosave.finish_check(&board);

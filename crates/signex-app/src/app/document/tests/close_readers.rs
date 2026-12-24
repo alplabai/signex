@@ -176,6 +176,7 @@ const NO_BACKING: &str =
 fn save_all_routes_each_kind_by_the_map_that_holds_it() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = everything(dir.path());
+    crate::test_adapter::saves_to_disk(&mut app);
     let d = dir.path();
     let table: Vec<(&str, PathBuf, Option<&str>)> = vec![
         ("sheet", d.join("a.snxsch"), None),

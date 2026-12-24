@@ -91,50 +91,48 @@ impl DocumentSaves {
 
 #[cfg(test)]
 mod tests {
-    use std::io;
-    use std::sync::Mutex;
+
     use std::sync::mpsc::{Receiver, Sender, channel};
     use std::time::Duration;
 
-    use super::super::{AtomicFileSink, DocumentSink, SaveOutcome};
+    use super::super::{DocumentSaveJob, Landing, SaveOutcome};
     use super::*;
 
     const FILE: &str = "parts/Lib.snxsym";
     /// Long enough for a write that does not wait to be seen.
     const SETTLE: Duration = Duration::from_millis(100);
 
-    /// Says each write it starts, and ends it when told to.
-    struct GatedSink {
+    /// The two ends of a write that says it started and ends when told to.
+    struct Gate {
         started: Sender<()>,
-        go: Mutex<Receiver<()>>,
+        go: Receiver<()>,
     }
 
-    impl DocumentSink for GatedSink {
-        fn write(&self, _path: &Path, _bytes: &[u8]) -> io::Result<()> {
-            self.started.send(()).expect("the test listens");
-            relock(&self.go).recv().expect("the test ends the write");
-            Ok(())
+    impl Gate {
+        fn run(self, job: DocumentSaveJob) -> Result<SaveOutcome, String> {
+            job.run_through(|_| {
+                self.started.send(()).expect("the test listens");
+                self.go.recv().expect("the test ends the write");
+                Landing::Written
+            })
         }
     }
 
-    fn gated() -> (DocumentSaves, Receiver<()>, Sender<()>) {
+    fn gate() -> (Gate, Receiver<()>, Sender<()>) {
         let (started, starts) = channel();
         let (end, go) = channel();
-        let sink = GatedSink {
-            started,
-            go: Mutex::new(go),
-        };
-        (DocumentSaves::new(Arc::new(sink)), starts, end)
+        (Gate { started, go }, starts, end)
     }
 
     #[test]
     fn a_document_save_waits_for_a_library_write_of_the_same_file() {
-        let (mut saves, starts, end) = gated();
+        let mut saves = DocumentSaves::default();
+        let (gate, starts, end) = gate();
         end.send(()).expect("the sink listens");
         let claim = saves.claim(Path::new(FILE), None);
         let job = saves.begin("parts/lib.snxsym".into(), b"doc".to_vec());
         let save = claim.hold(|| {
-            let save = std::thread::spawn(move || job.run());
+            let save = std::thread::spawn(move || gate.run(job));
             assert!(starts.recv_timeout(SETTLE).is_err(), "ran beside it");
             save
         });
@@ -143,11 +141,12 @@ mod tests {
 
     #[test]
     fn a_library_write_waits_for_a_document_save_of_the_same_file() {
-        let (mut saves, starts, end) = gated();
+        let mut saves = DocumentSaves::default();
+        let (gate, starts, end) = gate();
         let claim = saves.claim(Path::new(FILE), None);
         let other = saves.claim(Path::new("parts/Other.snxsym"), None);
         let job = saves.begin(FILE.into(), b"doc".to_vec());
-        let save = std::thread::spawn(move || job.run());
+        let save = std::thread::spawn(move || gate.run(job));
         starts.recv().expect("the save started");
 
         // Another file's write does not wait.
@@ -183,7 +182,7 @@ mod tests {
     /// last claim drops, and the quit barrier never waits for it.
     #[test]
     fn a_claimed_library_is_saving_until_its_last_claim_drops() {
-        let saves = DocumentSaves::new(Arc::new(AtomicFileSink));
+        let saves = DocumentSaves::default();
         let library = Path::new("parts/Lib.snxlib");
         let first = saves.claim(library, None);
         let completion = first.clone();

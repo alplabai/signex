@@ -14,8 +14,8 @@ use super::save_port_tests::{Scene, scene, unbound_scene};
 use super::{FileContent, FileWrite, FileWriteEnd, SaveExpect};
 use crate::app::block_diagram::{BlockDiagramMsg, TabEvent};
 use crate::app::handlers::menu::export::settle;
-use crate::app::state::NoticeAction;
-use crate::app::{Message, Signex, UiMsg};
+use crate::app::state::{FileWriteLanding, NoticeAction};
+use crate::app::{FileMsg, Message, PortSaveMsg, Signex, UiMsg};
 
 fn send(app: &mut Signex, path: &Path, event: TabEvent) {
     let task = app.update(Message::from(BlockDiagramMsg::Tab {
@@ -172,6 +172,38 @@ fn a_new_files_write_replaces_no_file() {
     settle(&mut s.app, task);
     assert!(end.recv().expect("told").landed().is_err());
     assert_eq!(std::fs::read(&file).expect("the file"), b"theirs");
+}
+
+/// An extension's message told at the end of a file's write is stamped with
+/// who asked, as one it sends itself is (#4045).
+#[test]
+fn an_extension_message_told_at_a_writes_end_is_stamped() {
+    use super::file_store_save::FileStoreEnd;
+    use crate::extension::{ExtensionId, ExtensionMsg, PermissionClass, Requester, stamped};
+    let read = Requester::CommandClient {
+        admitted: PermissionClass::Read,
+    };
+    let id = ExtensionId::new("stamped").expect("a valid name");
+    let told = PortSaveMsg::FileEnded(FileStoreEnd {
+        path: PathBuf::from("notes.txt"),
+        landing: FileWriteLanding {
+            is_written: true,
+            is_edit: false,
+            is_document_save: false,
+            lost: None,
+            seen: None,
+        },
+        then: Box::new(Message::Extension(ExtensionMsg::new(id, 1_u32))),
+    });
+
+    let Message::File(FileMsg::PortSave(PortSaveMsg::FileEnded(end))) = stamped(told.into(), read)
+    else {
+        panic!("a write's end stays one");
+    };
+    let Message::Extension(out) = *end.then else {
+        panic!("the told message is still the extension's");
+    };
+    assert_eq!(out.requester(), read);
 }
 
 /// An edit asked while the project's folder is being bound waits for it; in

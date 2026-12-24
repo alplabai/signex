@@ -3,8 +3,7 @@
 //! as `Effect::WriteDocument`, and written by a worker that keeps the save's
 //! barrier token and its file's order slot until the store answers. A timer
 //! of its own says when the answer is overdue and releases nothing. The
-//! completion is the old route's (`handle_document_saved`), so both routes
-//! keep one set of `DocumentSaves` records. A folder that is not bound is
+//! completion is `handle_document_saved`. A folder that is not bound is
 //! refused, never written another way (#4025).
 
 use std::path::{Path, PathBuf};
@@ -84,9 +83,6 @@ impl From<PortSaveMsg> for Message {
 
 /// How a save asked by a subject goes.
 pub(super) enum SaveRoute {
-    /// Today's sink write: a save this stage does not move (a shell without
-    /// ports, a sheet outside every open project's folder).
-    Sink,
     /// Through the document store, under this stamp.
     Store(Box<StoreSave>),
     /// Not written now: queued behind a write, waiting for a bind, or read
@@ -248,15 +244,18 @@ impl Signex {
     }
 }
 
+/// Why a shell that installed no ports saves nothing.
+pub(super) fn no_store() -> anyhow::Error {
+    anyhow::anyhow!("nothing was written: no document store is installed")
+}
+
 fn store_route(
     app: &mut Signex,
     path: &Path,
     save_as_from: Option<&Path>,
     asked_by: Subject,
 ) -> Result<SaveRoute> {
-    let Some(ports) = app.effect_ports.clone() else {
-        return Ok(SaveRoute::Sink);
-    };
+    let ports = app.effect_ports.clone().ok_or_else(no_store)?;
     let place = SavePlace::of(app, path, save_as_from);
     let path_ops_mark = app.document_state.pending_path_ops.next_mark();
     let saves = &app.document_state.document_saves;
@@ -369,16 +368,10 @@ pub(super) fn waits_for_bind(
 }
 
 /// The stamp under which `asked_by` replaces the open document's file at
-/// `path` with other content; `None` in a shell without ports. Refused while
-/// it is not known what the write would replace or whether it may write.
-pub(super) fn admit_replace(
-    app: &Signex,
-    path: &Path,
-    asked_by: Subject,
-) -> Result<Option<StoreSave>> {
-    let Some(ports) = app.effect_ports.clone() else {
-        return Ok(None);
-    };
+/// `path` with other content. Refused while it is not known what the write
+/// would replace or whether it may write.
+pub(super) fn admit_replace(app: &Signex, path: &Path, asked_by: Subject) -> Result<StoreSave> {
+    let ports = app.effect_ports.clone().ok_or_else(no_store)?;
     let place = SavePlace::of(app, path, None);
     let binds = &app.agent.journal_binds_running;
     anyhow::ensure!(
@@ -391,7 +384,7 @@ pub(super) fn admit_replace(
         "its last write was not answered, so what its file holds is not known; save it first, \
          then restore"
     );
-    admit_save(app, ports, path, &place, asked_by, EffectTarget::Exact).map(Some)
+    admit_save(app, ports, path, &place, asked_by, EffectTarget::Exact)
 }
 
 /// The stamp of `asked_by`'s write of `path`, a file no open document's save
@@ -401,12 +394,7 @@ pub(super) fn file_write_stamp(
     path: &Path,
     asked_by: &Subject,
 ) -> Result<Option<StoreSave>> {
-    let ports = app.effect_ports.clone().ok_or_else(|| {
-        anyhow::anyhow!(
-            "{} was not written: no document store is installed",
-            path.display()
-        )
-    })?;
+    let ports = app.effect_ports.clone().ok_or_else(no_store)?;
     let place = SavePlace::of(app, path, None);
     let is_binding =
         (place.project).is_some_and(|project| app.agent.journal_binds_running.contains(&project));
@@ -621,7 +609,7 @@ fn store_save_ended(
         // A Save As may have replaced a file whose own save was lost.
         app.document_state.store_save_landed(&path);
     }
-    let completed = app.handle_document_saved_by(done, Some(asked_by));
+    let completed = app.handle_document_saved(done, Some(asked_by));
     let next = run_queued(app, &path, after);
     Task::batch([completed, next])
 }

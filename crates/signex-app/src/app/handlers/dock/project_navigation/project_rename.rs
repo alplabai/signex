@@ -612,9 +612,6 @@ fn project_folder_busy_reason(app: &Signex, job: &ProjectRenameJob) -> Option<&'
     if ds.project_folder_renames.contains(&job.project_id) {
         return Some("This project is already being renamed.");
     }
-    if ds.document_saves.is_any_saving() {
-        return Some("A save is still running. Rename the project once it has finished.");
-    }
     let fold = ds
         .projects
         .iter()
@@ -622,10 +619,14 @@ fn project_folder_busy_reason(app: &Signex, job: &ProjectRenameJob) -> Option<&'
         .map(|p| p.case_fold)
         .unwrap_or_default();
     let under = |p: &PathBuf| crate::app::state::scope::path_is_under(p, &job.old_dir, fold);
+    // A new library file also counts as a save: its own reason goes first.
     if ds.project_writes.iter().any(under) {
         return Some(
             "A file is still being written into the project. Rename the project once it has finished.",
         );
+    }
+    if ds.document_saves.is_any_saving() {
+        return Some("A save is still running. Rename the project once it has finished.");
     }
     // A recovery check still running for a file under the folder would
     // report for the old path and lose the copy it found.

@@ -456,7 +456,9 @@ fn used_library(name: &str, file: PathBuf) -> LibraryState {
 /// How many times Messages named `library` as not refreshed. Each test has
 /// its own library names, since tests share one log.
 fn said_not_refreshed(library: &str) -> usize {
-    crate::diagnostics::logged_count(&format!("Prices of library {library} were not refreshed: "))
+    // Fluent puts isolation marks around an argument.
+    let named = format!("\u{2068}{library}\u{2069} were not refreshed: ");
+    crate::diagnostics::logged_count(&named)
 }
 
 #[test]

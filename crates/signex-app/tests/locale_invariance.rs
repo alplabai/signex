@@ -211,6 +211,7 @@ fn run_flow(tag: &str, work: &Path) -> Outputs {
             choice: None,
         }),
     );
+    signex_app::test_adapter::saves_to_disk(&mut app);
     send(&mut app, Message::Menu(MenuMessage::SaveAll));
 
     let mut out = Outputs::new();

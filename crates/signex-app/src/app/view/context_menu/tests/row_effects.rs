@@ -765,6 +765,7 @@ fn tree_save_row_writes_the_active_schematic() {
     app.document_state.active_path = Some(path.clone());
     let idx = loaded_project(&mut app, "P.snxprj", true);
     app.document_state.active_project = Some(app.document_state.projects[idx].id);
+    crate::test_adapter::saves_to_disk(&mut app);
     app.document_state.mark_document_dirty(&path);
 
     let rows = tree_root_rows(&mut app, idx, true);

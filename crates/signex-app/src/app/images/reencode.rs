@@ -18,7 +18,7 @@ use super::copy::CopyResult;
 use super::read::CopyLanded;
 use crate::app::Signex;
 use crate::app::project_bodies::RefsOnlySave;
-use crate::persist::{DocumentSaveJob, SaveOutcome, SharedBytes};
+use crate::persist::{DocumentSaveJob, SharedBytes};
 
 /// Where the save puts the sheet's library symbol bodies, owned so a worker
 /// can encode with it.
@@ -100,30 +100,6 @@ pub(crate) struct ReencodedWrite {
 impl ReencodedWrite {
     pub(crate) fn new(job: DocumentSaveJob, reencode: Option<Reencode>) -> Self {
         Self { job, reencode }
-    }
-
-    /// The save's place in its document's save order.
-    pub(crate) fn sequence(&self) -> u64 {
-        self.job.sequence()
-    }
-
-    /// The bytes the save was handed, before any encode again.
-    pub(crate) fn bytes(&self) -> SharedBytes {
-        self.job.bytes()
-    }
-
-    /// Write, blocking: run it off the UI thread, after the copies. Returns
-    /// the outcome and the bytes written. When a copy was renamed and the
-    /// sheet cannot be encoded again, nothing is written, so the file never
-    /// names the taken path; the sheet stays unsaved.
-    pub(crate) fn run(self) -> (Result<SaveOutcome, String>, SharedBytes) {
-        match self.prepared() {
-            Ok(job) => {
-                let bytes = job.bytes();
-                (job.run(), bytes)
-            }
-            Err((reason, bytes)) => (Err(reason), bytes),
-        }
     }
 
     /// The job with the bytes it is to write, after the copies, blocking:

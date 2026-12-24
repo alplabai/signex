@@ -764,7 +764,7 @@ fn ctrl_s_during_a_project_folder_rename_is_refused() {
 
 /// A scene whose project folder `Foo` is named after its project file
 /// `Foo.snxprj`, as a project folder rename needs; the folder is returned.
-fn foo_scene() -> (Scene, PathBuf) {
+pub(super) fn foo_scene() -> (Scene, PathBuf) {
     let root = tempfile::tempdir().expect("a temp folder");
     let folder = root.path().join("Foo");
     std::fs::create_dir(&folder).expect("the project folder");

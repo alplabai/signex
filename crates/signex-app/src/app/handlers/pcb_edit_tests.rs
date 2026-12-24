@@ -59,6 +59,7 @@ fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     let path = dir.join("board.snxpcb");
     app.open_pcb_tab(path.clone(), "board".into(), board());
+    crate::test_adapter::saves_to_disk(&mut app);
     (app, path)
 }
 

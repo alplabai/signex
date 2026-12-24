@@ -7,8 +7,10 @@ use signex_app::task_driver::TaskDriver;
 
 /// Send `message` and run every task it (transitively) produces to
 /// completion, the way the iced runtime would - ERC and the Annotate preview
-/// finish on background tasks, so a bare `update` leaves them pending.
+/// finish on background tasks, so a bare `update` leaves them pending. The
+/// app gets a disk to save to, unless the test gave it a store of its own.
 pub fn settle(app: &mut Signex, message: Message) {
+    signex_app::test_adapter::saves_to_disk(app);
     TaskDriver::new()
         .send(app, message)
         .expect("the task chain settled");

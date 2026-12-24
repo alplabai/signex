@@ -24,6 +24,7 @@ fn width(app: &Signex, sheet: &std::path::Path) -> f64 {
 /// typed into its Width box without leaving it.
 fn typing_on_b(dir: &std::path::Path) -> (Signex, std::path::PathBuf) {
     let mut app = app_in(dir);
+    crate::test_adapter::saves_to_disk(&mut app);
     let b = dir.join("b.snxsch");
     let rect = SchDrawing::Rect {
         uuid: uuid::Uuid::now_v7(),

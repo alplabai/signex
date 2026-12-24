@@ -172,6 +172,7 @@ fn a_run_after_the_persons_board_save_is_the_persons() {
     content.profiles[0].triggers.wait_seconds = 0;
     let job = write_job(dir.path(), &content);
     let board = dir.path().join("main.snxpcb");
+    app.document_state.projects[0].data.pcb_file = Some("main.snxpcb".into());
     app.open_pcb_tab(board.clone(), "main".into(), empty_board());
     app.document_state.mark_document_dirty(&board);
     let task = app.update(Message::File(crate::app::FileMsg::Save));

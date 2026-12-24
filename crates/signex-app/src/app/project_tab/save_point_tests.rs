@@ -156,14 +156,17 @@ fn finish_write(
 ) {
     let project_id = app.document_state.projects[0].id;
     let path = app.document_state.projects[0].path.clone();
-    let _ = app.handle_project_file_saved(crate::persist::ProjectSaveDone {
-        project_id,
-        path,
-        sequence,
-        bytes,
-        libraries: Vec::new(),
-        result,
-    });
+    let _ = app.handle_project_file_saved(
+        crate::persist::ProjectSaveDone {
+            project_id,
+            path,
+            sequence,
+            bytes,
+            libraries: Vec::new(),
+            result,
+        },
+        None,
+    );
 }
 
 fn close_run(app: &mut Signex) {

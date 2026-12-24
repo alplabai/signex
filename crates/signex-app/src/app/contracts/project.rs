@@ -94,10 +94,6 @@ pub enum FileMsg {
     },
     /// An idle poll re-read the files of open documents (#1877).
     DocumentDiskPolled(Vec<crate::app::handlers::document_files::DiskRead>),
-    /// Completion of an off-thread document write (Save / Save As). The
-    /// dirty marker clears only if the document has not changed since the
-    /// snapshot; see `handlers/document_files/save_async.rs`.
-    DocumentSaved(crate::persist::DocumentSaveDone),
     /// A save through the document store: overdue, ended, or its file read
     /// after a lost write (`handlers/document_files/save_port.rs`).
     PortSave(crate::app::handlers::document_files::PortSaveMsg),
@@ -336,8 +332,6 @@ pub enum ProjectMsg {
     /// The Font list's Add installed font... picker (#3401 Q13), routed to
     /// the `installed_fonts` slice.
     InstalledFontPicker(crate::app::InstalledFontPickerMsg),
-    /// The off-thread `.snxprj` write a Project tab Ctrl+S started finished.
-    FileSaved(Box<crate::persist::ProjectSaveDone>),
     /// Result of the `Add Existing to Project…` file picker. Carries
     /// the owning project's id plus the user's picks (`None` on
     /// cancel, otherwise one or more paths from `pick_files`) so the

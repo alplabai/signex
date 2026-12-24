@@ -166,7 +166,7 @@ fn a_save_in_an_unbound_project_is_refused_until_the_folder_is_bound() {
         app.save_primitive_tab_at(&path)
     });
     for refused in [person, agent] {
-        let error = refused.err().expect("refused");
+        let error = refused.expect_err("refused");
         assert!(UnboundSave::find(&error).is_some(), "{error:#}");
     }
     assert_eq!(description_on_disk(&path), "", "nothing was written");

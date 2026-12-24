@@ -27,6 +27,7 @@ fn headless_project(dir: &Path) -> Signex {
             .expect("sheet on disk");
     }
     let mut app = app_with_project(dir);
+    crate::test_adapter::saves_to_disk(&mut app);
     let project = app.document_state.projects[0].id;
     let reads = ["Top.snxsch", "Sub.snxsch"]
         .map(|name| HeaderRead {

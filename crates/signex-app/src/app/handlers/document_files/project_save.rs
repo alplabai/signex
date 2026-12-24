@@ -22,15 +22,9 @@ use super::save_port::SaveRoute;
 use super::store_write::SaveExpect;
 
 use crate::app::state::{CommitBytes, ProjectId};
-use crate::app::{Message, ProjectMsg, Signex};
+use crate::app::{Message, Signex};
 use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
-use crate::persist::{
-    DocumentSaveJob, LibraryCreated, ProjectSaveDone, ProjectWritePlan, SaveOutcome,
-    run_project_write,
-};
-
-/// The follow-up ledger's per-editor stamp; a project has one writer.
-const PROJECT_FOLLOW_UP: u64 = 0;
+use crate::persist::{LibraryCreated, ProjectSaveDone, ProjectWritePlan, SaveOutcome};
 
 impl Signex {
     /// Save the project's `.snxprj` off the UI thread. A clean project is
@@ -57,28 +51,14 @@ impl Signex {
         begin_project_save_unchecked(self, path)
     }
 
-    /// An off-thread `.snxprj` write finished: apply what the worker did,
-    /// then start the follow-up save that was asked for meanwhile.
-    pub(crate) fn handle_project_file_saved(&mut self, done: ProjectSaveDone) -> Task<Message> {
-        handle_project_file_saved(self, done, None)
-    }
-
-    /// [`Self::handle_project_file_saved`] of a save `asked_by` asked: its
-    /// commit goes as that subject.
-    pub(crate) fn handle_project_file_saved_by(
+    /// An off-thread `.snxprj` write finished: apply what the worker did.
+    /// Its commit goes as `asked_by`, the subject that asked the save.
+    pub(crate) fn handle_project_file_saved(
         &mut self,
         done: ProjectSaveDone,
         asked_by: Option<Subject>,
     ) -> Task<Message> {
         handle_project_file_saved(self, done, asked_by)
-    }
-
-    fn apply_project_save_done(
-        &mut self,
-        done: ProjectSaveDone,
-        asked_by: Option<Subject>,
-    ) -> Task<Message> {
-        apply_project_save_done(self, done, asked_by)
     }
 
     /// Register and mount each library the worker created, if the project is
@@ -205,16 +185,6 @@ impl Signex {
         note_project_write_result(self, path, sequence, result)
     }
 
-    /// Run the save asked for while the write of `path` was running, if the
-    /// project is still loaded there and still unsaved.
-    pub(crate) fn start_project_follow_up(
-        &mut self,
-        project_id: ProjectId,
-        path: &Path,
-    ) -> Task<Message> {
-        start_project_follow_up(self, project_id, path)
-    }
-
     /// The project's bytes on disk match it: clear the marker and queue the
     /// project git commit of exactly `saved`. The caller refreshes the panels.
     fn finish_clean_project_save(&mut self, path: &Path, saved: crate::app::state::CommitBytes) {
@@ -264,59 +234,23 @@ fn begin_project_save(
     if !app.document_state.is_document_dirty(&path) {
         return Ok(Task::none());
     }
-    let saves = &mut app.document_state.document_saves;
-    if app.effect_ports.is_none() && saves.is_saving(&path) {
-        saves.queue_follow_up(path.clone(), PROJECT_FOLLOW_UP);
-        crate::diagnostics::log_info(format!(
-            "[save] {} is still being written; it saves again when that write finishes",
-            path.display()
-        ));
-        return Ok(Task::none());
-    }
+    let saves = &app.document_state.document_saves;
+
     // Behind its own running write the route queues it, checked when it runs.
     if !saves.is_store_writing(&path) {
         refuse_project_write(app, project_id)?;
     }
     let store = match app.store_route(&path, None, asked_by)? {
-        SaveRoute::Sink => None,
-        SaveRoute::Store(store) => Some(*store),
+        SaveRoute::Store(store) => *store,
         SaveRoute::Held(task) => return Ok(task),
     };
     let plan = plan_project_write(app, project_id)?;
-    let Some(store) = store else {
-        return Ok(begin_project_sink_write(app, plan));
-    };
+
     let seen = (app.document_state.document_saves)
         .seen_version(&path)
         .filter(|_| is_overwrite);
     let expect = seen.map_or(SaveExpect::Recorded, SaveExpect::Seen);
     Ok(begin_project_store_write(app, store, plan, expect))
-}
-
-/// Write `plan` through the sink: only a shell without ports.
-fn begin_project_sink_write(app: &mut Signex, plan: ProjectWritePlan) -> Task<Message> {
-    let (project_id, path) = (plan.project_id, plan.path.clone());
-    let job = app
-        .document_state
-        .document_saves
-        .begin(path.clone(), Vec::new());
-    let sequence = job.sequence();
-    let write = move || run_project_write(plan, job, DocumentSaveJob::run);
-    Task::perform(
-        async move {
-            crate::io_ports::worker::run_job(write)
-                .await
-                .unwrap_or_else(|join_error| ProjectSaveDone {
-                    project_id,
-                    path,
-                    sequence,
-                    bytes: Vec::new(),
-                    libraries: Vec::new(),
-                    result: Err(format!("the save task failed: {join_error}")),
-                })
-        },
-        |done| Message::Project(ProjectMsg::FileSaved(Box::new(done))),
-    )
 }
 
 /// Refuse a save the project may not have now; a refused save writes and
@@ -388,17 +322,6 @@ fn plan_project_write(app: &mut Signex, project_id: ProjectId) -> Result<Project
 }
 
 fn handle_project_file_saved(
-    app: &mut Signex,
-    done: ProjectSaveDone,
-    asked_by: Option<Subject>,
-) -> Task<Message> {
-    let (project_id, path) = (done.project_id, done.path.clone());
-    let mounts = app.apply_project_save_done(done, asked_by);
-    let follow_up = app.start_project_follow_up(project_id, &path);
-    Task::batch([mounts, follow_up])
-}
-
-fn apply_project_save_done(
     app: &mut Signex,
     done: ProjectSaveDone,
     asked_by: Option<Subject>,
@@ -533,27 +456,6 @@ fn note_project_write_result(
     app.document_state.document_saves.clear_failure(path);
     crate::diagnostics::log_info(format!("[save] Wrote project {}", path.display()));
     true
-}
-
-fn start_project_follow_up(app: &mut Signex, project_id: ProjectId, path: &Path) -> Task<Message> {
-    if app.document_state.document_saves.is_saving(path) {
-        return Task::none();
-    }
-    let asked = app.document_state.document_saves.take_follow_ups(path);
-    let still_loaded = app
-        .document_state
-        .project_by_id(project_id)
-        .is_some_and(|project| project.path == path);
-    if asked.is_empty() || !still_loaded {
-        return Task::none();
-    }
-    match app.begin_project_save(project_id) {
-        Ok(task) => task,
-        Err(error) => {
-            app.report_save_failure("Failed to save project file", &error);
-            Task::none()
-        }
-    }
 }
 
 fn finish_clean_project_save(app: &mut Signex, path: &Path, saved: crate::app::state::CommitBytes) {

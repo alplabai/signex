@@ -1,7 +1,7 @@
 //! #1826 / #1827 / #1828 — a document save must write the file the document
 //! is, and must not overwrite or invent what the user did not mean.
 //!
-//! Real files in a temp folder, the production `AtomicFileSink`, and every
+//! Real files in a temp folder, the native document store, and every
 //! task driven to completion the way the iced runtime would.
 
 use std::fs;
@@ -587,22 +587,4 @@ fn the_blocking_save_refuses_a_sheet_changed_by_another_program() {
     );
     assert!(app.document_state.is_document_dirty(&path), "stays dirty");
     assert!(messages_mention("BlockChanged1826.snxsch"));
-}
-
-#[test]
-fn the_blocking_save_accepts_an_earlier_write_of_this_process() {
-    let (mut app, _dir, path) = exclude_prompt("BlockOwn1826.snxsch");
-    let opened = signex_app::persist::ContentHash::of(sheet_text("A4").as_bytes());
-    save(&mut app);
-    // The completion that moves the baseline has not been handled yet: only
-    // the ledger knows the file now holds this process's own write.
-    app.document_state
-        .document_saves
-        .set_baseline(path.clone(), opened);
-    edit(&mut app, &path, "A2");
-
-    ask_exclude_and_save(&mut app, &path);
-
-    assert!(fs::read_to_string(&path).unwrap().contains("A2"), "written");
-    assert!(!app.document_state.is_document_dirty(&path));
 }

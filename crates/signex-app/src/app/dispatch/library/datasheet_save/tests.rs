@@ -256,7 +256,8 @@ fn the_library_stays_claimed_from_the_store_to_the_landed_row() {
     crate::app::agent::journal::tests_support::bound_project(&mut app, tmp.path());
     pick(&mut app, &address, PDF);
 
-    let _task = app.handle_save_row(&address);
+    // The store's task ended: only the kept permit claims the library.
+    drop(app.handle_save_row(&address));
     let staged = editor(&app, &address).draft.staged_assets_in_use();
     let written = store_assets(&file, &staged).unwrap();
     let generation = editor(&app, &address).draft.saving_generation;

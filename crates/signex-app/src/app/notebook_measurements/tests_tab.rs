@@ -20,6 +20,7 @@ fn send(app: &mut Signex, msg: NotebookMsg) {
 }
 
 fn open_tab(app: &mut Signex) -> crate::app::state::ProjectId {
+    crate::test_adapter::saves_to_disk(app);
     let id = app.document_state.projects[0].id;
     send(app, NotebookMsg::OpenRequested { project: Some(id) });
     assert!(app.notebook_tab_file_text(id).is_some(), "the tab holds it");

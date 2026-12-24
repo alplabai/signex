@@ -104,7 +104,7 @@ fn a_spelling_edited_during_the_write_stays_dirty_and_blocks_quit() {
 /// A sink whose every write fails.
 struct FailingSink;
 
-impl crate::persist::DocumentSink for FailingSink {
+impl crate::test_adapter::DocumentWrites for FailingSink {
     fn write(&self, _path: &Path, _bytes: &[u8]) -> std::io::Result<()> {
         Err(std::io::Error::other("disk full"))
     }
@@ -124,8 +124,7 @@ fn three_spellings_with_two_dirty_stay_dirty_when_the_write_fails() {
     engine.set_path(Some(all_caps.clone()));
     app.document_state.engines.insert(all_caps.clone(), engine);
     // `LIB` sorts first and is clean; `Lib` is the first dirty one.
-    app.document_state.document_saves =
-        crate::persist::DocumentSaves::new(std::sync::Arc::new(FailingSink));
+    crate::test_adapter::record_saves(&mut app, std::sync::Arc::new(FailingSink));
 
     let task = save_all(&mut app, &[upper.clone(), lower.clone()]);
     let after = feed_then_settle(&mut app, outputs(task));

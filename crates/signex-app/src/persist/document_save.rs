@@ -7,13 +7,14 @@
 //!
 //! The key over-folds, which is the data-loss-safe direction (ADR-0003 D6
 //! exception) only for ordering: two distinct files can share one slot, and
-//! [`DocumentSaveJob::run`] then asks the sink on the worker thread whether a
+//! [`DocumentSaveJob::run_through`] then asks on the worker thread whether a
 //! skipped older snapshot names the same file as the newer write. Only true
 //! (or unknowable) aliases are `Superseded`; distinct files are both written.
 //!
 //! The UI thread serialises the document (a consistent snapshot) and asks
-//! [`DocumentSaves::begin`] for a [`DocumentSaveJob`]; the job performs the
-//! blocking write elsewhere. Nothing here touches the model: whether the
+//! [`DocumentSaves::begin`] for a [`DocumentSaveJob`]; the job runs the
+//! blocking write it is handed elsewhere, in its file's order. The bytes go
+//! through the document store. Nothing here touches the model: whether the
 //! document is still clean afterwards is decided by the caller, from the
 //! engine revision recorded with the snapshot.
 
@@ -44,50 +45,21 @@ pub enum SameFile {
     Unknown,
 }
 
-/// Where document bytes go. Production is [`AtomicFileSink`]; tests
-/// substitute a recorder.
-pub trait DocumentSink: Send + Sync {
-    fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()>;
+/// How two paths that are spelled differently relate on disk.
+type AskSameFile = Arc<dyn Fn(&Path, &Path) -> SameFile + Send + Sync>;
 
-    /// Write `bytes` as a new file at `path`: anything there, a dangling
-    /// link included, is left as it is and the write fails with
-    /// [`io::ErrorKind::AlreadyExists`] (#3750). The folder must exist. A
-    /// sink that cannot promise that refuses every new file.
-    fn write_new(&self, path: &Path, _bytes: &[u8]) -> io::Result<()> {
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            format!("this sink writes no new files: {}", path.display()),
-        ))
+/// Whether `a` and `b` name one file on disk (same device and inode, or the
+/// platform's file index). The ledger asks only when two different spellings
+/// share a key: aliases of one file must be ordered, distinct files must
+/// both land. A path that does not exist is a different file.
+fn same_file_on_disk(a: &Path, b: &Path) -> SameFile {
+    if !a.exists() || !b.exists() {
+        return SameFile::Different;
     }
-
-    /// Whether `a` and `b` name one file on disk (same device and inode, or
-    /// the platform's file index). The ledger asks only when two different
-    /// spellings share a key: aliases of one file must be ordered, distinct
-    /// files must both land. A path that does not exist is a different file.
-    fn same_file(&self, a: &Path, b: &Path) -> SameFile {
-        if !a.exists() || !b.exists() {
-            return SameFile::Different;
-        }
-        match same_file::is_same_file(a, b) {
-            Ok(true) => SameFile::Same,
-            Ok(false) => SameFile::Different,
-            Err(_) => SameFile::Unknown,
-        }
-    }
-}
-
-/// Crash-safe write: temp file, fsync, rename.
-pub struct AtomicFileSink;
-
-impl DocumentSink for AtomicFileSink {
-    fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
-        // A document lives in a folder the project already has; a missing one
-        // means it moved, and re-creating it would scatter the sheets (#1828).
-        signex_types::atomic_io::atomic_write_existing_dir(path, bytes)
-    }
-
-    fn write_new(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
-        crate::io_ports::write_new(path, bytes, false)
+    match same_file::is_same_file(a, b) {
+        Ok(true) => SameFile::Same,
+        Ok(false) => SameFile::Different,
+        Err(_) => SameFile::Unknown,
     }
 }
 
@@ -260,32 +232,21 @@ pub enum Landing {
     Failed(String),
 }
 
-/// How a job's bytes reach its file once it holds the file's slot.
-enum PhysicalWrite<'a> {
-    /// Through the sink, after the job compared the file itself; `new_file`
-    /// lands it only where nothing is.
-    Sink { new_file: bool },
-    /// Through a store that compares the file itself with the version it is
-    /// handed.
-    Store(Box<dyn FnOnce(Option<super::ContentHash>) -> Landing + 'a>),
-}
-
 /// One blocking write. Run it off the UI thread.
 pub struct DocumentSaveJob {
-    sink: Arc<dyn DocumentSink>,
+    same_file: AskSameFile,
     path: PathBuf,
     key: String,
     bytes: SharedBytes,
     sequence: u64,
     ledger: Arc<Ledger>,
     /// What the file held when the document was loaded or last saved. `None`
-    /// writes without comparing (Save As, an explicit overwrite).
+    /// when none was recorded.
     expected: Option<super::ContentHash>,
     /// The sequence the path's baseline was recorded at when the job began:
     /// an own write begun before it no longer describes the file.
     baseline_since: u64,
-    /// A compared file that is gone is written instead of refused.
-    writes_a_missing_file: bool,
+
     /// The sheet's own file when this is a Save As onto another spelling of
     /// it ([`Self::onto_a_spelling_of`]).
     own_file: Option<PathBuf>,
@@ -297,14 +258,6 @@ impl DocumentSaveJob {
     /// still holds `expected` or an earlier write of this process.
     pub fn expecting(mut self, expected: Option<super::ContentHash>) -> Self {
         self.expected = expected;
-        self
-    }
-
-    /// With [`Self::expecting`]: a file that was deleted or moved away is
-    /// written, a changed one is still refused (File ▸ Save As onto a sheet's
-    /// own file).
-    pub fn writing_a_missing_file(mut self) -> Self {
-        self.writes_a_missing_file = true;
         self
     }
 
@@ -337,40 +290,17 @@ impl DocumentSaveJob {
         self.sequence
     }
 
-    /// Write the snapshot unless a newer one for the same file already
-    /// reached the sink: that one holds more recent content, so this one
-    /// reports [`SaveOutcome::Superseded`] and can never clobber it.
-    pub fn run(self) -> Result<SaveOutcome, String> {
-        let path = self.path.clone();
-        self.run_landing(PhysicalWrite::Sink { new_file: false })?
-            .ok_or_else(|| format!("write {}: something is there already", path.display()))
-    }
-
-    /// [`Self::run`] with the physical write done by `write`, a store that
-    /// compares the file with the version it is handed (write-ledger.md,
-    /// Stage C): chosen under the file's slot, so a write of this process
-    /// that landed first is no change. This job holds its barrier token and
-    /// its file's order slot until `write` returns.
+    /// Hand the write to `write`, a store that compares the file with the
+    /// version it is handed (write-ledger.md, Stage C), unless a newer
+    /// snapshot of the same file already landed: that one holds more recent
+    /// content, so this one reports [`SaveOutcome::Superseded`] and can never
+    /// clobber it. The version is chosen under the file's slot, so a write
+    /// of this process that landed first is no change. This job holds its
+    /// barrier token and its file's order slot until `write` returns.
     pub fn run_through(
         self,
         write: impl FnOnce(Option<super::ContentHash>) -> Landing,
     ) -> Result<SaveOutcome, String> {
-        let path = self.path.clone();
-        self.run_landing(PhysicalWrite::Store(Box::new(write)))?
-            .ok_or_else(|| format!("write {}: something is there already", path.display()))
-    }
-
-    /// [`Self::run`] for a document that has no file yet: the snapshot lands
-    /// only where nothing is, a dangling link included, through
-    /// [`DocumentSink::write_new`] (#3750). `Ok(None)` when something is
-    /// at the path; it is left as it is.
-    pub fn run_as_new_file(self) -> Result<Option<SaveOutcome>, String> {
-        self.run_landing(PhysicalWrite::Sink { new_file: true })
-    }
-
-    /// The write of [`Self::run`], done by `write` once the job holds its
-    /// file's slot; `Ok(None)` says a new file found something there.
-    fn run_landing(self, write: PhysicalWrite<'_>) -> Result<Option<SaveOutcome>, String> {
         let slot = order_slot(&self.ledger, &self.key);
         let mut files = relock(&slot);
         apply_stale_hashes(&self.ledger, &self.key, &mut files);
@@ -387,65 +317,24 @@ impl DocumentSaveJob {
             .map(|(newest, _)| newest.sequence)
             .max();
         if newest_match.is_some_and(|newest| self.sequence <= newest) {
-            return Ok(Some(SaveOutcome::Superseded));
+            return Ok(SaveOutcome::Superseded);
         }
-        let new_file = match write {
-            PhysicalWrite::Sink { new_file } => new_file,
-            PhysicalWrite::Store(write) => {
-                match write(self.version_on_file(&files, &matches)) {
-                    Landing::Written => {}
-                    Landing::Changed(drift) => {
-                        if drift == super::DiskDrift::Changed
-                            && let Some(expected) = self.expected
-                            && let Some(own) = self.separate_own_file()
-                        {
-                            return self.own_file_drift(own, expected, &files).map(Some);
-                        }
-                        return Ok(Some(SaveOutcome::DiskChanged(drift)));
-                    }
-                    Landing::Failed(why) => return Err(why),
-                }
+        match write(self.version_on_file(&files, &matches)) {
+            Landing::Written => {
                 self.record_landed(&mut files, &matches);
-                return Ok(Some(SaveOutcome::Written));
+                Ok(SaveOutcome::Written)
             }
-        };
-        if let Some(expected) = self.expected {
-            // A sibling write of this process that already landed is not drift.
-            let known = known_hashes(
-                expected,
-                files
-                    .iter()
-                    .zip(&matches)
-                    .filter(|(_, relation)| **relation == SameFile::Same)
-                    .map(|(newest, _)| newest),
-            );
-            let drift = super::drift_from(&self.path, &known)
-                .map_err(|error| format!("read {} before saving: {error}", self.path.display()))?;
-            if drift == Some(super::DiskDrift::Changed)
-                && let Some(own) = self.separate_own_file()
-            {
-                return self.own_file_drift(own, expected, &files).map(Some);
+            Landing::Changed(drift) => {
+                if drift == super::DiskDrift::Changed
+                    && let Some(expected) = self.expected
+                    && let Some(own) = self.separate_own_file()
+                {
+                    return self.own_file_drift(own, expected, &files);
+                }
+                Ok(SaveOutcome::DiskChanged(drift))
             }
-            let written_anyway =
-                self.writes_a_missing_file && drift == Some(super::DiskDrift::Missing);
-            if let Some(drift) = drift.filter(|_| !written_anyway) {
-                return Ok(Some(SaveOutcome::DiskChanged(drift)));
-            }
+            Landing::Failed(why) => Err(why),
         }
-        let landed = if new_file {
-            self.sink.write_new(&self.path, &self.bytes)
-        } else {
-            self.sink.write(&self.path, &self.bytes)
-        };
-        match landed {
-            Ok(()) => {}
-            Err(error) if new_file && error.kind() == io::ErrorKind::AlreadyExists => {
-                return Ok(None);
-            }
-            Err(error) => return Err(format!("write {}: {error}", self.path.display())),
-        }
-        self.record_landed(&mut files, &matches);
-        Ok(Some(SaveOutcome::Written))
     }
 
     /// What the file holds as far as this process knows: the newest of its
@@ -495,7 +384,7 @@ impl DocumentSaveJob {
     /// names a separate file on disk (a case or NFD twin a volume keeps).
     fn separate_own_file(&self) -> Option<&Path> {
         let own = self.own_file.as_deref().filter(|own| *own != self.path)?;
-        (self.sink.same_file(&self.path, own) == SameFile::Different).then_some(own)
+        ((self.same_file)(&self.path, own) == SameFile::Different).then_some(own)
     }
 
     /// A Save As onto a separate twin of the sheet's own file found the twin
@@ -526,14 +415,31 @@ impl DocumentSaveJob {
 
     /// How this job's path relates to `other`, a spelling an earlier snapshot
     /// went to. The same spelling is always the same file; otherwise ask the
-    /// sink (case-twins on a case-sensitive volume are two files, on a
+    /// disk (case-twins on a case-sensitive volume are two files, on a
     /// case-insensitive one they are one).
     fn relation_to(&self, other: &Path) -> SameFile {
         if other == self.path {
             SameFile::Same
         } else {
-            self.sink.same_file(&self.path, other)
+            (self.same_file)(&self.path, other)
         }
+    }
+}
+
+#[cfg(test)]
+impl DocumentSaveJob {
+    /// Put the bytes in the file as a store does: only while the file holds
+    /// the version it is handed.
+    pub(crate) fn run_on_disk(self) -> Result<SaveOutcome, String> {
+        let (path, bytes) = (self.path.clone(), self.bytes());
+        self.run_through(|expected| {
+            let drift = expected.map(|hash| super::drift_from(&path, &[hash]));
+            if let Some(drift) = drift.transpose().expect("the file reads").flatten() {
+                return Landing::Changed(drift);
+            }
+            std::fs::write(&path, &*bytes).expect("the write");
+            Landing::Written
+        })
     }
 }
 
@@ -551,7 +457,7 @@ pub struct FollowUp {
 
 /// UI-thread bookkeeping for document writes.
 pub struct DocumentSaves {
-    sink: Arc<dyn DocumentSink>,
+    same_file: AskSameFile,
     ledger: Arc<Ledger>,
     next_sequence: u64,
     /// Sequence of the newest write begun, per ledger key.
@@ -586,20 +492,14 @@ pub struct DocumentSaves {
 }
 
 impl DocumentSaves {
-    pub fn new(sink: Arc<dyn DocumentSink>) -> Self {
+    /// A ledger that asks `same_file` how two spellings relate.
+    #[cfg(test)]
+    pub(crate) fn asking(
+        same_file: impl Fn(&Path, &Path) -> SameFile + Send + Sync + 'static,
+    ) -> Self {
         Self {
-            sink,
-            ledger: Arc::default(),
-            next_sequence: 0,
-            newest_begun: HashMap::new(),
-            saving: HashMap::new(),
-            failures: HashMap::new(),
-            follow_ups: HashMap::new(),
-            superseded: HashMap::new(),
-            generation: 0,
-            baselines: HashMap::new(),
-            real_paths: HashMap::new(),
-            port: port::PortSaves::default(),
+            same_file: Arc::new(same_file),
+            ..Self::default()
         }
     }
 
@@ -761,7 +661,7 @@ impl DocumentSaves {
         let in_flight = self.begin_work(path.clone());
         let baseline_since = self.baselines.get(&path).map_or(0, |(_, since)| *since);
         DocumentSaveJob {
-            sink: Arc::clone(&self.sink),
+            same_file: Arc::clone(&self.same_file),
             key: order_key(&path),
             path,
             bytes: Arc::new(bytes),
@@ -769,7 +669,7 @@ impl DocumentSaves {
             ledger: Arc::clone(&self.ledger),
             expected: None,
             baseline_since,
-            writes_a_missing_file: false,
+
             own_file: None,
             _in_flight: in_flight,
         }
@@ -817,13 +717,9 @@ impl DocumentSaves {
     /// follow-up is dropped if another editor has replaced it by then.
     /// Repeats by the same editor coalesce; `false` when one was already
     /// queued for that editor.
-    pub fn queue_follow_up(&mut self, path: PathBuf, generation: u64) -> bool {
-        self.queue_follow_up_asked(path, generation, false)
-    }
-
-    /// [`Self::queue_follow_up`], noting whether an agent asked. An agent's
-    /// ask stays on the queued follow-up when a later ask coalesces into it,
-    /// so the follow-up never runs as the person's.
+    ///
+    /// An agent's ask stays on the queued follow-up when a later ask
+    /// coalesces into it, so the follow-up never runs as the person's.
     pub fn queue_follow_up_asked(
         &mut self,
         path: PathBuf,
@@ -847,14 +743,8 @@ impl DocumentSaves {
     }
 
     /// Take every follow-up queued under `path`'s key: each asking spelling
-    /// with the generation of the editor that asked, oldest ask first.
-    pub fn take_follow_ups(&mut self, path: &Path) -> Vec<(PathBuf, u64)> {
-        (self.take_asked_follow_ups(path).into_iter())
-            .map(|ask| (ask.path, ask.generation))
-            .collect()
-    }
-
-    /// [`Self::take_follow_ups`] with whether an agent asked each one.
+    /// with the generation of the editor that asked and whether an agent
+    /// did, oldest ask first.
     pub fn take_asked_follow_ups(&mut self, path: &Path) -> Vec<FollowUp> {
         let asked = self.follow_ups.remove(&order_key(path)).unwrap_or_default();
         (asked.into_iter())
@@ -939,7 +829,20 @@ impl DocumentSaves {
 
 impl Default for DocumentSaves {
     fn default() -> Self {
-        Self::new(Arc::new(AtomicFileSink))
+        Self {
+            same_file: Arc::new(same_file_on_disk),
+            ledger: Arc::default(),
+            next_sequence: 0,
+            newest_begun: HashMap::new(),
+            saving: HashMap::new(),
+            failures: HashMap::new(),
+            follow_ups: HashMap::new(),
+            superseded: HashMap::new(),
+            generation: 0,
+            baselines: HashMap::new(),
+            real_paths: HashMap::new(),
+            port: port::PortSaves::default(),
+        }
     }
 }
 
@@ -955,19 +858,9 @@ impl std::fmt::Debug for DocumentSaves {
 mod tests {
     use super::*;
 
-    /// Case-twin spellings are one file (a case-insensitive volume).
-    #[derive(Default)]
-    struct Recorder(Mutex<Vec<Vec<u8>>>);
-
-    impl DocumentSink for Recorder {
-        fn write(&self, _path: &Path, bytes: &[u8]) -> io::Result<()> {
-            relock(&self.0).push(bytes.to_vec());
-            Ok(())
-        }
-
-        fn same_file(&self, _a: &Path, _b: &Path) -> SameFile {
-            SameFile::Same
-        }
+    /// Run `job`; its bytes count as landed.
+    fn lands(job: DocumentSaveJob) -> Result<SaveOutcome, String> {
+        job.run_through(|_| Landing::Written)
     }
 
     /// Records (path, bytes); `relation` answers `same_file` for two paths
@@ -996,27 +889,37 @@ mod tests {
         }
     }
 
-    impl DocumentSink for PathRecorder {
-        fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
-            relock(&self.writes).push((path.to_path_buf(), bytes.to_vec()));
-            Ok(())
+    impl PathRecorder {
+        /// A ledger that takes this recorder's answer.
+        fn saves(self: &Arc<Self>) -> DocumentSaves {
+            let recorder = Arc::clone(self);
+            DocumentSaves::asking(move |_, _| *relock(&recorder.relation))
         }
 
-        fn same_file(&self, _a: &Path, _b: &Path) -> SameFile {
-            *relock(&self.relation)
+        fn run(&self, job: DocumentSaveJob) -> Result<SaveOutcome, String> {
+            let write = (job.path.clone(), job.bytes().to_vec());
+            job.run_through(|_| {
+                relock(&self.writes).push(write);
+                Landing::Written
+            })
+        }
+
+        fn all_bytes(&self) -> Vec<Vec<u8>> {
+            let writes = relock(&self.writes);
+            writes.iter().map(|(_, bytes)| bytes.clone()).collect()
         }
     }
 
     #[test]
     fn two_spellings_under_one_key_are_one_file_to_the_ledger() {
-        let recorder = Arc::new(Recorder::default());
-        let mut saves = DocumentSaves::new(recorder.clone());
+        let recorder = PathRecorder::new(SameFile::Same);
+        let mut saves = recorder.saves();
         let older = saves.begin("Lib.snxsch".into(), b"old".to_vec());
         let newer = saves.begin("lib.snxsch".into(), b"new".to_vec());
         assert!(saves.is_saving(Path::new("LIB.snxsch")));
-        assert_eq!(newer.run().unwrap(), SaveOutcome::Written);
-        assert_eq!(older.run().unwrap(), SaveOutcome::Superseded);
-        assert_eq!(*relock(&recorder.0), vec![b"new".to_vec()]);
+        assert_eq!(recorder.run(newer).unwrap(), SaveOutcome::Written);
+        assert_eq!(recorder.run(older).unwrap(), SaveOutcome::Superseded);
+        assert_eq!(recorder.all_bytes(), vec![b"new".to_vec()]);
         saves.finish(Path::new("Lib.snxsch"));
         assert!(saves.is_saving(Path::new("lib.snxsch")));
         saves.finish(Path::new("lib.snxsch"));
@@ -1026,59 +929,59 @@ mod tests {
     #[test]
     fn distinct_case_twin_files_under_one_key_are_both_written() {
         let recorder = PathRecorder::new(SameFile::Different);
-        let mut saves = DocumentSaves::new(recorder.clone());
+        let mut saves = recorder.saves();
         let upper = saves.begin("/w/Lib.snxsch".into(), b"upper".to_vec());
         let lower = saves.begin("/w/lib.snxsch".into(), b"lower".to_vec());
-        assert_eq!(lower.run().unwrap(), SaveOutcome::Written);
-        assert_eq!(upper.run().unwrap(), SaveOutcome::Written);
+        assert_eq!(recorder.run(lower).unwrap(), SaveOutcome::Written);
+        assert_eq!(recorder.run(upper).unwrap(), SaveOutcome::Written);
         assert_eq!(relock(&recorder.writes).len(), 2);
     }
 
     #[test]
     fn an_older_write_to_another_file_does_not_hide_a_newer_write_to_this_one() {
         let recorder = PathRecorder::new(SameFile::Different);
-        let mut saves = DocumentSaves::new(recorder.clone());
+        let mut saves = recorder.saves();
         let x = PathBuf::from("/w/Lib.snxsch");
         let x1 = saves.begin(x.clone(), b"x1".to_vec());
         let x2 = saves.begin(x.clone(), b"x2".to_vec());
         let y3 = saves.begin("/w/lib.snxsch".into(), b"y3".to_vec());
-        assert_eq!(y3.run().unwrap(), SaveOutcome::Written);
-        assert_eq!(x2.run().unwrap(), SaveOutcome::Written);
-        assert_eq!(x1.run().unwrap(), SaveOutcome::Superseded);
+        assert_eq!(recorder.run(y3).unwrap(), SaveOutcome::Written);
+        assert_eq!(recorder.run(x2).unwrap(), SaveOutcome::Written);
+        assert_eq!(recorder.run(x1).unwrap(), SaveOutcome::Superseded);
         assert_eq!(recorder.last_bytes_of(&x), Some(b"x2".to_vec()));
     }
 
     #[test]
     fn an_unknown_relation_never_overwrites_another_files_record() {
         let recorder = PathRecorder::new(SameFile::Different);
-        let mut saves = DocumentSaves::new(recorder.clone());
+        let mut saves = recorder.saves();
         let y2 = saves.begin("/w/lib.snxsch".into(), b"y2".to_vec());
         let y3 = saves.begin("/w/lib.snxsch".into(), b"y3".to_vec());
         let x4 = saves.begin("/w/Lib.snxsch".into(), b"x4".to_vec());
-        assert_eq!(y3.run().unwrap(), SaveOutcome::Written);
+        assert_eq!(recorder.run(y3).unwrap(), SaveOutcome::Written);
         // X and Y cannot be compared: X is newer, so it is written, but it
         // must not take over Y's record.
         recorder.answer(SameFile::Unknown);
-        assert_eq!(x4.run().unwrap(), SaveOutcome::Written);
+        assert_eq!(recorder.run(x4).unwrap(), SaveOutcome::Written);
         // The comparison now works and says they differ; Y's own record
         // (sequence 3) must still stand.
         recorder.answer(SameFile::Different);
-        assert_eq!(y2.run().unwrap(), SaveOutcome::Superseded);
+        assert_eq!(recorder.run(y2).unwrap(), SaveOutcome::Superseded);
     }
 
     #[test]
     fn the_newest_of_several_matching_records_decides() {
         let recorder = PathRecorder::new(SameFile::Different);
-        let mut saves = DocumentSaves::new(recorder.clone());
+        let mut saves = recorder.saves();
         let x1 = saves.begin("/w/Lib.snxsch".into(), b"x1".to_vec());
         let c2 = saves.begin("/w/LIB.snxsch".into(), b"c2".to_vec());
         let y3 = saves.begin("/w/lib.snxsch".into(), b"y3".to_vec());
-        x1.run().unwrap();
-        y3.run().unwrap();
+        recorder.run(x1).unwrap();
+        recorder.run(y3).unwrap();
         // Both records now match C as Unknown; the first is older (1), the
         // second newer (3): C (2) is behind the newest and must be skipped.
         recorder.answer(SameFile::Unknown);
-        assert_eq!(c2.run().unwrap(), SaveOutcome::Superseded);
+        assert_eq!(recorder.run(c2).unwrap(), SaveOutcome::Superseded);
     }
 
     #[cfg(target_os = "linux")]
@@ -1091,44 +994,44 @@ mod tests {
         let mut saves = DocumentSaves::default();
         let older = saves.begin(upper.clone(), b"upper".to_vec());
         let newer = saves.begin(lower.clone(), b"lower".to_vec());
-        assert_eq!(newer.run().unwrap(), SaveOutcome::Written);
-        assert_eq!(older.run().unwrap(), SaveOutcome::Written);
+        assert_eq!(newer.run_on_disk().unwrap(), SaveOutcome::Written);
+        assert_eq!(older.run_on_disk().unwrap(), SaveOutcome::Written);
         assert_eq!(std::fs::read(&upper).unwrap(), b"upper");
         assert_eq!(std::fs::read(&lower).unwrap(), b"lower");
     }
 
     #[test]
     fn an_older_snapshot_scheduled_last_never_overwrites_a_newer_one() {
-        let recorder = Arc::new(Recorder::default());
-        let mut saves = DocumentSaves::new(recorder.clone());
+        let recorder = PathRecorder::new(SameFile::Same);
+        let mut saves = recorder.saves();
         let older = saves.begin("a.snxsch".into(), b"old".to_vec());
         let newer = saves.begin("a.snxsch".into(), b"new".to_vec());
-        assert_eq!(newer.run().unwrap(), SaveOutcome::Written);
-        assert_eq!(older.run().unwrap(), SaveOutcome::Superseded);
-        assert_eq!(*relock(&recorder.0), vec![b"new".to_vec()]);
+        assert_eq!(recorder.run(newer).unwrap(), SaveOutcome::Written);
+        assert_eq!(recorder.run(older).unwrap(), SaveOutcome::Superseded);
+        assert_eq!(recorder.all_bytes(), vec![b"new".to_vec()]);
     }
 
     #[test]
     fn snapshots_in_order_both_land_and_other_paths_are_independent() {
-        let recorder = Arc::new(Recorder::default());
-        let mut saves = DocumentSaves::new(recorder.clone());
+        let recorder = PathRecorder::new(SameFile::Same);
+        let mut saves = recorder.saves();
         let first = saves.begin("a.snxsch".into(), b"1".to_vec());
         let other = saves.begin("b.snxsch".into(), b"x".to_vec());
         let second = saves.begin("a.snxsch".into(), b"2".to_vec());
-        other.run().unwrap();
-        first.run().unwrap();
-        second.run().unwrap();
+        recorder.run(other).unwrap();
+        recorder.run(first).unwrap();
+        recorder.run(second).unwrap();
         assert_eq!(
-            *relock(&recorder.0),
+            recorder.all_bytes(),
             vec![b"x".to_vec(), b"1".to_vec(), b"2".to_vec()]
         );
     }
 
     #[test]
     fn is_saving_holds_until_the_completion_is_handled() {
-        let mut saves = DocumentSaves::new(Arc::new(Recorder::default()));
+        let mut saves = DocumentSaves::default();
         let job = saves.begin("a.snxsch".into(), Vec::new());
-        job.run().unwrap();
+        lands(job).unwrap();
         assert!(saves.is_saving(Path::new("a.snxsch")));
         saves.finish(Path::new("a.snxsch"));
         assert!(!saves.is_saving(Path::new("a.snxsch")));
@@ -1136,17 +1039,17 @@ mod tests {
 
     #[test]
     fn forgetting_a_path_drops_its_failure_and_follow_up_only() {
-        let mut saves = DocumentSaves::new(Arc::new(Recorder::default()));
+        let mut saves = DocumentSaves::default();
         saves.record_failure("a.snxsym".into(), "disk full".into());
         saves.record_failure("b.snxsym".into(), "disk full".into());
-        assert!(saves.queue_follow_up("a.snxsym".into(), 1));
+        assert!(saves.queue_follow_up_asked("a.snxsym".into(), 1, false));
         assert!(
-            !saves.queue_follow_up("a.snxsym".into(), 1),
+            !saves.queue_follow_up_asked("a.snxsym".into(), 1, false),
             "repeats coalesce"
         );
         saves.forget_where(|p| p == Path::new("a.snxsym"));
         assert!(saves.failure(Path::new("a.snxsym")).is_none());
-        assert!(saves.take_follow_ups(Path::new("a.snxsym")).is_empty());
+        assert!((saves.take_asked_follow_ups(Path::new("a.snxsym"))).is_empty());
         assert_eq!(saves.failure(Path::new("b.snxsym")), Some("disk full"));
     }
 
@@ -1154,7 +1057,7 @@ mod tests {
     /// editor coalesces into, and only a new fact counts as a change.
     #[test]
     fn an_agents_follow_up_stays_the_agents_when_the_person_asks_again() {
-        let mut saves = DocumentSaves::new(Arc::new(Recorder::default()));
+        let mut saves = DocumentSaves::default();
         let path = PathBuf::from("a.snxfpt");
         assert!(saves.queue_follow_up_asked(path.clone(), 1, false));
         assert!(
@@ -1177,7 +1080,7 @@ mod tests {
 
     #[test]
     fn the_barrier_waits_for_an_unfinished_job() {
-        let mut saves = DocumentSaves::new(Arc::new(Recorder::default()));
+        let mut saves = DocumentSaves::default();
         let job = saves.begin("a.snxsch".into(), Vec::new());
         let barrier = saves.barrier();
         let (tx, rx) = std::sync::mpsc::channel();
@@ -1188,7 +1091,7 @@ mod tests {
         });
         observer.until_waiting(1);
         assert!(rx.try_recv().is_err(), "the wait ended with a job unrun");
-        job.run().unwrap();
+        lands(job).unwrap();
         // Fails a barrier that never opens; never decides a pass.
         const OPENS: std::time::Duration = std::time::Duration::from_secs(5);
         rx.recv_timeout(OPENS)
@@ -1209,8 +1112,8 @@ mod tests {
         let second = saves
             .begin(path.clone(), b"two".to_vec())
             .expecting(baseline);
-        assert_eq!(first.run().unwrap(), SaveOutcome::Written);
-        assert_eq!(second.run().unwrap(), SaveOutcome::Written);
+        assert_eq!(first.run_on_disk().unwrap(), SaveOutcome::Written);
+        assert_eq!(second.run_on_disk().unwrap(), SaveOutcome::Written);
         assert_eq!(std::fs::read(&path).unwrap(), b"two");
     }
 
@@ -1225,59 +1128,10 @@ mod tests {
             .begin(path.clone(), b"mine".to_vec())
             .expecting(baseline);
         assert_eq!(
-            job.run().unwrap(),
+            job.run_on_disk().unwrap(),
             SaveOutcome::DiskChanged(super::super::DiskDrift::Changed)
         );
         assert_eq!(std::fs::read(&path).unwrap(), b"theirs");
-    }
-
-    /// A job told to write a missing file writes one that is gone and still
-    /// refuses one that changed or whose folder is gone; without it a gone
-    /// file is refused.
-    #[test]
-    fn writing_a_missing_file_writes_a_gone_file_and_refuses_a_changed_one() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("a.snxsch");
-        let baseline = Some(super::super::ContentHash::of(b"disk"));
-        let mut saves = DocumentSaves::default();
-        let plain = saves
-            .begin(path.clone(), b"mine".to_vec())
-            .expecting(baseline);
-        assert_eq!(
-            plain.run().unwrap(),
-            SaveOutcome::DiskChanged(super::super::DiskDrift::Missing)
-        );
-        assert!(!path.exists());
-
-        let gone = saves
-            .begin(path.clone(), b"mine".to_vec())
-            .expecting(baseline)
-            .writing_a_missing_file();
-        assert_eq!(gone.run().unwrap(), SaveOutcome::Written);
-        assert_eq!(std::fs::read(&path).unwrap(), b"mine");
-
-        std::fs::write(&path, b"theirs").unwrap();
-        let changed = saves
-            .begin(path.clone(), b"again".to_vec())
-            .expecting(baseline)
-            .writing_a_missing_file();
-        assert_eq!(
-            changed.run().unwrap(),
-            SaveOutcome::DiskChanged(super::super::DiskDrift::Changed)
-        );
-        assert_eq!(std::fs::read(&path).unwrap(), b"theirs");
-
-        // Only a gone file is written; a gone folder is still refused.
-        let in_gone_folder = dir.path().join("gone").join("a.snxsch");
-        let folder = saves
-            .begin(in_gone_folder, b"mine".to_vec())
-            .expecting(baseline)
-            .writing_a_missing_file();
-        assert_eq!(
-            folder.run().unwrap(),
-            SaveOutcome::DiskChanged(super::super::DiskDrift::FolderMissing)
-        );
-        assert!(!dir.path().join("gone").exists());
     }
 
     /// #3301: a Save As onto a spelling of the sheet's own file that names a
@@ -1290,58 +1144,52 @@ mod tests {
         let own = dir.path().join("own.snxsch");
         let twin = dir.path().join("twin.snxsch");
         std::fs::write(&own, b"disk").unwrap();
-        std::fs::write(&twin, b"theirs").unwrap();
         let baseline = Some(super::super::ContentHash::of(b"disk"));
-        let sink = PathRecorder::new(SameFile::Different);
-        let mut saves = DocumentSaves::new(sink.clone());
-        let mut onto_twin = || {
+        let recorder = PathRecorder::new(SameFile::Different);
+        let mut saves = recorder.saves();
+        // The store found other content at the twin.
+        let changed = super::super::DiskDrift::Changed;
+        let mut onto_twin = |found: Landing| {
             saves
                 .begin(twin.clone(), b"mine".to_vec())
                 .expecting(baseline)
-                .writing_a_missing_file()
                 .onto_a_spelling_of(own.clone())
-                .run()
+                .run_through(|_| found)
         };
-        let refused = onto_twin().expect_err("refused");
+        let refused = onto_twin(Landing::Changed(changed)).expect_err("refused");
         assert!(refused.contains("is a separate file from"), "{refused}");
         std::fs::write(&own, b"changed").unwrap();
-        let changed = super::super::DiskDrift::Changed;
-        assert_eq!(onto_twin(), Ok(SaveOutcome::DiskChanged(changed)));
-        sink.answer(SameFile::Same);
+        let drift = Ok(SaveOutcome::DiskChanged(changed));
+        assert_eq!(onto_twin(Landing::Changed(changed)), drift);
+        recorder.answer(SameFile::Same);
         std::fs::write(&own, b"disk").unwrap();
-        assert_eq!(onto_twin(), Ok(SaveOutcome::DiskChanged(changed)));
-        assert_eq!(sink.last_bytes_of(&twin), None, "nothing was written");
-        std::fs::remove_file(&twin).unwrap();
-        sink.answer(SameFile::Different);
-        assert_eq!(onto_twin(), Ok(SaveOutcome::Written));
-        assert_eq!(sink.last_bytes_of(&twin), Some(b"mine".to_vec()));
+        assert_eq!(onto_twin(Landing::Changed(changed)), drift);
+        // A gone twin is written: the store found nothing in the way.
+        recorder.answer(SameFile::Different);
+        assert_eq!(onto_twin(Landing::Written), Ok(SaveOutcome::Written));
     }
 
-    /// A sink whose write stays open until the test releases it.
-    struct GatedSink {
-        entered: Mutex<std::sync::mpsc::Sender<()>>,
-        release: Mutex<std::sync::mpsc::Receiver<()>>,
-    }
-
-    impl DocumentSink for GatedSink {
-        fn write(&self, _path: &Path, _bytes: &[u8]) -> io::Result<()> {
-            relock(&self.entered).send(()).unwrap();
-            relock(&self.release).recv().unwrap();
-            Ok(())
-        }
+    /// A write that says it began and stays open until the test releases it.
+    fn gated(
+        job: DocumentSaveJob,
+        entered: std::sync::mpsc::Sender<()>,
+        release: std::sync::mpsc::Receiver<()>,
+    ) -> Result<SaveOutcome, String> {
+        job.run_through(|_| {
+            entered.send(()).unwrap();
+            release.recv().unwrap();
+            Landing::Written
+        })
     }
 
     #[test]
     fn a_read_does_not_wait_for_a_running_write_and_its_update_still_lands() {
         let (entered_tx, entered_rx) = std::sync::mpsc::channel();
         let (release_tx, release_rx) = std::sync::mpsc::channel();
-        let mut saves = DocumentSaves::new(Arc::new(GatedSink {
-            entered: Mutex::new(entered_tx),
-            release: Mutex::new(release_rx),
-        }));
+        let mut saves = DocumentSaves::default();
         let path = PathBuf::from("a.snxsch");
         let job = saves.begin(path.clone(), b"mine".to_vec());
-        let running = std::thread::spawn(move || job.run());
+        let running = std::thread::spawn(move || gated(job, entered_tx, release_rx));
         entered_rx
             .recv_timeout(std::time::Duration::from_secs(5))
             .expect("the write started");
@@ -1372,15 +1220,12 @@ mod tests {
     fn knows_does_not_wait_for_a_running_write_and_refuses_an_unvouched_hash() {
         let (entered_tx, entered_rx) = std::sync::mpsc::channel();
         let (release_tx, release_rx) = std::sync::mpsc::channel();
-        let mut saves = DocumentSaves::new(Arc::new(GatedSink {
-            entered: Mutex::new(entered_tx),
-            release: Mutex::new(release_rx),
-        }));
+        let mut saves = DocumentSaves::default();
         let path = PathBuf::from("a.snxsch");
         let base = super::super::ContentHash::of(b"base");
         saves.set_baseline(path.clone(), base);
         let job = saves.begin(path.clone(), b"mine".to_vec());
-        let running = std::thread::spawn(move || job.run());
+        let running = std::thread::spawn(move || gated(job, entered_tx, release_rx));
         entered_rx
             .recv_timeout(std::time::Duration::from_secs(5))
             .expect("the write started");
@@ -1406,9 +1251,9 @@ mod tests {
 
     #[test]
     fn forgetting_a_documents_records_drops_baseline_real_path_and_own_writes() {
-        let mut saves = DocumentSaves::new(Arc::new(Recorder::default()));
+        let mut saves = DocumentSaves::default();
         let path = PathBuf::from("a.snxsch");
-        saves.begin(path.clone(), b"mine".to_vec()).run().unwrap();
+        lands(saves.begin(path.clone(), b"mine".to_vec())).unwrap();
         let base = super::super::ContentHash::of(b"base");
         saves.set_baseline(path.clone(), base);
         saves.set_real_path(path.clone(), PathBuf::from("/real/a.snxsch"));
@@ -1430,7 +1275,7 @@ mod tests {
 
     #[test]
     fn a_rename_re_derives_the_real_path() {
-        let mut saves = DocumentSaves::new(Arc::new(Recorder::default()));
+        let mut saves = DocumentSaves::default();
         saves.set_real_path("old.snxsch".into(), "/real/old.snxsch".into());
         saves.rekey_disk_records(
             Path::new("old.snxsch"),
@@ -1447,11 +1292,11 @@ mod tests {
     /// record stays in the ledger under the old order key.
     #[test]
     fn a_rename_moves_the_baseline_but_leaves_the_own_write_record_on_the_old_path() {
-        let mut saves = DocumentSaves::new(Arc::new(Recorder::default()));
+        let mut saves = DocumentSaves::default();
         let (old, new) = (PathBuf::from("old.snxsch"), PathBuf::from("new.snxsch"));
         let mine = super::super::ContentHash::of(b"mine");
         let other = super::super::ContentHash::of(b"other");
-        saves.begin(old.clone(), b"mine".to_vec()).run().unwrap();
+        lands(saves.begin(old.clone(), b"mine".to_vec())).unwrap();
         saves.set_baseline(old.clone(), mine);
 
         saves.rekey_disk_records(&old, &new, None);
@@ -1476,7 +1321,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (old, new) = (dir.path().join("old.snxsch"), dir.path().join("new.snxsch"));
         let mut saves = DocumentSaves::default();
-        saves.begin(old.clone(), b"mine".to_vec()).run().unwrap();
+        saves
+            .begin(old.clone(), b"mine".to_vec())
+            .run_on_disk()
+            .unwrap();
         std::fs::rename(&old, &new).unwrap();
         saves.rekey_disk_records(&old, &new, None);
         // Another file appears at the old name holding the same bytes, and a
@@ -1487,7 +1335,7 @@ mod tests {
         let job = saves.begin(old.clone(), b"later".to_vec()).expecting(base);
 
         assert_eq!(
-            job.run().unwrap(),
+            job.run_on_disk().unwrap(),
             SaveOutcome::DiskChanged(super::super::DiskDrift::Changed),
             "the renamed file's own write was accepted for the file now at the old name"
         );
@@ -1502,17 +1350,17 @@ mod tests {
             ("/w/caf\u{e9}.snxsch", "/w/cafe\u{301}.snxsch"),
         ];
         for (older_spelling, newer_spelling) in pairs {
-            let recorder = Arc::new(Recorder::default());
-            let mut saves = DocumentSaves::new(recorder.clone());
+            let recorder = PathRecorder::new(SameFile::Same);
+            let mut saves = recorder.saves();
             let older = saves.begin(older_spelling.into(), b"old".to_vec());
             let newer = saves.begin(newer_spelling.into(), b"new".to_vec());
-            assert_eq!(newer.run().unwrap(), SaveOutcome::Written);
+            assert_eq!(recorder.run(newer).unwrap(), SaveOutcome::Written);
             assert_eq!(
-                older.run().unwrap(),
+                recorder.run(older).unwrap(),
                 SaveOutcome::Superseded,
                 "the older write to {older_spelling:?} landed over {newer_spelling:?}"
             );
-            assert_eq!(*relock(&recorder.0), vec![b"new".to_vec()]);
+            assert_eq!(recorder.all_bytes(), vec![b"new".to_vec()]);
         }
     }
 

@@ -379,6 +379,7 @@ fn a_save_started_while_the_folder_moves_writes_nothing_and_keeps_the_edit() {
     assert_eq!(std::fs::read(&new_sheet).expect("sheet"), b"sheet");
     assert!(fx.app.document_state.is_document_dirty(&new_sheet));
     // Once the move has landed, the same edit saves under the new path.
+    crate::test_adapter::saves_to_disk(&mut fx.app);
     let save = fx.app.begin_schematic_save(new_sheet.clone(), None);
     assert!(save.is_ok());
 }
