@@ -249,6 +249,10 @@ pub(crate) fn point_in_polygon(poly: &[PointNm], p: PointNm) -> bool {
     let mut inside = false;
     for i in 0..poly.len() {
         let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
+        if (a.y > p.y && b.y > p.y) || (a.y < p.y && b.y < p.y) {
+            // Wholly above or below `p`: neither under it nor crossed.
+            continue;
+        }
         if orientation(a, b, p) == 0 && crate::rect::RectNm::new(a, b).contains_point(p) {
             return true;
         }

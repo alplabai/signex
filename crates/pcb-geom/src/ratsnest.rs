@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BinaryHeap, HashMap};
 use rstar::{AABB, PointDistance, RTree, RTreeObject};
 use signex_types::pcb::PcbBoard;
 
-use crate::area_touch::{areas_meet, shape_meets_area};
+use crate::area_touch::HoledArea;
 use crate::copper::{CopperItem, collect_copper, layer_mask};
 use crate::index::{BoardIndex, IndexedItem, ItemRef};
 use crate::mst::{Edge, euclidean_mst, spanning_forest};
@@ -165,7 +165,8 @@ fn copper_islands_with(
             );
         }
     }
-    let on_zone = |z: usize, j: usize| shape_meets_area(&nodes[j].shape, &zones[z].area);
+    let areas: Vec<HoledArea> = zones.iter().map(|z| HoledArea::new(&z.area)).collect();
+    let on_zone = |z: usize, j: usize| areas[z].meets_shape(&nodes[j].shape);
     for (z, j) in pairs_that_meet(workers, &near, on_zone) {
         islands.union(nodes.len() + z, j);
     }
@@ -187,7 +188,7 @@ fn copper_islands_with(
             }
         }
     }
-    let zones_meet = |a: usize, b: usize| areas_meet(&zones[a].area, &zones[b].area);
+    let zones_meet = |a: usize, b: usize| areas[a].meets(&areas[b]);
     for (a, b) in pairs_that_meet(workers, &near, zones_meet) {
         islands.union(nodes.len() + a, nodes.len() + b);
     }
