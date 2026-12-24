@@ -347,7 +347,10 @@ fn resume_deferred_save(
 /// as that route did, admitting nobody.
 fn run_waited_save(app: &mut Signex, path: PathBuf, asked_by: Option<Subject>) -> Task<Message> {
     // The answer may be a folding rule whose spellings disagree: checked again.
-    let started = match guard_spelling_save(app, &path, asked_by.clone()) {
+    let guard = app
+        .refuse_save_while_restoring(&path)
+        .and_then(|()| guard_spelling_save(app, &path, asked_by.clone()));
+    let started = match guard {
         Ok(SaveGuard::Waiting(probe)) => Ok(probe),
         Ok(SaveGuard::Clear) => match asked_by {
             Some(asked_by) => app.begin_schematic_save_asked(path, asked_by),

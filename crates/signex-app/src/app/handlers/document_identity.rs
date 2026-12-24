@@ -136,9 +136,9 @@ fn rekey_document(app: &mut Signex, old_path: &std::path::Path, new_path: &std::
         .document_saves
         .failure(old_path)
         .map(str::to_owned);
-    app.document_state
-        .document_saves
-        .forget_where(|p| p == old_path);
+    let saves = &mut app.document_state.document_saves;
+    saves.rekey_waiting_saves(old_path, new_path);
+    saves.forget_where(|p| p == old_path);
     if let Some(reason) = failure {
         app.document_state
             .document_saves

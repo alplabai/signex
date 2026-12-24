@@ -33,7 +33,8 @@ const SAVE_DOCUMENT: &str = "save_document";
 /// project folder was replaced at its path, or a link leads out of it.
 const OUT_OF_OPENED_FOLDER: &str = " was not saved: it no longer lies inside the project folder \
      that was opened (the folder was replaced at its path, or a link leads out of it). Nothing \
-     was written and your edits are kept. Open the project again, then save";
+     was written and your edits are kept. If the folder was replaced, open the project again, \
+     then save; if the sheet is a link out of the folder, use Save As to a file inside it";
 
 /// The messages of a store save.
 #[derive(Debug, Clone)]

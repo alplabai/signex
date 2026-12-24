@@ -165,6 +165,14 @@ impl DocumentSaves {
         }
     }
 
+    /// The document at `old` was renamed to `new`: a save waiting for its
+    /// bind saves it under the new name.
+    pub fn rekey_waiting_saves(&mut self, old: &Path, new: &Path) {
+        for (path, _) in self.port.after_bind.iter_mut().filter(|(p, _)| p == old) {
+            *path = new.to_path_buf();
+        }
+    }
+
     /// Every save waiting for a bind; one whose bind still runs waits again.
     pub fn take_after_bind(&mut self) -> Vec<AskedSave> {
         std::mem::take(&mut self.port.after_bind)
@@ -178,6 +186,19 @@ mod tests {
     /// The save queued behind a store write that answered keeps its token
     /// and registration until it is handed over: a rename or quit waiting
     /// on the barrier never sees the gap before its own job begins.
+    /// A save waiting for its project's bind follows a rename of its sheet.
+    #[test]
+    fn a_save_waiting_for_a_bind_follows_a_rename() {
+        let mut saves = DocumentSaves::default();
+        let agent = Subject::agent(signex_io::ActorId::opaque("agent").expect("an id"));
+        saves.wait_for_bind((PathBuf::from("/w/a.snxsch"), agent));
+        saves.rekey_waiting_saves(Path::new("/w/a.snxsch"), Path::new("/w/b.snxsch"));
+        saves.forget_where(|path| path == Path::new("/w/a.snxsch"));
+        let waiting = saves.take_after_bind();
+        assert_eq!(waiting.len(), 1);
+        assert_eq!(waiting[0].0, PathBuf::from("/w/b.snxsch"));
+    }
+
     #[test]
     fn a_queued_save_holds_its_token_until_it_is_handed_over() {
         let mut saves = DocumentSaves::default();

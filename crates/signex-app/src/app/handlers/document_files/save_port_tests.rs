@@ -439,7 +439,7 @@ fn a_project_folder_replaced_at_its_path_is_not_written_into() {
     let failure = s.app.document_state.document_saves.failure(&s.sheet);
     let failure = failure.expect("the reason").to_string();
     assert!(failure.contains("your edits are kept"), "{failure}");
-    assert!(failure.contains("Open the project again"), "{failure}");
+    assert!(failure.contains("open the project again"), "{failure}");
 }
 
 /// A project whose folder is not bound: the save is refused with Save
