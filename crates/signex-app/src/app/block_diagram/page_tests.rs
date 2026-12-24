@@ -210,6 +210,7 @@ fn page_objects(bytes: &[u8]) -> usize {
 fn export_prints_the_pages_and_paper_asked_for() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, _) = with_rails(&dir);
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     let diagram = dir.path().join("dcdc-buck.snxblk");
     std::fs::write(&diagram, DCDC).expect("write");
     let document = format!("document={}", diagram.display());
@@ -272,6 +273,7 @@ fn export_prints_the_pages_and_paper_asked_for() {
 fn the_popover_sends_its_pages_and_paper() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = with_rails(&dir);
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     send(&mut app, &path, TabEvent::AddBlockPressed);
     send(&mut app, &path, TabEvent::SavePressed);
     let pdf = signex_output::BlockDiagramFormat::Pdf;

@@ -601,7 +601,7 @@ fn netlist_export_refuses_to_write_an_incomplete_netlist() {
 
     let task = app.handle_export_netlist_finished(
         app.document_state.active_path.clone().expect("active"),
-        Ok(out.clone()),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
     );
     crate::app::handlers::menu::export::settle(&mut app, task);
 
@@ -643,7 +643,7 @@ fn export_anyway_writes_a_clean_netlist_and_warns_in_the_messages_panel() {
     // Default path raises the prompt; nothing is written yet.
     let task = app.handle_export_netlist_finished(
         app.document_state.active_path.clone().expect("active"),
-        Ok(out.clone()),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
     );
     crate::app::handlers::menu::export::settle(&mut app, task);
     assert!(!out.exists(), "nothing is written until the user acts");
@@ -695,7 +695,7 @@ fn export_anyway_writes_from_the_prompt_snapshot_not_a_fresh_re_derivation() {
 
     let task = app.handle_export_netlist_finished(
         app.document_state.active_path.clone().expect("active"),
-        Ok(out.clone()),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
     );
     crate::app::handlers::menu::export::settle(&mut app, task);
     assert!(
@@ -742,7 +742,7 @@ fn cancel_on_the_incomplete_prompt_writes_nothing() {
 
     let task = app.handle_export_netlist_finished(
         app.document_state.active_path.clone().expect("active"),
-        Ok(out.clone()),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
     );
     crate::app::handlers::menu::export::settle(&mut app, task);
     assert!(
@@ -795,7 +795,10 @@ fn pdf_export_proceeds_and_warns_once_per_user_action() {
 
     let source = app.document_state.active_path.clone().expect("active path");
     let request = Box::new(pdf_request_all_sheets(&app, &source));
-    let task = app.handle_export_pdf_finished(request, Ok(out.clone()));
+    let task = app.handle_export_pdf_finished(
+        request,
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
+    );
     crate::app::handlers::menu::export::settle(&mut app, task);
 
     assert!(
@@ -892,7 +895,7 @@ fn a_flat_projects_second_page_no_longer_vanishes_from_the_netlist() {
     let out = std::env::temp_dir().join(format!("signex-flat-{}.net", Uuid::now_v7()));
     let task = app.handle_export_netlist_finished(
         app.document_state.active_path.clone().expect("active"),
-        Ok(out.clone()),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
     );
     crate::app::handlers::menu::export::settle(&mut app, task);
 
@@ -922,7 +925,7 @@ fn netlist_export_writes_the_net_text_format_the_dialog_promises() {
 
     let task = app.handle_export_netlist_finished(
         app.document_state.active_path.clone().expect("active"),
-        Ok(out.clone()),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
     );
     crate::app::handlers::menu::export::settle(&mut app, task);
 

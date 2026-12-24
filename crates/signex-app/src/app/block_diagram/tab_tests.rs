@@ -167,6 +167,7 @@ fn resync_on_the_toolbar_sends_the_tabs_regenerate() {
 fn the_export_popover_runs_export_block_diagram_with_its_settings() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = with_diagram(&dir);
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     send(&mut app, &path, TabEvent::AddBlockPressed);
     send(&mut app, &path, TabEvent::SavePressed);
 

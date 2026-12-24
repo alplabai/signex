@@ -270,6 +270,7 @@ fn pages_current_answers_the_descended_child_it_prints() {
     };
     let dir = tempfile::tempdir().unwrap();
     let (mut app, top, child) = placed_twice_on_disk(&dir);
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     descend_by_canvas(&mut app, PLACEMENT_B);
     let document = format!("document={}", child.display());
     let path = format!("path={}", dir.path().join("current.pdf").display());
@@ -295,6 +296,7 @@ fn pages_current_answers_the_copy_entered_through() {
     };
     let dir = tempfile::tempdir().unwrap();
     let (mut app, _top, child) = placed_twice_listing(&dir, &["top.snxsch", "child.snxsch"]);
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     descend_by_canvas(&mut app, PLACEMENT_B);
     let (ctx, _) = crate::app::handlers::menu::export::build_export_scope_for_source(
         &app.document_state,

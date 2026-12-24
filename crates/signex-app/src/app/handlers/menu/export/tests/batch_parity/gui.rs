@@ -206,7 +206,10 @@ pub(super) fn pdf(app: &mut Signex, variant: Option<&str>) -> Vec<u8> {
     });
     let dir = tempfile::tempdir().expect("a temp dir");
     let out = dir.path().join("out.pdf");
-    let task = app.handle_export_pdf_finished(request, Ok(out.clone()));
+    let task = app.handle_export_pdf_finished(
+        request,
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
+    );
     settle(app, task);
     std::fs::read(&out).expect("the PDF was written")
 }
@@ -220,7 +223,10 @@ pub(super) fn netlist_net(app: &mut Signex) -> Vec<u8> {
         .expect("a sheet is in view");
     let dir = tempfile::tempdir().expect("a temp dir");
     let out = dir.path().join("out.net");
-    let task = app.handle_export_netlist_finished(source, Ok(out.clone()));
+    let task = app.handle_export_netlist_finished(
+        source,
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
+    );
     settle(app, task);
     std::fs::read(&out).expect("the netlist was written")
 }

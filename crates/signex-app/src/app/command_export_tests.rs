@@ -70,7 +70,7 @@ fn a_project_that_is_not_bound_takes_no_export() {
 
     let refused = export(&app, &file, true).expect_err("the folder is not bound");
 
-    assert!(refused.contains("not admitted for writing"), "{refused}");
+    assert!(refused.contains("is not bound for writing"), "{refused}");
     assert!(!dir.path().join("out").exists(), "nothing made");
 }
 

@@ -130,7 +130,8 @@ fn with_no_path_the_default_file_is_written() {
 fn a_stale_reference_refuses_the_export_under_stale_fail() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = project_with_u1(&dir, R7_AND_U1);
-    assert!(app.ui_state.annotations.scan.is_none(), "no scan read it");
+    // Binding the project scanned its notebooks; the export must not need it.
+    app.ui_state.annotations.scan = None;
     let out = dir.path().join("out.pdf");
     let path = format!("path={}", out.display());
     let reason = refusal(run(&mut app, &[path.as_str(), "stale=fail"]));

@@ -179,6 +179,7 @@ fn the_cli_warns_when_a_one_to_one_board_runs_off_the_page() {
         &dir.path().to_string_lossy(),
         &[],
     );
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     app.ui_state.first_run_tour_open = false;
     app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
     let board = dir.path().join("board.snxpcb");

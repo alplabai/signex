@@ -1,4 +1,6 @@
 use super::*;
+use std::path::PathBuf;
+
 use signex_erc::{RuleKind, Severity, Violation};
 use signex_i18n::RenderTranslatable;
 use signex_output::ErcReportSeverity;

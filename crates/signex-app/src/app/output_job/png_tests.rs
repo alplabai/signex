@@ -3,10 +3,12 @@
 
 use signex_types::output_job::DEFAULT_PNG_DPI;
 
-use super::tests::{answer_picker, files_in, headless, project_app, refusal};
+use super::OutputJobMsg;
+use super::tests::{files_in, headless, project_app, refusal};
 use crate::app::Message;
 use crate::app::command::CommandOutcome;
 use crate::app::handlers::menu::export::settle;
+use crate::io_ports::FolderPick;
 use crate::menu_bar::MenuMessage;
 
 /// Width and height of a PNG file, from its header.
@@ -80,8 +82,14 @@ fn the_palette_row_writes_the_pages_into_the_picked_folder() {
         *engine = signex_engine::Engine::new(doc).expect("engine");
     }
     let folder = dir.path().join("pages");
-    answer_picker(&mut app, &folder);
-    let task = app.update(Message::Menu(MenuMessage::command("export_sheet_png")));
+    let asked = app.update(Message::Menu(MenuMessage::command("export_sheet_png")));
+    assert!(asked.units() > 0, "the folder dialog is asked");
+    // The dialog's answer: a window's, which no headless run stands in for.
+    drop(asked);
+    let task = app.update(Message::from(OutputJobMsg::PngFolderPicked {
+        source: sheet,
+        folder: Some(FolderPick::for_test(&folder)),
+    }));
     settle(&mut app, task);
     let files = files_in(&folder);
     let (w, h) = png_size(&files["ProjectA-1.png"]);
