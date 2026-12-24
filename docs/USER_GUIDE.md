@@ -673,6 +673,17 @@ unit without a warning: a converted unit whose definition is missing from the
 file counts as no unit, and a part that names two length units is read in the
 first one.
 
+A STEP model built as an assembly (a connector exported as a housing, pins
+and a shell, say) is drawn with each part where the assembly places it,
+turned and moved as the file says, once for every time the assembly uses it,
+and assemblies inside assemblies are followed. A model you turned or moved by
+hand to make up for parts that earlier versions drew in the wrong place now
+needs that correction taken off. When a placement cannot be read (it names
+something that is not in the file, or the parts place each other in a loop),
+the part is drawn where its own file puts it. Assemblies nested more than 32
+deep, more than 10,000 part copies, or more than 2,000,000 triangles are cut
+at that limit.
+
 ## 5. Place a symbol
 
 A symbol is a part on the sheet: a resistor, a connector, a chip. Symbols come

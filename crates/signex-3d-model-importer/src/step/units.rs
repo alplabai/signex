@@ -213,6 +213,33 @@ pub(super) fn unreached_face_count(entities: &BTreeMap<u32, Entity>) -> usize {
         .count()
 }
 
+/// mm per unit of each representation in `reps`, as its faces take it: its
+/// context's length unit, else the file's unit (1 when no context declares
+/// one). `None` when that cannot be known.
+pub(super) fn representation_factors(
+    entities: &BTreeMap<u32, Entity>,
+    reps: impl IntoIterator<Item = u32>,
+) -> BTreeMap<u32, Option<f64>> {
+    let contexts = context_units(entities);
+    let mut file_mm: Option<Option<f64>> = None;
+    let mut out = BTreeMap::new();
+    for rep in reps {
+        let context = entities
+            .get(&rep)
+            .and_then(|e| representation_refs(e).or_else(|| plain_representation_refs(e)))
+            .and_then(|refs| refs.last().copied());
+        let mm = match context.and_then(|c| contexts.get(&c)) {
+            Some(unit) => unit.mm,
+            None if contexts.is_empty() => Some(1.0),
+            None => *file_mm.get_or_insert_with(|| {
+                file_factor(entities, &contexts, line_of(entities, rep)).ok()
+            }),
+        };
+        out.insert(rep, mm);
+    }
+    out
+}
+
 /// `points` (in a unit of `mm` mm) in mm; `None` when one leaves the f32
 /// range.
 pub(super) fn points_in_mm(points: Vec<[f32; 3]>, mm: f64) -> Option<Vec<[f32; 3]>> {
@@ -349,7 +376,7 @@ fn groups(
 }
 
 /// The refs of a simple plain `REPRESENTATION`, its context last.
-fn plain_representation_refs(entity: &Entity) -> Option<Vec<u32>> {
+pub(super) fn plain_representation_refs(entity: &Entity) -> Option<Vec<u32>> {
     if !entity.kind.eq_ignore_ascii_case("REPRESENTATION") {
         return None;
     }
@@ -359,7 +386,7 @@ fn plain_representation_refs(entity: &Entity) -> Option<Vec<u32>> {
 /// The refs of `entity` when it is a shape representation, its context
 /// last. A complex instance is one when a record is; its items and context
 /// are that record's, or its `REPRESENTATION` record's when it has none.
-fn representation_refs(entity: &Entity) -> Option<Vec<u32>> {
+pub(super) fn representation_refs(entity: &Entity) -> Option<Vec<u32>> {
     if is_shape_representation(&entity.kind) {
         return Some(parse_refs(&entity.params));
     }
@@ -446,7 +473,7 @@ fn context_length_unit(entities: &BTreeMap<u32, Entity>, units: &[u32]) -> Optio
 
 /// The records of `entity`: a complex instance's, or its own kind and
 /// params.
-fn records(entity: &Entity) -> Vec<(&str, &str)> {
+pub(super) fn records(entity: &Entity) -> Vec<(&str, &str)> {
     if entity.kind.is_empty() {
         complex_parts(&entity.params)
     } else {
@@ -603,7 +630,7 @@ fn measure_value(written: &str) -> Option<f64> {
 /// Every ADVANCED_FACE under `items`, through solids, shells, face sets and
 /// oriented faces (simple or complex), with its line. Each entity is
 /// visited once; `visits` counts them.
-fn faces_under(
+pub(super) fn faces_under(
     entities: &BTreeMap<u32, Entity>,
     items: &[u32],
     visits: &mut usize,
@@ -632,7 +659,7 @@ fn faces_under(
 }
 
 /// The arguments of the record named `name` among `parts`.
-fn part<'a>(parts: &[(&str, &'a str)], name: &str) -> Option<&'a str> {
+pub(super) fn part<'a>(parts: &[(&str, &'a str)], name: &str) -> Option<&'a str> {
     parts
         .iter()
         .find(|(n, _)| n.eq_ignore_ascii_case(name))
@@ -691,7 +718,7 @@ fn closing_paren(bytes: &[u8], open: usize) -> Option<usize> {
 }
 
 /// `args` split at its top-level commas.
-fn split_args(args: &str) -> Vec<&str> {
+pub(super) fn split_args(args: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut depth = 0usize;
     let mut in_quote = false;

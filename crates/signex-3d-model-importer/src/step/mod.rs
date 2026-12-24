@@ -1,5 +1,11 @@
+mod assembly;
+#[cfg(test)]
+mod assembly_tests;
 mod holes;
+#[cfg(test)]
+mod no_assembly_tests;
 pub mod p21;
+mod transform;
 mod units;
 #[cfg(test)]
 mod units_file_tests;

@@ -768,6 +768,37 @@ mesh, `signex_gfx::scene3d::Scene3d`):
   hangs below the bottom face, x mirrored and z flipped, which turns it over.
   The component's body opacity scales its alpha.
 
+**STEP assemblies** (#4271, `signex_3d_model_importer::step::assembly`). A
+part's shape representation is placed in its assembly's by a
+`REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION` (a complex instance in any
+record order, or a simple one) whose `ITEM_DEFINED_TRANSFORMATION` maps the
+part's `AXIS2_PLACEMENT_3D` onto the assembly's, or by a `MAPPED_ITEM` of a
+shape representation (its `REPRESENTATION_MAP` origin onto its target).
+Neither placement is taken as identity: a point goes through the inverse of
+the part's frame, then the assembly's. Which representation is the
+assembly's comes from the product structure (the
+`CONTEXT_DEPENDENT_SHAPE_REPRESENTATION`, its `NEXT_ASSEMBLY_USAGE_OCCURRENCE`
+and the `SHAPE_DEFINITION_REPRESENTATION`s of both product definitions), so
+a relationship that lists the assembly's first places the same; without one
+the part's is taken to be listed first. Each item belongs to the
+representation listed at its position, unless the items show otherwise.
+Representations tied by a relationship without a transformation share one
+frame. Nested assemblies compose outer after inner, from every
+representation no placement places. A part is drawn once per placement
+path (copies at the same transform drawn once); a face no assembly reaches
+is drawn where its file puts it, as is a face of a part whose placements all
+failed or that only a cycle places, each with an `ASSEMBLY (…)` line in the
+reader's warnings naming the part (`StepMeshResult::unsupported_entities`;
+the board 3D view and DRC do not show them yet). A representation that
+nothing ties to the assembly (a property shape of a part's solid) adds no
+copy of faces an assembly places. Units: each placement's location is scaled
+by the length unit of the representation that holds it, each face by its
+own, once. Limits: 32 levels, 10,000 placed copies and 2,000,000 triangles
+in a file with an assembly; past them the rest is left out, with a warning.
+Past 20,000,000 entities walked from the parts down to their faces, every
+part is drawn where its file puts it, with a warning. A file without a
+placed relationship or mapped item reads to the same bytes as before.
+
 **Toolbar** (mockup rows 109 and 175): one floating toolbar at the top
 centre of the view, always shown: the "3D View" title; 2D | 3D with the cube
 icon; Top, Angled (Iso), Front, Side (the right edge), Back, Reset and Fit;

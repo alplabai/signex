@@ -1,9 +1,11 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use super::assembly::MAX_ASSEMBLY_TRIANGLES;
 use super::holes::{
     MAX_FACE_VERTICES, MAX_FILE_CUT_VERTICES, face_vertex_count, triangulate_with_holes,
 };
+use super::transform::Transform;
 use crate::vrml::parser::VrmlMesh;
 
 /// The one colour every STEP face is drawn in.
@@ -159,6 +161,10 @@ pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
     }
     // mm per unit of each face.
     let face_mm = super::units::face_length_factors(&entities, advanced_faces.keys().copied())?;
+    // Where an assembly puts each face; `None` draws every face once, where
+    // its file puts it.
+    let assembly = super::assembly::read(&entities);
+    let mut copies_left_out = 0usize;
 
     // Every face joins this one mesh: they share one colour, so one glTF
     // mesh, material and node carry the whole model.
@@ -210,6 +216,13 @@ pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
     // The same for outlines filled without a hole, which are ear-clipped too.
     let mut fill_budget = MAX_FILE_CUT_VERTICES;
     for (face_id, bound_refs) in &advanced_faces {
+        let copies = match &assembly {
+            Some(assembly) => assembly.transforms_of(*face_id),
+            None => Vec::new(),
+        };
+        if assembly.is_some() && copies.is_empty() {
+            continue;
+        }
         // A bound listed twice is one loop, not a second hole.
         let mut seen = std::collections::HashSet::new();
         let bound_refs: Vec<_> = bound_refs.iter().filter(|r| seen.insert(**r)).collect();
@@ -280,11 +293,37 @@ pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
                 }
             }
         };
-        append_mesh(&mut merged, mesh);
+        if assembly.is_none() {
+            append_mesh(&mut merged, mesh);
+            continue;
+        }
+        for transform in &copies {
+            let triangles = (merged.indices.len() + mesh.indices.len()) / 3;
+            if triangles > MAX_ASSEMBLY_TRIANGLES {
+                copies_left_out += 1;
+                continue;
+            }
+            let Some(moved) = moved_mesh(&mesh, transform) else {
+                return Err(ParseError::MalformedEntity {
+                    line: entities.get(face_id).map_or(1, |e| e.line),
+                    reason: "a placed point leaves the number range in mm".to_owned(),
+                });
+            };
+            append_mesh(&mut merged, moved);
+        }
     }
     for (reason, count) in holes_not_cut {
         // Outside the shared 24-entry cap, which real files fill first.
         unsupported_entities.push(format!("FACE_BOUND (hole not cut: {reason}) x{count}"));
+    }
+    if let Some(assembly) = assembly {
+        unsupported_entities.extend(assembly.into_warnings());
+    }
+    if copies_left_out > 0 {
+        unsupported_entities.push(format!(
+            "ASSEMBLY (more than {MAX_ASSEMBLY_TRIANGLES} triangles; {copies_left_out} face \
+             copies left out)"
+        ));
     }
 
     if merged.indices.is_empty() {
@@ -673,6 +712,22 @@ fn fill_outline(points: &[[f32; 3]], budget: &mut usize) -> VrmlMesh {
         }
     }
     triangulate_polygon(points)
+}
+
+/// `mesh` moved by `transform`; `None` when a point leaves the f32 range.
+fn moved_mesh(mesh: &VrmlMesh, transform: &Transform) -> Option<VrmlMesh> {
+    if *transform == Transform::IDENTITY {
+        return Some(mesh.clone());
+    }
+    let mut positions = Vec::with_capacity(mesh.positions.len());
+    for p in mesh.positions.as_chunks::<3>().0 {
+        positions.extend(transform.apply(*p)?);
+    }
+    Some(VrmlMesh {
+        positions,
+        indices: mesh.indices.clone(),
+        color: mesh.color,
+    })
 }
 
 /// Adds `mesh` to `into`, its indices moved past the vertices already there.
