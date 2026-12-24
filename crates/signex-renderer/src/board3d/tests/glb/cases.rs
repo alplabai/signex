@@ -232,7 +232,10 @@ fn the_file_records_its_limits() {
     let extras = &glb.json["asset"]["extras"];
     assert_eq!(extras["variant"], "Lite", "{extras}");
     assert_eq!(extras["vias"], true, "{extras}");
-    assert_eq!(extras["warnings"], serde_json::json!(["one", "two", escaped]));
+    assert_eq!(
+        extras["warnings"],
+        serde_json::json!(["one", "two", escaped])
+    );
     assert_eq!(extras["warnings"][2].as_str(), Some(escaped), "{extras}");
     for name in ["Part 1", "Part 2"] {
         assert_eq!(glb.node(name)["extras"]["shape"], "placeholder", "{name}");

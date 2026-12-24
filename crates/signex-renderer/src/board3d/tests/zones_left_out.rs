@@ -86,7 +86,11 @@ fn the_scene_names_each_copper_zone_it_holds_no_copper_of() {
     assert_eq!(
         scene.missing_copper,
         vec![
-            missing(41, CopperLayer::Top, CopperLeftOut::FillFailed(Unfilled::Hatch)),
+            missing(
+                41,
+                CopperLayer::Top,
+                CopperLeftOut::FillFailed(Unfilled::Hatch)
+            ),
             missing(42, CopperLayer::Bottom, CopperLeftOut::NotFilled),
             missing(45, CopperLayer::Top, CopperLeftOut::OutlineNotHeld),
         ]

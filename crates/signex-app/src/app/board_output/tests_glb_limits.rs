@@ -74,7 +74,10 @@ fn a_pour_whose_fill_failed_is_named_with_its_layer() {
 #[test]
 fn a_pour_not_filled_is_named_with_its_layer() {
     let unfilled = json!({ "fill_type": "pour", "unfilled": true });
-    let (warnings, _) = exported(board_with_zones(vec![zone(42, "BottomCopper", unfilled)]), &[]);
+    let (warnings, _) = exported(
+        board_with_zones(vec![zone(42, "BottomCopper", unfilled)]),
+        &[],
+    );
     let line = naming(&warnings, 42);
     assert!(line.contains("is not filled"), "{line}");
     assert!(line.contains("(Bottom)"), "the layer: {line}");
@@ -145,7 +148,11 @@ fn the_file_records_its_variant_vias_shapes_and_warnings() {
     assert_eq!(extras["warnings"], answer["warnings"], "{extras}");
     naming(&warnings_of(&answer), 42);
     for part in ["R1", "R2", "C1", "MH1"] {
-        assert_eq!(node(&json, part)["extras"]["shape"], "placeholder", "{part}");
+        assert_eq!(
+            node(&json, part)["extras"]["shape"],
+            "placeholder",
+            "{part}"
+        );
     }
 
     let dir = tempfile::tempdir().unwrap();

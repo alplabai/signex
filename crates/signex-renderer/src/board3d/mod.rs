@@ -289,8 +289,7 @@ pub fn build_board_scene(input: &Board3dInput<'_>) -> BoardScene3d {
     let every = PcbSnapshot::from_board(board);
     let view = all_layers_of(input.view);
     let fills = pcb_geom::zone_fills(board);
-    let shown = PcbSnapshot::from_board_with_view(board, &view)
-        .with_zone_fills(&fills);
+    let shown = PcbSnapshot::from_board_with_view(board, &view).with_zone_fills(&fills);
     let heights = StackHeights::of(board, thickness);
     let mut out = BoardScene3d {
         thickness_mm: thickness,
