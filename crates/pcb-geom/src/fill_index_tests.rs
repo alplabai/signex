@@ -152,6 +152,56 @@ fn pairs_of_fills_report_overlap_containment_and_gaps() {
     assert_eq!(apart_gap.distance_nm(), MM);
 }
 
+/// A plane with a smaller fill in its hole, one beside it and one out of
+/// reach, listed in either order: each pair has the gap of measuring every
+/// edge of the one against every edge of the other (#4139).
+#[test]
+fn pairs_of_a_plane_and_small_fills_are_measured_as_edge_by_edge() {
+    let plane = holed();
+    let small = |x: i64, y: i64| {
+        let at = |dx: i64, dy: i64| PointNm::new(x + dx * MM / 2, y + dy * MM / 2);
+        vec![Polygon::new(
+            vec![at(0, 0), at(1, 0), at(1, 1), at(0, 1)],
+            Vec::new(),
+        )]
+    };
+    let in_hole = small(5 * MM - MM / 10, 5 * MM);
+    let beside = small(10 * MM + MM / 5, 3 * MM);
+    let far = small(30 * MM, 30 * MM);
+    let edges = |fill: &[Polygon]| -> Vec<Shape> {
+        (fill.iter())
+            .flat_map(|p| std::iter::once(&p.outer).chain(&p.holes))
+            .flat_map(|ring| {
+                (0..ring.len()).map(|i| Shape::Capsule {
+                    a: ring[i],
+                    b: ring[(i + 1) % ring.len()],
+                    radius: 0,
+                })
+            })
+            .collect()
+    };
+    let least = |one: &[Polygon], two: &[Polygon]| {
+        let (one, two) = (edges(one), edges(two));
+        (one.iter())
+            .flat_map(|a| two.iter().map(|b| a.separation(b).distance_nm()))
+            .min()
+            .expect("edges")
+    };
+    let first = [&plane, &in_hole, &beside, &far];
+    let last = [&far, &beside, &in_hole, &plane];
+    for (fills, pairs_of) in [(first, [(0, 1), (0, 2)]), (last, [(1, 3), (2, 3)])] {
+        let index = FillIndex::new(fills.iter().map(|f| (1, f.as_slice())));
+        let pairs = index.near_pairs(MM, |_, _| true);
+        let found: Vec<(usize, usize)> = pairs.iter().map(|(a, g)| (*a, g.fill)).collect();
+        assert_eq!(found, pairs_of);
+        for (a, gap) in &pairs {
+            let measured = gap.separation.expect("a gap").distance_nm();
+            assert_eq!(measured, least(fills[*a], fills[gap.fill]));
+            assert!(!gap.touches);
+        }
+    }
+}
+
 /// The second fill starts 0.8 nm above the first fill's diagonal.
 /// Its displayed gap is 0 nm, but the edges have no point in common.
 #[test]

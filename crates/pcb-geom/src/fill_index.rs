@@ -6,7 +6,7 @@
 use std::cell::LazyCell;
 use std::collections::BTreeMap;
 
-use rstar::{AABB, RTree, RTreeObject};
+use rstar::{AABB, Envelope, RTree, RTreeObject};
 
 use crate::index::envelope_of;
 use crate::rect::RectNm;
@@ -212,8 +212,21 @@ impl FillIndex {
         let paired: Vec<bool> = (0..count)
             .map(|a| (0..count).any(|b| takes(a.min(b), a.max(b))))
             .collect();
+        // An edge is measured from the first fill of its pairs, and only where
+        // the second can be within reach: most edges of a plane are near no
+        // other fill (#4139).
+        let bounds = self.fill_bounds();
+        let near: Vec<Vec<AABB<[i128; 2]>>> = (0..count)
+            .map(|a| {
+                (a + 1..count)
+                    .filter(|&b| takes(a, b))
+                    .filter_map(|b| Some(envelope_of(&bounds[b]?.inflate(reach))))
+                    .collect()
+            })
+            .collect();
+        let can_pair = |e: &&Edge| near[e.of.fill].iter().any(|n| n.intersects(&e.envelope));
         let mut nearest = NearestEdges::new();
-        for edge in self.edges.iter().filter(|e| paired[e.of.fill]) {
+        for edge in self.edges.iter().filter(can_pair) {
             let query = envelope_of(&RectNm::new(edge.a, edge.b).inflate(reach));
             for other in self.edges.locate_in_envelope_intersecting(&query) {
                 let key = (edge.of.fill, other.of.fill);
@@ -260,6 +273,16 @@ impl FillIndex {
             .into_iter()
             .flat_map(|((a, _), gaps)| gaps.into_iter().map(move |g| (a, g)))
             .collect()
+    }
+
+    /// The bounds of each fill; `None` for one with no piece.
+    fn fill_bounds(&self) -> Vec<Option<RectNm>> {
+        let mut bounds: Vec<Option<RectNm>> = vec![None; self.layers.len()];
+        for piece in &self.pieces {
+            let held = &mut bounds[piece.of.fill];
+            *held = Some(held.map_or(piece.bounds, |b| b.union(&piece.bounds)));
+        }
+        bounds
     }
 
     /// Whether `p` lies in the copper of `piece`: an odd number of its
