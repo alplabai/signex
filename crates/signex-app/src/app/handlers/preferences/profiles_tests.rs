@@ -78,7 +78,7 @@ fn the_shipped_profile_cannot_be_edited_from_the_editor() {
     ));
     assert_eq!(task.units(), 0);
     assert_eq!(manager(&app).listing, before);
-    assert!(app.ui_state.profile_writes.is_idle());
+    assert!(app.document_state.profile_writes_idle());
 }
 
 #[test]
@@ -95,14 +95,14 @@ fn editing_a_profile_writes_its_own_file_and_round_trips() {
     let _ = app.handle_profiles_message(ProfilesMsg::PinCellCycled { row: 1, col: 1 });
 
     // The first snapshot, then the waiting one, as the queue would run them.
-    let first = app.ui_state.profile_writes.running().cloned().unwrap();
+    let first = app.running_profile_write().unwrap();
     first.run(lib.path()).unwrap();
     assert_eq!(
         app.handle_profile_write_finished(&Ok(WriteOutcome::Done(None)))
             .units(),
         1
     );
-    let second = app.ui_state.profile_writes.running().cloned().unwrap();
+    let second = app.running_profile_write().unwrap();
     second.run(lib.path()).unwrap();
     let _ = app.handle_profile_write_finished(&Ok(WriteOutcome::Done(None)));
 
@@ -147,7 +147,7 @@ fn editing_the_machine_profile_uses_the_same_store_as_the_erc_dialog() {
         Severity::Off
     );
     assert!(matches!(
-        app.ui_state.profile_writes.running().map(|d| &d.write),
+        app.document_state.running_profile_write().map(|d| &d.write),
         Some(QueuedWrite::UserDefault(_))
     ));
     // The open editor shows it at once.
@@ -271,7 +271,7 @@ fn library_actions_wait_for_a_pending_edit_so_they_never_miss_it() {
         RuleKind::DanglingWire,
         Severity::Info,
     ));
-    assert!(!app.ui_state.profile_writes.is_idle());
+    assert!(!app.document_state.profile_writes_idle());
 
     let _ = app.handle_profiles_message(ProfilesMsg::NameInputChanged("Copy".into()));
     let task = app.handle_profiles_message(ProfilesMsg::DuplicateRequested);
@@ -312,7 +312,7 @@ fn new_duplicate_and_rename_start_one_write_when_the_library_is_idle() {
 // ---- review round: stale listings, busy actions, reset, notices ----
 
 fn queued_edit(app: &crate::app::Signex) -> (String, crate::rule_profiles::RuleEdit) {
-    match app.ui_state.profile_writes.running().map(|d| &d.write) {
+    match app.document_state.running_profile_write().map(|d| &d.write) {
         Some(QueuedWrite::ProfileEdit { name, edit }) => (name.clone(), *edit),
         other => panic!("expected a queued profile edit, got {other:?}"),
     }
@@ -357,7 +357,7 @@ fn a_stale_listing_does_not_hide_a_pending_edit_and_is_read_again_afterwards() {
     assert!(manager(&app).relist_pending);
 
     // The write ends: the pane shows the file's truth and reads the library.
-    let running = app.ui_state.profile_writes.running().cloned().unwrap();
+    let running = app.running_profile_write().unwrap();
     let done = running.run(lib.path());
     let next = app.handle_profile_write_finished(&done);
     assert_eq!(next.units(), 1, "the library is read again");
@@ -410,7 +410,7 @@ fn edits_wait_while_a_create_rename_or_delete_runs() {
         before,
         "the edit was refused, not half applied"
     );
-    assert!(app.ui_state.profile_writes.is_idle());
+    assert!(app.document_state.profile_writes_idle());
     assert!(manager(&app).status.clone().unwrap().0);
     // A second library action is refused too.
     assert_eq!(
@@ -448,7 +448,7 @@ fn reset_to_shipped_asks_first_and_covers_library_machine_and_shipped_profiles()
     let _ = app.handle_profiles_message(ProfilesMsg::ResetRequested);
     assert_eq!(manager(&app).confirm_reset.as_deref(), Some("Company"));
     assert!(
-        app.ui_state.profile_writes.is_idle(),
+        app.document_state.profile_writes_idle(),
         "asking changes nothing"
     );
     let _ = app.handle_profiles_message(ProfilesMsg::ResetCancelled);
@@ -482,7 +482,7 @@ fn reset_to_shipped_asks_first_and_covers_library_machine_and_shipped_profiles()
             .erc
             .severity["unused_pin"]
     );
-    let running = app.ui_state.profile_writes.running().cloned().unwrap();
+    let running = app.running_profile_write().unwrap();
     let _ = app.handle_profile_write_finished(&running.run(lib.path()));
     let stored = rule_profiles::list_library(Some(lib.path()));
     let company = stored
@@ -505,7 +505,7 @@ fn reset_to_shipped_asks_first_and_covers_library_machine_and_shipped_profiles()
     let _ = app.handle_profiles_message(ProfilesMsg::ResetConfirmed);
     assert!(app.document_state.machine_rules.severity.is_empty());
     assert!(matches!(
-        app.ui_state.profile_writes.running().map(|d| &d.write),
+        app.document_state.running_profile_write().map(|d| &d.write),
         Some(QueuedWrite::UserDefault(_))
     ));
 }
@@ -556,7 +556,7 @@ fn a_pin_click_sends_the_level_the_screen_showed_not_a_cycle() {
         crate::rule_profiles::RuleEdit::PinCell(1, 4, shown.cycled()),
     )
     .unwrap();
-    let running = app.ui_state.profile_writes.running().cloned().unwrap();
+    let running = app.running_profile_write().unwrap();
     let _ = running.run(lib.path()).unwrap();
     let stored = rule_profiles::list_library(Some(lib.path()));
     let company = stored

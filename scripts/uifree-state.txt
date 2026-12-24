@@ -136,11 +136,12 @@ struct crates/signex-app/src/app/core/checks/machine_rules.rs MachineRules
 struct crates/signex-app/src/app/core/checks/drc.rs PcbDrc
 struct crates/signex-app/src/app/core/checks/drc.rs DrcDone
 struct crates/signex-app/src/app/core/checks/drc.rs DrcInput
-struct crates/signex-app/src/app/state/rule_profile_ui.rs ProfileWriteQueue
+struct crates/signex-app/src/app/core/checks/profile_writes.rs ProfileWriteOrder
+struct crates/signex-app/src/app/core/checks/profile_writes.rs OrderedWrite
+enum crates/signex-app/src/app/core/checks/profile_writes.rs QueuedWrite
+enum crates/signex-app/src/app/core/checks/rule_edit.rs RuleEdit
 struct crates/signex-app/src/app/state/rule_profile_ui.rs Dispatch
 struct crates/signex-app/src/app/state/rule_profile_ui.rs WriteGate
-enum crates/signex-app/src/app/state/rule_profile_ui.rs QueuedWrite
-enum crates/signex-app/src/rule_profiles/manage.rs RuleEdit
 struct crates/signex-app/src/app/state/ui.rs UiState erc_*,!erc_waive_draft,!erc_dialog_open,!erc_focus_global_index,!erc_rule_list,profile_*,!profile_manager,machine_*,io
 # The agent journal (slice 5a).
 struct crates/signex-app/src/app/agent/journal/queue.rs JournalQueue
