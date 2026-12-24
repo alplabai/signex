@@ -474,11 +474,12 @@ and execute. A part without a library reference: replace its footprint by
 hand. A copy in your own library is still mirrored: redraw it there, then
 replace the footprint. A routed board needs rerouting after the
 replacement, then a new DRC run." Run DRC's Messages keep the whole line,
-and so do an Export Job's. The DRC panel and the status bar's DRC popover
-show the same words as a warning notice for each such footprint and never
-say "No violations" while one is there; the Health Check tab counts each as
-a finding and does not show the board clean. File ▸ Fabrication Outputs, an
-Export Job and `signex-batch outjob` still write every file, and list the
+and so do an Export Job's. The DRC panel shows the same words as a warning
+notice for each such footprint and never says "No violations" while one is
+there; the status bar's DRC popover says how many footprints use an old
+land pattern and points to the DRC panel; the Health Check tab counts each
+as a finding and does not show the board clean. File ▸ Fabrication
+Outputs, an Export Job and `signex-batch outjob` still write every file, and list the
 same words as a note for each such footprint, also when only the assembly
 drawings or the STEP model are written. DRC
 does not find a copy given another name, or a land whose pads were moved by

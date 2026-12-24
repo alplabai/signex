@@ -165,7 +165,11 @@ fn with_old_sot23_land() -> PcbBoard {
         p(15.0, 5.0),
         0.0,
         "TopCopper",
-        vec![smd("1", -0.95, -1.0), smd("2", 0.95, -1.0), smd("3", 0.0, 1.0)],
+        vec![
+            smd("1", -0.95, -1.0),
+            smd("2", 0.95, -1.0),
+            smd("3", 0.0, 1.0),
+        ],
     );
     q1.footprint_id = "SOT-23".into();
     board.footprints.push(q1);

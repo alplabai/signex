@@ -13,7 +13,7 @@ use signex_widgets::text;
 use super::super::graphite::TS;
 use super::kit::{
     Glyph, ROW_GLYPH, caption, card, card_width, detail, footer, glyph, header, list_row,
-    scrolling, small_button, two_line_row, wrapped_note_row, zoom_link,
+    scrolling, small_button, two_line_row, zoom_link,
 };
 use super::{BoardPopoverEvent, BoardPopoverKind, DrcList};
 use crate::kit::bar_faces;
@@ -141,12 +141,21 @@ pub(super) fn view<'a>(
     for note in notes(list, i18n) {
         parts.push(list_row(None, caption(note, tokens), None, None, tokens));
     }
-    // Each old mirrored stock land in the DRC panel's words, wrapped: the
-    // advice is longer than a line (#4244).
-    for stale in &list.stale_stock_lands {
-        parts.push(wrapped_note_row(
-            severity_glyph(Some(Severity::Warning), tokens),
-            crate::panels::drc_stale_stock_land_text(i18n, stale),
+    // Old mirrored stock lands: one counted line, the advice for each is in
+    // the DRC panel (#4244).
+    if !list.stale_stock_lands.is_empty() {
+        parts.push(list_row(
+            Some(severity_glyph(Some(Severity::Warning), tokens)),
+            caption(
+                t!(
+                    i18n,
+                    ids::BOARD_STATUS_DRC_STALE_STOCK_LANDS,
+                    "count" => list.stale_stock_lands.len()
+                ),
+                tokens,
+            ),
+            None,
+            None,
             tokens,
         ));
     }

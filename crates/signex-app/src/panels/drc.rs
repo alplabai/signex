@@ -133,9 +133,9 @@ fn is_zero_mm(text: &str) -> bool {
 }
 
 /// The notice for a footprint that still has an old mirrored stock land
-/// (#4244), in the DRC caution's words; the panel and the status bar's DRC
-/// popover both say it.
-pub(crate) fn stale_stock_land_text(i18n: &I18n, stale: &StaleStockLand) -> Localized {
+/// (#4244), in the DRC caution's words. The status bar's DRC popover only
+/// counts them and points here.
+pub(super) fn stale_stock_land_text(i18n: &I18n, stale: &StaleStockLand) -> Localized {
     t!(
         i18n, ids::DRC_PANEL_STALE_STOCK_LAND,
         "designator" => stale.designator.as_str(),

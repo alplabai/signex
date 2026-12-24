@@ -216,20 +216,14 @@ pub(super) fn header<'a>(
         .boxed()
 }
 
-/// The muted caption text a caption and a wrapped note are built on.
-fn caption_text<'a>(
-    label: impl Into<Label<'a>>,
-    tokens: &ThemeTokens,
-) -> iced::widget::Text<'a, Theme> {
-    text(label).size(TS.caption).color(resolve(tokens).ink3)
-}
-
 /// A muted caption in the header or after a name.
 pub(super) fn caption<'a, M: 'a>(
     label: impl Into<Label<'a>>,
     tokens: &ThemeTokens,
 ) -> Element<'a, M> {
-    caption_text(label, tokens)
+    text(label)
+        .size(TS.caption)
+        .color(resolve(tokens).ink3)
         .wrapping(iced::widget::text::Wrapping::None)
         .boxed()
 }
@@ -345,26 +339,6 @@ pub(super) fn two_line_row<'a>(
     ]
     .spacing(ROW_GAP)
     .align_y(iced::Alignment::Center);
-    container(line)
-        .width(Length::Fill)
-        .padding(bar_faces::pop_row_pad(CARD_PAD))
-        .boxed()
-}
-
-/// A row whose caption takes as many lines as it needs beside its lead
-/// glyph: a note too long for one line, such as an old mirrored stock land
-/// (#4244).
-pub(super) fn wrapped_note_row<'a>(
-    lead: Element<'a, BoardPopoverEvent>,
-    label: impl Into<Label<'a>>,
-    tokens: &ThemeTokens,
-) -> Element<'a, BoardPopoverEvent> {
-    let body = caption_text(label, tokens)
-        .wrapping(iced::widget::text::Wrapping::Word)
-        .width(Length::Fill);
-    let line = row![container(lead).width(ROW_LEAD).center_x(ROW_LEAD), body]
-        .spacing(ROW_GAP)
-        .align_y(iced::Alignment::Start);
     container(line)
         .width(Length::Fill)
         .padding(bar_faces::pop_row_pad(CARD_PAD))

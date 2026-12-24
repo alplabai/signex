@@ -1144,6 +1144,52 @@ fn the_design_rules_card_never_shows_an_old_mirrored_stock_land_clean() {
             .any(|m| matches!(m, PanelMsg::PcbBoard(PcbBoardMsg::DrcResultsOpened))),
         "{sent:?}"
     );
+    // The old land alone is a caution: the warning icon, one finding.
+    assert_eq!(
+        super::health::drc_standing(Some(0), 1),
+        (super::health::Status::Caution, 1)
+    );
+}
+
+/// #4244: old mirrored stock lands add to the violations. Two violations
+/// and one old land are three findings under the error icon.
+#[test]
+fn the_design_rules_card_adds_old_mirrored_stock_lands_to_the_violations() {
+    let mut ctx = context(0);
+    if let Some(board) = ctx.pcb_board.as_mut() {
+        board.view.tab = BoardTab::HealthCheck;
+    }
+    ctx.pcb_drc = Some(crate::panels::DrcPanel {
+        ran: true,
+        // Two violations past the listed rows count as violations too.
+        hidden: 2,
+        stale_stock_lands: vec![signex_drc::StaleStockLand {
+            footprint: uuid::Uuid::from_u128(0x4244),
+            designator: "Q1".into(),
+            land: "SOT-23",
+        }],
+        ..crate::panels::DrcPanel::default()
+    });
+    let shown = texts(&ctx);
+    assert!(shown.iter().any(|t| t == "3 findings"), "{shown:?}");
+    assert!(!shown.iter().any(|t| t == "2 findings"), "{shown:?}");
+    assert_eq!(
+        super::health::drc_standing(Some(2), 1),
+        (super::health::Status::Findings, 3)
+    );
+    // No old land: the violations alone, still the error icon.
+    assert_eq!(
+        super::health::drc_standing(Some(2), 0),
+        (super::health::Status::Findings, 2)
+    );
+    assert_eq!(
+        super::health::drc_standing(Some(0), 0),
+        (super::health::Status::Clean, 0)
+    );
+    assert_eq!(
+        super::health::drc_standing(None, 0),
+        (super::health::Status::NotRun, 0)
+    );
 }
 
 /// Mockup `.sec`: the Panel section's header is the shared one, with its

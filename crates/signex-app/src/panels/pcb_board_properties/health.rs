@@ -21,8 +21,8 @@ const GLYPH_WARN: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0
 const GLYPH_IDLE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7.2v3.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="5.2" r="0.9" fill="currentColor"/></svg>"#;
 
 /// How a check stands, for its status icon.
-#[derive(Clone, Copy)]
-enum Status {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Status {
     Clean,
     Findings,
     /// No violation, but a caution such as an old mirrored stock land
@@ -44,27 +44,37 @@ fn findings(form: &Form<'_>, count: usize) -> Localized {
     t!(form.i18n, ids::PCB_BOARD_HEALTH_FINDINGS, "count" => count)
 }
 
+/// How the design rules stand after the last run's `violations` (`None`
+/// before the first run) and its `cautions`, the footprints with an old
+/// mirrored stock land (#4244), and how many findings that is. Both count;
+/// any violation shows the error icon, cautions alone the warning icon.
+pub(super) fn drc_standing(violations: Option<usize>, cautions: usize) -> (Status, usize) {
+    match violations {
+        None => (Status::NotRun, 0),
+        Some(0) if cautions == 0 => (Status::Clean, 0),
+        Some(0) => (Status::Caution, cautions),
+        Some(n) => (Status::Findings, n + cautions),
+    }
+}
+
 /// The design rules card's status and value: the count (a link to the
-/// results above zero), or nothing before the first run. A run whose only
-/// findings are cautions, such as an old mirrored stock land (#4244), counts
-/// them and is never shown clean.
+/// results above zero), or nothing before the first run.
 fn design_rules_status<'a>(form: &Form<'a>, open: &PanelMsg) -> (Status, Element<'a, PanelMsg>) {
-    let link = |n| {
-        form.text_link(
-            findings(form, n),
-            open.clone(),
-            form.t(ids::PCB_BOARD_INFO_DRC_TIP),
-        )
-    };
-    match info::drc_violations(form) {
-        Some(0) => match info::drc_stale_stock_lands(form) {
-            0 => (Status::Clean, caption(form, findings(form, 0))),
-            n => (Status::Caution, link(n)),
-        },
-        Some(n) => (Status::Findings, link(n)),
+    let violations = info::drc_violations(form);
+    let cautions = info::drc_stale_stock_lands(form);
+    match drc_standing(violations, cautions) {
         // Before the first run the card says only "Never run" and offers
         // Run DRC (mockup row 93).
-        None => (Status::NotRun, Space::new().boxed()),
+        (Status::NotRun, _) => (Status::NotRun, Space::new().boxed()),
+        (Status::Clean, _) => (Status::Clean, caption(form, findings(form, 0))),
+        (status, n) => (
+            status,
+            form.text_link(
+                findings(form, n),
+                open.clone(),
+                form.t(ids::PCB_BOARD_INFO_DRC_TIP),
+            ),
+        ),
     }
 }
 

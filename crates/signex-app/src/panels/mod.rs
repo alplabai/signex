@@ -69,7 +69,6 @@ pub use board_net_classes::{
 pub use drc::{DrcPanel, DrcRow, MAX_ROWS as DRC_MAX_ROWS};
 // The DRC popover of the status bar words its rows as the panel does (#2460).
 pub(crate) use drc::row_text as drc_row_text;
-pub(crate) use drc::stale_stock_land_text as drc_stale_stock_land_text;
 mod drc_idle;
 pub use drc_idle::BaseRule;
 mod drc_rows;

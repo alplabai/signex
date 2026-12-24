@@ -610,10 +610,13 @@ same line as a warning, whole (`log_worded_warning`, past the 160-byte
 cap), on a clean run too. The DRC panel shows a warning notice for each
 such footprint in the same words (`drc-panel-stale-stock-land`) and no "No
 violations." banner while one is there; the status bar's DRC popover shows
-the same notice, wrapped, and no "No violations" line (`DrcList` carries the
-footprints), and the Health Check tab's Design rules card counts them as
-findings under a warning icon, never clean. A part from the Stock library is
-fixed by ticking its Update PCB row and executing; a part without a library
+one line with their count that points to the DRC panel
+(`board-status-drc-stale-stock-lands`) and no "No violations" line
+(`DrcList` carries the footprints), and the Health Check tab's Design rules
+card adds them to the violations it counts, never clean: the error icon
+with any violation, the warning icon when they are the only findings. A
+part from the Stock library is fixed by ticking its Update PCB row and
+executing; a part without a library
 reference is replaced by hand; a copy in the user's own library keeps the
 mirrored pads and is redrawn there before the footprint is replaced
 (`docs/STOCK_LIBRARY.md`). A routed board is rerouted after the

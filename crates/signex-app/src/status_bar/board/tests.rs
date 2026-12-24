@@ -272,7 +272,7 @@ fn every_popover_draws() {
             more: 0,
             copper: Default::default(),
             unchecked: Default::default(),
-            // The wrapped note of an old mirrored stock land draws too (#4244).
+            // The counted note of old mirrored stock lands draws too (#4244).
             stale_stock_lands: vec![signex_drc::StaleStockLand {
                 footprint: uuid::Uuid::nil(),
                 designator: "Q1".into(),
