@@ -129,7 +129,7 @@ keepouts alone.
 | Silkscreen to silkscreen | `on silk require spacing >= …` | the silkscreen of two parts, or of a part and a board drawing or string; two board drawings or strings are not checked against each other |
 | Mask sliver and expansion | `on mask require sliver >= … and expansion <= …` | the mask strip between two openings on one side (openings that touch leave none); the manual mask expansion of vias and tracks |
 | Paste expansion | `on paste require expansion >= … and expansion <= …` | the manual paste expansion of tracks |
-| Board outline clearance | `on edge require clearance >= …` | each copper item against the board outline, at its closest point; copper of no net included (#2515) |
+| Board outline clearance | `on edge require clearance >= …` | each pad, free pad, track, copper arc, via and part copper drawing against the board outline, at its closest point; copper of no net included (#2515), and board drawings and strings on copper with it. Zones are not measured: a solid zone (a Fill, a Solid Region or a teardrop) and a pour's fill can reach the outline with no finding |
 | Courtyard overlap | `on courtyard require spacing >= 0mm` | the courtyards of two parts on one side; checked on every board, at a gap of 0 when no rule sets one (only courtyards that share area, not ones that touch), naming both parts and how far they overlap (#4116) |
 | Keepout | always | the board sketch's keepouts, against tracks, vias, pads and part bodies; copper drawings and strings, a board's or a footprint's own (#2883, #2912), are not tested yet |
 | Unrouted net | always | the links the ratsnest still shows |
