@@ -91,8 +91,8 @@ pub struct BoardStatusPopover {
     pub kind: BoardPopoverKind,
     /// What the Custom… field holds.
     pub custom_grid: String,
-    /// The field's last Enter was refused (not a pitch above 0): it shows
-    /// in the error ink until edited.
+    /// The field's last Enter was refused (not a pitch a board takes): it
+    /// shows in the error ink until edited.
     pub custom_refused: bool,
 }
 
