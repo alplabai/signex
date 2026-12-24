@@ -33,10 +33,14 @@ impl Signex {
     /// Admit the window's person's write of the file they picked. The grant
     /// needs the save dialog's own answer.
     pub(crate) fn admit_picked_file(&self, pick: &SavePick) -> PickedFile {
-        PickedFile {
-            path: pick.to_path_buf(),
-            grant: grant_picked_file(self, pick),
-        }
+        admit_picked_file(self, pick)
+    }
+}
+
+fn admit_picked_file(app: &Signex, pick: &SavePick) -> PickedFile {
+    PickedFile {
+        path: pick.to_path_buf(),
+        grant: grant_picked_file(app, pick),
     }
 }
 

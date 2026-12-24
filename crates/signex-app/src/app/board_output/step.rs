@@ -120,6 +120,52 @@ impl StepContext {
     }
 }
 
+fn start_board_step(
+    app: &mut Signex,
+    board: PathBuf,
+    path: PathBuf,
+    job: StepJob,
+    target: StepTarget,
+) -> Task<Message> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    app.ui_state.board_output.step_export = Some(StepExportRun {
+        board: board.clone(),
+        path: path.clone(),
+        cancel: cancel.clone(),
+        percent: 0,
+        target,
+    });
+    let stream = iced::stream::channel(PROGRESS_QUEUE, async move |mut out| {
+        let progress = out.clone();
+        let worker = crate::io_ports::worker::run_job(move || {
+            let mut watch = StepWatch {
+                cancel,
+                progress,
+                last: None,
+            };
+            make_board_step(job, &mut watch)
+        });
+        let built = worker
+            .await
+            .unwrap_or_else(|e| Err(format!("the STEP build stopped: {e}")));
+        out.send(Message::from(BoardOutputMsg::StepBuilt {
+            board,
+            path,
+            built,
+        }))
+        .await
+        .ignore("the runtime stopped listening; nothing is left to tell");
+    });
+    Task::run(stream, |message| message)
+}
+
+fn end_step_target(app: &mut Signex, target: StepTarget, reason: Translatable) -> Task<Message> {
+    match target {
+        StepTarget::Picked(_) => Task::none(),
+        StepTarget::Command { owed, .. } => app.refuse_owed_export(*owed, reason),
+    }
+}
+
 impl Signex {
     /// The save dialog for the STEP model of the board in view.
     pub(super) fn request_board_step(&mut self) -> Task<Message> {
@@ -183,36 +229,7 @@ impl Signex {
         job: StepJob,
         target: StepTarget,
     ) -> Task<Message> {
-        let cancel = Arc::new(AtomicBool::new(false));
-        self.ui_state.board_output.step_export = Some(StepExportRun {
-            board: board.clone(),
-            path: path.clone(),
-            cancel: cancel.clone(),
-            percent: 0,
-            target,
-        });
-        let stream = iced::stream::channel(PROGRESS_QUEUE, async move |mut out| {
-            let progress = out.clone();
-            let worker = crate::io_ports::worker::run_job(move || {
-                let mut watch = StepWatch {
-                    cancel,
-                    progress,
-                    last: None,
-                };
-                make_board_step(job, &mut watch)
-            });
-            let built = worker
-                .await
-                .unwrap_or_else(|e| Err(format!("the STEP build stopped: {e}")));
-            out.send(Message::from(BoardOutputMsg::StepBuilt {
-                board,
-                path,
-                built,
-            }))
-            .await
-            .ignore("the runtime stopped listening; nothing is left to tell");
-        });
-        Task::run(stream, |message| message)
+        start_board_step(self, board, path, job, target)
     }
 
     /// The export in flight reached `percent`.
@@ -364,10 +381,7 @@ impl Signex {
 
     /// The export made no file: refuse the command that asked, if one did.
     fn end_step_target(&mut self, target: StepTarget, reason: Translatable) -> Task<Message> {
-        match target {
-            StepTarget::Picked(_) => Task::none(),
-            StepTarget::Command { owed, .. } => self.refuse_owed_export(*owed, reason),
-        }
+        end_step_target(self, target, reason)
     }
 
     /// Ends the export in flight for `path` and returns it.

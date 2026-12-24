@@ -41,7 +41,7 @@ impl Signex {
 
     /// Whether a run of `project` may still write.
     pub(crate) fn has_writing_runs(&self, project: ProjectId) -> bool {
-        self.output_jobs().runs.writing(project).next().is_some()
+        has_writing_runs(self, project)
     }
 
     /// Hold `release` until the last writing run of `project` ended and
@@ -81,6 +81,10 @@ fn admit_closing_runs(app: &mut Signex, project: ProjectId) {
             run.admitted_at_close = Some(admitted);
         }
     }
+}
+
+fn has_writing_runs(app: &Signex, project: ProjectId) -> bool {
+    app.output_jobs().runs.writing(project).next().is_some()
 }
 
 fn hold_release_for_runs(

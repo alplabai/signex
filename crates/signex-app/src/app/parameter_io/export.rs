@@ -10,6 +10,29 @@ use super::{ParameterIoMsg, file_name};
 use crate::app::contracts::ParameterScope;
 use crate::app::{Message, Signex};
 
+fn write_parameters(
+    app: &mut Signex,
+    sheet: PathBuf,
+    all_sheets: Option<usize>,
+    path: crate::io_ports::SavePick,
+    bytes: Vec<u8>,
+) -> Task<Message> {
+    let file = app.admit_picked_file(&path);
+    let path = path.into_path();
+    Task::perform(
+        crate::app::path_op_jobs::run_blocking(move || file.write(&bytes)),
+        move |written| {
+            ParameterIoMsg::Exported {
+                sheet,
+                all_sheets,
+                path,
+                result: written.and_then(std::convert::identity),
+            }
+            .into()
+        },
+    )
+}
+
 impl Signex {
     /// The file Export… writes: the parts of the sheets the Parameter
     /// Manager lists (the active one, or every listed one with All sheets,
@@ -81,20 +104,7 @@ impl Signex {
         path: crate::io_ports::SavePick,
         bytes: Vec<u8>,
     ) -> Task<Message> {
-        let file = self.admit_picked_file(&path);
-        let path = path.into_path();
-        Task::perform(
-            crate::app::path_op_jobs::run_blocking(move || file.write(&bytes)),
-            move |written| {
-                ParameterIoMsg::Exported {
-                    sheet,
-                    all_sheets,
-                    path,
-                    result: written.and_then(std::convert::identity),
-                }
-                .into()
-            },
-        )
+        write_parameters(self, sheet, all_sheets, path, bytes)
     }
 
     /// Say in Messages where the file of `sheet` (or of `all_sheets`

@@ -28,12 +28,7 @@ impl Signex {
         what: &'static str,
         files: Vec<ExportedFile>,
     ) -> Task<Message> {
-        let folder = target.folder();
-        if self.refuse_with_notice_while_project_moves(folder, "export to", ErrorNotice::export) {
-            return Task::none();
-        }
-        self.land_folder_files(target, what, files)
-            .then(|outcomes| Task::batch(outcomes.into_iter().map(reported)))
+        write_folder_files(self, target, what, files)
     }
 
     /// [`Self::write_folder_files`] for a command, with one file or more:
@@ -47,16 +42,7 @@ impl Signex {
         what: &'static str,
         files: Vec<ExportedFile>,
     ) -> Task<Message> {
-        self.land_folder_files(target, what, files)
-            .then(move |mut outcomes| {
-                let failed = outcomes.iter().position(|file| file.result.is_err());
-                let decisive = failed.or(outcomes.len().checked_sub(1));
-                let Some(decisive) = decisive.map(|at| outcomes.remove(at)) else {
-                    return Task::none();
-                };
-                Task::batch(outcomes.into_iter().map(reported))
-                    .chain(Task::done(owed.clone().settled(decisive)))
-            })
+        write_owed_folder(self, owed, target, what, files)
     }
 
     /// Write `files` into `target` off the UI thread: what came of each.
@@ -87,6 +73,39 @@ impl Signex {
             |outcomes| outcomes,
         )
     }
+}
+
+fn write_folder_files(
+    app: &mut Signex,
+    target: FolderTarget,
+    what: &'static str,
+    files: Vec<ExportedFile>,
+) -> Task<Message> {
+    let folder = target.folder();
+    if app.refuse_with_notice_while_project_moves(folder, "export to", ErrorNotice::export) {
+        return Task::none();
+    }
+    app.land_folder_files(target, what, files)
+        .then(|outcomes| Task::batch(outcomes.into_iter().map(reported)))
+}
+
+fn write_owed_folder(
+    app: &mut Signex,
+    owed: OwedExport,
+    target: FolderTarget,
+    what: &'static str,
+    files: Vec<ExportedFile>,
+) -> Task<Message> {
+    app.land_folder_files(target, what, files)
+        .then(move |mut outcomes| {
+            let failed = outcomes.iter().position(|file| file.result.is_err());
+            let decisive = failed.or(outcomes.len().checked_sub(1));
+            let Some(decisive) = decisive.map(|at| outcomes.remove(at)) else {
+                return Task::none();
+            };
+            Task::batch(outcomes.into_iter().map(reported))
+                .chain(Task::done(owed.clone().settled(decisive)))
+        })
 }
 
 fn reported(outcome: ExportWriteOutcome) -> Task<Message> {

@@ -357,13 +357,7 @@ impl Signex {
         target: CommandTarget,
         made: MadeFile,
     ) -> Task<Message> {
-        self.begin_project_write(&target.path);
-        let notes = ExportNotes {
-            success_log: made.success_log,
-            advisory: None,
-            warnings: made.warnings,
-        };
-        write_export_task(target, made.bytes, made.what, notes)
+        write_to_command_target(self, target, made)
     }
 
     /// [`export_pdf_task`] to the picked `path`, refused like
@@ -386,10 +380,7 @@ impl Signex {
         path: PathBuf,
         rule: WriteRule,
     ) -> Task<Message> {
-        self.begin_project_write(&path);
-        let images = self.export_image_reads(&job.ctx);
-        let target = CommandTarget::of(self, waiting, path, rule);
-        export_pdf_task(job, PdfTarget::Command(target), images)
+        export_command_pdf(self, waiting, job, path, rule)
     }
 
     /// An export failed for real (building or writing the file): the notice
@@ -440,6 +431,33 @@ fn write_export(
         file.write(&bytes)
             .map_err(|why| not_written(why, what, &path))
     })
+}
+
+fn write_to_command_target(
+    app: &mut Signex,
+    target: CommandTarget,
+    made: MadeFile,
+) -> Task<Message> {
+    app.begin_project_write(&target.path);
+    let notes = ExportNotes {
+        success_log: made.success_log,
+        advisory: None,
+        warnings: made.warnings,
+    };
+    write_export_task(target, made.bytes, made.what, notes)
+}
+
+fn export_command_pdf(
+    app: &mut Signex,
+    waiting: &WaitingCommand,
+    job: PdfJob,
+    path: PathBuf,
+    rule: WriteRule,
+) -> Task<Message> {
+    app.begin_project_write(&path);
+    let images = app.export_image_reads(&job.ctx);
+    let target = CommandTarget::of(app, waiting, path, rule);
+    export_pdf_task(job, PdfTarget::Command(target), images)
 }
 
 fn write_command_export(

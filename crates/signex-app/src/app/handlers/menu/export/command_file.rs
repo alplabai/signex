@@ -76,6 +76,47 @@ pub(super) fn settling(task: Task<Message>, owed: OwedExport) -> Task<Message> {
     })
 }
 
+fn owe_export(
+    app: &mut Signex,
+    id: &'static str,
+    args: &CommandArgs,
+    document: &Path,
+    answer: Value,
+) -> (OwedExport, CommandOutcome) {
+    let command = AppCommandId::new(id).expect("a catalog id is valid");
+    let waiting = app.wait_for_command(&command, args);
+    let ticket = waiting.ticket;
+    let owed = OwedExport {
+        waiting,
+        document: document.to_path_buf(),
+        answer,
+    };
+    (owed, CommandOutcome::Deferred { ticket })
+}
+
+fn write_owed_export(app: &mut Signex, owed: OwedExport, file: CommandFile) -> Task<Message> {
+    let task = app.write_command_export(&owed.waiting, file);
+    settling(task, owed)
+}
+
+fn write_owed_to(
+    app: &mut Signex,
+    owed: OwedExport,
+    target: CommandTarget,
+    made: MadeFile,
+) -> Task<Message> {
+    settling(app.write_to_command_target(target, made), owed)
+}
+
+fn refuse_owed_export(app: &mut Signex, owed: OwedExport, reason: Translatable) -> Task<Message> {
+    let OwedExport {
+        waiting, document, ..
+    } = owed;
+    app.finish_completed_command(waiting, &document, move |_| CommandOutcome::Disabled {
+        reason,
+    })
+}
+
 impl Signex {
     /// Defer the command `id` until its export of `document` is written:
     /// what is owed, and the outcome to return now.
@@ -86,15 +127,7 @@ impl Signex {
         document: &Path,
         answer: Value,
     ) -> (OwedExport, CommandOutcome) {
-        let command = AppCommandId::new(id).expect("a catalog id is valid");
-        let waiting = self.wait_for_command(&command, args);
-        let ticket = waiting.ticket;
-        let owed = OwedExport {
-            waiting,
-            document: document.to_path_buf(),
-            answer,
-        };
-        (owed, CommandOutcome::Deferred { ticket })
+        owe_export(self, id, args, document, answer)
     }
 
     /// Write `file` off the UI thread, then settle `owed`. The caller has
@@ -104,8 +137,7 @@ impl Signex {
         owed: OwedExport,
         file: CommandFile,
     ) -> Task<Message> {
-        let task = self.write_command_export(&owed.waiting, file);
-        settling(task, owed)
+        write_owed_export(self, owed, file)
     }
 
     /// [`Self::write_owed_export`] of `made` to the `target` decided when
@@ -116,7 +148,7 @@ impl Signex {
         target: CommandTarget,
         made: MadeFile,
     ) -> Task<Message> {
-        settling(self.write_to_command_target(target, made), owed)
+        write_owed_to(self, owed, target, made)
     }
 
     /// The export ended without a file: refuse its command for `reason`.
@@ -125,12 +157,7 @@ impl Signex {
         owed: OwedExport,
         reason: Translatable,
     ) -> Task<Message> {
-        let OwedExport {
-            waiting, document, ..
-        } = owed;
-        self.finish_completed_command(waiting, &document, move |_| CommandOutcome::Disabled {
-            reason,
-        })
+        refuse_owed_export(self, owed, reason)
     }
 
     /// A command's file was written, or not: the export's Messages lines,

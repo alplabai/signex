@@ -227,6 +227,11 @@ impl std::fmt::Display for HeadlessBootError {
 
 impl std::error::Error for HeadlessBootError {}
 
+#[cfg(any(test, feature = "__internal_tests"))]
+fn answer_window_dialogs(app: &mut Signex, answers: crate::io_ports::HeadlessAnswers) {
+    app.ui_state.io = crate::io_ports::IoPorts::headless(answers);
+}
+
 impl Signex {
     /// Boot for a headless run, opening `paths` like a command-line launch
     /// and checking a project that stores no rules with `rules`, standing in
@@ -261,7 +266,7 @@ impl Signex {
     /// written. [`Self::configure_headless`] narrows that person too.
     #[cfg(any(test, feature = "__internal_tests"))]
     pub fn answer_window_dialogs(&mut self, answers: crate::io_ports::HeadlessAnswers) {
-        self.ui_state.io = crate::io_ports::IoPorts::headless(answers);
+        answer_window_dialogs(self, answers)
     }
 
     /// The configurator's step for the host clock: a test pins it here

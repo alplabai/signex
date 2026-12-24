@@ -100,12 +100,16 @@ impl Signex {
     /// Admit the window's person's one export into the folder they picked.
     /// The grant needs the folder dialog's own answer.
     pub(crate) fn admit_picked_folder(&self, pick: FolderPick) -> FolderTarget {
-        let grant = grant_picked_folder(self, &pick);
-        FolderTarget::Picked(PickedFolder {
-            path: pick.into_path(),
-            grant,
-        })
+        admit_picked_folder(self, pick)
     }
+}
+
+fn admit_picked_folder(app: &Signex, pick: FolderPick) -> FolderTarget {
+    let grant = grant_picked_folder(app, &pick);
+    FolderTarget::Picked(PickedFolder {
+        path: pick.into_path(),
+        grant,
+    })
 }
 
 fn grant_picked_folder(app: &Signex, folder: &Path) -> Result<Box<FolderGrant>, String> {

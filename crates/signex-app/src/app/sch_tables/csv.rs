@@ -90,6 +90,24 @@ fn read_csv(path: &std::path::Path) -> Result<(Vec<String>, Vec<Vec<String>>), S
     imported_table(&text)
 }
 
+fn csv_export_picked(
+    app: &mut Signex,
+    path: crate::io_ports::SavePick,
+    text: String,
+) -> Task<Message> {
+    let file = app.admit_picked_file(&path);
+    let path = path.into_path();
+    Task::perform(
+        crate::app::path_op_jobs::run_blocking(move || file.write(text.as_bytes())),
+        move |written| {
+            Message::from(TablesMsg::CsvExported {
+                path,
+                result: written.and_then(std::convert::identity),
+            })
+        },
+    )
+}
+
 impl Signex {
     /// The selected typed table on the active sheet, by id.
     fn typed_table(&self, id: uuid::Uuid) -> Option<SchTable> {
@@ -202,17 +220,7 @@ impl Signex {
         path: crate::io_ports::SavePick,
         text: String,
     ) -> Task<Message> {
-        let file = self.admit_picked_file(&path);
-        let path = path.into_path();
-        Task::perform(
-            crate::app::path_op_jobs::run_blocking(move || file.write(text.as_bytes())),
-            move |written| {
-                Message::from(TablesMsg::CsvExported {
-                    path,
-                    result: written.and_then(std::convert::identity),
-                })
-            },
-        )
+        csv_export_picked(self, path, text)
     }
 
     pub(super) fn csv_exported(&mut self, path: &std::path::Path, result: Result<(), String>) {
