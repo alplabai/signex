@@ -87,7 +87,11 @@ fn attached(unit: &str) -> FootprintModel {
         .meshes
         .into_iter()
         .map(|mesh| ModelMesh {
-            positions: mesh.positions.chunks(3).map(|p| [p[0], p[1], p[2]]).collect(),
+            positions: mesh
+                .positions
+                .chunks(3)
+                .map(|p| [p[0], p[1], p[2]])
+                .collect(),
             triangles: mesh.indices.chunks(3).map(|t| [t[0], t[1], t[2]]).collect(),
             color: mesh.color,
         })

@@ -87,7 +87,10 @@ pub(super) fn face_length_factors(
             }
         }
     }
-    Ok(found.into_iter().map(|(face, (mm, _))| (face, mm)).collect())
+    Ok(found
+        .into_iter()
+        .map(|(face, (mm, _))| (face, mm))
+        .collect())
 }
 
 /// `points` (in a unit of `mm` mm) in mm; `None` when one leaves the f32
@@ -132,7 +135,11 @@ fn representation_refs(entity: &Entity) -> Option<Vec<u32>> {
 
 fn is_shape_representation(kind: &str) -> bool {
     const SUFFIX: &str = "SHAPE_REPRESENTATION";
-    let Some(end) = kind.len().checked_sub(SUFFIX.len()).and_then(|i| kind.get(i..)) else {
+    let Some(end) = kind
+        .len()
+        .checked_sub(SUFFIX.len())
+        .and_then(|i| kind.get(i..))
+    else {
         return false;
     };
     end.eq_ignore_ascii_case(SUFFIX)
@@ -257,8 +264,7 @@ fn measure_value(written: &str) -> Option<f64> {
     let number = if records.is_empty() {
         written
     } else {
-        part(&records, "LENGTH_MEASURE")
-            .or_else(|| part(&records, "POSITIVE_LENGTH_MEASURE"))?
+        part(&records, "LENGTH_MEASURE").or_else(|| part(&records, "POSITIVE_LENGTH_MEASURE"))?
     };
     number
         .trim()
