@@ -10,6 +10,7 @@ use iced::Task;
 use signex_types::output_job::OutputJob;
 
 use super::document::JobDocMsg;
+use super::draft_save::DraftSave;
 use super::file::read_output_job_hashed;
 use crate::app::state::ErrorNotice;
 use crate::app::{Message, Signex};
@@ -50,7 +51,7 @@ impl Signex {
     }
 
     /// The card's Overwrite for the Export Job at `path`: write its draft
-    /// without comparing. `None` when no draft of `path` is held.
+    /// over the version the refused save found. `None` when no draft of `path` is held.
     pub(crate) fn overwrite_output_job_at(&mut self, path: &Path) -> Option<Task<Message>> {
         overwrite_output_job_at(self, path)
     }
@@ -97,18 +98,19 @@ fn start_disk_card_recheck(app: &mut Signex) -> Task<Message> {
         return Task::none();
     }
     let Some(baseline) = app.document_state.document_saves.baseline(&path) else {
-        // A save without a baseline compares nothing, so no refusal holds.
-        app.document_view.drop_queued_disk_cards(&path);
+        // Nothing to compare with: the save found a file no read or save of
+        // the draft put there, so the card shows as it was.
+        if let Some(due) = app.document_view.disk_card_recheck.take() {
+            app.document_view.raise_or_queue_notice(due.notice);
+        }
         return Task::none();
     };
     if let Some(due) = app.document_view.disk_card_recheck.as_mut() {
         due.reading = true;
     }
     let reading = path.clone();
-    let lock = app.output_jobs().file_lock.clone();
     Task::perform(
         crate::io_ports::worker::run_job(move || {
-            let _held = lock.hold();
             crate::persist::drift_from(&reading, &[baseline]).map_err(|e| e.to_string())
         }),
         move |result| {
@@ -164,7 +166,11 @@ fn overwrite_output_job_at(app: &mut Signex, path: &Path) -> Option<Task<Message
         "Export Job {}: overwriting the file as the user chose",
         file_name(path)
     ));
-    Some(app.write_job_draft_for(path, Vec::new(), true))
+    let save = DraftSave {
+        overwrite: true,
+        ..DraftSave::asked_by(app.asking_subject())
+    };
+    Some(app.write_job_draft_for(path, save))
 }
 
 fn reload_output_job_at(app: &mut Signex, path: &Path) -> Option<Task<Message>> {
@@ -178,10 +184,8 @@ fn reload_output_job_at(app: &mut Signex, path: &Path) -> Option<Task<Message>> 
     }
     let reading = path.to_path_buf();
     let path = path.to_path_buf();
-    let lock = app.output_jobs().file_lock.clone();
     Some(Task::perform(
         crate::io_ports::worker::run_job(move || {
-            let _held = lock.hold();
             read_output_job_hashed(&reading).map_err(|e| e.to_string())
         }),
         move |result| {

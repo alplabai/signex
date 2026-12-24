@@ -15,7 +15,6 @@ use signex_types::schematic::{
 };
 
 use super::TablesMsg;
-use crate::app::handlers::document_files::asking_subject;
 use crate::app::handlers::document_files::store_create::{CreatePlace, Creation, NotCreated};
 use crate::app::{Message, ProjectMsg, Signex};
 
@@ -127,7 +126,7 @@ fn create_contents(
 ) -> Task<Message> {
     let path = place.file.clone();
     let target = path.clone();
-    let asked_by = asking_subject(app);
+    let asked_by = app.asking_subject();
     Creation::new(
         place,
         asked_by,

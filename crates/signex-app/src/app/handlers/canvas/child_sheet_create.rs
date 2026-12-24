@@ -17,7 +17,6 @@ use super::child_sheet_path::{
     escapes_through_symlink, reference_from, relative_within, resolve_new_sheet_path,
 };
 use crate::app::contracts::CreateChildSheetConfirmState;
-use crate::app::handlers::document_files::asking_subject;
 use crate::app::handlers::document_files::store_create::{CreatePlace, Creation};
 use crate::app::state::{NoticeAction, ProjectId, untranslated};
 use add_io::ChildSheetWriteError;
@@ -438,7 +437,7 @@ fn create_child_through_store(app: &mut Signex, plan: ChildSheetPlan) -> Task<Me
         beside: parent.clone(),
     };
     let target = path.clone();
-    let asked_by = asking_subject(app);
+    let asked_by = app.asking_subject();
     Creation::new(
         place,
         asked_by,

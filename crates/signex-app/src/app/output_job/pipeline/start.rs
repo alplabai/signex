@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use iced::Task;
+use signex_commands::admission::Subject;
 use signex_types::output_job::{
     OutputJob, RunRequest, RunTrigger, expand_naming, folder_below, is_plain_name,
     release_folder_name,
@@ -26,6 +27,8 @@ pub struct StartRun {
     pub(crate) job_path: PathBuf,
     pub(crate) job: OutputJob,
     pub(crate) ask: RunAsk,
+    /// Who the run is for: its history record is written as this subject.
+    pub(crate) asked_by: Subject,
     pub(crate) trigger: RunTrigger,
     pub(crate) waiting: Option<WaitingCommand>,
 }
@@ -217,6 +220,7 @@ fn prepare_job_run(app: &mut Signex, start: &StartRun) -> Result<JobRun, String>
         work: build.work.into_iter().map(Some).collect(),
         built: Vec::new(),
         checks_job,
+        asked_by: start.asked_by.clone(),
         waiting: None,
     })
 }

@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_io::{BindOutcome, BindRefusal};
 
-use super::asking_subject;
 use super::save_port_tests::{Scene, scene, unbound_scene};
 use super::save_unbound_tests::refused_scene;
 use super::store_create::{CreatePlace, Creation, CreationFailed, NotCreated, StoreFiles};
@@ -52,7 +51,7 @@ fn create<T: Send + 'static>(
         file: s.dir.path().join("made.snxsch"),
         beside: s.sheet.clone(),
     };
-    let asked_by = asking_subject(&s.app);
+    let asked_by = s.app.asking_subject();
     let land = move |done: Result<T, CreationFailed>| {
         let done = done.map_err(|failed| failed.why);
         tell.send(done).expect("the test listens");

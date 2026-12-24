@@ -576,6 +576,7 @@ fn handle_document_saved(
         // removal below was registered with the quit barrier.
         recovery_hold: _recovery_hold,
     } = done;
+    let runs_for = asked_by.clone();
     let saved = crate::app::state::CommitBytes {
         bytes,
         sequence,
@@ -668,7 +669,7 @@ fn handle_document_saved(
     tasks.push(project_write);
     tasks.push(app.refresh_project_thumbnail(&path));
     // Export Job profiles that run on save (mockup row 114).
-    tasks.push(app.auto_runs_after_save(&path));
+    tasks.push(app.auto_runs_after_save(&path, runs_for));
     Task::batch(tasks)
 }
 

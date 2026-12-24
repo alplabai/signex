@@ -6,6 +6,8 @@ use signex_i18n::{I18n, Translatable, ids};
 use signex_types::block_diagram::{BlockDiagramError, DiagramFault};
 use uuid::Uuid;
 
+use crate::app::handlers::document_files::UnboundSave;
+
 /// One reason, with what it names.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Refusal {
@@ -37,6 +39,13 @@ pub(crate) enum Refusal {
     Unwritable {
         file: String,
         reason: String,
+    },
+    /// The file's folder is not bound for writing; its card offers the way
+    /// out.
+    Unbound(Box<UnboundSave>),
+    /// The save was refused before it began, in its own whole sentence.
+    NotSaved {
+        line: String,
     },
     NoProject,
     AlreadyOpen {
@@ -120,6 +129,8 @@ impl Refusal {
                     .arg("file", file.as_str())
                     .arg("reason", reason.as_str())
             }
+            R::Unbound(refused) => crate::app::state::untranslated(refused.to_string()),
+            R::NotSaved { line } => crate::app::state::untranslated(line.as_str()),
             R::NoProject => Translatable::new(ids::BLOCK_DIAGRAM_REFUSED_NO_PROJECT),
             R::AlreadyOpen { file } => Translatable::new(ids::BLOCK_DIAGRAM_REFUSED_ALREADY_OPEN)
                 .arg("file", file.as_str()),
@@ -163,6 +174,25 @@ impl Refusal {
     /// The message in en-US, for the log.
     pub(crate) fn english(&self) -> String {
         self.translatable().render(&I18n::en_us())
+    }
+
+    /// The refusal of a save the document store's route did not begin.
+    pub(crate) fn of_save(error: anyhow::Error) -> Self {
+        match UnboundSave::find(&error) {
+            Some(unbound) => Self::Unbound(Box::new(unbound.clone())),
+            None => Self::NotSaved {
+                line: format!("{error:#}"),
+            },
+        }
+    }
+
+    /// The refusal as a save's error; an unbound folder keeps its type, so
+    /// the card offers the way out.
+    pub(crate) fn into_save_error(self) -> anyhow::Error {
+        match self {
+            Self::Unbound(unbound) => anyhow::Error::new(*unbound),
+            other => anyhow::anyhow!(other.english()),
+        }
     }
 }
 

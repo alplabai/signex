@@ -4,7 +4,6 @@
 //! carries the project by id and looks it up again when it lands.
 
 use super::*;
-use crate::app::handlers::document_files::asking_subject;
 use crate::app::handlers::document_files::store_create::{CreatePlace, Creation};
 use crate::app::project_entry_disk::EntryPatch;
 use crate::app::state::ProjectId;
@@ -583,7 +582,7 @@ fn create_listed_through_store(
         beside: project_path.clone(),
     };
     let target = path.clone();
-    let asked_by = asking_subject(app);
+    let asked_by = app.asking_subject();
     Creation::new(
         place,
         asked_by,
@@ -912,7 +911,7 @@ fn copy_existing_through_store(
         file,
     };
     app.begin_project_write(&project_dir);
-    let asked_by = asking_subject(app);
+    let asked_by = app.asking_subject();
     Creation::new(
         place,
         asked_by,

@@ -10,7 +10,6 @@ use super::plan::{CopyPlan, plan_copy};
 use super::write::{CopyOutcome, write_copy, write_copy_by};
 use super::{SaveProjectAsMsg, SaveProjectAsState};
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
-use crate::app::handlers::document_files::asking_subject;
 use crate::app::handlers::document_files::new_project::project_file_in;
 use crate::app::handlers::document_files::store_create::{CreatePlace, Creation};
 use crate::app::new_project::{TargetProblem, TargetStatus, check_name, check_target};
@@ -49,7 +48,7 @@ fn write_the_copy(app: &mut Signex, plan: CopyPlan, project_path: PathBuf) -> Ta
         file: named,
         beside: plan.location.join(format!("{}.snxprj", plan.name)),
     };
-    let asked_by = asking_subject(app);
+    let asked_by = app.asking_subject();
     Creation::new(
         place,
         asked_by,

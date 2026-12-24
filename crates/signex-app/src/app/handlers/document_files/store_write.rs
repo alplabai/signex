@@ -25,7 +25,7 @@ const OUT_OF_OPENED_FOLDER: &str = " was not saved: it no longer lies inside the
 
 /// What a save expects to find at its file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum SaveExpect {
+pub(crate) enum SaveExpect {
     /// The version the document was loaded or last saved as; nothing, when
     /// none was ever recorded, so a file found there is never replaced
     /// unasked.
@@ -166,13 +166,19 @@ impl StoreWrite {
         Ok((found != expected).then_some((drift, found)))
     }
 
-    /// What the file holds now, read through the store.
+    /// The hash of what the file holds now.
     fn found(&self) -> Result<Option<ContentHash>, String> {
+        Ok(self.read_now()?.map(|bytes| ContentHash::of(&bytes)))
+    }
+
+    /// What the file holds now, read through the store; `None` when nothing
+    /// is there.
+    pub(super) fn read_now(&self) -> Result<Option<Vec<u8>>, String> {
         let issued = Effect::ReadDocument(self.key.clone())
             .issue(&self.admitted)
             .map_err(|refused| self.failed(&format!("it was not read: {refused:?}")))?;
         match perform_here(&self.ports, issued) {
-            Ok(EffectResult::ReadDocument(Ok(bytes))) => Ok(Some(ContentHash::of(&bytes))),
+            Ok(EffectResult::ReadDocument(Ok(bytes))) => Ok(Some(bytes)),
             Ok(EffectResult::ReadDocument(Err(Failure::NotFound))) => Ok(None),
             Ok(EffectResult::ReadDocument(Err(failure))) => Err(self.failure(&failure)),
             Ok(_) => Err(self.failed("the store answered something else")),
