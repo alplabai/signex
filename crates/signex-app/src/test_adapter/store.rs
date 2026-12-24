@@ -35,7 +35,12 @@ pub fn write_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
 pub fn record_saves(app: &mut Signex, writes: Arc<dyn DocumentWrites>) {
     let ports = native_ports()
         .with_document_store(Box::new(RecordingStore::new(writes)))
-        .with_store_roots(Box::new(AnyRoots::default()));
+        .wrap_store_roots(|native| {
+            Box::new(AnyRoots {
+                native,
+                last: Arc::default(),
+            })
+        });
     app.configure_ports(ports)
         .expect("the set has every required port");
     bind_open_documents(app);
@@ -188,30 +193,40 @@ fn path_of(key: &StoreKey) -> PathBuf {
     path
 }
 
-/// Binds any root and holds none.
-#[derive(Default)]
+/// Binds any root: natively where the native store can, so the other native
+/// ports reach it, else by name alone.
 struct AnyRoots {
-    last: AtomicU64,
+    native: Box<dyn StoreRoots>,
+    /// The highest epoch answered so far.
+    last: Arc<AtomicU64>,
 }
 
 impl AnyRoots {
-    fn bound(&self) -> BindOutcome {
-        BindOutcome::Bound {
-            epoch: BindEpoch::new(self.last.fetch_add(1, Ordering::Relaxed) + 1),
-        }
+    /// `reply`, with a refusal turned into a bind at an epoch of its own.
+    fn bound_anyway(&self, reply: Reply<BindOutcome>) -> Reply<BindOutcome> {
+        let last = Arc::clone(&self.last);
+        reply.map(move |outcome| {
+            if let BindOutcome::Bound { epoch } = outcome {
+                last.fetch_max(epoch.get(), Ordering::Relaxed);
+                return outcome;
+            }
+            BindOutcome::Bound {
+                epoch: BindEpoch::new(last.fetch_add(1, Ordering::Relaxed) + 1),
+            }
+        })
     }
 }
 
 impl StoreRoots for AnyRoots {
-    fn bind(&self, _scope: &EffectScope, _root: StoreKey, reply: Reply<BindOutcome>) {
-        reply.send(self.bound());
+    fn bind(&self, scope: &EffectScope, root: StoreKey, reply: Reply<BindOutcome>) {
+        self.native.bind(scope, root, self.bound_anyway(reply));
     }
 
-    fn release(&self, _scope: &EffectScope, _root: StoreKey, reply: Reply<bool>) {
-        reply.send(true);
+    fn release(&self, scope: &EffectScope, root: StoreKey, reply: Reply<bool>) {
+        self.native.release(scope, root, reply.map(|_| true));
     }
 
-    fn rebind(&self, _scope: &EffectScope, _: StoreKey, _: StoreKey, reply: Reply<BindOutcome>) {
-        reply.send(self.bound());
+    fn rebind(&self, scope: &EffectScope, from: StoreKey, to: StoreKey, reply: Reply<BindOutcome>) {
+        (self.native).rebind(scope, from, to, self.bound_anyway(reply));
     }
 }

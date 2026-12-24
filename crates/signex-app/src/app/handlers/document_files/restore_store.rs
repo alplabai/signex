@@ -6,7 +6,6 @@
 //! comes from the version read, not from a second read of the file.
 
 use std::path::Path;
-use std::time::Instant;
 
 use anyhow::{Context as _, Result};
 use iced::Task;
@@ -17,7 +16,7 @@ use super::save_port::{
     PortSaveMsg, StoreSave, UnboundSave, admit_replace, run_queued, written_by_the_store,
 };
 use super::store_write::{SaveExpect, StoreWrite};
-use crate::app::core::ports::effect::save_deadline;
+use crate::app::core::ports::effect::SAVE_OVERDUE_AFTER;
 use crate::app::document_read::ReadRequest;
 use crate::app::images::reencode::ReencodedWrite;
 use crate::app::restore_job::{EditStamp, RestoreFailure, RestoreKind, RestoredFile, Revision};
@@ -25,6 +24,7 @@ use crate::app::state::ErrorNotice;
 use crate::app::{Message, Signex};
 use crate::autosave::SaveHold;
 use crate::ignore::IgnoreResult as _;
+use crate::io_ports::TimeLimit;
 use crate::persist::{ContentHash, DocumentSaveJob, SaveClaim, SaveOutcome, SeenVersion};
 
 /// How a restore ended: as [`restore_finished`] takes it.
@@ -167,12 +167,13 @@ pub(super) fn begin_store_restore(
 
 /// The blocking half: a version that cannot be read or parsed writes nothing.
 fn restore_through(mut store: StoreWrite, revision: &Revision, job: DocumentSaveJob) -> Answer {
-    let restored = match revision.read() {
+    let version = (store.version_at(&revision.sha)).map_err(|why| revision.not_restored(why));
+    let restored = match version.and_then(|bytes| revision.parsed(bytes)) {
         Ok(restored) => restored,
         Err(failure) => return failure.into(),
     };
     // Reading the version took its own time: the write gets its full one.
-    store.deadline = save_deadline(Instant::now());
+    store.deadline = TimeLimit::starting(SAVE_OVERDUE_AFTER).ends_at();
     let end = store.run(ReencodedWrite::new(
         job.with_bytes(restored.bytes.to_vec()),
         None,

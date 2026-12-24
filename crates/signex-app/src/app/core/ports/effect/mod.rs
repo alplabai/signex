@@ -10,7 +10,7 @@
 use signex_commands::admission::RuleId;
 use signex_commands::capability::Capability;
 use std::fmt;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, ChangeOutcome, DocumentStore, DocumentWrite,
@@ -18,6 +18,7 @@ use signex_io::{
     JournalSink, Made, ProbeOutcome, ReadOutcome, Reply, StoreKey, StoreRoots, Unsupported,
     WriteOutcome,
 };
+use signex_vcs::{VersionHistory, VersionRead, VersionReadOutcome};
 
 use super::admission::{Admitted, BindCompletion, BindHolder, Purpose, effect_refusal};
 use crate::app::core::project_id::ProjectId;
@@ -28,14 +29,9 @@ pub(crate) use performer::{NotPerformed, Performer};
 
 /// How long a document save may go unanswered before the runner posts
 /// `Overdue` (write-ledger.md, Stage C; decided 2026-12-15, Hakan). A
-/// performer waits as long for any effect's answer.
+/// performer waits as long for any effect's answer. The caller starts the
+/// limit: the core never reads a clock (ADR-0006, S3).
 pub(crate) const SAVE_OVERDUE_AFTER: Duration = Duration::from_secs(30);
-
-/// The deadline of a save issued at `issued_at`. The caller passes the time
-/// in: the core never reads a clock (ADR-0006, S3).
-pub(crate) fn save_deadline(issued_at: Instant) -> Instant {
-    issued_at + SAVE_OVERDUE_AFTER
-}
 
 /// One IO request the core hands its caller's effect runner.
 pub(crate) enum Effect {
@@ -43,6 +39,8 @@ pub(crate) enum Effect {
     WriteDocument(DocumentWrite),
     /// Read the whole document at a key.
     ReadDocument(StoreKey),
+    /// Read a document as a past revision held it.
+    ReadVersion(VersionRead),
     /// Make one folder for new documents, in a folder that is there.
     MakeDocumentFolder(StoreKey),
     /// Take back a document or folder the same creation made.
@@ -82,6 +80,8 @@ pub(crate) enum EffectResult {
     WriteDocument(WriteOutcome),
     /// A document read's bytes, or why the store could not read them.
     ReadDocument(ReadOutcome),
+    /// A document's bytes at a past revision, or why they could not be read.
+    VersionRead(VersionReadOutcome),
     /// Whether a document folder was made, or a creation taken back.
     DocumentsChanged(ChangeOutcome),
     /// An output written or its folder made, or why not.
@@ -136,6 +136,7 @@ pub struct PortSet {
     artifact_sink: Option<Box<dyn ArtifactSink>>,
     journal_sink: Option<Box<dyn JournalSink>>,
     journal_reader: Option<Box<dyn JournalReader>>,
+    version_history: Option<Box<dyn VersionHistory>>,
 }
 
 impl PortSet {
@@ -185,11 +186,34 @@ impl PortSet {
         }
     }
 
+    /// The set with its root store handed to `wrap`, for the test adapter,
+    /// which also binds folders that are not there.
+    #[cfg(any(test, feature = "__internal_tests"))]
+    #[must_use]
+    pub(crate) fn wrap_store_roots(
+        self,
+        wrap: impl FnOnce(Box<dyn StoreRoots>) -> Box<dyn StoreRoots>,
+    ) -> Self {
+        Self {
+            store_roots: self.store_roots.map(wrap),
+            ..self
+        }
+    }
+
     /// The optional `ArtifactSink` (ADR-0006, port table: "Required: no").
     #[must_use]
     pub fn with_artifact_sink(self, sink: Box<dyn ArtifactSink>) -> Self {
         Self {
             artifact_sink: Some(sink),
+            ..self
+        }
+    }
+
+    /// The optional `VersionHistory` (ADR-0006, port table: "Required: no").
+    #[must_use]
+    pub fn with_version_history(self, history: Box<dyn VersionHistory>) -> Self {
+        Self {
+            version_history: Some(history),
             ..self
         }
     }
@@ -205,6 +229,7 @@ pub(crate) struct InstalledPorts {
     artifact_sink: Option<Box<dyn ArtifactSink>>,
     journal_sink: Box<dyn JournalSink>,
     journal_reader: Box<dyn JournalReader>,
+    version_history: Option<Box<dyn VersionHistory>>,
     #[cfg(test)]
     probe: Option<Box<dyn tests::ProbePort>>,
 }
@@ -218,6 +243,7 @@ impl InstalledPorts {
             artifact_sink,
             journal_sink,
             journal_reader,
+            version_history,
         } = set;
         Ok(Self {
             document_store: document_store.ok_or(MissingPort(RequiredPort::DocumentStore))?,
@@ -225,6 +251,7 @@ impl InstalledPorts {
             journal_sink: journal_sink.ok_or(MissingPort(RequiredPort::JournalSink))?,
             journal_reader: journal_reader.ok_or(MissingPort(RequiredPort::JournalReader))?,
             artifact_sink,
+            version_history,
             #[cfg(test)]
             probe: None,
         })
@@ -282,6 +309,7 @@ impl Effect {
             Self::WriteArtifact(_) | Self::MakeArtifactFolder(_) => Capability::Export,
             // A read; holding a folder open reads and writes nothing.
             Self::ReadDocument(_)
+            | Self::ReadVersion(_)
             | Self::ReadJournal(_)
             | Self::ProbeArtifact(_)
             | Self::BindRoot { .. }
@@ -306,6 +334,7 @@ impl Effect {
             Self::ReadJournal(_) => Purpose::JournalRead,
             Self::WriteDocument(_)
             | Self::ReadDocument(_)
+            | Self::ReadVersion(_)
             | Self::MakeDocumentFolder(_)
             | Self::TakeBack(_)
             | Self::WriteArtifact(_)
@@ -320,6 +349,7 @@ impl Effect {
     fn keys(&self) -> Vec<&StoreKey> {
         match self {
             Self::WriteDocument(write) => vec![&write.key],
+            Self::ReadVersion(read) => vec![&read.document],
             Self::WriteArtifact(write) => vec![&write.key],
             Self::AppendJournal(append) => vec![&append.project],
             Self::ReadJournal(read) => vec![&read.project],
@@ -385,6 +415,10 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
                 .document_store
                 .read(scope, key, reply.map(EffectResult::ReadDocument));
         }
+        Effect::ReadVersion(read) => match &ports.version_history {
+            Some(history) => history.read(scope, read, reply.map(EffectResult::VersionRead)),
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
         Effect::MakeDocumentFolder(folder) => {
             ports.document_store.make_folder(
                 scope,

@@ -6597,6 +6597,7 @@ dependencies = [
  "signex-req",
  "signex-sketch",
  "signex-types",
+ "signex-vcs",
  "signex-wavedrom",
  "signex-widgets",
  "tempfile",
@@ -6880,8 +6881,10 @@ dependencies = [
 name = "signex-io-native"
 version = "26.12.1"
 dependencies = [
+ "git2",
  "signex-io",
  "signex-io-platform-fs",
+ "signex-vcs",
  "tempfile",
  "tracing",
 ]
@@ -7086,6 +7089,13 @@ dependencies = [
  "tracing",
  "unicode-normalization",
  "uuid",
+]
+
+[[package]]
+name = "signex-vcs"
+version = "26.12.1"
+dependencies = [
+ "signex-io",
 ]
 
 [[package]]

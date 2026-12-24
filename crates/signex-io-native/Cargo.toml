@@ -17,6 +17,9 @@ signex-io.workspace = true
 # The handle-based confined file access, the io-block adapters share
 # (ADR-0006, "Where the adapters live"; decided 2026-12-17, Hakan).
 signex-io-platform-fs.workspace = true
+# The version-history contract, and git, which its history is read from.
+signex-vcs.workspace = true
+git2 = { workspace = true }
 # An IO crate logs what it cannot return: cleanup that failed after a write
 # landed (ADR-0006 N13: only shells and IO crates log).
 tracing = { workspace = true }

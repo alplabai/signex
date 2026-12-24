@@ -100,15 +100,37 @@ pub struct Revision {
 
 impl Revision {
     fn repository(&self) -> Result<LocalGitProjectAdapter, RestoreFailure> {
-        LocalGitProjectAdapter::open_or_init(self.project_root.clone()).map_err(|e| {
-            RestoreFailure::NotRestored(format!(
-                "Could not open the version-control repository at {}: {e}",
-                self.project_root.display()
-            ))
+        let adapter =
+            signex_library::adapters::local_git_project::LocalGitProjectAdapter::open_or_init(
+                self.project_root.clone(),
+            )
+            .map_err(|e| {
+                RestoreFailure::NotRestored(format!(
+                    "Could not open the version-control repository at {}: {e}",
+                    self.project_root.display()
+                ))
+            })?;
+        Ok(adapter)
+    }
+
+    /// Write the version back through the library's own writer; its bytes.
+    fn write_back(&self, adapter: &LocalGitProjectAdapter) -> Result<Vec<u8>, RestoreFailure> {
+        let bytes = adapter
+            .restore_at_from_sha(&self.rel_path, &self.sha)
+            .map_err(|e| self.not_restored(e))?;
+        Ok(bytes)
+    }
+
+    /// The restored file as it holds the version now, whose bytes are `bytes`.
+    fn reloaded(&self, bytes: Vec<u8>) -> Result<RestoredFile, RestoreFailure> {
+        let document = read_back(self.kind, &self.full_path)?;
+        Ok(RestoredFile {
+            document,
+            bytes: std::sync::Arc::new(bytes),
         })
     }
 
-    fn not_restored(&self, why: impl std::fmt::Display) -> RestoreFailure {
+    pub(crate) fn not_restored(&self, why: impl std::fmt::Display) -> RestoreFailure {
         RestoreFailure::NotRestored(format!(
             "Could not restore {} to {}: {why}",
             self.rel_path.display(),
@@ -116,13 +138,9 @@ impl Revision {
         ))
     }
 
-    /// The version's bytes and the sheet or board they hold; writes no file
-    /// of the project.
-    pub(crate) fn read(&self) -> Result<RestoredFile, RestoreFailure> {
-        let bytes = self
-            .repository()?
-            .bytes_at_from_sha(&self.rel_path, &self.sha)
-            .map_err(|e| self.not_restored(e))?;
+    /// The version's `bytes` and the document they hold; reads and writes no
+    /// file.
+    pub(crate) fn parsed(&self, bytes: Vec<u8>) -> Result<RestoredFile, RestoreFailure> {
         let document = std::str::from_utf8(&bytes)
             .map_err(unreadable)
             .and_then(|text| parse_text(self.kind, text, &self.full_path))
@@ -158,14 +176,8 @@ impl RestoreJob {
         // and put the pre-restore content back on disk; let it finish first
         // (same bounded wait as Save All).
         saves.wait();
-        let bytes = claim
-            .hold(|| adapter.restore_at_from_sha(&revision.rel_path, &revision.sha))
-            .map_err(|e| revision.not_restored(e))?;
-        let document = read_back(revision.kind, &revision.full_path)?;
-        Ok(Box::new(RestoredFile {
-            document,
-            bytes: std::sync::Arc::new(bytes),
-        }))
+        let bytes = claim.hold(|| revision.write_back(&adapter))?;
+        revision.reloaded(bytes).map(Box::new)
     }
 }
 

@@ -329,30 +329,6 @@ impl LocalGitProjectAdapter {
         rel_path: &Path,
         commit_oid: git2::Oid,
     ) -> Result<Vec<u8>, LibraryError> {
-        let content = self.bytes_at(rel_path, commit_oid)?;
-
-        let abs = self.project_root.join(rel_path);
-        let library = super::enclosing_library_file(&abs)
-            .filter(|library| library.starts_with(&self.project_root));
-        match library {
-            Some(library) => {
-                super::rewrite_file_under_library_lock(&library, &abs, &mut |_| {
-                    Ok(Some(content.clone()))
-                })?;
-            }
-            // A file restored in a folder that is gone is refused, not re-created
-            // (#1828); a symlinked document is written through (#1827).
-            None => {
-                signex_types::atomic_io::atomic_write_existing_dir(&abs, &content).map_err(|e| {
-                    LibraryError::Backend(format!("atomic write {}: {e}", abs.display()))
-                })?
-            }
-        }
-        Ok(content)
-    }
-
-    /// The bytes `rel_path` held at `commit_oid`; writes nothing.
-    fn bytes_at(&self, rel_path: &Path, commit_oid: git2::Oid) -> Result<Vec<u8>, LibraryError> {
         let repo = git2::Repository::open(&self.project_root)
             .map_err(|e| LibraryError::Backend(format!("git open: {e}")))?;
         let commit = repo
@@ -371,7 +347,26 @@ impl LocalGitProjectAdapter {
         let blob = repo
             .find_blob(entry.id())
             .map_err(|e| LibraryError::Backend(format!("git find blob: {e}")))?;
-        Ok(blob.content().to_vec())
+        let content = blob.content();
+
+        let abs = self.project_root.join(rel_path);
+        let library = super::enclosing_library_file(&abs)
+            .filter(|library| library.starts_with(&self.project_root));
+        match library {
+            Some(library) => {
+                super::rewrite_file_under_library_lock(&library, &abs, &mut |_| {
+                    Ok(Some(content.to_vec()))
+                })?;
+            }
+            // A file restored in a folder that is gone is refused, not re-created
+            // (#1828); a symlinked document is written through (#1827).
+            None => {
+                signex_types::atomic_io::atomic_write_existing_dir(&abs, content).map_err(|e| {
+                    LibraryError::Backend(format!("atomic write {}: {e}", abs.display()))
+                })?
+            }
+        }
+        Ok(content.to_vec())
     }
 
     /// Project root that this adapter manages.
@@ -385,13 +380,9 @@ impl LocalGitProjectAdapter {
     /// directly and just have the short/full SHA string from the
     /// History panel widget.
     pub fn restore_at_from_sha(&self, rel_path: &Path, sha: &str) -> Result<Vec<u8>, LibraryError> {
-        self.restore_at(rel_path, parse_sha(sha)?)
-    }
-
-    /// The bytes `rel_path` held at the commit `sha`, for a caller that
-    /// writes them itself; writes nothing.
-    pub fn bytes_at_from_sha(&self, rel_path: &Path, sha: &str) -> Result<Vec<u8>, LibraryError> {
-        self.bytes_at(rel_path, parse_sha(sha)?)
+        let oid = git2::Oid::from_str(sha)
+            .map_err(|e| LibraryError::Backend(format!("invalid sha `{sha}`: {e}")))?;
+        self.restore_at(rel_path, oid)
     }
 
     /// Bring the project's `.gitattributes` up to the v0.22 spec as a
@@ -414,10 +405,6 @@ impl LocalGitProjectAdapter {
         signex_types::project_vcs_files::ensure_gitattributes(&self.project_root, use_lfs)
             .map_err(|e| LibraryError::Backend(format!("write .gitattributes: {e}")))
     }
-}
-
-fn parse_sha(sha: &str) -> Result<git2::Oid, LibraryError> {
-    git2::Oid::from_str(sha).map_err(|e| LibraryError::Backend(format!("invalid sha `{sha}`: {e}")))
 }
 
 /// Diff-stat summary for one commit's touch on a single file.

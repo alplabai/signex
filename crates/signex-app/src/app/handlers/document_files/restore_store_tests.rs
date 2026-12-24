@@ -181,6 +181,23 @@ fn a_version_that_does_not_parse_is_not_restored() {
     assert!(h.s.app.document_view.error_notice.is_some(), "it is said");
 }
 
+/// A version the project's history does not hold is said, and nothing is
+/// written.
+#[test]
+fn a_version_the_history_does_not_hold_is_not_restored() {
+    let mut h = history();
+    let ours = open_bytes(&h);
+    h.sha = "1234567890123456789012345678901234567890".into();
+    restore(&mut h);
+
+    assert_eq!(h.s.writes(), 0, "the store was not asked to write");
+    assert_eq!(h.s.on_disk(), ours, "the file is untouched");
+    assert!(!h.s.is_dirty());
+    let card = h.s.app.document_view.error_notice.as_ref().expect("a card");
+    let said = format!("{card:?}");
+    assert!(said.contains("there is no such version"), "{said}");
+}
+
 /// Edits made while the restore runs stay open and unsaved.
 #[test]
 fn an_edit_during_a_store_restore_is_kept() {

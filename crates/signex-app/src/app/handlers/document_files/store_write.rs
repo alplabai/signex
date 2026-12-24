@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use signex_io::{DocumentWrite, Expect, Failure, StoreKey, VersionToken, WriteOutcome};
+use signex_vcs::{VersionFailure, VersionRead};
 
 use super::page_save::is_page_path;
 use crate::app::core::ports::admission::Admitted;
@@ -186,6 +187,25 @@ impl StoreWrite {
         }
     }
 
+    /// The file's bytes at `revision` of its project's history, read under
+    /// the write's own admission; else why not.
+    pub(super) fn version_at(&self, revision: &str) -> Result<Vec<u8>, String> {
+        let read = VersionRead {
+            document: self.key.clone(),
+            revision: revision.to_owned(),
+            deadline: self.deadline,
+        };
+        let issued = (Effect::ReadVersion(read).issue(&self.admitted))
+            .map_err(|refused| format!("it was not read: {refused}"))?;
+        match perform_here(&self.ports, issued) {
+            Ok(EffectResult::VersionRead(Ok(bytes))) => Ok(bytes),
+            Ok(EffectResult::VersionRead(Err(failure))) => Err(no_version(&failure)),
+            Ok(EffectResult::Unsupported(_)) => Err("no version history is installed".into()),
+            Ok(_) => Err("the version history answered something else".into()),
+            Err(no_answer) => Err(no_answer.to_string()),
+        }
+    }
+
     /// What the store's `answer` comes to.
     fn landing(&self, answer: Result<EffectResult, NoEffectAnswer>) -> Landing {
         let outcome = match answer {
@@ -249,6 +269,22 @@ impl StoreWrite {
 
     pub(super) fn failed(&self, why: &str) -> String {
         write_failed(&self.path, why)
+    }
+}
+
+/// Why a version could not be read.
+fn no_version(failure: &VersionFailure) -> String {
+    match failure {
+        VersionFailure::NoHistory(why) => {
+            format!("the project folder has no version history that opens ({why})")
+        }
+        VersionFailure::UnknownRevision(why) => format!("there is no such version ({why})"),
+        VersionFailure::NotInRevision => "the file is not in that version".into(),
+        VersionFailure::Store(failure) => {
+            let unnamed = "the version could not be read";
+            crate::app::store_failure::failure_text(failure, "the project folder", unnamed)
+        }
+        _ => "the version could not be read".into(),
     }
 }
 

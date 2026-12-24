@@ -19,7 +19,7 @@ use signex_io::{
 };
 use signex_io_native::{
     NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink, NativeRoots,
-    ScopedFs,
+    NativeVersionHistory, ScopedFs,
 };
 
 use super::save_port::PortSaveMsg;
@@ -164,6 +164,7 @@ pub(super) fn watched_ports(watch: &Arc<Watch>) -> PortSet {
         .with_artifact_sink(Box::new(NativeArtifactSink::new(Arc::clone(&held))))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
         .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))
+        .with_version_history(Box::new(NativeVersionHistory::new(Arc::clone(&held))))
         .with_store_roots(Box::new(NativeRoots::new(held)))
 }
 

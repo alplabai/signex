@@ -13,7 +13,7 @@ use signex_io::{
 
 use super::{
     Effect, EffectResult, InstalledPorts, IssueRefused, MissingPort, NotPerformed, Performer,
-    PortSet, RequiredPort, SAVE_OVERDUE_AFTER, perform, save_deadline,
+    PortSet, RequiredPort, SAVE_OVERDUE_AFTER, perform,
 };
 use crate::app::core::ports::admission::{Admitted, BindCompletion, BindHolder, EffectTarget};
 use crate::app::core::project_id::ProjectId;
@@ -211,6 +211,7 @@ enum Seen {
     Placed(ProbeOutcome),
     Journaled(signex_io::JournalOutcome),
     JournalRead(signex_io::JournalReadOutcome),
+    Version(signex_vcs::VersionReadOutcome),
     Lost,
 }
 
@@ -254,7 +255,7 @@ fn document_write(now: Instant) -> DocumentWrite {
         key,
         bytes: b"sheet".to_vec(),
         expect: Expect::Version(VersionToken::new(*b"v1")),
-        deadline: save_deadline(now),
+        deadline: now + SAVE_OVERDUE_AFTER,
     }
 }
 
@@ -273,6 +274,7 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             Ok(EffectResult::ArtifactProbed(outcome)) => Seen::Placed(outcome),
             Ok(EffectResult::JournalAppended(outcome)) => Seen::Journaled(outcome),
             Ok(EffectResult::JournalRead(outcome)) => Seen::JournalRead(outcome),
+            Ok(EffectResult::VersionRead(outcome)) => Seen::Version(outcome),
             Err(Lost) => Seen::Lost,
         };
         sink.lock().expect("seen lock").push(seen);
@@ -650,16 +652,6 @@ impl DocumentStore for KeepingStore {
 // The checks below need the time a save was issued. The core reads no clock,
 // so each takes it as `now` and `app/effect_clock_tests.rs`, outside the core,
 // runs it with the time, as the effect runner will (write-ledger.md, B4).
-
-/// write-ledger.md, Stage C: a save is `Overdue` 30 seconds after the time
-/// the caller passed in.
-pub(crate) fn a_save_deadline_is_thirty_seconds_after_the_given_time(issued_at: Instant) {
-    assert_eq!(SAVE_OVERDUE_AFTER, std::time::Duration::from_secs(30));
-    assert_eq!(
-        save_deadline(issued_at).duration_since(issued_at),
-        SAVE_OVERDUE_AFTER
-    );
-}
 
 /// The store gets the stamped scope and the write as issued, and its answer
 /// is the effect's one completion.
