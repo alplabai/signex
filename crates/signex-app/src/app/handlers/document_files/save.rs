@@ -183,7 +183,9 @@ impl Signex {
     /// Start the write of the document at `path`, by the kind that holds it
     /// (a sheet, a symbol or footprint draft, a diagram, a project file), without
     /// asking which tab is active (#2172). Like Save All's per-file write,
-    /// but a sheet also keeps the case-variant guard of Ctrl+S.
+    /// but a sheet also keeps the case-variant guard of Ctrl+S, and is saved
+    /// as the subject of the command running now (the window's person, or
+    /// the agent of the socket or a headless run).
     pub(crate) fn begin_document_path_save(
         &mut self,
         path: &std::path::Path,
@@ -603,10 +605,16 @@ fn begin_document_path_save(
         return Ok(app.write_output_job_draft(path, None));
     }
     match app.document_state.document_key_for_path(path) {
-        Some(DocumentKey::Schematic(_)) => match app.guard_spelling_save(path, None)? {
-            super::dir_case::SaveGuard::Clear => app.begin_schematic_save(path.to_path_buf(), None),
-            super::dir_case::SaveGuard::Waiting(probe) => Ok(probe),
-        },
+        Some(DocumentKey::Schematic(_)) => {
+            // The command's own subject: a save keeps its asking subject.
+            let asked_by = app.subject_of(&app.agent.origin);
+            match app.guard_spelling_save(path, Some(asked_by.clone()))? {
+                super::dir_case::SaveGuard::Clear => {
+                    app.begin_schematic_save_asked(path.to_path_buf(), asked_by)
+                }
+                super::dir_case::SaveGuard::Waiting(probe) => Ok(probe),
+            }
+        }
         Some(DocumentKey::Symbol(_) | DocumentKey::Footprint(_)) => app.save_primitive_tab_at(path),
         Some(DocumentKey::Project(_)) => app.save_project_at_path(path),
         Some(DocumentKey::BlockDiagram(_)) => app

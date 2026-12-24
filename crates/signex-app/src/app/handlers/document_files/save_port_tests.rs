@@ -268,6 +268,35 @@ fn a_saves_commit_carries_the_subject_that_asked() {
     assert!(commits.iter().all(|c| c.asked_by.as_ref() == Some(&person)));
 }
 
+/// An agent's `save_document` of a project sheet writes through the store
+/// as the agent, and its commit carries the agent, not the window's person.
+#[test]
+fn an_agents_save_writes_through_the_store_as_the_agent() {
+    let mut s = scene();
+    s.app.document_state.projects[0].data.enable_git = true;
+    edit(&mut s.app, &s.sheet, 1);
+    let last = encoded(&s.app, &s.sheet);
+    let sheet = s.sheet.clone();
+    let agent = crate::app::agent::Origin::agent(None);
+    let task = s
+        .app
+        .with_origin(agent.clone(), |app| app.begin_document_path_save(&sheet))
+        .expect("the save starts");
+    for message in crate::persist::run_task::outputs(task) {
+        if let Message::File(FileMsg::PortSave(ended @ PortSaveMsg::Ended { .. })) = message {
+            let _ = s.app.dispatch_port_save(ended);
+        }
+    }
+
+    assert_eq!(s.writes(), 1, "the store wrote");
+    assert_eq!(s.on_disk(), last);
+    let asker = s.app.subject_of(&agent);
+    assert_ne!(asker, s.app.window_subject());
+    let commits = &s.app.document_state.pending_git_commits;
+    assert!(!commits.is_empty(), "a commit is queued");
+    assert!(commits.iter().all(|c| c.asked_by.as_ref() == Some(&asker)));
+}
+
 /// A second and a third Ctrl+S before the store answers the first wait for
 /// it and run once after it, on the sheet as it is then.
 #[test]
