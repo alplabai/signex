@@ -232,8 +232,13 @@ impl StoreWrite {
     }
 
     pub(super) fn failure(&self, failure: &Failure) -> String {
-        if *failure == Failure::RefusedReference {
-            return format!("{}{OUT_OF_OPENED_FOLDER}", self.path.display());
+        let path = self.path.display();
+        match failure {
+            Failure::RefusedReference => return format!("{path}{OUT_OF_OPENED_FOLDER}"),
+            Failure::ReadOnly(cause) => {
+                return format!("{path} is read-only; it was not replaced ({cause})");
+            }
+            _ => {}
         }
         self.failed(&crate::app::store_failure::failure_text(
             failure,

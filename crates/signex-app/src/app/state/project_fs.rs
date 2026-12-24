@@ -212,12 +212,18 @@ pub fn message_touches_disk(message: &crate::app::Message) -> bool {
         Message::File(FileMsg::PortSave(PortSaveMsg::FileEnded(end))) => {
             message_touches_disk(&end.then)
         }
+        Message::File(FileMsg::PortSave(ended)) => matches!(
+            ended,
+            PortSaveMsg::Ended { .. }
+                | PortSaveMsg::ProjectEnded { .. }
+                | PortSaveMsg::PageEnded(_)
+                | PortSaveMsg::RestoreEnded { .. }
+        ),
         Message::File(m) => matches!(
             m,
             FileMsg::NewProject(_)
                 | FileMsg::SampleProjectUnpacked(_)
                 | FileMsg::AltiumImportFinished(_)
-                | FileMsg::DocumentSaved(_)
                 | FileMsg::PrimitiveSaved(_)
                 | FileMsg::SavePrimitiveAs { .. }
                 | FileMsg::SaveAsProjectPatched(_)
@@ -239,7 +245,6 @@ pub fn message_touches_disk(message: &crate::app::Message) -> bool {
                 | ProjectMsg::AddExistingFilePicked { .. }
                 | ProjectMsg::AddExistingFilesCopied { .. }
                 | ProjectMsg::AddNewSchematicWritten { .. }
-                | ProjectMsg::FileSaved(_)
                 | ProjectMsg::BlockDiagramSync(crate::app::BlockDiagramSyncMsg::Synced(_))
         ),
         // A diagram written makes a row of the Projects tree.

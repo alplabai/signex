@@ -231,10 +231,6 @@ fn dispatch_file_message(app: &mut Signex, msg: FileMsg) -> Task<Message> {
             Task::batch([task, app.finish_update()])
         }
         FileMsg::DocumentDiskPolled(seen) => app.handle_document_disk_polled(seen),
-        FileMsg::DocumentSaved(done) => {
-            let task = app.handle_document_saved(done);
-            iced::Task::batch([task, app.finish_update()])
-        }
         FileMsg::PortSave(msg) => {
             let task = app.dispatch_port_save(msg);
             iced::Task::batch([task, app.finish_update()])
@@ -245,7 +241,12 @@ fn dispatch_file_message(app: &mut Signex, msg: FileMsg) -> Task<Message> {
         }
         FileMsg::SaveAllProbed(plan) => {
             app.document_state.finish_save_all_probe();
-            let task = app.begin_save_all_planned(*plan);
+            // The saves run as the subject that asked, not as this message.
+            let asker = match plan.asked_by == app.window_subject() {
+                true => crate::app::agent::Origin::Person,
+                false => crate::app::agent::Origin::agent(None),
+            };
+            let task = app.with_origin(asker, |app| app.begin_save_all_planned(*plan));
             iced::Task::batch([task, app.finish_update()])
         }
         FileMsg::DirCaseProbed { dir, answer } => {

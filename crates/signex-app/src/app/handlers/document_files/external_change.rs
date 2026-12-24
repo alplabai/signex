@@ -35,6 +35,8 @@ fn reload_kind(path: &Path) -> RestoreKind {
         RestoreKind::Symbol
     } else if has_extension(path, "snxfpt") {
         RestoreKind::Footprint
+    } else if has_extension(path, "snxblk") {
+        RestoreKind::BlockDiagram
     } else {
         RestoreKind::Schematic
     }
@@ -61,6 +63,10 @@ fn read_for_reload(path: &Path, kind: RestoreKind) -> Result<Box<ReloadedFile>, 
     let document = if kind == RestoreKind::Pcb {
         let parsed = signex_types::format::SnxPcb::parse(&text).map_err(|e| parse_failed(&e))?;
         RestoreJobDocument::Pcb(Box::new(parsed.board))
+    } else if kind == RestoreKind::BlockDiagram {
+        let read = signex_types::block_diagram::parse_block_diagram(&text)
+            .map_err(|e| parse_failed(&e))?;
+        RestoreJobDocument::BlockDiagram(Box::new(read))
     } else {
         let mut parsed =
             signex_types::format::SnxSchematic::parse(&text).map_err(|e| parse_failed(&e))?;
@@ -525,6 +531,9 @@ fn handle_disk_conflict_overwrite(app: &mut Signex) -> Task<Message> {
     }
     let name = file_label(&path);
     crate::diagnostics::log_info(format!("[save] Overwriting {name} as the user chose"));
+    if let Some(task) = app.overwrite_block_diagram_at(&path) {
+        return task;
+    }
     // A symbol or footprint keeps merging the primitives it did not
     // change (#3197).
     if app.holds_primitive_editor(&path) {
@@ -662,6 +671,7 @@ fn handle_disk_reload_finished(
                 tab.kind,
                 TabKind::Schematic
                     | TabKind::Pcb
+                    | TabKind::BlockDiagram(_)
                     | TabKind::SymbolEditor(_)
                     | TabKind::FootprintEditor(_)
             )

@@ -133,6 +133,17 @@ fn begin_block_diagram_save_asked(
     asked_by: Subject,
     queued_before: Option<PathOpId>,
 ) -> Result<Task<Message>, Refusal> {
+    begin_block_diagram_write(app, path, asked_by, queued_before, SaveExpect::Recorded)
+}
+
+/// Begin the save of the diagram at `path` over what `expect` says.
+pub(super) fn begin_block_diagram_write(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+    queued_before: Option<PathOpId>,
+    expect: SaveExpect,
+) -> Result<Task<Message>, Refusal> {
     app.refuse_save_while_files_move(path, queued_before)
         .map_err(|why| Refusal::Unwritable {
             file: file_name(path),
@@ -153,20 +164,11 @@ fn begin_block_diagram_save_asked(
             })
         }
     };
-    // A shell without ports; every app that opens projects installs them.
-    if app.effect_ports.is_none() {
-        let write = save_to_sink(app, path, bytes, is_new);
-        return Ok(Task::perform(on_blocking_pool(write), move |ran| {
-            saved(ran.unwrap_or_else(|died| Err(FileFailure::Failed(died))))
-        }));
-    }
+
     let write = FileWrite {
         path: path.to_path_buf(),
         asked_by,
-        content: FileContent::Bytes {
-            bytes,
-            expect: SaveExpect::Recorded,
-        },
+        content: FileContent::Bytes { bytes, expect },
         done: Box::new(move |end| saved(outcome(end.result, is_new))),
     };
     match app.begin_file_save(write).map_err(Refusal::of_save)? {
@@ -213,38 +215,6 @@ fn encoded_diagram(
         reason: e.to_string(),
     })?;
     Ok((written, text.into_bytes()))
-}
-
-/// Begin a save with no document store installed: its blocking half.
-fn save_to_sink(
-    app: &mut Signex,
-    path: &Path,
-    bytes: Vec<u8>,
-    is_new: bool,
-) -> impl FnOnce() -> Result<Result<(), FileFailure>, String> + Send + use<> {
-    let docs = &mut app.document_state;
-    // A diagram read from its file is compared with what the file held
-    // then; a new one has no baseline and refuses any file there.
-    let expected = (!is_new)
-        .then(|| docs.document_saves.baseline(path))
-        .flatten();
-    let job = docs
-        .document_saves
-        .begin(path.to_path_buf(), bytes)
-        .expecting(expected);
-    docs.note_diagram_saving(path);
-    move || {
-        // A new diagram lands only where nothing is, in one step (#3750): a
-        // file or link there is never replaced.
-        if is_new {
-            return Ok(match job.run_as_new_file() {
-                Ok(Some(done)) => outcome(Ok(done), true),
-                Ok(None) => Err(FileFailure::Exists),
-                Err(why) => Err(FileFailure::Failed(why)),
-            });
-        }
-        Ok(outcome(job.run(), false))
-    }
 }
 
 fn open_block_diagram_file(app: &mut Signex, path: PathBuf) -> Task<Message> {
@@ -337,7 +307,7 @@ fn block_diagram_saved(
     match result {
         Ok(()) => {
             if let Some(editor) = docs.block_diagrams.editors.get_mut(&path) {
-                editor.saved = Some(written);
+                editor.note_saved(written);
             }
             docs.document_saves.set_baseline(path.clone(), hash);
             docs.document_saves.clear_failure(&path);

@@ -164,11 +164,9 @@ impl Signex {
         settle_stopped_writes(self, settle)
     }
 
-    /// The stopped write of `path` is released: run what its completion would
-    /// have, the project save asked for meanwhile, or, for a sheet or board,
-    /// the dirty marker re-read from its history and the warning for the
-    /// spellings it superseded.
-    fn drain_released_write(&mut self, path: &std::path::Path) -> Task<Message> {
+    /// The stopped write of `path` is released: re-read a sheet's or board's
+    /// dirty marker from its history and warn for the spellings it superseded.
+    fn drain_released_write(&mut self, path: &std::path::Path) {
         drain_released_write(self, path)
     }
 
@@ -632,7 +630,7 @@ fn settle_stopped_writes(app: &mut Signex, settle: &mut SaveAllSettle) -> Task<M
                     ));
                 }
                 saves.record_failure(path.clone(), WRITE_STOPPED_REASON.to_string());
-                tasks.push(app.drain_released_write(&path));
+                app.drain_released_write(&path);
             }
             SaveAllWrite::Row(address) => {
                 app.stop_row_write(&address, settle.batch);
@@ -646,15 +644,11 @@ fn settle_stopped_writes(app: &mut Signex, settle: &mut SaveAllSettle) -> Task<M
     Task::batch(tasks)
 }
 
-fn drain_released_write(app: &mut Signex, path: &std::path::Path) -> Task<Message> {
-    if let Some(DocumentKey::Project(project_id)) = app.document_state.document_key_for_path(path) {
-        return app.start_project_follow_up(project_id, path);
-    }
+fn drain_released_write(app: &mut Signex, path: &std::path::Path) {
     // The file is unchanged, so an Undo back to the save point that the
     // write was holding dirty may now read clean.
     app.document_state.sync_history_dirty(path);
     app.warn_unwritten_spellings(path);
-    Task::none()
 }
 
 fn stop_row_write(app: &mut Signex, address: &crate::library::state::EditorAddress, batch: u64) {
@@ -666,6 +660,8 @@ fn stop_row_write(app: &mut Signex, address: &crate::library::state::EditorAddre
         .map(|(generation, _)| *generation);
     if let Some(generation) = store {
         app.library.batch_rows_in_flight.remove(&generation);
+        // The row write the permit was kept for never begins.
+        app.library.staged_row_permits.remove(&generation);
         // The store registered its write on the library file.
         app.document_state
             .document_saves

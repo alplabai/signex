@@ -133,7 +133,7 @@ impl Signex {
         // which reads the file after this restore's write has landed and so
         // records the restored bytes under the save's label. The worker also
         // waits for the save (belt and braces), but waiting is not enough:
-        // `DocumentSaved` queues that commit only after the wait returns.
+        // `PortSaveMsg::Ended` queues that commit only after the wait returns.
         // A restore through the store is registered as a save too: a second
         // click during it is answered below.
         let is_restoring = self.document_state.pending_restores.contains(&full_path);
@@ -718,8 +718,8 @@ fn restore_not_applied(
     app.report_restore_without_tab(path, sha, result, has_edits);
 }
 
-/// The file holds, or may hold, the restored revision, but the sheet or
-/// board that survives (open, or parked with its edits) was not given it:
+/// The file holds, or may hold, the restored revision, but the sheet, board
+/// or block diagram that survives (open, or parked with its edits) was not given it:
 /// its save point names the file as it was before the restore, so undoing
 /// back to it must not read clean.
 fn keep_as_unsaved(app: &mut Signex, path: &std::path::Path) {
@@ -731,6 +731,7 @@ fn keep_as_unsaved(app: &mut Signex, path: &std::path::Path) {
         app.document_state.forget_board_save_point(path);
         app.document_state.mark_document_dirty(path);
     }
+    app.document_state.forget_block_diagram_save_point(path);
 }
 
 /// The file is not the version the open document was read from or saved as:
@@ -785,6 +786,7 @@ fn report_restore_over_edits(app: &mut Signex, path: &std::path::Path, sha: &str
         engine.forget_save_point();
     }
     app.document_state.forget_board_save_point(path);
+    app.document_state.forget_block_diagram_save_point(path);
     app.document_state.mark_document_dirty(path);
     app.report_restore_failure(format!(
         "{} was edited while its restore to {sha} ran, so the unsaved edits were kept and \

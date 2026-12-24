@@ -1,9 +1,9 @@
 //! A History restore of a sheet, board or block diagram through the document
-//! store, and the admission of every restore (write-ledger.md, B8). The worker reads the picked version and parses it
-//! before anything is written, then replaces only the version the open
-//! document was loaded from or last saved as; a file that is gone is written
-//! again. The restored document comes from the version read, not from a
-//! second read of the file.
+//! store, and the admission of every restore (write-ledger.md, B8). The
+//! worker reads the picked version and parses it before anything is written,
+//! then replaces only the version the open document was loaded from or last
+//! saved as; a file that is gone is written again. The restored document
+//! comes from the version read, not from a second read of the file.
 
 use std::path::Path;
 use std::time::Instant;
@@ -94,15 +94,14 @@ fn route_of(
     kind: RestoreKind,
     asked_by: Subject,
 ) -> Result<RestoreRoute> {
-    let save = match kind {
-        RestoreKind::Schematic | RestoreKind::Pcb | RestoreKind::BlockDiagram => {
-            admit_replace(app, path, asked_by.clone())?
-        }
-        RestoreKind::Symbol | RestoreKind::Footprint | RestoreKind::Library => None,
-    };
-    if let Some(save) = save {
+    if matches!(
+        kind,
+        RestoreKind::Schematic | RestoreKind::Pcb | RestoreKind::BlockDiagram
+    ) {
+        let save = admit_replace(app, path, asked_by)?;
         return Ok(RestoreRoute::Store(Box::new(save)));
     }
+
     let stamp = app.admit_into_project_folder(path, &asked_by)?;
     let claim = app.document_state.document_saves.claim(path, stamp);
     Ok(RestoreRoute::Library(asked_by, claim))
