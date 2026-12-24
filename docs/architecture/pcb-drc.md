@@ -413,9 +413,9 @@ so for the very board to check, the check takes them
 every edit of a headless run, which fills the view before it answers. In the
 window the view's job usually still runs, and the check makes its own.
 
-Everything else (copper against pours, unconnected nets, keepouts, holes,
-edge, silkscreen, mask, courtyards, bodies) runs in full. So does the whole
-check when there is no complete earlier one, when the compiled rules differ,
+Everything else (copper against pours, solid zones, unconnected nets,
+keepouts, holes, edge, silkscreen, mask, courtyards, bodies) runs in full. So
+does the whole check when there is no complete earlier one, when the compiled rules differ,
 when a footprint became or stopped being a net tie, or when the edit changed
 more than copper (an outline, a pour, a cutout). `CheckScope` says which.
 
@@ -603,9 +603,43 @@ pocket cuts, and less copper can make no short. The check measures that
 copper as the outputs write it. Only the canvas's Messages say such a
 pocket today, once per board.
 
-Solid zones (Fill, Solid Region) are still no
-`Clearance` or `Short` party; the islands a pour keeps that join nothing are
-not reported.
+**Solid zones are checked (#4155).** A solid zone (Fill, Solid Region,
+teardrop, or any other copper zone that is neither a pour nor a rule area)
+is copper of its net, written whole to the Gerbers, and a `Clearance` or
+`Short` party named by the zone (`ItemRef::Zone`): kind Fills or Regions as
+the selection filter names it, kind Other for a teardrop and any other zone
+the selection index does not hold, as the board extent names them. Picking
+such a finding selects its other party only. Its area is its outline less
+its usable holes (`pcb_geom::zone_area`), on its layer, under the non-zero
+rule (`pcb_geom::normalised`): the outline taken alone, so a self-crossing
+outline holds all it encloses whatever the winding of each lobe, less each
+hole taken alone, the area the Gerbers write. A zone whose area holds no
+copper (corners on one line) converts, so it is no finding and is not
+listed as not checked; the Gerbers write no region for it. A solid zone whose
+outline or a usable hole does not convert is an item not checked, listed
+once whether or not the board index refused it too; one of fewer than
+three corners has no area and is left out. It is checked against:
+
+- every item of another net on its layer, as tracks and pads are paired:
+  tracks, arcs, pads and free pads at their size on that layer (a
+  through-hole pad on every layer), vias, and the copper of no net, at the
+  clearance the copper rules ask between the two nets (net classes and
+  written rules included, `DrcRules::required_between_sides`);
+- every other solid zone of another net on a shared layer, at that same
+  clearance;
+- the fill of every pour on a shared layer that keeps clear of it, at the
+  pour's clearance, the gap the fill keeps (a pour clears a solid zone of
+  another net, and a pour of no net clears every solid zone).
+
+Copper of the zone's own net is never a pair. A solid zone of no net is
+paired as other copper of no net is: against every net's copper, never
+against copper of no net. The copper is looked up in a
+`pcb_geom::FillIndex` of the solid zones alone; the solid zones and the
+pour fills on their layers go into a second one for the zone pairs, built
+only when there are two solid zones or a fill. On a board without a solid
+zone the check builds no index (`crates/signex-drc/src/solid_zones.rs`).
+
+The islands a pour keeps that join nothing are not reported.
 
 ## Keepouts
 
@@ -640,11 +674,12 @@ a `no_components` keepout still reports the footprint by its body.
 ## Not checked yet
 
 Keepouts against copper drawings and strings, a board's and a footprint's
-(see "Keepouts" above). Solid zone clearance (pour clearance is checked, #3616), clearance between copper and holes
+(see "Keepouts" above). Clearance between copper and holes
 (the rule language parses it), region-scoped rules (v2) and the board
 setup's minimum width and via sizes. The base rules of #2435 measure
 approximately where `DRC_RULES.md` says so (a part's silkscreen texts, a
-courtyard as a box). Each is its own follow-up.
+courtyard as a box). Solid zones against the board edge: they are written
+whole, and the edge check never reads them. Each is its own follow-up.
 
 From the board sketch (#2234): `no_pours` keepouts (zones are not tested
 against keepouts), board mounting holes in a `no_drilling` keepout, and

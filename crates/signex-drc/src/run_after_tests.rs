@@ -181,6 +181,18 @@ fn a_change_that_reaches_a_pour_through_another_is_checked() {
     after_edit(&before, &after);
 }
 
+/// Solid zones (#4155) are checked in full after every edit.
+#[test]
+fn a_track_routed_over_a_fill_of_another_net_shorts_it() {
+    let mut before = board(vec![], vec![], vec![]);
+    let mut fill = pour(1, 1, 0, (0.0, 0.0, 4.0, 4.0));
+    fill.fill_type = "solid".into();
+    before.zones = vec![fill];
+    let after = with_track(&before, track(1, (1.0, 2.0), (3.0, 2.0), 2, TOP));
+    let report = after_edit(&before, &after);
+    assert_eq!(report.count(ViolationKind::Short), 1, "{report:?}");
+}
+
 #[test]
 fn a_board_whose_rules_or_net_ties_or_pours_changed_is_checked_in_full() {
     let pads = vec![

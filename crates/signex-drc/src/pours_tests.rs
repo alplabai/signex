@@ -16,7 +16,13 @@ use super::*;
 const RULE: i64 = 200_000;
 
 /// A pour of `net` on `layer` over the rectangle `(x0, y0, x1, y1)` mm.
-fn pour(n: u128, net: u32, layer: &str, rect: (f64, f64, f64, f64), clearance: f64) -> Zone {
+pub(super) fn pour(
+    n: u128,
+    net: u32,
+    layer: &str,
+    rect: (f64, f64, f64, f64),
+    clearance: f64,
+) -> Zone {
     let (x0, y0, x1, y1) = rect;
     serde_json::from_value(json!({
         "uuid": id(4000 + n), "net": net, "layer": layer, "fill_type": "pour",
@@ -44,7 +50,7 @@ fn ring(rect: (f64, f64, f64, f64)) -> Vec<PointNm> {
 }
 
 /// A fill drawn by hand: the pour at `index` of `board` holding `pieces`.
-fn hand_fill(board: &PcbBoard, index: usize, pieces: Vec<Polygon>) -> ZoneFill {
+pub(super) fn hand_fill(board: &PcbBoard, index: usize, pieces: Vec<Polygon>) -> ZoneFill {
     let zone = &board.zones[index];
     ZoneFill {
         zone: zone.uuid,
@@ -56,7 +62,7 @@ fn hand_fill(board: &PcbBoard, index: usize, pieces: Vec<Polygon>) -> ZoneFill {
     }
 }
 
-fn rect_piece(rect: (f64, f64, f64, f64)) -> Polygon {
+pub(super) fn rect_piece(rect: (f64, f64, f64, f64)) -> Polygon {
     Polygon::new(ring(rect), Vec::new())
 }
 

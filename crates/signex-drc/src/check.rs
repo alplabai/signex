@@ -243,6 +243,10 @@ fn check_parts(
         || super::keepout::check(board),
     );
     violations.extend(of_copper);
+    // Solid zones (#4155), in full also after an edit: nothing is built on a
+    // board without one.
+    let solids = super::solid_zones::violations(board, rules, fills.iter(), &items, &no_net);
+    violations.extend(solids.violations);
     violations.extend(keepouts.violations);
     violations.extend(super::limits::violations(board, rules));
     let (hole_findings, unread_holes) = super::holes::violations(board, rules);
@@ -275,6 +279,9 @@ fn check_parts(
     list_once(&mut skipped, bodies.rejected);
     list_once(&mut skipped, unconverted);
     list_once(&mut skipped, unread_holes);
+    // A solid zone the board index refused is listed once; a teardrop the
+    // index does not hold is listed by the solid zone check (#4155).
+    list_once(&mut skipped, solids.skipped);
     DrcReport {
         rules: rules.clone(),
         violations,
