@@ -53,7 +53,7 @@ pub struct DiagramFile {
 }
 
 /// Read the diagram at `path`. Blocking: run it on the blocking pool.
-pub(crate) fn read_diagram_file(path: &Path) -> Result<Box<DiagramFile>, FileFailure> {
+pub(super) fn read_diagram_file(path: &Path) -> Result<Box<DiagramFile>, FileFailure> {
     let text = std::fs::read_to_string(path).map_err(|e| FileFailure::Failed(e.to_string()))?;
     let read = parse_block_diagram(&text).map_err(|e| FileFailure::Failed(e.to_string()))?;
     Ok(Box::new(DiagramFile {

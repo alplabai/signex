@@ -32,8 +32,7 @@ pub(super) fn apply_board_saved_as(
     // The records of the old file go first, so that they do not replace
     // those the write just made for the new one.
     app.document_state.board_leaves_file(from);
-    app.record_real_path_of(to);
-    app.rekey_document(from, to);
+    app.rekey_to_recorded(from, to);
     let id = signex_types::format::document_id_in_header("snxpcb", &saved.bytes);
     app.document_state.board_saved_as(to, id, is_current);
     crate::diagnostics::log_info(format!("[save-as] Wrote {}", to.display()));

@@ -199,7 +199,7 @@ pub(crate) fn put_project_template(
     for (entry, sheet) in &template.others {
         let path = inside(dir, &entry.filename)?;
         let mut copy = sheet.clone();
-        copy.uuid = uuid::Uuid::now_v7();
+        copy.uuid = crate::app::engine_ids::next_app_id();
         let text = encode(copy, &path)?;
         files.push((path, text.into_bytes()));
         let listed = data

@@ -229,8 +229,7 @@ pub(super) fn run(
     let mut notebook = generate(&facts, &request.options);
     if request.save && plans_write {
         // Checked here, written once the run landed.
-        let path = dir.join(generated_path());
-        if let Err(why) = crate::app::notebook_project::confined_write(confine.as_deref(), &path) {
+        if let Err(why) = report_path(&dir, confine.as_deref()) {
             return (ran, Err(why));
         }
     } else if request.save {
@@ -307,6 +306,15 @@ fn read_blocks(dir: &Path, confine: Option<&Path>) -> Fact<Vec<signex_notebook::
     Fact::read(blocks, from)
 }
 
+/// Where the report of the project in `dir` is written.
+fn report_path(dir: &Path, confine: Option<&Path>) -> Result<PathBuf, String> {
+    let path = dir.join(generated_path());
+    // A headless or agent run writes only inside the project, through no
+    // link such as a linked `notebook/generated` (#3020).
+    crate::app::notebook_project::confined_write(confine, &path)?;
+    Ok(path)
+}
+
 /// Write the report into the project, unless one is there and `update` was
 /// not asked for.
 fn write_report(
@@ -315,10 +323,7 @@ fn write_report(
     update: bool,
     confine: Option<&Path>,
 ) -> Result<(), String> {
-    let path = dir.join(generated_path());
-    // A headless or agent run writes only inside the project, through no
-    // link such as a linked `notebook/generated` (#3020).
-    crate::app::notebook_project::confined_write(confine, &path)?;
+    let path = report_path(dir, confine)?;
     match write_decision(path.exists(), update) {
         WriteDecision::Refuse => Err(already_there()),
         WriteDecision::Create | WriteDecision::Replace => {

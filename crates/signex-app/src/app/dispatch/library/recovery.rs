@@ -586,9 +586,11 @@ pub(super) fn handle_recovery_git_missing(
                 async move {
                     crate::io_ports::worker::run_job(move || {
                         turn.wait();
-                        turn.hold(|| LocalGitAdapter::recover_init(&path))
-                            .map(|_| ())
-                            .map_err(|e| e.to_string())
+                        turn.hold(|| {
+                            LocalGitAdapter::recover_init(&path)
+                                .map(|_| ())
+                                .map_err(|e| e.to_string())
+                        })
                     })
                     .await
                     .unwrap_or_else(|e| Err(format!("the git re-init task failed: {e}")))

@@ -364,7 +364,7 @@ fn note_written_baseline(app: &mut Signex, path: &Path, saved: &crate::app::stat
         .set_baseline(path.to_path_buf(), ContentHash::of(&saved.bytes));
     // The write just landed: the file's modified time is now, well
     // within the day `${ModifiedDate}` shows.
-    let now = std::time::SystemTime::now();
+    let now = app.ui_state.io.clock.now().into();
     app.document_state.times.set_modified(path, now);
 }
 

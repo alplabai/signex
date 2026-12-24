@@ -9,7 +9,7 @@
 
 use std::path::Path;
 
-use signex_types::project::{ProjectData, ProjectError, encode_project, read_project};
+use signex_types::project::{ProjectData, ProjectError, encode_project, parse_project};
 
 use crate::app::state::library_entry::{entry_resolves_to, with_new_leaf};
 use crate::app::state::scope::CaseFold;
@@ -76,15 +76,15 @@ pub(crate) fn retarget_sheet_entry(
     if !project_file.exists() {
         return Ok(EntryPatch::NoProjectFile);
     }
-    let (mut data, read) = match read_project(project_file) {
-        Ok((data, bytes)) => (data, ContentHash::of(&bytes)),
+    let mut data = match parse_project(project_file) {
+        Ok(data) => data,
         Err(e) => return Ok(EntryPatch::Unreadable(e.to_string())),
     };
     let dir = project_file.parent().unwrap_or_else(|| Path::new(""));
     if !repoint_entries(&mut data, dir, from, new_name, fold) {
         return Ok(EntryPatch::NotListed);
     }
-    write_patched(project_file, &data, read)
+    write_patched(project_file, &data)
 }
 
 /// List the sheet `entry` (relative to the project folder) in the saved
@@ -98,14 +98,14 @@ pub(crate) fn add_sheet_entry(
     if !project_file.exists() {
         return Ok(EntryPatch::NoProjectFile);
     }
-    let (mut data, read) = match read_project(project_file) {
-        Ok((data, bytes)) => (data, ContentHash::of(&bytes)),
+    let mut data = match parse_project(project_file) {
+        Ok(data) => data,
         Err(e) => return Ok(EntryPatch::Unreadable(e.to_string())),
     };
     if !register_entry(&mut data, entry, fold) {
         return Ok(EntryPatch::NotListed);
     }
-    write_patched(project_file, &data, read)
+    write_patched(project_file, &data)
 }
 
 /// Drop every sheet, PCB, schematic-root and library entry that resolves to
@@ -155,15 +155,15 @@ pub(crate) fn remove_entry(
     if !project_file.exists() {
         return Ok(EntryPatch::NoProjectFile);
     }
-    let (mut data, read) = match read_project(project_file) {
-        Ok((data, bytes)) => (data, ContentHash::of(&bytes)),
+    let mut data = match parse_project(project_file) {
+        Ok(data) => data,
         Err(e) => return Ok(EntryPatch::Unreadable(e.to_string())),
     };
     let dir = project_file.parent().unwrap_or_else(|| Path::new(""));
     if !remove_entries(&mut data, dir, target, fold) {
         return Ok(EntryPatch::NotListed);
     }
-    write_patched(project_file, &data, read)
+    write_patched(project_file, &data)
 }
 
 /// The one place a sheet row is built, shared by the in-memory project and
@@ -191,17 +191,18 @@ pub(crate) fn register_entry(data: &mut ProjectData, filename: &str, fold: CaseF
     true
 }
 
-/// Encode `data` and write exactly those bytes atomically. `read` is what the
-/// file held when `data` was read from it.
-fn write_patched(
-    project_file: &Path,
-    data: &ProjectData,
-    read: ContentHash,
-) -> Result<EntryPatch, ProjectError> {
+/// Encode `data`, read from the project file, and write exactly those bytes
+/// atomically.
+fn write_patched(project_file: &Path, data: &ProjectData) -> Result<EntryPatch, ProjectError> {
     let io = |source: std::io::Error| ProjectError::Io {
         path: project_file.display().to_string(),
         source,
     };
+    let read = (data.source_hash().map(ContentHash::from_raw)).ok_or_else(|| {
+        io(std::io::Error::other(
+            "the project was not read from a file",
+        ))
+    })?;
     let bytes = encode_project(data).map_err(|e| io(std::io::Error::other(e.to_string())))?;
     let written = signex_types::atomic_io::atomic_write_existing_dir(project_file, &bytes);
     settle_write(project_file, &bytes, written).map_err(io)?;
@@ -235,8 +236,6 @@ fn settle_write(
 
 #[cfg(test)]
 mod tests {
-    use signex_types::project::parse_project;
-
     use super::*;
 
     #[test]
@@ -271,7 +270,7 @@ mod tests {
         std::os::unix::fs::symlink(&real, &link).expect("symlink");
         register_entry(&mut data, "a.snxsch", CaseFold::default());
 
-        write_patched(&link, &data, ContentHash::of(b"")).expect("patch");
+        write_patched(&link, &data).expect("patch");
 
         assert!(
             std::fs::symlink_metadata(&link)

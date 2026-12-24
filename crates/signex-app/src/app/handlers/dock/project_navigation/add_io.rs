@@ -8,6 +8,9 @@ use crate::app::handlers::document_files::store_create::{NotCreated, StoreFiles}
 use crate::app::project_entry_disk::EntryPatch;
 use crate::app::state::library_entry::is_inside_project;
 use crate::app::state::scope::CaseFold;
+use crate::app::state::untrusted_file::UntrustedRead;
+use crate::io_ports::{LocalRegularFiles, RegularFileRead};
+use crate::persist::SaveClaim;
 
 /// Run `work` on the blocking pool; a worker that died becomes the error.
 pub(crate) async fn on_blocking_pool<T: Send + 'static>(
@@ -16,6 +19,14 @@ pub(crate) async fn on_blocking_pool<T: Send + 'static>(
     crate::io_ports::worker::run_job(work)
         .await
         .and_then(|done| done)
+}
+
+/// [`on_blocking_pool`] for a write that holds `claim` while it runs.
+pub(crate) async fn on_blocking_pool_holding<T: Send + 'static>(
+    claim: SaveClaim,
+    write: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    on_blocking_pool(move || claim.hold(write)).await
 }
 
 /// One picked file of an Add Existing batch, planned in `update` (pure path
@@ -60,40 +71,38 @@ pub(crate) fn is_snxlib(path: &Path) -> bool {
 
 /// Carry out one plan; `Ok` is the path to register.
 pub(crate) fn run_existing(plan: ExistingPlan) -> Result<PathBuf, String> {
-    run_existing_by(plan, |dest, mut from| {
-        create_noclobber(&dest, |tmp| std::io::copy(&mut from, tmp).map(|_| ()))
-            .map_err(|e| e.to_string())
-    })
-}
-
-/// [`run_existing`] with the copy created through the document store.
-pub(crate) fn run_existing_in(
-    files: &mut StoreFiles,
-    plan: ExistingPlan,
-) -> Result<PathBuf, String> {
-    run_existing_by(plan, |dest, from| {
-        let mut bytes = Vec::new();
-        from.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
-        files.create(&dest, &bytes).map_err(|e| e.to_string())
-    })
-}
-
-/// `publish` makes the new file from what the picked one holds.
-fn run_existing_by(
-    plan: ExistingPlan,
-    publish: impl FnOnce(PathBuf, &mut dyn std::io::Read) -> Result<(), String>,
-) -> Result<PathBuf, String> {
     match plan {
         ExistingPlan::InProject(path) | ExistingPlan::InPlace(path) => Ok(path),
         ExistingPlan::Unnamed(path) => Err(format!("{} has no file name", path.display())),
         ExistingPlan::Copy { src, dest } => {
             let mut from = std::fs::File::open(&src)
                 .map_err(|e| format!("copy of {} failed: {e}", src.display()))?;
-            publish(dest.clone(), &mut from)
+            create_noclobber(&dest, |tmp| std::io::copy(&mut from, tmp).map(|_| ()))
                 .map_err(|e| format!("copy of {} failed: {e}", src.display()))?;
             Ok(dest)
         }
     }
+}
+
+/// Copy the picked file `src` to `dest` through the document store.
+pub(crate) fn copy_picked_in(
+    files: &mut StoreFiles,
+    src: &Path,
+    dest: PathBuf,
+) -> Result<PathBuf, String> {
+    let failed = |why: String| format!("copy of {} failed: {why}", src.display());
+    let disk: &dyn RegularFileRead = &LocalRegularFiles;
+    let bytes = disk.read_capped(src, u64::MAX).map_err(|why| {
+        failed(match why {
+            UntrustedRead::Io(error) => error.to_string(),
+            UntrustedRead::NotARegularFile => "not a regular file".to_string(),
+            UntrustedRead::TooLarge { bytes } => format!("too large ({bytes} bytes)"),
+        })
+    })?;
+    files
+        .create(&dest, &bytes)
+        .map_err(|why| failed(why.to_string()))?;
+    Ok(dest)
 }
 
 impl crate::app::Signex {

@@ -36,7 +36,7 @@ use super::container_save::ContainerWrite;
 use crate::app::Signex;
 use crate::library::writes::Turn;
 pub(in crate::app::dispatch::library) use other_libraries::{
-    CascadeTarget, OtherLibrary, cascade_saved_model,
+    CascadeTarget, OtherLibrary, cascade_saved_model, other_library,
 };
 use signex_library::adapters::local_git::LocalGitAdapter;
 use signex_library::{

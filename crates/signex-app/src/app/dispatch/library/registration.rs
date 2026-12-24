@@ -273,8 +273,9 @@ impl Signex {
         Task::perform(
             {
                 let path = path.clone();
-                crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool(
-                    move || claim.hold(|| write_library_file(&path, &text)),
+                crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool_holding(
+                    claim,
+                    move || write_library_file(&path, &text),
                 )
             },
             move |result| {

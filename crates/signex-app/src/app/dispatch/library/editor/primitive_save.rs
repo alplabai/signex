@@ -566,7 +566,7 @@ fn prepare_primitive_save(
     let permit = (mounted_library.as_deref())
         .map(|library| app.admit_library_write(library, asked_by.clone()))
         .transpose()?;
-    let now = chrono::Utc::now();
+    let now = app.ui_state.io.clock.now().with_timezone(&chrono::Utc);
     let generation = app.document_state.document_saves.mint_generation();
     let snapshot = app.snapshot_primitive(path, now, generation)?;
     // The container write may add or replace a listed `.snxsym` /

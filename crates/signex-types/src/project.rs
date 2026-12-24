@@ -596,12 +596,6 @@ fn check_format_token(path: &Path, token: Option<&Value>) -> Result<String, Proj
 /// `signex-standard-import` GPL-3.0 companion tool to convert their files
 /// first.
 pub fn parse_project(path: &Path) -> Result<ProjectData, ProjectError> {
-    read_project(path).map(|(data, _)| data)
-}
-
-/// [`parse_project`] with the bytes it read, so a later write can tell
-/// whether the file still holds them.
-pub fn read_project(path: &Path) -> Result<(ProjectData, Vec<u8>), ProjectError> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -616,8 +610,13 @@ pub fn read_project(path: &Path) -> Result<(ProjectData, Vec<u8>), ProjectError>
         path: path.display().to_string(),
         source,
     })?;
-    let data = parse_project_bytes(path, &bytes, files_on_disk(path))?;
-    Ok((data, bytes))
+    parse_project_bytes(path, &bytes, files_on_disk(path))
+}
+
+/// The fingerprint a parsed document keeps of its file's `bytes`.
+pub(crate) fn source_hash(bytes: &[u8]) -> Box<[u8; 32]> {
+    use sha2::{Digest, Sha256};
+    Box::new(Sha256::digest(bytes).into())
 }
 
 /// The desktop file listing for [`parse_project_bytes`]: whether a file named
@@ -746,6 +745,7 @@ pub fn parse_project_bytes(
         }
         // A newer minor opens read-only: every save of it is refused.
         data.unknown.newer_minor_source = snxprj_opens_read_only(&format).then_some(format);
+        data.unknown.source_hash = Some(source_hash(bytes));
         data.dir = dir.to_string_lossy().to_string();
         // Project name in the file is informational; the on-disk
         // filename is authoritative so renaming the .snxprj outside
@@ -782,6 +782,8 @@ pub fn parse_project_bytes(
         None => Vec::new(),
     };
 
+    let mut unknown = UnknownJson::default();
+    unknown.source_hash = Some(source_hash(bytes));
     Ok(ProjectData {
         document_id: None,
         name: project_name,
@@ -810,7 +812,7 @@ pub fn parse_project_bytes(
         lib_symbols: Default::default(),
         requirements: Vec::new(),
         parameters: Default::default(),
-        unknown: UnknownJson::default(),
+        unknown,
     })
 }
 

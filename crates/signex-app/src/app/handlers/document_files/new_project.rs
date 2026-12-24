@@ -75,7 +75,7 @@ pub(crate) struct NewProjectPlan {
 pub(crate) struct NewProjectTarget {
     pub(crate) folder: PathBuf,
     pub(crate) project_path: PathBuf,
-    folder_exists: bool,
+    pub(crate) folder_exists: bool,
     /// The user's same-named parent was not usable, so the project went into
     /// `<parent>/<stem>/` instead of the parent itself.
     nested_in_same_named_parent: bool,
@@ -313,10 +313,27 @@ pub(crate) fn write_new_project(
         .transpose()
         .map_err(anyhow::Error::msg)?;
     let target = resolve_new_project(chosen, plan.layout)?;
-    let template = template.as_ref();
-    let result = match store {
-        Some(files) => write_into_store(files, &target, &stem, seed, plan, template, ran),
-        None => write_on_disk(&target, &stem, seed, plan, template, ran),
+    let result = if let Some(files) = store {
+        write_into_store(files, &target, &stem, seed, plan, template.as_ref(), ran)
+    } else {
+        let mut created = Created::default();
+        let result = write_into(
+            &target,
+            &stem,
+            &mut created,
+            plan,
+            template.as_ref(),
+            &|dir| signex_types::project_vcs_files::ensure_project_gitignore(dir),
+        );
+        if result.is_err() {
+            created.roll_back(&target.folder);
+        }
+        if result.is_ok() {
+            let tier = plan.setup.as_ref().and_then(|setup| setup.fab);
+            run_queued_profile_writes(seed, ran);
+            seed_project_rules(&target.project_path, seed, tier);
+        }
+        result
     };
     if result.is_ok() && target.nested_in_same_named_parent {
         crate::diagnostics::log_info(format!(
@@ -339,30 +356,6 @@ pub(crate) fn write_new_project_files_with(
     plan: &NewProjectPlan,
 ) -> Result<PathBuf> {
     write_new_project_files_reporting(chosen, seed, plan).map(|(written, _)| written)
-}
-
-/// The writes of a shell without ports.
-fn write_on_disk(
-    target: &NewProjectTarget,
-    stem: &str,
-    seed: &RuleSeed,
-    plan: &NewProjectPlan,
-    template: Option<&crate::app::design_reuse::ProjectTemplate>,
-    ran: &OnceLock<EndedWrites>,
-) -> Result<()> {
-    let mut created = Created::default();
-    let result = write_into(target, stem, &mut created, plan, template, &|dir| {
-        signex_types::project_vcs_files::ensure_project_gitignore(dir)
-    });
-    if result.is_err() {
-        created.roll_back(&target.folder);
-    }
-    if result.is_ok() {
-        let tier = plan.setup.as_ref().and_then(|setup| setup.fab);
-        run_queued_profile_writes(seed, ran);
-        seed_project_rules(&target.project_path, seed, tier);
-    }
-    result
 }
 
 /// What the files of a new project hold, its `.snxprj` last.

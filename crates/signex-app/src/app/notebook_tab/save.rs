@@ -172,7 +172,11 @@ fn notebook_write(app: &mut Signex, id: ProjectId, check: DiskCheck) -> Result<W
 /// A save whose answer was lost and which the read after it found on disk:
 /// the file holds that text, so the next save expects it.
 fn settle_lost_write(app: &mut Signex, id: ProjectId, path: &Path) {
-    let settled = (app.document_state).settle_lost_notebook_save(id, path, SystemTime::now());
+    let settled = (app.document_state).settle_lost_notebook_save(
+        id,
+        path,
+        app.ui_state.io.clock.now().into(),
+    );
     if let Err(error) = settled {
         crate::diagnostics::log_warning(format!(
             "[notebook] the saved file reads back with an error: {error}"

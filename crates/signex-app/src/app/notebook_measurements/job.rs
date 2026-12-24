@@ -202,8 +202,8 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
             json!({ "path": path.display().to_string(), "readings": report.timeline.readings })
         }
         Ask::MarkValid(target) => {
-            let (value, left) = mark_valid(&place, &sources, &target, held)?;
-            edits = left;
+            let (value, edited) = mark_valid(&place, &sources, &target, held)?;
+            edits = edited;
             value
         }
         Ask::Attach {
@@ -212,7 +212,7 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
             caption,
             targets,
         } => {
-            let (value, left) = attach(
+            let (value, edited) = attach(
                 &place,
                 &sources,
                 &from,
@@ -221,7 +221,7 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
                 &targets,
                 held,
             )?;
-            edits = left;
+            edits = edited;
             value
         }
         Ask::TimingSvg { label, path } => crate::app::notebook_tab::timing_svg_answer(

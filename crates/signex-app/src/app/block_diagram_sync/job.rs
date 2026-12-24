@@ -11,19 +11,19 @@ use serde_json::{Value, json};
 use signex_i18n::{Translatable, ids};
 use signex_types::block_diagram::{
     BlockDiagram, DerivedDiagram, LinkState, RegenerateOptions, Regenerated, encode_block_diagram,
-    generate_block_diagram, regenerate_block_diagram_with,
+    generate_block_diagram, read_block_diagram, regenerate_block_diagram_with,
 };
 use signex_types::document_id::DocumentId;
 use signex_types::project::ChannelNaming;
 use signex_types::schematic::SchematicSheet;
 
-use crate::app::block_diagram::{FileFailure, SyncFound, read_diagram_file};
+use crate::app::block_diagram::SyncFound;
 use crate::app::design_read::DesignGraph;
 use crate::app::engine_ids::app_ids;
 use crate::app::handlers::document_files::{FileWriteEnd, SaveExpect};
 use crate::app::project_sheets::{self, OpenSheets};
 use crate::app::state::scope::CaseFold;
-use crate::persist::{DiskDrift, SaveOutcome};
+use crate::persist::{ContentHash, DiskDrift, SaveOutcome};
 
 /// Which of the two commands runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,15 +183,10 @@ impl SyncJob {
     }
 
     fn regenerate(&self, derived: &DerivedDiagram, apply: bool) -> Result<SyncRun, Translatable> {
-        let file = read_diagram_file(&self.target).map_err(|why| {
-            let reason = match why {
-                FileFailure::Failed(reason) => reason,
-                other => format!("{other:?}"),
-            };
+        let read = read_block_diagram(&self.target).map_err(|e| {
             self.about(ids::PROJECT_BLOCK_DIAGRAM_UNREADABLE)
-                .arg("reason", reason)
+                .arg("reason", e.to_string())
         })?;
-        let read = &file.read;
         if apply && read.is_read_only() {
             return Err(self
                 .about(ids::PROJECT_BLOCK_DIAGRAM_READ_ONLY)
@@ -207,7 +202,8 @@ impl SyncJob {
             let text = encode_block_diagram(&regenerated.diagram)
                 .map_err(|e| self.not_written(e.to_string()))?;
             // Over the version merged into, and no later one.
-            Some(self.write_of(text, SaveExpect::Seen(Some(file.hash))))
+            let merged_into = ContentHash::from_raw(*read.source_hash);
+            Some(self.write_of(text, SaveExpect::Seen(Some(merged_into))))
         } else {
             None
         };

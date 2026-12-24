@@ -17,26 +17,22 @@ use signex_library::{LibraryAdapter, LibraryError, PrimitiveSave, SimModel};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
-/// An other open library as the update thread leaves it to the cascade.
-pub(in crate::app::dispatch::library) struct CascadeTarget {
-    /// Its `.snxlib` file.
-    pub root: PathBuf,
-    /// Its place in its write order, or why the subject that asked for the
-    /// save may not write it.
-    pub turn: Result<Turn, String>,
-}
+/// An other open library as the update thread leaves it to the cascade: its
+/// `.snxlib` file, and its place in its write order or why the subject that
+/// asked for the save may not write it.
+pub(in crate::app::dispatch::library) type CascadeTarget = (PathBuf, Result<Turn, String>);
 
-impl CascadeTarget {
-    /// This library for the cascade; `wait` takes its place in its write
-    /// order.
-    pub fn library<'a>(&'a self, wait: &'a dyn Fn(&Turn) -> bool) -> OtherLibrary<'a> {
-        let turn = self.turn.as_ref().ok();
-        OtherLibrary {
-            root: &self.root,
-            turn,
-            refused: self.turn.as_ref().err().map(String::as_str),
-            ready: Box::new(move || turn.is_some_and(wait)),
-        }
+/// `target` for the cascade; `wait` takes its place in its write order.
+pub(in crate::app::dispatch::library) fn other_library<'a>(
+    (root, turn): &'a CascadeTarget,
+    wait: &'a dyn Fn(&Turn) -> bool,
+) -> OtherLibrary<'a> {
+    let place = turn.as_ref().ok();
+    OtherLibrary {
+        root,
+        turn: place,
+        refused: turn.as_ref().err().map(String::as_str),
+        ready: Box::new(move || place.is_some_and(wait)),
     }
 }
 
@@ -64,7 +60,7 @@ fn cascade_targets(app: &mut Signex, except: &[&Path], asked_by: &Subject) -> Ve
             Ok(permit) => Ok(app.library.writes.library_write_turn(&root, permit)),
             Err(error) => Err(format!("{error:#}")),
         };
-        targets.push(CascadeTarget { root, turn });
+        targets.push((root, turn));
     }
     targets
 }

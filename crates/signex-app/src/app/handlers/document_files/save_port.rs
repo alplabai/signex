@@ -8,7 +8,6 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Instant;
 
 use anyhow::Result;
 use iced::Task;
@@ -24,13 +23,14 @@ use super::save_async::is_pcb_path;
 use super::store_create::creations_after_bind;
 use super::store_write::{SaveExpect, StoreWrite, StoreWriteEnd};
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
-use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, save_deadline};
+use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, SAVE_OVERDUE_AFTER};
 use crate::app::images::reencode::{Reencode, ReencodedWrite};
 use crate::app::path_ops::PathOpId;
 use crate::app::root_binding::{folder_key, run_effect};
 use crate::app::state::ProjectId;
 use crate::app::{FileMsg, Message, Signex};
 use crate::ignore::IgnoreResult as _;
+use crate::io_ports::TimeLimit;
 use crate::persist::{
     AskedSave, ContentHash, DocumentSaveDone, QueuedAfter, SaveOutcome, SeenVersion,
 };
@@ -548,18 +548,18 @@ pub(super) async fn written_by_the_store<T: Send + 'static>(
     expect: SaveExpect,
     work: impl FnOnce(StoreWrite) -> T + Send + 'static,
 ) -> Result<T, String> {
-    let deadline = save_deadline(Instant::now());
+    let limit = TimeLimit::starting(SAVE_OVERDUE_AFTER);
     let store = StoreWrite {
         ports: save.ports,
         admitted: save.admitted,
         key: save.key,
         path: target.to_path_buf(),
         expect,
-        deadline,
+        deadline: limit.ends_at(),
     };
     let (ended, ends) = std::sync::mpsc::channel::<()>();
     let timer = Box::pin(crate::io_ports::worker::run_pure(move || {
-        let left = deadline.saturating_duration_since(Instant::now());
+        let left = limit.left();
         matches!(
             ends.recv_timeout(left),
             Err(std::sync::mpsc::RecvTimeoutError::Timeout)

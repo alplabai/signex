@@ -5,7 +5,6 @@
 //! is created, and again by the store's own expectation at the write.
 
 use std::path::Path;
-use std::time::Instant;
 
 use iced::Task;
 use iced::futures::SinkExt as _;
@@ -13,10 +12,11 @@ use signex_commands::admission::Subject;
 
 use super::save_port::{PortSaveMsg, StoreSave, run_queued, written_by_the_store};
 use super::store_write::{SaveExpect, StoreWrite};
-use crate::app::core::ports::effect::save_deadline;
+use crate::app::core::ports::effect::SAVE_OVERDUE_AFTER;
 use crate::app::images::reencode::ReencodedWrite;
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult as _;
+use crate::io_ports::TimeLimit;
 use crate::persist::{
     ContentHash, DocumentSaveJob, ProjectSaveDone, ProjectWritePlan, SaveOutcome, SeenVersion,
     run_project_write,
@@ -107,7 +107,7 @@ fn write_project(
     let (mut lost, mut seen) = (None, None);
     let done = run_project_write(plan, job, |job| {
         // The libraries took their own time: the write gets its full one.
-        store.deadline = save_deadline(Instant::now());
+        store.deadline = TimeLimit::starting(SAVE_OVERDUE_AFTER).ends_at();
         let end = store.run(ReencodedWrite::new(job, None));
         (lost, seen) = (end.lost, end.seen);
         end.result

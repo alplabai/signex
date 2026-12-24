@@ -6,7 +6,7 @@ use std::cell::Cell;
 use std::path::Path;
 
 use signex_types::project::{
-    ProjectData, ProjectError, SavedProjectFile, encode_project, read_project,
+    ProjectData, ProjectError, SavedProjectFile, encode_project, parse_project,
 };
 
 use crate::persist::ContentHash;
@@ -37,11 +37,7 @@ impl SavedProjectFile for LocalSavedProject {
         if !path.exists() {
             return Ok(None);
         }
-        let (data, bytes) = read_project(path)?;
-        if self.found.get().is_none() {
-            self.found.set(Some(ContentHash::of(&bytes)));
-        }
-        Ok(Some(data))
+        parse_project(path).map(Some)
     }
 
     fn write(&self, path: &Path, data: &ProjectData) -> Result<(), ProjectError> {
@@ -56,6 +52,10 @@ impl SavedProjectFile for LocalSavedProject {
         };
         let bytes = encode_project(data).map_err(|e| io(std::io::Error::other(e.to_string())))?;
         signex_types::atomic_io::atomic_write_existing_dir(path, &bytes).map_err(io)?;
+        if self.found.get().is_none() {
+            let read = data.source_hash().map(ContentHash::from_raw);
+            self.found.set(read);
+        }
         self.written.set(Some(ContentHash::of(&bytes)));
         Ok(())
     }

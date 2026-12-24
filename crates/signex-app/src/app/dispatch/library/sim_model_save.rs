@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use signex_commands::admission::Subject;
 use signex_library::{ComponentRow, PrimitiveRef, SimModel};
 
-use super::editor::{OtherLibrary, cascade_saved_model};
+use super::editor::{OtherLibrary, cascade_saved_model, other_library};
 use super::*;
 use crate::library::refresh::RefreshFollowUp;
 use crate::library::writes::{
@@ -224,7 +224,7 @@ fn cascade_elsewhere(
             true
         };
         let mut others: Vec<OtherLibrary<'_>> = (targets.iter())
-            .map(|target| target.library(&wait))
+            .map(|target| other_library(target, &wait))
             .collect();
         if let Some(root) = &row_root {
             others.push(OtherLibrary {

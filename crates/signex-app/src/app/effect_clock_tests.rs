@@ -4,10 +4,11 @@
 //! `clock`), so this shell-side module reads it and passes it in, as the
 //! effect runner will (write-ledger.md, B4).
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::app::core::ports::admission::journal_read_grant_tests as journal_read;
-use crate::app::core::ports::effect::tests as effect;
+use crate::app::core::ports::effect::{SAVE_OVERDUE_AFTER, tests as effect};
+use crate::io_ports::TimeLimit;
 
 #[test]
 fn a_read_stamp_issues_no_other_effect() {
@@ -26,7 +27,10 @@ fn no_other_stamp_issues_a_journal_read() {
 
 #[test]
 fn a_save_deadline_is_thirty_seconds_after_the_given_time() {
-    effect::a_save_deadline_is_thirty_seconds_after_the_given_time(Instant::now());
+    let before = Instant::now();
+    let ends = TimeLimit::starting(SAVE_OVERDUE_AFTER).ends_at();
+    assert!(ends >= before + Duration::from_secs(30));
+    assert!(ends <= Instant::now() + Duration::from_secs(30));
 }
 
 #[test]

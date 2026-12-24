@@ -131,6 +131,7 @@ impl Signex {
         address: &EditorAddress,
         state: &mut RowEditorMut<'_>,
         written_assets: &[String],
+        now: chrono::DateTime<chrono::Utc>,
     ) -> anyhow::Result<(RowWrite, Option<signex_library::SimModel>)> {
         use anyhow::Context as _;
         if state.draft.saving_row.is_none() {
@@ -157,7 +158,7 @@ impl Signex {
         let sim = super::sim_model_save::unsaved_sim_of(state.draft, &row);
         // A document added and never filled in is not saved (#1231).
         row.drop_empty_documents();
-        row.updated = chrono::Utc::now();
+        row.updated = now;
         // A stale hash would be written alongside the new content, so a
         // hash failure fails the save instead of being warned past.
         row.refresh_content_hash()
@@ -679,12 +680,13 @@ fn prepare_row_write(
             Some(permit) => Ok(permit),
             None => app.admit_library_write(&library_path, app.command_subject()),
         });
+    let now = app.ui_state.io.clock.now().with_timezone(&chrono::Utc);
     let Some(mut state) = app.row_editor_mut(address) else {
         return Ok(None);
     };
     let prepared = permitted
         .and_then(|permit| {
-            let write = Signex::row_write_of(address, &mut state, written_assets)?;
+            let write = Signex::row_write_of(address, &mut state, written_assets, now)?;
             Ok((write, permit))
         })
         .and_then(|((mut write, sim), permit)| {

@@ -3,7 +3,7 @@
 //! cascade. Runs on a worker, never on the UI thread.
 
 use super::cascade::{
-    self, CascadeTarget, OtherLibrary, SaveLibrary, SavedKind, same_library_file,
+    self, CascadeTarget, OtherLibrary, SaveLibrary, SavedKind, other_library, same_library_file,
 };
 use super::container_save::{self, ContainerWrite, SaveOptions};
 use super::project_local::ProjectLocalCheck;
@@ -167,15 +167,14 @@ impl PrimitiveWrite {
         // opened.
         let picked = self.mounted_library.into_iter().zip(self.turn);
         let mut held: Vec<CascadeTarget> = picked
-            .map(|(root, turn)| CascadeTarget {
-                root,
-                turn: Ok(turn),
-            })
+            .map(|(root, turn)| (root, Ok(turn)))
             .chain(self.others)
             .collect();
         let own = located.as_ref().and_then(|(root, _)| {
-            let at = (held.iter()).position(|target| same_library_file(&target.root, root))?;
-            Some(held.remove(at).turn)
+            let at = held
+                .iter()
+                .position(|(held_root, _)| same_library_file(held_root, root))?;
+            Some(held.remove(at).1)
         });
         let own_turn = own.transpose()?;
         let library = SaveLibrary::open(located);
@@ -201,7 +200,10 @@ impl PrimitiveWrite {
             },
             claim: &self.claim,
             turn: own_turn.as_ref(),
-            others: held.iter().map(|target| target.library(wait)).collect(),
+            others: held
+                .iter()
+                .map(|target| other_library(target, wait))
+                .collect(),
             origin: self.origin.as_deref(),
         };
         let written = match self.snapshot {

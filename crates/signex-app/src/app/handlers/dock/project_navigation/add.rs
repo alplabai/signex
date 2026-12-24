@@ -858,9 +858,17 @@ fn handle_add_existing_file_picked(
         .collect();
     // Only the copies are written: with ports they go through the store, and
     // a file already in place needs no folder bound.
-    let (copies, plans): (Vec<_>, Vec<_>) = plans.into_iter().partition(|plan| {
-        app.effect_ports.is_some() && matches!(plan, add_io::ExistingPlan::Copy { .. })
-    });
+    let through_store = app.effect_ports.is_some();
+    let mut copies = Vec::new();
+    let plans: Vec<_> = (plans.into_iter())
+        .filter_map(|plan| match plan {
+            add_io::ExistingPlan::Copy { src, dest } if through_store => {
+                copies.push((src, dest));
+                None
+            }
+            plan => Some(plan),
+        })
+        .collect();
     let copied = if copies.is_empty() {
         iced::Task::none()
     } else {
@@ -891,18 +899,15 @@ fn handle_add_existing_file_picked(
     iced::Task::batch([in_place, copied])
 }
 
-/// Copy the picked files into the project's folder through the document
-/// store, each only where no file is.
+/// Copy the picked files (from, to) into the project's folder through the
+/// document store, each only where no file is.
 fn copy_existing_through_store(
     app: &mut Signex,
     project_id: ProjectId,
     project_dir: std::path::PathBuf,
-    copies: Vec<add_io::ExistingPlan>,
+    copies: Vec<(std::path::PathBuf, std::path::PathBuf)>,
 ) -> iced::Task<Message> {
-    let first = copies.iter().find_map(|plan| match plan {
-        add_io::ExistingPlan::Copy { dest, .. } => Some(dest.clone()),
-        _ => None,
-    });
+    let first = copies.first().map(|(_, dest)| dest.clone());
     let file = first.unwrap_or_else(|| project_dir.clone());
     let place = CreatePlace {
         project: Some(project_id),
@@ -918,7 +923,7 @@ fn copy_existing_through_store(
         move |files| {
             let copied = copies.into_iter();
             Ok(copied
-                .map(|plan| add_io::run_existing_in(files, plan))
+                .map(|(src, dest)| add_io::copy_picked_in(files, &src, dest))
                 .collect::<Vec<_>>())
         },
         move |results| {

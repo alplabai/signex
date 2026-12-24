@@ -21,6 +21,16 @@ impl Signex {
         rekey_document(self, old_path, new_path)
     }
 
+    /// [`Self::rekey_document`] once the real file `new_path` names is
+    /// recorded already.
+    pub(crate) fn rekey_to_recorded(
+        &mut self,
+        old_path: &std::path::Path,
+        new_path: &std::path::Path,
+    ) {
+        rekey_document_to(self, old_path, new_path, None)
+    }
+
     /// Extension marks on the document at `old_path` follow it to
     /// `new_path` (a rename or a Save As, #3068).
     pub(crate) fn rekey_canvas_marks(
@@ -51,6 +61,21 @@ impl Signex {
 }
 
 fn rekey_document(app: &mut Signex, old_path: &std::path::Path, new_path: &std::path::Path) {
+    rekey_document_to(
+        app,
+        old_path,
+        new_path,
+        std::fs::canonicalize(new_path).ok(),
+    );
+}
+
+/// `new_real` is the real file `new_path` names, unless it is recorded.
+fn rekey_document_to(
+    app: &mut Signex,
+    old_path: &std::path::Path,
+    new_path: &std::path::Path,
+    new_real: Option<std::path::PathBuf>,
+) {
     // A board already held at `new_path`: moving this one there would
     // part it from its tab or lose one of the two, so nothing moves and
     // the board stays whole at its old path (#2971).
@@ -144,11 +169,9 @@ fn rekey_document(app: &mut Signex, old_path: &std::path::Path, new_path: &std::
             .document_saves
             .record_failure(new_path.to_path_buf(), reason);
     }
-    app.document_state.document_saves.rekey_disk_records(
-        old_path,
-        new_path,
-        std::fs::canonicalize(new_path).ok(),
-    );
+    app.document_state
+        .document_saves
+        .rekey_disk_records(old_path, new_path, new_real);
     // A PCB's save revision is keyed by path (#1040); without the move
     // every later save would compare against a missing key.
     if let Some(revision) = app.document_state.pcb_revisions.remove(old_path) {

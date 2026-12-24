@@ -636,10 +636,12 @@ fn load_or_activate_project(
             entry.display()
         );
     }
-    let (mut data, bytes) = signex_types::project::read_project(project_path)
+    let mut data = signex_types::project::parse_project(project_path)
         .with_context(|| format!("parse project {}", project_path.display()))?;
     // Later saves and rewrites of the file compare with what was read.
-    app.record_disk_baseline(project_path, crate::persist::ContentHash::of(&bytes));
+    if let Some(read) = data.source_hash() {
+        app.record_disk_baseline(project_path, crate::persist::ContentHash::from_raw(read));
+    }
     if let Some(token) = &data.unknown.newer_minor_source {
         crate::diagnostics::log_warning(format!(
             "{} was written by a newer Signex ({token}); it is read-only in this build -- saving is refused",
