@@ -449,7 +449,13 @@ fn create_child_through_store(app: &mut Signex, plan: ChildSheetPlan) -> Task<Me
                 parent,
                 symbol,
                 path,
-                result: done.unwrap_or_else(|why| Err(ChildSheetWriteError::Failed(why))),
+                result: done.unwrap_or_else(|failed| {
+                    Err(if failed.is_unbound_project {
+                        ChildSheetWriteError::Unbound(failed.why)
+                    } else {
+                        ChildSheetWriteError::Failed(failed.why)
+                    })
+                }),
             })
         },
     )
@@ -669,15 +675,14 @@ fn finish_child_sheet(
             "Child sheet {} already exists; used it instead of overwriting",
             path.display()
         )),
-        Err(ChildSheetWriteError::Failed(e)) => {
+        // The refusal's own card says why and is logged already: it stays.
+        Err(ChildSheetWriteError::Unbound(_)) if is_offered_a_copy(app, project_id) => {
+            return Task::none();
+        }
+        Err(ChildSheetWriteError::Failed(e) | ChildSheetWriteError::Unbound(e)) => {
             crate::diagnostics::log_error("Create child sheet", &anyhow::anyhow!("{e}"));
-            // A card that offers Save Project As for an unbound folder stays.
-            let card = app.document_view.error_notice.as_ref();
-            let offer = card.and_then(|notice| notice.action.as_ref());
-            if !matches!(offer, Some(NoticeAction::SaveProjectAs { .. })) {
-                app.document_view.error_notice =
-                    Some(crate::app::state::ErrorNotice::create(untranslated(e)));
-            }
+            app.document_view.error_notice =
+                Some(crate::app::state::ErrorNotice::create(untranslated(e)));
             return Task::none();
         }
     }
@@ -688,6 +693,13 @@ fn finish_child_sheet(
             Task::none()
         }
     }
+}
+
+/// Whether the card up now offers Save Project As for `project`.
+fn is_offered_a_copy(app: &Signex, project: Option<ProjectId>) -> bool {
+    let card = app.document_view.error_notice.as_ref();
+    let offer = card.and_then(|notice| notice.action.clone());
+    offer.is_some() && offer == project.map(|project| NoticeAction::SaveProjectAs { project })
 }
 
 fn point_symbol_at_file(

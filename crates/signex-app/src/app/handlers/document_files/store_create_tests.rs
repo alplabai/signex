@@ -11,7 +11,7 @@ use signex_io::{BindOutcome, BindRefusal};
 use super::asking_subject;
 use super::save_port_tests::{Scene, scene, unbound_scene};
 use super::save_unbound_tests::refused_scene;
-use super::store_create::{CreatePlace, Creation, NotCreated, StoreFiles};
+use super::store_create::{CreatePlace, Creation, CreationFailed, NotCreated, StoreFiles};
 use crate::app::agent::Origin;
 use crate::app::core::ports::admission::{BindCompletion, BindHolder};
 use crate::app::handlers::menu::export::settle;
@@ -53,7 +53,8 @@ fn create<T: Send + 'static>(
         beside: s.sheet.clone(),
     };
     let asked_by = asking_subject(&s.app);
-    let land = move |done| {
+    let land = move |done: Result<T, CreationFailed>| {
+        let done = done.map_err(|failed| failed.why);
         tell.send(done).expect("the test listens");
         Message::noop()
     };
@@ -185,6 +186,31 @@ fn a_failed_creation_takes_back_what_it_made() {
     assert_eq!(made, Err("the next file failed".to_string()));
     assert_eq!(names_in(s.dir.path()), before);
     assert!(names_in(&kept).is_empty(), "the made folder is gone");
+}
+
+/// A made folder that holds someone's file by then stays, and the reason
+/// names it.
+#[test]
+fn a_failed_creation_names_a_folder_it_could_not_take_back() {
+    let mut s = scene();
+    let folder = s.dir.path().join("fresh");
+    let new = folder.join("new.snxsch");
+    let theirs = folder.join("notes.txt");
+    let (made_there, put_there) = (new.clone(), theirs.clone());
+    let made = create::<()>(&mut s, move |files| {
+        files
+            .create_with_folders(&made_there, b"text")
+            .map_err(|why| why.to_string())?;
+        std::fs::write(&put_there, b"theirs").expect("another program's file");
+        Err("the next file failed".to_string())
+    });
+
+    let why = made.expect_err("failed");
+    let left = folder_key(&folder).expect("a key").to_string();
+    assert!(why.contains("may still be there"), "{why}");
+    assert!(why.ends_with(&left), "only the folder is named: {why}");
+    assert!(theirs.is_file(), "kept");
+    assert!(!new.exists(), "the creation's own file is gone");
 }
 
 #[test]

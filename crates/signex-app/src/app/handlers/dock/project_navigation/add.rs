@@ -595,7 +595,7 @@ fn create_listed_through_store(
             Message::Project(ProjectMsg::AddNewSchematicWritten {
                 project_id,
                 path,
-                result,
+                result: result.map_err(|failed| failed.why),
                 designators,
             })
         },
@@ -926,7 +926,7 @@ fn copy_existing_through_store(
             Message::Project(ProjectMsg::AddExistingFilesCopied {
                 project_id,
                 project_dir,
-                results,
+                results: results.map_err(|failed| failed.why),
             })
         },
     )

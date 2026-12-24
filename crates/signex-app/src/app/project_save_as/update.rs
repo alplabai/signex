@@ -54,7 +54,7 @@ fn write_the_copy(app: &mut Signex, plan: CopyPlan, project_path: PathBuf) -> Ta
         place,
         asked_by,
         move |files| write_copy_by(&plan, Some(files)),
-        landed,
+        move |result| landed(result.map_err(|failed| failed.why)),
     )
     .begin(app)
 }

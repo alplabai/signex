@@ -28,7 +28,24 @@ use crate::persist::ContentHash;
 const PATCH_TRIES: usize = 3;
 
 type Work<T> = Box<dyn FnOnce(&mut StoreFiles) -> Result<T, String> + Send>;
-type Land<T> = Box<dyn FnOnce(Result<T, String>) -> Message + Send>;
+type Land<T> = Box<dyn FnOnce(Result<T, CreationFailed>) -> Message + Send>;
+
+/// Why a creation ended without its files.
+pub(crate) struct CreationFailed {
+    pub why: String,
+    /// The open project's folder is not bound: the card that offers Save
+    /// Project As was asked for.
+    pub is_unbound_project: bool,
+}
+
+impl From<String> for CreationFailed {
+    fn from(why: String) -> Self {
+        Self {
+            why,
+            is_unbound_project: false,
+        }
+    }
+}
 
 /// A creation that waits for its folder's bind.
 pub(crate) type HeldCreation = Box<dyn FnOnce(&mut Signex) -> Task<Message> + Send>;
@@ -58,7 +75,7 @@ impl<T: Send + 'static> Creation<T> {
         place: CreatePlace,
         asked_by: Subject,
         work: impl FnOnce(&mut StoreFiles) -> Result<T, String> + Send + 'static,
-        land: impl FnOnce(Result<T, String>) -> Message + Send + 'static,
+        land: impl FnOnce(Result<T, CreationFailed>) -> Message + Send + 'static,
     ) -> Self {
         Self {
             place,
@@ -72,7 +89,8 @@ impl<T: Send + 'static> Creation<T> {
     /// Only for a shell with ports.
     pub(crate) fn begin(self, app: &mut Signex) -> Task<Message> {
         let Some(ports) = app.effect_ports.clone() else {
-            return Task::done((self.land)(Err("no ports are installed".into())));
+            let why = "no ports are installed".to_string();
+            return Task::done((self.land)(Err(why.into())));
         };
         let place = SavePlace {
             project: self.place.project,
@@ -100,12 +118,16 @@ impl<T: Send + 'static> Creation<T> {
         ) {
             Ok(save) => self.run(StoreFiles::under(save, place.folder)),
             Err(refused) => {
-                let why = refusal_text(&self.place, &refused);
-                if self.place.project.is_some() {
+                let is_in_project = self.place.project.is_some();
+                let failed = CreationFailed {
+                    why: refusal_text(&self.place, &refused),
+                    is_unbound_project: is_in_project && UnboundSave::find(&refused).is_some(),
+                };
+                if is_in_project {
                     // The card offers Save Project As.
                     app.report_save_failure("Failed to create the file", &refused);
                 }
-                Task::done((self.land)(Err(why)))
+                Task::done((self.land)(Err(failed)))
             }
         }
     }
@@ -115,7 +137,7 @@ impl<T: Send + 'static> Creation<T> {
         let ended = async move {
             let done =
                 on_blocking_pool(move || work(&mut files).map_err(|why| files.undone(why))).await;
-            land(done)
+            land(done.map_err(CreationFailed::from))
         };
         Task::perform(ended, |message| message)
     }
@@ -325,15 +347,15 @@ impl StoreFiles {
         Err("another program keeps changing it".into())
     }
 
-    /// Take back what this creation made, the last first, and say in `why`
-    /// what is left. A file changed since, or a folder that holds something
-    /// else, stays.
+    /// Take back what this creation made, the last first, and name in `why`
+    /// what may still be there: a file changed since and a folder that holds
+    /// something else stay, and the store says only that it removed nothing.
     pub(crate) fn undone(&mut self, why: String) -> String {
         let mut left = Vec::new();
         while let Some(made) = self.made.pop() {
             let key = made.key().to_string();
             let answer = self.ask(Effect::TakeBack(made));
-            if !matches!(answer, Ok(EffectResult::DocumentsChanged(Ok(_)))) {
+            if !matches!(answer, Ok(EffectResult::DocumentsChanged(Ok(true)))) {
                 left.push(key);
             }
         }
@@ -341,7 +363,7 @@ impl StoreFiles {
             return why;
         }
         format!(
-            "{why}; not removed again, delete by hand: {}",
+            "{why}; these may still be there, look at them before you delete them: {}",
             left.join(", ")
         )
     }

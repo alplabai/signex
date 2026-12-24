@@ -143,7 +143,7 @@ fn create_contents(
             Message::from(TablesMsg::TableOfContentsWritten {
                 project_id,
                 path,
-                result,
+                result: result.map_err(|failed| failed.why),
             })
         },
     )

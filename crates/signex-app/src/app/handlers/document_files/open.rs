@@ -340,7 +340,10 @@ fn create_through_store(
         move |files| {
             write_new_project(&chosen, &seed, &plan, Some(files)).map_err(|e| format!("{e:#}"))
         },
-        move |result| Message::File(FileMsg::NewProjectWritten { path, result }),
+        move |result| {
+            let result = result.map_err(|failed| failed.why);
+            Message::File(FileMsg::NewProjectWritten { path, result })
+        },
     )
     .begin(app)
 }
