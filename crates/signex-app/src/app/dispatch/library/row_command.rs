@@ -31,7 +31,7 @@ use crate::library::messages::LibraryMessage;
 use crate::library::refresh::RefreshFollowUp;
 use crate::library::state::EditorAddress;
 use crate::library::writes::{
-    AfterRowCreated, RowEdit, RowPatch, RowStart, WriteDone, WriteFailure, WriteKind,
+    AfterRowCreated, RowEdit, RowPatch, RowStart, WriteDone, WriteFailure, WriteKind, WritePermit,
     row_edit_task, write_task,
 };
 
@@ -459,6 +459,7 @@ fn add_row_task(
             .arg("command", "library_add_row")
             .arg("reason", error.to_string())
     })?;
+    let permit = row_permit(app, &built.library_root, "library_add_row")?;
     let kind = WriteKind::RowCreated {
         table: built.table.clone(),
         row_id: built.row_id,
@@ -474,6 +475,7 @@ fn add_row_task(
     let task = write_task(
         &mut app.library,
         &built.library_root,
+        permit,
         kind,
         move |adapter| {
             adapter.insert_row(&write_table, row, &message)?;
@@ -482,6 +484,21 @@ fn add_row_task(
         },
     );
     Ok((task, shape))
+}
+
+/// Leave for `command` to write the library at `library`, for the subject
+/// that asked; a refusal is the command's answer.
+fn row_permit(
+    app: &Signex,
+    library: &Path,
+    command: &'static str,
+) -> Result<WritePermit, Translatable> {
+    app.admit_library_write(library, app.library_write_asker())
+        .map_err(|error| {
+            Translatable::new(ids::LIBRARY_COMMAND_ROW_FAILED)
+                .arg("command", command)
+                .arg("reason", format!("{error:#}"))
+        })
 }
 
 /// The links a new row still lacks, for the Messages panel.
@@ -505,6 +522,7 @@ fn remove_row_task(
             .arg("command", "library_remove_row")
             .arg("reason", run.part.clone()));
     };
+    let permit = row_permit(app, &run.library, "library_remove_row")?;
     let base = run.revision.or(row.server_revision);
     let (table, row_id) = (run.table.clone(), run.row_id);
     let kind = WriteKind::RowDeleted {
@@ -515,11 +533,17 @@ fn remove_row_task(
         table: table.clone(),
         row: Box::new(row),
     };
-    let task = write_task(&mut app.library, &run.library, kind, move |adapter| {
-        adapter
-            .delete_row(&table, row_id, base, "delete row")
-            .map(|()| None)
-    });
+    let task = write_task(
+        &mut app.library,
+        &run.library,
+        permit,
+        kind,
+        move |adapter| {
+            adapter
+                .delete_row(&table, row_id, base, "delete row")
+                .map(|()| None)
+        },
+    );
     Ok((task, shape))
 }
 
@@ -539,6 +563,7 @@ fn edit_row_task(
             .arg("command", "library_set_row")
             .arg("reason", error.to_string())
     })?;
+    let permit = row_permit(app, &run.library, "library_set_row")?;
     let patch: RowPatch = Box::new(move |stored| {
         changes.iter().for_each(|change| change.apply(stored));
     });
@@ -570,7 +595,7 @@ fn edit_row_task(
         saved: Box::new(row),
     };
     Ok((
-        row_edit_task(&mut app.library, &run.library, kind, edit),
+        row_edit_task(&mut app.library, &run.library, permit, kind, edit),
         shape,
     ))
 }

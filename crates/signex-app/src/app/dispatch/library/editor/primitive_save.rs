@@ -401,10 +401,10 @@ fn save_primitive_tab_for(
     path: &std::path::Path,
     cause: SaveCause,
 ) -> anyhow::Result<Task<Message>> {
-    // The one ambient-origin read of the primitive save path (#3835); a
-    // follow-up carries it on its queued ask. SS-1 removes it when it
-    // threads the subject into saves (ADR-0008 D3).
-    let agent_asked = app.agent.origin.is_agent();
+    // Who asks is read once here (#3835); a follow-up carries it on its
+    // queued ask. SS-1 removes the read when it threads the subject into
+    // saves (ADR-0008 D3).
+    let agent_asked = super::super::save_admission::is_agent(&app.library_write_asker());
     save_primitive_tab_asked(app, path, cause, agent_asked)
 }
 
@@ -478,6 +478,15 @@ fn begin_primitive_save(
     overwrite_their_changes: bool,
     agent_asked: bool,
 ) -> anyhow::Result<Task<Message>> {
+    // A queued follow-up runs with no origin of its own; it carries its asker.
+    let asked_by = if agent_asked {
+        app.agent_subject()
+    } else {
+        app.window_subject()
+    };
+    let save_as_from = save_as.as_ref().map(|origin| origin.from.as_path());
+    (app.admit_into_project_folder(path, &asked_by))
+        .map_err(|error| super::super::save_admission::for_save_as(error, save_as_from))?;
     let (mut write, generation, guard) = app.prepare_primitive_save(path, mode, cause)?;
     write.origin = save_as.as_ref().map(|origin| origin.from.clone());
     write.overwrite_their_changes = overwrite_their_changes;

@@ -17,6 +17,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use crate::persist::SaveClaim;
+
 /// The revision each row got from this app's own latest write to it.
 ///
 /// A queued edit is built from the row the user saw. When an earlier write
@@ -167,9 +169,18 @@ pub struct Turn {
     gate: Arc<WriteGate>,
     ticket: u64,
     read: bool,
+    /// Counts the write as saving while the turn lives, for a library of an
+    /// open project (write-ledger.md, S7).
+    claim: Option<SaveClaim>,
 }
 
 impl Turn {
+    /// This turn, holding `claim` until it drops.
+    pub fn holding(mut self, claim: Option<SaveClaim>) -> Self {
+        self.claim = claim;
+        self
+    }
+
     fn take(gate: &Arc<WriteGate>, read: bool) -> Self {
         let mut state = gate.lock();
         let ticket = state.next;
@@ -180,6 +191,7 @@ impl Turn {
             gate: Arc::clone(gate),
             ticket,
             read,
+            claim: None,
         }
     }
 
@@ -238,6 +250,7 @@ impl Drop for Turn {
         }
         drop(state);
         self.gate.changed.notify_all();
+        drop(self.claim.take());
     }
 }
 

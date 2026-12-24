@@ -569,7 +569,7 @@ pub(super) fn handle_recovery_git_missing(
                 return Task::none();
             }
             // `git init` and the first commit run on a worker (#893).
-            let turn = app.library.writes.turn(&path);
+            let turn = app.library_write_turn(&path);
             let done_path = path.clone();
             Task::perform(
                 async move {

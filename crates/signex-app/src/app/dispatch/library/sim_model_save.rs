@@ -8,6 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
+use signex_commands::admission::Subject;
 use signex_library::{ComponentRow, PrimitiveRef, SimModel};
 
 use super::editor::{OtherLibrary, cascade_saved_model};
@@ -70,15 +71,17 @@ impl Signex {
     /// at `row_library`: through that library when the model lives there,
     /// else through the library it lives in, taking that library's write
     /// turn now so the write keeps its place in that queue. A library that
-    /// is not open or cannot be written refuses, naming the model.
+    /// is not open or cannot be written refuses, naming the model. Another
+    /// library is admitted for `asked_by`, who saves the row.
     pub(super) fn model_write_of(
         &mut self,
         row_library: &Path,
         sim: SimModel,
         base: Option<SimModel>,
         sim_ref: PrimitiveRef,
+        asked_by: &Subject,
     ) -> anyhow::Result<ModelWrite> {
-        model_write_of(self, row_library, sim, base, sim_ref)
+        model_write_of(self, row_library, sim, base, sim_ref, asked_by)
     }
 
     /// The cascade of a model saved in the library at `model_root` into the
@@ -163,6 +166,7 @@ fn model_write_of(
     sim: SimModel,
     base: Option<SimModel>,
     sim_ref: PrimitiveRef,
+    asked_by: &Subject,
 ) -> anyhow::Result<ModelWrite> {
     let name = sim.name.clone();
     let Some(root) = app.model_root(sim_ref) else {
@@ -186,13 +190,14 @@ fn model_write_of(
         });
     }
     app.refuse_while_path_op(&root, "saved")?;
+    let permit = app.admit_library_write(&root, asked_by.clone())?;
     let Some(adapter) = app.library.set.get_shared(sim_ref.library_id) else {
         anyhow::bail!(
             "the SPICE model \"{name}\" lives in a library that is not mounted, so the \
                  component was not saved"
         );
     };
-    let turn = app.library.writes.turn(&root);
+    let turn = app.library.writes.turn(&root).holding(permit.claim);
     Ok(ModelWrite {
         sim,
         base,
@@ -216,7 +221,7 @@ fn cascade_elsewhere(
     let turns: Vec<(PathBuf, Turn)> = roots
         .into_iter()
         .map(|root| {
-            let turn = app.library.writes.turn(&root);
+            let turn = app.library_write_turn(&root);
             (root, turn)
         })
         .collect();
@@ -324,7 +329,7 @@ fn model_debt_of(app: &mut Signex, row_library: &Path, sim_ref: PrimitiveRef) ->
         None
     } else {
         let adapter = app.library.set.get_shared(sim_ref.library_id)?;
-        Some((adapter, app.library.writes.turn(&root)))
+        Some((adapter, app.library_write_turn(&root)))
     };
     Some(ModelDebt {
         model: sim_ref,

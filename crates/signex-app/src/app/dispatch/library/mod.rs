@@ -109,6 +109,7 @@ mod row_locks_tests;
 mod row_summary;
 #[cfg(test)]
 mod row_summary_tests;
+mod save_admission;
 mod server_refusal;
 #[cfg(test)]
 mod thumbs_mount_tests;

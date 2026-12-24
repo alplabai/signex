@@ -260,11 +260,7 @@ impl Signex {
                 return Task::none();
             }
         };
-        if self.refuse_with_notice_while_project_moves(
-            &path,
-            "create",
-            crate::app::state::ErrorNotice::create,
-        ) {
+        if refuse_new_library_file(self, &path) {
             return Task::none();
         }
         // The project file will list it: a held one refuses it (#3076).
@@ -845,6 +841,31 @@ fn handle_add_library_file_written(
     }
     app.register_standalone_library_on_project(project_id, &path);
     app.handle_open_primitive(path)
+}
+
+/// Refuse a new library file at `path` and say why, for the reasons a save
+/// into its folder is refused.
+fn refuse_new_library_file(app: &mut Signex, path: &std::path::Path) -> bool {
+    use crate::app::state::ErrorNotice;
+    if app.refuse_with_notice_while_project_moves(path, "create", ErrorNotice::create) {
+        return true;
+    }
+    let refused = app
+        .refuse_while_path_op(path, "created")
+        .and_then(|()| app.refuse_during_branch_switch(path))
+        .and_then(|()| app.admit_into_project_folder(path, &app.library_write_asker()));
+    let Err(error) = refused else {
+        return false;
+    };
+    if crate::app::handlers::document_files::UnboundSave::find(&error).is_some() {
+        app.report_save_failure("Failed to create the library", &error);
+        return true;
+    }
+    crate::diagnostics::log_warning(format!("{error:#}"));
+    app.document_view.error_notice = Some(ErrorNotice::create(crate::app::state::untranslated(
+        format!("{error:#}"),
+    )));
+    true
 }
 
 /// `path`'s file name as a refusal shows it.
