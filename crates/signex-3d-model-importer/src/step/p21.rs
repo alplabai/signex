@@ -34,8 +34,8 @@ pub enum ParseError {
     #[error("unknown length unit {name} at line {line}")]
     UnknownLengthUnit { line: usize, name: String },
     #[error(
-        "a face no shape representation reaches, in a file whose length units differ \
-         ({first} and {second}), at line {line}"
+        "a face no shape representation reaches in a known length unit, in a file whose \
+         length units differ ({first} and {second}), at line {line}"
     )]
     UnreachedFaceUnitsDiffer {
         line: usize,

@@ -63,8 +63,8 @@ pub fn load(path: &Path) -> Result<StepMeshResult, ModelImportError> {
             path: path.to_path_buf(),
             line,
             reason: format!(
-                "a face no shape representation reaches, and the file's length units differ \
-                 ({first} and {second}); not read"
+                "a face no shape representation reaches in a known length unit, and the \
+                 file's length units differ ({first} and {second}); not read"
             ),
         },
     })
