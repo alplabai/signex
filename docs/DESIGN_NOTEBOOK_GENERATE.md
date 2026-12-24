@@ -15,8 +15,11 @@ The report is its own notebook file, `notebook/generated/design-report.snxnbk`
 hand-written `notebook/design.snxnbk` and its chapters are read, never
 written. In the app the report is held unsaved, its path among the unsaved
 documents, so Save All and the close and quit prompts list it; their Save
-writes it (replacing the report made before) and Discard drops it. With `save=true` (always, from `signex-cli notebook generate`) the run
-writes it, and refuses when one is there unless `update=true` (`--force`).
+writes it (replacing the report made before) and Discard drops it. With
+`save=true` (always, from `signex-cli notebook generate`) it is written
+once the run ended, and refused when one is there unless `update=true`
+(`--force`). Both writes go through the document store; the summary says
+`written` only once the store answered.
 
 ## The report tab
 
