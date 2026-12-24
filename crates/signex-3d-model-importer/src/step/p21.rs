@@ -42,6 +42,17 @@ pub enum ParseError {
         first: String,
         second: String,
     },
+    #[error("length unit {name} that no context declares, at line {line}")]
+    UndeclaredLengthUnit { line: usize, name: String },
+    #[error(
+        "a face no shape representation reaches, beside a representation in {faceless} \
+         under which no face was found (the faces found are in {held}), at line {line}"
+    )]
+    StrayFaceBesideFacelessUnit {
+        line: usize,
+        held: String,
+        faceless: String,
+    },
 }
 
 /// One `#id = KIND(params);` statement. A complex instance,
@@ -60,9 +71,13 @@ pub(super) struct Entity {
 /// - `ADVANCED_FACE` + `FACE_BOUND` + `EDGE_LOOP` + `ORIENTED_EDGE` + `EDGE_CURVE`
 ///
 /// A face's points are scaled to mm by the length unit of the context of
-/// the shape representation that reaches it (`units`); a face none reaches
-/// takes the one unit of the contexts that hold faces (or, when none does,
-/// of the file), and a file without one is in mm.
+/// the shape representation that reaches it (`units`). A face only under
+/// representations whose context is missing, `$` or without a length unit
+/// takes the file's one declared unit. A face none reaches takes the one
+/// unit of the contexts that hold faces (or, when none does, of the file),
+/// unless a representation in another unit holds no face. A file whose
+/// contexts declare no length unit is in mm when its length units are all
+/// mm. Anything else is refused, never guessed.
 pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
     let data = extract_data_section(source).ok_or(ParseError::DataSectionMissing)?;
     let entities = parse_entities(data)?;

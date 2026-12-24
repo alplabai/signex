@@ -1,9 +1,11 @@
 //! The length unit of each face: a face is in the unit of the geometric
 //! representation context of the shape representation that holds it. A face
 //! no representation reaches takes the one unit of the contexts that hold
-//! faces, or, when none does, the one the file declares. A face only under
-//! representations whose context is missing or has no length unit takes the
-//! one unit the file declares. A file that declares none is in mm.
+//! faces, or, when none does, the one the file declares; it is refused when
+//! a representation in another unit holds no face. A face only under
+//! representations whose context is missing, `$` or has no length unit takes
+//! the one unit the file declares. A file whose contexts declare none is in
+//! mm when every length unit in it is mm, and refused otherwise.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -87,6 +89,9 @@ pub(super) fn factors_and_visits(
 ) -> Result<(HashMap<u32, f64>, usize), ParseError> {
     let contexts = context_units(entities);
     if contexts.is_empty() {
+        if faces.into_iter().next().is_some() {
+            refuse_undeclared_length_units(entities)?;
+        }
         return Ok((HashMap::new(), 0));
     }
     refuse_too_many_units(entities, &contexts)?;
@@ -95,9 +100,12 @@ pub(super) fn factors_and_visits(
     let mut found: HashMap<u32, (f64, &str)> = HashMap::new();
     // The groups that hold faces, all readable and each a different factor.
     let mut holding: Vec<&Group> = Vec::new();
+    // The groups under which no face was found.
+    let mut faceless: Vec<&Group> = Vec::new();
     for group in &groups {
         let reached = faces_under(entities, &group.items, &mut visits);
         if reached.is_empty() {
+            faceless.push(group);
             continue;
         }
         let Some(mm) = group.unit.mm else {
@@ -119,7 +127,13 @@ pub(super) fn factors_and_visits(
         }
     }
     let mut out: HashMap<u32, f64> = found.into_iter().map(|(f, (mm, _))| (f, mm)).collect();
-    add_file_unit_faces(entities, &contexts, &unknown_unit_items, &mut out, &mut visits)?;
+    add_file_unit_faces(
+        entities,
+        &contexts,
+        &unknown_unit_items,
+        &mut out,
+        &mut visits,
+    )?;
     let mut stray_mm = None;
     for face in faces {
         if out.contains_key(&face) {
@@ -129,12 +143,60 @@ pub(super) fn factors_and_visits(
             Some(mm) => mm,
             None => {
                 let line = line_of(entities, face);
+                refuse_stray_beside_faceless_unit(&holding, &faceless, line)?;
                 *stray_mm.insert(unreached_factor(&holding, &contexts, line)?)
             }
         };
         out.insert(face, mm);
     }
     Ok((out, visits))
+}
+
+/// Refuses a face no representation reaches when one unit holds faces and
+/// a representation in another unit holds none: the face may be that
+/// representation's, under a record the walk does not follow.
+fn refuse_stray_beside_faceless_unit(
+    holding: &[&Group],
+    faceless: &[&Group],
+    line: usize,
+) -> Result<(), ParseError> {
+    let ([only], Some(other)) = (holding, faceless.first()) else {
+        return Ok(());
+    };
+    // Groups differ in unit, so `other` is not `only`'s unit.
+    Err(ParseError::StrayFaceBesideFacelessUnit {
+        line,
+        held: only.unit.name.clone(),
+        faceless: other.unit.name.clone(),
+    })
+}
+
+/// Refuses a file whose contexts declare no length unit when a length unit
+/// in it is not the millimetre: its faces' size is unknown.
+fn refuse_undeclared_length_units(entities: &BTreeMap<u32, Entity>) -> Result<(), ParseError> {
+    for (&id, entity) in entities {
+        if part(&records(entity), "LENGTH_UNIT").is_none() {
+            continue;
+        }
+        let unit = length_unit(entities, id, 0);
+        let line = entity.line;
+        match unit.mm {
+            Some(mm) if same_factor(mm, 1.0) => {}
+            Some(_) => {
+                return Err(ParseError::UndeclaredLengthUnit {
+                    line,
+                    name: unit.name,
+                });
+            }
+            None => {
+                return Err(ParseError::UnknownLengthUnit {
+                    line,
+                    name: unit.name,
+                });
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Gives each face under `items` (of representations of unknown unit) that
@@ -282,7 +344,7 @@ fn file_factor(contexts: &BTreeMap<u32, LengthUnit>, line: usize) -> Result<f64,
 /// The items of every shape representation over a context with a length
 /// unit, one group per distinct factor (an unreadable unit per name), in
 /// the order of their first representation; and the items of every one
-/// whose context is missing or has no length unit.
+/// whose context is missing, `$` or has no length unit.
 fn groups(
     entities: &BTreeMap<u32, Entity>,
     contexts: &BTreeMap<u32, LengthUnit>,
@@ -299,6 +361,10 @@ fn groups(
         };
         let Some(unit) = contexts.get(context) else {
             unknown_unit_items.extend_from_slice(items);
+            // With `$` as the context, the last ref is an item.
+            if entities.get(context).is_some_and(|e| !is_context(e)) {
+                unknown_unit_items.push(*context);
+            }
             continue;
         };
         let index = *of_context.entry(*context).or_insert_with(|| {
@@ -336,6 +402,17 @@ fn representation_refs(entity: &Entity) -> Option<Vec<u32>> {
         return Some(refs);
     }
     part(&records, "REPRESENTATION").map(parse_refs)
+}
+
+/// Whether `entity` is a representation context, simple or complex.
+fn is_context(entity: &Entity) -> bool {
+    const SUFFIX: &str = "REPRESENTATION_CONTEXT";
+    records(entity).iter().any(|(name, _)| {
+        name.len() >= SUFFIX.len()
+            && name
+                .get(name.len() - SUFFIX.len()..)
+                .is_some_and(|end| end.eq_ignore_ascii_case(SUFFIX))
+    })
 }
 
 fn is_shape_representation(kind: &str) -> bool {
