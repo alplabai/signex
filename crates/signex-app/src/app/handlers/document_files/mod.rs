@@ -92,6 +92,8 @@ mod save_extension_tests;
 mod save_fold_tests;
 #[cfg(test)]
 mod save_port_tests;
+#[cfg(test)]
+mod save_unbound_tests;
 mod spelling;
 #[cfg(test)]
 mod spelling_tests;

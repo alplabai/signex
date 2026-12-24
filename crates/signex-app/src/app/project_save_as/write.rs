@@ -69,7 +69,66 @@ fn write_files(plan: &CopyPlan) -> Result<PathBuf, String> {
         roll_back(&written, &folder, folder_existed);
         return Err(why);
     }
+    say_left_behind(plan, &written, &folder);
     Ok(target.project_path)
+}
+
+/// The most names of what a copy leaves behind Messages lists.
+const LEFT_BEHIND_NAMED: usize = 20;
+
+/// Messages: what the project folder holds that the finished copy does not.
+/// A folder that cannot be read is said too; the copy stands either way.
+fn say_left_behind(plan: &CopyPlan, written: &[PathBuf], folder: &Path) {
+    let copied: Vec<PathBuf> = written
+        .iter()
+        .filter_map(|file| file.strip_prefix(folder).ok())
+        .map(Path::to_path_buf)
+        .chain(plan.source_file.file_name().map(PathBuf::from))
+        .collect();
+    let left = match left_behind(&plan.source_dir, &copied) {
+        Ok(left) => left,
+        Err(why) => {
+            crate::diagnostics::log_warning(format!(
+                "Save Project As: what the copy leaves behind is not known: {why}"
+            ));
+            return;
+        }
+    };
+    for rel in left.iter().take(LEFT_BEHIND_NAMED) {
+        crate::diagnostics::log_info(format!(
+            "Save Project As: {} is not in the copy",
+            rel.display()
+        ));
+    }
+    if let Some(more) = left.len().checked_sub(LEFT_BEHIND_NAMED + 1) {
+        crate::diagnostics::log_info(format!(
+            "Save Project As: {} more files and folders are not in the copy",
+            more + 1
+        ));
+    }
+}
+
+/// What is under `dir` and not in `copied`, sorted: a folder nothing was
+/// copied from by its name alone, else each entry in it. A link is named and
+/// not followed.
+pub(super) fn left_behind(dir: &Path, copied: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
+    let mut left = Vec::new();
+    let mut folders = vec![PathBuf::new()];
+    while let Some(at) = folders.pop() {
+        let failed = |e: std::io::Error| format!("could not read {}: {e}", dir.join(&at).display());
+        for entry in std::fs::read_dir(dir.join(&at)).map_err(failed)? {
+            let entry = entry.map_err(failed)?;
+            let rel = at.join(entry.file_name());
+            let is_dir = entry.file_type().map_err(failed)?.is_dir();
+            if is_dir && copied.iter().any(|file| file.starts_with(&rel)) {
+                folders.push(rel);
+            } else if !copied.contains(&rel) {
+                left.push(rel);
+            }
+        }
+    }
+    left.sort();
+    Ok(left)
 }
 
 /// Write every file of the copy, then the pictures its sheets place, then

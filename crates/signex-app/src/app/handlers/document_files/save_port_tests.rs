@@ -33,14 +33,14 @@ use crate::persist::{ContentHash, DiskDrift};
 
 /// What the watched store saw, and the writes it is still to drop.
 #[derive(Default)]
-struct Watch {
-    writes: AtomicUsize,
-    reads: AtomicUsize,
-    drops: AtomicUsize,
+pub(super) struct Watch {
+    pub(super) writes: AtomicUsize,
+    pub(super) reads: AtomicUsize,
+    pub(super) drops: AtomicUsize,
     /// Writes still to land on disk whose answer is then dropped.
-    lands_then_drops: AtomicUsize,
+    pub(super) lands_then_drops: AtomicUsize,
     /// While set, a write waits inside the store before it lands.
-    held: AtomicBool,
+    pub(super) held: AtomicBool,
 }
 
 struct Watched {
@@ -80,12 +80,12 @@ impl DocumentStore for Watched {
 
 /// A project in a folder of its own with its sheet `a.snxsch` open and
 /// active, on native ports whose store is watched.
-struct Scene {
-    app: Signex,
-    dir: tempfile::TempDir,
-    sheet: PathBuf,
-    project: ProjectId,
-    watch: Arc<Watch>,
+pub(super) struct Scene {
+    pub(super) app: Signex,
+    pub(super) dir: tempfile::TempDir,
+    pub(super) sheet: PathBuf,
+    pub(super) project: ProjectId,
+    pub(super) watch: Arc<Watch>,
 }
 
 impl Drop for Scene {
@@ -96,22 +96,22 @@ impl Drop for Scene {
 }
 
 impl Scene {
-    fn writes(&self) -> usize {
+    pub(super) fn writes(&self) -> usize {
         self.watch.writes.load(Ordering::SeqCst)
     }
 
-    fn on_disk(&self) -> Vec<u8> {
+    pub(super) fn on_disk(&self) -> Vec<u8> {
         std::fs::read(&self.sheet).expect("the sheet file")
     }
 
-    fn is_dirty(&self) -> bool {
+    pub(super) fn is_dirty(&self) -> bool {
         self.app.document_state.is_document_dirty(&self.sheet)
     }
 }
 
 /// Open `sheet` in `app` as the active document, its file (written now when
 /// absent) recorded as what it was loaded as.
-fn open_sheet(app: &mut Signex, sheet: &Path) {
+pub(super) fn open_sheet(app: &mut Signex, sheet: &Path) {
     let mut engine = signex_engine::Engine::new(Default::default()).expect("engine");
     engine.set_path(Some(sheet.to_path_buf()));
     if !sheet.exists() {
@@ -130,7 +130,7 @@ fn open_sheet(app: &mut Signex, sheet: &Path) {
 
 /// Give `sheet` a tab, as a sheet the user saves twice has: a clean sheet
 /// with no tab is let go after its save.
-fn with_tab(app: &mut Signex, sheet: &Path) {
+pub(super) fn with_tab(app: &mut Signex, sheet: &Path) {
     app.document_state.tabs.push(crate::app::TabInfo {
         title: "a".into(),
         path: sheet.to_path_buf(),
@@ -140,7 +140,7 @@ fn with_tab(app: &mut Signex, sheet: &Path) {
     app.document_state.active_tab = app.document_state.tabs.len() - 1;
 }
 
-fn watched_ports(watch: &Arc<Watch>) -> PortSet {
+pub(super) fn watched_ports(watch: &Arc<Watch>) -> PortSet {
     let held = Arc::new(ScopedFs::default());
     let store = Watched {
         inner: NativeDocumentStore::new(Arc::clone(&held)),
@@ -155,7 +155,7 @@ fn watched_ports(watch: &Arc<Watch>) -> PortSet {
 }
 
 /// The scene in `dir`, its project not bound.
-fn unbound_in(dir: tempfile::TempDir) -> Scene {
+pub(super) fn unbound_in(dir: tempfile::TempDir) -> Scene {
     let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]);
     let watch = Arc::new(Watch::default());
     app.configure_ports(watched_ports(&watch))
@@ -172,18 +172,18 @@ fn unbound_in(dir: tempfile::TempDir) -> Scene {
     }
 }
 
-fn unbound_scene() -> Scene {
+pub(super) fn unbound_scene() -> Scene {
     unbound_in(tempfile::tempdir().expect("a temp folder"))
 }
 
-fn scene() -> Scene {
+pub(super) fn scene() -> Scene {
     let mut scene = unbound_scene();
     bound_project(&mut scene.app, scene.dir.path());
     scene
 }
 
 /// An edit to the open sheet: its engine's revision moves on.
-fn edit(app: &mut Signex, sheet: &Path, id: u128) {
+pub(super) fn edit(app: &mut Signex, sheet: &Path, id: u128) {
     let wire = signex_types::schematic::Wire {
         uuid: uuid::Uuid::from_u128(id),
         ..Default::default()
@@ -197,7 +197,7 @@ fn edit(app: &mut Signex, sheet: &Path, id: u128) {
 
 /// The user renames `target` (a sheet, or with `project` the project file)
 /// to `name` in the Rename dialog.
-fn rename(app: &mut Signex, target: &Path, name: &str, project: bool) -> Task<Message> {
+pub(super) fn rename(app: &mut Signex, target: &Path, name: &str, project: bool) -> Task<Message> {
     app.ui_state.rename_dialog = Some(Box::new(RenameDialogState {
         project_id: None,
         target_path: target.to_path_buf(),
@@ -212,12 +212,12 @@ fn rename(app: &mut Signex, target: &Path, name: &str, project: bool) -> Task<Me
     app.update(Message::Rename(RenameMsg::Submit))
 }
 
-fn ctrl_s(app: &mut Signex) -> Task<Message> {
+pub(super) fn ctrl_s(app: &mut Signex) -> Task<Message> {
     app.update(Message::File(FileMsg::Save))
 }
 
 /// What the open sheet encodes as now.
-fn encoded(app: &Signex, sheet: &Path) -> Vec<u8> {
+pub(super) fn encoded(app: &Signex, sheet: &Path) -> Vec<u8> {
     let measure = crate::schematic_runtime::text_width::live_extent_measure();
     (app.document_state.engines[sheet])
         .serialize_with_extents(measure)

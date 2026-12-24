@@ -183,9 +183,6 @@ impl DocumentSaves {
 mod tests {
     use super::*;
 
-    /// The save queued behind a store write that answered keeps its token
-    /// and registration until it is handed over: a rename or quit waiting
-    /// on the barrier never sees the gap before its own job begins.
     /// A save waiting for its project's bind follows a rename of its sheet.
     #[test]
     fn a_save_waiting_for_a_bind_follows_a_rename() {
@@ -199,6 +196,9 @@ mod tests {
         assert_eq!(waiting[0].0, PathBuf::from("/w/b.snxsch"));
     }
 
+    /// The save queued behind a store write that answered keeps its token
+    /// and registration until it is handed over: a rename or quit waiting
+    /// on the barrier never sees the gap before its own job begins.
     #[test]
     fn a_queued_save_holds_its_token_until_it_is_handed_over() {
         let mut saves = DocumentSaves::default();

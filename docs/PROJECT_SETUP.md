@@ -386,6 +386,17 @@ What the copy holds:
   cannot be read (missing, changed, refused) is left out and named in
   Messages, and the copy goes on: the original draws it as missing too.
 
+- **The unsaved edits of its open block diagrams, notebook and Export Jobs**,
+  at their paths in the project folder, though the project file does not list
+  them: each is encoded with the encoder its save uses. One without unsaved
+  edits is not copied.
+
+What the project folder holds and the copy does not is named in Messages once
+the copy is written: a folder nothing was copied from by its name alone, at
+most 20 names, then how many more. A link is named and not followed. The copy
+needs no bound folder, so it is the way out of a project whose folder could
+not be bound for writing (#4025): the refused save's card offers it.
+
 A listed file that is not on disk and not open with edits, or an entry that lies outside the project
 folder, refuses the whole copy before anything is written. Every file goes
 through `atomic_write`, the pictures after the documents and the `.snxprj`

@@ -15,7 +15,9 @@ use anyhow::Result;
 use iced::Task;
 use iced::futures::SinkExt as _;
 use signex_commands::admission::{ScopeRefusal, ScopeTarget, Subject};
-use signex_io::{DocumentWrite, Expect, Failure, StoreKey, VersionToken, WriteOutcome};
+use signex_io::{
+    BindRefusal, DocumentWrite, Expect, Failure, StoreKey, VersionToken, WriteOutcome,
+};
 
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
 use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, save_deadline};
@@ -89,16 +91,22 @@ pub(crate) struct UnboundProjectSave {
     pub project: ProjectId,
     pub sheet: PathBuf,
     pub folder: PathBuf,
+    /// Why the store refused the folder; `None` when it gave no answer.
+    pub reason: Option<BindRefusal>,
 }
 
 impl std::fmt::Display for UnboundProjectSave {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let reason = self.reason.as_ref().map_or_else(
+            || "Messages says why the folder was not bound".to_string(),
+            ToString::to_string,
+        );
         write!(
             f,
-            "{} was not saved: its project folder {} is not bound for writing, so the save is \
-             refused rather than written another way (Messages says why the folder was not \
-             bound). Your edits are kept. Save Project As copies the project to a folder you \
-             pick; open the copy there and save",
+            "{} was not saved: its project folder {} is not bound for writing ({reason}), so \
+             the save is refused rather than written another way. Your edits are kept. Save \
+             Project As copies the project to a folder you pick, on a local drive if this one \
+             cannot be bound, and opens the copy",
             self.sheet.display(),
             self.folder.display()
         )
@@ -224,24 +232,38 @@ fn admit_save(
         ScopeTarget::ProjectReference,
         EffectTarget::Exact(key.clone()),
     );
+    let unbound = || UnboundProjectSave {
+        project,
+        sheet: path.to_path_buf(),
+        folder: folder.to_path_buf(),
+        reason: app
+            .document_state
+            .admission
+            .project_refusal(project)
+            .cloned(),
+    };
     match admitted {
+        // A whole-store scope is made of every bound root, another
+        // project's included: one of them must hold this sheet.
+        Ok(admitted) if !is_within_write_roots(&admitted, &key) => Err(unbound().into()),
         Ok(admitted) => Ok(StoreSave {
             ports,
             admitted,
             key,
             asked_by,
         }),
-        Err(NotAdmitted::Scope(ScopeRefusal::RootNotBound(_))) => Err(UnboundProjectSave {
-            project,
-            sheet: path.to_path_buf(),
-            folder: folder.to_path_buf(),
-        }
-        .into()),
+        Err(NotAdmitted::Scope(ScopeRefusal::RootNotBound(_))) => Err(unbound().into()),
         Err(refused) => Err(anyhow::anyhow!(
             "{} was not saved: it was not admitted: {refused}",
             path.display()
         )),
     }
+}
+
+/// Whether a root the stamp may write holds `key`.
+fn is_within_write_roots(admitted: &Admitted, key: &StoreKey) -> bool {
+    let roots = admitted.scope().confine().write();
+    roots.iter().any(|root| key.starts_with(root))
 }
 
 /// The store's token for a file that holds `hash`: the native store's token

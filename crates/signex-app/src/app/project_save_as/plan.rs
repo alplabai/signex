@@ -36,6 +36,8 @@ pub(crate) type OpenSheetPictures = (PathBuf, Vec<(String, String)>);
 pub(crate) struct CopyPlan {
     /// The open project's folder: only ever read.
     pub source_dir: PathBuf,
+    /// The open project's `.snxprj`.
+    pub source_file: PathBuf,
     pub listed: Vec<Listed>,
     pub name: String,
     pub location: PathBuf,
@@ -156,6 +158,7 @@ pub(crate) fn plan_copy(
         });
     Ok(CopyPlan {
         source_dir: source_dir.to_path_buf(),
+        source_file: source_file.to_path_buf(),
         listed: listed(data)?,
         name: name.to_string(),
         location: location.to_path_buf(),

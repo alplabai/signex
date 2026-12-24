@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use signex_commands::admission::ConfineRoots;
-use signex_io::{BindEpoch, StoreKey};
+use signex_io::{BindEpoch, BindRefusal, StoreKey};
 
 use crate::app::core::project_id::ProjectId;
 
@@ -36,6 +36,9 @@ pub(super) enum Recorded {
 pub(crate) struct BoundRoots {
     newest: BindEpoch,
     projects: HashMap<ProjectId, Binding>,
+    /// Why the store refused the last bind of an open project, until one
+    /// succeeds or the project closes: what a refused save says.
+    refused: HashMap<ProjectId, BindRefusal>,
     loose: BTreeMap<StoreKey, BindEpoch>,
     run_folder: Option<StoreKey>,
     allow: BTreeSet<StoreKey>,
@@ -90,6 +93,7 @@ impl BoundRoots {
         if !is_open || newer {
             return Recorded::Stale;
         }
+        self.refused.remove(&project);
         self.learn(epoch);
         if let Some(replaced) = self.projects.insert(project, Binding { root, epoch })
             && replaced.epoch != epoch
@@ -99,10 +103,21 @@ impl BoundRoots {
         Recorded::Bound
     }
 
+    /// The store refused a bind or rebind of the open `project`.
+    pub(super) fn project_refused(&mut self, project: ProjectId, refusal: BindRefusal) {
+        self.refused.insert(project, refusal);
+    }
+
+    /// Why the last bind of `project` was refused, if it was.
+    pub(super) fn project_refusal(&self, project: ProjectId) -> Option<&BindRefusal> {
+        self.refused.get(&project)
+    }
+
     /// `project` closed: its binding leaves every confine at once and waits
     /// as a release still owed until [`Self::released`]. The root and the
     /// epoch of its bind.
     pub(super) fn begin_closing(&mut self, project: ProjectId) -> Option<(StoreKey, BindEpoch)> {
+        self.refused.remove(&project);
         let binding = self.projects.remove(&project)?;
         self.owe_release(binding.root.clone(), binding.epoch);
         Some((binding.root, binding.epoch))
