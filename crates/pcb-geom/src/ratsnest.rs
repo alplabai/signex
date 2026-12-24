@@ -35,6 +35,9 @@ const EXACT_PAIR_LIMIT: usize = 1 << 22;
 /// pour costs as much as many with a small one.
 const PAIRS_PER_JOB: usize = 32;
 
+/// How many copper items one job looks round: each has few neighbours.
+const NODES_PER_JOB: usize = 256;
+
 /// One unrouted connection of net `net`, `from <= to` in `(x, y)` order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RatLine {
@@ -137,18 +140,25 @@ fn copper_islands_with(
             islands.union(pair[0], pair[1]);
         }
     }
-    for (i, node) in nodes.iter().enumerate() {
-        for hit in index.bounds_meeting(&node.shape.aabb()) {
-            for j in copies(&slots, nodes, hit) {
-                let other = &nodes[j];
-                if other.net == node.net
-                    && other.layers & node.layers != 0
-                    && node.shape.overlaps(&other.shape)
-                {
-                    islands.union(i, j);
-                }
-            }
-        }
+    // Each pair is looked at once, from its earlier node (#4139).
+    let later_on = |i: usize| {
+        let node = &nodes[i];
+        (index.bounds_meeting(&node.shape.aabb()))
+            .flat_map(|hit| copies(&slots, nodes, hit))
+            .filter(|&j| j > i)
+            .filter(|&j| nodes[j].net == node.net && nodes[j].layers & node.layers != 0)
+            .filter(|&j| node.shape.overlaps(&nodes[j].shape))
+            .map(|j| (i, j))
+            .collect::<Vec<_>>()
+    };
+    let met = results_on(workers, nodes.len().div_ceil(NODES_PER_JOB), |at| {
+        let from = at * NODES_PER_JOB;
+        (from..nodes.len().min(from + NODES_PER_JOB))
+            .flat_map(later_on)
+            .collect::<Vec<_>>()
+    });
+    for (i, j) in met.into_iter().flatten() {
+        islands.union(i, j);
     }
     // A zone's copper joins every same-net item it overlaps on a shared
     // layer; the zone pieces are nodes after the items and hold no pad.
