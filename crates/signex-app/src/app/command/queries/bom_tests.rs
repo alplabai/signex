@@ -393,7 +393,10 @@ fn query_bom_of_another_variant_names_that_variant_in_its_values() {
     assert_eq!(line(&full, &["U1"])["value"], "LDO-Full");
     let base = answer(&mut app, "query_bom", &[&document, "variant=Base"]);
     let value = line(&base, &["U1"])["value"].to_string();
-    assert!(!value.contains("Lite"), "Base shows no trace of Lite: {value}");
+    assert!(
+        !value.contains("Lite"),
+        "Base shows no trace of Lite: {value}"
+    );
 }
 
 /// A value written over a project parameter evaluates in `query_bom`, as it
