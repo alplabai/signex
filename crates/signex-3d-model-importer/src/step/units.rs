@@ -131,8 +131,12 @@ fn representation_refs(entity: &Entity) -> Option<Vec<u32>> {
 }
 
 fn is_shape_representation(kind: &str) -> bool {
-    let kind = kind.to_ascii_uppercase();
-    kind.ends_with("SHAPE_REPRESENTATION") && kind != "CONTEXT_DEPENDENT_SHAPE_REPRESENTATION"
+    const SUFFIX: &str = "SHAPE_REPRESENTATION";
+    let Some(end) = kind.len().checked_sub(SUFFIX.len()).and_then(|i| kind.get(i..)) else {
+        return false;
+    };
+    end.eq_ignore_ascii_case(SUFFIX)
+        && !kind.eq_ignore_ascii_case("CONTEXT_DEPENDENT_SHAPE_REPRESENTATION")
 }
 
 /// The length unit of every context that assigns one, by context id.
