@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_io::StoreKey;
+use signex_io::{OriginClass, StoreKey};
 
 use super::root_binding::{folder_key, release_owed_before_binding, run_effect, run_release};
 use crate::app::core::ports::admission::{BindCompletion, BindHolder};
@@ -37,15 +37,17 @@ impl Signex {
     /// The person saves the loose sheet at `path`: its folder is wanted from
     /// here on, shown before or not.
     pub(crate) fn want_loose_folder_of(&mut self, path: &Path) {
-        self.document_state
-            .person_loose_documents
-            .insert(path.to_path_buf());
+        want_loose_folder_of(self, path)
     }
 }
 
 /// The key of the folder `path` lies in.
 pub(crate) fn loose_folder_key(path: &Path) -> Option<StoreKey> {
     path.parent().and_then(folder_key)
+}
+
+fn want_loose_folder_of(app: &mut Signex, path: &Path) {
+    app.document_state.want_loose_document(path);
 }
 
 fn sync_loose_folder_binds(app: &mut Signex) -> Task<Message> {
@@ -84,20 +86,20 @@ fn sync_loose_folder_binds(app: &mut Signex) -> Task<Message> {
 /// its own. An agent's update notes none: what it opens is not the person's
 /// until they show it.
 fn note_shown_loose_sheets(app: &mut Signex) {
-    if app.agent.origin.is_agent() {
+    if app.command_subject().origin() != OriginClass::Person {
         return;
     }
     let docs = &app.document_state;
     let undocked = app.undocked_sheet_paths();
     let shown: Vec<PathBuf> = (docs.tabs.iter().enumerate())
         .filter(|(at, tab)| *at == docs.active_tab || undocked.contains(&tab.path))
-        .filter(|(_, tab)| matches!(tab.kind, TabKind::Schematic))
+        .filter(|(_, tab)| matches!(tab.kind, TabKind::Schematic | TabKind::Pcb))
         .map(|(_, tab)| &tab.path)
         .filter(|path| !docs.person_loose_documents.contains(*path))
         .filter(|path| docs.project_owning(path).is_none())
         .cloned()
         .collect();
-    app.document_state.person_loose_documents.extend(shown);
+    app.document_state.note_loose_documents(shown);
 }
 
 /// Forget each sheet nothing holds any more, or that an open project owns
@@ -111,15 +113,14 @@ fn drop_closed_loose_sheets(app: &mut Signex) {
         .filter(|path| {
             let is_held = app.document_is_held_open(path)
                 || docs.engines.contains_key(*path)
+                || docs.holds_pcb(path)
                 || docs.document_saves.waits_for_bind(path)
                 || docs.document_saves.is_saving(path);
             !is_held || docs.project_owning(path).is_some()
         })
         .cloned()
         .collect();
-    for path in closed {
-        app.document_state.person_loose_documents.remove(&path);
-    }
+    app.document_state.forget_loose_documents(&closed);
 }
 
 fn bind_loose_folder(app: &mut Signex, folder: StoreKey) -> Task<Message> {
@@ -164,8 +165,9 @@ fn handle_loose_folder_bound(
         Ok(completion) => {
             if let Some(refusal) = completion.refusal() {
                 crate::diagnostics::log_warning(format!(
-                    "{folder} cannot be bound as a store root: {refusal}. Use Save As to keep \
-                     its sheets on a local drive before you edit them."
+                    "{folder} cannot be bound as a store root: {refusal}. Before you edit its \
+                                     documents, keep a sheet on a local drive with Save As, and move a board \
+                                     to one."
                 ));
             }
             let subject = app.window_subject();

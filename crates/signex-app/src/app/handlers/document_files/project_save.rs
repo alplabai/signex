@@ -37,8 +37,7 @@ impl Signex {
     /// not rewritten. While a write of the file runs, one follow-up save is
     /// queued for when it completes and no task is returned.
     pub(crate) fn begin_project_save(&mut self, project_id: ProjectId) -> Result<Task<Message>> {
-        let person = self.window_subject();
-        begin_project_save(self, project_id, person, false)
+        begin_person_project_save(self, project_id)
     }
 
     /// [`Self::begin_project_save`] of the project file at `path`, asked by
@@ -48,17 +47,14 @@ impl Signex {
         path: &Path,
         asked_by: Subject,
     ) -> Result<Task<Message>> {
-        let project_id = loaded_project_at(self, path)?;
-        begin_project_save(self, project_id, asked_by, false)
+        begin_project_save_at(self, path, asked_by)
     }
 
     /// The save the person chose on the File Changed card: it replaces what
     /// the refused save found there, and asks again when the file changed
     /// since.
     pub(crate) fn begin_project_save_unchecked(&mut self, path: &Path) -> Result<Task<Message>> {
-        let project_id = loaded_project_at(self, path)?;
-        let person = self.window_subject();
-        begin_project_save(self, project_id, person, true)
+        begin_project_save_unchecked(self, path)
     }
 
     /// An off-thread `.snxprj` write finished: apply what the worker did,
@@ -232,6 +228,26 @@ fn loaded_project_at(app: &Signex, path: &Path) -> Result<ProjectId> {
         .find(|project| project.path == path)
         .map(|project| project.id)
         .with_context(|| format!("no loaded project at {}", path.display()))
+}
+
+fn begin_person_project_save(app: &mut Signex, project_id: ProjectId) -> Result<Task<Message>> {
+    let person = app.window_subject();
+    begin_project_save(app, project_id, person, false)
+}
+
+fn begin_project_save_at(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+) -> Result<Task<Message>> {
+    let project_id = loaded_project_at(app, path)?;
+    begin_project_save(app, project_id, asked_by, false)
+}
+
+fn begin_project_save_unchecked(app: &mut Signex, path: &Path) -> Result<Task<Message>> {
+    let project_id = loaded_project_at(app, path)?;
+    let person = app.window_subject();
+    begin_project_save(app, project_id, person, true)
 }
 
 fn begin_project_save(

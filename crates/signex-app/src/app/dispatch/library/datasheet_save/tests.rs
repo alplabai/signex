@@ -682,6 +682,7 @@ fn start_save_all(app: &mut Signex, address: &EditorAddress) -> iced::Task<Messa
     app.begin_save_all_planned(SaveAllPlan {
         context: "Save All".into(),
         paths: Vec::new(),
+        asked_by: app.window_subject(),
         rows: vec![address.clone()],
         next: SaveAllNext::Quit,
         probes: Default::default(),
@@ -866,6 +867,7 @@ fn a_batch_across_two_libraries_commits_one_and_lists_the_other() {
     let task = app.begin_save_all_planned(SaveAllPlan {
         context: "Save All".into(),
         paths: Vec::new(),
+        asked_by: app.window_subject(),
         rows: vec![good.clone(), bad.clone()],
         next: SaveAllNext::Quit,
         probes: Default::default(),
@@ -901,6 +903,7 @@ fn close_project_save_all_waits_for_a_staged_row() {
     let task = app.begin_save_all_planned(SaveAllPlan {
         context: "Close Project".into(),
         paths: Vec::new(),
+        asked_by: app.window_subject(),
         rows: vec![address.clone()],
         next: SaveAllNext::CloseProject {
             project_id: crate::app::ProjectId::test_id(9999),

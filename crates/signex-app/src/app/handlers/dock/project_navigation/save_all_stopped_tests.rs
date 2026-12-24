@@ -230,6 +230,7 @@ fn a_project_save_queued_behind_a_stopped_save_all_write_still_runs() {
     let save_all = app.begin_save_all_planned(SaveAllPlan {
         context: "Save All".into(),
         paths: vec![prj.clone()],
+        asked_by: app.window_subject(),
         rows: Vec::new(),
         next: SaveAllNext::Nothing,
         probes: Default::default(),

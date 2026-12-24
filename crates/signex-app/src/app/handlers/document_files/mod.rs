@@ -89,6 +89,8 @@ pub(crate) use save_async::is_pcb_path;
 mod save_port;
 pub(crate) use save_port::{PortSaveMsg, UnboundSave};
 #[cfg(test)]
+mod board_store_save_tests;
+#[cfg(test)]
 pub(crate) mod save_async_tests;
 #[cfg(test)]
 mod save_extension_tests;

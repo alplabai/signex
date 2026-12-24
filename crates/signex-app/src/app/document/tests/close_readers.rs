@@ -157,6 +157,7 @@ fn save_all_failure(app: &mut Signex, path: &Path) -> Option<String> {
     let _ = app.begin_save_all_planned(SaveAllPlan {
         context: "t".into(),
         paths: vec![path.to_path_buf()],
+        asked_by: app.window_subject(),
         rows: Vec::new(),
         next: SaveAllNext::Nothing,
         probes: Default::default(),

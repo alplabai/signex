@@ -68,12 +68,15 @@ pub(crate) fn save_failure_notice(
     // A project whose folder is not bound: copying it is the way out.
     let unbound = crate::app::handlers::document_files::UnboundSave::find(error);
     if let Some(unbound) = unbound {
-        notice.action = Some(unbound.project.map_or_else(
-            || NoticeAction::SaveAs {
+        let is_board = crate::app::handlers::document_files::is_pcb_path(&unbound.sheet);
+        notice.action = match unbound.project {
+            Some(project) => Some(NoticeAction::SaveProjectAs { project }),
+            // A board has no Save As.
+            None if is_board => None,
+            None => Some(NoticeAction::SaveAs {
                 path: unbound.sheet.clone(),
-            },
-            |project| NoticeAction::SaveProjectAs { project },
-        ));
+            }),
+        };
     }
     notice
 }

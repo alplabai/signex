@@ -162,12 +162,15 @@ field dirty dirty_docs
 #   DocumentState literal of app/bootstrap/new.rs and changed only inside
 #   app/core/ports/admission/; the tickets' operations
 #   (app/core/ports/admission/tickets.rs) are called only from
-#   app/state/consent.rs.
+#   app/state/consent.rs. `person_loose_documents` (#2326), whose folders a
+#   person's save may be bound for, is written only by the methods of
+#   app/state/store_saves.rs, so it adds none.
 # principle: who may act is core state (ADR-0006 "Admission and confine
 #   (N12)": admission lives in the core).
 group admission 0
 field admission admission
 field admission consents
+field admission person_loose_documents
 
 # what: the project histories and undo groups.
 # evidence: 17 on e72fe7d47, five of them in the `impl DocumentState` blocks of
@@ -234,12 +237,13 @@ field ledgers instance_note_due
 field ledgers recovery_check_due
 
 # what: owed work: saves, reads, restores, path moves, imports, probes.
-# evidence: 178 on rv2/b01-i3734 (181 on rv/b01-i3734, 182 on e72fe7d47;
+# evidence: 176: a Save All is parked and taken through app/state/store_saves.rs
+#   (#2326). 178 on rv2/b01-i3734 (181 on rv/b01-i3734, 182 on e72fe7d47;
 #   autosave_pcb.rs calls the shared autosave write task; the blocking Exclude
 #   and primitive saves are test-only now, three writes fewer), most through
 #   the `&mut self` methods of document_saves, autosave and pending_path_ops.
 # principle: owed work is core state (ADR-0006 slice table, ADR-0003).
-group owed_work 178
+group owed_work 176
 field owed_work document_saves
 field owed_work parked_save_all_settles
 field owed_work autosave

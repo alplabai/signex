@@ -184,6 +184,7 @@ fn an_undecided_directory_is_reported_by_the_shared_builder_from_update() {
     let _ = app.begin_save_all_planned(SaveAllPlan {
         context: "Save All".into(),
         paths: Vec::new(),
+        asked_by: app.window_subject(),
         rows: Vec::new(),
         next: SaveAllNext::Quit,
         probes: Default::default(),

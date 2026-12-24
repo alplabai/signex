@@ -353,6 +353,8 @@ pub enum SaveAllNext {
 #[derive(Debug, Clone)]
 pub struct SaveAllPlan {
     pub context: String,
+    /// Who asked: every save of the pass carries it, also after the probe.
+    pub asked_by: signex_commands::admission::Subject,
     pub paths: Vec<std::path::PathBuf>,
     pub rows: Vec<crate::library::state::EditorAddress>,
     pub next: SaveAllNext,

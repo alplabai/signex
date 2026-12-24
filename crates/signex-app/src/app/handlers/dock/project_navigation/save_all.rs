@@ -17,6 +17,7 @@ use crate::app::handlers::document_files::FoldAnswer;
 use crate::app::state::project_case::CaseProbeOutcome;
 use crate::app::state::scope::path_key_with;
 use crate::app::state::volume_case::probe_directory_case;
+use signex_commands::admission::Subject;
 use signex_i18n::RenderTranslatable;
 use std::collections::HashMap;
 
@@ -37,7 +38,7 @@ impl Signex {
     ) -> anyhow::Result<Option<Task<Message>>> {
         let held = self.held_spellings(path, fold);
         let target = self.write_target(&held).clone();
-        self.begin_held_save(&held, &target)
+        self.begin_held_save(&held, &target, self.window_subject())
     }
 
     /// Write one file held under `held` spellings (matched by a volume rule):
@@ -61,8 +62,9 @@ impl Signex {
         &mut self,
         held: &[std::path::PathBuf],
         target: &std::path::Path,
+        asked_by: Subject,
     ) -> anyhow::Result<Option<Task<Message>>> {
-        begin_held_save(self, held, target)
+        begin_held_save(self, held, target, asked_by)
     }
 
     /// The spelling to write among the `held` ones of a file: the first
@@ -99,8 +101,9 @@ impl Signex {
     fn begin_held_path_save(
         &mut self,
         path: &std::path::Path,
+        asked_by: Subject,
     ) -> anyhow::Result<Option<Task<Message>>> {
-        begin_held_path_save(self, path)
+        begin_held_path_save(self, path, asked_by)
     }
 
     /// Start the Save-All pass. A loose document (no open project) is keyed
@@ -217,11 +220,12 @@ fn begin_held_save(
     app: &mut Signex,
     held: &[std::path::PathBuf],
     target: &std::path::Path,
+    asked_by: Subject,
 ) -> anyhow::Result<Option<Task<Message>>> {
     if held.len() > 1 {
         app.ensure_variants_agree(held)?;
     }
-    app.begin_held_path_save(target)
+    app.begin_held_path_save(target, asked_by)
 }
 
 fn write_target<'a>(app: &Signex, held: &'a [std::path::PathBuf]) -> &'a std::path::PathBuf {
@@ -233,6 +237,7 @@ fn write_target<'a>(app: &Signex, held: &'a [std::path::PathBuf]) -> &'a std::pa
 fn begin_held_path_save(
     app: &mut Signex,
     path: &std::path::Path,
+    asked_by: Subject,
 ) -> anyhow::Result<Option<Task<Message>>> {
     // Reported as this file's failure; the rest of the batch still saves.
     app.refuse_save_while_restoring(path)?;
@@ -247,16 +252,14 @@ fn begin_held_path_save(
         return app.begin_generated_report_save_at(path).map(Some);
     }
     match app.document_state.document_key_for_path(path) {
-        Some(DocumentKey::Schematic(_)) => {
-            let asked_by = app.subject_of(&app.agent.origin);
-            app.begin_schematic_save_asked(path.to_path_buf(), asked_by)
-                .map(Some)
-        }
+        Some(DocumentKey::Schematic(_)) => app
+            .begin_schematic_save_asked(path.to_path_buf(), asked_by)
+            .map(Some),
         Some(DocumentKey::Symbol(_) | DocumentKey::Footprint(_)) => {
             app.save_primitive_tab_at(path).map(Some)
         }
-        Some(DocumentKey::Project(_)) => app.save_project_at_path(path).map(Some),
-        Some(DocumentKey::Pcb(_)) => app.begin_pcb_save(path.to_path_buf()),
+        Some(DocumentKey::Project(_)) => app.begin_project_save_at(path, asked_by).map(Some),
+        Some(DocumentKey::Pcb(_)) => app.begin_pcb_save_asked(path.to_path_buf(), asked_by),
         // A block diagram is held by its slice (mockup row 171).
         Some(DocumentKey::BlockDiagram(_)) => app
             .begin_block_diagram_save(path)
@@ -283,6 +286,7 @@ fn begin_save_all(
     let dirs = app.loose_parent_dirs(paths);
     let plan = SaveAllPlan {
         context: context.to_string(),
+        asked_by: app.command_subject(),
         paths: paths.to_vec(),
         rows: rows.to_vec(),
         next,
@@ -326,6 +330,7 @@ fn loose_parent_dirs(app: &Signex, paths: &[std::path::PathBuf]) -> Vec<std::pat
 fn begin_save_all_planned(app: &mut Signex, plan: SaveAllPlan) -> Task<Message> {
     let SaveAllPlan {
         context,
+        asked_by,
         paths,
         rows,
         next,
@@ -354,7 +359,7 @@ fn begin_save_all_planned(app: &mut Signex, plan: SaveAllPlan) -> Task<Message> 
         }
         let held = app.held_spellings(path, fold);
         let target = app.write_target(&held).clone();
-        match app.begin_held_save(&held, &target) {
+        match app.begin_held_save(&held, &target, asked_by.clone()) {
             Ok(task) => {
                 if let Some(task) = task {
                     let write = SaveAllWrite::File {
@@ -446,16 +451,14 @@ fn continue_save_all(app: &mut Signex, settle: SaveAllSettle) -> Task<Message> {
         crate::diagnostics::log_warning(format!(
             "Save All: waiting for {waiting} to finish saving before it continues"
         ));
-        app.document_state
-            .parked_save_all_settles
-            .insert(settle.batch, settle);
+        app.document_state.park_save_all(settle);
         return Task::none();
     }
     // A sheet whose save waits, or whose store has not answered, is not
     // decided yet; `resume_parked_save_alls` goes on once it is.
     let saves = &app.document_state.document_saves;
     if (settle.paths.iter()).any(|path| saves.is_store_save_pending(path)) {
-        (app.document_state.parked_save_all_settles).insert(settle.batch, settle);
+        app.document_state.park_save_all(settle);
         return Task::none();
     }
     let SaveAllSettle {
@@ -594,7 +597,7 @@ fn resume_parked_save_alls(app: &mut Signex) -> Task<Message> {
         .collect();
     let mut tasks = Vec::with_capacity(ready.len());
     for batch in ready {
-        let settle = app.document_state.parked_save_all_settles.remove(&batch);
+        let settle = app.document_state.take_parked_save_all(batch);
         tasks.extend(settle.map(|settle| app.continue_save_all(settle)));
     }
     Task::batch(tasks)

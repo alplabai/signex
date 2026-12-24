@@ -18,7 +18,8 @@ use super::store_write::SaveExpect;
 use crate::app::images::reencode::{Reencode, ReencodedWrite};
 use crate::app::path_ops::PathOpId;
 use crate::app::{FileMsg, Message, Signex, TabKind};
-use crate::persist::{DocumentSaveDone, SaveOutcome};
+use crate::persist::{ContentHash, DocumentSaveDone, SaveOutcome};
+use signex_types::pcb::PcbBoard;
 
 /// How a schematic write is compared with its file before it lands.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -85,7 +86,7 @@ impl Signex {
         target: PathBuf,
         asked_by: Subject,
     ) -> Result<Task<Message>> {
-        begin_schematic_save_checked(self, SaveRequest::plain(target, asked_by))
+        begin_schematic_save_asked(self, target, asked_by)
     }
 
     /// Save As of the sheet at `from` to `target`, asked by `asked_by`. Onto
@@ -98,17 +99,7 @@ impl Signex {
         target: PathBuf,
         asked_by: Subject,
     ) -> Result<Task<Message>> {
-        let is_own_file = self.is_save_as_onto_own_file(&from, &target);
-        let request = SaveRequest {
-            check: if is_own_file {
-                DiskCheck::CompareWritingMissing
-            } else {
-                DiskCheck::Compare
-            },
-            save_as_from: (from != target).then_some(from),
-            ..SaveRequest::plain(target, asked_by)
-        };
-        begin_schematic_save_checked(self, request)
+        begin_sheet_save_as(self, from, target, asked_by)
     }
 
     /// [`Self::begin_schematic_save_asked`] of a save that was queued behind
@@ -121,11 +112,7 @@ impl Signex {
         asked_by: Subject,
         queued_before: PathOpId,
     ) -> Result<Task<Message>> {
-        let request = SaveRequest {
-            queued_before: Some(queued_before),
-            ..SaveRequest::plain(target, asked_by)
-        };
-        begin_schematic_save_checked(self, request)
+        begin_schematic_save_queued(self, target, asked_by, queued_before)
     }
 
     /// Snapshot the board of the PCB at `path` (its tab's, or the one parked
@@ -139,20 +126,31 @@ impl Signex {
         begin_pcb_save(self, path)
     }
 
+    /// [`Self::begin_pcb_save`] asked by `asked_by`.
+    pub(crate) fn begin_pcb_save_asked(
+        &mut self,
+        path: PathBuf,
+        asked_by: Subject,
+    ) -> Result<Option<Task<Message>>> {
+        begin_pcb_save_asked(self, path, asked_by)
+    }
+
+    /// The PCB twin of [`Self::begin_schematic_save_queued`].
+    pub(crate) fn begin_pcb_save_queued(
+        &mut self,
+        path: PathBuf,
+        asked_by: Subject,
+        queued_before: PathOpId,
+    ) -> Result<Option<Task<Message>>> {
+        begin_pcb_save_queued(self, path, asked_by, queued_before)
+    }
+
     /// The PCB twin of [`Self::begin_schematic_save_unchecked`].
     pub(crate) fn begin_pcb_save_unchecked(
         &mut self,
         path: PathBuf,
     ) -> Result<Option<Task<Message>>> {
         begin_pcb_save_unchecked(self, path)
-    }
-
-    fn begin_pcb_save_checked(
-        &mut self,
-        path: PathBuf,
-        compare_with_disk: bool,
-    ) -> Result<Option<Task<Message>>> {
-        begin_pcb_save_checked(self, path, compare_with_disk)
     }
 
     /// Run `job` off the UI thread. When the save's copies renamed one, the
@@ -322,6 +320,46 @@ fn begin_schematic_save_unchecked(app: &mut Signex, target: PathBuf) -> Result<T
     begin_schematic_save_checked(app, request)
 }
 
+fn begin_schematic_save_asked(
+    app: &mut Signex,
+    target: PathBuf,
+    asked_by: Subject,
+) -> Result<Task<Message>> {
+    begin_schematic_save_checked(app, SaveRequest::plain(target, asked_by))
+}
+
+fn begin_schematic_save_queued(
+    app: &mut Signex,
+    target: PathBuf,
+    asked_by: Subject,
+    queued_before: PathOpId,
+) -> Result<Task<Message>> {
+    let request = SaveRequest {
+        queued_before: Some(queued_before),
+        ..SaveRequest::plain(target, asked_by)
+    };
+    begin_schematic_save_checked(app, request)
+}
+
+fn begin_sheet_save_as(
+    app: &mut Signex,
+    from: PathBuf,
+    target: PathBuf,
+    asked_by: Subject,
+) -> Result<Task<Message>> {
+    let is_own_file = app.is_save_as_onto_own_file(&from, &target);
+    let request = SaveRequest {
+        check: if is_own_file {
+            DiskCheck::CompareWritingMissing
+        } else {
+            DiskCheck::Compare
+        },
+        save_as_from: (from != target).then_some(from),
+        ..SaveRequest::plain(target, asked_by)
+    };
+    begin_schematic_save_checked(app, request)
+}
+
 impl SaveRequest {
     /// A plain save of the sheet at `target`, as Ctrl+S asks it.
     fn plain(target: PathBuf, asked_by: Subject) -> Self {
@@ -354,12 +392,7 @@ fn begin_schematic_save_checked(app: &mut Signex, request: SaveRequest) -> Resul
     let renamed = sheet.reencode.as_ref().map(Reencode::renamed);
     let expect = expectation(app, check, &target, save_as_from.is_some());
     // What the file held when the sheet was loaded or last saved.
-    let recorded = match expect {
-        SaveExpect::Seen(_) | SaveExpect::Found => None,
-        SaveExpect::Recorded | SaveExpect::RecordedOrAbsent => {
-            app.document_state.document_saves.baseline(&source)
-        }
-    };
+    let recorded = recorded_version(app, expect, &source);
     let image_copies = app.begin_image_copies(&source, &target);
     let save = SheetSave {
         target,
@@ -496,37 +529,101 @@ fn begin_sink_write(app: &mut Signex, save: SheetSave) -> Task<Message> {
 }
 
 fn begin_pcb_save(app: &mut Signex, path: PathBuf) -> Result<Option<Task<Message>>> {
-    app.begin_pcb_save_checked(path, true)
+    let person = app.window_subject();
+    begin_pcb_save_asked(app, path, person)
+}
+
+fn begin_pcb_save_asked(
+    app: &mut Signex,
+    path: PathBuf,
+    asked_by: Subject,
+) -> Result<Option<Task<Message>>> {
+    begin_pcb_save_checked(app, SaveRequest::plain(path, asked_by))
+}
+
+fn begin_pcb_save_queued(
+    app: &mut Signex,
+    path: PathBuf,
+    asked_by: Subject,
+    queued_before: PathOpId,
+) -> Result<Option<Task<Message>>> {
+    let request = SaveRequest {
+        queued_before: Some(queued_before),
+        ..SaveRequest::plain(path, asked_by)
+    };
+    begin_pcb_save_checked(app, request)
 }
 
 fn begin_pcb_save_unchecked(app: &mut Signex, path: PathBuf) -> Result<Option<Task<Message>>> {
-    app.begin_pcb_save_checked(path, false)
+    let request = SaveRequest {
+        check: DiskCheck::Overwrite,
+        ..SaveRequest::plain(path, app.window_subject())
+    };
+    begin_pcb_save_checked(app, request)
 }
 
-fn begin_pcb_save_checked(
-    app: &mut Signex,
-    path: PathBuf,
-    compare_with_disk: bool,
-) -> Result<Option<Task<Message>>> {
-    app.refuse_save_while_path_op(&path)?;
-    app.refuse_while_project_moves(&path, "save")?;
-    app.refuse_during_branch_switch(&path)?;
-    if !app.document_state.holds_pcb(&path) {
-        anyhow::bail!("no open PCB at {}", path.display());
+fn begin_pcb_save_checked(app: &mut Signex, request: SaveRequest) -> Result<Option<Task<Message>>> {
+    let SaveRequest {
+        target,
+        check,
+        asked_by,
+        queued_before,
+        ..
+    } = request;
+    refuse_while_files_move(app, &target, &target, queued_before)?;
+    if !app.document_state.holds_pcb(&target) {
+        anyhow::bail!("no open PCB at {}", target.display());
     }
-    if !app.document_state.is_document_dirty(&path) {
+    if !app.document_state.is_document_dirty(&target) {
         return Ok(None);
     }
-    let revision = app
-        .document_state
-        .pcb_revisions
-        .get(&path)
-        .copied()
-        .unwrap_or(0);
-    let board = app.document_state.pcb_board(&path).with_context(|| {
+    // Refused before it waits for a bind or a running write.
+    saveable_board(app, &target)?;
+    let store = match app.store_route(&target, None, asked_by)? {
+        SaveRoute::Sink => None,
+        SaveRoute::Store(store) => Some(*store),
+        SaveRoute::Held(task) => return Ok(Some(task)),
+    };
+    let expect = expectation(app, check, &target, false);
+    let save = SheetSave {
+        bytes: encode_board(app, &target)?,
+        revision: (app.document_state.pcb_revisions.get(&target))
+            .copied()
+            .unwrap_or(0),
+        recorded: recorded_version(app, expect, &target),
+        expect,
+        save_as_from: None,
+        // A board has no pictures to copy, so nothing is re-encoded.
+        reencode: None,
+        target,
+    };
+    Ok(Some(match store {
+        Some(store) => app.begin_store_write(store, save),
+        None => begin_sink_write(app, save),
+    }))
+}
+
+/// What the file held when the document at `source` was loaded or last
+/// saved, for a write that compares with it.
+fn recorded_version(
+    app: &Signex,
+    expect: SaveExpect,
+    source: &std::path::Path,
+) -> Option<ContentHash> {
+    match expect {
+        SaveExpect::Seen(_) | SaveExpect::Found => None,
+        SaveExpect::Recorded | SaveExpect::RecordedOrAbsent => {
+            app.document_state.document_saves.baseline(source)
+        }
+    }
+}
+
+/// The board of the PCB at `path`, unless it is stale or read-only.
+fn saveable_board<'a>(app: &'a Signex, path: &std::path::Path) -> Result<&'a PcbBoard> {
+    let board = app.document_state.pcb_board(path).with_context(|| {
         format!(
             "{} could not be re-read after a History restore, so the board in memory \
-                     is stale; close and reopen the tab (saving now would undo the restore)",
+             is stale; close and reopen the tab (saving now would undo the restore)",
             path.display()
         )
     })?;
@@ -536,24 +633,15 @@ fn begin_pcb_save_checked(
             path.display()
         );
     }
-    let bytes = signex_types::format::SnxPcb::new(board.clone())
+    Ok(board)
+}
+
+fn encode_board(app: &Signex, path: &std::path::Path) -> Result<Vec<u8>> {
+    let board = saveable_board(app, path)?.clone();
+    let text = signex_types::format::SnxPcb::new(board)
         .write_string()
-        .with_context(|| format!("encode PCB {}", path.display()))?
-        .into_bytes();
-    let expected = compare_with_disk
-        .then(|| app.document_state.document_saves.baseline(&path))
-        .flatten();
-    let job = app
-        .document_state
-        .document_saves
-        .begin(path.clone(), bytes)
-        .expecting(expected);
-    let hold = app.document_state.autosave.hold_for_save();
-    // A board has no pictures to copy, so nothing is re-encoded.
-    let job = ReencodedWrite::new(job, None);
-    Ok(Some(Signex::spawn_document_write(
-        job, path, revision, None, hold,
-    )))
+        .with_context(|| format!("encode PCB {}", path.display()))?;
+    Ok(text.into_bytes())
 }
 
 fn handle_document_saved(

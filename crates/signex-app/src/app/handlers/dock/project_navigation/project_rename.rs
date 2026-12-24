@@ -252,11 +252,8 @@ impl Signex {
             loaded.data.dir = job.new_dir.to_string_lossy().into_owned();
         }
         let renamed_in_old_dir = job.old_dir.join(format!("{}.snxprj", job.new_stem));
-        (self.document_state.document_saves).rekey_disk_records(
-            &renamed_in_old_dir,
-            &job.new_project_file(),
-            None,
-        );
+        self.document_state
+            .follow_moved_file(&renamed_in_old_dir, &job.new_project_file());
         self.agent
             .journal_folder_moved(job.project_id, &job.new_dir);
     }

@@ -276,6 +276,22 @@ fn refusal(conflict: &PathOpConflict, path: &Path, outcome: &str) -> String {
     }
 }
 
+fn refuse_save_while_path_op_before(
+    app: &crate::app::Signex,
+    path: &Path,
+    queued_before: Option<PathOpId>,
+) -> anyhow::Result<()> {
+    let ops = &app.document_state.pending_path_ops;
+    let blocking = match queued_before {
+        Some(next) => ops.blocking_save_before(path, next),
+        None => ops.blocking_save(path),
+    };
+    match blocking {
+        Some(conflict) => anyhow::bail!(refusal(&conflict, path, "saved")),
+        None => Ok(()),
+    }
+}
+
 impl crate::app::Signex {
     /// Refuse to write `path` (`outcome` is "saved", "restored", ...) while a
     /// rename or delete of it, or of a directory above it, is in flight.
@@ -299,15 +315,7 @@ impl crate::app::Signex {
         path: &Path,
         queued_before: Option<PathOpId>,
     ) -> anyhow::Result<()> {
-        let ops = &self.document_state.pending_path_ops;
-        let blocking = match queued_before {
-            Some(next) => ops.blocking_save_before(path, next),
-            None => ops.blocking_save(path),
-        };
-        match blocking {
-            Some(conflict) => anyhow::bail!(refusal(&conflict, path, "saved")),
-            None => Ok(()),
-        }
+        refuse_save_while_path_op_before(self, path, queued_before)
     }
 
     /// Why the project at `project_id` cannot be saved or closed now, when a

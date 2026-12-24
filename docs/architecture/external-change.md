@@ -5,10 +5,9 @@ what the user did not mean.
 
 This page describes today's code. The decided end state (every write carries
 an expectation, one write ledger, `SaveBarrier` removed) is in
-[write-ledger.md](write-ledger.md) (ADR-0006 port design decision 1). Sheet
-and project file saves already carry one (write-ledger.md, Stage D); it still
-has to give History restore an expectation (write-ledger.md B8), and a board's
-Overwrite the version the user was shown (C7).
+[write-ledger.md](write-ledger.md) (ADR-0006 port design decision 1). Sheet,
+board and project file saves already carry one (write-ledger.md, Stage D); it
+still has to give History restore an expectation (write-ledger.md B8).
 
 ## Missing folder (#1828)
 
@@ -70,10 +69,10 @@ the save ledger (Save All lists it), and the notice card offers:
   of being replaced. A file deleted or moved away is written; a gone folder
   raises Folder Missing on Disk, as Ctrl+S does.
 - **Overwrite** (Missing: Re-create): one save over the version the card was
-  about. A sheet whose file changed once more since, or appeared where the
-  card said it was missing, is not written and the card asks again
-  (write-ledger.md C7); a board is not compared yet. A failed write leaves the
-  baseline, so the next save asks again.
+  about. A sheet or board whose file changed once more since, or appeared
+  where the card said it was missing, is not written and the card asks again
+  (write-ledger.md C7). A failed write leaves the baseline, so the next save
+  asks again.
 - **Reload from disk**: read and parse the file on a worker, then replace the
   document as a History restore does. The unsaved edits are dropped only when
   the read succeeded and the document did not change meanwhile: the Reload

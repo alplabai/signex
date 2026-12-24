@@ -95,6 +95,7 @@ pub(crate) mod sheet_change;
 mod sheet_read;
 pub(crate) mod sheet_refs;
 mod step_provenance;
+mod store_saves;
 mod tab_placements;
 mod ui;
 pub(crate) mod untrusted_file;

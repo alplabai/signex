@@ -27,6 +27,38 @@ fn library_dirs(items: &[Listed]) -> Vec<PathBuf> {
         .collect()
 }
 
+fn is_unlisted_document_in(app: &Signex, path: &Path, dir: &Path) -> bool {
+    let docs = &app.document_state;
+    let is_open = docs.block_diagrams.editors.contains_key(path)
+        || docs.output_jobs.contains_key(path)
+        || app.notebook_at_path(path).is_some();
+    is_open && docs.project_owning(path).is_some_and(|p| p.dir() == dir)
+}
+
+fn encode_unlisted(app: &Signex, path: &Path) -> Result<Option<String>, String> {
+    let docs = &app.document_state;
+    if let Some(editor) = docs.block_diagrams.editors.get(path) {
+        if editor.is_read_only() {
+            return Ok(None);
+        }
+        return signex_types::block_diagram::encode_block_diagram(&editor.diagram)
+            .map(Some)
+            .map_err(|e| e.to_string());
+    }
+    if let Some(job) = docs.output_jobs.get(path) {
+        return signex_types::output_job::encode_output_job(job)
+            .map(Some)
+            .map_err(|e| e.to_string());
+    }
+    let notebook = app.notebook_at_path(path);
+    let notebook = notebook.and_then(|id| docs.notebooks.get(&id));
+    notebook
+        .filter(|doc| !doc.is_read_only())
+        .and_then(signex_notebook::NotebookDocument::written_text)
+        .transpose()
+        .map_err(|e| e.to_string())
+}
+
 impl Signex {
     /// The open documents of the project in `dir` (holding `data`) with
     /// unsaved edits that the copy takes: listed sheets and boards, and the
@@ -70,11 +102,7 @@ impl Signex {
     /// project in `dir` itself (not of one nested in it), which the project
     /// file does not list.
     fn is_unlisted_document_in(&self, path: &Path, dir: &Path) -> bool {
-        let docs = &self.document_state;
-        let is_open = docs.block_diagrams.editors.contains_key(path)
-            || docs.output_jobs.contains_key(path)
-            || self.notebook_at_path(path).is_some();
-        is_open && docs.project_owning(path).is_some_and(|p| p.dir() == dir)
+        is_unlisted_document_in(self, path, dir)
     }
 
     /// The pictures still waiting for their copy into the project (#3275)
@@ -238,26 +266,6 @@ impl Signex {
     /// The open block diagram, notebook or Export Job at `path` as its save
     /// writes it; `None` for one read-only from a newer minor.
     fn encode_unlisted(&self, path: &Path) -> Result<Option<String>, String> {
-        let docs = &self.document_state;
-        if let Some(editor) = docs.block_diagrams.editors.get(path) {
-            if editor.is_read_only() {
-                return Ok(None);
-            }
-            return signex_types::block_diagram::encode_block_diagram(&editor.diagram)
-                .map(Some)
-                .map_err(|e| e.to_string());
-        }
-        if let Some(job) = docs.output_jobs.get(path) {
-            return signex_types::output_job::encode_output_job(job)
-                .map(Some)
-                .map_err(|e| e.to_string());
-        }
-        let notebook = self.notebook_at_path(path);
-        let notebook = notebook.and_then(|id| docs.notebooks.get(&id));
-        notebook
-            .filter(|doc| !doc.is_read_only())
-            .and_then(signex_notebook::NotebookDocument::written_text)
-            .transpose()
-            .map_err(|e| e.to_string())
+        encode_unlisted(self, path)
     }
 }

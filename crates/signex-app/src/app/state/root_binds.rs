@@ -67,6 +67,20 @@ impl DocumentState {
             .admit(subject, action, None, project, target, on)
     }
 
+    /// Admit `asked_by`'s save as `action`, a document of `project`, over the
+    /// roots bound now.
+    pub(crate) fn admit_document_save(
+        &self,
+        asked_by: &Subject,
+        action: &Action,
+        project: Option<ProjectId>,
+        target: ScopeTarget,
+        on: EffectTarget,
+    ) -> Result<Admitted, NotAdmitted> {
+        self.admission
+            .admit(asked_by, action, None, project, target, on)
+    }
+
     /// The store answered the release of the bind of `root` at `epoch`.
     pub(crate) fn root_release_completed(&mut self, root: &StoreKey, epoch: BindEpoch) {
         self.admission.release_completed(root, epoch);

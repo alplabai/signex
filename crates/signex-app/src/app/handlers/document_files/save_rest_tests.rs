@@ -116,6 +116,32 @@ fn save_all_names_a_sheet_whose_answer_was_lost() {
     assert!(s.app.document_view.error_notice.is_some(), "it is said");
 }
 
+/// An agent's Save All of a sheet of no project is refused as the agent's,
+/// though its saves begin only after a probe of the sheet's folder.
+#[test]
+fn an_agents_save_all_stays_the_agents_after_the_probe() {
+    let mut s = scene();
+    let folder = tempfile::tempdir().expect("a temp folder");
+    let loose = folder.path().join("loose.snxsch");
+    open_sheet(&mut s.app, &loose);
+    with_tab(&mut s.app, &loose);
+    edit(&mut s.app, &loose, 1);
+    let paths = [loose.clone()];
+    let agent = crate::app::agent::Origin::agent(None);
+    let task = (s.app).with_origin(agent, |app| {
+        app.begin_save_all("Save All", &paths, &[], SaveAllNext::Nothing)
+    });
+    settle(&mut s.app, task);
+
+    assert_eq!(s.writes(), 0);
+    assert!(s.app.document_state.is_document_dirty(&loose));
+    let failure = s.app.document_state.document_saves.failure(&loose);
+    assert!(
+        failure.is_some_and(|why| why.contains("no open project")),
+        "{failure:?}"
+    );
+}
+
 /// Save As into a folder of no project binds the picked folder, writes the
 /// copy through the store over the file the dialog asked about, and leaves
 /// the sheet's own file alone.

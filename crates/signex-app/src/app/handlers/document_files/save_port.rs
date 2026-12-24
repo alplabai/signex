@@ -18,6 +18,7 @@ use signex_commands::admission::{ScopeRefusal, ScopeTarget, Subject};
 use signex_io::{BindRefusal, Failure, OriginClass, StoreKey};
 
 use super::project_store_save::{ProjectSaveEnd, is_project_path, project_save_ended};
+use super::save_async::is_pcb_path;
 use super::store_write::{SaveExpect, StoreWrite, StoreWriteEnd};
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
 use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, save_deadline};
@@ -124,11 +125,17 @@ impl std::fmt::Display for UnboundSave {
                 "Save Project As copies the project to a folder you pick, on a local drive if \
                  this one cannot be bound, and opens the copy",
             )
+        } else if is_pcb_path(&self.sheet) {
+            (
+                "the folder",
+                "A board has no Save As: move its file to a folder on a local drive, or give this \
+                         folder write access, before you go on editing it",
+            )
         } else {
             (
                 "the folder",
                 "Save As writes it to a folder you pick, on a local drive if this one cannot \
-                 be bound",
+                         be bound",
             )
         };
         write!(
@@ -143,6 +150,31 @@ impl std::fmt::Display for UnboundSave {
 
 impl std::error::Error for UnboundSave {}
 
+fn dispatch_port_save(app: &mut Signex, msg: PortSaveMsg) -> Task<Message> {
+    match msg {
+        PortSaveMsg::Overdue { path } => store_save_overdue(app, &path),
+        PortSaveMsg::ProjectEnded { end, asked_by } => project_save_ended(app, *end, asked_by),
+        PortSaveMsg::Ended {
+            done,
+            asked_by,
+            lost,
+            seen,
+        } => store_save_ended(app, done, asked_by, (lost, seen)),
+        PortSaveMsg::Verified {
+            path,
+            asked_by,
+            read,
+        } => store_save_verified(app, path, asked_by, read),
+    }
+}
+
+fn saves_after_bind(app: &mut Signex) -> Task<Message> {
+    let waiting = app.document_state.take_saves_after_bind();
+    Task::batch(
+        (waiting.into_iter()).map(|(asked, save_as_from)| run_asked(app, asked, save_as_from)),
+    )
+}
+
 impl UnboundSave {
     /// The refusal inside `error`'s chain, if the save failed on one.
     pub(crate) fn find(error: &anyhow::Error) -> Option<&Self> {
@@ -152,36 +184,13 @@ impl UnboundSave {
 
 impl Signex {
     pub(crate) fn dispatch_port_save(&mut self, msg: PortSaveMsg) -> Task<Message> {
-        match msg {
-            PortSaveMsg::Overdue { path } => store_save_overdue(self, &path),
-            PortSaveMsg::ProjectEnded { end, asked_by } => project_save_ended(self, *end, asked_by),
-            PortSaveMsg::Ended {
-                done,
-                asked_by,
-                lost,
-                seen,
-            } => {
-                if let Some(seen) = seen {
-                    let saves = &mut self.document_state.document_saves;
-                    saves.note_seen_version(&done.path, seen);
-                }
-                store_save_ended(self, done, asked_by, lost)
-            }
-            PortSaveMsg::Verified {
-                path,
-                asked_by,
-                read,
-            } => store_save_verified(self, path, asked_by, read),
-        }
+        dispatch_port_save(self, msg)
     }
 
     /// `project`'s bind answered: the saves that waited for a bind run now,
     /// checked again; one whose project's bind still runs waits again.
     pub(crate) fn saves_after_bind(&mut self) -> Task<Message> {
-        let waiting = self.document_state.document_saves.take_after_bind();
-        Task::batch(
-            (waiting.into_iter()).map(|(asked, save_as_from)| run_asked(self, asked, save_as_from)),
-        )
+        saves_after_bind(self)
     }
 
     /// How the save to `path` asked by `asked_by` goes; `save_as_from` is the
@@ -214,7 +223,7 @@ fn store_route(
     };
     let place = SavePlace::of(app, path, save_as_from);
     let path_ops_mark = app.document_state.pending_path_ops.next_mark();
-    let saves = &mut app.document_state.document_saves;
+    let saves = &app.document_state.document_saves;
     let is_writing = saves.is_store_writing(path);
     if saves.is_store_write_overdue(path) || (is_writing && save_as_from.is_some()) {
         anyhow::bail!(
@@ -224,7 +233,8 @@ fn store_route(
         );
     }
     if is_writing {
-        saves.queue_behind_store_write((path.to_path_buf(), asked_by), path_ops_mark);
+        app.document_state
+            .queue_store_save((path.to_path_buf(), asked_by), path_ops_mark);
         crate::diagnostics::log_info(format!(
             "[save] {} is saved again once its save still writing ends",
             path.display()
@@ -232,9 +242,9 @@ fn store_route(
         return Ok(SaveRoute::Held(Task::none()));
     }
     if waits_for_bind(app, path, &place, &asked_by) {
-        let saves = &mut app.document_state.document_saves;
         let from = save_as_from.map(Path::to_path_buf);
-        saves.wait_for_bind((path.to_path_buf(), asked_by), from);
+        app.document_state
+            .hold_save_for_bind((path.to_path_buf(), asked_by), from);
         crate::diagnostics::log_info(format!(
             "[save] {} is saved once its folder is bound",
             path.display()
@@ -329,10 +339,9 @@ fn admit_save(
         Some(_) => ScopeTarget::ProjectReference,
         None => ScopeTarget::ProjectlessDocument,
     };
-    let admitted = app.document_state.admission.admit(
+    let admitted = app.document_state.admit_document_save(
         &asked_by,
         &action,
-        None,
         place.project,
         target,
         EffectTarget::Exact(key.clone()),
@@ -399,9 +408,8 @@ fn begin_store_write(app: &mut Signex, save: StoreSave, sheet: SheetSave) -> Tas
         expect,
         recorded,
     } = sheet;
-    let saves = &mut app.document_state.document_saves;
-    saves.store_write_started(&target);
-    let mut job = saves.begin(target.clone(), bytes).expecting(recorded);
+
+    let mut job = app.document_state.begin_store_job(&target, bytes, recorded);
     if expect == SaveExpect::RecordedOrAbsent
         && let Some(own) = &save_as_from
     {
@@ -499,12 +507,7 @@ fn store_save_overdue(app: &mut Signex, path: &Path) -> Task<Message> {
          saves of this file are refused until it answers",
         path.display()
     ));
-    let saves = &mut app.document_state.document_saves;
-    saves.record_failure(
-        path.to_path_buf(),
-        "the store has not answered its save yet".into(),
-    );
-    if let Some(queued) = saves.store_write_overdue(path) {
+    if let Some(queued) = app.document_state.store_save_overdue(path) {
         refuse_queued(&queued);
     }
     Task::none()
@@ -514,15 +517,13 @@ fn store_save_ended(
     app: &mut Signex,
     done: DocumentSaveDone,
     asked_by: Subject,
-    lost: Option<ContentHash>,
+    (lost, seen): (Option<ContentHash>, Option<SeenVersion>),
 ) -> Task<Message> {
     let path = done.path.clone();
-    let after = (app.document_state.document_saves).store_write_ended(&path, lost);
+    let after = app.document_state.store_save_ended(&path, lost, seen);
     if matches!(done.result, Ok(SaveOutcome::Written)) {
         // A Save As may have replaced a file whose own save was lost.
-        app.document_state
-            .document_saves
-            .store_write_verified(&path);
+        app.document_state.store_save_landed(&path);
     }
     let completed = app.handle_document_saved_by(done, Some(asked_by));
     let next = run_queued(app, &path, after);
@@ -539,12 +540,12 @@ pub(super) fn run_queued(app: &mut Signex, path: &Path, after: QueuedAfter) -> T
             let before = PathOpId::from_mark(mark);
             let begun = begin_again(app, queued, asked_by, Some(before));
             let task = begun.unwrap_or_else(|error| {
-                (app.document_state.document_saves)
-                    .record_failure(path.to_path_buf(), format!("{error:#}"));
+                app.document_state
+                    .store_save_failed(path.to_path_buf(), format!("{error:#}"));
                 app.report_save_failure("Failed to save active document", &error);
                 Task::none()
             });
-            (app.document_state.document_saves).queued_handed_over(path);
+            app.document_state.queued_save_handed_over(path);
             task
         }
         QueuedAfter::Refused(queued) => {
@@ -563,6 +564,14 @@ fn begin_again(
 ) -> Result<Task<Message>> {
     if is_project_path(&path) {
         return app.begin_project_save_at(&path, asked_by);
+    }
+    if is_pcb_path(&path) {
+        let begun = match queued_before {
+            Some(before) => app.begin_pcb_save_queued(path, asked_by, before),
+            None => app.begin_pcb_save_asked(path, asked_by),
+        };
+        // Nothing to write any more: the board is saved.
+        return begun.map(|task| task.unwrap_or_else(Task::none));
     }
     match queued_before {
         Some(before) => app.begin_schematic_save_queued(path, asked_by, before),
@@ -593,7 +602,8 @@ fn run_asked(
         None => begin_again(app, path, asked_by, None),
     };
     begun.unwrap_or_else(|error| {
-        (app.document_state.document_saves).record_failure(failed, format!("{error:#}"));
+        app.document_state
+            .store_save_failed(failed, format!("{error:#}"));
         app.report_save_failure("Failed to save active document", &error);
         Task::none()
     })
@@ -641,16 +651,11 @@ fn store_save_verified(
                 "[save] {} was not saved: {why}",
                 path.display()
             ));
-            (app.document_state.document_saves).record_failure(path, why);
+            app.document_state.store_save_failed(path, why);
             return Task::none();
         }
     };
-    let saves = &mut app.document_state.document_saves;
-    let carried = saves.lost_store_write(&path);
-    saves.store_write_verified(&path);
-    if let Some(hash) = found.filter(|hash| Some(*hash) == carried) {
-        // The lost write landed: the file holds its bytes, read back now.
-        saves.set_baseline_from_read(path.clone(), hash);
-    }
+    app.document_state.lost_save_read(&path, found);
+
     run_asked(app, (path, asked_by), None)
 }

@@ -40,10 +40,10 @@ pub(super) fn begin_project_store_write(
     expect: SaveExpect,
 ) -> Task<Message> {
     let path = plan.path.clone();
-    let saves = &mut app.document_state.document_saves;
-    let recorded = saves.baseline(&path);
-    saves.store_write_started(&path);
-    let job = saves.begin(path.clone(), Vec::new()).expecting(recorded);
+
+    let recorded = app.document_state.document_saves.baseline(&path);
+
+    let job = (app.document_state).begin_store_job(&path, Vec::new(), recorded);
     let failed = no_answer(&plan, &job);
     let asked_by = save.asked_by.clone();
     let stream = iced::stream::channel(2, async move |mut out| {
@@ -123,11 +123,8 @@ pub(super) fn project_save_ended(
 ) -> Task<Message> {
     let ProjectSaveEnd { done, lost, seen } = end;
     let path = done.path.clone();
-    let saves = &mut app.document_state.document_saves;
-    if let Some(seen) = seen {
-        saves.note_seen_version(&path, seen);
-    }
-    let after = saves.store_write_ended(&path, lost);
+
+    let after = app.document_state.store_save_ended(&path, lost, seen);
     let completed = app.handle_project_file_saved_by(done, Some(asked_by));
     Task::batch([completed, run_queued(app, &path, after)])
 }

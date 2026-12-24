@@ -54,6 +54,7 @@ fn save_all_probed(
     app.begin_save_all_planned(SaveAllPlan {
         context: "Save All".into(),
         paths: paths.to_vec(),
+        asked_by: app.window_subject(),
         rows: Vec::new(),
         next: SaveAllNext::Quit,
         probes,
@@ -67,6 +68,7 @@ pub(super) fn save_all(app: &mut Signex, paths: &[PathBuf]) -> iced::Task<Messag
     app.begin_save_all_planned(SaveAllPlan {
         context: "Save All".into(),
         paths: paths.to_vec(),
+        asked_by: app.window_subject(),
         rows: Vec::new(),
         next: SaveAllNext::Quit,
         probes,
@@ -603,6 +605,7 @@ fn an_undecided_directory_writes_once_and_keeps_the_other_spelling_dirty() {
     let task = app.begin_save_all_planned(SaveAllPlan {
         context: "Save All".into(),
         paths: vec![upper.clone(), lower.clone()],
+        asked_by: app.window_subject(),
         rows: Vec::new(),
         next: SaveAllNext::Quit,
         probes: HashMap::new(),
@@ -648,6 +651,7 @@ fn an_undecided_project_keeps_the_other_spelling_dirty_too() {
     let task = app.begin_save_all_planned(SaveAllPlan {
         context: "Save All".into(),
         paths: vec![upper.clone(), lower.clone()],
+        asked_by: app.window_subject(),
         rows: Vec::new(),
         next: SaveAllNext::Quit,
         probes: HashMap::new(),

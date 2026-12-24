@@ -586,7 +586,7 @@ fn report_write_failure(
 
 fn save_project_at_path(app: &mut Signex, path: &std::path::Path) -> Result<iced::Task<Message>> {
     // The command's own subject: a save keeps its asking subject.
-    let asked_by = app.subject_of(&app.agent.origin);
+    let asked_by = app.command_subject();
     app.begin_project_save_at(path, asked_by)
 }
 
@@ -602,7 +602,7 @@ fn begin_document_path_save(
     match app.document_state.document_key_for_path(path) {
         Some(DocumentKey::Schematic(_)) => {
             // The command's own subject: a save keeps its asking subject.
-            let asked_by = app.subject_of(&app.agent.origin);
+            let asked_by = app.command_subject();
             match app.guard_spelling_save(path, asked_by.clone())? {
                 super::dir_case::SaveGuard::Clear => {
                     app.begin_schematic_save_asked(path.to_path_buf(), asked_by)
@@ -684,7 +684,7 @@ fn save_sheet_as(
     // raises the card instead of being replaced; a file deleted or moved
     // away is written, as before; a gone folder raises Folder Missing on
     // Disk.
-    let asked_by = app.subject_of(&app.agent.origin);
+    let asked_by = app.command_subject();
     let from = from_path.to_path_buf();
     if app.is_save_as_onto_own_file(from_path, &path) {
         return app.begin_sheet_save_as(from, path, asked_by);
