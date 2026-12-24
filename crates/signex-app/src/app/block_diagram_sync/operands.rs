@@ -10,7 +10,7 @@ use signex_i18n::{Translatable, ids};
 use signex_types::block_diagram::BlockDiagram;
 
 use super::job::{SyncJob, SyncMode, not_run};
-use super::{BlockDiagramSyncMsg, SyncLanded, TabMerge};
+use super::{BlockDiagramSyncMsg, SyncDerived, SyncLanded, TabMerge};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
 use crate::app::project_sheets::{self, OpenSheets};
@@ -86,26 +86,35 @@ fn start(app: &mut Signex, args: &CommandArgs, id: &str, mode: SyncMode) -> Ran 
     // operands waits on its ticket.
     let waiting = (!args.context.from_view).then(|| app.wait_for_command(&command, args));
     let ticket = waiting.as_ref().map(|w| w.ticket);
+    let asked_by = app.asking_subject();
     let task = Task::perform(
         crate::app::path_op_jobs::run_blocking(move || match base {
             Some(base) => job
                 .run_merge(&base)
-                .map(|(answer, merged)| (answer, Some(merged))),
-            None => job.run().map(|answer| (answer, None)),
+                .map(|(answer, merged)| (answer, Some(merged), None)),
+            None => job.derive_write().map(|run| (run.answer, None, run.write)),
         }),
         move |ran| {
             let ran = ran.map_err(not_run).and_then(|ran| ran);
-            let merged = ran.as_ref().ok().and_then(|(_, merged)| merged.clone());
-            let landed = SyncLanded {
+            let (result, merged, write) = match ran {
+                Ok((answer, merged, write)) => (Ok(answer), merged, write),
+                Err(reason) => (Err(reason), None, None),
+            };
+            let landed = Box::new(SyncLanded {
                 waiting,
                 project,
-                result: ran.map(|(answer, _)| answer),
+                result,
                 written_to,
                 merge: merge.map(|(path, base)| TabMerge { path, base, merged }),
-            };
-            Message::Project(ProjectMsg::BlockDiagramSync(BlockDiagramSyncMsg::Synced(
-                Box::new(landed),
-            )))
+            });
+            Message::Project(ProjectMsg::BlockDiagramSync(match write {
+                Some(write) => BlockDiagramSyncMsg::Derived(Box::new(SyncDerived {
+                    landed,
+                    write,
+                    asked_by,
+                })),
+                None => BlockDiagramSyncMsg::Synced(landed),
+            }))
         },
     );
     match ticket {

@@ -96,6 +96,7 @@ mod state {
     pub use crate::app::core::block_diagram_export_vocab::{ExportPage, ExportPaper};
     pub use crate::app::core::power_tree_read::PowerTreeRead;
 }
+pub(crate) use io::read_diagram_file;
 pub use io::{DiagramFile, FileFailure};
 pub use state::{
     BlockDiagramEditor, BlockDiagramViewState, BlockDiagrams, Camera, DiagramItem, DiagramTool,
