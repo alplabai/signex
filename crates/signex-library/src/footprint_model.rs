@@ -291,10 +291,15 @@ fn legacy_model_path(hash: &str, file: &Path) -> Result<PathBuf, String> {
     Ok(dir.join("step").join(format!("{hash}.step")))
 }
 
+/// Why a model that read without error is still a failure: it gave no
+/// triangles (a VRML of only primitives, `Inline` or `PROTO` instances).
+pub const NO_GEOMETRY: &str = "its model holds no geometry this reader supports";
+
 /// The meshes of the model `footprint` attaches, from the copy `file`
-/// embeds (#3107), read as a side file of the same name reads: VRML or
-/// STEP by that name, under the importer's size cap. `Ok(None)` when it
-/// attaches none or `file` does not embed it.
+/// embeds (#3107), read as a side file of the same bytes and name reads:
+/// VRML or STEP by its header, else by that name, under the importer's size
+/// cap; none is a failure ([`NO_GEOMETRY`]). `Ok(None)` when it attaches
+/// none or `file` does not embed it.
 #[cfg(feature = "local-git")]
 pub fn embedded_model_meshes(
     file: &crate::FootprintFile,
@@ -315,7 +320,7 @@ pub fn embedded_model_meshes(
 #[cfg(feature = "local-git")]
 fn model_file_meshes(path: &Path, name: &str) -> Result<Vec<ModelMesh>, String> {
     let meshes = model_text::load_by_name(path, Path::new(name)).map_err(|e| e.to_string())?;
-    Ok(meshes.into_iter().filter_map(model_mesh).collect())
+    model_meshes_of(meshes)
 }
 
 /// The meshes of a model's `bytes` attached as `name`, in its own units
@@ -324,7 +329,19 @@ fn model_file_meshes(path: &Path, name: &str) -> Result<Vec<ModelMesh>, String> 
 fn model_meshes(bytes: &[u8], name: &str, max: u64) -> Result<Vec<ModelMesh>, String> {
     let name = Path::new(name);
     let meshes = model_text::meshes_by_name(bytes, name, name, max).map_err(|e| e.to_string())?;
-    Ok(meshes.into_iter().filter_map(model_mesh).collect())
+    model_meshes_of(meshes)
+}
+
+/// The meshes a side file or an embedded model read as. No triangles at
+/// all is a failure ([`NO_GEOMETRY`]), so the part is reported and DRC
+/// falls back to its stored height rather than measuring nothing.
+#[cfg(feature = "local-git")]
+fn model_meshes_of(meshes: Vec<VrmlMesh>) -> Result<Vec<ModelMesh>, String> {
+    let meshes: Vec<ModelMesh> = meshes.into_iter().filter_map(model_mesh).collect();
+    if meshes.is_empty() {
+        return Err(NO_GEOMETRY.to_string());
+    }
+    Ok(meshes)
 }
 
 #[cfg(feature = "local-git")]
