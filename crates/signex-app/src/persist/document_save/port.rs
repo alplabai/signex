@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use signex_commands::admission::Subject;
+use signex_io::OriginClass;
 use signex_types::path_key::order_key;
 
 use super::{DocumentSaves, InFlight, relock};
@@ -52,6 +53,14 @@ pub enum QueuedAfter {
     Runs(AskedSave, u64),
     /// The write was lost or overdue: the queued save is refused.
     Refused(AskedSave),
+}
+
+/// `asked` names a save that already waits as `held`: a person's request
+/// makes it the person's; no other request takes a waiting save over.
+fn run_for_a_person(held: &mut AskedSave, asked: AskedSave) {
+    if asked.1.origin() == OriginClass::Person {
+        held.1 = asked.1;
+    }
 }
 
 impl DocumentSaves {
@@ -112,11 +121,13 @@ impl DocumentSaves {
 
     /// Queue `asked` behind the store write of its file: it takes its
     /// barrier token and its `saving` registration now. A save already
-    /// queued there stands for it: it encodes the sheet when it runs.
+    /// queued there stands for it, since it encodes the sheet when it runs;
+    /// it runs for the person once a person asked too.
     /// `mark` comes back with it ([`QueuedAfter::Runs`]).
     pub fn queue_behind_store_write(&mut self, asked: AskedSave, mark: u64) {
         let key = order_key(&asked.0);
-        if self.port.queued.contains_key(&key) {
+        if let Some((held, _)) = self.port.queued.get_mut(&key) {
+            run_for_a_person(held, asked);
             return;
         }
         *self.saving.entry(key.clone()).or_default() += 1;
@@ -164,10 +175,13 @@ impl DocumentSaves {
         self.port.lost.remove(&order_key(path));
     }
 
-    /// Keep `asked` until its project's bind answers.
+    /// Keep `asked` until its project's bind answers; one already waiting
+    /// there stands for it, as in [`Self::queue_behind_store_write`].
     pub fn wait_for_bind(&mut self, asked: AskedSave, save_as_from: Option<PathBuf>) {
-        if !self.waits_for_bind(&asked.0) {
-            self.port.after_bind.push((asked, save_as_from));
+        let waiting = &mut self.port.after_bind;
+        match (waiting.iter_mut()).find(|((path, _), _)| *path == asked.0) {
+            Some((held, _)) => run_for_a_person(held, asked),
+            None => waiting.push((asked, save_as_from)),
         }
     }
 
@@ -239,6 +253,29 @@ mod tests {
         let waiting = saves.take_after_bind();
         assert_eq!(waiting.len(), 1);
         assert_eq!(waiting[0].0.0, PathBuf::from("/w/b.snxsch"));
+    }
+
+    /// A person who asks for a save an agent queued makes it the person's; an
+    /// agent never takes over a person's. The same while a bind is awaited.
+    #[test]
+    fn a_persons_request_takes_over_an_agents_waiting_save() {
+        let id = |name| signex_io::ActorId::opaque(name).expect("an id");
+        let path = PathBuf::from("/w/a.snxsch");
+        let agent = Subject::agent(id("agent"));
+        let person = Subject::person(id("person"));
+        for (first, second) in [(&agent, &person), (&person, &agent)] {
+            let mut saves = DocumentSaves::default();
+            saves.store_write_started(&path);
+            for asked in [first, second] {
+                saves.queue_behind_store_write((path.clone(), asked.clone()), 7);
+                saves.wait_for_bind((path.clone(), asked.clone()), None);
+            }
+            let after = saves.store_write_ended(&path, None);
+            assert!(matches!(after, QueuedAfter::Runs((_, by), 7) if by == person));
+            let waiting = saves.take_after_bind();
+            assert_eq!(waiting.len(), 1);
+            assert_eq!(waiting[0].0.1, person);
+        }
     }
 
     /// The save queued behind a store write that answered keeps its token
