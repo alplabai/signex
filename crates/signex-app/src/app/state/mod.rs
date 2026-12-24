@@ -196,6 +196,10 @@ pub struct Signex {
     /// configurator set up (a unit test). Never core state.
     pub(crate) effect_ports:
         Option<std::sync::Arc<crate::app::core::ports::effect::InstalledPorts>>,
+    /// The file creations waiting for their folder's bind (Stage D of
+    /// docs/architecture/write-ledger.md).
+    pub(crate) creations_waiting:
+        Vec<crate::app::handlers::document_files::store_create::HeldCreation>,
 }
 
 /// Role of a non-main window opened by Signex. Phase 2 adds detached

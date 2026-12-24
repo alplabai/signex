@@ -584,9 +584,14 @@ fn report_write_failure(
     }
 }
 
+/// The subject of the command running now: a save or a creation keeps its
+/// asking subject.
+pub(crate) fn asking_subject(app: &Signex) -> signex_commands::admission::Subject {
+    app.subject_of(&app.agent.origin)
+}
+
 fn save_project_at_path(app: &mut Signex, path: &std::path::Path) -> Result<iced::Task<Message>> {
-    // The command's own subject: a save keeps its asking subject.
-    let asked_by = app.subject_of(&app.agent.origin);
+    let asked_by = asking_subject(app);
     app.begin_project_save_at(path, asked_by)
 }
 

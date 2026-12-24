@@ -75,10 +75,13 @@ mod start_reads_tests;
 mod start_rows;
 #[cfg(test)]
 mod start_rows_tests;
+pub(crate) mod store_create;
+#[cfg(test)]
+mod store_create_tests;
 mod store_write;
 #[cfg(test)]
 mod undocked_primitive_save_tests;
-pub(crate) use save::log_foreign_column_offenders;
+pub(crate) use save::{asking_subject, log_foreign_column_offenders};
 mod save_as_project;
 #[cfg(test)]
 mod save_as_project_tests;

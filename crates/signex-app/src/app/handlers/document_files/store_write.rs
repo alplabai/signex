@@ -64,7 +64,7 @@ pub(super) struct StoreWriteEnd {
 
 /// The store's token for a file that holds `hash`: the native store's token
 /// is the content hash of the file's bytes (write-ledger.md, B4).
-fn version_of(hash: ContentHash) -> VersionToken {
+pub(super) fn version_of(hash: ContentHash) -> VersionToken {
     VersionToken::new(hash.to_raw())
 }
 

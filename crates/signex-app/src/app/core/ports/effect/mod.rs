@@ -13,9 +13,10 @@ use std::fmt;
 use std::time::{Duration, Instant};
 
 use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, DocumentStore, DocumentWrite, EffectScope,
-    JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader, JournalSink,
-    ProbeOutcome, ReadOutcome, Reply, StoreKey, StoreRoots, Unsupported, WriteOutcome,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, ChangeOutcome, DocumentStore, DocumentWrite,
+    EffectScope, JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader,
+    JournalSink, Made, ProbeOutcome, ReadOutcome, Reply, StoreKey, StoreRoots, Unsupported,
+    WriteOutcome,
 };
 
 use super::admission::{Admitted, BindCompletion, BindHolder, Purpose, effect_refusal};
@@ -42,6 +43,10 @@ pub(crate) enum Effect {
     WriteDocument(DocumentWrite),
     /// Read the whole document at a key.
     ReadDocument(StoreKey),
+    /// Make one folder for new documents, in a folder that is there.
+    MakeDocumentFolder(StoreKey),
+    /// Take back a document or folder the same creation made.
+    TakeBack(Made),
     /// Land one output file.
     WriteArtifact(ArtifactWrite),
     /// Make an output folder and the missing folders above it.
@@ -77,6 +82,8 @@ pub(crate) enum EffectResult {
     WriteDocument(WriteOutcome),
     /// A document read's bytes, or why the store could not read them.
     ReadDocument(ReadOutcome),
+    /// Whether a document folder was made, or a creation taken back.
+    DocumentsChanged(ChangeOutcome),
     /// An output written or its folder made, or why not.
     ArtifactWritten(ArtifactOutcome),
     /// An output place's placement, or why it cannot be named.
@@ -268,7 +275,10 @@ impl Effect {
     /// The capability group an effect of this kind needs (ADR-0008 D7).
     pub(crate) const fn needs(&self) -> Capability {
         match *self {
-            Self::WriteDocument(_) | Self::AppendJournal(_) => Capability::Save,
+            Self::WriteDocument(_)
+            | Self::MakeDocumentFolder(_)
+            | Self::TakeBack(_)
+            | Self::AppendJournal(_) => Capability::Save,
             Self::WriteArtifact(_) | Self::MakeArtifactFolder(_) => Capability::Export,
             // A read; holding a folder open reads and writes nothing.
             Self::ReadDocument(_)
@@ -296,6 +306,8 @@ impl Effect {
             Self::ReadJournal(_) => Purpose::JournalRead,
             Self::WriteDocument(_)
             | Self::ReadDocument(_)
+            | Self::MakeDocumentFolder(_)
+            | Self::TakeBack(_)
             | Self::WriteArtifact(_)
             | Self::MakeArtifactFolder(_)
             | Self::ProbeArtifact(_) => Purpose::Command,
@@ -311,7 +323,9 @@ impl Effect {
             Self::WriteArtifact(write) => vec![&write.key],
             Self::AppendJournal(append) => vec![&append.project],
             Self::ReadJournal(read) => vec![&read.project],
+            Self::TakeBack(made) => vec![made.key()],
             Self::ReadDocument(key)
+            | Self::MakeDocumentFolder(key)
             | Self::MakeArtifactFolder(key)
             | Self::ProbeArtifact(key)
             | Self::ReleaseRoot(key) => vec![key],
@@ -370,6 +384,18 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             ports
                 .document_store
                 .read(scope, key, reply.map(EffectResult::ReadDocument));
+        }
+        Effect::MakeDocumentFolder(folder) => {
+            ports.document_store.make_folder(
+                scope,
+                folder,
+                reply.map(EffectResult::DocumentsChanged),
+            );
+        }
+        Effect::TakeBack(made) => {
+            ports
+                .document_store
+                .take_back(scope, made, reply.map(EffectResult::DocumentsChanged));
         }
         Effect::WriteArtifact(write) => match &ports.artifact_sink {
             Some(sink) => sink.write(scope, write, reply.map(EffectResult::ArtifactWritten)),

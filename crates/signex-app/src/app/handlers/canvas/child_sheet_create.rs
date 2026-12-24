@@ -17,7 +17,9 @@ use super::child_sheet_path::{
     escapes_through_symlink, reference_from, relative_within, resolve_new_sheet_path,
 };
 use crate::app::contracts::CreateChildSheetConfirmState;
-use crate::app::state::{ProjectId, untranslated};
+use crate::app::handlers::document_files::asking_subject;
+use crate::app::handlers::document_files::store_create::{CreatePlace, Creation};
+use crate::app::state::{NoticeAction, ProjectId, untranslated};
 use add_io::ChildSheetWriteError;
 use signex_i18n::{Translatable, ids};
 
@@ -390,6 +392,9 @@ fn handle_create_child_sheet_answered(app: &mut Signex, create: bool) -> Task<Me
     };
     app.ui_state.create_child_sheet_confirm = None;
     app.begin_project_write(&plan.path);
+    if app.effect_ports.is_some() {
+        return create_child_through_store(app, plan);
+    }
     let ChildSheetPlan {
         parent,
         symbol,
@@ -409,6 +414,52 @@ fn handle_create_child_sheet_answered(app: &mut Signex, create: bool) -> Task<Me
             })
         },
     )
+}
+
+/// Create the child sheet, and the folders its name asks for, through the
+/// document store: in the parent's project, or beside a parent of none.
+fn create_child_through_store(app: &mut Signex, plan: ChildSheetPlan) -> Task<Message> {
+    let ChildSheetPlan {
+        parent,
+        symbol,
+        path,
+        document,
+        project_id,
+    } = plan;
+    let project = project_id.and_then(|id| app.document_state.project_by_id(id));
+    let folder = project.map_or_else(
+        || parent.parent().unwrap_or(&parent).to_path_buf(),
+        |project| project.dir().to_path_buf(),
+    );
+    let place = CreatePlace {
+        project: project.map(|project| project.id),
+        folder,
+        file: path.clone(),
+        beside: parent.clone(),
+    };
+    let target = path.clone();
+    let asked_by = asking_subject(app);
+    Creation::new(
+        place,
+        asked_by,
+        move |files| Ok(add_io::create_schematic_in(files, &target, document)),
+        move |done| {
+            Message::Project(ProjectMsg::ChildSheetCreated {
+                project_id,
+                parent,
+                symbol,
+                path,
+                result: done.unwrap_or_else(|failed| {
+                    Err(if failed.is_unbound_project {
+                        ChildSheetWriteError::Unbound(failed.why)
+                    } else {
+                        ChildSheetWriteError::Failed(failed.why)
+                    })
+                }),
+            })
+        },
+    )
+    .begin(app)
 }
 
 fn handle_create_child_sheet_open_existing(app: &mut Signex) -> Task<Message> {
@@ -624,7 +675,11 @@ fn finish_child_sheet(
             "Child sheet {} already exists; used it instead of overwriting",
             path.display()
         )),
-        Err(ChildSheetWriteError::Failed(e)) => {
+        // The refusal's own card says why and is logged already: it stays.
+        Err(ChildSheetWriteError::Unbound(_)) if is_offered_a_copy(app, project_id) => {
+            return Task::none();
+        }
+        Err(ChildSheetWriteError::Failed(e) | ChildSheetWriteError::Unbound(e)) => {
             crate::diagnostics::log_error("Create child sheet", &anyhow::anyhow!("{e}"));
             app.document_view.error_notice =
                 Some(crate::app::state::ErrorNotice::create(untranslated(e)));
@@ -638,6 +693,13 @@ fn finish_child_sheet(
             Task::none()
         }
     }
+}
+
+/// Whether the card up now offers Save Project As for `project`.
+fn is_offered_a_copy(app: &Signex, project: Option<ProjectId>) -> bool {
+    let card = app.document_view.error_notice.as_ref();
+    let offer = card.and_then(|notice| notice.action.clone());
+    offer.is_some() && offer == project.map(|project| NoticeAction::SaveProjectAs { project })
 }
 
 fn point_symbol_at_file(
