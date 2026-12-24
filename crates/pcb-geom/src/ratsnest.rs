@@ -17,8 +17,9 @@ use signex_types::pcb::PcbBoard;
 
 use crate::area_touch::HoledArea;
 use crate::copper::{CopperItem, collect_copper, layer_mask};
-use crate::index::{BoardIndex, IndexedItem, ItemRef};
+use crate::index::ItemRef;
 use crate::mst::{Edge, euclidean_mst, spanning_forest};
+use crate::piece_index::PieceIndex;
 use crate::region::Polygon;
 use crate::union_find::UnionFind;
 use crate::units::PointNm;
@@ -47,7 +48,7 @@ pub struct RatLine {
 }
 
 /// The ratsnest of `board`, sorted by `(net, from, to)`. Items whose
-/// geometry does not convert are left out (see [`BoardIndex::rejected`]);
+/// geometry does not convert are left out (see [`crate::BoardIndex::rejected`]);
 /// net 0 is no net. Computes the board's pour fills; a caller that holds
 /// them already passes them to [`ratsnest_with_fills`].
 pub fn ratsnest(board: &PcbBoard) -> Vec<RatLine> {
@@ -58,17 +59,17 @@ pub fn ratsnest(board: &PcbBoard) -> Vec<RatLine> {
 /// [`zone_fills`] of this same board.
 pub fn ratsnest_with_fills(board: &PcbBoard, fills: &ZoneFills) -> Vec<RatLine> {
     let nodes = collect_copper(board);
-    ratsnest_with_copper(board, fills, &nodes, &BoardIndex::build(board), &OneWorker)
+    ratsnest_with_copper(board, fills, &nodes, &PieceIndex::new(&nodes), &OneWorker)
 }
 
 /// [`ratsnest_with_fills`] over the board's netted copper `nodes`
-/// ([`collect_copper`]) and its copper `index` ([`BoardIndex::build`]),
-/// for a caller that holds them already, as the design rule check does.
+/// ([`collect_copper`]) and the `index` of those, for a caller that holds
+/// them already, as the design rule check does.
 pub fn ratsnest_with_copper(
     board: &PcbBoard,
     fills: &ZoneFills,
     nodes: &[CopperItem],
-    index: &BoardIndex,
+    index: &PieceIndex,
     workers: &dyn Workers,
 ) -> Vec<RatLine> {
     let Some(mut islands) = copper_islands_with(board, fills, nodes, index, workers) else {
@@ -109,7 +110,7 @@ pub(crate) fn copper_islands(
     fills: &ZoneFills,
 ) -> Option<(Vec<CopperItem>, UnionFind)> {
     let nodes = collect_copper(board);
-    let index = BoardIndex::build(board);
+    let index = PieceIndex::new(&nodes);
     let islands = copper_islands_with(board, fills, &nodes, &index, &OneWorker)?;
     Some((nodes, islands))
 }
@@ -120,7 +121,7 @@ fn copper_islands_with(
     board: &PcbBoard,
     fills: &ZoneFills,
     nodes: &[CopperItem],
-    index: &BoardIndex,
+    index: &PieceIndex,
     workers: &dyn Workers,
 ) -> Option<UnionFind> {
     if nodes.is_empty() {
@@ -143,8 +144,7 @@ fn copper_islands_with(
     // Each pair is looked at once, from its earlier node (#4139).
     let later_on = |i: usize| {
         let node = &nodes[i];
-        (index.bounds_meeting(&node.shape.aabb()))
-            .flat_map(|hit| copies(&slots, nodes, hit))
+        (index.meeting(&node.shape.aabb()))
             .filter(|&j| j > i)
             .filter(|&j| nodes[j].net == node.net && nodes[j].layers & node.layers != 0)
             .filter(|&j| node.shape.overlaps(&nodes[j].shape))
@@ -167,13 +167,11 @@ fn copper_islands_with(
         let Some(bounds) = zone.area.bounds() else {
             continue;
         };
-        for hit in index.bounds_meeting(&bounds) {
-            near.extend(
-                copies(&slots, nodes, hit)
-                    .filter(|&j| nodes[j].net == zone.net && nodes[j].layers & zone.layers != 0)
-                    .map(|j| (z, j)),
-            );
-        }
+        near.extend(
+            (index.meeting(&bounds))
+                .filter(|&j| nodes[j].net == zone.net && nodes[j].layers & zone.layers != 0)
+                .map(|j| (z, j)),
+        );
     }
     let areas: Vec<HoledArea> = zones.iter().map(|z| HoledArea::new(&z.area)).collect();
     let on_zone = |z: usize, j: usize| areas[z].meets_shape(&nodes[j].shape);
@@ -220,23 +218,6 @@ fn pairs_that_meet(
             .collect::<Vec<_>>()
     });
     met.into_iter().flatten().collect()
-}
-
-/// The nodes the index entry `hit` stands for: every copy of its item, or
-/// of an item held as several parts (an arc's chords) the part it is, the
-/// parts being joined already.
-fn copies<'a>(
-    slots: &'a HashMap<ItemRef, Vec<usize>>,
-    nodes: &'a [CopperItem],
-    hit: &'a IndexedItem,
-) -> impl Iterator<Item = usize> + 'a {
-    let parts = hit.item.is_multi_part();
-    slots
-        .get(&hit.item)
-        .into_iter()
-        .flatten()
-        .copied()
-        .filter(move |&j| !parts || nodes[j].shape == hit.shape)
 }
 
 /// The pad-to-pad links that join `groups` (one list of pad centres per

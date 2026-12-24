@@ -8,8 +8,8 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use pcb_geom::{
-    BoardIndex, CheckedCopper, CopperItem, FillPlan, ItemRef, MissingFills, OneWorker, PointNm,
-    RatLine, Rejected, Workers, ZoneFills, both_on, checked_copper, ratsnest_with_copper,
+    BoardIndex, CheckedCopper, CopperItem, FillPlan, ItemRef, MissingFills, OneWorker, PieceIndex,
+    PointNm, RatLine, Rejected, Workers, ZoneFills, both_on, checked_copper, ratsnest_with_copper,
     zone_fills, zone_fills_after_on, zones_affected_by,
 };
 
@@ -224,7 +224,6 @@ fn check_parts(
         rejected: unconverted,
     } = copper;
     let fills = &parts.fills;
-    let index = BoardIndex::build(board);
     let mut violations = parts.pairs.clone();
     // The keepout check is one job, so it runs beside the two that split.
     let (of_copper, keepouts) = both_on(
@@ -234,7 +233,10 @@ fn check_parts(
             let mut found =
                 super::pours::pour_violations(board, fills_of, &items, &no_net, workers);
             let lines = lines.map_or_else(
-                || ratsnest_with_copper(board, fills, &items, &index, workers).into(),
+                || {
+                    let index = PieceIndex::new(&items);
+                    ratsnest_with_copper(board, fills, &items, &index, workers).into()
+                },
                 Cow::Borrowed,
             );
             found.extend(unconnected(&items, &lines));
@@ -270,7 +272,7 @@ fn check_parts(
     let bodies = super::bodies::violations(board, rules, models);
     violations.extend(bodies.violations);
     violations.sort_unstable();
-    let mut skipped = index.rejected().to_vec();
+    let mut skipped = BoardIndex::build(board).rejected().to_vec();
     skipped.extend(keepouts.bodies);
     // A body the keepout check could not convert either is listed once.
     list_once(&mut skipped, unmeasured);

@@ -7,7 +7,7 @@
 use signex_types::pcb::PcbBoard;
 
 use crate::{
-    BoardIndex, ConnectionCounts, FillPlan, OneWorker, RatLine, Workers, ZoneFills, collect_copper,
+    ConnectionCounts, FillPlan, OneWorker, PieceIndex, RatLine, Workers, ZoneFills, collect_copper,
 };
 
 /// What one pass over a board found.
@@ -37,8 +37,9 @@ pub fn fills_and_rats_on(
         .unwrap_or_else(|| FillPlan::new(board).fill_on(workers))
         // `workers` lost a part of the fills.
         .unwrap_or_else(|_| crate::zone_fills(board));
-    let index = BoardIndex::build(board);
-    let lines = crate::ratsnest_with_copper(board, &fills, &collect_copper(board), &index, workers);
+    let copper = collect_copper(board);
+    let lines =
+        crate::ratsnest_with_copper(board, &fills, &copper, &PieceIndex::new(&copper), workers);
     let counts = crate::connection_counts(board, &fills, &lines);
     FillsAndRats {
         fills,
