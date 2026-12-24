@@ -58,7 +58,7 @@ pub(super) fn hand_fill(board: &PcbBoard, index: usize, pieces: Vec<Polygon>) ->
         net: zone.net,
         layers: layer_mask(std::iter::once(zone.layer.as_str())),
         pieces,
-        islands_removed: 0,
+        islands: Vec::new(),
     }
 }
 

@@ -1,0 +1,143 @@
+//! A pour's copper after an edit, made again only near what changed
+//! (#4139). The copper near the change is cut twice, from what cut it
+//! before and from what cuts it now, both times from the same small part of
+//! the board. An edge far from the change is the same both times, so what
+//! differs is the edges the change replaced, and those are replaced in the
+//! earlier fill (`splice`). `None` leaves the pour to a fill in full.
+
+use std::collections::{HashMap, HashSet};
+
+use signex_types::pcb::Zone;
+
+use super::relief::Reliefs;
+use super::splice::{Edge, edges, spliced};
+use super::{Cut, thinnest};
+use crate::rect::RectNm;
+use crate::region::Polygon;
+
+/// Room for the rounding of an offset or a crossing, nm.
+const SLACK: i64 = 10_000;
+
+/// The copper `after` leaves of the pour `zone`, from `copper`, which
+/// `before` left of it.
+pub(super) fn copper_after(
+    zone: &Zone,
+    copper: &[&Polygon],
+    before: &Cut,
+    after: &Cut,
+    inside: Option<&[Polygon]>,
+) -> Option<Vec<Polygon>> {
+    // A hatch is drawn over the whole pour.
+    if zone.pour_hatch().is_some() || before.area != after.area {
+        return None;
+    }
+    let changed: Vec<&Polygon> = (before.lists().into_iter().zip(after.lists()))
+        .flat_map(|(was, is)| differing(was, is))
+        .collect();
+    if changed.is_empty() {
+        return Some(copper.iter().map(|&piece| piece.clone()).collect());
+    }
+    // Copper narrower than `thinnest` goes, so a change is felt that far.
+    let reach = 2 * thinnest(zone) + SLACK;
+    let near = around(&changed, after, inside, reach);
+    let (was, is) = (before.part_in(&near), after.part_in(&near));
+    if 2 * is.corners() > after.corners() {
+        return None;
+    }
+    let (was, is) = (
+        was.copper(zone, inside).ok()?,
+        is.copper(zone, inside).ok()?,
+    );
+    let (removed, added) = replaced(&was, &is)?;
+    spliced(copper, &removed, &added)
+}
+
+/// The polygons of one list and not of the other.
+fn differing<'a>(was: &'a [Polygon], is: &'a [Polygon]) -> Vec<&'a Polygon> {
+    let mut counts: HashMap<&Polygon, i32> = HashMap::with_capacity(was.len());
+    for polygon in was {
+        *counts.entry(polygon).or_default() += 1;
+    }
+    for polygon in is {
+        *counts.entry(polygon).or_default() -= 1;
+    }
+    (counts.into_iter())
+        .filter(|&(_, count)| count != 0)
+        .map(|(polygon, _)| polygon)
+        .collect()
+}
+
+/// Where copper must be cut again for the change: round each edge that
+/// passes within `reach` of what `changed`, over the edge's whole length,
+/// so that whatever else crosses the edge is there too.
+fn around(
+    changed: &[&Polygon],
+    after: &Cut,
+    inside: Option<&[Polygon]>,
+    reach: i64,
+) -> Vec<RectNm> {
+    let at: Vec<RectNm> = (changed.iter())
+        .filter_map(|p| Some(p.bounds()?.inflate(reach)))
+        .collect();
+    let touched = |bounds: &RectNm| at.iter().any(|a| a.intersects(bounds));
+    let all = (after.lists().into_iter().flatten())
+        .chain(&after.area)
+        .chain(inside.unwrap_or_default());
+    let mut near: Vec<RectNm> = all
+        .filter(|p| p.bounds().is_some_and(|b| touched(&b)))
+        .flat_map(edges)
+        .map(|(a, b)| RectNm::new(a, b))
+        .filter(touched)
+        .map(|edge| edge.inflate(reach))
+        .collect();
+    near.extend(at);
+    near
+}
+
+/// The edges of `was` and not of `is`, and those of `is` and not of `was`;
+/// `None` when an edge is there twice.
+fn replaced(was: &[Polygon], is: &[Polygon]) -> Option<(HashSet<Edge>, HashSet<Edge>)> {
+    let set = |pieces: &[Polygon]| {
+        let mut set = HashSet::new();
+        (pieces.iter().flat_map(edges))
+            .all(|edge| set.insert(edge))
+            .then_some(set)
+    };
+    let (was, is) = (set(was)?, set(is)?);
+    Some((&was - &is, &is - &was))
+}
+
+impl Cut {
+    /// What cuts the area, as lists that are compared one by one.
+    fn lists(&self) -> [&[Polygon]; 3] {
+        [&self.obstacles, &self.reliefs.clear, &self.reliefs.spokes]
+    }
+
+    fn corners(&self) -> usize {
+        (self.lists().into_iter().flatten())
+            .map(|p| edges(p).count())
+            .sum()
+    }
+
+    /// The same area cut only by what comes into `near`.
+    fn part_in(&self, near: &[RectNm]) -> Cut {
+        let part = |list: &[Polygon]| {
+            (list.iter())
+                .filter(|p| (p.bounds()).is_some_and(|b| near.iter().any(|n| n.intersects(&b))))
+                .cloned()
+                .collect()
+        };
+        Cut {
+            area: self.area.clone(),
+            obstacles: part(&self.obstacles),
+            reliefs: Reliefs {
+                clear: part(&self.reliefs.clear),
+                spokes: part(&self.reliefs.spokes),
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "nearby_tests.rs"]
+mod tests;

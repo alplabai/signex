@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 use signex_types::pcb::PcbBoard;
 
 use super::affected::zones_affected_by;
+use super::plan::Before;
 use super::{FillPlan, MissingFills, ZoneFills, pour_fill_order, zone_fills};
 use crate::workers::{OneWorker, Workers};
 
@@ -20,8 +21,8 @@ pub fn zone_fills_after(
     before_fills: &ZoneFills,
     after: &PcbBoard,
 ) -> ZoneFills {
-    zones_affected_by(before, after)
-        .and_then(|affected| refill(after, before_fills, &affected))
+    zone_fills_after_on(before, before_fills, after, &OneWorker)
+        .and_then(Result::ok)
         .unwrap_or_else(|| zone_fills(after))
 }
 
@@ -38,25 +39,17 @@ pub fn zone_fills_after_on(
     workers: &dyn Workers,
 ) -> Option<Result<ZoneFills, MissingFills>> {
     let affected = zones_affected_by(before, after)?;
-    refill_on(after, before_fills, &affected, workers)
+    refill_on(before, before_fills, after, &affected, workers)
 }
 
-/// The fills of `after` with the pours in `affected` filled again and every
-/// other pour taken from `before_fills`; `None` when `before_fills` holds
-/// no result for one of those (they are not the fills of this board's
-/// pours).
-pub(super) fn refill(
-    after: &PcbBoard,
-    before_fills: &ZoneFills,
-    affected: &BTreeSet<usize>,
-) -> Option<ZoneFills> {
-    refill_on(after, before_fills, affected, &OneWorker)?.ok()
-}
-
-/// [`refill`] with the layers filled on `workers`.
+/// The fills of `after` with the pours in `affected` filled again, from
+/// their fills of `before`, and every other pour taken from `before_fills`;
+/// `None` when `before_fills` holds no result for one of those (they are not
+/// the fills of this board's pours).
 fn refill_on(
-    after: &PcbBoard,
+    before: &PcbBoard,
     before_fills: &ZoneFills,
+    after: &PcbBoard,
     affected: &BTreeSet<usize>,
     workers: &dyn Workers,
 ) -> Option<Result<ZoneFills, MissingFills>> {
@@ -78,7 +71,15 @@ fn refill_on(
         .all(|&index| affected.contains(&index) || kept(index).is_some());
     complete.then(|| {
         let plan = FillPlan::of(after, order, true);
-        plan.fill_keeping_on(workers, |index| kept(index).map(|r| r.cloned()))
+        let before = Before {
+            board: before,
+            fills: before_fills,
+        };
+        plan.fill_keeping_on(
+            workers,
+            |index| kept(index).map(|r| r.cloned()),
+            Some(before),
+        )
     })
 }
 

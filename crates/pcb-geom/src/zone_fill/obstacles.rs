@@ -6,7 +6,7 @@
 //! layer (#3206).
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use signex_types::pcb::{PcbBoard, Zone};
 use signex_types::pcb_free::free_pad_frame;
@@ -35,20 +35,23 @@ pub(super) struct Obstacles<'a> {
     /// Nothing outside this rectangle can reach the fill.
     pub reach: RectNm,
     /// The fills of the pours filled before this one (a higher priority).
-    pub earlier: &'a [ZoneFill],
+    pub earlier: &'a [&'a ZoneFill],
     /// Earlier fills already grown in this fill run.
     pub grown: &'a GrownFills,
+    /// The pours whose fill in `earlier` is another version's.
+    pub replaced: &'a BTreeSet<usize>,
 }
 
 /// Earlier fills grown whole by a distance, kept for one fill run (#3946):
 /// every pour on a layer grows the fills before it, so a big plane's fill
 /// was grown again for each later pour that it reaches. Only a fill taken
-/// whole is kept (that is where the reuse is), so the key, the fill and
-/// the distance, is the offset's whole input and a kept result is the one
-/// the offset would give again. A fill taken in part is grown each time.
+/// whole is kept (that is where the reuse is), so the key, the fill (with
+/// whether it is another version's) and the distance, is the offset's whole
+/// input and a kept result is the one the offset would give again. A fill
+/// taken in part is grown each time.
 #[derive(Default)]
 pub(super) struct GrownFills {
-    done: RefCell<BTreeMap<(usize, i64), Vec<Polygon>>>,
+    done: RefCell<BTreeMap<(usize, bool, i64), Vec<Polygon>>>,
 }
 
 impl Obstacles<'_> {
@@ -216,7 +219,8 @@ impl Obstacles<'_> {
                 continue;
             }
             let mut done = self.grown.done.borrow_mut();
-            let grown = (done.entry((fill.index, by))).or_insert_with(|| offset(&fill.pieces, by));
+            let key = (fill.index, self.replaced.contains(&fill.index), by);
+            let grown = (done.entry(key)).or_insert_with(|| offset(&fill.pieces, by));
             out.extend(grown.iter().cloned());
         }
     }

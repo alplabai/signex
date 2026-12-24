@@ -577,7 +577,7 @@ fn an_island_below_the_minimum_area_is_dropped() {
     let fills = zone_fills(&b);
     let fill = fills.of(0).expect("filled");
     assert_eq!(fill.pieces.len(), 1);
-    assert_eq!(fill.islands_removed, 1);
+    assert_eq!(fill.islands.len(), 1);
     b.zones[0].min_island_area = 20.0;
     assert_eq!(pieces(&b).len(), 2, "27.5 mm² is kept");
 }
@@ -593,7 +593,7 @@ fn an_island_touching_no_copper_of_the_net_is_dropped() {
     let fills = zone_fills(&b);
     let fill = fills.of(0).expect("filled");
     assert_eq!(fill.pieces.len(), 1, "the strip above the track is dead");
-    assert_eq!(fill.islands_removed, 1);
+    assert_eq!(fill.islands.len(), 1);
     let kept = RectNm::bounding(fill.pieces[0].outer.iter().copied()).expect("copper");
     assert!(kept.min.y < 0, "the piece holding the pad stays");
 

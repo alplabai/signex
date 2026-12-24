@@ -7,7 +7,7 @@
 //!
 //! [`zone_fills`]: super::zone_fills
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::{Mutex, PoisonError};
 
@@ -15,7 +15,7 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use super::obstacles::GrownFills;
-use super::{Unfilled, ZoneFill, ZoneFills, board_area, fill_pour, pour_fill_order};
+use super::{PourRun, Unfilled, ZoneFill, ZoneFills, board_area, fill_pour, pour_fill_order};
 use crate::copper::layer_mask;
 use crate::region::Polygon;
 use crate::workers::Workers;
@@ -28,6 +28,14 @@ pub struct FillPlan<'a> {
     /// The pours of each layer, in fill order.
     chains: Vec<Vec<usize>>,
     pockets: bool,
+}
+
+/// An earlier version of a plan's board, with the same pours in the same
+/// order, and its fills.
+#[derive(Clone, Copy)]
+pub(super) struct Before<'a> {
+    pub board: &'a PcbBoard,
+    pub fills: &'a ZoneFills,
 }
 
 /// The pours of one layer: one part of a [`FillPlan`].
@@ -123,20 +131,22 @@ impl<'a> FillPlan<'a> {
     ///
     /// [`MissingFills`] when `workers` did not run every part.
     pub fn fill_on(&self, workers: &dyn Workers) -> Result<ZoneFills, MissingFills> {
-        self.fill_keeping_on(workers, |_| None)
+        self.fill_keeping_on(workers, |_| None, None)
     }
 
     /// [`Self::fill_on`]; a pour `kept` has a result for takes that result
-    /// and is not filled again (`refill`, #3957).
+    /// and is not filled again (`refill`, #3957). The others start from
+    /// their fill of the version `before`, when given (#4139).
     pub(super) fn fill_keeping_on(
         &self,
         workers: &dyn Workers,
         kept: impl Fn(usize) -> Option<Result<ZoneFill, Unfilled>> + Sync,
+        before: Option<Before<'_>>,
     ) -> Result<ZoneFills, MissingFills> {
         let chains: Vec<FillChain<'_>> = self.chains().collect();
         let done = Mutex::new(Vec::with_capacity(chains.len()));
         workers.run(chains.len(), &|at| {
-            let part = chains[at].fill_keeping(&kept);
+            let part = chains[at].fill_keeping(&kept, before);
             done.lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(part);
@@ -174,26 +184,53 @@ impl<'a> FillPlan<'a> {
 impl FillChain<'_> {
     /// Fills the part's pours, in fill order.
     fn fill(&self) -> ChainFills {
-        self.fill_keeping(&|_| None)
+        self.fill_keeping(&|_| None, None)
     }
 
     fn fill_keeping(
         &self,
         kept: &impl Fn(usize) -> Option<Result<ZoneFill, Unfilled>>,
+        before: Option<Before<'_>>,
     ) -> ChainFills {
         let board = self.plan.board;
         let inside = self.plan.inside.as_deref();
         let grown = GrownFills::default();
         let mut fills: Vec<ZoneFill> = Vec::with_capacity(self.pours.len());
         let mut unfilled = Vec::new();
-        for &index in self.pours {
+        // The pours whose fill is no longer the one of `before`.
+        let mut replaced = BTreeSet::new();
+        for (place, &index) in self.pours.iter().enumerate() {
             let zone = &board.zones[index];
             let result = kept(index).unwrap_or_else(|| {
                 if zone.is_unfilled_pour() {
                     return Err(Unfilled::UntilRepour);
                 }
-                fill_pour(board, index, zone, &fills, &grown, inside)
+                let run = PourRun {
+                    board,
+                    index,
+                    zone,
+                    earlier: &fills.iter().collect::<Vec<_>>(),
+                    grown: &grown,
+                    replaced: &BTreeSet::new(),
+                };
+                let was_earlier: Vec<&ZoneFill> = (before.iter())
+                    .flat_map(|b| self.pours[..place].iter().filter_map(|&i| b.fills.of(i)))
+                    .collect();
+                let was = before.and_then(|before| {
+                    let was = PourRun {
+                        board: before.board,
+                        zone: before.board.zones.get(index)?,
+                        earlier: &was_earlier,
+                        replaced: &replaced,
+                        ..run
+                    };
+                    Some((was, before.fills.of(index)?))
+                });
+                fill_pour(run, inside, was)
             });
+            if before.is_some_and(|b| b.fills.of(index) != result.as_ref().ok()) {
+                replaced.insert(index);
+            }
             match result {
                 Ok(fill) => fills.push(fill),
                 Err(why) => unfilled.push((index, zone.uuid, why)),
