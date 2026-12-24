@@ -102,7 +102,8 @@ fn violation_row<'a>(
 /// unchecked, as the DRC panel words it but from popover ids, since the
 /// panel's run-on punctuation does not suit a line of its own; else clean
 /// when it found nothing.
-/// A run that left anything unchecked is never shown clean (#3764).
+/// A run that left anything unchecked is never shown clean (#3764), nor one
+/// that found an old mirrored stock land (#4244).
 fn notes(list: &DrcList, i18n: &I18n) -> Vec<Localized> {
     if list.running {
         return vec![t!(i18n, ids::BOARD_STATUS_DRC_RUNNING)];
@@ -121,7 +122,7 @@ fn notes(list: &DrcList, i18n: &I18n) -> Vec<Localized> {
     if unchecked.items > 0 {
         notes.push(t!(i18n, ids::DRC_SKIPPED, "count" => unchecked.items));
     }
-    if list.rows.is_empty() && unchecked.is_none() {
+    if list.rows.is_empty() && unchecked.is_none() && list.stale_stock_lands.is_empty() {
         notes.push(t!(i18n, ids::BOARD_STATUS_DRC_CLEAN));
     }
     notes
@@ -139,6 +140,24 @@ pub(super) fn view<'a>(
     )];
     for note in notes(list, i18n) {
         parts.push(list_row(None, caption(note, tokens), None, None, tokens));
+    }
+    // Old mirrored stock lands: one counted line, the advice for each is in
+    // the DRC panel (#4244).
+    if !list.stale_stock_lands.is_empty() {
+        parts.push(list_row(
+            Some(severity_glyph(Some(Severity::Warning), tokens)),
+            caption(
+                t!(
+                    i18n,
+                    ids::BOARD_STATUS_DRC_STALE_STOCK_LANDS,
+                    "count" => list.stale_stock_lands.len()
+                ),
+                tokens,
+            ),
+            None,
+            None,
+            tokens,
+        ));
     }
     let rows = list
         .rows

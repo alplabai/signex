@@ -229,8 +229,10 @@ pub(super) fn log_report(what: &str, report: &JobReport) {
         report.file_count(),
         report.folder
     );
+    // Kept whole: a fabrication note can carry its advice past the 160-byte
+    // cap (#4244). Same code as a plain warning line.
     for warning in &report.warnings {
-        crate::diagnostics::log_warning(format!("{what}: {warning}"));
+        crate::diagnostics::log_worded_warning(format!("{what}: {warning}"));
     }
     for name in &report.skipped {
         crate::diagnostics::log_warning(format!(

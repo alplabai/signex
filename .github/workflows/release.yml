@@ -109,7 +109,7 @@ jobs:
         with:
           toolchain: "1.100.1" # keep in lockstep with rust-toolchain.toml
       - uses: Swatinem/rust-cache@v2
-      # apt list + toolchain pin mirror ci.yml's `test · workspace` job; keep in sync.
+      # apt list + toolchain pin mirror ci.yml's `test build · workspace` job; keep in sync.
       - name: Install Linux dependencies
         run: |
           sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list.d/ 2>/dev/null \

@@ -495,7 +495,7 @@ counts once (the census counts a call once per site and callee, whichever
 runs saw it), and a site only macOS or only Windows compiles counts too, so
 the reset needs every run's facts, not the Linux ones a PR collects. A
 manual run of the CI workflow (`workflow_dispatch`) collects them on every
-OS, as the nightly does. The steps, on the PR's branch:
+OS, as the weekly run does. The steps, on the PR's branch:
 
 0. Merge current `origin/trunk` into the branch first; the facts run and
    the regeneration happen after the last trunk merge. If `origin/trunk`
@@ -638,15 +638,15 @@ refused (controls `forged_*`).
   `--workspace` and rebuilds some dependencies (on a 10-core Mac: 97 s
   against 38 s for a warm full run after a change to one crate); hence the
   head uses it on a cold build directory only.
-- **macOS and Windows: nightly, totals only.** The scheduled run (and a
+- **macOS and Windows: weekly, totals only.** The scheduled run (and a
   manual one) collects every OS's facts in its `check` jobs, and `io census
-  · every OS (nightly)` merges them and runs the plain census with all four
+  · every OS (weekly)` merges them and runs the plain census with all four
   runs: it fails when the totals exceed the baseline, and then opens, or
   comments on, one issue. An IO call in code that only macOS or Windows
-  compiles is caught up to a day after it lands, not on its PR, and an
+  compiles is caught up to a week after it lands, not on its PR, and an
   edited OS-only IO line is not edit-checked at all (only the totals are).
-  A PR prints a notice when the newest successful nightly run is over two
-  days old. The nightly job is not part of `ci · required`.
+  A PR prints a notice when the newest successful weekly run is over eight
+  days old. The weekly job is not part of `ci · required`.
 
 `lint · repo gates` runs the controls on canned facts. ast-grep reads source
 text whatever the `cfg`, so the direct hits are the same on every OS; only
@@ -772,7 +772,7 @@ expands its argument twice, report one call more than once; the census
 counts each call once (file, line, column, callee).
 
 **Coverage.** Each OS compiles its own `cfg(target_os)` code, so CI collects
-facts on Linux on every run and on macOS and Windows nightly, and merges them there (see "CI"). Each facts file also keys every crate (`crate-key` lines, `check_io_census.sh --crate-keys`), which `--reuse` compares. The cell worker is a
+facts on Linux on every run and on macOS and Windows weekly, and merges them there (see "CI"). Each facts file also keys every crate (`crate-key` lines, `check_io_census.sh --crate-keys`), which `--reuse` compares. The cell worker is a
 workspace of its own; Linux lints it too (`--cell-worker`, pyo3 against
 CPython 3.12), as only Linux checks it. `--all-features` reaches
 feature-gated code; cargo's default targets (libraries and binaries; a crate with only a binary, as the cell worker, works too) leave tests, benches and examples out
