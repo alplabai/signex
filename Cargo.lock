@@ -6878,7 +6878,7 @@ dependencies = [
 
 [[package]]
 name = "signex-io-native"
-version = "26.12.1"
+version = "26.12.2"
 dependencies = [
  "signex-io",
  "signex-io-platform-fs",
@@ -6888,7 +6888,7 @@ dependencies = [
 
 [[package]]
 name = "signex-io-platform-fs"
-version = "26.12.1"
+version = "26.12.2"
 dependencies = [
  "libc",
  "tempfile",

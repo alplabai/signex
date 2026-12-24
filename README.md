@@ -75,7 +75,7 @@ board.
 Nothing in Community is locked or gated, and Community shows no upgrade
 prompts. Pro is planned separately; this repository holds Community only.
 
-> **Status:** **26.12.2** (2026-12-23), an update to the Design Data release
+> **Status:** **26.12.2** (2026-12-24), an update to the Design Data release
 > **26.12.0** (2026-12-09), is the latest release; **26.11.0** (2026-11-17) was
 > the **Community Preview** release. The
 > **schematic and PCB editors** are

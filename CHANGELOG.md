@@ -31,7 +31,7 @@ The design check does not yet find shorts made by a solid copper zone; use a pou
 ### Fixed
 
 - **Stock multi-pad footprints are placed as seen from the top (#4244)** — the eight footprints above and the stock parts that use one of them as their default footprint are at version 0.0.2, so a design that uses one shows as changed, and nothing is written until you save.
-- **DRC cautions about a footprint that still has an old mirrored stock land (#4244)** — the caution names the part and the land and does not fail the check.
+- **DRC cautions about a footprint that still has an old mirrored stock land (#4244)** — the caution names the part, the land and its footprint version, also under a copy's `(2)` name or with pads resized by hand, says that the part's pins land on the wrong pads and what to do (a routed board needs rerouting and a new DRC run after the replacement), and does not fail the check. Messages show the whole line, also for an Export Job's note. The DRC panel shows it as a warning instead of "No violations"; the status bar's DRC popover shows one line with how many footprints are affected and points to the DRC panel. The Health Check tab does not show the board clean while one is there. The fabrication outputs are still written with a note naming each such footprint, also when only the assembly drawings or the STEP model are written.
 
 ### Install
 
