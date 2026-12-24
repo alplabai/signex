@@ -5,12 +5,41 @@
 
 use std::time::Instant;
 
-use crate::{EffectScope, Expect, Failure, Reply, StoreKey, WriteOutcome};
+use crate::{EffectScope, Expect, Failure, Reply, StoreKey, VersionToken, WriteOutcome};
 
 /// What one whole-document read completed with: the document's bytes, or
 /// why the store could not read them (`Failure::NotFound` when nothing is
 /// there).
 pub type ReadOutcome = Result<Vec<u8>, Failure>;
+
+/// Whether a folder was made, or a creation taken back, or why the store
+/// could not. `false`: the folder was there already, or what was to be taken
+/// back is gone or no longer as it was made, so nothing changed.
+pub type ChangeOutcome = Result<bool, Failure>;
+
+/// Something a creation put in the store, as it was made: what a creation
+/// that fails part way takes back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Made {
+    /// A document, at the version its write answered.
+    Document {
+        key: StoreKey,
+        version: VersionToken,
+    },
+    /// A folder; it is taken back only while it is empty.
+    Folder(StoreKey),
+}
+
+impl Made {
+    /// The key of what was made.
+    #[must_use]
+    pub fn key(&self) -> &StoreKey {
+        match self {
+            Self::Document { key, .. } | Self::Folder(key) => key,
+        }
+    }
+}
 
 /// One whole-document write.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +83,25 @@ pub trait DocumentStore: Send + Sync {
 
     /// Read the whole document at `key`, within `scope`'s read confine.
     fn read(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ReadOutcome>);
+
+    /// Make the one folder `folder` for new documents, within `scope`. Its
+    /// parent must be there (`Failure::MissingParentDir`), so the caller
+    /// knows each folder it made. A store that makes no folder says so.
+    fn make_folder(&self, _scope: &EffectScope, _folder: StoreKey, reply: Reply<ChangeOutcome>) {
+        reply.send(Err(no_such_change()));
+    }
+
+    /// Take back what a creation made, within `scope`: a document only while
+    /// it still is the version made, a folder only while it is empty. A
+    /// store that takes nothing back says so.
+    fn take_back(&self, _scope: &EffectScope, _made: Made, reply: Reply<ChangeOutcome>) {
+        reply.send(Err(no_such_change()));
+    }
+}
+
+/// The failure of a store that makes no folder and takes nothing back.
+fn no_such_change() -> Failure {
+    Failure::Io("the store does not support this".to_string())
 }
 
 #[cfg(test)]

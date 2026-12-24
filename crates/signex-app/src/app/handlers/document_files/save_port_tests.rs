@@ -14,8 +14,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use iced::Task;
 use signex_io::{
-    DocumentStore, DocumentWrite, EffectScope, ReadOutcome, Reply, StoreCapabilities, StoreKey,
-    WriteOutcome,
+    ChangeOutcome, DocumentStore, DocumentWrite, EffectScope, Made, ReadOutcome, Reply,
+    StoreCapabilities, StoreKey, WriteOutcome,
 };
 use signex_io_native::{
     NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink, NativeRoots,
@@ -75,6 +75,14 @@ impl DocumentStore for Watched {
     fn read(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ReadOutcome>) {
         self.watch.reads.fetch_add(1, Ordering::SeqCst);
         self.inner.read(scope, key, reply);
+    }
+
+    fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ChangeOutcome>) {
+        self.inner.make_folder(scope, folder, reply);
+    }
+
+    fn take_back(&self, scope: &EffectScope, made: Made, reply: Reply<ChangeOutcome>) {
+        self.inner.take_back(scope, made, reply);
     }
 }
 
