@@ -78,19 +78,47 @@ fn a_plain_representation_gives_its_faces_its_context_unit() {
     assert!((max_along(&src, 0) - 11.0).abs() < 1e-3, "mm part edge");
 }
 
-/// A plain `REPRESENTATION` over an mm context that holds no face (as a
-/// property value does) leaves a stray face its holding unit.
+/// A plain `REPRESENTATION` over a context that holds no face (as a
+/// property value does), beside a stray inch face: that context's unit
+/// counts, so the face reads in inches when it is the inch and is refused
+/// when it is mm.
 #[test]
-fn a_plain_representation_without_faces_does_not_refuse_a_stray_face() {
-    let rest = format!(
-        "{}{}{}#51 = REPRESENTATION('',(#42),#2000);\n",
-        stray_inch_face(),
-        context(1000, INCH),
-        context(2000, MM)
-    );
-    let src = box_parts(25.4, SOLID, &rest);
+fn a_plain_representation_without_faces_counts_its_unit_for_a_stray_face() {
+    let beside = |unit| {
+        let rest = format!(
+            "{}{}{}#51 = REPRESENTATION('',(#42),#2000);\n",
+            stray_inch_face(),
+            context(1000, INCH),
+            context(2000, unit)
+        );
+        box_parts(25.4, SOLID, &rest)
+    };
+    let src = beside(INCH);
     assert!((max_along(&src, 0) - 11.0).abs() < 1e-3, "stray face edge");
     assert!((max_along(&src, 2) - 3.0).abs() < 1e-4, "box top");
+    let text = refusal(&beside(MM));
+    assert!(text.contains("(INCH and millimetre)"), "{text}");
+    assert!(text.contains(EXPORT_AGAIN), "{text}");
+}
+
+/// An mm part beside an inch part whose representation is gone or is a
+/// record the walk does not follow: the inch face, which no representation
+/// reaches, is refused, not read as mm.
+#[test]
+fn a_stray_face_beside_a_part_in_another_unit_is_refused() {
+    let inch_part = rectangle_part(10_000, 10.0, INCH);
+    let rep = "#10050 = MANIFOLD_SURFACE_SHAPE_REPRESENTATION('',(#10041,#10042),#11000);\n";
+    for unread in [
+        "",
+        "#10050 = ( REPRESENTATION('',(#10041),#11000) );\n",
+        "#10050 = CONSTRUCTIVE_GEOMETRY_REPRESENTATION('',(#10041),#11000);\n",
+    ] {
+        let part = replaced(&inch_part, rep, unread);
+        let src = format!("DATA;\n{}{part}ENDSEC;\n", rectangle_part(0, 0.0, MM));
+        let text = refusal(&src);
+        assert!(text.contains("(millimetre and INCH)"), "{unread}: {text}");
+        assert!(text.contains(EXPORT_AGAIN), "{unread}: {text}");
+    }
 }
 
 /// An ordinary inch file, its inch over an mm base: a stray face reads in

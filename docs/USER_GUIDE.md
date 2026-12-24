@@ -656,13 +656,11 @@ A STEP model is read in the length unit its file declares (mm, cm, m, inch
 and other SI or converted lengths), so a model written in inches or metres is
 drawn, and measured for the DRC height check, at its true size. A model whose
 parts use different units has each part read in its own unit. A face that no
-part of the file places in a unit takes the unit of the parts; if they use
-different units, or a part in another unit holds no face (the face may be
-that part's), the file is not read. A part whose unit is unknown (its context
-is missing, left empty, or names no length unit) takes the file's unit only
-when every length unit written in the file is the same, whether a part uses
-it or not (the base an inch is defined over does not count); otherwise the
-file is not read. A file whose parts name no length unit is read as mm only
+part of the file places in a unit, and a part whose unit is unknown (its
+context is missing, left empty, or names no length unit), take the file's
+unit only when every length unit written in the file is the same, whether a
+part uses it or not (the base an inch is defined over does not count);
+otherwise the file is not read. A file whose parts name no length unit is read as mm only
 when every length unit written in it is mm; an inch or any other unit there
 is named and the file is not read. A file is also not read when it gives one
 face in two different units, uses a length unit Signex cannot read (the
