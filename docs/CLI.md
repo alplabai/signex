@@ -4549,8 +4549,9 @@ export_board_step document=<board> path=<file.step> [schema=ap214|ap242] [vias=t
 export_board_glb document=<board> path=<file.glb> [overwrite=true] [vias=true|false]
 ```
 
-- `export_board_step` answers when the export starts, before the file is
-  written.
+- `export_board_step` answers once the file is written, or with the reason it
+  was not. A file already at `path` is replaced; a `path` that names a Signex
+  document is refused.
 - `export_board_glb` follows the export rule of "Board reports and PDF"
   above: the `.glb` extension, never a Signex document, never inside a
   `.git` folder, and a file already at `path` is kept unless
@@ -4709,7 +4710,7 @@ export_block_diagram document=<diagram.snxblk> path=<file> [kind=svg|pdf] [monoc
   id of an open or listed document. Anything but a `.snxblk` is refused.
 - `path` is the file to write; it is replaced if it exists. The format is
   `kind`, else the extension of `path` (`.svg` or `.pdf`); a path with
-  neither and no `kind` is refused, as is `path` naming the diagram itself.
+  neither and no `kind` is refused, as is `path` naming a Signex document.
 - `monochrome=true` draws every mark in black. `title_block=false` leaves
   the PDF's title block off; an SVG has none.
 - `pages` lists a PDF's pages in print order: `blocks` (the diagram, the

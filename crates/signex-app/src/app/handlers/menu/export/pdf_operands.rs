@@ -20,7 +20,7 @@ use super::pdf_command::{layers_operand, page_range_operand};
 use super::write::WriteRule;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
-use crate::app::notebook_project::because;
+use crate::app::notebook_project::{because, document_target};
 use crate::app::state::{
     PageKey, PdfExportRequest, WatermarkDraft, WatermarkPreset, colour_hex, parse_watermark_angle,
     parse_watermark_opacity,
@@ -298,7 +298,7 @@ fn table_link_answer(ctx: &ExportContext, options: &PdfOptions) -> (Vec<Value>, 
 /// `export_schematic_pdf document=<sheet> path=<file> [options]`: the pages
 /// `pages` names (every page of the sheet's project when left out), as Export
 /// PDF opens on it, built and written off the UI thread; the answer says what
-/// is written where.
+/// is written where. Refused when `path` names a Signex document.
 pub(crate) fn export_schematic_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
     let source = match app.named_export_sheet(args) {
         Ok(source) => source,
@@ -308,6 +308,9 @@ pub(crate) fn export_schematic_pdf(app: &mut Signex, args: &CommandArgs) -> Ran 
         return refused(Translatable::new(ids::PDF_PREVIEW_COMMAND_NEEDS_PATH));
     };
     let path = PathBuf::from(path);
+    if let Err(reason) = document_target(&path) {
+        return refused(reason);
+    }
     if let Err(why) = app.refuse_while_project_moves(&path, "export to") {
         return refused(because(why.to_string()));
     }

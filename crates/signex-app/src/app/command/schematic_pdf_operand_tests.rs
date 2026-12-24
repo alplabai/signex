@@ -108,6 +108,35 @@ fn headless_a_board_or_an_unknown_document_is_refused_and_nothing_is_written() {
     assert!(!file.exists());
 }
 
+/// `path` naming a design file is refused and the file kept; a PDF already
+/// there is replaced.
+#[test]
+fn headless_it_replaces_a_pdf_and_never_a_design_file() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, contents, power) = project(dir.path());
+    std::fs::write(&power, "the sheet").expect("a sheet");
+    let file = dir.path().join("out.pdf");
+    std::fs::write(&file, "an older print").expect("a file");
+    let document = format!("document={}", contents.display());
+
+    let (outcome, task) = headless(&mut app, &[&document, &format!("path={}", power.display())]);
+    settle(&mut app, task);
+    assert!(
+        matches!(&outcome, CommandOutcome::Disabled { reason }
+            if reason.render_en_us().contains("power.snxsch")),
+        "{outcome:?}"
+    );
+    assert_eq!(std::fs::read(&power).expect("kept"), b"the sheet");
+
+    let (outcome, task) = headless(&mut app, &[&document, &format!("path={}", file.display())]);
+    settle(&mut app, task);
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    assert!(std::fs::read(&file).expect("written").starts_with(b"%PDF-"));
+}
+
 #[test]
 fn in_a_window_it_opens_print_preview_and_its_export_writes_the_links() {
     let dir = tempfile::tempdir().expect("tempdir");

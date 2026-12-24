@@ -148,6 +148,28 @@ fn the_command_writes_the_file_and_answers_once_it_is_written() {
     assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF-"));
 }
 
+/// `path` naming a design file is refused, whatever `kind` says, and the
+/// file kept; a picture already there is replaced.
+#[test]
+fn the_command_replaces_a_picture_and_never_a_design_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, diagram) = app_with_diagram(dir.path());
+    let document = format!("document={}", diagram.display());
+    let sheet = dir.path().join("main.snxsch");
+    std::fs::write(&sheet, "the sheet").unwrap();
+    let picture = dir.path().join("out.svg");
+    std::fs::write(&picture, "an older picture").unwrap();
+
+    let target = format!("path={}", sheet.display());
+    let why = refusal(run(&mut app, &[&document, &target, "kind=svg"]));
+    assert!(why.contains("main.snxsch"), "{why}");
+    assert_eq!(std::fs::read(&sheet).unwrap(), b"the sheet");
+
+    let target = format!("path={}", picture.display());
+    answered(run(&mut app, &[&document, &target]));
+    assert!(std::fs::read(&picture).unwrap().starts_with(b"<?xml"));
+}
+
 #[test]
 fn a_refused_command_writes_nothing_and_says_why() {
     let dir = tempfile::tempdir().unwrap();

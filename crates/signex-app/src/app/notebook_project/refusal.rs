@@ -140,9 +140,27 @@ pub(crate) fn export_target(
     Ok(target)
 }
 
+/// `path`'s extension in lower case, empty without one: a file extension,
+/// not UI text, so ASCII in every language.
+fn extension_of(path: &std::path::Path) -> String {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default()
+}
+
+/// Refuse a write target that names a Signex document (`.snx*`, any case).
+pub(crate) fn document_target(target: &std::path::Path) -> Result<(), Translatable> {
+    if extension_of(target).starts_with("snx") {
+        return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_SNX_TARGET)
+            .arg("value", target.display().to_string()));
+    }
+    Ok(())
+}
+
 /// `path` resolved against the project folder `project_dir`, without
 /// looking at the disk: refused unless its extension is `extension`, when it
-/// names a Signex document (`.snx*`) or a reserved place
+/// names a Signex document ([`document_target`]) or a reserved place
 /// ([`reserved_target`]).
 pub(crate) fn export_path(
     project_dir: &std::path::Path,
@@ -154,21 +172,12 @@ pub(crate) fn export_path(
     } else {
         project_dir.join(path)
     };
-    let shown = target.display().to_string();
-    // A file extension, not UI text: ASCII lowercase in every language.
-    let ext = target
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .map(str::to_ascii_lowercase)
-        .unwrap_or_default();
-    if ext.starts_with("snx") {
-        return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_SNX_TARGET).arg("value", shown));
-    }
+    document_target(&target)?;
     reserved_target(&target)?;
-    if ext != extension {
+    if extension_of(&target) != extension {
         return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_BAD_TARGET_EXT)
             .arg("ext", format!(".{extension}"))
-            .arg("value", shown));
+            .arg("value", target.display().to_string()));
     }
     Ok(target)
 }

@@ -141,6 +141,34 @@ fn a_headless_run_answers_only_for_a_written_step() {
     );
 }
 
+/// `path` naming a design file is refused and the file kept; a STEP file
+/// already there is replaced.
+#[test]
+fn a_command_step_replaces_a_step_file_and_never_a_design_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let document = format!("document={}", board.display());
+    let sheet = dir.path().join("main.snxsch");
+    std::fs::write(&sheet, "the sheet").unwrap();
+    let file = dir.path().join("board.step");
+    std::fs::write(&file, "an older model").unwrap();
+
+    let (outcome, _) = headless(&mut app, &[&document, &format!("path={}", sheet.display())]);
+    assert!(
+        matches!(&outcome, CommandOutcome::Disabled { reason }
+            if reason.render_en_us().contains("main.snxsch")),
+        "{outcome:?}"
+    );
+    assert_eq!(std::fs::read(&sheet).unwrap(), b"the sheet");
+
+    let (outcome, _) = headless(&mut app, &[&document, &format!("path={}", file.display())]);
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    assert!(read_step(&file).starts_with("ISO-10303-21;"));
+}
+
 /// Start the command for `board` to `file`: its ticket, and the model's
 /// making.
 fn started(

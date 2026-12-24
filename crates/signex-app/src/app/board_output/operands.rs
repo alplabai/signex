@@ -20,7 +20,7 @@ use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
 use crate::app::handlers::menu::export::command_file::CommandFile;
 use crate::app::handlers::menu::export::write::{CommandTarget, WriteRule};
-use crate::app::notebook_project::{because, export_target, overwrite};
+use crate::app::notebook_project::{because, document_target, export_target, overwrite};
 use crate::app::{Message, Signex};
 
 pub(super) type Ran = (CommandOutcome, Task<Message>);
@@ -282,8 +282,9 @@ pub(crate) fn export_board_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
 /// [vias=true|false]`: the board and its parts as a STEP model, made and
 /// written off the UI thread, the via drills cut only with `vias=true`
 /// (#2498; `vias=false`, the default, leaves them out); answered once the
-/// file is written, with what is written where. Refused while another STEP
-/// export runs, and when the export is cancelled or fails.
+/// file is written, with what is written where. Refused when `path` names a
+/// Signex document, while another STEP export runs, and when the export is
+/// cancelled or fails.
 pub(crate) fn export_board_step(app: &mut Signex, args: &CommandArgs) -> Ran {
     let board = match app.named_output_board(args) {
         Ok(board) => board,
@@ -292,6 +293,9 @@ pub(crate) fn export_board_step(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(path) = file(args) else {
         return refused("needs the operand `path`");
     };
+    if let Err(reason) = document_target(&path) {
+        return refused(reason.render_en_us());
+    }
     let schema = match text(args, "schema") {
         None => StepSchema::default(),
         Some(id) => match StepSchema::from_id(id) {
