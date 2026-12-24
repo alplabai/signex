@@ -1,6 +1,6 @@
 //! A library write inside an open project is counted as a save of the
 //! project's folder and admitted for who asked; one outside every open
-//! project keeps only its write order (#2326, write-ledger.md, S7).
+//! project keeps only its write order (#2326, write-ledger.md, Stage D).
 
 use super::*;
 use crate::app::ProjectId;
@@ -29,7 +29,8 @@ fn project_dir(f: &Fixture) -> PathBuf {
 fn unbound() -> (Fixture, ProjectId) {
     let mut f = fixture();
     with_native_ports(&mut f.app);
-    let project = loaded(&mut f.app, &project_dir(&f).join("P.snxprj"));
+    let file = project_dir(&f).join("P.snxprj");
+    let project = loaded(&mut f.app, &file);
     (f, project)
 }
 
@@ -152,4 +153,34 @@ fn an_edit_is_refused_while_the_project_folder_is_renamed() {
     assert!(!browser.rename_saving);
     let error = browser.rename_error.clone().expect("the form says why");
     assert!(error.contains("is being renamed"), "{error}");
+}
+
+fn start_pricing(f: &mut Fixture, project_id: ProjectId) -> Task<Message> {
+    let root = f.file.clone();
+    f.app
+        .start_pricing_refresh(crate::app::LibraryRowRef { project_id, root })
+}
+
+#[test]
+fn a_price_refresh_of_an_unbound_projects_library_does_not_start() {
+    let (mut f, project) = unbound();
+    drop(start_pricing(&mut f, project));
+    assert!(f.app.library.pricing_refresh.is_none());
+    let card = f.app.document_view.error_notice.as_ref().expect("a card");
+    assert_eq!(card.action, Some(NoticeAction::SaveProjectAs { project }));
+}
+
+#[test]
+fn a_price_refresh_counts_as_saving_until_its_end_was_handled() {
+    let mut f = fixture();
+    let dir = project_dir(&f);
+    let (_, project) = bound_project(&mut f.app, &dir);
+    drop(start_pricing(&mut f, project));
+    assert!(is_saving(&f));
+    let ended = LibraryMessage::PricingRefreshFinished {
+        library_path: f.file.clone(),
+        outcome: std::sync::Arc::new(Err("stopped".into())),
+    };
+    drop(f.app.update(Message::Library(ended)));
+    assert!(!is_saving(&f));
 }

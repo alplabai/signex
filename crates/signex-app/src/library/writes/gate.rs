@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use super::WritePermit;
 use crate::persist::SaveClaim;
 
 /// The revision each row got from this app's own latest write to it.
@@ -170,17 +171,11 @@ pub struct Turn {
     ticket: u64,
     read: bool,
     /// Counts the write as saving while the turn lives, for a library of an
-    /// open project (write-ledger.md, S7).
+    /// open project (`persist::SaveClaim`).
     claim: Option<SaveClaim>,
 }
 
 impl Turn {
-    /// This turn, holding `claim` until it drops.
-    pub fn holding(mut self, claim: Option<SaveClaim>) -> Self {
-        self.claim = claim;
-        self
-    }
-
     fn take(gate: &Arc<WriteGate>, read: bool) -> Self {
         let mut state = gate.lock();
         let ticket = state.next;
@@ -300,8 +295,23 @@ impl IdleWaiter {
 }
 
 impl LibraryWrites {
-    /// The next place in the write order of the library at `root`.
+    /// The next place in the write order of the library at `root`, for the
+    /// write `permit` admitted. The turn holds the permit's claim, so the
+    /// library counts as saving until the write is over.
+    pub fn library_write_turn(&mut self, root: &Path, permit: WritePermit) -> Turn {
+        let mut turn = self.next_turn(root);
+        turn.claim = permit.claim;
+        turn
+    }
+
+    /// A place in the write order with no admission, for tests that hold a
+    /// library busy.
+    #[cfg(any(test, feature = "__internal_tests"))]
     pub fn turn(&mut self, root: &Path) -> Turn {
+        self.next_turn(root)
+    }
+
+    fn next_turn(&mut self, root: &Path) -> Turn {
         let mut gates = lock_gates(&self.gates);
         let gate = gates.entry(root.to_path_buf()).or_default();
         Turn::take(gate, false)

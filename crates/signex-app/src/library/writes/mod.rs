@@ -460,13 +460,14 @@ where
     let adapter = library_id.and_then(|id| state.set.get_shared(id));
     // A library-server row write runs under the row's edit lock (`lock.rs`).
     let guard = library_id.and_then(|id| lock::guard_for(state, id, &kind));
-    let claim = permit.claim;
+    // The completion holds the claim too, until it was handled.
+    let claim = permit.claim.clone();
     let Some(adapter) = adapter else {
         let error = LibraryError::NotFound(root.display().to_string());
         let failed = (Err(WriteFailure::of(&error)), None, Default::default());
         return Task::done(finished(path, kind, claim, failed));
     };
-    let turn = state.writes.turn(root).holding(claim.clone());
+    let turn = state.writes.library_write_turn(root, permit);
     let done_path = path.clone();
     let done_kind = kind.clone();
     Task::perform(

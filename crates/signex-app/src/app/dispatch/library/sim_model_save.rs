@@ -88,13 +88,15 @@ impl Signex {
     /// rows of every other open, writable library (#3271), the row's own
     /// among them when the model lives elsewhere: the symbol and footprint
     /// saves' cascade, which each such library joins with a place in its
-    /// write order taken now. The row's library is in the save's own turn.
+    /// write order taken now, or skips when `asked_by` may not write it. The
+    /// row's library is in the save's own turn.
     fn cascade_elsewhere(
         &mut self,
         model_root: &Path,
         row_library: &Path,
+        asked_by: &Subject,
     ) -> OtherLibrariesCascade {
-        cascade_elsewhere(self, model_root, row_library)
+        cascade_elsewhere(self, model_root, row_library, asked_by)
     }
 
     /// After `saved_by` saved the model `sim_ref` names: every other open
@@ -127,13 +129,15 @@ impl Signex {
     /// The cascade into the other open libraries the model `sim_ref` still
     /// owes from an earlier save (#3271), for a save of a row of the library
     /// at `row_library` that does not edit it. `None` when nothing is owed
-    /// or the model's library is not mounted.
+    /// or the model's library is not mounted; a model's library `asked_by`
+    /// may not write leaves the debt as it is, said in Messages.
     pub(super) fn model_debt_of(
         &mut self,
         row_library: &Path,
         sim_ref: PrimitiveRef,
+        asked_by: &Subject,
     ) -> Option<ModelDebt> {
-        model_debt_of(self, row_library, sim_ref)
+        model_debt_of(self, row_library, sim_ref, asked_by)
     }
 
     /// Keep what a landed save's cascade left owed in the record a symbol or
@@ -186,7 +190,7 @@ fn model_write_of(
             sim,
             base,
             library: None,
-            cascade_elsewhere: Some(app.cascade_elsewhere(&root, row_library)),
+            cascade_elsewhere: Some(app.cascade_elsewhere(&root, row_library, asked_by)),
         });
     }
     app.refuse_while_path_op(&root, "saved")?;
@@ -197,12 +201,12 @@ fn model_write_of(
                  component was not saved"
         );
     };
-    let turn = app.library.writes.turn(&root).holding(permit.claim);
+    let turn = app.library.writes.library_write_turn(&root, permit);
     Ok(ModelWrite {
         sim,
         base,
         library: Some((adapter, turn)),
-        cascade_elsewhere: Some(app.cascade_elsewhere(&root, row_library)),
+        cascade_elsewhere: Some(app.cascade_elsewhere(&root, row_library, asked_by)),
     })
 }
 
@@ -210,38 +214,23 @@ fn cascade_elsewhere(
     app: &mut Signex,
     model_root: &Path,
     row_library: &Path,
+    asked_by: &Subject,
 ) -> OtherLibrariesCascade {
-    let roots: Vec<PathBuf> = app
-        .library
-        .open_libraries
-        .iter()
-        .map(|lib| lib.root.clone())
-        .filter(|root| root != model_root && root != row_library && !app.library.is_read_only(root))
-        .collect();
-    let turns: Vec<(PathBuf, Turn)> = roots
-        .into_iter()
-        .map(|root| {
-            let turn = app.library_write_turn(&root);
-            (root, turn)
-        })
-        .collect();
+    let targets = app.cascade_targets(&[model_root, row_library], asked_by);
     let row_root = (row_library != model_root).then(|| row_library.to_path_buf());
     let cascade = move |library: Uuid, model: &SimModel, row_own: &OwnRevisions| {
-        let mut others: Vec<OtherLibrary<'_>> = turns
-            .iter()
-            .map(|(root, turn)| OtherLibrary {
-                root,
-                own: Some(turn.own_revisions()),
-                ready: Box::new(move || {
-                    turn.wait();
-                    true
-                }),
-            })
+        let wait = |turn: &Turn| {
+            turn.wait();
+            true
+        };
+        let mut others: Vec<OtherLibrary<'_>> = (targets.iter())
+            .map(|target| target.library(&wait))
             .collect();
         if let Some(root) = &row_root {
             others.push(OtherLibrary {
                 root,
                 own: Some(row_own),
+                refused: None,
                 ready: Box::new(|| true),
             });
         }
@@ -319,7 +308,12 @@ fn refresh_moved_elsewhere(
     Task::batch(tasks)
 }
 
-fn model_debt_of(app: &mut Signex, row_library: &Path, sim_ref: PrimitiveRef) -> Option<ModelDebt> {
+fn model_debt_of(
+    app: &mut Signex,
+    row_library: &Path,
+    sim_ref: PrimitiveRef,
+    asked_by: &Subject,
+) -> Option<ModelDebt> {
     let root = app.model_root(sim_ref)?;
     let file = model_file(&root, sim_ref);
     if !app.library.owed_cascades.of(&file).contains(&sim_ref.uuid) {
@@ -329,12 +323,23 @@ fn model_debt_of(app: &mut Signex, row_library: &Path, sim_ref: PrimitiveRef) ->
         None
     } else {
         let adapter = app.library.set.get_shared(sim_ref.library_id)?;
-        Some((adapter, app.library_write_turn(&root)))
+        let permit = match app.admit_library_write(&root, asked_by.clone()) {
+            Ok(permit) => permit,
+            Err(error) => {
+                crate::diagnostics::log_warning(format!(
+                    "Rows of other libraries that use this row's SPICE model still await \
+                     their update, save again to retry: {error:#}"
+                ));
+                return None;
+            }
+        };
+        let turn = app.library.writes.library_write_turn(&root, permit);
+        Some((adapter, turn))
     };
     Some(ModelDebt {
         model: sim_ref,
         library,
-        cascade: app.cascade_elsewhere(&root, row_library),
+        cascade: app.cascade_elsewhere(&root, row_library, asked_by),
     })
 }
 

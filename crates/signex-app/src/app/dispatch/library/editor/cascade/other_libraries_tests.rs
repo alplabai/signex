@@ -98,6 +98,7 @@ fn other_library(w: &World, ready: bool) -> OtherLibrary<'_> {
     OtherLibrary {
         root: &w.other,
         own: None,
+        refused: None,
         ready: Box::new(move || ready),
     }
 }
@@ -163,9 +164,32 @@ fn a_library_that_cannot_be_opened_does_not_keep_the_save_owed() {
     let broken = OtherLibrary {
         root: &missing,
         own: None,
+        refused: None,
         ready: Box::new(|| true),
     };
     let outcome = save_footprint(&w, &[broken]);
     assert!(outcome.owed.is_empty());
     assert!(outcome.bumped_elsewhere.is_empty());
+}
+
+/// A library the save was not admitted into is not written; the cascade is
+/// owed only for a row that waits for it.
+#[test]
+fn a_refused_library_is_skipped_and_owed_only_when_it_holds_a_row_to_move() {
+    let w = world(WorkflowMode::Team);
+    let refused = || OtherLibrary {
+        refused: Some("not admitted"),
+        ..other_library(&w, true)
+    };
+    bound_row(&w.other_adapter, w.home_id, w.footprint, true);
+    assert!(
+        save_footprint(&w, &[refused()]).owed.is_empty(),
+        "no save moves a released row, so none is waiting"
+    );
+    let row = bound_row(&w.other_adapter, w.home_id, w.footprint, false);
+    let outcome = save_footprint(&w, &[refused()]);
+    assert_eq!(outcome.owed, vec![w.footprint]);
+    assert!(outcome.bumped_elsewhere.is_empty());
+    let stored = w.other_adapter.read_row(TABLE, row).unwrap();
+    assert_eq!(stored.footprint_version, "0.0.1");
 }

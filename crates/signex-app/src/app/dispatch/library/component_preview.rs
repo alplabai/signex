@@ -700,7 +700,7 @@ fn prepare_row_write(
                 // A model not edited again may still owe rows of another
                 // library their update (#3271).
                 (None, Some(sim_ref)) => app
-                    .model_debt_of(&library_path, sim_ref)
+                    .model_debt_of(&library_path, sim_ref, asked_by)
                     .map(ModelSave::Owed),
                 _ => None,
             };

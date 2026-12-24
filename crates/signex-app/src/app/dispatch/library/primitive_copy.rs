@@ -392,7 +392,7 @@ fn handle_copy_confirmed(app: &mut Signex) -> Task<Message> {
     if let Some(picker) = app.library.primitive_picker.as_mut() {
         picker.copying = true;
     }
-    let turn = app.library.writes.turn(&library_path).holding(permit.claim);
+    let turn = (app.library.writes).library_write_turn(&library_path, permit);
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {

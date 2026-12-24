@@ -569,7 +569,18 @@ pub(super) fn handle_recovery_git_missing(
                 return Task::none();
             }
             // `git init` and the first commit run on a worker (#893).
-            let turn = app.library_write_turn(&path);
+            let permit = match app.permit_library_write(&path) {
+                Ok(permit) => permit,
+                Err(reason) => {
+                    if let Some(RecoveryDialog::GitMissing { error, .. }) =
+                        app.library.recovery.as_mut()
+                    {
+                        *error = Some(reason);
+                    }
+                    return Task::none();
+                }
+            };
+            let turn = app.library.writes.library_write_turn(&path, permit);
             let done_path = path.clone();
             Task::perform(
                 async move {

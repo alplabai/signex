@@ -13,7 +13,7 @@ use crate::app::Signex;
 use crate::app::core::ports::admission::{Action, EffectTarget, NotAdmitted};
 use crate::app::handlers::document_files::UnboundSave;
 use crate::app::root_binding::folder_key;
-use crate::library::writes::{Turn, WritePermit};
+use crate::library::writes::WritePermit;
 
 /// The catalog row a library write is admitted as.
 const SAVE_DOCUMENT: &str = "save_document";
@@ -52,12 +52,6 @@ impl Signex {
         asked_by: &Subject,
     ) -> anyhow::Result<()> {
         admit_into_project_folder(self, path, asked_by)
-    }
-
-    /// The next turn in the write order of the library at `root`, counted as
-    /// saving while it lives when an open project holds the library.
-    pub(crate) fn library_write_turn(&mut self, root: &Path) -> Turn {
-        library_write_turn(self, root)
     }
 }
 
@@ -168,10 +162,4 @@ fn admit_into_project_folder(app: &Signex, path: &Path, asked_by: &Subject) -> a
 fn spelled_below(dir: &Path, path: &Path) -> PathBuf {
     let below = path.components().skip(dir.components().count());
     dir.components().chain(below).collect()
-}
-
-fn library_write_turn(app: &mut Signex, root: &Path) -> Turn {
-    let docs = &app.document_state;
-    let claim = (docs.project_owning(root)).map(|_| docs.document_saves.claim(root));
-    app.library.writes.turn(root).holding(claim)
 }

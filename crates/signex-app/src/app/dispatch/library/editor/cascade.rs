@@ -34,7 +34,9 @@
 
 use super::container_save::ContainerWrite;
 use crate::app::Signex;
-pub(in crate::app::dispatch::library) use other_libraries::{OtherLibrary, cascade_saved_model};
+pub(in crate::app::dispatch::library) use other_libraries::{
+    CascadeTarget, OtherLibrary, cascade_saved_model,
+};
 use signex_library::adapters::local_git::LocalGitAdapter;
 use signex_library::{
     CascadeKind, CascadeReport, FootprintFile, LibraryError, PrimitiveSave, RowId, SymbolFile,
@@ -236,17 +238,6 @@ impl Signex {
         self.refresh_editors_in_library_blocking(root, rows);
     }
 
-    /// A place in the write order of every open library except the one the
-    /// save goes through, for the cascade into their rows (#2004). Only a
-    /// Merge save cascades.
-    pub(super) fn other_library_turns(
-        &mut self,
-        target: Option<&std::path::Path>,
-        mode: ContainerWrite,
-    ) -> Vec<(PathBuf, crate::library::writes::Turn)> {
-        other_library_turns(self, target, mode)
-    }
-
     /// [`Self::refresh_editors_after_cascade`] on this thread, for the save
     /// that is blocking by design (tests only).
     #[cfg(test)]
@@ -301,30 +292,6 @@ fn refresh_cascaded_library(
         app.refresh_library_task(root, crate::library::refresh::RefreshFollowUp::Nothing),
         app.refresh_editors_in_library(root, rows),
     ])
-}
-
-fn other_library_turns(
-    app: &mut Signex,
-    target: Option<&std::path::Path>,
-    mode: ContainerWrite,
-) -> Vec<(PathBuf, crate::library::writes::Turn)> {
-    if mode != ContainerWrite::Merge {
-        return Vec::new();
-    }
-    let roots: Vec<PathBuf> = app
-        .library
-        .open_libraries
-        .iter()
-        .map(|lib| lib.root.clone())
-        .filter(|root| Some(root.as_path()) != target && !app.library.is_read_only(root))
-        .collect();
-    roots
-        .into_iter()
-        .map(|root| {
-            let turn = app.library.writes.turn(&root);
-            (root, turn)
-        })
-        .collect()
 }
 
 fn cascade_root(

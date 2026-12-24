@@ -1,5 +1,5 @@
-//! Claims of library writes on the save ledger (write-ledger.md, shared
-//! piece S7). A library write runs in its library's own queue
+//! Claims of library writes on the save ledger (write-ledger.md, Stage D).
+//! A library write runs in its library's own queue
 //! (`LibraryWrites`), which a project folder rename does not look at; its
 //! claim makes [`DocumentSaves::is_saving`] and
 //! [`DocumentSaves::is_any_saving`] see it. A claim writes nothing and takes

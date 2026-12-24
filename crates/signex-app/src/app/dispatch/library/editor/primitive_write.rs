@@ -2,7 +2,9 @@
 //! merge into the file on disk, the library commit and the version
 //! cascade. Runs on a worker, never on the UI thread.
 
-use super::cascade::{self, OtherLibrary, SaveLibrary, SavedKind, same_library_file};
+use super::cascade::{
+    self, CascadeTarget, OtherLibrary, SaveLibrary, SavedKind, same_library_file,
+};
 use super::container_save::{self, ContainerWrite, SaveOptions};
 use super::project_local::ProjectLocalCheck;
 use crate::persist::{PrimitiveConflict, PrimitiveSaveOutcome, PrimitiveWritten, WrittenContainer};
@@ -44,10 +46,10 @@ pub(super) struct PrimitiveWrite {
     /// worker waits for it, so the write neither overtakes nor is
     /// overtaken by the library's row writes.
     pub turn: Option<crate::library::writes::Turn>,
-    /// The other open libraries, each with its place in its write order: a
-    /// row of one of them may use a primitive of the library saved in, so the
-    /// cascade moves those rows too (#2004).
-    pub others: Vec<(std::path::PathBuf, crate::library::writes::Turn)>,
+    /// The other open libraries, each with its place in its write order or
+    /// why it may not be written: a row of one of them may use a primitive of
+    /// the library saved in, so the cascade moves those rows too (#2004).
+    pub others: Vec<CascadeTarget>,
     /// Save As: the file the editor was re-keyed from. Models its library
     /// keeps only in `step/` are embedded before the write (#3107).
     pub origin: Option<std::path::PathBuf>,
@@ -149,25 +151,28 @@ impl PrimitiveWrite {
                 &path,
             )?;
         }
-        let library = SaveLibrary::open(located);
-        let through = library.root();
         // Every place in a write order this save holds. The library the
         // write goes through may not be the one the UI thread picked (a
         // nested library that is not mounted, or an alias the worker
         // rejected): its own ledger is the one the cascade records in, and
         // the one picked becomes an other library for the cascade (#1972).
-        let mut held: Vec<(std::path::PathBuf, crate::library::writes::Turn)> = self
-            .mounted_library
-            .into_iter()
-            .zip(self.turn)
+        // An open library this save was refused for is never written, nor
+        // opened.
+        let picked = self.mounted_library.into_iter().zip(self.turn);
+        let mut held: Vec<CascadeTarget> = picked
+            .map(|(root, turn)| CascadeTarget {
+                root,
+                turn: Ok(turn),
+            })
             .chain(self.others)
             .collect();
-        let own_turn = through.as_deref().and_then(|root| {
-            let at = held
-                .iter()
-                .position(|(held_root, _)| same_library_file(held_root, root))?;
-            Some(held.remove(at).1)
+        let own = located.as_ref().and_then(|(root, _)| {
+            let at = (held.iter()).position(|target| same_library_file(&target.root, root))?;
+            Some(held.remove(at).turn)
         });
+        let own_turn = own.transpose()?;
+        let library = SaveLibrary::open(located);
+        let through = library.root();
         if let Some(turn) = &own_turn
             && !wait(turn)
         {
@@ -188,14 +193,7 @@ impl PrimitiveWrite {
                 overwrite_their_changes: self.overwrite_their_changes,
             },
             own: own_turn.as_ref().map(|turn| turn.own_revisions()),
-            others: held
-                .iter()
-                .map(|(root, turn)| OtherLibrary {
-                    root,
-                    own: Some(turn.own_revisions()),
-                    ready: Box::new(move || wait(turn)),
-                })
-                .collect(),
+            others: held.iter().map(|target| target.library(wait)).collect(),
             origin: self.origin.as_deref(),
         };
         let written = match self.snapshot {

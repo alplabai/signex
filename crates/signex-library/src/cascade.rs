@@ -215,8 +215,20 @@ pub fn cascade_after_saves(
     })
 }
 
+/// Whether [`cascade_after_saves`] would move a row of the library, for a
+/// library the cascade may not write. Reads only.
+pub fn cascade_would_move_rows(
+    adapter: &dyn LibraryAdapter,
+    saves: &[PrimitiveSave],
+) -> Result<bool, LibraryError> {
+    let moves_released = matches!(adapter.manifest().workflow.mode, WorkflowMode::Personal);
+    Ok(adapter.iter_rows()?.iter().any(|(_, row)| {
+        (moves_released || !row.released) && saves.iter().any(|save| needs_bump(row, save))
+    }))
+}
+
 /// The batch write of a cascade: the rows to bump, the edit that bumps
-/// one, the commit message; one outcome per row.
+/// one,the commit message; one outcome per row.
 type WriteBatch<'a> = dyn FnMut(
         &[(String, RowId)],
         &mut RowEdit<'_>,
