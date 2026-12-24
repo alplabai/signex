@@ -228,7 +228,7 @@ pub fn cascade_would_move_rows(
 }
 
 /// The batch write of a cascade: the rows to bump, the edit that bumps
-/// one,the commit message; one outcome per row.
+/// one, the commit message; one outcome per row.
 type WriteBatch<'a> = dyn FnMut(
         &[(String, RowId)],
         &mut RowEdit<'_>,
