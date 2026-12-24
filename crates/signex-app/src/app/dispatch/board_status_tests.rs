@@ -250,7 +250,7 @@ fn a_grid_preset_or_custom_pitch_sets_the_grid_and_a_bad_one_is_refused() {
     event(&mut app, BoardPopoverEvent::CustomGridEdited("0.15".into()));
     event(&mut app, BoardPopoverEvent::CustomGridSubmitted);
     assert_eq!(app.status_grid(main).size_mm, 0.15);
-    for bad in ["0", "-1", "abc"] {
+    for bad in ["0", "-1", "abc", "0.01", "0.024"] {
         event(&mut app, BoardPopoverEvent::CustomGridEdited(bad.into()));
         event(&mut app, BoardPopoverEvent::CustomGridSubmitted);
         assert_eq!(app.status_grid(main).size_mm, 0.15, "{bad} changes nothing");

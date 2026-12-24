@@ -611,7 +611,6 @@ impl Signex {
                 default_rule_profile,
                 machine_rules_problem: None,
                 save_profile_dialog: None,
-                profile_writes: Default::default(),
                 net_colors: std::collections::HashMap::new(),
                 auto_focus: false,
                 annotate_dialog_open: false,
@@ -725,6 +724,7 @@ impl Signex {
                 machine_rules: Default::default(),
                 pcb_drc: Default::default(),
                 edit_checks: Default::default(),
+                profile_writes: Default::default(),
                 reuse_blocks: Default::default(),
                 compiled_design: Default::default(),
                 pending_git_commits: Vec::new(),
@@ -1076,6 +1076,7 @@ impl Signex {
             extensions: Default::default(),
             configured_person,
             effect_ports: None,
+            profile_write_gate: Default::default(),
         });
         // The PCB canvas starts from the loaded grid state, not its own
         // defaults, so the first frame honours a saved "grid off" (#682).
