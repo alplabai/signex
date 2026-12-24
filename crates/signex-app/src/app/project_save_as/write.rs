@@ -57,8 +57,24 @@ pub(crate) fn write_copy_by(
     write_files(plan, store).map(CopyOutcome::Written)
 }
 
-/// How one new file of the copy is written.
-type Put<'a> = &'a mut dyn FnMut(&Path, &[u8]) -> Result<(), String>;
+/// Where the copy's files are written, and those written so far.
+struct Copied<'a> {
+    /// `None` in a shell without ports, whose files the atomic writer writes.
+    store: Option<&'a mut StoreFiles>,
+    files: Vec<PathBuf>,
+}
+
+impl Copied<'_> {
+    /// Write one new file, its folder made when missing.
+    fn write(&mut self, to: &Path, bytes: &[u8]) -> Result<(), String> {
+        match &mut self.store {
+            Some(store) => (store.create_with_folders(to, bytes)).map_err(|why| why.to_string())?,
+            None => atomic_write(to, bytes).map_err(|e| e.to_string())?,
+        }
+        self.files.push(to.to_path_buf());
+        Ok(())
+    }
+}
 
 /// The writes of the copy. Returns the new `.snxprj`.
 fn write_files(plan: &CopyPlan, store: Option<&mut StoreFiles>) -> Result<PathBuf, String> {
@@ -75,96 +91,44 @@ fn write_files(plan: &CopyPlan, store: Option<&mut StoreFiles>) -> Result<PathBu
         ));
     }
     let files = expand(&plan.source_dir, &plan.listed, &plan.unsaved)?;
-    let folder_existed = folder.exists();
-    let mut written: Vec<PathBuf> = Vec::new();
-    let to = (folder.as_path(), target.project_path.as_path());
-    if let Some(store) = store {
-        let mut put = |to: &Path, bytes: &[u8]| {
-            let created = store.create_with_folders(to, bytes);
-            created.map_err(|why| why.to_string())
-        };
-        write_all(plan, &files, to, &mut written, &mut put)?;
-    } else {
-        let mut put = |to: &Path, bytes: &[u8]| atomic_write(to, bytes).map_err(|e| e.to_string());
-        if let Err(why) = write_all(plan, &files, to, &mut written, &mut put) {
+    let mut written = Copied {
+        store,
+        files: Vec::new(),
+    };
+    let result = write_all(plan, &files, &folder, &target.project_path, &mut written);
+    let by_store = written.store.is_some();
+    let (written, folder_existed) = (written.files, target.folder_exists);
+    if let Err(why) = result {
+        // The store's creation takes back its own.
+        if !by_store {
             roll_back(&written, &folder, folder_existed);
-            return Err(why);
         }
+        return Err(why);
     }
-    say_left_behind(plan, &written, &folder);
+    crate::diagnostics::log_info(others_stay(&plan.source_dir));
     Ok(target.project_path)
 }
 
-/// The most names of what a copy leaves behind Messages lists.
-const LEFT_BEHIND_NAMED: usize = 20;
-
-/// Messages: what the project folder holds that the finished copy does not.
-/// A folder that cannot be read is said too; the copy stands either way.
-fn say_left_behind(plan: &CopyPlan, written: &[PathBuf], folder: &Path) {
-    let copied: Vec<PathBuf> = written
-        .iter()
-        .filter_map(|file| file.strip_prefix(folder).ok())
-        .map(Path::to_path_buf)
-        .chain(plan.source_file.file_name().map(PathBuf::from))
-        .collect();
-    let left = match left_behind(&plan.source_dir, &copied) {
-        Ok(left) => left,
-        Err(why) => {
-            crate::diagnostics::log_warning(format!(
-                "Save Project As: what the copy leaves behind is not known: {why}"
-            ));
-            return;
-        }
-    };
-    for rel in left.iter().take(LEFT_BEHIND_NAMED) {
-        crate::diagnostics::log_info(format!(
-            "Save Project As: {} is not in the copy",
-            rel.display()
-        ));
-    }
-    if let Some(more) = left.len().checked_sub(LEFT_BEHIND_NAMED + 1) {
-        crate::diagnostics::log_info(format!(
-            "Save Project As: {} more files and folders are not in the copy",
-            more + 1
-        ));
-    }
-}
-
-/// What is under `dir` and not in `copied`, sorted: a folder nothing was
-/// copied from by its name alone, else each entry in it. A link is named and
-/// not followed.
-pub(super) fn left_behind(dir: &Path, copied: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
-    let mut left = Vec::new();
-    let mut folders = vec![PathBuf::new()];
-    while let Some(at) = folders.pop() {
-        let failed = |e: std::io::Error| format!("could not read {}: {e}", dir.join(&at).display());
-        for entry in std::fs::read_dir(dir.join(&at)).map_err(failed)? {
-            let entry = entry.map_err(failed)?;
-            let rel = at.join(entry.file_name());
-            let is_dir = entry.file_type().map_err(failed)?.is_dir();
-            if is_dir && copied.iter().any(|file| file.starts_with(&rel)) {
-                folders.push(rel);
-            } else if !copied.contains(&rel) {
-                left.push(rel);
-            }
-        }
-    }
-    left.sort();
-    Ok(left)
+/// Messages, once the copy is written: the project folder may hold more than
+/// was copied. The folder comes last, so a long path cuts nothing else.
+pub(super) fn others_stay(source: &Path) -> String {
+    format!(
+        "Save Project As: other files were not copied and stay in {}",
+        source.display()
+    )
 }
 
 /// Write every file of the copy, then the pictures its sheets place, then
 /// its `.snxprj`. A document with unsaved edits takes its bytes from memory
 /// (`plan.unsaved`), every other one is read from the original folder. The
 /// pictures (`pictures`, #3660) are found in the sheets as they are written
-/// and join the queue once the files are done, with their bytes. `put` writes
-/// one file, its folder made when missing.
+/// and join the queue once the files are done, with their bytes.
 fn write_all(
     plan: &CopyPlan,
     files: &[CopyFile],
-    (folder, project_path): (&Path, &Path),
-    written: &mut Vec<PathBuf>,
-    put: Put<'_>,
+    folder: &Path,
+    project_path: &Path,
+    copied: &mut Copied<'_>,
 ) -> Result<(), String> {
     let mut placed = Some(PlacedPictures::of(
         &plan.listed,
@@ -200,22 +164,22 @@ fn write_all(
             placed.note(&rel, bytes);
         }
         let write = match edited {
-            Some(bytes) => put(&to, bytes),
+            Some(bytes) => copied.write(&to, bytes),
             None => {
                 let bytes = std::fs::read(from)
                     .map_err(|e| format!("could not read {}: {e}", from.display()))?;
                 if let Some(placed) = placed.as_mut() {
                     placed.note(&rel, &bytes);
                 }
-                put(&to, &bytes)
+                copied.write(&to, &bytes)
             }
         };
         write.map_err(|e| format!("could not write {}: {e}", to.display()))?;
-        written.push(to);
     }
-    put(project_path, &plan.project_bytes)
+    copied
+        .write(project_path, &plan.project_bytes)
         .map_err(|e| format!("could not write {}: {e}", project_path.display()))?;
-    written.push(project_path.to_path_buf());
+
     Ok(())
 }
 

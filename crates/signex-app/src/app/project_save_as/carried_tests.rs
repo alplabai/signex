@@ -1,15 +1,14 @@
 //! What a Save Project As carries beyond the project's list (its open
-//! block diagram, notebook and Export Job with unsaved edits), and what it
-//! names as left behind.
+//! block diagram, notebook and Export Job with unsaved edits), and that it
+//! says the folder's other files stay.
 
 use std::fs;
-use std::path::PathBuf;
 
 use signex_notebook::NotebookDocument;
 
 use super::plan::plan_copy;
 use super::tests::put;
-use super::write::{CopyOutcome, left_behind, write_copy};
+use super::write::{CopyOutcome, others_stay, write_copy};
 use crate::app::core::block_diagram_editor::BlockDiagramEditor;
 use crate::app::handlers::menu::export::tests::app_workspace;
 
@@ -44,6 +43,8 @@ fn unsaved_diagrams_notebooks_and_export_jobs_are_in_the_copy() {
     let unsaved = app.unsaved_copies(data, &dir).expect("they encode");
     let source = dir.join("ProjectA.snxprj");
     let plan = plan_copy(data, &source, "Copy", &out, unsaved).expect("plan");
+    let said = others_stay(&dir);
+    let before = crate::diagnostics::logged_count(&said);
     let CopyOutcome::Written(_) = write_copy(&plan).expect("the copy") else {
         panic!("nothing to agree to");
     };
@@ -56,27 +57,6 @@ fn unsaved_diagrams_notebooks_and_export_jobs_are_in_the_copy() {
     let kept = fs::read_to_string(copy.join("fab.snxout")).expect("the job");
     signex_types::output_job::parse_output_job(&kept).expect("an export job");
     assert!(!diagram.exists(), "the original folder is only read");
-}
-
-#[test]
-fn what_the_copy_leaves_behind_is_named_folder_by_folder() {
-    let tmp = tempfile::tempdir().expect("tempdir");
-    let dir = tmp.path();
-    for file in [
-        "P.snxprj",
-        "a.snxsch",
-        "notes.txt",
-        "sub/b.snxsch",
-        "sub/c.txt",
-        "gerbers/top.gbr",
-        "gerbers/bottom.gbr",
-    ] {
-        put(&dir.join(file), b"x");
-    }
-    let copied = ["P.snxprj", "a.snxsch", "sub/b.snxsch"].map(PathBuf::from);
-
-    let left = left_behind(dir, &copied).expect("the folder reads");
-
-    let expected = ["gerbers", "notes.txt", "sub/c.txt"].map(PathBuf::from);
-    assert_eq!(left, expected);
+    let after = crate::diagnostics::logged_count(&said);
+    assert_eq!(after, before + 1, "{said}");
 }
