@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, DocumentStore, DocumentWrite, EffectScope,
-    JournalAppend, JournalOutcome, JournalSink, ProbeOutcome, ReadOutcome, Reply, StoreKey,
-    StoreRoots, Unsupported, WriteOutcome,
+    JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader, JournalSink,
+    ProbeOutcome, ReadOutcome, Reply, StoreKey, StoreRoots, Unsupported, WriteOutcome,
 };
 
 use super::admission::{Admitted, BindCompletion, BindHolder, Purpose, effect_refusal};
@@ -57,6 +57,8 @@ pub(crate) enum Effect {
     ProbeArtifact(StoreKey),
     /// Append one line to one of a project's journals (IO grant series S4).
     AppendJournal(JournalAppend),
+    /// Read one of a project's journals (IO grant series S5a).
+    ReadJournal(JournalRead),
     /// Bind a store root for `holder` at a trusted open or a run's start.
     BindRoot { root: StoreKey, holder: BindHolder },
     /// Release a store root when what bound it closes.
@@ -91,6 +93,8 @@ pub(crate) enum EffectResult {
     ArtifactProbed(ProbeOutcome),
     /// A journal line appended, or why not.
     JournalAppended(JournalOutcome),
+    /// A journal's bytes, none, or why it could not be read.
+    JournalRead(JournalReadOutcome),
     /// A bind or rebind's answer, which only `perform` records.
     RootBound(BindCompletion),
     RootReleased(bool),
@@ -105,6 +109,7 @@ pub enum RequiredPort {
     DocumentStore,
     StoreRoots,
     JournalSink,
+    JournalReader,
 }
 
 /// A configurator left out a required port: the shell refuses to start.
@@ -117,6 +122,7 @@ impl fmt::Display for MissingPort {
             RequiredPort::DocumentStore => "DocumentStore",
             RequiredPort::StoreRoots => "StoreRoots",
             RequiredPort::JournalSink => "JournalSink",
+            RequiredPort::JournalReader => "JournalReader",
         };
         write!(f, "the required port {port} is not installed")
     }
@@ -132,9 +138,18 @@ pub struct PortSet {
     store_roots: Option<Box<dyn StoreRoots>>,
     artifact_sink: Option<Box<dyn ArtifactSink>>,
     journal_sink: Option<Box<dyn JournalSink>>,
+    journal_reader: Option<Box<dyn JournalReader>>,
 }
 
 impl PortSet {
+    #[must_use]
+    pub fn with_journal_reader(self, reader: Box<dyn JournalReader>) -> Self {
+        Self {
+            journal_reader: Some(reader),
+            ..self
+        }
+    }
+
     #[must_use]
     pub fn with_journal_sink(self, sink: Box<dyn JournalSink>) -> Self {
         Self {
@@ -192,6 +207,7 @@ pub(crate) struct InstalledPorts {
     store_roots: Box<dyn StoreRoots>,
     artifact_sink: Option<Box<dyn ArtifactSink>>,
     journal_sink: Box<dyn JournalSink>,
+    journal_reader: Box<dyn JournalReader>,
     #[cfg(test)]
     probe: Option<Box<dyn tests::ProbePort>>,
 }
@@ -204,11 +220,13 @@ impl InstalledPorts {
             store_roots,
             artifact_sink,
             journal_sink,
+            journal_reader,
         } = set;
         Ok(Self {
             document_store: document_store.ok_or(MissingPort(RequiredPort::DocumentStore))?,
             store_roots: store_roots.ok_or(MissingPort(RequiredPort::StoreRoots))?,
             journal_sink: journal_sink.ok_or(MissingPort(RequiredPort::JournalSink))?,
+            journal_reader: journal_reader.ok_or(MissingPort(RequiredPort::JournalReader))?,
             artifact_sink,
             #[cfg(test)]
             probe: None,
@@ -264,6 +282,7 @@ impl Effect {
             Self::WriteArtifact(_) | Self::MakeArtifactFolder(_) => Capability::Export,
             // A read; holding a folder open reads and writes nothing.
             Self::ReadDocument(_)
+            | Self::ReadJournal(_)
             | Self::ProbeArtifact(_)
             | Self::BindRoot { .. }
             | Self::ReleaseRoot(_)
@@ -284,6 +303,7 @@ impl Effect {
                 Purpose::RootLifecycle
             }
             Self::AppendJournal(_) => Purpose::JournalAppend,
+            Self::ReadJournal(_) => Purpose::JournalRead,
             Self::WriteDocument(_)
             | Self::ReadDocument(_)
             | Self::WriteArtifact(_)
@@ -300,6 +320,7 @@ impl Effect {
             Self::WriteDocument(write) => vec![&write.key],
             Self::WriteArtifact(write) => vec![&write.key],
             Self::AppendJournal(append) => vec![&append.project],
+            Self::ReadJournal(read) => vec![&read.project],
             Self::ReadDocument(key)
             | Self::MakeArtifactFolder(key)
             | Self::ProbeArtifact(key)
@@ -324,6 +345,14 @@ impl Effect {
         }
         if let Some(rule) = effect_refusal(admitted.capability(), self.needs()) {
             return Err(IssueRefused::Rule(rule));
+        }
+        // A journal read stamp is for one journal of its project.
+        if let Self::ReadJournal(read) = &self
+            && admitted
+                .journal_read_kind()
+                .is_some_and(|kind| kind != read.kind)
+        {
+            return Err(IssueRefused::Rule(RuleId::EffectExceedsCapability));
         }
         if let Some(outside) = self.keys().into_iter().find(|key| !admitted.holds(key)) {
             return Err(IssueRefused::OutsideTarget(outside.clone()));
@@ -368,6 +397,11 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             ports
                 .journal_sink
                 .append(scope, append, reply.map(EffectResult::JournalAppended));
+        }
+        Effect::ReadJournal(read) => {
+            ports
+                .journal_reader
+                .read(scope, read, reply.map(EffectResult::JournalRead));
         }
         Effect::BindRoot { root, holder } => {
             let reply = bind_reply(reply, holder, root.clone());

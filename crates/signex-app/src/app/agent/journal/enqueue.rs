@@ -15,13 +15,16 @@ use signex_commands::admission::Subject;
 use signex_io::JournalAppend;
 
 use super::append::Journal;
+use super::flush::CloseSaid;
 use super::queue::{BindHold, JournalMark, Lane, Queued};
 use super::said::{UNCONFIRMED, UNREACHABLE, not_written};
+use super::summary_read::ClosingJob;
 use crate::app::agent::AgentMsg;
 use crate::app::core::ports::admission::NotAdmitted;
 use crate::app::core::ports::effect::Effect;
 use crate::app::root_binding::folder_key;
 use crate::app::{Message, ProjectId, Signex};
+use crate::io_ports::TimeLimit;
 
 /// What replaces a secret in a line before it is queued.
 const REDACTED: &str = "[redacted]";
@@ -34,6 +37,8 @@ pub(crate) struct Unstamped {
     pub(super) line: String,
     pub(super) max_lines: u32,
     pub(super) subject: Subject,
+    /// Its id on the gate once counted, 0 before.
+    pub(super) id: u64,
 }
 
 /// A project's lines waiting for its bind, in order, and the hold that
@@ -101,9 +106,15 @@ impl Signex {
     /// started, after its own writes in flight (bounded), in both queues,
     /// under the stamps they were queued with. Its folder is released only
     /// after this task (`release_project_root`). Lines still waiting for a
-    /// bind are not written, and said. `None` when nothing is left.
-    pub(crate) fn journal_close_flush(&mut self, project: ProjectId) -> Option<Task<Message>> {
-        journal_close_flush(self, project)
+    /// bind are not written, and said. `closing`, the summary read the
+    /// close makes, runs after the flush within what is left of its time.
+    /// `None` when nothing is left.
+    pub(crate) fn journal_close_flush(
+        &mut self,
+        project: ProjectId,
+        closing: Option<ClosingJob>,
+    ) -> Option<Task<Message>> {
+        journal_close_flush(self, project, closing)
     }
 
     /// Say each line that was not written since this was last asked, as a
@@ -162,7 +173,11 @@ fn journal_bind_finished(app: &mut Signex, project: ProjectId, bound: bool) -> T
         return Task::none();
     };
     for line in lines {
-        let (journal, folder) = (line.journal, line.folder.clone());
+        let (journal, folder, id) = (line.journal, line.folder.clone(), line.id);
+        // Said and ended by a quit that ended while it waited.
+        if !hold.take_line(id) {
+            continue;
+        }
         let stamped = if bound {
             stamp(app, project, line)
         } else {
@@ -176,7 +191,7 @@ fn journal_bind_finished(app: &mut Signex, project: ProjectId, bound: bool) -> T
                     .hold_counted(project, &folder, item);
             }
             Err(why) => {
-                hold.line_refused();
+                hold.line_refused(id);
                 refuse(app, &folder, Some(project), journal, &why);
             }
         }
@@ -220,7 +235,11 @@ fn stamp_waiting_at_close(
         "the project closed before the line was written"
     };
     for line in waiting {
-        let (journal, folder) = (line.journal, line.folder.clone());
+        let (journal, folder, id) = (line.journal, line.folder.clone(), line.id);
+        // Said and ended by a quit that ended while it waited.
+        if !hold.take_line(id) {
+            continue;
+        }
         let stamped = if root.is_some() && root == folder_key(&folder) {
             stamp(app, project, line)
         } else {
@@ -230,7 +249,7 @@ fn stamp_waiting_at_close(
             // Counted when it began to wait; the flush counts it written.
             Ok(item) => lines.push(item),
             Err(why) => {
-                hold.line_refused();
+                hold.line_refused(id);
                 refuse(app, &folder, Some(project), journal, &why);
             }
         }
@@ -238,7 +257,11 @@ fn stamp_waiting_at_close(
     Some(hold)
 }
 
-fn journal_close_flush(app: &mut Signex, project: ProjectId) -> Option<Task<Message>> {
+fn journal_close_flush(
+    app: &mut Signex,
+    project: ProjectId,
+    closing: Option<ClosingJob>,
+) -> Option<Task<Message>> {
     app.agent.journal_binds_running.remove(&project);
     let mut lines = app.agent.journal.take_project(project);
     lines.extend(app.agent.admission_journal.take_project(project));
@@ -246,38 +269,84 @@ fn journal_close_flush(app: &mut Signex, project: ProjectId) -> Option<Task<Mess
     let flush = app.agent.journal.close_flush(project, lines);
     // The flush holds the quit from here.
     drop(hold);
-    if flush.is_none() && app.agent.journal_refused.is_empty() {
+    if flush.is_none() && closing.is_none() && app.agent.journal_refused.is_empty() {
         return None;
     }
     let report = report_unwritten_journal_lines(app);
-    let flush = flush.map(|flush| {
-        let folder = flush.folder().to_path_buf();
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || flush.run())
-                    .await
-                    .unwrap_or_else(|error| {
-                        vec![format!(
-                            "{UNCONFIRMED}: the journal flush at close did not finish: \
-                                 {error}"
-                        )]
-                    })
-            },
-            move |failures| {
-                Message::Agent(AgentMsg::JournalDrained {
-                    project: folder.clone(),
-                    queue: None,
-                    owner: Some(project),
-                    lane: Lane::Records,
-                    failures,
-                })
-            },
-        )
-    });
-    match flush {
-        Some(flush) => Some(Task::batch([report, flush])),
-        None => Some(report),
+    // A close after the folder moved, before the rename's answer, says
+    // every line not written (Hakan 2026-12-22): no admission line is kept
+    // to the once-per-run rule then.
+    let renaming = app.document_state.project_folder_renames.contains(&project);
+    let folder = (flush.as_ref().map(|flush| flush.folder().to_path_buf()))
+        .or_else(|| closing.as_ref().map(|job| job.folder().to_path_buf()));
+    let Some(folder) = folder else {
+        return Some(report);
+    };
+    let limit = app.agent.close_journal_wait;
+    let slot = closing.as_ref().map(ClosingJob::slot);
+    // The flush, then the summary read in what is left of the time, in
+    // one job: the release follows both. Its end is always a drain, so
+    // commits waiting for the read start.
+    let job = Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || {
+                let deadline = TimeLimit::starting(limit);
+                let said = flush.map_or_else(CloseSaid::default, |flush| {
+                    flush.run_by_lane_within(limit, !renaming)
+                });
+                if let Some(closing) = closing {
+                    closing.run_within(deadline.left());
+                }
+                said
+            })
+            .await
+            .unwrap_or_else(|error| {
+                if let Some(slot) = slot {
+                    slot.fail("the close's journal task did not finish");
+                }
+                CloseSaid {
+                    records: vec![format!(
+                        "{UNCONFIRMED}: the journal flush at close did not finish: {error}"
+                    )],
+                    admission: Vec::new(),
+                    kept: None,
+                }
+            })
+        },
+        std::convert::identity,
+    )
+    .then(move |said| close_said(folder.clone(), project, said));
+    Some(Task::batch([report, job]))
+}
+
+/// What a close's flush of `project` in `folder` said, to Messages: the
+/// edit and access lines each; the admission lines by the once-per-run
+/// rule (#4224), unless the close came mid-rename (the flush then said
+/// them with the others). Each answer claims its lines kept in the gate.
+fn close_said(folder: PathBuf, project: ProjectId, said: CloseSaid) -> Task<Message> {
+    let CloseSaid {
+        records,
+        admission,
+        kept,
+    } = said;
+    let records = Task::done(Message::Agent(AgentMsg::JournalDrained {
+        project: folder.clone(),
+        queue: None,
+        owner: Some(project),
+        lane: Lane::Records,
+        failures: records,
+        kept,
+    }));
+    if admission.is_empty() {
+        return records;
     }
+    let admission = Task::done(Message::Agent(AgentMsg::AdmissionJournalFlushedAtClose {
+        project: folder,
+        owner: project,
+        failures: admission,
+        kept,
+    }));
+    records.chain(admission)
 }
 
 fn report_unwritten_journal_lines(app: &mut Signex) -> Task<Message> {
@@ -289,6 +358,7 @@ fn report_unwritten_journal_lines(app: &mut Signex) -> Task<Message> {
             owner,
             lane,
             failures: vec![failure],
+            kept: None,
         }))
     }))
 }
@@ -300,9 +370,10 @@ fn journal_bind_started(app: &mut Signex, project: ProjectId) {
 
 fn journal_rename_started(app: &mut Signex, project: ProjectId) -> JournalMark {
     take_back_pending(app, project);
-    let waiting =
-        (app.agent.journal_waiting.get(&project)).map_or(0, |waiting| waiting.lines.len());
-    app.agent.journal.in_flight_mark(project, waiting)
+    let waiting: Vec<u64> = (app.agent.journal_waiting.get(&project))
+        .map(|waiting| waiting.lines.iter().map(|line| line.id).collect())
+        .unwrap_or_default();
+    app.agent.journal.in_flight_mark(project, &waiting)
 }
 
 /// `project`'s lines stamped that no task has taken wait again, before the
@@ -324,14 +395,19 @@ fn take_back_pending(app: &mut Signex, project: ProjectId) {
         hold: agent.journal.hold_for_bind(project),
     });
     // Counted when they were queued.
+    let hold = &waiting.hold;
     let again = taken.into_iter().map(|queued| {
         let mut line = queued.into_unstamped();
+        hold.wait_again(line.id, line.journal);
         if let Some(folder) = &folder {
             line.folder.clone_from(folder);
         }
         line
     });
     waiting.lines.splice(0..0, again);
+    // The two queues share one id sequence: in id order, the bind's answer
+    // offers the project's lines in the order they were made.
+    waiting.lines.sort_by_key(|line| line.id);
 }
 
 fn place(
@@ -357,12 +433,13 @@ fn place(
         Some(token) if !token.is_empty() => line.replace(token, REDACTED),
         _ => line,
     };
-    let unstamped = Unstamped {
+    let mut unstamped = Unstamped {
         folder: folder.clone(),
         journal,
         line,
         max_lines,
         subject,
+        id: 0,
     };
     let waits = app.agent.journal_waiting.contains_key(&project);
     // A line behind waiting ones waits too, so the order stays the events'.
@@ -376,7 +453,7 @@ fn place(
             lines: Vec::new(),
             hold: agent.journal.hold_for_bind(project),
         });
-        waiting.hold.count_line(&folder);
+        unstamped.id = waiting.hold.count_line(&folder, journal);
         waiting.lines.push(unstamped);
         return Placed::Elsewhere;
     }
@@ -414,6 +491,8 @@ fn stamp(app: &Signex, project: ProjectId, line: Unstamped) -> Result<Queued, St
         kind: line.journal.kind(),
         line: line.line,
         max_lines: line.max_lines,
+        // Both queues share the gate, so either one's cutoff is the project's.
+        cutoff: app.agent.journal.cutoff(project),
     };
     let issued = Effect::AppendJournal(append)
         .issue(&admitted)

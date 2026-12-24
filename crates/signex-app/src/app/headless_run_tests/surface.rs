@@ -71,6 +71,7 @@ fn admission_failures_said(app: &mut Signex) -> usize {
             owner: None,
             lane: Lane::Admission,
             failures: vec![failure.clone()],
+            kept: None,
         }));
     }
     crate::diagnostics::logged_count(&needle) - before

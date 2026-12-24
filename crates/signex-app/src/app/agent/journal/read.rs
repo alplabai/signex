@@ -1,17 +1,13 @@
 //! Reading a journal (#2253), as the viewer and the tests do: whole lines
 //! only, a trailing partial line skipped, a line of a newer `v` skipped, and
-//! both said. Nothing is rewritten.
+//! both said. Nothing is rewritten. The bytes come through the
+//! `JournalReader` port, which caps them (`signex_io::JOURNAL_MAX_READ_BYTES`).
 
-use std::io::Read as _;
 use std::path::Path;
 
 use serde::de::DeserializeOwned;
 
 use super::entry::JOURNAL_VERSION;
-use super::safe_fs::SignexDir;
-
-/// The most a journal is read into memory.
-pub const MAX_READ_BYTES: u64 = 512 * 1024 * 1024;
 
 /// What a journal held.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,30 +59,10 @@ impl<T> Report<T> {
     }
 }
 
-/// Read the journal at `path`; a missing file is an empty report.
-pub fn read_journal<T: DeserializeOwned>(path: &Path) -> Result<Report<T>, String> {
-    let (Some(folder), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str()))
-    else {
-        return Err(format!("{} is not a journal path", path.display()));
-    };
-    let Some(file) = SignexDir::open_folder(folder)?
-        .map(|dir| dir.read_file(name))
-        .transpose()?
-        .flatten()
-    else {
-        return Ok(Report::default());
-    };
-    let mut bytes = Vec::new();
-    file.take(MAX_READ_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    if bytes.len() as u64 > MAX_READ_BYTES {
-        return Err(format!(
-            "{} is larger than {MAX_READ_BYTES} bytes; it was not read",
-            path.display()
-        ));
-    }
-    Ok(parse_lines(&bytes))
+/// The report of a journal's bytes, as a journal read answers them: `None`
+/// (no journal there) is the empty report.
+pub fn report<T: DeserializeOwned>(bytes: Option<&[u8]>) -> Report<T> {
+    bytes.map_or_else(Report::default, parse_lines)
 }
 
 fn parse_lines<T: DeserializeOwned>(bytes: &[u8]) -> Report<T> {

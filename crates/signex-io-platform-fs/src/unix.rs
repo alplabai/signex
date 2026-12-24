@@ -95,8 +95,30 @@ pub(crate) fn create_folder(
             return Err(ConfineError::from_io(error));
         }
     }
+    open_child(folder, name, &c)
+}
+
+/// Open the folder `name` in the held root, never through a link and never
+/// made: nothing there is `NotFound`, a link `Link`, anything else
+/// `NotAFile`.
+pub(crate) fn open_folder_in(root: &Root, name: &OsStr) -> Result<Folder, ConfineError> {
+    let held = Folder {
+        handle: root.handle.try_clone().map_err(ConfineError::from_io)?,
+    };
+    open_child(&held, name, &c_name(name)?)
+}
+
+/// Whether two held folders are the same folder.
+pub(crate) fn same_folder(one: &Folder, other: &Folder) -> Result<bool, ConfineError> {
+    let one = one.handle.metadata().map_err(ConfineError::from_io)?;
+    let other = other.handle.metadata().map_err(ConfineError::from_io)?;
+    Ok((one.dev(), one.ino()) == (other.dev(), other.ino()))
+}
+
+/// Open the folder `name` (`c`) in `folder`, never through a link.
+fn open_child(folder: &Folder, name: &OsStr, c: &CStr) -> Result<Folder, ConfineError> {
     let flags = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
-    match openat(&folder.handle, &c, flags, 0) {
+    match openat(&folder.handle, c, flags, 0) {
         Ok(handle) => Ok(Folder { handle }),
         // Linux answers `ELOOP` for a link, macOS `ENOTDIR`: ask what is there.
         Err(error) if matches!(error.raw_os_error(), Some(libc::ELOOP | libc::ENOTDIR)) => {

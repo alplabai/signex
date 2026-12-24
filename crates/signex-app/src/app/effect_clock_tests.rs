@@ -6,7 +6,23 @@
 
 use std::time::Instant;
 
+use crate::app::core::ports::admission::journal_read_grant_tests as journal_read;
 use crate::app::core::ports::effect::tests as effect;
+
+#[test]
+fn a_read_stamp_issues_no_other_effect() {
+    journal_read::a_read_stamp_issues_no_other_effect(Instant::now());
+}
+
+#[test]
+fn a_read_stamp_over_a_writing_scope_still_issues_no_other_effect() {
+    journal_read::a_read_stamp_over_a_writing_scope_still_issues_no_other_effect(Instant::now());
+}
+
+#[test]
+fn no_other_stamp_issues_a_journal_read() {
+    journal_read::no_other_stamp_issues_a_journal_read(Instant::now());
+}
 
 #[test]
 fn a_save_deadline_is_thirty_seconds_after_the_given_time() {

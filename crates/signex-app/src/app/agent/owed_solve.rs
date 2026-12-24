@@ -183,7 +183,12 @@ fn owes_unanswered(app: &Signex, path: &Path) -> bool {
 }
 
 fn readmit_owed_solves_before(app: &mut Signex, message: &Message) {
-    if !matches!(message, Message::Agent(AgentMsg::JournalDrained { .. })) {
+    if !matches!(
+        message,
+        Message::Agent(
+            AgentMsg::JournalDrained { .. } | AgentMsg::AdmissionJournalFlushedAtClose { .. }
+        )
+    ) {
         app.readmit_owed_solves();
     }
 }

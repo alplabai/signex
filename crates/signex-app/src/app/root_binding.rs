@@ -428,7 +428,10 @@ fn release_project_root(app: &mut Signex, project: ProjectId) -> Option<Task<Mes
     // The project's journal lines are taken while its bind is still the
     // project's, and written before its release runs: the release is the
     // step that cannot be undone, so it comes last (Hakan, 2026-12-21).
-    let journal = app.journal_close_flush(project);
+    // The commits that want a summary read the journal once more, after
+    // the flush and before the release (S5a).
+    let closing = app.closing_summary_read(project);
+    let journal = app.journal_close_flush(project, closing);
     let owed = retry_owed_releases(app);
     let closed = app
         .document_state

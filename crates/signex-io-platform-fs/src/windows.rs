@@ -180,10 +180,22 @@ pub(crate) fn create_folder(
     name: &OsStr,
 ) -> Result<Folder, ConfineError> {
     before_land();
+    open_child(folder, name, FILE_OPEN_IF)
+}
+
+/// Open the folder `name` in the root, held as itself and never made:
+/// nothing there is `NotFound`, a link `Link`, anything else `NotAFile`.
+pub(crate) fn open_folder_in(root: &Root, name: &OsStr) -> Result<Folder, ConfineError> {
+    open_child(&open_folder(root, &root.path)?, name, FILE_OPEN)
+}
+
+/// Open, or with `FILE_OPEN_IF` make, the folder `name` in `folder` and
+/// hold it as itself (see [`create_folder`]).
+fn open_child(folder: &Folder, name: &OsStr, disposition: u32) -> Result<Folder, ConfineError> {
     let how = How {
         access: FOLDER_ACCESS | FILE_READ_ATTRIBUTES,
         share: FILE_SHARE_READ | FILE_SHARE_WRITE,
-        disposition: FILE_OPEN_IF,
+        disposition,
         options: FILE_DIRECTORY_FILE,
         as_itself: true,
     };
