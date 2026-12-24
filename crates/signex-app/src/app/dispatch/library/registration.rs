@@ -4,6 +4,7 @@
 //! active project.
 
 use super::*;
+use crate::persist::SaveClaim;
 
 impl Signex {
     /// Resolution of the "New Component Library" save-as dialog — pops
@@ -260,9 +261,9 @@ impl Signex {
                 return Task::none();
             }
         };
-        if refuse_new_library_file(self, &path) {
+        let Some(claim) = claim_new_library_file(self, &path) else {
             return Task::none();
-        }
+        };
         // The project file will list it: a held one refuses it (#3076).
         let edit = crate::extension::EditKind::Edit;
         if self.refuse_if_project_leased(project_id, edit).is_some() {
@@ -273,7 +274,7 @@ impl Signex {
             {
                 let path = path.clone();
                 crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool(
-                    move || write_library_file(&path, &text),
+                    move || claim.hold(|| write_library_file(&path, &text)),
                 )
             },
             move |result| {
@@ -843,29 +844,30 @@ fn handle_add_library_file_written(
     app.handle_open_primitive(path)
 }
 
-/// Refuse a new library file at `path` and say why, for the reasons a save
-/// into its folder is refused.
-fn refuse_new_library_file(app: &mut Signex, path: &std::path::Path) -> bool {
+/// The save-ledger claim for a new library file at `path`; `None` when it is
+/// refused, for the reasons a save into its folder is, and then says why.
+fn claim_new_library_file(app: &mut Signex, path: &std::path::Path) -> Option<SaveClaim> {
     use crate::app::state::ErrorNotice;
     if app.refuse_with_notice_while_project_moves(path, "create", ErrorNotice::create) {
-        return true;
+        return None;
     }
-    let refused = app
+    let admitted = app
         .refuse_while_path_op(path, "created")
         .and_then(|()| app.refuse_during_branch_switch(path))
         .and_then(|()| app.admit_into_project_folder(path, &app.asking_subject()));
-    let Err(error) = refused else {
-        return false;
+    let error = match admitted {
+        Ok(stamp) => return Some(app.document_state.document_saves.claim(path, stamp)),
+        Err(error) => error,
     };
     if crate::app::handlers::document_files::UnboundSave::find(&error).is_some() {
         app.report_save_failure("Failed to create the library", &error);
-        return true;
+        return None;
     }
     let why = format!("{error:#}");
     crate::diagnostics::log_warning(why.clone());
     app.document_view.error_notice =
         Some(ErrorNotice::create(crate::app::state::untranslated(why)));
-    true
+    None
 }
 
 /// `path`'s file name as a refusal shows it.

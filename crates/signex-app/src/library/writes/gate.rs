@@ -18,7 +18,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use super::WritePermit;
-use crate::persist::SaveClaim;
+use crate::persist::{SaveClaim, hold_claimed};
 
 /// The revision each row got from this app's own latest write to it.
 ///
@@ -224,6 +224,14 @@ impl Turn {
                 .wait(state)
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
         }
+    }
+
+    /// Run `write`, one call into the library's adapter, under the library's
+    /// order slot in the save ledger (`SaveClaim::hold`). Call it once the
+    /// turn is up. `write` must wait for no other turn and hold no other
+    /// library: a save that writes several libraries holds one at a time.
+    pub fn hold<T>(&self, write: impl FnOnce() -> T) -> T {
+        hold_claimed(self.claim.as_ref(), write)
     }
 }
 

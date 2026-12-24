@@ -165,9 +165,10 @@ impl WriteFailure {
 }
 
 /// Leave to write a library: `Signex::admit_library_write` checked it for
-/// `asked_by`. For a library of an open project it holds the claim that
-/// counts the write as saving; it is released when the write's completion
-/// was handled.
+/// `asked_by`. For a library of an open project it holds the claim, which
+/// keeps admission's stamp, counts the write as saving and gives its worker
+/// the library's order slot; it is released when the write's completion was
+/// handled.
 #[derive(Debug, Clone)]
 #[must_use = "the write is not counted once its permit is dropped"]
 pub struct WritePermit {
@@ -228,18 +229,12 @@ pub fn write_task<F>(
 where
     F: FnOnce(&dyn LibraryAdapter) -> Result<Option<u64>, LibraryError> + Send + 'static,
 {
-    spawn(
-        state,
-        root,
-        permit,
-        kind,
-        move |adapter, _turn, _cascade| {
-            write(adapter).map(|revision| Written {
-                revision,
-                row: None,
-            })
-        },
-    )
+    spawn(state, root, permit, kind, move |adapter, turn, _cascade| {
+        turn.hold(|| write(adapter)).map(|revision| Written {
+            revision,
+            row: None,
+        })
+    })
 }
 
 /// A change to one field group of a row, applied to whatever copy of the
@@ -319,12 +314,12 @@ pub fn row_edit_task(
         let model = match sim {
             Some(ModelSave::Edited(model)) => {
                 let (uuid, name) = (model.sim.uuid, model.sim.name.clone());
-                let stored = sim_model::store_before_row(adapter, own, *model, saver, message)?;
+                let stored = sim_model::store_before_row(adapter, turn, *model, saver, message)?;
                 *cascade = stored.moved_elsewhere;
                 Some((uuid, name, stored.version))
             }
             Some(ModelSave::Owed(debt)) => {
-                *cascade = sim_model::pay_debt(adapter, own, debt, saver);
+                *cascade = sim_model::pay_debt(adapter, turn, debt, saver);
                 None
             }
             None => None,
@@ -417,8 +412,8 @@ pub fn row_edit_task(
         sim_model::refuse_missing_model(adapter, before.as_ref(), &to_write)?;
         let kept_missing =
             datasheet_pin::refuse_missing_datasheet(adapter, before.as_ref(), &to_write)?;
-        let revision = adapter
-            .update_row_with_assets(&table, to_write.clone(), message, &assets)
+        let revision = turn
+            .hold(|| adapter.update_row_with_assets(&table, to_write.clone(), message, &assets))
             .inspect_err(|e| {
                 if let Some((_, name, _)) = &model {
                     crate::diagnostics::log_warning(format!(

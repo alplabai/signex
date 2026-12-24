@@ -229,8 +229,8 @@ fn start_stock_copy(
             return Task::none();
         }
     };
+    let claim = permit.claim;
     let job = StockCopyJob {
-        _claim: permit.claim,
         key: key.clone(),
         source,
         kind,
@@ -253,9 +253,11 @@ fn start_stock_copy(
     };
     Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || job.run())
-                .await
-                .unwrap_or(failed)
+            crate::io_ports::worker::run_job(move || {
+                crate::persist::hold_claimed(claim.as_ref(), || job.run())
+            })
+            .await
+            .unwrap_or(failed)
         },
         |outcome| {
             Message::Library(LibraryMessage::StockCopy(StockCopyMsg::CopyFinished(

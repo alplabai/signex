@@ -15,7 +15,7 @@ use super::editor::{OtherLibrary, cascade_saved_model};
 use super::*;
 use crate::library::refresh::RefreshFollowUp;
 use crate::library::writes::{
-    CascadedElsewhere, ModelDebt, ModelWrite, MovedRows, OtherLibrariesCascade, OwnRevisions, Turn,
+    CascadedElsewhere, ModelDebt, ModelWrite, MovedRows, OtherLibrariesCascade, Turn,
 };
 use uuid::Uuid;
 
@@ -218,7 +218,7 @@ fn cascade_elsewhere(
 ) -> OtherLibrariesCascade {
     let targets = app.cascade_targets(&[model_root, row_library], asked_by);
     let row_root = (row_library != model_root).then(|| row_library.to_path_buf());
-    let cascade = move |library: Uuid, model: &SimModel, row_own: &OwnRevisions| {
+    let cascade = move |library: Uuid, model: &SimModel, row_turn: &Turn| {
         let wait = |turn: &Turn| {
             turn.wait();
             true
@@ -229,7 +229,7 @@ fn cascade_elsewhere(
         if let Some(root) = &row_root {
             others.push(OtherLibrary {
                 root,
-                own: Some(row_own),
+                turn: Some(row_turn),
                 refused: None,
                 ready: Box::new(|| true),
             });

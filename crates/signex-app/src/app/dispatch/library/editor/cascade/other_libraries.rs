@@ -11,7 +11,7 @@ use super::{
     log_lines, saves_in,
 };
 use crate::app::Signex;
-use crate::library::writes::{CascadedElsewhere, OwnRevisions, Turn};
+use crate::library::writes::{CascadedElsewhere, Turn};
 use signex_commands::admission::Subject;
 use signex_library::{LibraryAdapter, LibraryError, PrimitiveSave, SimModel};
 use std::path::{Path, PathBuf};
@@ -33,7 +33,7 @@ impl CascadeTarget {
         let turn = self.turn.as_ref().ok();
         OtherLibrary {
             root: &self.root,
-            own: turn.map(Turn::own_revisions),
+            turn,
             refused: self.turn.as_ref().err().map(String::as_str),
             ready: Box::new(move || turn.is_some_and(wait)),
         }
@@ -73,9 +73,8 @@ fn cascade_targets(app: &mut Signex, except: &[&Path], asked_by: &Subject) -> Ve
 pub(in crate::app::dispatch::library) struct OtherLibrary<'a> {
     /// Its `.snxlib` file.
     pub root: &'a Path,
-    /// The ledger of this app's writes to it, when the save holds a place in
-    /// its write order.
-    pub own: Option<&'a OwnRevisions>,
+    /// The save's place in its write order, when it holds one.
+    pub turn: Option<&'a Turn>,
     /// Why the library may not be written: it is left alone, and the cascade
     /// is owed when it holds a row to move.
     pub refused: Option<&'a str>,
@@ -207,7 +206,7 @@ pub(super) fn cascade_into(
         } = cascade_in_adapter(
             &adapter,
             &saves,
-            other.own,
+            other.turn,
             &format!("{label} in {name}"),
             version,
         );

@@ -34,6 +34,7 @@
 
 use super::container_save::ContainerWrite;
 use crate::app::Signex;
+use crate::library::writes::Turn;
 pub(in crate::app::dispatch::library) use other_libraries::{
     CascadeTarget, OtherLibrary, cascade_saved_model,
 };
@@ -388,7 +389,7 @@ pub(super) fn cascade_after_container_save(
     write: ContainerWrite,
     kind: SavedKind,
     saved: &[SavedPrimitive],
-    own: Option<&crate::library::writes::OwnRevisions>,
+    turn: Option<&Turn>,
     others: &[OtherLibrary<'_>],
 ) -> CascadeOutcome {
     let mut outcome = CascadeOutcome::default();
@@ -433,7 +434,7 @@ pub(super) fn cascade_after_container_save(
             };
             let library_id = adapter.manifest().library.library_id;
             let saves = saves_in(kind, library_id, saved);
-            let step = cascade_in_adapter(adapter, &saves, own, &label, version);
+            let step = cascade_in_adapter(adapter, &saves, turn, &label, version);
             outcome.bumped = step.bumped;
             if step.owed {
                 owes_all(&mut outcome);
@@ -476,18 +477,23 @@ struct AdapterCascade {
     lines: Vec<(Level, String)>,
 }
 
-/// Run the cascade over the rows of `adapter`, recording the steps it took in
-/// `own` (#1840).
+/// Run the cascade over the rows of `adapter`, in the library's `turn`,
+/// whose ledger records the steps it took (#1840).
 fn cascade_in_adapter(
     adapter: &dyn LibraryAdapter,
     saves: &[PrimitiveSave],
-    own: Option<&crate::library::writes::OwnRevisions>,
+    turn: Option<&Turn>,
     label: &str,
     version: Option<&str>,
 ) -> AdapterCascade {
     let mode = adapter.manifest().workflow.mode;
+    let own = turn.map(Turn::own_revisions);
     let before = own.map(|_| rows_before(adapter));
-    let result = signex_library::cascade_after_saves(adapter, saves, mode);
+    let cascade = || signex_library::cascade_after_saves(adapter, saves, mode);
+    let result = match turn {
+        Some(turn) => turn.hold(cascade),
+        None => cascade(),
+    };
     let mut bumped = Vec::new();
     if let Ok(report) = &result {
         bumped = report.auto_bumped.clone();

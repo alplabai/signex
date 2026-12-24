@@ -1,8 +1,8 @@
 //! Library writes on the save ledger and admission (#2326, write-ledger.md,
 //! Stage D): a write of a library inside an open project is admitted for the
-//! subject that asked and counted as saving. Its library's adapter still does
-//! the IO, in its write order. A library outside every open project keeps
-//! only that order.
+//! subject that asked, counted as saving, and takes the library's order slot
+//! while it writes. Its library's adapter still does the IO, in its write
+//! order. A library outside every open project keeps only that order.
 
 use std::path::{Path, PathBuf};
 
@@ -10,7 +10,7 @@ use signex_commands::admission::{ScopeRefusal, ScopeTarget, Subject};
 use signex_io::OriginClass;
 
 use crate::app::Signex;
-use crate::app::core::ports::admission::{Action, EffectTarget, NotAdmitted};
+use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
 use crate::app::handlers::document_files::UnboundSave;
 use crate::app::root_binding::folder_key;
 use crate::library::writes::WritePermit;
@@ -40,12 +40,14 @@ impl Signex {
     }
 
     /// Whether `asked_by` may save `path`: refused when it lies in an open
-    /// project whose folder is not bound for writing.
+    /// project whose folder is not bound for writing. The stamp goes into the
+    /// write's `SaveClaim`; `None` where nothing is admitted, a file of no
+    /// open project.
     pub(crate) fn admit_into_project_folder(
         &self,
         path: &Path,
         asked_by: &Subject,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<Option<Admitted>> {
         admit_into_project_folder(self, path, asked_by)
     }
 }
@@ -78,10 +80,10 @@ fn admit_library_write(
     app.refuse_save_while_path_op(library_path)?;
     app.refuse_while_project_moves(library_path, "save")?;
     app.refuse_during_branch_switch(library_path)?;
-    app.admit_into_project_folder(library_path, &asked_by)?;
+    let stamp = app.admit_into_project_folder(library_path, &asked_by)?;
     let docs = &app.document_state;
     let claim =
-        (docs.project_owning(library_path)).map(|_| docs.document_saves.claim(library_path));
+        (docs.project_owning(library_path)).map(|_| docs.document_saves.claim(library_path, stamp));
     Ok(WritePermit { asked_by, claim })
 }
 
@@ -100,13 +102,17 @@ fn permit_library_write(app: &mut Signex, library_path: &Path) -> Result<WritePe
     Err(format!("{error:#}"))
 }
 
-fn admit_into_project_folder(app: &Signex, path: &Path, asked_by: &Subject) -> anyhow::Result<()> {
+fn admit_into_project_folder(
+    app: &Signex,
+    path: &Path,
+    asked_by: &Subject,
+) -> anyhow::Result<Option<Admitted>> {
     // A shell without ports admits nothing, as for every save.
     if app.effect_ports.is_none() {
-        return Ok(());
+        return Ok(None);
     }
     let Some(project) = app.document_state.project_owning(path) else {
-        return Ok(());
+        return Ok(None);
     };
     let id = project.id;
     if app.agent.journal_binds_running.contains(&id) {
@@ -132,7 +138,7 @@ fn admit_into_project_folder(app: &Signex, path: &Path, asked_by: &Subject) -> a
         Ok(admitted)
             if (admitted.scope().confine().write().iter()).any(|root| key.starts_with(root)) =>
         {
-            Ok(())
+            Ok(Some(admitted))
         }
         Ok(_) | Err(NotAdmitted::Scope(ScopeRefusal::RootNotBound(_))) => Err(UnboundSave {
             project: Some(id),

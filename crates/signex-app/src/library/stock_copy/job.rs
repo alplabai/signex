@@ -48,9 +48,6 @@ pub struct StockCopyJob {
     /// (`Signex::listed_path_fold`).
     pub library_fold: CaseFold,
     pub now: chrono::DateTime<chrono::Utc>,
-    /// Counts the copy as a save of `target` while the job lives, for a
-    /// library inside an open project.
-    pub _claim: Option<crate::persist::SaveClaim>,
 }
 
 /// How a copy ended. Cloneable so it can ride a message.

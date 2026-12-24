@@ -15,6 +15,7 @@
 use super::container_save::ContainerWrite;
 use super::primitive_write::{PrimitiveWrite, Snapshot};
 use super::*;
+use crate::app::core::ports::admission::Admitted;
 use crate::library::server_gate::ServerFeature;
 use crate::persist::{
     PrimitiveSaveDone, PrimitiveSaveOutcome, PrimitiveWritten, SaveAsOrigin, WrittenContainer,
@@ -176,7 +177,7 @@ impl Signex {
         }
         let asked_by = self.asking_subject();
         let (write, generation, guard) =
-            self.prepare_primitive_save(path, ContainerWrite::Merge, cause, &asked_by)?;
+            self.prepare_primitive_save(path, ContainerWrite::Merge, cause, &asked_by, None)?;
         let result = {
             let _in_flight = guard;
             write.run_within(limit)
@@ -213,15 +214,17 @@ impl Signex {
 
     /// Snapshot the editor and register the write: the pieces of one
     /// container save, ready to run. The library it goes through, and each
-    /// one its cascade reaches, is admitted for `asked_by`.
+    /// one its cascade reaches, is admitted for `asked_by`; `stamp` is the
+    /// file's own admission.
     fn prepare_primitive_save(
         &mut self,
         path: &std::path::Path,
         mode: ContainerWrite,
         cause: SaveCause,
         asked_by: &Subject,
+        stamp: Option<Admitted>,
     ) -> anyhow::Result<(PrimitiveWrite, u64, crate::persist::InFlight)> {
-        prepare_primitive_save(self, path, mode, cause, asked_by)
+        prepare_primitive_save(self, path, mode, cause, asked_by, stamp)
     }
 
     /// Stamp the changed primitives and the save `generation`, then clone
@@ -489,10 +492,10 @@ fn begin_primitive_save(
         app.window_subject()
     };
     let save_as_from = save_as.as_ref().map(|origin| origin.from.as_path());
-    (app.admit_into_project_folder(path, &asked_by))
+    let stamp = (app.admit_into_project_folder(path, &asked_by))
         .map_err(|error| super::super::save_admission::for_save_as(error, save_as_from))?;
     let (mut write, generation, guard) =
-        app.prepare_primitive_save(path, mode, cause, &asked_by)?;
+        app.prepare_primitive_save(path, mode, cause, &asked_by, stamp)?;
     write.origin = save_as.as_ref().map(|origin| origin.from.clone());
     write.overwrite_their_changes = overwrite_their_changes;
     write.project_local = super::project_local::project_local_check(app, path, agent_asked);
@@ -524,6 +527,7 @@ fn prepare_primitive_save(
     mode: ContainerWrite,
     cause: SaveCause,
     asked_by: &Subject,
+    stamp: Option<Admitted>,
 ) -> anyhow::Result<(PrimitiveWrite, u64, crate::persist::InFlight)> {
     // A rename or delete still moving this file would recreate it (#859).
     app.refuse_while_path_op(path, "saved")?;
@@ -592,6 +596,7 @@ fn prepare_primitive_save(
         now,
         snapshot,
         turn,
+        claim: app.document_state.document_saves.claim(path, stamp),
         others,
         origin: None,
         overwrite_their_changes: false,

@@ -397,7 +397,8 @@ fn handle_copy_confirmed(app: &mut Signex) -> Task<Message> {
         async move {
             crate::io_ports::worker::run_job(move || {
                 turn.wait();
-                let result = copy_into_library(adapter.as_ref(), &symbol.file, symbol.uuid);
+                let result =
+                    turn.hold(|| copy_into_library(adapter.as_ref(), &symbol.file, symbol.uuid));
                 crate::library::held_back::report_held_back(
                     &adapter.manifest().library.name,
                     adapter.as_ref(),

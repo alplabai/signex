@@ -7,7 +7,9 @@ use super::cascade::{
 };
 use super::container_save::{self, ContainerWrite, SaveOptions};
 use super::project_local::ProjectLocalCheck;
-use crate::persist::{PrimitiveConflict, PrimitiveSaveOutcome, PrimitiveWritten, WrittenContainer};
+use crate::persist::{
+    PrimitiveConflict, PrimitiveSaveOutcome, PrimitiveWritten, SaveClaim, WrittenContainer,
+};
 use signex_library::{FootprintFile, LibraryError, SymbolFile};
 use uuid::Uuid;
 
@@ -46,6 +48,10 @@ pub(super) struct PrimitiveWrite {
     /// worker waits for it, so the write neither overtakes nor is
     /// overtaken by the library's row writes.
     pub turn: Option<crate::library::writes::Turn>,
+    /// The container file's own claim on the save ledger: its slot is held
+    /// around the container write alone, never around the cascade, which
+    /// takes each library's slot in turn.
+    pub claim: SaveClaim,
     /// The other open libraries, each with its place in its write order or
     /// why it may not be written: a row of one of them may use a primitive of
     /// the library saved in, so the cascade moves those rows too (#2004).
@@ -69,9 +75,10 @@ struct WriteContext<'a> {
     path: &'a std::path::Path,
     now: chrono::DateTime<chrono::Utc>,
     options: SaveOptions,
-    /// The ledger of this app's writes to the owning library, when the
-    /// write holds a place in its order.
-    own: Option<&'a crate::library::writes::OwnRevisions>,
+    /// See [`PrimitiveWrite::claim`].
+    claim: &'a SaveClaim,
+    /// The write's place in the owning library's order, when it holds one.
+    turn: Option<&'a crate::library::writes::Turn>,
     others: Vec<OtherLibrary<'a>>,
     /// See [`PrimitiveWrite::origin`].
     origin: Option<&'a std::path::Path>,
@@ -192,7 +199,8 @@ impl PrimitiveWrite {
                 write_repair: false,
                 overwrite_their_changes: self.overwrite_their_changes,
             },
-            own: own_turn.as_ref().map(|turn| turn.own_revisions()),
+            claim: &self.claim,
+            turn: own_turn.as_ref(),
             others: held.iter().map(|target| target.library(wait)).collect(),
             origin: self.origin.as_deref(),
         };
@@ -225,18 +233,20 @@ fn write_symbol(
     owed: &[Uuid],
     write_repair: bool,
 ) -> Result<PrimitiveSaveOutcome, LibraryError> {
-    let save = container_save::save_symbol_container(
-        context.library,
-        context.path,
-        &file,
-        baseline,
-        context.now,
-        SaveOptions {
-            write_repair,
-            ..context.options
-        },
-        &format!("save symbol {name}"),
-    )?;
+    let save = context.claim.hold(|| {
+        container_save::save_symbol_container(
+            context.library,
+            context.path,
+            &file,
+            baseline,
+            context.now,
+            SaveOptions {
+                write_repair,
+                ..context.options
+            },
+            &format!("save symbol {name}"),
+        )
+    })?;
     let name_in = |container: &SymbolFile, uuid: Uuid| {
         container.get_symbol(uuid).map(|symbol| symbol.name.clone())
     };
@@ -262,7 +272,7 @@ fn write_symbol(
         context.options.mode,
         SavedKind::Symbol,
         &cascade::saved_symbols(&file, &with_owed(&save.merge.changed, owed)),
-        context.own,
+        context.turn,
         &context.others,
     );
     Ok(PrimitiveSaveOutcome::Written(Box::new(PrimitiveWritten {
@@ -288,15 +298,17 @@ fn write_footprint(
     if let Some(step_dir) = context.origin.and_then(container_save::step_dir_of_file) {
         file.embed_models_from_step_dir(&step_dir);
     }
-    let save = container_save::save_footprint_container(
-        context.library,
-        context.path,
-        &file,
-        baseline,
-        context.now,
-        context.options,
-        &format!("save footprint {name}"),
-    )?;
+    let save = context.claim.hold(|| {
+        container_save::save_footprint_container(
+            context.library,
+            context.path,
+            &file,
+            baseline,
+            context.now,
+            context.options,
+            &format!("save footprint {name}"),
+        )
+    })?;
     let name_in = |container: &FootprintFile, uuid: Uuid| {
         container
             .footprints
@@ -325,7 +337,7 @@ fn write_footprint(
         context.options.mode,
         SavedKind::Footprint,
         &cascade::saved_footprints(&file, &with_owed(&save.merge.changed, owed)),
-        context.own,
+        context.turn,
         &context.others,
     );
     Ok(PrimitiveSaveOutcome::Written(Box::new(PrimitiveWritten {

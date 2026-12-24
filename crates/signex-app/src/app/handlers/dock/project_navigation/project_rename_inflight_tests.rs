@@ -62,7 +62,7 @@ fn a_running_library_write_holds_the_folder_rename_until_it_lands() {
     let root = tempfile::tempdir().expect("tempdir");
     let mut fx = fixture(root.path(), "Foo", false);
     let library = fx.folder.join("Lib").join("Lib.snxlib");
-    let write = fx.app.document_state.document_saves.claim(&library);
+    let write = fx.app.document_state.document_saves.claim(&library, None);
 
     let task = rename_foo_to_bar(&mut fx);
     run_task(&mut fx.app, task);

@@ -97,7 +97,7 @@ fn save_footprint(w: &World, others: &[OtherLibrary<'_>]) -> CascadeOutcome {
 fn other_library(w: &World, ready: bool) -> OtherLibrary<'_> {
     OtherLibrary {
         root: &w.other,
-        own: None,
+        turn: None,
         refused: None,
         ready: Box::new(move || ready),
     }
@@ -163,7 +163,7 @@ fn a_library_that_cannot_be_opened_does_not_keep_the_save_owed() {
     let missing = w.other.with_file_name("missing.snxlib");
     let broken = OtherLibrary {
         root: &missing,
-        own: None,
+        turn: None,
         refused: None,
         ready: Box::new(|| true),
     };

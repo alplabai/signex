@@ -53,6 +53,52 @@ fn an_edit_of_a_bound_projects_library_counts_as_saving_until_it_landed() {
     }
 }
 
+/// Whoever writes the library file holds its order slot; an edit on its
+/// worker waits for it, and lands after.
+#[test]
+fn an_edit_waits_for_another_write_of_the_library_file() {
+    let mut f = fixture();
+    let dir = project_dir(&f);
+    bound_project(&mut f.app, &dir);
+    let before = f.on_disk();
+    let other = f.app.document_state.document_saves.claim(&f.file, None);
+    let task = start_cell_edit(&mut f);
+    let worker = other.hold(|| {
+        let worker = std::thread::spawn(move || outputs(task));
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(f.on_disk(), before, "written beside the other write");
+        worker
+    });
+    for message in worker.join().expect("the edit ran") {
+        let next = f.app.update(message);
+        finish(&mut f.app, next);
+    }
+    assert_eq!(f.stored_pn(0), "CELL-EDIT");
+}
+
+#[test]
+fn a_failed_write_no_longer_counts_and_leaves_the_library_free() {
+    let mut f = fixture();
+    let dir = project_dir(&f);
+    bound_project(&mut f.app, &dir);
+    let permit = f.app.permit_library_write(&f.file).expect("admitted");
+    let kind = crate::library::writes::WriteKind::RowDeleted {
+        table: TABLE.into(),
+        row_id: f.rows[0],
+    };
+    let task =
+        crate::library::writes::write_task(&mut f.app.library, &f.file, permit, kind, |_| {
+            Err(signex_library::LibraryError::Backend("disk full".into()))
+        });
+    assert!(is_saving(&f));
+    finish(&mut f.app, task);
+    assert!(!is_saving(&f));
+
+    let task = start_cell_edit(&mut f);
+    finish(&mut f.app, task);
+    assert_eq!(f.stored_pn(0), "CELL-EDIT");
+}
+
 #[test]
 fn an_edit_of_a_library_outside_every_project_keeps_only_its_order() {
     let mut f = fixture();
@@ -135,6 +181,9 @@ fn a_permit_carries_the_subject_that_asked() {
         })
         .expect("admitted");
     assert_eq!(agent.asked_by.origin(), signex_io::OriginClass::Agent);
+    let claim = agent.claim.as_ref().expect("claimed");
+    let stamp = claim.stamp().expect("the stamp is kept");
+    assert_eq!(*stamp.scope().origin(), signex_io::OriginClass::Agent);
     let person = f.app.asking_subject();
     assert_eq!(person.origin(), signex_io::OriginClass::Person);
 }

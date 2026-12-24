@@ -354,6 +354,8 @@ fn start_staged_store(
             .insert(generation, (batch, address.clone()));
     }
     let staged = state.draft.staged_assets_in_use();
+    // The PDFs go in under the library's order slot, as its row writes do.
+    let claim = permit.claim.clone();
     app.library.staged_row_permits.insert(generation, permit);
     let in_flight = app
         .document_state
@@ -365,7 +367,7 @@ fn start_staged_store(
         async move {
             crate::io_ports::worker::run_job(move || {
                 let _in_flight = in_flight;
-                store_assets(&file, &staged)
+                crate::persist::hold_claimed(claim.as_ref(), || store_assets(&file, &staged))
             })
             .await
             .map_err(|join_error| format!("the datasheet store task failed: {join_error}"))
