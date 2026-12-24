@@ -585,7 +585,7 @@ pub struct DocumentState {
     pub recovery_check_due: Vec<std::path::PathBuf>,
     /// The open sheets of no open project that the person opened, showed
     /// or saved: their folders are bound while one is held
-    /// (`loose_binding.rs`, the only writer).
+    /// (`loose_binding.rs`; written only in `store_saves.rs`).
     pub(crate) person_loose_documents: std::collections::BTreeSet<std::path::PathBuf>,
     /// Dirty documents that no editor draft holds; see `dirty.rs`, the only
     /// reader and writer. Ask `is_document_dirty`, never this field.

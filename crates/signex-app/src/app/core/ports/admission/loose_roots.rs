@@ -2,8 +2,8 @@
 //! stays open or one Save As runs (write-ledger.md, B7 and shared piece S3).
 //! One bind per folder however many documents lie in it; only a person's
 //! bind is stamped (`root_grants.rs`), and nothing here binds for a caller.
-//! A refused folder keeps its reason until nothing needs it, so its saves
-//! say why and the bind is not asked again at every update.
+//! A refused folder keeps its reason until nothing needs it or a person saves
+//! there again, so the bind is not asked again at every update.
 
 use signex_commands::admission::Subject;
 use signex_io::{BindRefusal, StoreKey};
@@ -35,6 +35,21 @@ impl Admission {
         match self.roots.loose(folder)? {
             LooseBind::Refused(refusal) => refusal.as_ref(),
             LooseBind::Running | LooseBind::Bound(_) => None,
+        }
+    }
+
+    /// Whether the bind of the loose `folder` was refused, or gave no answer.
+    pub(crate) fn is_loose_refused(&self, folder: &StoreKey) -> bool {
+        matches!(self.roots.loose(folder), Some(LooseBind::Refused(_)))
+    }
+
+    /// A person asks again for the refused loose `folder`: it is wanted as
+    /// if never bound, and the next sync asks for its bind.
+    pub(crate) fn forget_loose_refusal(&mut self, folder: &StoreKey) {
+        if self.is_loose_refused(folder) {
+            // A refused folder holds no bind, so no release is owed.
+            let owed = self.roots.begin_closing_loose(folder);
+            debug_assert!(owed.is_none(), "a refused folder was bound");
         }
     }
 

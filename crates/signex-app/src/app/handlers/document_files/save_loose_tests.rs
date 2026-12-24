@@ -51,10 +51,10 @@ fn tick(app: &mut Signex) {
     settle(app, task);
 }
 
-fn refuse_bind(app: &mut Signex, folder: &Path) {
+/// Ctrl+S, the bind it asks for answered by a store that refuses `folder`.
+pub(super) fn refused_save(app: &mut Signex, folder: &Path) {
+    let _unrun: Task<Message> = ctrl_s(app);
     let folder = folder_key(folder).expect("a key");
-    // The bind the shown tab started, answered by a store that refuses it.
-    let _unrun: Task<Message> = app.update(Message::noop());
     let refused = BindCompletion::for_tests(
         BindHolder::Loose,
         folder.clone(),
@@ -113,11 +113,9 @@ fn a_loose_folder_is_released_with_its_last_sheet() {
 #[test]
 fn a_refused_loose_folder_refuses_the_save_and_offers_save_as() {
     let mut l = loose_scene();
-    refuse_bind(&mut l.scene.app, l.folder.path());
     edit(&mut l.scene.app, &l.sheet, 1);
     let before = std::fs::read(&l.sheet).expect("the sheet");
-    let task = ctrl_s(&mut l.scene.app);
-    settle(&mut l.scene.app, task);
+    refused_save(&mut l.scene.app, l.folder.path());
 
     assert_eq!(l.scene.writes(), 0);
     assert_eq!(std::fs::read(&l.sheet).expect("the sheet"), before);
@@ -131,6 +129,46 @@ fn a_refused_loose_folder_refuses_the_save_and_offers_save_as() {
         path: l.sheet.clone(),
     };
     assert_eq!(card.action, Some(offer));
+}
+
+/// A refused folder is not asked for again by itself; once the person gave
+/// access, their next Ctrl+S asks and lands.
+#[test]
+fn a_save_after_a_refused_folder_became_writable_lands() {
+    let mut l = loose_scene();
+    edit(&mut l.scene.app, &l.sheet, 1);
+    refused_save(&mut l.scene.app, l.folder.path());
+    let folder = folder_key(l.folder.path()).expect("a key");
+    tick(&mut l.scene.app);
+    let admission = &l.scene.app.document_state.admission;
+    assert!(admission.is_loose_refused(&folder), "not asked at a tick");
+    l.scene.app.document_view.error_notice = None;
+
+    let edited = encoded(&l.scene.app, &l.sheet);
+    let task = ctrl_s(&mut l.scene.app);
+    settle(&mut l.scene.app, task);
+    assert_eq!(l.scene.writes(), 1, "the store wrote it");
+    assert_eq!(std::fs::read(&l.sheet).expect("the sheet"), edited);
+    assert!(!l.scene.app.document_state.is_document_dirty(&l.sheet));
+    assert_eq!(l.scene.app.document_view.error_notice, None);
+}
+
+/// A bind that could not even be issued ends the save that waits for it: its
+/// card says so, and it does not wait for an answer that never comes.
+#[test]
+fn a_save_whose_bind_is_not_issued_is_refused_at_once() {
+    let mut l = loose_scene();
+    edit(&mut l.scene.app, &l.sheet, 1);
+    let not_a_member = signex_io::ActorId::opaque("not-a-member").expect("an id");
+    l.scene.app.configured_person = not_a_member;
+    let task = ctrl_s(&mut l.scene.app);
+    settle(&mut l.scene.app, task);
+
+    assert_eq!(l.scene.writes(), 0);
+    let state = &l.scene.app.document_state;
+    assert!(!state.document_saves.waits_for_bind(&l.sheet));
+    assert!(state.is_document_dirty(&l.sheet));
+    assert!(l.scene.app.document_view.error_notice.is_some(), "said");
 }
 
 /// An agent's save of a loose sheet is refused, writes nothing and binds

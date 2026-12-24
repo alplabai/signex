@@ -127,8 +127,7 @@ fn bind_loose_folder(app: &mut Signex, folder: StoreKey) -> Task<Message> {
     let owed = match release_owed_before_binding(app, &folder) {
         Ok(owed) => owed,
         Err(owed) => {
-            app.document_state.loose_bind_failed(folder);
-            return owed;
+            return Task::batch([owed, loose_bind_not_issued(app, folder)]);
         }
     };
     let issued = app.document_state.admission.issue_bind(
@@ -140,8 +139,7 @@ fn bind_loose_folder(app: &mut Signex, folder: StoreKey) -> Task<Message> {
         Ok(issued) => issued,
         Err(refused) => {
             crate::diagnostics::log_warning(format!("{folder} was not bound: {refused}"));
-            app.document_state.loose_bind_failed(folder);
-            return owed;
+            return Task::batch([owed, loose_bind_not_issued(app, folder)]);
         }
     };
     app.document_state.loose_bind_started(folder.clone());
@@ -156,6 +154,13 @@ fn bind_loose_folder(app: &mut Signex, folder: StoreKey) -> Task<Message> {
     owed.chain(bind)
 }
 
+/// The bind of the loose `folder` never ran, so no completion comes: the
+/// saves that wait for it end now, each with its card.
+fn loose_bind_not_issued(app: &mut Signex, folder: StoreKey) -> Task<Message> {
+    app.document_state.loose_bind_failed(folder);
+    app.saves_after_bind()
+}
+
 fn handle_loose_folder_bound(
     app: &mut Signex,
     folder: StoreKey,
@@ -165,9 +170,8 @@ fn handle_loose_folder_bound(
         Ok(completion) => {
             if let Some(refusal) = completion.refusal() {
                 crate::diagnostics::log_warning(format!(
-                    "{folder} cannot be bound as a store root: {refusal}. Before you edit its \
-                                     documents, keep a sheet on a local drive with Save As, and move a board \
-                                     to one."
+                    "{folder} cannot be bound as a store root: {refusal}. Saves of its documents \
+                     are refused; the card of a refused save offers Save As to another folder."
                 ));
             }
             let subject = app.window_subject();

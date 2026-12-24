@@ -91,6 +91,11 @@ impl DocumentState {
         self.admission.loose_bind_started(folder);
     }
 
+    /// A person saves into the refused loose `folder` again.
+    pub(crate) fn forget_loose_refusal(&mut self, folder: &StoreKey) {
+        self.admission.forget_loose_refusal(folder);
+    }
+
     /// The bind of the loose `folder` gave no answer, or was not issued.
     pub(crate) fn loose_bind_failed(&mut self, folder: StoreKey) {
         self.admission.loose_bind_failed(folder);

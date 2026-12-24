@@ -131,17 +131,11 @@ impl std::fmt::Display for UnboundSave {
                 "Save Project As copies the project to a folder you pick, on a local drive if \
                  this one cannot be bound, and opens the copy",
             )
-        } else if is_pcb_path(&self.sheet) {
-            (
-                "the folder",
-                "A board has no Save As: move its file to a folder on a local drive, or give this \
-                         folder write access, before you go on editing it",
-            )
         } else {
             (
                 "the folder",
                 "Save As writes it to a folder you pick, on a local drive if this one cannot \
-                         be bound",
+                 be bound, and goes on there. Or give this folder write access and save again",
             )
         };
         write!(
@@ -177,9 +171,38 @@ fn dispatch_port_save(app: &mut Signex, msg: PortSaveMsg) -> Task<Message> {
 
 fn saves_after_bind(app: &mut Signex) -> Task<Message> {
     let waiting = app.document_state.take_saves_after_bind();
-    Task::batch(
-        (waiting.into_iter()).map(|(asked, save_as_from)| run_asked(app, asked, save_as_from)),
-    )
+    Task::batch(waiting.into_iter().map(|(asked, save_as_from)| {
+        // Its folder was refused just now: run again it would ask for the
+        // same bind once more, without end.
+        match refused_loose_place(app, &asked.0, save_as_from.as_deref()) {
+            Some(place) => {
+                let refusal = unbound_refusal(app, &asked.0, &place, &asked.1);
+                report_waiting_failed(app, asked.0, &refusal);
+                Task::none()
+            }
+            None => run_asked(app, asked, save_as_from),
+        }
+    }))
+}
+
+/// Where the save of `path` lies when that is a loose folder whose bind was
+/// refused.
+fn refused_loose_place(
+    app: &Signex,
+    path: &Path,
+    save_as_from: Option<&Path>,
+) -> Option<SavePlace> {
+    let place = SavePlace::of(app, path, save_as_from);
+    let folder = folder_key(&place.folder)?;
+    let is_refused = app.document_state.admission.is_loose_refused(&folder);
+    (place.project.is_none() && is_refused).then_some(place)
+}
+
+/// The save of `path` that waited did not run: said on its card.
+fn report_waiting_failed(app: &mut Signex, path: PathBuf, error: &anyhow::Error) {
+    app.document_state
+        .store_save_failed(path, format!("{error:#}"));
+    app.report_save_failure("Failed to save active document", error);
 }
 
 impl UnboundSave {
@@ -308,8 +331,9 @@ impl SavePlace {
 }
 
 /// Whether the save of `path` waits for its folder's bind. A person's save
-/// of a loose sheet nothing bound yet asks for the bind (it starts at the
-/// end of this update); an agent's never does.
+/// of a loose sheet whose folder is not bound asks for the bind (it starts
+/// at the end of this update), also after a refusal: the person may have
+/// given access since. An agent's never does.
 fn waits_for_bind(app: &mut Signex, path: &Path, place: &SavePlace, asked_by: &Subject) -> bool {
     if let Some(project) = place.project {
         return app.agent.journal_binds_running.contains(&project);
@@ -324,11 +348,13 @@ fn waits_for_bind(app: &mut Signex, path: &Path, place: &SavePlace, asked_by: &S
     if admission.is_loose_bind_running(&folder) {
         return true;
     }
-    let is_new = !admission.loose_folders().any(|held| *held == folder);
-    if is_new {
+    let is_unbound =
+        admission.is_loose_refused(&folder) || !admission.loose_folders().any(|f| *f == folder);
+    if is_unbound {
+        app.document_state.forget_loose_refusal(&folder);
         app.want_loose_folder_of(path);
     }
-    is_new
+    is_unbound
 }
 
 /// The stamp under which `asked_by` replaces the open document's file at
@@ -573,9 +599,7 @@ pub(super) fn run_queued(app: &mut Signex, path: &Path, after: QueuedAfter) -> T
             let before = PathOpId::from_mark(mark);
             let begun = begin_again(app, queued, asked_by, Some(before));
             let task = begun.unwrap_or_else(|error| {
-                app.document_state
-                    .store_save_failed(path.to_path_buf(), format!("{error:#}"));
-                app.report_save_failure("Failed to save active document", &error);
+                report_waiting_failed(app, path.to_path_buf(), &error);
                 Task::none()
             });
             app.document_state.queued_save_handed_over(path);
@@ -635,9 +659,7 @@ fn run_asked(
         None => begin_again(app, path, asked_by, None),
     };
     begun.unwrap_or_else(|error| {
-        app.document_state
-            .store_save_failed(failed, format!("{error:#}"));
-        app.report_save_failure("Failed to save active document", &error);
+        report_waiting_failed(app, failed, &error);
         Task::none()
     })
 }
