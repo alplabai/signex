@@ -359,8 +359,8 @@ an entry with one of them as an entry it cannot read: it keeps the entry as
 written, writes it back unchanged and reports it as not checked, so nothing
 is dropped.
 
-**`snxfpt/1.4`, embedded models.** A footprint file carries the STEP
-models its footprints attach, so one file is self-contained. The optional
+**`snxfpt/1.4`, embedded models.** A footprint file carries the 3D
+models (STEP or VRML) its footprints attach, so one file is self-contained. The optional
 `[[models]]` section is written last, one entry per distinct hash, sorted by
 hash, and only for hashes a footprint in the file attaches (an entry no
 footprint uses is dropped on save):
@@ -392,6 +392,13 @@ keeps only in `step/`. `attach_step` (the editor's attach helper) embeds the
 model, but the editor's attach flow is not wired yet. Boards never embed models; their footprints read the model through
 their library reference. `signex-cli library textconv` prints a file with
 each `data` block summarised, for diffs (`docs/CLI.md`).
+
+How a model reads depends on the footprint's attached file name
+(`step_attachment.filename`), not on where its bytes are: a `.wrl` or
+`.vrml` name reads VRML, any other name STEP. An embedded model and a
+`step/<hash>.step` file follow the one rule
+(`signex_3d_model_importer::model_text`), with the same size cap, so a save
+that embeds a `step/` file reads the same model as before.
 
 ## Wire format of `.snxsch` and `.snxpcb`
 

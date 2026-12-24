@@ -15,8 +15,18 @@ pub fn load(path: &Path) -> Result<(Vec<VrmlMesh>, Vec<ParseWarning>), ModelImpo
             message: e.to_string(),
         }
     })?;
+    parse_source(&source, path)
+}
 
-    let (tokens, lines) = lexer::tokenize(&source);
+/// [`load`] for VRML97 text already in memory, such as a model a footprint
+/// file embeds. `path` only names the model in an error; nothing is read.
+/// The caller applies the size cap a file read has
+/// ([`crate::read::text_within`]).
+pub fn parse_source(
+    source: &str,
+    path: &Path,
+) -> Result<(Vec<VrmlMesh>, Vec<ParseWarning>), ModelImportError> {
+    let (tokens, lines) = lexer::tokenize(source);
 
     parser::parse(&tokens, &lines).map_err(|e| match e {
         parser::ParseError::UnexpectedEof { line } => ModelImportError::VrmlParseFailed {

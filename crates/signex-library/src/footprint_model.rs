@@ -11,11 +11,13 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+#[cfg(feature = "local-git")]
+use signex_3d_model_importer::model_text;
 use signex_3d_model_importer::placement::point_on_footprint;
 #[cfg(feature = "local-git")]
-use signex_3d_model_importer::vrml::VrmlMesh;
+use signex_3d_model_importer::read::MAX_READ_BYTES;
 #[cfg(feature = "local-git")]
-use signex_3d_model_importer::{step, vrml};
+use signex_3d_model_importer::vrml::VrmlMesh;
 use signex_drc::{BodyModel, BodyModels};
 use signex_i18n_ids::{Translatable, ids};
 use signex_types::part::FootprintSourceRef;
@@ -252,8 +254,8 @@ fn read_model(
         .first()
         .ok_or_else(|| "its footprint file holds no footprint".to_string())?;
     if let Some(attachment) = footprint.step_attachment.as_ref() {
-        let meshes = match envelope.step_model(footprint).map_err(|e| e.to_string())? {
-            Some(bytes) => step_meshes(&bytes)?,
+        let meshes = match embedded_model_meshes(&envelope, footprint)? {
+            Some(meshes) => meshes,
             None => {
                 let path = legacy_model_path(&attachment.content_hash, file)?;
                 allowed(&path)?;
@@ -289,32 +291,40 @@ fn legacy_model_path(hash: &str, file: &Path) -> Result<PathBuf, String> {
     Ok(dir.join("step").join(format!("{hash}.step")))
 }
 
-/// The meshes of the model at `path`, in the file's own units (taken as mm).
-/// `name` is the file's name as the user attached it: a `.wrl` or `.vrml`
-/// name reads VRML, any other STEP, since the library stores every
-/// attachment under its content hash.
+/// The meshes of the model `footprint` attaches, from the copy `file`
+/// embeds (#3107), read as a side file of the same name reads: VRML or
+/// STEP by that name, under the importer's size cap. `Ok(None)` when it
+/// attaches none or `file` does not embed it.
+#[cfg(feature = "local-git")]
+pub fn embedded_model_meshes(
+    file: &crate::FootprintFile,
+    footprint: &crate::Footprint,
+) -> Result<Option<Vec<ModelMesh>>, String> {
+    let Some(attachment) = footprint.step_attachment.as_ref() else {
+        return Ok(None);
+    };
+    let Some(bytes) = file.step_model(footprint).map_err(|e| e.to_string())? else {
+        return Ok(None);
+    };
+    model_meshes(&bytes, &attachment.filename, MAX_READ_BYTES).map(Some)
+}
+
+/// The meshes of the model in the side file at `path` (a library written
+/// before #3107 keeps it in `step/`), attached as `name`: read by the same
+/// rule and cap as an embedded one ([`model_text`]).
 #[cfg(feature = "local-git")]
 fn model_file_meshes(path: &Path, name: &str) -> Result<Vec<ModelMesh>, String> {
-    let extension = Path::new(name)
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(str::to_ascii_lowercase)
-        .unwrap_or_default();
-    let meshes = match extension.as_str() {
-        "wrl" | "vrml" => vrml::load(path).map(|(meshes, _warnings)| meshes),
-        _ => step::load(path).map(|result| result.meshes),
-    }
-    .map_err(|e| e.to_string())?;
+    let meshes = model_text::load_by_name(path, Path::new(name)).map_err(|e| e.to_string())?;
     Ok(meshes.into_iter().filter_map(model_mesh).collect())
 }
 
-/// The meshes of a STEP model held in memory: one a footprint file embeds
-/// (#3107). Embedded models are STEP only.
+/// The meshes of a model's `bytes` attached as `name`, in its own units
+/// (taken as mm); over `max` bytes it is refused ([`model_text`]).
 #[cfg(feature = "local-git")]
-fn step_meshes(bytes: &[u8]) -> Result<Vec<ModelMesh>, String> {
-    let source = std::str::from_utf8(bytes).map_err(|e| format!("not STEP text: {e}"))?;
-    let result = step::p21::parse_to_meshes(source).map_err(|e| e.to_string())?;
-    Ok(result.meshes.into_iter().filter_map(model_mesh).collect())
+fn model_meshes(bytes: &[u8], name: &str, max: u64) -> Result<Vec<ModelMesh>, String> {
+    let name = Path::new(name);
+    let meshes = model_text::meshes_by_name(bytes, name, name, max).map_err(|e| e.to_string())?;
+    Ok(meshes.into_iter().filter_map(model_mesh).collect())
 }
 
 #[cfg(feature = "local-git")]

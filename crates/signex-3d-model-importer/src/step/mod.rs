@@ -14,8 +14,15 @@ pub fn load(path: &Path) -> Result<StepMeshResult, ModelImportError> {
             message: e.to_string(),
         }
     })?;
+    parse_source(&source, path)
+}
 
-    p21::parse_to_meshes(&source).map_err(|err| match err {
+/// [`load`] for STEP text already in memory, such as a model a footprint
+/// file embeds. `path` only names the model in an error; nothing is read.
+/// The caller applies the size cap a file read has
+/// ([`crate::read::text_within`]).
+pub fn parse_source(source: &str, path: &Path) -> Result<StepMeshResult, ModelImportError> {
+    p21::parse_to_meshes(source).map_err(|err| match err {
         p21::ParseError::DataSectionMissing => ModelImportError::StepParseFailed {
             path: path.to_path_buf(),
             line: 1,
