@@ -10,6 +10,9 @@ repository.workspace = true
 [dependencies]
 pcb-geom = { path = "../pcb-geom" }
 signex-bom = { path = "../signex-bom" }
+# The fabrication notes name each footprint that still has an old mirrored
+# stock land, as DRC finds it (#4244).
+signex-drc = { workspace = true }
 # The ERC report's rows and waivers are built from a run's own findings and
 # the shared decisions of `report_facts` (#1304).
 signex-erc = { path = "../signex-erc" }

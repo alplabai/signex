@@ -468,12 +468,18 @@ or turned by hand is still named, since the places of the numbers are what
 make the land mirrored; a pad moved, added, removed or renumbered is not,
 nor is a copy given another name. The note is a caution, so the run stays
 clean and Validate passes. It reads: "DRC: footprint U1 has the mirrored
-stock land SOIC-8, footprint version 0.0.1. For a part from the Stock
-library, tick its row in Update PCB and execute. A part without a library
-reference: replace its footprint by hand. A copy in your own library is
-still mirrored: redraw it there, then replace the footprint." DRC does not
-find a copy given another name, or a land whose pads were moved by hand:
-check those by eye.
+stock land SOIC-8, footprint version 0.0.1: the part's pins land on the
+wrong pads. For a part from the Stock library, tick its row in Update PCB
+and execute. A part without a library reference: replace its footprint by
+hand. A copy in your own library is still mirrored: redraw it there, then
+replace the footprint. A routed board needs rerouting after the
+replacement, then a new DRC run." Run DRC's Messages keep the whole line.
+The DRC panel shows the same words as a warning notice for each such
+footprint and never says "No violations." while one is there. File ▸
+Fabrication Outputs, an Export Job and `signex-batch outjob` still write
+every file, and list the same words as a note for each such footprint. DRC
+does not find a copy given another name, or a land whose pads were moved by
+hand: check those by eye.
 See `docs/architecture/pcb-drc.md`, "Old mirrored stock lands".
 
 `regression::stock_land_orientation` checks every stock land with more than
