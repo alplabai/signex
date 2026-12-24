@@ -77,10 +77,24 @@ impl Polygon {
 
     /// Whether `other` has the same outer ring and the same holes as this
     /// polygon, each ring from any start vertex and in either winding.
+    /// A hole is looked for only among the holes of its [`ring_key`], so a
+    /// hatched fill's many holes are matched without comparing each pair.
     fn has_rings_of(&self, other: &Polygon) -> bool {
-        same_ring(&self.outer, &other.outer)
-            && self.holes.len() == other.holes.len()
-            && (self.holes.iter()).all(|hole| other.holes.iter().any(|h| same_ring(hole, h)))
+        if !same_ring(&self.outer, &other.outer) || self.holes.len() != other.holes.len() {
+            return false;
+        }
+        let mut keyed: Vec<(RingKey, usize)> = (other.holes.iter().enumerate())
+            .map(|(i, hole)| (ring_key(hole), i))
+            .collect();
+        keyed.sort_unstable();
+        self.holes.iter().all(|hole| {
+            let key = ring_key(hole);
+            let from = keyed.partition_point(|(k, _)| *k < key);
+            keyed[from..]
+                .iter()
+                .take_while(|(k, _)| *k == key)
+                .any(|&(_, i)| same_ring(hole, &other.holes[i]))
+        })
     }
 
     fn from_shape(shape: IntShape<i64>) -> Self {
@@ -100,6 +114,14 @@ pub fn twice_signed_area(ring: &[PointNm]) -> i128 {
     (0..ring.len())
         .map(|i| ring[i].cross(ring[(i + 1) % ring.len()]))
         .sum()
+}
+
+/// A ring's corner count and smallest corner: two rings [`same_ring`]
+/// calls one always share it.
+type RingKey = (usize, Option<PointNm>);
+
+fn ring_key(ring: &[PointNm]) -> RingKey {
+    (ring.len(), ring.iter().min().copied())
 }
 
 /// Whether `a` and `b` are one ring: the same vertices in the same cyclic
@@ -128,17 +150,39 @@ pub fn union(a: &[Polygon], b: &[Polygon]) -> Vec<Polygon> {
     overlay(a, b, OverlayRule::Union)
 }
 
-/// The copper `polygons` hold under the non-zero rule, as [`union`] gives
-/// it, so a self-crossing outline comes back as the outline of all it
-/// encloses (#4155) and an area with no copper comes back empty. One
-/// polygon the union gives back ring for ring (any start vertex, either
-/// winding) is returned as drawn, its vertex order kept.
+/// The copper `polygons` hold: each polygon's own area, then the union
+/// of them all (#4155). A self-crossing outline comes back as the outline
+/// of all it encloses and an area with no copper comes back empty. One
+/// polygon whose area has the same rings (any start vertex, either
+/// winding) is returned as drawn, its vertex order kept; one with repeated
+/// or collinear corners comes back without them.
 pub fn normalised(polygons: Vec<Polygon>) -> Vec<Polygon> {
-    let united = union(&polygons, &[]);
+    let areas: Vec<Polygon> = polygons.iter().flat_map(area_of).collect();
+    let united = match polygons.as_slice() {
+        [_] => areas,
+        _ => union(&areas, &[]),
+    };
     match (polygons.as_slice(), united.as_slice()) {
         ([drawn], [one]) if drawn.has_rings_of(one) => polygons,
         _ => united,
     }
+}
+
+/// The copper one polygon holds: all its outer ring encloses under the
+/// non-zero rule, less all its holes enclose, each ring taken as an outer
+/// ring on its own. The engine winds a ring by its total area, so in an
+/// uneven self-crossing ring the smaller lobe counts -1: kept with the
+/// polygon's holes or with other polygons, a hole there would sum to -2
+/// and fill, another polygon over it to 0 and leave it bare.
+fn area_of(polygon: &Polygon) -> Vec<Polygon> {
+    let outer = union(&[Polygon::new(polygon.outer.clone(), Vec::new())], &[]);
+    if polygon.holes.is_empty() {
+        return outer;
+    }
+    let holes: Vec<Polygon> = (polygon.holes.iter())
+        .map(|hole| Polygon::new(hole.clone(), Vec::new()))
+        .collect();
+    difference(&outer, &holes)
 }
 
 /// Every point in `a` and not inside `b`.
