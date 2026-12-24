@@ -144,6 +144,10 @@ fab-outputs-note-pocket-image = The { $side ->
     [top] top
    *[bottom] bottom
 } pockets are left out of the Gerber files: the Gerber layer list does not name { $layer }. Add { $layer } to the list to write the pocket image.
+# A footprint that still has a stock land drawn mirrored before 0.0.2
+# (#4244): the files are written as the board is, in the words of the DRC
+# caution.
+fab-outputs-note-stale-stock-land = Footprint { $designator } { drc-note-stale-stock-land-detail }
 # What the STEP model leaves out (#2489): holes that meet a hole cut
 # before them, and cutouts that cross the board outline (#3320).
 fab-outputs-note-holes = { $count ->

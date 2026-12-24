@@ -81,6 +81,9 @@ pub struct DrcPanel {
     /// The run skipped the board-edge check: an outline point did not
     /// convert (#3764).
     pub edge_unchecked: bool,
+    /// Footprints that still have a stock land drawn mirrored before 0.0.2
+    /// (#4244): a warning notice each, never "No violations.".
+    pub stale_stock_lands: Vec<signex_drc::StaleStockLand>,
     pub rows: Vec<DrcRow>,
     /// Violations past [`MAX_ROWS`].
     pub hidden: usize,

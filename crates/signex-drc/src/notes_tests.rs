@@ -137,11 +137,13 @@ fn a_skipped_library_names_the_library_and_why() {
 fn an_old_mirrored_stock_land_names_the_footprint_and_the_land() {
     assert_eq!(
         en_us(notes::stale_stock_land("U3", "SOIC-8")),
-        "DRC: footprint U3 has the mirrored stock land SOIC-8, footprint version 0.0.1. \
+        "DRC: footprint U3 has the mirrored stock land SOIC-8, footprint version 0.0.1: \
+         the part's pins land on the wrong pads. \
          For a part from the Stock library, tick its row in Update PCB and execute. \
          A part without a library reference: replace its footprint by hand. \
          A copy in your own library is still mirrored: redraw it there, \
-         then replace the footprint."
+         then replace the footprint. \
+         A routed board needs rerouting after the replacement, then a new DRC run."
     );
 }
 

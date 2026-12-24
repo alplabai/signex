@@ -131,6 +131,11 @@ pub fn note_message(note: &FabNote) -> FabMessage {
                 .arg("side", side)
                 .arg("layer", layer)
         }
+        FabNote::StaleStockLand { designator, land } => {
+            FabMessage::new(ids::FAB_OUTPUTS_NOTE_STALE_STOCK_LAND)
+                .arg("designator", designator.as_str())
+                .arg("land", *land)
+        }
     }
 }
 

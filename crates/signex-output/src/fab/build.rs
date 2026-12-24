@@ -10,6 +10,7 @@ use signex_types::pcb::PcbBoard;
 use signex_types::project::{FabOutputKinds, is_base_variant};
 
 use super::messages::{FabMessage, panel_refused_message, refused_message};
+use super::notes::stale_stock_land_notes;
 use super::{FabError, FabExtras, FabFileKind, FabNote, FabOptions, OdbForm, check_job, generate};
 
 /// One made file: its name in the output folder (`/`-separated for the
@@ -68,6 +69,8 @@ pub struct Built {
 /// are checked even when no fabrication file is chosen, so a caller that
 /// goes on to make documents from [`Built::board`] has a checked board.
 pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built, BuildProblem> {
+    // Named on the board itself, once, not on each panel copy (#4244).
+    let stale_lands = stale_stock_land_notes(&board);
     let board = fab_board(board, request.whole_panel)?;
     let name = check_job(&board, request.name)
         .map_err(BuildProblem::Refused)?
@@ -79,7 +82,9 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
             gerber_settings: request.gerber.clone(),
             ..fab_options(request.kinds, &name)
         };
-        fab_files(&board, &options, &mut files).map_err(BuildProblem::Refused)?
+        let mut notes = fab_files(&board, &options, &mut files).map_err(BuildProblem::Refused)?;
+        notes.extend(stale_lands);
+        notes
     } else {
         Vec::new()
     };

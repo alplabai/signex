@@ -453,8 +453,9 @@ fn see_messages<'a>(ctx: &'a PanelContext, words: Localized) -> Element<'a, Pane
 }
 
 /// The notices, stacked above the filters: rules not applied, rule text
-/// unparsed, keepouts, the board edge or items not checked, stale (with
-/// Run DRC), the default clearance, and a clean board.
+/// unparsed, keepouts, the board edge, old mirrored stock lands (#4244) or
+/// items not checked, stale (with Run DRC), the default clearance, and a
+/// clean board.
 fn notices<'a>(
     ctx: &'a PanelContext,
     drc: &DrcPanel,
@@ -479,6 +480,19 @@ fn notices<'a>(
     if drc.edge_unchecked {
         let words = t!(i18n, ids::DRC_PANEL_EDGE_NOT_CHECKED);
         col = col.push(see_messages(ctx, words));
+    }
+    for stale in &drc.stale_stock_lands {
+        let words = t!(
+            i18n, ids::DRC_PANEL_STALE_STOCK_LAND,
+            "designator" => stale.designator.as_str(),
+            "land" => stale.land,
+        );
+        col = col.push(banner(
+            Tone::Warn,
+            notice(words, None, tokens),
+            None,
+            tokens,
+        ));
     }
     if drc.skipped > 0 {
         let words = t!(i18n, ids::DRC_SKIPPED, "count" => drc.skipped);
@@ -506,7 +520,12 @@ fn notices<'a>(
     if let Some(note) = default_clearance(ctx, drc) {
         col = col.push(note);
     }
-    if drc.rows.is_empty() && drc.skipped == 0 && drc.skipped_keepouts == 0 && !drc.edge_unchecked {
+    if drc.rows.is_empty()
+        && drc.skipped == 0
+        && drc.skipped_keepouts == 0
+        && !drc.edge_unchecked
+        && drc.stale_stock_lands.is_empty()
+    {
         col = col.push(banner(
             Tone::Ok,
             notice(t!(i18n, ids::DRC_CLEAN), None, tokens),

@@ -76,11 +76,13 @@ fn assert_cautioned(name: &str) {
     assert_eq!(
         said,
         [format!(
-            "DRC: footprint U1 has the mirrored stock land {name}, footprint version 0.0.1. \
+            "DRC: footprint U1 has the mirrored stock land {name}, footprint version 0.0.1: \
+             the part's pins land on the wrong pads. \
              For a part from the Stock library, tick its row in Update PCB and execute. \
              A part without a library reference: replace its footprint by hand. \
              A copy in your own library is still mirrored: redraw it there, \
-             then replace the footprint."
+             then replace the footprint. \
+             A routed board needs rerouting after the replacement, then a new DRC run."
         )],
         "{name}"
     );

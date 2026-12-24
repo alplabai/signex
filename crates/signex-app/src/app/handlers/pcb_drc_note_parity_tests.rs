@@ -197,6 +197,13 @@ fn run_drc_and_check_drc_name_an_old_mirrored_stock_land() {
     // serialised, and this board's rules already make the run incomplete):
     // signex-drc's
     // `an_old_land_caution_leaves_the_run_clean_and_validate_passing` pins it.
-    let shown = logged[0].1.trim_end_matches("...");
-    assert!(warnings[0].starts_with(shown), "{report}");
+    // Messages keeps the whole line past its length cap: the advice for a
+    // part without a library reference, an own copy and a routed board too.
+    assert_eq!(logged[0].1, warnings[0], "{report}");
+    assert!(
+        (logged[0].1).ends_with(
+            "A routed board needs rerouting after the replacement, then a new DRC run."
+        ),
+        "{logged:?}"
+    );
 }

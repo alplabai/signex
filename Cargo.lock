@@ -7027,6 +7027,7 @@ dependencies = [
  "serde",
  "serde_json",
  "signex-bom",
+ "signex-drc",
  "signex-erc",
  "signex-i18n-ids",
  "signex-net",

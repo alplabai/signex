@@ -565,15 +565,25 @@ from the 0.0.1 files.
 Each is listed in `DrcReport::stale_stock_lands` and is a caution
 (`NoteLevel::Caution`), not a gap: `is_clean()` stays true, the check report
 (Validate in the app and headless, `check_drc`) lists `DRC: footprint
-<designator> has the mirrored stock land <land>, footprint version 0.0.1.
-For a part from the Stock library, ...` in `warnings` without making the
-run incomplete (it never sets `check_drc`'s `incomplete` by itself),
+<designator> has the mirrored stock land <land>, footprint version 0.0.1:
+the part's pins land on the wrong pads. ...` in `warnings` without making
+the run incomplete (it never sets `check_drc`'s `incomplete` by itself),
 Validate counts it as a warning and passes, and Run DRC's Messages say the
-same line as a warning, on a clean run too. A part from the Stock library
-is fixed by ticking its Update PCB row and executing; a part without a
-library reference is replaced by hand; a copy in the user's own library
-keeps the mirrored pads and is redrawn there before the footprint is
-replaced (`docs/STOCK_LIBRARY.md`).
+same line as a warning, whole (`log_worded_warning`, past the 160-byte
+cap), on a clean run too. The DRC panel shows a warning notice for each
+such footprint in the same words (`drc-panel-stale-stock-land`) and no "No
+violations." banner while one is there. A part from the Stock library is
+fixed by ticking its Update PCB row and executing; a part without a library
+reference is replaced by hand; a copy in the user's own library keeps the
+mirrored pads and is redrawn there before the footprint is replaced
+(`docs/STOCK_LIBRARY.md`). A routed board is rerouted after the
+replacement and checked again. The three texts share one catalog entry,
+`drc-note-stale-stock-land-detail`.
+
+The fabrication outputs (`signex_output::fab::build_files`: File ▸
+Fabrication Outputs, an Export Job, `signex-batch outjob`) still write
+every file of such a board, and carry a `FabNote::StaleStockLand` for each
+footprint, named on the board itself, not on each panel copy.
 
 ## Not checked yet
 

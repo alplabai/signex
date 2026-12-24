@@ -305,6 +305,54 @@ fn an_unchecked_board_edge_is_said_and_never_shown_clean() {
     );
 }
 
+/// #4244: a run whose only remark is a footprint that still has an old
+/// mirrored stock land stays clean, but the panel warns about the footprint
+/// in the caution's words and never says "No violations.".
+#[test]
+fn an_old_mirrored_stock_land_is_a_notice_and_never_shown_clean() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir);
+    let revision = app.board_revision(&path);
+    let drc = &mut app.document_state.pcb_drc;
+    let generation = drc.begin(crate::app::state::DrcInput {
+        path,
+        revision,
+        net_classes: Vec::new(),
+    });
+    let report = signex_drc::DrcReport {
+        rules: signex_drc::DrcRules::new(200_000),
+        violations: Vec::new(),
+        skipped: Vec::new(),
+        skipped_keepouts: Vec::new(),
+        skipped_drawings: Vec::new(),
+        edge_unchecked: None,
+        stale_stock_lands: vec![signex_drc::StaleStockLand {
+            footprint: Uuid::from_u128(0x4244),
+            designator: "Q1".into(),
+            land: "SOT-23",
+        }],
+    };
+    assert!(report.is_clean());
+    assert!(drc.finish(
+        generation,
+        report,
+        std::collections::BTreeMap::new(),
+        std::time::SystemTime::now()
+    ));
+    app.refresh_panel_ctx();
+
+    let texts = panel_texts(&app);
+    assert!(!texts.iter().any(|t| t == "No violations."), "{texts:?}");
+    let notice = "Footprint Q1 has the mirrored stock land SOT-23, footprint version 0.0.1: \
+                  the part's pins land on the wrong pads. \
+                  For a part from the Stock library, tick its row in Update PCB and execute. \
+                  A part without a library reference: replace its footprint by hand. \
+                  A copy in your own library is still mirrored: redraw it there, \
+                  then replace the footprint. \
+                  A routed board needs rerouting after the replacement, then a new DRC run.";
+    assert!(texts.iter().any(|t| t == notice), "{texts:?}");
+}
+
 /// The same pick through the command an agent runs answers with what it
 /// selected; an unknown id is refused with the reason.
 #[test]

@@ -11,6 +11,7 @@ use signex_app::app::{
 use signex_app::diagnostics;
 use signex_app::keymap::AppCommandId;
 use signex_app::menu_bar::MenuMessage;
+use signex_i18n::RenderTranslatable as _;
 use signex_output::fab::{FabError, FabNote};
 use signex_types::format::SnxPcb;
 use signex_types::pcb::{Footprint, Pad, PadShape, PadType, PcbBoard, Point, Zone};
@@ -243,6 +244,72 @@ fn a_board_without_an_outline_says_why_and_writes_nothing() {
         Some(Err(FabProblem::Refused(FabError::NoOutline)))
     );
     assert!(!out.exists(), "nothing is written");
+}
+
+/// #4244: a board with a footprint that still has the SOT-23 stock land
+/// drawn mirrored before 0.0.2 is still written, every file, and the
+/// outcome carries a note naming the footprint in the DRC caution's words.
+#[test]
+fn an_old_mirrored_stock_land_is_noted_and_the_files_are_still_written() {
+    let mut with_old_land = board(true);
+    let old_pad = |n: u128, x: f64, y: f64| Pad {
+        uuid: Uuid::from_u128(0x4244_0000 + n),
+        position: Point::new(x, y),
+        ..pad(n, x)
+    };
+    let mut q1 = with_old_land.footprints[0].clone();
+    q1.uuid = Uuid::from_u128(0x4244);
+    q1.reference = "Q1".into();
+    q1.value = "BC817".into();
+    q1.footprint_id = "SOT-23".into();
+    q1.position = Point::new(14.0, 5.0);
+    q1.pads = vec![
+        old_pad(1, -0.95, -1.0),
+        old_pad(2, 0.95, -1.0),
+        old_pad(3, 0.0, 1.0),
+    ];
+    with_old_land.footprints.push(q1);
+    let mut f = open(with_old_land);
+    menu_row(&mut f.app);
+    let out = f.tmp.path().join("old-land-out");
+    send(
+        &mut f.app,
+        fab(FabOutputsMsg::FolderPicked(Some(out.clone()))),
+    );
+    send(&mut f.app, fab(FabOutputsMsg::GenerateRequested));
+    let state = f.app.ui_state.fab_outputs.as_ref().expect("the dialog");
+    let note = FabNote::StaleStockLand {
+        designator: "Q1".into(),
+        land: "SOT-23",
+    };
+    assert_eq!(state.notes(), [note.clone()].as_slice());
+    let written = match &state.outcome {
+        Some(Ok(written)) => written.clone(),
+        other => panic!("written, not {other:?}"),
+    };
+    assert!(
+        written
+            .files
+            .contains(&"board-copper-l1-top.gbr".to_string()),
+        "{:?}",
+        written.files
+    );
+    for name in &written.files {
+        assert!(out.join(name).is_file(), "{name} is on disk");
+    }
+    let said = signex_output::fab::note_message(&note)
+        .to_translatable()
+        .render_en_us();
+    assert_eq!(
+        said,
+        "Footprint Q1 has the mirrored stock land SOT-23, footprint version 0.0.1: \
+         the part's pins land on the wrong pads. \
+         For a part from the Stock library, tick its row in Update PCB and execute. \
+         A part without a library reference: replace its footprint by hand. \
+         A copy in your own library is still mirrored: redraw it there, \
+         then replace the footprint. \
+         A routed board needs rerouting after the replacement, then a new DRC run."
+    );
 }
 
 #[test]

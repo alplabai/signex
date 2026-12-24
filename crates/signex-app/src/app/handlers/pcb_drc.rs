@@ -285,6 +285,7 @@ impl Signex {
         panel.skipped = report.skipped.len() + report.skipped_drawings.len();
         panel.skipped_keepouts = report.skipped_keepouts.len();
         panel.edge_unchecked = report.edge_unchecked.is_some();
+        panel.stale_stock_lands = report.stale_stock_lands.clone();
         panel.hidden = report.violations.len().saturating_sub(max_rows);
         // Net 0 is no net: left empty for the panel to word.
         let name = |net: u32| match net {
@@ -490,9 +491,12 @@ fn log_report(
     if let Some(note) = findings::default_clearance_note(&report.rules) {
         crate::diagnostics::log_info(note.render_en_us());
     }
-    // A caution (#4244): said on a clean run too.
+    // A caution (#4244): said on a clean run too, kept whole past the
+    // Messages length cap so its advice is not cut off.
     for stale in &report.stale_stock_lands {
-        crate::diagnostics::log_warning(findings::stale_stock_land_caution(stale).render_en_us());
+        crate::diagnostics::log_worded_warning(
+            findings::stale_stock_land_caution(stale).render_en_us(),
+        );
     }
     let unapplied = report.rules.rules_not_applied + report.rules.texts_not_applied > 0;
     if report.is_clean() && !unapplied {
