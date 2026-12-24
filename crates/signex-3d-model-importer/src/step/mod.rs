@@ -1,5 +1,6 @@
 mod holes;
 pub mod p21;
+mod units;
 #[cfg(test)]
 mod units_tests;
 
@@ -37,6 +38,20 @@ pub fn load(path: &Path) -> Result<StepMeshResult, ModelImportError> {
             path: path.to_path_buf(),
             line: 1,
             reason: "no tessellatable faces found".to_owned(),
+        },
+        p21::ParseError::LengthUnitsDisagree {
+            line,
+            first,
+            second,
+        } => ModelImportError::StepParseFailed {
+            path: path.to_path_buf(),
+            line,
+            reason: format!("faces are given in two length units ({first} and {second}); not read"),
+        },
+        p21::ParseError::UnknownLengthUnit { line, name } => ModelImportError::StepParseFailed {
+            path: path.to_path_buf(),
+            line,
+            reason: format!("unknown length unit {name}; not read"),
         },
     })
 }

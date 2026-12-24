@@ -652,6 +652,15 @@ model section shows its file name and the start of its SHA-256; **Attach
 STEP…** then replaces it, and **Remove** takes it off the footprint, again one
 undo step.
 
+A STEP model is read in the length unit its file declares (mm, cm, m, inch
+and other SI or converted lengths), so a model written in inches or metres is
+drawn, and measured for the DRC height check, at its true size. A model whose
+parts use different units has each part read in its own unit. A file without
+a length unit is read as mm. A file that gives one face in two different
+units, or uses a length unit Signex cannot read, is not read, and the
+Messages panel names the unit; like any model that cannot be read, DRC then
+measures the part by its stored height.
+
 ## 5. Place a symbol
 
 A symbol is a part on the sheet: a resistor, a connector, a chip. Symbols come
