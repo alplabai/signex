@@ -779,14 +779,15 @@ the part's frame, then the assembly's. Which representation is the
 assembly's comes from the product structure (the
 `CONTEXT_DEPENDENT_SHAPE_REPRESENTATION`, its `NEXT_ASSEMBLY_USAGE_OCCURRENCE`
 and the `SHAPE_DEFINITION_REPRESENTATION`s of both product definitions), so
-a relationship that lists the assembly's first places the same. Every
-relationship its usage does not decide takes one order for the whole file
-(an exporter writes them all alike): the order most usage-decided ones
-have, else the side most multi-part representations (several distinct
-partners) are listed on; if nothing tells, the part's is taken to be listed
-first, with a warning. Each item belongs to the representation listed at its position,
-unless the items show otherwise, and its location takes that
-representation's length unit. Representations tied by a relationship
+a relationship that lists the assembly's first places the same. A
+relationship its usage does not decide takes the order most usage-decided
+ones in the file have (an exporter writes them all alike); with none, the
+standard order holds, the part's listed first, and nothing is guessed from
+the shape of the graph. Each item belongs to the representation listed at
+its position; when the items fit only the other way round, a decided
+relationship takes the items where they are, and an undecided one takes
+the side of the first item as the part's. An item's location takes the
+length unit of the representation that holds it. Representations tied by a relationship
 without a transformation share one frame. Nested assemblies compose outer
 after inner, from every assembly no placement places. A part is drawn once
 per placement path (copies at the same transform drawn once). A placement

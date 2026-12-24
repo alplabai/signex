@@ -676,7 +676,10 @@ first one.
 A STEP model built as an assembly (a connector exported as a housing, pins
 and a shell, say) is drawn with each part where the assembly places it,
 turned and moved as the file says, once for every time the assembly uses it,
-and assemblies inside assemblies are followed. A model you turned or moved by
+and assemblies inside assemblies are followed. A file that does not record
+which side of a placement is the assembly is read the way the STEP
+standard writes it, or the way the file's other placements are written. A
+model you turned or moved by
 hand to make up for parts that earlier versions drew in the wrong place now
 needs that correction taken off. The heights and outlines DRC takes from
 such a model can change with it. When a placement cannot be read (it names

@@ -152,23 +152,17 @@ impl Reader<'_> {
                 (g1, g2, by_product)
             })
             .collect();
-        let (orders, unknown) = assembly_first(&pairs);
-        if unknown > 0 {
-            warnings.push_with(|| {
-                format!(
-                    "ASSEMBLY ({unknown} placements name no assembly usage and their order \
-                     cannot be told; the first representation is taken as the part's)"
-                )
-            });
-        }
-        for ((id, rep_1, rep_2, operator), reversed) in relations.into_iter().zip(orders) {
+        let orders = assembly_first(&pairs);
+        for ((id, rep_1, rep_2, operator), order) in relations.into_iter().zip(orders) {
+            let reversed = order == Some(true);
             let (child, parent) = if reversed {
                 (rep_2, rep_1)
             } else {
                 (rep_1, rep_2)
             };
-            if let Err(why) = self.add_relationship(id, child, parent, operator, reversed) {
-                self.warn_unread(warnings, child, id, &why);
+            let (decided, rel) = (order.is_some(), (id, operator));
+            if let Err((why, part)) = self.add_relationship(rel, child, parent, reversed, decided) {
+                self.warn_unread(warnings, part, id, &why);
             }
         }
     }
@@ -189,20 +183,54 @@ impl Reader<'_> {
         None
     }
 
+    /// Adds the edge of the relationship `(id, operator)`; on failure, why
+    /// and the part it was meant to place.
     fn add_relationship(
         &mut self,
-        id: u32,
-        child: u32,
-        parent: u32,
-        operator: Option<u32>,
+        (id, operator): (u32, Option<u32>),
+        mut child: u32,
+        mut parent: u32,
         reversed: bool,
-    ) -> Result<(), String> {
+        decided: bool,
+    ) -> Result<(), (String, u32)> {
         for rep in [child, parent] {
             if !self.items.contains_key(&rep) {
-                return Err(format!("#{rep} is not a shape representation in the file"));
+                let why = format!("#{rep} is not a shape representation in the file");
+                return Err((why, child));
+            }
+        }
+        let (item_1, item_2) = match self.items_of(operator) {
+            Ok(items) => items,
+            Err(why) => {
+                self.graph.meant.insert(self.root(child));
+                return Err((why, child));
+            }
+        };
+        // Each item sits in the representation at its own position, so a
+        // reversed relationship reverses them too. When the items say
+        // otherwise they are followed: in a relationship whose order no
+        // usage decided, the part is the side of the first item.
+        let (mut of_child, mut of_parent) = if reversed {
+            (item_2, item_1)
+        } else {
+            (item_1, item_2)
+        };
+        let fits =
+            |c: u32, p: u32, child: u32, parent: u32| self.holds(child, c) && self.holds(parent, p);
+        if !fits(of_child, of_parent, child, parent) && fits(of_parent, of_child, child, parent) {
+            if decided {
+                std::mem::swap(&mut of_child, &mut of_parent);
+            } else {
+                std::mem::swap(&mut child, &mut parent);
             }
         }
         self.graph.meant.insert(self.root(child));
+        self.place_edge(id, (child, of_child), (parent, of_parent))
+            .map_err(|why| (why, child))
+    }
+
+    /// The two items of the transformation `operator`.
+    fn items_of(&self, operator: Option<u32>) -> Result<(u32, u32), String> {
         let operator = operator.ok_or_else(|| "it names no transformation".to_owned())?;
         let op = self
             .entities
@@ -211,22 +239,20 @@ impl Reader<'_> {
         if op.kind != "ITEM_DEFINED_TRANSFORMATION" {
             return Err(format!("transformation #{operator} is not item defined"));
         }
-        let (item_1, item_2) = match parse_refs(&op.params)[..] {
-            [a, b, ..] => (a, b),
-            _ => return Err(format!("transformation #{operator} lacks an item")),
-        };
-        // Each item sits in the representation at its own position, so a
-        // reversed relationship reverses them too; when the items say
-        // otherwise, the items are followed.
-        let (mut of_child, mut of_parent) = if reversed {
-            (item_2, item_1)
-        } else {
-            (item_1, item_2)
-        };
-        let fits = |c: u32, p: u32| self.holds(child, c) && self.holds(parent, p);
-        if !fits(of_child, of_parent) && fits(of_parent, of_child) {
-            std::mem::swap(&mut of_child, &mut of_parent);
+        match parse_refs(&op.params)[..] {
+            [a, b, ..] => Ok((a, b)),
+            _ => Err(format!("transformation #{operator} lacks an item")),
         }
+    }
+
+    /// Adds the edge placing `child` (its item `of_child`) at `of_parent`
+    /// of `parent`, for the relationship `id`.
+    fn place_edge(
+        &mut self,
+        id: u32,
+        (child, of_child): (u32, u32),
+        (parent, of_parent): (u32, u32),
+    ) -> Result<(), String> {
         let from_mm = self.factor(self.holder(child, of_child))?;
         let onto_mm = self.factor(self.holder(parent, of_parent))?;
         let from = placement(self.entities, of_child, from_mm)?;

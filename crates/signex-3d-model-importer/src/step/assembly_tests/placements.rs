@@ -9,8 +9,8 @@ use crate::step::units_tests::{BOX, INCH, context};
 
 /// The root lists itself first in both relationships, but each
 /// transformation names the part's placement first, and no usage tells
-/// the order: the root holds two parts, so it is the assembly, and the
-/// items are taken where they are. The inch part keeps its own unit.
+/// the order: the items fit only the other way round, so the part is the
+/// side of the first item. The inch part keeps its own unit.
 #[test]
 fn a_reversed_relationship_with_the_part_item_first_and_no_usage() {
     let mut body = context(2000, INCH);
@@ -39,10 +39,10 @@ fn a_reversed_relationship_with_the_part_item_first_and_no_usage() {
     );
 }
 
-/// One relationship and no usage: nothing tells which side is the
-/// assembly's. The part's is taken to be first, and the report says so.
+/// One relationship and no usage: the standard order holds (the part's
+/// first), without a report.
 #[test]
-fn a_relationship_whose_order_nothing_tells_is_reported() {
+fn a_relationship_without_usage_takes_the_standard_order() {
     let src = one_part_with(
         at([0.0; 3]),
         turned([10.0, 0.0, 0.0]),
@@ -51,11 +51,50 @@ fn a_relationship_whose_order_nothing_tells_is_reported() {
     );
     let result = read(&src);
     assert!(
-        warned(&result, "1 placements name no assembly usage"),
+        !warned(&result, "ASSEMBLY"),
         "{:?}",
         result.unsupported_entities
     );
     assert_bounds(bounds(&result), [[8.0, 0.0, 0.0], [10.0, 1.0, 3.0]]);
+}
+
+/// No usage, part first throughout. The root places four rows at y 0, 10,
+/// 20 and 30; rows 1 and 2 each place the pin P, rows 3 and 4 the pin Q
+/// (both pins at x 0 in their row). Each pin is drawn once per row.
+#[test]
+fn pins_shared_by_rows_are_placed_in_each_row() {
+    let mut body = box_part(100, 1000, MM, at([0.0; 3]));
+    body += &box_part(200, 1000, MM, at([0.0; 3]));
+    let rows = [300, 400, 600, 800];
+    let mut root_places = vec![505];
+    body += &axis(505, at([0.0; 3]), MM);
+    for (k, &row) in rows.iter().enumerate() {
+        let (in_root, own, pin_at) = (510 + 10 * k as u32, row + 10, row + 20);
+        root_places.push(in_root);
+        body += &axis(in_root, at([0.0, 10.0 * k as f64, 0.0]), MM);
+        body += &assembly_rep(row, 1000, &[own, pin_at]);
+        body += &axis(own, at([0.0; 3]), MM);
+        body += &axis(pin_at, at([0.0; 3]), MM);
+        let pin = if k < 2 { (170, 180) } else { (270, 280) };
+        let id = 3_000 + 20 * k as u32;
+        body += &placed(id, (row, own), (500, in_root), Order::PartFirst, None);
+        body += &placed(id + 10, pin, (row, pin_at), Order::PartFirst, None);
+    }
+    body += &assembly_rep(500, 1000, &root_places);
+    let result = read(&file(&body));
+    assert!(
+        !warned(&result, "ASSEMBLY"),
+        "{:?}",
+        result.unsupported_entities
+    );
+    assert_eq!(triangles(&result), 48);
+    for k in 0..4 {
+        let y = 10.0 * f64::from(k);
+        assert_bounds(
+            bounds_where(&result, |p| p[1] >= y - 1.0 && p[1] <= y + 3.0),
+            [[0.0, y, 0.0], [1.0, y + 2.0, 3.0]],
+        );
+    }
 }
 
 /// An mm root maps an inch part: the map origin is read in inches, the
