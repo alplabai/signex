@@ -77,6 +77,13 @@ fn write_picked_now(scope: &EffectScope, write: &ArtifactWrite) -> ArtifactOutco
     land(&root, &path, write, Landing::ReplaceWhereModesAreFixed)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How this thread's last write was asked to land.
+    pub(crate) static LANDED_AS: std::cell::Cell<Option<Landing>> =
+        const { std::cell::Cell::new(None) };
+}
+
 /// Land `write` at `path` beneath `root`, a link refused. A write that may
 /// replace a file does it as `replacing` says.
 pub(crate) fn land(
@@ -90,6 +97,8 @@ pub(crate) fn land(
     } else {
         Landing::New
     };
+    #[cfg(test)]
+    LANDED_AS.set(Some(landing));
     match root.write(path, &write.bytes, landing, Links::Refuse) {
         Ok(written) => {
             for note in &written.notes {

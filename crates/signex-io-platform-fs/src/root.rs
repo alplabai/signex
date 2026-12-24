@@ -474,9 +474,10 @@ thread_local! {
     pub(crate) static BEFORE_MODE: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
         const { std::cell::RefCell::new(None) };
     /// Set, the next permission copy to a temporary file (Unix mode,
-    /// Windows DACL) fails, so a test can see the replace refused.
-    pub(crate) static FAIL_PERMISSION_COPY: std::cell::Cell<bool> =
-        const { std::cell::Cell::new(false) };
+    /// Windows DACL) fails with this system error, so a test can see the
+    /// replace refused.
+    pub(crate) static FAIL_PERMISSION_COPY: std::cell::Cell<Option<i32>> =
+        const { std::cell::Cell::new(None) };
 }
 
 /// The test hook of [`FAIL_PERMISSION_COPY`]: an error in place of the
@@ -490,9 +491,8 @@ thread_local! {
 )]
 pub(crate) fn permission_copy_fault() -> io::Result<()> {
     #[cfg(test)]
-    if FAIL_PERMISSION_COPY.with(|fail| fail.replace(false)) {
-        // Unix: `EPERM`, as a volume without modes answers.
-        return Err(io::Error::from_raw_os_error(1));
+    if let Some(code) = FAIL_PERMISSION_COPY.with(std::cell::Cell::take) {
+        return Err(io::Error::from_raw_os_error(code));
     }
     Ok(())
 }

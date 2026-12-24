@@ -8,6 +8,9 @@ use signex_io::{
     OriginClass, PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement, Reply, StoreKey,
 };
 
+use signex_io_platform_fs::Landing;
+
+use crate::artifact_sink::LANDED_AS;
 use crate::tests::{key_in, root_key, scope_at, scope_for};
 use crate::{NativeArtifactSink, ScopedFs};
 
@@ -329,6 +332,33 @@ fn a_picked_folder_takes_its_files_and_nothing_beside_it() {
     assert_eq!(landed, b"new");
     let later = write(&sink, &picked_scope(&folder), inside, b"x");
     assert_eq!(later, Err(Failure::NotBound), "nothing is held");
+}
+
+/// Both picks land the way a volume that sets no modes takes (maintainer
+/// decision, 2026-12-23); a write under a bound root keeps the plain replace.
+#[test]
+fn only_a_picked_place_lands_where_modes_are_fixed() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let unbound = NativeArtifactSink::new(Arc::new(ScopedFs::default()));
+    let folder = key_in(dir.path(), &[]);
+    let file = key_in(dir.path(), &["a.csv"]);
+    let landed_as = |write: &dyn Fn() -> bool| {
+        assert!(write(), "it lands");
+        LANDED_AS.take()
+    };
+
+    let picked = landed_as(&|| write_picked(&unbound, &picked_scope(&file), &file).is_ok());
+    let below = landed_as(&|| write_folder(&unbound, &folder, &[&file]).is_ok());
+    let bound = landed_as(&|| {
+        let scope = scope_for(dir.path());
+        write(&sink_over(dir.path()), &scope, file.clone(), b"x").is_ok()
+    });
+
+    let fixed = Some(Landing::ReplaceWhereModesAreFixed);
+    assert_eq!(
+        [picked, below, bound],
+        [fixed, fixed, Some(Landing::Replace)]
+    );
 }
 
 /// Data loss: a link at a file's name leaves the design it leads to, and
