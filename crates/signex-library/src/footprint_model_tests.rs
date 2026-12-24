@@ -189,6 +189,23 @@ fn a_side_file_vrml_model_with_a_byte_order_mark_reads_the_same_after_a_save_emb
     assert_side_wrl_reads_the_same_after_a_save(marked.as_bytes(), 17);
 }
 
+/// An embedded `.wrl` whose byte order mark runs straight into its first
+/// node, with no header, reads both shapes: the mark is dropped, not lexed
+/// into the node's name, which would skip the node.
+#[test]
+fn an_embedded_vrml_model_whose_byte_order_mark_runs_into_a_node_reads_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let headerless = TWO_SHAPE_WRL.strip_prefix("#VRML V2.0 utf8\n").unwrap();
+    let marked = format!("\u{feff}{headerless}");
+    let mut file = FootprintFile::from_footprint(Footprint::empty("BOM"));
+    let uuid = file.footprints[0].uuid;
+    file.attach_step_model(uuid, "part.wrl", marked.as_bytes());
+    let (lib, source) = library_with(dir.path(), "L", Uuid::from_u128(18), &file);
+    let model = the_model(&source, &lib);
+    assert_eq!(model.meshes.len(), 2);
+    assert_eq!(model.meshes[0].color, [0.1, 0.2, 0.3, 1.0]);
+}
+
 /// An embedded STEP reads as it always has: the meshes the STEP parser
 /// gives for its text.
 #[test]
@@ -325,6 +342,17 @@ fn an_embedded_vrml_model_with_no_geometry_is_a_failure_with_its_reason() {
     file.attach_step_model(uuid, "box.wrl", BOX_ONLY_WRL.as_bytes());
     let (lib, source) = library_with(dir.path(), "L", Uuid::from_u128(14), &file);
     assert_eq!(the_failure(&source, &lib), NO_GEOMETRY);
+}
+
+/// A `.wrl` side file that gives no triangles still reads as an empty
+/// model, as it always has.
+#[test]
+fn a_side_file_vrml_model_with_no_geometry_reads_as_an_empty_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = side_file_footprint("box.wrl", BOX_ONLY_WRL.as_bytes());
+    let (lib, source) = library_with(dir.path(), "L", Uuid::from_u128(15), &file);
+    write_side_file(&lib, BOX_ONLY_WRL.as_bytes());
+    assert!(the_model(&source, &lib).meshes.is_empty());
 }
 
 #[test]

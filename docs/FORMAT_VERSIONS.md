@@ -402,11 +402,14 @@ Text with neither header reads by its name: a `.wrl` or `.vrml` name reads
 VRML, any other name STEP. An embedded model that gives no triangles (a
 VRML of only primitives, `Inline` or `PROTO` instances) is refused with its
 reason, like one that does not parse. A `step/<hash>.step` side file is
-read by its attached name alone, as before: a `.wrl` or `.vrml` name reads
-VRML, any other STEP. A side file whose name and content disagree reads by
-its name; once a save embeds it, by its content. A `.wrl` side file that
-reads, with or without a `#VRML` header or byte order mark, reads the same
-model once a save embeds it.
+read by its attached name alone: a `.wrl` or `.vrml` name reads VRML, any
+other STEP. A side file without supported geometry reads as an empty
+model, but fails with its reason once embedded. A VRML read, a side file or
+an embedded model, is refused over 16,000,000 tokens or 10,000 warnings. A
+side file whose name and content disagree reads by its name; once a save
+embeds it, by its content. A `.wrl` side file that starts with a `#VRML`
+header, or has neither a header nor a byte order mark, and gives
+triangles, reads the same model once embedded.
 
 ## Wire format of `.snxsch` and `.snxpcb`
 
