@@ -44,6 +44,15 @@ impl FolderRefusal {
             landed: 0,
         }
     }
+
+    /// The refusal as one line for the whole export, with the files that
+    /// are in the folder already.
+    pub(crate) fn said(&self) -> String {
+        match self.landed {
+            0 => self.to_string(),
+            landed => format!("{self} (files already written: {landed})"),
+        }
+    }
 }
 
 impl fmt::Display for FolderRefusal {

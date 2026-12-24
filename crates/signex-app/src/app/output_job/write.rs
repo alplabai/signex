@@ -32,7 +32,7 @@ pub(super) fn build_and_write(
             bytes: file.bytes,
         });
     }
-    target.write(files).map_err(|stopped| stopped.to_string())?;
+    target.write(files).map_err(|stopped| stopped.said())?;
     Ok((written, warnings))
 }
 

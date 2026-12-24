@@ -70,9 +70,46 @@ fn a_name_outside_the_folder_writes_nothing() {
     assert!(!out.exists(), "nothing was written");
 }
 
+/// An export stopped part way, by a file where a folder is needed, says how
+/// many files are in the folder already.
+#[test]
+fn a_write_stopped_part_way_says_how_many_files_landed() {
+    let app = window_app();
+    for at in 0..2 {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let [picked, command] = both_targets(&app, dir.path());
+        let target = if at == 0 { picked } else { command };
+
+        let stopped = target
+            .write(vec![made("b.gbr"), made("b.gbr/info")])
+            .expect_err("a file is in the way");
+
+        assert_eq!(stopped.landed, 1, "target {at}");
+        let said = stopped.said();
+        assert!(said.contains("files already written: 1"), "{said}");
+        assert!(dir.path().join("b.gbr").is_file(), "target {at}");
+    }
+}
+
+/// A folder link at `at` to `target`; `false` (skip) on Windows without the
+/// privilege to create one.
+pub(super) fn dir_link(target: &Path, at: &Path) -> bool {
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(target, at);
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_dir(target, at);
+    match made {
+        Ok(()) => true,
+        Err(e) if cfg!(windows) && e.raw_os_error() == Some(1314) => {
+            eprintln!("skipped: cannot create symlinks ({e})");
+            false
+        }
+        Err(e) => panic!("link {at:?}: {e}"),
+    }
+}
+
 /// #2983: a link on a file's way below the folder is refused before any
 /// file lands, on both sides of the link.
-#[cfg(unix)]
 #[test]
 fn a_link_on_the_way_below_the_folder_writes_nothing() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -80,7 +117,9 @@ fn a_link_on_the_way_below_the_folder_writes_nothing() {
     let elsewhere = dir.path().join("elsewhere");
     std::fs::create_dir_all(&out).expect("the folder");
     std::fs::create_dir_all(&elsewhere).expect("a folder");
-    std::os::unix::fs::symlink(&elsewhere, out.join("b-odb")).expect("a link");
+    if !dir_link(&elsewhere, &out.join("b-odb")) {
+        return;
+    }
     let app = window_app();
 
     for target in both_targets(&app, &out) {

@@ -183,7 +183,7 @@ fn write_made(
         .collect();
     target
         .write(made)
-        .map_err(|stopped| FabProblem::WriteFailed(stopped.to_string()))?;
+        .map_err(|stopped| FabProblem::WriteFailed(stopped.said()))?;
     // Every file is written by now, so a folder that cannot be listed is
     // logged, not turned into a failed write.
     let stale = stale_files(&folder, name, &files).unwrap_or_else(|e| {

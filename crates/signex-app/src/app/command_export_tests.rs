@@ -7,6 +7,7 @@ use std::path::Path;
 
 use super::command_export::{CommandRoute, write_admitted};
 use super::folder_export::{FolderFile, FolderTarget};
+use super::folder_export_tests::dir_link;
 use crate::app::Signex;
 use crate::app::handlers::menu::export::tests::{app_workspace, bind_projects};
 
@@ -87,7 +88,6 @@ fn a_folder_outside_every_open_project_keeps_the_direct_write() {
 
 /// The ODB++ folder form in the project: its folders are made, and a link on
 /// a file's way stops the export before any file lands.
-#[cfg(unix)]
 #[test]
 fn files_land_below_the_folder_unless_a_link_is_on_their_way() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -109,7 +109,9 @@ fn files_land_below_the_folder_unless_a_link_is_on_their_way() {
     assert!(clear.join("b-odb/b/matrix").is_file());
     let linked = dir.path().join("linked");
     std::fs::create_dir(&linked).expect("the folder");
-    std::os::unix::fs::symlink(elsewhere.path(), linked.join("b-odb")).expect("a link");
+    if !dir_link(elsewhere.path(), &linked.join("b-odb")) {
+        return;
+    }
 
     let stopped = write(&linked).expect_err("a link is refused");
 

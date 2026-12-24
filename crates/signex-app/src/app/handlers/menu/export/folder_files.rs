@@ -124,3 +124,26 @@ fn outcomes(
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A stopped export never calls a file written that was not, nor the
+    /// reverse.
+    #[test]
+    fn only_the_files_before_the_stop_are_reported_written() {
+        let names = ["top.svg", "bottom.svg", "side.svg"];
+        let reports = names.map(|name| (PathBuf::from(name), String::new()));
+        let stopped = FolderRefusal {
+            at: PathBuf::from("bottom.svg"),
+            why: "the disk is full".into(),
+            landed: 1,
+        };
+
+        let outcomes = outcomes(reports.into(), "SVG", &Err(stopped));
+
+        let written = outcomes.iter().map(|file| file.result.is_ok());
+        assert_eq!(written.collect::<Vec<_>>(), [true, false, false]);
+    }
+}
