@@ -419,7 +419,7 @@ fn query_bom_prints_the_clock_in_a_value_that_reads_the_current_date() {
     let (mut app, rows, document) = bom_app(&dir);
     write_child_with_regulator(&dir, &rows, "LDO-${CurrentDate}");
     let noon = Local.with_ymd_and_hms(2026, 11, 18, 12, 0, 0).unwrap();
-    app.ui_state.io.clock = Clock::Fixed(noon);
+    app.configure_clock(Clock::Fixed(noon));
     let bom = answer(&mut app, "query_bom", &[&document]);
     assert_eq!(line(&bom, &["U1"])["value"], "LDO-2026-11-18");
 }
