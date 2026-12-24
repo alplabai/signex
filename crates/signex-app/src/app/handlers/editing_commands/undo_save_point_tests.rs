@@ -371,6 +371,7 @@ fn a_restore_nothing_applied_to_leaves_a_parked_sheet_dirty_through_undo() {
         document: RestoreJobDocument::Schematic(Box::default()),
         bytes: std::sync::Arc::new(Vec::new()),
     };
+    let asked_by = d.app.window_subject();
     let _ = d.app.handle_history_restore_finished(
         ReadRequest {
             path: d.file.clone(),
@@ -379,6 +380,7 @@ fn a_restore_nothing_applied_to_leaves_a_parked_sheet_dirty_through_undo() {
         "abc1234",
         EditStamp(0),
         Ok(Box::new(restored)),
+        asked_by,
     );
     // Reopen the parked sheet and undo back to where the file used to be.
     d.app.document_state.tabs.push(crate::app::TabInfo {

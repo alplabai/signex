@@ -7,7 +7,7 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::super::super::*;
-use super::restore_store;
+use super::restore_store::{self, RestoreRoute};
 use crate::app::document_read::{Finished, ReadRequest};
 use crate::app::restore_job::{
     EditStamp, RestoreFailure, RestoreJob, RestoreJobDocument, RestoreKind, RestoredFile, Revision,
@@ -210,8 +210,9 @@ impl Signex {
         sha: &str,
         edit_stamp: EditStamp,
         result: Result<Box<RestoredFile>, RestoreFailure>,
+        asked_by: Subject,
     ) -> Task<Message> {
-        restore_finished(self, request, sha, edit_stamp, result, None)
+        restore_finished(self, request, sha, edit_stamp, result, asked_by)
     }
 
     /// Whether the tab at `idx` has nothing unsaved.
@@ -507,44 +508,50 @@ impl Signex {
     }
 }
 
-/// Claim the document of `revision` and restore it on a worker: a sheet or a
-/// board through the document store, the other kinds through the repository.
+/// Claim the document of `revision` and restore it on a worker, by the route
+/// its kind writes through.
 fn start_restore(app: &mut Signex, revision: Revision) -> Task<Message> {
     let path = revision.full_path.clone();
-    // A second click while this document's restore is running does
-    // nothing; the first one's completion is the only one applied.
-    let is_running = app.document_state.pending_restores.contains(&path);
-    let save = match is_running {
-        true => None,
-        false => match restore_store::admit_restore(app, &path, revision.kind) {
-            Ok(save) => save,
-            Err(refused) => {
-                restore_store::report_refused(app, &refused);
-                return Task::none();
-            }
-        },
-    };
-    let Some(generation) = app.document_state.pending_restores.begin(path.clone()) else {
+    let still_running = |path: &std::path::Path| {
         crate::diagnostics::log_warning(format!(
             "[git] restore: A History restore of {} is still running",
-            file_label(&path)
+            file_label(path)
         ));
-        return Task::none();
+        Task::none()
+    };
+    // A second click while this document's restore is running does
+    // nothing; the first one's completion is the only one applied.
+    if app.document_state.pending_restores.contains(&path) {
+        return still_running(&path);
+    }
+    let route = match restore_store::admit_restore(app, &path, revision.kind) {
+        Ok(route) => route,
+        Err(refused) => {
+            restore_store::report_refused(app, &refused);
+            return Task::none();
+        }
+    };
+    let Some(generation) = app.document_state.pending_restores.begin(path.clone()) else {
+        return still_running(&path);
     };
     let edit_stamp = app.edit_stamp(&path);
     let request = ReadRequest { path, generation };
-    if let Some(save) = save {
-        let asked = restore_store::AskedRestore {
-            request,
-            edit_stamp,
-            revision,
-        };
-        return restore_store::begin_store_restore(app, save, asked);
-    }
+    let (asked_by, claim) = match route {
+        RestoreRoute::Library(asked_by, claim) => (asked_by, claim),
+        RestoreRoute::Store(save) => {
+            let asked = restore_store::AskedRestore {
+                request,
+                edit_stamp,
+                revision,
+            };
+            return restore_store::begin_store_restore(app, *save, asked);
+        }
+    };
     let sha = revision.sha.clone();
     let job = RestoreJob {
         revision,
         saves: app.document_state.document_saves.barrier(),
+        claim,
     };
     Task::perform(
         async move {
@@ -562,6 +569,7 @@ fn start_restore(app: &mut Signex, revision: Revision) -> Task<Message> {
                 sha,
                 edit_stamp,
                 result,
+                asked_by,
             })
         },
     )
@@ -597,14 +605,14 @@ fn refuse_save_while_restoring(app: &Signex, path: &std::path::Path) -> anyhow::
 }
 
 /// Apply a finished restore ([`Signex::handle_history_restore_finished`]);
-/// its commit goes as `asked_by`, `None` for the window's person.
+/// its commit goes as `asked_by`.
 pub(super) fn restore_finished(
     app: &mut Signex,
     request: ReadRequest,
     sha: &str,
     edit_stamp: EditStamp,
     result: Result<Box<RestoredFile>, RestoreFailure>,
-    asked_by: Option<Subject>,
+    asked_by: Subject,
 ) -> Task<Message> {
     let path = request.path;
     let finished = app
@@ -669,7 +677,7 @@ pub(super) fn restore_finished(
             let restored = crate::app::state::CommitBytes {
                 bytes,
                 sequence: 0,
-                asked_by,
+                asked_by: Some(asked_by),
             };
             tasks.push(app.apply_reloaded(idx, Ok(document), Some(restored)));
             app.refresh_panel_ctx();

@@ -734,11 +734,12 @@ fn finish_restore_running_followups(app: &mut Signex, task: iced::Task<Message>)
             sha,
             edit_stamp,
             result,
+            asked_by,
         }) = message
         else {
             panic!("expected a restore completion");
         };
-        let next = app.handle_history_restore_finished(request, &sha, edit_stamp, result);
+        let next = app.handle_history_restore_finished(request, &sha, edit_stamp, result, asked_by);
         run_task(app, next);
     }
 }

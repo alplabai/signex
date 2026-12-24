@@ -79,6 +79,8 @@ pub enum FileMsg {
             Box<crate::app::restore_job::RestoredFile>,
             crate::app::restore_job::RestoreFailure,
         >,
+        /// Who asked for the restore: its commit is theirs.
+        asked_by: signex_commands::admission::Subject,
     },
     Save,
     /// The read behind "Reload from disk" finished (#1826): the sheet read

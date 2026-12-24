@@ -290,8 +290,10 @@ fn dispatch_file_message(app: &mut Signex, msg: FileMsg) -> Task<Message> {
             sha,
             edit_stamp,
             result,
+            asked_by,
         } => {
-            let task = app.handle_history_restore_finished(request, &sha, edit_stamp, result);
+            let task =
+                app.handle_history_restore_finished(request, &sha, edit_stamp, result, asked_by);
             Task::batch([task, app.finish_update()])
         }
         FileMsg::SchematicOpenFinished {

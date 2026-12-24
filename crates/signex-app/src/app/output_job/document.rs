@@ -181,12 +181,6 @@ impl Signex {
         open_output_job_tab(self, job)
     }
 
-    /// Read `job` for its tab off the UI thread. A run record's write lands
-    /// whole, so the read takes the file from before it or after it.
-    fn read_job_for_tab(&self, job: PathBuf) -> Task<Message> {
-        read_job_for_tab(self, job)
-    }
-
     fn focus_tab_at(&mut self, idx: usize) {
         focus_tab_at(self, idx)
     }
@@ -358,10 +352,12 @@ fn open_output_job_tab(app: &mut Signex, job: PathBuf) -> Task<Message> {
         return Task::none();
     }
     ui.loading = true;
-    app.read_job_for_tab(job)
+    read_job_for_tab(job)
 }
 
-fn read_job_for_tab(app: &Signex, job: PathBuf) -> Task<Message> {
+/// Read `job` for its tab off the UI thread. A run record's write lands
+/// whole, so the read takes the file from before it or after it.
+fn read_job_for_tab(job: PathBuf) -> Task<Message> {
     let reading = job.clone();
     Task::perform(
         crate::io_ports::worker::run_job(move || {
@@ -489,7 +485,7 @@ fn output_job_loaded(
         return Task::none();
     }
     if raced && result.is_ok() && !held {
-        return app.read_job_for_tab(path);
+        return read_job_for_tab(path);
     }
     ui.loading = false;
     match result {
@@ -680,7 +676,7 @@ fn read_after_record(app: &mut Signex, job: &Path) -> Task<Message> {
         return Task::none();
     }
     ui.record_landed = false;
-    app.read_job_for_tab(job.to_path_buf())
+    read_job_for_tab(job.to_path_buf())
 }
 
 fn settle_run_record(

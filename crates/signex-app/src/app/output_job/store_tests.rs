@@ -12,6 +12,7 @@ use super::pipeline_tests::{profile_job, write_job};
 use super::tab::JobTabMsg;
 use super::tests::{headless, project_app, refusal, unbound_project_app};
 use crate::app::agent::Origin;
+use crate::app::handlers::document_files::save_async_tests::empty_board;
 use crate::app::handlers::menu::export::settle;
 use crate::app::state::NoticeAction;
 use crate::app::{Message, OverlayMsg, Signex};
@@ -159,6 +160,53 @@ fn a_run_after_an_agents_save_is_the_agents() {
     assert_eq!(run.asked_by, agent);
     assert_ne!(agent, app.window_subject());
     assert_eq!(read_output_job(&job).unwrap().history.len(), 1);
+}
+
+/// The person's save of a board starts an on-save profile for the person.
+#[test]
+fn a_run_after_the_persons_board_save_is_the_persons() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let mut content = profile_job();
+    content.profiles[0].triggers.on_save = true;
+    content.profiles[0].triggers.wait_seconds = 0;
+    let job = write_job(dir.path(), &content);
+    let board = dir.path().join("main.snxpcb");
+    app.open_pcb_tab(board.clone(), "main".into(), empty_board());
+    app.document_state.mark_document_dirty(&board);
+    let task = app.update(Message::File(crate::app::FileMsg::Save));
+    settle(&mut app, task);
+
+    assert!(board.is_file(), "the board was saved");
+    let run = app.output_jobs().runs.latest(&job).expect("a run");
+    assert_eq!(run.asked_by, app.window_subject());
+}
+
+/// A save an agent asked waits behind the write that runs; once the person
+/// asks too, it runs for the person.
+#[test]
+fn a_waiting_job_save_runs_for_the_person_once_they_ask() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let job = write_job(dir.path(), &profile_job());
+    open(&mut app, &job);
+    toggle_pdf(&mut app, &job);
+    let person = app.window_subject();
+    let agent = app.agent_subject();
+    let again = |app: &Signex| app.output_jobs().saves[&job].again.clone();
+
+    let first = app.begin_output_job_save(&job, person.clone(), None);
+    let queued = app.begin_output_job_save(&job, agent.clone(), None);
+    assert_eq!(again(&app), Some(agent.clone()));
+    let asked = app.begin_output_job_save(&job, person.clone(), None);
+    assert_eq!(again(&app), Some(person.clone()));
+    let later = app.begin_output_job_save(&job, agent, None);
+    assert_eq!(again(&app), Some(person));
+
+    let all = [first, queued, asked, later].map(|task| task.expect("asked"));
+    settle(&mut app, Task::batch(all));
+    assert!(!read_output_job(&job).unwrap().outputs[0].enabled);
+    assert!(!app.document_state.is_document_dirty(&job));
 }
 
 /// A save that does not say who asked starts no profile, as the agent or

@@ -1,5 +1,5 @@
-//! A History restore of a sheet or a board through the document store
-//! (write-ledger.md, B8). The worker reads the picked version and parses it
+//! A History restore of a sheet, board or block diagram through the document
+//! store, and the admission of every restore (write-ledger.md, B8). The worker reads the picked version and parses it
 //! before anything is written, then replaces only the version the open
 //! document was loaded from or last saved as; a file that is gone is written
 //! again. The restored document comes from the version read, not from a
@@ -25,7 +25,7 @@ use crate::app::state::ErrorNotice;
 use crate::app::{Message, Signex};
 use crate::autosave::SaveHold;
 use crate::ignore::IgnoreResult as _;
-use crate::persist::{ContentHash, DocumentSaveJob, SaveOutcome, SeenVersion};
+use crate::persist::{ContentHash, DocumentSaveJob, SaveClaim, SaveOutcome, SeenVersion};
 
 /// How a restore ended: as [`restore_finished`] takes it.
 ///
@@ -71,20 +71,41 @@ pub(super) struct AskedRestore {
     pub revision: Revision,
 }
 
-/// The stamp a restore of the file at `path` writes under; `None` for the
-/// kinds that still restore on the old route, and in a shell without ports.
-pub(super) fn admit_restore(
-    app: &Signex,
-    path: &Path,
-    kind: RestoreKind,
-) -> Result<Option<StoreSave>> {
-    if !matches!(kind, RestoreKind::Schematic | RestoreKind::Pcb) {
-        return Ok(None);
-    }
-    admit_replace(app, path, app.command_subject()).with_context(|| {
+/// What an admitted restore writes its file through.
+pub(super) enum RestoreRoute {
+    /// The document store.
+    Store(Box<StoreSave>),
+    /// The library's own writer, for a symbol, footprint or library file,
+    /// asked by the subject and claimed on the save ledger.
+    Library(Subject, SaveClaim),
+}
+
+/// How a restore of the file at `path` goes, for the subject that asked.
+pub(super) fn admit_restore(app: &Signex, path: &Path, kind: RestoreKind) -> Result<RestoreRoute> {
+    route_of(app, path, kind, app.command_subject()).with_context(|| {
         let name = crate::app::state::sheet_refs::file_label(path);
         format!("{name} was not restored")
     })
+}
+
+fn route_of(
+    app: &Signex,
+    path: &Path,
+    kind: RestoreKind,
+    asked_by: Subject,
+) -> Result<RestoreRoute> {
+    let save = match kind {
+        RestoreKind::Schematic | RestoreKind::Pcb | RestoreKind::BlockDiagram => {
+            admit_replace(app, path, asked_by.clone())?
+        }
+        RestoreKind::Symbol | RestoreKind::Footprint | RestoreKind::Library => None,
+    };
+    if let Some(save) = save {
+        return Ok(RestoreRoute::Store(Box::new(save)));
+    }
+    let stamp = app.admit_into_project_folder(path, &asked_by)?;
+    let claim = app.document_state.document_saves.claim(path, stamp);
+    Ok(RestoreRoute::Library(asked_by, claim))
 }
 
 /// Say why a restore was refused; a folder that is not bound offers the copy
@@ -194,6 +215,6 @@ pub(super) fn store_restore_ended(
     let path = request.path.clone();
     let after = (app.document_state).store_restore_ended(&path, result.is_ok(), lost, seen);
     let finished =
-        super::history::restore_finished(app, request, &sha, edit_stamp, result, Some(asked_by));
+        super::history::restore_finished(app, request, &sha, edit_stamp, result, asked_by);
     Task::batch([finished, run_queued(app, &path, after)])
 }

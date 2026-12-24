@@ -53,7 +53,7 @@ pub(super) fn footprint_text(name: &str) -> String {
         .expect("encode")
 }
 
-fn symbol_text(name: &str) -> String {
+pub(super) fn symbol_text(name: &str) -> String {
     use signex_library::{Symbol, SymbolFile};
     SymbolFile::from_symbol(Symbol::empty(name))
         .to_toml_string()
@@ -123,11 +123,12 @@ pub(super) fn finish_restore(app: &mut Signex, messages: Vec<Message>) {
             sha,
             edit_stamp,
             result,
+            asked_by,
         }) = message
         else {
             panic!("expected a restore completion, got {message:?}");
         };
-        let _ = app.handle_history_restore_finished(request, &sha, edit_stamp, result);
+        let _ = app.handle_history_restore_finished(request, &sha, edit_stamp, result, asked_by);
     }
 }
 
