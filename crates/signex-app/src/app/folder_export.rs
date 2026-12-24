@@ -78,7 +78,7 @@ impl FolderTarget {
 /// grant is kept and said by that write.
 pub(crate) struct PickedFolder {
     path: PathBuf,
-    grant: Result<FolderGrant, String>,
+    grant: Result<Box<FolderGrant>, String>,
 }
 
 struct FolderGrant {
@@ -99,7 +99,7 @@ impl Signex {
     }
 }
 
-fn grant_picked_folder(app: &Signex, folder: &Path) -> Result<FolderGrant, String> {
+fn grant_picked_folder(app: &Signex, folder: &Path) -> Result<Box<FolderGrant>, String> {
     let ports = ports_of(app).ok_or("no ports are installed")?;
     let key = folder_key(folder).ok_or("it is not a full folder path without `..`")?;
     let admitted = app
@@ -107,11 +107,11 @@ fn grant_picked_folder(app: &Signex, folder: &Path) -> Result<FolderGrant, Strin
         .admission
         .admit_picked_folder(&app.window_subject(), key.clone())
         .map_err(|refused| refused.to_string())?;
-    Ok(FolderGrant {
+    Ok(Box::new(FolderGrant {
         ports,
         admitted,
         key,
-    })
+    }))
 }
 
 impl FolderTarget {
@@ -157,7 +157,7 @@ impl PickedFolder {
             ports,
             admitted,
             key,
-        } = grant.map_err(refused)?;
+        } = *grant.map_err(refused)?;
         let write = PickedFolderWrite {
             files: files
                 .iter()

@@ -1,6 +1,6 @@
 //! The blocking half of a PNG export: draw the pages off the UI thread,
 //! then write every file crash-safely. Nothing is written when a page cannot
-//! be drawn. Also the checks that keep a job's Clear inside its project.
+//! be drawn. Also the path resolution a job's Clear stays in its project by.
 
 use std::path::{Path, PathBuf};
 
@@ -51,21 +51,4 @@ pub(super) fn resolved(path: &Path) -> Option<PathBuf> {
         }
     }
     Some(at)
-}
-
-/// `Err` unless `folder`, links followed ([`resolved`]), is inside
-/// `project`.
-pub(super) fn confined(folder: &Path, project: &Path) -> Result<(), String> {
-    let outside = || {
-        format!(
-            "the folder {} is not inside the project folder {}",
-            folder.display(),
-            project.display()
-        )
-    };
-    let project = std::fs::canonicalize(project).map_err(|_| outside())?;
-    match resolved(folder) {
-        Some(at) if at.starts_with(&project) => Ok(()),
-        _ => Err(outside()),
-    }
 }

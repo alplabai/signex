@@ -20,7 +20,7 @@ use crate::io_ports::SavePick;
 /// words its failure in one place.
 pub(crate) struct PickedFile {
     path: PathBuf,
-    grant: Result<PickedGrant, String>,
+    grant: Result<Box<PickedGrant>, String>,
 }
 
 struct PickedGrant {
@@ -40,7 +40,7 @@ impl Signex {
     }
 }
 
-fn grant_picked_file(app: &Signex, path: &Path) -> Result<PickedGrant, String> {
+fn grant_picked_file(app: &Signex, path: &Path) -> Result<Box<PickedGrant>, String> {
     let ports = ports_of(app).ok_or("no ports are installed")?;
     let key = folder_key(path).ok_or("its path cannot be named as a store key")?;
     let admitted = app
@@ -48,11 +48,11 @@ fn grant_picked_file(app: &Signex, path: &Path) -> Result<PickedGrant, String> {
         .admission
         .admit_picked_file(&app.window_subject(), key.clone())
         .map_err(|refused| refused.to_string())?;
-    Ok(PickedGrant {
+    Ok(Box::new(PickedGrant {
         ports,
         admitted,
         key,
-    })
+    }))
 }
 
 pub(super) fn ports_of(app: &Signex) -> Option<Arc<InstalledPorts>> {
@@ -83,7 +83,7 @@ impl PickedFile {
             ports,
             admitted,
             key,
-        } = self.grant?;
+        } = *self.grant?;
         let write = ArtifactWrite {
             key,
             bytes: bytes.to_vec(),

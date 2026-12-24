@@ -5,7 +5,7 @@
 //! copy or the write runs as a Task; Messages says how it went. See
 //! `docs/RENDERING_RULES.md`, "board-3d".
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use iced::clipboard::Error as ClipboardError;
@@ -747,7 +747,7 @@ mod tests {
     fn a_failed_save_keeps_its_reason_in_messages_with_a_long_path() {
         let (app, _boot) = Signex::new();
         let why = "a reason only this test gives";
-        let long = PathBuf::from(format!("/{}/board-3d.png", "deep".repeat(40)));
+        let long = std::path::PathBuf::from(format!("/{}/board-3d.png", "deep".repeat(40)));
         let before = crate::diagnostics::logged_count(why);
         app.report_board_3d_save(&long, Some(why));
         assert_eq!(crate::diagnostics::logged_count(why), before + 1);
