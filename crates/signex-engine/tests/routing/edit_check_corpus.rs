@@ -10,7 +10,7 @@ use signex_drc::{
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
-use crate::fixtures::{self, Corpus, Fixture, corpus_paths, load};
+use crate::fixtures::{self, Corpus, Fixture};
 
 /// How far an edit moves an item: enough to reach its neighbours.
 const STEP_MM: f64 = 0.3;
@@ -117,7 +117,7 @@ fn edits_of_the_fixed_boards_are_checked_as_in_full() {
 #[test]
 #[ignore = "long: every routing corpus board; run in release"]
 fn edits_of_every_corpus_board_are_checked_as_in_full() {
-    for Fixture { name, board, .. } in corpus_paths().iter().filter_map(|path| load(path)) {
+    for Fixture { name, board, .. } in fixtures::boards(Corpus::All) {
         let local = local_checks(&name, board);
         println!("{name}: {local} of {} checks were local", EDITS.len());
     }
