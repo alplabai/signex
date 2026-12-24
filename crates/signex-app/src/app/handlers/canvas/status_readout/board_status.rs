@@ -245,6 +245,7 @@ impl Signex {
                 more: 0,
                 copper: board.copper_order(),
                 unchecked: DrcUnchecked::default(),
+                stale_stock_lands: Vec::new(),
             };
         };
         let (done, edits) = (run.done, run.edits_since);
@@ -265,6 +266,7 @@ impl Signex {
             rows,
             copper: board.copper_order(),
             unchecked,
+            stale_stock_lands: panel.stale_stock_lands,
         }
     }
 

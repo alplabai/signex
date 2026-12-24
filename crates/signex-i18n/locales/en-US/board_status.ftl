@@ -88,6 +88,13 @@ board-status-drc-keepouts-skipped =
         [one] 1 keepout could not be checked
        *[other] { $count } keepouts could not be checked
     }
+# { $count } footprints still have an old mirrored stock land; the DRC
+# panel has the advice for each.
+board-status-drc-stale-stock-lands =
+    { $count ->
+        [one] 1 old land pattern. See the DRC panel.
+       *[other] { $count } old land patterns. See the DRC panel.
+    }
 # { $count } more violations are in the DRC panel.
 board-status-drc-more = { $count } more in the DRC panel
 # { $objects } how many objects, { $place } where and { $layer } the

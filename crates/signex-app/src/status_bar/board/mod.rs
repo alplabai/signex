@@ -325,6 +325,9 @@ pub(crate) struct DrcList {
     pub copper: signex_types::pcb_copper_order::CopperOrder,
     /// What the run left unchecked; such a run is never shown clean (#3764).
     pub unchecked: DrcUnchecked,
+    /// Footprints that still have an old mirrored stock land (#4244): one
+    /// counted note, and the run is never shown clean while there is one.
+    pub stale_stock_lands: Vec<signex_drc::StaleStockLand>,
 }
 
 /// What a DRC run could not check, counted as the DRC panel counts it.
