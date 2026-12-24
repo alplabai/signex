@@ -542,6 +542,36 @@ fn a_ctrl_s_behind_a_save_all_lands_without_a_card() {
     assert!(!s.is_dirty());
 }
 
+/// The first save's write is on disk but its completion is still to be
+/// handled when the disk check looks and the person saves again: our own
+/// write is no outside change, so no card comes and the last bytes land.
+#[test]
+fn our_landed_write_is_no_outside_change_before_its_completion() {
+    let mut s = scene();
+    with_tab(&mut s.app, &s.sheet);
+    edit(&mut s.app, &s.sheet, 1);
+    let first = encoded(&s.app, &s.sheet);
+    let landed = crate::persist::run_task::outputs(ctrl_s(&mut s.app));
+    assert_eq!(s.on_disk(), first, "landed, its completion not handled");
+
+    let poll = s.app.start_document_disk_poll();
+    settle(&mut s.app, poll);
+    assert_eq!(s.app.document_view.error_notice, None, "no card");
+    edit(&mut s.app, &s.sheet, 2);
+    let last = encoded(&s.app, &s.sheet);
+    let second = ctrl_s(&mut s.app);
+    for message in landed {
+        let task = s.app.update(message);
+        settle(&mut s.app, task);
+    }
+    settle(&mut s.app, second);
+
+    assert_eq!(s.writes(), 2);
+    assert_eq!(s.on_disk(), last, "the last bytes are on disk");
+    assert_eq!(s.app.document_view.error_notice, None, "no card");
+    assert!(!s.is_dirty());
+}
+
 /// An old sheet rename issued while a store save of the sheet holds its
 /// place waits for the save: the old file is not written back (write-ledger
 /// Stage C, M1).
