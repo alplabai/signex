@@ -149,6 +149,17 @@ fn a_part_moved_at_a_slanted_board_edge_is_left_to_a_full_fill() {
     both_ways(&board, &inside);
 }
 
+/// A chamfer that ends just inside the box crosses neither diagonal of it.
+#[test]
+fn an_edge_is_seen_to_enter_a_box_whichever_way_it_runs() {
+    let nm = |x: i64, y: i64| PointNm::new(x * 100_000, y * 100_000);
+    let chamfer = (nm(0, 50), nm(50, 0));
+    let rect = RectNm::new(nm(49, -2), nm(150, 20));
+    assert!(passes(chamfer, &rect));
+    assert!(passes((chamfer.1, chamfer.0), &rect));
+    assert!(!passes(chamfer, &RectNm::new(nm(60, -2), nm(150, 20))));
+}
+
 #[test]
 fn a_hatched_pour_is_left_to_a_full_fill() {
     let mut board = plane();

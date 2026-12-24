@@ -118,8 +118,8 @@ pub fn run_on(
 }
 
 /// [`run_on`], starting from the check of the board before an edit when that
-/// is sound (#4139): the same report as a check in full. See
-/// `docs/architecture/pcb-drc.md`, "Checking an edit".
+/// is sound (#4139): the same report as a check in full, up to the rounding
+/// `docs/architecture/pcb-drc.md` names under "Checking an edit".
 ///
 /// # Errors
 ///

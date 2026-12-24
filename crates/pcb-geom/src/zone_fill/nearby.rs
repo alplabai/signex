@@ -95,6 +95,7 @@ fn passes((a, b): Edge, rect: &RectNm) -> bool {
     let (low, high) = (rect.min, rect.max);
     let (left, right) = (PointNm::new(low.x, high.y), PointNm::new(high.x, low.y));
     rect.contains_point(a)
+        || rect.contains_point(b)
         || segments_intersect(a, b, low, high)
         || segments_intersect(a, b, left, right)
 }

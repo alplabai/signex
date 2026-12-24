@@ -397,7 +397,7 @@ closes or its file is renamed. `SIGNEX_DRC_REUSE=0` runs every check in full.
 
 A check the app cannot take whole starts from the newest kept one
 (`signex_drc::run_after`, #4139). Its report is the one a check in full
-gives. Two parts are taken from the earlier check:
+gives, up to the rounding named below. Two parts are taken from the earlier check:
 
 - **Pour fills.** Only the pours the edit can reach fill again, a pour cut by
   one of those included (`pcb_geom::zone_fills_after_on`, #3957). Such a pour
@@ -411,7 +411,9 @@ gives. Two parts are taken from the earlier check:
   are equal, not just the same shape. One limit: the polygon library can round
   a corner to the next nm when copper elsewhere in the pour changes, so a
   corner far from the edit may stay 1 to 3 nm from where a fill in full puts
-  it (once in 19,200 random edits, never on the corpus boards).
+  it (once in 19,200 random edits, never on the corpus boards). A gap measured
+  to such a corner differs by as much, so a finding exactly at its limit could
+  then come or go.
 - **Shorts and clearance between copper.** An item is changed when its net,
   layers or shape differ, or only one of the boards has it. A finding of two
   unchanged items is kept; every pair with a changed item is measured again.
