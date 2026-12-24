@@ -92,8 +92,8 @@ board-status-drc-keepouts-skipped =
 # panel has the advice for each.
 board-status-drc-stale-stock-lands =
     { $count ->
-        [one] 1 footprint uses an old land pattern. See the DRC panel.
-       *[other] { $count } footprints use an old land pattern. See the DRC panel.
+        [one] 1 old land pattern. See the DRC panel.
+       *[other] { $count } old land patterns. See the DRC panel.
     }
 # { $count } more violations are in the DRC panel.
 board-status-drc-more = { $count } more in the DRC panel

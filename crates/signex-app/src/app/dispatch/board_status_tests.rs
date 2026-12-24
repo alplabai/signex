@@ -432,7 +432,7 @@ fn the_drc_popover_never_shows_an_old_mirrored_stock_land_clean() {
         report.stale_stock_lands = stale_lands(1);
     });
     assert!(!texts.iter().any(|t| t == "No violations"), "{texts:?}");
-    let line = "1 footprint uses an old land pattern. See the DRC panel.";
+    let line = "1 old land pattern. See the DRC panel.";
     let shown = texts.iter().filter(|t| *t == line).count();
     assert_eq!(shown, 1, "{texts:?}");
     // The advice for each footprint stays in the DRC panel.
@@ -454,7 +454,7 @@ fn ten_old_mirrored_stock_lands_make_one_popover_line_and_keep_its_buttons() {
     assert!(report.is_clean());
     let laid_out = popover_laid_out_after(report);
     let texts: Vec<String> = laid_out.iter().map(|t| plain(&t.text)).collect();
-    let line = "10 footprints use an old land pattern. See the DRC panel.";
+    let line = "10 old land patterns. See the DRC panel.";
     let lines = texts.iter().filter(|t| *t == line).count();
     assert_eq!(lines, 1, "{texts:?}");
     assert!(
