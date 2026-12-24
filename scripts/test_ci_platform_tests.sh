@@ -64,7 +64,8 @@ both "manufacturing output" $'crates/signex-gerber/src/lib.rs\n'
 for path in signex-types/src/atomic_io.rs signex-io-native/src/document_store.rs \
   signex-io-platform-fs/src/lib.rs signex-app/src/library/writes/lock.rs \
   signex-app/src/app/output_job/write.rs signex-app/src/app/restore_job.rs \
-  signex-app/src/app/handlers/menu/export/write.rs; do
+  signex-app/src/app/handlers/menu/export/write.rs signex-io-fs/src/ops.rs \
+  signex-library/src/writer/update.rs signex-library/src/adapters/local_git/project.rs; do
   both "writes files: $path" "crates/$path"$'\n'
 done
 both "a data path after a Windows one" $'Cargo.lock\ncrates/signex-output/src/lib.rs\n'
