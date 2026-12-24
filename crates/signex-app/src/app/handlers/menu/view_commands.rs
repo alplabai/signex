@@ -24,7 +24,8 @@ impl Signex {
     }
 
     /// `cycle_fast_grid`: step to the next fast grid, wrapping; from a grid
-    /// that is not a fast grid, land on fast grid 1.
+    /// that is not a fast grid, land on fast grid 1. A fast grid finer than
+    /// a board takes is passed over there.
     pub(crate) fn cycle_fast_grid(&mut self) -> Task<Message> {
         cycle_fast_grid(self)
     }
@@ -76,11 +77,17 @@ fn pick_fast_grid(app: &mut Signex, index: usize) -> Task<Message> {
 fn cycle_fast_grid(app: &mut Signex) -> Task<Message> {
     let fast = app.ui_state.fast_grids_mm;
     let current = app.snap_grid_in_view();
-    let next = fast
+    let on_board = app.has_active_pcb();
+    let taken: Vec<f32> = fast
+        .into_iter()
+        .filter(|mm| !on_board || Signex::board_grid_step(f64::from(*mm)).is_some())
+        .collect();
+    let next = taken
         .iter()
         .position(|s| (s - current).abs() < f32::EPSILON)
-        .map_or(0, |i| (i + 1) % fast.len());
-    app.set_snap_grid(fast[next])
+        .map_or(0, |i| (i + 1) % taken.len());
+    // With no grid the board takes, fast grid 1 has its refusal said.
+    app.set_snap_grid(taken.get(next).copied().unwrap_or(fast[0]))
 }
 
 fn snap_grid_in_view(app: &Signex) -> f32 {
