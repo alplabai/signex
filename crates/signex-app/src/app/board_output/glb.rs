@@ -14,11 +14,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
+use pcb_geom::Unfilled;
 use serde_json::{Value, json};
-use signex_i18n::{Translatable, ids, t};
+use signex_i18n::{I18n, Translatable, ids, t};
 use signex_library::footprint_model::board_model_sources;
 use signex_renderer::board3d::{
-    Board3dInput, BoardGlbInput, BoardScene3d, board_glb, build_board_scene, part_name,
+    Board3dInput, BoardGlbInput, BoardScene3d, CopperLeftOut, GlbLimits, MissingCopper, board_glb,
+    build_board_scene, part_name,
 };
 use signex_renderer::pcb::PcbLayerView;
 use signex_types::pcb::PcbBoard;
@@ -34,7 +36,8 @@ use crate::app::project_tab::{WholeReadError, read_failed};
 use crate::app::runtime::footprint_fit::{BoardFitCapture, board_fit_capture};
 use crate::app::state::LoadedProject;
 use crate::app::{Message, Signex};
-use crate::pcb_canvas::layer_style::board_3d_colors;
+use crate::panels::pcb_primitive_properties::unfilled_reason;
+use crate::pcb_canvas::layer_style::{board_3d_colors, numbered_copper_name};
 
 /// A made glTF file: its bytes, how many parts it holds, and what it warns
 /// of.
@@ -52,6 +55,15 @@ pub struct BoardGlbBuilt {
     /// The footprints with no part in the file (their placement could not
     /// be read, or their model holds no triangles), by name.
     pub left_out: Vec<String>,
+    /// The copper zones the file holds no copper of
+    /// (`BoardScene3d::missing_copper`).
+    pub missing_copper: Vec<MissingCopper>,
+    /// Whether the board body is the box round the copper, the board having
+    /// no outline.
+    pub outline_from_copper: bool,
+    /// What the file warns of: written into its `asset.extras` and the
+    /// command's answer alike.
+    pub warnings: Vec<String>,
 }
 
 /// Why a glTF file was not made.
@@ -88,6 +100,8 @@ struct GlbJob {
     /// inside its own folder, and a file that leads out is not read.
     confined: bool,
     include_vias: bool,
+    /// What the warnings are worded in.
+    i18n: Arc<I18n>,
 }
 
 impl Signex {
@@ -162,6 +176,7 @@ fn board_glb_job(app: &Signex, board: &Path, include_vias: bool) -> Option<GlbJo
         libraries,
         confined,
         include_vias,
+        i18n: app.ui_state.i18n.clone(),
     })
 }
 
@@ -186,7 +201,7 @@ fn write_board_glb(
         waiting,
         mut answer,
     } = run;
-    let warnings = glb_warnings(app, &built);
+    let warnings = built.warnings.clone();
     answer["parts"] = json!(built.parts);
     answer["warnings"] = json!(warnings);
     let success_log = format!(
@@ -224,10 +239,18 @@ fn refuse_run(
     app.finish_completed_command(waiting, board, move |_| CommandOutcome::Disabled { reason })
 }
 
-/// What a made glTF file warns of: holes and pockets left out, models not
-/// read, footprints with no part.
-pub(super) fn glb_warnings(app: &Signex, built: &BoardGlbBuilt) -> Vec<String> {
+/// The warning of a board body made up from the copper extent.
+const NO_OUTLINE: &str =
+    "glTF export: the board has no outline, so its body is a box 1 mm round the copper";
+
+/// What a made glTF file warns of: a board body made up from the copper
+/// extent, holes and pockets left out, copper zones with no copper, models
+/// not read, footprints with no part. Worded in `i18n`.
+pub(super) fn glb_warnings(i18n: &I18n, built: &BoardGlbBuilt) -> Vec<String> {
     let mut warnings = Vec::new();
+    if built.outline_from_copper {
+        warnings.push(NO_OUTLINE.to_owned());
+    }
     let dropped = built.dropped_holes;
     if dropped > 0 {
         warnings.push(format!(
@@ -236,12 +259,11 @@ pub(super) fn glb_warnings(app: &Signex, built: &BoardGlbBuilt) -> Vec<String> {
     }
     let pockets = built.pockets_left_out;
     if pockets > 0 {
-        let line = t!(
-            app.ui_state.i18n,
-            ids::FAB_OUTPUTS_NOTE_POCKETS,
-            "count" => pockets
-        );
+        let line = t!(i18n, ids::FAB_OUTPUTS_NOTE_POCKETS, "count" => pockets);
         warnings.push(line.into_string());
+    }
+    for missing in &built.missing_copper {
+        warnings.push(missing_copper_warning(i18n, missing));
     }
     for (source, why) in &built.unread_models {
         warnings.push(format!(
@@ -254,6 +276,30 @@ pub(super) fn glb_warnings(app: &Signex, built: &BoardGlbBuilt) -> Vec<String> {
         ));
     }
     warnings
+}
+
+/// The warning of a copper zone the file holds no copper of, naming the
+/// zone by id and its layer by stack name, as the fabrication outputs do.
+fn missing_copper_warning(i18n: &I18n, missing: &MissingCopper) -> String {
+    let zone = missing.zone;
+    let layer = numbered_copper_name(i18n, missing.copper, missing.number);
+    match missing.why {
+        CopperLeftOut::FillFailed(why) => {
+            let why = t!(i18n, unfilled_reason(why));
+            format!(
+                "glTF export: the fill of pour {zone} on {layer} could not be computed ({why}); its copper is left out"
+            )
+        }
+        CopperLeftOut::NotFilled => {
+            let why = t!(i18n, unfilled_reason(Unfilled::UntilRepour));
+            format!(
+                "glTF export: pour {zone} on {layer} is not filled ({why}); its copper is left out"
+            )
+        }
+        CopperLeftOut::OutlineNotHeld => format!(
+            "glTF export: solid zone {zone} on {layer} is left out: its outline has a corner more than 1 km from the board file's zero point"
+        ),
+    }
 }
 
 /// The notice of `failure`: a sheet the read could not take names that
@@ -306,9 +352,10 @@ fn end_glb_run(app: &mut Signex, path: &Path) {
 
 /// Decide which parts are fitted (reading the project's closed sheets),
 /// read the parts' models, build the board's scene as the 3D view does,
-/// every layer shown, and write it as binary glTF. Blocking: reads sheets
-/// and library models.
+/// every layer shown, and write it as binary glTF, its limits and warnings
+/// recorded in it. Blocking: reads sheets and library models.
 fn make_board_glb(job: GlbJob) -> Result<BoardGlbBuilt, GlbFailure> {
+    let variant = job.fits.as_ref().map(|fits| fits.variant().to_owned());
     let not_fitted = match job.fits {
         Some(fits) => fits
             .not_fitted(&job.board)
@@ -330,20 +377,32 @@ fn make_board_glb(job: GlbJob) -> Result<BoardGlbBuilt, GlbFailure> {
         colors: board_3d_colors(),
         include_vias: job.include_vias,
     });
-    let glb = board_glb(&BoardGlbInput {
-        scene: &scene,
-        name: &job.name,
-        not_fitted: &not_fitted,
-    })
-    .map_err(|e| GlbFailure::Build(e.to_string()))?;
-    Ok(BoardGlbBuilt {
-        bytes: glb.bytes,
-        parts: glb.parts,
+    let mut built = BoardGlbBuilt {
+        bytes: Vec::new(),
+        parts: scene.parts.len(),
         dropped_holes: scene.dropped_holes,
         pockets_left_out: scene.pockets_left_out,
         unread_models: read.failures,
         left_out: left_out_parts(&job.board, &scene),
+        missing_copper: scene.missing_copper.clone(),
+        outline_from_copper: scene.outline_from_copper,
+        warnings: Vec::new(),
+    };
+    built.warnings = glb_warnings(&job.i18n, &built);
+    let glb = board_glb(&BoardGlbInput {
+        scene: &scene,
+        name: &job.name,
+        not_fitted: &not_fitted,
+        limits: GlbLimits {
+            variant: variant.as_deref(),
+            vias: job.include_vias,
+            warnings: &built.warnings,
+        },
     })
+    .map_err(|e| GlbFailure::Build(e.to_string()))?;
+    built.bytes = glb.bytes;
+    built.parts = glb.parts;
+    Ok(built)
 }
 
 /// The footprints of `board` with no part in `scene`, named as the file

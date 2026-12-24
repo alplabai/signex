@@ -334,7 +334,17 @@ changes nothing. It has no menu item yet.
   followed, so a file that leads out of it is not read. A model that cannot
   be read, or is not read, is named in the answer's `warnings` and its part
   is the box. The file and the 3D view come from the same scene, so they
-  agree on what is on the board.
+  agree on what is on the board. A board with no outline has a body made
+  up from its copper: a box 1 mm round the copper, as the 3D view draws it;
+  `warnings` says so.
+- **Copper left out**: the scene holds no copper of a pour whose fill could
+  not be computed (its outline, clearance or hatch is beyond what the
+  geometry holds, #4012), of a pour not filled until the next Repour
+  (#2506), or of a solid zone whose outline has a corner beyond 1 km
+  (#4211). The file is still written; `warnings` names each such zone by
+  its id and its layer's stack name (`L1 (Top)`, #2569), with the pour's
+  reason, as the fabrication outputs name them. A shelved pour holds no
+  copper on purpose and is not named.
 - **Nodes**: one root node named by the board file's stem. Its children are
   a node `PCB` and one node per part. `PCB` has one child node per board
   layer, each with its own mesh and material(s), in drawing order:
@@ -347,8 +357,10 @@ changes nothing. It has no menu item yet.
   "Copper layer names"). A layer with nothing on it keeps its node, with no
   mesh. Each footprint whose part the scene holds is its own node, named by
   its designator (`Part <n>` when it has none), with `extras.footprint` set
-  to the footprint's uuid and `extras.fitted` to whether the active variant
-  fits it. A footprint whose placement cannot be read (a position or
+  to the footprint's uuid, `extras.fitted` to whether the active variant
+  fits it, and `extras.shape` to what its body is: `model` (its library
+  model), `body` (its library 3D Body) or `placeholder` (the box over its
+  pads, no model or 3D Body read). A footprint whose placement cannot be read (a position or
   rotation that is not a number) or whose model holds no triangles has no
   part and no node; the answer's `warnings` names it. A part node has no
   transform: its triangles are in board coordinates, already turned,
@@ -396,10 +408,19 @@ changes nothing. It has no menu item yet.
 - **Vias**: left out unless `vias=true`; with `vias=true` the
   via drills and their walls are cut through the board, as the 3D view
   cuts them.
-- **Warnings**: the answer's `warnings`: the holes left
+- **Warnings**: the answer's `warnings`: a board body made up from the
+  copper (no outline), the holes left
   out of the board body (each meets a hole cut before it, or is a cutout
-  crossing the outline), the board sketch pockets not cut, the models that
-  could not be read or were not read, and the footprints with no part.
+  crossing the outline), the board sketch pockets not cut, the copper zones
+  left out, the models that could not be read or were not read, and the
+  footprints with no part.
+- **Limits in the file**: the file records its own limits, so a reader
+  holding only the file knows them. `asset.extras` holds `variant` (the
+  variant whose fits the parts follow; `null` for a board in no project),
+  `vias` (`true` when the via drills are cut, `false` when only the via
+  copper is drawn) and `warnings` (the answer's warnings, word for word).
+  Each part node's `extras.shape` says whether it is a placeholder or a
+  model (see "Nodes").
 - **Not yet**: an output job or Fabrication Outputs row for the file.
 - **Where it is written**: `signex_renderer::board3d::board_glb` turns the
   scene into bytes (no IO); the app builds the scene and the file off the UI
@@ -416,4 +437,6 @@ The command is answered once the file is written, with `document`, `path`,
 taken or a number the file cannot hold refuses it instead, nothing written,
 and the export-failure notice says why. It takes a path, so it is CLI only
 (`export` capability). It is refused while another glTF export runs.
-Checks: `app::board_output::tests_glb`, `signex_renderer::board3d::tests::glb`.
+Checks: `app::board_output::tests_glb`, `app::board_output::tests_glb_limits`,
+`signex_renderer::board3d::tests::glb`,
+`signex_renderer::board3d::tests::zones_left_out`.

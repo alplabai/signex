@@ -34,7 +34,7 @@ fn headless(app: &mut Signex, operands: &[&str]) -> (CommandOutcome, iced::Task<
 
 /// Export `board` to `file` headless with `extra` operands and settle the
 /// run; the command's answer.
-fn export(app: &mut Signex, board: &Path, file: &Path, extra: &[&str]) -> Value {
+pub(super) fn export(app: &mut Signex, board: &Path, file: &Path, extra: &[&str]) -> Value {
     let document = format!("document={}", board.display());
     let path = format!("path={}", file.display());
     let mut operands = vec![document.as_str(), path.as_str()];
@@ -63,7 +63,7 @@ fn refused(app: &mut Signex, board: &Path, file: &Path, extra: &[&str]) -> Strin
 }
 
 /// The JSON chunk of the binary glTF file at `path`, its header checked.
-fn glb_json(path: &Path) -> Value {
+pub(super) fn glb_json(path: &Path) -> Value {
     let bytes = std::fs::read(path).expect("the glTF file was written");
     let word = |at: usize| {
         let le: [u8; 4] = bytes[at..at + 4].try_into().expect("four bytes");
@@ -78,7 +78,7 @@ fn glb_json(path: &Path) -> Value {
 }
 
 /// The one node named `name`.
-fn node<'a>(json: &'a Value, name: &str) -> &'a Value {
+pub(super) fn node<'a>(json: &'a Value, name: &str) -> &'a Value {
     let nodes = json["nodes"].as_array().expect("nodes");
     let named: Vec<&Value> = nodes.iter().filter(|n| n["name"] == name).collect();
     assert_eq!(named.len(), 1, "one node named {name}");
@@ -537,8 +537,11 @@ fn warnings_name_holes_pockets_models_and_parts_left_out() {
         pockets_left_out: 1,
         unread_models: vec![("lib:fp@1".to_owned(), "not found".to_owned())],
         left_out: vec!["U7".to_owned()],
+        missing_copper: Vec::new(),
+        outline_from_copper: false,
+        warnings: Vec::new(),
     };
-    let warnings = super::glb::glb_warnings(&app, &built);
+    let warnings = super::glb::glb_warnings(&app.ui_state.i18n, &built);
     assert_eq!(warnings.len(), 4, "{warnings:?}");
     assert!(warnings[0].contains("2 hole(s)"), "{warnings:?}");
     assert!(warnings[2].contains("lib:fp@1") && warnings[2].contains("not found"));
@@ -568,7 +571,7 @@ fn part_height(json: &Value, name: &str) -> f64 {
 }
 
 /// The answer's warnings.
-fn warnings_of(answer: &Value) -> Vec<String> {
+pub(super) fn warnings_of(answer: &Value) -> Vec<String> {
     answer["warnings"]
         .as_array()
         .expect("warnings")
@@ -602,6 +605,8 @@ fn a_library_model_that_was_read_is_written_to_the_file() {
     let json = glb_json(&file);
     assert_eq!(part_height(&json, "R1"), 0.0, "R1 is the flat model");
     assert!(part_height(&json, "R2") > 0.0, "R2 keeps its plain body");
+    assert_eq!(node(&json, "R1")["extras"]["shape"], "model");
+    assert_eq!(node(&json, "R2")["extras"]["shape"], "placeholder");
 }
 
 /// A confined run reads an open library's files only inside its own folder:

@@ -54,6 +54,7 @@ fn glb_with(scene: &BoardScene3d, not_fitted: &BTreeSet<Uuid>) -> (BoardGlb, Glb
         scene,
         name: "board",
         not_fitted,
+        limits: GlbLimits::default(),
     })
     .expect("the file is written");
     let parsed = parse(&file.bytes);

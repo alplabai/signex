@@ -4561,10 +4561,16 @@ export_board_glb document=<board> path=<file.glb> [overwrite=true] [vias=true|fa
   names the sheet. In a headless run a sheet is read only inside the
   project folder.
 - Each part is its library footprint's model or 3D Body, as in the 3D view,
-  else its plain body box. `warnings` lists the holes and pockets left out
-  of the board body, the models that could not be read (those parts are
-  plain bodies), and the footprints with no part because their placement
-  could not be read.
+  else its plain body box. `warnings` lists a board body made up from the
+  copper because the board has no outline, the holes and pockets left out
+  of the board body, the copper zones with no copper in the file (a pour
+  whose fill could not be computed, a pour not filled, a solid zone whose
+  outline cannot be converted; each by its id and layer), the models that
+  could not be read (those parts are plain bodies), and the footprints with
+  no part because their placement could not be read.
+- The `.glb` file records its own limits: `asset.extras` holds `variant`
+  (`null` for a board in no project), `vias` and the same `warnings`, and
+  each part node's `extras.shape` is `model`, `body` or `placeholder`.
 
 ## Fabrication outputs
 

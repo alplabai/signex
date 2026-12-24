@@ -37,6 +37,32 @@ pub struct BoardGlbInput<'a> {
     /// Footprints not fitted in the current variant: their part nodes stay,
     /// marked `fitted: false`, with no body.
     pub not_fitted: &'a BTreeSet<Uuid>,
+    /// What the file records of its own limits in `asset.extras`.
+    pub limits: GlbLimits<'a>,
+}
+
+/// The limits a board GLB file records of itself, so a reader holding only
+/// the file knows them; each part node records its own `shape`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GlbLimits<'a> {
+    /// The variant whose fits the parts follow; `None` for a board in no
+    /// project, whose parts are all fitted.
+    pub variant: Option<&'a str>,
+    /// Whether the via drills are cut into the laminate; the via copper is
+    /// drawn either way.
+    pub vias: bool,
+    /// What the export warns of, as its answer words it.
+    pub warnings: &'a [String],
+}
+
+impl GlbLimits<'_> {
+    fn extras(&self) -> Value {
+        json!({
+            "variant": self.variant,
+            "vias": self.vias,
+            "warnings": self.warnings,
+        })
+    }
 }
 
 /// A board GLB file and what went into it.
@@ -86,7 +112,7 @@ pub fn board_glb(input: &BoardGlbInput<'_>) -> Result<BoardGlb, BoardGlbError> {
         children.push(file.part_node(scene, part, fitted)?);
     }
     file.set_children(root, children);
-    let bytes = file.into_glb(root)?;
+    let bytes = file.into_glb(root, input.limits.extras())?;
     Ok(BoardGlb {
         bytes,
         parts: input.scene.parts.len(),
@@ -246,7 +272,11 @@ impl GltfFile {
     ) -> Result<usize, BoardGlbError> {
         let mut node = json!({
             "name": part.name,
-            "extras": { "footprint": part.footprint.to_string(), "fitted": fitted },
+            "extras": {
+                "footprint": part.footprint.to_string(),
+                "fitted": fitted,
+                "shape": part.shape.as_str(),
+            },
         });
         if fitted {
             let mut primitives = Vec::new();
@@ -357,12 +387,13 @@ impl GltfFile {
         self.buffer_views.len() - 1
     }
 
-    /// The file, with `root` as the one scene's one node. glTF refuses an
-    /// empty array, so an empty one is left out.
-    fn into_glb(mut self, root: usize) -> Result<Vec<u8>, ModelImportError> {
+    /// The file, with `root` as the one scene's one node and `extras` as
+    /// its asset's. glTF refuses an empty array, so an empty one is left
+    /// out.
+    fn into_glb(mut self, root: usize, extras: Value) -> Result<Vec<u8>, ModelImportError> {
         pad_to_four(&mut self.bin);
         let mut gltf = json!({
-            "asset": { "version": "2.0", "generator": "Signex" },
+            "asset": { "version": "2.0", "generator": "Signex", "extras": extras },
             "scene": 0,
             "scenes": [{ "nodes": [root] }],
             "nodes": self.nodes,

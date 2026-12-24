@@ -32,14 +32,16 @@ mod drawings;
 mod explode;
 mod glb;
 mod layers;
+mod missing_copper;
 mod parts;
 mod region;
 mod stack;
 mod step;
 
 pub use explode::{Explode, Layer3d};
-pub use glb::{BoardGlb, BoardGlbError, BoardGlbInput, board_glb};
+pub use glb::{BoardGlb, BoardGlbError, BoardGlbInput, GlbLimits, board_glb};
 pub use layers::mask_over_copper;
+pub use missing_copper::{CopperLeftOut, MissingCopper};
 pub use parts::{model_point_on_footprint, part_name};
 pub use signex_mcad::{BuildStage, BuildWatch, McadError, StepHeader, StepSchema, Unwatched};
 pub use step::{BoardStep, BoardStepInput, board_step, board_step_watched};
@@ -132,6 +134,30 @@ pub struct Part3d {
     pub name: String,
     pub indices: Range<u32>,
     pub face: Face,
+    pub shape: PartShape,
+}
+
+/// What a part's triangles are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PartShape {
+    /// The model file attached to its library footprint.
+    Model,
+    /// Its library footprint's 3D Body outline, extruded.
+    Body,
+    /// A stand-in box over its courtyard (else its pads): no model or 3D
+    /// Body was read for it.
+    Placeholder,
+}
+
+impl PartShape {
+    /// The name a file records it by.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Model => "model",
+            Self::Body => "body",
+            Self::Placeholder => "placeholder",
+        }
+    }
 }
 
 /// The board as one mesh, with the triangles of the board itself and of
@@ -153,6 +179,11 @@ pub struct BoardScene3d {
     /// thickness, a ring crossing the outline, or one meeting an opening
     /// cut before it. Never counted in `dropped_holes`.
     pub pockets_left_out: usize,
+    /// The copper zones the scene holds no copper of, in board order.
+    pub missing_copper: Vec<MissingCopper>,
+    /// Whether the slab is the box round the copper because the board has
+    /// no outline.
+    pub outline_from_copper: bool,
     /// The slice of the board each of `scene.vertices` belongs to, in the
     /// same order, for [`Self::exploded`]. A vertex with no entry is core
     /// and never moves.
@@ -257,12 +288,14 @@ pub fn build_board_scene(input: &Board3dInput<'_>) -> BoardScene3d {
     // does not reach 3D: see `docs/RENDERING_RULES.md`, "board-3d".
     let every = PcbSnapshot::from_board(board);
     let view = all_layers_of(input.view);
+    let fills = pcb_geom::zone_fills(board);
     let shown = PcbSnapshot::from_board_with_view(board, &view)
-        .with_zone_fills(&pcb_geom::zone_fills(board));
+        .with_zone_fills(&fills);
     let heights = StackHeights::of(board, thickness);
     let mut out = BoardScene3d {
         thickness_mm: thickness,
         inner_copper: heights.inner_per_side(),
+        missing_copper: missing_copper::missing_copper(board, &fills),
         ..BoardScene3d::default()
     };
     let (slab, openings) = copper::append_board_slab(
@@ -276,7 +309,9 @@ pub fn build_board_scene(input: &Board3dInput<'_>) -> BoardScene3d {
     out.pockets_left_out = openings.pockets_left_out;
     out.layer_ranges.push((LayerName::core(), slab.clone()));
     explode::tag_new(&mut out.vertex_layers, &out.scene, Layer3d::Core);
-    let outline = copper::slab_outline(&every).unwrap_or_default();
+    let outline = copper::slab_outline(&every);
+    out.outline_from_copper = outline.is_some() && every.board_features.outline.len() < 3;
+    let outline = outline.unwrap_or_default();
     let art = layers::board_art(&ArtInput {
         board,
         every: &every,

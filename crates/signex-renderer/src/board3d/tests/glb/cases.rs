@@ -48,6 +48,7 @@ fn an_empty_board_writes_its_nodes_and_no_buffer() {
     board.vias.clear();
     board.segments.clear();
     let scene = scene_of(&board);
+    assert!(!scene.outline_from_copper, "nothing to frame");
     let (file, glb) = glb_with(&scene, &BTreeSet::new());
     assert_eq!(file.parts, 0);
     assert_eq!(root_children(&glb), ["PCB"]);
@@ -71,6 +72,7 @@ fn a_board_without_an_outline_writes_the_slab_round_its_copper() {
     let mut board = board();
     board.outline.clear();
     let scene = scene_of(&board);
+    assert!(scene.outline_from_copper, "the scene says so");
     let glb = all_fitted(&scene);
     let (name, range) = scene.layer_ranges.first().expect("the core");
     assert_eq!(name.as_str(), "Core");
@@ -102,6 +104,7 @@ fn parts_scene(counts: &[u32]) -> BoardScene3d {
             name: count.to_string(),
             indices,
             face: Face::Top,
+            shape: PartShape::Placeholder,
         });
     }
     scene
@@ -200,6 +203,41 @@ fn a_library_3d_body_is_written_as_its_outline() {
     assert!((x - 0.006).abs() < 1e-6, "6 mm wide: {x}");
     assert!((y - 0.004).abs() < 1e-6, "4 mm tall: {y}");
     assert!((z - 0.002).abs() < 1e-6, "2 mm deep: {z}");
+    assert_eq!(body["extras"]["shape"], "body", "{body}");
+    assert_eq!(glb.node("Part 1")["extras"]["shape"], "placeholder");
+}
+
+/// `asset.extras` records the variant, whether the via drills are cut and
+/// the warnings; each part node records whether it is a placeholder.
+#[test]
+fn the_file_records_its_limits() {
+    let scene = scene_of(&board());
+    let warnings = vec!["one".to_owned(), "two".to_owned()];
+    let not_fitted = BTreeSet::new();
+    let file = board_glb(&BoardGlbInput {
+        scene: &scene,
+        name: "board",
+        not_fitted: &not_fitted,
+        limits: GlbLimits {
+            variant: Some("Lite"),
+            vias: true,
+            warnings: &warnings,
+        },
+    })
+    .expect("the file is written");
+    let glb = parse(&file.bytes);
+    let extras = &glb.json["asset"]["extras"];
+    assert_eq!(extras["variant"], "Lite", "{extras}");
+    assert_eq!(extras["vias"], true, "{extras}");
+    assert_eq!(extras["warnings"], serde_json::json!(["one", "two"]));
+    for name in ["Part 1", "Part 2"] {
+        assert_eq!(glb.node(name)["extras"]["shape"], "placeholder", "{name}");
+    }
+    let plain = all_fitted(&scene);
+    let extras = &plain.json["asset"]["extras"];
+    assert!(extras["variant"].is_null(), "no project: {extras}");
+    assert_eq!(extras["vias"], false, "{extras}");
+    assert_eq!(extras["warnings"], serde_json::json!([]), "{extras}");
 }
 
 /// The error `scene` is refused with.
@@ -209,6 +247,7 @@ fn refusal(scene: &BoardScene3d) -> BoardGlbError {
         scene,
         name: "board",
         not_fitted: &not_fitted,
+        limits: GlbLimits::default(),
     });
     match made {
         Ok(_) => panic!("a file was written"),

@@ -121,6 +121,12 @@ pub(crate) fn board_fit_capture(app: &Signex, path: &Path) -> Option<BoardFitCap
 }
 
 impl BoardFitCapture {
+    /// The variant whose fits these are: the project's active one, Base
+    /// when none is.
+    pub(crate) fn variant(&self) -> &str {
+        &self.variant
+    }
+
     /// The footprints of `board` the variant leaves out, the project's
     /// closed sheets read first. Blocking: reads closed sheets from disk. A
     /// read that fails, or a sheet it could not take, is the error.

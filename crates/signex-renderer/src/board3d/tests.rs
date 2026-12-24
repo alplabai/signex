@@ -12,6 +12,7 @@ use super::*;
 mod glb;
 mod layer_stack;
 mod pockets;
+mod zones_left_out;
 
 const U1: Uuid = Uuid::from_u128(1);
 const U2: Uuid = Uuid::from_u128(2);

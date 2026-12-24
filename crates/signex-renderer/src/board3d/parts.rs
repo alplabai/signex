@@ -8,7 +8,9 @@ use signex_gfx::scene3d::Scene3d;
 use signex_types::pcb::{Footprint, Point};
 use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
 
-use super::{AttachedModel, Board3dInput, BodyExtrusion, ComponentModel, Face, Part3d, board_xy};
+use super::{
+    AttachedModel, Board3dInput, BodyExtrusion, ComponentModel, Face, Part3d, PartShape, board_xy,
+};
 
 /// Height of a body whose footprint gives none, mm (the library 3D Body's
 /// own default).
@@ -45,10 +47,14 @@ pub(super) fn append_part(
         .library_ref
         .as_ref()
         .and_then(|source| input.models.get(source));
-    match model {
-        Some(ComponentModel::Model(model)) => append_model(scene, &stand, model),
+    let shape = match model {
+        Some(ComponentModel::Model(model)) => {
+            append_model(scene, &stand, model);
+            PartShape::Model
+        }
         Some(ComponentModel::Body(body)) => {
-            append_body(scene, &stand, footprint, body, input.colors.body)
+            append_body(scene, &stand, footprint, body, input.colors.body);
+            PartShape::Body
         }
         None => {
             let height = footprint.component.height_mm;
@@ -63,14 +69,16 @@ pub(super) fn append_part(
                 colors: None,
             };
             append_body(scene, &stand, footprint, &body, input.colors.body);
+            PartShape::Placeholder
         }
-    }
+    };
     let end = scene.indices.len() as u32;
     (start < end).then(|| Part3d {
         footprint: footprint.uuid,
         name: part_name(footprint, n),
         indices: start..end,
         face,
+        shape,
     })
 }
 

@@ -369,6 +369,8 @@ mod tests_dialogs;
 #[cfg(test)]
 mod tests_glb;
 #[cfg(test)]
+mod tests_glb_limits;
+#[cfg(test)]
 mod tests_not_fitted;
 #[cfg(test)]
 mod tests_print;
