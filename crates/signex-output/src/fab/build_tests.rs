@@ -197,7 +197,7 @@ fn an_old_mirrored_stock_land_is_noted_when_only_documents_are_asked_for() {
     for (what, kinds) in documents {
         assert!(!kinds.has_fab_files(), "{what}");
         let built = build_kinds(with_old_sot23_land(), &kinds).expect(what);
-        assert_eq!(built.notes, [note.clone()], "{what}");
+        assert_eq!(built.notes, std::slice::from_ref(&note), "{what}");
         // A board without such a footprint has no note.
         let plain = build_kinds(fixture_board(), &kinds).expect(what);
         assert!(plain.notes.is_empty(), "{what}: {:?}", plain.notes);
