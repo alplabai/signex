@@ -103,13 +103,20 @@ fn contours(gerber: &str) -> Vec<(bool, Polygon)> {
     found
 }
 
-/// Whether the copper `gerber` writes covers the board origin: a dark
-/// contour holds it and no cleared one does.
+/// Whether the copper `gerber` writes covers the board origin.
 fn covers_the_origin(gerber: &str) -> bool {
-    let origin = PointNm::new(0, 0);
+    covers(gerber, (0.0, 0.0))
+}
+
+/// Whether the copper `gerber` writes covers the board point `at` (mm): a
+/// dark contour holds it and no cleared one does. The file's numbers are
+/// nm, y up from the origin.
+fn covers(gerber: &str, at: (f64, f64)) -> bool {
+    let nm = |mm: f64| (mm * 1_000_000.0).round() as i64;
+    let point = PointNm::new(nm(at.0), nm(-at.1));
     let holding = contours(gerber)
         .into_iter()
-        .filter(|(_, ring)| ring.contains_point(origin))
+        .filter(|(_, ring)| ring.contains_point(point))
         .map(|(dark, _)| dark)
         .collect::<Vec<_>>();
     !holding.is_empty() && holding.iter().all(|&dark| dark)
@@ -170,4 +177,35 @@ fn a_region_whose_corners_lie_on_one_line_is_not_written() {
     let top = top_copper(&board_with(vec![line, fill]));
     assert!(!top.contains("%TO.N,VCC*%"), "{top}");
     assert_eq!(top.matches("G36*").count(), 1, "the GND Fill only: {top}");
+}
+
+/// An uneven figure-eight, (0, 0), (10, 8), (10, 0), (0, 4) mm, crossing
+/// near (3.33, 2.67): wound by its total area, its smaller left lobe counts
+/// -1.
+const FIGURE_EIGHT: [(f64, f64); 4] = [(0.0, 0.0), (10.0, 8.0), (10.0, 0.0), (0.0, 4.0)];
+
+/// #4155 review: a hole drawn in the smaller lobe is a cut-out, not copper
+/// counted -2; where the via of the design rule check's
+/// `a_hole_in_the_smaller_lobe_of_a_figure_eight_zone_stays_open` sits,
+/// the file writes no copper.
+#[test]
+fn a_hole_in_the_smaller_lobe_of_a_figure_eight_region_stays_open() {
+    let hole: &[(f64, f64)] = &[(0.3, 1.2), (1.3, 1.2), (1.3, 2.4), (0.3, 2.4)];
+    let gnd = region(0x81, (1, "GND"), &FIGURE_EIGHT, &[hole]);
+    let top = top_copper(&board_with(vec![gnd]));
+    assert!(!covers(&top, (0.8, 1.8)), "the hole: {top}");
+    assert!(covers(&top, (0.1, 1.0)), "the left lobe: {top}");
+    assert!(covers(&top, (8.0, 3.0)), "the right lobe: {top}");
+}
+
+/// #4155 review: a GND Fill over the smaller lobe is copper where the two
+/// overlap; a winding count of zero there would leave an open circuit the
+/// design rule check, zone by zone, does not see.
+#[test]
+fn a_gnd_fill_over_the_smaller_lobe_of_a_figure_eight_region_is_copper_where_they_overlap() {
+    let gnd = region(0x81, (1, "GND"), &FIGURE_EIGHT, &[]);
+    let fill = gnd_fill(0x82, (-5.0, 1.0, 1.0, 3.0));
+    let top = top_copper(&board_with(vec![gnd, fill]));
+    assert!(covers(&top, (0.5, 2.0)), "the overlap: {top}");
+    assert!(covers(&top, (-2.0, 2.0)), "the Fill: {top}");
 }

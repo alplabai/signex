@@ -218,3 +218,50 @@ fn an_outline_with_no_area_normalised_is_nothing() {
     ];
     assert!(normalised(vec![solid(line)]).is_empty());
 }
+
+/// A point `(x, y)` in tenths of a mm.
+fn tenths(x: i64, y: i64) -> PointNm {
+    PointNm::new(x * MM / 10, y * MM / 10)
+}
+
+/// The rectangle `(x0, y0)..(x1, y1)` in tenths of a mm, counter-clockwise.
+fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Vec<PointNm> {
+    vec![
+        tenths(x0, y0),
+        tenths(x1, y0),
+        tenths(x1, y1),
+        tenths(x0, y1),
+    ]
+}
+
+/// An uneven figure-eight: (0, 0), (10, 8), (10, 0), (0, 4) mm, crossing
+/// near (3.33, 2.67). Wound by its total area, its smaller left lobe
+/// counts -1.
+fn figure_eight() -> Vec<PointNm> {
+    vec![tenths(0, 0), tenths(100, 80), tenths(100, 0), tenths(0, 40)]
+}
+
+/// Whether any of `pieces` holds `p`.
+fn held(pieces: &[Polygon], p: PointNm) -> bool {
+    pieces.iter().any(|piece| piece.contains_point(p))
+}
+
+/// #4155 review: a hole drawn in the smaller lobe is a cut-out, whatever
+/// the lobe's winding; the rest of both lobes is copper.
+#[test]
+fn a_hole_in_the_smaller_lobe_of_a_figure_eight_stays_open() {
+    let drawn = Polygon::new(figure_eight(), vec![rect(3, 12, 13, 24)]);
+    let pieces = normalised(vec![drawn]);
+    assert!(!held(&pieces, tenths(8, 18)), "the hole: {pieces:?}");
+    assert!(held(&pieces, tenths(1, 10)), "the left lobe: {pieces:?}");
+    assert!(held(&pieces, tenths(80, 30)), "the right lobe: {pieces:?}");
+}
+
+/// #4155 review: where another polygon of the net overlaps the smaller
+/// lobe, the two are copper, not a winding count of zero.
+#[test]
+fn a_polygon_over_the_smaller_lobe_of_a_figure_eight_is_copper_where_they_overlap() {
+    let pieces = normalised(vec![solid(figure_eight()), solid(rect(-50, 10, 10, 30))]);
+    assert!(held(&pieces, tenths(5, 20)), "the overlap: {pieces:?}");
+    assert!(held(&pieces, tenths(-20, 20)), "the rectangle: {pieces:?}");
+}

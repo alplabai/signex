@@ -5,7 +5,7 @@
 
 use pcb_geom::layer_mask;
 use serde_json::json;
-use signex_types::pcb::{PcbBoard, Zone};
+use signex_types::pcb::{PcbBoard, Point, Zone};
 
 use super::solid_zone_tests::{copper_findings, is_solid, naming, solid, with_zones};
 use super::tests::{board, id, via};
@@ -105,4 +105,30 @@ fn a_zone_whose_corners_lie_on_one_line_is_no_finding_and_not_listed_as_not_chec
     assert_eq!(copper_findings(&report), 0, "{:?}", report.violations);
     let listed = report.skipped.iter().filter(|s| is_solid(&s.item, 1));
     assert_eq!(listed.count(), 0, "{:?}", report.skipped);
+}
+
+/// #4155 review: a GND figure-eight (0, 0), (10, 8), (10, 0), (0, 4) mm,
+/// its smaller left lobe wound against its total area, with a hole
+/// (0.3, 1.2)..(1.3, 2.4) in that lobe, round a VCC via at `at`.
+fn figure_eight_round_a_via(at: (f64, f64)) -> PcbBoard {
+    let corners = [(0.0, 0.0), (10.0, 8.0), (10.0, 0.0), (0.0, 4.0)];
+    let mut zone = region(1, 1, &corners);
+    zone.holes = vec![
+        [(0.3, 1.2), (1.3, 1.2), (1.3, 2.4), (0.3, 2.4)]
+            .map(|(x, y)| Point::new(x, y))
+            .to_vec(),
+    ];
+    with_zones(board(vec![], vec![], vec![via(1, at, 2)]), vec![zone])
+}
+
+/// The hole is a cut-out, as drawn: a via of another net inside it is no
+/// short. Elsewhere in the lobe the zone is copper and shorts the via.
+#[test]
+fn a_hole_in_the_smaller_lobe_of_a_figure_eight_zone_stays_open() {
+    let report = run(&figure_eight_round_a_via((0.8, 1.8)), &DrcRules::new(RULE));
+    let shorts = naming(&report, ViolationKind::Short, 1);
+    assert!(shorts.is_empty(), "{:?}", report.violations);
+
+    let report = run(&figure_eight_round_a_via((1.0, 3.0)), &DrcRules::new(RULE));
+    assert_eq!(the_via_short(&report).nets, (2, 1));
 }
