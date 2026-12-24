@@ -176,7 +176,8 @@ fn a_stray_face_beside_a_representation_of_unknown_unit_takes_the_holding_unit()
         ",#11000);",
         ",#99999);",
     );
-    let src = box_parts(25.4, SOLID, &format!("{stray}{lost}{}", context(1000, INCH)));
+    let rest = format!("{stray}{lost}{}", context(1000, INCH));
+    let src = box_parts(25.4, SOLID, &rest);
     let pts = points(&parse_to_meshes(&src).expect("read"));
     assert!(pts.iter().any(|p| (p[0] - 11.0).abs() < 1e-3), "{pts:?}");
     assert!((max_along(&src, 0) - 21.0).abs() < 1e-3, "stray face edge");
@@ -191,6 +192,111 @@ fn a_stray_face_beside_a_representation_of_unknown_unit_takes_the_holding_unit()
     let src = box_parts(25.4, SOLID, &rest);
     assert!((max_along(&src, 0) - 21.0).abs() < 1e-3, "stray face edge");
     assert!((max_along(&src, 2) - 3.0).abs() < 1e-4, "box top");
+}
+
+/// `src` without the statement that starts with `start`.
+fn without_statement(src: &str, start: &str) -> String {
+    let at = src.find(start).expect("the statement");
+    let end = at + src[at..].find(";\n").expect("its end") + 2;
+    format!("{}{}", &src[..at], &src[end..])
+}
+
+/// The inch box without its context, and with a context of angle units
+/// only: no context declares a length unit, and the inch is not mm.
+#[test]
+fn a_length_unit_no_context_declares_is_refused_unless_it_is_mm() {
+    let no_context = without_statement(&box_file(INCH), "#1000 = (");
+    let angles_only = replaced(
+        &box_file(INCH),
+        "GLOBAL_UNIT_ASSIGNED_CONTEXT((#1001,#1002,#1003))",
+        "GLOBAL_UNIT_ASSIGNED_CONTEXT((#1002,#1003))",
+    );
+    for src in [no_context, angles_only] {
+        let text = refusal(&src);
+        assert!(
+            text.contains("length unit INCH that no context declares"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn an_mm_file_without_a_context_is_read() {
+    let src = without_statement(&box_file(MM), "#1000 = (");
+    assert_box_reads(&src, "mm without a context");
+}
+
+/// The inch box whose representation has `$` for its context and the
+/// solid last, beside an mm part: the solid is an item of unknown unit.
+#[test]
+fn a_representation_with_no_context_keeps_its_last_item() {
+    let rep = "#50 = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#42,#41),$);\n";
+    let inch_box = replaced(
+        &box_parts(25.4, SOLID, &context(2000, INCH)),
+        &format!("#50 = {BREP};\n"),
+        rep,
+    );
+    assert_box_reads(&inch_box, "inch box with $ for its context");
+    let mm_part = rectangle_part(10_000, 10.0, MM);
+    let src = inch_box.replace("ENDSEC;", &format!("{mm_part}ENDSEC;"));
+    let text = refusal(&src);
+    assert!(text.contains("no shape representation reaches"), "{text}");
+    assert!(text.contains("(INCH and millimetre)"), "{text}");
+}
+
+/// An inch part under a record the walk does not follow, beside an mm
+/// part: its face reaches no representation, and the inch one holds none.
+#[test]
+fn a_stray_face_beside_a_representation_without_faces_in_another_unit_is_refused() {
+    let hidden = replaced(
+        &rectangle_part(10_000, 10.0, INCH),
+        "SHELL_BASED_SURFACE_MODEL",
+        "SOLID_REPLICA",
+    );
+    let src = format!("DATA;\n{}{hidden}ENDSEC;\n", rectangle_part(0, 0.0, MM));
+    let text = refusal(&src);
+    assert!(text.contains("under which no face was found"), "{text}");
+    assert!(text.contains("in INCH"), "{text}");
+}
+
+#[test]
+fn a_representation_without_faces_in_another_unit_is_harmless_without_a_stray_face() {
+    let rest = format!(
+        "{}{}#51 = SHAPE_REPRESENTATION('',(#42),#2000);\n",
+        context(1000, INCH),
+        context(2000, MM)
+    );
+    let src = box_parts(25.4, SOLID, &rest);
+    assert_box_reads(&src, "an mm representation of a placement only");
+}
+
+/// Representations over a missing context add one walk of the same
+/// entities: the solid, its shell and each face twice in all.
+#[test]
+fn faces_under_representations_of_unknown_unit_are_walked_once() {
+    const N: u32 = 200;
+    let face_ids: Vec<u32> = (1..=N).collect();
+    let mut data = String::new();
+    for id in &face_ids {
+        data += &format!("#{id} = ADVANCED_FACE('',(),#999,.T.);\n");
+    }
+    data += &format!(
+        "#1000 = CLOSED_SHELL('',({}));\n#1001 = MANIFOLD_SOLID_BREP('',#1000);\n",
+        refs(&face_ids)
+    );
+    for k in 0..N {
+        let (known, unknown) = (2000 + k, 3000 + k);
+        data += &format!(
+            "#{known} = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#1001),#5000);\n\
+             #{unknown} = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#1001),#99999);\n"
+        );
+    }
+    data += &context(5000, INCH);
+    let entities = parse_entities(&data).expect("parse");
+    let (factors, visits) = factors_and_visits(&entities, face_ids.iter().copied()).expect("read");
+    assert_eq!(factors.len(), N as usize);
+    assert!(factors.values().all(|mm| (mm - 25.4).abs() < 1e-9));
+    assert_eq!(visits, 2 * (N as usize + 2));
 }
 
 #[test]

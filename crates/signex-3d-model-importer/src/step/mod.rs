@@ -67,5 +67,26 @@ pub fn load(path: &Path) -> Result<StepMeshResult, ModelImportError> {
                  file's length units differ ({first} and {second}); not read"
             ),
         },
+        p21::ParseError::UndeclaredLengthUnit { line, name } => ModelImportError::StepParseFailed {
+            path: path.to_path_buf(),
+            line,
+            reason: format!(
+                "length unit {name} that no context declares, so the faces' size is \
+                 unknown; not read"
+            ),
+        },
+        p21::ParseError::StrayFaceBesideFacelessUnit {
+            line,
+            held,
+            faceless,
+        } => ModelImportError::StepParseFailed {
+            path: path.to_path_buf(),
+            line,
+            reason: format!(
+                "a face no shape representation reaches, beside a representation in \
+                 {faceless} under which no face was found (the faces found are in {held}); \
+                 not read"
+            ),
+        },
     })
 }
