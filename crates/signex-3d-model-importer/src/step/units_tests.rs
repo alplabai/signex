@@ -460,8 +460,8 @@ fn an_unknown_length_unit_is_refused_with_its_name() {
     }
 }
 
-/// `#61 = ( CONVERSION_BASED_UNIT('LOOP',#66) .. )` over a measure in `#61`
-/// itself: refused, not followed for ever.
+/// A conversion unit whose measure is given in that same unit: refused, not
+/// followed for ever.
 #[test]
 fn a_conversion_unit_that_refers_to_itself_is_refused() {
     let unit = Unit::Converted(Conversion {
