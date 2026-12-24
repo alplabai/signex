@@ -1,6 +1,8 @@
 //! #4139: rings with some edges replaced are the rings a boolean operation
 //! gives in full, and edges that do not close or do not decide give none.
 
+use std::slice::from_ref;
+
 use super::*;
 use crate::region::difference;
 
@@ -37,14 +39,14 @@ fn both_ways(was: &[Polygon], is: &[Polygon]) {
 #[test]
 fn a_hole_comes_moves_and_goes() {
     let far = rect(15, 15, 16, 16);
-    both_ways(&[far.clone()], &[far.clone(), rect(2, 2, 4, 4)]);
+    both_ways(from_ref(&far), &[far.clone(), rect(2, 2, 4, 4)]);
     both_ways(&[far.clone(), rect(2, 2, 4, 4)], &[far, rect(3, 3, 5, 5)]);
 }
 
 #[test]
 fn a_hole_grows_into_another() {
     let pad = rect(5, 5, 7, 8);
-    both_ways(&[pad.clone()], &[pad, rect(6, 6, 12, 7)]);
+    both_ways(from_ref(&pad), &[pad.clone(), rect(6, 6, 12, 7)]);
 }
 
 /// A track across the plane parts it: each hole goes with its half.
