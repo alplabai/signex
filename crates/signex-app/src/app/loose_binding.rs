@@ -113,7 +113,8 @@ fn drop_closed_loose_sheets(app: &mut Signex) {
                 || docs.engines.contains_key(*path)
                 || docs.document_saves.waits_for_bind(path)
                 || docs.document_saves.is_saving(path);
-            !is_held || docs.project_owning(path).is_some()
+            let is_done = !is_held || docs.project_owning(path).is_some();
+            is_done && !is_written_into_beside(app, path)
         })
         .cloned()
         .collect();
@@ -122,12 +123,25 @@ fn drop_closed_loose_sheets(app: &mut Signex) {
     }
 }
 
+/// Whether a New Project or Save Project As still writes into the folder
+/// `path` stands in: it holds that folder until its write ended.
+fn is_written_into_beside(app: &Signex, path: &Path) -> bool {
+    if app.document_state.new_project_writes.contains(path) {
+        return true;
+    }
+    let copy = app.ui_state.save_project_as.as_deref();
+    copy.and_then(|state| state.saving.as_deref())
+        .and_then(|project_file| project_file.parent()?.parent())
+        .is_some_and(|location| path.parent() == Some(location))
+}
+
 fn bind_loose_folder(app: &mut Signex, folder: StoreKey) -> Task<Message> {
     let owed = match release_owed_before_binding(app, &folder) {
         Ok(owed) => owed,
         Err(owed) => {
             app.document_state.loose_bind_failed(folder);
-            return owed;
+            // What waited for this bind is refused, not left waiting.
+            return Task::batch([owed, app.saves_after_bind()]);
         }
     };
     let issued = app.document_state.admission.issue_bind(
@@ -140,7 +154,7 @@ fn bind_loose_folder(app: &mut Signex, folder: StoreKey) -> Task<Message> {
         Err(refused) => {
             crate::diagnostics::log_warning(format!("{folder} was not bound: {refused}"));
             app.document_state.loose_bind_failed(folder);
-            return owed;
+            return Task::batch([owed, app.saves_after_bind()]);
         }
     };
     app.document_state.loose_bind_started(folder.clone());

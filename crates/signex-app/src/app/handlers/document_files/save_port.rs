@@ -81,8 +81,8 @@ pub(super) enum SaveRoute {
 
 /// An admitted store save, before its job begins.
 pub(super) struct StoreSave {
-    ports: Arc<InstalledPorts>,
-    admitted: Admitted,
+    pub(super) ports: Arc<InstalledPorts>,
+    pub(super) admitted: Admitted,
     key: StoreKey,
     pub(super) asked_by: Subject,
 }
@@ -175,13 +175,14 @@ impl Signex {
         }
     }
 
-    /// `project`'s bind answered: the saves that waited for a bind run now,
-    /// checked again; one whose project's bind still runs waits again.
+    /// A bind answered: the saves and creations that waited for one run now,
+    /// checked again; one whose folder's bind still runs waits again.
     pub(crate) fn saves_after_bind(&mut self) -> Task<Message> {
         let waiting = self.document_state.document_saves.take_after_bind();
-        Task::batch(
+        let saves = Task::batch(
             (waiting.into_iter()).map(|(asked, save_as_from)| run_asked(self, asked, save_as_from)),
-        )
+        );
+        Task::batch([saves, super::store_create::creations_after_bind(self)])
     }
 
     /// How the save to `path` asked by `asked_by` goes; `save_as_from` is the
@@ -241,7 +242,7 @@ fn store_route(
         ));
         return Ok(SaveRoute::Held(Task::none()));
     }
-    let save = admit_save(app, ports, path, &place, asked_by)?;
+    let save = admit_save(app, ports, path, &place, asked_by, EffectTarget::Exact)?;
     let is_lost = (app.document_state.document_saves)
         .lost_store_write(path)
         .is_some();
@@ -253,13 +254,13 @@ fn store_route(
 }
 
 /// Where a saved file lies: whose folder must be bound for it.
-struct SavePlace {
+pub(super) struct SavePlace {
     /// The open project that owns it; `None` for a file of no project.
-    project: Option<ProjectId>,
-    folder: PathBuf,
+    pub project: Option<ProjectId>,
+    pub folder: PathBuf,
     /// The open sheet the save is of: under a Save As, not the file.
-    sheet: PathBuf,
-    is_save_as: bool,
+    pub sheet: PathBuf,
+    pub is_save_as: bool,
 }
 
 impl SavePlace {
@@ -293,7 +294,12 @@ impl SavePlace {
 /// Whether the save of `path` waits for its folder's bind. A person's save
 /// of a loose sheet nothing bound yet asks for the bind (it starts at the
 /// end of this update); an agent's never does.
-fn waits_for_bind(app: &mut Signex, path: &Path, place: &SavePlace, asked_by: &Subject) -> bool {
+pub(super) fn waits_for_bind(
+    app: &mut Signex,
+    path: &Path,
+    place: &SavePlace,
+    asked_by: &Subject,
+) -> bool {
     if let Some(project) = place.project {
         return app.agent.journal_binds_running.contains(&project);
     }
@@ -314,13 +320,15 @@ fn waits_for_bind(app: &mut Signex, path: &Path, place: &SavePlace, asked_by: &S
     is_new
 }
 
-/// The stamp of `asked_by`'s save of `path`, a sheet of `project` in `folder`.
-fn admit_save(
+/// The stamp of `asked_by`'s save of `path`, a sheet of `project` in `folder`;
+/// `reach` is the file alone, or everything under it for a creation.
+pub(super) fn admit_save(
     app: &Signex,
     ports: Arc<InstalledPorts>,
     path: &Path,
     place: &SavePlace,
     asked_by: Subject,
+    reach: fn(StoreKey) -> EffectTarget,
 ) -> Result<StoreSave> {
     let key = folder_key(path)
         .ok_or_else(|| anyhow::anyhow!("{} cannot be named as a store key", path.display()))?;
@@ -335,7 +343,7 @@ fn admit_save(
         None,
         place.project,
         target,
-        EffectTarget::Exact(key.clone()),
+        reach(key.clone()),
     );
     match admitted {
         // A whole-store scope is made of every bound root, another

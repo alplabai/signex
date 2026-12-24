@@ -1076,6 +1076,7 @@ impl Signex {
             extensions: Default::default(),
             configured_person,
             effect_ports: None,
+            creations_waiting: Vec::new(),
         });
         // The PCB canvas starts from the loaded grid state, not its own
         // defaults, so the first frame honours a saved "grid off" (#682).

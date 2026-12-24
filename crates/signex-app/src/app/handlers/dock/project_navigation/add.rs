@@ -4,6 +4,8 @@
 //! carries the project by id and looks it up again when it lands.
 
 use super::*;
+use crate::app::handlers::document_files::asking_subject;
+use crate::app::handlers::document_files::store_create::{CreatePlace, Creation};
 use crate::app::project_entry_disk::EntryPatch;
 use crate::app::state::ProjectId;
 use signex_i18n::ids;
@@ -167,6 +169,23 @@ impl Signex {
                 .project_by_id(project_id)
                 .and_then(|p| p.data.project_defaults.sheet.clone()),
         };
+        if self.effect_ports.is_some() {
+            let sheet = NewListedSheet {
+                project_id,
+                project_dir,
+                project_path,
+                path,
+                entry,
+                fold,
+                designators,
+            };
+            let text = move || {
+                let mut counters = numbers.map(|n| n.counters()).unwrap_or_default();
+                let template = template.as_deref().map(|file| (file, &mut counters));
+                add_io::new_sheet_text(sheet_defaults.as_ref(), template)
+            };
+            return create_listed_through_store(self, sheet, text);
+        }
         iced::Task::perform(
             {
                 let path = path.clone();
@@ -530,6 +549,60 @@ impl Signex {
     }
 }
 
+/// A new sheet of a project and its entry there.
+struct NewListedSheet {
+    project_id: ProjectId,
+    project_dir: std::path::PathBuf,
+    project_path: std::path::PathBuf,
+    path: std::path::PathBuf,
+    entry: String,
+    fold: crate::app::CaseFold,
+    designators: Option<signex_types::designator::DesignatorStandard>,
+}
+
+/// Create the sheet and list it in the saved project through the document
+/// store; `text`, run on the worker, gives what the sheet's file holds.
+fn create_listed_through_store(
+    app: &mut Signex,
+    sheet: NewListedSheet,
+    text: impl FnOnce() -> Result<String, String> + Send + 'static,
+) -> iced::Task<Message> {
+    let NewListedSheet {
+        project_id,
+        project_dir,
+        project_path,
+        path,
+        entry,
+        fold,
+        designators,
+    } = sheet;
+    let place = CreatePlace {
+        project: Some(project_id),
+        folder: project_dir,
+        file: path.clone(),
+        beside: project_path.clone(),
+    };
+    let target = path.clone();
+    let asked_by = asking_subject(app);
+    Creation::new(
+        place,
+        asked_by,
+        move |files| {
+            let text = text()?;
+            files.create_listed_sheet((&target, &text), &project_path, &entry, fold)
+        },
+        move |result| {
+            Message::Project(ProjectMsg::AddNewSchematicWritten {
+                project_id,
+                path,
+                result,
+                designators,
+            })
+        },
+    )
+    .begin(app)
+}
+
 fn add_existing_to_project(app: &mut Signex, tree_path: Vec<usize>) -> iced::Task<Message> {
     let Some(project_id) = app.project_id_for_tree_path(&tree_path) else {
         return iced::Task::none();
@@ -784,8 +857,21 @@ fn handle_add_existing_file_picked(
         .into_iter()
         .map(|p| add_io::plan_existing(&project_dir, p, fold))
         .collect();
+    // Only the copies are written: with ports they go through the store, and
+    // a file already in place needs no folder bound.
+    let (copies, plans): (Vec<_>, Vec<_>) = plans.into_iter().partition(|plan| {
+        app.effect_ports.is_some() && matches!(plan, add_io::ExistingPlan::Copy { .. })
+    });
+    let copied = if copies.is_empty() {
+        iced::Task::none()
+    } else {
+        copy_existing_through_store(app, project_id, project_dir.clone(), copies)
+    };
+    if plans.is_empty() {
+        return copied;
+    }
     app.begin_project_write(&project_dir);
-    iced::Task::perform(
+    let in_place = iced::Task::perform(
         async move {
             add_io::on_blocking_pool(move || {
                 Ok(plans
@@ -802,7 +888,49 @@ fn handle_add_existing_file_picked(
                 results,
             })
         },
+    );
+    iced::Task::batch([in_place, copied])
+}
+
+/// Copy the picked files into the project's folder through the document
+/// store, each only where no file is.
+fn copy_existing_through_store(
+    app: &mut Signex,
+    project_id: ProjectId,
+    project_dir: std::path::PathBuf,
+    copies: Vec<add_io::ExistingPlan>,
+) -> iced::Task<Message> {
+    let first = copies.iter().find_map(|plan| match plan {
+        add_io::ExistingPlan::Copy { dest, .. } => Some(dest.clone()),
+        _ => None,
+    });
+    let file = first.unwrap_or_else(|| project_dir.clone());
+    let place = CreatePlace {
+        project: Some(project_id),
+        folder: project_dir.clone(),
+        beside: file.clone(),
+        file,
+    };
+    app.begin_project_write(&project_dir);
+    let asked_by = asking_subject(app);
+    Creation::new(
+        place,
+        asked_by,
+        move |files| {
+            let copied = copies.into_iter();
+            Ok(copied
+                .map(|plan| add_io::run_existing_in(files, plan))
+                .collect::<Vec<_>>())
+        },
+        move |results| {
+            Message::Project(ProjectMsg::AddExistingFilesCopied {
+                project_id,
+                project_dir,
+                results,
+            })
+        },
     )
+    .begin(app)
 }
 
 fn mount_added_libraries(app: &mut Signex, paths: Vec<std::path::PathBuf>) -> iced::Task<Message> {

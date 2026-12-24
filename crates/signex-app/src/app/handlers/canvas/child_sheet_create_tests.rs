@@ -131,6 +131,24 @@ fn a_sub_folder_path_creates_the_folder_and_file_registers_and_links_the_symbol(
     );
 }
 
+/// In a bound project the child sheet and the folder its name asks for are
+/// made through the document store.
+#[test]
+fn a_bound_projects_child_sheet_is_created_in_its_new_folder_and_linked() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, top, id) = parent_with_symbol(dir.path());
+    crate::app::agent::journal::tests_support::bound_project(&mut app, dir.path());
+    dialog_with(&mut app, id, "power/regulator.snxsch");
+    let answer = crate::app::ProjectMsg::CreateChildSheetAnswered { create: true };
+    let task = app.update(crate::app::Message::Project(answer));
+    crate::app::handlers::menu::export::settle(&mut app, task);
+
+    let child = dir.path().join("power").join("regulator.snxsch");
+    let text = std::fs::read_to_string(&child).expect("file");
+    signex_types::format::SnxSchematic::parse(&text).expect("parses");
+    assert_eq!(file_field(&app, &top), "power/regulator.snxsch");
+}
+
 #[test]
 fn the_file_field_change_is_one_undo_step() {
     let dir = tempfile::tempdir().expect("tempdir");

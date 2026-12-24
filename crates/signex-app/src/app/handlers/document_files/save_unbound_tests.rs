@@ -12,7 +12,7 @@ use crate::app::state::NoticeAction;
 use crate::app::{Message, SaveProjectAsMsg};
 
 /// The scene whose project folder's bind the store refused.
-fn refused_scene() -> Scene {
+pub(super) fn refused_scene() -> Scene {
     let mut s = unbound_scene();
     let root = folder_key(s.dir.path()).expect("a key");
     let refused = BindCompletion::for_tests(

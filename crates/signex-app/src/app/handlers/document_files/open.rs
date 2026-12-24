@@ -6,9 +6,10 @@ use anyhow::{Context, Result};
 
 use super::super::super::*;
 use super::new_project::{
-    NewProjectPlan, RuleSeed, new_project_parts, write_new_project_files_with,
+    NewProjectPlan, RuleSeed, new_project_parts, write_new_project, write_new_project_files_with,
 };
 use super::spelling::OpenGate;
+use super::store_create::{CreatePlace, Creation};
 
 impl Signex {
     /// An async read+parse of a document came back failed: log it and
@@ -294,6 +295,9 @@ fn start_new_project(
                 // #2868: the project keeps its own copy from now on.
                 dimension: Some(app.ui_state.pcb_dimension_defaults.clone()),
             };
+            if app.effect_ports.is_some() {
+                return Ok(create_through_store(app, path, seed, plan));
+            }
             Ok(iced::Task::perform(
                 super::super::dock::project_navigation::add_io::on_blocking_pool({
                     let path = path.clone();
@@ -312,6 +316,33 @@ fn start_new_project(
             Err(reason)
         }
     }
+}
+
+/// Create the project chosen as `path` through the document store, below the
+/// folder it was chosen in.
+fn create_through_store(
+    app: &mut Signex,
+    path: PathBuf,
+    seed: RuleSeed,
+    plan: NewProjectPlan,
+) -> iced::Task<Message> {
+    let place = CreatePlace {
+        project: None,
+        folder: path.parent().unwrap_or(&path).to_path_buf(),
+        file: path.clone(),
+        beside: path.clone(),
+    };
+    let asked_by = super::asking_subject(app);
+    let chosen = path.clone();
+    Creation::new(
+        place,
+        asked_by,
+        move |files| {
+            write_new_project(&chosen, &seed, &plan, Some(files)).map_err(|e| format!("{e:#}"))
+        },
+        move |result| Message::File(FileMsg::NewProjectWritten { path, result }),
+    )
+    .begin(app)
 }
 
 fn report_new_project_failure(app: &mut Signex, error: &str) {
