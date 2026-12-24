@@ -331,7 +331,7 @@ fn start_staged_store(
     app.refuse_while_path_op(&library_path, "saved")?;
     // So would a rename of the row's table (#3260).
     app.refuse_while_table_renames(address)?;
-    let permit = app.admit_library_write(&library_path, app.library_write_asker())?;
+    let permit = app.admit_library_write(&library_path, app.asking_subject())?;
     // A typed number still in its edit buffer is part of this save;
     // the copy saved is the row as it is now.
     let Some(mut state) = row_editor_mut(

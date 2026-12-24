@@ -114,7 +114,7 @@ fn an_agents_write_in_an_unbound_project_answers_the_typed_refusal() {
     let refused = f
         .app
         .with_origin(Origin::agent(None), |app| {
-            app.admit_library_write(&file, app.library_write_asker())
+            app.admit_library_write(&file, app.asking_subject())
         })
         .expect_err("refused");
     let unbound = UnboundSave::find(&refused).expect("the typed refusal");
@@ -131,11 +131,11 @@ fn a_permit_carries_the_subject_that_asked() {
     let agent = f
         .app
         .with_origin(Origin::agent(None), |app| {
-            app.admit_library_write(&file, app.library_write_asker())
+            app.admit_library_write(&file, app.asking_subject())
         })
         .expect("admitted");
     assert_eq!(agent.asked_by.origin(), signex_io::OriginClass::Agent);
-    let person = f.app.library_write_asker();
+    let person = f.app.asking_subject();
     assert_eq!(person.origin(), signex_io::OriginClass::Person);
 }
 

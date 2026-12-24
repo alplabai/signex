@@ -174,7 +174,7 @@ impl Signex {
                 path.display()
             );
         }
-        let asked_by = self.library_write_asker();
+        let asked_by = self.asking_subject();
         let (write, generation, guard) =
             self.prepare_primitive_save(path, ContainerWrite::Merge, cause, &asked_by)?;
         let result = {
@@ -408,7 +408,7 @@ fn save_primitive_tab_for(
     // Who asks is read once here (#3835); a follow-up carries it on its
     // queued ask. SS-1 removes the read when it threads the subject into
     // saves (ADR-0008 D3).
-    let agent_asked = super::super::save_admission::is_agent(&app.library_write_asker());
+    let agent_asked = super::super::save_admission::is_agent(&app.asking_subject());
     save_primitive_tab_asked(app, path, cause, agent_asked)
 }
 

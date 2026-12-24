@@ -19,11 +19,6 @@ use crate::library::writes::WritePermit;
 const SAVE_DOCUMENT: &str = "save_document";
 
 impl Signex {
-    /// Who asks for the library write this update starts.
-    pub(crate) fn library_write_asker(&self) -> Subject {
-        library_write_asker(self)
-    }
-
     /// Leave for `asked_by` to write the library at `library_path`, or why
     /// not. Asked before any draft is marked as saving.
     pub(crate) fn admit_library_write(
@@ -75,10 +70,6 @@ pub(super) fn for_save_as(error: anyhow::Error, from: Option<&Path>) -> anyhow::
     }
 }
 
-fn library_write_asker(app: &Signex) -> Subject {
-    app.subject_of(&app.agent.origin)
-}
-
 fn admit_library_write(
     app: &Signex,
     library_path: &Path,
@@ -95,7 +86,7 @@ fn admit_library_write(
 }
 
 fn permit_library_write(app: &mut Signex, library_path: &Path) -> Result<WritePermit, String> {
-    let asked_by = app.library_write_asker();
+    let asked_by = app.asking_subject();
     let error = match app.admit_library_write(library_path, asked_by) {
         Ok(permit) => return Ok(permit),
         Err(error) => error,

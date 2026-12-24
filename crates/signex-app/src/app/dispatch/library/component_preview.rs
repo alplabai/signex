@@ -677,7 +677,7 @@ fn prepare_row_write(
         .and_then(|()| app.refuse_row_while_blocked(address))
         .and_then(|()| match permit {
             Some(permit) => Ok(permit),
-            None => app.admit_library_write(&library_path, app.library_write_asker()),
+            None => app.admit_library_write(&library_path, app.asking_subject()),
         });
     let Some(mut state) = app.row_editor_mut(address) else {
         return Ok(None);

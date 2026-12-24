@@ -853,7 +853,7 @@ fn refuse_new_library_file(app: &mut Signex, path: &std::path::Path) -> bool {
     let refused = app
         .refuse_while_path_op(path, "created")
         .and_then(|()| app.refuse_during_branch_switch(path))
-        .and_then(|()| app.admit_into_project_folder(path, &app.library_write_asker()));
+        .and_then(|()| app.admit_into_project_folder(path, &app.asking_subject()));
     let Err(error) = refused else {
         return false;
     };
@@ -861,10 +861,10 @@ fn refuse_new_library_file(app: &mut Signex, path: &std::path::Path) -> bool {
         app.report_save_failure("Failed to create the library", &error);
         return true;
     }
-    crate::diagnostics::log_warning(format!("{error:#}"));
-    app.document_view.error_notice = Some(ErrorNotice::create(crate::app::state::untranslated(
-        format!("{error:#}"),
-    )));
+    let why = format!("{error:#}");
+    crate::diagnostics::log_warning(why.clone());
+    app.document_view.error_notice =
+        Some(ErrorNotice::create(crate::app::state::untranslated(why)));
     true
 }
 

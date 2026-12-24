@@ -222,7 +222,7 @@ fn start_stock_copy(
     let library = match &target {
         CopyTarget::Existing(path) | CopyTarget::New(path) => path.clone(),
     };
-    let permit = match app.admit_library_write(&library, app.library_write_asker()) {
+    let permit = match app.admit_library_write(&library, app.asking_subject()) {
         Ok(permit) => permit,
         Err(error) => {
             show_copy_failure(app, &key, &library, &error);

@@ -493,7 +493,7 @@ fn row_permit(
     library: &Path,
     command: &'static str,
 ) -> Result<WritePermit, Translatable> {
-    app.admit_library_write(library, app.library_write_asker())
+    app.admit_library_write(library, app.asking_subject())
         .map_err(|error| {
             Translatable::new(ids::LIBRARY_COMMAND_ROW_FAILED)
                 .arg("command", command)
