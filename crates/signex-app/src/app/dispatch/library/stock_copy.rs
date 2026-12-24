@@ -218,18 +218,19 @@ fn start_stock_copy(
     target: CopyTarget,
     copy_again: bool,
 ) -> Task<Message> {
-    let source_library_dir = match &source {
-        StockSource::File(path) => app
-            .library
-            .library_dir_of(path, app.identity_fold_for(path))
-            .or_else(|| path.parent().and_then(Path::parent).map(Path::to_path_buf))
-            .unwrap_or_default(),
-        StockSource::ByUuid { stock_dir, .. } => stock_dir.clone(),
-    };
+    let source_library_dir = source_library_dir(app, &source);
     let library = match &target {
         CopyTarget::Existing(path) | CopyTarget::New(path) => path.clone(),
     };
+    let permit = match app.admit_library_write(&library, app.library_write_asker()) {
+        Ok(permit) => permit,
+        Err(error) => {
+            show_copy_failure(app, &key, &library, &error);
+            return Task::none();
+        }
+    };
     let job = StockCopyJob {
+        _claim: permit.claim,
         key: key.clone(),
         source,
         kind,
@@ -296,18 +297,8 @@ fn finish_stock_copy(app: &mut Signex, outcome: StockCopyOutcome) -> Task<Messag
     let copy_path = match outcome.result {
         Ok(path) => path,
         Err(reason) => {
-            let noun = StockPrimitiveKind::of_path(&outcome.source)
-                .map_or("primitive", StockPrimitiveKind::noun);
-            crate::diagnostics::log_error(
-                "Failed to copy a stock primitive",
-                &anyhow::anyhow!(reason.clone()),
-            );
-            app.document_view.error_notice = Some(ErrorNotice::open(
-                signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_STOCK_COPY_FAILED)
-                    .arg("kind", noun)
-                    .arg("library", outcome.library.display().to_string())
-                    .arg("error", reason),
-            ));
+            let error = anyhow::Error::msg(reason);
+            show_copy_failure(app, &outcome.source, &outcome.library, &error);
             return Task::batch(tasks);
         }
     };
@@ -334,6 +325,34 @@ fn finish_stock_copy(app: &mut Signex, outcome: StockCopyOutcome) -> Task<Messag
     }
     tasks.push(app.handle_open_primitive(copy_path));
     Task::batch(tasks)
+}
+
+fn source_library_dir(app: &Signex, source: &StockSource) -> PathBuf {
+    match source {
+        StockSource::File(path) => app
+            .library
+            .library_dir_of(path, app.identity_fold_for(path))
+            .or_else(|| path.parent().and_then(Path::parent).map(Path::to_path_buf))
+            .unwrap_or_default(),
+        StockSource::ByUuid { stock_dir, .. } => stock_dir.clone(),
+    }
+}
+
+/// Say that `source` was not copied into `library`. An unbound project
+/// folder raises the card with its way out.
+fn show_copy_failure(app: &mut Signex, source: &Path, library: &Path, error: &anyhow::Error) {
+    if crate::app::handlers::document_files::UnboundSave::find(error).is_some() {
+        app.report_save_failure("Failed to copy a stock primitive", error);
+        return;
+    }
+    crate::diagnostics::log_error("Failed to copy a stock primitive", error);
+    let noun = StockPrimitiveKind::of_path(source).map_or("primitive", StockPrimitiveKind::noun);
+    app.document_view.error_notice = Some(ErrorNotice::open(
+        signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_STOCK_COPY_FAILED)
+            .arg("kind", noun)
+            .arg("library", library.display().to_string())
+            .arg("error", format!("{error:#}")),
+    ));
 }
 
 /// The save dialog that names the library to create.

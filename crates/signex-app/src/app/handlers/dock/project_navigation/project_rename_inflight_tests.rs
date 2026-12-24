@@ -55,6 +55,27 @@ fn a_running_export_write_holds_the_folder_rename_until_it_lands() {
     );
 }
 
+/// A row write of a library in the folder runs in the library's own queue;
+/// its claim holds the rename until it is over.
+#[test]
+fn a_running_library_write_holds_the_folder_rename_until_it_lands() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let mut fx = fixture(root.path(), "Foo", false);
+    let library = fx.folder.join("Lib").join("Lib.snxlib");
+    let write = fx.app.document_state.document_saves.claim(&library);
+
+    let task = rename_foo_to_bar(&mut fx);
+    run_task(&mut fx.app, task);
+    assert!(fx.folder.join("Foo.snxprj").is_file(), "nothing moved");
+    let error = rename_error(&fx);
+    assert!(error.contains("save is still running"), "{error}");
+
+    drop(write);
+    let task = rename_foo_to_bar(&mut fx);
+    run_task(&mut fx.app, task);
+    assert!(root.path().join("Bar").is_dir(), "the folder moved");
+}
+
 #[test]
 fn add_new_schematic_is_tracked_and_refused_during_a_move() {
     let root = tempfile::tempdir().expect("tempdir");

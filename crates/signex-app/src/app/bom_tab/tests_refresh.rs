@@ -387,6 +387,7 @@ fn one_quit_wait_covers_the_refresh_and_the_pricing_walk() {
         library_path: PathBuf::from("/libs/Other/Other.snxlib"),
         cancel: Default::default(),
         finished: Default::default(),
+        claim: None,
     });
     let flags = app.library.refresh_finished_flags();
     assert_eq!(flags.len(), 2);

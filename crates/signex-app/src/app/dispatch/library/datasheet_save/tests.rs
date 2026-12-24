@@ -247,6 +247,28 @@ fn the_save_button_stores_on_a_worker_then_saves_the_row() {
     assert!(tree.get_path(Path::new(&rel)).is_ok());
 }
 
+/// Between the stored PDFs and the row write that follows, the library of an
+/// open project stays counted as saving, so its folder cannot move away.
+#[test]
+fn the_library_stays_claimed_from_the_store_to_the_landed_row() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, address, file) = app_with_git_library(tmp.path());
+    crate::app::agent::journal::tests_support::bound_project(&mut app, tmp.path());
+    pick(&mut app, &address, PDF);
+
+    let _task = app.handle_save_row(&address);
+    let staged = editor(&app, &address).draft.staged_assets_in_use();
+    let written = store_assets(&file, &staged).unwrap();
+    let generation = editor(&app, &address).draft.saving_generation;
+    let row_write = app.finish_staged_asset_store(&address, generation, Ok(written));
+    assert!(app.library.staged_row_permits.is_empty());
+    assert!(app.document_state.document_saves.is_saving(&file));
+
+    run_task(&mut app, row_write);
+    assert!(!app.document_state.document_saves.is_saving(&file));
+    assert!(!editor(&app, &address).draft.dirty);
+}
+
 #[test]
 fn a_failed_store_leaves_the_row_unsaved_and_reports_it() {
     let tmp = tempfile::tempdir().unwrap();
