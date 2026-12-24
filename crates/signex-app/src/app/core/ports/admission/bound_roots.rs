@@ -190,7 +190,6 @@ impl BoundRoots {
     }
 
     /// The folder of a document in no project, bound at its trusted open.
-
     pub(super) fn loose_bound(&mut self, root: StoreKey, epoch: BindEpoch) {
         self.learn(epoch);
         self.loose.insert(root, LooseBind::Bound(epoch));

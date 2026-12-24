@@ -33,8 +33,6 @@ use crate::persist::{
 /// The catalog row a save is admitted as.
 const SAVE_DOCUMENT: &str = "save_document";
 
-/// project folder was replaced at its path, or a link leads out of it.
-
 /// The messages of a store save.
 #[derive(Debug, Clone)]
 pub enum PortSaveMsg {
