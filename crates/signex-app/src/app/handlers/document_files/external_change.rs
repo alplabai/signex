@@ -433,7 +433,12 @@ fn save_as_from_card(app: &mut Signex, path: &Path) -> Option<Task<Message>> {
         ));
         return None;
     }
-    let task = app.save_as_dialog_for_active_tab();
+    // Only a card offers a board this: File ▸ Save As has none for it.
+    let task = if super::is_pcb_path(path) {
+        crate::app::handlers::menu::save_as_dialog(app, path.to_path_buf())
+    } else {
+        app.save_as_dialog_for_active_tab()
+    };
     if task.units() == 0 {
         return None;
     }

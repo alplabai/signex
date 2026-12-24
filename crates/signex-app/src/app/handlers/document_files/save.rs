@@ -636,11 +636,18 @@ fn save_sheet_as(
     path: PathBuf,
 ) -> Result<iced::Task<Message>> {
     app.refuse_save_while_restoring(from_path)?;
-    // A name typed without an extension gets `.snxsch`, like the
+    let from = from_path.to_path_buf();
+    // A board comes here from its refused save's card (#4025).
+    let (from_key, kind, extension) = if super::is_pcb_path(from_path) {
+        (DocumentKey::Pcb(from.clone()), "PCB", "snxpcb")
+    } else {
+        (DocumentKey::Schematic(from.clone()), "schematic", "snxsch")
+    };
+    // A name typed without an extension gets its kind's, like the
     // symbol / footprint Save As; if that file exists the user was never
     // asked about overwriting it, so nothing is written.
     let picked = path;
-    let path = super::with_primitive_extension(picked.clone(), "snxsch");
+    let path = super::with_primitive_extension(picked.clone(), extension);
     if path != picked {
         if path.exists() {
             log_appended_extension_refused(&path);
@@ -651,18 +658,20 @@ fn save_sheet_as(
     // The target may be a document whose restore is still running (even
     // one cancelled): the restore would overwrite what this writes.
     app.refuse_save_while_restoring(&path)?;
-    app.refuse_save_as_target(&path, "snxsch")?;
-    let from_key = DocumentKey::Schematic(from_path.to_path_buf());
+    app.refuse_save_as_target(&path, extension)?;
     match app.document_state.tabs.get(app.document_state.active_tab) {
         Some(tab) if DocumentKey::of(tab).as_ref() == Some(&from_key) => {}
         _ => anyhow::bail!(
-            "save as {}: the active tab is no longer the schematic {} (it was \
+            "save as {}: the active tab is no longer the {kind} {} (it was \
                  switched or closed while the dialog was open) — nothing was written",
             path.display(),
             from_path.display()
         ),
     }
-    if app.save_as_target_is_other_open_document(&path) {
+    // A board's tab holds its own path, which `active_path` names only for
+    // a sheet.
+    let is_own_board = kind == "PCB" && app.is_save_as_onto_own_file(from_path, &path);
+    if !is_own_board && app.save_as_target_is_other_open_document(&path) {
         // Reason first and the bare file name: the Messages panel keeps
         // ~157 bytes, which a full path alone can use up.
         anyhow::bail!(
@@ -685,7 +694,6 @@ fn save_sheet_as(
     // away is written, as before; a gone folder raises Folder Missing on
     // Disk.
     let asked_by = app.command_subject();
-    let from = from_path.to_path_buf();
     if app.is_save_as_onto_own_file(from_path, &path) {
         return app.begin_sheet_save_as(from, path, asked_by);
     }

@@ -7,6 +7,7 @@ use super::super::*;
 mod altium_import;
 #[cfg(test)]
 mod block_diagram_restore_tests;
+mod board_save_as;
 #[cfg(test)]
 mod commit_bytes_tests;
 mod dir_case;

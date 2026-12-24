@@ -8,6 +8,7 @@ use iced::Task;
 use signex_io::{BindOutcome, BindRefusal, OriginClass};
 
 use super::save_async_tests::empty_board;
+use super::save_loose_tests::refused_save;
 use super::save_port::PortSaveMsg;
 use super::save_port_tests::{Scene, scene, unbound_scene};
 use crate::app::contracts::SaveAllNext;
@@ -166,34 +167,75 @@ fn a_loose_boards_save_binds_its_folder() {
     assert!(!is_dirty(&s.app, &board));
 }
 
-/// A board of no project whose folder cannot be bound keeps its file and its
-/// edits; the card offers no Save As, which boards do not have.
-#[test]
-fn a_loose_board_in_a_refused_folder_keeps_its_edits() {
+/// The scene with an edited board of no project whose save its folder
+/// refused, and what the board's file holds.
+fn refused_loose_board() -> (Scene, tempfile::TempDir, PathBuf, Vec<u8>) {
     let mut s = scene();
     let folder = tempfile::tempdir().expect("a temp folder");
     let board = folder.path().join("loose.snxpcb");
     open_edited_board(&mut s.app, &board);
-    // The bind the shown tab started, answered by a store that refuses it.
-    let _unrun: Task<Message> = s.app.update(Message::noop());
-    let key = folder_key(folder.path()).expect("a key");
-    let refused = BindCompletion::for_tests(
-        BindHolder::Loose,
-        key.clone(),
-        BindOutcome::Refused(BindRefusal::NoStableIdentity),
-    );
-    let task = s.app.handle_loose_folder_bound(key, Ok(refused));
-    settle(&mut s.app, task);
-    let before = read(&board);
-    save(&mut s.app);
+    // The file holds something else than the board, so a write would show.
+    let before = [read(&board).as_slice(), b"\n"].concat();
+    std::fs::write(&board, &before).expect("the board file");
+    s.app.record_disk_baseline(&board, ContentHash::of(&before));
+    refused_save(&mut s.app, folder.path());
+    (s, folder, board, before)
+}
+
+/// A board of no project whose folder cannot be bound keeps its file and its
+/// edits; the card says why and offers Save As for it.
+#[test]
+fn a_loose_board_in_a_refused_folder_keeps_its_edits() {
+    let (mut s, _folder, board, before) = refused_loose_board();
 
     assert_eq!(s.writes(), 0);
     assert_eq!(read(&board), before);
     assert!(is_dirty(&s.app, &board));
     let card = s.app.document_view.error_notice.as_ref().expect("a card");
-    assert_eq!(card.action, None);
+    let offer = NoticeAction::SaveAs {
+        path: board.clone(),
+    };
+    assert_eq!(card.action, Some(offer));
     let said = card.system.as_ref().expect("the reason").to_string();
-    assert!(said.contains("local drive"), "{said}");
+    let why = BindRefusal::NoStableIdentity.to_string();
+    assert!(said.contains(&why), "{said}");
+
+    let asks = s
+        .app
+        .update(Message::Overlay(OverlayMsg::UnboundSaveAsChosen));
+    assert!(asks.units() > 0, "the dialog opens");
+    assert!(s.app.document_view.error_notice.is_none(), "the card goes");
+}
+
+/// The place picked from that card gets the board with its edits, and the
+/// open board goes on there; the old file stays as it is.
+#[test]
+fn a_refused_loose_board_is_saved_where_the_person_picks() {
+    let (mut s, _folder, board, before) = refused_loose_board();
+    let elsewhere = tempfile::tempdir().expect("a temp folder");
+    let picked = elsewhere.path().join("kept.snxpcb");
+    let old_id = s.app.document_state.pcb_board(&board).expect("open").uuid;
+    let task = s.app.update(Message::File(FileMsg::SaveAs {
+        from_path: board.clone(),
+        to_path: picked.clone(),
+    }));
+    settle(&mut s.app, task);
+
+    assert_eq!(s.writes(), 1, "the store wrote it");
+    assert_eq!(read(&board), before, "the old file is untouched");
+    assert_eq!(read(&picked), encoded(&s.app, &picked), "with its edits");
+    let docs = &s.app.document_state;
+    assert!(!docs.holds_pcb(&board), "the open board moved on");
+    assert_eq!(docs.tabs[docs.active_tab].path, picked);
+    assert!(!is_dirty(&s.app, &picked) && !is_dirty(&s.app, &board));
+    assert_ne!(docs.pcb_board(&picked).expect("open").uuid, old_id);
+    let baseline = docs.document_saves.baseline(&picked);
+    assert_eq!(baseline, Some(ContentHash::of(&read(&picked))));
+
+    s.app.document_state.mark_document_dirty(&picked);
+    save(&mut s.app);
+    assert_eq!(s.writes(), 2, "the next save goes there too");
+    assert_eq!(read(&board), before);
 }
 
 /// While the project's folder is renamed a board's save is refused.

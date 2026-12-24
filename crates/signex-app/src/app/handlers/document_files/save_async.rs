@@ -89,7 +89,7 @@ impl Signex {
         begin_schematic_save_asked(self, target, asked_by)
     }
 
-    /// Save As of the sheet at `from` to `target`, asked by `asked_by`. Onto
+    /// Save As of the sheet or board at `from` to `target`, asked by `asked_by`. Onto
     /// its own file, in any spelling (#2677), it is compared like Ctrl+S
     /// except that a file deleted or moved away is written; any other file
     /// gets a copy.
@@ -357,6 +357,10 @@ fn begin_sheet_save_as(
         save_as_from: (from != target).then_some(from),
         ..SaveRequest::plain(target, asked_by)
     };
+    if is_pcb_path(&request.target) {
+        let begun = begin_pcb_save_checked(app, request)?;
+        return Ok(begun.unwrap_or_else(Task::none));
+    }
     begin_schematic_save_checked(app, request)
 }
 
@@ -565,34 +569,37 @@ fn begin_pcb_save_unchecked(app: &mut Signex, path: PathBuf) -> Result<Option<Ta
 fn begin_pcb_save_checked(app: &mut Signex, request: SaveRequest) -> Result<Option<Task<Message>>> {
     let SaveRequest {
         target,
+        save_as_from,
         check,
         asked_by,
         queued_before,
-        ..
     } = request;
-    refuse_while_files_move(app, &target, &target, queued_before)?;
-    if !app.document_state.holds_pcb(&target) {
-        anyhow::bail!("no open PCB at {}", target.display());
+    let is_save_as = save_as_from.is_some();
+    let source = save_as_from.clone().unwrap_or_else(|| target.clone());
+    refuse_while_files_move(app, &source, &target, queued_before)?;
+    if !app.document_state.holds_pcb(&source) {
+        anyhow::bail!("no open PCB at {}", source.display());
     }
-    if !app.document_state.is_document_dirty(&target) {
+    if !is_save_as && !app.document_state.is_document_dirty(&source) {
         return Ok(None);
     }
     // Refused before it waits for a bind or a running write.
-    saveable_board(app, &target)?;
-    let store = match app.store_route(&target, None, asked_by)? {
+    saveable_board(app, &source)?;
+    let store = match app.store_route(&target, save_as_from.as_deref(), asked_by)? {
         SaveRoute::Sink => None,
         SaveRoute::Store(store) => Some(*store),
         SaveRoute::Held(task) => return Ok(Some(task)),
     };
-    let expect = expectation(app, check, &target, false);
+    let expect = expectation(app, check, &target, is_save_as);
+    let is_copy = is_save_as && !app.is_same_document_file(&source, &target);
     let save = SheetSave {
-        bytes: encode_board(app, &target)?,
-        revision: (app.document_state.pcb_revisions.get(&target))
+        bytes: encode_board(app, &source, is_copy)?,
+        revision: (app.document_state.pcb_revisions.get(&source))
             .copied()
             .unwrap_or(0),
-        recorded: recorded_version(app, expect, &target),
+        recorded: recorded_version(app, expect, &source),
         expect,
-        save_as_from: None,
+        save_as_from,
         // A board has no pictures to copy, so nothing is re-encoded.
         reencode: None,
         target,
@@ -636,8 +643,12 @@ fn saveable_board<'a>(app: &'a Signex, path: &std::path::Path) -> Result<&'a Pcb
     Ok(board)
 }
 
-fn encode_board(app: &Signex, path: &std::path::Path) -> Result<Vec<u8>> {
-    let board = saveable_board(app, path)?.clone();
+/// The bytes of the board at `path`; a copy gets an id of its own (#2172).
+fn encode_board(app: &Signex, path: &std::path::Path, is_copy: bool) -> Result<Vec<u8>> {
+    let mut board = saveable_board(app, path)?.clone();
+    if is_copy {
+        board.uuid = signex_types::document_id::DocumentId::new().as_uuid();
+    }
     let text = signex_types::format::SnxPcb::new(board)
         .write_string()
         .with_context(|| format!("encode PCB {}", path.display()))?;
@@ -724,6 +735,9 @@ fn handle_document_saved(
     match save_as_from {
         None if is_pcb_path(&path) => app.mark_pcb_saved(&path, revision, saved),
         None => app.mark_saved(&path, revision, saved),
+        Some(from) if is_pcb_path(&path) => {
+            super::board_save_as::apply_board_saved_as(app, &from, &path, revision, &saved);
+        }
         Some(from) => {
             app.document_state.document_saves.forget_disk_records(&from);
             app.record_real_path_of(&path);
