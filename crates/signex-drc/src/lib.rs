@@ -37,6 +37,7 @@ mod rules;
 mod severity;
 mod silk;
 mod solid_zones;
+mod stale_stock_lands;
 mod user_rules;
 mod waiver;
 
@@ -58,6 +59,7 @@ pub use severity::{
     DrcSeverities, WrittenRuleEdit, follow_written_rule_edit, resolve_severities,
     resolve_severities_with, written_rule_override,
 };
+pub use stale_stock_lands::{StaleStockLand, old_stock_land, stale_stock_lands};
 use user_rules::USER_RULE_ID_PREFIX;
 pub use user_rules::{CopperObject, Limit, LimitKind, NetScope, UserRule};
 pub use waiver::{WaiverState, fingerprint, rule_id, waiver_json, waiver_key, waiver_state};
@@ -183,6 +185,9 @@ pub struct DrcReport {
     /// Pours whose fill could not be computed (#4013), in board order: their
     /// copper was not checked. A shelved or unfilled pour is not one.
     pub failed_fills: Vec<FailedFill>,
+    /// Footprints that still have a stock land drawn mirrored before 0.0.2
+    /// (#4244), in board order: a caution, so the run stays clean.
+    pub stale_stock_lands: Vec<StaleStockLand>,
 }
 
 /// A keepout whose boundary did not convert, so nothing was checked
@@ -270,6 +275,8 @@ mod slot_hole_tests;
 mod solid_zone_rule_tests;
 #[cfg(test)]
 mod solid_zone_tests;
+#[cfg(test)]
+mod stale_stock_lands_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
