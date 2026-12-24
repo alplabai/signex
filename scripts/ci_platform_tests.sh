@@ -20,9 +20,9 @@ set -euo pipefail
 
 # Windows: the IO crates, the dependencies, the toolchain and the CI itself.
 WINDOWS_PATHS='^(crates/signex-io[^/]*/|Cargo\.lock$|rust-toolchain\.toml$|\.github/workflows/ci\.yml$)'
-# Windows and macOS: saving, recovery and manufacturing output. The first line
-# is the code that writes the files, the second its callers in the app.
-DATA_PATHS='^crates/(signex-(output|gerber|batch|io-native|io-platform-fs|io-fs)/|signex-types/src/atomic_io|signex-library/src/(writer/|adapter)'
+# Windows: saving, recovery and manufacturing output. The first line is the
+# code that writes the files, the second its callers in the app.
+DATA_PATHS='^crates/(signex-(output|gerber|batch)/|signex-types/src/atomic_io|signex-library/src/(writer/|adapter)'
 DATA_PATHS+='|signex-app/src/(persist/|autosave/|library/writes/|app/(fab_outputs/|output_job/|handlers/menu/export/|restore_job))'
 DATA_PATHS+='|[^/]+/src/.*(save|recover))'
 # A platform's own file: its `cfg` can stand on the `mod` line of another file.
@@ -59,8 +59,7 @@ decide_for_pr() {
     seen=1
     if [[ "$path" =~ $DATA_PATHS ]]; then
       windows=true
-      macos=true
-      say "Windows and macOS tests: $path (saving, recovery or output)"
+      say "Windows tests: $path (saving, recovery or output)"
     elif [[ "$path" =~ $WINDOWS_PATHS ]] || [[ "$path" =~ $PLATFORM_FILE ]]; then
       windows=true
       say "Windows tests: $path"
@@ -77,7 +76,8 @@ decide_for_pr() {
 
 case "${CI_EVENT:-pull_request}" in
   pull_request) decide_for_pr ;;
-  # macOS has 5 runners org-wide, so a push does not take one for its tests.
+  # macOS has 5 runners org-wide, so its tests run only in the full test and
+  # with the ci:macos label (#4236, decision 4).
   push) windows=true ;;
   merge_group) ;;
   # The weekly full test and manual runs.

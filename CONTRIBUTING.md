@@ -461,8 +461,8 @@ In short:
   PR that touches only prose skips the Rust jobs and still gets a green
   `ci · required` from the lint job. The `cargo-deny` licenses and sources steps
   block; the advisories step stays informational.
-- The Windows and macOS test jobs run only on the PRs that need them, and all
-  three platforms weekly; `check · <os>` still runs on every PR. The rules are
+- The Windows test jobs run only on the PRs that need them, the macOS ones only
+  with the label `ci:macos`, and all three platforms weekly; `check · <os>` still runs on every PR. The rules are
   in `docs/branching-and-merge-policy.md`, "Platform tests". When a PR touches
   platform behaviour they miss (window chrome, keymaps, file paths), add the
   label `ci:windows` or `ci:macos`, then "Re-run all jobs" (or push).

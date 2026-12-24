@@ -41,7 +41,6 @@ expect() {
   fi
 }
 windows() { expect true false macOS "$1" pull_request "" "$2"; }
-both() { expect true true "" "$1" pull_request "" "$2"; }
 neither() { expect false false "Windows, macOS" "$1" pull_request "" "$2"; }
 
 plain=$'crates/a/src/plain.rs\n'
@@ -57,18 +56,17 @@ windows "lockfile" $'Cargo.lock\n'
 windows "toolchain" $'rust-toolchain.toml\n'
 windows "ci.yml" $'.github/workflows/ci.yml\n'
 windows "unknown changed files" ''
-both "saving" $'crates/signex-app/src/persist/document_save.rs\n'
-both "a save handler elsewhere" $'crates/signex-app/src/app/handlers/dock/save_all.rs\n'
-both "recovery" $'crates/signex-app/src/autosave/recovery.rs\n'
-both "manufacturing output" $'crates/signex-gerber/src/lib.rs\n'
+windows "saving" $'crates/signex-app/src/persist/document_save.rs\n'
+windows "a save handler elsewhere" $'crates/signex-app/src/app/handlers/dock/save_all.rs\n'
+windows "recovery" $'crates/signex-app/src/autosave/recovery.rs\n'
+windows "manufacturing output" $'crates/signex-gerber/src/lib.rs\n'
 for path in signex-types/src/atomic_io.rs signex-io-native/src/document_store.rs \
   signex-io-platform-fs/src/lib.rs signex-app/src/library/writes/lock.rs \
   signex-app/src/app/output_job/write.rs signex-app/src/app/restore_job.rs \
   signex-app/src/app/handlers/menu/export/write.rs signex-io-fs/src/ops.rs \
   signex-library/src/writer/update.rs signex-library/src/adapters/local_git/project.rs; do
-  both "writes files: $path" "crates/$path"$'\n'
+  windows "writes files: $path" "crates/$path"$'\n'
 done
-both "a data path after a Windows one" $'Cargo.lock\ncrates/signex-output/src/lib.rs\n'
 
 expect true false macOS "ci:windows label" pull_request $'area: app\nci:windows' "$plain"
 expect false true Windows "ci:macos label" pull_request ci:macos "$plain"

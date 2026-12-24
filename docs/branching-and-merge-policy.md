@@ -100,9 +100,12 @@ The Linux tests run on every PR that changes code. The other platforms (#4236):
 |---|---|
 | PR | Linux |
 | PR with platform-dependent changes | Linux and Windows |
-| PR that touches saving, recovery or manufacturing output | Linux, Windows and macOS |
+| PR that touches saving, recovery or manufacturing output | Linux and Windows |
+| PR with the label `ci:macos` | macOS too |
 | Push to `trunk` | Linux and Windows |
 | Saturday night (22:00 UTC), and manual runs | All three: the full test |
+
+The last PR before every release tag gets the label `ci:macos`.
 
 A PR has platform-dependent changes when a changed file contains
 `cfg(windows)`, `cfg(unix)`, `target_os` or a platform API (`std::os::windows`,
