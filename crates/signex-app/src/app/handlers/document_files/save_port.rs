@@ -667,6 +667,8 @@ fn begin_again(
         return app.begin_output_job_save(&path, asked_by, queued_before);
     }
     match queued_before {
+        // Closed, and saved by the write it waited for: nothing to write.
+        Some(_) if !app.document_state.engines.contains_key(&path) => Ok(Task::none()),
         Some(before) => app.begin_schematic_save_queued(path, asked_by, before),
         None => app.begin_schematic_save_asked(path, asked_by),
     }

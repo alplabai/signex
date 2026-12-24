@@ -757,6 +757,29 @@ fn a_discarded_sheet_drops_its_waiting_save() {
     assert!(!saves.is_any_saving(), "nothing is left waiting");
 }
 
+/// Ctrl+S twice, then the tab closed while the first write runs: that write
+/// saves the sheet and lets it go, so the waiting save has nothing left to
+/// write. It ends without a failure card.
+#[test]
+fn a_waiting_save_of_a_sheet_closed_and_saved_ends_without_a_card() {
+    let mut s = scene();
+    edit(&mut s.app, &s.sheet, 1);
+    let last = encoded(&s.app, &s.sheet);
+    s.watch.held.store(true, Ordering::SeqCst);
+    let first = ctrl_s(&mut s.app);
+    let queued = ctrl_s(&mut s.app);
+    let closed = s.app.close_tab_parking_dirty(0);
+    s.watch.held.store(false, Ordering::SeqCst);
+    settle(&mut s.app, Task::batch([first, queued, closed]));
+
+    assert_eq!(s.on_disk(), last, "the first write saved the sheet");
+    assert!(!s.is_dirty());
+    assert_eq!(s.app.document_view.error_notice, None, "no card");
+    let saves = &s.app.document_state.document_saves;
+    assert_eq!(saves.failure(&s.sheet), None, "no failure recorded");
+    assert!(!saves.is_any_saving(), "nothing is left waiting");
+}
+
 /// Ctrl+S on a sheet of a project whose folder is being renamed is refused
 /// before anything is written; the sheet stays unsaved.
 #[test]
