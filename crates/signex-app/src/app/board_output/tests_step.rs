@@ -141,20 +141,52 @@ fn a_headless_run_answers_only_for_a_written_step() {
     );
 }
 
+/// Start the command for `board` to `file`: its ticket, and the model's
+/// making.
+fn started(
+    app: &mut Signex,
+    board: &std::path::Path,
+    file: &std::path::Path,
+) -> (u64, iced::Task<Message>) {
+    let command = AppCommandId::new("export_board_step").unwrap();
+    let document = format!("document={}", board.display());
+    let path = format!("path={}", file.display());
+    let args = CommandArgs::parse_operands(&command, &[&document, &path]).expect("operands parse");
+    match app.run_operands(&command, &args) {
+        (CommandOutcome::Deferred { ticket }, task) => (ticket, task),
+        (outcome, _) => panic!("not deferred: {outcome:?}"),
+    }
+}
+
+/// The project closed while the model was made: its folder is released, so
+/// the command is refused and nothing is written there.
+#[test]
+fn a_project_closed_while_the_model_is_made_takes_no_command_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let file = dir.path().join("board.step");
+    let (ticket, model) = started(&mut app, &board, &file);
+
+    let closing = app.close_active_project();
+    settle(&mut app, closing);
+    assert!(app.document_state.projects.is_empty(), "closed");
+    let (outcome, _) = app.settle_deferred(ticket, model);
+
+    assert!(
+        matches!(&outcome, CommandOutcome::Disabled { reason }
+            if reason.render_en_us().contains("is not bound for writing")),
+        "{outcome:?}"
+    );
+    assert!(!file.exists(), "nothing written");
+}
+
 /// A command's export cancelled in the status bar refuses the command.
 #[test]
 fn a_cancelled_command_export_refuses_the_command() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, board) = app_with_board(dir.path());
     let file = dir.path().join("board.step");
-    let command = AppCommandId::new("export_board_step").unwrap();
-    let document = format!("document={}", board.display());
-    let path = format!("path={}", file.display());
-    let args = CommandArgs::parse_operands(&command, &[&document, &path]).expect("operands parse");
-    let (outcome, task) = app.run_operands(&command, &args);
-    let CommandOutcome::Deferred { ticket } = outcome else {
-        panic!("not deferred: {outcome:?}");
-    };
+    let (ticket, task) = started(&mut app, &board, &file);
 
     let _ = output(&mut app, BoardOutputMsg::StepCancelRequested);
     let (outcome, _) = app.settle_deferred(ticket, task);
@@ -214,7 +246,7 @@ fn a_running_export_is_tracked_until_its_model_comes_back() {
         .ui_state
         .board_output
         .step_export
-        .clone()
+        .as_ref()
         .expect("running");
     assert_eq!((run.path.as_path(), run.percent), (file.as_path(), 0));
     let _ = output(&mut app, BoardOutputMsg::StepProgressed(40));
@@ -285,7 +317,7 @@ fn a_cancelled_export_writes_nothing() {
         .ui_state
         .board_output
         .step_export
-        .clone()
+        .as_ref()
         .expect("running");
     assert!(run.is_cancelled());
     settle(&mut app, task);

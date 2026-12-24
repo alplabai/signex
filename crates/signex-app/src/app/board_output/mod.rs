@@ -220,7 +220,7 @@ pub struct BoardPrintState {
 
 /// The slice's state in `UiState`: the open dialog, and the print options
 /// last used, which the next Board Print / PDF opens with.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Default)]
 pub struct BoardOutputState {
     pub dialog: Option<Box<BoardOutputDialog>>,
     pub print_options: BoardPrintOptions,

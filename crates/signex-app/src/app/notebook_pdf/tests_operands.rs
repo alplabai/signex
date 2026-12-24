@@ -14,6 +14,7 @@ use signex_types::schematic::{SchematicSheet, Symbol};
 use super::operands::{export_options, notebook_file};
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::handlers::menu::export::settle;
 use crate::app::handlers::menu::export::tests::{app_workspace, bind_projects};
 use crate::keymap::AppCommandId;
 
@@ -353,6 +354,30 @@ fn an_agents_stale_check_does_not_read_a_page_linked_out() {
     app.agent.serving = true;
     let agent = refusal(app.run_operands_settled(&id, &args(&operands, &sheet)).0);
     assert!(agent.contains("could not be read whole"), "{agent}");
+    assert!(!out.exists(), "nothing written");
+}
+
+/// The project closed while the PDF was made: its folder is released, so the
+/// command is refused and nothing is written there.
+#[test]
+fn a_project_closed_while_the_pdf_is_made_takes_no_command_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_with_notebook(&dir);
+    let out = dir.path().join("out.pdf");
+    let id = AppCommandId::new("export_notebook_pdf").expect("a catalog id");
+    let path = format!("path={}", out.display());
+    let args = args(&[path.as_str()], &project_path(&app));
+    let (ticket, making) = match app.run_operands(&id, &args) {
+        (CommandOutcome::Deferred { ticket }, task) => (ticket, task),
+        (outcome, _) => panic!("not deferred: {outcome:?}"),
+    };
+
+    let closing = app.close_active_project();
+    settle(&mut app, closing);
+    assert!(app.document_state.projects.is_empty(), "closed");
+    let why = refusal(app.settle_deferred(ticket, making).0);
+
+    assert!(why.contains("is not bound for writing"), "{why}");
     assert!(!out.exists(), "nothing written");
 }
 

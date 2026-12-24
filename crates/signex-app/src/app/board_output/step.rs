@@ -24,8 +24,8 @@ use uuid::Uuid;
 
 use super::BoardOutputMsg;
 use crate::app::handlers::board_3d::read_models;
-use crate::app::handlers::menu::export::command_file::{CommandFile, OwedExport};
-use crate::app::handlers::menu::export::write::WriteRule;
+use crate::app::handlers::menu::export::command_file::{MadeFile, OwedExport};
+use crate::app::handlers::menu::export::write::CommandTarget;
 use crate::app::notebook_project::because;
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult as _;
@@ -44,7 +44,6 @@ pub struct BoardStepBuilt {
 }
 
 /// The board STEP export in flight.
-#[derive(Debug, Clone)]
 pub struct StepExportRun {
     pub board: PathBuf,
     /// Where the file goes.
@@ -59,13 +58,12 @@ pub struct StepExportRun {
 }
 
 /// Whose file a STEP export makes.
-#[derive(Debug, Clone, PartialEq)]
 pub(super) enum StepTarget {
     /// The one picked in the save dialog.
     Picked(SavePick),
-    /// A command's, landing as `rule` says, with the answer it owes.
+    /// A command's, decided when it started, with the answer it owes.
     Command {
-        rule: WriteRule,
+        target: Box<CommandTarget>,
         owed: Box<OwedExport>,
     },
 }
@@ -74,16 +72,6 @@ impl StepExportRun {
     /// Whether a cancel was asked for.
     pub fn is_cancelled(&self) -> bool {
         self.cancel.load(Ordering::Relaxed)
-    }
-}
-
-impl PartialEq for StepExportRun {
-    fn eq(&self, other: &Self) -> bool {
-        self.board == other.board
-            && self.path == other.path
-            && Arc::ptr_eq(&self.cancel, &other.cancel)
-            && self.percent == other.percent
-            && self.target == other.target
     }
 }
 
@@ -355,25 +343,23 @@ impl Signex {
         let bytes = Arc::try_unwrap(built)
             .map(|built| built.step.bytes)
             .unwrap_or_else(|shared| shared.step.bytes.clone());
-        let (rule, owed) = match run.target {
+        let (target, owed) = match run.target {
             StepTarget::Picked(pick) => {
                 return self.write_export(pick, bytes, "STEP", log, None, warnings);
             }
-            StepTarget::Command { rule, owed } => (rule, *owed),
+            StepTarget::Command { target, owed } => (*target, *owed),
         };
         // The rename may have started while the model was made.
         if let Err(why) = self.refuse_while_project_moves(&path, "export to") {
             return self.refuse_owed_export(owed, because(why.to_string()));
         }
-        let file = CommandFile {
+        let made = MadeFile {
             what: "STEP",
-            path,
-            rule,
             bytes,
             success_log: log,
             warnings,
         };
-        self.write_owed_export(owed, file)
+        self.write_owed_to(owed, target, made)
     }
 
     /// The export made no file: refuse the command that asked, if one did.

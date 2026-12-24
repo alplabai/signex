@@ -84,6 +84,20 @@ impl Signex {
         let subject = self.subject_of(&self.agent.origin);
         route_of(self, command, &subject, folder, confine)
     }
+
+    /// `Err` when `path` lies in the `project` folder a command started in
+    /// and that project is no longer open: the route decided at the write
+    /// would then be the direct one.
+    pub(crate) fn refuse_closed_project(&self, project: &Path, path: &Path) -> Result<(), String> {
+        let mut open = self.document_state.projects.iter();
+        let inside = folder_key(project)
+            .zip(folder_key(path))
+            .is_some_and(|(root, key)| key.starts_with(&root));
+        if inside && !open.any(|held| held.dir() == project) {
+            return Err(not_bound(project));
+        }
+        Ok(())
+    }
 }
 
 /// Land `bytes` at `path` through the `export` of a

@@ -236,6 +236,11 @@ impl Signex {
         if let Err(why) = self.refuse_while_project_moves(&path, "export to") {
             return self.notebook_pdf_failed(request, why.to_string(), true);
         }
+        if request.waiting.is_some()
+            && let Err(why) = self.refuse_closed_project(&request.project_dir, &path)
+        {
+            return self.notebook_pdf_failed(request, why, true);
+        }
         let log = format!(
             "Wrote {} ({} page(s), {} bytes)",
             path.display(),

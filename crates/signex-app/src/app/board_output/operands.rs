@@ -18,7 +18,7 @@ use super::step::StepTarget;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
 use crate::app::handlers::menu::export::command_file::CommandFile;
-use crate::app::handlers::menu::export::write::WriteRule;
+use crate::app::handlers::menu::export::write::{CommandTarget, WriteRule};
 use crate::app::notebook_project::{because, export_target, overwrite};
 use crate::app::{Message, Signex};
 
@@ -324,8 +324,9 @@ pub(crate) fn export_board_step(app: &mut Signex, args: &CommandArgs) -> Ran {
         replace: true,
     };
     let (owed, outcome) = app.owe_export("export_board_step", args, &board, answer);
+    let target = CommandTarget::of(app, owed.waiting(), path.clone(), rule);
     let target = StepTarget::Command {
-        rule,
+        target: Box::new(target),
         owed: Box::new(owed),
     };
     (outcome, app.start_board_step(board, path, job, target))

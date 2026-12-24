@@ -9,7 +9,7 @@ use iced::Task;
 use serde_json::Value;
 use signex_i18n::Translatable;
 
-use super::write::WriteRule;
+use super::write::{CommandTarget, WriteRule};
 use crate::app::agent::WaitingCommand;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::contracts::ExportWriteOutcome;
@@ -60,6 +60,14 @@ pub(crate) struct CommandFile {
     pub(crate) warnings: Vec<String>,
 }
 
+/// A command's made file, whose target was decided before.
+pub(crate) struct MadeFile {
+    pub(crate) what: &'static str,
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) success_log: String,
+    pub(crate) warnings: Vec<String>,
+}
+
 /// `task` with its write's outcome settling `owed`.
 pub(super) fn settling(task: Task<Message>, owed: OwedExport) -> Task<Message> {
     task.map(move |message| match message {
@@ -98,6 +106,17 @@ impl Signex {
     ) -> Task<Message> {
         let task = self.write_command_export(&owed.waiting, file);
         settling(task, owed)
+    }
+
+    /// [`Self::write_owed_export`] of `made` to the `target` decided when
+    /// the command started.
+    pub(crate) fn write_owed_to(
+        &mut self,
+        owed: OwedExport,
+        target: CommandTarget,
+        made: MadeFile,
+    ) -> Task<Message> {
+        settling(self.write_to_command_target(target, made), owed)
     }
 
     /// The export ended without a file: refuse its command for `reason`.

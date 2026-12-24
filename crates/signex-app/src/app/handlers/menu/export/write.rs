@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use iced::Task;
 
 use super::super::super::super::*;
-use super::command_file::CommandFile;
+use super::command_file::{CommandFile, MadeFile};
 use crate::app::agent::WaitingCommand;
 use crate::app::command_export::{CommandRoute, write_admitted};
 use crate::app::contracts::ExportWriteOutcome;
@@ -71,8 +71,10 @@ fn write_export_task(
     })
 }
 
-/// The file a command's export goes to and how it lands there.
-struct CommandTarget {
+/// The file a command's export goes to and how it lands there. An export
+/// that takes a while to make holds it from its start, so a project closed
+/// meanwhile refuses the write.
+pub(crate) struct CommandTarget {
     path: PathBuf,
     route: CommandRoute,
     replace: bool,
@@ -80,7 +82,12 @@ struct CommandTarget {
 
 impl CommandTarget {
     /// The target of the export `waiting` asked for, landing as `rule` says.
-    fn of(app: &Signex, waiting: &WaitingCommand, path: PathBuf, rule: WriteRule) -> Self {
+    pub(crate) fn of(
+        app: &Signex,
+        waiting: &WaitingCommand,
+        path: PathBuf,
+        rule: WriteRule,
+    ) -> Self {
         let folder = path.parent().unwrap_or(&path);
         Self {
             route: app.admit_command_export(waiting, folder, rule.confine.as_deref()),
@@ -343,6 +350,22 @@ impl Signex {
         write_command_export(self, waiting, file)
     }
 
+    /// [`Self::write_command_export`] of `made` to the `target` decided
+    /// before.
+    pub(super) fn write_to_command_target(
+        &mut self,
+        target: CommandTarget,
+        made: MadeFile,
+    ) -> Task<Message> {
+        self.begin_project_write(&target.path);
+        let notes = ExportNotes {
+            success_log: made.success_log,
+            advisory: None,
+            warnings: made.warnings,
+        };
+        write_export_task(target, made.bytes, made.what, notes)
+    }
+
     /// [`export_pdf_task`] to the picked `path`, refused like
     /// [`Self::write_export`] while the target's project folder is being
     /// renamed.
@@ -432,14 +455,14 @@ fn write_command_export(
         success_log,
         warnings,
     } = file;
-    app.begin_project_write(&path);
-    let notes = ExportNotes {
+    let target = CommandTarget::of(app, waiting, path, rule);
+    let made = MadeFile {
+        what,
+        bytes,
         success_log,
-        advisory: None,
         warnings,
     };
-    let target = CommandTarget::of(app, waiting, path, rule);
-    write_export_task(target, bytes, what, notes)
+    app.write_to_command_target(target, made)
 }
 
 fn export_pdf(app: &mut Signex, job: PdfJob, path: crate::io_ports::SavePick) -> Task<Message> {
