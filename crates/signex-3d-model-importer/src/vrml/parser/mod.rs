@@ -38,10 +38,19 @@ pub struct ParseWarning {
     pub reason: String,
 }
 
+/// Most recoverable findings one model may have; one more refuses the file
+/// ([`ParseError::TooManyWarnings`]). Findings are per node or per shape,
+/// so a real model has a handful.
+pub const MAX_WARNINGS: usize = 10_000;
+
 impl ParseWarning {
     /// Log the finding and record it, so it reaches both the log and the
-    /// caller's `ModelImportResult.warnings`.
+    /// caller's `ModelImportResult.warnings`. Past [`MAX_WARNINGS`] + 1 the
+    /// file is refused anyway, so later findings are neither kept nor logged.
     fn push(out: &mut Vec<ParseWarning>, line: Option<usize>, reason: String) {
+        if out.len() > MAX_WARNINGS {
+            return;
+        }
         match line {
             Some(line) => log::warn!("VRML: {reason} (line {line})"),
             None => log::warn!("VRML: {reason}"),
@@ -69,6 +78,13 @@ pub fn parse(
     for node in &nodes {
         collect_meshes(node, &identity, &mut meshes, &mut warnings);
     }
+    if warnings.len() > MAX_WARNINGS {
+        let line = warnings.last().and_then(|w| w.line).unwrap_or(1);
+        return Err(ParseError::TooManyWarnings {
+            line,
+            limit: MAX_WARNINGS,
+        });
+    }
     Ok((meshes, warnings))
 }
 
@@ -80,6 +96,25 @@ pub enum ParseError {
     NestingTooDeep { line: usize, limit: usize },
     #[error("malformed number at line {line}: {value:?}")]
     MalformedNumber { line: usize, value: String },
+    /// More tokens than the lexer's cap ([`super::lexer::MAX_TOKENS`]).
+    #[error("more than {limit} tokens at line {line}")]
+    TooManyTokens { line: usize, limit: usize },
+    /// More recoverable findings than [`MAX_WARNINGS`].
+    #[error("more than {limit} warnings, the last at line {line}")]
+    TooManyWarnings { line: usize, limit: usize },
+}
+
+impl ParseError {
+    /// The 1-based source line the error was found on.
+    pub fn line(&self) -> usize {
+        match self {
+            Self::UnexpectedEof { line }
+            | Self::NestingTooDeep { line, .. }
+            | Self::MalformedNumber { line, .. }
+            | Self::TooManyTokens { line, .. }
+            | Self::TooManyWarnings { line, .. } => *line,
+        }
+    }
 }
 
 // ─── Transform accumulator ────────────────────────────────────────────────────
@@ -661,6 +696,22 @@ mod tests {
             assert_eq!(w.len(), 1, "{src}: {w:?}");
             assert_eq!(w[0].line, line, "{src}");
             assert!(w[0].reason.contains(reason), "{src}: {w:?}");
+        }
+    }
+
+    /// Up to the cap the findings are returned; one more refuses the file,
+    /// naming the cap and the line of the last finding kept.
+    #[test]
+    fn more_findings_than_the_cap_refuse_the_file() {
+        let at_cap = "}\n".repeat(MAX_WARNINGS);
+        assert_eq!(warnings_of(&at_cap).len(), MAX_WARNINGS);
+        let over = "}\n".repeat(MAX_WARNINGS + 2);
+        let (tokens, lines) = tokenize(&over);
+        match parse(&tokens, &lines) {
+            Err(ParseError::TooManyWarnings { line, limit }) => {
+                assert_eq!((line, limit), (MAX_WARNINGS + 1, MAX_WARNINGS));
+            }
+            other => panic!("not refused: {other:?}"),
         }
     }
 

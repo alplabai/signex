@@ -751,6 +751,63 @@ fn a_footprint_copy_embeds_a_step_folder_model() {
     assert!(stock_step.exists(), "the stock file stays");
 }
 
+/// A stock `.wrl` model kept in `step/` is embedded in the copy and still
+/// reads as VRML there: the same meshes, colours and height.
+#[test]
+fn a_footprint_copy_keeps_a_step_folder_vrml_model_readable() {
+    use signex_library::footprint_model::embedded_model_meshes;
+    let wrl = b"#VRML V2.0 utf8
+Shape {
+  appearance Appearance { material Material { diffuseColor 0.8 0.6 0.0 } }
+  geometry IndexedFaceSet {
+    coord Coordinate { point [ 0 0 0, 1 0 1.5, 0 1 1.5 ] }
+    coordIndex [ 0 1 2 -1 ]
+  }
+}
+";
+    let mut w = world();
+    let hash = signex_library::step_model_hash(wrl);
+    let mut footprint = Footprint::empty("Vrml");
+    footprint.step_attachment = Some(StepAttachment {
+        content_hash: hash.clone(),
+        filename: "part.wrl".into(),
+        offset_xyz: [0.0; 3],
+        rotation_xyz: [0.0; 3],
+    });
+    let stock_fpt = w.stock_file("footprints", "vrml.snxfpt");
+    let stock = FootprintFile::from_footprint(footprint);
+    std::fs::write(&stock_fpt, stock.to_toml_string().unwrap()).unwrap();
+    let stock_step = w.stock.parent().unwrap().join(format!("step/{hash}.step"));
+    std::fs::create_dir_all(stock_step.parent().unwrap()).unwrap();
+    std::fs::write(&stock_step, wrl).unwrap();
+
+    w.open(&stock_fpt);
+    let target = w.target.clone();
+    w.pick(&target);
+
+    let copy = std::fs::read_dir(w.target_dir().join("footprints"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let copied = FootprintFile::from_bytes(&std::fs::read(&copy).unwrap()).unwrap();
+    let meshes = embedded_model_meshes(&copied, &copied.footprints[0])
+        .expect("the embedded model reads")
+        .expect("the copy embeds the model");
+    assert_eq!(meshes.len(), 1);
+    assert_eq!(meshes[0].color, [0.8, 0.6, 0.0, 1.0]);
+    let top = meshes[0].positions.iter().map(|p| p[2]).fold(f32::MIN, f32::max);
+    assert_eq!(top, 1.5);
+    let mut reference = FootprintFile::from_footprint(Footprint::empty("Ref"));
+    let uuid = reference.footprints[0].uuid;
+    reference.attach_step_model(uuid, "part.wrl", wrl);
+    assert_eq!(
+        Some(meshes),
+        embedded_model_meshes(&reference, &reference.footprints[0]).unwrap()
+    );
+}
+
 #[test]
 fn a_primitive_outside_the_stock_library_opens_directly() {
     let mut w = world();
