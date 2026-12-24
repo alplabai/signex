@@ -11,6 +11,12 @@ use signex_app::task_driver::TaskDriver;
 /// app gets a disk to save to, unless the test gave it a store of its own.
 pub fn settle(app: &mut Signex, message: Message) {
     signex_app::test_adapter::saves_to_disk(app);
+    send(app, message);
+}
+
+/// As [`settle`] in an app the test set up itself before it opened anything:
+/// no bind and no recorded version the app lost is filled in.
+pub fn send(app: &mut Signex, message: Message) {
     TaskDriver::new()
         .send(app, message)
         .expect("the task chain settled");

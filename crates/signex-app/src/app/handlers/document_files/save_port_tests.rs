@@ -456,6 +456,22 @@ fn a_changed_file_a_deleted_file_or_a_gone_folder_gets_its_card() {
         failure.ends_with(DiskDrift::FolderMissing.describe()),
         "{failure}"
     );
+
+    // Save As onto the sheet's own file: the same card.
+    let mut s = scene();
+    with_tab(&mut s.app, &s.sheet);
+    edit(&mut s.app, &s.sheet, 1);
+    std::fs::remove_dir_all(s.dir.path()).expect("the folder goes");
+    let task = s.app.save_active_document_as(&s.sheet, s.sheet.clone());
+    settle(&mut s.app, task.expect("begun"));
+    assert!(!s.dir.path().exists(), "no folder is made");
+    assert!(s.is_dirty());
+    let failure = s.app.document_state.document_saves.failure(&s.sheet);
+    let failure = failure.expect("the card's reason").to_string();
+    assert!(
+        failure.ends_with(DiskDrift::FolderMissing.describe()),
+        "{failure}"
+    );
 }
 
 /// The project folder replaced at its path (moved away, a new one made

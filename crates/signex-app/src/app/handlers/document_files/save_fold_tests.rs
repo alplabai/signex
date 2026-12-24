@@ -98,7 +98,9 @@ fn a_project_fold_change_between_two_saves_of_one_spelling_keeps_one_ordering() 
     assert_eq!(second.units(), 0, "the later save waits for the first");
     assert!(recorder.0.lock().expect("recorder").is_empty());
     settle_task(&mut app, first);
-    assert!(!recorder.0.lock().expect("recorder").is_empty());
+    // The sheet has no tab: it is let go once saved, so the second save has
+    // nothing left to write.
+    assert_eq!(recorder.0.lock().expect("recorder").len(), 1);
     assert!(!app.document_state.document_saves.is_saving(&upper));
 }
 
