@@ -1,6 +1,8 @@
 //! A STEP assembly places each part by its transform, once per use, in
 //! each part's own length unit. Every file here is written by hand.
 
+mod placements;
+
 use super::assembly::{MAX_ASSEMBLY_DEPTH, MAX_ASSEMBLY_TRIANGLES, MAX_PART_COPIES};
 use super::p21::{StepMeshResult, parse_to_meshes};
 use super::units_tests::{BOX, BOX_FACES, INCH, MM, Unit, context, corners, faces, points, refs};
@@ -79,6 +81,9 @@ enum Order {
     PartFirst,
     /// The assembly's first, items in the same order.
     AssemblyFirst,
+    /// The assembly's first, but the part's item first, against the
+    /// representations.
+    AssemblyFirstItemsSwapped,
 }
 
 /// Places the part `child` (its placement `child_axis`) at the placement
@@ -96,6 +101,7 @@ fn placed(
     let (rep_1, rep_2, item_1, item_2) = match order {
         Order::PartFirst => (child, parent, child_axis, parent_axis),
         Order::AssemblyFirst => (parent, child, parent_axis, child_axis),
+        Order::AssemblyFirstItemsSwapped => (parent, child, child_axis, parent_axis),
     };
     let mut src = format!(
         "#{id} = ITEM_DEFINED_TRANSFORMATION('','',#{item_1},#{item_2});\n\
@@ -128,12 +134,17 @@ fn file(body: &str) -> String {
 /// `child`) placed by the root `#500` at `parent` (`#510`), relationship
 /// listed in `order`.
 fn one_part(child: Axis, parent: Axis, order: Order) -> String {
+    one_part_with(child, parent, order, Some((602, 612)))
+}
+
+/// [`one_part`] with the assembly usage `usage`.
+fn one_part_with(child: Axis, parent: Axis, order: Order, usage: Option<(u32, u32)>) -> String {
     let mut body = box_part(100, 1000, MM, child);
     body += &assembly_rep(500, 1000, &[510]);
     body += &axis(510, parent, MM);
     body += &product(600, "root", 500);
     body += &product(610, "part", 170);
-    body += &placed(700, (170, 180), (500, 510), order, Some((602, 612)));
+    body += &placed(700, (170, 180), (500, 510), order, usage);
     file(&body)
 }
 
@@ -404,6 +415,8 @@ fn a_missing_placement_is_reported_and_the_part_stays_unplaced() {
         "ITEM_DEFINED_TRANSFORMATION('','',#180,#99999)",
     );
     let result = read(&src);
+    // No placement read: drawn as a file without an assembly is.
+    assert_eq!(triangles(&result), 12);
     assert_bounds(bounds(&result), [[0.0; 3], BOX]);
     assert!(
         warned(&result, "a placement of part 'part'") && warned(&result, "#99999"),
@@ -482,22 +495,88 @@ fn fanned(levels: u32, fan: u32, part: &str) -> String {
     file(&body)
 }
 
+/// How many of the first `budget` nodes, in depth-first order, of a full
+/// binary tree `depth` levels deep are its leaves.
+fn leaves_among_first(budget: &mut usize, depth: u32) -> usize {
+    if *budget == 0 {
+        return 0;
+    }
+    *budget -= 1;
+    if depth == 0 {
+        return 1;
+    }
+    leaves_among_first(budget, depth - 1) + leaves_among_first(budget, depth - 1)
+}
+
 #[test]
 fn the_copy_limit_is_reported_and_kept() {
-    // 2^14 copies of the box, over the limit.
+    // 2^14 copies of the box under 2^14 - 1 assembly copies, over the limit:
+    // the walk keeps the first copies it meets, assemblies counted too.
     let src = fanned(14, 2, &box_part(100, 1000, MM, at([0.0; 3])));
     let result = read(&src);
     let limit = format!("more than {MAX_PART_COPIES} part copies");
     assert!(warned(&result, &limit), "{:?}", result.unsupported_entities);
-    assert!(triangles(&result) <= MAX_PART_COPIES * 12);
+    let mut budget = MAX_PART_COPIES;
+    let boxes = leaves_among_first(&mut budget, 14);
+    assert!(boxes > 0 && boxes < 1 << 14);
+    assert_eq!(triangles(&result), boxes * 12);
 }
 
+/// `levels` assemblies, each placing the next 1 mm up z, the last placing
+/// the box `#170`; the root also places a second box `#270` at x 50.
+fn chain(levels: u32) -> String {
+    let mut body = box_part(100, 1000, MM, at([0.0; 3]));
+    body += &box_part(200, 1000, MM, at([0.0; 3]));
+    for level in 0..levels {
+        let rep = 10_000 + level * 100;
+        let (own, next, beside) = (rep + 10, rep + 20, rep + 30);
+        let mut places = vec![own, next];
+        if level == 0 {
+            places.push(beside);
+            body += &axis(beside, at([50.0, 0.0, 0.0]), MM);
+            body += &placed(49_000, (270, 280), (rep, beside), Order::PartFirst, None);
+        }
+        body += &assembly_rep(rep, 1000, &places);
+        body += &axis(own, at([0.0; 3]), MM);
+        body += &axis(next, at([0.0, 0.0, 1.0]), MM);
+        let child = if level + 1 == levels {
+            (170, 180)
+        } else {
+            (rep + 100, rep + 110)
+        };
+        let id = 50_000 + level * 1_000;
+        body += &placed(id, child, (rep, next), Order::PartFirst, None);
+    }
+    file(&body)
+}
+
+/// A part `MAX_ASSEMBLY_DEPTH` placements below the root is drawn, where
+/// its assemblies put it; one more level and it is left out.
 #[test]
 fn the_depth_limit_is_reported() {
-    let levels = MAX_ASSEMBLY_DEPTH as u32 + 4;
-    let result = read(&fanned(levels, 1, &box_part(100, 1000, MM, at([0.0; 3]))));
+    let depth = MAX_ASSEMBLY_DEPTH as u32;
+    let deepest = read(&chain(depth));
+    assert!(
+        !warned(&deepest, "ASSEMBLY"),
+        "{:?}",
+        deepest.unsupported_entities
+    );
+    assert_eq!(triangles(&deepest), 24);
+    let z = f64::from(depth);
+    assert_bounds(
+        bounds_where(&deepest, |p| p[0] < 10.0),
+        [[0.0, 0.0, z], [1.0, 2.0, z + 3.0]],
+    );
+
+    let too_deep = read(&chain(depth + 1));
     let limit = format!("deeper than {MAX_ASSEMBLY_DEPTH} levels");
-    assert!(warned(&result, &limit), "{:?}", result.unsupported_entities);
+    assert!(
+        warned(&too_deep, &limit),
+        "{:?}",
+        too_deep.unsupported_entities
+    );
+    assert_eq!(triangles(&too_deep), 12);
+    assert_bounds(bounds(&too_deep), [[50.0, 0.0, 0.0], [51.0, 2.0, 3.0]]);
 }
 
 /// A 1,000-sided face placed 2^11 times passes the triangle limit.
@@ -529,9 +608,15 @@ fn the_triangle_limit_is_reported_and_kept() {
         axis(180, at([0.0; 3]), MM)
     );
     let result = read(&fanned(11, 2, &part));
-    let limit = format!("more than {MAX_ASSEMBLY_TRIANGLES} triangles");
+    // Each copy is n - 2 triangles; copies are added while they fit.
+    let per_copy = n - 2;
+    let kept = MAX_ASSEMBLY_TRIANGLES / per_copy;
+    let limit = format!(
+        "more than {MAX_ASSEMBLY_TRIANGLES} triangles; {} face copies left out",
+        (1 << 11) - kept
+    );
     assert!(warned(&result, &limit), "{:?}", result.unsupported_entities);
-    assert!(triangles(&result) <= MAX_ASSEMBLY_TRIANGLES);
+    assert_eq!(triangles(&result), kept * per_copy);
 }
 
 /// The same file reads to the same bytes every time.

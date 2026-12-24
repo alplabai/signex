@@ -161,10 +161,20 @@ pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
     }
     // mm per unit of each face.
     let face_mm = super::units::face_length_factors(&entities, advanced_faces.keys().copied())?;
-    // Where an assembly puts each face; `None` draws every face once, where
-    // its file puts it.
-    let assembly = super::assembly::read(&entities);
+    // Where an assembly puts each face. Without a placement read, every face
+    // is drawn once where its file puts it, as in a file with no assembly.
+    let mut assembly_warnings = Vec::new();
+    let assembly = match super::assembly::read(&entities) {
+        Some(assembly) if assembly.places_any() => Some(assembly),
+        Some(assembly) => {
+            assembly_warnings = assembly.into_warnings();
+            None
+        }
+        None => None,
+    };
     let mut copies_left_out = 0usize;
+    // Copies dropped for leaving the f32 range, per placing line.
+    let mut out_of_range: BTreeMap<usize, usize> = BTreeMap::new();
 
     // Every face joins this one mesh: they share one colour, so one glTF
     // mesh, material and node carry the whole model.
@@ -217,10 +227,16 @@ pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
     let mut fill_budget = MAX_FILE_CUT_VERTICES;
     for (face_id, bound_refs) in &advanced_faces {
         let copies = match &assembly {
-            Some(assembly) => assembly.transforms_of(*face_id),
-            None => Vec::new(),
+            Some(assembly) => assembly.copies_of(*face_id),
+            None => &[],
         };
         if assembly.is_some() && copies.is_empty() {
+            continue;
+        }
+        // Once a copy did not fit under the triangle limit, the rest are
+        // counted, not built.
+        if copies_left_out > 0 {
+            copies_left_out += copies.len();
             continue;
         }
         // A bound listed twice is one loop, not a second hole.
@@ -297,19 +313,16 @@ pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
             append_mesh(&mut merged, mesh);
             continue;
         }
-        for transform in &copies {
+        for copy in copies {
             let triangles = (merged.indices.len() + mesh.indices.len()) / 3;
-            if triangles > MAX_ASSEMBLY_TRIANGLES {
+            if copies_left_out > 0 || triangles > MAX_ASSEMBLY_TRIANGLES {
                 copies_left_out += 1;
                 continue;
             }
-            let Some(moved) = moved_mesh(&mesh, transform) else {
-                return Err(ParseError::MalformedEntity {
-                    line: entities.get(face_id).map_or(1, |e| e.line),
-                    reason: "a placed point leaves the number range in mm".to_owned(),
-                });
-            };
-            append_mesh(&mut merged, moved);
+            match moved_mesh(&mesh, &copy.transform) {
+                Some(moved) => append_mesh(&mut merged, moved),
+                None => *out_of_range.entry(copy.line).or_default() += 1,
+            }
         }
     }
     for (reason, count) in holes_not_cut {
@@ -317,8 +330,10 @@ pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
         unsupported_entities.push(format!("FACE_BOUND (hole not cut: {reason}) x{count}"));
     }
     if let Some(assembly) = assembly {
-        unsupported_entities.extend(assembly.into_warnings());
+        assembly_warnings = assembly.into_warnings();
     }
+    unsupported_entities.extend(assembly_warnings);
+    unsupported_entities.extend(super::assembly::range_warnings(&out_of_range));
     if copies_left_out > 0 {
         unsupported_entities.push(format!(
             "ASSEMBLY (more than {MAX_ASSEMBLY_TRIANGLES} triangles; {copies_left_out} face \

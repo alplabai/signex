@@ -678,11 +678,13 @@ and a shell, say) is drawn with each part where the assembly places it,
 turned and moved as the file says, once for every time the assembly uses it,
 and assemblies inside assemblies are followed. A model you turned or moved by
 hand to make up for parts that earlier versions drew in the wrong place now
-needs that correction taken off. When a placement cannot be read (it names
-something that is not in the file, or the parts place each other in a loop),
-the part is drawn where its own file puts it. Assemblies nested more than 32
-deep, more than 10,000 part copies, or more than 2,000,000 triangles are cut
-at that limit.
+needs that correction taken off. The heights and outlines DRC takes from
+such a model can change with it. When a placement cannot be read (it names
+something that is not in the file, or it reaches past the number range),
+that copy of the part is missing; only when none of a part's placements can
+be read, or the parts place only each other in a loop, is the part drawn
+where its own file puts it. Assemblies nested more than 32 deep, more than
+10,000 part copies, or more than 2,000,000 triangles are cut at that limit.
 
 ## 5. Place a symbol
 

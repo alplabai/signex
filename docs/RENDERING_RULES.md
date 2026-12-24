@@ -779,25 +779,34 @@ the part's frame, then the assembly's. Which representation is the
 assembly's comes from the product structure (the
 `CONTEXT_DEPENDENT_SHAPE_REPRESENTATION`, its `NEXT_ASSEMBLY_USAGE_OCCURRENCE`
 and the `SHAPE_DEFINITION_REPRESENTATION`s of both product definitions), so
-a relationship that lists the assembly's first places the same; without one
-the part's is taken to be listed first. Each item belongs to the
-representation listed at its position, unless the items show otherwise.
-Representations tied by a relationship without a transformation share one
-frame. Nested assemblies compose outer after inner, from every
-representation no placement places. A part is drawn once per placement
-path (copies at the same transform drawn once); a face no assembly reaches
-is drawn where its file puts it, as is a face of a part whose placements all
-failed or that only a cycle places, each with an `ASSEMBLY (…)` line in the
-reader's warnings naming the part (`StepMeshResult::unsupported_entities`;
-the board 3D view and DRC do not show them yet). A representation that
-nothing ties to the assembly (a property shape of a part's solid) adds no
-copy of faces an assembly places. Units: each placement's location is scaled
-by the length unit of the representation that holds it, each face by its
-own, once. Limits: 32 levels, 10,000 placed copies and 2,000,000 triangles
-in a file with an assembly; past them the rest is left out, with a warning.
-Past 20,000,000 entities walked from the parts down to their faces, every
-part is drawn where its file puts it, with a warning. A file without a
-placed relationship or mapped item reads to the same bytes as before.
+a relationship that lists the assembly's first places the same. A
+relationship no usage orders takes the order most usage-ordered ones in the
+file have; without any, the side holding several distinct partners is the
+assembly's, then the side the file's other multi-part representations are
+on; if nothing tells, the part's is taken to be listed first, with a
+warning. Each item belongs to the representation listed at its position,
+unless the items show otherwise, and its location takes that
+representation's length unit. Representations tied by a relationship
+without a transformation share one frame. Nested assemblies compose outer
+after inner, from every assembly no placement places. A part is drawn once
+per placement path (copies at the same transform drawn once). A placement
+that cannot be read, or whose copy leaves the f32 range, is left out with
+an `ASSEMBLY (…)` line naming the part or the placing line; the part's
+other copies stay. Only a part with no placement read, or that only a cycle
+places, is drawn where its file puts it, with a warning. These lines go to
+the reader's warnings (`StepMeshResult::unsupported_entities`; the board 3D
+view and DRC do not show them yet). A representation that nothing ties to
+the assembly (a property shape of a part's solid) adds no copy of faces an
+assembly places. Units: each placement's location is scaled by the length
+unit of the representation that holds it, each face by its own, once.
+Limits, once at least one placement is read: 32 levels below the root (a
+part 32 placements deep is drawn), 10,000 placed copies, 1,000,000
+placements looked at and 2,000,000 triangles; past them the rest is left
+out, with a warning. Past 20,000,000 entities walked from the parts down to
+their faces, every part is drawn where its file puts it, with a warning. A
+file without a placed relationship or mapped item reads to the same bytes
+as before; one whose assembly records place nothing draws the same
+triangles, with the warnings added.
 
 **Toolbar** (mockup rows 109 and 175): one floating toolbar at the top
 centre of the view, always shown: the "3D View" title; 2D | 3D with the cube

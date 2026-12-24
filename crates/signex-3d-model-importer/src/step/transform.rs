@@ -104,10 +104,10 @@ pub(super) fn placement(
         ),
     };
     let z = unit(axis).ok_or_else(|| format!("placement #{id} has a zero axis"))?;
-    // ISO 10303-42 `first_proj_axis`: x defaults to (1,0,0), or (0,0,1)
-    // when the axis is x itself.
-    let reference = reference.unwrap_or(if z[0] > 1.0 - 1e-9 {
-        [0.0, 0.0, 1.0]
+    // ISO 10303-42 `first_proj_axis`: x defaults to (1,0,0), or (0,1,0)
+    // when the axis lies along x (either way).
+    let reference = reference.unwrap_or(if z[0].abs() > 1.0 - 1e-9 {
+        [0.0, 1.0, 0.0]
     } else {
         [1.0, 0.0, 0.0]
     });
@@ -171,4 +171,51 @@ fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 fn unit(v: [f64; 3]) -> Option<[f64; 3]> {
     let len = dot(v, v).sqrt();
     (len.is_finite() && len > 1e-12).then(|| v.map(|c| c / len))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::step::p21::parse_entities;
+
+    /// Where the local point (1, 2, 3) lands in the placement written with
+    /// `axis` and `reference` (`$` or a direction).
+    fn lands(axis: &str, reference: &str) -> [f32; 3] {
+        let data = format!(
+            "#1 = AXIS2_PLACEMENT_3D('',#2,{axis},{reference});\n\
+             #2 = CARTESIAN_POINT('',(0.,0.,0.));\n\
+             #3 = DIRECTION('',(1.,0.,0.));\n#4 = DIRECTION('',(-1.,0.,0.));\n\
+             #5 = DIRECTION('',(0.,0.,1.));\n#6 = DIRECTION('',(0.,1.,0.));\n"
+        );
+        let entities = parse_entities(&data).expect("parse");
+        let frame = placement(&entities, 1, 1.0).expect("placement");
+        frame.apply([1.0, 2.0, 3.0]).expect("finite")
+    }
+
+    #[track_caller]
+    fn assert_near(got: [f32; 3], want: [f32; 3]) {
+        for (g, w) in got.iter().zip(want) {
+            assert!((g - w).abs() < 1e-6, "{got:?}, want {want:?}");
+        }
+    }
+
+    /// ISO 10303-42 `first_proj_axis`: without a reference direction, x is
+    /// (1,0,0), or (0,1,0) when the axis lies along x.
+    #[test]
+    fn a_missing_reference_direction_follows_first_proj_axis() {
+        // Axis +x: x = (0,1,0), y = z cross x = (0,0,1).
+        assert_near(lands("#3", "$"), [3.0, 1.0, 2.0]);
+        // Axis -x: x = (0,1,0), y = (0,0,-1).
+        assert_near(lands("#4", "$"), [-3.0, 1.0, -2.0]);
+        // Axis +z: the identity frame.
+        assert_near(lands("#5", "$"), [1.0, 2.0, 3.0]);
+    }
+
+    /// A missing axis is +z.
+    #[test]
+    fn a_missing_axis_is_z() {
+        assert_near(lands("$", "$"), [1.0, 2.0, 3.0]);
+        // x = (0,1,0), y = z cross x = (-1,0,0).
+        assert_near(lands("$", "#6"), [-2.0, 1.0, 3.0]);
+    }
 }
