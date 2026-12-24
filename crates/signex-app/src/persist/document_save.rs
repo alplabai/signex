@@ -30,36 +30,34 @@ use signex_types::path_key::order_key;
 mod barrier_observer;
 mod claim;
 mod port;
+mod store_saves;
 
 pub use claim::{SaveClaim, hold_claimed};
-pub use port::{AskedSave, QueuedAfter, SeenVersion, run_for_a_person};
+pub use port::run_for_a_person;
+use store_saves::PortSaves;
+pub use store_saves::{AskSameFile, AskedSave, QueuedAfter, SameFile, SeenVersion};
 
-/// Whether two paths name one file on disk.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SameFile {
-    Same,
-    Different,
-    /// The answer could not be read. Treated as a match when deciding to
-    /// skip an older snapshot (nothing wrong can reach disk), but never as
-    /// grounds to overwrite another file's ledger record.
-    Unknown,
+/// Asks the local disk: same device and inode, or the platform's file index.
+/// A path that does not exist is a different file.
+struct OnDisk;
+
+impl AskSameFile for OnDisk {
+    fn same_file(&self, a: &Path, b: &Path) -> SameFile {
+        if !a.exists() || !b.exists() {
+            return SameFile::Different;
+        }
+        match same_file::is_same_file(a, b) {
+            Ok(true) => SameFile::Same,
+            Ok(false) => SameFile::Different,
+            Err(_) => SameFile::Unknown,
+        }
+    }
 }
 
-/// How two paths that are spelled differently relate on disk.
-type AskSameFile = Arc<dyn Fn(&Path, &Path) -> SameFile + Send + Sync>;
-
-/// Whether `a` and `b` name one file on disk (same device and inode, or the
-/// platform's file index). The ledger asks only when two different spellings
-/// share a key: aliases of one file must be ordered, distinct files must
-/// both land. A path that does not exist is a different file.
-fn same_file_on_disk(a: &Path, b: &Path) -> SameFile {
-    if !a.exists() || !b.exists() {
-        return SameFile::Different;
-    }
-    match same_file::is_same_file(a, b) {
-        Ok(true) => SameFile::Same,
-        Ok(false) => SameFile::Different,
-        Err(_) => SameFile::Unknown,
+#[cfg(test)]
+impl<F: Fn(&Path, &Path) -> SameFile + Send + Sync> AskSameFile for F {
+    fn same_file(&self, a: &Path, b: &Path) -> SameFile {
+        self(a, b)
     }
 }
 
@@ -234,7 +232,7 @@ pub enum Landing {
 
 /// One blocking write. Run it off the UI thread.
 pub struct DocumentSaveJob {
-    same_file: AskSameFile,
+    same_file: Arc<dyn AskSameFile>,
     path: PathBuf,
     key: String,
     bytes: SharedBytes,
@@ -384,7 +382,7 @@ impl DocumentSaveJob {
     /// names a separate file on disk (a case or NFD twin a volume keeps).
     fn separate_own_file(&self) -> Option<&Path> {
         let own = self.own_file.as_deref().filter(|own| *own != self.path)?;
-        ((self.same_file)(&self.path, own) == SameFile::Different).then_some(own)
+        (self.same_file.same_file(&self.path, own) == SameFile::Different).then_some(own)
     }
 
     /// A Save As onto a separate twin of the sheet's own file found the twin
@@ -421,7 +419,7 @@ impl DocumentSaveJob {
         if other == self.path {
             SameFile::Same
         } else {
-            (self.same_file)(&self.path, other)
+            self.same_file.same_file(&self.path, other)
         }
     }
 }
@@ -457,7 +455,7 @@ pub struct FollowUp {
 
 /// UI-thread bookkeeping for document writes.
 pub struct DocumentSaves {
-    same_file: AskSameFile,
+    same_file: Arc<dyn AskSameFile>,
     ledger: Arc<Ledger>,
     next_sequence: u64,
     /// Sequence of the newest write begun, per ledger key.
@@ -488,7 +486,7 @@ pub struct DocumentSaves {
     real_paths: HashMap<PathBuf, PathBuf>,
     /// The saves that write through the document store (write-ledger.md,
     /// Stage C).
-    port: port::PortSaves,
+    port: PortSaves,
 }
 
 impl DocumentSaves {
@@ -642,9 +640,16 @@ impl DocumentSaves {
     /// The document at `path` is gone (its tab closed with nothing parked):
     /// a later engine for the file must not compare with its old records.
     pub fn forget_disk_records(&mut self, path: &Path) {
+        self.forget_read_records(path);
+        self.forget_own_write_hashes(path);
+    }
+
+    /// [`Self::forget_disk_records`], but what the last save put in the file
+    /// stays known: a document open under another spelling of the file holds
+    /// the same content, and its save finds no outside change there.
+    pub fn forget_read_records(&mut self, path: &Path) {
         self.baselines.remove(path);
         self.real_paths.remove(path);
-        self.forget_own_write_hashes(path);
     }
 
     /// Stop comparing saves of `path` with disk, keeping its other records.
@@ -830,7 +835,7 @@ impl DocumentSaves {
 impl Default for DocumentSaves {
     fn default() -> Self {
         Self {
-            same_file: Arc::new(same_file_on_disk),
+            same_file: Arc::new(OnDisk),
             ledger: Arc::default(),
             next_sequence: 0,
             newest_begun: HashMap::new(),
@@ -841,7 +846,7 @@ impl Default for DocumentSaves {
             generation: 0,
             baselines: HashMap::new(),
             real_paths: HashMap::new(),
-            port: port::PortSaves::default(),
+            port: PortSaves::default(),
         }
     }
 }

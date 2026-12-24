@@ -338,9 +338,12 @@ fn an_attach_over_a_changed_notebook_names_the_copy_that_stays() {
     };
     let copy = dir.path().join("notebook/attachments/scope/ripple.csv");
     assert!(copy.is_file());
-    let stays = format!("{} was already written and stays", copy.display());
+    // Compared as a path: Windows shows its separators mixed.
     let reason = reason.render_en_us();
-    assert!(reason.contains(&stays), "{reason}");
+    let named = (reason.strip_suffix(" was already written and stays"))
+        .and_then(|why| why.rsplit_once("; "))
+        .map(|(_, copy)| Path::new(copy));
+    assert_eq!(named, Some(copy.as_path()), "{reason}");
     assert_eq!(read(&notebook), "theirs");
 }
 

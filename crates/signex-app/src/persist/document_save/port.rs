@@ -1,10 +1,10 @@
 //! The bookkeeping of the saves that write through the document store
 //! (write-ledger.md, Stage C): which store writes have not answered, the one
 //! save queued behind each, the files whose last store write was lost, and
-//! the saves that wait for their project's bind. Plain data on the update
-//! thread; the queued save's barrier token is counted in the ledger.
+//! the saves that wait for their project's bind. What it holds is plain data
+//! on the update thread ([`super::store_saves`]); the queued save's barrier
+//! token is counted in the ledger.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -12,48 +12,9 @@ use signex_commands::admission::Subject;
 use signex_io::OriginClass;
 use signex_types::path_key::order_key;
 
+use super::store_saves::{AskedSave, QueuedAfter, SeenVersion};
 use super::{DocumentSaves, InFlight, relock};
 use crate::persist::ContentHash;
-
-/// One save asked: the spelling it was asked under and who asked.
-pub type AskedSave = (PathBuf, Subject);
-
-/// What a store found at a file: its content, `None` when nothing was there.
-pub type SeenVersion = Option<ContentHash>;
-
-/// See the module documentation.
-#[derive(Default)]
-pub(super) struct PortSaves {
-    /// Store writes not yet answered, per ledger key: `true` once overdue.
-    writing: HashMap<String, bool>,
-    /// The save queued behind each of them, per ledger key. It holds a
-    /// barrier token and a `saving` registration from its queueing, and the
-    /// caller's mark of when it was queued.
-    queued: HashMap<String, (AskedSave, u64)>,
-    /// Files whose last store write was lost, per ledger key: the hash of
-    /// the bytes it carried. The next save reads the file first.
-    lost: HashMap<String, ContentHash>,
-    /// Saves asked while their project's bind runs.
-    after_bind: Vec<(AskedSave, Option<PathBuf>)>,
-    /// What the last refused save of each file found there, per ledger key:
-    /// what the card's Overwrite may replace (write-ledger.md, B4).
-    seen: HashMap<String, SeenVersion>,
-}
-
-/// How a store write that ended leaves the save queued behind it.
-#[derive(Debug, PartialEq, Eq)]
-pub enum QueuedAfter {
-    /// Nothing was queued.
-    None,
-    /// The write answered: the queued save runs now, checked again. It still
-    /// holds its token and registration, so a rename or quit waiting on the
-    /// barrier never sees the gap; the caller hands them over with
-    /// [`DocumentSaves::queued_handed_over`] once the save began or was refused.
-    /// With the mark it was queued with.
-    Runs(AskedSave, u64),
-    /// The write was lost or overdue: the queued save is refused.
-    Refused(AskedSave),
-}
 
 /// `asked` wants a save that already waits for `held`: a person's request
 /// makes it the person's; no other request takes a waiting save over.
@@ -66,48 +27,44 @@ pub fn run_for_a_person(held: &mut Subject, asked: Subject) {
 impl DocumentSaves {
     /// A store write of `path` was handed to its worker.
     pub fn store_write_started(&mut self, path: &Path) {
-        let key = order_key(path);
         // What an earlier refusal found is settled by this write.
-        self.port.seen.remove(&key);
-        self.port.writing.insert(key, false);
+        self.port.seen.remove(path);
+        self.port.writing.insert(path.to_path_buf(), false);
     }
 
     /// Whether a store write of `path`'s file has not answered yet.
     pub fn is_store_writing(&self, path: &Path) -> bool {
-        self.port.writing.contains_key(&order_key(path))
+        self.port.writing.contains_key(path)
     }
 
     /// Whether the store write of `path`'s file is past its deadline.
     pub fn is_store_write_overdue(&self, path: &Path) -> bool {
-        self.port.writing.get(&order_key(path)) == Some(&true)
+        self.port.writing.get(path) == Some(&true)
     }
 
     /// The store write of `path` passed its deadline: it keeps everything it
     /// holds, and the save queued behind it is refused (released here).
     pub fn store_write_overdue(&mut self, path: &Path) -> Option<AskedSave> {
-        let key = order_key(path);
-        let writing = self.port.writing.get_mut(&key)?;
-        *writing = true;
-        self.release_queued(&key)
+        *self.port.writing.get_mut(path)? = true;
+        self.release_queued(path)
     }
 
     /// The store write of `path` answered, its write code ended. `lost` is
     /// the hash of its bytes when its answer was lost. The queued save is
     /// released here either way; the caller runs or refuses it.
     pub fn store_write_ended(&mut self, path: &Path, lost: Option<ContentHash>) -> QueuedAfter {
-        let key = order_key(path);
-        let overdue = self.port.writing.remove(&key) == Some(true);
+        let overdue = self.port.writing.remove(path) == Some(true);
         if let Some(hash) = lost {
-            self.port.lost.insert(key.clone(), hash);
+            self.port.lost.insert(path.to_path_buf(), hash);
         }
         if lost.is_some() || overdue {
             return self
-                .release_queued(&key)
+                .release_queued(path)
                 .map_or(QueuedAfter::None, QueuedAfter::Refused);
         }
         self.port
             .queued
-            .remove(&key)
+            .remove(path)
             .map_or(QueuedAfter::None, |(asked, mark)| {
                 QueuedAfter::Runs(asked, mark)
             })
@@ -125,19 +82,19 @@ impl DocumentSaves {
     /// it runs for the person once a person asked too.
     /// `mark` comes back with it ([`QueuedAfter::Runs`]).
     pub fn queue_behind_store_write(&mut self, asked: AskedSave, mark: u64) {
-        let key = order_key(&asked.0);
-        if let Some(((_, held), _)) = self.port.queued.get_mut(&key) {
+        let path = asked.0.clone();
+        if let Some(((_, held), _)) = self.port.queued.get_mut(&path) {
             run_for_a_person(held, asked.1);
             return;
         }
-        *self.saving.entry(key.clone()).or_default() += 1;
+        *self.saving.entry(order_key(&path)).or_default() += 1;
         *relock(&self.ledger.in_flight) += 1;
-        self.port.queued.insert(key, (asked, mark));
+        self.port.queued.insert(path, (asked, mark));
     }
 
-    /// Release the save queued under `key`: its token and registration.
-    fn release_queued(&mut self, key: &str) -> Option<AskedSave> {
-        let (asked, _) = self.port.queued.remove(key)?;
+    /// Release the save queued behind `path`'s write: its token and registration.
+    fn release_queued(&mut self, path: &Path) -> Option<AskedSave> {
+        let (asked, _) = self.port.queued.remove(path)?;
         self.release_token(&asked.0);
         Some(asked)
     }
@@ -152,12 +109,12 @@ impl DocumentSaves {
     /// its queued save and its wait for a bind are dropped, the queued
     /// save's token released once.
     pub(super) fn forget_port_saves_where(&mut self, gone: &impl Fn(&Path) -> bool) {
-        let keys: Vec<String> = (self.port.queued.iter())
+        let closed: Vec<PathBuf> = (self.port.queued.iter())
             .filter(|(_, ((path, _), _))| gone(path))
-            .map(|(key, _)| key.clone())
+            .map(|(path, _)| path.clone())
             .collect();
-        for key in keys {
-            self.release_queued(&key);
+        for path in closed {
+            self.release_queued(&path);
         }
         self.port
             .after_bind
@@ -167,12 +124,12 @@ impl DocumentSaves {
     /// The hash of the bytes the lost store write of `path` carried, while
     /// no read has verified the file since.
     pub fn lost_store_write(&self, path: &Path) -> Option<ContentHash> {
-        self.port.lost.get(&order_key(path)).copied()
+        self.port.lost.get(path).copied()
     }
 
     /// A read verified `path`'s file after its lost store write.
     pub fn store_write_verified(&mut self, path: &Path) {
-        self.port.lost.remove(&order_key(path));
+        self.port.lost.remove(path);
     }
 
     /// Keep `asked` until its project's bind answers; one already waiting
@@ -194,30 +151,28 @@ impl DocumentSaves {
     /// a write, or waiting for a bind. An overdue write no longer counts, so
     /// nothing waits on a store that does not answer.
     pub fn is_store_save_pending(&self, path: &Path) -> bool {
-        let key = order_key(path);
-        self.port.writing.get(&key) == Some(&false)
-            || self.port.queued.contains_key(&key)
+        self.port.writing.get(path) == Some(&false)
+            || self.port.queued.contains_key(path)
             || self.waits_for_bind(path)
     }
 
     /// A save of `path` was refused: the store found `seen` there.
     pub fn note_seen_version(&mut self, path: &Path, seen: SeenVersion) {
-        self.port.seen.insert(order_key(path), seen);
+        self.port.seen.insert(path.to_path_buf(), seen);
     }
 
     /// What the last refused save of `path` found there; `None` when no
     /// store save of it was refused so.
     pub fn seen_version(&self, path: &Path) -> Option<SeenVersion> {
-        self.port.seen.get(&order_key(path)).copied()
+        self.port.seen.get(path).copied()
     }
 
     /// The task writing `path` stopped without an answer: whether it landed
     /// is not known, and the save queued behind it is refused (released
     /// here).
     pub fn store_write_stopped(&mut self, path: &Path) -> Option<AskedSave> {
-        let key = order_key(path);
-        self.port.writing.remove(&key);
-        self.release_queued(&key)
+        self.port.writing.remove(path);
+        self.release_queued(path)
     }
 
     /// The document at `old` was renamed to `new`: a save waiting for its
@@ -275,6 +230,25 @@ mod tests {
             let waiting = saves.take_after_bind();
             assert_eq!(waiting.len(), 1);
             assert_eq!(waiting[0].0.1, person);
+        }
+    }
+
+    /// Two files whose names differ only in case each keep their own queued
+    /// save: one never stands for the other.
+    #[test]
+    fn case_twins_do_not_share_a_queued_save() {
+        let person = Subject::person(signex_io::ActorId::opaque("person").expect("an id"));
+        let twins = ["/w/Lib.snxsch", "/w/lib.snxsch"].map(PathBuf::from);
+        let mut saves = DocumentSaves::default();
+        saves.store_write_started(&twins[0]);
+        assert!(!saves.is_store_writing(&twins[1]));
+        saves.store_write_started(&twins[1]);
+        for twin in &twins {
+            saves.queue_behind_store_write((twin.clone(), person.clone()), 7);
+        }
+        for twin in &twins {
+            let after = saves.store_write_ended(twin, None);
+            assert!(matches!(after, QueuedAfter::Runs((path, _), 7) if path == *twin));
         }
     }
 

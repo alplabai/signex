@@ -186,7 +186,7 @@ module crates/signex-app/src/app/footprint_solve.rs
 module crates/signex-app/src/persist/document_save/barrier_observer.rs
 # Store saves' plain bookkeeping (write-ledger.md, Stage C): paths, hashes,
 # subjects. Approved by Hakan, 2026-12-24.
-module crates/signex-app/src/persist/document_save/port.rs
+module crates/signex-app/src/persist/document_save/store_saves.rs
 # The agent journal's plain data (IO grant series S5a, #4229): which journal a
 # line goes to (append.rs), what a close said and keeps for the quit (kept.rs),
 # the lines waiting for their project's bind (bind_waits.rs), and the lines,

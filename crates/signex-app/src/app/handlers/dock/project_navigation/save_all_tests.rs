@@ -560,6 +560,30 @@ fn loose_identical_variants_stay_apart_when_the_directory_probe_says_so() {
     assert_eq!(written, vec![upper, lower]);
 }
 
+/// Where the volume folds case, a document saved under a second spelling
+/// finds what this app itself just wrote under the first: no outside change.
+#[test]
+fn a_second_spelling_saves_over_this_apps_own_write() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    if !crate::app::state::volume_case::directory_ignores_case(dir.path()) {
+        return;
+    }
+    let (mut app, upper, lower) = loose_identical_variants(dir.path());
+    crate::test_adapter::saves_to_disk(&mut app);
+
+    for path in [upper, lower] {
+        let probes = HashMap::from([(dir.path().to_path_buf(), false)]);
+        let task = save_all_probed(&mut app, std::slice::from_ref(&path), probes);
+        crate::app::path_ops::settle_task(&mut app, task);
+        assert!(
+            !app.document_state.is_document_dirty(&path),
+            "{} was not saved: {:?}",
+            path.display(),
+            app.document_view.error_notice
+        );
+    }
+}
+
 /// The whole product path, probe task included, on the real volume.
 #[test]
 fn begin_save_all_probes_the_loose_directory_then_saves_both_spellings() {

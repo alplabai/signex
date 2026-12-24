@@ -19,6 +19,7 @@ use crate::app::images::reencode::Reencode;
 use crate::app::path_ops::PathOpId;
 use crate::app::{FileMsg, Message, Signex, TabKind};
 use crate::persist::{ContentHash, DocumentSaveDone, SaveOutcome};
+use signex_types::path_key::CaseFold;
 use signex_types::pcb::PcbBoard;
 
 /// How a schematic write is compared with its file before it lands.
@@ -571,7 +572,7 @@ fn saveable_board<'a>(app: &'a Signex, path: &std::path::Path) -> Result<&'a Pcb
 fn encode_board(app: &Signex, path: &std::path::Path, is_copy: bool) -> Result<Vec<u8>> {
     let mut board = saveable_board(app, path)?.clone();
     if is_copy {
-        board.uuid = signex_types::document_id::DocumentId::new().as_uuid();
+        board.uuid = crate::app::engine_ids::next_app_id();
     }
     let text = signex_types::format::SnxPcb::new(board)
         .write_string()
@@ -657,6 +658,9 @@ fn handle_document_saved(
     let source = save_as_from.as_deref().unwrap_or(path.as_path());
     let picture_root = app.save_image_root(source, &path);
     let mut project_write = Task::none();
+    if save_as_from.is_some() {
+        app.record_real_path_of(&path);
+    }
     match save_as_from {
         None if is_pcb_path(&path) => app.mark_pcb_saved(&path, revision, saved),
         None => app.mark_saved(&path, revision, saved),
@@ -665,7 +669,6 @@ fn handle_document_saved(
         }
         Some(from) => {
             app.document_state.document_saves.forget_disk_records(&from);
-            app.record_real_path_of(&path);
             let owner = app.waiver_owner_of(&from);
             project_write = app.apply_saved_as(&from, path.clone(), revision);
             // Only when the tab was re-keyed onto the copy; a Save As
@@ -860,8 +863,15 @@ fn finish_clean_save(
     // dirty; now it is clean nothing needs it. A group undo that needed
     // it is then refused whole (#2760).
     if !owes_copy && !app.document_is_held_open(path) {
+        let twins = app.held_spellings(path, CaseFold::from_probe(true));
+        let is_held_by_a_twin = twins.len() > 1 && app.ensure_variants_agree(&twins).is_ok();
         app.document_state.remove_engine(path);
-        app.document_state.document_saves.forget_disk_records(path);
+        let saves = &mut app.document_state.document_saves;
+        if is_held_by_a_twin {
+            saves.forget_read_records(path);
+        } else {
+            saves.forget_disk_records(path);
+        }
     }
     let label = crate::app::state::sheet_refs::file_label(path);
     app.commit_bytes_to_project_git(path, &format!("Save {label}"), saved);
