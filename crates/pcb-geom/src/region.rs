@@ -75,6 +75,14 @@ impl Polygon {
             .collect()
     }
 
+    /// Whether `other` has the same outer ring and the same holes as this
+    /// polygon, each ring from any start vertex and in either winding.
+    fn has_rings_of(&self, other: &Polygon) -> bool {
+        same_ring(&self.outer, &other.outer)
+            && self.holes.len() == other.holes.len()
+            && (self.holes.iter()).all(|hole| other.holes.iter().any(|h| same_ring(hole, h)))
+    }
+
     fn from_shape(shape: IntShape<i64>) -> Self {
         let mut rings = shape
             .into_iter()
@@ -94,6 +102,17 @@ pub fn twice_signed_area(ring: &[PointNm]) -> i128 {
         .sum()
 }
 
+/// Whether `a` and `b` are one ring: the same vertices in the same cyclic
+/// order, from any start and in either direction.
+fn same_ring(a: &[PointNm], b: &[PointNm]) -> bool {
+    let n = a.len();
+    let along = |start: usize, step: usize| (0..n).all(|i| a[i] == b[(start + i * step) % n]);
+    n == b.len()
+        && (0..n)
+            .filter(|&start| b[start] == a[0])
+            .any(|start| along(start, 1) || along(start, n - 1))
+}
+
 /// `ring` as engine points, turned to wind counter-clockwise when `ccw`,
 /// clockwise otherwise.
 fn wound(ring: &[PointNm], ccw: bool) -> IntContour<i64> {
@@ -107,6 +126,19 @@ fn wound(ring: &[PointNm], ccw: bool) -> IntContour<i64> {
 /// Every point in `a` or in `b`.
 pub fn union(a: &[Polygon], b: &[Polygon]) -> Vec<Polygon> {
     overlay(a, b, OverlayRule::Union)
+}
+
+/// The copper `polygons` hold under the non-zero rule, as [`union`] gives
+/// it, so a self-crossing outline comes back as the outline of all it
+/// encloses (#4155) and an area with no copper comes back empty. One
+/// polygon the union gives back ring for ring (any start vertex, either
+/// winding) is returned as drawn, its vertex order kept.
+pub fn normalised(polygons: Vec<Polygon>) -> Vec<Polygon> {
+    let united = union(&polygons, &[]);
+    match (polygons.as_slice(), united.as_slice()) {
+        ([drawn], [one]) if drawn.has_rings_of(one) => polygons,
+        _ => united,
+    }
 }
 
 /// Every point in `a` and not inside `b`.

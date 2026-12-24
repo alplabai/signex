@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 
 use pcb_geom::{
     CopperItem, FillIndex, GeomError, ItemRef, PickKind, PointNm, Polygon, Rejected, ZoneFill,
-    layer_mask, zone_area,
+    layer_mask, normalised, zone_area,
 };
 use signex_types::pcb::{PcbBoard, Zone};
 
@@ -25,12 +25,13 @@ pub(crate) struct Checked {
     pub(crate) skipped: Vec<Rejected>,
 }
 
-/// One solid zone: its identity, net, copper layers and area.
+/// One solid zone: its identity, net, copper layers and the pieces of its
+/// area under the non-zero rule, the copper the Gerbers write.
 struct Solid {
     item: ItemRef,
     net: u32,
     layers: u32,
-    area: Polygon,
+    pieces: Vec<Polygon>,
 }
 
 /// The board's solid zones and the pours' fills on their layers.
@@ -92,7 +93,7 @@ fn against_copper<'c>(
     let index = FillIndex::new(
         solids
             .iter()
-            .map(|s| (s.layers, std::slice::from_ref(&s.area))),
+            .map(|s| (s.layers, s.pieces.as_slice())),
     );
     for copper in copper {
         let gaps = index.near_shape(&copper.shape, copper.layers, areas.reach, |i| {
@@ -119,7 +120,7 @@ fn against_areas(areas: &Areas<'_>, rules: &DrcRules, found: &mut Findings) {
     }
     let index = FillIndex::new(
         (solids.iter())
-            .map(|s| (s.layers, std::slice::from_ref(&s.area)))
+            .map(|s| (s.layers, s.pieces.as_slice()))
             .chain(
                 pours
                     .iter()
@@ -158,7 +159,10 @@ fn against_areas(areas: &Areas<'_>, rules: &DrcRules, found: &mut Findings) {
 /// items not checked. A Fill or a Solid Region is named by its pick kind; a
 /// teardrop, which the selection index does not hold, as `Other`, as the
 /// board extent names it. A zone of fewer than three corners has no area
-/// and is left out, as the board index leaves it out.
+/// and is left out, as the board index leaves it out. The area is taken
+/// under the non-zero rule, as the Gerbers write it, so a self-crossing
+/// outline holds all it encloses; an area that holds no copper (corners on
+/// one line) converts but is left out, not listed: there is nothing to check.
 fn solids(board: &PcbBoard) -> (Vec<Solid>, Vec<Rejected>) {
     let (mut solids, mut skipped) = (Vec::new(), Vec::new());
     let zones = (board.zones.iter()).filter(|zone| !zone.is_pour() && !zone.is_rule_area());
@@ -172,12 +176,17 @@ fn solids(board: &PcbBoard) -> (Vec<Solid>, Vec<Rejected>) {
             kind: PickKind::of_zone(zone).unwrap_or(PickKind::Other),
         };
         match zone_area(zone) {
-            Some(area) => solids.push(Solid {
-                item,
-                net: zone.net,
-                layers,
-                area,
-            }),
+            Some(area) => {
+                let pieces = normalised(vec![area]);
+                if !pieces.is_empty() {
+                    solids.push(Solid {
+                        item,
+                        net: zone.net,
+                        layers,
+                        pieces,
+                    });
+                }
+            }
             None => skipped.push(Rejected {
                 item,
                 error: unconverted(zone),
