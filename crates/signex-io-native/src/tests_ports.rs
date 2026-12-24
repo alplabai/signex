@@ -342,6 +342,34 @@ fn a_document_write_lands_when_its_expectation_holds() {
     assert_eq!(on_disk, b"two");
 }
 
+/// `Absent` writes a new document, and never replaces one already there:
+/// that answers as a failed expectation with what is there.
+#[test]
+fn an_absent_write_lands_only_where_nothing_is() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let store = store_for(dir.path());
+    let scope = scope_for(dir.path());
+    let key = key_in(dir.path(), &["new.snxsch"]);
+
+    let first = write(&store, &scope, key.clone(), b"mine", Expect::Absent);
+    assert_eq!(
+        first,
+        WriteOutcome::Written {
+            version: token_of(b"mine")
+        }
+    );
+
+    let second = write(&store, &scope, key, b"again", Expect::Absent);
+    assert_eq!(
+        second,
+        WriteOutcome::ExpectationFailed {
+            observed: Some(token_of(b"mine"))
+        }
+    );
+    let on_disk = std::fs::read(dir.path().join("new.snxsch")).expect("the file reads");
+    assert_eq!(on_disk, b"mine");
+}
+
 #[test]
 fn a_document_changed_on_disk_fails_the_expectation_and_is_kept() {
     let dir = tempfile::tempdir().expect("a temp folder");

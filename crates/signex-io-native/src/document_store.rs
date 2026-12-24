@@ -9,8 +9,8 @@
 use std::sync::Arc;
 
 use signex_io::{
-    ContentHash, DocumentStore, DocumentWrite, EffectScope, ReadOutcome, Reply, StoreCapabilities,
-    StoreKey, VersionToken, WriteOutcome,
+    ContentHash, DocumentStore, DocumentWrite, EffectScope, Expect, ReadOutcome, Reply,
+    StoreCapabilities, StoreKey, VersionToken, WriteOutcome,
 };
 use signex_io_platform_fs::{ConfineError, Landing, Links};
 
@@ -53,12 +53,16 @@ impl NativeDocumentStore {
         if !write.expect.admits(observed.as_ref()) {
             return WriteOutcome::ExpectationFailed { observed };
         }
-        match scoped.root().write(
-            scoped.path(),
-            &write.bytes,
-            Landing::Replace,
-            Links::FollowInside,
-        ) {
+        // `Absent` lands without replacing, so a file put at the name after
+        // the check above is kept and answers as a failed expectation.
+        let landing = match write.expect {
+            Expect::Absent => Landing::New,
+            Expect::Version(_) | Expect::VersionOrAbsent(_) => Landing::Replace,
+        };
+        match scoped
+            .root()
+            .write(scoped.path(), &write.bytes, landing, Links::FollowInside)
+        {
             Ok(written) => {
                 // The write stands; what failed after the bytes landed is
                 // reported, not hidden (`Written`).
@@ -75,6 +79,13 @@ impl NativeDocumentStore {
             Err(unwritten) => {
                 for note in &unwritten.notes {
                     tracing::warn!(key = %write.key, "cleanup after a refused write: {note}");
+                }
+                if matches!(unwritten.cause, ConfineError::AlreadyExists)
+                    && let Ok(bytes) = scoped.root().read(scoped.path(), MAX_DOCUMENT_BYTES)
+                {
+                    return WriteOutcome::ExpectationFailed {
+                        observed: Some(token_of(&bytes)),
+                    };
                 }
                 WriteOutcome::Failed(failure_of(unwritten.cause))
             }
