@@ -21,28 +21,54 @@ pub fn load(path: &Path) -> Result<(Vec<VrmlMesh>, Vec<ParseWarning>), ModelImpo
 /// [`load`] for VRML97 text already in memory, such as a model a footprint
 /// file embeds. `path` only names the model in an error; nothing is read.
 /// The caller applies the size cap a file read has
-/// ([`crate::read::text_within`]).
+/// ([`crate::read::text_within`]); the token and finding caps are here
+/// ([`lexer::MAX_TOKENS`], [`parser::MAX_WARNINGS`]).
 pub fn parse_source(
     source: &str,
     path: &Path,
 ) -> Result<(Vec<VrmlMesh>, Vec<ParseWarning>), ModelImportError> {
-    let (tokens, lines) = lexer::tokenize(source);
+    parse_within(source, path, lexer::MAX_TOKENS)
+}
 
-    parser::parse(&tokens, &lines).map_err(|e| match e {
-        parser::ParseError::UnexpectedEof { line } => ModelImportError::VrmlParseFailed {
-            path: path.to_path_buf(),
-            line,
-            reason: "unexpected end of file".to_owned(),
-        },
-        parser::ParseError::NestingTooDeep { line, limit } => ModelImportError::VrmlParseFailed {
-            path: path.to_path_buf(),
-            line,
-            reason: format!("node nesting deeper than {limit}"),
-        },
-        parser::ParseError::MalformedNumber { line, value } => ModelImportError::VrmlParseFailed {
-            path: path.to_path_buf(),
-            line,
-            reason: format!("malformed number: {value}"),
-        },
-    })
+/// [`parse_source`] with a token cap of `max_tokens`.
+fn parse_within(
+    source: &str,
+    path: &Path,
+    max_tokens: usize,
+) -> Result<(Vec<VrmlMesh>, Vec<ParseWarning>), ModelImportError> {
+    let tokenized = lexer::tokenize_within(source, max_tokens);
+    let (tokens, lines) = tokenized.map_err(|e| parse_failed(path, e))?;
+    parser::parse(&tokens, &lines).map_err(|e| parse_failed(path, e))
+}
+
+fn parse_failed(path: &Path, error: parser::ParseError) -> ModelImportError {
+    use parser::ParseError;
+    let reason = match &error {
+        ParseError::UnexpectedEof { .. } => "unexpected end of file".to_owned(),
+        ParseError::NestingTooDeep { limit, .. } => format!("node nesting deeper than {limit}"),
+        ParseError::MalformedNumber { value, .. } => format!("malformed number: {value}"),
+        ParseError::TooManyTokens { limit, .. } => format!("more than {limit} tokens"),
+        ParseError::TooManyWarnings { limit, .. } => format!("more than {limit} warnings"),
+    };
+    ModelImportError::VrmlParseFailed {
+        path: path.to_path_buf(),
+        line: error.line(),
+        reason,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Over the token cap a read is refused with the reason, before parsing.
+    #[test]
+    fn a_model_over_the_token_cap_is_refused_with_the_reason() {
+        let source = "#VRML V2.0 utf8\nGroup { children [ ] }\n";
+        assert!(parse_within(source, Path::new("m.wrl"), 6).is_ok());
+        let refused = parse_within(source, Path::new("m.wrl"), 5).unwrap_err();
+        let message = refused.to_string();
+        assert!(message.contains("more than 5 tokens"), "{message}");
+        assert!(message.contains("line 2"), "{message}");
+    }
 }

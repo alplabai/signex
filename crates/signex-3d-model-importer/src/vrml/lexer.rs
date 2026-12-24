@@ -1,3 +1,5 @@
+use super::parser::ParseError;
+
 /// VRML97 (ISO/IEC 14772-1:1997) source format tokens.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Token {
@@ -21,19 +23,39 @@ impl Token {
     }
 }
 
+/// Most tokens one model may hold. A token costs about 40 bytes before its
+/// text, so this bounds the token list near 1 GB; a VRML model of tens of
+/// MB stays well under it. A file at the read cap could otherwise need
+/// several GB.
+pub const MAX_TOKENS: usize = 16_000_000;
+
+/// [`tokenize_within`] without a cap, for parser tests.
+#[cfg(test)]
+pub(crate) fn tokenize(source: &str) -> (Vec<Token>, Vec<usize>) {
+    tokenize_within(source, usize::MAX).expect("no token cap")
+}
+
 /// Tokenize a VRML97 file into a flat token stream.
 /// Comments (`# ... \n`) are stripped. A quoted `SFString` / `MFString` value
 /// is one `Word` that keeps its quotes and escapes verbatim (`"Part #1"`), so
 /// brackets and `#` inside it are inert and a string never reads as a keyword
 /// such as `USE` or `Shape` (#781). Returns (tokens, line_offsets)
 /// where `line_offsets[i]` is the 1-based source line for token `i`.
-pub fn tokenize(source: &str) -> (Vec<Token>, Vec<usize>) {
+/// More than `max_tokens` tokens is refused ([`MAX_TOKENS`] in a read).
+pub fn tokenize_within(
+    source: &str,
+    max_tokens: usize,
+) -> Result<(Vec<Token>, Vec<usize>), ParseError> {
     let mut tokens = Vec::new();
     let mut lines = Vec::new();
     let mut line = 1usize;
     let mut chars = source.char_indices().peekable();
 
     while let Some((_, ch)) = chars.peek().copied() {
+        // One token at most per turn, so the list never grows past the cap.
+        if tokens.len() > max_tokens {
+            return Err(too_many_tokens(line, max_tokens));
+        }
         match ch {
             '\n' => {
                 chars.next();
@@ -131,12 +153,32 @@ pub fn tokenize(source: &str) -> (Vec<Token>, Vec<usize>) {
         }
     }
 
-    (tokens, lines)
+    if tokens.len() > max_tokens {
+        return Err(too_many_tokens(line, max_tokens));
+    }
+    Ok((tokens, lines))
+}
+
+fn too_many_tokens(line: usize, limit: usize) -> ParseError {
+    ParseError::TooManyTokens { line, limit }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Up to the cap tokenizes; one token more is refused with the cap and
+    /// the line it was reached on. Comments and blanks are not tokens.
+    #[test]
+    fn more_tokens_than_the_cap_are_refused() {
+        let source = "# header\nShape { }\n\n";
+        let (tokens, _) = tokenize_within(source, 3).expect("three tokens fit");
+        assert_eq!(tokens.len(), 3);
+        match tokenize_within("Shape {\n}", 2) {
+            Err(ParseError::TooManyTokens { line, limit }) => assert_eq!((line, limit), (2, 2)),
+            other => panic!("not refused: {other:?}"),
+        }
+    }
 
     #[test]
     fn tokenize_empty_is_empty() {
