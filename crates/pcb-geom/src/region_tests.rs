@@ -200,7 +200,8 @@ fn a_self_crossing_star_normalised_is_its_outline_with_the_centre_inside() {
 }
 
 /// A plain outline with a hole comes back as drawn, start vertex and
-/// winding included, so the files written from it do not change.
+/// winding included, so the files written from it do not change (unless
+/// it has repeated or collinear corners).
 #[test]
 fn a_plain_polygon_normalised_is_returned_as_drawn() {
     let cw: Vec<PointNm> = square(0, 0, 10 * MM).into_iter().rev().collect();

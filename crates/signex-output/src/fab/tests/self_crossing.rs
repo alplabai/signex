@@ -2,7 +2,8 @@
 //! under the non-zero rule, the copper the design rule check sees. A
 //! five-pointed star drawn as one self-crossing ring encloses its centre
 //! twice; written raw, a reader counting crossings leaves the centre bare.
-//! A plain outline is written as drawn, vertex for vertex.
+//! A plain outline is written as drawn, vertex for vertex, unless it has
+//! repeated or collinear corners.
 
 use pcb_geom::{PointNm, Polygon};
 use serde_json::json;

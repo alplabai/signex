@@ -554,7 +554,12 @@ is copper of its net, written whole to the Gerbers, and a `Clearance` or
 the selection filter names it, kind Other for a teardrop and any other zone
 the selection index does not hold, as the board extent names them. Picking
 such a finding selects its other party only. Its area is its outline less
-its usable holes (`pcb_geom::zone_area`), on its layer. A solid zone whose
+its usable holes (`pcb_geom::zone_area`), on its layer, under the non-zero
+rule (`pcb_geom::normalised`): the outline taken alone, so a self-crossing
+outline holds all it encloses whatever the winding of each lobe, less each
+hole taken alone, the area the Gerbers write. A zone whose area holds no
+copper (corners on one line) converts, so it is no finding and is not
+listed as not checked; the Gerbers write no region for it. A solid zone whose
 outline or a usable hole does not convert is an item not checked, listed
 once whether or not the board index refused it too; one of fewer than
 three corners has no area and is left out. It is checked against:
