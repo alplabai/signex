@@ -660,15 +660,18 @@ part of the file places in a unit, and a part whose unit is unknown (its
 context is missing, left empty, or names no length unit), take the file's
 unit only when every length unit written in the file is the same, whether a
 part uses it or not (the base an inch is defined over does not count);
-otherwise the file is not read. A file whose parts name no length unit is read as mm only
-when every length unit written in it is mm; an inch or any other unit there
-is named and the file is not read. A file is also not read when it gives one
-face in two different units, uses a length unit Signex cannot read (the
-Messages panel names it), declares more than 64 different length units, or
-has a point too large to hold once converted to mm. A file refused for its
-units says so and asks you to export the model again with one length unit.
-Like any
-model that cannot be read, DRC then measures the part by its stored height.
+otherwise the file is not read. A file whose parts name no length unit is
+read as mm only when every length unit written in it is mm; an inch or any
+other unit there is named and the file is not read. A file is also not read
+when it gives one face in two different units, uses a length unit Signex
+cannot read (the Messages panel names it), declares more than 64 different
+length units, or has a point too large to hold once converted to mm. A file
+refused for its units says so and asks you to export the model again with
+one length unit. Like any model that cannot be read, DRC then measures the
+part by its stored height. A few damaged files can still be read in a wrong
+unit without a warning: a converted unit whose definition is missing from the
+file counts as no unit, and a part that names two length units is read in the
+first one.
 
 ## 5. Place a symbol
 
