@@ -797,7 +797,11 @@ Shape {
         .expect("the copy embeds the model");
     assert_eq!(meshes.len(), 1);
     assert_eq!(meshes[0].color, [0.8, 0.6, 0.0, 1.0]);
-    let top = meshes[0].positions.iter().map(|p| p[2]).fold(f32::MIN, f32::max);
+    let top = meshes[0]
+        .positions
+        .iter()
+        .map(|p| p[2])
+        .fold(f32::MIN, f32::max);
     assert_eq!(top, 1.5);
     let mut reference = FootprintFile::from_footprint(Footprint::empty("Ref"));
     let uuid = reference.footprints[0].uuid;

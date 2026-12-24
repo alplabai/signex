@@ -24,9 +24,9 @@ impl Token {
 }
 
 /// Most tokens one model may hold. A token costs about 40 bytes before its
-/// text, so this bounds the token list near 1 GB; a VRML model of tens of
-/// MB stays well under it. A file at the read cap could otherwise need
-/// several GB.
+/// text, so this bounds the token list near 1 GB, where a file at the read
+/// cap could otherwise need several GB. Commas count as tokens, so a dense
+/// comma-separated file can reach the cap at a few tens of MB.
 pub const MAX_TOKENS: usize = 16_000_000;
 
 /// [`tokenize_within`] without a cap, for parser tests.
