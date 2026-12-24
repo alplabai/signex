@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
-use chrono::{Duration, Utc};
+use chrono::{Duration, Local, TimeZone, Utc};
 use serde_json::{Value, json};
 use signex_i18n::RenderTranslatable;
 use signex_library::distributor::PriceBreak;
@@ -23,6 +23,7 @@ use uuid::Uuid;
 use crate::app::Signex;
 use crate::app::command::project_name_tests::{child, project_app};
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::io_ports::Clock;
 use crate::keymap::AppCommandId;
 use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
 
@@ -408,6 +409,19 @@ fn query_bom_reads_a_project_parameter_in_a_value() {
         .insert("RAIL".into(), "3V3".into());
     let bom = answer(&mut app, "query_bom", &[&document]);
     assert_eq!(line(&bom, &["U1"])["value"], "LDO-3V3");
+}
+
+/// A value that reads `CurrentDate` shows the date of the query's clock, as
+/// the BOM export does.
+#[test]
+fn query_bom_prints_the_clock_in_a_value_that_reads_the_current_date() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, rows, document) = bom_app(&dir);
+    write_child_with_regulator(&dir, &rows, "LDO-${CurrentDate}");
+    let noon = Local.with_ymd_and_hms(2026, 11, 18, 12, 0, 0).unwrap();
+    app.ui_state.io.clock = Clock::Fixed(noon);
+    let bom = answer(&mut app, "query_bom", &[&document]);
+    assert_eq!(line(&bom, &["U1"])["value"], "LDO-2026-11-18");
 }
 
 #[test]

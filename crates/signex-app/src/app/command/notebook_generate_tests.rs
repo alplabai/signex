@@ -133,6 +133,9 @@ fn the_reports_bom_follows_a_fit_set_in_the_projects_variant_settings() {
         both_fitted, r2_left_out,
         "the parts count of Lite's BOM follows the variant settings"
     );
+    // The BOM table's Parts row counts the fitted parts: R1 and R2, then R1.
+    assert!(both_fitted.contains("\"Parts\", \"2\","), "{both_fitted}");
+    assert!(r2_left_out.contains("\"Parts\", \"1\","), "{r2_left_out}");
 }
 
 /// #3021: the checks a run made are kept as the newest of their checks
