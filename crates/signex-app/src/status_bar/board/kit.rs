@@ -216,14 +216,20 @@ pub(super) fn header<'a>(
         .boxed()
 }
 
+/// The muted caption text a caption and a wrapped note are built on.
+fn caption_text<'a>(
+    label: impl Into<Label<'a>>,
+    tokens: &ThemeTokens,
+) -> iced::widget::Text<'a, Theme> {
+    text(label).size(TS.caption).color(resolve(tokens).ink3)
+}
+
 /// A muted caption in the header or after a name.
 pub(super) fn caption<'a, M: 'a>(
     label: impl Into<Label<'a>>,
     tokens: &ThemeTokens,
 ) -> Element<'a, M> {
-    text(label)
-        .size(TS.caption)
-        .color(resolve(tokens).ink3)
+    caption_text(label, tokens)
         .wrapping(iced::widget::text::Wrapping::None)
         .boxed()
 }
@@ -353,9 +359,7 @@ pub(super) fn wrapped_note_row<'a>(
     label: impl Into<Label<'a>>,
     tokens: &ThemeTokens,
 ) -> Element<'a, BoardPopoverEvent> {
-    let body = text(label)
-        .size(TS.caption)
-        .color(resolve(tokens).ink3)
+    let body = caption_text(label, tokens)
         .wrapping(iced::widget::text::Wrapping::Word)
         .width(Length::Fill);
     let line = row![container(lead).width(ROW_LEAD).center_x(ROW_LEAD), body]
