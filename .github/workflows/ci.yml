@@ -23,11 +23,12 @@ on:
   schedule:
     - cron: "0 22 * * 6"
 
-# The schedule gets its own group, so it never cancels a trunk push run. Trunk
-# runs are not cancelled in progress, so each finishes and saves rust-cache; a
-# newer pending one still replaces an older pending one, and tests the tip.
+# The schedule and manual runs get their own groups, so a full test and a trunk
+# push run never replace each other. Trunk runs are not cancelled in progress,
+# so each finishes and saves rust-cache; a newer pending one still replaces an
+# older pending one, and tests the tip.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}${{ github.event_name == 'workflow_dispatch' && '-manual' || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/trunk' }}
 
 env:
@@ -1101,6 +1102,8 @@ jobs:
             . -> target
             crates/signex-cell-worker -> target
           # Saved from the weekly schedule only (~0.8 GB): see library-server-pg.
+          # Without it this job takes about 19 minutes instead of 11, still
+          # less than the Linux tests, so a PR does not wait longer for it.
           save-if: ${{ github.ref == 'refs/heads/trunk' && github.event_name == 'schedule' }}
 
       - name: Build the test runtime
@@ -1843,7 +1846,8 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           jobs="$(gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
-            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "- `\(.name)`: \(.conclusion)"')"
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "- `\(.name)`: \(.conclusion)"')" \
+            || jobs="(The job list could not be read; see the run.)"
           {
             printf '%s on `%s`: %s\n\n%s\n\n' "$TITLE" "$GITHUB_SHA" "$RUN_URL" "$jobs"
             printf '%s A `cancelled` job may only have found no free runner: re-run it first.\n' "$RULE"

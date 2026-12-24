@@ -24,6 +24,8 @@ git add .
 git -c user.name=t -c user.email=t@t commit -qm base
 echo '#[cfg(windows)]' > crates/a/src/cfg.rs
 echo 'fn g() {}' > crates/a/src/was_cfg.rs
+echo 'use std::os::windows::io::AsRawHandle;' > crates/a/src/os_api.rs
+echo '#[cfg(unix)]' > 'crates/a/src/with space.rs'
 git rm -q crates/a/src/gone.rs
 git add .
 git -c user.name=t -c user.email=t@t commit -qm change
@@ -48,7 +50,9 @@ windows "cfg(windows) in a changed file" "$plain"$'crates/a/src/cfg.rs\n'
 windows "a removed cfg" $'crates/a/src/was_cfg.rs\n'
 windows "a deleted file with target_os" $'crates/a/src/gone.rs\n'
 windows "a platform's own file" $'crates/a/src/confine/windows.rs\n'
-windows "an IO crate" $'crates/signex-io-native/src/lib.rs\n'
+windows "a platform API without a cfg" $'crates/a/src/os_api.rs\n'
+windows "a path with a space" $'crates/a/src/with space.rs\n'
+windows "an IO crate" $'crates/signex-io-other/src/lib.rs\n'
 windows "lockfile" $'Cargo.lock\n'
 windows "toolchain" $'rust-toolchain.toml\n'
 windows "ci.yml" $'.github/workflows/ci.yml\n'
@@ -57,6 +61,12 @@ both "saving" $'crates/signex-app/src/persist/document_save.rs\n'
 both "a save handler elsewhere" $'crates/signex-app/src/app/handlers/dock/save_all.rs\n'
 both "recovery" $'crates/signex-app/src/autosave/recovery.rs\n'
 both "manufacturing output" $'crates/signex-gerber/src/lib.rs\n'
+for path in signex-types/src/atomic_io.rs signex-io-native/src/document_store.rs \
+  signex-io-platform-fs/src/lib.rs signex-app/src/library/writes/lock.rs \
+  signex-app/src/app/output_job/write.rs signex-app/src/app/restore_job.rs \
+  signex-app/src/app/handlers/menu/export/write.rs; do
+  both "writes files: $path" "crates/$path"$'\n'
+done
 both "a data path after a Windows one" $'Cargo.lock\ncrates/signex-output/src/lib.rs\n'
 
 expect true false macOS "ci:windows label" pull_request $'area: app\nci:windows' "$plain"

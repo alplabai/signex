@@ -20,11 +20,14 @@ set -euo pipefail
 
 # Windows: the IO crates, the dependencies, the toolchain and the CI itself.
 WINDOWS_PATHS='^(crates/signex-io[^/]*/|Cargo\.lock$|rust-toolchain\.toml$|\.github/workflows/ci\.yml$)'
-# Windows and macOS: saving, recovery and manufacturing output.
-DATA_PATHS='^crates/(signex-(output|gerber|batch)/|signex-app/src/(persist|autosave|app/fab_outputs)/|[^/]+/src/.*(save|recover))'
+# Windows and macOS: saving, recovery and manufacturing output. The first line
+# is the code that writes the files, the second its callers in the app.
+DATA_PATHS='^crates/(signex-(output|gerber|batch|io-native|io-platform-fs)/|signex-types/src/atomic_io'
+DATA_PATHS+='|signex-app/src/(persist/|autosave/|library/writes/|app/(fab_outputs/|output_job/|handlers/menu/export/|restore_job))'
+DATA_PATHS+='|[^/]+/src/.*(save|recover))'
 # A platform's own file: its `cfg` can stand on the `mod` line of another file.
 PLATFORM_FILE='/([^/]*_)?(windows|unix|macos)(_[^/]*)?\.rs$'
-PLATFORM_CODE='cfg.*[^a-z_](windows|unix)[^a-z_]|target_os'
+PLATFORM_CODE='cfg.*[^a-z_](windows|unix)[^a-z_]|target_os|std::os::(windows|unix)|windows_sys'
 
 windows=false
 macos=false

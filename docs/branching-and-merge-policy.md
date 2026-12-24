@@ -105,8 +105,8 @@ The Linux tests run on every PR that changes code. The other platforms (#4236):
 | Saturday night (22:00 UTC), and manual runs | All three: the full test |
 
 A PR has platform-dependent changes when a changed file contains
-`cfg(windows)`, `cfg(unix)` or `target_os`, or is a platform's own file
-(`windows.rs`); when it touches a `signex-io*` crate, `Cargo.lock`,
+`cfg(windows)`, `cfg(unix)`, `target_os` or a platform API (`std::os::windows`,
+`std::os::unix`, `windows_sys`), or is a platform's own file (`windows.rs`); when it touches a `signex-io*` crate, `Cargo.lock`,
 `rust-toolchain.toml` or `ci.yml`; or when its changed files could not be
 determined. The labels `ci:windows` and `ci:macos` add a platform by hand.
 `scripts/ci_platform_tests.sh` holds the rules.
@@ -123,6 +123,8 @@ full test then finds it after the merge.
   only have found no free runner; re-run it first.
 - While `trunk` is red, its fix goes in before any other merge. A PR does not
   wait for the `trunk` run of the merge before it.
+- The weekly release is cut on Monday, if the full test is green. The date is a
+  target, and a release tag still needs Caner's OK.
 - A release is cut only from a commit whose full test is green. If another PR
   goes in first, run the full test again by hand (`workflow_dispatch`).
   `release.yml` itself runs the tests on Linux only.
