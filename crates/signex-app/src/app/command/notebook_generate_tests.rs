@@ -9,8 +9,11 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 use signex_i18n::RenderTranslatable;
 use signex_notebook::generate::{Section, generated_path};
+use signex_types::format::SnxSchematic;
+use signex_types::project::VariantPart;
+use signex_types::schematic::Symbol;
 
-use super::project_name_tests::project_app;
+use super::project_name_tests::{child, project_app};
 use super::{CommandArgs, CommandOutcome};
 use crate::app::{NotebookGenerateMsg, Signex};
 use crate::keymap::AppCommandId;
@@ -81,6 +84,55 @@ fn save_writes_the_report_and_never_over_one_without_update() {
     assert_eq!(value["written"], true);
     let replaced = std::fs::read_to_string(report_file(dir.path())).unwrap();
     assert_eq!(replaced, written, "two runs give the same notebook");
+}
+
+/// The closed child sheet with the resistors R1 and R2.
+fn write_child_with_resistors(dir: &Path) {
+    let mut sheet = child();
+    for reference in ["R1", "R2"] {
+        sheet.symbols.push(Symbol {
+            uuid: uuid::Uuid::now_v7(),
+            lib_id: "Device:R".into(),
+            reference: reference.into(),
+            value: "10k".into(),
+            unit: 1,
+            ..Symbol::default()
+        });
+    }
+    let text = SnxSchematic::new(sheet).write_string().expect("encode");
+    std::fs::write(dir.join("child.snxsch"), text).expect("write sheet");
+}
+
+/// The report's BOM counts the parts as the project's variant settings fit
+/// them, as the BOM export does: leaving R2 out of Lite changes Lite's
+/// report.
+#[test]
+fn the_reports_bom_follows_a_fit_set_in_the_projects_variant_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    write_child_with_resistors(dir.path());
+    app.document_state.projects[0].data.variant_definitions = vec!["Lite".into()];
+    let value = summary(&mut app, &["variant=Lite", "save=true"]);
+    assert_eq!(value["written"], true);
+    let both_fitted = std::fs::read_to_string(report_file(dir.path())).expect("the report");
+
+    app.document_state.projects[0]
+        .data
+        .variant_settings
+        .parts
+        .push(VariantPart {
+            variant: "Lite".into(),
+            designator: "R2".into(),
+            fitted: Some(false),
+            ..Default::default()
+        });
+    let value = summary(&mut app, &["variant=Lite", "save=true", "update=true"]);
+    assert_eq!(value["written"], true);
+    let r2_left_out = std::fs::read_to_string(report_file(dir.path())).expect("the report");
+    assert_ne!(
+        both_fitted, r2_left_out,
+        "the parts count of Lite's BOM follows the variant settings"
+    );
 }
 
 /// #3021: the checks a run made are kept as the newest of their checks

@@ -166,6 +166,11 @@ fn part(reference: &str, value: &str, library: Uuid, row: Uuid) -> Symbol {
 /// The closed child sheet with R1 and R2 (the resistor), C1 (the
 /// capacitor, not fitted in variant `Lite`) and U1 (the regulator).
 fn write_child(dir: &tempfile::TempDir, rows: &Rows) {
+    write_child_with_regulator(dir, rows, "LDO");
+}
+
+/// [`write_child`] with U1's value written as `regulator`.
+fn write_child_with_regulator(dir: &tempfile::TempDir, rows: &Rows, regulator: &str) {
     let mut sheet = child();
     sheet
         .symbols
@@ -178,7 +183,7 @@ fn write_child(dir: &tempfile::TempDir, rows: &Rows) {
     sheet.symbols.push(c1);
     sheet
         .symbols
-        .push(part("U1", "LDO", rows.library, rows.regulator));
+        .push(part("U1", regulator, rows.library, rows.regulator));
     let text = SnxSchematic::new(sheet).write_string().expect("encode");
     std::fs::write(dir.path().join("child.snxsch"), text).expect("write sheet");
 }
@@ -368,6 +373,41 @@ fn query_bom_follows_a_value_set_in_the_projects_variant_settings() {
     assert_eq!(line(&bom, &["U1"])["value"], "LDO-1V8");
     let base = answer(&mut app, "query_bom", &[&document, "variant=Base"]);
     assert_eq!(line(&base, &["U1"])["value"], "LDO");
+}
+
+/// A value that reads `active_variant` shows the variant the BOM is built
+/// for, not the project's active one, as print and PDF do (#2430).
+#[test]
+fn query_bom_of_another_variant_names_that_variant_in_its_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, rows, document) = bom_app(&dir);
+    write_child_with_regulator(&dir, &rows, "LDO-${active_variant}");
+    let data = &mut app.document_state.projects[0].data;
+    data.variant_definitions.push("Full".into());
+    data.active_variant = Some("Lite".into());
+    let active = answer(&mut app, "query_bom", &[&document]);
+    assert_eq!(line(&active, &["U1"])["value"], "LDO-Lite");
+    let full = answer(&mut app, "query_bom", &[&document, "variant=Full"]);
+    assert_eq!(full["variant"], "Full");
+    assert_eq!(line(&full, &["U1"])["value"], "LDO-Full");
+    let base = answer(&mut app, "query_bom", &[&document, "variant=Base"]);
+    let value = line(&base, &["U1"])["value"].to_string();
+    assert!(!value.contains("Lite"), "Base shows no trace of Lite: {value}");
+}
+
+/// A value written over a project parameter evaluates in `query_bom`, as it
+/// does in the BOM export.
+#[test]
+fn query_bom_reads_a_project_parameter_in_a_value() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, rows, document) = bom_app(&dir);
+    write_child_with_regulator(&dir, &rows, "LDO-${RAIL}");
+    app.document_state.projects[0]
+        .data
+        .parameters
+        .insert("RAIL".into(), "3V3".into());
+    let bom = answer(&mut app, "query_bom", &[&document]);
+    assert_eq!(line(&bom, &["U1"])["value"], "LDO-3V3");
 }
 
 #[test]

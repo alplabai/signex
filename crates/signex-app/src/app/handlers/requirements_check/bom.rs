@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use signex_output::bom::{BomGrouping, BomOptions, BomTable, rollup_with_validation};
+use signex_output::context::apply_printed_variant;
 use signex_output::{ExportContext, ProjectMetadata};
 use signex_types::pcb::PcbBoard;
 
@@ -44,8 +45,9 @@ pub(crate) struct BomInputs {
     part_variants: Vec<(String, Result<Option<String>, String>)>,
     /// The project's saved channel naming.
     naming: SavedChannelNaming,
-    /// The project's metadata as the other BOM outputs read it, so the
-    /// variant settings (fit and values) apply here too.
+    /// The project's metadata as the BOM export reads it, so the variant
+    /// settings (fit and values), the project parameters and the document
+    /// facts apply here too. Each BOM built names its own variant in it.
     metadata: ProjectMetadata,
 }
 
@@ -90,6 +92,10 @@ impl Signex {
                 (signex_req::variant_key(&name), built)
             })
             .collect();
+        let mut metadata = export_metadata_with(Some(project), &HashMap::new());
+        // The clock and file times the computed tokens print, as the BOM
+        // export reads them.
+        metadata.document_facts = self.document_state.times.facts();
         BomInputs {
             part_variants,
             open: open_sheets_snapshot(&self.document_state),
@@ -100,7 +106,7 @@ impl Signex {
             names: self.library.drift.names.clone(),
             variant,
             naming: SavedChannelNaming::of(&project.data),
-            metadata: export_metadata_with(Some(project), &HashMap::new()),
+            metadata,
         }
     }
 }
@@ -175,7 +181,7 @@ pub(crate) fn project_boms(
     let placements = netlist_placements(&keys, occurrences);
     let mut netlist_sheets: Vec<_> = keyed.into_iter().map(|(_, sheet)| sheet).collect();
     stamp_channel_designators(&mut netlist_sheets, &placements, &channels);
-    let ctx = ExportContext {
+    let mut ctx = ExportContext {
         sheets: Vec::new(),
         metadata: inputs.metadata,
         netlist: None,
@@ -199,6 +205,7 @@ pub(crate) fn project_boms(
         library_names: inputs.names,
         ..BomOptions::default()
     };
+    name_variant(&mut ctx.metadata, options.active_variant.as_deref());
     let (grouped, _) = rollup_with_validation(&ctx, &options);
     // Every part, the not-fitted ones listed with no fitted quantity, so a
     // Part lifecycle requirement with Fitted parts only off can check them
@@ -210,24 +217,30 @@ pub(crate) fn project_boms(
         ..options
     };
     let (parts, _) = rollup_with_validation(&ctx, &ungrouped);
-    let variant_parts = inputs
-        .part_variants
-        .into_iter()
-        .map(|(key, variant)| {
-            let table = variant.map(|active_variant| {
-                let options = BomOptions {
-                    active_variant,
-                    ..ungrouped.clone()
-                };
-                rollup_with_validation(&ctx, &options).0
-            });
-            (key, table)
-        })
-        .collect();
+    let mut variant_parts = HashMap::new();
+    for (key, variant) in inputs.part_variants {
+        let table = variant.map(|active_variant| {
+            name_variant(&mut ctx.metadata, active_variant.as_deref());
+            let options = BomOptions {
+                active_variant,
+                ..ungrouped.clone()
+            };
+            rollup_with_validation(&ctx, &options).0
+        });
+        variant_parts.insert(key, table);
+    }
     Ok(Boms {
         grouped,
         parts,
         variant_parts,
         warnings,
     })
+}
+
+/// Name `variant` (`None`: Base) as the variant a value's `active_variant`
+/// reads, as print and PDF do (`apply_printed_variant`, #2430): the BOM of
+/// another variant than the project's active one shows its own values.
+fn name_variant(metadata: &mut ProjectMetadata, variant: Option<&str>) {
+    let mut named = variant.map(str::to_string);
+    apply_printed_variant(metadata, &mut named);
 }

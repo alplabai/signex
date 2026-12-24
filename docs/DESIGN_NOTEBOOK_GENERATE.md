@@ -62,8 +62,10 @@ The domain is `signex_notebook::generate`; the app only gathers.
    file's facts (sheets, revision, variant, requirements), the three check
    jobs (or the newest kept reports, for "use the last results"), the BOM
    inputs and the open board.
-2. Off the UI thread, `job::run` runs the checks, builds the BOM, reads the
-   notebook and its chapters (within the project folder in a headless run or
+2. Off the UI thread, `job::run` runs the checks, builds the BOM (of the
+   report's variant, with the project's variant settings and parameters
+   applied as the BOM export applies them), reads the notebook and its
+   chapters (within the project folder in a headless run or
    for an agent), and calls `generate`.
 3. `generate` writes the Typst body section by section, compiles it with the
    bundled package and fonts only to count the pages, and returns the file
