@@ -315,10 +315,11 @@ pub fn embedded_model_meshes(
     model_meshes(&bytes, &attachment.filename, MAX_READ_BYTES).map(Some)
 }
 
-/// The meshes of the model at `path`, in the file's own units (taken as mm).
-/// `name` is the file's name as the user attached it: a `.wrl` or `.vrml`
-/// name reads VRML, any other STEP, since the library stores every
-/// attachment under its content hash.
+/// The meshes of the model at `path`, in mm: a STEP model in the length unit
+/// its file declares (mm without one), VRML numbers taken as mm. `name` is
+/// the file's name as the user attached it: a `.wrl` or `.vrml` name reads
+/// VRML, any other STEP, since the library stores every attachment under
+/// its content hash.
 #[cfg(feature = "local-git")]
 fn model_file_meshes(path: &Path, name: &str) -> Result<Vec<ModelMesh>, String> {
     let extension = Path::new(name)
@@ -334,8 +335,9 @@ fn model_file_meshes(path: &Path, name: &str) -> Result<Vec<ModelMesh>, String> 
     Ok(meshes.into_iter().filter_map(model_mesh).collect())
 }
 
-/// The meshes of a model's `bytes` attached as `name`, in its own units
-/// (taken as mm); over `max` bytes it is refused ([`model_text`]).
+/// The meshes of a model's `bytes` attached as `name`, in mm as
+/// [`model_file_meshes`] gives them; over `max` bytes it is refused
+/// ([`model_text`]).
 #[cfg(feature = "local-git")]
 fn model_meshes(bytes: &[u8], name: &str, max: u64) -> Result<Vec<ModelMesh>, String> {
     let name = Path::new(name);

@@ -757,8 +757,8 @@ mesh, `signex_gfx::scene3d::Scene3d`):
   bytes (an `ISO-10303-21` or a `#VRML` header), else by the attached name
   (a `.wrl` or `.vrml` name reads VRML, any other STEP), and one that gives
   no triangles is a failure; a side file is read by the attached name
-  alone. It is in the file's units taken as mm, the
-  model's y up the
+  alone. A STEP model is read in the length unit its file declares (mm
+  without one) and VRML numbers are taken as mm, the model's y up the
   board, turned by the attachment's x, y, z angles and moved by its offset;
   else its 3D Body (outline, height, offset, colours; a neutral body colour
   when it has none). A footprint with no
