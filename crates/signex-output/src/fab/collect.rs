@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 
 use pcb_geom::{
     GeomError, Placement, PointNm, Polygon, Side, layer_bit, layer_mask, mm_to_nm, normalised,
-    pad_layers, pad_removed_layers, pad_shape, pad_world_center, pad_world_rotation_deg, via_layers,
-    via_removed_layers,
+    pad_layers, pad_removed_layers, pad_shape, pad_world_center, pad_world_rotation_deg,
+    via_layers, via_removed_layers,
 };
 use signex_types::pcb::{Footprint, Pad, PadShape, PadType, PcbBoard, Point, Segment, Via};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};

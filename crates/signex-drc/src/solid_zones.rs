@@ -90,11 +90,7 @@ fn against_copper<'c>(
     found: &mut Findings,
 ) {
     let solids = &areas.solids;
-    let index = FillIndex::new(
-        solids
-            .iter()
-            .map(|s| (s.layers, s.pieces.as_slice())),
-    );
+    let index = FillIndex::new(solids.iter().map(|s| (s.layers, s.pieces.as_slice())));
     for copper in copper {
         let gaps = index.near_shape(&copper.shape, copper.layers, areas.reach, |i| {
             solids[i].net != copper.net
