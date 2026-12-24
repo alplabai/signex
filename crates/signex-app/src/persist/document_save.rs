@@ -27,8 +27,10 @@ use signex_types::path_key::order_key;
 // The integration tests reach `until_waiting` through `__internal_tests`.
 #[cfg(any(test, feature = "__internal_tests"))]
 mod barrier_observer;
+mod claim;
 mod port;
 
+pub use claim::SaveClaim;
 pub use port::{AskedSave, QueuedAfter, SeenVersion};
 
 /// Whether two paths name one file on disk.
@@ -172,6 +174,9 @@ struct Ledger {
     /// stale while a job held the slot. The next holder of the slot applies
     /// them, so the update thread never waits on a write.
     stale_hashes: Mutex<HashMap<String, Vec<PathBuf>>>,
+    /// Library writes of open projects still running, per ledger key
+    /// (`claim.rs`).
+    claims: Mutex<HashMap<String, usize>>,
 }
 
 /// Apply the stale-hash requests queued under `key` to the slot's records.
@@ -895,13 +900,14 @@ impl DocumentSaves {
     /// Whether any document write, to any path, has not been reported back
     /// yet. A folder rename refuses to start while one runs.
     pub fn is_any_saving(&self) -> bool {
-        !self.saving.is_empty()
+        !self.saving.is_empty() || !relock(&self.ledger.claims).is_empty()
     }
 
     /// Whether a write to `path`, under any spelling of it, has not been
     /// reported back yet.
     pub fn is_saving(&self, path: &Path) -> bool {
-        self.saving.contains_key(&order_key(path))
+        let key = order_key(path);
+        self.saving.contains_key(&key) || relock(&self.ledger.claims).contains_key(&key)
     }
 
     /// Remember that `path`'s snapshot was skipped because a newer write to
