@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::holes::{
@@ -32,6 +33,15 @@ pub enum ParseError {
     },
     #[error("unknown length unit {name} at line {line}")]
     UnknownLengthUnit { line: usize, name: String },
+    #[error(
+        "a face no shape representation reaches, in a file whose length units differ \
+         ({first} and {second}), at line {line}"
+    )]
+    UnreachedFaceUnitsDiffer {
+        line: usize,
+        first: String,
+        second: String,
+    },
 }
 
 /// One `#id = KIND(params);` statement. A complex instance,
@@ -50,8 +60,8 @@ pub(super) struct Entity {
 /// - `ADVANCED_FACE` + `FACE_BOUND` + `EDGE_LOOP` + `ORIENTED_EDGE` + `EDGE_CURVE`
 ///
 /// A face's points are scaled to mm by the length unit of the context of
-/// the shape representation that reaches it (`units`); without one they
-/// are taken as mm.
+/// the shape representation that reaches it (`units`); a face none reaches
+/// takes the file's one declared unit, and a file without one is in mm.
 pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
     let data = extract_data_section(source).ok_or(ParseError::DataSectionMissing)?;
     let entities = parse_entities(data)?;
@@ -130,8 +140,8 @@ pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
             }
         }
     }
-    // mm per unit of each face a shape representation reaches; others are mm.
-    let face_mm = super::units::face_length_factors(&entities)?;
+    // mm per unit of each face.
+    let face_mm = super::units::face_length_factors(&entities, advanced_faces.keys().copied())?;
 
     // Every face joins this one mesh: they share one colour, so one glTF
     // mesh, material and node carry the whole model.
@@ -291,10 +301,18 @@ fn extract_data_section(source: &str) -> Option<&str> {
     Some(&source[data_body_start..data_body_start + end_rel])
 }
 
-fn parse_entities(data: &str) -> Result<BTreeMap<u32, Entity>, ParseError> {
+/// How many ADVANCED_FACEs of `source` no shape representation over a
+/// context with a length unit reaches; those take the file's one unit.
+pub fn unreached_face_count(source: &str) -> Result<usize, ParseError> {
+    let data = extract_data_section(source).ok_or(ParseError::DataSectionMissing)?;
+    Ok(super::units::unreached_face_count(&parse_entities(data)?))
+}
+
+pub(super) fn parse_entities(data: &str) -> Result<BTreeMap<u32, Entity>, ParseError> {
     let mut out = BTreeMap::new();
 
     for (statement, line) in split_statements(data) {
+        let statement = without_comments(statement);
         let trimmed = statement.trim();
         if !trimmed.starts_with('#') {
             continue;
@@ -365,6 +383,34 @@ fn split_statements(data: &str) -> Vec<(&str, usize)> {
         statements.push((&data[start..], start_line));
     }
     statements
+}
+
+/// `statement` with each `/* ... */` comment outside a string literal
+/// turned into one space; a `/*` inside a string stays.
+fn without_comments(statement: &str) -> Cow<'_, str> {
+    if !statement.contains("/*") {
+        return Cow::Borrowed(statement);
+    }
+    let bytes = statement.as_bytes();
+    let mut out = String::with_capacity(statement.len());
+    let mut in_quote = false;
+    let (mut i, mut kept) = (0, 0);
+    while i < bytes.len() {
+        if bytes[i] == b'\'' {
+            in_quote = !in_quote;
+        } else if !in_quote && bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            out.push_str(&statement[kept..i]);
+            out.push(' ');
+            i = statement[i + 2..]
+                .find("*/")
+                .map_or(bytes.len(), |end| i + 2 + end + 2);
+            kept = i;
+            continue;
+        }
+        i += 1;
+    }
+    out.push_str(&statement[kept..]);
+    Cow::Owned(out)
 }
 
 fn parse_entity_statement(statement: &str, line: usize) -> Result<(u32, Entity), ParseError> {
