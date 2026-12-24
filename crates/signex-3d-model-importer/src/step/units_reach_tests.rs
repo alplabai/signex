@@ -17,7 +17,8 @@ const INCH_OVER_METRE: Unit = Unit::Converted(Conversion {
 });
 
 /// Box bodies: `{shell}` stands for the face refs; `#41` is the item.
-const SOLID: &str = "#40 = CLOSED_SHELL('',({shell}));\n#41 = MANIFOLD_SOLID_BREP('',#40);\n";
+pub(super) const SOLID: &str =
+    "#40 = CLOSED_SHELL('',({shell}));\n#41 = MANIFOLD_SOLID_BREP('',#40);\n";
 const FACE_SET: &str =
     "#40 = CONNECTED_FACE_SET('',({shell}));\n#41 = FACE_BASED_SURFACE_MODEL('',(#40));\n";
 const FACE_SUB_SET: &str = "#39 = CONNECTED_FACE_SET('',());\n\
@@ -29,7 +30,7 @@ const COMPLEX_SOLID: &str = "#40 = CLOSED_SHELL('',({shell}));\n#44 = CLOSED_SHE
 
 /// The 1 x 2 x 3 mm box written in a unit of `mm` mm, its faces under
 /// `body`, reached by `#50` over `#1000`; `rest` holds the contexts.
-fn box_parts(mm: f64, body: &str, rest: &str) -> String {
+pub(super) fn box_parts(mm: f64, body: &str, rest: &str) -> String {
     let (src, ids) = faces(0, &corners([0.0; 3], BOX), &BOX_FACES, Unit::Si("", mm));
     let body = body.replace("{shell}", &refs(&ids));
     format!("DATA;\n{src}{body}#50 = {BREP};\n{rest}ENDSEC;\n")
@@ -122,7 +123,7 @@ fn inch_part_without_length_unit() -> String {
 }
 
 /// The largest coordinate along `d` of what `src` reads as, mm.
-fn max_along(src: &str, d: usize) -> f64 {
+pub(super) fn max_along(src: &str, d: usize) -> f64 {
     let pts = points(&parse_to_meshes(src).expect("read"));
     pts.iter().map(|p| p[d]).fold(f64::MIN, f64::max)
 }
@@ -553,13 +554,13 @@ fn faces_no_representation_reaches_are_counted() {
 }
 
 /// `src` with `old` replaced by `new`, which must change it.
-fn replaced(src: &str, old: &str, new: &str) -> String {
+pub(super) fn replaced(src: &str, old: &str, new: &str) -> String {
     assert!(src.contains(old), "{old} not in {src}");
     src.replace(old, new)
 }
 
 /// The inch on SI mm, as the box files write it at `#1001`.
-const INCH_1001: &str =
+pub(super) const INCH_1001: &str =
     "#1001 = ( CONVERSION_BASED_UNIT('INCH',#1006) LENGTH_UNIT() NAMED_UNIT(#1007) );\n";
 
 #[test]

@@ -2,6 +2,8 @@ mod holes;
 pub mod p21;
 mod units;
 #[cfg(test)]
+mod units_file_tests;
+#[cfg(test)]
 mod units_reach_tests;
 #[cfg(test)]
 mod units_tests;
@@ -55,12 +57,18 @@ pub fn parse_source(source: &str, path: &Path) -> Result<StepMeshResult, ModelIm
         } => ModelImportError::StepParseFailed {
             path: path.to_path_buf(),
             line,
-            reason: format!("faces are given in two length units ({first} and {second}); not read"),
+            reason: format!(
+                "faces are given in two length units ({first} and {second}); not read; \
+                 export the model again with one length unit"
+            ),
         },
         p21::ParseError::UnknownLengthUnit { line, name } => ModelImportError::StepParseFailed {
             path: path.to_path_buf(),
             line,
-            reason: format!("unknown length unit {name}; not read"),
+            reason: format!(
+                "unknown length unit {name}; not read; export the model again with one \
+                 length unit"
+            ),
         },
         p21::ParseError::UnreachedFaceUnitsDiffer {
             line,
@@ -71,7 +79,8 @@ pub fn parse_source(source: &str, path: &Path) -> Result<StepMeshResult, ModelIm
             line,
             reason: format!(
                 "a face no shape representation reaches in a known length unit, and the \
-                 file's length units differ ({first} and {second}); not read"
+                 file's length units differ ({first} and {second}); not read; export the \
+                 model again with one length unit"
             ),
         },
         p21::ParseError::UndeclaredLengthUnit { line, name } => ModelImportError::StepParseFailed {
@@ -79,7 +88,7 @@ pub fn parse_source(source: &str, path: &Path) -> Result<StepMeshResult, ModelIm
             line,
             reason: format!(
                 "length unit {name} that no context declares, so the faces' size is \
-                 unknown; not read"
+                 unknown; not read; export the model again with one length unit"
             ),
         },
         p21::ParseError::StrayFaceBesideFacelessUnit {
@@ -92,7 +101,7 @@ pub fn parse_source(source: &str, path: &Path) -> Result<StepMeshResult, ModelIm
             reason: format!(
                 "a face no shape representation reaches, beside a representation in \
                  {faceless} under which no face was found (the faces found are in {held}); \
-                 not read"
+                 not read; export the model again with one length unit"
             ),
         },
     })
