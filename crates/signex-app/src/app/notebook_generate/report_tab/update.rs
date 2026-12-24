@@ -311,6 +311,8 @@ impl Signex {
             }
             Err(error) => {
                 tab.problem = Some(error.to_string());
+                // The card offers Save Project As for an unbound folder.
+                self.report_save_failure("Failed to save the design report", &error);
                 Task::none()
             }
         }

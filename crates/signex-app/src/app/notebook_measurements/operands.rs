@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::Task;
-use signex_i18n::{Translatable, ids};
+use signex_i18n::{RenderTranslatable as _, Translatable, ids};
 use signex_notebook::edit::StaleTarget;
 use signex_notebook::{BlockId, Reference};
 
@@ -300,7 +300,8 @@ pub(crate) fn notebook_files_written(
     result: Result<(), PageRefused>,
 ) -> Task<Message> {
     if let Err(refused) = result {
-        return notebook_files_refused(app, read, refused.why);
+        let why = naming_written(refused.why, &refused.written);
+        return notebook_files_refused(app, read, why);
     }
     let edits_tab = matches!(read.answer.as_ref(), Ok(done) if done.edits.tab.is_some());
     if edits_tab && let Some(turned_away) = app.turn_away_owed_change(&read.waiting, &read.project)
@@ -308,6 +309,14 @@ pub(crate) fn notebook_files_written(
         return turned_away;
     }
     answer_notebook_read(app, read, true)
+}
+
+/// `why` a command was refused, naming the files it had `written`, which
+/// stay: the attachment's copy when its figure was not added.
+fn naming_written(why: String, written: &[PathBuf]) -> String {
+    written.iter().fold(why, |why, path| {
+        format!("{why}; {} was already written and stays", path.display())
+    })
 }
 
 fn notebook_files_refused(app: &mut Signex, read: NotebookRead, why: String) -> Task<Message> {
@@ -334,6 +343,14 @@ fn answer_notebook_read(app: &mut Signex, read: NotebookRead, is_written: bool) 
                 Ok(task) => {
                     edited = task;
                     CommandOutcome::Answered(done.answer.clone())
+                }
+                Err(reason) if is_written => {
+                    let writes = done.edits.writes.iter();
+                    let written: Vec<_> = writes.map(|file| file.path.clone()).collect();
+                    let why = naming_written(reason.render_en_us(), &written);
+                    CommandOutcome::Disabled {
+                        reason: because(why),
+                    }
                 }
                 Err(reason) => CommandOutcome::Disabled { reason },
             },

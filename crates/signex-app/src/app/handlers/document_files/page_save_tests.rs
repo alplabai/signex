@@ -10,14 +10,15 @@ use std::sync::atomic::Ordering;
 use iced::Task;
 use iced::widget::text_editor::{Action, Edit};
 use signex_i18n::RenderTranslatable as _;
+use signex_io::OriginClass;
 
-use super::page_save::{PageExpect, PageFile, PageLanded, begin_command_writes};
 use super::save_port_tests::{Scene, Watch, scene, unbound_scene, watched_ports};
 use crate::app::agent::journal::tests_support::bound_project;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::settle;
+use crate::app::notebook_generate::ReportTabMsg;
 use crate::app::state::NoticeAction;
-use crate::app::{Message, NotebookMsg, OverlayMsg, Signex};
+use crate::app::{Message, NotebookGenerateMsg, NotebookMsg, OverlayMsg, Signex};
 use crate::keymap::AppCommandId;
 
 const NOTEBOOK: &str = "+++\nformat = \"snxnbk/1\"\n+++\n= Power stage\nText\n";
@@ -205,26 +206,69 @@ fn a_running_folder_rename_refuses_the_save() {
     assert!(!is_dirty(&s), "saved once the rename ended");
 }
 
-/// A held report replaces the one written before.
+fn report_of(s: &Scene) -> PathBuf {
+    s.dir.path().join("notebook/generated/design-report.snxnbk")
+}
+
+/// `s` with a report generated from the dialog, held unsaved in its tab.
+fn generated(mut s: Scene) -> Scene {
+    use NotebookGenerateMsg as G;
+    for msg in [G::DialogOpened, G::GenerateClicked] {
+        let task = s.app.update(Message::from(msg));
+        settle(&mut s.app, task);
+    }
+    s
+}
+
+fn held_report(s: &Scene) -> String {
+    let held = s.app.document_state.generated_reports.get(&s.project);
+    held.expect("a report is held").text.clone()
+}
+
+fn press(s: &mut Scene, msg: ReportTabMsg) {
+    let task = s.app.update(Message::from(msg));
+    settle(&mut s.app, task);
+}
+
+/// Save on the report tab makes its folders, and replaces the report that is
+/// there, for the person at the window.
 #[test]
 fn a_report_is_saved_over_the_one_before() {
-    let mut s = scene();
-    let path = s.dir.path().join("notebook/generated/design-report.snxnbk");
-    for text in ["first", "second"] {
-        let file = PageFile {
-            path: path.clone(),
-            bytes: text.into(),
-            expect: PageExpect::Found,
-        };
-        let landed = PageLanded::Report {
-            project_id: s.project,
-            text: text.into(),
-        };
-        let asked_by = s.app.window_subject();
-        let task = begin_command_writes(&mut s.app, vec![file], &asked_by, landed).expect("begun");
-        settle(&mut s.app, task);
+    let mut s = generated(scene());
+    let (project_id, path) = (s.project, report_of(&s));
+    for _ in 0..2 {
+        let text = held_report(&s);
+        press(&mut s, ReportTabMsg::SavePressed { project_id });
         assert_eq!(read(&path), text);
+        assert!(s.app.document_state.generated_reports.is_empty());
+        assert!(!s.app.document_state.is_document_dirty(&path));
+        std::fs::write(&path, "an older report").expect("written");
+        press(&mut s, ReportTabMsg::RegeneratePressed { project_id });
     }
+    let writers = s.watch.writers.lock().expect("the writers");
+    assert_eq!(*writers, [OriginClass::Person, OriginClass::Person]);
+}
+
+/// In an unbound folder the report stays held, and the copy the card offers
+/// takes it along.
+#[test]
+fn an_unbound_folder_refuses_the_report_and_offers_the_copy() {
+    let mut s = generated(unbound_scene());
+    let (project_id, text) = (s.project, held_report(&s));
+    press(&mut s, ReportTabMsg::SavePressed { project_id });
+    assert_eq!(s.writes(), 0);
+    assert!(!report_of(&s).exists());
+    assert!(s.app.document_state.is_document_dirty(&report_of(&s)));
+    let card = s.app.document_view.error_notice.as_ref();
+    let action = card.and_then(|card| card.action.as_ref());
+    assert!(
+        matches!(action, Some(NoticeAction::SaveProjectAs { project }) if *project == s.project)
+    );
+
+    let data = &s.app.document_state.projects[0].data;
+    let copied = (s.app.unsaved_copies(data, s.dir.path())).expect("they encode");
+    let report = PathBuf::from("notebook/generated/design-report.snxnbk");
+    assert!(copied.contains(&(report, text.into_bytes())));
 }
 
 /// The measurement fixture's project on watched ports, its folder bound.
@@ -236,13 +280,68 @@ fn measured(dir: &tempfile::TempDir) -> (Signex, PathBuf, Arc<Watch>) {
     (app, project, watch)
 }
 
-fn run(app: &mut Signex, project: &Path, id: &str, operands: &[&str]) -> CommandOutcome {
+fn parsed(project: &Path, id: &str, operands: &[&str]) -> (AppCommandId, CommandArgs) {
     let command = AppCommandId::new(id).expect("a catalog id");
     let document = format!("document={}", project.display());
     let mut all = vec![document.as_str()];
     all.extend_from_slice(operands);
     let args = CommandArgs::parse_operands(&command, &all).expect("operands parse");
+    (command, args)
+}
+
+fn run(app: &mut Signex, project: &Path, id: &str, operands: &[&str]) -> CommandOutcome {
+    let (command, args) = parsed(project, id, operands);
     app.run_operands_settled(&command, &args).0
+}
+
+/// An agent's command is written as the agent, also when its read lands
+/// after the agent's turn ended.
+#[test]
+fn an_agents_command_writes_as_the_agent() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (mut app, project, watch) = measured(&dir);
+    let id = "mark_notebook_attachment_valid";
+    let (command, args) = parsed(&project, id, &["id=MEAS-005"]);
+    let agent = crate::app::agent::Origin::agent(None);
+    let ran = app.with_origin(agent, |app| app.run_operands(&command, &args));
+    let (CommandOutcome::Deferred { ticket }, task) = ran else {
+        panic!("not deferred");
+    };
+    let done = app.settle_deferred(ticket, task).0;
+    assert!(matches!(done, CommandOutcome::Answered(_)), "{done:?}");
+    let writers = watch.writers.lock().expect("the writers");
+    assert_eq!(*writers, [OriginClass::Agent]);
+}
+
+/// The notebook changed while the command read it: it is kept, and the
+/// refusal names the copy that was written before it.
+#[test]
+fn an_attach_over_a_changed_notebook_names_the_copy_that_stays() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (mut app, project, _watch) = measured(&dir);
+    let from = dir.path().join("ripple.csv");
+    std::fs::write(&from, "t,v\n0,1\n").expect("the file");
+    let path = format!("path={}", from.display());
+    let (command, args) = parsed(&project, "attach_notebook_file", &[&path]);
+    let (CommandOutcome::Deferred { ticket }, task) = app.run_operands(&command, &args) else {
+        panic!("not deferred");
+    };
+    let read_landed = crate::persist::run_task::outputs(task);
+    let notebook = dir.path().join("notebook/design.snxnbk");
+    std::fs::write(&notebook, "theirs").expect("written");
+    for message in read_landed {
+        let task = app.update(message);
+        settle(&mut app, task);
+    }
+    let Some(CommandOutcome::Disabled { reason }) = app.take_finished_edit(ticket) else {
+        panic!("not refused");
+    };
+    let copy = dir.path().join("notebook/attachments/scope/ripple.csv");
+    assert!(copy.is_file());
+    let stays = format!("{} was already written and stays", copy.display());
+    let reason = reason.render_en_us();
+    assert!(reason.contains(&stays), "{reason}");
+    assert_eq!(read(&notebook), "theirs");
 }
 
 /// Attach writes the copy, then the notebook; a second attach finds the

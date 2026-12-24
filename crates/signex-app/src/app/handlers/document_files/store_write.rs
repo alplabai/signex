@@ -9,6 +9,7 @@ use std::time::Instant;
 
 use signex_io::{DocumentWrite, Expect, Failure, StoreKey, VersionToken, WriteOutcome};
 
+use super::page_save::is_page_path;
 use crate::app::core::ports::admission::Admitted;
 use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts};
 use crate::app::images::reencode::ReencodedWrite;
@@ -197,9 +198,14 @@ impl StoreWrite {
         let changed = |drift| {
             if self.expect == SaveExpect::Found {
                 // Another document's file: no card may name this sheet as
-                // the changed one.
+                // the changed one. No file was picked for a page.
+                let way_on = if is_page_path(&self.path) {
+                    "save again"
+                } else {
+                    "pick it again"
+                };
                 return Landing::Failed(self.failed(&format!(
-                    "the file {} while it was being saved; nothing was written, pick it again",
+                    "the file {} while it was being saved; nothing was written, {way_on}",
                     drift_words(drift)
                 )));
             }

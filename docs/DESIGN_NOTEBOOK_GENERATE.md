@@ -48,7 +48,10 @@ The tab is read only: edits belong in `design.snxnbk`. It shows:
 Regenerate runs Generate again with the options the report was made with
 (never `save`), replaces the held report and the tab's text, and keeps it
 unsaved. Save writes the held report as Save All does, atomically, and the
-tab stays, showing the saved report. Closing the tab (its close button,
+tab stays, showing the saved report. A Save refused before it began keeps
+the report held and raises the Save Failed card; for a project folder that
+is not bound the card offers Save Project As, whose copy holds the report.
+Closing the tab (its close button,
 Ctrl+W, Close in its menu) of an unsaved report asks first, in a bar on the
 tab: Save writes it and then closes, Discard drops it and closes, Cancel
 keeps the tab. Close All and the other bulk closes do not ask: the report

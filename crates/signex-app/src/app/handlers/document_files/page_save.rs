@@ -92,6 +92,8 @@ pub struct PageRefused {
     pub why: String,
     /// The store lost the write: whether it landed is not known.
     pub is_lost: bool,
+    /// The files of the same save written before it: they stay.
+    pub written: Vec<PathBuf>,
 }
 
 /// How the write of one file ended.
@@ -350,11 +352,13 @@ fn make_folders(
     Ok(())
 }
 
-/// Why the write of `path` that ended with `result` did not land.
+/// Why the write of `path` that ended with `result` did not land, after
+/// those of `written`.
 fn refusal_of(
     path: &Path,
     result: Result<SaveOutcome, String>,
     is_lost: bool,
+    written: &[PathBuf],
 ) -> Option<PageRefused> {
     let (drift, why) = match result {
         Ok(SaveOutcome::Written) => return None,
@@ -372,6 +376,7 @@ fn refusal_of(
         drift,
         why,
         is_lost,
+        written: written.to_vec(),
     })
 }
 
@@ -379,6 +384,7 @@ fn refusal_of(
 pub(super) fn page_save_ended(app: &mut Signex, end: PageSaveEnd) -> Task<Message> {
     let PageSaveEnd { files, landed } = end;
     let mut refused = None;
+    let mut written = Vec::new();
     let mut queued = Vec::with_capacity(files.len());
     for file in files {
         let is_written = file.is_written();
@@ -389,7 +395,11 @@ pub(super) fn page_save_ended(app: &mut Signex, end: PageSaveEnd) -> Task<Messag
             seen,
         } = file;
         let after = (app.document_state).end_page_write(&path, is_written, lost, seen);
-        refused = refused.or(result.and_then(|result| refusal_of(&path, result, lost.is_some())));
+        let refusal = result.and_then(|result| refusal_of(&path, result, lost.is_some(), &written));
+        refused = refused.or(refusal);
+        if is_written {
+            written.push(path.clone());
+        }
         queued.push((path, after));
     }
     let landed = page_landed(app, landed, refused.map_or(Ok(()), Err));
