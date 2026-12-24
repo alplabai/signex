@@ -2,7 +2,7 @@
 //! over files that silently miss copper.
 
 use pcb_geom::DrawnCopperFault;
-use signex_types::pcb::Footprint;
+use signex_types::pcb::{Footprint, PcbBoard};
 use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_graphic::BoardGraphicKind;
 use signex_types::pcb_layer::CopperLayer;
@@ -61,6 +61,26 @@ pub enum FabNote {
     /// list does not say when it was saved. IPC-2581 and ODB++ carry the
     /// pockets either way.
     PocketImageNotListed { side: PocketSide },
+    /// A footprint that still has a stock land drawn mirrored before 0.0.2
+    /// (#4244), as DRC names it: the files are written as the board is,
+    /// with the part's pins on the wrong pads.
+    StaleStockLand {
+        /// The footprint's designator; its id when it has none.
+        designator: String,
+        /// The stock land's name.
+        land: &'static str,
+    },
+}
+
+/// A [`FabNote::StaleStockLand`] for each footprint of `board` that still
+/// has an old mirrored stock land, in board order.
+pub(crate) fn stale_stock_land_notes(board: &PcbBoard) -> Vec<FabNote> {
+    (signex_drc::stale_stock_lands(board).into_iter())
+        .map(|stale| FabNote::StaleStockLand {
+            designator: stale.designator,
+            land: stale.land,
+        })
+        .collect()
 }
 
 /// A board drawing or string, by identity, as a note names it.
@@ -199,7 +219,8 @@ impl FabNote {
             FabNote::DrawnCopperSkipped { .. }
             | FabNote::FootprintCopperSkipped { .. }
             | FabNote::PocketSkipped { .. }
-            | FabNote::PocketImageNotListed { .. } => 1,
+            | FabNote::PocketImageNotListed { .. }
+            | FabNote::StaleStockLand { .. } => 1,
         }
     }
 }

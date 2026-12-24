@@ -131,6 +131,22 @@ fn a_skipped_library_names_the_library_and_why() {
     );
 }
 
+/// #4244: a footprint that still has a stock land drawn mirrored before
+/// 0.0.2, and how to replace it.
+#[test]
+fn an_old_mirrored_stock_land_names_the_footprint_and_the_land() {
+    assert_eq!(
+        en_us(notes::stale_stock_land("U3", "SOIC-8")),
+        "DRC: footprint U3 has the mirrored stock land SOIC-8, footprint version 0.0.1: \
+         the part's pins land on the wrong pads. \
+         For a part from the Stock library, tick its row in Update PCB and execute. \
+         A part without a library reference: replace its footprint by hand. \
+         A copy in your own library is still mirrored: redraw it there, \
+         then replace the footprint. \
+         A routed board needs rerouting after the replacement, then a new DRC run."
+    );
+}
+
 /// The notes a run says besides its findings, in `check_report`'s order:
 /// what the rules said, then each keepout and item the run could not check.
 #[test]
@@ -247,6 +263,7 @@ fn a_check_report_renders_its_notes_with_the_renderer_it_is_given() {
         skipped_drawings: Vec::new(),
         edge_unchecked: None,
         failed_fills: Vec::new(),
+        stale_stock_lands: Vec::new(),
     };
     let b = board(vec![], vec![], vec![]);
     let names = BTreeMap::new();

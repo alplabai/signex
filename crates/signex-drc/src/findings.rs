@@ -19,7 +19,7 @@ use signex_types::pcb_origin::BoardOrigin;
 use crate::drawings::skipped_drawing_warning;
 use crate::notes;
 use crate::waiver::{WaiverState, hash_identity, short_hex, waiver_json, waiver_key, waiver_state};
-use crate::{DrcReport, DrcRules, SkippedKeepout, Violation, ViolationKind};
+use crate::{DrcReport, DrcRules, SkippedKeepout, StaleStockLand, Violation, ViolationKind};
 
 /// The id a report names its check by.
 pub const DRC_CHECK: &str = "drc";
@@ -115,7 +115,8 @@ fn coverage_gap<R: MessageRenderer + ?Sized>(note: &Translatable, i18n: &R) -> C
 /// [`rule_notes`], then each keepout and each item it could not check,
 /// then each footprint copper drawing left out (#2912), then the
 /// board-edge check when it was skipped (#3764), then each pour whose fill
-/// could not be computed (#4013). The remarks included:
+/// could not be computed (#4013), then each footprint that still has a
+/// mirrored stock land (#4244). The remarks included:
 /// `signex-batch`'s Validate says the same notes (#3675).
 pub fn run_notes(report: &DrcReport) -> Vec<Translatable> {
     (run_notes_by_level(report).into_iter())
@@ -124,7 +125,7 @@ pub fn run_notes(report: &DrcReport) -> Vec<Translatable> {
 }
 
 /// [`run_notes`], each with its [`NoteLevel`]: what the run could not
-/// check is incomplete.
+/// check is incomplete; a mirrored stock land is a caution.
 pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> {
     let incomplete = |note| (NoteLevel::Incomplete, note);
     let mut out = rule_notes(&report.rules);
@@ -149,7 +150,18 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
             .map(failed_fill_warning)
             .map(incomplete),
     );
+    out.extend(
+        (report.stale_stock_lands.iter())
+            .map(stale_stock_land_caution)
+            .map(|note| (NoteLevel::Caution, note)),
+    );
     out
+}
+
+/// A footprint that still has a stock land drawn mirrored before 0.0.2
+/// (#4244); shared with Run DRC's Messages.
+pub fn stale_stock_land_caution(stale: &StaleStockLand) -> Translatable {
+    notes::stale_stock_land(&stale.designator, stale.land)
 }
 
 /// A pour whose fill could not be computed (#4013); shared with Run DRC's
@@ -467,7 +479,9 @@ pub enum NoteLevel {
     /// entry, a skipped item, any other note): an error.
     Incomplete,
     /// A warning about the rules chosen (a rule that lowers a class or the
-    /// setup clearance, one below the fab floor): listed, not an error.
+    /// setup clearance, one below the fab floor), or a footprint that still
+    /// has a stock land drawn mirrored before 0.0.2 (#4244): listed, not an
+    /// error.
     Caution,
     /// Information (a rule scoped to a net the board lacks, or to a class
     /// with no net on it): Messages info only, never in `warnings`.

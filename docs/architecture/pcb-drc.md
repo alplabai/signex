@@ -615,6 +615,56 @@ board's own (#2883) and a footprint's own (#2912). A `no_copper` keepout
 does not report a footprint's copper drawing or a copper logo inside it;
 a `no_components` keepout still reports the footprint by its body.
 
+## Old mirrored stock lands
+
+Eight stock lands were drawn mirrored before 0.0.2 (`docs/STOCK_LIBRARY.md`,
+"Multi-pad lands are drawn as seen from the top (0.0.2)"). A board keeps the
+pads it placed, so the run names each footprint that still has one
+(`signex_drc::stale_stock_lands`, #4244): its `footprint_id` is the land's
+name, or the land's name with the ` (2)`, ` (3)`, ... suffix a library copy
+gets when the name is taken (`signex_library::unique_copy_name`), and its
+pads are the 0.0.1 land's numbers, each once, at the same place to the
+micrometre (`Point::um_key`). The places of the numbers are what make the
+land mirrored, so pad size and pad rotation are not compared: a pad resized
+or turned by hand is still named. The pads are compared in the footprint's
+own frame, as the board stores them, so the part's rotation and side do not
+matter. A land with a pad added, removed, moved or renumbered is not named,
+nor is the redrawn 0.0.2 land or a copy given another name. The table of
+old pad numbers and places is `signex-drc`'s `stale_stock_lands.rs`, copied
+from the 0.0.1 files.
+
+Each is listed in `DrcReport::stale_stock_lands` and is a caution
+(`NoteLevel::Caution`), not a gap: `is_clean()` stays true, the check report
+(Validate in the app and headless, `check_drc`) lists `DRC: footprint
+<designator> has the mirrored stock land <land>, footprint version 0.0.1:
+the part's pins land on the wrong pads. ...` in `warnings` without making
+the run incomplete (it never sets `check_drc`'s `incomplete` by itself),
+Validate counts it as a warning and passes, and Run DRC's Messages say the
+same line as a warning, whole (`log_worded_warning`, past the 160-byte
+cap), on a clean run too. The DRC panel shows a warning notice for each
+such footprint in the same words (`drc-panel-stale-stock-land`) and no "No
+violations." banner while one is there; the status bar's DRC popover shows
+one line with their count that points to the DRC panel
+(`board-status-drc-stale-stock-lands`) and no "No violations" line
+(`DrcList` carries the footprints), and the Health Check tab's Design rules
+card adds them to the violations it counts, never clean: the error icon
+with any violation, the warning icon when they are the only findings. A
+part from the Stock library is fixed by ticking its Update PCB row and
+executing; a part without a library
+reference is replaced by hand; a copy in the user's own library keeps the
+mirrored pads and is redrawn there before the footprint is replaced
+(`docs/STOCK_LIBRARY.md`). A routed board is rerouted after the
+replacement and checked again. The three texts share one catalog entry,
+`drc-note-stale-stock-land-detail`.
+
+The fabrication outputs (`signex_output::fab::build_files`: File ▸
+Fabrication Outputs, an Export Job, `signex-batch outjob`) still write
+every file of such a board, and carry a `FabNote::StaleStockLand` for each
+footprint, named on the board itself, not on each panel copy. The note comes
+with every board output, also when only the assembly PDF, the assembly SVG
+or the STEP model is asked for. An Export Job's Messages line of a note is
+kept whole (`log_worded_warning`), as Run DRC's is.
+
 ## Not checked yet
 
 Keepouts against copper drawings and strings, a board's and a footprint's
