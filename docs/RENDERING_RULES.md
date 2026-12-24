@@ -763,6 +763,10 @@ mesh, `signex_gfx::scene3d::Scene3d`):
   (1 mm when unset). Parts are placed by `pcb_geom::Placement`; a bottom part
   hangs below the bottom face, x mirrored and z flipped, which turns it over.
   The component's body opacity scales its alpha.
+- **GLB export.** `board3d::board_glb` writes this same scene as a binary
+  glTF file: one node per entry of `BoardScene3d::layer_ranges` and one per
+  part; see
+  `docs/BOARD_OUTPUT.md`, "GLB export".
 
 **Toolbar** (mockup rows 109 and 175): one floating toolbar at the top
 centre of the view, always shown: the "3D View" title; 2D | 3D with the cube

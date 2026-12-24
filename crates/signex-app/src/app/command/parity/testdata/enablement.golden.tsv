@@ -154,6 +154,7 @@ edit_value	-	4e7c417219dca1bf
 equalize_panes	Tiled	14233587d4d8c6b6
 export_assembly_svg	Pcb	119d310e454dd5e4
 export_block_diagram	-	f2929686b07ef725
+export_board_glb	Pcb	119d310e454dd5e4
 export_board_pdf	Pcb	119d310e454dd5e4
 export_board_report	Pcb	119d310e454dd5e4
 export_board_step	Pcb	119d310e454dd5e4

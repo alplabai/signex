@@ -5,6 +5,7 @@
 
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{LayerStack, PcbBoard};
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_stack::copper_at;
 
@@ -33,7 +34,18 @@ pub(super) struct StackHeights {
     /// The outer surface of the bottom copper.
     pub(super) bottom_copper: f32,
     /// The inner copper layers, top to bottom, each at its row's middle.
-    pub(super) inner: Vec<(CopperLayer, f32)>,
+    pub(super) inner: Vec<InnerCopper>,
+}
+
+/// One inner copper layer of the stack.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct InnerCopper {
+    pub(super) layer: CopperLayer,
+    /// Its row's middle, mm.
+    pub(super) z: f32,
+    /// The stack row's own name when it has one, else its copper order
+    /// name (`L2`, `L3`, ...; #3331).
+    pub(super) name: String,
 }
 
 impl StackHeights {
@@ -71,7 +83,7 @@ impl StackHeights {
         let bottom_copper = skin(bottom_mask);
         let bottom_core = bottom_copper + skin(bottom_metal);
         let count = rows.len();
-        let inner = rows
+        let placed: Vec<(CopperLayer, f32, &str)> = rows
             .iter()
             .enumerate()
             .filter(|(index, _)| *index > 0 && *index + 1 < count)
@@ -79,9 +91,10 @@ impl StackHeights {
                 let named = parse_pcb_layer(&row.layer).and_then(|layer| layer.copper());
                 let layer = named.or_else(|| copper_at(index, count))?;
                 let z = thickness - *row_depth - *row_mm * 0.5;
-                Some((layer, z.clamp(bottom_core, top_core)))
+                Some((layer, z.clamp(bottom_core, top_core), row.name.trim()))
             })
             .collect();
+        let inner = inner_copper(placed);
         Self {
             thickness,
             top_copper,
@@ -119,7 +132,7 @@ impl StackHeights {
     /// Every copper layer of the stack, top to bottom.
     pub(super) fn copper_layers(&self) -> Vec<CopperLayer> {
         std::iter::once(CopperLayer::Top)
-            .chain(self.inner.iter().map(|(layer, _)| *layer))
+            .chain(self.inner.iter().map(|inner| inner.layer))
             .chain(std::iter::once(CopperLayer::Bottom))
             .collect()
     }
@@ -142,6 +155,28 @@ impl StackHeights {
             (Face::Bottom, (index - upper + 1) as u8)
         }
     }
+}
+
+/// The inner copper of `placed` (each layer, its height and its stack
+/// row's name), named by the row or else by the stack's copper order.
+fn inner_copper(placed: Vec<(CopperLayer, f32, &str)>) -> Vec<InnerCopper> {
+    let order = CopperOrder::from_layers(
+        [CopperLayer::Top, CopperLayer::Bottom]
+            .into_iter()
+            .chain(placed.iter().map(|(layer, _, _)| *layer)),
+    );
+    placed
+        .into_iter()
+        .map(|(layer, z, name)| InnerCopper {
+            layer,
+            z,
+            name: if name.is_empty() {
+                order.name(layer)
+            } else {
+                name.to_string()
+            },
+        })
+        .collect()
 }
 
 /// Whether a stored stack can place the layers: two copper rows or more,

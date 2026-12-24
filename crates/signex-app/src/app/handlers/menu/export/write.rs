@@ -15,7 +15,7 @@ use signex_i18n::Translatable;
 /// How a command's export may land (#2470): with `confine` (an agent's
 /// write) only inside that folder, links followed; without `replace` only
 /// where no file is, decided when the file is created.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct WriteRule {
     pub(crate) confine: Option<PathBuf>,
     pub(crate) replace: bool,
