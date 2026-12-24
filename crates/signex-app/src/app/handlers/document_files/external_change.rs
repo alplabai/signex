@@ -200,6 +200,12 @@ impl Signex {
         handle_disk_conflict_save_as(self)
     }
 
+    /// The Save As offered by the card of a sheet whose folder is not
+    /// bound: the sheet's tab comes to the front and asks for a file.
+    pub(crate) fn handle_unbound_save_as(&mut self) -> Task<Message> {
+        handle_unbound_save_as(self)
+    }
+
     /// The Save As dialog the conflict card opened returned `picked`. A pick
     /// that names the changed file itself, in any spelling, would replace the
     /// other program's version without the Overwrite choice: nothing is
@@ -412,6 +418,36 @@ fn take_disk_conflict(app: &mut Signex) -> Option<PathBuf> {
     Some(path)
 }
 
+/// Save As of the sheet at `path` from its card, which closes only once
+/// the dialog really started: a kind without a Save As leaves it up, so
+/// the choice is never silently lost.
+fn save_as_from_card(app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+    app.show_parked_conflict(path);
+    // Save As writes the active tab, so the card's document must be it.
+    if !app.activate_tab_for_path(path) {
+        crate::diagnostics::log_warning(format!(
+            "[save] {} is not open as a tab of the main window, so Save As cannot run \
+                 for it; the card stays",
+            file_label(path)
+        ));
+        return None;
+    }
+    let task = app.save_as_dialog_for_active_tab();
+    if task.units() == 0 {
+        return None;
+    }
+    app.document_view.close_error_notice();
+    Some(task)
+}
+
+fn handle_unbound_save_as(app: &mut Signex) -> Task<Message> {
+    let notice = app.document_view.error_notice.as_ref();
+    let Some(NoticeAction::SaveAs { path }) = notice.and_then(|n| n.action.clone()) else {
+        return Task::none();
+    };
+    save_as_from_card(app, &path).unwrap_or_else(Task::none)
+}
+
 fn handle_disk_conflict_save_as(app: &mut Signex) -> Task<Message> {
     let offered = app
         .document_view
@@ -421,23 +457,9 @@ fn handle_disk_conflict_save_as(app: &mut Signex) -> Task<Message> {
     let Some(path) = app.disk_conflict_path().filter(|_| offered) else {
         return Task::none();
     };
-    app.show_parked_conflict(&path);
-    // Save As writes the active tab, so the conflicted document must be it.
-    if !app.activate_tab_for_path(&path) {
-        crate::diagnostics::log_warning(format!(
-            "[save] {} is not open as a tab of the main window, so Save As cannot run \
-                 for it; the card stays",
-            file_label(&path)
-        ));
+    let Some(task) = save_as_from_card(app, &path) else {
         return Task::none();
-    }
-    // The card closes only once Save As has really started; a kind
-    // without one leaves it up, so the choice is never silently lost.
-    let task = app.save_as_dialog_for_active_tab();
-    if task.units() == 0 {
-        return task;
-    }
-    app.document_view.close_error_notice();
+    };
     crate::diagnostics::log_info(format!(
         "[save] Saving {} under a new name as the user chose; the changed file is kept",
         file_label(&path)

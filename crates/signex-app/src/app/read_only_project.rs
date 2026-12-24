@@ -66,11 +66,14 @@ pub(crate) fn save_failure_notice(
         });
     }
     // A project whose folder is not bound: copying it is the way out.
-    let unbound = crate::app::handlers::document_files::UnboundProjectSave::find(error);
+    let unbound = crate::app::handlers::document_files::UnboundSave::find(error);
     if let Some(unbound) = unbound {
-        notice.action = Some(NoticeAction::SaveProjectAs {
-            project: unbound.project,
-        });
+        notice.action = Some(unbound.project.map_or_else(
+            || NoticeAction::SaveAs {
+                path: unbound.sheet.clone(),
+            },
+            |project| NoticeAction::SaveProjectAs { project },
+        ));
     }
     notice
 }

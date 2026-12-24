@@ -80,6 +80,7 @@ pub(crate) mod layout_plan;
 mod length_matching_tab;
 mod library_delete;
 mod load_gateway;
+mod loose_binding;
 mod mutation_gateway;
 pub(crate) mod new_project;
 pub(crate) mod output_job;
@@ -474,6 +475,9 @@ impl Signex {
         self.sync_start_screen_clock();
         // The project hint reads its recent documents each time it shows.
         tasks.push(self.sync_hint_recent_documents());
+        // The folders of the person's sheets outside every project follow
+        // what is open (write-ledger.md, B7).
+        tasks.push(self.sync_loose_folder_binds());
         // A resize, a dock collapsed or expanded, or a panel docked into an
         // empty side all change the room beside the canvas (#2347).
         self.fit_side_docks_to_window();

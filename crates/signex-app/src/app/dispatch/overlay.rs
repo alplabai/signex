@@ -89,6 +89,7 @@ impl Signex {
             OverlayMsg::DiskConflictOverwriteChosen => self.handle_disk_conflict_overwrite(),
             OverlayMsg::DiskConflictReloadChosen => self.handle_disk_conflict_reload(),
             OverlayMsg::DiskConflictSaveAsChosen => self.handle_disk_conflict_save_as(),
+            OverlayMsg::UnboundSaveAsChosen => self.handle_unbound_save_as(),
             OverlayMsg::TimingDraftKeepOpenChosen => self.held_drafts_kept_open(),
             OverlayMsg::TimingDraftDiscardChosen => self.held_drafts_discarded(),
             OverlayMsg::ErrorNoticeCopyPressed => match &self.document_view.error_notice {
@@ -276,6 +277,9 @@ fn dispatch_project_message(app: &mut Signex, msg: ProjectMsg) -> Task<Message> 
             outcome,
         } => app.handle_case_probed(project_id, outcome),
         ProjectMsg::RootBound { project_id, result } => app.handle_root_bound(project_id, result),
+        ProjectMsg::LooseFolderBound { folder, result } => {
+            app.handle_loose_folder_bound(folder, result)
+        }
         ProjectMsg::RootReleased {
             root,
             epoch,

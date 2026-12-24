@@ -162,7 +162,7 @@ impl Admission {
 
     /// The release of the owed bind of `root` at `epoch`, running (not
     /// stamped again) once it is stamped, owed until the store answers it.
-    fn stamp_owed_release(
+    pub(super) fn stamp_owed_release(
         &mut self,
         subject: &Subject,
         root: StoreKey,

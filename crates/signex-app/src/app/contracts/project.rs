@@ -256,6 +256,12 @@ pub enum ProjectMsg {
         epoch: signex_io::BindEpoch,
         result: Result<bool, String>,
     },
+    /// The off-thread bind of the folder of a sheet in no open project
+    /// finished: the store's answer, or the worker failed (`Err`).
+    LooseFolderBound {
+        folder: signex_io::StoreKey,
+        result: Result<crate::app::core::ports::admission::BindCompletion, String>,
+    },
     /// The off-thread read of the ids at the head of the files a project
     /// references finished (#2172). Dropped when the project closed meanwhile.
     DocumentHeadersRead {

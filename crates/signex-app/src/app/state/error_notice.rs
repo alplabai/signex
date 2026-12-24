@@ -83,6 +83,9 @@ pub enum NoticeAction {
     /// A save of a project read from a newer minor was refused (#2904): the
     /// card offers Save Project As… for it (#2908).
     SaveProjectAs { project: super::ProjectId },
+    /// A save of a sheet of no project was refused because its folder is
+    /// not bound (#4025): the card offers Save As for it.
+    SaveAs { path: std::path::PathBuf },
     /// Remove from Signex on the Start screen's Libraries page (#2592):
     /// the card asks first, and says the library's files stay on disk.
     RemoveLibraryFromSignex { path: std::path::PathBuf },

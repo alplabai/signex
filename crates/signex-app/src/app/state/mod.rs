@@ -582,6 +582,10 @@ pub struct DocumentState {
     /// its earlier-run recovery copy checked (#1208). `open_schematic_tab`
     /// queues the path, `update` starts the check.
     pub recovery_check_due: Vec<std::path::PathBuf>,
+    /// The open sheets of no open project that the person opened, showed
+    /// or saved: their folders are bound while one is held
+    /// (`loose_binding.rs`, the only writer).
+    pub(crate) person_loose_documents: std::collections::BTreeSet<std::path::PathBuf>,
     /// Dirty documents that no editor draft holds; see `dirty.rs`, the only
     /// reader and writer. Ask `is_document_dirty`, never this field.
     pub(crate) dirty_docs: crate::app::core::dirty_documents::DirtyDocuments,

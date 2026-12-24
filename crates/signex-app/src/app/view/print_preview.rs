@@ -533,6 +533,13 @@ fn notice_choice_buttons<'a>(
                 Message::from(requested),
             )];
         }
+        Some(NoticeAction::SaveAs { .. }) => {
+            return vec![act(
+                FooterKind::Primary,
+                t!(i18n, ids::DIALOG_DISK_CONFLICT_SAVE_AS),
+                Message::Overlay(OverlayMsg::UnboundSaveAsChosen),
+            )];
+        }
         Some(NoticeAction::RemoveLibraryFromSignex { path }) => {
             let confirmed =
                 crate::start_screen::StartScreenMsg::LibraryRemoveConfirmed(path.clone());

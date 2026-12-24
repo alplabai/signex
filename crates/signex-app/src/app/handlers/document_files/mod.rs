@@ -83,13 +83,15 @@ mod save_as_rekey_tests;
 mod save_async;
 pub(crate) use save_async::is_pcb_path;
 mod save_port;
-pub(crate) use save_port::{PortSaveMsg, UnboundProjectSave};
+pub(crate) use save_port::{PortSaveMsg, UnboundSave};
 #[cfg(test)]
 pub(crate) mod save_async_tests;
 #[cfg(test)]
 mod save_extension_tests;
 #[cfg(test)]
 mod save_fold_tests;
+#[cfg(test)]
+mod save_loose_tests;
 #[cfg(test)]
 mod save_port_tests;
 #[cfg(test)]

@@ -16,7 +16,7 @@ use iced::Task;
 use iced::futures::SinkExt as _;
 use signex_commands::admission::{ScopeRefusal, ScopeTarget, Subject};
 use signex_io::{
-    BindRefusal, DocumentWrite, Expect, Failure, StoreKey, VersionToken, WriteOutcome,
+    BindRefusal, DocumentWrite, Expect, Failure, OriginClass, StoreKey, VersionToken, WriteOutcome,
 };
 
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
@@ -87,35 +87,47 @@ pub(super) struct StoreSave {
 /// A save of a project sheet refused because the project's folder is not
 /// bound: it is never written another way. The card offers Save Project As.
 #[derive(Debug)]
-pub(crate) struct UnboundProjectSave {
-    pub project: ProjectId,
+pub(crate) struct UnboundSave {
+    /// The project whose folder it is; `None` for a sheet of no project.
+    pub project: Option<ProjectId>,
     pub sheet: PathBuf,
     pub folder: PathBuf,
     /// Why the store refused the folder; `None` when it gave no answer.
     pub reason: Option<BindRefusal>,
 }
 
-impl std::fmt::Display for UnboundProjectSave {
+impl std::fmt::Display for UnboundSave {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let reason = self.reason.as_ref().map_or_else(
             || "Messages says why the folder was not bound".to_string(),
             ToString::to_string,
         );
+        let (whose, way_out) = if self.project.is_some() {
+            (
+                "its project folder",
+                "Save Project As copies the project to a folder you pick, on a local drive if \
+                 this one cannot be bound, and opens the copy",
+            )
+        } else {
+            (
+                "its folder",
+                "Save As writes it to a folder you pick, on a local drive if this one cannot \
+                 be bound",
+            )
+        };
         write!(
             f,
-            "{} was not saved: its project folder {} is not bound for writing ({reason}), so \
-             the save is refused rather than written another way. Your edits are kept. Save \
-             Project As copies the project to a folder you pick, on a local drive if this one \
-             cannot be bound, and opens the copy",
+            "{} was not saved: {whose} {} is not bound for writing ({reason}), so the save is \
+             refused rather than written another way. Your edits are kept. {way_out}",
             self.sheet.display(),
             self.folder.display()
         )
     }
 }
 
-impl std::error::Error for UnboundProjectSave {}
+impl std::error::Error for UnboundSave {}
 
-impl UnboundProjectSave {
+impl UnboundSave {
     /// The refusal inside `error`'s chain, if the save failed on one.
     pub(crate) fn find(error: &anyhow::Error) -> Option<&Self> {
         error.chain().find_map(|cause| cause.downcast_ref::<Self>())
@@ -170,10 +182,7 @@ fn store_route(app: &mut Signex, path: &Path, asked_by: Subject) -> Result<SaveR
     let Some(ports) = app.effect_ports.clone() else {
         return Ok(SaveRoute::Sink);
     };
-    let Some(project) = app.document_state.project_owning(path) else {
-        return Ok(SaveRoute::Sink);
-    };
-    let (project, folder) = (project.id, project.dir().to_path_buf());
+    let place = SavePlace::of(app, path);
     let path_ops_mark = app.document_state.pending_path_ops.next_mark();
     let saves = &mut app.document_state.document_saves;
     if saves.is_store_write_overdue(path) {
@@ -191,16 +200,16 @@ fn store_route(app: &mut Signex, path: &Path, asked_by: Subject) -> Result<SaveR
         ));
         return Ok(SaveRoute::Held(Task::none()));
     }
-    if app.agent.journal_binds_running.contains(&project) {
+    if waits_for_bind(app, path, &place, &asked_by) {
         let saves = &mut app.document_state.document_saves;
         saves.wait_for_bind((path.to_path_buf(), asked_by));
         crate::diagnostics::log_info(format!(
-            "[save] {} is saved once its project folder is bound",
+            "[save] {} is saved once its folder is bound",
             path.display()
         ));
         return Ok(SaveRoute::Held(Task::none()));
     }
-    let save = admit_save(app, ports, path, project, &folder, asked_by)?;
+    let save = admit_save(app, ports, path, &place, asked_by)?;
     if app
         .document_state
         .document_saves
@@ -212,52 +221,127 @@ fn store_route(app: &mut Signex, path: &Path, asked_by: Subject) -> Result<SaveR
     Ok(SaveRoute::Store(Box::new(save)))
 }
 
+/// Where a saved file lies: whose folder must be bound for it.
+struct SavePlace {
+    /// The open project that owns it; `None` for a loose sheet.
+    project: Option<ProjectId>,
+    folder: PathBuf,
+}
+
+impl SavePlace {
+    fn of(app: &Signex, path: &Path) -> Self {
+        app.document_state.project_owning(path).map_or_else(
+            || Self {
+                project: None,
+                folder: path.parent().unwrap_or(path).to_path_buf(),
+            },
+            |project| Self {
+                project: Some(project.id),
+                folder: project.dir().to_path_buf(),
+            },
+        )
+    }
+
+    /// Why the store refused the folder, if it said why.
+    fn refusal(&self, app: &Signex) -> Option<BindRefusal> {
+        let admission = &app.document_state.admission;
+        match self.project {
+            Some(project) => admission.project_refusal(project),
+            None => admission.loose_refusal(&folder_key(&self.folder)?),
+        }
+        .cloned()
+    }
+}
+
+/// Whether the save of `path` waits for its folder's bind. A person's save
+/// of a loose sheet nothing bound yet asks for the bind (it starts at the
+/// end of this update); an agent's never does.
+fn waits_for_bind(app: &mut Signex, path: &Path, place: &SavePlace, asked_by: &Subject) -> bool {
+    if let Some(project) = place.project {
+        return app.agent.journal_binds_running.contains(&project);
+    }
+    let admission = &app.document_state.admission;
+    if admission.confines_a_person() || asked_by.origin() != OriginClass::Person {
+        return false;
+    }
+    let Some(folder) = folder_key(&place.folder) else {
+        return false;
+    };
+    if admission.is_loose_bind_running(&folder) {
+        return true;
+    }
+    let is_new = !admission.loose_folders().any(|held| *held == folder);
+    if is_new {
+        app.want_loose_folder_of(path);
+    }
+    is_new
+}
+
 /// The stamp of `asked_by`'s save of `path`, a sheet of `project` in `folder`.
 fn admit_save(
     app: &Signex,
     ports: Arc<InstalledPorts>,
     path: &Path,
-    project: ProjectId,
-    folder: &Path,
+    place: &SavePlace,
     asked_by: Subject,
 ) -> Result<StoreSave> {
     let key = folder_key(path)
         .ok_or_else(|| anyhow::anyhow!("{} cannot be named as a store key", path.display()))?;
     let action = Action::of(crate::command::catalog::metadata_for_str(SAVE_DOCUMENT));
+    let target = match place.project {
+        Some(_) => ScopeTarget::ProjectReference,
+        None => ScopeTarget::ProjectlessDocument,
+    };
     let admitted = app.document_state.admission.admit(
         &asked_by,
         &action,
         None,
-        Some(project),
-        ScopeTarget::ProjectReference,
+        place.project,
+        target,
         EffectTarget::Exact(key.clone()),
     );
-    let unbound = || UnboundProjectSave {
-        project,
-        sheet: path.to_path_buf(),
-        folder: folder.to_path_buf(),
-        reason: app
-            .document_state
-            .admission
-            .project_refusal(project)
-            .cloned(),
-    };
     match admitted {
         // A whole-store scope is made of every bound root, another
         // project's included: one of them must hold this sheet.
-        Ok(admitted) if !is_within_write_roots(&admitted, &key) => Err(unbound().into()),
-        Ok(admitted) => Ok(StoreSave {
+        Ok(admitted) if is_within_write_roots(&admitted, &key) => Ok(StoreSave {
             ports,
             admitted,
             key,
             asked_by,
         }),
-        Err(NotAdmitted::Scope(ScopeRefusal::RootNotBound(_))) => Err(unbound().into()),
+        Ok(_) | Err(NotAdmitted::Scope(ScopeRefusal::RootNotBound(_))) => {
+            Err(unbound_refusal(app, path, place, &asked_by))
+        }
         Err(refused) => Err(anyhow::anyhow!(
             "{} was not saved: it was not admitted: {refused}",
             path.display()
         )),
     }
+}
+
+/// The refusal of a save into a folder no root of its stamp holds. An
+/// agent's save of a loose sheet has no root a bind could give it, so it
+/// names the rule instead of a failed bind.
+fn unbound_refusal(
+    app: &Signex,
+    path: &Path,
+    place: &SavePlace,
+    asked_by: &Subject,
+) -> anyhow::Error {
+    if place.project.is_none() && asked_by.origin() != OriginClass::Person {
+        return anyhow::anyhow!(
+            "{} was not saved: it lies in no open project and in no folder this run was \
+             given, and an agent saves only inside those. The person at the window can save it",
+            path.display()
+        );
+    }
+    UnboundSave {
+        project: place.project,
+        sheet: path.to_path_buf(),
+        folder: place.folder.clone(),
+        reason: place.refusal(app),
+    }
+    .into()
 }
 
 /// Whether a root the stamp may write holds `key`.

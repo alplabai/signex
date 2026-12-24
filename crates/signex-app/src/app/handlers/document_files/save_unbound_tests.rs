@@ -78,7 +78,7 @@ fn an_agents_save_in_an_unbound_project_is_refused_with_the_reason() {
         .with_origin(agent, |app| app.begin_document_path_save(&sheet))
         .expect_err("refused");
 
-    let refusal = super::UnboundProjectSave::find(&refused).expect("the typed refusal");
+    let refusal = super::UnboundSave::find(&refused).expect("the typed refusal");
     assert_eq!(refusal.reason, Some(BindRefusal::NoStableIdentity));
     assert_eq!(s.on_disk(), before);
     assert!(s.is_dirty(), "the edits are kept");

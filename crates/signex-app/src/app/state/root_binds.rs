@@ -72,6 +72,35 @@ impl DocumentState {
         self.admission.release_completed(root, epoch);
     }
 
+    /// The bind of the loose `folder` was handed to its worker.
+    pub(crate) fn loose_bind_started(&mut self, folder: StoreKey) {
+        self.admission.loose_bind_started(folder);
+    }
+
+    /// The bind of the loose `folder` gave no answer, or was not issued.
+    pub(crate) fn loose_bind_failed(&mut self, folder: StoreKey) {
+        self.admission.loose_bind_failed(folder);
+    }
+
+    /// Record the answer to a loose folder's bind; the release of one
+    /// nothing waits for any more.
+    pub(crate) fn record_loose_bind(
+        &mut self,
+        subject: &Subject,
+        completion: &BindCompletion,
+    ) -> Option<OwedRelease> {
+        self.admission.record_loose_bind(subject, completion)
+    }
+
+    /// Nothing needs the loose `folder` any more: the release of its bind.
+    pub(crate) fn close_loose_folder(
+        &mut self,
+        subject: &Subject,
+        folder: &StoreKey,
+    ) -> Option<OwedRelease> {
+        self.admission.close_loose_folder(subject, folder)
+    }
+
     /// The release of the bind of `root` at `epoch` did not complete: it
     /// stays owed.
     pub(crate) fn root_release_failed(&mut self, root: &StoreKey, epoch: BindEpoch) {

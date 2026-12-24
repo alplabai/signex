@@ -298,7 +298,7 @@ fn project_during_checkout(message: &ProjectMsg) -> DuringCheckout {
         | ProjectMsg::UnreviewedWorkAnswered(_)
         | ProjectMsg::CaseProbed { .. }
         | ProjectMsg::RootBound { .. }
-        | ProjectMsg::RootReleased { .. }
+        | ProjectMsg::RootReleased { .. } | ProjectMsg::LooseFolderBound { .. }
         | ProjectMsg::DocumentHeadersRead { .. }
         | ProjectMsg::FsFactsProbed { .. }
         | ProjectMsg::NavigatorAssembled { .. }

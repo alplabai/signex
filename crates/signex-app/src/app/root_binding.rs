@@ -146,7 +146,7 @@ fn bind_project_root(app: &mut Signex, project: ProjectId, folder: &Path) -> Tas
 /// still owed; they run before the bind, so a key is never held twice
 /// for long. `Err` (said in Messages) when the release of a bind of
 /// `root` itself stays owed: the bind waits. Either way, the releases.
-fn release_owed_before_binding(
+pub(super) fn release_owed_before_binding(
     app: &mut Signex,
     root: &StoreKey,
 ) -> Result<Task<Message>, Task<Message>> {
@@ -453,7 +453,7 @@ fn release_project_root(app: &mut Signex, project: ProjectId) -> Option<Task<Mes
 /// Run `owed`'s release on the blocking pool; its answer comes back as
 /// `ProjectMsg::RootReleased`. A release that could not be stamped is
 /// said in Messages and stays owed.
-fn run_release(app: &Signex, owed: OwedRelease) -> Task<Message> {
+pub(super) fn run_release(app: &Signex, owed: OwedRelease) -> Task<Message> {
     let OwedRelease {
         root,
         epoch,
