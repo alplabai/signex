@@ -179,7 +179,7 @@ format declares only its own table row below.
 | `.snxlib` | `snxlib/2` | `snxlib/2`, `2.1` | refused | refused |
 | `.snxlib`, hand-entered alternate supply | `snxlib/2.1` while a `primary_mpn` or `alternates` part carries `manual_stock` or `manual_lifecycle` (`LibraryFile::format_token`, #3046; DECISIONS 2026-11-27), whatever else the library holds; else `snxlib/2`, byte for byte, and clearing the last value writes `snxlib/2` again. A `snxlib/2` build would drop the values on save, so it refuses the file by name. The fetched values (`[tables.<name>.alternate_supply]`, `docs/LIBRARY_FORMAT.md` 2.6) take no token: an older build keeps them as unknown keys | adds `snxlib/2.1` | refused | refused |
 | `.snxfpt` | `snxfpt/1.1`, `1.2` with sketch links (reference dimensions, pattern sources and mirrors, per-instance pad overrides), or `1.3` with generated features (silkscreen outline, pad clearance, pin 1 marker, assembly outline; mockup row 124, #2834) or a pattern numbering sweep other than row by row (mockup row 126), whatever else it holds; `1.4` while a pad or a sketch pad sets its own thermal relief air gap, spoke width or spoke count (#2593: the `thermal_air_gap`, `thermal_spoke_width` and `thermal_spokes` pad columns, the sketch pad's `stack.thermal`), whatever else it holds. A 1.3 build refuses the pad columns and would drop the sketch pad's values on save | `snxfpt/1`, `1.1`, `1.2`, `1.3`, `1.4` | refused | refused |
-| `.snxfpt`, embedded 3D models | `snxfpt/1.4` while the file embeds a STEP model a footprint attaches (`[[models]]`, #3107/#3108; DECISIONS 2026-11-26), whatever else it holds; else the tokens above, byte for byte, and removing the last model writes the lower token again. A 1.3 build would ignore the section and drop the models on save | `snxfpt/1.4`, as above | refused | refused |
+| `.snxfpt`, embedded 3D models | `snxfpt/1.4` while the file embeds a 3D model a footprint attaches, STEP or VRML, read as the format its bytes start with, else as its attached name says (`[[models]]`, #3107/#3108; DECISIONS 2026-11-26 and 2026-12-24), whatever else it holds; else the tokens above, byte for byte, and removing the last model writes the lower token again. A 1.3 build would ignore the section and drop the models on save | `snxfpt/1.4`, as above | refused | refused |
 | `.snxfpt`, 1.5 content | `snxfpt/1.5` while the file holds any 1.5 content, whatever else it holds (models included): a sketch linear pattern with a suppression list (`depopulation`, `SketchData::has_linear_suppression`, #2688; DECISIONS 2026-11-27), or a sketch pour with corners other than Sharp (`corners`, `SketchData::has_pour_corners`, #2598; DECISIONS 2026-11-27; a `corner_size` alone, with Sharp corners, shapes nothing and raises nothing). One rule lists every 1.5 trigger (`FootprintFile::needs_1_5`), so later 1.5 content joins it rather than taking a new token. Else the tokens above, byte for byte, and restoring the last suppressed instance or setting the last pour back to Sharp writes the lower token again. A 1.4 build would bake the suppressed pads and drop the list, or bake the pour sharp and drop its corners, on save, so it refuses the file by name | adds `snxfpt/1.5` | refused | refused |
 | `.snxfpt`, other-layer graphics | `snxfpt/1.7` while any footprint has a graphic in `layer_graphics`, the list for graphics on board layers other than the silkscreen and fabrication lists (mechanical, assembly, courtyard, documentation; each keyed by the board's own layer id, #3133; DECISIONS 2026-11-27), whatever else the file holds (1.5 content and models included). One rule lists every 1.7 trigger (`FootprintFile::needs_1_7`). Else the tokens above, byte for byte: no migration, the four silkscreen and fabrication lists stay as they are, and removing the last such graphic writes the lower token again. A 1.5 build would ignore the list and drop the graphics on save, so it refuses the file by name | adds `snxfpt/1.7` | refused | refused |
 | `.snxfpt`, suppressed constraint | `snxfpt/1.8` while any footprint sketch has a suppressed constraint (`suppressed = true` on the constraint, written only while set; `SketchData::has_suppressed_constraint`, #2687; DECISIONS 2026-11-28), whatever else the file holds (1.7 and 1.5 content and models included). One rule lists every 1.8 trigger (`FootprintFile::needs_1_8`), checked before `needs_1_7`. Else the tokens above, byte for byte: no migration, and switching the last suppressed constraint on again writes the lower token again. A 1.7 build would solve and bake the constraint and drop the flag on save, so it refuses the file by name. A board sketch does not store the flag: the `[board_sketch]` section strips it on read and never writes it, so `.snxpcb` keeps its token | adds `snxfpt/1.8` | refused | refused |
@@ -367,8 +367,8 @@ footprint uses is dropped on save):
 
 ```toml
 [[models]]
-hash = "<SHA-256 hex of the raw STEP bytes>"   # the StepAttachment content_hash
-filename = "SOIC-8.step"
+hash = "<SHA-256 hex of the raw model bytes>"  # the StepAttachment content_hash
+filename = "SOIC-8.step"                        # STEP or VRML (.wrl, .vrml)
 encoding = "deflate+base64"
 size = 482113                                   # raw bytes
 data = '''
@@ -393,10 +393,15 @@ model, but the editor's attach flow is not wired yet. Boards never embed models;
 their library reference. `signex-cli library textconv` prints a file with
 each `data` block summarised, for diffs (`docs/CLI.md`).
 
-How a model reads depends on the footprint's attached file name
-(`step_attachment.filename`), not on where its bytes are: a `.wrl` or
-`.vrml` name reads VRML, any other name STEP. An embedded model and a
-`step/<hash>.step` file follow the one rule
+How a model reads depends on its bytes first, then on the footprint's
+attached file name (`step_attachment.filename`), not on where its bytes
+are. Text that starts with `ISO-10303-21` reads STEP and text that starts
+with `#VRML` reads VRML, whatever the name, after an optional UTF-8 byte
+order mark and white space. Text with neither header reads by its name: a
+`.wrl` or `.vrml` name reads VRML, any other name STEP. A model that gives
+no triangles (a VRML of only primitives, `Inline` or `PROTO` instances) is
+refused with its reason, like one that does not parse. An embedded model
+and a `step/<hash>.step` file follow the one rule
 (`signex_3d_model_importer::model_text`), with the same size cap, so a save
 that embeds a `step/` file reads the same model as before.
 
