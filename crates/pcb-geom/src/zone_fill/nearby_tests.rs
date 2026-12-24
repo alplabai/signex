@@ -7,6 +7,7 @@ use signex_types::zone_pour::POUR_FILL;
 use signex_types::zone_pour_shape::PourFillMode;
 
 use super::*;
+use crate::region::offset;
 use crate::tool_fixture::{empty_board, pad_part, track, zone};
 use crate::zone_fill::obstacles::GrownFills;
 use crate::zone_fill::{PourRun, board_area};
@@ -80,6 +81,25 @@ fn a_track_that_parts_the_pour_is_filled_near_it() {
         .segments
         .push(track(200, (-1.0, 20.1), (41.0, 20.1), 3));
     both_ways(&board, &after);
+}
+
+/// Growing a fill ring by ring is growing it whole.
+#[test]
+fn a_fill_grown_ring_by_ring_is_the_fill_grown_whole() {
+    let board = plane();
+    let fills = crate::zone_fills(&board);
+    let pieces = &fills.of(0).expect("the plane").pieces;
+    assert!(pieces.iter().any(|piece| piece.holes.len() > 10));
+    let by = 150_183;
+    let everywhere = RectNm::new(
+        PointNm::new(-100_000_000, -100_000_000),
+        PointNm::new(100_000_000, 100_000_000),
+    );
+    let grown = GrownFills::default();
+    let by_ring = (pieces.iter())
+        .flat_map(|piece| grown.piece(piece, by, &everywhere))
+        .collect();
+    assert_eq!(ordered(by_ring), ordered(offset(pieces, by)));
 }
 
 /// A second pour fills after the plane and keeps clear of its fill: a part

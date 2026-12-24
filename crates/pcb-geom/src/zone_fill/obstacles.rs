@@ -68,14 +68,15 @@ impl GrownFills {
     /// `piece` grown by `by`, right inside `reach`. The holes of a piece
     /// are apart, so each shrinks by itself; one outside `reach` is left
     /// closed.
-    fn piece(&self, piece: &Polygon, by: i64, reach: &RectNm) -> Vec<Polygon> {
+    pub(super) fn piece(&self, piece: &Polygon, by: i64, reach: &RectNm) -> Vec<Polygon> {
         let in_reach = |ring: &[PointNm]| {
             RectNm::bounding(ring.iter().copied()).is_some_and(|b| b.intersects(reach))
         };
         let shrunk: Vec<Vec<PointNm>> = (piece.holes.iter())
             .filter(|hole| in_reach(hole))
             .flat_map(|hole| self.ring(hole, -by))
-            .map(|hole| hole.outer)
+            // A hole runs clockwise, an outer ring the other way.
+            .map(|hole| hole.outer.into_iter().rev().collect())
             .collect();
         let mut grown = self.ring(&piece.outer, by);
         // One ring grows into one area.

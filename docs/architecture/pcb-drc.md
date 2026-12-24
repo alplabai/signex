@@ -400,7 +400,14 @@ A check the app cannot take whole starts from the newest kept one
 gives. Two parts are taken from the earlier check:
 
 - **Pour fills.** Only the pours the edit can reach fill again, a pour cut by
-  one of those included (`pcb_geom::zone_fills_after_on`, #3957).
+  one of those included (`pcb_geom::zone_fills_after_on`, #3957). Such a pour
+  is cut again only near the edit (`zone_fill::nearby`): the copper there is
+  worked out twice, from what cut it before and from what cuts it now, and the
+  ring edges that differ are replaced in the earlier fill (`zone_fill::splice`).
+  A hatched pour, a change that takes in half of what cuts the pour, and edges
+  that do not close or meet another ring at a changed corner leave the pour to
+  a fill in full. Both ways put a fill's pieces, holes and ring starts in one
+  order, so the fills are equal, not just the same shape.
 - **Shorts and clearance between copper.** An item is changed when its net,
   layers or shape differ, or only one of the boards has it. A finding of two
   unchanged items is kept; every pair with a changed item is measured again.
