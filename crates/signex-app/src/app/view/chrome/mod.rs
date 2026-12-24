@@ -374,7 +374,7 @@ fn preferences_view_inputs(app: &Signex) -> crate::preferences::PrefsView<'_> {
         text_scale: ui.text_scale,
         dirty: ui.preferences_dirty,
         profiles: &ui.profile_manager,
-        profiles_saving: !ui.profile_writes.is_idle(),
+        profiles_saving: !app.document_state.profile_writes_idle(),
         keymap_saving: ui.preferences_keymap_writing.is_some(),
         machine_rules_issue: app.machine_rules_issue(),
         default_profile: ui.default_rule_profile.as_deref(),

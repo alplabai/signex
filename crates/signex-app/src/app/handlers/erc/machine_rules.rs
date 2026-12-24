@@ -5,7 +5,8 @@
 //! profile, not in `prefs.json`. `DocumentState::machine_rules` is the
 //! in-memory copy the ERC run and the dialog read; every edit updates it and
 //! queues a write of the profile. File IO
-//! runs in a `Task`, one write at a time (see `ProfileWriteQueue`), and the
+//! runs in a `Task`, one write at a time (`DocumentState::profile_writes`
+//! holds their order), and the
 //! quit path waits for the queue (`wait_for_profile_writes_then`).
 
 use std::sync::Arc;
@@ -16,7 +17,7 @@ use signex_i18n::RenderTranslatable;
 use signex_types::project::RuleProfile;
 
 use super::super::super::state::rule_profile_ui::{
-    Dispatch, MachineRulesIssue, QueuedWrite, WriteOutcome, run_all,
+    Dispatch, FailedWrites, MachineRulesIssue, QueuedWrite, WriteOutcome, drain,
 };
 use super::super::super::*;
 use super::rule_profiles::blocking;
@@ -100,14 +101,31 @@ impl Signex {
     }
 
     /// The writes still queued, for a worker that must read the profile
-    /// library after them (`run_all` first, then read).
+    /// library after them (`drain` first, then read).
     pub(crate) fn pending_profile_writes(&self) -> Vec<Dispatch> {
         pending_profile_writes(self)
     }
 
-    pub(crate) fn handle_profile_writes_flushed(result: &Result<(), String>) -> Task<Message> {
-        if let Err(why) = result {
-            crate::diagnostics::log_warning(why);
+    /// The quit ran the queued writes: each failure ends as a failed write
+    /// of the queue's worker does, and is logged as lost at quit. A failure
+    /// the worker logged before the quit met it is in Messages already, so
+    /// the quit adds no line.
+    pub(crate) fn handle_profile_writes_flushed(
+        &mut self,
+        result: &Result<(), FailedWrites>,
+    ) -> Task<Message> {
+        if let Err(failed) = result {
+            for write in &failed.0 {
+                // Logged once, by whichever runner met the failure first. The
+                // reason comes first, so the 160-byte cut keeps it.
+                if self.profile_write_gate.claim_log(write.seq) {
+                    crate::diagnostics::log_warning(format!(
+                        "{} (profile {:?}, at quit)",
+                        write.why, write.key
+                    ));
+                }
+            }
+            self.end_failed_profile_writes(failed);
         }
         Task::none()
     }
@@ -278,8 +296,8 @@ fn submit_profile_write(app: &mut Signex, key: &str, write: QueuedWrite) -> Task
         }
         return Task::none();
     }
-    match app.ui_state.profile_writes.submit(key, write) {
-        Some(dispatch) => run_profile_write(dispatch),
+    match app.document_state.order_profile_write(key, write) {
+        Some(write) => run_profile_write(app.join_profile_write(write)),
         None => Task::none(),
     }
 }
@@ -288,45 +306,40 @@ fn handle_profile_write_finished(
     app: &mut Signex,
     result: &Result<WriteOutcome, String>,
 ) -> Task<Message> {
-    let running = app.ui_state.profile_writes.running();
-    let machine = matches!(running.map(|d| &d.write), Some(QueuedWrite::UserDefault(_)));
-    let key = running.map(|d| d.key.clone());
-    match result {
-        Err(why) => {
-            crate::diagnostics::log_warning(why);
-            let manager = &mut app.ui_state.profile_manager;
-            if machine {
-                app.ui_state.machine_rules_problem = Some(why.clone());
-                // The edited rules run unsaved (#3818).
-                app.document_state.note_machine_rules_write_failed();
-            } else {
-                manager.status = Some((true, why.clone()));
-                manager.failed_write = key;
-            }
-            // Kept until the queue drains: a later write must not lose it.
-            manager.relist_pending |= manager.loaded;
-        }
-        // Another runner already ran this write; that says nothing about
-        // the file, so the problem state stays as it was.
-        Ok(WriteOutcome::Skipped) => {}
-        Ok(WriteOutcome::Done(done)) => {
-            if machine {
-                app.ui_state.machine_rules_problem = None;
-                // Stored in the profile, they are the user's rules now.
-                app.document_state
-                    .set_machine_rules_origin(MachineRulesOrigin::UserDefault);
-            } else if app.ui_state.profile_manager.failed_write == key {
-                app.ui_state.profile_manager.failed_write = None;
-            }
-            if let Some(profile) = done {
-                app.ui_state
-                    .profile_manager
-                    .replace_profile(profile.as_ref().clone());
-            }
-        }
+    use crate::app::core::checks::profile_writes::ProfileWriteEnd;
+    let ended = app
+        .document_state
+        .running_profile_write()
+        .map(|w| (w.write.target(), w.key.clone(), w.seq));
+    // A failure another runner met and logged is not logged again.
+    let gate = &app.profile_write_gate;
+    if let Err(why) = result
+        && ended
+            .as_ref()
+            .is_none_or(|(_, _, seq)| gate.claim_log(*seq))
+    {
+        crate::diagnostics::log_warning(why);
     }
-    match app.ui_state.profile_writes.finished() {
-        Some(next) => run_profile_write(next),
+    if let Some((target, key, seq)) = ended {
+        let end = match result {
+            Err(why) => ProfileWriteEnd::Failed(why),
+            // Another runner landed this write and reports it.
+            Ok(WriteOutcome::Skipped) => ProfileWriteEnd::RanElsewhere,
+            Ok(WriteOutcome::Done(_)) => ProfileWriteEnd::Landed,
+        };
+        app.end_profile_write(target, &key, seq, end);
+        // Ended in the core: the gate lets go of its end. A New Project or
+        // quit snapshot joined to the write keeps it, so its late run still
+        // gets this failure.
+        app.profile_write_gate.forget(seq);
+    }
+    if let Ok(WriteOutcome::Done(Some(profile))) = result {
+        app.ui_state
+            .profile_manager
+            .replace_profile(profile.as_ref().clone());
+    }
+    match app.document_state.finish_profile_write() {
+        Some(next) => run_profile_write(app.join_profile_write(next)),
         None => {
             let manager = &mut app.ui_state.profile_manager;
             // A listing held back (even the first one, before the pane
@@ -340,23 +353,34 @@ fn handle_profile_write_finished(
 }
 
 fn wait_for_profile_writes_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
-    let pending = app.ui_state.profile_writes.pending();
+    let pending = pending_profile_writes(app);
     let Some(dir) = rule_profiles::profiles_dir().filter(|_| !pending.is_empty()) else {
         return next;
     };
+    let ran = pending.clone();
     blocking(
-        move || run_all(&dir, &pending),
-        |joined| {
-            Message::Erc(ErcMsg::ProfileWritesFlushed(Arc::new(
-                joined.and_then(|r| r),
-            )))
+        move || drain(&dir, &pending),
+        move |joined| {
+            let flushed = quit_flush_result(joined, &ran);
+            Message::Erc(ErcMsg::ProfileWritesFlushed(Arc::new(flushed)))
         },
     )
     .chain(next)
 }
 
+/// What the quit's flush reports: the worker's own result, or every write it
+/// held as failed when the worker died, since each write's end is unknown and
+/// so each counts as not saved.
+fn quit_flush_result(
+    joined: Result<Result<(), FailedWrites>, String>,
+    ran: &[Dispatch],
+) -> Result<(), FailedWrites> {
+    joined.unwrap_or_else(|why| Err(FailedWrites::all(ran, &why)))
+}
+
 fn pending_profile_writes(app: &Signex) -> Vec<Dispatch> {
-    app.ui_state.profile_writes.pending()
+    let writes = app.document_state.queued_profile_writes().into_iter();
+    writes.map(|write| app.join_profile_write(write)).collect()
 }
 
 fn insert_rule_source(
@@ -482,3 +506,7 @@ fn run_profile_write(dispatch: Dispatch) -> Task<Message> {
         },
     )
 }
+
+#[cfg(test)]
+#[path = "machine_rules_quit_flush_tests.rs"]
+mod quit_flush_tests;
