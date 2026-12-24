@@ -761,6 +761,8 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "board_assembly_drawing",
                     // #2488: the board STEP model.
                     "export_board_step",
+                    // The board as binary glTF.
+                    "export_board_glb",
                     // #1299: the PNG pages of the named schematic.
                     "export_sheet_png",
                     // #2796: a block diagram as SVG or PDF.

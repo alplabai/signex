@@ -571,6 +571,7 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         | "export_assembly_svg"
         | "board_assembly_drawing"
         | "export_board_step"
+        | "export_board_glb"
         | "board_print"
         | "export_net_lengths_csv" => Needs::Pcb,
         "measure_distance" => Needs::MeasureTarget,

@@ -2,13 +2,14 @@ use std::collections::{BTreeSet, HashMap};
 
 use signex_types::part::FootprintSourceRef;
 use signex_types::pcb::{
-    ComponentAttributes, Footprint, Pad, PadShape, PadType, PcbBoard, Point, Via, ViaType,
+    ComponentAttributes, Footprint, Pad, PadShape, PadType, PcbBoard, Point, Segment, Via, ViaType,
 };
 use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
 use uuid::Uuid;
 
 use super::*;
 
+mod glb;
 mod layer_stack;
 mod pockets;
 
@@ -155,6 +156,7 @@ fn build(
         view,
         models,
         colors: colors(),
+        include_vias: true,
     })
 }
 
@@ -387,6 +389,81 @@ fn via_at(id: u128, x: f64, y: f64) -> Via {
     }
 }
 
+/// A 0.5 mm track on `layer` from x 5 to x 20 at `y`.
+fn track(id: u128, layer: &str, y: f64) -> Segment {
+    Segment {
+        uuid: Uuid::from_u128(id),
+        start: Point::new(5.0, y),
+        end: Point::new(20.0, y),
+        width: 0.5,
+        layer: layer.into(),
+        net: 1,
+        locked: false,
+        attributes: Default::default(),
+        unknown_columns: Default::default(),
+    }
+}
+
+/// Where the mounting hole of [`sketch_mounting_hole`] and
+/// [`npth_mounting_hole`] is, board mm.
+const HOLE_AT: (f64, f64) = (12.5, 15.0);
+/// Its drill, mm: the stock MountingHole-3.2mm's.
+const HOLE_DRILL: f64 = 3.2;
+
+/// The test board with a track across `HOLE_AT` on each outer layer, so
+/// the hole has copper to cut.
+fn tracks_across_the_hole() -> PcbBoard {
+    let mut board = board();
+    board.segments = vec![
+        track(30, "TopCopper", HOLE_AT.1),
+        track(31, "BottomCopper", HOLE_AT.1),
+    ];
+    board
+}
+
+/// [`tracks_across_the_hole`] with a non-plated board sketch mounting hole
+/// at `HOLE_AT`, as a `MountingHoleAttr { plated: false, net: None }`
+/// circle bakes it.
+fn sketch_mounting_hole() -> PcbBoard {
+    use signex_types::pcb_sketch::{BoardSketch, PcbHole};
+    let mut board = tracks_across_the_hole();
+    board.sketch = Some(BoardSketch {
+        holes: vec![PcbHole {
+            uuid: Uuid::from_u128(32),
+            position: Point::new(HOLE_AT.0, HOLE_AT.1),
+            drill: HOLE_DRILL,
+            plated: false,
+            net: None,
+            unknown_columns: Default::default(),
+        }],
+        ..BoardSketch::default()
+    });
+    board
+}
+
+/// [`tracks_across_the_hole`] with a footprint at `HOLE_AT` whose one pad
+/// is the stock MountingHole-3.2mm's: non-plated, round, 6 mm, drilled
+/// 3.2 mm, on both mask layers and no copper layer.
+fn npth_mounting_hole() -> PcbBoard {
+    use signex_types::pcb::DrillDef;
+    let mut hole = pad("TopSolderMask");
+    hole.number = "MH1".into();
+    hole.pad_type = PadType::NpThru;
+    hole.shape = PadShape::Circle;
+    hole.size = Point::new(6.0, 6.0);
+    hole.drill = Some(DrillDef {
+        diameter: HOLE_DRILL,
+        shape: String::new(),
+        slot: None,
+    });
+    hole.layers = vec!["TopSolderMask".into(), "BottomSolderMask".into()];
+    let mut part = footprint(U3, HOLE_AT, "TopCopper", 0.0);
+    part.pads = vec![hole];
+    let mut board = tracks_across_the_hole();
+    board.footprints.push(part);
+    board
+}
+
 /// Two vias stacked at one point: the second drill is left out, and every
 /// other hole is still cut through the board.
 #[test]
@@ -553,4 +630,47 @@ fn lifting_parts_alone_leaves_the_copper_and_mask_on_the_core() {
     }
     let (top_part, _) = z_span(&lifted, Layer3d::Part(Face::Top));
     assert!(close(top_part, 1.6 + 3.0), "{top_part}");
+}
+
+/// Without vias the laminate is whole where the via is; its copper stays.
+#[test]
+fn without_vias_the_via_drill_is_not_cut() {
+    let board = board();
+    let scene = build_board_scene(&Board3dInput {
+        board: &board,
+        view: &PcbLayerView::default(),
+        models: &HashMap::new(),
+        colors: colors(),
+        include_vias: false,
+    });
+    let through = scene
+        .scene
+        .ray_hit(scene.board.clone(), [40.0, -20.0, 10.0], DOWN);
+    assert!(through.is_some(), "the laminate is whole at the via");
+}
+
+/// The layer ranges run back to back from the board's start to the first
+/// part, and the board range ends at a layer's end.
+#[test]
+fn the_layer_ranges_cover_the_board_and_its_silk_once() {
+    let scene = scene_of(&board());
+    let mut at = scene.board.start;
+    for (name, range) in &scene.layer_ranges {
+        assert_eq!(range.start, at, "{name:?} starts where the last ended");
+        assert!(range.end >= range.start, "{name:?}");
+        at = range.end;
+    }
+    let parts = scene.parts.first().expect("the test board has parts");
+    assert_eq!(
+        at, parts.indices.start,
+        "nothing between the layers and the parts"
+    );
+    assert!(
+        scene
+            .layer_ranges
+            .iter()
+            .any(|(_, range)| range.end == scene.board.end),
+        "the board range closes at a layer's end"
+    );
+    assert_eq!(scene.layer_ranges.len(), 11, "the core and five per side");
 }

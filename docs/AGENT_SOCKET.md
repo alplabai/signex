@@ -578,7 +578,9 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   with `overwrite=true`; the fabrication folder may not be inside `.git`
   either. All three are answered once their files are written, so a write
   that is refused is refused on the socket too. They need the `export`
-  capability in `signex-cli`. `export_assembly_svg`, `export_board_step`,
+  capability in `signex-cli`. `export_board_glb` writes under the same
+  export rule, but it is not one of the board writers open to this channel
+  yet, so it is CLI only. `export_assembly_svg`, `export_board_step`,
   `export_block_diagram` and `export_schematic_pdf` still take a path the
   channel does not check, so they are CLI only, as are the PNG pages
   `export_sheet_png`, an Export Job run `run_output_job` and the Export Job

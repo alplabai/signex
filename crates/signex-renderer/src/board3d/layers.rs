@@ -104,7 +104,7 @@ pub(super) fn board_art(input: &ArtInput<'_>) -> BoardArt {
         .heights
         .inner
         .iter()
-        .map(|(layer, _)| finished(*layer))
+        .map(|inner| finished(inner.layer))
         .collect();
     // A pocket (#2595) clears its own face's copper, mask and silk.
     let top_pockets = pocket_holes(input, false);

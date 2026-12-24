@@ -4534,6 +4534,38 @@ export_board_pdf document=<board> path=<file.pdf> [overwrite=true] [layers=..] [
   the board's project folder ([AGENT_SOCKET.md](AGENT_SOCKET.md),
   "Allowlist").
 
+## Board 3D models
+
+`export_board_step` writes the board and its parts as a STEP model and
+`export_board_glb` as a binary glTF file (`docs/BOARD_OUTPUT.md`, "STEP
+export" and "GLB export"). Both need the `export` capability (`--allow
+export`) and an open board. Both leave the via drills out of the board
+unless `vias=true`.
+
+```text
+export_board_step document=<board> path=<file.step> [schema=ap214|ap242] [vias=true|false]
+export_board_glb document=<board> path=<file.glb> [overwrite=true] [vias=true|false]
+```
+
+- `export_board_step` answers when the export starts, before the file is
+  written.
+- `export_board_glb` follows the export rule of "Board reports and PDF"
+  above: the `.glb` extension, never a Signex document, never inside a
+  `.git` folder, and a file already at `path` is kept unless
+  `overwrite=true`. Its result line comes once the file is written:
+  `answered` with `document`, `path`, `vias`, `parts` and `warnings`, or
+  `refused` with the reason.
+- `export_board_glb` is refused, and writes nothing, when a sheet of the
+  board's project cannot be read, is missing, or is a child sheet outside
+  its parent's folder: which parts are fitted would be unknown. The reason
+  names the sheet. In a headless run a sheet is read only inside the
+  project folder.
+- Each part is its library footprint's model or 3D Body, as in the 3D view,
+  else its plain body box. `warnings` lists the holes and pockets left out
+  of the board body, the models that could not be read (those parts are
+  plain bodies), and the footprints with no part because their placement
+  could not be read.
+
 ## Fabrication outputs
 
 `fabrication_outputs` writes what File ▸ Fabrication Outputs' Generate

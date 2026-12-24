@@ -16,12 +16,13 @@ pub(super) const DEFAULT_BODY_HEIGHT_MM: f64 = 1.0;
 /// Half the side of the body of a footprint with no pads and no courtyard.
 const EMPTY_BODY_HALF_MM: f64 = 0.5;
 
-/// Append the part of `footprint`; `None` when the user hid its face's 3D
-/// Body layer (single-layer mode does not count) or its placement cannot be
-/// read.
+/// Append the part of `footprint`, the board's `n`th (from 0); `None` when
+/// the user hid its face's 3D Body layer (single-layer mode does not count)
+/// or its placement cannot be read.
 pub(super) fn append_part(
     scene: &mut Scene3d,
     footprint: &Footprint,
+    n: usize,
     input: &Board3dInput<'_>,
     thickness: f32,
 ) -> Option<Part3d> {
@@ -65,11 +66,22 @@ pub(super) fn append_part(
         }
     }
     let end = scene.indices.len() as u32;
-    (start < end).then_some(Part3d {
+    (start < end).then(|| Part3d {
         footprint: footprint.uuid,
+        name: part_name(footprint, n),
         indices: start..end,
         face,
     })
+}
+
+/// The designator of `footprint`, the board's `n`th (from 0), else
+/// `Part <n + 1>`: what the STEP and glTF files name its part.
+pub fn part_name(footprint: &Footprint, n: usize) -> String {
+    if footprint.reference.trim().is_empty() {
+        format!("Part {}", n + 1)
+    } else {
+        footprint.reference.clone()
+    }
 }
 
 /// Where a part stands: its placement, its face and how see-through it is.
