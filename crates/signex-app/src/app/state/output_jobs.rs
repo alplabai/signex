@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use signex_types::output_job::OutputJob;
 
 use super::DocumentState;
-use crate::persist::{ContentHash, DocumentSaveJob};
+use crate::persist::ContentHash;
 
 impl DocumentState {
     /// Hold `job` as the draft of `path`, or drop the draft with `None`.
@@ -43,24 +43,10 @@ impl DocumentState {
     /// A new, empty draft at `path`, unsaved. No file was read for it, so
     /// an earlier job's baseline there is not its own.
     pub(crate) fn start_output_job_draft(&mut self, path: &Path) {
-        self.document_saves.forget_baseline(path);
+        self.document_saves.forget_disk_records(path);
         self.output_jobs
             .insert(path.to_path_buf(), OutputJob::default());
         self.mark_document_dirty(path);
-    }
-
-    /// Hand out the write of `bytes` to `path`. It is refused when the file
-    /// no longer holds the baseline, unless `overwrite`: the person chose to
-    /// replace an outside change.
-    pub(crate) fn begin_document_save(
-        &mut self,
-        path: PathBuf,
-        bytes: Vec<u8>,
-        overwrite: bool,
-    ) -> DocumentSaveJob {
-        let saves = &mut self.document_saves;
-        let expected = saves.baseline(&path).filter(|_| !overwrite);
-        saves.begin(path, bytes).expecting(expected)
     }
 
     /// The completion of a write to `path` was handled.

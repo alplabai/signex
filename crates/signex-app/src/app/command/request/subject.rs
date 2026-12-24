@@ -34,6 +34,11 @@ impl Signex {
         subject_of(self, origin)
     }
 
+    /// The stamp of the transport this update runs for.
+    pub(crate) fn asking_subject(&self) -> Subject {
+        self.subject_of(&self.agent.origin)
+    }
+
     /// The core's decision on `command`'s own row for `subject`, with no
     /// mode (ADR-0008 D7).
     pub(crate) fn row_decision(&self, command: &AppCommandId, subject: &Subject) -> Decision {

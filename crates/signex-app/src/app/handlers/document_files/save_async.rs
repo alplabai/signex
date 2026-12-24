@@ -576,6 +576,8 @@ fn handle_document_saved(
         // removal below was registered with the quit barrier.
         recovery_hold: _recovery_hold,
     } = done;
+    // An asker nobody recorded is an agent, never the window's person.
+    let runs_for = asked_by.clone().unwrap_or_else(|| app.agent_subject());
     let saved = crate::app::state::CommitBytes {
         bytes,
         sequence,
@@ -668,7 +670,7 @@ fn handle_document_saved(
     tasks.push(project_write);
     tasks.push(app.refresh_project_thumbnail(&path));
     // Export Job profiles that run on save (mockup row 114).
-    tasks.push(app.auto_runs_after_save(&path));
+    tasks.push(app.auto_runs_after_save(&path, runs_for));
     Task::batch(tasks)
 }
 

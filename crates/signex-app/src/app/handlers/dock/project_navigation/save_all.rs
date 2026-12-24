@@ -238,7 +238,7 @@ fn begin_held_path_save(
     app.refuse_save_while_restoring(path)?;
     // An Export Job's draft, open or parked (`app/output_job/document`).
     if app.document_state.output_jobs.contains_key(path) {
-        return Ok(Some(app.write_output_job_draft(path, None)));
+        return app.save_output_job(path).map(Some);
     }
     if app.notebook_at_path(path).is_some() {
         return app.begin_notebook_save_at(path).map(Some);
@@ -248,7 +248,7 @@ fn begin_held_path_save(
     }
     match app.document_state.document_key_for_path(path) {
         Some(DocumentKey::Schematic(_)) => {
-            let asked_by = app.subject_of(&app.agent.origin);
+            let asked_by = app.asking_subject();
             app.begin_schematic_save_asked(path.to_path_buf(), asked_by)
                 .map(Some)
         }
@@ -261,7 +261,7 @@ fn begin_held_path_save(
         Some(DocumentKey::BlockDiagram(_)) => app
             .begin_block_diagram_save(path)
             .map(Some)
-            .map_err(|refusal| anyhow::anyhow!(refusal.english())),
+            .map_err(|refusal| refusal.into_save_error()),
         Some(DocumentKey::Row(_)) | None => anyhow::bail!(
             "no open editor, engine, or project backs this file — it can't be saved automatically"
         ),

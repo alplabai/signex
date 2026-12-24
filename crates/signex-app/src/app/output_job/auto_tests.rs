@@ -32,7 +32,7 @@ fn auto_job(set: impl FnOnce(&mut JobProfile)) -> OutputJob {
 }
 
 fn saved(app: &mut Signex, file: &std::path::Path) {
-    let task = app.auto_runs_after_save(file);
+    let task = app.auto_runs_after_save(file, app.window_subject());
     settle(app, task);
 }
 
@@ -92,12 +92,14 @@ fn a_superseded_wait_starts_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = project_app(dir.path());
     let job = write_job(dir.path(), &auto_job(|p| p.triggers.on_save = true));
+    let asked_by = app.window_subject();
     let task = app.update(Message::from(AutoMsg::WaitEnded {
         job: job.clone(),
         profile: "Auto".into(),
         generation: 7,
         among: None,
         trigger: RunTrigger::OnSave,
+        asked_by,
     }));
     settle(&mut app, task);
     assert!(app.output_jobs().runs.latest(&job).is_none());

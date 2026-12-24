@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use iced::Task;
+use signex_commands::admission::Subject;
 use signex_types::output_job::{BeforeClose, OutputJob, OutputKind, RunTrigger};
 
 use super::OutputJobMsg;
@@ -96,9 +97,10 @@ fn feeds(saved: &Path, kind: OutputKind) -> bool {
 /// What happened to automation, namespaced under `OutputJobMsg::Auto`.
 #[derive(Debug, Clone)]
 pub enum AutoMsg {
-    /// The jobs beside a saved document were read.
+    /// The jobs beside a document saved for `asked_by` were read.
     JobsScanned {
         saved: PathBuf,
+        asked_by: Subject,
         jobs: Vec<(PathBuf, Result<OutputJob, String>)>,
     },
     /// The wait after a save of a watched file ended.
@@ -108,6 +110,7 @@ pub enum AutoMsg {
         generation: u64,
         among: Option<Vec<String>>,
         trigger: RunTrigger,
+        asked_by: Subject,
     },
 }
 
@@ -142,8 +145,12 @@ fn wait_then(seconds: u64, msg: AutoMsg) -> Task<Message> {
 impl Signex {
     /// A document was saved: read the jobs of its project off the UI thread,
     /// to mark their outputs out of date and start the profiles watching it.
-    pub(crate) fn auto_runs_after_save(&mut self, saved: &Path) -> Task<Message> {
-        auto_runs_after_save(self, saved)
+    pub(crate) fn auto_runs_after_save(
+        &mut self,
+        saved: &Path,
+        asked_by: Subject,
+    ) -> Task<Message> {
+        auto_runs_after_save(self, saved, asked_by)
     }
 
     pub(crate) fn dispatch_auto_message(&mut self, msg: AutoMsg) -> Task<Message> {
@@ -153,9 +160,10 @@ impl Signex {
     fn auto_jobs_scanned(
         &mut self,
         saved: &Path,
+        asked_by: &Subject,
         jobs: Vec<(PathBuf, Result<OutputJob, String>)>,
     ) -> Task<Message> {
-        auto_jobs_scanned(self, saved, jobs)
+        auto_jobs_scanned(self, saved, asked_by, jobs)
     }
 
     /// The wait ended with no newer save: run the profile from the saved
@@ -167,8 +175,9 @@ impl Signex {
         generation: u64,
         among: Option<Vec<String>>,
         trigger: RunTrigger,
+        asked_by: Subject,
     ) -> Task<Message> {
-        auto_wait_ended(self, job, profile, generation, among, trigger)
+        auto_wait_ended(self, job, profile, generation, among, trigger, asked_by)
     }
 
     /// The job file `path` could not be read after a save, so none of its
@@ -191,7 +200,7 @@ impl Signex {
     }
 }
 
-fn auto_runs_after_save(app: &mut Signex, saved: &Path) -> Task<Message> {
+fn auto_runs_after_save(app: &mut Signex, saved: &Path, asked_by: Subject) -> Task<Message> {
     if app.headless_answers().is_some() {
         return Task::none();
     }
@@ -205,6 +214,7 @@ fn auto_runs_after_save(app: &mut Signex, saved: &Path) -> Task<Message> {
         move |jobs| {
             Message::from(AutoMsg::JobsScanned {
                 saved,
+                asked_by,
                 jobs: jobs.unwrap_or_default(),
             })
         },
@@ -213,20 +223,26 @@ fn auto_runs_after_save(app: &mut Signex, saved: &Path) -> Task<Message> {
 
 fn dispatch_auto_message(app: &mut Signex, msg: AutoMsg) -> Task<Message> {
     match msg {
-        AutoMsg::JobsScanned { saved, jobs } => app.auto_jobs_scanned(&saved, jobs),
+        AutoMsg::JobsScanned {
+            saved,
+            asked_by,
+            jobs,
+        } => app.auto_jobs_scanned(&saved, &asked_by, jobs),
         AutoMsg::WaitEnded {
             job,
             profile,
             generation,
             among,
             trigger,
-        } => app.auto_wait_ended(job, profile, generation, among, trigger),
+            asked_by,
+        } => app.auto_wait_ended(job, profile, generation, among, trigger, asked_by),
     }
 }
 
 fn auto_jobs_scanned(
     app: &mut Signex,
     saved: &Path,
+    asked_by: &Subject,
     jobs: Vec<(PathBuf, Result<OutputJob, String>)>,
 ) -> Task<Message> {
     let name = saved
@@ -280,6 +296,7 @@ fn auto_jobs_scanned(
                     generation,
                     among,
                     trigger,
+                    asked_by: asked_by.clone(),
                 },
             ));
         }
@@ -294,6 +311,7 @@ fn auto_wait_ended(
     generation: u64,
     among: Option<Vec<String>>,
     trigger: RunTrigger,
+    asked_by: Subject,
 ) -> Task<Message> {
     let auto = &app.output_jobs().auto;
     if !auto.is_newest(&job, &profile, generation) {
@@ -309,6 +327,7 @@ fn auto_wait_ended(
             generation,
             among,
             trigger,
+            asked_by,
         };
         return wait_then(BUSY_RETRY_SECONDS, msg);
     }
@@ -322,6 +341,7 @@ fn auto_wait_ended(
         job_path: job,
         job: saved,
         ask,
+        asked_by,
         trigger,
         waiting: None,
     })
@@ -356,6 +376,7 @@ fn auto_runs_before_close(app: &mut Signex, project: ProjectId) -> Task<Message>
     else {
         return Task::none();
     };
+    let asked_by = app.asking_subject();
     let auto = &app.output_jobs().auto;
     let mut due: Vec<(PathBuf, OutputJob, String, BeforeClose, usize)> = Vec::new();
     for (path, job) in &auto.known {
@@ -386,6 +407,7 @@ fn auto_runs_before_close(app: &mut Signex, project: ProjectId) -> Task<Message>
                     trigger: Some(RunTrigger::BeforeClose),
                     ..RunAsk::default()
                 },
+                asked_by: asked_by.clone(),
                 trigger: RunTrigger::BeforeClose,
                 waiting: None,
             })),

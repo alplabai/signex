@@ -204,9 +204,14 @@ fn list_diagrams(dir: &Path) -> Vec<PathBuf> {
 /// shows. Only these make the cache stale ahead of the poll tick; chatty UI
 /// messages must not, or every keystroke would cost a disk probe.
 pub fn message_touches_disk(message: &crate::app::Message) -> bool {
+    use crate::app::handlers::document_files::PortSaveMsg;
     use crate::app::{FileMsg, Message, ProjectMsg, RemoveMsg, RenameMsg};
     use crate::library::LibraryMessage as L;
     match message {
+        // Its caller's message says what was written.
+        Message::File(FileMsg::PortSave(PortSaveMsg::FileEnded(end))) => {
+            message_touches_disk(&end.then)
+        }
         Message::File(m) => matches!(
             m,
             FileMsg::NewProject(_)

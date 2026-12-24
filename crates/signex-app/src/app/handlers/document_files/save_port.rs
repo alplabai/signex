@@ -17,6 +17,7 @@ use iced::futures::SinkExt as _;
 use signex_commands::admission::{ScopeRefusal, ScopeTarget, Subject};
 use signex_io::{BindRefusal, Failure, OriginClass, StoreKey};
 
+use super::file_store_save::{FileStoreEnd, file_write_ended};
 use super::project_store_save::{ProjectSaveEnd, is_project_path, project_save_ended};
 use super::store_write::{SaveExpect, StoreWrite, StoreWriteEnd};
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
@@ -59,6 +60,9 @@ pub enum PortSaveMsg {
         end: Box<ProjectSaveEnd>,
         asked_by: Subject,
     },
+    /// Another file's write ended: the store answered or lost it
+    /// (`file_store_save.rs`).
+    FileEnded(FileStoreEnd),
 }
 
 impl From<PortSaveMsg> for Message {
@@ -102,7 +106,7 @@ pub(super) struct SheetSave {
 
 /// A save of a project sheet refused because the project's folder is not
 /// bound: it is never written another way. The card offers Save Project As.
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct UnboundSave {
     /// The project whose folder it is; `None` for a sheet of no project.
     pub project: Option<ProjectId>,
@@ -155,6 +159,7 @@ impl Signex {
         match msg {
             PortSaveMsg::Overdue { path } => store_save_overdue(self, &path),
             PortSaveMsg::ProjectEnded { end, asked_by } => project_save_ended(self, *end, asked_by),
+            PortSaveMsg::FileEnded(end) => file_write_ended(self, end),
             PortSaveMsg::Ended {
                 done,
                 asked_by,
@@ -175,13 +180,11 @@ impl Signex {
         }
     }
 
-    /// `project`'s bind answered: the saves that waited for a bind run now,
-    /// checked again; one whose project's bind still runs waits again.
+    /// `project`'s bind answered: the saves and the other writes that waited
+    /// for a bind run now, checked again; one whose project's bind still
+    /// runs waits again.
     pub(crate) fn saves_after_bind(&mut self) -> Task<Message> {
-        let waiting = self.document_state.document_saves.take_after_bind();
-        Task::batch(
-            (waiting.into_iter()).map(|(asked, save_as_from)| run_asked(self, asked, save_as_from)),
-        )
+        saves_after_bind(self)
     }
 
     /// How the save to `path` asked by `asked_by` goes; `save_as_from` is the
@@ -201,6 +204,14 @@ impl Signex {
     pub(super) fn begin_store_write(&mut self, save: StoreSave, sheet: SheetSave) -> Task<Message> {
         begin_store_write(self, save, sheet)
     }
+}
+
+fn saves_after_bind(app: &mut Signex) -> Task<Message> {
+    let waiting = app.document_state.document_saves.take_after_bind();
+    let saves = Task::batch(
+        (waiting.into_iter()).map(|(asked, save_as_from)| run_asked(app, asked, save_as_from)),
+    );
+    Task::batch([saves, app.run_waiting_file_writes()])
 }
 
 fn store_route(
@@ -312,6 +323,28 @@ fn waits_for_bind(app: &mut Signex, path: &Path, place: &SavePlace, asked_by: &S
         app.want_loose_folder_of(path);
     }
     is_new
+}
+
+/// The stamp of `asked_by`'s write of `path`, a file no open document's save
+/// writes; `None` while its project's folder is being bound.
+pub(super) fn file_write_stamp(
+    app: &Signex,
+    path: &Path,
+    asked_by: &Subject,
+) -> Result<Option<StoreSave>> {
+    let ports = app.effect_ports.clone().ok_or_else(|| {
+        anyhow::anyhow!(
+            "{} was not written: no document store is installed",
+            path.display()
+        )
+    })?;
+    let place = SavePlace::of(app, path, None);
+    let is_binding =
+        (place.project).is_some_and(|project| app.agent.journal_binds_running.contains(&project));
+    if is_binding {
+        return Ok(None);
+    }
+    admit_save(app, ports, path, &place, asked_by.clone()).map(Some)
 }
 
 /// The stamp of `asked_by`'s save of `path`, a sheet of `project` in `folder`.
@@ -507,7 +540,8 @@ fn store_save_overdue(app: &mut Signex, path: &Path) -> Task<Message> {
     if let Some(queued) = saves.store_write_overdue(path) {
         refuse_queued(&queued);
     }
-    Task::none()
+    // The writes that wait for it are refused now, and say so.
+    app.run_waiting_file_writes()
 }
 
 fn store_save_ended(
@@ -563,6 +597,14 @@ fn begin_again(
 ) -> Result<Task<Message>> {
     if is_project_path(&path) {
         return app.begin_project_save_at(&path, asked_by);
+    }
+    if crate::app::block_diagram::is_block_diagram_path(&path) {
+        return app
+            .begin_block_diagram_save_asked(&path, asked_by, queued_before)
+            .map_err(|refusal| refusal.into_save_error());
+    }
+    if crate::app::output_job::is_output_job_path(&path) {
+        return app.begin_output_job_save(&path, asked_by, queued_before);
     }
     match queued_before {
         Some(before) => app.begin_schematic_save_queued(path, asked_by, before),

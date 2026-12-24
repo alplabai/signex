@@ -207,7 +207,7 @@ fn saved_with_on_save_into(folder: &str) -> tempfile::TempDir {
             p.triggers.wait_seconds = 0;
         }),
     );
-    let task = app.auto_runs_after_save(&dir.path().join("main.snxsch"));
+    let task = app.auto_runs_after_save(&dir.path().join("main.snxsch"), app.window_subject());
     settle(&mut app, task);
     dir
 }
