@@ -10,10 +10,11 @@ use std::collections::{HashMap, HashSet};
 use signex_types::pcb::Zone;
 
 use super::relief::Reliefs;
-use super::splice::{Edge, edges, spliced};
+use super::splice::{Edge, edges, ordered, rings, spliced};
 use super::{Cut, thinnest};
 use crate::rect::RectNm;
 use crate::region::Polygon;
+use crate::units::PointNm;
 
 /// Room for the rounding of an offset or a crossing, nm.
 const SLACK: i64 = 10_000;
@@ -31,11 +32,11 @@ pub(super) fn copper_after(
     if zone.pour_hatch().is_some() || before.area != after.area {
         return None;
     }
-    let changed: Vec<&Polygon> = (before.lists().into_iter().zip(after.lists()))
+    let changed: Vec<RectNm> = (before.lists().into_iter().zip(after.lists()))
         .flat_map(|(was, is)| differing(was, is))
         .collect();
     if changed.is_empty() {
-        return Some(copper.iter().map(|&piece| piece.clone()).collect());
+        return Some(ordered(copper.iter().map(|&piece| piece.clone()).collect()));
     }
     // Copper narrower than `thinnest` goes, so a change is felt that far.
     let reach = 2 * thinnest(zone) + SLACK;
@@ -52,33 +53,26 @@ pub(super) fn copper_after(
     spliced(copper, &removed, &added)
 }
 
-/// The polygons of one list and not of the other.
-fn differing<'a>(was: &'a [Polygon], is: &'a [Polygon]) -> Vec<&'a Polygon> {
-    let mut counts: HashMap<&Polygon, i32> = HashMap::with_capacity(was.len());
-    for polygon in was {
-        *counts.entry(polygon).or_default() += 1;
-    }
-    for polygon in is {
-        *counts.entry(polygon).or_default() -= 1;
+/// The bounds of each ring of one list and not of the other. A point beyond
+/// them all lies in the same polygons of both lists.
+fn differing(was: &[Polygon], is: &[Polygon]) -> Vec<RectNm> {
+    let mut counts: HashMap<&[PointNm], i32> = HashMap::with_capacity(was.len());
+    for (list, one) in [(was, 1), (is, -1)] {
+        for ring in list.iter().flat_map(rings) {
+            *counts.entry(ring).or_default() += one;
+        }
     }
     (counts.into_iter())
         .filter(|&(_, count)| count != 0)
-        .map(|(polygon, _)| polygon)
+        .filter_map(|(ring, _)| RectNm::bounding(ring.iter().copied()))
         .collect()
 }
 
 /// Where copper must be cut again for the change: round each edge that
 /// passes within `reach` of what `changed`, over the edge's whole length,
 /// so that whatever else crosses the edge is there too.
-fn around(
-    changed: &[&Polygon],
-    after: &Cut,
-    inside: Option<&[Polygon]>,
-    reach: i64,
-) -> Vec<RectNm> {
-    let at: Vec<RectNm> = (changed.iter())
-        .filter_map(|p| Some(p.bounds()?.inflate(reach)))
-        .collect();
+fn around(changed: &[RectNm], after: &Cut, inside: Option<&[Polygon]>, reach: i64) -> Vec<RectNm> {
+    let at: Vec<RectNm> = changed.iter().map(|b| b.inflate(reach)).collect();
     let touched = |bounds: &RectNm| at.iter().any(|a| a.intersects(bounds));
     let all = (after.lists().into_iter().flatten())
         .chain(&after.area)
@@ -119,12 +113,20 @@ impl Cut {
             .sum()
     }
 
-    /// The same area cut only by what comes into `near`.
+    /// The same area cut only by what comes into `near`. A hole beyond it is
+    /// left closed.
     fn part_in(&self, near: &[RectNm]) -> Cut {
+        let is_near = |ring: &[PointNm]| {
+            RectNm::bounding(ring.iter().copied())
+                .is_some_and(|b| near.iter().any(|n| n.intersects(&b)))
+        };
         let part = |list: &[Polygon]| {
             (list.iter())
-                .filter(|p| (p.bounds()).is_some_and(|b| near.iter().any(|n| n.intersects(&b))))
-                .cloned()
+                .filter(|p| is_near(&p.outer))
+                .map(|p| {
+                    let holes = p.holes.iter().filter(|hole| is_near(hole));
+                    Polygon::new(p.outer.clone(), holes.cloned().collect())
+                })
                 .collect()
         };
         Cut {

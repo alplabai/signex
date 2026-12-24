@@ -2,8 +2,6 @@
 //! full, and an ordinary edit does not fall back to one. That a refill as a
 //! whole equals a full fill is `refill_tests` and the corpus test.
 
-use std::collections::BTreeSet;
-
 use signex_types::pcb::{PcbBoard, Point};
 use signex_types::zone_pour::POUR_FILL;
 use signex_types::zone_pour_shape::PourFillMode;
@@ -41,7 +39,6 @@ fn cut(board: &PcbBoard) -> Cut {
         zone: &board.zones[0],
         earlier: &[],
         grown: &GrownFills::default(),
-        replaced: &BTreeSet::new(),
     };
     run.cut().expect("a pour that fills")
 }
@@ -83,6 +80,38 @@ fn a_track_that_parts_the_pour_is_filled_near_it() {
         .segments
         .push(track(200, (-1.0, 20.1), (41.0, 20.1), 3));
     both_ways(&board, &after);
+}
+
+/// A second pour fills after the plane and keeps clear of its fill: a part
+/// moved in the plane changes one ring of that fill, not all of it.
+#[test]
+fn a_part_moved_in_an_earlier_pour_is_filled_near_it() {
+    let mut before = plane();
+    before.zones[0].priority = 1;
+    before.zones.push(Zone {
+        clearance: 0.2,
+        ..zone(2, 2, POUR_FILL, (-5.0, -5.0, 45.0, 45.0))
+    });
+    let mut after = before.clone();
+    after.footprints[9].position = Point::new(20.3, 19.7);
+    let grown = GrownFills::default();
+    let [was, is] = [&before, &after].map(|board| {
+        let fills = crate::zone_fills(board);
+        let earlier = [fills.of(0).expect("the plane")];
+        let run = PourRun {
+            board,
+            index: 1,
+            zone: &board.zones[1],
+            earlier: &earlier,
+            grown: &grown,
+        };
+        run.cut().expect("a pour that fills")
+    });
+    let (zone, inside) = (&after.zones[1], board_area(&after));
+    let full = was.copper(zone, inside.as_deref()).expect("copper");
+    let copper: Vec<&Polygon> = full.iter().collect();
+    let near = copper_after(zone, &copper, &was, &is, inside.as_deref());
+    assert_eq!(near.map(Ok), Some(is.copper(zone, inside.as_deref())));
 }
 
 #[test]

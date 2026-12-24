@@ -255,9 +255,6 @@ struct PourRun<'a> {
     zone: &'a Zone,
     earlier: &'a [&'a ZoneFill],
     grown: &'a GrownFills,
-    /// The pours whose fill in `earlier` is not the one of this fill run,
-    /// so that `grown` keeps the two apart.
-    replaced: &'a BTreeSet<usize>,
 }
 
 /// What a pour's copper is cut from: its area, what it keeps clear of, and
@@ -299,7 +296,6 @@ impl PourRun<'_> {
             reach,
             earlier: self.earlier,
             grown: self.grown,
-            replaced: self.replaced,
         }
         .collect();
         Ok(Cut {

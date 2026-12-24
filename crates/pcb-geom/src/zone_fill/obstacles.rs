@@ -6,7 +6,7 @@
 //! layer (#3206).
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::HashMap;
 
 use signex_types::pcb::{PcbBoard, Zone};
 use signex_types::pcb_free::free_pad_frame;
@@ -22,6 +22,7 @@ use crate::pocket_copper::pocket_copper;
 use crate::rect::RectNm;
 use crate::region::{Polygon, chord_sag, offset};
 use crate::shape::Shape;
+use crate::units::PointNm;
 
 /// Points per quarter turn of a round obstacle's clearance ring.
 const OBSTACLE_ARC_STEPS: usize = 8;
@@ -38,20 +39,51 @@ pub(super) struct Obstacles<'a> {
     pub earlier: &'a [&'a ZoneFill],
     /// Earlier fills already grown in this fill run.
     pub grown: &'a GrownFills,
-    /// The pours whose fill in `earlier` is another version's.
-    pub replaced: &'a BTreeSet<usize>,
 }
 
-/// Earlier fills grown whole by a distance, kept for one fill run (#3946):
-/// every pour on a layer grows the fills before it, so a big plane's fill
-/// was grown again for each later pour that it reaches. Only a fill taken
-/// whole is kept (that is where the reuse is), so the key, the fill (with
-/// whether it is another version's) and the distance, is the offset's whole
-/// input and a kept result is the one the offset would give again. A fill
-/// taken in part is grown each time.
+/// The rings of earlier fills grown by a distance, kept for one fill run
+/// (#3946): every pour on a layer grows the fills before it, so a big
+/// plane's fill was grown again for each later pour that it reaches. The
+/// key, the distance and the ring, is the offset's whole input, so a kept
+/// result is the one the offset would give again, on an earlier version of
+/// the board too (#4139).
 #[derive(Default)]
 pub(super) struct GrownFills {
-    done: RefCell<BTreeMap<(usize, bool, i64), Vec<Polygon>>>,
+    done: RefCell<HashMap<i64, HashMap<Vec<PointNm>, Vec<Polygon>>>>,
+}
+
+impl GrownFills {
+    /// The area inside `ring` grown by `by`, or shrunk for a negative `by`.
+    fn ring(&self, ring: &[PointNm], by: i64) -> Vec<Polygon> {
+        let mut done = self.done.borrow_mut();
+        let rings = done.entry(by).or_default();
+        if let Some(grown) = rings.get(ring) {
+            return grown.clone();
+        }
+        let grown = offset(&[Polygon::new(ring.to_vec(), Vec::new())], by);
+        rings.insert(ring.to_vec(), grown.clone());
+        grown
+    }
+
+    /// `piece` grown by `by`, right inside `reach`. The holes of a piece
+    /// are apart, so each shrinks by itself; one outside `reach` is left
+    /// closed.
+    fn piece(&self, piece: &Polygon, by: i64, reach: &RectNm) -> Vec<Polygon> {
+        let in_reach = |ring: &[PointNm]| {
+            RectNm::bounding(ring.iter().copied()).is_some_and(|b| b.intersects(reach))
+        };
+        let shrunk: Vec<Vec<PointNm>> = (piece.holes.iter())
+            .filter(|hole| in_reach(hole))
+            .flat_map(|hole| self.ring(hole, -by))
+            .map(|hole| hole.outer)
+            .collect();
+        let mut grown = self.ring(&piece.outer, by);
+        // One ring grows into one area.
+        if let Some(area) = grown.first_mut() {
+            area.holes.extend(shrunk);
+        }
+        grown
+    }
 }
 
 impl Obstacles<'_> {
@@ -201,27 +233,17 @@ impl Obstacles<'_> {
 
     /// The fills of other nets' pours on the layer that filled before this
     /// one, grown by this pour's clearance (pour-to-pour clearance). A pour
-    /// of the same net may overlap them. A fill grown before by the same
-    /// distance, from the same pieces, is taken from `grown`.
+    /// of the same net may overlap them. A ring grown before by the same
+    /// distance is taken from `grown`.
     fn earlier_fills(&self, out: &mut Vec<Polygon>) {
         let by = self.grown_by();
         for fill in self.earlier {
             if fill.layers & self.layers == 0 || !self.clears(fill.net) {
                 continue;
             }
-            let near = self.near(&fill.pieces);
-            if near.is_empty() {
-                continue;
+            for at in self.near(&fill.pieces) {
+                out.extend(self.grown.piece(&fill.pieces[at], by, &self.reach));
             }
-            if near.len() < fill.pieces.len() {
-                let pieces: Vec<Polygon> = near.iter().map(|&i| fill.pieces[i].clone()).collect();
-                out.extend(offset(&pieces, by));
-                continue;
-            }
-            let mut done = self.grown.done.borrow_mut();
-            let key = (fill.index, self.replaced.contains(&fill.index), by);
-            let grown = (done.entry(key)).or_insert_with(|| offset(&fill.pieces, by));
-            out.extend(grown.iter().cloned());
         }
     }
 

@@ -7,7 +7,7 @@
 //!
 //! [`zone_fills`]: super::zone_fills
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::{Mutex, PoisonError};
 
@@ -197,8 +197,6 @@ impl FillChain<'_> {
         let grown = GrownFills::default();
         let mut fills: Vec<ZoneFill> = Vec::with_capacity(self.pours.len());
         let mut unfilled = Vec::new();
-        // The pours whose fill is no longer the one of `before`.
-        let mut replaced = BTreeSet::new();
         for (place, &index) in self.pours.iter().enumerate() {
             let zone = &board.zones[index];
             let result = kept(index).unwrap_or_else(|| {
@@ -211,7 +209,6 @@ impl FillChain<'_> {
                     zone,
                     earlier: &fills.iter().collect::<Vec<_>>(),
                     grown: &grown,
-                    replaced: &BTreeSet::new(),
                 };
                 let was_earlier: Vec<&ZoneFill> = (before.iter())
                     .flat_map(|b| self.pours[..place].iter().filter_map(|&i| b.fills.of(i)))
@@ -221,16 +218,12 @@ impl FillChain<'_> {
                         board: before.board,
                         zone: before.board.zones.get(index)?,
                         earlier: &was_earlier,
-                        replaced: &replaced,
                         ..run
                     };
                     Some((was, before.fills.of(index)?))
                 });
                 fill_pour(run, inside, was)
             });
-            if before.is_some_and(|b| b.fills.of(index) != result.as_ref().ok()) {
-                replaced.insert(index);
-            }
             match result {
                 Ok(fill) => fills.push(fill),
                 Err(why) => unfilled.push((index, zone.uuid, why)),

@@ -15,11 +15,16 @@ pub(super) type Edge = (PointNm, PointNm);
 /// A ring's corners, in order.
 type Ring = Vec<PointNm>;
 
-/// The edges of `polygon`'s rings.
-pub(super) fn edges(polygon: &Polygon) -> impl Iterator<Item = Edge> + '_ {
+/// `polygon`'s outer ring and its holes.
+pub(super) fn rings(polygon: &Polygon) -> impl Iterator<Item = &[PointNm]> {
     std::iter::once(&polygon.outer)
         .chain(&polygon.holes)
-        .flat_map(|ring| ring_edges(ring))
+        .map(Vec::as_slice)
+}
+
+/// The edges of `polygon`'s rings.
+pub(super) fn edges(polygon: &Polygon) -> impl Iterator<Item = Edge> + '_ {
+    rings(polygon).flat_map(ring_edges)
 }
 
 fn ring_edges(ring: &[PointNm]) -> impl Iterator<Item = Edge> + '_ {
