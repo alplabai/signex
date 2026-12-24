@@ -12,7 +12,7 @@ use signex_io::{
     ChangeOutcome, ContentHash, DocumentStore, DocumentWrite, EffectScope, Expect, Failure, Made,
     ReadOutcome, Reply, StoreCapabilities, StoreKey, VersionToken, WriteOutcome,
 };
-use signex_io_platform_fs::{ConfineError, Landing, Links};
+use signex_io_platform_fs::{ConfineError, Landing, Links, PlaceKind};
 
 use crate::ScopedFs;
 use crate::scoped_fs::failure_of;
@@ -42,7 +42,12 @@ impl NativeDocumentStore {
 
     fn make_folder_now(&self, scope: &EffectScope, folder: &StoreKey) -> ChangeOutcome {
         let scoped = self.fs.for_write(scope, folder)?;
-        scoped.root().make_folder(scoped.path()).map_err(failure_of)
+        let (root, path) = (scoped.root(), scoped.path());
+        // A link to a folder inside the root is a folder already there.
+        if root.probe(path).map_err(failure_of)?.kind == PlaceKind::Folder {
+            return Ok(false);
+        }
+        root.make_folder(path).map_err(failure_of)
     }
 
     fn take_back_now(&self, scope: &EffectScope, made: &Made) -> ChangeOutcome {

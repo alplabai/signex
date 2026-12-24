@@ -387,8 +387,8 @@ What the copy holds:
   Messages, and the copy goes on: the original draws it as missing too.
 
 - **The unsaved edits of its open block diagrams, notebook and Export Jobs**,
-  at their paths in the project folder, though the project file does not list
-  them: each is encoded with the encoder its save uses. One without unsaved
+  and a generated design report that is not saved yet, at their paths in the
+  project folder, though the project file does not list them: each is encoded with the encoder its save uses. One without unsaved
   edits is not copied.
 
 What the project folder holds and the copy does not is named in Messages once

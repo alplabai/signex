@@ -1,8 +1,9 @@
-//! Save writes the notebook file atomically (temp file, sync, rename), off
-//! the UI thread: from the tab and Ctrl+S, and from Save All and the close
-//! and quit prompts, which run it inside their settle like every other
-//! document's write. One save runs at a time; a blocking save (the tests'
-//! and the prompts' fallback) is refused while one runs. An unchanged
+//! Save writes the notebook file through the document store
+//! (`document_files/page_save.rs`), off the UI thread: from the tab and
+//! Ctrl+S, and from Save All and the close and quit prompts, which run it
+//! inside their settle like every other document's write. Only a shell
+//! without ports still writes the file itself ([`write_file`]). One save
+//! runs at a time; another is refused while one runs. An unchanged
 //! header is written back byte for byte; a file a newer Signex wrote is
 //! refused, so nothing it holds is dropped; the first Save of a new
 //! notebook never replaces a file written at its path meanwhile. A save
@@ -17,12 +18,17 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use iced::Task;
+use signex_commands::admission::Subject;
 use signex_i18n::{RenderTranslatable as _, Translatable, ids};
 use signex_notebook::{NotebookDocument, references, resolve_references};
 
 use super::NotebookMsg;
+use crate::app::handlers::document_files::{
+    PageExpect, PageFile, PageLanded, PageRefused, PageRoute, begin_page_save,
+};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
+use crate::persist::{ContentHash, DiskDrift};
 
 /// The file text Save writes for `doc`: its file (or a new one) with the
 /// body as typed. `None` when there is nothing to write.
@@ -113,6 +119,8 @@ fn still_as_read(path: &Path, was: &str) -> Result<bool, Refused> {
 struct Write {
     path: PathBuf,
     text: String,
+    /// What the document store must find at `path`.
+    expect: PageExpect,
     appeared: Option<String>,
     /// The file's text as last read or saved, and the reason a write gives
     /// when the file is no longer so.
@@ -129,9 +137,9 @@ pub(super) enum DiskCheck {
 }
 
 impl Signex {
-    /// The write of `id`'s notebook as it is now, marked as running; why
-    /// there is none.
-    fn notebook_write(&mut self, id: ProjectId, check: DiskCheck) -> Result<Write, Refused> {
+    /// The write of `id`'s notebook as it is now, not begun; why there is
+    /// none.
+    fn notebook_write(&mut self, id: ProjectId, check: DiskCheck) -> Result<Write, String> {
         notebook_write(self, id, check)
     }
 
@@ -148,13 +156,15 @@ impl Signex {
         store_reference_ids(self, id)
     }
 
-    /// The task of `write`, landing as [`NotebookMsg::Saved`].
+    /// The task of `write` in a shell without ports, landing as
+    /// [`NotebookMsg::Saved`].
     fn notebook_write_task(id: ProjectId, write: Write) -> Task<Message> {
         let Write {
             path,
             text,
             appeared,
             changed,
+            expect: _,
         } = write;
         Task::perform(
             async move {
@@ -179,8 +189,9 @@ impl Signex {
         )
     }
 
-    /// Start the write of `id`'s notebook; a refusal is logged, and one for
-    /// a file changed on disk raises the File Changed on Disk card.
+    /// Start the write of `id`'s notebook for the person at the window. A
+    /// refusal is logged; one of the store's route (a folder that is not
+    /// bound, a rename running) raises the save card too.
     pub(super) fn start_notebook_save(&mut self, id: ProjectId, check: DiskCheck) -> Task<Message> {
         start_notebook_save(self, id, check)
     }
@@ -190,30 +201,40 @@ impl Signex {
         save_notebook(self, id)
     }
 
-    /// A refusal for a file changed on disk asks what to do (#3082).
-    fn notebook_save_refused(&mut self, id: ProjectId, refused: &Refused) {
-        notebook_save_refused(self, id, refused)
-    }
-
     /// Save All and the close and quit prompts: start the write of the
-    /// notebook at `path` in a task that lands as [`NotebookMsg::Saved`]; the
-    /// Save All settle reads the dirty mark it leaves.
-    pub(crate) fn begin_notebook_save_at(&mut self, path: &Path) -> anyhow::Result<Task<Message>> {
-        begin_notebook_save_at(self, path)
+    /// notebook at `path` for `asked_by`; the Save All settle reads the
+    /// dirty mark it leaves.
+    pub(crate) fn begin_notebook_save_at(
+        &mut self,
+        path: &Path,
+        asked_by: Subject,
+    ) -> anyhow::Result<Task<Message>> {
+        begin_notebook_save_at(self, path, asked_by)
     }
 
     /// A save landed. The text is clean when it is still what was written;
     /// an edit made while the write ran stays unsaved, and its path dirty.
-    /// A write refused for a file changed on disk raises the File Changed
-    /// on Disk card (#3082).
+    /// A write refused for a file that is not what was read (`drift`)
+    /// raises the File Changed on Disk card (#3082).
     pub(super) fn notebook_saved(
         &mut self,
         id: ProjectId,
         written: &str,
         result: Result<(), String>,
-        changed_on_disk: bool,
+        drift: Option<DiskDrift>,
     ) {
-        notebook_saved(self, id, written, result, changed_on_disk)
+        notebook_saved(self, id, written, result, drift)
+    }
+
+    /// The document store answered the save of `id`'s notebook, or lost it:
+    /// `text` is what it was handed.
+    pub(crate) fn notebook_page_landed(
+        &mut self,
+        id: ProjectId,
+        text: String,
+        result: Result<(), PageRefused>,
+    ) {
+        notebook_page_landed(self, id, text, result)
     }
 
     /// Why the last save of the notebook at `path` failed, while it has not
@@ -230,13 +251,9 @@ impl Signex {
         let id = self
             .notebook_at_path(path)
             .ok_or_else(|| anyhow::anyhow!("no notebook is open at {}", path.display()))?;
-        let write = match self.notebook_write(id, DiskCheck::Checked) {
-            Ok(write) => write,
-            Err(refused) => {
-                self.notebook_save_refused(id, &refused);
-                return Err(anyhow::anyhow!("{}: {}", path.display(), refused.why));
-            }
-        };
+        let write = self
+            .notebook_write(id, DiskCheck::Checked)
+            .map_err(|why| anyhow::anyhow!("{}: {why}", path.display()))?;
         let result = write_file(
             &write.path,
             &write.text,
@@ -244,8 +261,9 @@ impl Signex {
             write.changed.as_ref(),
         );
         let changed_on_disk = result.as_ref().is_err_and(|r| r.changed_on_disk);
+        let drift = changed_on_disk.then_some(DiskDrift::Changed);
         let result = result.map_err(|refused| refused.why);
-        self.notebook_saved(id, &write.text, result.clone(), changed_on_disk);
+        self.notebook_saved(id, &write.text, result.clone(), drift);
         result.map_err(anyhow::Error::msg)
     }
 
@@ -255,59 +273,109 @@ impl Signex {
     }
 }
 
-fn notebook_write(app: &mut Signex, id: ProjectId, check: DiskCheck) -> Result<Write, Refused> {
+fn notebook_write(app: &mut Signex, id: ProjectId, check: DiskCheck) -> Result<Write, String> {
     let path = app
         .sync_notebook_path(id)
-        .ok_or_else(|| Refused::other("the project is no longer open".to_string()))?;
+        .ok_or_else(|| "the project is no longer open".to_string())?;
     app.refuse_during_branch_switch(&path)
-        .map_err(|why| Refused::other(why.to_string()))?;
+        .map_err(|why| why.to_string())?;
     app.store_reference_ids(id);
+    settle_lost_write(app, id, &path);
     let appeared = app
         .notebook_appeared_reason(id, &path)
         .filter(|_| check == DiskCheck::Checked);
-    let changed_why = Translatable::new(ids::NOTEBOOK_TAB_CMD_CHANGED_ON_DISK)
-        .arg("path", path.display().to_string())
-        .localized(&app.ui_state.i18n)
-        .into_string();
+    let changed_why = notebook_changed_reason(app, &path);
+    let shown = (check == DiskCheck::Overwrite)
+        .then(|| app.document_state.document_saves.seen_version(&path))
+        .flatten();
     let doc = app
         .document_state
         .notebooks
         .get_mut(&id)
-        .ok_or_else(|| Refused::other("the notebook is no longer open".to_string()))?;
+        .ok_or_else(|| "the notebook is no longer open".to_string())?;
     if doc.saving {
-        return Err(Refused::other(
-            "a save of the notebook is already running".to_string(),
-        ));
+        return Err("a save of the notebook is already running".to_string());
     }
     let text = match written_text(doc) {
         Some(Ok(text)) => text,
         Some(Err(why)) => {
             doc.save_error = Some(why.clone());
-            return Err(Refused::other(why));
+            return Err(why);
         }
-        None => {
-            return Err(Refused::other(format!(
-                "{} has no text to save",
-                path.display()
-            )));
-        }
+        None => return Err(format!("{} has no text to save", path.display())),
     };
-    if let Some(why) = appeared.as_ref().filter(|_| path.exists()) {
-        doc.save_error = Some(why.clone());
-        return Err(Refused::changed(why.clone()));
-    }
+    let expect = match (shown, &doc.disk_text) {
+        (Some(shown), _) => PageExpect::Shown(shown),
+        (None, Some(was)) => PageExpect::AsRead(ContentHash::of(was.as_bytes())),
+        (None, None) => PageExpect::New,
+    };
     // Checked on the write's worker, where the file is read.
     let changed = (check == DiskCheck::Checked)
         .then(|| doc.disk_text.clone().map(|was| (was, changed_why)))
         .flatten();
-    doc.saving = true;
-    doc.save_error = None;
     Ok(Write {
         path,
         text,
+        expect,
         appeared,
         changed,
     })
+}
+
+/// A save whose answer was lost and which the read after it found on disk:
+/// the file holds that text, so the next save expects it.
+fn settle_lost_write(app: &mut Signex, id: ProjectId, path: &Path) {
+    let settled = (app.document_state).settle_lost_notebook_save(id, path, SystemTime::now());
+    if let Err(error) = settled {
+        crate::diagnostics::log_warning(format!(
+            "[notebook] the saved file reads back with an error: {error}"
+        ));
+    }
+}
+
+/// Begin `write`: through the document store for `asked_by`, by the plain
+/// write in a shell without ports.
+fn begin_write(
+    app: &mut Signex,
+    id: ProjectId,
+    write: Write,
+    asked_by: Subject,
+) -> anyhow::Result<Task<Message>> {
+    if app.effect_ports.is_none() {
+        app.document_state.note_notebook_saving(id);
+        return Ok(Signex::notebook_write_task(id, write));
+    }
+    let Write {
+        path, text, expect, ..
+    } = write;
+    let file = PageFile {
+        path,
+        bytes: text.clone().into_bytes(),
+        expect,
+    };
+    let landed = PageLanded::Notebook {
+        project_id: id,
+        text,
+    };
+    match begin_page_save(app, file, asked_by, landed) {
+        Ok(PageRoute::Begun(task)) => {
+            app.document_state.note_notebook_saving(id);
+            Ok(task)
+        }
+        Ok(PageRoute::Held(task)) => Ok(task),
+        Err(error) => {
+            (app.document_state).note_notebook_not_saved(id, format!("{error:#}"));
+            Err(error)
+        }
+    }
+}
+
+/// Why a save does not replace a file that changed since it was read.
+fn notebook_changed_reason(app: &Signex, path: &Path) -> String {
+    Translatable::new(ids::NOTEBOOK_TAB_CMD_CHANGED_ON_DISK)
+        .arg("path", path.display().to_string())
+        .localized(&app.ui_state.i18n)
+        .into_string()
 }
 
 fn notebook_appeared_reason(app: &Signex, id: ProjectId, path: &Path) -> Option<String> {
@@ -340,44 +408,60 @@ fn store_reference_ids(app: &mut Signex, id: ProjectId) {
 }
 
 fn start_notebook_save(app: &mut Signex, id: ProjectId, check: DiskCheck) -> Task<Message> {
-    match app.notebook_write(id, check) {
-        Ok(write) => Signex::notebook_write_task(id, write),
-        Err(refused) => {
-            crate::diagnostics::log_warning(format!("[notebook] Save refused: {}", refused.why));
-            app.notebook_save_refused(id, &refused);
-            Task::none()
+    let write = match app.notebook_write(id, check) {
+        Ok(write) => write,
+        Err(why) => {
+            crate::diagnostics::log_warning(format!("[notebook] Save refused: {why}"));
+            return Task::none();
         }
-    }
+    };
+    let asked_by = app.window_subject();
+    begin_write(app, id, write, asked_by).unwrap_or_else(|error| {
+        app.report_save_failure("Failed to save the Design Notebook", &error);
+        Task::none()
+    })
 }
 
 fn save_notebook(app: &mut Signex, id: ProjectId) -> Task<Message> {
     app.start_notebook_save(id, DiskCheck::Checked)
 }
 
-fn notebook_save_refused(app: &mut Signex, id: ProjectId, refused: &Refused) {
-    if !refused.changed_on_disk {
-        return;
-    }
-    if let Some(path) = app
-        .document_state
-        .notebooks
-        .get(&id)
-        .map(|d| d.path.clone())
-    {
-        app.raise_notebook_disk_conflict(path);
-    }
-}
-
-fn begin_notebook_save_at(app: &mut Signex, path: &Path) -> anyhow::Result<Task<Message>> {
+fn begin_notebook_save_at(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+) -> anyhow::Result<Task<Message>> {
     let id = app
         .notebook_at_path(path)
         .ok_or_else(|| anyhow::anyhow!("no notebook is open at {}", path.display()))?;
-    match app.notebook_write(id, DiskCheck::Checked) {
-        Ok(write) => Ok(Signex::notebook_write_task(id, write)),
-        Err(refused) => {
-            app.notebook_save_refused(id, &refused);
-            Err(anyhow::anyhow!("{}: {}", path.display(), refused.why))
-        }
+    let write = app
+        .notebook_write(id, DiskCheck::Checked)
+        .map_err(|why| anyhow::anyhow!("{}: {why}", path.display()))?;
+    begin_write(app, id, write, asked_by)
+}
+
+fn notebook_page_landed(
+    app: &mut Signex,
+    id: ProjectId,
+    text: String,
+    result: Result<(), PageRefused>,
+) {
+    let Err(refused) = result else {
+        app.notebook_saved(id, &text, Ok(()), None);
+        return;
+    };
+    let Some(path) = (app.document_state.notebooks.get(&id)).map(|doc| doc.path.clone()) else {
+        return;
+    };
+    let why = match refused.drift {
+        Some(DiskDrift::Changed | DiskDrift::Missing) => app
+            .notebook_appeared_reason(id, &path)
+            .unwrap_or_else(|| notebook_changed_reason(app, &path)),
+        _ => refused.why,
+    };
+    app.notebook_saved(id, &text, Err(why), refused.drift);
+    if refused.is_lost {
+        app.document_state.note_notebook_save_lost(id, text);
     }
 }
 
@@ -386,7 +470,7 @@ fn notebook_saved(
     id: ProjectId,
     written: &str,
     result: Result<(), String>,
-    changed_on_disk: bool,
+    drift: Option<DiskDrift>,
 ) {
     let Some(doc) = app.document_state.notebooks.get_mut(&id) else {
         return;
@@ -396,8 +480,8 @@ fn notebook_saved(
         crate::diagnostics::log_warning(format!("[notebook] Save failed: {why}"));
         doc.save_error = Some(why);
         let path = doc.path.clone();
-        if changed_on_disk {
-            app.raise_notebook_disk_conflict(path);
+        if let Some(drift) = drift {
+            app.raise_notebook_disk_conflict(path, drift);
         }
         return;
     }

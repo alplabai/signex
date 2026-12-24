@@ -342,6 +342,60 @@ fn a_document_write_lands_when_its_expectation_holds() {
     assert_eq!(on_disk, b"two");
 }
 
+/// The first save of a notebook makes `notebook/`; made again it is kept
+/// with what it holds.
+#[test]
+fn a_documents_folder_is_made_once_and_kept() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let store = store_for(dir.path());
+    let scope = scope_for(dir.path());
+    let make = |names: &[&str]| make_folder(&store, &scope, key_in(dir.path(), names));
+
+    assert_eq!(make(&["notebook"]), Ok(true));
+    std::fs::write(dir.path().join("notebook/a.typ"), b"kept").expect("a file");
+    assert_eq!(make(&["notebook"]), Ok(false));
+    let kept = std::fs::read(dir.path().join("notebook/a.typ")).expect("the file reads");
+    assert_eq!(kept, b"kept");
+    assert_eq!(make(&["notebook", "generated"]), Ok(true));
+    assert!(dir.path().join("notebook/generated").is_dir());
+}
+
+/// A `notebook/` linked to another folder of the project is that folder,
+/// already there.
+#[cfg(unix)]
+#[test]
+fn a_documents_folder_linked_inside_the_project_is_already_there() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let store = store_for(dir.path());
+    let scope = scope_for(dir.path());
+    std::fs::create_dir(dir.path().join("docs")).expect("the folder is made");
+    std::os::unix::fs::symlink("docs", dir.path().join("notebook")).expect("the link is made");
+
+    let made = make_folder(&store, &scope, key_in(dir.path(), &["notebook"]));
+    assert_eq!(made, Ok(false));
+}
+
+/// Only the one folder is made: a missing folder above it, the project's
+/// own included, is said, not made again.
+#[test]
+fn a_documents_folder_is_not_made_when_the_folder_above_is_missing() {
+    let base = tempfile::tempdir().expect("a temp folder");
+    let project = base.path().join("project");
+    std::fs::create_dir(&project).expect("the folder is made");
+    let store = store_for(&project);
+    let scope = scope_for(&project);
+    let make = |names: &[&str]| make_folder(&store, &scope, key_in(&project, names));
+
+    assert_eq!(
+        make(&["notebook", "generated"]),
+        Err(Failure::MissingParentDir)
+    );
+    assert!(!project.join("notebook").exists());
+    std::fs::remove_dir(&project).expect("the project folder goes");
+    assert_eq!(make(&["notebook"]), Err(Failure::MissingParentDir));
+    assert!(!project.exists());
+}
+
 /// `Absent` writes a new document, and never replaces one already there:
 /// that answers as a failed expectation with what is there.
 #[test]

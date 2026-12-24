@@ -17,6 +17,7 @@ use iced::futures::SinkExt as _;
 use signex_commands::admission::{ScopeRefusal, ScopeTarget, Subject};
 use signex_io::{BindRefusal, Failure, OriginClass, StoreKey};
 
+use super::page_save::{PageSaveEnd, begin_page_save_asked, is_page_path, page_save_ended};
 use super::project_store_save::{ProjectSaveEnd, is_project_path, project_save_ended};
 use super::store_write::{SaveExpect, StoreWrite, StoreWriteEnd};
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
@@ -59,6 +60,8 @@ pub enum PortSaveMsg {
         end: Box<ProjectSaveEnd>,
         asked_by: Subject,
     },
+    /// The files of a Design Notebook save or command ended.
+    PageEnded(Box<PageSaveEnd>),
 }
 
 impl From<PortSaveMsg> for Message {
@@ -83,7 +86,7 @@ pub(super) enum SaveRoute {
 pub(super) struct StoreSave {
     pub(super) ports: Arc<InstalledPorts>,
     pub(super) admitted: Admitted,
-    key: StoreKey,
+    pub(super) key: StoreKey,
     pub(super) asked_by: Subject,
 }
 
@@ -155,6 +158,7 @@ impl Signex {
         match msg {
             PortSaveMsg::Overdue { path } => store_save_overdue(self, &path),
             PortSaveMsg::ProjectEnded { end, asked_by } => project_save_ended(self, *end, asked_by),
+            PortSaveMsg::PageEnded(end) => page_save_ended(self, *end),
             PortSaveMsg::Ended {
                 done,
                 asked_by,
@@ -256,15 +260,15 @@ fn store_route(
 /// Where a saved file lies: whose folder must be bound for it.
 pub(super) struct SavePlace {
     /// The open project that owns it; `None` for a file of no project.
-    pub project: Option<ProjectId>,
-    pub folder: PathBuf,
+    pub(super) project: Option<ProjectId>,
+    pub(super) folder: PathBuf,
     /// The open sheet the save is of: under a Save As, not the file.
-    pub sheet: PathBuf,
-    pub is_save_as: bool,
+    pub(super) sheet: PathBuf,
+    pub(super) is_save_as: bool,
 }
 
 impl SavePlace {
-    fn of(app: &Signex, path: &Path, save_as_from: Option<&Path>) -> Self {
+    pub(super) fn of(app: &Signex, path: &Path, save_as_from: Option<&Path>) -> Self {
         let docs = &app.document_state;
         // A project file is its own project's, whatever shares its folder.
         let owner = (docs.projects.iter().find(|project| project.path == path))
@@ -571,6 +575,9 @@ fn begin_again(
 ) -> Result<Task<Message>> {
     if is_project_path(&path) {
         return app.begin_project_save_at(&path, asked_by);
+    }
+    if is_page_path(&path) {
+        return begin_page_save_asked(app, &path, asked_by);
     }
     match queued_before {
         Some(before) => app.begin_schematic_save_queued(path, asked_by, before),

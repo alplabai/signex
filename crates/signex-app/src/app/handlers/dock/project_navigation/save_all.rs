@@ -240,18 +240,17 @@ fn begin_held_path_save(
     if app.document_state.output_jobs.contains_key(path) {
         return Ok(Some(app.write_output_job_draft(path, None)));
     }
+    let asked_by = app.subject_of(&app.agent.origin);
     if app.notebook_at_path(path).is_some() {
-        return app.begin_notebook_save_at(path).map(Some);
+        return app.begin_notebook_save_at(path, asked_by).map(Some);
     }
     if app.generated_report_at(path).is_some() {
-        return app.begin_generated_report_save_at(path).map(Some);
+        return app.begin_generated_report_save_at(path, asked_by).map(Some);
     }
     match app.document_state.document_key_for_path(path) {
-        Some(DocumentKey::Schematic(_)) => {
-            let asked_by = app.subject_of(&app.agent.origin);
-            app.begin_schematic_save_asked(path.to_path_buf(), asked_by)
-                .map(Some)
-        }
+        Some(DocumentKey::Schematic(_)) => app
+            .begin_schematic_save_asked(path.to_path_buf(), asked_by)
+            .map(Some),
         Some(DocumentKey::Symbol(_) | DocumentKey::Footprint(_)) => {
             app.save_primitive_tab_at(path).map(Some)
         }
