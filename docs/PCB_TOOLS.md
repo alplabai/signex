@@ -2248,7 +2248,7 @@ between pads (free pads #2373 included), tracks, free copper arcs and vias,
 each at its size on the layer (#2401), as the design rule check measures it,
 so the result adds
 no clearance or short finding. Fills, Solid Regions and teardrops of other
-nets are kept clear too, though the check does not look at them; pours are
+nets are kept clear too; pours are
 not obstacles, since a pour's fill clears new copper of other nets. Two
 items on no net count as different nets here, the safe side. A board setup
 clearance the geometry cannot hold refuses the copper tools (stitching,

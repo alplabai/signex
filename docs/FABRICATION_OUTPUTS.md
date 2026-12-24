@@ -180,7 +180,11 @@ a pad's flash on a mask or paste image is `Other,PadOpening`.
 - Zone copper is regions with their holes cleared (`%LPC*%`), largest first
   so a fill inside another's hole is drawn after the clear. The regions of
   one net on one layer are merged first, so a hole of one that a same-net
-  region covers is copper, not cleared. Generate builds
+  region covers is copper, not cleared. A lone region, and each region of
+  no net on its own, is normalised the same way (#4155): a self-crossing
+  outline is written as the outline of all it encloses, the copper the
+  design rule check sees, a region that encloses nothing is not written,
+  and a plain region is written as drawn. Generate builds
   it with `FabExtras::of_board`: each pour's fill as `pcb_geom::zone_fills`
   computes it (#2216), the fill the canvas, the board PDF and the ratsnest
   read, and every other copper zone (Fill, Solid Region) solid. A zone's
