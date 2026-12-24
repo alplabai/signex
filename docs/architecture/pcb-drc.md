@@ -572,8 +572,13 @@ Validate counts it as a warning and passes, and Run DRC's Messages say the
 same line as a warning, whole (`log_worded_warning`, past the 160-byte
 cap), on a clean run too. The DRC panel shows a warning notice for each
 such footprint in the same words (`drc-panel-stale-stock-land`) and no "No
-violations." banner while one is there. A part from the Stock library is
-fixed by ticking its Update PCB row and executing; a part without a library
+violations." banner while one is there; the status bar's DRC popover shows
+one line with their count that points to the DRC panel
+(`board-status-drc-stale-stock-lands`) and no "No violations" line
+(`DrcList` carries the footprints), and the Health Check tab's Design rules
+card is never clean while one is there: when they are the only findings it
+counts them, under the warning icon. A part from the Stock library is fixed
+by ticking its Update PCB row and executing; a part without a library
 reference is replaced by hand; a copy in the user's own library keeps the
 mirrored pads and is redrawn there before the footprint is replaced
 (`docs/STOCK_LIBRARY.md`). A routed board is rerouted after the
@@ -583,7 +588,10 @@ replacement and checked again. The three texts share one catalog entry,
 The fabrication outputs (`signex_output::fab::build_files`: File ▸
 Fabrication Outputs, an Export Job, `signex-batch outjob`) still write
 every file of such a board, and carry a `FabNote::StaleStockLand` for each
-footprint, named on the board itself, not on each panel copy.
+footprint, named on the board itself, not on each panel copy. The note comes
+with every board output, also when only the assembly PDF, the assembly SVG
+or the STEP model is asked for. An Export Job's Messages line of a note is
+kept whole (`log_worded_warning`), as Run DRC's is.
 
 ## Not checked yet
 
