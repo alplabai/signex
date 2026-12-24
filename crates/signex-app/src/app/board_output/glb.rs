@@ -50,8 +50,12 @@ pub struct BoardGlbBuilt {
     /// Board sketch pockets not cut.
     pub pockets_left_out: usize,
     /// The parts' models that could not be read, each drawn as its plain
-    /// body: the source as text, and why.
+    /// body: the source as text, and why. Either may hold a local path, so
+    /// only the answer words them.
     pub unread_models: Vec<(String, String)>,
+    /// The parts of each of `unread_models`, in the same order, by
+    /// designator: what the file names them by.
+    pub unread_model_parts: Vec<String>,
     /// The footprints with no part in the file (their placement could not
     /// be read, or their model holds no triangles), by name.
     pub left_out: Vec<String>,
@@ -61,8 +65,9 @@ pub struct BoardGlbBuilt {
     /// Whether the board body is the box round the copper, the board having
     /// no outline.
     pub outline_from_copper: bool,
-    /// What the file warns of: written into its `asset.extras` and the
-    /// command's answer alike.
+    /// What the command's answer warns of, the full reasons given. The
+    /// file's `asset.extras` holds its own wording of the same warnings
+    /// (`glb_file_warnings`), which never holds a local path.
     pub warnings: Vec<String>,
 }
 
@@ -243,10 +248,36 @@ fn refuse_run(
 const NO_OUTLINE: &str =
     "glTF export: the board has no outline, so its body is a box 1 mm round the copper";
 
-/// What a made glTF file warns of: a board body made up from the copper
-/// extent, holes and pockets left out, copper zones with no copper, models
-/// not read, footprints with no part. Worded in `i18n`.
+/// What the command's answer warns of: a board body made up from the
+/// copper extent, holes and pockets left out, copper zones with no copper,
+/// models not read (their source and why), footprints with no part. Worded
+/// in `i18n`.
 pub(super) fn glb_warnings(i18n: &I18n, built: &BoardGlbBuilt) -> Vec<String> {
+    let mut unread = Vec::new();
+    for (source, why) in &built.unread_models {
+        unread.push(format!(
+            "glTF export: the model of {source} could not be read ({why}); its plain body is used"
+        ));
+    }
+    worded_warnings(i18n, built, unread)
+}
+
+/// The same warnings as the file records them in `asset.extras`: a model
+/// not read is named by its parts' designators alone, as its source and
+/// reason may hold a local path. Never a local path.
+pub(super) fn glb_file_warnings(i18n: &I18n, built: &BoardGlbBuilt) -> Vec<String> {
+    let mut unread = Vec::new();
+    for parts in &built.unread_model_parts {
+        unread.push(format!(
+            "glTF export: the model of {parts} could not be read; its plain body is used"
+        ));
+    }
+    worded_warnings(i18n, built, unread)
+}
+
+/// The warnings of `built`, with `unread` as the lines of the models not
+/// read.
+fn worded_warnings(i18n: &I18n, built: &BoardGlbBuilt, unread: Vec<String>) -> Vec<String> {
     let mut warnings = Vec::new();
     if built.outline_from_copper {
         warnings.push(NO_OUTLINE.to_owned());
@@ -265,11 +296,7 @@ pub(super) fn glb_warnings(i18n: &I18n, built: &BoardGlbBuilt) -> Vec<String> {
     for missing in &built.missing_copper {
         warnings.push(missing_copper_warning(i18n, missing));
     }
-    for (source, why) in &built.unread_models {
-        warnings.push(format!(
-            "glTF export: the model of {source} could not be read ({why}); its plain body is used"
-        ));
-    }
+    warnings.extend(unread);
     for name in &built.left_out {
         warnings.push(format!(
             "glTF export: {name} is left out, as its placement could not be read or its model holds no triangles"
@@ -382,6 +409,7 @@ fn make_board_glb(job: GlbJob) -> Result<BoardGlbBuilt, GlbFailure> {
         parts: scene.parts.len(),
         dropped_holes: scene.dropped_holes,
         pockets_left_out: scene.pockets_left_out,
+        unread_model_parts: unread_model_parts(&job.board, &read.failures),
         unread_models: read.failures,
         left_out: left_out_parts(&job.board, &scene),
         missing_copper: scene.missing_copper.clone(),
@@ -389,6 +417,7 @@ fn make_board_glb(job: GlbJob) -> Result<BoardGlbBuilt, GlbFailure> {
         warnings: Vec::new(),
     };
     built.warnings = glb_warnings(&job.i18n, &built);
+    let file_warnings = glb_file_warnings(&job.i18n, &built);
     let glb = board_glb(&BoardGlbInput {
         scene: &scene,
         name: &job.name,
@@ -396,7 +425,7 @@ fn make_board_glb(job: GlbJob) -> Result<BoardGlbBuilt, GlbFailure> {
         limits: GlbLimits {
             variant: variant.as_deref(),
             vias: job.include_vias,
-            warnings: &built.warnings,
+            warnings: &file_warnings,
         },
     })
     .map_err(|e| GlbFailure::Build(e.to_string()))?;
@@ -414,5 +443,28 @@ fn left_out_parts(board: &PcbBoard, scene: &BoardScene3d) -> Vec<String> {
         .enumerate()
         .filter(|(_, footprint)| scene.part(footprint.uuid).is_none())
         .map(|(n, footprint)| part_name(footprint, n))
+        .collect()
+}
+
+/// The parts of `board` whose model is each of `failures`, by designator
+/// as the file names its parts, joined by commas. Only the source is
+/// matched; neither it nor the reason reaches the result.
+fn unread_model_parts(board: &PcbBoard, failures: &[(String, String)]) -> Vec<String> {
+    failures
+        .iter()
+        .map(|(source, _)| {
+            let parts: Vec<String> = (board.footprints.iter().enumerate())
+                .filter(|(_, footprint)| {
+                    let from = footprint.library_ref.as_ref().map(ToString::to_string);
+                    from.as_deref() == Some(source.as_str())
+                })
+                .map(|(n, footprint)| part_name(footprint, n))
+                .collect();
+            if parts.is_empty() {
+                "a library footprint".to_owned()
+            } else {
+                parts.join(", ")
+            }
+        })
         .collect()
 }

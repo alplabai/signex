@@ -295,7 +295,7 @@ pub fn build_board_scene(input: &Board3dInput<'_>) -> BoardScene3d {
     let mut out = BoardScene3d {
         thickness_mm: thickness,
         inner_copper: heights.inner_per_side(),
-        missing_copper: missing_copper::missing_copper(board, &fills),
+        missing_copper: missing_copper::missing_copper(board, &fills, &heights.copper_layers()),
         ..BoardScene3d::default()
     };
     let (slab, openings) = copper::append_board_slab(

@@ -233,7 +233,8 @@ fn every_vertex_is_drawn_in_a_material() {
     }
 }
 
-fn four_layers() -> LayerStack {
+/// A stack of four copper layers: top, Inner1, Inner2 and bottom.
+pub(super) fn four_layers() -> LayerStack {
     let copper = |layer: &str| StackLayer {
         layer: layer.into(),
         ..StackLayer::new(StackLayerKind::Signal)

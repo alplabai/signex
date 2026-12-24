@@ -102,6 +102,34 @@ fn a_board_whose_zones_all_hold_copper_names_none() {
     assert_eq!(scene_of(&board).missing_copper, Vec::new());
 }
 
+/// A zone on a copper layer the board's stack does not hold is not drawn,
+/// so not named; once the stack holds that layer, it is named with the
+/// layer and its number.
+#[test]
+fn a_zone_on_a_copper_layer_the_scene_does_not_draw_is_not_named() {
+    let mut board = board();
+    let unfilled = json!({ "fill_type": "pour", "unfilled": true });
+    board.zones = vec![zone(46, "Inner1Copper", unfilled)];
+    assert_eq!(
+        scene_of(&board).missing_copper,
+        Vec::new(),
+        "two copper layers: Inner1 is not drawn"
+    );
+    board.stackup = Some(super::layer_stack::four_layers());
+    let copper = (board.zones[0].pcb_layer())
+        .and_then(|layer| layer.copper())
+        .expect("a copper layer");
+    assert_eq!(
+        scene_of(&board).missing_copper,
+        vec![MissingCopper {
+            zone: Uuid::from_u128(46),
+            copper,
+            number: board.copper_order().number(copper),
+            why: CopperLeftOut::NotFilled,
+        }]
+    );
+}
+
 /// The slab is the box round the copper only when the board has no
 /// outline and has copper to frame.
 #[test]

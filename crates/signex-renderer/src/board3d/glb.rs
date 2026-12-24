@@ -51,7 +51,8 @@ pub struct GlbLimits<'a> {
     /// Whether the via drills are cut into the laminate; the via copper is
     /// drawn either way.
     pub vias: bool,
-    /// What the export warns of, as its answer words it.
+    /// What the export warns of, as the file words it: the caller's own
+    /// wording for the file, which holds no local path. Written as given.
     pub warnings: &'a [String],
 }
 

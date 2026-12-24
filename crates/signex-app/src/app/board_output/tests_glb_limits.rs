@@ -1,12 +1,18 @@
 //! `export_board_glb` says what it leaves out: a copper zone with no copper
 //! in the file, a board body made up from the copper extent, and the file's
-//! own record of its limits.
+//! own record of its limits, which never holds a local path.
+
+use std::collections::HashMap;
+use std::path::Path;
 
 use serde_json::{Value, json};
+use signex_types::part::FootprintSourceRef;
 use signex_types::pcb::{PcbBoard, Zone};
+use uuid::Uuid;
 
 use super::tests::{app_with_board, app_with_pcb, board};
 use super::tests_glb::{export, glb_json, node, warnings_of};
+use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
 
 /// A zone `n` on `layer` over (5, 5)..(15, 15) mm, net 1, with the fields
 /// of `extra` set over it.
@@ -150,4 +156,88 @@ fn the_file_records_its_variant_vias_shapes_and_warnings() {
     let extras = &glb_json(&file)["asset"]["extras"];
     assert_eq!(extras["vias"], false, "{extras}");
     assert_eq!(extras["warnings"], json!([]), "{extras}");
+}
+
+/// The library `id` open in `app` at `file`.
+fn open_library(app: &mut crate::app::Signex, id: Uuid, file: &Path) {
+    app.library.open_libraries.push(OpenLibrary {
+        root: file.to_path_buf(),
+        display_name: "broken".into(),
+        library_id: id,
+        tables: HashMap::new(),
+        cached_components: Vec::new(),
+        cached_symbols: Vec::new(),
+        cached_footprints: Vec::new(),
+        cached_sims: Vec::new(),
+        cached_classes: Vec::new(),
+        observed_stamp: None,
+        dangling: Default::default(),
+        pricing: HashMap::new(),
+        alternate_supply: Default::default(),
+        own_edit_stamp: None,
+        display: LibraryDisplaySettings::default(),
+        provenance: Default::default(),
+    });
+}
+
+/// `dir` in each form a file could hold it in: as given and canonical, each
+/// as it is and JSON-escaped (a Windows backslash doubled).
+fn path_forms(dir: &Path) -> Vec<String> {
+    let mut forms = vec![dir.display().to_string()];
+    if let Ok(canonical) = std::fs::canonicalize(dir) {
+        forms.push(canonical.display().to_string());
+    }
+    let escaped: Vec<String> = (forms.iter())
+        .map(|form| {
+            let quoted = serde_json::to_string(form).expect("a JSON string");
+            quoted.trim_matches('"').to_owned()
+        })
+        .collect();
+    forms.extend(escaped);
+    forms
+}
+
+/// A library that is open but does not read: the answer gives the reason,
+/// which names the library's file; the file names the part alone, and its
+/// bytes hold the temp folder's path in no form.
+#[test]
+fn the_file_holds_no_local_path_where_the_answer_gives_the_reason() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = Uuid::from_u128(0x4251);
+    let mut pcb = board();
+    let r1 = (pcb.footprints.iter_mut())
+        .find(|f| f.reference == "R1")
+        .expect("the fixture part");
+    r1.library_ref = Some(FootprintSourceRef {
+        library,
+        footprint: Uuid::from_u128(0x4252),
+        version: "1".into(),
+    });
+    let (mut app, board) = app_with_pcb(dir.path(), pcb);
+    let folder = dir.path().join("broken");
+    std::fs::create_dir_all(&folder).unwrap();
+    let library_file = folder.join("broken.snxlib");
+    std::fs::write(&library_file, "not a library\n").unwrap();
+    open_library(&mut app, library, &library_file);
+    let file = dir.path().join("private.glb");
+    let answer = export(&mut app, &board, &file, &[]);
+
+    let warnings = warnings_of(&answer);
+    let unread: Vec<&String> = (warnings.iter())
+        .filter(|w| w.contains("could not be read"))
+        .collect();
+    assert_eq!(unread.len(), 1, "{warnings:?}");
+    assert!(
+        unread[0].contains("broken.snxlib"),
+        "the answer gives the reason: {warnings:?}"
+    );
+    let bytes = std::fs::read(&file).expect("the file was written");
+    for form in path_forms(dir.path()) {
+        let held = bytes.windows(form.len()).any(|w| w == form.as_bytes());
+        assert!(!held, "the file holds {form}");
+    }
+    assert_eq!(
+        glb_json(&file)["asset"]["extras"]["warnings"],
+        json!(["glTF export: the model of R1 could not be read; its plain body is used"])
+    );
 }

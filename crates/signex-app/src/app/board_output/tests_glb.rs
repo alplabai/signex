@@ -536,6 +536,7 @@ fn warnings_name_holes_pockets_models_and_parts_left_out() {
         dropped_holes: 2,
         pockets_left_out: 1,
         unread_models: vec![("lib:fp@1".to_owned(), "not found".to_owned())],
+        unread_model_parts: vec!["R4, R5".to_owned()],
         left_out: vec!["U7".to_owned()],
         missing_copper: Vec::new(),
         outline_from_copper: false,
@@ -546,6 +547,15 @@ fn warnings_name_holes_pockets_models_and_parts_left_out() {
     assert!(warnings[0].contains("2 hole(s)"), "{warnings:?}");
     assert!(warnings[2].contains("lib:fp@1") && warnings[2].contains("not found"));
     assert!(warnings[3].contains("U7 is left out"), "{warnings:?}");
+    let in_file = super::glb::glb_file_warnings(&app.ui_state.i18n, &built);
+    assert_eq!(in_file.len(), 4, "{in_file:?}");
+    assert_eq!(
+        in_file[2],
+        "glTF export: the model of R4, R5 could not be read; its plain body is used"
+    );
+    for (n, line) in in_file.iter().enumerate().filter(|(n, _)| *n != 2) {
+        assert_eq!(*line, warnings[n], "the other lines are the answer's");
+    }
 }
 
 /// How tall the part `name` is in the file: its mesh's extent along the

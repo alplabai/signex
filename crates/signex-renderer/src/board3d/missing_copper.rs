@@ -32,14 +32,19 @@ pub struct MissingCopper {
 }
 
 /// The copper zones of `board` with no copper in the scene, in board order,
-/// their pours' fills `fills`. A shelved pour holds none on purpose and is
-/// not listed; neither is a rule area or keepout.
-pub(super) fn missing_copper(board: &PcbBoard, fills: &ZoneFills) -> Vec<MissingCopper> {
+/// their pours' fills `fills`, on the copper layers the scene draws
+/// (`drawn`). A shelved pour holds none on purpose and is not listed;
+/// neither is a rule area or keepout, nor a zone on a layer not drawn.
+pub(super) fn missing_copper(
+    board: &PcbBoard,
+    fills: &ZoneFills,
+    drawn: &[CopperLayer],
+) -> Vec<MissingCopper> {
     let order = board.copper_order();
     (board.zones.iter().enumerate())
         .filter_map(|(index, zone)| {
             let copper = zone.pcb_layer()?.copper()?;
-            if zone.is_rule_area() {
+            if zone.is_rule_area() || !drawn.contains(&copper) {
                 return None;
             }
             let why = if zone.is_pour() {

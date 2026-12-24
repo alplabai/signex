@@ -344,7 +344,8 @@ changes nothing. It has no menu item yet.
   (#4211). The file is still written; `warnings` names each such zone by
   its id and its layer's stack name (`L1 (Top)`, #2569), with the pour's
   reason, as the fabrication outputs name them. A shelved pour holds no
-  copper on purpose and is not named.
+  copper on purpose and is not named, nor is a zone on a copper layer the
+  board's stack does not hold, since the scene draws no such layer.
 - **Nodes**: one root node named by the board file's stem. Its children are
   a node `PCB` and one node per part. `PCB` has one child node per board
   layer, each with its own mesh and material(s), in drawing order:
@@ -360,12 +361,12 @@ changes nothing. It has no menu item yet.
   to the footprint's uuid, `extras.fitted` to whether the active variant
   fits it, and `extras.shape` to what its body is: `model` (its library
   model), `body` (its library 3D Body) or `placeholder` (the box over its
-  pads, no model or 3D Body read). A footprint whose placement cannot be read (a position or
-  rotation that is not a number) or whose model holds no triangles has no
-  part and no node; the answer's `warnings` names it. A part node has no
-  transform: its triangles are in board coordinates, already turned,
-  mirrored and stood on its face. A viewer's hit test on a node therefore
-  tells a part from the bare board and names the footprint.
+  pads, no model or 3D Body read). A footprint whose placement cannot be
+  read (a position or rotation that is not a number) or whose model holds
+  no triangles has no part and no node; the answer's `warnings` names it.
+  A part node has no transform: its triangles are in board coordinates,
+  already turned, mirrored and stood on its face. A viewer's hit test on a
+  node therefore tells a part from the bare board and names the footprint.
 - **Not-fitted parts**: the file follows the project's active variant,
   decided from the project's sheets in the same order the board view uses
   (see "Not-fitted parts" above): the part on the open sheets, else the
@@ -418,9 +419,14 @@ changes nothing. It has no menu item yet.
   holding only the file knows them. `asset.extras` holds `variant` (the
   variant whose fits the parts follow; `null` for a board in no project),
   `vias` (`true` when the via drills are cut, `false` when only the via
-  copper is drawn) and `warnings` (the answer's warnings, word for word).
-  Each part node's `extras.shape` says whether it is a placeholder or a
-  model (see "Nodes").
+  copper is drawn) and `warnings`: the answer's warnings, in the same
+  order, worded for the file. The file never holds a local path. Most
+  lines are the answer's own; a model that could not be read is named by
+  the designators of its parts alone ("the model of R1 could not be read;
+  its plain body is used"), with no source and no reason, since those may
+  hold a local path. The answer keeps the full reason. Each part node's
+  `extras.shape` says whether it is a placeholder or a model (see
+  "Nodes").
 - **Not yet**: an output job or Fabrication Outputs row for the file.
 - **Where it is written**: `signex_renderer::board3d::board_glb` turns the
   scene into bytes (no IO); the app builds the scene and the file off the UI

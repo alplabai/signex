@@ -208,11 +208,14 @@ fn a_library_3d_body_is_written_as_its_outline() {
 }
 
 /// `asset.extras` records the variant, whether the via drills are cut and
-/// the warnings; each part node records whether it is a placeholder.
+/// the warnings, a quote, a backslash, a line break and a non-ASCII letter
+/// read back as written; each part node records whether it is a
+/// placeholder.
 #[test]
 fn the_file_records_its_limits() {
     let scene = scene_of(&board());
-    let warnings = vec!["one".to_owned(), "two".to_owned()];
+    let escaped = "a \"quoted\" name, a back\\slash,\na second line, Größe";
+    let warnings = vec!["one".to_owned(), "two".to_owned(), escaped.to_owned()];
     let not_fitted = BTreeSet::new();
     let file = board_glb(&BoardGlbInput {
         scene: &scene,
@@ -229,7 +232,8 @@ fn the_file_records_its_limits() {
     let extras = &glb.json["asset"]["extras"];
     assert_eq!(extras["variant"], "Lite", "{extras}");
     assert_eq!(extras["vias"], true, "{extras}");
-    assert_eq!(extras["warnings"], serde_json::json!(["one", "two"]));
+    assert_eq!(extras["warnings"], serde_json::json!(["one", "two", escaped]));
+    assert_eq!(extras["warnings"][2].as_str(), Some(escaped), "{extras}");
     for name in ["Part 1", "Part 2"] {
         assert_eq!(glb.node(name)["extras"]["shape"], "placeholder", "{name}");
     }

@@ -4569,8 +4569,12 @@ export_board_glb document=<board> path=<file.glb> [overwrite=true] [vias=true|fa
   could not be read (those parts are plain bodies), and the footprints with
   no part because their placement could not be read.
 - The `.glb` file records its own limits: `asset.extras` holds `variant`
-  (`null` for a board in no project), `vias` and the same `warnings`, and
-  each part node's `extras.shape` is `model`, `body` or `placeholder`.
+  (`null` for a board in no project), `vias` and `warnings`, and each part
+  node's `extras.shape` is `model`, `body` or `placeholder`. The file's
+  `warnings` are the answer's, in the same order, worded for the file: it
+  never holds a local path. A model that could not be read is named there
+  by its parts' designators alone, with no source or reason; the answer
+  keeps the full reason.
 
 ## Fabrication outputs
 
