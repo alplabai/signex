@@ -20,7 +20,7 @@ use crate::free::arc_shapes;
 use crate::index::track_shape;
 use crate::pocket_copper::pocket_copper;
 use crate::rect::RectNm;
-use crate::region::{Polygon, chord_sag, offset};
+use crate::region::{Polygon, chord_sag, offset, twice_signed_area};
 use crate::shape::Shape;
 use crate::units::PointNm;
 
@@ -52,6 +52,31 @@ pub(super) struct GrownFills {
     done: RefCell<HashMap<i64, GrownRings>>,
 }
 
+/// Mean width, in nm, up to which an opening is a remnant of rounding.
+const REMNANT_NM: f64 = 4.0;
+
+/// Whether `ring` is a hair the polygon library leaves along the edge of a
+/// ring with corners a few nm apart when it offsets it. As an opening in the
+/// cleared area it would let a pour touch the copper it keeps clear of;
+/// closed, it only keeps the pour away.
+fn is_remnant(ring: &[PointNm]) -> bool {
+    let round: f64 = (ring.iter().zip(ring.iter().cycle().skip(1)))
+        .map(|(a, b)| ((b.x - a.x) as f64).hypot((b.y - a.y) as f64))
+        .sum();
+    twice_signed_area(ring).unsigned_abs() as f64 <= REMNANT_NM * round
+}
+
+/// `areas` less every ring that [`is_remnant`].
+pub(super) fn without_remnants(areas: Vec<Polygon>) -> Vec<Polygon> {
+    (areas.into_iter())
+        .filter(|area| !is_remnant(&area.outer))
+        .map(|mut area| {
+            area.holes.retain(|hole| !is_remnant(hole));
+            area
+        })
+        .collect()
+}
+
 /// The areas grown by one distance, by the ring each was grown from.
 type GrownRings = HashMap<Vec<PointNm>, Vec<Polygon>>;
 
@@ -64,6 +89,7 @@ impl GrownFills {
             return grown.clone();
         }
         let grown = offset(&[Polygon::new(ring.to_vec(), Vec::new())], by);
+        let grown = without_remnants(grown);
         rings.insert(ring.to_vec(), grown.clone());
         grown
     }
@@ -275,3 +301,7 @@ impl Obstacles<'_> {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "clearance_tests.rs"]
+mod clearance_tests;

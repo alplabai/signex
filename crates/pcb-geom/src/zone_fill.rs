@@ -193,7 +193,7 @@ pub fn zone_fills(board: &PcbBoard) -> ZoneFills {
 /// rings in the order the polygon library gives and not the one a refill
 /// needs (#4139), so an unchanged board is written with the bytes it had.
 pub fn zone_fills_for_output(board: &PcbBoard) -> ZoneFills {
-    FillPlan::new(board).as_made().fill_here()
+    FillPlan::new(board).left_as_made().fill_here()
 }
 
 /// The fills of the pours of `nets` (#3498), each as [`zone_fills`] gives

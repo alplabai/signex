@@ -414,6 +414,17 @@ gives, up to the rounding named below. Two parts are taken from the earlier chec
   it (once in 19,200 random edits, never on the corpus boards). A gap measured
   to such a corner differs by as much, so a finding exactly at its limit could
   then come or go.
+
+  A pour is cut by the pours filled before it, each grown by the clearance.
+  They grow ring by ring, and a ring the edit left alone is not grown again.
+  A rounded corner is cut into 64 points a turn, so a grown edge lies between
+  the clearance and the clearance plus its chord sag, 2 nm of margin and the
+  library's rounding: at most 0.13 % past a clearance of 0.1 mm or more
+  (0.25 µm at 0.2 mm). Within that band the edge can sit elsewhere than when
+  the pour is grown whole, so an exported pour edge can too. It never comes
+  nearer than the clearance. `zone_fill/clearance_tests.rs` measures both
+  edge to edge, without the polygon library. The check in full and the
+  exports work the copper out the same way.
 - **Shorts and clearance between copper.** An item is changed when its net,
   layers or shape differ, or only one of the boards has it. A finding of two
   unchanged items is kept; every pair with a changed item is measured again.

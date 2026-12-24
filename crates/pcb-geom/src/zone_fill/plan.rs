@@ -105,7 +105,7 @@ impl<'a> FillPlan<'a> {
 
     /// The plan with each fill's rings left in the order the polygon library
     /// gives.
-    pub(super) fn as_made(self) -> Self {
+    pub(super) fn left_as_made(self) -> Self {
         Self {
             as_made: true,
             ..self

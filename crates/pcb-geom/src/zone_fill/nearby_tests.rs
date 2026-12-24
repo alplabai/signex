@@ -9,7 +9,7 @@ use signex_types::zone_pour_shape::PourFillMode;
 use super::*;
 use crate::region::offset;
 use crate::tool_fixture::{empty_board, pad_part, track, zone};
-use crate::zone_fill::obstacles::GrownFills;
+use crate::zone_fill::obstacles::{GrownFills, without_remnants};
 use crate::zone_fill::{PourRun, board_area};
 
 /// A 40 mm pour of net 1 with 64 pads in it, every fourth of its own net.
@@ -83,7 +83,8 @@ fn a_track_that_parts_the_pour_is_filled_near_it() {
     both_ways(&board, &after);
 }
 
-/// Growing a fill ring by ring is growing it whole.
+/// Growing this fill ring by ring is growing it whole. On other fills a
+/// rounded corner can differ within its chord sag (`clearance_tests`).
 #[test]
 fn a_fill_grown_ring_by_ring_is_the_fill_grown_whole() {
     let board = plane();
@@ -99,7 +100,8 @@ fn a_fill_grown_ring_by_ring_is_the_fill_grown_whole() {
     let by_ring = (pieces.iter())
         .flat_map(|piece| grown.piece(piece, by, &everywhere))
         .collect();
-    assert_eq!(ordered(by_ring), ordered(offset(pieces, by)));
+    let whole = without_remnants(offset(pieces, by));
+    assert_eq!(ordered(by_ring), ordered(whole));
 }
 
 /// A second pour fills after the plane and keeps clear of its fill: a part
