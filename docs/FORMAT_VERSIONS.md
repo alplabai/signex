@@ -393,17 +393,20 @@ model, but the editor's attach flow is not wired yet. Boards never embed models;
 their library reference. `signex-cli library textconv` prints a file with
 each `data` block summarised, for diffs (`docs/CLI.md`).
 
-How a model reads depends on its bytes first, then on the footprint's
-attached file name (`step_attachment.filename`), not on where its bytes
-are. Text that starts with `ISO-10303-21` reads STEP and text that starts
-with `#VRML` reads VRML, whatever the name, after an optional UTF-8 byte
-order mark and white space. Text with neither header reads by its name: a
-`.wrl` or `.vrml` name reads VRML, any other name STEP. A model that gives
-no triangles (a VRML of only primitives, `Inline` or `PROTO` instances) is
-refused with its reason, like one that does not parse. An embedded model
-and a `step/<hash>.step` file follow the one rule
-(`signex_3d_model_importer::model_text`), with the same size cap, so a save
-that embeds a `step/` file reads the same model as before.
+An embedded model reads by its bytes first, then by the footprint's
+attached file name (`step_attachment.filename`;
+`signex_3d_model_importer::model_text`). Text that starts with
+`ISO-10303-21` reads STEP and text that starts with `#VRML` reads VRML,
+whatever the name, after an optional UTF-8 byte order mark and white space.
+Text with neither header reads by its name: a `.wrl` or `.vrml` name reads
+VRML, any other name STEP. An embedded model that gives no triangles (a
+VRML of only primitives, `Inline` or `PROTO` instances) is refused with its
+reason, like one that does not parse. A `step/<hash>.step` side file is
+read by its attached name alone, as before: a `.wrl` or `.vrml` name reads
+VRML, any other STEP. A side file whose name and content disagree reads by
+its name; once a save embeds it, by its content. A `.wrl` side file that
+reads, with or without a `#VRML` header or byte order mark, reads the same
+model once a save embeds it.
 
 ## Wire format of `.snxsch` and `.snxpcb`
 

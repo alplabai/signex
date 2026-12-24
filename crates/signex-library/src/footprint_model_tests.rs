@@ -142,15 +142,14 @@ fn height_of(model: &AttachedModel) -> f64 {
     }
 }
 
-/// A `.wrl` side file reads as VRML; a save through the library embeds it
-/// in the footprint file, and from then on it reads the same meshes,
-/// colours and height from there.
-#[test]
-fn a_side_file_vrml_model_reads_the_same_after_a_save_embeds_it() {
+/// A `.wrl` side file of `bytes` reads as VRML, both shapes; a save
+/// through the library embeds it in the footprint file, and from then on it
+/// reads the same meshes, colours and height from there.
+fn assert_side_wrl_reads_the_same_after_a_save(bytes: &[u8], id: u128) {
     let dir = tempfile::tempdir().unwrap();
-    let file = side_file_footprint("part.wrl", TWO_SHAPE_WRL.as_bytes());
-    let (lib, source) = library_with(dir.path(), "L", Uuid::from_u128(11), &file);
-    write_side_file(&lib, TWO_SHAPE_WRL.as_bytes());
+    let file = side_file_footprint("part.wrl", bytes);
+    let (lib, source) = library_with(dir.path(), "L", Uuid::from_u128(id), &file);
+    write_side_file(&lib, bytes);
     let before = the_model(&source, &lib);
     assert_eq!(before.meshes.len(), 2);
     assert_eq!(before.meshes[1].color, [0.8, 0.6, 0.0, 1.0]);
@@ -160,15 +159,34 @@ fn a_side_file_vrml_model_reads_the_same_after_a_save_embeds_it() {
     footprint.description = "edited".into();
     adapter.save_footprint(footprint, "edit").expect("save");
     let saved = adapter.read_footprint_file(source.footprint).unwrap();
-    assert!(
-        saved.step_model(&saved.footprints[0]).unwrap().is_some(),
-        "the save embedded the model"
-    );
+    let embedded = saved.step_model(&saved.footprints[0]).unwrap();
+    assert_eq!(embedded.as_deref(), Some(bytes), "the save embedded it");
     std::fs::remove_dir_all(lib.parent().unwrap().join("step")).unwrap();
 
     let after = the_model(&source, &lib);
     assert_eq!(after, before, "meshes, colours and placement");
     assert_eq!(height_of(&after), height_of(&before));
+}
+
+#[test]
+fn a_side_file_vrml_model_reads_the_same_after_a_save_embeds_it() {
+    assert_side_wrl_reads_the_same_after_a_save(TWO_SHAPE_WRL.as_bytes(), 11);
+}
+
+/// With no `#VRML` header the embedded copy reads by its `.wrl` name, as
+/// the side file does.
+#[test]
+fn a_headerless_side_file_vrml_model_reads_the_same_after_a_save_embeds_it() {
+    let headerless = TWO_SHAPE_WRL.strip_prefix("#VRML V2.0 utf8\n").unwrap();
+    assert_side_wrl_reads_the_same_after_a_save(headerless.as_bytes(), 16);
+}
+
+/// A byte order mark before the header: the side file reads it as a stray
+/// word, the embedded copy drops it; both give the same shapes.
+#[test]
+fn a_side_file_vrml_model_with_a_byte_order_mark_reads_the_same_after_a_save_embeds_it() {
+    let marked = format!("\u{feff}{TWO_SHAPE_WRL}");
+    assert_side_wrl_reads_the_same_after_a_save(marked.as_bytes(), 17);
 }
 
 /// An embedded STEP reads as it always has: the meshes the STEP parser
@@ -306,16 +324,6 @@ fn an_embedded_vrml_model_with_no_geometry_is_a_failure_with_its_reason() {
     let uuid = file.footprints[0].uuid;
     file.attach_step_model(uuid, "box.wrl", BOX_ONLY_WRL.as_bytes());
     let (lib, source) = library_with(dir.path(), "L", Uuid::from_u128(14), &file);
-    assert_eq!(the_failure(&source, &lib), NO_GEOMETRY);
-}
-
-/// A `.wrl` side file that gives no triangles fails the same way.
-#[test]
-fn a_side_file_vrml_model_with_no_geometry_is_a_failure_with_its_reason() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = side_file_footprint("box.wrl", BOX_ONLY_WRL.as_bytes());
-    let (lib, source) = library_with(dir.path(), "L", Uuid::from_u128(15), &file);
-    write_side_file(&lib, BOX_ONLY_WRL.as_bytes());
     assert_eq!(the_failure(&source, &lib), NO_GEOMETRY);
 }
 
