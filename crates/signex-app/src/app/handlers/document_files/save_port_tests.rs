@@ -521,28 +521,24 @@ fn a_save_asked_while_the_bind_runs_waits_for_it() {
     assert!(!s.is_dirty());
 }
 
-/// A sink save of the sheet (Save All, an agent's save) lands while a
-/// Ctrl+S waits for the file: our own write is no outside change, so the
-/// Ctrl+S lands its bytes with no "changed on disk" card.
+/// A Save All's write of the sheet lands while a Ctrl+S waits for the file:
+/// our own write is no outside change, so the Ctrl+S lands its bytes with no
+/// "changed on disk" card.
 #[test]
-fn a_ctrl_s_behind_our_own_sink_save_lands_without_a_card() {
+fn a_ctrl_s_behind_a_save_all_lands_without_a_card() {
     let mut s = scene();
     edit(&mut s.app, &s.sheet, 1);
-    let sink = (s.app.begin_schematic_save(s.sheet.clone(), None)).expect("a sink save");
+    let paths = [s.sheet.clone()];
+    let next = crate::app::contracts::SaveAllNext::Nothing;
+    let save_all = s.app.begin_save_all("Save All", &paths, &[], next);
     edit(&mut s.app, &s.sheet, 2);
     let last = encoded(&s.app, &s.sheet);
-    let store = ctrl_s(&mut s.app);
-    // The sink write lands first; its completion is handled after.
-    let sink_done = crate::persist::run_task::outputs(sink);
-    settle(&mut s.app, store);
-    for message in sink_done {
-        let _ = s.app.update(message);
-    }
+    let behind = ctrl_s(&mut s.app);
+    settle(&mut s.app, Task::batch([save_all, behind]));
 
-    assert_eq!(s.writes(), 1, "the store wrote");
+    assert_eq!(s.writes(), 2, "the Ctrl+S ran after the Save All's write");
     assert_eq!(s.on_disk(), last, "the last bytes are on disk");
-    let saves = &s.app.document_state.document_saves;
-    assert_eq!(saves.failure(&s.sheet), None, "no card");
+    assert_eq!(s.app.document_view.error_notice, None, "no card");
     assert!(!s.is_dirty());
 }
 
@@ -697,7 +693,7 @@ fn a_discarded_sheet_drops_its_waiting_save() {
     settle(&mut s.app, Task::batch([first, queued]));
 
     assert_eq!(s.writes(), 1, "the waiting save did not run");
-    assert!(s.app.document_view.error_notice.is_none(), "no card");
+    assert_eq!(s.app.document_view.error_notice, None, "no card");
     let saves = &s.app.document_state.document_saves;
     assert!(!saves.is_any_saving(), "nothing is left waiting");
 }

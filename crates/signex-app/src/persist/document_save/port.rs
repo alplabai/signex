@@ -17,6 +17,9 @@ use crate::persist::ContentHash;
 /// One save asked: the spelling it was asked under and who asked.
 pub type AskedSave = (PathBuf, Subject);
 
+/// What a store found at a file: its content, `None` when nothing was there.
+pub type SeenVersion = Option<ContentHash>;
+
 /// See the module documentation.
 #[derive(Default)]
 pub(super) struct PortSaves {
@@ -30,7 +33,10 @@ pub(super) struct PortSaves {
     /// the bytes it carried. The next save reads the file first.
     lost: HashMap<String, ContentHash>,
     /// Saves asked while their project's bind runs.
-    after_bind: Vec<AskedSave>,
+    after_bind: Vec<(AskedSave, Option<PathBuf>)>,
+    /// What the last refused save of each file found there, per ledger key:
+    /// what the card's Overwrite may replace (write-ledger.md, B4).
+    seen: HashMap<String, SeenVersion>,
 }
 
 /// How a store write that ended leaves the save queued behind it.
@@ -51,7 +57,10 @@ pub enum QueuedAfter {
 impl DocumentSaves {
     /// A store write of `path` was handed to its worker.
     pub fn store_write_started(&mut self, path: &Path) {
-        self.port.writing.insert(order_key(path), false);
+        let key = order_key(path);
+        // What an earlier refusal found is settled by this write.
+        self.port.seen.remove(&key);
+        self.port.writing.insert(key, false);
     }
 
     /// Whether a store write of `path`'s file has not answered yet.
@@ -139,7 +148,9 @@ impl DocumentSaves {
         for key in keys {
             self.release_queued(&key);
         }
-        self.port.after_bind.retain(|(path, _)| !gone(path));
+        self.port
+            .after_bind
+            .retain(|((path, _), from)| !gone(from.as_ref().unwrap_or(path)));
     }
 
     /// The hash of the bytes the lost store write of `path` carried, while
@@ -154,27 +165,61 @@ impl DocumentSaves {
     }
 
     /// Keep `asked` until its project's bind answers.
-    pub fn wait_for_bind(&mut self, asked: AskedSave) {
-        if !self
-            .port
-            .after_bind
-            .iter()
-            .any(|(path, _)| *path == asked.0)
-        {
-            self.port.after_bind.push(asked);
+    pub fn wait_for_bind(&mut self, asked: AskedSave, save_as_from: Option<PathBuf>) {
+        if !self.waits_for_bind(&asked.0) {
+            self.port.after_bind.push((asked, save_as_from));
         }
+    }
+
+    /// Whether a save to `path` waits for its folder's bind.
+    pub fn waits_for_bind(&self, path: &Path) -> bool {
+        (self.port.after_bind.iter()).any(|((waiting, _), _)| waiting == path)
+    }
+
+    /// Whether a store save of `path` is still to end: writing, queued behind
+    /// a write, or waiting for a bind. An overdue write no longer counts, so
+    /// nothing waits on a store that does not answer.
+    pub fn is_store_save_pending(&self, path: &Path) -> bool {
+        let key = order_key(path);
+        self.port.writing.get(&key) == Some(&false)
+            || self.port.queued.contains_key(&key)
+            || self.waits_for_bind(path)
+    }
+
+    /// A save of `path` was refused: the store found `seen` there.
+    pub fn note_seen_version(&mut self, path: &Path, seen: SeenVersion) {
+        self.port.seen.insert(order_key(path), seen);
+    }
+
+    /// What the last refused save of `path` found there; `None` when no
+    /// store save of it was refused so.
+    pub fn seen_version(&self, path: &Path) -> Option<SeenVersion> {
+        self.port.seen.get(&order_key(path)).copied()
+    }
+
+    /// The task writing `path` stopped without an answer: whether it landed
+    /// is not known, and the save queued behind it is refused (released
+    /// here).
+    pub fn store_write_stopped(&mut self, path: &Path) -> Option<AskedSave> {
+        let key = order_key(path);
+        self.port.writing.remove(&key);
+        self.release_queued(&key)
     }
 
     /// The document at `old` was renamed to `new`: a save waiting for its
     /// bind saves it under the new name.
     pub fn rekey_waiting_saves(&mut self, old: &Path, new: &Path) {
-        for (path, _) in self.port.after_bind.iter_mut().filter(|(p, _)| p == old) {
-            *path = new.to_path_buf();
+        for ((path, _), from) in &mut self.port.after_bind {
+            // A Save As writes another file; only its sheet was renamed.
+            let renamed = from.as_mut().unwrap_or(path);
+            if renamed == old {
+                *renamed = new.to_path_buf();
+            }
         }
     }
 
     /// Every save waiting for a bind; one whose bind still runs waits again.
-    pub fn take_after_bind(&mut self) -> Vec<AskedSave> {
+    pub fn take_after_bind(&mut self) -> Vec<(AskedSave, Option<PathBuf>)> {
         std::mem::take(&mut self.port.after_bind)
     }
 }
@@ -188,12 +233,12 @@ mod tests {
     fn a_save_waiting_for_a_bind_follows_a_rename() {
         let mut saves = DocumentSaves::default();
         let agent = Subject::agent(signex_io::ActorId::opaque("agent").expect("an id"));
-        saves.wait_for_bind((PathBuf::from("/w/a.snxsch"), agent));
+        saves.wait_for_bind((PathBuf::from("/w/a.snxsch"), agent), None);
         saves.rekey_waiting_saves(Path::new("/w/a.snxsch"), Path::new("/w/b.snxsch"));
         saves.forget_where(|path| path == Path::new("/w/a.snxsch"));
         let waiting = saves.take_after_bind();
         assert_eq!(waiting.len(), 1);
-        assert_eq!(waiting[0].0, PathBuf::from("/w/b.snxsch"));
+        assert_eq!(waiting[0].0.0, PathBuf::from("/w/b.snxsch"));
     }
 
     /// The save queued behind a store write that answered keeps its token

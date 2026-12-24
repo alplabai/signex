@@ -479,7 +479,7 @@ fn save_sheet_pcb_and_project(
         // Another spelling of this file held open must not be overwritten
         // by this write (#1447).
         let person = app.window_subject();
-        match app.guard_spelling_save(&path, Some(person.clone()))? {
+        match app.guard_spelling_save(&path, person.clone())? {
             super::dir_case::SaveGuard::Clear => {
                 saves.push(app.begin_schematic_save_asked(path, person)?);
             }
@@ -608,7 +608,7 @@ fn begin_document_path_save(
         Some(DocumentKey::Schematic(_)) => {
             // The command's own subject: a save keeps its asking subject.
             let asked_by = app.subject_of(&app.agent.origin);
-            match app.guard_spelling_save(path, Some(asked_by.clone()))? {
+            match app.guard_spelling_save(path, asked_by.clone())? {
                 super::dir_case::SaveGuard::Clear => {
                     app.begin_schematic_save_asked(path.to_path_buf(), asked_by)
                 }
@@ -689,8 +689,10 @@ fn save_sheet_as(
     // raises the card instead of being replaced; a file deleted or moved
     // away is written, as before; a gone folder raises Folder Missing on
     // Disk.
+    let asked_by = app.subject_of(&app.agent.origin);
+    let from = from_path.to_path_buf();
     if app.is_save_as_onto_own_file(from_path, &path) {
-        return app.begin_schematic_save_onto_own_file(from_path.to_path_buf(), path);
+        return app.begin_sheet_save_as(from, path, asked_by);
     }
     // A copy embeds its bodies (DECISIONS 2026-11-27, #2212); a sheet
     // still waiting for its project's has none to embed (#3301). The
@@ -707,7 +709,7 @@ fn save_sheet_as(
         );
     }
     // The tab keeps its old path and title until the write succeeds.
-    app.begin_schematic_save(path, Some(from_path.to_path_buf()))
+    app.begin_sheet_save_as(from, path, asked_by)
 }
 
 fn save_as_target_is_other_open_document(app: &Signex, path: &std::path::Path) -> bool {

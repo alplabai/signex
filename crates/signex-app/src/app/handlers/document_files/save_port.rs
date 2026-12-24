@@ -15,28 +15,25 @@ use anyhow::Result;
 use iced::Task;
 use iced::futures::SinkExt as _;
 use signex_commands::admission::{ScopeRefusal, ScopeTarget, Subject};
-use signex_io::{
-    BindRefusal, DocumentWrite, Expect, Failure, OriginClass, StoreKey, VersionToken, WriteOutcome,
-};
+use signex_io::{BindRefusal, Failure, OriginClass, StoreKey};
 
+use super::store_write::{SaveExpect, StoreWrite, StoreWriteEnd};
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
 use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, save_deadline};
+use crate::app::images::reencode::{Reencode, ReencodedWrite};
 use crate::app::path_ops::PathOpId;
-use crate::app::root_binding::{NoEffectAnswer, folder_key, perform_here, run_effect};
+use crate::app::root_binding::{folder_key, run_effect};
 use crate::app::state::ProjectId;
 use crate::app::{FileMsg, Message, Signex};
 use crate::ignore::IgnoreResult as _;
-use crate::persist::{AskedSave, ContentHash, DiskDrift, DocumentSaveDone, Landing, QueuedAfter};
+use crate::persist::{
+    AskedSave, ContentHash, DocumentSaveDone, QueuedAfter, SaveOutcome, SeenVersion,
+};
 
 /// The catalog row a save is admitted as.
 const SAVE_DOCUMENT: &str = "save_document";
 
-/// The store refused a reference outside the folder it bound at open: the
 /// project folder was replaced at its path, or a link leads out of it.
-const OUT_OF_OPENED_FOLDER: &str = " was not saved: it no longer lies inside the project folder \
-     that was opened (the folder was replaced at its path, or a link leads out of it). Nothing \
-     was written and your edits are kept. If the folder was replaced, open the project again, \
-     then save; if the sheet is a link out of the folder, use Save As to a file inside it";
 
 /// The messages of a store save.
 #[derive(Debug, Clone)]
@@ -49,6 +46,8 @@ pub enum PortSaveMsg {
         done: DocumentSaveDone,
         asked_by: Subject,
         lost: Option<ContentHash>,
+        /// What the store found instead of the expected version.
+        seen: Option<SeenVersion>,
     },
     /// The read after a lost write: the file's hash, `None` when it is gone.
     Verified {
@@ -84,6 +83,19 @@ pub(super) struct StoreSave {
     asked_by: Subject,
 }
 
+/// The sheet a store save writes, as it was when the save began.
+pub(super) struct SheetSave {
+    pub target: PathBuf,
+    pub save_as_from: Option<PathBuf>,
+    pub bytes: Vec<u8>,
+    /// Encodes the sheet again when a picture copy took a free name.
+    pub reencode: Option<Reencode>,
+    pub revision: u64,
+    pub expect: SaveExpect,
+    /// What the sheet's file held when it was loaded or last saved.
+    pub recorded: Option<ContentHash>,
+}
+
 /// A save of a project sheet refused because the project's folder is not
 /// bound: it is never written another way. The card offers Save Project As.
 #[derive(Debug)]
@@ -110,7 +122,7 @@ impl std::fmt::Display for UnboundSave {
             )
         } else {
             (
-                "its folder",
+                "the folder",
                 "Save As writes it to a folder you pick, on a local drive if this one cannot \
                  be bound",
             )
@@ -142,7 +154,14 @@ impl Signex {
                 done,
                 asked_by,
                 lost,
-            } => store_save_ended(self, done, asked_by, lost),
+                seen,
+            } => {
+                if let Some(seen) = seen {
+                    let saves = &mut self.document_state.document_saves;
+                    saves.note_seen_version(&done.path, seen);
+                }
+                store_save_ended(self, done, asked_by, lost)
+            }
             PortSaveMsg::Verified {
                 path,
                 asked_by,
@@ -155,44 +174,51 @@ impl Signex {
     /// checked again; one whose project's bind still runs waits again.
     pub(crate) fn saves_after_bind(&mut self) -> Task<Message> {
         let waiting = self.document_state.document_saves.take_after_bind();
-        Task::batch(waiting.into_iter().map(|asked| run_asked(self, asked)))
+        Task::batch(
+            (waiting.into_iter()).map(|(asked, save_as_from)| run_asked(self, asked, save_as_from)),
+        )
     }
 
-    /// How the save of `path` asked by `asked_by` goes.
-    pub(super) fn store_route(&mut self, path: &Path, asked_by: Subject) -> Result<SaveRoute> {
-        store_route(self, path, asked_by)
-    }
-
-    /// Issue the write of `bytes` to `target` under `save`, begin its job,
-    /// and run it; `expected` is what the file held when the sheet was loaded
-    /// or last saved.
-    pub(super) fn begin_store_write(
+    /// How the save to `path` asked by `asked_by` goes; `save_as_from` is the
+    /// sheet it writes when `path` is a Save As's target.
+    pub(super) fn store_route(
         &mut self,
-        save: StoreSave,
-        target: PathBuf,
-        bytes: Vec<u8>,
-        expected: ContentHash,
-        revision: u64,
-    ) -> Result<Task<Message>> {
-        begin_store_write(self, save, target, bytes, expected, revision)
+        path: &Path,
+        save_as_from: Option<&Path>,
+        asked_by: Subject,
+    ) -> Result<SaveRoute> {
+        store_route(self, path, save_as_from, asked_by)
+    }
+
+    /// Begin the job of `sheet` under the admitted `save` and run it: its
+    /// token is taken now, and held with its file's order slot until the
+    /// store answered.
+    pub(super) fn begin_store_write(&mut self, save: StoreSave, sheet: SheetSave) -> Task<Message> {
+        begin_store_write(self, save, sheet)
     }
 }
 
-fn store_route(app: &mut Signex, path: &Path, asked_by: Subject) -> Result<SaveRoute> {
+fn store_route(
+    app: &mut Signex,
+    path: &Path,
+    save_as_from: Option<&Path>,
+    asked_by: Subject,
+) -> Result<SaveRoute> {
     let Some(ports) = app.effect_ports.clone() else {
         return Ok(SaveRoute::Sink);
     };
-    let place = SavePlace::of(app, path);
+    let place = SavePlace::of(app, path, save_as_from);
     let path_ops_mark = app.document_state.pending_path_ops.next_mark();
     let saves = &mut app.document_state.document_saves;
-    if saves.is_store_write_overdue(path) {
+    let is_writing = saves.is_store_writing(path);
+    if saves.is_store_write_overdue(path) || (is_writing && save_as_from.is_some()) {
         anyhow::bail!(
-            "{} was not saved: its last save has not been answered by the store yet; save \
-             again once it has (Messages says when)",
-            path.display()
+            "{} was not saved: the last save of that file has not been answered by the store \
+             yet; save again once it has (Messages says when)",
+            place.sheet.display()
         );
     }
-    if saves.is_store_writing(path) {
+    if is_writing {
         saves.queue_behind_store_write((path.to_path_buf(), asked_by), path_ops_mark);
         crate::diagnostics::log_info(format!(
             "[save] {} is saved again once its save still writing ends",
@@ -202,7 +228,8 @@ fn store_route(app: &mut Signex, path: &Path, asked_by: Subject) -> Result<SaveR
     }
     if waits_for_bind(app, path, &place, &asked_by) {
         let saves = &mut app.document_state.document_saves;
-        saves.wait_for_bind((path.to_path_buf(), asked_by));
+        let from = save_as_from.map(Path::to_path_buf);
+        saves.wait_for_bind((path.to_path_buf(), asked_by), from);
         crate::diagnostics::log_info(format!(
             "[save] {} is saved once its folder is bound",
             path.display()
@@ -210,12 +237,11 @@ fn store_route(app: &mut Signex, path: &Path, asked_by: Subject) -> Result<SaveR
         return Ok(SaveRoute::Held(Task::none()));
     }
     let save = admit_save(app, ports, path, &place, asked_by)?;
-    if app
-        .document_state
-        .document_saves
+    let is_lost = (app.document_state.document_saves)
         .lost_store_write(path)
-        .is_some()
-    {
+        .is_some();
+    // A Save As reads its target itself before it writes.
+    if is_lost && save_as_from.is_none() {
         return Ok(SaveRoute::Held(verify_after_lost(path, save)?));
     }
     Ok(SaveRoute::Store(Box::new(save)))
@@ -223,23 +249,26 @@ fn store_route(app: &mut Signex, path: &Path, asked_by: Subject) -> Result<SaveR
 
 /// Where a saved file lies: whose folder must be bound for it.
 struct SavePlace {
-    /// The open project that owns it; `None` for a loose sheet.
+    /// The open project that owns it; `None` for a file of no project.
     project: Option<ProjectId>,
     folder: PathBuf,
+    /// The open sheet the save is of: under a Save As, not the file.
+    sheet: PathBuf,
+    is_save_as: bool,
 }
 
 impl SavePlace {
-    fn of(app: &Signex, path: &Path) -> Self {
-        app.document_state.project_owning(path).map_or_else(
-            || Self {
-                project: None,
-                folder: path.parent().unwrap_or(path).to_path_buf(),
-            },
-            |project| Self {
-                project: Some(project.id),
-                folder: project.dir().to_path_buf(),
-            },
-        )
+    fn of(app: &Signex, path: &Path, save_as_from: Option<&Path>) -> Self {
+        let owner = app.document_state.project_owning(path);
+        Self {
+            project: owner.map(|project| project.id),
+            folder: owner.map_or_else(
+                || path.parent().unwrap_or(path).to_path_buf(),
+                |project| project.dir().to_path_buf(),
+            ),
+            sheet: save_as_from.unwrap_or(path).to_path_buf(),
+            is_save_as: save_as_from.is_some(),
+        }
     }
 
     /// Why the store refused the folder, if it said why.
@@ -336,8 +365,10 @@ fn unbound_refusal(
         );
     }
     UnboundSave {
-        project: place.project,
-        sheet: path.to_path_buf(),
+        // A Save As into a project's folder is no save of that project:
+        // its way out is another pick.
+        project: place.project.filter(|_| !place.is_save_as),
+        sheet: place.sheet.clone(),
         folder: place.folder.clone(),
         reason: place.refusal(app),
     }
@@ -350,82 +381,49 @@ fn is_within_write_roots(admitted: &Admitted, key: &StoreKey) -> bool {
     roots.iter().any(|root| key.starts_with(root))
 }
 
-/// The store's token for a file that holds `hash`: the native store's token
-/// is the content hash of the file's bytes (write-ledger.md, B4).
-fn version_of(hash: ContentHash) -> VersionToken {
-    VersionToken::new(hash.to_raw())
-}
-
-fn begin_store_write(
-    app: &mut Signex,
-    save: StoreSave,
-    target: PathBuf,
-    bytes: Vec<u8>,
-    expected: ContentHash,
-    revision: u64,
-) -> Result<Task<Message>> {
-    let deadline = save_deadline(Instant::now());
-    let (key, admitted, body) = (save.key, save.admitted, bytes.clone());
-    // Issued under the file's slot, for the version the job finds there.
-    let issue = move |version| {
-        let write = DocumentWrite {
-            key,
-            bytes: body,
-            expect: Expect::Version(version_of(version)),
-            deadline,
-        };
-        Effect::WriteDocument(write).issue(&admitted)
-    };
+fn begin_store_write(app: &mut Signex, save: StoreSave, sheet: SheetSave) -> Task<Message> {
+    let SheetSave {
+        target,
+        save_as_from,
+        bytes,
+        reencode,
+        revision,
+        expect,
+        recorded,
+    } = sheet;
     let saves = &mut app.document_state.document_saves;
     saves.store_write_started(&target);
-    let job = saves.begin(target.clone(), bytes).expecting(Some(expected));
+    let mut job = saves.begin(target.clone(), bytes).expecting(recorded);
+    if expect == SaveExpect::RecordedOrAbsent
+        && let Some(own) = &save_as_from
+    {
+        // A twin spelling that is a separate file is not the sheet's own
+        // file to compare (#3301).
+        job = job.onto_a_spelling_of(own.clone());
+    }
     let hold = app.document_state.autosave.hold_for_save();
     let sequence = job.sequence();
     let handed = job.bytes();
-    let carried = ContentHash::of(&handed);
-    let ports = save.ports;
-    let asked_by = save.asked_by;
-    let path = target.clone();
+    let job = ReencodedWrite::new(job, reencode);
+    let asked_by = save.asked_by.clone();
     let stream = iced::stream::channel(2, async move |mut out| {
-        let (ended, ends) = std::sync::mpsc::channel::<()>();
-        let timer = Box::pin(crate::io_ports::worker::run_pure(move || {
-            let left = deadline.saturating_duration_since(Instant::now());
-            matches!(
-                ends.recv_timeout(left),
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout)
-            )
-        }));
-        let write = Box::pin(crate::io_ports::worker::run_job(move || {
-            let mut lost = None;
-            let result = job.run_through(|version| match issue(version) {
-                Ok(issued) => landing(&path, perform_here(&ports, issued), carried, &mut lost),
-                Err(refused) => Landing::Failed(format!(
-                    "write {}: it was not issued: {refused:?}",
-                    path.display()
-                )),
-            });
-            drop(ended);
-            (result, lost)
-        }));
-        let written = match iced::futures::future::select(timer, write).await {
-            iced::futures::future::Either::Left((overdue, write)) => {
-                if overdue == Ok(true) {
-                    let overdue = PortSaveMsg::Overdue {
-                        path: target.clone(),
-                    };
-                    (out.send(overdue.into()).await).ignore("the runtime stopped listening");
-                }
-                write.await
-            }
-            iced::futures::future::Either::Right((written, _timer)) => written,
-        };
-        let (result, lost) =
-            written.unwrap_or_else(|error| (Err(format!("the save task failed: {error}")), None));
+        let ended = written_by_the_store(&mut out, save, job, &target, expect).await;
+        let StoreWriteEnd {
+            result,
+            bytes,
+            lost,
+            seen,
+        } = ended.unwrap_or_else(|error| StoreWriteEnd {
+            result: Err(format!("the save task failed: {error}")),
+            bytes: handed,
+            lost: None,
+            seen: None,
+        });
         let done = DocumentSaveDone {
             path: target,
             revision,
-            save_as_from: None,
-            bytes: handed,
+            save_as_from,
+            bytes,
             sequence,
             result,
             recovery_hold: Some(hold),
@@ -434,53 +432,55 @@ fn begin_store_write(
             done,
             asked_by,
             lost,
+            seen,
         };
         (out.send(ended.into()).await).ignore("the runtime stopped listening");
     });
-    Ok(Task::run(stream, |message| message))
+    Task::run(stream, |message| message)
 }
 
-/// What the store's `answer` to the write of `path` comes to; a lost answer
-/// records `carried`, the hash of the bytes it carried, in `lost`.
-fn landing(
-    path: &Path,
-    answer: Result<EffectResult, NoEffectAnswer>,
-    carried: ContentHash,
-    lost: &mut Option<ContentHash>,
-) -> Landing {
-    let failed = |why: &str| Landing::Failed(format!("write {}: {why}", path.display()));
-    match answer {
-        Ok(EffectResult::WriteDocument(WriteOutcome::Written { .. })) => Landing::Written,
-        Ok(EffectResult::WriteDocument(WriteOutcome::ExpectationFailed { observed: None })) => {
-            Landing::Changed(DiskDrift::Missing)
+/// Run the write of `job` on a worker, saying in `out` when its deadline
+/// passed; the write keeps what it holds until the store answers.
+async fn written_by_the_store(
+    out: &mut iced::futures::channel::mpsc::Sender<Message>,
+    save: StoreSave,
+    job: ReencodedWrite,
+    target: &Path,
+    expect: SaveExpect,
+) -> Result<StoreWriteEnd, String> {
+    let deadline = save_deadline(Instant::now());
+    let store = StoreWrite {
+        ports: save.ports,
+        admitted: save.admitted,
+        key: save.key,
+        path: target.to_path_buf(),
+        expect,
+        deadline,
+    };
+    let (ended, ends) = std::sync::mpsc::channel::<()>();
+    let timer = Box::pin(crate::io_ports::worker::run_pure(move || {
+        let left = deadline.saturating_duration_since(Instant::now());
+        matches!(
+            ends.recv_timeout(left),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        )
+    }));
+    let write = Box::pin(crate::io_ports::worker::run_job(move || {
+        let end = store.run(job);
+        drop(ended);
+        end
+    }));
+    match iced::futures::future::select(timer, write).await {
+        iced::futures::future::Either::Left((overdue, write)) => {
+            if overdue == Ok(true) {
+                let overdue = PortSaveMsg::Overdue {
+                    path: target.to_path_buf(),
+                };
+                (out.send(overdue.into()).await).ignore("the runtime stopped listening");
+            }
+            write.await
         }
-        // A save cannot re-create the folder (#1828): the card offers no
-        // Re-create.
-        Ok(EffectResult::WriteDocument(WriteOutcome::Failed(Failure::MissingParentDir))) => {
-            Landing::Changed(DiskDrift::FolderMissing)
-        }
-        Ok(EffectResult::WriteDocument(WriteOutcome::Failed(Failure::RefusedReference))) => {
-            Landing::Failed(format!("{}{OUT_OF_OPENED_FOLDER}", path.display()))
-        }
-        Ok(EffectResult::WriteDocument(WriteOutcome::ExpectationFailed { .. })) => {
-            Landing::Changed(DiskDrift::Changed)
-        }
-        Ok(EffectResult::WriteDocument(WriteOutcome::Failed(failure))) => {
-            failed(&crate::app::store_failure::failure_text(
-                &failure,
-                "the project folder",
-                "the store could not write it",
-            ))
-        }
-        Ok(EffectResult::Unsupported(_)) => failed("no document store is installed"),
-        Ok(_) => failed("the store answered something else"),
-        Err(no_answer) => {
-            *lost = Some(carried);
-            failed(&format!(
-                "{no_answer}, so it is not known whether the save landed; the next save of \
-                 this file reads it first"
-            ))
-        }
+        iced::futures::future::Either::Right((written, _timer)) => written,
     }
 }
 
@@ -490,7 +490,12 @@ fn store_save_overdue(app: &mut Signex, path: &Path) -> Task<Message> {
          saves of this file are refused until it answers",
         path.display()
     ));
-    if let Some(queued) = app.document_state.document_saves.store_write_overdue(path) {
+    let saves = &mut app.document_state.document_saves;
+    saves.record_failure(
+        path.to_path_buf(),
+        "the store has not answered its save yet".into(),
+    );
+    if let Some(queued) = saves.store_write_overdue(path) {
         refuse_queued(&queued);
     }
     Task::none()
@@ -504,6 +509,12 @@ fn store_save_ended(
 ) -> Task<Message> {
     let path = done.path.clone();
     let after = (app.document_state.document_saves).store_write_ended(&path, lost);
+    if matches!(done.result, Ok(SaveOutcome::Written)) {
+        // A Save As may have replaced a file whose own save was lost.
+        app.document_state
+            .document_saves
+            .store_write_verified(&path);
+    }
     let completed = app.handle_document_saved_by(done, Some(asked_by));
     let next = match after {
         QueuedAfter::None => Task::none(),
@@ -513,6 +524,8 @@ fn store_save_ended(
             let before = PathOpId::from_mark(mark);
             let task = (app.begin_schematic_save_queued(queued, asked_by, before)).unwrap_or_else(
                 |error| {
+                    (app.document_state.document_saves)
+                        .record_failure(path.clone(), format!("{error:#}"));
                     app.report_save_failure("Failed to save active document", &error);
                     Task::none()
                 },
@@ -540,14 +553,21 @@ fn refuse_queued((path, _): &AskedSave) {
 
 /// Run the save `asked`, which waited: every check again, on the sheet as it
 /// is now.
-fn run_asked(app: &mut Signex, (path, asked_by): AskedSave) -> Task<Message> {
-    match app.begin_schematic_save_asked(path, asked_by) {
-        Ok(task) => task,
-        Err(error) => {
-            app.report_save_failure("Failed to save active document", &error);
-            Task::none()
-        }
-    }
+fn run_asked(
+    app: &mut Signex,
+    (path, asked_by): AskedSave,
+    save_as_from: Option<PathBuf>,
+) -> Task<Message> {
+    let failed = path.clone();
+    let begun = match save_as_from {
+        Some(from) => app.begin_sheet_save_as(from, path, asked_by),
+        None => app.begin_schematic_save_asked(path, asked_by),
+    };
+    begun.unwrap_or_else(|error| {
+        (app.document_state.document_saves).record_failure(failed, format!("{error:#}"));
+        app.report_save_failure("Failed to save active document", &error);
+        Task::none()
+    })
 }
 
 /// After a lost write of `path`'s file, one read says what the file holds
@@ -587,10 +607,12 @@ fn store_save_verified(
     let found = match read {
         Ok(found) => found,
         Err(why) => {
+            let why = format!("after its lost save the file could not be read: {why}");
             crate::diagnostics::log_warning(format!(
-                "[save] {} was not saved: after its lost save the file could not be read: {why}",
+                "[save] {} was not saved: {why}",
                 path.display()
             ));
+            (app.document_state.document_saves).record_failure(path, why);
             return Task::none();
         }
     };
@@ -601,5 +623,5 @@ fn store_save_verified(
         // The lost write landed: the file holds its bytes, read back now.
         saves.set_baseline_from_read(path.clone(), hash);
     }
-    run_asked(app, (path, asked_by))
+    run_asked(app, (path, asked_by), None)
 }

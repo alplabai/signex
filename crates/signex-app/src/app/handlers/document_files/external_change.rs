@@ -219,7 +219,8 @@ impl Signex {
         handle_disk_conflict_save_as_picked(self, conflicted, picked, same_on_disk)
     }
 
-    /// The user chose Overwrite (or Re-create): save again without comparing.
+    /// The user chose Overwrite (or Re-create): save again over what the
+    /// refused save found; a sheet changed once more since asks again.
     pub(crate) fn handle_disk_conflict_overwrite(&mut self) -> Task<Message> {
         handle_disk_conflict_overwrite(self)
     }

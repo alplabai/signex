@@ -12,7 +12,7 @@ pub use debounced::{DebouncedStore, DebouncedSync, PendingWrite, WriteBarrier};
 pub use disk_baseline::{ContentHash, DiskDrift, DiskRead, drift_from};
 pub use document_save::{
     AskedSave, AtomicFileSink, DocumentSaveDone, DocumentSaveJob, DocumentSaves, DocumentSink,
-    InFlight, Landing, QueuedAfter, SameFile, SaveBarrier, SaveOutcome, SharedBytes,
+    InFlight, Landing, QueuedAfter, SameFile, SaveBarrier, SaveOutcome, SeenVersion, SharedBytes,
 };
 pub use primitive_save::{
     PrimitiveConflict, PrimitiveSaveDone, PrimitiveSaveOutcome, PrimitiveWritten, SaveAsOrigin,

@@ -29,7 +29,7 @@ use signex_types::path_key::order_key;
 mod barrier_observer;
 mod port;
 
-pub use port::{AskedSave, QueuedAfter};
+pub use port::{AskedSave, QueuedAfter, SeenVersion};
 
 /// Whether two paths name one file on disk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -255,7 +255,7 @@ enum PhysicalWrite<'a> {
     Sink { new_file: bool },
     /// Through a store that compares the file itself with the version it is
     /// handed.
-    Store(Box<dyn FnOnce(super::ContentHash) -> Landing + 'a>),
+    Store(Box<dyn FnOnce(Option<super::ContentHash>) -> Landing + 'a>),
 }
 
 /// One blocking write. Run it off the UI thread.
@@ -341,7 +341,7 @@ impl DocumentSaveJob {
     /// its file's order slot until `write` returns.
     pub fn run_through(
         self,
-        write: impl FnOnce(super::ContentHash) -> Landing,
+        write: impl FnOnce(Option<super::ContentHash>) -> Landing,
     ) -> Result<SaveOutcome, String> {
         let path = self.path.clone();
         self.run_landing(PhysicalWrite::Store(Box::new(write)))?
@@ -384,13 +384,17 @@ impl DocumentSaveJob {
         let new_file = match write {
             PhysicalWrite::Sink { new_file } => new_file,
             PhysicalWrite::Store(write) => {
-                let Some(version) = self.version_on_file(&files, &matches) else {
-                    let path = self.path.display();
-                    return Err(format!("write {path}: no version of it is recorded"));
-                };
-                match write(version) {
+                match write(self.version_on_file(&files, &matches)) {
                     Landing::Written => {}
-                    Landing::Changed(drift) => return Ok(Some(SaveOutcome::DiskChanged(drift))),
+                    Landing::Changed(drift) => {
+                        if drift == super::DiskDrift::Changed
+                            && let Some(expected) = self.expected
+                            && let Some(own) = self.separate_own_file()
+                        {
+                            return self.own_file_drift(own, expected, &files).map(Some);
+                        }
+                        return Ok(Some(SaveOutcome::DiskChanged(drift)));
+                    }
                     Landing::Failed(why) => return Err(why),
                 }
                 self.record_landed(&mut files, &matches);

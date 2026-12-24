@@ -155,12 +155,11 @@ impl Signex {
     /// save is not refused for a volume that keeps the spellings apart.
     /// Several under a folding rule: write only if they all encode alike,
     /// else refuse (logged, both documents stay dirty).
-    /// `asked_by` is who asked; a save that waits keeps it (`None` for a
-    /// save on the old route, which admits nobody).
+    /// `asked_by` is who asked; a save that waits keeps it.
     pub(crate) fn guard_spelling_save(
         &mut self,
         path: &Path,
-        asked_by: Option<Subject>,
+        asked_by: Subject,
     ) -> anyhow::Result<SaveGuard> {
         guard_spelling_save(self, path, asked_by)
     }
@@ -168,7 +167,7 @@ impl Signex {
     /// Run a Ctrl+S that waited for its directory's rule, if that document is
     /// still the one in front of the user: the main window's active one, or
     /// the one an undocked window shows. It runs as the subject that asked.
-    fn resume_deferred_save(&mut self, path: PathBuf, asked_by: Option<Subject>) -> Task<Message> {
+    fn resume_deferred_save(&mut self, path: PathBuf, asked_by: Subject) -> Task<Message> {
         resume_deferred_save(self, path, asked_by)
     }
 
@@ -304,7 +303,7 @@ fn handle_dir_case_probed(
 fn guard_spelling_save(
     app: &mut Signex,
     path: &Path,
-    asked_by: Option<Subject>,
+    asked_by: Subject,
 ) -> anyhow::Result<SaveGuard> {
     let held = app.held_spellings(path, app.identity_fold_for(path));
     if held.len() < 2 {
@@ -321,11 +320,7 @@ fn guard_spelling_save(
     Ok(SaveGuard::Clear)
 }
 
-fn resume_deferred_save(
-    app: &mut Signex,
-    path: PathBuf,
-    asked_by: Option<Subject>,
-) -> Task<Message> {
+fn resume_deferred_save(app: &mut Signex, path: PathBuf, asked_by: Subject) -> Task<Message> {
     if app.document_state.active_path.as_deref() != Some(path.as_path()) {
         if let Some(window) = app.undocked_schematic_window(&path) {
             return app.run_in_window_document(window, |app| run_waited_save(app, path, asked_by));
@@ -345,17 +340,14 @@ fn resume_deferred_save(
 /// The sheet save that waited, as the subject that asked; the project file
 /// was saved when it was asked. A save with no asker (the old route) runs
 /// as that route did, admitting nobody.
-fn run_waited_save(app: &mut Signex, path: PathBuf, asked_by: Option<Subject>) -> Task<Message> {
+fn run_waited_save(app: &mut Signex, path: PathBuf, asked_by: Subject) -> Task<Message> {
     // The answer may be a folding rule whose spellings disagree: checked again.
     let guard = app
         .refuse_save_while_restoring(&path)
         .and_then(|()| guard_spelling_save(app, &path, asked_by.clone()));
     let started = match guard {
         Ok(SaveGuard::Waiting(probe)) => Ok(probe),
-        Ok(SaveGuard::Clear) => match asked_by {
-            Some(asked_by) => app.begin_schematic_save_asked(path, asked_by),
-            None => app.begin_schematic_save(path, None),
-        },
+        Ok(SaveGuard::Clear) => app.begin_schematic_save_asked(path, asked_by),
         Err(refused) => Err(refused),
     };
     started.unwrap_or_else(|error| {

@@ -72,6 +72,7 @@ mod start_reads_tests;
 mod start_rows;
 #[cfg(test)]
 mod start_rows_tests;
+mod store_write;
 #[cfg(test)]
 mod undocked_primitive_save_tests;
 pub(crate) use save::log_foreign_column_offenders;
@@ -94,6 +95,8 @@ mod save_fold_tests;
 mod save_loose_tests;
 #[cfg(test)]
 mod save_port_tests;
+#[cfg(test)]
+mod save_rest_tests;
 #[cfg(test)]
 mod save_unbound_tests;
 mod spelling;

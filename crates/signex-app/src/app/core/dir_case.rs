@@ -15,7 +15,7 @@ use signex_commands::admission::Subject;
 use crate::app::core::case_probe::CaseProbeOutcome;
 
 /// A save parked until its directory answers: its path and who asked.
-pub(crate) type DeferredSave = (PathBuf, Option<Subject>);
+pub(crate) type DeferredSave = (PathBuf, Subject);
 
 /// What the identity probes of loose directories reported, and what waits.
 #[derive(Debug, Default)]
@@ -77,7 +77,7 @@ impl DirCases {
 
     /// Park a save of `path` asked by `asked_by`. A save already parked for
     /// the path keeps its asker: it encodes the sheet when it runs.
-    pub(crate) fn defer_save(&mut self, path: PathBuf, asked_by: Option<Subject>) {
+    pub(crate) fn defer_save(&mut self, path: PathBuf, asked_by: Subject) {
         if !self
             .deferred_saves
             .iter()
@@ -139,15 +139,16 @@ mod tests {
     fn a_parked_save_keeps_its_asker() {
         let dir = Path::new("/w/asker");
         let agent = Subject::agent(signex_io::ActorId::opaque("agent").expect("an id"));
+        let person = Subject::person(signex_io::ActorId::opaque("person").expect("an id"));
         let mut cases = DirCases::default();
-        cases.defer_save(dir.join("a.snxsch"), Some(agent.clone()));
-        cases.defer_save(dir.join("b.snxsch"), None);
+        cases.defer_save(dir.join("a.snxsch"), agent.clone());
+        cases.defer_save(dir.join("b.snxsch"), person.clone());
         let taken = cases.take_deferred_saves(dir);
         assert_eq!(
             taken,
             vec![
-                (dir.join("a.snxsch"), Some(agent)),
-                (dir.join("b.snxsch"), None)
+                (dir.join("a.snxsch"), agent),
+                (dir.join("b.snxsch"), person)
             ]
         );
         assert!(cases.take_deferred_saves(dir).is_empty());

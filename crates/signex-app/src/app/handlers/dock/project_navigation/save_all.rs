@@ -146,6 +146,13 @@ impl Signex {
         continue_save_all(self, settle)
     }
 
+    /// Go on with each Save All that waited for its sheets' store saves and
+    /// whose last one ended. Runs after every update, so whatever ends a
+    /// save (an answer, a refusal, a bind) needs no knowledge of Save All.
+    pub(crate) fn resume_parked_save_alls(&mut self) -> Task<Message> {
+        resume_parked_save_alls(self)
+    }
+
     /// Fail each write of `settle` whose task panicked (#2269) as its own
     /// completion would have: the file or row is no longer marked saving, so
     /// a later save writes it, and the settle names it. Only these writes are
@@ -241,7 +248,9 @@ fn begin_held_path_save(
     }
     match app.document_state.document_key_for_path(path) {
         Some(DocumentKey::Schematic(_)) => {
-            app.begin_schematic_save(path.to_path_buf(), None).map(Some)
+            let asked_by = app.subject_of(&app.agent.origin);
+            app.begin_schematic_save_asked(path.to_path_buf(), asked_by)
+                .map(Some)
         }
         Some(DocumentKey::Symbol(_) | DocumentKey::Footprint(_)) => {
             app.save_primitive_tab_at(path).map(Some)
@@ -442,6 +451,13 @@ fn continue_save_all(app: &mut Signex, settle: SaveAllSettle) -> Task<Message> {
             .insert(settle.batch, settle);
         return Task::none();
     }
+    // A sheet whose save waits, or whose store has not answered, is not
+    // decided yet; `resume_parked_save_alls` goes on once it is.
+    let saves = &app.document_state.document_saves;
+    if (settle.paths.iter()).any(|path| saves.is_store_save_pending(path)) {
+        (app.document_state.parked_save_all_settles).insert(settle.batch, settle);
+        return Task::none();
+    }
     let SaveAllSettle {
         next,
         items,
@@ -566,6 +582,24 @@ fn continue_save_all(app: &mut Signex, settle: SaveAllSettle) -> Task<Message> {
     Task::none()
 }
 
+fn resume_parked_save_alls(app: &mut Signex) -> Task<Message> {
+    let docs = &app.document_state;
+    let ready: Vec<u64> = (docs.parked_save_all_settles.iter())
+        .filter(|(batch, settle)| {
+            let saves = &docs.document_saves;
+            !app.library.batch_has_rows_in_flight(**batch)
+                && !(settle.paths.iter()).any(|path| saves.is_store_save_pending(path))
+        })
+        .map(|(batch, _)| *batch)
+        .collect();
+    let mut tasks = Vec::with_capacity(ready.len());
+    for batch in ready {
+        let settle = app.document_state.parked_save_all_settles.remove(&batch);
+        tasks.extend(settle.map(|settle| app.continue_save_all(settle)));
+    }
+    Task::batch(tasks)
+}
+
 fn settle_stopped_writes(app: &mut Signex, settle: &mut SaveAllSettle) -> Task<Message> {
     let mut tasks = Vec::new();
     for write in std::mem::take(&mut settle.stopped) {
@@ -587,6 +621,13 @@ fn settle_stopped_writes(app: &mut Signex, settle: &mut SaveAllSettle) -> Task<M
             } => {
                 let saves = &mut app.document_state.document_saves;
                 saves.finish(&path);
+                let queued = saves.store_write_stopped(&path);
+                if queued.is_some() {
+                    crate::diagnostics::log_warning(format!(
+                        "Save All: the save of {} waiting behind the stopped one did not run",
+                        path.display()
+                    ));
+                }
                 saves.record_failure(path.clone(), WRITE_STOPPED_REASON.to_string());
                 tasks.push(app.drain_released_write(&path));
             }

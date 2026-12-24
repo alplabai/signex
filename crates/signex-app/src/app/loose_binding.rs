@@ -111,6 +111,7 @@ fn drop_closed_loose_sheets(app: &mut Signex) {
         .filter(|path| {
             let is_held = app.document_is_held_open(path)
                 || docs.engines.contains_key(*path)
+                || docs.document_saves.waits_for_bind(path)
                 || docs.document_saves.is_saving(path);
             !is_held || docs.project_owning(path).is_some()
         })

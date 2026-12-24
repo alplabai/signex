@@ -117,22 +117,29 @@ impl ReencodedWrite {
     /// sheet cannot be encoded again, nothing is written, so the file never
     /// names the taken path; the sheet stays unsaved.
     pub(crate) fn run(self) -> (Result<SaveOutcome, String>, SharedBytes) {
-        let Some(Reencode { sheet, renamed }) = self.reencode else {
-            let bytes = self.job.bytes();
-            return (self.job.run(), bytes);
-        };
-        let renamed = renamed.take();
-        if renamed.is_empty() {
-            let bytes = self.job.bytes();
-            return (self.job.run(), bytes);
-        }
-        match sheet.and_then(|snapshot| snapshot.encode_following(&renamed)) {
-            Ok(encoded) => {
-                let job = self.job.with_bytes(encoded);
+        match self.prepared() {
+            Ok(job) => {
                 let bytes = job.bytes();
                 (job.run(), bytes)
             }
-            Err(reason) => (Err(reason), self.job.bytes()),
+            Err((reason, bytes)) => (Err(reason), bytes),
+        }
+    }
+
+    /// The job with the bytes it is to write, after the copies, blocking:
+    /// encoded again when one was renamed. When that fails, why, with the
+    /// bytes the save was handed.
+    pub(crate) fn prepared(self) -> Result<DocumentSaveJob, (String, SharedBytes)> {
+        let Some(Reencode { sheet, renamed }) = self.reencode else {
+            return Ok(self.job);
+        };
+        let renamed = renamed.take();
+        if renamed.is_empty() {
+            return Ok(self.job);
+        }
+        match sheet.and_then(|snapshot| snapshot.encode_following(&renamed)) {
+            Ok(encoded) => Ok(self.job.with_bytes(encoded)),
+            Err(reason) => Err((reason, self.job.bytes())),
         }
     }
 }

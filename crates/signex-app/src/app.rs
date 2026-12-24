@@ -478,6 +478,8 @@ impl Signex {
         // The folders of the person's sheets outside every project follow
         // what is open (write-ledger.md, B7).
         tasks.push(self.sync_loose_folder_binds());
+        // A Save All waits for the store's answer to each of its sheets.
+        tasks.push(self.resume_parked_save_alls());
         // A resize, a dock collapsed or expanded, or a panel docked into an
         // empty side all change the room beside the canvas (#2347).
         self.fit_side_docks_to_window();

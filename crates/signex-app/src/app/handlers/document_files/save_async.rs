@@ -13,7 +13,8 @@ use anyhow::{Context, Result};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::save_port::SaveRoute;
+use super::save_port::{SaveRoute, SheetSave};
+use super::store_write::SaveExpect;
 use crate::app::images::reencode::{Reencode, ReencodedWrite};
 use crate::app::path_ops::PathOpId;
 use crate::app::{FileMsg, Message, Signex, TabKind};
@@ -22,19 +23,42 @@ use crate::persist::{DocumentSaveDone, SaveOutcome};
 /// How a schematic write is compared with its file before it lands.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum DiskCheck {
-    /// Refuse when the file changed or is gone (Ctrl+S). A Save As to a new
-    /// target has no baseline, so nothing is compared.
+    /// Refuse when the file changed or is gone (Ctrl+S). A Save As to
+    /// another file replaces what is there when it runs: the dialog asked.
     Compare,
     /// Refuse when the file changed or its folder is gone; write it when only
     /// the file is gone.
     CompareWritingMissing,
-    /// Write without comparing.
-    Skip,
+    /// Write over what the refused save found, as the person chose on its
+    /// card; a later change asks again.
+    Overwrite,
+}
+
+/// One save of a sheet as it was asked.
+struct SaveRequest {
+    target: PathBuf,
+    /// The sheet's own path, under a Save As.
+    save_as_from: Option<PathBuf>,
+    check: DiskCheck,
+    asked_by: Subject,
+    /// Path operations registered from this mark on wait for the save
+    /// (write-ledger M1).
+    queued_before: Option<PathOpId>,
+}
+
+/// A sheet encoded for one save.
+struct EncodedSheet {
+    bytes: Vec<u8>,
+    revision: u64,
+    /// Names a picture copy that took a free name; `None` when no copy is
+    /// owed.
+    reencode: Option<Reencode>,
 }
 
 impl Signex {
     /// Snapshot the engine behind `save_as_from` (or `target` for a plain
     /// save) and return the task that writes it to `target`.
+    #[cfg(test)]
     pub(crate) fn begin_schematic_save(
         &mut self,
         target: PathBuf,
@@ -43,26 +67,14 @@ impl Signex {
         begin_schematic_save(self, target, save_as_from)
     }
 
-    /// A plain save the user chose to run over a changed file: this one write
-    /// is not compared with disk, and a failure leaves the baseline as it was.
+    /// A plain save the user chose to run over a changed file: it replaces
+    /// what the refused save found, and asks again when the file changed
+    /// since. A failure leaves the baseline as it was.
     pub(crate) fn begin_schematic_save_unchecked(
         &mut self,
         target: PathBuf,
     ) -> Result<Task<Message>> {
         begin_schematic_save_unchecked(self, target)
-    }
-
-    /// File ▸ Save As of the sheet at `from` onto its own file, `target` in
-    /// any spelling ([`Self::is_save_as_onto_own_file`]): compared with what
-    /// `from` was loaded or last saved as, like Ctrl+S, except that a file
-    /// deleted or moved away is written, as Save As always did. Another
-    /// spelling is written and keyed as typed, as before (#2677).
-    pub(crate) fn begin_schematic_save_onto_own_file(
-        &mut self,
-        from: PathBuf,
-        target: PathBuf,
-    ) -> Result<Task<Message>> {
-        begin_schematic_save_onto_own_file(self, from, target)
     }
 
     /// A plain save of the sheet at `target` asked by `asked_by`: through the
@@ -73,8 +85,30 @@ impl Signex {
         target: PathBuf,
         asked_by: Subject,
     ) -> Result<Task<Message>> {
-        let asked = Some(asked_by);
-        begin_schematic_save_checked(self, target, None, DiskCheck::Compare, asked, None)
+        begin_schematic_save_checked(self, SaveRequest::plain(target, asked_by))
+    }
+
+    /// Save As of the sheet at `from` to `target`, asked by `asked_by`. Onto
+    /// its own file, in any spelling (#2677), it is compared like Ctrl+S
+    /// except that a file deleted or moved away is written; any other file
+    /// gets a copy.
+    pub(crate) fn begin_sheet_save_as(
+        &mut self,
+        from: PathBuf,
+        target: PathBuf,
+        asked_by: Subject,
+    ) -> Result<Task<Message>> {
+        let is_own_file = self.is_save_as_onto_own_file(&from, &target);
+        let request = SaveRequest {
+            check: if is_own_file {
+                DiskCheck::CompareWritingMissing
+            } else {
+                DiskCheck::Compare
+            },
+            save_as_from: (from != target).then_some(from),
+            ..SaveRequest::plain(target, asked_by)
+        };
+        begin_schematic_save_checked(self, request)
     }
 
     /// [`Self::begin_schematic_save_asked`] of a save that was queued behind
@@ -87,18 +121,11 @@ impl Signex {
         asked_by: Subject,
         queued_before: PathOpId,
     ) -> Result<Task<Message>> {
-        let (asked, before) = (Some(asked_by), Some(queued_before));
-        begin_schematic_save_checked(self, target, None, DiskCheck::Compare, asked, before)
-    }
-
-    fn begin_schematic_save_checked(
-        &mut self,
-        target: PathBuf,
-        save_as_from: Option<PathBuf>,
-        check: DiskCheck,
-        asked: Option<Subject>,
-    ) -> Result<Task<Message>> {
-        begin_schematic_save_checked(self, target, save_as_from, check, asked, None)
+        let request = SaveRequest {
+            queued_before: Some(queued_before),
+            ..SaveRequest::plain(target, asked_by)
+        };
+        begin_schematic_save_checked(self, request)
     }
 
     /// Snapshot the board of the PCB at `path` (its tab's, or the one parked
@@ -274,73 +301,146 @@ impl Signex {
     }
 }
 
+#[cfg(test)]
 fn begin_schematic_save(
     app: &mut Signex,
     target: PathBuf,
     save_as_from: Option<PathBuf>,
 ) -> Result<Task<Message>> {
-    app.begin_schematic_save_checked(target, save_as_from, DiskCheck::Compare, None)
+    let request = SaveRequest {
+        save_as_from,
+        ..SaveRequest::plain(target, app.window_subject())
+    };
+    begin_schematic_save_checked(app, request)
 }
 
 fn begin_schematic_save_unchecked(app: &mut Signex, target: PathBuf) -> Result<Task<Message>> {
-    app.begin_schematic_save_checked(target, None, DiskCheck::Skip, None)
-}
-
-fn begin_schematic_save_onto_own_file(
-    app: &mut Signex,
-    from: PathBuf,
-    target: PathBuf,
-) -> Result<Task<Message>> {
-    let save_as_from = (from != target).then_some(from);
-    app.begin_schematic_save_checked(target, save_as_from, DiskCheck::CompareWritingMissing, None)
-}
-
-fn begin_schematic_save_checked(
-    app: &mut Signex,
-    target: PathBuf,
-    save_as_from: Option<PathBuf>,
-    check: DiskCheck,
-    asked: Option<Subject>,
-    queued_before: Option<PathOpId>,
-) -> Result<Task<Message>> {
-    let source = save_as_from.clone().unwrap_or_else(|| target.clone());
-    // A rename or delete still moving either file would recreate it or
-    // lose these bytes (#859).
-    app.refuse_save_while_path_op_before(&source, queued_before)?;
-    app.refuse_save_while_path_op_before(&target, queued_before)?;
-    app.refuse_while_project_moves(&source, "save")?;
-    app.refuse_while_project_moves(&target, "save")?;
-    // A checkout still running would be raced by the write.
-    app.refuse_during_branch_switch(&source)?;
-    app.refuse_during_branch_switch(&target)?;
-    let store = match asked {
-        Some(asked) => match app.store_route(&target, asked)? {
-            SaveRoute::Sink => None,
-            SaveRoute::Store(store) => Some(*store),
-            SaveRoute::Held(task) => return Ok(task),
-        },
-        None => None,
+    let request = SaveRequest {
+        check: DiskCheck::Overwrite,
+        ..SaveRequest::plain(target, app.window_subject())
     };
+    begin_schematic_save_checked(app, request)
+}
+
+impl SaveRequest {
+    /// A plain save of the sheet at `target`, as Ctrl+S asks it.
+    fn plain(target: PathBuf, asked_by: Subject) -> Self {
+        Self {
+            target,
+            save_as_from: None,
+            check: DiskCheck::Compare,
+            asked_by,
+            queued_before: None,
+        }
+    }
+}
+
+fn begin_schematic_save_checked(app: &mut Signex, request: SaveRequest) -> Result<Task<Message>> {
+    let SaveRequest {
+        target,
+        save_as_from,
+        check,
+        asked_by,
+        queued_before,
+    } = request;
+    let source = save_as_from.clone().unwrap_or_else(|| target.clone());
+    refuse_while_files_move(app, &source, &target, queued_before)?;
+    let store = match app.store_route(&target, save_as_from.as_deref(), asked_by)? {
+        SaveRoute::Sink => None,
+        SaveRoute::Store(store) => Some(*store),
+        SaveRoute::Held(task) => return Ok(task),
+    };
+    let sheet = encode_sheet(app, &source, &target, save_as_from.is_some())?;
+    let renamed = sheet.reencode.as_ref().map(Reencode::renamed);
+    let expect = expectation(app, check, &target, save_as_from.is_some());
+    // What the file held when the sheet was loaded or last saved.
+    let recorded = match expect {
+        SaveExpect::Seen(_) | SaveExpect::Found => None,
+        SaveExpect::Recorded | SaveExpect::RecordedOrAbsent => {
+            app.document_state.document_saves.baseline(&source)
+        }
+    };
+    let image_copies = app.begin_image_copies(&source, &target);
+    let save = SheetSave {
+        target,
+        save_as_from,
+        bytes: sheet.bytes,
+        reencode: sheet.reencode,
+        revision: sheet.revision,
+        expect,
+        recorded,
+    };
+    // The write's token is taken here, before its picture copies run, so
+    // the quit waits for both, and its completion keeps the sheet unsaved
+    // while a copy is still owed (#3249).
+    let write = match store {
+        Some(store) => app.begin_store_write(store, save),
+        None => begin_sink_write(app, save),
+    };
+    Ok(Signex::noting_renamed_copies(image_copies, renamed).chain(write))
+}
+
+/// Refuse a save while something moves either of its files: a rename or
+/// delete that would recreate one or lose these bytes (#859), a project
+/// folder's move, or a checkout the write would race.
+fn refuse_while_files_move(
+    app: &mut Signex,
+    source: &std::path::Path,
+    target: &std::path::Path,
+    queued_before: Option<PathOpId>,
+) -> Result<()> {
+    for path in [source, target] {
+        app.refuse_save_while_path_op_before(path, queued_before)?;
+        app.refuse_while_project_moves(path, "save")?;
+        app.refuse_during_branch_switch(path)?;
+    }
+    Ok(())
+}
+
+/// What a save checked as `check` expects at `target`.
+fn expectation(
+    app: &Signex,
+    check: DiskCheck,
+    target: &std::path::Path,
+    is_save_as: bool,
+) -> SaveExpect {
+    let saves = &app.document_state.document_saves;
+    match check {
+        DiskCheck::Compare if is_save_as => SaveExpect::Found,
+        DiskCheck::Compare => SaveExpect::Recorded,
+        DiskCheck::CompareWritingMissing => SaveExpect::RecordedOrAbsent,
+        // No refusal recorded what was found: compared again, so the
+        // person sees what they would replace.
+        DiskCheck::Overwrite if app.effect_ports.is_some() => saves
+            .seen_version(target)
+            .map_or(SaveExpect::Recorded, SaveExpect::Seen),
+        DiskCheck::Overwrite => SaveExpect::Found,
+    }
+}
+
+/// The bytes the sheet at `source` is saved to `target` as.
+fn encode_sheet(
+    app: &mut Signex,
+    source: &std::path::Path,
+    target: &std::path::Path,
+    is_save_as: bool,
+) -> Result<EncodedSheet> {
     // A plain save of a project sheet may leave its library symbol
     // bodies in the project's table (#2212); a Save As embeds them.
-    let refs_only = save_as_from
-        .is_none()
-        .then(|| app.prepare_project_bodies(&source))
+    let refs_only = (!is_save_as)
+        .then(|| app.prepare_project_bodies(source))
         .flatten();
     let engine = app
         .document_state
         .engines
-        .get(&source)
+        .get(source)
         .with_context(|| format!("no open schematic at {}", source.display()))?;
-    let revision = engine.revision();
     let measure = crate::schematic_runtime::text_width::live_extent_measure();
     // A Save As makes a new document: the copy is written with an id of
     // its own, and the document takes it when the write lands (#2172). A
     // Save As onto another spelling of its own file (a case variant) is
     // the same document: it keeps its id.
-    let new_document = save_as_from
-        .as_ref()
-        .is_some_and(|from| !app.is_same_document_file(from, &target));
+    let new_document = is_save_as && !app.is_same_document_file(source, target);
     let encoded = if new_document {
         engine.serialize_as_copy_with_extents(
             signex_types::document_id::DocumentId::new().as_uuid(),
@@ -353,38 +453,36 @@ fn begin_schematic_save_checked(
         .with_context(|| format!("encode schematic {}", source.display()))?
         .into_bytes();
     // Picked images the sheet places are copied into the target's
-    // project before the write (#1116). A copy renamed to a free name
-    // has the sheet encoded again, so the write names it (#3275).
-    let copies_owed = !app.image_copies_for_save(&source, &target).is_empty();
-    // The copies say which were renamed; the write encodes the sheet
-    // again, or is refused when it cannot.
-    let reencode = if !copies_owed {
-        None
-    } else {
-        let refs_only = refs_only.as_ref();
-        Some(app.reencode_for(engine, new_document, &bytes, refs_only, &target))
-    };
-    let renamed = reencode.as_ref().map(Reencode::renamed);
-    // A plain save, or a Save As onto the sheet's own file, is compared
-    // with what the file held when the sheet was loaded or last saved; a
-    // Save As to another file was confirmed by the dialog.
-    let expected = match (check, &save_as_from) {
-        (DiskCheck::Skip, _) | (DiskCheck::Compare, Some(_)) => None,
-        _ => app.document_state.document_saves.baseline(&source),
-    };
-    // A sheet that owes picture copies, or has no recorded version, stays
-    // on the sink route until its own stage (write-ledger.md, Stage D).
-    if let Some(store) = store.filter(|_| !copies_owed)
-        && let Some(expected) = expected
-    {
-        return app.begin_store_write(store, target, bytes, expected, revision);
-    }
+    // project before the write (#1116). The copies say which were renamed;
+    // the write encodes the sheet again so it names them, or is refused
+    // when it cannot (#3275).
+    let copies_owed = !app.image_copies_for_save(source, target).is_empty();
+    let reencode = copies_owed
+        .then(|| app.reencode_for(engine, new_document, &bytes, refs_only.as_ref(), target));
+    Ok(EncodedSheet {
+        revision: engine.revision(),
+        bytes,
+        reencode,
+    })
+}
+
+/// Write `save` through the sink: only a shell without ports.
+fn begin_sink_write(app: &mut Signex, save: SheetSave) -> Task<Message> {
+    let SheetSave {
+        target,
+        save_as_from,
+        bytes,
+        reencode,
+        revision,
+        expect,
+        recorded,
+    } = save;
     let mut job = app
         .document_state
         .document_saves
         .begin(target.clone(), bytes)
-        .expecting(expected);
-    if check == DiskCheck::CompareWritingMissing {
+        .expecting(recorded);
+    if expect == SaveExpect::RecordedOrAbsent {
         job = job.writing_a_missing_file();
         // A twin spelling that is a separate file is not the sheet's
         // own file to compare (#3301).
@@ -393,14 +491,8 @@ fn begin_schematic_save_checked(
         }
     }
     let hold = app.document_state.autosave.hold_for_save();
-    // The write's slot holds the quit until the copies and the write
-    // landed, and its completion keeps the sheet unsaved while a copy is
-    // still owed (#3249).
     let job = ReencodedWrite::new(job, reencode);
-    let image_copies = app.begin_image_copies(&source, &target);
-    let image_copies = Signex::noting_renamed_copies(image_copies, renamed);
-    let write = Signex::spawn_document_write(job, target, revision, save_as_from, hold);
-    Ok(image_copies.chain(write))
+    Signex::spawn_document_write(job, target, revision, save_as_from, hold)
 }
 
 fn begin_pcb_save(app: &mut Signex, path: PathBuf) -> Result<Option<Task<Message>>> {
