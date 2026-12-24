@@ -18,7 +18,7 @@ use signex_widgets::stat_tiles::{
 };
 use signex_widgets::{CheckboxLabel as _, checkbox};
 
-use super::drc::{layer_label, row_text};
+use super::drc::{layer_label, row_text, stale_stock_land_text};
 use super::drc_idle::{BaseRule, base_rules, default_clearance, idle_top, rules_button};
 use super::validation_kit::{Tone, banner, link, link_ink, notice, run_button};
 use super::waiver_form::WaiverReason;
@@ -482,11 +482,7 @@ fn notices<'a>(
         col = col.push(see_messages(ctx, words));
     }
     for stale in &drc.stale_stock_lands {
-        let words = t!(
-            i18n, ids::DRC_PANEL_STALE_STOCK_LAND,
-            "designator" => stale.designator.as_str(),
-            "land" => stale.land,
-        );
+        let words = stale_stock_land_text(i18n, stale);
         col = col.push(banner(
             Tone::Warn,
             notice(words, None, tokens),

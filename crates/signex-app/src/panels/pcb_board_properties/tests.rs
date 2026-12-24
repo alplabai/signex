@@ -1112,6 +1112,40 @@ fn the_design_rules_card_shows_when_drc_last_ran() {
     assert!(!shown.iter().any(|t| t == "Never run"), "{shown:?}");
 }
 
+/// #4244: a run whose only finding is a footprint with an old mirrored
+/// stock land is never shown clean: the Design rules card counts it as a
+/// finding, a link to the results, not "No findings".
+#[test]
+fn the_design_rules_card_never_shows_an_old_mirrored_stock_land_clean() {
+    let mut ctx = context(0);
+    if let Some(board) = ctx.pcb_board.as_mut() {
+        board.view.tab = BoardTab::HealthCheck;
+    }
+    ctx.pcb_drc = Some(crate::panels::DrcPanel {
+        ran: true,
+        stale_stock_lands: vec![signex_drc::StaleStockLand {
+            footprint: uuid::Uuid::from_u128(0x4244),
+            designator: "Q1".into(),
+            land: "SOT-23",
+        }],
+        ..crate::panels::DrcPanel::default()
+    });
+    let shown = texts(&ctx);
+    assert!(!shown.iter().any(|t| t == "No findings"), "{shown:?}");
+    assert!(shown.iter().any(|t| t == "1 finding"), "{shown:?}");
+    let window = iced::Size::new(NARROW_DOCK, WINDOW.height);
+    let sent = crate::layout_probe::messages_on_click(
+        super::super::properties::view_properties(&ctx),
+        window,
+        "1 finding",
+    );
+    assert!(
+        sent.iter()
+            .any(|m| matches!(m, PanelMsg::PcbBoard(PcbBoardMsg::DrcResultsOpened))),
+        "{sent:?}"
+    );
+}
+
 /// Mockup `.sec`: the Panel section's header is the shared one, with its
 /// hairline above it.
 #[test]

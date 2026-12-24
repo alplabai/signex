@@ -334,9 +334,24 @@ fn the_drc_counter_ages_and_counts_the_edits_since() {
 /// The texts of the DRC popover after a run that found no violation but
 /// left something unchecked.
 fn drc_popover_texts(edit: impl FnOnce(&mut signex_drc::DrcReport)) -> Vec<String> {
-    let (mut app, path, main) = app_with_board();
-    let revision = app.board_revision(&path);
-    let mut report = signex_drc::DrcReport {
+    let mut report = empty_drc_report();
+    edit(&mut report);
+    assert!(!report.is_clean());
+    popover_texts_after(report)
+}
+
+/// The texts of the DRC popover after a run that stays clean but has a
+/// remark the popover must still show (#4244).
+fn clean_drc_popover_texts(edit: impl FnOnce(&mut signex_drc::DrcReport)) -> Vec<String> {
+    let mut report = empty_drc_report();
+    edit(&mut report);
+    assert!(report.is_clean());
+    popover_texts_after(report)
+}
+
+/// A report with no finding and nothing left unchecked.
+fn empty_drc_report() -> signex_drc::DrcReport {
+    signex_drc::DrcReport {
         rules: signex_drc::DrcRules::new(1),
         violations: Vec::new(),
         skipped: Vec::new(),
@@ -345,9 +360,13 @@ fn drc_popover_texts(edit: impl FnOnce(&mut signex_drc::DrcReport)) -> Vec<Strin
         edge_unchecked: None,
         failed_fills: Vec::new(),
         stale_stock_lands: Vec::new(),
-    };
-    edit(&mut report);
-    assert!(!report.is_clean());
+    }
+}
+
+/// The texts of the DRC popover once `report` has landed on the board.
+fn popover_texts_after(report: signex_drc::DrcReport) -> Vec<String> {
+    let (mut app, path, main) = app_with_board();
+    let revision = app.board_revision(&path);
     let drc = &mut app.document_state.pcb_drc;
     let generation = drc.begin(DrcInput {
         path,
@@ -377,6 +396,29 @@ fn the_drc_popover_never_shows_a_skipped_board_edge_clean() {
             .any(|t| t == "Board-edge clearance was not checked"),
         "{texts:?}"
     );
+}
+
+/// #4244: a run whose only remark is a footprint that still has an old
+/// mirrored stock land stays clean, but the popover says so in the DRC
+/// panel's words and never says "No violations".
+#[test]
+fn the_drc_popover_never_shows_an_old_mirrored_stock_land_clean() {
+    let texts = clean_drc_popover_texts(|report| {
+        report.stale_stock_lands = vec![signex_drc::StaleStockLand {
+            footprint: C1,
+            designator: "Q1".into(),
+            land: "SOT-23",
+        }];
+    });
+    assert!(!texts.iter().any(|t| t == "No violations"), "{texts:?}");
+    let notice = "Footprint Q1 has the mirrored stock land SOT-23, footprint version 0.0.1: \
+                  the part's pins land on the wrong pads. \
+                  For a part from the Stock library, tick its row in Update PCB and execute. \
+                  A part without a library reference: replace its footprint by hand. \
+                  A copy in your own library is still mirrored: redraw it there, \
+                  then replace the footprint. \
+                  A routed board needs rerouting after the replacement, then a new DRC run.";
+    assert!(texts.iter().any(|t| t == notice), "{texts:?}");
 }
 
 /// #3764: the popover's own notes for a skipped board edge and unchecked

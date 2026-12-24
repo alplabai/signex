@@ -345,6 +345,28 @@ pub(super) fn two_line_row<'a>(
         .boxed()
 }
 
+/// A row whose caption takes as many lines as it needs beside its lead
+/// glyph: a note too long for one line, such as an old mirrored stock land
+/// (#4244).
+pub(super) fn wrapped_note_row<'a>(
+    lead: Element<'a, BoardPopoverEvent>,
+    label: impl Into<Label<'a>>,
+    tokens: &ThemeTokens,
+) -> Element<'a, BoardPopoverEvent> {
+    let body = text(label)
+        .size(TS.caption)
+        .color(resolve(tokens).ink3)
+        .wrapping(iced::widget::text::Wrapping::Word)
+        .width(Length::Fill);
+    let line = row![container(lead).width(ROW_LEAD).center_x(ROW_LEAD), body]
+        .spacing(ROW_GAP)
+        .align_y(iced::Alignment::Start);
+    container(line)
+        .width(Length::Fill)
+        .padding(bar_faces::pop_row_pad(CARD_PAD))
+        .boxed()
+}
+
 /// The Zoom link at a row's end.
 pub(super) fn zoom_link<'a>(
     event: BoardPopoverEvent,

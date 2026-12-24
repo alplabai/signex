@@ -201,6 +201,7 @@ fn the_drc_header_says_when_it_ran_and_the_edits_since() {
         more: 0,
         copper: Default::default(),
         unchecked: Default::default(),
+        stale_stock_lands: Vec::new(),
     };
     assert_eq!(
         plain(drc_popover::last_run_text(&list, &i18n)),
@@ -271,6 +272,12 @@ fn every_popover_draws() {
             more: 0,
             copper: Default::default(),
             unchecked: Default::default(),
+            // The wrapped note of an old mirrored stock land draws too (#4244).
+            stale_stock_lands: vec![signex_drc::StaleStockLand {
+                footprint: uuid::Uuid::nil(),
+                designator: "Q1".into(),
+                land: "SOT-23",
+            }],
         }),
         BoardPopoverModel::Selection(SelectionList {
             count: 2,

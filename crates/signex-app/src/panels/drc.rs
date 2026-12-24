@@ -4,7 +4,7 @@
 //! language switch needs no new run. The idle state is drawn in
 //! `drc_idle.rs`, the results in `drc_results.rs`.
 
-use signex_drc::ViolationKind;
+use signex_drc::{StaleStockLand, ViolationKind};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::CopperLayer;
@@ -130,6 +130,17 @@ pub(super) fn layer_label(
 /// Whether a row's mm text reads 0 (`0.000`).
 fn is_zero_mm(text: &str) -> bool {
     text.trim_start_matches(['0', '.']).is_empty()
+}
+
+/// The notice for a footprint that still has an old mirrored stock land
+/// (#4244), in the DRC caution's words; the panel and the status bar's DRC
+/// popover both say it.
+pub(crate) fn stale_stock_land_text(i18n: &I18n, stale: &StaleStockLand) -> Localized {
+    t!(
+        i18n, ids::DRC_PANEL_STALE_STOCK_LAND,
+        "designator" => stale.designator.as_str(),
+        "land" => stale.land,
+    )
 }
 
 pub(crate) fn row_text(i18n: &I18n, row: &DrcRow) -> (Localized, Localized, Localized) {

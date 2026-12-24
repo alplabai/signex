@@ -81,19 +81,20 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
         .map_err(BuildProblem::Refused)?
         .to_string();
     let mut files = Vec::new();
-    let notes = if request.kinds.has_fab_files() {
+    let mut notes = if request.kinds.has_fab_files() {
         let options = FabOptions {
             designator_standard: request.designator_standard,
             gerber_settings: request.gerber.clone(),
             ..fab_options(request.kinds, &name)
         };
-        let mut notes = fab_files(&board, &options, &mut files)
-            .map_err(|error| BuildProblem::Refused(on_source_board(error, &pours)))?;
-        notes.extend(stale_lands);
-        notes
+        fab_files(&board, &options, &mut files)
+            .map_err(|error| BuildProblem::Refused(on_source_board(error, &pours)))?
     } else {
         Vec::new()
     };
+    // Also when only the assembly drawings or the STEP model are asked for:
+    // they show the parts on the same mirrored pads (#4244).
+    notes.extend(stale_lands);
     Ok(Built {
         board,
         name,

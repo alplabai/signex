@@ -3,21 +3,25 @@
 //! board or name is a problem as data.
 
 use signex_types::output_job::{GerberSettings, OutputKind};
-use signex_types::pcb::PcbBoard;
+use signex_types::pcb::{PadShape, PadType, PcbBoard};
+use signex_types::project::FabOutputKinds;
 
 use super::build::{
     BuildProblem, BuildRequest, Built, build_files, kinds_of, lists_parts, variant_refusal,
 };
-use super::tests::fixture::{empty_board, fixture_board};
-use super::{FabError, check_job};
+use super::tests::fixture::{empty_board, fixture_board, footprint, p, pad};
+use super::{FabError, FabNote, check_job};
 
 fn build(board: PcbBoard, kind: OutputKind, odb_folder: bool) -> Result<Built, BuildProblem> {
-    let kinds = kinds_of(kind, odb_folder);
+    build_kinds(board, &kinds_of(kind, odb_folder))
+}
+
+fn build_kinds(board: PcbBoard, kinds: &FabOutputKinds) -> Result<Built, BuildProblem> {
     let gerber = GerberSettings::default();
     build_files(
         board,
         &BuildRequest {
-            kinds: &kinds,
+            kinds,
             name: " t ",
             whole_panel: false,
             designator_standard: None,
@@ -138,5 +142,60 @@ fn the_base_variant_and_the_partless_kinds_are_not_refused() {
     ] {
         assert!(!lists_parts(kind), "{kind:?}");
         assert_eq!(variant_refusal(kind, "x", "Pilot"), None, "{kind:?}");
+    }
+}
+
+/// The fixture board with Q1 on the SOT-23 stock land drawn mirrored before
+/// 0.0.2 (#4244).
+fn with_old_sot23_land() -> PcbBoard {
+    let mut board = fixture_board();
+    let smd = |number: &str, x: f64, y: f64| {
+        pad(
+            number,
+            PadType::Smd,
+            PadShape::Rect,
+            p(x, y),
+            p(0.6, 0.7),
+            &["TopCopper"],
+        )
+    };
+    let mut q1 = footprint(
+        0x4244,
+        "Q1",
+        p(15.0, 5.0),
+        0.0,
+        "TopCopper",
+        vec![smd("1", -0.95, -1.0), smd("2", 0.95, -1.0), smd("3", 0.0, 1.0)],
+    );
+    q1.footprint_id = "SOT-23".into();
+    board.footprints.push(q1);
+    board
+}
+
+/// #4244: the note for a footprint with an old mirrored stock land comes
+/// with the fabrication files, and also when only the assembly PDF, the
+/// assembly SVG or the STEP model is asked for.
+#[test]
+fn an_old_mirrored_stock_land_is_noted_when_only_documents_are_asked_for() {
+    let note = FabNote::StaleStockLand {
+        designator: "Q1".into(),
+        land: "SOT-23",
+    };
+    let gerber = build(with_old_sot23_land(), OutputKind::Gerber, false).expect("gerber");
+    assert!(gerber.notes.contains(&note), "{:?}", gerber.notes);
+    let mut svg = kinds_of(OutputKind::AssemblyPdf, false);
+    (svg.assembly_pdf, svg.assembly_svg) = (false, true);
+    let documents = [
+        ("assembly PDF", kinds_of(OutputKind::AssemblyPdf, false)),
+        ("assembly SVG", svg),
+        ("STEP", kinds_of(OutputKind::Step, false)),
+    ];
+    for (what, kinds) in documents {
+        assert!(!kinds.has_fab_files(), "{what}");
+        let built = build_kinds(with_old_sot23_land(), &kinds).expect(what);
+        assert_eq!(built.notes, [note.clone()], "{what}");
+        // A board without such a footprint has no note.
+        let plain = build_kinds(fixture_board(), &kinds).expect(what);
+        assert!(plain.notes.is_empty(), "{what}: {:?}", plain.notes);
     }
 }
