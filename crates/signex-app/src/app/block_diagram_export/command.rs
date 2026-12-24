@@ -20,7 +20,7 @@ use super::plan::ExportSettings;
 use crate::app::block_diagram::{PowerTreeRun, is_block_diagram_path};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::core::block_diagram_export_vocab::{ExportPage, ExportPaper};
-use crate::app::notebook_project::document_target;
+use crate::app::notebook_project::protected_target;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -169,7 +169,7 @@ pub(crate) fn export_block_diagram(app: &mut Signex, args: &CommandArgs) -> Ran 
                 .arg("file", path.display().to_string()),
         );
     }
-    if let Err(reason) = document_target(&path) {
+    if let Err(reason) = protected_target(&path) {
         return refused(reason);
     }
     let settings = match settings_of(args, format) {

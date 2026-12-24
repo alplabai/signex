@@ -21,8 +21,8 @@ mod tests;
 
 pub(crate) use held::{confined_held, held_inside};
 pub(crate) use refusal::{
-    bad_value, because, confined_write, document_target, export_path, export_target, needs_operand,
-    overwrite, read_notebook_file, refusal, reserved_target,
+    bad_value, because, confined_write, export_path, export_target, needs_operand, overwrite,
+    protected_target, read_notebook_file, refusal, reserved_target,
 };
 
 /// The notebook a request means: its project and its file, which may not

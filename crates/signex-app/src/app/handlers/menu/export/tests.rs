@@ -164,6 +164,23 @@ pub(crate) fn bind_projects(app: &mut Signex) {
     }
 }
 
+/// Targets no export command writes, each with a word of its reason: `design`
+/// (`<name>.snx*`, in the project folder), a file in the `.git` folder made
+/// beside it, and on Windows `design` spelled with a trailing dot.
+pub(crate) fn protected_targets(design: &std::path::Path) -> Vec<(PathBuf, &'static str)> {
+    let git = design.with_file_name(".git");
+    std::fs::create_dir(&git).expect("a .git folder");
+    let mut targets = vec![
+        (design.to_path_buf(), "document"),
+        (git.join("out"), ".git folder"),
+    ];
+    if cfg!(windows) {
+        let dotted = format!("{}.", design.display());
+        targets.push((PathBuf::from(dotted), "trailing dot"));
+    }
+    targets
+}
+
 /// A `Signex` with one loaded, *active* project whose persisted sheet list is
 /// `listed`. Sheets are not opened here — callers add the engines they need
 /// with [`open`].

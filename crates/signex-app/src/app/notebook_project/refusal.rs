@@ -150,7 +150,7 @@ fn extension_of(path: &std::path::Path) -> String {
 }
 
 /// Refuse a write target that names a Signex document (`.snx*`, any case).
-pub(crate) fn document_target(target: &std::path::Path) -> Result<(), Translatable> {
+fn document_target(target: &std::path::Path) -> Result<(), Translatable> {
     if extension_of(target).starts_with("snx") {
         return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_SNX_TARGET)
             .arg("value", target.display().to_string()));
@@ -158,10 +158,16 @@ pub(crate) fn document_target(target: &std::path::Path) -> Result<(), Translatab
     Ok(())
 }
 
+/// Refuse a file no export writes, whatever its format: a Signex document
+/// ([`document_target`]) or a reserved place ([`reserved_target`]).
+pub(crate) fn protected_target(target: &std::path::Path) -> Result<(), Translatable> {
+    document_target(target)?;
+    reserved_target(target)
+}
+
 /// `path` resolved against the project folder `project_dir`, without
-/// looking at the disk: refused unless its extension is `extension`, when it
-/// names a Signex document ([`document_target`]) or a reserved place
-/// ([`reserved_target`]).
+/// looking at the disk: refused unless its extension is `extension`, and
+/// when no export writes it ([`protected_target`]).
 pub(crate) fn export_path(
     project_dir: &std::path::Path,
     path: &std::path::Path,
@@ -172,8 +178,7 @@ pub(crate) fn export_path(
     } else {
         project_dir.join(path)
     };
-    document_target(&target)?;
-    reserved_target(&target)?;
+    protected_target(&target)?;
     if extension_of(&target) != extension {
         return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_BAD_TARGET_EXT)
             .arg("ext", format!(".{extension}"))

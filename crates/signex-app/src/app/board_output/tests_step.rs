@@ -8,6 +8,7 @@ use signex_i18n::RenderTranslatable;
 
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::settle;
+use crate::app::handlers::menu::export::tests::protected_targets;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -141,8 +142,8 @@ fn a_headless_run_answers_only_for_a_written_step() {
     );
 }
 
-/// `path` naming a design file is refused and the file kept; a STEP file
-/// already there is replaced.
+/// `path` naming a design file or a place in `.git` is refused and nothing
+/// written; a STEP file already there is replaced.
 #[test]
 fn a_command_step_replaces_a_step_file_and_never_a_design_file() {
     let dir = tempfile::tempdir().unwrap();
@@ -153,13 +154,17 @@ fn a_command_step_replaces_a_step_file_and_never_a_design_file() {
     let file = dir.path().join("board.step");
     std::fs::write(&file, "an older model").unwrap();
 
-    let (outcome, _) = headless(&mut app, &[&document, &format!("path={}", sheet.display())]);
-    assert!(
-        matches!(&outcome, CommandOutcome::Disabled { reason }
-            if reason.render_en_us().contains("main.snxsch")),
-        "{outcome:?}"
-    );
+    for (target, word) in protected_targets(&sheet) {
+        let path = format!("path={}", target.display());
+        let (outcome, _) = headless(&mut app, &[&document, &path]);
+        assert!(
+            matches!(&outcome, CommandOutcome::Disabled { reason }
+                if reason.render_en_us().contains(word)),
+            "{outcome:?}"
+        );
+    }
     assert_eq!(std::fs::read(&sheet).unwrap(), b"the sheet");
+    assert!(!dir.path().join(".git/out").exists());
 
     let (outcome, _) = headless(&mut app, &[&document, &format!("path={}", file.display())]);
     assert!(

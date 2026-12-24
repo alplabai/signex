@@ -9,7 +9,7 @@ use signex_types::schematic::{Point, SchDrawing, SchTable, SchematicSheet, Table
 
 use super::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::settle;
-use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
+use crate::app::handlers::menu::export::tests::{app_workspace, open_with, protected_targets};
 use crate::app::state::PdfExportRequest;
 use crate::app::{ExportMsg, Message, Signex};
 use crate::keymap::AppCommandId;
@@ -108,8 +108,8 @@ fn headless_a_board_or_an_unknown_document_is_refused_and_nothing_is_written() {
     assert!(!file.exists());
 }
 
-/// `path` naming a design file is refused and the file kept; a PDF already
-/// there is replaced.
+/// `path` naming a design file or a place in `.git` is refused and nothing
+/// written; a PDF already there is replaced.
 #[test]
 fn headless_it_replaces_a_pdf_and_never_a_design_file() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -119,14 +119,18 @@ fn headless_it_replaces_a_pdf_and_never_a_design_file() {
     std::fs::write(&file, "an older print").expect("a file");
     let document = format!("document={}", contents.display());
 
-    let (outcome, task) = headless(&mut app, &[&document, &format!("path={}", power.display())]);
-    settle(&mut app, task);
-    assert!(
-        matches!(&outcome, CommandOutcome::Disabled { reason }
-            if reason.render_en_us().contains("power.snxsch")),
-        "{outcome:?}"
-    );
+    for (target, word) in protected_targets(&power) {
+        let path = format!("path={}", target.display());
+        let (outcome, task) = headless(&mut app, &[&document, &path]);
+        settle(&mut app, task);
+        assert!(
+            matches!(&outcome, CommandOutcome::Disabled { reason }
+                if reason.render_en_us().contains(word)),
+            "{outcome:?}"
+        );
+    }
     assert_eq!(std::fs::read(&power).expect("kept"), b"the sheet");
+    assert!(!dir.path().join(".git/out").exists());
 
     let (outcome, task) = headless(&mut app, &[&document, &format!("path={}", file.display())]);
     settle(&mut app, task);

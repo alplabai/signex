@@ -9,7 +9,7 @@ use signex_i18n::RenderTranslatable as _;
 use super::BlockDiagramExportMsg;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::settle;
-use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::handlers::menu::export::tests::{app_workspace, protected_targets};
 use crate::app::{Message, Signex};
 use crate::io_ports::HeadlessAnswers;
 use crate::keymap::AppCommandId;
@@ -148,8 +148,8 @@ fn the_command_writes_the_file_and_answers_once_it_is_written() {
     assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF-"));
 }
 
-/// `path` naming a design file is refused, whatever `kind` says, and the
-/// file kept; a picture already there is replaced.
+/// `path` naming a design file or a place in `.git` is refused, whatever
+/// `kind` says, and nothing written; a picture already there is replaced.
 #[test]
 fn the_command_replaces_a_picture_and_never_a_design_file() {
     let dir = tempfile::tempdir().unwrap();
@@ -160,10 +160,13 @@ fn the_command_replaces_a_picture_and_never_a_design_file() {
     let picture = dir.path().join("out.svg");
     std::fs::write(&picture, "an older picture").unwrap();
 
-    let target = format!("path={}", sheet.display());
-    let why = refusal(run(&mut app, &[&document, &target, "kind=svg"]));
-    assert!(why.contains("main.snxsch"), "{why}");
+    for (target, word) in protected_targets(&sheet) {
+        let target = format!("path={}", target.display());
+        let why = refusal(run(&mut app, &[&document, &target, "kind=svg"]));
+        assert!(why.contains(word), "{why}");
+    }
     assert_eq!(std::fs::read(&sheet).unwrap(), b"the sheet");
+    assert!(!dir.path().join(".git/out").exists());
 
     let target = format!("path={}", picture.display());
     answered(run(&mut app, &[&document, &target]));
