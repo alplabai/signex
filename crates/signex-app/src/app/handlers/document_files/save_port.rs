@@ -649,6 +649,8 @@ fn begin_again(
     }
     if is_pcb_path(&path) {
         let begun = match queued_before {
+            // Closed, and saved by the write it waited for.
+            Some(_) if !app.document_state.holds_pcb(&path) => Ok(None),
             Some(before) => app.begin_pcb_save_queued(path, asked_by, before),
             None => app.begin_pcb_save_asked(path, asked_by),
         };

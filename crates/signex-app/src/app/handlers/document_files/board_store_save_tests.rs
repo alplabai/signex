@@ -282,3 +282,25 @@ fn a_queued_board_save_keeps_its_asker() {
     assert_eq!(askers, [OriginClass::Person, OriginClass::Agent]);
     assert_eq!(s.writes(), 2);
 }
+
+/// Ctrl+S twice, then the tab closed while the first write runs: that write
+/// saves the board and lets it go, so the waiting save ends without a
+/// failure card.
+#[test]
+fn a_waiting_save_of_a_board_closed_and_saved_ends_without_a_card() {
+    let (mut s, board) = board_in(scene());
+    let edited = encoded(&s.app, &board);
+    let first = ctrl_s(&mut s.app);
+    let queued = ctrl_s(&mut s.app);
+    let tab = s.app.document_state.active_tab;
+    let closed = s.app.close_tab_parking_dirty(tab);
+    settle(&mut s.app, Task::batch([first, queued, closed]));
+
+    assert_eq!(read(&board), edited, "the first write saved the board");
+    assert_eq!(s.writes(), 1);
+    assert!(!is_dirty(&s.app, &board));
+    assert_eq!(s.app.document_view.error_notice, None, "no card");
+    let saves = &s.app.document_state.document_saves;
+    assert_eq!(saves.failure(&board), None, "no failure recorded");
+    assert!(!saves.is_any_saving(), "nothing is left waiting");
+}
