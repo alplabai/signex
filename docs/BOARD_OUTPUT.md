@@ -327,16 +327,16 @@ changes nothing. It has no menu item yet.
   (`signex_renderer::board3d::build_board_scene`), with every layer shown:
   laminate, copper, solder mask, surface finish and silkscreen on each side,
   inner copper, and each part as the 3D view draws it: its library
-  footprint's model, else its library 3D Body, else a box over its pads
-  extruded to its component height. The models are read from the open
-  libraries. A confined run, such as a headless one, reads each library's
-  footprint and model files only inside that library's folder, links
-  followed, so a file that leads out of it is not read. A model that cannot
-  be read, or is not read, is named in the answer's `warnings` and its part
-  is the box. The file and the 3D view come from the same scene, so they
-  agree on what is on the board. A board with no outline has a body made
-  up from its copper: a box 1 mm round the copper, as the 3D view draws it;
-  `warnings` says so.
+  footprint's model, else its library 3D Body, else a box over its
+  courtyard, else its pads, extruded to its component height. The models
+  are read from the open libraries. A confined run, such as a headless one,
+  reads each library's footprint and model files only inside that
+  library's folder, links followed, so a file that leads out of it is not
+  read. A model that cannot be read, or is not read, is named in the
+  answer's `warnings` and its part is the box. The file and the 3D view
+  come from the same scene, so they agree on what is on the board. A board
+  with no outline has a body made up from its copper: a box 1 mm round the
+  copper, as the 3D view draws it; `warnings` says so.
 - **Copper left out**: the scene holds no copper of a pour whose fill could
   not be computed (its outline, clearance or hatch is beyond what the
   geometry holds, #4012), of a pour not filled until the next Repour
@@ -361,12 +361,13 @@ changes nothing. It has no menu item yet.
   to the footprint's uuid, `extras.fitted` to whether the active variant
   fits it, and `extras.shape` to what its body is: `model` (its library
   model), `body` (its library 3D Body) or `placeholder` (the box over its
-  pads, no model or 3D Body read). A footprint whose placement cannot be
-  read (a position or rotation that is not a number) or whose model holds
-  no triangles has no part and no node; the answer's `warnings` names it.
-  A part node has no transform: its triangles are in board coordinates,
-  already turned, mirrored and stood on its face. A viewer's hit test on a
-  node therefore tells a part from the bare board and names the footprint.
+  courtyard, else its pads, no model or 3D Body read). A footprint whose
+  placement cannot be read (a position or rotation that is not a number)
+  or whose model holds no triangles has no part and no node; the answer's
+  `warnings` names it. A part node has no transform: its triangles are in
+  board coordinates, already turned, mirrored and stood on its face. A
+  viewer's hit test on a node therefore tells a part from the bare board
+  and names the footprint.
 - **Not-fitted parts**: the file follows the project's active variant,
   decided from the project's sheets in the same order the board view uses
   (see "Not-fitted parts" above): the part on the open sheets, else the
@@ -410,11 +411,10 @@ changes nothing. It has no menu item yet.
   via drills and their walls are cut through the board, as the 3D view
   cuts them.
 - **Warnings**: the answer's `warnings`: a board body made up from the
-  copper (no outline), the holes left
-  out of the board body (each meets a hole cut before it, or is a cutout
-  crossing the outline), the board sketch pockets not cut, the copper zones
-  left out, the models that could not be read or were not read, and the
-  footprints with no part.
+  copper (no outline), the holes left out of the board body (each meets a
+  hole cut before it, or is a cutout crossing the outline), the board
+  sketch pockets not cut, the copper zones left out, the models that could
+  not be read or were not read, and the footprints with no part.
 - **Limits in the file**: the file records its own limits, so a reader
   holding only the file knows them. `asset.extras` holds `variant` (the
   variant whose fits the parts follow; `null` for a board in no project),

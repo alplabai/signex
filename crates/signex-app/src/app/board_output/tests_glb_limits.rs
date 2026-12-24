@@ -2,7 +2,6 @@
 //! in the file, a board body made up from the copper extent, and the file's
 //! own record of its limits, which never holds a local path.
 
-use std::collections::HashMap;
 use std::path::Path;
 
 use serde_json::{Value, json};
@@ -12,7 +11,7 @@ use uuid::Uuid;
 
 use super::tests::{app_with_board, app_with_pcb, board};
 use super::tests_glb::{export, glb_json, node, warnings_of};
-use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
+use crate::app::command::queries::check_drc_libraries_tests::open_library;
 
 /// A zone `n` on `layer` over (5, 5)..(15, 15) mm, net 1, with the fields
 /// of `extra` set over it.
@@ -158,28 +157,6 @@ fn the_file_records_its_variant_vias_shapes_and_warnings() {
     assert_eq!(extras["warnings"], json!([]), "{extras}");
 }
 
-/// The library `id` open in `app` at `file`.
-fn open_library(app: &mut crate::app::Signex, id: Uuid, file: &Path) {
-    app.library.open_libraries.push(OpenLibrary {
-        root: file.to_path_buf(),
-        display_name: "broken".into(),
-        library_id: id,
-        tables: HashMap::new(),
-        cached_components: Vec::new(),
-        cached_symbols: Vec::new(),
-        cached_footprints: Vec::new(),
-        cached_sims: Vec::new(),
-        cached_classes: Vec::new(),
-        observed_stamp: None,
-        dangling: Default::default(),
-        pricing: HashMap::new(),
-        alternate_supply: Default::default(),
-        own_edit_stamp: None,
-        display: LibraryDisplaySettings::default(),
-        provenance: Default::default(),
-    });
-}
-
 /// `dir` in each form a file could hold it in: as given and canonical, each
 /// as it is and JSON-escaped (a Windows backslash doubled).
 fn path_forms(dir: &Path) -> Vec<String> {
@@ -203,22 +180,22 @@ fn path_forms(dir: &Path) -> Vec<String> {
 #[test]
 fn the_file_holds_no_local_path_where_the_answer_gives_the_reason() {
     let dir = tempfile::tempdir().unwrap();
-    let library = Uuid::from_u128(0x4251);
+    let source = FootprintSourceRef {
+        library: Uuid::from_u128(0x4251),
+        footprint: Uuid::from_u128(0x4252),
+        version: "1".into(),
+    };
     let mut pcb = board();
     let r1 = (pcb.footprints.iter_mut())
         .find(|f| f.reference == "R1")
         .expect("the fixture part");
-    r1.library_ref = Some(FootprintSourceRef {
-        library,
-        footprint: Uuid::from_u128(0x4252),
-        version: "1".into(),
-    });
+    r1.library_ref = Some(source.clone());
     let (mut app, board) = app_with_pcb(dir.path(), pcb);
     let folder = dir.path().join("broken");
     std::fs::create_dir_all(&folder).unwrap();
     let library_file = folder.join("broken.snxlib");
     std::fs::write(&library_file, "not a library\n").unwrap();
-    open_library(&mut app, library, &library_file);
+    open_library(&mut app, library_file, &source);
     let file = dir.path().join("private.glb");
     let answer = export(&mut app, &board, &file, &[]);
 
