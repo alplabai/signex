@@ -404,10 +404,15 @@ ENDSEC;";
             br#"{"asset":{"version":"2.0"},"accessors":[{"type":"VEC3","min":[0.0,0.0,0.0],"max":[1.0,1.0,1.0]}]}"#,
             &[],
         );
-        let planted = entry(base.clone());
-        std::fs::write(&planted, &too_small).unwrap();
-        std::fs::write(warnings_path(&planted), b"[]").unwrap();
-        assert!(is_cache_valid(&planted) && read_warnings(&planted).is_some());
+        let planted = [
+            entry(base.clone()),
+            entry(format!("{base}|read-{}", READ_REVISION - 1)),
+        ];
+        for path in &planted {
+            std::fs::write(path, &too_small).unwrap();
+            std::fs::write(warnings_path(path), b"[]").unwrap();
+            assert!(is_cache_valid(path) && read_warnings(path).is_some());
+        }
         assert_eq!(glb_extents(&too_small), [1.0; 3]);
 
         let import = || {
@@ -421,7 +426,7 @@ ENDSEC;";
         };
         let first = import();
         assert!(!first.cache_hit, "an older reader's entry was served");
-        assert_ne!(first.glb_path, planted);
+        assert!(!planted.contains(&first.glb_path));
         assert_eq!(
             first.glb_path,
             entry(format!("{base}|read-{READ_REVISION}"))

@@ -48,6 +48,10 @@ pub(super) struct Entity {
 /// Supported paths:
 /// - `ADVANCED_FACE` + `FACE_OUTER_BOUND` + `POLY_LOOP` + `VERTEX_POINT`
 /// - `ADVANCED_FACE` + `FACE_BOUND` + `EDGE_LOOP` + `ORIENTED_EDGE` + `EDGE_CURVE`
+///
+/// A face's points are scaled to mm by the length unit of the context of
+/// the shape representation that reaches it (`units`); without one they
+/// are taken as mm.
 pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
     let data = extract_data_section(source).ok_or(ParseError::DataSectionMissing)?;
     let entities = parse_entities(data)?;
@@ -189,12 +193,12 @@ pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
         // that cannot be cut keeps the outline fill and is counted (#708).
         let mut loops: Vec<(Vec<[f32; 3]>, bool, bool)> = Vec::new();
         for &(loop_id, is_outer) in bound_refs.iter().filter_map(|r| face_bounds.get(*r)) {
-            let points = super::units::points_in_mm(loop_points_of(loop_id), mm).ok_or_else(
-                || ParseError::MalformedEntity {
+            let Some(points) = super::units::points_in_mm(loop_points_of(loop_id), mm) else {
+                return Err(ParseError::MalformedEntity {
                     line: entities.get(face_id).map_or(1, |e| e.line),
                     reason: "a point leaves the number range in mm".to_owned(),
-                },
-            )?;
+                });
+            };
             loops.push((points, is_outer, loop_is_curved(loop_id)));
         }
         let outline = match loops.iter().position(|l| l.1) {

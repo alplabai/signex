@@ -3,60 +3,95 @@
 
 use super::p21::{StepMeshResult, parse_to_meshes};
 
+/// A conversion based unit `name` of `mm` mm over the measure entity
+/// `measure` (`None`: its ref points at nothing), whose unit is the entity
+/// `base`. In `measure`, `#B` stands for the base's id and `#L` for the
+/// unit's own.
+#[derive(Clone, Copy, Debug)]
+struct Conversion {
+    name: &'static str,
+    measure: Option<&'static str>,
+    base: Option<&'static str>,
+    mm: f64,
+}
+
 /// A length unit as files write it.
 #[derive(Clone, Copy, Debug)]
 enum Unit {
-    Millimetre,
-    Centimetre,
-    Metre,
-    Inch,
-    /// A conversion based unit whose measure is not in the file.
-    Foot,
-    /// An SI prefix no table holds.
-    Picometre,
+    /// `SI_UNIT(prefix,.METRE.)`, and mm per unit.
+    Si(&'static str, f64),
+    Converted(Conversion),
 }
 
 impl Unit {
     /// mm per unit; what a written value is divided by.
     fn mm(self) -> f64 {
         match self {
-            Unit::Millimetre => 1.0,
-            Unit::Centimetre => 10.0,
-            Unit::Metre => 1000.0,
-            Unit::Inch => 25.4,
-            Unit::Foot => 304.8,
-            Unit::Picometre => 1e-9,
+            Unit::Si(_, mm) => mm,
+            Unit::Converted(c) => c.mm,
         }
     }
+}
+
+const MM: Unit = Unit::Si(".MILLI.", 1.0);
+const CM: Unit = Unit::Si(".CENTI.", 10.0);
+const METRE: Unit = Unit::Si("$", 1000.0);
+const MM_BASE: &str = "( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) )";
+const INCH: Unit = inch("LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#B)");
+
+/// An inch written with the measure entity `measure` over SI millimetres.
+const fn inch(measure: &'static str) -> Unit {
+    Unit::Converted(Conversion {
+        name: "INCH",
+        measure: Some(measure),
+        base: Some(MM_BASE),
+        mm: 25.4,
+    })
+}
+
+/// The length unit entity `#len` of `unit` and the entities it refers to,
+/// numbered `len + 4` up.
+fn length_entities(len: u32, unit: Unit) -> String {
+    match unit {
+        Unit::Si(prefix, _) => {
+            format!("#{len} = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT({prefix},.METRE.) );\n")
+        }
+        Unit::Converted(c) => conversion_entities(len, c),
+    }
+}
+
+/// The conversion based unit `#len` and its measure, base and dimensions.
+fn conversion_entities(len: u32, c: Conversion) -> String {
+    let (base, measure, dim) = (len + 4, len + 5, len + 6);
+    let name = c.name;
+    let mut src = format!(
+        "#{len} = ( CONVERSION_BASED_UNIT('{name}',#{measure}) LENGTH_UNIT() \
+         NAMED_UNIT(#{dim}) );\n#{dim} = DIMENSIONAL_EXPONENTS(1.,0.,0.,0.,0.,0.,0.);\n"
+    );
+    if let Some(written) = c.measure {
+        let written = written
+            .replace("#B", &format!("#{base}"))
+            .replace("#L", &format!("#{len}"));
+        src += &format!("#{measure} = {written};\n");
+    }
+    if let Some(written) = c.base {
+        src += &format!("#{base} = {written};\n");
+    }
+    src
 }
 
 /// The geometric representation context `#ctx` with its units, numbered
 /// `ctx + 1` up.
 fn context(ctx: u32, unit: Unit) -> String {
-    let (len, ang, sol, unc, mm, measure, dim) =
-        (ctx + 1, ctx + 2, ctx + 3, ctx + 4, ctx + 5, ctx + 6, ctx + 7);
-    let length = match unit {
-        Unit::Millimetre => format!("#{len} = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );\n"),
-        Unit::Centimetre => format!("#{len} = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.CENTI.,.METRE.) );\n"),
-        Unit::Metre => format!("#{len} = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($,.METRE.) );\n"),
-        Unit::Picometre => format!("#{len} = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.PICO.,.METRE.) );\n"),
-        Unit::Inch => format!(
-            "#{len} = ( CONVERSION_BASED_UNIT('INCH',#{measure}) LENGTH_UNIT() NAMED_UNIT(#{dim}) );\n\
-             #{measure} = LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#{mm});\n\
-             #{mm} = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );\n\
-             #{dim} = DIMENSIONAL_EXPONENTS(1.,0.,0.,0.,0.,0.,0.);\n"
-        ),
-        Unit::Foot => format!(
-            "#{len} = ( CONVERSION_BASED_UNIT('FOOT',#{measure}) LENGTH_UNIT() NAMED_UNIT(#{dim}) );\n\
-             #{dim} = DIMENSIONAL_EXPONENTS(1.,0.,0.,0.,0.,0.,0.);\n"
-        ),
-    };
+    let (len, ang, sol, unc) = (ctx + 1, ctx + 2, ctx + 3, ctx + 4);
+    let length = length_entities(len, unit);
     format!(
         "{length}#{ang} = ( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.) );\n\
          #{sol} = ( NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT() );\n\
          #{unc} = UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-07),#{len},\
          'distance_accuracy_value','confusion accuracy');\n\
-         #{ctx} = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#{unc})) \
+         #{ctx} = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) \
+         GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#{unc})) \
          GLOBAL_UNIT_ASSIGNED_CONTEXT((#{len},#{ang},#{sol})) REPRESENTATION_CONTEXT('','') );\n"
     )
 }
@@ -64,9 +99,15 @@ fn context(ctx: u32, unit: Unit) -> String {
 /// The corners of a box at `origin` (mm), `size` (mm), corner `c` at bit 0
 /// = x, bit 1 = y, bit 2 = z.
 fn corners(origin: [f64; 3], size: [f64; 3]) -> Vec<[f64; 3]> {
-    (0..8)
+    (0..8u32)
         .map(|c| {
-            [0usize, 1, 2].map(|d| origin[d] + if (c >> d) & 1 == 1 { size[d] } else { 0.0 })
+            let mut p = origin;
+            for (d, (x, s)) in p.iter_mut().zip(size).enumerate() {
+                if (c >> d) & 1 == 1 {
+                    *x += s;
+                }
+            }
+            p
         })
         .collect()
 }
@@ -81,44 +122,64 @@ const BOX_FACES: [[usize; 4]; 6] = [
     [1, 3, 7, 5],
 ];
 
-/// Points (mm, written in `unit`) and `faces` as POLY_LOOP faces numbered
+/// The size of the test box, mm.
+const BOX: [f64; 3] = [1.0, 2.0, 3.0];
+
+/// Points (mm, written in `unit`) and `quads` as POLY_LOOP faces numbered
 /// from `base`; returns the entities and the face ids.
 fn faces(base: u32, points: &[[f64; 3]], quads: &[[usize; 4]], unit: Unit) -> (String, Vec<u32>) {
     let mut src = String::new();
     for (k, p) in points.iter().enumerate() {
+        let id = base + 1 + k as u32;
         let [x, y, z] = p.map(|v| v / unit.mm());
-        src += &format!("#{} = CARTESIAN_POINT('',({x:?},{y:?},{z:?}));\n", base + 1 + k as u32);
+        src += &format!("#{id} = CARTESIAN_POINT('',({x:?},{y:?},{z:?}));\n");
     }
     let mut ids = Vec::new();
     for (k, face) in quads.iter().enumerate() {
         let k = k as u32;
-        let refs: Vec<String> = face.iter().map(|i| format!("#{}", base + 1 + *i as u32)).collect();
-        let (lp, bound, id) = (base + 11 + k, base + 21 + k, base + 31 + k);
-        src += &format!("#{lp} = POLY_LOOP('',({}));\n", refs.join(","));
+        let refs: Vec<String> = face
+            .iter()
+            .map(|i| format!("#{}", base + 1 + *i as u32))
+            .collect();
+        let refs = refs.join(",");
+        let (lp, bound, id, plane) = (base + 11 + k, base + 21 + k, base + 31 + k, base + 49);
+        src += &format!("#{lp} = POLY_LOOP('',({refs}));\n");
         src += &format!("#{bound} = FACE_OUTER_BOUND('',#{lp},.T.);\n");
-        src += &format!("#{id} = ADVANCED_FACE('',(#{bound}),#{},.T.);\n", base + 49);
+        src += &format!("#{id} = ADVANCED_FACE('',(#{bound}),#{plane},.T.);\n");
         ids.push(id);
     }
-    src += &format!("#{} = PLANE('',#{});\n", base + 49, base + 42);
-    src += &format!("#{} = CARTESIAN_POINT('',(0.,0.,0.));\n", base + 43);
-    src += &format!("#{} = AXIS2_PLACEMENT_3D('',#{},$,$);\n", base + 42, base + 43);
+    let (plane, axis, origin) = (base + 49, base + 42, base + 43);
+    src += &format!("#{plane} = PLANE('',#{axis});\n");
+    src += &format!("#{origin} = CARTESIAN_POINT('',(0.,0.,0.));\n");
+    src += &format!("#{axis} = AXIS2_PLACEMENT_3D('',#{origin},$,$);\n");
     (src, ids)
 }
 
 fn refs(ids: &[u32]) -> String {
-    ids.iter().map(|i| format!("#{i}")).collect::<Vec<_>>().join(",")
+    ids.iter()
+        .map(|i| format!("#{i}"))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
-/// A 1 x 2 x 3 mm box written in `unit` as a closed shell, a manifold solid
-/// and an advanced B-rep shape representation over `#1000`.
-fn box_file(unit: Unit) -> String {
-    let (body, ids) = faces(0, &corners([0.0; 3], [1.0, 2.0, 3.0]), &BOX_FACES, unit);
+/// The representation the box files use, over the context `#1000`.
+const BREP: &str = "ADVANCED_BREP_SHAPE_REPRESENTATION('',(#41,#42),#1000)";
+
+/// A box of `size` mm written in `unit` as a closed shell, a manifold solid
+/// and the representation `#50 = rep`, whose context `#1000` is in `unit`.
+fn box_src(unit: Unit, size: [f64; 3], rep: &str) -> String {
+    let (body, ids) = faces(0, &corners([0.0; 3], size), &BOX_FACES, unit);
+    let shell = refs(&ids);
+    let context = context(1000, unit);
     format!(
-        "DATA;\n{body}#40 = CLOSED_SHELL('',({}));\n#41 = MANIFOLD_SOLID_BREP('',#40);\n\
-         #50 = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#41,#42),#1000);\n{}ENDSEC;\n",
-        refs(&ids),
-        context(1000, unit)
+        "DATA;\n{body}#40 = CLOSED_SHELL('',({shell}));\n#41 = MANIFOLD_SOLID_BREP('',#40);\n\
+         #50 = {rep};\n{context}ENDSEC;\n"
     )
+}
+
+/// The 1 x 2 x 3 mm box written in `unit`.
+fn box_file(unit: Unit) -> String {
+    box_src(unit, BOX, BREP)
 }
 
 fn points(result: &StepMeshResult) -> Vec<[f64; 3]> {
@@ -141,66 +202,195 @@ fn extents(result: &StepMeshResult) -> [f64; 3] {
 }
 
 fn assert_close(got: [f64; 3], want: [f64; 3], what: &str) {
-    for d in 0..3 {
-        let err = (got[d] - want[d]).abs() / want[d].abs().max(1e-12);
+    for (g, w) in got.iter().zip(want) {
+        let err = (g - w).abs() / w.abs().max(1e-12);
         assert!(err < 1e-4, "{what}: extents {got:?}, want {want:?}");
     }
 }
 
+/// `src` reads as the 1 x 2 x 3 mm box.
+fn assert_box_reads(src: &str, what: &str) {
+    let result = match parse_to_meshes(src) {
+        Ok(result) => result,
+        Err(e) => panic!("{what}: {e}"),
+    };
+    assert_close(extents(&result), BOX, what);
+}
+
+/// The text of the error `src` is refused with.
+fn refusal(src: &str) -> String {
+    parse_to_meshes(src).expect_err("refused").to_string()
+}
+
 #[test]
 fn a_box_reads_the_same_in_mm_inch_metre_and_centimetre() {
-    for unit in [Unit::Millimetre, Unit::Inch, Unit::Metre, Unit::Centimetre] {
-        let result = parse_to_meshes(&box_file(unit)).expect("parse");
-        assert_close(extents(&result), [1.0, 2.0, 3.0], &format!("{unit:?}"));
+    for (unit, what) in [(MM, "mm"), (INCH, "inch"), (METRE, "metre"), (CM, "cm")] {
+        assert_box_reads(&box_file(unit), what);
+    }
+}
+
+#[test]
+fn every_si_prefix_of_the_metre_is_read() {
+    let prefixes = [
+        ("$", 1e3),
+        (".EXA.", 1e21),
+        (".PETA.", 1e18),
+        (".TERA.", 1e15),
+        (".GIGA.", 1e12),
+        (".MEGA.", 1e9),
+        (".KILO.", 1e6),
+        (".HECTO.", 1e5),
+        (".DECA.", 1e4),
+        (".DECI.", 1e2),
+        (".CENTI.", 1e1),
+        (".MILLI.", 1.0),
+        (".MICRO.", 1e-3),
+        (".NANO.", 1e-6),
+        (".PICO.", 1e-9),
+        (".FEMTO.", 1e-12),
+        (".ATTO.", 1e-15),
+    ];
+    for (prefix, mm) in prefixes {
+        assert_box_reads(&box_file(Unit::Si(prefix, mm)), prefix);
     }
 }
 
 #[test]
 fn a_file_without_a_length_unit_is_read_as_mm() {
-    let (body, ids) = faces(0, &corners([0.0; 3], [1.0, 2.0, 3.0]), &BOX_FACES, Unit::Millimetre);
     // A context with no unit, and faces no representation reaches.
-    let src = format!(
-        "DATA;\n{body}#40 = CLOSED_SHELL('',({}));\n#41 = MANIFOLD_SOLID_BREP('',#40);\n\
-         #50 = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#41,#42),#1000);\n\
-         #1000 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) REPRESENTATION_CONTEXT('','') );\nENDSEC;\n",
-        refs(&ids)
+    let (body, ids) = faces(0, &corners([0.0; 3], BOX), &BOX_FACES, MM);
+    let shell = refs(&ids);
+    let no_unit = format!(
+        "DATA;\n{body}#40 = CLOSED_SHELL('',({shell}));\n#41 = MANIFOLD_SOLID_BREP('',#40);\n\
+         #50 = {BREP};\n\
+         #1000 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) REPRESENTATION_CONTEXT('','') );\n\
+         ENDSEC;\n"
     );
-    let result = parse_to_meshes(&src).expect("parse");
-    assert_close(extents(&result), [1.0, 2.0, 3.0], "unit-less context");
-    let (bare, _) = faces(0, &corners([0.0; 3], [1.0, 2.0, 3.0]), &BOX_FACES, Unit::Millimetre);
-    let result = parse_to_meshes(&format!("DATA;\n{bare}ENDSEC;\n")).expect("parse");
-    assert_close(extents(&result), [1.0, 2.0, 3.0], "no representation");
+    assert_box_reads(&no_unit, "unit-less context");
+    let (bare, _) = faces(0, &corners([0.0; 3], BOX), &BOX_FACES, MM);
+    assert_box_reads(&format!("DATA;\n{bare}ENDSEC;\n"), "no representation");
+}
+
+/// An mm context changes nothing: the same file with its representation
+/// cut from the context gives the same meshes and the same report.
+#[test]
+fn an_mm_context_changes_nothing() {
+    let with = box_file(MM);
+    let without = with.replace(",#1000);", ",#999999);");
+    assert_ne!(with, without);
+    let a = parse_to_meshes(&with).expect("parse");
+    let b = parse_to_meshes(&without).expect("parse");
+    assert_eq!(a.meshes.len(), b.meshes.len());
+    for (x, y) in a.meshes.iter().zip(&b.meshes) {
+        assert_eq!(x.positions, y.positions);
+        assert_eq!(x.indices, y.indices);
+        assert_eq!(x.color, y.color);
+    }
+    assert_eq!(a.unsupported_entities, b.unsupported_entities);
+}
+
+#[test]
+fn a_complex_length_measure_with_unit_is_read() {
+    let unit = inch("( LENGTH_MEASURE_WITH_UNIT() MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#B) )");
+    assert_box_reads(&box_file(unit), "complex measure");
+}
+
+#[test]
+fn a_positive_length_measure_is_read() {
+    let unit = inch("LENGTH_MEASURE_WITH_UNIT(POSITIVE_LENGTH_MEASURE(25.4),#B)");
+    assert_box_reads(&box_file(unit), "positive length measure");
+}
+
+#[test]
+fn a_d_exponent_in_a_measure_is_read() {
+    let unit = inch("LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(2.54D1),#B)");
+    assert_box_reads(&box_file(unit), "2.54D1");
+}
+
+#[test]
+fn a_plain_measure_with_unit_is_read() {
+    for measure in [
+        "MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#B)",
+        "MEASURE_WITH_UNIT(POSITIVE_LENGTH_MEASURE(25.4),#B)",
+    ] {
+        assert_box_reads(&box_file(inch(measure)), measure);
+    }
+}
+
+#[test]
+fn an_untyped_measure_value_is_read() {
+    let unit = inch("LENGTH_MEASURE_WITH_UNIT(25.4,#B)");
+    assert_box_reads(&box_file(unit), "untyped value");
+}
+
+#[test]
+fn a_simple_si_unit_as_the_base_of_a_conversion_is_read() {
+    let unit = Unit::Converted(Conversion {
+        name: "INCH",
+        measure: Some("LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#B)"),
+        base: Some("SI_UNIT(.MILLI.,.METRE.)"),
+        mm: 25.4,
+    });
+    assert_box_reads(&box_file(unit), "simple SI base");
+}
+
+#[test]
+fn a_complex_instance_split_over_lines_is_read() {
+    let split = box_file(INCH)
+        .replace(") ", ")\n    ")
+        .replace("( ", "(\n    ");
+    assert!(split.contains("(\n    CONVERSION_BASED_UNIT"), "{split}");
+    assert_box_reads(&split, "split records");
+}
+
+#[test]
+fn an_oriented_face_takes_its_context_unit() {
+    let (body, ids) = faces(0, &corners([0.0; 3], BOX), &BOX_FACES, INCH);
+    let mut oriented = String::new();
+    let mut wrapped = Vec::new();
+    for (k, face) in ids.iter().enumerate() {
+        let id = 60 + k as u32;
+        oriented += &format!("#{id} = ORIENTED_FACE('',*,#{face},.F.);\n");
+        wrapped.push(id);
+    }
+    let shell = refs(&wrapped);
+    let context = context(1000, INCH);
+    let src = format!(
+        "DATA;\n{body}{oriented}#40 = CLOSED_SHELL('',({shell}));\n\
+         #41 = MANIFOLD_SOLID_BREP('',#40);\n#50 = {BREP};\n{context}ENDSEC;\n"
+    );
+    assert_box_reads(&src, "oriented faces");
+}
+
+#[test]
+fn a_complex_shape_representation_takes_its_context_unit() {
+    for rep in [
+        "( REPRESENTATION('',(#41,#42),#1000) SHAPE_REPRESENTATION() )",
+        "( ADVANCED_BREP_SHAPE_REPRESENTATION('',(#41,#42),#1000) REPRESENTATION_ITEM('') )",
+    ] {
+        assert_box_reads(&box_src(INCH, BOX, rep), rep);
+    }
 }
 
 /// One 1 x 2 mm rectangle at x = `x0` mm in its own shell, surface model
 /// and representation over its own context in `unit`.
 fn rectangle_part(base: u32, x0: f64, unit: Unit) -> String {
-    let (body, ids) = faces(
-        base,
-        &corners([x0, 0.0, 0.0], [1.0, 2.0, 0.0]),
-        &BOX_FACES[..1],
-        unit,
-    );
-    let ctx = base + 1000;
+    let points = corners([x0, 0.0, 0.0], [1.0, 2.0, 0.0]);
+    let (body, ids) = faces(base, &points, &BOX_FACES[..1], unit);
+    let (s, m, r, a, ctx) = (base + 40, base + 41, base + 50, base + 42, base + 1000);
+    let f = refs(&ids);
+    let c = context(ctx, unit);
     format!(
         "{body}#{s} = OPEN_SHELL('',({f}));\n#{m} = SHELL_BASED_SURFACE_MODEL('',(#{s}));\n\
-         #{r} = MANIFOLD_SURFACE_SHAPE_REPRESENTATION('',(#{m},#{a}),#{ctx});\n{c}",
-        s = base + 40,
-        m = base + 41,
-        r = base + 50,
-        a = base + 42,
-        f = refs(&ids),
-        c = context(ctx, unit)
+         #{r} = MANIFOLD_SURFACE_SHAPE_REPRESENTATION('',(#{m},#{a}),#{ctx});\n{c}"
     )
 }
 
 #[test]
 fn a_model_whose_parts_use_different_units_scales_each_part() {
-    let src = format!(
-        "DATA;\n{}{}ENDSEC;\n",
-        rectangle_part(0, 0.0, Unit::Millimetre),
-        rectangle_part(10_000, 10.0, Unit::Inch)
-    );
+    let mm_part = rectangle_part(0, 0.0, MM);
+    let inch_part = rectangle_part(10_000, 10.0, INCH);
+    let src = format!("DATA;\n{mm_part}{inch_part}ENDSEC;\n");
     let result = parse_to_meshes(&src).expect("parse");
     let pts = points(&result);
     let max_x = pts.iter().map(|p| p[0]).fold(f64::MIN, f64::max);
@@ -217,28 +407,77 @@ fn a_model_whose_parts_use_different_units_scales_each_part() {
     );
 }
 
+/// The box in mm, reached by `#50` over the context `#1000` in `first` and
+/// by `#51` over the context `#2000` in `second`.
+fn box_in_two_contexts(first: Unit, second: Unit) -> String {
+    let (body, ids) = faces(0, &corners([0.0; 3], BOX), &BOX_FACES, MM);
+    let shell = refs(&ids);
+    let (a, b) = (context(1000, first), context(2000, second));
+    format!(
+        "DATA;\n{body}#40 = CLOSED_SHELL('',({shell}));\n#41 = MANIFOLD_SOLID_BREP('',#40);\n\
+         #50 = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#41,#42),#1000);\n\
+         #51 = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#41,#42),#2000);\n{a}{b}ENDSEC;\n"
+    )
+}
+
 #[test]
 fn a_face_reached_in_two_length_units_is_refused() {
-    let (body, ids) = faces(0, &corners([0.0; 3], [1.0, 2.0, 3.0]), &BOX_FACES, Unit::Millimetre);
-    let src = format!(
-        "DATA;\n{body}#40 = CLOSED_SHELL('',({}));\n#41 = MANIFOLD_SOLID_BREP('',#40);\n\
-         #50 = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#41,#42),#1000);\n\
-         #51 = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#41,#42),#2000);\n{}{}ENDSEC;\n",
-        refs(&ids),
-        context(1000, Unit::Millimetre),
-        context(2000, Unit::Inch)
-    );
-    let err = parse_to_meshes(&src).expect_err("two units for one face");
-    let text = err.to_string();
+    let text = refusal(&box_in_two_contexts(MM, INCH));
     assert!(text.contains("two length units"), "{text}");
     assert!(text.contains("INCH"), "{text}");
 }
 
+/// The same factor written two ways is one unit, not a disagreement.
+#[test]
+fn a_face_in_si_millimetres_and_in_a_millimetre_conversion_is_read() {
+    let millimetre = Unit::Converted(Conversion {
+        name: "MILLIMETRE",
+        measure: Some("LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.),#B)"),
+        base: Some(MM_BASE),
+        mm: 1.0,
+    });
+    assert_box_reads(&box_in_two_contexts(MM, millimetre), "mm twice");
+}
+
 #[test]
 fn an_unknown_length_unit_is_refused_with_its_name() {
-    for (unit, name) in [(Unit::Foot, "FOOT"), (Unit::Picometre, "picometre")] {
-        let err = parse_to_meshes(&box_file(unit)).expect_err("unknown unit");
-        let text = err.to_string();
+    let foot = Unit::Converted(Conversion {
+        name: "FOOT",
+        measure: None,
+        base: None,
+        mm: 304.8,
+    });
+    let cubit = Unit::Converted(Conversion {
+        name: "CUBIT",
+        measure: Some("DIMENSIONAL_EXPONENTS(1.,0.,0.,0.,0.,0.,0.)"),
+        base: None,
+        mm: 457.2,
+    });
+    let wibble = Unit::Si(".WIBBLE.", 1.0);
+    for (unit, name) in [(foot, "FOOT"), (cubit, "CUBIT"), (wibble, "WIBBLE")] {
+        let text = refusal(&box_file(unit));
         assert!(text.contains(name), "{unit:?}: {text}");
     }
+}
+
+/// `#61 = ( CONVERSION_BASED_UNIT('LOOP',#66) .. )` over a measure in `#61`
+/// itself: refused, not followed for ever.
+#[test]
+fn a_conversion_unit_that_refers_to_itself_is_refused() {
+    let unit = Unit::Converted(Conversion {
+        name: "LOOP",
+        measure: Some("LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(2.),#L)"),
+        base: None,
+        mm: 2.0,
+    });
+    let text = refusal(&box_file(unit));
+    assert!(text.contains("LOOP"), "{text}");
+}
+
+#[test]
+fn a_point_past_the_number_range_in_mm_is_refused() {
+    // 3e38 inches is in f32 range; in mm it is not.
+    let src = box_src(INCH, [3e38 * 25.4, 2.0, 3.0], BREP);
+    let text = refusal(&src);
+    assert!(text.contains("number range"), "{text}");
 }

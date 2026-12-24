@@ -10,6 +10,27 @@ use super::p21::{Entity, ParseError, parse_refs};
 /// How deep a conversion based unit may refer to further units.
 const MAX_UNIT_DEPTH: usize = 4;
 
+/// mm per metre with each SI prefix (`$` is none).
+const SI_PREFIXES: [(&str, f64); 17] = [
+    ("$", 1e3),
+    (".EXA.", 1e21),
+    (".PETA.", 1e18),
+    (".TERA.", 1e15),
+    (".GIGA.", 1e12),
+    (".MEGA.", 1e9),
+    (".KILO.", 1e6),
+    (".HECTO.", 1e5),
+    (".DECA.", 1e4),
+    (".DECI.", 1e2),
+    (".CENTI.", 1e1),
+    (".MILLI.", 1.0),
+    (".MICRO.", 1e-3),
+    (".NANO.", 1e-6),
+    (".PICO.", 1e-9),
+    (".FEMTO.", 1e-12),
+    (".ATTO.", 1e-15),
+];
+
 /// A length unit: its name and mm per unit, `None` when it cannot be read.
 #[derive(Clone, Debug)]
 struct LengthUnit {
@@ -24,18 +45,14 @@ pub(super) fn face_length_factors(
     entities: &BTreeMap<u32, Entity>,
 ) -> Result<HashMap<u32, f64>, ParseError> {
     let contexts = context_units(entities);
-    let mut found: BTreeMap<u32, (f64, String)> = BTreeMap::new();
     if contexts.is_empty() {
         return Ok(HashMap::new());
     }
+    let mut found: BTreeMap<u32, (f64, String)> = BTreeMap::new();
     for entity in entities.values() {
-        let kind = entity.kind.as_str();
-        if !kind.ends_with("SHAPE_REPRESENTATION")
-            || kind == "CONTEXT_DEPENDENT_SHAPE_REPRESENTATION"
-        {
+        let Some(refs) = representation_refs(entity) else {
             continue;
-        }
-        let refs = parse_refs(&entity.params);
+        };
         let Some((context, items)) = refs.split_last() else {
             continue;
         };
@@ -92,6 +109,32 @@ fn same_factor(a: f64, b: f64) -> bool {
     (a - b).abs() <= 1e-9 * a.abs().max(b.abs())
 }
 
+/// The refs of `entity` when it is a shape representation, its context
+/// last. A complex instance is one when a record is; its items and context
+/// are that record's, or its `REPRESENTATION` record's when it has none.
+fn representation_refs(entity: &Entity) -> Option<Vec<u32>> {
+    if is_shape_representation(&entity.kind) {
+        return Some(parse_refs(&entity.params));
+    }
+    if !entity.kind.is_empty() {
+        return None;
+    }
+    let records = complex_parts(&entity.params);
+    let (_, args) = records
+        .iter()
+        .find(|(name, _)| is_shape_representation(name))?;
+    let refs = parse_refs(args);
+    if !refs.is_empty() {
+        return Some(refs);
+    }
+    part(&records, "REPRESENTATION").map(parse_refs)
+}
+
+fn is_shape_representation(kind: &str) -> bool {
+    let kind = kind.to_ascii_uppercase();
+    kind.ends_with("SHAPE_REPRESENTATION") && kind != "CONTEXT_DEPENDENT_SHAPE_REPRESENTATION"
+}
+
 /// The length unit of every context that assigns one, by context id.
 fn context_units(entities: &BTreeMap<u32, Entity>) -> HashMap<u32, LengthUnit> {
     let mut out = HashMap::new();
@@ -120,18 +163,28 @@ fn is_length_unit(entities: &BTreeMap<u32, Entity>, id: u32) -> bool {
         .is_some_and(|e| part(&complex_parts(&e.params), "LENGTH_UNIT").is_some())
 }
 
+/// The records of `entity`: a complex instance's, or its own kind and
+/// params.
+fn records(entity: &Entity) -> Vec<(&str, &str)> {
+    if entity.kind.is_empty() {
+        complex_parts(&entity.params)
+    } else {
+        vec![(entity.kind.as_str(), entity.params.as_str())]
+    }
+}
+
 /// The unit `id`: an SI metre with a prefix, or a conversion based unit
 /// over a length measure in another unit.
 fn length_unit(entities: &BTreeMap<u32, Entity>, id: u32, depth: usize) -> LengthUnit {
     let unknown = |name: String| LengthUnit { name, mm: None };
-    let Some(entity) = entities.get(&id).filter(|e| e.kind.is_empty()) else {
+    let Some(entity) = entities.get(&id) else {
         return unknown(format!("#{id}"));
     };
-    let parts = complex_parts(&entity.params);
-    if let Some(si) = part(&parts, "SI_UNIT") {
+    let records = records(entity);
+    if let Some(si) = part(&records, "SI_UNIT") {
         return si_length_unit(si);
     }
-    let Some(conversion) = part(&parts, "CONVERSION_BASED_UNIT") else {
+    let Some(conversion) = part(&records, "CONVERSION_BASED_UNIT") else {
         return unknown(format!("#{id}"));
     };
     let args = split_args(conversion);
@@ -142,34 +195,31 @@ fn length_unit(entities: &BTreeMap<u32, Entity>, id: u32, depth: usize) -> Lengt
     if depth >= MAX_UNIT_DEPTH {
         return unknown(name);
     }
-    let Some(measure) = args
+    let measure = args
         .get(1)
         .and_then(|m| parse_refs(m).first().copied())
-        .and_then(|m| entities.get(&m))
-    else {
+        .and_then(|m| entities.get(&m));
+    let Some((value, base)) = measure.and_then(measure_parts) else {
         return unknown(name);
     };
-    // `LENGTH_MEASURE_WITH_UNIT(v,#u)`, or the complex form
-    // `( LENGTH_MEASURE_WITH_UNIT() MEASURE_WITH_UNIT(v,#u) )`.
-    let complex = complex_parts(&measure.params);
-    let measure_params = match measure.kind.as_str() {
-        "LENGTH_MEASURE_WITH_UNIT" => measure.params.as_str(),
-        "" if part(&complex, "LENGTH_MEASURE_WITH_UNIT").is_some() => {
-            match part(&complex, "MEASURE_WITH_UNIT") {
-                Some(params) => params,
-                None => return unknown(name),
-            }
-        }
-        _ => return unknown(name),
-    };
-    let measure_args = split_args(measure_params);
-    let value = measure_args.first().and_then(|v| measure_value(v));
-    let base = measure_args
-        .get(1)
-        .and_then(|u| parse_refs(u).first().copied())
-        .and_then(|u| length_unit(entities, u, depth + 1).mm);
-    let mm = value.zip(base).map(|(v, b)| v * b).filter(|f| f.is_finite() && *f > 0.0);
+    let mm = length_unit(entities, base, depth + 1)
+        .mm
+        .map(|b| value * b)
+        .filter(|f| f.is_finite() && *f > 0.0);
     LengthUnit { name, mm }
+}
+
+/// The value and unit of a length measure with unit:
+/// `LENGTH_MEASURE_WITH_UNIT(v,#u)`, `MEASURE_WITH_UNIT(v,#u)`, or the
+/// complex `( LENGTH_MEASURE_WITH_UNIT() MEASURE_WITH_UNIT(v,#u) )`.
+fn measure_parts(measure: &Entity) -> Option<(f64, u32)> {
+    let records = records(measure);
+    let args = part(&records, "MEASURE_WITH_UNIT")
+        .or_else(|| part(&records, "LENGTH_MEASURE_WITH_UNIT"))?;
+    let args = split_args(args);
+    let value = measure_value(args.first()?)?;
+    let unit = parse_refs(args.get(1)?).first().copied()?;
+    Some((value, unit))
 }
 
 /// `SI_UNIT(prefix, .METRE.)`.
@@ -177,36 +227,36 @@ fn si_length_unit(args: &str) -> LengthUnit {
     let args = split_args(args);
     let prefix = args.first().map_or("$", |p| p.trim());
     let unit = args.get(1).map_or("", |u| u.trim());
+    let written = format!("SI_UNIT({prefix},{unit})");
     if !unit.eq_ignore_ascii_case(".METRE.") {
         return LengthUnit {
-            name: format!("SI_UNIT({prefix},{unit})"),
+            name: written,
             mm: None,
         };
     }
-    let word = prefix.trim_matches('.').to_ascii_lowercase();
-    let mm = match prefix.to_ascii_uppercase().as_str() {
-        "$" => Some(1000.0),
-        ".KILO." => Some(1e6),
-        ".DECI." => Some(100.0),
-        ".CENTI." => Some(10.0),
-        ".MILLI." => Some(1.0),
-        ".MICRO." => Some(1e-3),
-        ".NANO." => Some(1e-6),
-        _ => None,
-    };
-    let name = if prefix == "$" {
-        "metre".to_owned()
-    } else {
-        format!("{word}metre")
+    let mm = SI_PREFIXES
+        .iter()
+        .find(|(p, _)| p.eq_ignore_ascii_case(prefix))
+        .map(|(_, mm)| *mm);
+    let name = match mm {
+        None => written,
+        Some(_) if prefix == "$" => "metre".to_owned(),
+        Some(_) => format!("{}metre", prefix.trim_matches('.').to_ascii_lowercase()),
     };
     LengthUnit { name, mm }
 }
 
-/// The number of `LENGTH_MEASURE(v)` or `POSITIVE_LENGTH_MEASURE(v)`.
-fn measure_value(typed: &str) -> Option<f64> {
-    let parts = complex_parts(typed);
-    let value = part(&parts, "LENGTH_MEASURE").or_else(|| part(&parts, "POSITIVE_LENGTH_MEASURE"))?;
-    value
+/// The number of `LENGTH_MEASURE(v)`, `POSITIVE_LENGTH_MEASURE(v)` or a
+/// bare `v`.
+fn measure_value(written: &str) -> Option<f64> {
+    let records = complex_parts(written);
+    let number = if records.is_empty() {
+        written
+    } else {
+        part(&records, "LENGTH_MEASURE")
+            .or_else(|| part(&records, "POSITIVE_LENGTH_MEASURE"))?
+    };
+    number
         .trim()
         .replace(['D', 'd'], "E")
         .parse::<f64>()
@@ -214,8 +264,8 @@ fn measure_value(typed: &str) -> Option<f64> {
         .filter(|v| v.is_finite() && *v > 0.0)
 }
 
-/// Every ADVANCED_FACE under `items`, through solids and shells, with its
-/// line.
+/// Every ADVANCED_FACE under `items`, through solids, shells and oriented
+/// faces, with its line.
 fn faces_under(entities: &BTreeMap<u32, Entity>, items: &[u32]) -> Vec<(u32, usize)> {
     let mut visited = HashSet::new();
     let mut stack = items.to_vec();
@@ -236,6 +286,7 @@ fn faces_under(entities: &BTreeMap<u32, Entity>, items: &[u32]) -> Vec<(u32, usi
             | "OPEN_SHELL"
             | "ORIENTED_CLOSED_SHELL"
             | "ORIENTED_OPEN_SHELL"
+            | "ORIENTED_FACE"
             | "SHELL_BASED_SURFACE_MODEL" => stack.extend(parse_refs(&entity.params)),
             _ => {}
         }
