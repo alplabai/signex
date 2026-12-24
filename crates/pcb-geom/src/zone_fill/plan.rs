@@ -28,6 +28,8 @@ pub struct FillPlan<'a> {
     /// The pours of each layer, in fill order.
     chains: Vec<Vec<usize>>,
     pockets: bool,
+    /// Whether the rings stay in the order the polygon library gives.
+    as_made: bool,
 }
 
 /// An earlier version of a plan's board, with the same pours in the same
@@ -97,6 +99,16 @@ impl<'a> FillPlan<'a> {
             inside: board_area(board),
             chains: by_layer.into_values().collect(),
             pockets,
+            as_made: false,
+        }
+    }
+
+    /// The plan with each fill's rings left in the order the polygon library
+    /// gives.
+    pub(super) fn as_made(self) -> Self {
+        Self {
+            as_made: true,
+            ..self
         }
     }
 
@@ -222,7 +234,7 @@ impl FillChain<'_> {
                     };
                     Some((was, before.fills.of(index)?))
                 });
-                fill_pour(run, inside, was)
+                fill_pour(run, inside, was, self.plan.as_made)
             });
             match result {
                 Ok(fill) => fills.push(fill),

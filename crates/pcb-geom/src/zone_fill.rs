@@ -189,6 +189,13 @@ pub fn zone_fills(board: &PcbBoard) -> ZoneFills {
     FillPlan::new(board).fill_here()
 }
 
+/// [`zone_fills`] for a file drawn from the board: the same copper, its
+/// rings in the order the polygon library gives and not the one a refill
+/// needs (#4139), so an unchanged board is written with the bytes it had.
+pub fn zone_fills_for_output(board: &PcbBoard) -> ZoneFills {
+    FillPlan::new(board).as_made().fill_here()
+}
+
 /// The fills of the pours of `nets` (#3498), each as [`zone_fills`] gives
 /// it: only the pours up to the last of those nets in the fill order are
 /// filled, since a pour is cut by the pours filled before it. Pockets are
@@ -310,6 +317,15 @@ impl Cut {
     /// The copper the cut leaves of `zone`, islands too, in the order of
     /// [`splice::ordered`].
     fn copper(&self, zone: &Zone, inside: Option<&[Polygon]>) -> Result<Vec<Polygon>, Unfilled> {
+        self.copper_as_made(zone, inside).map(splice::ordered)
+    }
+
+    /// [`Self::copper`] in the order the polygon library gives.
+    fn copper_as_made(
+        &self,
+        zone: &Zone,
+        inside: Option<&[Polygon]>,
+    ) -> Result<Vec<Polygon>, Unfilled> {
         let mut open = difference(&self.area, &self.obstacles);
         if let Some(inside) = inside {
             open = intersection(&open, inside);
@@ -331,7 +347,7 @@ impl Cut {
         if let Some(hatch) = zone.pour_hatch() {
             pieces = shape::hatched(&pieces, hatch).map_err(|_| Unfilled::Hatch)?;
         }
-        Ok(splice::ordered(relief::joined(pieces, &spokes)))
+        Ok(relief::joined(pieces, &spokes))
     }
 }
 
@@ -342,11 +358,13 @@ fn thinnest(zone: &Zone) -> i64 {
 
 /// The fill of the pour of `run`. From `was`, the pour on an earlier version
 /// of the board with its fill there, the copper is made again only near what
-/// changed, where that can be done (#4139); the fill is the same.
+/// changed, where that can be done (#4139); the fill is the same. `as_made`
+/// leaves a fill in full in the order of [`Cut::copper_as_made`].
 fn fill_pour(
     run: PourRun<'_>,
     inside: Option<&[Polygon]>,
     was: Option<(PourRun<'_>, &ZoneFill)>,
+    as_made: bool,
 ) -> Result<ZoneFill, Unfilled> {
     let zone = run.zone;
     let cut = run.cut()?;
@@ -357,7 +375,11 @@ fn fill_pour(
         let copper: Vec<&Polygon> = fill.pieces.iter().chain(&fill.islands).collect();
         nearby::copper_after(zone, &copper, &was.cut().ok()?, &cut, inside)
     });
-    let copper = near.map_or_else(|| cut.copper(zone, inside), Ok)?;
+    let copper = match near {
+        Some(copper) => copper,
+        None if as_made => cut.copper_as_made(zone, inside)?,
+        None => cut.copper(zone, inside)?,
+    };
     let layers = run.layers();
     let (pieces, islands) = islands::drop_islands(run.board, zone, layers, copper);
     Ok(ZoneFill {

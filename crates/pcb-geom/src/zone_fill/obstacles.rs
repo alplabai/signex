@@ -49,8 +49,11 @@ pub(super) struct Obstacles<'a> {
 /// the board too (#4139).
 #[derive(Default)]
 pub(super) struct GrownFills {
-    done: RefCell<HashMap<i64, HashMap<Vec<PointNm>, Vec<Polygon>>>>,
+    done: RefCell<HashMap<i64, GrownRings>>,
 }
+
+/// The areas grown by one distance, by the ring each was grown from.
+type GrownRings = HashMap<Vec<PointNm>, Vec<Polygon>>;
 
 impl GrownFills {
     /// The area inside `ring` grown by `by`, or shrunk for a negative `by`.

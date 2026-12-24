@@ -175,5 +175,5 @@ pub use workers::{OneWorker, Workers, both_on, results_on};
 pub use zone_fill::{
     FailedFill, FillPlan, MissingFills, Unfilled, ZoneFill, ZoneFills, pour_fill_order,
     shaped_outline_mm, zone_area, zone_fills, zone_fills_after, zone_fills_after_on,
-    zone_fills_of_nets, zones_affected_by,
+    zone_fills_for_output, zone_fills_of_nets, zones_affected_by,
 };

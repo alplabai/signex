@@ -53,6 +53,7 @@ fn filled_as_one_chain(board: &PcbBoard) -> ZoneFills {
         inside: board_area(board),
         chains: vec![pour_fill_order(board)],
         pockets: true,
+        as_made: false,
     };
     whole.fill_here()
 }
