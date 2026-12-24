@@ -1,7 +1,6 @@
 //! A model read as VRML or STEP: by its bytes first, then by the name it
-//! was attached under. A footprint's model follows this one rule whether it
-//! is a side file or embedded in the footprint file, so a save that embeds
-//! it reads the same.
+//! was attached under: the rule for the model a footprint file embeds. A
+//! side file is read by its name alone (`vrml::load`, `step::load`).
 
 use std::path::Path;
 
@@ -54,13 +53,6 @@ pub fn format_of(bytes: &[u8], name: &Path) -> SourceFormat {
         Some(SourceFormat::Vrml) => SourceFormat::Vrml,
         _ => SourceFormat::Step,
     }
-}
-
-/// The meshes of the model file at `path`, attached as `name`, read as
-/// [`meshes_by_name`] reads bytes, under the file cap.
-pub fn load_by_name(path: &Path, name: &Path) -> Result<Vec<VrmlMesh>, ModelImportError> {
-    let bytes = read::read_capped(path, read::MAX_READ_BYTES).map_err(|e| io_failed(path, &e))?;
-    meshes_by_name(&bytes, name, path, read::MAX_READ_BYTES)
 }
 
 /// The meshes of model `bytes` attached as `name`, in the format

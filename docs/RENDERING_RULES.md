@@ -753,10 +753,11 @@ mesh, `signex_gfx::scene3d::Scene3d`):
   model is the library footprint's (`library_ref`), read off the update
   thread: its attached model, the one its footprint file embeds
   (`[[models]]`, #3107), else the file `step/<hash>.step` beside a library
-  written before. Either is read as STEP or VRML by its first bytes (an
-  `ISO-10303-21` or a `#VRML` header), else by the attached name (a `.wrl`
-  or `.vrml` name reads VRML, any other STEP); a model that gives no
-  triangles is a failure. It is in the file's units taken as mm, the
+  written before. An embedded model is read as STEP or VRML by its first
+  bytes (an `ISO-10303-21` or a `#VRML` header), else by the attached name
+  (a `.wrl` or `.vrml` name reads VRML, any other STEP), and one that gives
+  no triangles is a failure; a side file is read by the attached name
+  alone. It is in the file's units taken as mm, the
   model's y up the
   board, turned by the attachment's x, y, z angles and moved by its offset;
   else its 3D Body (outline, height, offset, colours; a neutral body colour

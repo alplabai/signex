@@ -18,6 +18,8 @@ use signex_3d_model_importer::placement::point_on_footprint;
 use signex_3d_model_importer::read::MAX_READ_BYTES;
 #[cfg(feature = "local-git")]
 use signex_3d_model_importer::vrml::VrmlMesh;
+#[cfg(feature = "local-git")]
+use signex_3d_model_importer::{step, vrml};
 use signex_drc::{BodyModel, BodyModels};
 use signex_i18n_ids::{Translatable, ids};
 use signex_types::part::FootprintSourceRef;
@@ -296,10 +298,9 @@ fn legacy_model_path(hash: &str, file: &Path) -> Result<PathBuf, String> {
 pub const NO_GEOMETRY: &str = "its model holds no geometry this reader supports";
 
 /// The meshes of the model `footprint` attaches, from the copy `file`
-/// embeds (#3107), read as a side file of the same bytes and name reads:
-/// VRML or STEP by its header, else by that name, under the importer's size
-/// cap; none is a failure ([`NO_GEOMETRY`]). `Ok(None)` when it attaches
-/// none or `file` does not embed it.
+/// embeds (#3107): VRML or STEP by its header, else by the attached name,
+/// under the importer's size cap; none is a failure ([`NO_GEOMETRY`]).
+/// `Ok(None)` when it attaches none or `file` does not embed it.
 #[cfg(feature = "local-git")]
 pub fn embedded_model_meshes(
     file: &crate::FootprintFile,
@@ -314,13 +315,23 @@ pub fn embedded_model_meshes(
     model_meshes(&bytes, &attachment.filename, MAX_READ_BYTES).map(Some)
 }
 
-/// The meshes of the model in the side file at `path` (a library written
-/// before #3107 keeps it in `step/`), attached as `name`: read by the same
-/// rule and cap as an embedded one ([`model_text`]).
+/// The meshes of the model at `path`, in the file's own units (taken as mm).
+/// `name` is the file's name as the user attached it: a `.wrl` or `.vrml`
+/// name reads VRML, any other STEP, since the library stores every
+/// attachment under its content hash.
 #[cfg(feature = "local-git")]
 fn model_file_meshes(path: &Path, name: &str) -> Result<Vec<ModelMesh>, String> {
-    let meshes = model_text::load_by_name(path, Path::new(name)).map_err(|e| e.to_string())?;
-    model_meshes_of(meshes)
+    let extension = Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    let meshes = match extension.as_str() {
+        "wrl" | "vrml" => vrml::load(path).map(|(meshes, _warnings)| meshes),
+        _ => step::load(path).map(|result| result.meshes),
+    }
+    .map_err(|e| e.to_string())?;
+    Ok(meshes.into_iter().filter_map(model_mesh).collect())
 }
 
 /// The meshes of a model's `bytes` attached as `name`, in its own units
@@ -332,9 +343,9 @@ fn model_meshes(bytes: &[u8], name: &str, max: u64) -> Result<Vec<ModelMesh>, St
     model_meshes_of(meshes)
 }
 
-/// The meshes a side file or an embedded model read as. No triangles at
-/// all is a failure ([`NO_GEOMETRY`]), so the part is reported and DRC
-/// falls back to its stored height rather than measuring nothing.
+/// The meshes an embedded model reads as. No triangles at all is a failure
+/// ([`NO_GEOMETRY`]), so the part is reported and DRC falls back to its
+/// stored height rather than measuring nothing.
 #[cfg(feature = "local-git")]
 fn model_meshes_of(meshes: Vec<VrmlMesh>) -> Result<Vec<ModelMesh>, String> {
     let meshes: Vec<ModelMesh> = meshes.into_iter().filter_map(model_mesh).collect();
