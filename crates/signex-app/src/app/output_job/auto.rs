@@ -97,10 +97,11 @@ fn feeds(saved: &Path, kind: OutputKind) -> bool {
 /// What happened to automation, namespaced under `OutputJobMsg::Auto`.
 #[derive(Debug, Clone)]
 pub enum AutoMsg {
-    /// The jobs beside a document saved for `asked_by` were read.
+    /// The jobs beside a document saved for `asked_by` were read; `None`
+    /// when the save did not say who asked.
     JobsScanned {
         saved: PathBuf,
-        asked_by: Subject,
+        asked_by: Option<Subject>,
         jobs: Vec<(PathBuf, Result<OutputJob, String>)>,
     },
     /// The wait after a save of a watched file ended.
@@ -144,11 +145,12 @@ fn wait_then(seconds: u64, msg: AutoMsg) -> Task<Message> {
 
 impl Signex {
     /// A document was saved: read the jobs of its project off the UI thread,
-    /// to mark their outputs out of date and start the profiles watching it.
+    /// to mark their outputs out of date and start the profiles watching it
+    /// for `asked_by`. A run needs a subject, so `None` starts none.
     pub(crate) fn auto_runs_after_save(
         &mut self,
         saved: &Path,
-        asked_by: Subject,
+        asked_by: Option<Subject>,
     ) -> Task<Message> {
         auto_runs_after_save(self, saved, asked_by)
     }
@@ -160,7 +162,7 @@ impl Signex {
     fn auto_jobs_scanned(
         &mut self,
         saved: &Path,
-        asked_by: &Subject,
+        asked_by: Option<&Subject>,
         jobs: Vec<(PathBuf, Result<OutputJob, String>)>,
     ) -> Task<Message> {
         auto_jobs_scanned(self, saved, asked_by, jobs)
@@ -200,7 +202,11 @@ impl Signex {
     }
 }
 
-fn auto_runs_after_save(app: &mut Signex, saved: &Path, asked_by: Subject) -> Task<Message> {
+fn auto_runs_after_save(
+    app: &mut Signex,
+    saved: &Path,
+    asked_by: Option<Subject>,
+) -> Task<Message> {
     if app.headless_answers().is_some() {
         return Task::none();
     }
@@ -227,7 +233,7 @@ fn dispatch_auto_message(app: &mut Signex, msg: AutoMsg) -> Task<Message> {
             saved,
             asked_by,
             jobs,
-        } => app.auto_jobs_scanned(&saved, &asked_by, jobs),
+        } => app.auto_jobs_scanned(&saved, asked_by.as_ref(), jobs),
         AutoMsg::WaitEnded {
             job,
             profile,
@@ -242,7 +248,7 @@ fn dispatch_auto_message(app: &mut Signex, msg: AutoMsg) -> Task<Message> {
 fn auto_jobs_scanned(
     app: &mut Signex,
     saved: &Path,
-    asked_by: &Subject,
+    asked_by: Option<&Subject>,
     jobs: Vec<(PathBuf, Result<OutputJob, String>)>,
 ) -> Task<Message> {
     let name = saved
@@ -286,6 +292,15 @@ fn auto_jobs_scanned(
                     }
                     (Some(ticked), RunTrigger::KeepUpToDate)
                 }
+            };
+            let Some(asked_by) = asked_by else {
+                crate::diagnostics::log_warning(format!(
+                    "Export Job {}: profile {} was not run after the save of {name}: the save \
+                     does not say who asked for it",
+                    path.display(),
+                    profile.name
+                ));
+                continue;
             };
             let generation = auto.arm(&path, &profile.name);
             tasks.push(wait_then(

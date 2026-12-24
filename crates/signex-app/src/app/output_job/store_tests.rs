@@ -152,11 +152,28 @@ fn a_run_after_an_agents_save_is_the_agents() {
     content.profiles[0].triggers.wait_seconds = 0;
     let job = write_job(dir.path(), &content);
     let agent = app.subject_of(&Origin::agent(None));
-    let task = app.auto_runs_after_save(&dir.path().join("main.snxsch"), agent.clone());
+    let task = app.auto_runs_after_save(&dir.path().join("main.snxsch"), Some(agent.clone()));
     settle(&mut app, task);
 
     let run = app.output_jobs().runs.latest(&job).expect("a run");
     assert_eq!(run.asked_by, agent);
     assert_ne!(agent, app.window_subject());
     assert_eq!(read_output_job(&job).unwrap().history.len(), 1);
+}
+
+/// A save that does not say who asked starts no profile, as the agent or
+/// anyone else; its outputs are out of date all the same.
+#[test]
+fn a_save_without_an_asker_runs_nothing_and_marks_the_outputs() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let mut content = profile_job();
+    content.profiles[0].triggers.on_save = true;
+    content.profiles[0].triggers.wait_seconds = 0;
+    let job = write_job(dir.path(), &content);
+    let task = app.auto_runs_after_save(&dir.path().join("main.snxsch"), None);
+    settle(&mut app, task);
+
+    assert!(app.output_jobs().runs.latest(&job).is_none());
+    assert_eq!(app.output_jobs().auto.stale_count(&job, &["PDF".into()]), 1);
 }

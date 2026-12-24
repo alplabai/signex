@@ -32,7 +32,7 @@ fn auto_job(set: impl FnOnce(&mut JobProfile)) -> OutputJob {
 }
 
 fn saved(app: &mut Signex, file: &std::path::Path) {
-    let task = app.auto_runs_after_save(file, app.window_subject());
+    let task = app.auto_runs_after_save(file, Some(app.window_subject()));
     settle(app, task);
 }
 

@@ -493,7 +493,7 @@ fn an_output_written_in_part_stays_out_of_date_and_is_not_called_written() {
         ..OutputJob::default()
     };
     let job = write_job(dir.path(), &job);
-    let saved = app.auto_runs_after_save(&main, app.window_subject());
+    let saved = app.auto_runs_after_save(&main, Some(app.window_subject()));
     settle(&mut app, saved);
     let stale = |app: &Signex| app.output_jobs().auto.stale_count(&job, &["Pages".into()]);
     assert_eq!(stale(&app), 1, "the save made Pages out of date");

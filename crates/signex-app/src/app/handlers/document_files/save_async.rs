@@ -576,8 +576,7 @@ fn handle_document_saved(
         // removal below was registered with the quit barrier.
         recovery_hold: _recovery_hold,
     } = done;
-    // An asker nobody recorded is an agent, never the window's person.
-    let runs_for = asked_by.clone().unwrap_or_else(|| app.agent_subject());
+    let runs_for = asked_by.clone();
     let saved = crate::app::state::CommitBytes {
         bytes,
         sequence,

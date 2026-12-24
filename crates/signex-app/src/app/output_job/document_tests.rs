@@ -123,9 +123,10 @@ fn a_run_ending_during_a_save_of_a_clean_job_is_written_by_the_next_save() {
     );
     settle(&mut app, run);
     assert_eq!(app.document_state.output_jobs[&job].history.len(), 1);
-    assert!(
+    assert_eq!(
         app.output_jobs().saves[&job].again,
-        "the write after the save carries the record"
+        Some(app.window_subject()),
+        "the write after the save carries the record, for the run's person"
     );
     assert_eq!(
         read_output_job(&job).unwrap().history.len(),

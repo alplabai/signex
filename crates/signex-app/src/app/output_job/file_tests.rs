@@ -66,7 +66,7 @@ fn a_run_record_leaves_the_rest_of_the_file() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("fab.snxout");
     write_output_job(&path, &job()).unwrap();
-    add_record(&path, record()).unwrap();
+    add_record(&path, record());
     let read = read_output_job(&path).unwrap();
     assert_eq!(read.history, vec![record()]);
     assert_eq!(read.outputs, job().outputs);
@@ -82,11 +82,11 @@ fn a_record_the_file_already_holds_as_its_newest_is_kept_once() {
     let mut saved = job();
     saved.record_run(record());
     write_output_job(&path, &saved).unwrap();
-    add_record(&path, record()).unwrap();
+    add_record(&path, record());
     assert_eq!(read_output_job(&path).unwrap().history, vec![record()]);
     let mut later = record();
     later.started = "2026-11-18 14:09:00".into();
-    add_record(&path, later.clone()).unwrap();
+    add_record(&path, later.clone());
     assert_eq!(
         read_output_job(&path).unwrap().history,
         vec![later, record()],
