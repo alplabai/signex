@@ -17,16 +17,18 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   workflow_dispatch:
-  # Nightly on the default branch: the macOS tests, which PRs skip unless
-  # labelled `ci:macos` (#3352).
+  # The weekly full test on the default branch, Saturday night (#4236): every
+  # test on all three platforms. PRs run the Windows and macOS tests only when
+  # scripts/ci_platform_tests.sh says so. A release needs this run green.
   schedule:
-    - cron: "30 2 * * *"
+    - cron: "0 22 * * 6"
 
-# The schedule gets its own group, so it never cancels a trunk push run. Trunk
-# runs are not cancelled in progress, so each finishes and saves rust-cache; a
-# newer pending one still replaces an older pending one, and tests the tip.
+# The schedule and manual runs get their own groups, so a full test and a trunk
+# push run never replace each other. Trunk runs are not cancelled in progress,
+# so each finishes and saves rust-cache; a newer pending one still replaces an
+# older pending one, and tests the tip.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}${{ github.event_name == 'workflow_dispatch' && '-manual' || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/trunk' }}
 
 env:
@@ -63,7 +65,9 @@ jobs:
       pull-requests: read
     outputs:
       build: ${{ steps.decide.outputs.build }}
+      windows_tests: ${{ steps.decide.outputs.windows_tests }}
       macos_tests: ${{ steps.decide.outputs.macos_tests }}
+      not_tested: ${{ steps.decide.outputs.not_tested }}
       library_server: ${{ steps.decide.outputs.library_server }}
       routing_corpus: ${{ steps.decide.outputs.routing_corpus }}
     steps:
@@ -127,23 +131,34 @@ jobs:
           echo "routing_corpus=$routing_corpus" >> "$GITHUB_OUTPUT"
           echo "Routing corpus fetched and load-checked: $routing_corpus"
           echo "Postgres job needed: $library_server"
-          # The macOS tests (#3352, #3586): macOS has 5 runners org-wide, so
-          # they run on the nightly schedule, manual runs and PRs labelled
-          # `ci:macos`, as one part, but not on trunk pushes; Windows always
-          # runs three. The label is read live, because a re-run reuses the
-          # old payload. A failed lookup leaves macOS out; its tests are not
-          # required.
-          macos=false
-          if [ "$CI_EVENT" = schedule ] || [ "$CI_EVENT" = workflow_dispatch ]; then
-            macos=true
-          elif [ -n "$PR_NUMBER" ]; then
-            labels=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name') || { echo "::warning::ci:macos label lookup failed; macOS tests skipped"; labels=""; }
-            if printf '%s\n' "$labels" | grep -qxF 'ci:macos'; then
-              macos=true
-            fi
+          # The Windows and macOS tests (#3352, #3586, #4236): the script holds
+          # the rules. The labels are read live, because a re-run reuses the
+          # old payload.
+          CI_LABELS=""
+          if [ -n "$PR_NUMBER" ]; then
+            CI_LABELS=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name') || { echo "::warning::label lookup failed; the Windows tests run"; CI_LABELS=unknown; }
           fi
-          echo "macos_tests=$macos" >> "$GITHUB_OUTPUT"
-          echo "macOS tests: $macos"
+          export CI_LABELS
+          platforms=$(
+            if [ -n "$BASE_SHA" ]; then
+              git diff --no-renames --name-only "$BASE_SHA"...HEAD
+            fi | CI_BASE="$BASE_SHA" bash scripts/ci_platform_tests.sh
+          )
+          echo "$platforms" | tee -a "$GITHUB_OUTPUT"
+
+  # Says on the PR which platform tests did not run, in the check's name, so a
+  # green PR does not read as tested there (#4236).
+  not-tested:
+    name: not tested on this PR · ${{ needs.changes.outputs.not_tested }}
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.build == 'true' && needs.changes.outputs.not_tested != ''
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Say what did not run
+        env:
+          NOT_TESTED: ${{ needs.changes.outputs.not_tested }}
+        run: echo "::notice title=Not tested on this PR::$NOT_TESTED. Add the label ci:windows or ci:macos and re-run all jobs to test there."
 
   check:
     name: check · ${{ matrix.os }}
@@ -160,7 +175,7 @@ jobs:
       actions: read
     env:
       # The IO census lint facts: Linux on every run; macOS and Windows on
-      # the nightly schedule and manual runs only (io-census-os checks them).
+      # the weekly schedule and manual runs only (io-census-os checks them).
       IO_FACTS_RUN: ${{ matrix.os == 'ubuntu-latest' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     steps:
       # Depth 2: the IO census compares against the base (HEAD^1).
@@ -247,8 +262,8 @@ jobs:
       # resolves calls by type and sees only the code this OS compiles. Every
       # run lints Linux (the workspace and the cell worker) and runs the
       # census against the base here; macOS and Windows are linted by the
-      # nightly schedule, and io-census-os checks them (an OS-only call is
-      # seen up to a day late). Docs: docs/architecture/io-census.md, "CI".
+      # weekly schedule, and io-census-os checks them (an OS-only call is
+      # seen up to a week late). Docs: docs/architecture/io-census.md, "CI".
       # Hard gate.
       - name: Install ast-grep
         id: install-ast-grep
@@ -344,9 +359,9 @@ jobs:
           echo "file=$RUNNER_TEMP/trunk-facts/facts.jsonl" >> "$GITHUB_OUTPUT"
           echo "commit=$sha" >> "$GITHUB_OUTPUT"
 
-      # macOS and Windows IO is checked nightly only (totals only): say so on
-      # a PR when the newest successful nightly run is over two days old.
-      - name: Nightly IO census age
+      # macOS and Windows IO is checked weekly only (totals only): say so on
+      # a PR when the newest successful weekly run is over eight days old.
+      - name: Weekly IO census age
         if: ${{ !cancelled() && runner.os == 'Linux' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' }}
         shell: bash
         env:
@@ -356,12 +371,12 @@ jobs:
           last="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=schedule&status=success&per_page=1" \
             --jq '.workflow_runs[0].created_at // empty' || true)"
           if [ -z "$last" ]; then
-            echo "::notice title=IO census::No successful nightly run yet; macOS- and Windows-only IO is not checked."
-          elif [ $(( $(date -u +%s) - $(date -u -d "$last" +%s) )) -gt $(( 2 * 86400 )) ]; then
-            echo "::notice title=IO census::The newest successful nightly run is from $last; macOS- and Windows-only IO is checked only by that run."
+            echo "::notice title=IO census::No successful weekly run yet; macOS- and Windows-only IO is not checked."
+          elif [ $(( $(date -u +%s) - $(date -u -d "$last" +%s) )) -gt $(( 8 * 86400 )) ]; then
+            echo "::notice title=IO census::The newest successful weekly run is from $last; macOS- and Windows-only IO is checked only by that run."
           fi
 
-      # The base's facts, then the head's (Linux; the nightly macOS and
+      # The base's facts, then the head's (Linux; the weekly macOS and
       # Windows runs collect the head's only). The base's: trunk's facts when
       # they are the base's tree, else the base checked out in place and
       # linted with --reuse of trunk's facts, so only the crates that differ
@@ -457,7 +472,7 @@ jobs:
           du -h -d1 "$RUNNER_TEMP/dylint-target" 2>/dev/null || true
           du -sh ~/.rustup/toolchains/nightly-2026-08-20-* ~/.dylint_drivers 2>/dev/null || true
 
-      # Linux only: the nightly macOS and Windows runs start cold rather than
+      # Linux only: the weekly macOS and Windows runs start cold rather than
       # spend the repository's cache on a build directory per OS.
       - name: Save the lint build
         if: ${{ !cancelled() && runner.os == 'Linux' && github.ref == 'refs/heads/trunk' && steps.io-facts.outcome == 'success' }}
@@ -477,7 +492,7 @@ jobs:
           retention-days: 14
 
       # The census against the base, on the Linux facts (macOS and Windows:
-      # io-census-os, nightly), with the base's facts from the step above;
+      # io-census-os, weekly), with the base's facts from the step above;
       # without them the census stops (io-census.md, "Rules").
       - name: IO census
         if: ${{ !cancelled() && runner.os == 'Linux' && steps.io-facts.outcome == 'success' }}
@@ -753,12 +768,12 @@ jobs:
   # one-entry `os` matrix keeps `matrix.os` (artifact names, check names)
   # the same in both.
   # Line tables only, instead of full debug info, cuts compile and link
-  # time; panics and backtraces keep file:line. The macOS jobs run only when
-  # `changes` says so (see its Decide step).
+  # time; panics and backtraces keep file:line. Both OSes' jobs run only when
+  # `changes` says so (scripts/ci_platform_tests.sh).
   test-os-build-windows:
     name: test build · ${{ matrix.os }}
     needs: changes
-    if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group'
+    if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group' && needs.changes.outputs.windows_tests == 'true'
     runs-on: ${{ matrix.os }}
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
@@ -872,7 +887,7 @@ jobs:
   test-os-windows:
     name: test · ${{ matrix.os }} · ${{ matrix.part }}/${{ matrix.of }}
     needs: [changes, test-os-build-windows]
-    if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group'
+    if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group' && needs.changes.outputs.windows_tests == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -967,7 +982,7 @@ jobs:
         with:
           toolchain: "1.100.1" # keep in lockstep with rust-toolchain.toml
 
-      # Saved from the nightly schedule only: this rarely run job's ~0.7 GB
+      # Saved from the weekly schedule only: this rarely run job's ~0.7 GB
       # entry kept the repo cache at its 10 GB limit, which evicted the test
       # job's entry on every lockfile change (#3946).
       - uses: Swatinem/rust-cache@v2
@@ -1086,7 +1101,9 @@ jobs:
           workspaces: |
             . -> target
             crates/signex-cell-worker -> target
-          # Saved from the nightly schedule only (~0.8 GB): see library-server-pg.
+          # Saved from the weekly schedule only (~0.8 GB): see library-server-pg.
+          # Without it this job takes about 19 minutes instead of 11, still
+          # less than the Linux tests, so a PR does not wait longer for it.
           save-if: ${{ github.ref == 'refs/heads/trunk' && github.event_name == 'schedule' }}
 
       - name: Build the test runtime
@@ -1131,6 +1148,10 @@ jobs:
       - name: Path-filter controls
         if: ${{ !cancelled() }}
         run: bash scripts/test_ci_build_needed.sh
+
+      - name: Platform-test controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_ci_platform_tests.sh
 
       - name: Check formatting
         if: ${{ !cancelled() }}
@@ -1753,13 +1774,13 @@ jobs:
             fi
           fi
 
-  # The IO census with every OS's lint facts (#3484), nightly and on manual
+  # The IO census with every OS's lint facts (#3484), weekly and on manual
   # runs only: PRs lint Linux, so an IO call in macOS- or Windows-only code
-  # is caught here, up to a day after it lands. It fails when the merged
+  # is caught here, up to a week after it lands. It fails when the merged
   # totals exceed the baseline, and then opens (or comments on) one issue.
   # Not part of `ci · required`. docs/architecture/io-census.md, "CI".
   io-census-os:
-    name: io census · every OS (nightly)
+    name: io census · every OS (weekly)
     needs: [changes, check]
     if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
@@ -1786,7 +1807,7 @@ jobs:
           for run in linux/workspace linux/cell-worker macos/workspace windows/workspace; do
             os="${run%/*}"; part="${run#*/}"
             jq -e --arg os "$os" --arg part "$part" 'select(.fact == "meta" and .os == $os and ((.runs // []) | index($part)))' \
-              "$facts/all.jsonl" >/dev/null || { echo "::error::No lint facts for $run; the nightly check job did not collect them."; exit 2; }
+              "$facts/all.jsonl" >/dev/null || { echo "::error::No lint facts for $run; this run's check job did not collect them."; exit 2; }
           done
           IO_CENSUS_FACTS="$facts/all.jsonl" bash scripts/check_io_census.sh
 
@@ -1797,12 +1818,47 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="IO census: OS-specific IO beyond the baseline on trunk"
-          body="The nightly IO census with the macOS and Windows lint facts failed: $RUN_URL. An IO call in code that only those OSes compile landed without a port (docs/architecture/io-census.md, \"CI\")."
+          body="The weekly IO census with the macOS and Windows lint facts failed: $RUN_URL. An IO call in code that only those OSes compile landed without a port (docs/architecture/io-census.md, \"CI\")."
           number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')"
           if [ -n "$number" ]; then
             gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
           else
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          fi
+
+  # A red weekly full test or a red trunk run opens (or comments on) one issue
+  # with the jobs that did not pass (#4236). io-census-os opens its own.
+  report-red:
+    name: report a red run
+    needs: [changes, check, test-build, test, lint, cell-worker, cell-escapes, test-os-build-windows, test-os-windows, test-os-build-macos, test-os-macos, library-server-pg]
+    if: ${{ always() && github.ref == 'refs/heads/trunk' && (github.event_name == 'schedule' || github.event_name == 'push') && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - name: Report on an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: ${{ github.event_name == 'schedule' && 'The weekly full test is red' || 'The trunk run is red' }}
+          RULE: ${{ github.event_name == 'schedule' && 'No release until a full test is green.' || 'Its fix goes in before any other merge.' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          jobs="$(gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "- `\(.name)`: \(.conclusion)"')" \
+            || jobs="(The job list could not be read; see the run.)"
+          {
+            printf '%s on `%s`: %s\n\n%s\n\n' "$TITLE" "$GITHUB_SHA" "$RUN_URL" "$jobs"
+            printf '%s A `cancelled` job may only have found no free runner: re-run it first.\n' "$RULE"
+            printf 'Rules: docs/branching-and-merge-policy.md, "When a run is red".\n'
+          } > body.md
+          number="$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
+            --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file body.md
+          else
+            gh issue create --title "$TITLE" --label "type: bug" --label "area: infra" --body-file body.md
           fi
 
   # The ONE status context branch protection requires from this workflow.
