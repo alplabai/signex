@@ -6,11 +6,13 @@ use std::path::PathBuf;
 use iced::Task;
 use iced::widget::operation;
 
-use super::plan::plan_copy;
-use super::write::{CopyOutcome, write_copy};
+use super::plan::{CopyPlan, plan_copy};
+use super::write::{CopyOutcome, write_copy, write_copy_by};
 use super::{SaveProjectAsMsg, SaveProjectAsState};
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
+use crate::app::handlers::document_files::asking_subject;
 use crate::app::handlers::document_files::new_project::project_file_in;
+use crate::app::handlers::document_files::store_create::{CreatePlace, Creation};
 use crate::app::new_project::{TargetProblem, TargetStatus, check_name, check_target};
 use crate::app::state::{NoticeAction, ProjectId};
 use crate::app::{Message, Signex};
@@ -18,6 +20,44 @@ use crate::app::{Message, Signex};
 /// Widget id of the name field, focused when the dialog opens.
 pub(crate) static NAME_INPUT_ID: std::sync::LazyLock<iced::widget::Id> =
     std::sync::LazyLock::new(|| iced::widget::Id::new("signex.save_project_as.name"));
+
+/// Write the copy `plan` whose project file is to be `project_path`: through
+/// the document store, below the picked location, where there are ports.
+fn write_the_copy(app: &mut Signex, plan: CopyPlan, project_path: PathBuf) -> Task<Message> {
+    let named = project_path.clone();
+    let landed = move |result: Result<CopyOutcome, String>| {
+        Message::from(match result {
+            Ok(CopyOutcome::NotKept(keys)) => {
+                SaveProjectAsMsg::KeysNotKeptFound { project_path, keys }
+            }
+            Ok(CopyOutcome::Written(written)) => SaveProjectAsMsg::Written {
+                project_path,
+                result: Ok(written),
+            },
+            Err(why) => SaveProjectAsMsg::Written {
+                project_path,
+                result: Err(why),
+            },
+        })
+    };
+    if app.effect_ports.is_none() {
+        return Task::perform(on_blocking_pool(move || write_copy(&plan)), landed);
+    }
+    let place = CreatePlace {
+        project: None,
+        folder: plan.location.clone(),
+        file: named,
+        beside: plan.location.join(format!("{}.snxprj", plan.name)),
+    };
+    let asked_by = asking_subject(app);
+    Creation::new(
+        place,
+        asked_by,
+        move |files| write_copy_by(&plan, Some(files)),
+        landed,
+    )
+    .begin(app)
+}
 
 impl Signex {
     pub(crate) fn dispatch_save_project_as_message(
@@ -261,21 +301,7 @@ impl Signex {
             s.saving = Some(project_path.clone());
             s.error = None;
         });
-        Task::perform(on_blocking_pool(move || write_copy(&plan)), move |result| {
-            Message::from(match result {
-                Ok(CopyOutcome::NotKept(keys)) => {
-                    SaveProjectAsMsg::KeysNotKeptFound { project_path, keys }
-                }
-                Ok(CopyOutcome::Written(written)) => SaveProjectAsMsg::Written {
-                    project_path,
-                    result: Ok(written),
-                },
-                Err(why) => SaveProjectAsMsg::Written {
-                    project_path,
-                    result: Err(why),
-                },
-            })
-        })
+        write_the_copy(self, plan, project_path)
     }
 
     /// The copy's writes landed: on success the dialog closes and the copy

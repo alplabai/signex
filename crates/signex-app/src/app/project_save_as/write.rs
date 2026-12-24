@@ -15,6 +15,7 @@ use super::dropped_keys::dropped_from_file;
 use super::pictures::PlacedPictures;
 use super::plan::{CopyPlan, Listed};
 use crate::app::handlers::document_files::new_project::{NewProjectLayout, resolve_new_project};
+use crate::app::handlers::document_files::store_create::StoreFiles;
 
 /// One file of the copy: where it is read, and its path in the new folder.
 pub(super) type CopyFile = (PathBuf, PathBuf);
@@ -37,6 +38,15 @@ pub(crate) enum CopyOutcome {
 /// Write the copy `plan` describes, unless its keys check names a key the
 /// plan has not accepted; then nothing is written.
 pub(crate) fn write_copy(plan: &CopyPlan) -> Result<CopyOutcome, String> {
+    write_copy_by(plan, None)
+}
+
+/// [`write_copy`], through the document store when `store` is given: its
+/// creation takes back what a failure leaves.
+pub(crate) fn write_copy_by(
+    plan: &CopyPlan,
+    store: Option<&mut StoreFiles>,
+) -> Result<CopyOutcome, String> {
     if let Some(check) = &plan.keys_check {
         let folder = plan.location.join(&plan.name);
         let dropped = dropped_from_file(&check.source_file, &plan.name, &folder)?;
@@ -44,11 +54,14 @@ pub(crate) fn write_copy(plan: &CopyPlan) -> Result<CopyOutcome, String> {
             return Ok(CopyOutcome::NotKept(dropped));
         }
     }
-    write_files(plan).map(CopyOutcome::Written)
+    write_files(plan, store).map(CopyOutcome::Written)
 }
 
+/// How one new file of the copy is written.
+type Put<'a> = &'a mut dyn FnMut(&Path, &[u8]) -> Result<(), String>;
+
 /// The writes of the copy. Returns the new `.snxprj`.
-fn write_files(plan: &CopyPlan) -> Result<PathBuf, String> {
+fn write_files(plan: &CopyPlan, store: Option<&mut StoreFiles>) -> Result<PathBuf, String> {
     let chosen = plan.location.join(format!("{}.snxprj", plan.name));
     // Refuses a folder that exists and is not empty, a project folder, and a
     // place inside a project (the open one included).
@@ -64,10 +77,19 @@ fn write_files(plan: &CopyPlan) -> Result<PathBuf, String> {
     let files = expand(&plan.source_dir, &plan.listed, &plan.unsaved)?;
     let folder_existed = folder.exists();
     let mut written: Vec<PathBuf> = Vec::new();
-    let result = write_all(plan, &files, &folder, &target.project_path, &mut written);
-    if let Err(why) = result {
-        roll_back(&written, &folder, folder_existed);
-        return Err(why);
+    let to = (folder.as_path(), target.project_path.as_path());
+    if let Some(store) = store {
+        let mut put = |to: &Path, bytes: &[u8]| {
+            let created = store.create_with_folders(to, bytes);
+            created.map_err(|why| why.to_string())
+        };
+        write_all(plan, &files, to, &mut written, &mut put)?;
+    } else {
+        let mut put = |to: &Path, bytes: &[u8]| atomic_write(to, bytes).map_err(|e| e.to_string());
+        if let Err(why) = write_all(plan, &files, to, &mut written, &mut put) {
+            roll_back(&written, &folder, folder_existed);
+            return Err(why);
+        }
     }
     say_left_behind(plan, &written, &folder);
     Ok(target.project_path)
@@ -135,13 +157,14 @@ pub(super) fn left_behind(dir: &Path, copied: &[PathBuf]) -> Result<Vec<PathBuf>
 /// its `.snxprj`. A document with unsaved edits takes its bytes from memory
 /// (`plan.unsaved`), every other one is read from the original folder. The
 /// pictures (`pictures`, #3660) are found in the sheets as they are written
-/// and join the queue once the files are done, with their bytes.
+/// and join the queue once the files are done, with their bytes. `put` writes
+/// one file, its folder made when missing.
 fn write_all(
     plan: &CopyPlan,
     files: &[CopyFile],
-    folder: &Path,
-    project_path: &Path,
+    (folder, project_path): (&Path, &Path),
     written: &mut Vec<PathBuf>,
+    put: Put<'_>,
 ) -> Result<(), String> {
     let mut placed = Some(PlacedPictures::of(
         &plan.listed,
@@ -177,20 +200,20 @@ fn write_all(
             placed.note(&rel, bytes);
         }
         let write = match edited {
-            Some(bytes) => atomic_write(&to, bytes),
+            Some(bytes) => put(&to, bytes),
             None => {
                 let bytes = std::fs::read(from)
                     .map_err(|e| format!("could not read {}: {e}", from.display()))?;
                 if let Some(placed) = placed.as_mut() {
                     placed.note(&rel, &bytes);
                 }
-                atomic_write(&to, &bytes)
+                put(&to, &bytes)
             }
         };
         write.map_err(|e| format!("could not write {}: {e}", to.display()))?;
         written.push(to);
     }
-    atomic_write(project_path, &plan.project_bytes)
+    put(project_path, &plan.project_bytes)
         .map_err(|e| format!("could not write {}: {e}", project_path.display()))?;
     written.push(project_path.to_path_buf());
     Ok(())
