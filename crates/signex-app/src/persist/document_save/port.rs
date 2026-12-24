@@ -23,8 +23,9 @@ pub(super) struct PortSaves {
     /// Store writes not yet answered, per ledger key: `true` once overdue.
     writing: HashMap<String, bool>,
     /// The save queued behind each of them, per ledger key. It holds a
-    /// barrier token and a `saving` registration from its queueing.
-    queued: HashMap<String, AskedSave>,
+    /// barrier token and a `saving` registration from its queueing, and the
+    /// caller's mark of when it was queued.
+    queued: HashMap<String, (AskedSave, u64)>,
     /// Files whose last store write was lost, per ledger key: the hash of
     /// the bytes it carried. The next save reads the file first.
     lost: HashMap<String, ContentHash>,
@@ -37,8 +38,12 @@ pub(super) struct PortSaves {
 pub enum QueuedAfter {
     /// Nothing was queued.
     None,
-    /// The write answered: the queued save runs now, checked again.
-    Runs(AskedSave),
+    /// The write answered: the queued save runs now, checked again. It still
+    /// holds its token and registration, so a rename or quit waiting on the
+    /// barrier never sees the gap; the caller hands them over with
+    /// [`DocumentSaves::queued_handed_over`] once the save began or was refused.
+    /// With the mark it was queued with.
+    Runs(AskedSave, u64),
     /// The write was lost or overdue: the queued save is refused.
     Refused(AskedSave),
 }
@@ -77,32 +82,64 @@ impl DocumentSaves {
         if let Some(hash) = lost {
             self.port.lost.insert(key.clone(), hash);
         }
-        match self.release_queued(&key) {
-            None => QueuedAfter::None,
-            Some(asked) if lost.is_some() || overdue => QueuedAfter::Refused(asked),
-            Some(asked) => QueuedAfter::Runs(asked),
+        if lost.is_some() || overdue {
+            return self
+                .release_queued(&key)
+                .map_or(QueuedAfter::None, QueuedAfter::Refused);
         }
+        self.port
+            .queued
+            .remove(&key)
+            .map_or(QueuedAfter::None, |(asked, mark)| {
+                QueuedAfter::Runs(asked, mark)
+            })
+    }
+
+    /// The save handed out as [`QueuedAfter::Runs`] began its own job (or
+    /// was refused): release the token and registration it held.
+    pub fn queued_handed_over(&mut self, path: &Path) {
+        self.release_token(path);
     }
 
     /// Queue `asked` behind the store write of its file: it takes its
     /// barrier token and its `saving` registration now. A save already
     /// queued there stands for it: it encodes the sheet when it runs.
-    pub fn queue_behind_store_write(&mut self, asked: AskedSave) {
+    /// `mark` comes back with it ([`QueuedAfter::Runs`]).
+    pub fn queue_behind_store_write(&mut self, asked: AskedSave, mark: u64) {
         let key = order_key(&asked.0);
         if self.port.queued.contains_key(&key) {
             return;
         }
         *self.saving.entry(key.clone()).or_default() += 1;
         *relock(&self.ledger.in_flight) += 1;
-        self.port.queued.insert(key, asked);
+        self.port.queued.insert(key, (asked, mark));
     }
 
     /// Release the save queued under `key`: its token and registration.
     fn release_queued(&mut self, key: &str) -> Option<AskedSave> {
-        let asked = self.port.queued.remove(key)?;
-        drop(InFlight(Arc::clone(&self.ledger)));
-        self.finish(&asked.0);
+        let (asked, _) = self.port.queued.remove(key)?;
+        self.release_token(&asked.0);
         Some(asked)
+    }
+
+    /// Release one queued save's token and `saving` registration.
+    fn release_token(&mut self, path: &Path) {
+        drop(InFlight(Arc::clone(&self.ledger)));
+        self.finish(path);
+    }
+
+    /// The document at each path `gone` matches was discarded or closed:
+    /// its queued save and its wait for a bind are dropped, the queued
+    /// save's token released once.
+    pub(super) fn forget_port_saves_where(&mut self, gone: &impl Fn(&Path) -> bool) {
+        let keys: Vec<String> = (self.port.queued.iter())
+            .filter(|(_, ((path, _), _))| gone(path))
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in keys {
+            self.release_queued(&key);
+        }
+        self.port.after_bind.retain(|(path, _)| !gone(path));
     }
 
     /// The hash of the bytes the lost store write of `path` carried, while
@@ -131,5 +168,36 @@ impl DocumentSaves {
     /// Every save waiting for a bind; one whose bind still runs waits again.
     pub fn take_after_bind(&mut self) -> Vec<AskedSave> {
         std::mem::take(&mut self.port.after_bind)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The save queued behind a store write that answered keeps its token
+    /// and registration until it is handed over: a rename or quit waiting
+    /// on the barrier never sees the gap before its own job begins.
+    #[test]
+    fn a_queued_save_holds_its_token_until_it_is_handed_over() {
+        let mut saves = DocumentSaves::default();
+        let path = PathBuf::from("/w/a.snxsch");
+        let agent = Subject::agent(signex_io::ActorId::opaque("agent").expect("an id"));
+        saves.store_write_started(&path);
+        saves.queue_behind_store_write((path.clone(), agent), 7);
+
+        let after = saves.store_write_ended(&path, None);
+        assert!(matches!(after, QueuedAfter::Runs(_, 7)));
+        assert!(saves.is_saving(&path), "still registered");
+        let barrier = saves.barrier();
+        let waiter = std::thread::spawn({
+            let barrier = saves.barrier();
+            move || barrier.wait()
+        });
+        barrier.until_waiting(1);
+
+        saves.queued_handed_over(&path);
+        waiter.join().expect("the wait ends once handed over");
+        assert!(!saves.is_saving(&path));
     }
 }

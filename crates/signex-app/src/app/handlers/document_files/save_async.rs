@@ -15,6 +15,7 @@ use signex_commands::admission::Subject;
 
 use super::save_port::SaveRoute;
 use crate::app::images::reencode::{Reencode, ReencodedWrite};
+use crate::app::path_ops::PathOpId;
 use crate::app::{FileMsg, Message, Signex, TabKind};
 use crate::persist::{DocumentSaveDone, SaveOutcome};
 
@@ -72,7 +73,22 @@ impl Signex {
         target: PathBuf,
         asked_by: Subject,
     ) -> Result<Task<Message>> {
-        begin_schematic_save_checked(self, target, None, DiskCheck::Compare, Some(asked_by))
+        let asked = Some(asked_by);
+        begin_schematic_save_checked(self, target, None, DiskCheck::Compare, asked, None)
+    }
+
+    /// [`Self::begin_schematic_save_asked`] of a save that was queued behind
+    /// a store write while path operation ids below `queued_before` were
+    /// pending: an operation registered after it waits for it instead of
+    /// refusing it (write-ledger M1).
+    pub(crate) fn begin_schematic_save_queued(
+        &mut self,
+        target: PathBuf,
+        asked_by: Subject,
+        queued_before: PathOpId,
+    ) -> Result<Task<Message>> {
+        let (asked, before) = (Some(asked_by), Some(queued_before));
+        begin_schematic_save_checked(self, target, None, DiskCheck::Compare, asked, before)
     }
 
     fn begin_schematic_save_checked(
@@ -82,7 +98,7 @@ impl Signex {
         check: DiskCheck,
         asked: Option<Subject>,
     ) -> Result<Task<Message>> {
-        begin_schematic_save_checked(self, target, save_as_from, check, asked)
+        begin_schematic_save_checked(self, target, save_as_from, check, asked, None)
     }
 
     /// Snapshot the board of the PCB at `path` (its tab's, or the one parked
@@ -285,12 +301,13 @@ fn begin_schematic_save_checked(
     save_as_from: Option<PathBuf>,
     check: DiskCheck,
     asked: Option<Subject>,
+    queued_before: Option<PathOpId>,
 ) -> Result<Task<Message>> {
     let source = save_as_from.clone().unwrap_or_else(|| target.clone());
     // A rename or delete still moving either file would recreate it or
     // lose these bytes (#859).
-    app.refuse_save_while_path_op(&source)?;
-    app.refuse_save_while_path_op(&target)?;
+    app.refuse_save_while_path_op_before(&source, queued_before)?;
+    app.refuse_save_while_path_op_before(&target, queued_before)?;
     app.refuse_while_project_moves(&source, "save")?;
     app.refuse_while_project_moves(&target, "save")?;
     // A checkout still running would be raced by the write.

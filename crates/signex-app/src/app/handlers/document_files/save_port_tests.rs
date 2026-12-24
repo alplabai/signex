@@ -28,7 +28,7 @@ use crate::app::core::ports::effect::PortSet;
 use crate::app::handlers::menu::export::settle;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::NoticeAction;
-use crate::app::{FileMsg, Message, ProjectId, Signex};
+use crate::app::{FileMsg, Message, ProjectId, RenameDialogState, RenameMsg, Signex};
 use crate::persist::{ContentHash, DiskDrift};
 
 /// What the watched store saw, and the writes it is still to drop.
@@ -37,6 +37,8 @@ struct Watch {
     writes: AtomicUsize,
     reads: AtomicUsize,
     drops: AtomicUsize,
+    /// Writes still to land on disk whose answer is then dropped.
+    lands_then_drops: AtomicUsize,
     /// While set, a write waits inside the store before it lands.
     held: AtomicBool,
 }
@@ -56,6 +58,12 @@ impl DocumentStore for Watched {
         let drops = &self.watch.drops;
         if drops.load(Ordering::SeqCst) > 0 {
             drops.fetch_sub(1, Ordering::SeqCst);
+            return drop(reply);
+        }
+        let landed = &self.watch.lands_then_drops;
+        if landed.load(Ordering::SeqCst) > 0 {
+            landed.fetch_sub(1, Ordering::SeqCst);
+            self.inner.write(scope, write, Reply::new(|_| {}));
             return drop(reply);
         }
         while self.watch.held.load(Ordering::SeqCst) {
@@ -120,6 +128,18 @@ fn open_sheet(app: &mut Signex, sheet: &Path) {
     app.document_state.active_path = Some(sheet.to_path_buf());
 }
 
+/// Give `sheet` a tab, as a sheet the user saves twice has: a clean sheet
+/// with no tab is let go after its save.
+fn with_tab(app: &mut Signex, sheet: &Path) {
+    app.document_state.tabs.push(crate::app::TabInfo {
+        title: "a".into(),
+        path: sheet.to_path_buf(),
+        project_id: None,
+        kind: crate::app::TabKind::Schematic,
+    });
+    app.document_state.active_tab = app.document_state.tabs.len() - 1;
+}
+
 fn watched_ports(watch: &Arc<Watch>) -> PortSet {
     let held = Arc::new(ScopedFs::default());
     let store = Watched {
@@ -173,6 +193,23 @@ fn edit(app: &mut Signex, sheet: &Path, id: u128) {
         .execute(signex_engine::Command::PlaceWireSegment { wire })
         .expect("an edit");
     app.document_state.mark_document_dirty(sheet);
+}
+
+/// The user renames `target` (a sheet, or with `project` the project file)
+/// to `name` in the Rename dialog.
+fn rename(app: &mut Signex, target: &Path, name: &str, project: bool) -> Task<Message> {
+    app.ui_state.rename_dialog = Some(Box::new(RenameDialogState {
+        project_id: None,
+        target_path: target.to_path_buf(),
+        tree_path: vec![0],
+        buffer: name.to_string(),
+        error: None,
+        is_project_rename: project,
+        placing_symbols: Vec::new(),
+        name_clash: None,
+        placing_known: true,
+    }));
+    app.update(Message::Rename(RenameMsg::Submit))
 }
 
 fn ctrl_s(app: &mut Signex) -> Task<Message> {
@@ -273,6 +310,37 @@ fn after_a_lost_write_the_next_save_reads_the_file_first() {
     assert!(!s.is_dirty(), "then saved");
 }
 
+/// A save lands, then a later save lands but its answer is lost. The next
+/// Ctrl+S finds the lost write's bytes on disk and saves on top of them
+/// with no "changed on disk" card: the first save's bytes no longer
+/// describe the file.
+#[test]
+fn a_save_after_a_landed_but_lost_write_lands_without_a_card() {
+    let mut s = scene();
+    with_tab(&mut s.app, &s.sheet);
+    edit(&mut s.app, &s.sheet, 1);
+    let task = ctrl_s(&mut s.app);
+    settle(&mut s.app, task);
+    assert!(!s.is_dirty(), "the first save landed");
+
+    edit(&mut s.app, &s.sheet, 2);
+    let carried = encoded(&s.app, &s.sheet);
+    s.watch.lands_then_drops.store(1, Ordering::SeqCst);
+    let task = ctrl_s(&mut s.app);
+    settle(&mut s.app, task);
+    assert_eq!(s.on_disk(), carried, "the lost write landed");
+    assert!(s.is_dirty(), "its answer was lost");
+
+    edit(&mut s.app, &s.sheet, 3);
+    let last = encoded(&s.app, &s.sheet);
+    let task = ctrl_s(&mut s.app);
+    settle(&mut s.app, task);
+    let saves = &s.app.document_state.document_saves;
+    assert_eq!(saves.failure(&s.sheet), None, "no card");
+    assert_eq!(s.on_disk(), last, "the last bytes are on disk");
+    assert!(!s.is_dirty());
+}
+
 /// Overdue: the save keeps its place and lands when the store answers; the
 /// save queued behind it and a further Ctrl+S are refused, not queued.
 #[test]
@@ -300,10 +368,11 @@ fn an_overdue_save_refuses_the_saves_behind_it() {
     assert!(!s.app.document_state.document_saves.is_saving(&s.sheet));
 }
 
-/// A file another program changed, or a folder gone: today's cards, and
-/// nothing written.
+/// A file another program changed, a file deleted, or its folder gone: the
+/// card of each (a gone folder's offers no Re-create, #1828), and nothing
+/// written.
 #[test]
-fn a_changed_file_or_a_missing_folder_gets_todays_card() {
+fn a_changed_file_a_deleted_file_or_a_gone_folder_gets_its_card() {
     let mut s = scene();
     edit(&mut s.app, &s.sheet, 1);
     std::fs::write(&s.sheet, b"changed elsewhere").expect("an outside change");
@@ -320,6 +389,20 @@ fn a_changed_file_or_a_missing_folder_gets_todays_card() {
 
     let mut s = scene();
     edit(&mut s.app, &s.sheet, 1);
+    std::fs::remove_file(&s.sheet).expect("the file goes");
+    let task = ctrl_s(&mut s.app);
+    settle(&mut s.app, task);
+    assert!(!s.sheet.exists(), "not re-created unasked");
+    assert!(s.is_dirty());
+    let failure = s.app.document_state.document_saves.failure(&s.sheet);
+    let failure = failure.expect("the card's reason").to_string();
+    assert!(
+        failure.ends_with(DiskDrift::Missing.describe()),
+        "{failure}"
+    );
+
+    let mut s = scene();
+    edit(&mut s.app, &s.sheet, 1);
     std::fs::remove_dir_all(s.dir.path()).expect("the folder goes");
     let task = ctrl_s(&mut s.app);
     settle(&mut s.app, task);
@@ -328,9 +411,35 @@ fn a_changed_file_or_a_missing_folder_gets_todays_card() {
     let failure = s.app.document_state.document_saves.failure(&s.sheet);
     let failure = failure.expect("the card's reason").to_string();
     assert!(
-        failure.ends_with(DiskDrift::Missing.describe()),
+        failure.ends_with(DiskDrift::FolderMissing.describe()),
         "{failure}"
     );
+}
+
+/// The project folder replaced at its path (moved away, a new one made
+/// there) after it was bound: nothing is written into either folder, and
+/// the reason says the edits are kept and to open the project again.
+#[test]
+fn a_project_folder_replaced_at_its_path_is_not_written_into() {
+    let mut s = scene();
+    let before = s.on_disk();
+    edit(&mut s.app, &s.sheet, 1);
+    let elsewhere = tempfile::tempdir().expect("a temp folder");
+    let away = elsewhere.path().join("away");
+    std::fs::rename(s.dir.path(), &away).expect("moved away");
+    std::fs::create_dir(s.dir.path()).expect("a new folder at the path");
+    std::fs::write(&s.sheet, b"the new folder's file").expect("a file there");
+    let task = ctrl_s(&mut s.app);
+    settle(&mut s.app, task);
+
+    assert_eq!(s.on_disk(), b"the new folder's file");
+    let moved = std::fs::read(away.join("a.snxsch")).expect("the moved file");
+    assert_eq!(moved, before);
+    assert!(s.is_dirty());
+    let failure = s.app.document_state.document_saves.failure(&s.sheet);
+    let failure = failure.expect("the reason").to_string();
+    assert!(failure.contains("your edits are kept"), "{failure}");
+    assert!(failure.contains("Open the project again"), "{failure}");
 }
 
 /// A project whose folder is not bound: the save is refused with Save
@@ -413,8 +522,6 @@ fn a_ctrl_s_behind_our_own_sink_save_lands_without_a_card() {
 /// Stage C, M1).
 #[test]
 fn a_sheet_rename_during_a_store_save_waits_for_it() {
-    use crate::app::{RenameDialogState, RenameMsg};
-
     let mut s = scene();
     edit(&mut s.app, &s.sheet, 1);
     s.watch.held.store(true, Ordering::SeqCst);
@@ -428,18 +535,7 @@ fn a_sheet_rename_during_a_store_save_waits_for_it() {
         waited
     });
     let renamed = s.dir.path().join("b.snxsch");
-    s.app.ui_state.rename_dialog = Some(Box::new(RenameDialogState {
-        project_id: None,
-        target_path: s.sheet.clone(),
-        tree_path: vec![0],
-        buffer: "b.snxsch".to_string(),
-        error: None,
-        is_project_rename: false,
-        placing_symbols: Vec::new(),
-        name_clash: None,
-        placing_known: true,
-    }));
-    let rename = s.app.update(Message::Rename(RenameMsg::Submit));
+    let rename = rename(&mut s.app, &s.sheet, "b.snxsch", false);
     settle(&mut s.app, rename);
     assert!(releaser.join().expect("the releaser"), "the rename waited");
     for message in saving.join().expect("the save") {
@@ -451,4 +547,202 @@ fn a_sheet_rename_during_a_store_save_waits_for_it() {
         "the save did not write the old name back"
     );
     assert!(renamed.exists());
+}
+
+/// Saved, renamed, saved under the new name, renamed back, saved: the next
+/// save expects the file's last save, not the first save's bytes still
+/// recorded under the old name.
+#[test]
+fn a_save_after_renaming_away_and_back_lands_without_a_card() {
+    let mut s = scene();
+    with_tab(&mut s.app, &s.sheet);
+    let b = s.dir.path().join("b.snxsch");
+    edit(&mut s.app, &s.sheet, 1);
+    let task = ctrl_s(&mut s.app);
+    settle(&mut s.app, task);
+    let task = rename(&mut s.app, &s.sheet, "b.snxsch", false);
+    settle(&mut s.app, task);
+    edit(&mut s.app, &b, 2);
+    let task = ctrl_s(&mut s.app);
+    settle(&mut s.app, task);
+    let task = rename(&mut s.app, &b, "a.snxsch", false);
+    settle(&mut s.app, task);
+    edit(&mut s.app, &s.sheet, 3);
+    let last = encoded(&s.app, &s.sheet);
+    let task = ctrl_s(&mut s.app);
+    settle(&mut s.app, task);
+
+    let saves = &s.app.document_state.document_saves;
+    assert_eq!(saves.failure(&s.sheet), None, "no card");
+    assert_eq!(s.on_disk(), last, "the last bytes are on disk");
+    assert!(!s.is_dirty());
+}
+
+/// Ctrl+S, an edit, Ctrl+S again, then a sheet rename, all while the first
+/// write runs: the save queued before the rename keeps its place and lands
+/// under the old name before the rename moves the file (write-ledger M1).
+#[test]
+fn a_save_queued_before_a_rename_lands_before_the_rename() {
+    let mut s = scene();
+    edit(&mut s.app, &s.sheet, 1);
+    s.watch.held.store(true, Ordering::SeqCst);
+    let first = ctrl_s(&mut s.app);
+    edit(&mut s.app, &s.sheet, 2);
+    let last = encoded(&s.app, &s.sheet);
+    let queued = ctrl_s(&mut s.app);
+    let renamed = s.dir.path().join("b.snxsch");
+    let renaming = rename(&mut s.app, &s.sheet, "b.snxsch", false);
+    let renaming = std::thread::spawn(move || crate::persist::run_task::outputs(renaming));
+    s.watch.held.store(false, Ordering::SeqCst);
+    let mut next = vec![queued];
+    for message in crate::persist::run_task::outputs(first) {
+        next.push(s.app.update(message));
+    }
+    assert!(
+        !renaming.is_finished(),
+        "the rename waits for the queued save"
+    );
+    settle(&mut s.app, Task::batch(next));
+    for message in renaming.join().expect("the rename") {
+        let task = s.app.update(message);
+        settle(&mut s.app, task);
+    }
+
+    assert_eq!(s.writes(), 2, "both saves wrote");
+    assert_eq!(std::fs::read(&renamed).expect("the renamed file"), last);
+    assert!(!s.sheet.exists());
+    let saves = &s.app.document_state.document_saves;
+    assert_eq!(saves.failure(&s.sheet), None, "nothing refused");
+    assert!(!s.app.document_state.is_document_dirty(&renamed));
+}
+
+/// Quit asked while a save waits behind a running write: the quit's wait
+/// for document saves holds until that save has landed too.
+#[test]
+fn quit_waits_for_a_save_queued_behind_a_running_write() {
+    let mut s = scene();
+    edit(&mut s.app, &s.sheet, 1);
+    s.watch.held.store(true, Ordering::SeqCst);
+    let first = ctrl_s(&mut s.app);
+    edit(&mut s.app, &s.sheet, 2);
+    let last = encoded(&s.app, &s.sheet);
+    let queued = ctrl_s(&mut s.app);
+    let quit = s.app.wait_for_document_saves_then(Task::none());
+    let quitting = std::thread::spawn(move || crate::persist::run_task::outputs(quit));
+    s.watch.held.store(false, Ordering::SeqCst);
+    let mut next = vec![queued];
+    for message in crate::persist::run_task::outputs(first) {
+        next.push(s.app.update(message));
+    }
+    assert!(
+        !quitting.is_finished(),
+        "the quit waits for the queued save"
+    );
+    settle(&mut s.app, Task::batch(next));
+    quitting.join().expect("the quit's wait");
+
+    assert_eq!(s.writes(), 2);
+    assert_eq!(s.on_disk(), last, "the queued save landed");
+    assert!(!s.is_dirty());
+}
+
+/// A sheet discarded while a save waits behind its running write: the
+/// waiting save goes with it, so no card is raised for the closed sheet
+/// and nothing is left waiting.
+#[test]
+fn a_discarded_sheet_drops_its_waiting_save() {
+    let mut s = scene();
+    edit(&mut s.app, &s.sheet, 1);
+    s.watch.held.store(true, Ordering::SeqCst);
+    let first = ctrl_s(&mut s.app);
+    edit(&mut s.app, &s.sheet, 2);
+    let queued = ctrl_s(&mut s.app);
+    // What discarding the sheet's edits does to its records.
+    let sheet = s.sheet.clone();
+    let documents = &mut s.app.document_state;
+    documents.document_saves.forget_where(|path| path == sheet);
+    documents.document_saves.forget_disk_records(&sheet);
+    documents.remove_engine(&sheet);
+    documents.clear_document_dirty(&sheet);
+    s.watch.held.store(false, Ordering::SeqCst);
+    settle(&mut s.app, Task::batch([first, queued]));
+
+    assert_eq!(s.writes(), 1, "the waiting save did not run");
+    assert!(s.app.document_view.error_notice.is_none(), "no card");
+    let saves = &s.app.document_state.document_saves;
+    assert!(!saves.is_any_saving(), "nothing is left waiting");
+}
+
+/// Ctrl+S on a sheet of a project whose folder is being renamed is refused
+/// before anything is written; the sheet stays unsaved.
+#[test]
+fn ctrl_s_during_a_project_folder_rename_is_refused() {
+    let mut s = scene();
+    edit(&mut s.app, &s.sheet, 1);
+    s.app
+        .document_state
+        .project_folder_renames
+        .insert(s.project);
+    let task = ctrl_s(&mut s.app);
+    settle(&mut s.app, task);
+
+    assert_eq!(s.writes(), 0);
+    assert!(s.is_dirty());
+    assert!(
+        s.app.document_view.error_notice.is_some(),
+        "refused on the card"
+    );
+}
+
+/// A scene whose project folder `Foo` is named after its project file
+/// `Foo.snxprj`, as a project folder rename needs; the folder is returned.
+fn foo_scene() -> (Scene, PathBuf) {
+    let root = tempfile::tempdir().expect("a temp folder");
+    let folder = root.path().join("Foo");
+    std::fs::create_dir(&folder).expect("the project folder");
+    let mut app = app_workspace(&folder.to_string_lossy(), &["a.snxsch"]);
+    let file = folder.join("Foo.snxprj");
+    let project = &mut app.document_state.projects[0];
+    project.path = file.clone();
+    project.data.name = "Foo".to_string();
+    signex_types::project::write_project(&file, &project.data).expect("the project file");
+    let watch = Arc::new(Watch::default());
+    app.configure_ports(watched_ports(&watch))
+        .expect("every required port");
+    let sheet = folder.join("a.snxsch");
+    open_sheet(&mut app, &sheet);
+    let (_, project) = bound_project(&mut app, &folder);
+    let scene = Scene {
+        app,
+        dir: root,
+        sheet,
+        project,
+        watch,
+    };
+    (scene, folder)
+}
+
+/// A project folder rename asked while a store save of one of its sheets
+/// runs is refused with the reason; the save lands and the folder stays.
+#[test]
+fn a_folder_rename_during_a_store_save_is_refused() {
+    let (mut s, folder) = foo_scene();
+    edit(&mut s.app, &s.sheet, 1);
+    s.watch.held.store(true, Ordering::SeqCst);
+    let save = ctrl_s(&mut s.app);
+    let saving = std::thread::spawn(move || crate::persist::run_task::outputs(save));
+    let task = rename(&mut s.app, &folder.join("Foo.snxprj"), "Bar", true);
+    settle(&mut s.app, task);
+    let dialog = s.app.ui_state.rename_dialog.as_ref();
+    let error = dialog.and_then(|dialog| dialog.error.clone());
+    let error = error.expect("the reason in the dialog");
+    assert!(error.contains("A save is still running"), "{error}");
+    s.watch.held.store(false, Ordering::SeqCst);
+    for message in saving.join().expect("the save") {
+        let _ = s.app.update(message);
+    }
+
+    assert!(folder.exists(), "the folder stays");
+    assert!(!s.dir.path().join("Bar").exists());
+    assert!(!s.is_dirty(), "the save landed");
 }

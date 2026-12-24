@@ -269,6 +269,9 @@ pub struct DocumentSaveJob {
     /// What the file held when the document was loaded or last saved. `None`
     /// writes without comparing (Save As, an explicit overwrite).
     expected: Option<super::ContentHash>,
+    /// The sequence the path's baseline was recorded at when the job began:
+    /// an own write begun before it no longer describes the file.
+    baseline_since: u64,
     /// A compared file that is gone is written instead of refused.
     writes_a_missing_file: bool,
     /// The sheet's own file when this is a Save As onto another spelling of
@@ -434,8 +437,10 @@ impl DocumentSaveJob {
     }
 
     /// What the file holds as far as this process knows: the newest of its
-    /// own writes to this very file still trusted, else what the document
-    /// was loaded or last saved as. An outside change is none of these.
+    /// own writes to this very file still trusted and begun after the
+    /// baseline was recorded, else the baseline (what the document was
+    /// loaded, read back or last saved as). An outside change is none of
+    /// these.
     fn version_on_file(
         &self,
         files: &[Newest],
@@ -444,7 +449,9 @@ impl DocumentSaveJob {
         let own = files
             .iter()
             .zip(matches)
-            .filter(|(_, relation)| **relation == SameFile::Same)
+            .filter(|(newest, relation)| {
+                **relation == SameFile::Same && newest.sequence > self.baseline_since
+            })
             .filter_map(|(newest, _)| newest.hash.map(|hash| (newest.sequence, hash)))
             .max_by_key(|(sequence, _)| *sequence);
         own.map(|(_, hash)| hash).or(self.expected)
@@ -555,8 +562,9 @@ pub struct DocumentSaves {
     generation: u64,
     /// What each open document's file held when it was loaded or last saved
     /// (#1826). Absent for a document no read recorded; its saves are not
-    /// compared.
-    baselines: HashMap<PathBuf, super::ContentHash>,
+    /// compared. Each with the sequence it was recorded at, so an own write
+    /// begun before it no longer says what the file holds.
+    baselines: HashMap<PathBuf, (super::ContentHash, u64)>,
     /// The file each document resolved to when it was read, symlinks
     /// followed (#1827): two paths with one answer are one document.
     real_paths: HashMap<PathBuf, PathBuf>,
@@ -585,12 +593,14 @@ impl DocumentSaves {
 
     /// What `path` held on disk when its document was loaded or last saved.
     pub fn baseline(&self, path: &Path) -> Option<super::ContentHash> {
-        self.baselines.get(path).copied()
+        self.baselines.get(path).map(|(hash, _)| *hash)
     }
 
     /// A write of this process landed: `hash` is what the file holds now.
     pub fn set_baseline(&mut self, path: PathBuf, hash: super::ContentHash) {
-        self.baselines.insert(path, hash);
+        // Its own sequence orders it after every write begun so far.
+        self.next_sequence += 1;
+        self.baselines.insert(path, (hash, self.next_sequence));
     }
 
     /// A read of the file (open, reload, restore) took `hash`. Earlier writes
@@ -598,7 +608,7 @@ impl DocumentSaves {
     /// their bytes: a file put back to one of them by another program is drift.
     pub fn set_baseline_from_read(&mut self, path: PathBuf, hash: super::ContentHash) {
         self.forget_own_write_hashes(&path);
-        self.baselines.insert(path, hash);
+        self.set_baseline(path, hash);
     }
 
     /// Stop accepting what this process's earlier writes put in `path`. Never
@@ -737,6 +747,7 @@ impl DocumentSaves {
         self.newest_begun
             .insert(order_key(&path), self.next_sequence);
         let in_flight = self.begin_work(path.clone());
+        let baseline_since = self.baselines.get(&path).map_or(0, |(_, since)| *since);
         DocumentSaveJob {
             sink: Arc::clone(&self.sink),
             key: order_key(&path),
@@ -745,6 +756,7 @@ impl DocumentSaves {
             sequence: self.next_sequence,
             ledger: Arc::clone(&self.ledger),
             expected: None,
+            baseline_since,
             writes_a_missing_file: false,
             own_file: None,
             _in_flight: in_flight,
@@ -857,6 +869,7 @@ impl DocumentSaves {
     /// Drop the failure and the queued follow-up of every path `gone`
     /// matches: its document was discarded, closed or renamed.
     pub fn forget_where(&mut self, gone: impl Fn(&Path) -> bool) {
+        self.forget_port_saves_where(&gone);
         self.failures.retain(|path, _| !gone(path));
         for asked in self.follow_ups.values_mut() {
             asked.retain(|(path, ..)| !gone(path));

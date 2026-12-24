@@ -476,9 +476,9 @@ fn save_sheet_pcb_and_project(
     {
         // Another spelling of this file held open must not be overwritten
         // by this write (#1447).
-        match app.guard_spelling_save(&path)? {
+        let person = app.window_subject();
+        match app.guard_spelling_save(&path, Some(person.clone()))? {
             super::dir_case::SaveGuard::Clear => {
-                let person = app.window_subject();
                 saves.push(app.begin_schematic_save_asked(path, person)?);
             }
             super::dir_case::SaveGuard::Waiting(probe) => saves.push(probe),
@@ -603,7 +603,7 @@ fn begin_document_path_save(
         return Ok(app.write_output_job_draft(path, None));
     }
     match app.document_state.document_key_for_path(path) {
-        Some(DocumentKey::Schematic(_)) => match app.guard_spelling_save(path)? {
+        Some(DocumentKey::Schematic(_)) => match app.guard_spelling_save(path, None)? {
             super::dir_case::SaveGuard::Clear => app.begin_schematic_save(path.to_path_buf(), None),
             super::dir_case::SaveGuard::Waiting(probe) => Ok(probe),
         },

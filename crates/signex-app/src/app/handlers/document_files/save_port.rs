@@ -19,6 +19,7 @@ use signex_io::{DocumentWrite, Expect, Failure, StoreKey, VersionToken, WriteOut
 
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
 use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, save_deadline};
+use crate::app::path_ops::PathOpId;
 use crate::app::root_binding::{NoEffectAnswer, folder_key, perform_here, run_effect};
 use crate::app::state::ProjectId;
 use crate::app::{FileMsg, Message, Signex};
@@ -27,6 +28,12 @@ use crate::persist::{AskedSave, ContentHash, DiskDrift, DocumentSaveDone, Landin
 
 /// The catalog row a save is admitted as.
 const SAVE_DOCUMENT: &str = "save_document";
+
+/// The store refused a reference outside the folder it bound at open: the
+/// project folder was replaced at its path, or a link leads out of it.
+const OUT_OF_OPENED_FOLDER: &str = " was not saved: it no longer lies inside the project folder \
+     that was opened (the folder was replaced at its path, or a link leads out of it). Nothing \
+     was written and your edits are kept. Open the project again, then save";
 
 /// The messages of a store save.
 #[derive(Debug, Clone)]
@@ -158,6 +165,7 @@ fn store_route(app: &mut Signex, path: &Path, asked_by: Subject) -> Result<SaveR
         return Ok(SaveRoute::Sink);
     };
     let (project, folder) = (project.id, project.dir().to_path_buf());
+    let path_ops_mark = app.document_state.pending_path_ops.next_mark();
     let saves = &mut app.document_state.document_saves;
     if saves.is_store_write_overdue(path) {
         anyhow::bail!(
@@ -167,7 +175,7 @@ fn store_route(app: &mut Signex, path: &Path, asked_by: Subject) -> Result<SaveR
         );
     }
     if saves.is_store_writing(path) {
-        saves.queue_behind_store_write((path.to_path_buf(), asked_by));
+        saves.queue_behind_store_write((path.to_path_buf(), asked_by), path_ops_mark);
         crate::diagnostics::log_info(format!(
             "[save] {} is saved again once its save still writing ends",
             path.display()
@@ -336,10 +344,17 @@ fn landing(
     let failed = |why: &str| Landing::Failed(format!("write {}: {why}", path.display()));
     match answer {
         Ok(EffectResult::WriteDocument(WriteOutcome::Written { .. })) => Landing::Written,
-        Ok(EffectResult::WriteDocument(
-            WriteOutcome::ExpectationFailed { observed: None }
-            | WriteOutcome::Failed(Failure::MissingParentDir),
-        )) => Landing::Changed(DiskDrift::Missing),
+        Ok(EffectResult::WriteDocument(WriteOutcome::ExpectationFailed { observed: None })) => {
+            Landing::Changed(DiskDrift::Missing)
+        }
+        // A save cannot re-create the folder (#1828): the card offers no
+        // Re-create.
+        Ok(EffectResult::WriteDocument(WriteOutcome::Failed(Failure::MissingParentDir))) => {
+            Landing::Changed(DiskDrift::FolderMissing)
+        }
+        Ok(EffectResult::WriteDocument(WriteOutcome::Failed(Failure::RefusedReference))) => {
+            Landing::Failed(format!("{}{OUT_OF_OPENED_FOLDER}", path.display()))
+        }
         Ok(EffectResult::WriteDocument(WriteOutcome::ExpectationFailed { .. })) => {
             Landing::Changed(DiskDrift::Changed)
         }
@@ -385,7 +400,19 @@ fn store_save_ended(
     let completed = app.handle_document_saved_by(done, Some(asked_by));
     let next = match after {
         QueuedAfter::None => Task::none(),
-        QueuedAfter::Runs(queued) => run_asked(app, queued),
+        QueuedAfter::Runs((queued, asked_by), mark) => {
+            // Its token is released only once its own job holds one; a path
+            // operation registered after it was queued waits for it.
+            let before = PathOpId::from_mark(mark);
+            let task = (app.begin_schematic_save_queued(queued, asked_by, before)).unwrap_or_else(
+                |error| {
+                    app.report_save_failure("Failed to save active document", &error);
+                    Task::none()
+                },
+            );
+            (app.document_state.document_saves).queued_handed_over(&path);
+            task
+        }
         QueuedAfter::Refused(queued) => {
             refuse_queued(&queued);
             Task::none()
@@ -464,8 +491,8 @@ fn store_save_verified(
     let carried = saves.lost_store_write(&path);
     saves.store_write_verified(&path);
     if let Some(hash) = found.filter(|hash| Some(*hash) == carried) {
-        // The lost write landed: the file holds its bytes.
-        saves.set_baseline(path.clone(), hash);
+        // The lost write landed: the file holds its bytes, read back now.
+        saves.set_baseline_from_read(path.clone(), hash);
     }
     run_asked(app, (path, asked_by))
 }
