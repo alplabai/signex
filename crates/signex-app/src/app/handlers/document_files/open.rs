@@ -1,12 +1,14 @@
 //! Document/project open + create handlers. Split from `handlers/document_files.rs`.
 
 use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
 
 use anyhow::{Context, Result};
 
 use super::super::super::*;
 use super::new_project::{
-    NewProjectPlan, RuleSeed, new_project_parts, write_new_project, write_new_project_files_with,
+    NewProjectPlan, RuleSeed, new_project_parts, write_new_project,
+    write_new_project_files_reporting,
 };
 use super::spelling::OpenGate;
 use super::store_create::{CreatePlace, Creation};
@@ -302,11 +304,21 @@ fn start_new_project(
                 super::super::dock::project_navigation::add_io::on_blocking_pool({
                     let path = path.clone();
                     move || {
-                        write_new_project_files_with(&path, &seed, &plan)
+                        write_new_project_files_reporting(&path, &seed, &plan)
                             .map_err(|e| format!("{e:#}"))
                     }
                 }),
-                move |result| Message::File(FileMsg::NewProjectWritten { path, result }),
+                move |done| {
+                    let (result, profile_writes) = match done {
+                        Ok((written, ended)) => (Ok(written), ended),
+                        Err(why) => (Err(why), None),
+                    };
+                    Message::File(FileMsg::NewProjectWritten {
+                        path,
+                        result,
+                        profile_writes,
+                    })
+                },
             ))
         }
         Err(error) => {
@@ -319,7 +331,8 @@ fn start_new_project(
 }
 
 /// Create the project chosen as `path` through the document store, below the
-/// folder it was chosen in.
+/// folder it was chosen in. The queued profile writes run before its files,
+/// so how they ended is reported for a creation that failed too (#4197).
 fn create_through_store(
     app: &mut Signex,
     path: PathBuf,
@@ -334,15 +347,21 @@ fn create_through_store(
     };
     let asked_by = app.command_subject();
     let chosen = path.clone();
+    let ended = Arc::new(OnceLock::new());
+    let ran = Arc::clone(&ended);
     Creation::new(
         place,
         asked_by,
         move |files| {
-            write_new_project(&chosen, &seed, &plan, Some(files)).map_err(|e| format!("{e:#}"))
+            write_new_project(&chosen, &seed, &plan, Some(files), &ran)
+                .map_err(|e| format!("{e:#}"))
         },
         move |result| {
-            let result = result.map_err(|failed| failed.why);
-            Message::File(FileMsg::NewProjectWritten { path, result })
+            Message::File(FileMsg::NewProjectWritten {
+                path,
+                result: result.map_err(|failed| failed.why),
+                profile_writes: ended.get().cloned(),
+            })
         },
     )
     .begin(app)

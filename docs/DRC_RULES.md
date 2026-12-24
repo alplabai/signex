@@ -3,7 +3,7 @@
 The design rule check (Run DRC) checks a board against its rules. Without any
 rule text it checks what it always has: the board setup clearance (or 0.2 mm
 when the board sets none), raised by net-class clearances, plus shorts,
-unconnected links, keepouts and pour clearance. Rule text adds scoped rules on top. How the
+unconnected links, keepouts, pour clearance and solid zones. Rule text adds scoped rules on top. How the
 check works and how rules are resolved: [`architecture/pcb-drc.md`](architecture/pcb-drc.md).
 
 ## Where rules live
@@ -129,7 +129,7 @@ keepouts alone.
 | Silkscreen to silkscreen | `on silk require spacing >= …` | the silkscreen of two parts, or of a part and a board drawing or string; two board drawings or strings are not checked against each other |
 | Mask sliver and expansion | `on mask require sliver >= … and expansion <= …` | the mask strip between two openings on one side (openings that touch leave none); the manual mask expansion of vias and tracks |
 | Paste expansion | `on paste require expansion >= … and expansion <= …` | the manual paste expansion of tracks |
-| Board outline clearance | `on edge require clearance >= …` | each copper item against the board outline, at its closest point; copper of no net included (#2515) |
+| Board outline clearance | `on edge require clearance >= …` | each pad, free pad, track, copper arc, via and part copper drawing against the board outline, at its closest point; copper of no net included (#2515), and board drawings and strings on copper with it. Zones are not measured: a solid zone (a Fill, a Solid Region or a teardrop) and a pour's fill can reach the outline with no finding |
 | Courtyard overlap | `on courtyard require spacing >= 0mm` | the courtyards of two parts on one side; checked on every board, at a gap of 0 when no rule sets one (only courtyards that share area, not ones that touch), naming both parts and how far they overlap (#4116) |
 | Keepout | always | the board sketch's keepouts, against tracks, vias, pads and part bodies; copper drawings and strings, a board's or a footprint's own (#2883, #2912), are not tested yet |
 | Unrouted net | always | the links the ratsnest still shows |
@@ -220,13 +220,23 @@ part as an item not checked by this rule (#4099).
 **Pour clearance** (#3616) is always checked and needs no rule text: a
 pour's fill against every other net's copper on its layer (tracks, arcs,
 pads, vias and their bare barrels, drawings and strings on copper) and
-against the fills of other nets' pours. It reports under Clearance and
+against the fills of other nets' pours and other nets' solid zones. It
+reports under Clearance and
 Short, naming the pour, and asks the gap the fill keeps: the pour's own
 clearance, else the board's pour clearance (Pour – Any), else its clearance;
 between two pours, that of the pour that fills second. Clearance rule text
 and net classes do not change it. A fill is never stored: Run DRC fills the
 pours of the board as it is, so a fill cannot be stale, and a finding here
 is a fault in the fill itself. How it is measured:
+[`architecture/pcb-drc.md`](architecture/pcb-drc.md#zones).
+
+**Solid zones** (#4155) are always checked and need no rule text: a Fill, a
+Solid Region or a teardrop is copper of its net, against every other net's
+track, pad, via and solid zone on its layer, under Short and Clearance at
+the clearance the rules ask between the two nets, net classes and
+clearance rule text included. Against a pour's fill it is held to the
+pour's clearance, as above. A solid zone whose outline does not convert is
+an item not checked. How it is measured:
 [`architecture/pcb-drc.md`](architecture/pcb-drc.md#zones).
 
 ## Component height and 3D body clearance

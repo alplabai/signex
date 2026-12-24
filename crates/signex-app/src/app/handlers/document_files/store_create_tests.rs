@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_erc::Severity;
 use signex_io::{BindOutcome, BindRefusal};
 
 use super::save_port_tests::{Scene, scene, unbound_scene};
@@ -16,7 +17,9 @@ use crate::app::core::ports::admission::{BindCompletion, BindHolder};
 use crate::app::handlers::menu::export::settle;
 use crate::app::root_binding::folder_key;
 use crate::app::state::NoticeAction;
+use crate::app::state::rule_profile_ui::QueuedWrite;
 use crate::app::{Message, ProjectMsg, TablesMsg};
+use crate::rule_profiles::RuleEdit;
 
 /// Write the scene's project file, which the fixture leaves out.
 fn saved_project(s: &Scene) -> PathBuf {
@@ -266,6 +269,47 @@ fn a_new_project_is_written_through_the_store_and_opens() {
     assert_eq!(s.writes(), 3, "the sheet, the project and .gitignore");
     let projects = &s.app.document_state.projects;
     assert!(projects.iter().any(|p| p.path == project_file), "opened");
+}
+
+/// A queued profile write that fails while New Project runs it is shown
+/// (#4197), whether the project is then written or not: `lost` first writes
+/// never reach the disk.
+fn a_failed_profile_write_is_shown_after_new_project(lost: usize) {
+    let mut s = scene();
+    let location = tempfile::tempdir().expect("a temp folder");
+    let name = format!("Missing {}", uuid::Uuid::now_v7());
+    let edit = QueuedWrite::ProfileEdit {
+        name: name.clone(),
+        edit: RuleEdit::PinCell(1, 1, Severity::Off),
+    };
+    // The queue's own worker never runs here.
+    let _worker = s.app.submit_profile_write(&name, edit);
+    s.watch
+        .drops
+        .store(lost, std::sync::atomic::Ordering::SeqCst);
+
+    let chosen = location.path().join("Demo.snxprj");
+    let task = s.app.start_new_project(chosen, Default::default());
+    let bind = s.app.update(Message::noop());
+    settle(&mut s.app, Task::batch([task.expect("started"), bind]));
+
+    let project_file = location.path().join("Demo").join("Demo.snxprj");
+    assert_eq!(project_file.is_file(), lost == 0);
+    assert_eq!(
+        s.app.ui_state.profile_manager.failed_write,
+        Some(name.to_lowercase()),
+        "marked as not saved"
+    );
+}
+
+#[test]
+fn a_new_project_through_the_store_reports_a_failed_profile_write() {
+    a_failed_profile_write_is_shown_after_new_project(0);
+}
+
+#[test]
+fn a_new_project_the_store_did_not_write_still_reports_a_failed_profile_write() {
+    a_failed_profile_write_is_shown_after_new_project(1);
 }
 
 /// A location the store refuses gets no project, and the reason is shown.

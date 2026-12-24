@@ -221,6 +221,8 @@ mod sheet_variable_operand_tests;
 mod smart_paste_operand_tests;
 mod smart_paste_operands;
 #[cfg(test)]
+mod solid_area_drc_tests;
+#[cfg(test)]
 mod start_project_operand_tests;
 mod start_project_operands;
 #[cfg(test)]

@@ -75,6 +75,7 @@ mod pdf_preview_raster;
 mod placement;
 mod preview;
 mod profile_update;
+mod profile_writes;
 pub(crate) mod project_board_rooms;
 mod project_bodies;
 pub(crate) mod project_case;
@@ -204,6 +205,8 @@ pub struct Signex {
     /// docs/architecture/write-ledger.md).
     pub(crate) creations_waiting:
         Vec<crate::app::handlers::document_files::store_create::HeldCreation>,
+    /// The shell's rule-profile write gate (`state/profile_writes.rs`).
+    pub(crate) profile_write_gate: std::sync::Arc<rule_profile_ui::WriteGate>,
 }
 
 /// Role of a non-main window opened by Signex. Phase 2 adds detached
@@ -648,6 +651,8 @@ pub struct DocumentState {
     /// The board DRC run in flight and the last report (#2222); written
     /// through `state/pcb_drc.rs`.
     pub pcb_drc: crate::app::core::checks::drc::PcbDrc,
+    /// The rule-profile writes in order; written in `state/profile_writes.rs`.
+    pub profile_writes: crate::app::core::checks::profile_writes::ProfileWriteOrder,
     /// Each open project's design reuse blocks, read or saved (#2410).
     pub(crate) reuse_blocks: crate::app::board_reuse::ReuseBlockStore,
     pub compiled_design: crate::app::core::compiled_design::CompiledDesigns,

@@ -461,14 +461,15 @@ In short:
   PR that touches only prose skips the Rust jobs and still gets a green
   `ci · required` from the lint job. The `cargo-deny` licenses and sources steps
   block; the advisories step stays informational.
-- The macOS test jobs run nightly, on manual runs and on PRs labelled
-  `ci:macos`, not on trunk pushes; `check · macos-latest` still runs on every
-  PR. When a PR touches platform code (window chrome, keymaps, file paths,
-  `cfg(target_os)` code), add the label, then "Re-run all jobs" (or push).
+- The Windows test jobs run only on the PRs that need them, the macOS ones only
+  with the label `ci:macos`, and all three platforms weekly; `check · <os>` still runs on every PR. The rules are
+  in `docs/branching-and-merge-policy.md`, "Platform tests". When a PR touches
+  platform behaviour they miss (window chrome, keymaps, file paths), add the
+  label `ci:windows` or `ci:macos`, then "Re-run all jobs" (or push).
 - PRs are **squash-merged directly** (there is no merge queue): one logical
   change, one commit.
-- A merge waits until the trunk run of the previous merge has finished
-  green, so a red trunk is always traced to one merge (#3337).
+- A merge does not wait for the trunk run of the previous merge. While trunk is
+  red, its fix goes in before any other merge.
 
 ## Good First Issues
 
