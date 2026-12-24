@@ -14,11 +14,11 @@ use crate::check::Findings;
 use crate::{Violation, ViolationKind};
 
 /// One fill and what the check holds it to.
-struct Pour<'a> {
-    fill: &'a ZoneFill,
-    item: ItemRef,
+pub(crate) struct Pour<'a> {
+    pub(crate) fill: &'a ZoneFill,
+    pub(crate) item: ItemRef,
     /// The gap its fill keeps from other nets' copper, nm.
-    clearance: i64,
+    pub(crate) clearance: i64,
     /// Its place in the fill order.
     rank: usize,
 }
@@ -26,7 +26,7 @@ struct Pour<'a> {
 impl Pour<'_> {
     /// Whether the fill keeps clear of copper of `net`: any net but its
     /// own, and every net for a pour of no net.
-    fn clears(&self, net: u32) -> bool {
+    pub(crate) fn clears(&self, net: u32) -> bool {
         self.fill.net == 0 || net != self.fill.net
     }
 }
@@ -58,7 +58,8 @@ pub(crate) fn pour_violations<'a>(
             let pour = &pours[gap.fill];
             let side = (copper.item, copper.net);
             let layers = copper.layers & pour.fill.layers;
-            found.keep(finding(side, pour, layers, pour.clearance, &gap));
+            let area = (pour.item, pour.fill.net);
+            found.keep(finding(side, area, layers, (pour.clearance, None), &gap));
         }
     }
     // Of two pours, the one that fills second keeps its clearance from the
@@ -78,8 +79,9 @@ pub(crate) fn pour_violations<'a>(
         let (second, _) = later(a, gap.fill);
         let (one, other) = (&pours[a], &pours[gap.fill]);
         let layers = one.fill.layers & other.fill.layers;
-        let side = (one.item, one.fill.net);
-        found.keep(finding(side, other, layers, pours[second].clearance, &gap));
+        let (side, area) = ((one.item, one.fill.net), (other.item, other.fill.net));
+        let required = (pours[second].clearance, None);
+        found.keep(finding(side, area, layers, required, &gap));
     }
     found.found
 }
@@ -91,7 +93,10 @@ pub(crate) fn pour_violations<'a>(
 /// what the geometry holds (over 1 km); `zone_fills` gives such a pour no
 /// fill (`Unfilled::Clearance`, which Properties shows), so a run of the
 /// board never meets one.
-fn pours<'a>(board: &PcbBoard, fills: impl IntoIterator<Item = &'a ZoneFill>) -> Vec<Pour<'a>> {
+pub(crate) fn pours<'a>(
+    board: &PcbBoard,
+    fills: impl IntoIterator<Item = &'a ZoneFill>,
+) -> Vec<Pour<'a>> {
     let order = pour_fill_order(board);
     fills
         .into_iter()
@@ -112,27 +117,30 @@ fn pours<'a>(board: &PcbBoard, fills: impl IntoIterator<Item = &'a ZoneFill>) ->
         .collect()
 }
 
-/// The finding between `side` (an item and its net) and `pour`'s fill, at
-/// the gap `gap`, when it touches or is closer than `required`.
-fn finding(
+/// The finding between `side` and `area` (each an item and its net), at
+/// the gap `gap` to the area's copper (a fill, or a solid zone, #4155),
+/// when they touch or are closer than `required`; a clearance finding
+/// names `rule`, the written rule that set `required`.
+pub(crate) fn finding(
     (item, net): (ItemRef, u32),
-    pour: &Pour<'_>,
+    (area, area_net): (ItemRef, u32),
     layers: u32,
-    required: i64,
+    (required, rule): (i64, Option<String>),
     gap: &FillGap,
 ) -> Option<Violation> {
-    let (kind, measured, at) = if gap.touches {
-        (ViolationKind::Short, 0, gap.at)
+    let (kind, measured, at, rule) = if gap.touches {
+        (ViolationKind::Short, 0, gap.at, None)
     } else {
         let separation = gap.separation.filter(|s| s.is_under(required))?;
         // Rounding down can only land under the rule here, never on it.
         let measured = separation.distance_nm().min(required - 1);
-        (ViolationKind::Clearance, measured, separation.midpoint())
+        let at = separation.midpoint();
+        (ViolationKind::Clearance, measured, at, rule)
     };
-    let (items, nets) = if item <= pour.item {
-        (vec![item, pour.item], (net, pour.fill.net))
+    let (items, nets) = if item <= area {
+        (vec![item, area], (net, area_net))
     } else {
-        (vec![pour.item, item], (pour.fill.net, net))
+        (vec![area, item], (area_net, net))
     };
     Some(Violation {
         kind,
@@ -143,6 +151,6 @@ fn finding(
         measured_nm: measured,
         required_nm: required,
         keepout: None,
-        rule: None,
+        rule,
     })
 }
