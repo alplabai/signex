@@ -134,6 +134,21 @@ fn a_part_moved_in_an_earlier_pour_is_filled_near_it() {
     assert_eq!(near.map(Ok), Some(is.copper(zone, inside.as_deref())));
 }
 
+/// A cut in a slanted board edge depends on the others in it.
+#[test]
+fn a_part_moved_at_a_slanted_board_edge_is_left_to_a_full_fill() {
+    let mut board = plane();
+    let corners = [(0.0, 0.0), (40.0, 1.0), (40.0, 40.0), (0.0, 40.0)];
+    board.outline = corners.map(|(x, y)| Point::new(x, y)).to_vec();
+    let mut at_edge = board.clone();
+    at_edge.footprints[3].position = Point::new(17.3, 1.0);
+    assert!(near(&board, &at_edge).is_none());
+    // Away from that edge the fill is made near the part.
+    let mut inside = board.clone();
+    inside.footprints[27].position = Point::new(17.9, 17.1);
+    both_ways(&board, &inside);
+}
+
 #[test]
 fn a_hatched_pour_is_left_to_a_full_fill() {
     let mut board = plane();

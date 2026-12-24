@@ -14,6 +14,7 @@ use super::splice::{Edge, edges, ordered, rings, spliced};
 use super::{Cut, thinnest};
 use crate::rect::RectNm;
 use crate::region::Polygon;
+use crate::shape::segments_intersect;
 use crate::units::PointNm;
 
 /// Room for the rounding of an offset or a crossing, nm.
@@ -40,6 +41,9 @@ pub(super) fn copper_after(
     }
     // Copper narrower than `thinnest` goes, so a change is felt that far.
     let reach = 2 * thinnest(zone) + SLACK;
+    if on_slanted_border(&changed, after, inside, reach) {
+        return None;
+    }
     let near = around(&changed, after, inside, reach);
     let (was, is) = (before.part_in(&near), after.part_in(&near));
     if 2 * is.corners() > after.corners() {
@@ -66,6 +70,33 @@ fn differing(was: &[Polygon], is: &[Polygon]) -> Vec<RectNm> {
         .filter(|&(_, count)| count != 0)
         .filter_map(|(ring, _)| RectNm::bounding(ring.iter().copied()))
         .collect()
+}
+
+/// Whether a border of the pour or the board that is neither horizontal nor
+/// vertical passes within `reach` of what `changed`. Each cut in such a
+/// border rounds to whole nm and turns the rest of it a little, so a cut
+/// here depends on cuts far away: made again near the change alone, a
+/// corner on it can come out 1 nm off the fill in full.
+fn on_slanted_border(
+    changed: &[RectNm],
+    after: &Cut,
+    inside: Option<&[Polygon]>,
+    reach: i64,
+) -> bool {
+    let at: Vec<RectNm> = changed.iter().map(|b| b.inflate(reach)).collect();
+    (after.area.iter().chain(inside.unwrap_or_default()))
+        .flat_map(edges)
+        .filter(|(a, b)| a.x != b.x && a.y != b.y)
+        .any(|edge| at.iter().any(|rect| passes(edge, rect)))
+}
+
+/// Whether `edge` meets `rect`: it ends in it or crosses a diagonal of it.
+fn passes((a, b): Edge, rect: &RectNm) -> bool {
+    let (low, high) = (rect.min, rect.max);
+    let (left, right) = (PointNm::new(low.x, high.y), PointNm::new(high.x, low.y));
+    rect.contains_point(a)
+        || segments_intersect(a, b, low, high)
+        || segments_intersect(a, b, left, right)
 }
 
 /// Where copper must be cut again for the change: round each edge that
