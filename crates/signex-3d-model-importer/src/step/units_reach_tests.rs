@@ -63,13 +63,14 @@ fn metre_box_with_unit(written: &str) -> String {
     file.replace(unit, written)
 }
 
+/// A ref to nothing, and a length unit whose factor cannot be resolved.
 #[test]
 fn a_length_unit_that_is_there_but_cannot_be_read_is_refused() {
     for (written, name) in [
         ("", "#1001 (not in the file)"),
         (
-            "#1001 = ( NAMED_UNIT(*) SI_UNIT($,.METRE.) );\n",
-            "#1001 (a metre without LENGTH_UNIT)",
+            "#1001 = ( CONVERSION_BASED_UNIT('YARD',#1066) LENGTH_UNIT() NAMED_UNIT(*) );\n",
+            "YARD",
         ),
     ] {
         let text = refusal(&metre_box_with_unit(written));
@@ -361,4 +362,139 @@ fn faces_no_representation_reaches_are_counted() {
     assert_eq!(unreached_face_count(&cut).expect("parse"), 6);
     let face_set = box_parts(25.4, FACE_SET, &context(1000, INCH));
     assert_eq!(unreached_face_count(&face_set).expect("parse"), 0);
+}
+
+/// `src` with `old` replaced by `new`, which must change it.
+fn replaced(src: &str, old: &str, new: &str) -> String {
+    assert!(src.contains(old), "{old} not in {src}");
+    src.replace(old, new)
+}
+
+/// The inch on SI mm, as the box files write it at `#1001`.
+const INCH_1001: &str =
+    "#1001 = ( CONVERSION_BASED_UNIT('INCH',#1006) LENGTH_UNIT() NAMED_UNIT(#1007) );\n";
+
+#[test]
+fn an_inch_without_a_length_unit_record_is_read() {
+    let src = replaced(
+        &box_file(INCH),
+        INCH_1001,
+        "#1001 = ( CONVERSION_BASED_UNIT('INCH',#1006) NAMED_UNIT(#1007) );\n",
+    );
+    assert_box_reads(&src, "inch without LENGTH_UNIT");
+}
+
+#[test]
+fn a_simple_si_unit_with_its_dimensions_first_is_read() {
+    let metre = "#1001 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($,.METRE.) );\n";
+    let src = replaced(&box_file(METRE), metre, "#1001 = SI_UNIT(*,$,.METRE.);\n");
+    assert_box_reads(&src, "SI_UNIT(*,$,.METRE.)");
+    let cm = "#1001 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.CENTI.,.METRE.) );\n";
+    let src = replaced(&box_file(CM), cm, "#1001 = SI_UNIT(*,.CENTI.,.METRE.);\n");
+    assert_box_reads(&src, "SI_UNIT(*,.CENTI.,.METRE.)");
+}
+
+#[test]
+fn a_simple_conversion_based_unit_is_read() {
+    let src = replaced(
+        &box_file(INCH),
+        INCH_1001,
+        "#1001 = CONVERSION_BASED_UNIT(#1007,'INCH',#1006);\n",
+    );
+    assert_box_reads(&src, "simple CONVERSION_BASED_UNIT");
+}
+
+#[test]
+fn a_simple_unit_assigned_context_is_read() {
+    let file = box_file(INCH);
+    let start = file.find("#1000 = (").expect("the context");
+    let end = start + file[start..].find(";\n").expect("its end") + 2;
+    let simple = "#1000 = GLOBAL_UNIT_ASSIGNED_CONTEXT('','',(#1001,#1002,#1003));\n";
+    let src = format!("{}{simple}{}", &file[..start], &file[end..]);
+    assert_box_reads(&src, "simple GLOBAL_UNIT_ASSIGNED_CONTEXT");
+}
+
+/// A metre without a LENGTH_UNIT record is a length unit, read by its
+/// prefix; it was refused before.
+#[test]
+fn a_metre_without_a_length_unit_record_is_read() {
+    let metre = "#1001 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($,.METRE.) );\n";
+    let src = replaced(
+        &box_file(METRE),
+        metre,
+        "#1001 = ( NAMED_UNIT(*) SI_UNIT($,.METRE.) );\n",
+    );
+    assert_box_reads(&src, "metre without LENGTH_UNIT");
+    let mm = "#1001 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );\n";
+    let src = replaced(
+        &box_file(MM),
+        mm,
+        "#1001 = ( NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );\n",
+    );
+    assert_box_reads(&src, "millimetre without LENGTH_UNIT");
+}
+
+/// A foot whose measure is not in the file.
+const UNREADABLE: Unit = Unit::Converted(Conversion {
+    name: "FOOT",
+    measure: None,
+    base: None,
+    mm: 304.8,
+});
+
+#[test]
+fn an_unused_unreadable_context_does_not_refuse_a_file_whose_faces_are_all_reached() {
+    let rest = format!("{}{}", context(1000, INCH), context(2000, UNREADABLE));
+    assert_box_reads(&box_parts(25.4, SOLID, &rest), "unused FOOT context");
+}
+
+/// The inch box, one stray 1 x 2 mm inch face at x = 10 mm that no
+/// representation reaches, and an unused context in `unused`.
+#[test]
+fn a_stray_face_takes_the_unit_of_the_contexts_that_hold_faces() {
+    for unused in [UNREADABLE, MM] {
+        let (stray, _) = faces(
+            500,
+            &corners([10.0, 0.0, 0.0], [1.0, 2.0, 0.0]),
+            &BOX_FACES[..1],
+            INCH,
+        );
+        let rest = format!("{stray}{}{}", context(1000, INCH), context(2000, unused));
+        let src = box_parts(25.4, SOLID, &rest);
+        let pts = points(&parse_to_meshes(&src).expect("read"));
+        let max_x = pts.iter().map(|p| p[0]).fold(f64::MIN, f64::max);
+        assert!(
+            (max_x - 11.0).abs() < 1e-3,
+            "{unused:?}: stray face edge {max_x}"
+        );
+        let max_z = pts.iter().map(|p| p[2]).fold(f64::MIN, f64::max);
+        assert!((max_z - 3.0).abs() < 1e-4, "{unused:?}: box top {max_z}");
+    }
+}
+
+/// The mm box over `#1000`, beside `n` contexts whose units are 1 to `n` mm.
+fn box_beside_units(n: u32) -> String {
+    let mut rest = context(1000, MM);
+    rest += "#9999 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );\n";
+    for k in 0..n {
+        let ctx = 10_000 + 10 * k;
+        let (len, measure, v) = (ctx + 1, ctx + 5, f64::from(k + 1));
+        let length = format!(
+            "#{len} = ( CONVERSION_BASED_UNIT('U{k}',#{measure}) LENGTH_UNIT() NAMED_UNIT(*) );\n\
+             #{measure} = LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE({v:?}),#9999);\n"
+        );
+        rest += &context_written(ctx, &length);
+    }
+    box_parts(1.0, SOLID, &rest)
+}
+
+#[test]
+fn more_than_64_length_units_are_refused() {
+    // mm and U0 are one unit: 64 in all.
+    assert_box_reads(&box_beside_units(64), "64 units");
+    let text = refusal(&box_beside_units(65));
+    assert!(
+        text.contains("more than 64 different length units"),
+        "{text}"
+    );
 }

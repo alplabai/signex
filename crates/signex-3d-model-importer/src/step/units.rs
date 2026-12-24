@@ -1,7 +1,8 @@
 //! The length unit of each face: a face is in the unit of the geometric
 //! representation context of the shape representation that holds it. A face
-//! no representation reaches takes the one length unit the file's contexts
-//! declare; a file that declares none is in mm.
+//! no representation reaches takes the one unit of the contexts that hold
+//! faces, or, when none does, the one the file declares; a file that declares
+//! none is in mm.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -12,6 +13,9 @@ const MAX_UNIT_DEPTH: usize = 4;
 
 /// Two factors closer than this, relative to the larger, are one unit.
 const SAME_FACTOR: f64 = 1e-5;
+
+/// Most different length units a file's contexts may declare.
+const MAX_LENGTH_UNITS: usize = 64;
 
 /// mm per metre with each SI prefix (`$` is none).
 const SI_PREFIXES: [(&str, f64); 17] = [
@@ -84,9 +88,12 @@ pub(super) fn factors_and_visits(
     if contexts.is_empty() {
         return Ok((HashMap::new(), 0));
     }
+    refuse_too_many_units(entities, &contexts)?;
     let groups = groups(entities, &contexts);
     let mut visits = 0;
     let mut found: HashMap<u32, (f64, &str)> = HashMap::new();
+    // The groups that hold faces, all readable and each a different factor.
+    let mut holding: Vec<&Group> = Vec::new();
     for group in &groups {
         let reached = faces_under(entities, &group.items, &mut visits);
         if reached.is_empty() {
@@ -98,6 +105,7 @@ pub(super) fn factors_and_visits(
                 name: group.unit.name.clone(),
             });
         };
+        holding.push(group);
         for (face, line) in reached {
             // Groups differ in factor, so a face in two of them is refused.
             if let Some((_, first)) = found.insert(face, (mm, group.unit.name.as_str())) {
@@ -117,7 +125,10 @@ pub(super) fn factors_and_visits(
         }
         let mm = match file_mm {
             Some(mm) => mm,
-            None => *file_mm.insert(file_factor(&contexts, line_of(entities, face))?),
+            None => {
+                let line = line_of(entities, face);
+                *file_mm.insert(unreached_factor(&holding, &contexts, line)?)
+            }
         };
         out.insert(face, mm);
     }
@@ -165,8 +176,58 @@ fn line_of(entities: &BTreeMap<u32, Entity>, id: u32) -> usize {
     entities.get(&id).map_or(1, |e| e.line)
 }
 
-/// The factor of a face no representation reaches: the first declared
-/// length unit's, when every declared one is readable and the same.
+/// The factor of a face no representation reaches: that of the contexts
+/// that hold faces when they agree, else, when none does, the file's.
+fn unreached_factor(
+    holding: &[&Group],
+    contexts: &BTreeMap<u32, LengthUnit>,
+    line: usize,
+) -> Result<f64, ParseError> {
+    match holding {
+        [] => file_factor(contexts, line),
+        [only] => Ok(only.unit.mm.unwrap_or(1.0)),
+        [first, second, ..] => Err(ParseError::UnreachedFaceUnitsDiffer {
+            line,
+            first: first.unit.name.clone(),
+            second: second.unit.name.clone(),
+        }),
+    }
+}
+
+/// Refuses a file whose contexts declare more than [`MAX_LENGTH_UNITS`]
+/// different length units.
+fn refuse_too_many_units(
+    entities: &BTreeMap<u32, Entity>,
+    contexts: &BTreeMap<u32, LengthUnit>,
+) -> Result<(), ParseError> {
+    let mut distinct: Vec<&LengthUnit> = Vec::new();
+    for (&id, unit) in contexts {
+        if distinct.iter().any(|d| same_unit(d, unit)) {
+            continue;
+        }
+        if distinct.len() == MAX_LENGTH_UNITS {
+            return Err(ParseError::MalformedEntity {
+                line: line_of(entities, id),
+                reason: format!("more than {MAX_LENGTH_UNITS} different length units; not read"),
+            });
+        }
+        distinct.push(unit);
+    }
+    Ok(())
+}
+
+/// One unit: the same factor, or unreadable under the same name.
+fn same_unit(a: &LengthUnit, b: &LengthUnit) -> bool {
+    match (a.mm, b.mm) {
+        (Some(x), Some(y)) => same_factor(x, y),
+        (None, None) => a.name == b.name,
+        _ => false,
+    }
+}
+
+/// The factor of a face no representation reaches in a file where no
+/// context holds a face: the first declared length unit's, when every
+/// declared one is readable and the same.
 fn file_factor(contexts: &BTreeMap<u32, LengthUnit>, line: usize) -> Result<f64, ParseError> {
     let mut first: Option<(&LengthUnit, f64)> = None;
     for unit in contexts.values() {
@@ -208,11 +269,7 @@ fn groups(entities: &BTreeMap<u32, Entity>, contexts: &BTreeMap<u32, LengthUnit>
             continue;
         };
         let index = *of_context.entry(*context).or_insert_with(|| {
-            let same = groups.iter().position(|g| match (g.unit.mm, unit.mm) {
-                (Some(a), Some(b)) => same_factor(a, b),
-                (None, None) => g.unit.name == unit.name,
-                _ => false,
-            });
+            let same = groups.iter().position(|g| same_unit(&g.unit, unit));
             same.unwrap_or_else(|| {
                 groups.push(Group {
                     unit: unit.clone(),
@@ -265,11 +322,11 @@ fn is_shape_representation(kind: &str) -> bool {
 fn context_units(entities: &BTreeMap<u32, Entity>) -> BTreeMap<u32, LengthUnit> {
     let mut out = BTreeMap::new();
     for (&id, entity) in entities {
-        if !entity.kind.is_empty() {
+        if !entity.kind.is_empty() && entity.kind != "GLOBAL_UNIT_ASSIGNED_CONTEXT" {
             continue;
         }
-        let parts = complex_parts(&entity.params);
-        let Some(assigned) = part(&parts, "GLOBAL_UNIT_ASSIGNED_CONTEXT") else {
+        let records = records(entity);
+        let Some(assigned) = part(&records, "GLOBAL_UNIT_ASSIGNED_CONTEXT") else {
             continue;
         };
         if let Some(unit) = context_length_unit(entities, &parse_refs(assigned)) {
@@ -280,10 +337,9 @@ fn context_units(entities: &BTreeMap<u32, Entity>) -> BTreeMap<u32, LengthUnit> 
 }
 
 /// The length unit among a context's `units`: one with a `LENGTH_UNIT`
-/// record, else a metre without one (unreadable), else a ref to nothing
-/// (unreadable: it may be the length unit).
+/// record (read or not), else one that resolves to a metre, else a ref to
+/// nothing (unreadable: it may be the length unit).
 fn context_length_unit(entities: &BTreeMap<u32, Entity>, units: &[u32]) -> Option<LengthUnit> {
-    let unreadable = |name: String| Some(LengthUnit { name, mm: None });
     if let Some(&id) = units.iter().find(|&&r| {
         entities
             .get(&r)
@@ -291,19 +347,18 @@ fn context_length_unit(entities: &BTreeMap<u32, Entity>, units: &[u32]) -> Optio
     }) {
         return Some(length_unit(entities, id, 0));
     }
-    for id in units {
-        let Some(entity) = entities.get(id) else {
-            continue;
-        };
-        let records = records(entity);
-        if let Some(si) = part(&records, "SI_UNIT")
-            && si_length_unit(si).mm.is_some()
-        {
-            return unreadable(format!("#{id} (a metre without LENGTH_UNIT)"));
-        }
+    let metre = units
+        .iter()
+        .map(|&id| length_unit(entities, id, 0))
+        .find(|unit| unit.mm.is_some());
+    if metre.is_some() {
+        return metre;
     }
     let missing = units.iter().find(|&&r| !entities.contains_key(&r))?;
-    unreadable(format!("#{missing} (not in the file)"))
+    Some(LengthUnit {
+        name: format!("#{missing} (not in the file)"),
+        mm: None,
+    })
 }
 
 /// The records of `entity`: a complex instance's, or its own kind and
@@ -330,16 +385,15 @@ fn length_unit(entities: &BTreeMap<u32, Entity>, id: u32, depth: usize) -> Lengt
     let Some(conversion) = part(&records, "CONVERSION_BASED_UNIT") else {
         return unknown(unit_kind(&records).unwrap_or_else(|| format!("#{id}")));
     };
-    let args = split_args(conversion);
-    let name = args
-        .first()
-        .map(|n| n.trim().trim_matches('\'').to_owned())
+    // Simple `(#dims,'NAME',#m)` or complex `('NAME',#m)`.
+    let [name, measure] = last_two(conversion);
+    let name = name
+        .map(|n| n.trim_matches('\'').to_owned())
         .unwrap_or_else(|| format!("#{id}"));
     if depth >= MAX_UNIT_DEPTH {
         return unknown(name);
     }
-    let measure = args
-        .get(1)
+    let measure = measure
         .and_then(|m| parse_refs(m).first().copied())
         .and_then(|m| entities.get(&m));
     let Some((value, base)) = measure.and_then(measure_parts) else {
@@ -379,11 +433,19 @@ fn measure_parts(measure: &Entity) -> Option<(f64, u32)> {
     Some((value, unit))
 }
 
-/// `SI_UNIT(prefix, .METRE.)`.
-fn si_length_unit(args: &str) -> LengthUnit {
+/// The last two top-level arguments of `args`. A simple instance lists the
+/// inherited ones first (`SI_UNIT(*,prefix,name)`), a complex record not.
+fn last_two(args: &str) -> [Option<&str>; 2] {
     let args = split_args(args);
-    let prefix = args.first().map_or("$", |p| p.trim());
-    let unit = args.get(1).map_or("", |u| u.trim());
+    let n = args.len();
+    [n.checked_sub(2), n.checked_sub(1)].map(|i| i.map(|i| args[i].trim()))
+}
+
+/// `SI_UNIT(prefix, .METRE.)`, simple or complex.
+fn si_length_unit(args: &str) -> LengthUnit {
+    let [prefix, unit] = last_two(args);
+    let prefix = prefix.unwrap_or("$");
+    let unit = unit.unwrap_or("");
     let written = format!("SI_UNIT({prefix},{unit})");
     if !unit.eq_ignore_ascii_case(".METRE.") {
         return LengthUnit {
