@@ -7,14 +7,14 @@ This page describes today's code. The decided end state (every write carries
 an expectation, one write ledger, `SaveBarrier` removed) is in
 [write-ledger.md](write-ledger.md) (ADR-0006 port design decision 1). Sheet,
 board and project file saves already carry one (write-ledger.md, Stage D), and
-so does a History restore of a sheet or a board (B8).
+so does a History restore of a sheet, a board or a block diagram (B8).
 
 ## Missing folder (#1828)
 
 `atomic_write` creates parent folders, which is right for New Project, exports
-and caches. Document saves go through `atomic_write_existing_dir`
-(`signex-types/src/atomic_io.rs`): the sink behind every document write
-(`persist::AtomicFileSink`) and the engine's own saves use it, as do the library
+and caches. Document saves go through the document store, which makes no folder,
+or through `atomic_write_existing_dir` (`signex-types/src/atomic_io.rs`): the
+engine's own saves use it, as do the library
 adapter's primitive, symbol-container and manifest writes and `rewrite_file`
 (a library that means to create a folder does so first), so a save after the
 project or library folder moved fails with `MissingParentDir` instead of
@@ -43,9 +43,10 @@ disk.
 read from, or last written as. Opens record it (`DiskRead`), a landed write
 replaces it (only the newest write begun for the file may).
 
-The save job (`DocumentSaveJob::run`, on the worker) reads the file right before
-it writes and compares: the baseline, or any earlier write of this process to
-the same file, is accepted. Anything else returns `SaveOutcome::DiskChanged`
+The save job (`DocumentSaveJob::run_through`, on the worker) hands the document
+store the version it expects, and the store compares the file right before it
+writes: the baseline, or a later write of this process to the same file, is
+accepted. Anything else returns `SaveOutcome::DiskChanged`
 with `DiskDrift::Changed` or `Missing` and writes nothing. A rapid second save
 is therefore not drift, whatever order the jobs run in.
 
@@ -115,8 +116,9 @@ disk poll does not cover the project file: a change is found when it is saved.
 
 PCB saves are compared exactly like sheet saves: opening a board records its
 baseline, `begin_pcb_save` expects it, and the card offers the same choices
-(Reload reads the board). A History restore of a sheet or a board is compared
-too: a file another program changed raises the card and nothing is restored; a
+(Reload reads the board). A block diagram gets the card from its restore only;
+its own save of a changed file keeps the notice that asks to close and open it.
+A History restore of a sheet, a board or a block diagram is compared too: a file another program changed raises the card and nothing is restored; a
 deleted file is written again. It records the restored bytes as the baseline.
 
 The baseline after a save is the hash of the bytes the job wrote (the
@@ -132,9 +134,10 @@ the blocking Save All leg, when no job is in flight. A Reload applies the
 document without a "Restore" commit; opening a symlink to an open board shows
 that board.
 
-A History restore of a symbol, footprint or block diagram and the `.snxprj`
-entry patch use the document write (`atomic_write_existing_dir`), so a symlink is written through and a missing
-folder is refused. A rename or Save As re-derives the document's real path,
+A History restore of a symbol or a footprint, and the `.snxprj` entry patch, use
+`atomic_write_existing_dir`: a symlink is written through and a missing folder is
+refused. The document store follows a symlink only inside the folder it bound
+(write-ledger.md, Stage C). A rename or Save As re-derives the document's real path,
 so a symlink to it still focuses the open tab. Closing a tab with nothing
 parked drops its baseline, real path and own-write hashes, so a later tabless
 engine for the file starts without a stale comparison.
@@ -152,4 +155,6 @@ the rule, not a gap; open the library at its real location instead.
 - A parent sheet re-pointed on disk by a rename (#1849) becomes the new baseline
   only when the text it patched was the file the document knew; otherwise the
   old baseline stays and the next save asks.
-- There is no background poll: a change is found when the user saves.
+- The idle poll (#1877) reads the open sheets, boards and Design Notebooks. A
+  change to a project file, a block diagram or an Export Job is found when it is
+  saved.
