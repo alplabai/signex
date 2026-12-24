@@ -14,7 +14,9 @@ use signex_output::{
 };
 use signex_renderer::board3d::StepSchema;
 
+use super::glb::GlbRun;
 use super::{BoardOutputMsg, CommandWritten};
+use crate::app::agent::WaitingCommand;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::contracts::ExportWriteOutcome;
 use crate::app::document_ids::DocumentKind;
@@ -185,16 +187,16 @@ fn command_target(
 }
 
 /// A board export command's file and its answer.
-struct CommandFile {
-    id: &'static str,
-    board: PathBuf,
-    what: &'static str,
-    path: PathBuf,
-    rule: WriteRule,
-    bytes: Vec<u8>,
-    success_log: String,
-    warnings: Vec<String>,
-    answer: Value,
+pub(super) struct CommandFile {
+    pub(super) id: &'static str,
+    pub(super) board: PathBuf,
+    pub(super) what: &'static str,
+    pub(super) path: PathBuf,
+    pub(super) rule: WriteRule,
+    pub(super) bytes: Vec<u8>,
+    pub(super) success_log: String,
+    pub(super) warnings: Vec<String>,
+    pub(super) answer: Value,
 }
 
 /// Write `file` off the UI thread and answer the command once it is
@@ -204,6 +206,17 @@ fn write_command_file(app: &mut Signex, args: &CommandArgs, file: CommandFile) -
     let command = AppCommandId::new(file.id).expect("a catalog id is valid");
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
+    let task = write_waiting_file(app, waiting, file);
+    (CommandOutcome::Deferred { ticket }, task)
+}
+
+/// [`write_command_file`] for a command already waiting on work of its own
+/// (the glTF export's build): `waiting` is answered once `file` is written.
+pub(super) fn write_waiting_file(
+    app: &mut Signex,
+    waiting: WaitingCommand,
+    file: CommandFile,
+) -> Task<Message> {
     let CommandFile {
         board,
         what,
@@ -224,8 +237,7 @@ fn write_command_file(app: &mut Signex, args: &CommandArgs, file: CommandFile) -
         success_log: success_log.clone(),
         warnings: warnings.clone(),
     };
-    let task = app
-        .write_command_export(rule, path, bytes, what, success_log, warnings)
+    app.write_command_export(rule, path, bytes, what, success_log, warnings)
         .map(move |message| match message {
             Message::Export(ExportMsg::FileWritten(outcome)) => {
                 Message::from(BoardOutputMsg::CommandWritten(Box::new(CommandWritten {
@@ -234,8 +246,7 @@ fn write_command_file(app: &mut Signex, args: &CommandArgs, file: CommandFile) -
                 })))
             }
             other => other,
-        });
-    (CommandOutcome::Deferred { ticket }, task)
+        })
 }
 
 impl Signex {
@@ -410,4 +421,47 @@ pub(crate) fn export_board_step(app: &mut Signex, args: &CommandArgs) -> Ran {
     });
     let task = app.build_board_step(&board, path, schema, include_vias);
     (CommandOutcome::Answered(answer), task)
+}
+
+/// `export_board_glb document=<board> path=<file> [vias=true|false]
+/// [overwrite=true]`: the board and its parts as binary glTF, made and
+/// written off the UI thread, the via drills cut only with `vias=true`
+/// (`vias=false`, the default, leaves them out). `path` is checked
+/// by the one export rule ([`command_target`]). The command is answered
+/// once the file is written, with what is written where and its warnings;
+/// refused while another glTF export runs, or when a sheet of the project
+/// could not be taken, since which parts are fitted is then unknown.
+pub(crate) fn export_board_glb(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let board = match app.named_output_board(args) {
+        Ok(board) => board,
+        Err(reason) => return refused(reason),
+    };
+    let Some(path) = file(args) else {
+        return refused("needs the operand `path`");
+    };
+    let (path, rule) = match command_target(app, &board, &path, "glb", args) {
+        Ok(found) => found,
+        Err(ran) => return ran,
+    };
+    if app.ui_state.board_output.glb_export.is_some() {
+        let reason = signex_i18n::Translatable::new(signex_i18n::ids::BOARD_GLB_RUNNING);
+        return (CommandOutcome::Disabled { reason }, Task::none());
+    }
+    let include_vias = flag(args, "vias").unwrap_or(false);
+    let answer = json!({
+        "document": board.display().to_string(),
+        "path": path.display().to_string(),
+        "vias": include_vias,
+    });
+    let command = AppCommandId::new("export_board_glb").expect("a catalog id is valid");
+    let waiting = app.wait_for_command(&command, args);
+    let ticket = waiting.ticket;
+    let run = GlbRun {
+        path,
+        rule,
+        waiting,
+        answer,
+    };
+    let task = app.build_board_glb(&board, run, include_vias);
+    (CommandOutcome::Deferred { ticket }, task)
 }

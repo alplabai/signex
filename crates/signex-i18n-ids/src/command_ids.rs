@@ -798,6 +798,7 @@ define_ids! {
         CMD_MENU_BOARD_ASSEMBLY_DRAWING = "cmd-menu-board-assembly-drawing";
         CMD_EXPORT_BOARD_STEP = "cmd-export-board-step";
         CMD_MENU_EXPORT_BOARD_STEP = "cmd-menu-export-board-step";
+        CMD_EXPORT_BOARD_GLB = "cmd-export-board-glb";
         // #2923, mockup row 4: Tools ▸ Reports rows.
         CMD_BOARD_PRINT = "cmd-board-print";
         CMD_MENU_BOARD_PRINT = "cmd-menu-board-print";

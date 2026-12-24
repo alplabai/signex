@@ -11,6 +11,7 @@ mod designators;
 pub(crate) mod designators_tests;
 mod footprint_card;
 mod footprint_ctx;
+pub(in crate::app) mod footprint_fit;
 mod footprint_renumber;
 mod footprint_summaries;
 mod free_motion_summaries;

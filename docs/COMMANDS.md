@@ -616,6 +616,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `delete_net_class` | Delete a net class | design | — | — |
 | `edit_layer_color` | Open the color picker of one layer in the Layers panel | view | — | — |
 | `export_assembly_svg` | Write the board's top and bottom assembly drawings as SVG files | reports | — | — |
+| `export_board_glb` | Export the board and its parts as a binary glTF 3D model | reports | — | — |
 | `export_board_pdf` | Print the board's layers to a PDF file | reports | — | — |
 | `export_board_report` | Export a board report as a CSV file | reports | — | — |
 | `export_board_step` | Export the board and its parts as a STEP 3D model | reports | — | — |

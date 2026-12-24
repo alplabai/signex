@@ -770,6 +770,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "edit_symbol_pins",
     "export_assembly_svg",
     "export_block_diagram",
+    "export_board_glb",
     "export_board_pdf",
     "export_board_report",
     "export_board_step",
