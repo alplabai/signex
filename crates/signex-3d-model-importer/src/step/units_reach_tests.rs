@@ -164,7 +164,7 @@ fn a_face_reached_in_a_known_unit_and_over_a_missing_context_takes_the_known_uni
 }
 
 #[test]
-fn a_stray_face_beside_a_representation_of_unknown_unit_takes_the_holding_unit() {
+fn a_stray_face_beside_a_representation_of_unknown_unit_takes_the_file_unit() {
     let (stray, _) = faces(
         500,
         &corners([20.0, 0.0, 0.0], [1.0, 2.0, 0.0]),
@@ -183,16 +183,22 @@ fn a_stray_face_beside_a_representation_of_unknown_unit_takes_the_holding_unit()
     assert!(pts.iter().any(|p| (p[0] - 11.0).abs() < 1e-3), "{pts:?}");
     assert!((max_along(&src, 0) - 21.0).abs() < 1e-3, "stray face edge");
     assert!((max_along(&src, 2) - 3.0).abs() < 1e-4, "box top");
-    // An unused mm context, and the box also reached over `#99999`: the
-    // stray face still takes the inch of the context that holds faces.
-    let rest = format!(
-        "{stray}{}{}#51 = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#41),#99999);\n",
-        context(1000, INCH),
-        context(2000, MM)
-    );
-    let src = box_parts(25.4, SOLID, &rest);
+    // The box also reached over `#99999`, beside an unused context: the
+    // stray face reads in inches when that context is in inches too, and
+    // is refused when it is in mm.
+    let beside = |unused| {
+        let rest = format!(
+            "{stray}{}{}#51 = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#41),#99999);\n",
+            context(1000, INCH),
+            context(2000, unused)
+        );
+        box_parts(25.4, SOLID, &rest)
+    };
+    let src = beside(INCH);
     assert!((max_along(&src, 0) - 21.0).abs() < 1e-3, "stray face edge");
     assert!((max_along(&src, 2) - 3.0).abs() < 1e-4, "box top");
+    let text = refusal(&beside(MM));
+    assert!(text.contains("(INCH and millimetre)"), "{text}");
 }
 
 /// `src` without the statement that starts with `start`.
@@ -256,8 +262,7 @@ fn a_stray_face_beside_a_representation_without_faces_in_another_unit_is_refused
     );
     let src = format!("DATA;\n{}{hidden}ENDSEC;\n", rectangle_part(0, 0.0, MM));
     let text = refusal(&src);
-    assert!(text.contains("under which no face was found"), "{text}");
-    assert!(text.contains("in INCH"), "{text}");
+    assert!(text.contains("(millimetre and INCH)"), "{text}");
 }
 
 #[test]
@@ -638,27 +643,28 @@ fn an_unused_unreadable_context_does_not_refuse_a_file_whose_faces_are_all_reach
 }
 
 /// The inch box, one stray 1 x 2 mm inch face at x = 10 mm that no
-/// representation reaches, and an unused context in `unused`.
+/// representation reaches, and an unused context in `unused`: the face is
+/// read in inches when that context is in inches too, and refused when it
+/// is in mm or its unit cannot be read.
 #[test]
-fn a_stray_face_takes_the_unit_of_the_contexts_that_hold_faces() {
-    for unused in [UNREADABLE, MM] {
-        let (stray, _) = faces(
-            500,
-            &corners([10.0, 0.0, 0.0], [1.0, 2.0, 0.0]),
-            &BOX_FACES[..1],
-            INCH,
-        );
+fn a_stray_face_takes_the_file_unit_only_when_every_length_unit_agrees() {
+    let (stray, _) = faces(
+        500,
+        &corners([10.0, 0.0, 0.0], [1.0, 2.0, 0.0]),
+        &BOX_FACES[..1],
+        INCH,
+    );
+    let beside = |unused| {
         let rest = format!("{stray}{}{}", context(1000, INCH), context(2000, unused));
-        let src = box_parts(25.4, SOLID, &rest);
-        let pts = points(&parse_to_meshes(&src).expect("read"));
-        let max_x = pts.iter().map(|p| p[0]).fold(f64::MIN, f64::max);
-        assert!(
-            (max_x - 11.0).abs() < 1e-3,
-            "{unused:?}: stray face edge {max_x}"
-        );
-        let max_z = pts.iter().map(|p| p[2]).fold(f64::MIN, f64::max);
-        assert!((max_z - 3.0).abs() < 1e-4, "{unused:?}: box top {max_z}");
-    }
+        box_parts(25.4, SOLID, &rest)
+    };
+    let src = beside(INCH);
+    assert!((max_along(&src, 0) - 11.0).abs() < 1e-3, "stray face edge");
+    assert!((max_along(&src, 2) - 3.0).abs() < 1e-4, "box top");
+    let text = refusal(&beside(MM));
+    assert!(text.contains("(INCH and millimetre)"), "{text}");
+    let text = refusal(&beside(UNREADABLE));
+    assert!(text.contains("unknown length unit FOOT"), "{text}");
 }
 
 /// The mm box over `#1000`, beside `n` contexts whose units are 1 to `n` mm.

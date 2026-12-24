@@ -1,14 +1,11 @@
 //! The length unit of each face: a face is in the unit of the geometric
 //! representation context of the shape (or plain) representation that holds
-//! it. A face no representation reaches takes the one unit of the contexts
-//! that hold faces, or, when none does, the file's unit; it is refused when
-//! a shape representation in another unit holds no face. A face only under
-//! representations whose context is missing, `$` or has no length unit takes
-//! the file's unit. The file's unit is the one factor of the contexts' units
-//! and every length unit written in the file, listed or not (a conversion's
-//! base left out); when they differ the file is refused. A file whose
-//! contexts declare none is in mm when every length unit in it is mm, and
-//! refused otherwise.
+//! it. A face no representation reaches, and one only under representations
+//! whose context is missing, `$` or has no length unit, takes the file's
+//! unit: the one factor of the contexts' units and every length unit written
+//! in the file, listed or not (a conversion's base left out); when they
+//! differ the file is refused. A file whose contexts declare none is in mm
+//! when every length unit in it is mm, and refused otherwise.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -68,18 +65,16 @@ struct LengthUnit {
 }
 
 /// The items of every representation over a context in one unit, walked
-/// together; `line` is the first such representation's. `shape` when one
-/// is a shape representation, not only a plain `REPRESENTATION`.
+/// together; `line` is the first such representation's.
 struct Group {
     unit: LengthUnit,
     line: usize,
     items: Vec<u32>,
-    shape: bool,
 }
 
 /// mm per unit of each face in `faces`. An error when one face is reached
 /// in two units or in one that cannot be read, or when a face no
-/// representation reaches has no single unit to take.
+/// representation reaches has no single file unit to take.
 pub(super) fn face_length_factors(
     entities: &BTreeMap<u32, Entity>,
     faces: impl IntoIterator<Item = u32>,
@@ -103,17 +98,9 @@ pub(super) fn factors_and_visits(
     let (groups, unknown_unit_items) = groups(entities, &contexts);
     let mut visits = 0;
     let mut found: HashMap<u32, (f64, &str)> = HashMap::new();
-    // The groups that hold faces, all readable and each a different factor.
-    let mut holding: Vec<&Group> = Vec::new();
-    // The groups under which no face was found.
-    let mut faceless: Vec<&Group> = Vec::new();
     for group in &groups {
         let reached = faces_under(entities, &group.items, &mut visits);
         if reached.is_empty() {
-            // A plain REPRESENTATION alone also holds property values.
-            if group.shape {
-                faceless.push(group);
-            }
             continue;
         }
         let Some(mm) = group.unit.mm else {
@@ -122,7 +109,6 @@ pub(super) fn factors_and_visits(
                 name: group.unit.name.clone(),
             });
         };
-        holding.push(group);
         for (face, line) in reached {
             // Groups differ in factor, so a face in two of them is refused.
             if let Some((_, first)) = found.insert(face, (mm, group.unit.name.as_str())) {
@@ -142,6 +128,8 @@ pub(super) fn factors_and_visits(
         &mut out,
         &mut visits,
     )?;
+    // A face no representation reaches may be under a record the walk does
+    // not follow, in any unit of the file: it takes the file's unit.
     let mut stray_mm = None;
     for face in faces {
         if out.contains_key(&face) {
@@ -151,32 +139,12 @@ pub(super) fn factors_and_visits(
             Some(mm) => mm,
             None => {
                 let line = line_of(entities, face);
-                refuse_stray_beside_faceless_unit(&holding, &faceless, line)?;
-                *stray_mm.insert(unreached_factor(entities, &holding, &contexts, line)?)
+                *stray_mm.insert(file_factor(entities, &contexts, line)?)
             }
         };
         out.insert(face, mm);
     }
     Ok((out, visits))
-}
-
-/// Refuses a face no representation reaches when one unit holds faces and
-/// a representation in another unit holds none: the face may be that
-/// representation's, under a record the walk does not follow.
-fn refuse_stray_beside_faceless_unit(
-    holding: &[&Group],
-    faceless: &[&Group],
-    line: usize,
-) -> Result<(), ParseError> {
-    let ([only], Some(other)) = (holding, faceless.first()) else {
-        return Ok(());
-    };
-    // Groups differ in unit, so `other` is not `only`'s unit.
-    Err(ParseError::StrayFaceBesideFacelessUnit {
-        line,
-        held: only.unit.name.clone(),
-        faceless: other.unit.name.clone(),
-    })
 }
 
 /// Refuses a file whose contexts declare no length unit when a length unit
@@ -268,25 +236,6 @@ fn line_of(entities: &BTreeMap<u32, Entity>, id: u32) -> usize {
     entities.get(&id).map_or(1, |e| e.line)
 }
 
-/// The factor of a face no representation reaches: that of the contexts
-/// that hold faces when they agree, else, when none does, the file's.
-fn unreached_factor(
-    entities: &BTreeMap<u32, Entity>,
-    holding: &[&Group],
-    contexts: &BTreeMap<u32, LengthUnit>,
-    line: usize,
-) -> Result<f64, ParseError> {
-    match holding {
-        [] => file_factor(entities, contexts, line),
-        [only] => Ok(only.unit.mm.unwrap_or(1.0)),
-        [first, second, ..] => Err(ParseError::UnreachedFaceUnitsDiffer {
-            line,
-            first: first.unit.name.clone(),
-            second: second.unit.name.clone(),
-        }),
-    }
-}
-
 /// Refuses a file whose contexts declare more than [`MAX_LENGTH_UNITS`]
 /// different length units.
 fn refuse_too_many_units(
@@ -321,11 +270,10 @@ fn same_unit(a: &LengthUnit, b: &LengthUnit) -> bool {
     }
 }
 
-/// The file's factor, for a face no representation reaches in a file where
-/// no context holds a face, or one only under representations of unknown
-/// unit: the first context's length unit's, when it and every length unit
-/// written in the file (listed by a context or not) are readable and the
-/// same.
+/// The file's factor, for a face no representation reaches or one only
+/// under representations of unknown unit: the first context's length
+/// unit's, when it and every length unit written in the file (listed by a
+/// context or not) are readable and the same.
 fn file_factor(
     entities: &BTreeMap<u32, Entity>,
     contexts: &BTreeMap<u32, LengthUnit>,
@@ -369,12 +317,9 @@ fn groups(
     let mut unknown_unit_items: Vec<u32> = Vec::new();
     let mut of_context: HashMap<u32, usize> = HashMap::new();
     for entity in entities.values() {
-        let (refs, shape) = match representation_refs(entity) {
-            Some(refs) => (refs, true),
-            None => match plain_representation_refs(entity) {
-                Some(refs) => (refs, false),
-                None => continue,
-            },
+        let Some(refs) = representation_refs(entity).or_else(|| plain_representation_refs(entity))
+        else {
+            continue;
         };
         let Some((context, items)) = refs.split_last() else {
             continue;
@@ -394,13 +339,11 @@ fn groups(
                     unit: unit.clone(),
                     line: entity.line,
                     items: Vec::new(),
-                    shape: false,
                 });
                 groups.len() - 1
             })
         });
         groups[index].items.extend_from_slice(items);
-        groups[index].shape |= shape;
     }
     (groups, unknown_unit_items)
 }

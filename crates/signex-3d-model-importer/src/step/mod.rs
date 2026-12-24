@@ -91,18 +91,5 @@ pub fn parse_source(source: &str, path: &Path) -> Result<StepMeshResult, ModelIm
                  unknown; not read; export the model again with one length unit"
             ),
         },
-        p21::ParseError::StrayFaceBesideFacelessUnit {
-            line,
-            held,
-            faceless,
-        } => ModelImportError::StepParseFailed {
-            path: path.to_path_buf(),
-            line,
-            reason: format!(
-                "a face no shape representation reaches, beside a representation in \
-                 {faceless} under which no face was found (the faces found are in {held}); \
-                 not read; export the model again with one length unit"
-            ),
-        },
     })
 }
