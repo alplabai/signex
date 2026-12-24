@@ -219,7 +219,7 @@ impl StoreWrite {
         }
     }
 
-    fn failure(&self, failure: &Failure) -> String {
+    pub(super) fn failure(&self, failure: &Failure) -> String {
         if *failure == Failure::RefusedReference {
             return format!("{}{OUT_OF_OPENED_FOLDER}", self.path.display());
         }
@@ -230,7 +230,7 @@ impl StoreWrite {
         ))
     }
 
-    fn failed(&self, why: &str) -> String {
+    pub(super) fn failed(&self, why: &str) -> String {
         write_failed(&self.path, why)
     }
 }

@@ -19,6 +19,7 @@ use super::design::DesignInputs;
 use super::job::{Ask, Job, NotebookRead, TabEdit, run};
 use crate::app::agent::AgentMsg;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::handlers::document_files::{PageLanded, PageRefused, begin_command_writes};
 use crate::app::notebook_project::{because, export_target, needs_operand, overwrite, refusal};
 use crate::app::project_sheets::open_sheets_snapshot;
 use crate::app::state::ProjectId;
@@ -244,6 +245,7 @@ impl Signex {
             design,
             held: self.notebook_tab_file_text(project_id),
             confine,
+            plans_writes: self.effect_ports.is_some(),
         };
         Ok((project.path.clone(), project_id, job))
     }
@@ -264,39 +266,86 @@ impl Signex {
         self.replace_notebook_tab_file_text(id, &text)
     }
 
-    /// A measurement command's work landed: an edit of the notebook file
-    /// the tab holds goes into the tab (written on Save); then the caller
-    /// is answered.
+    /// A measurement command's work landed: the files it leaves are written
+    /// through the document store ([`notebook_files_written`] goes on from
+    /// there), an edit of the notebook file the tab holds goes into the tab
+    /// (written on Save); then the caller is answered.
     pub(crate) fn handle_notebook_read(&mut self, read: NotebookRead) -> Task<Message> {
-        let NotebookRead {
-            waiting,
-            project,
-            project_id,
-            answer,
-        } = read;
-        // The tab edit is made before the answer, as it always was, so the
-        // mode is met again before it (#3703).
-        let edits_tab = matches!(answer.as_ref(), Ok(done) if done.tab_edit.is_some());
-        if edits_tab && let Some(turned_away) = self.turn_away_owed_change(&waiting, &project) {
-            return turned_away;
-        }
-        let mut edited = Task::none();
-        let outcome = match answer.as_ref() {
-            Ok(done) => match &done.tab_edit {
-                None => CommandOutcome::Answered(done.answer.clone()),
-                Some(edit) => match self.apply_notebook_tab_edit(project_id, edit) {
-                    Ok(task) => {
-                        edited = task;
-                        CommandOutcome::Answered(done.answer.clone())
-                    }
-                    Err(reason) => CommandOutcome::Disabled { reason },
-                },
-            },
-            Err(reason) => CommandOutcome::Disabled {
-                reason: reason.clone(),
-            },
-        };
-        let answered = self.finish_completed_command(waiting, &project, |_| outcome);
-        Task::batch([edited, answered])
+        handle_notebook_read(self, read)
     }
+}
+
+fn handle_notebook_read(app: &mut Signex, read: NotebookRead) -> Task<Message> {
+    // What is changed before the answer meets the mode again (#3703).
+    let edits = read.answer.as_ref().as_ref().ok().map(|done| &done.edits);
+    let changes = edits.is_some_and(|edits| edits.tab.is_some() || !edits.writes.is_empty());
+    if changes && let Some(turned_away) = app.turn_away_owed_change(&read.waiting, &read.project) {
+        return turned_away;
+    }
+    let files = edits.map_or_else(Vec::new, |edits| edits.writes.clone());
+    if files.is_empty() {
+        return answer_notebook_read(app, read, false);
+    }
+    let asked_by = app.subject_of(&read.waiting.origin);
+    let landed = PageLanded::Command(Box::new(read.clone()));
+    begin_command_writes(app, files, &asked_by, landed)
+        .unwrap_or_else(|error| notebook_files_refused(app, read, format!("{error:#}")))
+}
+
+/// The document store answered the files `read` left, or lost one: its
+/// caller gets the answer once every file is written, else why not.
+pub(crate) fn notebook_files_written(
+    app: &mut Signex,
+    read: NotebookRead,
+    result: Result<(), PageRefused>,
+) -> Task<Message> {
+    if let Err(refused) = result {
+        return notebook_files_refused(app, read, refused.why);
+    }
+    let edits_tab = matches!(read.answer.as_ref(), Ok(done) if done.edits.tab.is_some());
+    if edits_tab && let Some(turned_away) = app.turn_away_owed_change(&read.waiting, &read.project)
+    {
+        return turned_away;
+    }
+    answer_notebook_read(app, read, true)
+}
+
+fn notebook_files_refused(app: &mut Signex, read: NotebookRead, why: String) -> Task<Message> {
+    let outcome = CommandOutcome::Disabled {
+        reason: because(why),
+    };
+    app.finish_completed_command(read.waiting, &read.project, |_| outcome)
+}
+
+/// Make the tab edit `read` holds, then answer its caller; `is_written`: its
+/// files were written, which is reported also after the session ended.
+fn answer_notebook_read(app: &mut Signex, read: NotebookRead, is_written: bool) -> Task<Message> {
+    let NotebookRead {
+        waiting,
+        project,
+        project_id,
+        answer,
+    } = read;
+    let mut edited = Task::none();
+    let outcome = match answer.as_ref() {
+        Ok(done) => match &done.edits.tab {
+            None => CommandOutcome::Answered(done.answer.clone()),
+            Some(edit) => match app.apply_notebook_tab_edit(project_id, edit) {
+                Ok(task) => {
+                    edited = task;
+                    CommandOutcome::Answered(done.answer.clone())
+                }
+                Err(reason) => CommandOutcome::Disabled { reason },
+            },
+        },
+        Err(reason) => CommandOutcome::Disabled {
+            reason: reason.clone(),
+        },
+    };
+    let answered = if is_written {
+        app.finish_written_command(waiting, &project, |_| outcome)
+    } else {
+        app.finish_completed_command(waiting, &project, |_| outcome)
+    };
+    Task::batch([edited, answered])
 }

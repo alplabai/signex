@@ -298,7 +298,8 @@ impl Signex {
                 Task::none()
             };
         }
-        let started = self.begin_generated_report_save_at(&path);
+        let asked_by = self.window_subject();
+        let started = self.begin_generated_report_save_at(&path, asked_by);
         let Some(tab) = self.ui_state.notebook_generate.reports.get_mut(&id) else {
             return started.unwrap_or_else(|_| Task::none());
         };
