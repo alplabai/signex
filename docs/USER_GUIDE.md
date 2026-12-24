@@ -652,6 +652,43 @@ model section shows its file name and the start of its SHA-256; **Attach
 STEP…** then replaces it, and **Remove** takes it off the footprint, again one
 undo step.
 
+A STEP model is read in the length unit its file declares (mm, cm, m, inch
+and other SI or converted lengths), so a model written in inches or metres is
+drawn, and measured for the DRC height check, at its true size. A model whose
+parts use different units has each part read in its own unit. A face that no
+part of the file places in a unit, and a part whose unit is unknown (its
+context is missing, left empty, or names no length unit), take the file's
+unit only when every length unit written in the file is the same, whether a
+part uses it or not (the base an inch is defined over does not count);
+otherwise the file is not read. A file whose parts name no length unit is
+read as mm only when every length unit written in it is mm; an inch or any
+other unit there is named and the file is not read. A file is also not read
+when it gives one face in two different units, uses a length unit Signex
+cannot read (the Messages panel names it), declares more than 64 different
+length units, or has a point too large to hold once converted to mm. A file
+refused for its units says so and asks you to export the model again with
+one length unit. Like any model that cannot be read, DRC then measures the
+part by its stored height. A few damaged files can still be read in a wrong
+unit without a warning: a converted unit whose definition is missing from the
+file counts as no unit, and a part that names two length units is read in the
+first one.
+
+A STEP model built as an assembly (a connector exported as a housing, pins
+and a shell, say) is drawn with each part where the assembly places it,
+turned and moved as the file says, once for every time the assembly uses it,
+and assemblies inside assemblies are followed. A file that does not record
+which side of a placement is the assembly is read the way the STEP
+standard writes it, or the way the file's other placements are written. A
+model you turned or moved by hand to make up for parts that earlier versions
+drew in the wrong place now needs that correction taken off. The heights and outlines DRC takes from
+such a model can change with it. When a placement cannot be read (it names
+something that is not in the file, or it reaches past the number range),
+that copy of the part is missing; only when none of a part's placements can
+be read, or the parts place only each other in a loop, is the part drawn
+where its own file puts it. Assemblies nested more than 32 deep, more than
+10,000 part copies, or more than 2,000,000 triangles are cut at that limit;
+only the parts below the cut are left out.
+
 ## 5. Place a symbol
 
 A symbol is a part on the sheet: a resistor, a connector, a chip. Symbols come

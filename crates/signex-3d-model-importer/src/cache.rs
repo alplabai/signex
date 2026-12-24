@@ -18,10 +18,17 @@ const CHUNK_HEADER_LEN: u64 = 8;
 /// Most GLBs (each with its warnings sidecar) kept in a cache directory.
 pub const MAX_CACHE_ENTRIES: usize = 256;
 
+/// How this importer reads a model. Raise it with every change that makes
+/// the same source file give a different GLB, so an entry an older reader
+/// wrote is never served. 2: STEP length units. 3: STEP assemblies.
+pub const READ_REVISION: u32 = 3;
+
 /// Compute the SHA-256-based cache path for a source file.
 ///
 /// Cache key = sha256(canonical_path_str | mtime_unix_nanos | source_len |
-/// converter_version | dependency_stamp). The path is canonicalised so
+/// converter_version | dependency_stamp | read revision). The caller's
+/// `converter_version` alone is not enough, because a caller may keep it
+/// while the reader changes; [`READ_REVISION`] is the importer's own. The path is canonicalised so
 /// `a/../m.wrl` and `m.wrl` share one entry, and `dependency_stamp`
 /// fingerprints files a `.gltf` pulls in (empty for self-contained formats).
 /// The mtime keeps full sub-second precision and the byte length is mixed in
@@ -46,12 +53,13 @@ pub fn cache_path(
         .as_nanos();
 
     let key = format!(
-        "{}|{}|{}|{}|{}",
+        "{}|{}|{}|{}|{}|read-{}",
         source_path.to_string_lossy(),
         mtime_nanos,
         source_len,
         converter_version,
-        dependency_stamp
+        dependency_stamp,
+        READ_REVISION
     );
 
     let mut hasher = Sha256::new();
@@ -328,6 +336,109 @@ mod tests {
         let p1 = cache_path(&dir, &file, mtime(1), 1, "v", "").unwrap();
         let p2 = cache_path(&dir, &roundabout, mtime(1), 1, "v", "").unwrap();
         assert_eq!(p1, p2);
+    }
+
+    /// One triangle written in inches, one inch along each axis: 25.4 mm.
+    const INCH_FACE: &str = "DATA;
+#1 = CARTESIAN_POINT('',(0.,0.,0.));
+#2 = CARTESIAN_POINT('',(1.,0.,0.));
+#3 = CARTESIAN_POINT('',(0.,1.,1.));
+#20 = POLY_LOOP('',(#1,#2,#3));
+#22 = FACE_OUTER_BOUND('',#20,.T.);
+#30 = ADVANCED_FACE('',(#22),#999,.T.);
+#40 = CLOSED_SHELL('',(#30));
+#41 = MANIFOLD_SOLID_BREP('body',#40);
+#50 = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#41),#60);
+#61 = ( CONVERSION_BASED_UNIT('INCH',#62) LENGTH_UNIT() NAMED_UNIT(#64) );
+#62 = LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#63);
+#63 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );
+#64 = DIMENSIONAL_EXPONENTS(1.,0.,0.,0.,0.,0.,0.);
+#60 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNIT_ASSIGNED_CONTEXT((#61)) \
+REPRESENTATION_CONTEXT('','') );
+ENDSEC;";
+
+    /// max - min per axis of the POSITION accessor in `glb`'s JSON chunk.
+    fn glb_extents(glb: &[u8]) -> [f64; 3] {
+        let len = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
+        let json: serde_json::Value = serde_json::from_slice(&glb[20..20 + len]).unwrap();
+        let position = json["accessors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["type"] == "VEC3")
+            .expect("a POSITION accessor");
+        [0usize, 1, 2]
+            .map(|d| position["max"][d].as_f64().unwrap() - position["min"][d].as_f64().unwrap())
+    }
+
+    #[test]
+    fn an_entry_written_before_length_units_were_read_is_not_reused() {
+        const VERSION: &str = "0.0.0-test";
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("part.stp");
+        std::fs::write(&source, INCH_FACE).unwrap();
+        let meta = std::fs::metadata(&source).unwrap();
+        let nanos = meta
+            .modified()
+            .unwrap()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let canonical = source.canonicalize().unwrap();
+        let cache_dir = dir.path().join("cache");
+        std::fs::create_dir(&cache_dir).unwrap();
+        let entry =
+            |key: String| cache_dir.join(format!("{:x}.glb", Sha256::digest(key.as_bytes())));
+
+        // The key before read revisions existed, holding the model at its
+        // inch numbers taken as mm.
+        let base = format!(
+            "{}|{}|{}|{}|",
+            canonical.to_string_lossy(),
+            nanos,
+            meta.len(),
+            VERSION
+        );
+        let too_small = glb_bytes(
+            br#"{"asset":{"version":"2.0"},"accessors":[{"type":"VEC3","min":[0.0,0.0,0.0],"max":[1.0,1.0,1.0]}]}"#,
+            &[],
+        );
+        let planted = [
+            entry(base.clone()),
+            entry(format!("{base}|read-{}", READ_REVISION - 1)),
+        ];
+        for path in &planted {
+            std::fs::write(path, &too_small).unwrap();
+            std::fs::write(warnings_path(path), b"[]").unwrap();
+            assert!(is_cache_valid(path) && read_warnings(path).is_some());
+        }
+        assert_eq!(glb_extents(&too_small), [1.0; 3]);
+
+        let import = || {
+            crate::import_model(crate::ModelImportRequest {
+                model_id: "t".to_owned(),
+                source_path: source.clone(),
+                cache_dir: cache_dir.clone(),
+                converter_version: VERSION,
+            })
+            .expect("import")
+        };
+        let first = import();
+        assert!(!first.cache_hit, "an older reader's entry was served");
+        assert!(!planted.contains(&first.glb_path));
+        assert_eq!(
+            first.glb_path,
+            entry(format!("{base}|read-{READ_REVISION}"))
+        );
+        let extents = glb_extents(&std::fs::read(&first.glb_path).unwrap());
+        for extent in extents {
+            assert!((extent - 25.4).abs() < 1e-3, "{extents:?}");
+        }
+
+        // An entry this reader wrote is reused.
+        let second = import();
+        assert!(second.cache_hit);
+        assert_eq!(second.glb_path, first.glb_path);
     }
 
     #[test]
