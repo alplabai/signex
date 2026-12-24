@@ -779,12 +779,12 @@ the part's frame, then the assembly's. Which representation is the
 assembly's comes from the product structure (the
 `CONTEXT_DEPENDENT_SHAPE_REPRESENTATION`, its `NEXT_ASSEMBLY_USAGE_OCCURRENCE`
 and the `SHAPE_DEFINITION_REPRESENTATION`s of both product definitions), so
-a relationship that lists the assembly's first places the same. A
-relationship no usage orders takes the order most usage-ordered ones in the
-file have; without any, the side holding several distinct partners is the
-assembly's, then the side the file's other multi-part representations are
-on; if nothing tells, the part's is taken to be listed first, with a
-warning. Each item belongs to the representation listed at its position,
+a relationship that lists the assembly's first places the same. Every
+relationship its usage does not decide takes one order for the whole file
+(an exporter writes them all alike): the order most usage-decided ones
+have, else the side most multi-part representations (several distinct
+partners) are listed on; if nothing tells, the part's is taken to be listed
+first, with a warning. Each item belongs to the representation listed at its position,
 unless the items show otherwise, and its location takes that
 representation's length unit. Representations tied by a relationship
 without a transformation share one frame. Nested assemblies compose outer
@@ -802,7 +802,9 @@ unit of the representation that holds it, each face by its own, once.
 Limits, once at least one placement is read: 32 levels below the root (a
 part 32 placements deep is drawn), 10,000 placed copies, 1,000,000
 placements looked at and 2,000,000 triangles; past them the rest is left
-out, with a warning. Past 20,000,000 entities walked from the parts down to
+out, with a warning. Only parts an assembly reaches but the cut walk did
+not are left out; a part no assembly reaches is still drawn where its file
+puts it, and reported. Past 20,000,000 entities walked from the parts down to
 their faces, every part is drawn where its file puts it, with a warning. A
 file without a placed relationship or mapped item reads to the same bytes
 as before; one whose assembly records place nothing draws the same

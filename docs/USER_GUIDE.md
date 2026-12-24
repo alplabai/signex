@@ -684,7 +684,8 @@ something that is not in the file, or it reaches past the number range),
 that copy of the part is missing; only when none of a part's placements can
 be read, or the parts place only each other in a loop, is the part drawn
 where its own file puts it. Assemblies nested more than 32 deep, more than
-10,000 part copies, or more than 2,000,000 triangles are cut at that limit.
+10,000 part copies, or more than 2,000,000 triangles are cut at that limit;
+only the parts below the cut are left out.
 
 ## 5. Place a symbol
 

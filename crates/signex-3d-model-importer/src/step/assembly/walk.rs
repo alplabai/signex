@@ -40,13 +40,7 @@ impl Walk {
         walk
     }
 
-    /// Whether a limit left placements unfollowed: a part no walk reached
-    /// may then sit below them, so it is left out, not drawn where its
-    /// file puts it.
-    pub(super) fn limited(&self) -> bool {
-        self.cut_short() || self.too_deep.is_some()
-    }
-
+    /// Whether the copy or step limit stopped the walk.
     fn cut_short(&self) -> bool {
         self.too_many || self.too_long
     }

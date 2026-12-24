@@ -50,8 +50,9 @@ struct Reader<'a> {
     entities: &'a BTreeMap<u32, Entity>,
     items: BTreeMap<u32, Vec<u32>>,
     graph: Graph,
-    /// The representations listing each item.
-    item_reps: HashMap<u32, Vec<u32>>,
+    /// The first representation of each group listing each item, by
+    /// (group, item).
+    holders: HashMap<(u32, u32), u32>,
     factors: BTreeMap<u32, Option<f64>>,
     /// The groups of each product definition's shape representations.
     pd_groups: HashMap<u32, BTreeSet<u32>>,
@@ -69,14 +70,12 @@ pub(super) fn read_graph(entities: &BTreeMap<u32, Entity>, warnings: &mut Warnin
         .collect();
     let group = same_frame_groups(entities, &items);
     let mut members: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
-    let mut item_reps: HashMap<u32, Vec<u32>> = HashMap::new();
+    let mut holders: HashMap<(u32, u32), u32> = HashMap::new();
     for (&rep, list) in &items {
-        members
-            .entry(group[&rep])
-            .or_default()
-            .extend(list.iter().copied());
+        let g = group[&rep];
+        members.entry(g).or_default().extend(list.iter().copied());
         for &item in list {
-            item_reps.entry(item).or_default().push(rep);
+            holders.entry((g, item)).or_insert(rep);
         }
     }
     let (product_reps, rep_names) = product_shapes(entities);
@@ -105,7 +104,7 @@ pub(super) fn read_graph(entities: &BTreeMap<u32, Entity>, warnings: &mut Warnin
             meant: BTreeSet::new(),
             self_placed: Vec::new(),
         },
-        item_reps,
+        holders,
         factors,
         pd_groups,
     };
@@ -147,9 +146,9 @@ impl Reader<'_> {
             .iter()
             .map(|&(id, rep_1, rep_2, _)| {
                 let (g1, g2) = (self.root(rep_1), self.root(rep_2));
-                let by_product = directions
-                    .get(&id)
-                    .map(|&(assembly_pd, part_pd)| self.by_product(assembly_pd, part_pd, g1, g2));
+                let by_product = directions.get(&id).and_then(|&(assembly_pd, part_pd)| {
+                    self.by_product(assembly_pd, part_pd, g1, g2)
+                });
                 (g1, g2, by_product)
             })
             .collect();
@@ -176,14 +175,18 @@ impl Reader<'_> {
 
     /// Whether the product structure lists the assembly's group `g1` first:
     /// the assembly's representation is the one its product definition has.
-    fn by_product(&self, assembly_pd: u32, part_pd: u32, g1: u32, g2: u32) -> bool {
+    /// `None` when neither product definition tells the two apart.
+    fn by_product(&self, assembly_pd: u32, part_pd: u32, g1: u32, g2: u32) -> Option<bool> {
         let none = BTreeSet::new();
         let assembly = self.pd_groups.get(&assembly_pd).unwrap_or(&none);
         if assembly.contains(&g1) != assembly.contains(&g2) {
-            return assembly.contains(&g1);
+            return Some(assembly.contains(&g1));
         }
         let part = self.pd_groups.get(&part_pd).unwrap_or(&none);
-        part.contains(&g2) && !part.contains(&g1)
+        if part.contains(&g1) != part.contains(&g2) {
+            return Some(part.contains(&g2));
+        }
+        None
     }
 
     fn add_relationship(
@@ -243,10 +246,9 @@ impl Reader<'_> {
     /// The representation of `rep`'s group that lists `item`, else `rep`:
     /// its length unit is the item's.
     fn holder(&self, rep: u32, item: u32) -> u32 {
-        let group = self.root(rep);
-        self.item_reps
-            .get(&item)
-            .and_then(|reps| reps.iter().copied().find(|&r| self.root(r) == group))
+        self.holders
+            .get(&(self.root(rep), item))
+            .copied()
             .unwrap_or(rep)
     }
 

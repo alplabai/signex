@@ -161,9 +161,14 @@ pub(super) fn read(entities: &BTreeMap<u32, Entity>) -> Option<Assembly> {
 fn place(entities: &BTreeMap<u32, Entity>, graph: &Graph, mut warnings: Warnings) -> Assembly {
     let parents: BTreeSet<u32> = graph.edges.iter().map(|e| e.parent).collect();
     let children: BTreeSet<u32> = graph.edges.iter().map(|e| e.child).collect();
-    let roots = parents.iter().copied().filter(|g| !children.contains(g));
-    let walk = Walk::from_roots(&graph.edges, roots);
+    let roots: Vec<u32> = parents
+        .iter()
+        .copied()
+        .filter(|g| !children.contains(g))
+        .collect();
+    let walk = Walk::from_roots(&graph.edges, roots.iter().copied());
     warn_walk(graph, &walk, &mut warnings);
+    let cut = cut_off(graph, &walk, &roots);
     // A group no relationship ties to another holds no assembly: its faces
     // are drawn where the file puts them, as a face under no group is, and
     // add no copy of a placed part's faces (a property shape, say).
@@ -195,9 +200,11 @@ fn place(entities: &BTreeMap<u32, Entity>, graph: &Graph, mut warnings: Warnings
                 groups_of_face.entry(face).or_default().push(group);
             }
         }
-        warn_unplaced(graph, &walk, group, &children, &mut warnings);
+        if !cut.contains(&group) {
+            warn_unplaced(graph, &walk, group, &children, &mut warnings);
+        }
     }
-    let (copy_sets, set_of_face) = copy_sets(&walk, groups_of_face);
+    let (copy_sets, set_of_face) = copy_sets(&walk, &cut, groups_of_face);
     Assembly {
         copy_sets,
         set_of_face,
@@ -216,9 +223,6 @@ fn warn_unplaced(
 ) {
     let placed_as_part = walk.placed.contains_key(&group) && children.contains(&group);
     if !graph.meant.contains(&group) || placed_as_part {
-        return;
-    }
-    if walk.limited() {
         return;
     }
     let why = if children.contains(&group) {
@@ -265,11 +269,32 @@ fn warn_walk(graph: &Graph, walk: &Walk, warnings: &mut Warnings) {
     }
 }
 
+/// The groups a root reaches that the walk did not place: a limit cut them
+/// off, so they are left out rather than drawn where their file puts them.
+fn cut_off(graph: &Graph, walk: &Walk, roots: &[u32]) -> BTreeSet<u32> {
+    let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
+    for edge in &graph.edges {
+        children.entry(edge.parent).or_default().push(edge.child);
+    }
+    let mut reached: BTreeSet<u32> = roots.iter().copied().collect();
+    let mut stack = roots.to_vec();
+    while let Some(group) = stack.pop() {
+        for &child in children.get(&group).into_iter().flatten() {
+            if reached.insert(child) {
+                stack.push(child);
+            }
+        }
+    }
+    reached.retain(|g| !walk.placed.contains_key(g));
+    reached
+}
+
 /// The distinct copy list of each set of groups faces are under, and the
 /// list of each face. A face under groups no walk placed is drawn where its
-/// file puts it, unless a limit cut the walk short (then it is left out).
+/// file puts it, unless a limit cut one of them off (then it is left out).
 fn copy_sets(
     walk: &Walk,
+    cut: &BTreeSet<u32>,
     groups_of_face: HashMap<u32, Vec<u32>>,
 ) -> (Vec<Vec<Placed>>, HashMap<u32, usize>) {
     let mut sets: Vec<Vec<Placed>> = Vec::new();
@@ -285,7 +310,7 @@ fn copy_sets(
                 .filter(|c| seen.insert(c.transform.bits()))
                 .copied()
                 .collect();
-            if copies.is_empty() && !walk.limited() {
+            if copies.is_empty() && !groups.iter().any(|g| cut.contains(g)) {
                 copies.push(AS_FILED[0]);
             }
             sets.push(copies);
