@@ -142,6 +142,7 @@ fn bom_in(dir: &Path) -> std::path::PathBuf {
     dir.join("out").join("ProjectA-bom.csv")
 }
 
+/// The person saved `main.snxsch`.
 fn save_main(app: &mut Signex, dir: &Path) {
     let person = app.window_subject();
     let task = app.auto_runs_after_save(&dir.join("main.snxsch"), Some(person));
@@ -198,6 +199,21 @@ fn an_export_by_a_command_writes_as_the_agent() {
         matches!(outcome, CommandOutcome::Answered(_)),
         "{outcome:?}"
     );
+    assert_eq!(asked(&log), [Asked::Wrote(OriginClass::Agent)]);
+}
+
+/// A run started by a save writes as the subject the save was for.
+#[test]
+fn a_run_on_an_agents_save_writes_as_the_agent() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let (mut app, log) = noting_app(dir.path());
+    write_job(dir.path(), &bom_job(|p| p.triggers.on_save = true));
+
+    let agent = app.agent_subject();
+    let task = app.auto_runs_after_save(&dir.path().join("main.snxsch"), Some(agent));
+    settle(&mut app, task);
+
+    assert!(bom_in(dir.path()).is_file(), "written");
     assert_eq!(asked(&log), [Asked::Wrote(OriginClass::Agent)]);
 }
 

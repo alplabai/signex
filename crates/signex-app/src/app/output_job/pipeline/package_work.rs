@@ -6,7 +6,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use signex_commands::admission::Subject;
 use signex_i18n::{Translatable, ids};
 
 use super::disk::{LocalDisk, outside_project};
@@ -61,17 +60,8 @@ pub(super) fn write_bound(layout: &Layout) -> PathBuf {
     }
 }
 
-/// Who `run` is admitted as: the caller that waits for it, else the
-/// window's person.
-fn subject_of_run(app: &Signex, run: &JobRun) -> Subject {
-    match &run.waiting {
-        Some(waiting) => app.subject_of(&waiting.origin),
-        None => app.window_subject(),
-    }
-}
-
-/// The package work of `run`: admitted over the roots bound now, or refused
-/// with why (nothing is written then).
+/// The package work of `run`: admitted for the subject that asked for it,
+/// over the roots bound now, or refused with why (nothing is written then).
 pub(super) fn admit_package(app: &Signex, run: &JobRun) -> Result<PackageWork, Translatable> {
     let layout = &run.layout;
     let refused =
@@ -92,7 +82,7 @@ pub(super) fn admit_package(app: &Signex, run: &JobRun) -> Result<PackageWork, T
     let admitted = app
         .document_state
         .admit_in_project(
-            &subject_of_run(app, run),
+            &run.asked_by,
             &action,
             run.project,
             EffectTarget::Under(bound),

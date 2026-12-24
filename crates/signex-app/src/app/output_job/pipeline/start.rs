@@ -27,7 +27,8 @@ pub struct StartRun {
     pub(crate) job_path: PathBuf,
     pub(crate) job: OutputJob,
     pub(crate) ask: RunAsk,
-    /// Who the run is for: its history record is written as this subject.
+    /// Who the run is for: its package and its history record are written
+    /// as this subject.
     pub(crate) asked_by: Subject,
     pub(crate) trigger: RunTrigger,
     pub(crate) waiting: Option<WaitingCommand>,
