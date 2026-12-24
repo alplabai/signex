@@ -293,6 +293,7 @@ fn check_parts(
         skipped_drawings: super::drawings::skipped_drawings(board),
         edge_unchecked,
         failed_fills: fills.failed_fills(),
+        stale_stock_lands: super::stale_stock_lands(board),
     }
 }
 

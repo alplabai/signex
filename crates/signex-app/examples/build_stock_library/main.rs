@@ -120,7 +120,21 @@ fn build(ids: &StockIds) -> Footprint {
     };
     bake_sketch(&mut fp);
     describe(&mut fp, ids.kind);
+    revise(&mut fp, ids.kind);
     fp
+}
+
+/// The lands redrawn as seen from the top (their pads had been mirrored)
+/// ship at 0.0.2, so Update PCB offers them to a board that placed the old
+/// pads; every other land stays at the version it was created with.
+fn revise(fp: &mut Footprint, kind: StockKind) {
+    use StockKind::*;
+    if matches!(
+        kind,
+        Soic8 | Qfn16 | Soic14 | Soic16 | Sot23 | Crystal3225 | Header2x05 | Header2x10
+    ) {
+        fp.version = "0.0.2".into();
+    }
 }
 
 /// The Description and Default Designator the footprint editor shows. A
@@ -400,12 +414,13 @@ fn build_soic8(ids: &StockIds) -> Footprint {
     sketch.parameters.insert("body_w", "3.9mm");
     sketch.parameters.insert("body_h", "4.9mm");
 
-    // Pin numbering: 1 (top-left), 2..4 down the left side, 5 bottom-right,
-    // 6..8 up the right side. Indices relative to row centre:
-    //   left  pads (1..4): y = +1.5, +0.5, -0.5, -1.5 × pad_pitch
-    //   right pads (5..8): y = -1.5, -0.5, +0.5, +1.5 × pad_pitch
-    let left = [(1.5_f64, "1"), (0.5, "2"), (-0.5, "3"), (-1.5, "4")];
-    let right = [(-1.5_f64, "5"), (-0.5, "6"), (0.5, "7"), (1.5, "8")];
+    // Seen from the top, in the footprint frame (+y down,
+    // docs/LIBRARY_FORMAT.md §4): pin 1 top-left, 2..4 down the left side,
+    // 5 bottom-right, 6..8 up the right side, counter-clockwise.
+    //   left  pads (1..4): y = -1.5, -0.5, +0.5, +1.5 × pad_pitch
+    //   right pads (5..8): y = +1.5, +0.5, -0.5, -1.5 × pad_pitch
+    let left = [(-1.5_f64, "1"), (-0.5, "2"), (0.5, "3"), (1.5, "4")];
+    let right = [(1.5_f64, "5"), (0.5, "6"), (-0.5, "7"), (-1.5, "8")];
 
     for (idx, label) in left {
         let e = smd_pad(
@@ -454,8 +469,8 @@ fn build_soic8(ids: &StockIds) -> Footprint {
 
 /// QFN-16: 0.5 mm pitch, 4 pads per side around a 3 × 3 mm body.
 /// Side rows are at ±row_offset from origin; pad copper 0.3 × 0.6 mm
-/// (long axis radial). Pin 1 is the top-left of the west side
-/// (CCW numbering): W4..W1, S4..S1, E1..E4, N1..N4 → labelled 1..16.
+/// (long axis radial). Seen from the top, pin 1 is the top of the west
+/// side and the numbers run counter-clockwise: west, south, east, north.
 fn build_qfn16(ids: &StockIds) -> Footprint {
     let mut fp = Footprint::with_identity("QFN-16", ids.footprint_uuid(), stock_timestamp());
     let plane = ids.plane_id();
@@ -475,13 +490,14 @@ fn build_qfn16(ids: &StockIds) -> Footprint {
     sketch.parameters.insert("body_w", "3.0mm");
     sketch.parameters.insert("body_h", "3.0mm");
 
-    // Numbering (CCW from top of west side):
-    //   1..4   = West side, y = +1.5, +0.5, -0.5, -1.5 × pitch (going down)
+    // Numbering (CCW from top of west side), footprint frame +y down
+    // (docs/LIBRARY_FORMAT.md §4), so south is +row_offset:
+    //   1..4   = West side, y = -1.5, -0.5, +0.5, +1.5 × pitch (going down)
     //   5..8   = South side, x = -1.5, -0.5, +0.5, +1.5 × pitch (going right)
-    //   9..12  = East side, y = -1.5, -0.5, +0.5, +1.5 × pitch (going up)
+    //   9..12  = East side, y = +1.5, +0.5, -0.5, -1.5 × pitch (going up)
     //  13..16  = North side, x = +1.5, +0.5, -0.5, -1.5 × pitch (going left)
     // West row: long axis runs east-west → size_x = pad_long, size_y = pad_short.
-    let west = [(1.5_f64, "1"), (0.5, "2"), (-0.5, "3"), (-1.5, "4")];
+    let west = [(-1.5_f64, "1"), (-0.5, "2"), (0.5, "3"), (1.5, "4")];
     for (idx, label) in west {
         let e = smd_pad(
             next_id(&mut eids),
@@ -512,7 +528,7 @@ fn build_qfn16(ids: &StockIds) -> Footprint {
             "pad_short",
             "pad_long",
             Some(&format!("{idx} * pad_pitch")),
-            Some("-row_offset"),
+            Some("row_offset"),
             None,
             PadSide::Top,
             PadShape::Rect,
@@ -521,7 +537,7 @@ fn build_qfn16(ids: &StockIds) -> Footprint {
         );
         sketch.entities.push(e);
     }
-    let east = [(-1.5_f64, "9"), (-0.5, "10"), (0.5, "11"), (1.5, "12")];
+    let east = [(1.5_f64, "9"), (0.5, "10"), (-0.5, "11"), (-1.5, "12")];
     for (idx, label) in east {
         let e = smd_pad(
             next_id(&mut eids),
@@ -552,7 +568,7 @@ fn build_qfn16(ids: &StockIds) -> Footprint {
             "pad_short",
             "pad_long",
             Some(&format!("{idx} * pad_pitch")),
-            Some("row_offset"),
+            Some("-row_offset"),
             None,
             PadSide::Top,
             PadShape::Rect,

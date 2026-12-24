@@ -69,7 +69,7 @@ cargo run --example build_stock_library -p signex-app -- --force
 The generator reproduces the committed library (#3472): on a clean
 checkout `--force` changes no file. It writes a file only when its content
 differs. A footprint that differs from the committed file only in its
-`format = "snxfpt/…"` line is left as committed: 19 stock footprints keep
+`format = "snxfpt/…"` line is left as committed: 16 stock footprints keep
 the older token `snxfpt/1`, which reads the same content as `snxfpt/1.1`.
 A footprint whose content changes is written whole, with the lowest token
 its new content needs (`FootprintFile::format_token`), so a change that
@@ -286,9 +286,12 @@ Both header series:
 | Pitch | 2.54 (and 2.54 between rows) |
 | Housing | 2.54 per contact along the row, 2.54 deep per row (5.08 for two rows), 2.54 high |
 
-A single row runs down the Y axis with pin 1 on top; a dual row numbers
-pins 1 and 2 on the top row (odd left, even right), as the `Conn_2xN`
-symbols do. The 1x07 and 1x09 lands have no row.
+The footprint frame is +Y down, seen from the top (`LIBRARY_FORMAT.md`
+§4). A single row runs along the Y axis with pin 1 at the +Y end, the
+bottom seen from the top, marked by its square pad. A dual row numbers pins
+1 and 2 on the top row seen from the top (odd left, even right), as the
+`Conn_2xN` symbols do, so pin 3 is under pin 1. The 1x07 and 1x09 lands
+have no row.
 
 ### Screw terminals 1x02, 1x03 (5.08 mm)
 
@@ -308,9 +311,14 @@ symbols do. The 1x07 and 1x09 lands have no row.
 | Body | 5.08 per way long (10.16, 15.24), 10.25 deep, 14.00 high |
 | Pin row | 4.90 from the rear face, 5.35 from the wire-entry face |
 
-The origin is the body centre, so the pin row sits 0.225 mm off it; the
-wire entry faces -Y and pin 1 is on the left seen from the wire side. The
-0.60 mm interlock tab on one end of the body is left out of the courtyard.
+The origin is the body centre, so the pin row sits 0.225 mm off it, toward
++Y and the rear face. In the footprint frame +Y is down, seen from the top
+(`LIBRARY_FORMAT.md` §4): the wire entry faces -Y, the top edge seen from
+the top, and pin 1, the square pad, is at -X, on the left seen from the
+top and so on the right seen from the wire side. The maker's sheet does
+not number the poles, so pin 1 is our convention; the pads are unchanged
+in 0.0.2. The 0.60 mm interlock tab on one end of the body is left out of
+the courtyard.
 
 ### Crystal, HC-49/US SMD (the crystal's default)
 
@@ -347,11 +355,23 @@ pins 1 and 2.
 | Height | 0.80 maximum |
 
 Seen from the top, pad 1 is bottom left, 2 bottom right, 3 top right and 4
-top left. The crystal sits between pads 1 and 3; pads 2 and 4 are the lid
+top left, counter-clockwise; in the file (+Y down) pads 1 and 2 are at
++0.875 and pads 3 and 4 at -0.875. The crystal sits between pads 1 and 3,
+on one diagonal; pads 2 and 4 are the lid
 (GND). `STOCK-Crystal` offers this land as an alternate footprint whose
 binding maps the symbol's pin 2 to pad 3 (pin 1 stays on pad 1), so pads 2
 and 4 carry no symbol pin; tie them to ground on the board as the maker
 shows.
+
+Compared with a second maker's top-view drawing (Kyocera CX3225GB): pad 1
+bottom left, counter-clockwise, the crystal on pads 1 and 3, as this land
+has it; the turning direction is pinned by
+`regression::stock_land_orientation`. That drawing marks pads 2 and 4 not
+connected, so tying them to ground suits both parts. Its pad (1.3 x 1.05)
+and X pitch (2.3) equal this land's; its Y pitch is 1.85 against this
+land's 1.75 (Abracon's), which is left as it is. `STOCK-Crystal` stays at
+its version, since this land is its alternate and not its default: a board
+part placed on it is still offered in Update PCB as another library version.
 
 ### Flagged for review: SOT-23 and SOIC-8 (Caner, 2026-12-02)
 
@@ -364,7 +384,9 @@ The two older lands are not changed here and are flagged for later review:
   for it. Its numbers match the TI D0014A example land the SOIC-14 above
   uses, but it has not been checked against an 8-lead part's data sheet.
 
-Neither row names a land source until that review.
+Neither row names a land source until that review. Their pad numbering is
+corrected in 0.0.2 (see "Multi-pad lands are drawn as seen from the top");
+the pad sizes above are unchanged and stay flagged.
 
 ### Regenerating
 
@@ -372,3 +394,98 @@ The ids of SOIC-14/16 and the headers were reserved while the lands were
 held and keep their values; the screw terminal and crystal ids are new. The
 committed files under `assets/stock-library/` (the new `.snxfpt` files and
 the rows in `Stock.snxlib`) come from the generator with `--force`.
+
+## Multi-pad lands are drawn as seen from the top (0.0.2)
+
+The footprint frame is +Y down, seen from the top (`LIBRARY_FORMAT.md` §4).
+SOIC-8, SOIC-14, SOIC-16, QFN-16, SOT-23, Crystal-3225-4Pad and the two
+dual-row headers had been drawn with +Y up, so their pads reached the board
+and the Gerber mirrored. They are redrawn with the same ids and pad sizes:
+the IC rings, SOT-23 and the 3225 crystal number counter-clockwise seen
+from the top, and the dual-row headers start at the top left. These eight
+footprints, and the rows they are the default of, are at version 0.0.2;
+every other land stays at 0.0.1. Stock is applied in Personal mode, so a
+design that uses one of those rows shows as changed once it is opened with
+the new library; nothing is written until it is saved. A board keeps the
+pads it placed: Update PCB lists a linked part on one of these lands as
+another library version, unticked, and replaces it only when that row is
+ticked. A part placed without a library reference is matched by name and
+gets no row: its footprint has to be replaced by hand.
+
+Releases that carry the mirrored lands: every tag from v1.0.0-rc.1 to
+v26.12.1 that has the file holds the 0.0.1 pad table of the old land.
+SOIC-8 and QFN-16 are in all of them (v1.0.0-rc.1, v26.11.0-rc.1,
+v26.11.0, v26.11.1, v26.12.0, v26.12.1), SOT-23 from v26.11.1, and
+SOIC-14, SOIC-16, Crystal-3225-4Pad and the two dual-row headers from
+v26.12.0. v0.13.0 to v0.15.0 have SOIC-8 and QFN-16 with an empty pad
+table; the sketch was already mirrored (it puts pad 1 at -X, +1.5 pitch,
+the place the 0.0.1 pad table of v1.0.0-rc.1 gives it). The others are not
+in those tags, nor is any of the eight in an earlier tag. 0.0.1 and 0.0.2
+are the footprints' versions, not Signex releases.
+
+A copy of one of these lands in your own library (copied from Stock
+before this release) keeps the mirrored pads: this update changes only
+the Stock library. Update PCB finds the copy at the same version and shows
+no row for a part placed from it, and placing or replacing from the copy
+brings the mirrored land back. Redraw it there, then replace the footprint
+on the board. Update PCB offers the copy's new version once the part's
+library row is at it (`OtherVersion`):
+
+- In Personal mode the save bumps the footprint's version and moves the
+  rows bound to it (`signex-library` `cascade.rs`).
+- In Team and Enterprise mode the save does not bump: bump the version
+  yourself (release or bump dialog), and the cascade then moves the
+  unreleased rows. A released row stays at its old pin and is reported,
+  and Update PCB offers nothing for its parts until that row moves.
+
+A second, longer choice: copy the land from Stock into another library and
+link the parts there. A library row binds its footprint by library and
+footprint uuid (`PrimitiveRef`, `component.rs`), and a copy gives every
+footprint a new uuid (`FootprintFile::copy_for_library`), so the board's
+footprint still names the old uuid and Update PCB offers the footprint
+change (`ChangeReason::Footprint`, `signex-engine` `pcb/eco/diff.rs`). Two
+traps:
+
+- Re-bind… and the footprint pickers change only the row's footprint and
+  keep its `footprint_version` pin (`app/dispatch/library/primitive_picker.rs`
+  lines 279, 398, 427, 676 and 722). A part is refused when the pinned
+  version is not the footprint's (`FootprintResolveError::VersionMismatch`,
+  `signex-library` `part_footprint.rs`), so a part linked to the new copy
+  (0.0.2) while its row still pins the old copy's version (0.0.1, or later
+  if the copy was edited) can be refused.
+- Copy to Library into a library that already holds a copy finds the old
+  copy and makes no new one, and the old copy cannot be deleted in the app
+  when it is its file's only footprint (the footprint editor refuses to
+  delete the last footprint in a file:
+  `app/handlers/dock/sch_library/footprint/library.rs`). So copy into
+  another library.
+
+DRC names each board footprint that still has one of the eight old lands
+(#4244): its name is the land's, or the land's with the suffix a copy gets
+when the name is taken (`SOIC-8 (2)`), and its pads are the 0.0.1 land's
+numbers at the 0.0.1 places, whatever its rotation or side. A pad resized
+or turned by hand is still named, since the places of the numbers are what
+make the land mirrored; a pad moved, added, removed or renumbered is not,
+nor is a copy given another name. The note is a caution, so the run stays
+clean and Validate passes. It reads: "DRC: footprint U1 has the mirrored
+stock land SOIC-8, footprint version 0.0.1: the part's pins land on the
+wrong pads. For a part from the Stock library, tick its row in Update PCB
+and execute. A part without a library reference: replace its footprint by
+hand. A copy in your own library is still mirrored: redraw it there, then
+replace the footprint. A routed board needs rerouting after the
+replacement, then a new DRC run." Run DRC's Messages keep the whole line,
+and so do an Export Job's. The DRC panel shows the same words as a warning
+notice for each such footprint and never says "No violations" while one is
+there; the status bar's DRC popover counts the old land patterns and
+points to the DRC panel; the Health Check tab counts each
+as a finding and does not show the board clean. File ▸ Fabrication
+Outputs, an Export Job and `signex-batch outjob` still write every file, and list the
+same words as a note for each such footprint, also when only the assembly
+drawings or the STEP model are written. DRC
+does not find a copy given another name, or a land whose pads were moved by
+hand: check those by eye.
+See `docs/architecture/pcb-drc.md`, "Old mirrored stock lands".
+
+`regression::stock_land_orientation` checks every stock land with more than
+two pads against its declared kind (ring, two-row zigzag or single row), and
+places SOIC-8, SOT-23 and PinHeader-2x05 through File ▸ Fabrication Outputs.

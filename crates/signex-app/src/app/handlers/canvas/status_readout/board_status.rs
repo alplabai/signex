@@ -316,6 +316,7 @@ fn drc_list(app: &Signex, path: &Path, board: &PcbBoard) -> DrcList {
             more: 0,
             copper: board.copper_order(),
             unchecked: DrcUnchecked::default(),
+            stale_stock_lands: Vec::new(),
         };
     };
     let (done, edits) = (run.done, run.edits_since);
@@ -336,6 +337,7 @@ fn drc_list(app: &Signex, path: &Path, board: &PcbBoard) -> DrcList {
         rows,
         copper: board.copper_order(),
         unchecked,
+        stale_stock_lands: panel.stale_stock_lands,
     }
 }
 
