@@ -247,15 +247,15 @@ impl Signex {
         // memory then follows so the two agree.
         let edit = crate::extension::EditKind::Edit;
         let held = self.refuse_if_project_leased(project_id, edit).is_some();
-        if held && !matches!(patch, EntryPatch::Patched(_)) {
+        if held && !matches!(patch, EntryPatch::Patched(..)) {
             crate::diagnostics::log_warning(format!(
                 "Add New: {name} was written in the project folder but not listed in the project"
             ));
             return;
         }
-        if let EntryPatch::Patched(bytes) = patch {
+        if let EntryPatch::Patched(bytes, read) = patch {
             self.document_state
-                .note_project_bytes_on_disk(&project_path, bytes.to_vec(), true);
+                .note_project_patched(&project_path, &bytes, read);
             self.register_project_file(project_id, &path);
             if held {
                 // Nor is the held file committed to project git.

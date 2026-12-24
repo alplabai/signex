@@ -148,6 +148,23 @@ impl StoreWrite {
         })
     }
 
+    /// Whether the file is not what the write expects any more, and what it
+    /// holds instead: asked before work the write must follow.
+    pub(super) fn drift_now(
+        &self,
+        recorded: Option<ContentHash>,
+    ) -> Result<Option<(DiskDrift, Option<ContentHash>)>, String> {
+        let expected = match self.expect {
+            SaveExpect::Seen(seen) => seen,
+            SaveExpect::Recorded => recorded,
+            // These take what they find, or its absence.
+            SaveExpect::RecordedOrAbsent | SaveExpect::Found => return Ok(None),
+        };
+        let found = self.found()?;
+        let drift = found.map_or(DiskDrift::Missing, |_| DiskDrift::Changed);
+        Ok((found != expected).then_some((drift, found)))
+    }
+
     /// What the file holds now, read through the store.
     fn found(&self) -> Result<Option<ContentHash>, String> {
         let issued = Effect::ReadDocument(self.key.clone())

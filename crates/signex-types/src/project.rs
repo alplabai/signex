@@ -596,6 +596,12 @@ fn check_format_token(path: &Path, token: Option<&Value>) -> Result<String, Proj
 /// `signex-standard-import` GPL-3.0 companion tool to convert their files
 /// first.
 pub fn parse_project(path: &Path) -> Result<ProjectData, ProjectError> {
+    read_project(path).map(|(data, _)| data)
+}
+
+/// [`parse_project`] with the bytes it read, so a later write can tell
+/// whether the file still holds them.
+pub fn read_project(path: &Path) -> Result<(ProjectData, Vec<u8>), ProjectError> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -610,7 +616,8 @@ pub fn parse_project(path: &Path) -> Result<ProjectData, ProjectError> {
         path: path.display().to_string(),
         source,
     })?;
-    parse_project_bytes(path, &bytes, files_on_disk(path))
+    let data = parse_project_bytes(path, &bytes, files_on_disk(path))?;
+    Ok((data, bytes))
 }
 
 /// The desktop file listing for [`parse_project_bytes`]: whether a file named

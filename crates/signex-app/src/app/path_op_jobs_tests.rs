@@ -105,7 +105,9 @@ fn a_library_rename_job_moves_nothing_until_the_write_in_flight_is_dropped() {
         saves: saves.barrier(),
     };
 
-    let io = finish_after_the_write_in_flight(&mut saves, &old, move || job.run());
+    let io = finish_after_the_write_in_flight(&mut saves, &old, move || {
+        job.run(&LocalSavedProject::default())
+    });
 
     assert!(matches!(io, LibraryRenameIo::Moved(_)));
     assert!(new.exists() && !old.exists());
@@ -129,7 +131,10 @@ fn the_library_rollback_job_does_not_wait_for_a_write_in_flight() {
         patched: false,
     };
     let (tx, rx) = mpsc::channel();
-    let worker = std::thread::spawn(move || tx.send(job.run()).expect("send the result"));
+    let worker = std::thread::spawn(move || {
+        tx.send(job.run(&LocalSavedProject::default()))
+            .expect("send the result")
+    });
 
     let done = rx
         .recv_timeout(DONE)
@@ -160,7 +165,7 @@ fn a_library_rename_job_with_an_unreadable_project_moves_the_library_back() {
         saves: saves.barrier(),
     };
 
-    let io = job.run();
+    let io = job.run(&LocalSavedProject::default());
 
     assert!(matches!(
         io,
@@ -255,11 +260,11 @@ struct WriteThenFail;
 
 impl SavedProjectFile for WriteThenFail {
     fn read(&self, path: &Path) -> Result<Option<ProjectData>, ProjectError> {
-        LocalSavedProject.read(path)
+        LocalSavedProject::default().read(path)
     }
 
     fn write(&self, path: &Path, data: &ProjectData) -> Result<(), ProjectError> {
-        LocalSavedProject.write(path, data)?;
+        LocalSavedProject::default().write(path, data)?;
         Err(ProjectError::Io {
             path: path.display().to_string(),
             source: std::io::Error::other("flush failed"),
@@ -267,7 +272,7 @@ impl SavedProjectFile for WriteThenFail {
     }
 
     fn write_bytes(&self, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-        LocalSavedProject.write_bytes(path, bytes)
+        LocalSavedProject::default().write_bytes(path, bytes)
     }
 }
 
@@ -300,7 +305,7 @@ fn a_library_rename_whose_project_write_fails_after_writing_moves_the_library_ba
         saves: saves.barrier(),
     };
 
-    let io = job.run_with(&WriteThenFail);
+    let io = job.run(&WriteThenFail);
 
     let LibraryRenameIo::ProjectNotPatched { reason, moved_back } = io else {
         panic!("expected ProjectNotPatched, got {io:?}");
@@ -457,6 +462,6 @@ fn an_orphan_delete_drops_the_entry_without_waiting_for_a_write_in_flight() {
     worker.join().expect("the worker thread");
 
     assert!(matches!(io, DeleteIo::Orphan), "{io:?}");
-    assert!(matches!(entry, EntryPatch::Patched(_)));
+    assert!(matches!(entry, EntryPatch::Patched(..)));
     assert!(sheets_in(&project_path).is_empty());
 }

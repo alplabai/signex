@@ -107,6 +107,7 @@ const WRITERS: &[(&str, &str, Writer)] = &[
         Exempt("writes a new project's file before the project is loaded")),
     ("app/handlers/document_files/project_save.rs", "register_created_library", SAVE),
     ("app/handlers/document_files/project_save.rs", "settle_project_write", SAVE),
+        ("app/handlers/document_files/project_store_save.rs", "begin_project_store_write", SAVE),
     (SAVE_AS, "begin_project_entry_patch", Asked(ON_SAVE_AS)),
     (SAVE_AS, "repoint_in_memory", Asked(ON_SAVE_AS)),
     ("app/handlers/document_files/save.rs", "attach_library_for_path",

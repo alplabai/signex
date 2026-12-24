@@ -588,18 +588,19 @@ fn notice_choice_buttons<'a>(
     };
     match drift {
         DiskDrift::Changed => {
-            let mut buttons = vec![
-                choice(
+            let mut buttons = Vec::with_capacity(3);
+            if notice.offers_reload() {
+                buttons.push(choice(
                     t!(i18n, ids::DIALOG_DISK_CONFLICT_RELOAD),
                     FooterKind::Danger,
                     OverlayMsg::DiskConflictReloadChosen,
-                ),
-                choice(
-                    t!(i18n, ids::DIALOG_OVERWRITE),
-                    FooterKind::Danger,
-                    OverlayMsg::DiskConflictOverwriteChosen,
-                ),
-            ];
+                ));
+            }
+            buttons.push(choice(
+                t!(i18n, ids::DIALOG_OVERWRITE),
+                FooterKind::Danger,
+                OverlayMsg::DiskConflictOverwriteChosen,
+            ));
             if notice.offers_save_as() {
                 buttons.push(choice(
                     t!(i18n, ids::DIALOG_DISK_CONFLICT_SAVE_AS),

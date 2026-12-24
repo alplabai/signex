@@ -17,6 +17,7 @@ use iced::futures::SinkExt as _;
 use signex_commands::admission::{ScopeRefusal, ScopeTarget, Subject};
 use signex_io::{BindRefusal, Failure, OriginClass, StoreKey};
 
+use super::project_store_save::{ProjectSaveEnd, is_project_path, project_save_ended};
 use super::store_write::{SaveExpect, StoreWrite, StoreWriteEnd};
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
 use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, save_deadline};
@@ -53,6 +54,11 @@ pub enum PortSaveMsg {
         asked_by: Subject,
         read: Result<Option<ContentHash>, String>,
     },
+    /// A project file's save ended: the store answered or lost it.
+    ProjectEnded {
+        end: Box<ProjectSaveEnd>,
+        asked_by: Subject,
+    },
 }
 
 impl From<PortSaveMsg> for Message {
@@ -78,7 +84,7 @@ pub(super) struct StoreSave {
     ports: Arc<InstalledPorts>,
     admitted: Admitted,
     key: StoreKey,
-    asked_by: Subject,
+    pub(super) asked_by: Subject,
 }
 
 /// The sheet a store save writes, as it was when the save began.
@@ -148,6 +154,7 @@ impl Signex {
     pub(crate) fn dispatch_port_save(&mut self, msg: PortSaveMsg) -> Task<Message> {
         match msg {
             PortSaveMsg::Overdue { path } => store_save_overdue(self, &path),
+            PortSaveMsg::ProjectEnded { end, asked_by } => project_save_ended(self, *end, asked_by),
             PortSaveMsg::Ended {
                 done,
                 asked_by,
@@ -257,7 +264,10 @@ struct SavePlace {
 
 impl SavePlace {
     fn of(app: &Signex, path: &Path, save_as_from: Option<&Path>) -> Self {
-        let owner = app.document_state.project_owning(path);
+        let docs = &app.document_state;
+        // A project file is its own project's, whatever shares its folder.
+        let owner = (docs.projects.iter().find(|project| project.path == path))
+            .or_else(|| docs.project_owning(path));
         Self {
             project: owner.map(|project| project.id),
             folder: owner.map_or_else(
@@ -404,8 +414,9 @@ fn begin_store_write(app: &mut Signex, save: StoreSave, sheet: SheetSave) -> Tas
     let handed = job.bytes();
     let job = ReencodedWrite::new(job, reencode);
     let asked_by = save.asked_by.clone();
+    let work = move |store: StoreWrite| store.run(job);
     let stream = iced::stream::channel(2, async move |mut out| {
-        let ended = written_by_the_store(&mut out, save, job, &target, expect).await;
+        let ended = written_by_the_store(&mut out, save, &target, expect, work).await;
         let StoreWriteEnd {
             result,
             bytes,
@@ -437,15 +448,15 @@ fn begin_store_write(app: &mut Signex, save: StoreSave, sheet: SheetSave) -> Tas
     Task::run(stream, |message| message)
 }
 
-/// Run the write of `job` on a worker, saying in `out` when its deadline
+/// Run `work`, which writes, on a worker, saying in `out` when its deadline
 /// passed; the write keeps what it holds until the store answers.
-async fn written_by_the_store(
+pub(super) async fn written_by_the_store<T: Send + 'static>(
     out: &mut iced::futures::channel::mpsc::Sender<Message>,
     save: StoreSave,
-    job: ReencodedWrite,
     target: &Path,
     expect: SaveExpect,
-) -> Result<StoreWriteEnd, String> {
+    work: impl FnOnce(StoreWrite) -> T + Send + 'static,
+) -> Result<T, String> {
     let deadline = save_deadline(Instant::now());
     let store = StoreWrite {
         ports: save.ports,
@@ -464,7 +475,7 @@ async fn written_by_the_store(
         )
     }));
     let write = Box::pin(crate::io_ports::worker::run_job(move || {
-        let end = store.run(job);
+        let end = work(store);
         drop(ended);
         end
     }));
@@ -514,29 +525,49 @@ fn store_save_ended(
             .store_write_verified(&path);
     }
     let completed = app.handle_document_saved_by(done, Some(asked_by));
-    let next = match after {
+    let next = run_queued(app, &path, after);
+    Task::batch([completed, next])
+}
+
+/// The save queued behind `path`'s write goes on, or is refused with it.
+pub(super) fn run_queued(app: &mut Signex, path: &Path, after: QueuedAfter) -> Task<Message> {
+    match after {
         QueuedAfter::None => Task::none(),
         QueuedAfter::Runs((queued, asked_by), mark) => {
             // Its token is released only once its own job holds one; a path
             // operation registered after it was queued waits for it.
             let before = PathOpId::from_mark(mark);
-            let task = (app.begin_schematic_save_queued(queued, asked_by, before)).unwrap_or_else(
-                |error| {
-                    (app.document_state.document_saves)
-                        .record_failure(path.clone(), format!("{error:#}"));
-                    app.report_save_failure("Failed to save active document", &error);
-                    Task::none()
-                },
-            );
-            (app.document_state.document_saves).queued_handed_over(&path);
+            let begun = begin_again(app, queued, asked_by, Some(before));
+            let task = begun.unwrap_or_else(|error| {
+                (app.document_state.document_saves)
+                    .record_failure(path.to_path_buf(), format!("{error:#}"));
+                app.report_save_failure("Failed to save active document", &error);
+                Task::none()
+            });
+            (app.document_state.document_saves).queued_handed_over(path);
             task
         }
         QueuedAfter::Refused(queued) => {
             refuse_queued(&queued);
             Task::none()
         }
-    };
-    Task::batch([completed, next])
+    }
+}
+
+/// Begin the save of `path` that waited, by the kind of file it is.
+fn begin_again(
+    app: &mut Signex,
+    path: PathBuf,
+    asked_by: Subject,
+    queued_before: Option<PathOpId>,
+) -> Result<Task<Message>> {
+    if is_project_path(&path) {
+        return app.begin_project_save_at(&path, asked_by);
+    }
+    match queued_before {
+        Some(before) => app.begin_schematic_save_queued(path, asked_by, before),
+        None => app.begin_schematic_save_asked(path, asked_by),
+    }
 }
 
 /// The save queued behind a lost or overdue write is refused: said in
@@ -559,7 +590,7 @@ fn run_asked(
     let failed = path.clone();
     let begun = match save_as_from {
         Some(from) => app.begin_sheet_save_as(from, path, asked_by),
-        None => app.begin_schematic_save_asked(path, asked_by),
+        None => begin_again(app, path, asked_by, None),
     };
     begun.unwrap_or_else(|error| {
         (app.document_state.document_saves).record_failure(failed, format!("{error:#}"));

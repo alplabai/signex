@@ -220,7 +220,7 @@ impl Signex {
                                     .map_err(|e| e.to_string());
                             // Parents follow only a project that now lists the
                             // new file: the pair stays consistent on disk.
-                            let disk = if matches!(patched, Ok(EntryPatch::Patched(_))) {
+                            let disk = if matches!(patched, Ok(EntryPatch::Patched(..))) {
                                 let renamed = Renamed {
                                     old: &from,
                                     new_name: &new_name,
@@ -356,7 +356,7 @@ fn handle_save_as_project_patched(app: &mut Signex, done: SaveAsProjectPatched) 
         .finish_save_as_sheet(&to);
     let name = file_label(&to);
     match result {
-        Ok(EntryPatch::Patched(bytes)) => {
+        Ok(EntryPatch::Patched(bytes, read)) => {
             app.repoint_in_memory(project_id, &from, &to, false);
             app.commit_written_parents(
                 &parent_disk,
@@ -372,7 +372,7 @@ fn handle_save_as_project_patched(app: &mut Signex, done: SaveAsProjectPatched) 
                 .map(|p| p.path.clone());
             if let Some(project_file) = project_file {
                 app.document_state
-                    .note_project_bytes_on_disk(&project_file, bytes.to_vec(), true);
+                    .note_project_patched(&project_file, &bytes, read);
                 app.commit_bytes_to_project_git(
                     &project_file,
                     &format!("Save sheet as {name}"),

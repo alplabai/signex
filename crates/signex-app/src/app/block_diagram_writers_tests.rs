@@ -42,6 +42,8 @@ const WRITERS: &[(&str, &str, Cover)] = &[
     ("app/block_diagram/restore.rs", "install_restored_block_diagram",
         Asked(HISTORY, "handle_history_restore_clicked")),
     (HISTORY, "install_reload_outcome", Asked(HISTORY, "handle_history_restore_clicked")),
+        ("app/project_save_as/unsaved.rs", "encode_unlisted",
+            Exempt("Save Project As, which writes the diagram into the copy only")),
 ];
 
 /// The ways a diagram's history moves, its open diagram is changed in place

@@ -801,11 +801,11 @@ fn settle_removed_entry(app: &mut Signex, request: &DeleteRequest, entry: EntryP
         .map(|p| p.path.clone());
     let name = &request.display_name;
     let why = match entry {
-        EntryPatch::Patched(bytes) => {
+        EntryPatch::Patched(bytes, read) => {
             app.prune_removed_entry(&request.dialog, false);
             if let Some(project_file) = project_file {
                 app.document_state
-                    .note_project_bytes_on_disk(&project_file, bytes.to_vec(), true);
+                    .note_project_patched(&project_file, &bytes, read);
                 let other_edits = app.document_state.is_document_dirty(&project_file);
                 crate::diagnostics::log_info(format!(
                     "Deleted {name}; the saved project file no longer lists it{}.",

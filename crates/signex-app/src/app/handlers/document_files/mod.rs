@@ -42,6 +42,9 @@ mod project_open_tests;
 mod project_save;
 #[cfg(test)]
 mod project_save_tests;
+mod project_store_save;
+#[cfg(test)]
+mod project_store_save_tests;
 mod recent;
 mod reload_pause;
 #[cfg(test)]

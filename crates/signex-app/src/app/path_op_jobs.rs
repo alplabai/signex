@@ -245,14 +245,9 @@ pub struct LibraryRenameJob {
 }
 
 impl LibraryRenameJob {
-    pub fn run(self) -> LibraryRenameIo {
-        // Through the port, so a linked project file stays a link (#3829).
-        self.run_with(&LocalSavedProject)
-    }
-
-    /// [`Self::run`] writing the project file through `saved`, so a test can
-    /// fail that write (write-ledger E4 item 8).
-    fn run_with(self, saved: &dyn SavedProjectFile) -> LibraryRenameIo {
+    /// Runs the job; the project file is read and written through `saved`,
+    /// so a linked one stays a link (#3829).
+    pub fn run(self, saved: &dyn SavedProjectFile) -> LibraryRenameIo {
         self.saves.wait();
         match move_file(&self.old, &self.new) {
             Err(RenameIoError::TargetExists) => return LibraryRenameIo::TargetExists,
@@ -284,9 +279,10 @@ pub struct LibraryRollbackJob {
 }
 
 impl LibraryRollbackJob {
-    pub fn run(self) -> (Result<(), String>, Result<(), String>) {
+    /// Runs the job; the project file is read and written through `saved`.
+    pub fn run(self, saved: &dyn SavedProjectFile) -> (Result<(), String>, Result<(), String>) {
         let patch_undo = if self.patched {
-            self.undo_patch()
+            self.undo_patch(saved)
         } else {
             Ok(())
         };
@@ -294,9 +290,8 @@ impl LibraryRollbackJob {
         (patch_undo, moved_back)
     }
 
-    fn undo_patch(&self) -> Result<(), String> {
+    fn undo_patch(&self, saved: &dyn SavedProjectFile) -> Result<(), String> {
         let old_name = self.old.file_name().unwrap_or_default();
-        let saved = &LocalSavedProject;
         let outcome: Result<LibraryRetarget, _> =
             retarget_library_entry_with(saved, &self.project_path, &self.new, old_name);
         outcome.map(|_| ()).map_err(|back| {
@@ -383,7 +378,7 @@ impl DeleteJob {
             }
             Err(refusal) => refusal,
         };
-        let EntryPatch::Patched(_) = &entry else {
+        let EntryPatch::Patched(..) = &entry else {
             return (DeleteIo::NotBinned(refusal), EntryPatch::NotListed);
         };
         let Some((file, _)) = &self.project else {
@@ -392,7 +387,7 @@ impl DeleteJob {
         // The entry is gone from the saved project: put the original bytes
         // back, and when that is impossible say the project is stale. Through
         // the port, so a linked project file stays a link (#3960).
-        let saved: &dyn SavedProjectFile = &LocalSavedProject;
+        let saved: &dyn SavedProjectFile = &LocalSavedProject::default();
         let restored = match &original {
             Some(original) => saved
                 .write_bytes(file, original)

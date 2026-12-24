@@ -10,6 +10,7 @@ use signex_types::schematic::SchematicSheet;
 
 use crate::app::state::ProjectId;
 use crate::app::state::scope::{CaseFold, path_is_under};
+use crate::persist::ContentHash;
 
 /// Identity of one in-flight move or delete. Ids rise in registration order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -488,6 +489,9 @@ pub enum LibraryRenameIo {
 pub struct LibraryRenameDone {
     pub request: LibraryRenameRequest,
     pub io: LibraryRenameIo,
+    /// The hashes of the saved project before and after the worker rewrote
+    /// it; `None` when it did not.
+    pub rewrite: Option<(ContentHash, ContentHash)>,
 }
 
 /// The follow-up worker that undoes a library rename the app could not follow.
@@ -500,6 +504,8 @@ pub struct LibraryRollbackDone {
     /// lists the new path.
     pub patch_undo: Result<(), String>,
     pub moved_back: Result<(), String>,
+    /// As [`LibraryRenameDone::rewrite`].
+    pub rewrite: Option<(ContentHash, ContentHash)>,
 }
 
 // ---- delete -------------------------------------------------------------------

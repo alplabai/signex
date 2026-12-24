@@ -531,7 +531,9 @@ fn handle_disk_conflict_overwrite(app: &mut Signex) -> Task<Message> {
             }
         };
     }
-    let begun = if super::save_async::is_pcb_path(&path) {
+    let begun = if super::project_store_save::is_project_path(&path) {
+        app.begin_project_save_unchecked(&path)
+    } else if super::save_async::is_pcb_path(&path) {
         app.begin_pcb_save_unchecked(path).map(|task| {
             task.unwrap_or_else(|| {
                 crate::diagnostics::log_info(format!(

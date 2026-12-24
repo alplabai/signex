@@ -585,14 +585,9 @@ fn report_write_failure(
 }
 
 fn save_project_at_path(app: &mut Signex, path: &std::path::Path) -> Result<iced::Task<Message>> {
-    let project_id = app
-        .document_state
-        .projects
-        .iter()
-        .find(|p| p.path == path)
-        .map(|p| p.id)
-        .with_context(|| format!("no loaded project at {}", path.display()))?;
-    app.begin_project_save(project_id)
+    // The command's own subject: a save keeps its asking subject.
+    let asked_by = app.subject_of(&app.agent.origin);
+    app.begin_project_save_at(path, asked_by)
 }
 
 fn begin_document_path_save(

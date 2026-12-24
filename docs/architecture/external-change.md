@@ -6,9 +6,9 @@ what the user did not mean.
 This page describes today's code. The decided end state (every write carries
 an expectation, one write ledger, `SaveBarrier` removed) is in
 [write-ledger.md](write-ledger.md) (ADR-0006 port design decision 1). Sheet
-saves already carry one (write-ledger.md, Stage D); it still has to give
-`.snxprj` and History restore an expectation (write-ledger.md B3, B8), and a
-board's Overwrite the version the user was shown (C7).
+and project file saves already carry one (write-ledger.md, Stage D); it still
+has to give History restore an expectation (write-ledger.md B8), and a board's
+Overwrite the version the user was shown (C7).
 
 ## Missing folder (#1828)
 
@@ -96,6 +96,21 @@ file on disk, and only a primitive changed both in the editor and on disk
 stops the save. That stop shows this same card; Overwrite keeps merging the
 siblings and Reload reads the container into a new editor. See
 `library-writes.md`, "Symbol and footprint saves".
+
+## Project files (#2326)
+
+Opening a project records its file's baseline, and a project save expects it.
+A changed file is found before the save creates any pending library, and again
+by the store at the write. The card offers Overwrite (or Re-create) and Cancel;
+nothing reloads a project in place, so its text says to close the project and
+open it again to take the file as it is. The decided Reopen project choice
+(write-ledger.md, B5) is not there yet.
+
+What Signex writes to the file outside a save (a sheet added, renamed or
+deleted, a library rename and its roll-back, a Save As that moves an entry)
+advances the baseline only when the file it patched was the one the project
+knew; a rename of the project's file or folder takes the baseline along. The
+disk poll does not cover the project file: a change is found when it is saved.
 
 ## Boards, bookkeeping and symlinks (#1863, #1865)
 

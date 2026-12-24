@@ -118,7 +118,11 @@ fn a_new_sheet_the_saved_project_already_lists_is_followed_with_a_warning() {
     let warning = "Added Patched.snxsch: the saved project file was patched by a write";
     let before = crate::diagnostics::logged_count(warning);
 
-    land_new_sheet(&mut app, fresh, EntryPatch::Patched(Default::default()));
+    land_new_sheet(
+        &mut app,
+        fresh,
+        EntryPatch::Patched(Default::default(), crate::persist::ContentHash::of(b"")),
+    );
 
     assert_eq!(listed(&app), ["top.snxsch", "Patched.snxsch"]);
     assert!(!app.document_state.is_document_dirty(&project));
@@ -138,7 +142,11 @@ fn a_patched_project_file_held_meanwhile_is_not_committed() {
         app.document_state.projects[0].data.enable_git = true;
         let fresh = dir.path().join("Patched.snxsch");
         std::fs::write(&fresh, b"x").unwrap();
-        land_new_sheet(&mut app, fresh, EntryPatch::Patched(Default::default()));
+        land_new_sheet(
+            &mut app,
+            fresh,
+            EntryPatch::Patched(Default::default(), crate::persist::ContentHash::of(b"")),
+        );
         // Queued commits are drained into a task at once; the key stays.
         let key = (dir.path().to_path_buf(), PathBuf::from("ProjectA.snxprj"));
         app.document_state.inflight_git_commits.contains(&key)

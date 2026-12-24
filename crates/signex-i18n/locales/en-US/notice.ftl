@@ -52,6 +52,8 @@ notice-library-read-only-detail = The library "{ $library }" ships with { -brand
 notice-library-history-missing-detail = The library "{ $library }" is open read-only because its Git history is missing. Close it and open it again to re-init its history, or restore its .git folder.
 # A save found its file changed outside the app. $name is the file name.
 notice-disk-changed = { $name } changed on disk since it was opened or last saved. Saving now would discard that change.
+# The same for a project file, which has no Reload from disk.
+notice-disk-changed-project = { $name } changed on disk since the project was opened or last saved. Saving now would discard that change. To take the file as it is now, close the project and open it again.
 # What each choice of that card does, shown beside the choice's button label
 # ("Save As…", "Overwrite", "Reload from disk"). Lower case: each one
 # continues the label.
