@@ -9,10 +9,10 @@
 use std::sync::Arc;
 
 use signex_io::{
-    ContentHash, DocumentStore, DocumentWrite, EffectScope, Expect, ReadOutcome, Reply,
-    StoreCapabilities, StoreKey, VersionToken, WriteOutcome,
+    ContentHash, DocumentStore, DocumentWrite, EffectScope, Expect, Failure, FolderOutcome,
+    ReadOutcome, Reply, StoreCapabilities, StoreKey, VersionToken, WriteOutcome,
 };
-use signex_io_platform_fs::{ConfineError, Landing, Links};
+use signex_io_platform_fs::{ConfineError, Landing, Links, PlaceKind};
 
 use crate::ScopedFs;
 use crate::scoped_fs::failure_of;
@@ -37,6 +37,21 @@ impl NativeDocumentStore {
         scoped
             .root()
             .read(scoped.path(), MAX_DOCUMENT_BYTES)
+            .map_err(failure_of)
+    }
+
+    /// Makes the one folder `folder` when the folder above it is there.
+    fn make_folder_now(&self, scope: &EffectScope, folder: &StoreKey) -> FolderOutcome {
+        let scoped = self.fs.for_write(scope, folder)?;
+        let above = scoped.path().parent().ok_or(Failure::UnsupportedKey)?;
+        // Checked first: `create_folders` makes every missing folder.
+        match scoped.root().probe(above).map_err(failure_of)?.kind {
+            PlaceKind::Folder => {}
+            _ => return Err(Failure::MissingParentDir),
+        }
+        scoped
+            .root()
+            .create_folders(scoped.path())
             .map_err(failure_of)
     }
 
@@ -109,5 +124,9 @@ impl DocumentStore for NativeDocumentStore {
 
     fn read(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ReadOutcome>) {
         reply.send(self.read_now(scope, &key));
+    }
+
+    fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<FolderOutcome>) {
+        reply.send(self.make_folder_now(scope, &folder));
     }
 }

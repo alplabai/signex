@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, DocumentStore, DocumentWrite, EffectScope,
-    JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader, JournalSink,
-    ProbeOutcome, ReadOutcome, Reply, StoreKey, StoreRoots, Unsupported, WriteOutcome,
+    FolderOutcome, JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader,
+    JournalSink, ProbeOutcome, ReadOutcome, Reply, StoreKey, StoreRoots, Unsupported, WriteOutcome,
 };
 
 use super::admission::{Admitted, BindCompletion, BindHolder, Purpose, effect_refusal};
@@ -42,6 +42,9 @@ pub(crate) enum Effect {
     WriteDocument(DocumentWrite),
     /// Read the whole document at a key.
     ReadDocument(StoreKey),
+    /// Make the one folder a document's first save writes into, when the
+    /// folder above it is there.
+    MakeDocumentFolder(StoreKey),
     /// Land one output file.
     WriteArtifact(ArtifactWrite),
     /// Make an output folder and the missing folders above it.
@@ -77,6 +80,8 @@ pub(crate) enum EffectResult {
     WriteDocument(WriteOutcome),
     /// A document read's bytes, or why the store could not read them.
     ReadDocument(ReadOutcome),
+    /// A document's folder made or there already, or why not.
+    FolderMade(FolderOutcome),
     /// An output written or its folder made, or why not.
     ArtifactWritten(ArtifactOutcome),
     /// An output place's placement, or why it cannot be named.
@@ -268,7 +273,9 @@ impl Effect {
     /// The capability group an effect of this kind needs (ADR-0008 D7).
     pub(crate) const fn needs(&self) -> Capability {
         match *self {
-            Self::WriteDocument(_) | Self::AppendJournal(_) => Capability::Save,
+            Self::WriteDocument(_) | Self::MakeDocumentFolder(_) | Self::AppendJournal(_) => {
+                Capability::Save
+            }
             Self::WriteArtifact(_) | Self::MakeArtifactFolder(_) => Capability::Export,
             // A read; holding a folder open reads and writes nothing.
             Self::ReadDocument(_)
@@ -296,6 +303,7 @@ impl Effect {
             Self::ReadJournal(_) => Purpose::JournalRead,
             Self::WriteDocument(_)
             | Self::ReadDocument(_)
+            | Self::MakeDocumentFolder(_)
             | Self::WriteArtifact(_)
             | Self::MakeArtifactFolder(_)
             | Self::ProbeArtifact(_) => Purpose::Command,
@@ -312,6 +320,7 @@ impl Effect {
             Self::AppendJournal(append) => vec![&append.project],
             Self::ReadJournal(read) => vec![&read.project],
             Self::ReadDocument(key)
+            | Self::MakeDocumentFolder(key)
             | Self::MakeArtifactFolder(key)
             | Self::ProbeArtifact(key)
             | Self::ReleaseRoot(key) => vec![key],
@@ -370,6 +379,11 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             ports
                 .document_store
                 .read(scope, key, reply.map(EffectResult::ReadDocument));
+        }
+        Effect::MakeDocumentFolder(folder) => {
+            ports
+                .document_store
+                .make_folder(scope, folder, reply.map(EffectResult::FolderMade));
         }
         Effect::WriteArtifact(write) => match &ports.artifact_sink {
             Some(sink) => sink.write(scope, write, reply.map(EffectResult::ArtifactWritten)),

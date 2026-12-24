@@ -342,6 +342,51 @@ fn a_document_write_lands_when_its_expectation_holds() {
     assert_eq!(on_disk, b"two");
 }
 
+/// The first save of a notebook makes `notebook/`; made again it is kept
+/// with what it holds.
+#[test]
+fn a_documents_folder_is_made_once_and_kept() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let store = store_for(dir.path());
+    let scope = scope_for(dir.path());
+    let make = |names: &[&str]| {
+        let key = key_in(dir.path(), names);
+        answer(|reply| store.make_folder(&scope, key, reply)).expect("the store answers")
+    };
+
+    assert_eq!(make(&["notebook"]), Ok(()));
+    std::fs::write(dir.path().join("notebook/a.typ"), b"kept").expect("a file");
+    assert_eq!(make(&["notebook"]), Ok(()));
+    let kept = std::fs::read(dir.path().join("notebook/a.typ")).expect("the file reads");
+    assert_eq!(kept, b"kept");
+    assert_eq!(make(&["notebook", "generated"]), Ok(()));
+    assert!(dir.path().join("notebook/generated").is_dir());
+}
+
+/// Only the one folder is made: a missing folder above it, the project's
+/// own included, is said, not made again.
+#[test]
+fn a_documents_folder_is_not_made_when_the_folder_above_is_missing() {
+    let base = tempfile::tempdir().expect("a temp folder");
+    let project = base.path().join("project");
+    std::fs::create_dir(&project).expect("the folder is made");
+    let store = store_for(&project);
+    let scope = scope_for(&project);
+    let make = |names: &[&str]| {
+        let key = key_in(&project, names);
+        answer(|reply| store.make_folder(&scope, key, reply)).expect("the store answers")
+    };
+
+    assert_eq!(
+        make(&["notebook", "generated"]),
+        Err(Failure::MissingParentDir)
+    );
+    assert!(!project.join("notebook").exists());
+    std::fs::remove_dir(&project).expect("the project folder goes");
+    assert_eq!(make(&["notebook"]), Err(Failure::MissingParentDir));
+    assert!(!project.exists());
+}
+
 /// `Absent` writes a new document, and never replaces one already there:
 /// that answers as a failed expectation with what is there.
 #[test]

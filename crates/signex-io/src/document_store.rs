@@ -12,6 +12,10 @@ use crate::{EffectScope, Expect, Failure, Reply, StoreKey, WriteOutcome};
 /// there).
 pub type ReadOutcome = Result<Vec<u8>, Failure>;
 
+/// What making a document's folder completed with. A folder that is already
+/// there is `Ok`.
+pub type FolderOutcome = Result<(), Failure>;
+
 /// One whole-document write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocumentWrite {
@@ -54,6 +58,15 @@ pub trait DocumentStore: Send + Sync {
 
     /// Read the whole document at `key`, within `scope`'s read confine.
     fn read(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ReadOutcome>);
+
+    /// Make the one folder at `folder`, within `scope`, for a document's
+    /// first save (`notebook/` in a project). The folder above it must be
+    /// there: a store never makes a missing project folder again and
+    /// answers `Failure::MissingParentDir`. A store that has no folders to
+    /// make keeps this answer.
+    fn make_folder(&self, _scope: &EffectScope, _folder: StoreKey, reply: Reply<FolderOutcome>) {
+        reply.send(Err(Failure::Io("this store makes no folders".into())));
+    }
 }
 
 #[cfg(test)]

@@ -76,6 +76,15 @@ impl DocumentStore for Watched {
         self.watch.reads.fetch_add(1, Ordering::SeqCst);
         self.inner.read(scope, key, reply);
     }
+
+    fn make_folder(
+        &self,
+        scope: &EffectScope,
+        folder: StoreKey,
+        reply: Reply<signex_io::FolderOutcome>,
+    ) {
+        self.inner.make_folder(scope, folder, reply);
+    }
 }
 
 /// A project in a folder of its own with its sheet `a.snxsch` open and
