@@ -61,7 +61,8 @@ pub(super) struct Entity {
 ///
 /// A face's points are scaled to mm by the length unit of the context of
 /// the shape representation that reaches it (`units`); a face none reaches
-/// takes the file's one declared unit, and a file without one is in mm.
+/// takes the one unit of the contexts that hold faces (or, when none does,
+/// of the file), and a file without one is in mm.
 pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
     let data = extract_data_section(source).ok_or(ParseError::DataSectionMissing)?;
     let entities = parse_entities(data)?;
@@ -302,7 +303,8 @@ fn extract_data_section(source: &str) -> Option<&str> {
 }
 
 /// How many ADVANCED_FACEs of `source` no shape representation over a
-/// context with a length unit reaches; those take the file's one unit.
+/// context with a length unit reaches. Public for measuring how many real
+/// files have such faces; the reader itself does not call it.
 pub fn unreached_face_count(source: &str) -> Result<usize, ParseError> {
     let data = extract_data_section(source).ok_or(ParseError::DataSectionMissing)?;
     Ok(super::units::unreached_face_count(&parse_entities(data)?))
