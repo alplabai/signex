@@ -657,8 +657,10 @@ and other SI or converted lengths), so a model written in inches or metres is
 drawn, and measured for the DRC height check, at its true size. A model whose
 parts use different units has each part read in its own unit. A face that no
 part of the file places in a unit takes the unit of the parts; if they use
-different units, the file is not read. Only a file that declares no length
-unit at all is read as mm. A file is also not read when it gives one face in
+different units, the file is not read. A part whose unit is unknown (its
+context is missing or names no length unit) takes the file's unit only when
+every unit the file declares is the same; otherwise the file is not read.
+Only a file that declares no length unit at all is read as mm. A file is also not read when it gives one face in
 two different units, uses a length unit Signex cannot read (the Messages panel
 names it), declares more than 64 different length units, or has a point too
 large to hold once converted to mm. Like any

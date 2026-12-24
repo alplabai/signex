@@ -1,8 +1,9 @@
 //! The length unit of each face: a face is in the unit of the geometric
 //! representation context of the shape representation that holds it. A face
 //! no representation reaches takes the one unit of the contexts that hold
-//! faces, or, when none does, the one the file declares; a file that declares
-//! none is in mm.
+//! faces, or, when none does, the one the file declares. A face only under
+//! representations whose context is missing or has no length unit takes the
+//! one unit the file declares. A file that declares none is in mm.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -89,7 +90,7 @@ pub(super) fn factors_and_visits(
         return Ok((HashMap::new(), 0));
     }
     refuse_too_many_units(entities, &contexts)?;
-    let groups = groups(entities, &contexts);
+    let (groups, unknown_unit_items) = groups(entities, &contexts);
     let mut visits = 0;
     let mut found: HashMap<u32, (f64, &str)> = HashMap::new();
     // The groups that hold faces, all readable and each a different factor.
@@ -118,16 +119,17 @@ pub(super) fn factors_and_visits(
         }
     }
     let mut out: HashMap<u32, f64> = found.into_iter().map(|(f, (mm, _))| (f, mm)).collect();
-    let mut file_mm = None;
+    add_file_unit_faces(entities, &contexts, &unknown_unit_items, &mut out, &mut visits)?;
+    let mut stray_mm = None;
     for face in faces {
         if out.contains_key(&face) {
             continue;
         }
-        let mm = match file_mm {
+        let mm = match stray_mm {
             Some(mm) => mm,
             None => {
                 let line = line_of(entities, face);
-                *file_mm.insert(unreached_factor(&holding, &contexts, line)?)
+                *stray_mm.insert(unreached_factor(&holding, &contexts, line)?)
             }
         };
         out.insert(face, mm);
@@ -135,11 +137,35 @@ pub(super) fn factors_and_visits(
     Ok((out, visits))
 }
 
+/// Gives each face under `items` (of representations of unknown unit) that
+/// has no unit yet the file's unit; a face with a known unit keeps it.
+fn add_file_unit_faces(
+    entities: &BTreeMap<u32, Entity>,
+    contexts: &BTreeMap<u32, LengthUnit>,
+    items: &[u32],
+    out: &mut HashMap<u32, f64>,
+    visits: &mut usize,
+) -> Result<(), ParseError> {
+    let mut file_mm = None;
+    for (face, line) in faces_under(entities, items, visits) {
+        if out.contains_key(&face) {
+            continue;
+        }
+        let mm = match file_mm {
+            Some(mm) => mm,
+            None => *file_mm.insert(file_factor(contexts, line)?),
+        };
+        out.insert(face, mm);
+    }
+    Ok(())
+}
+
 /// How many ADVANCED_FACEs no representation over a context with a length
 /// unit reaches.
 pub(super) fn unreached_face_count(entities: &BTreeMap<u32, Entity>) -> usize {
     let contexts = context_units(entities);
     let items: Vec<u32> = groups(entities, &contexts)
+        .0
         .into_iter()
         .flat_map(|g| g.items)
         .collect();
@@ -225,9 +251,10 @@ fn same_unit(a: &LengthUnit, b: &LengthUnit) -> bool {
     }
 }
 
-/// The factor of a face no representation reaches in a file where no
-/// context holds a face: the first declared length unit's, when every
-/// declared one is readable and the same.
+/// The file's factor, for a face no representation reaches in a file where
+/// no context holds a face, or one only under representations of unknown
+/// unit: the first declared length unit's, when every declared one is
+/// readable and the same.
 fn file_factor(contexts: &BTreeMap<u32, LengthUnit>, line: usize) -> Result<f64, ParseError> {
     let mut first: Option<(&LengthUnit, f64)> = None;
     for unit in contexts.values() {
@@ -254,9 +281,14 @@ fn file_factor(contexts: &BTreeMap<u32, LengthUnit>, line: usize) -> Result<f64,
 
 /// The items of every shape representation over a context with a length
 /// unit, one group per distinct factor (an unreadable unit per name), in
-/// the order of their first representation.
-fn groups(entities: &BTreeMap<u32, Entity>, contexts: &BTreeMap<u32, LengthUnit>) -> Vec<Group> {
+/// the order of their first representation; and the items of every one
+/// whose context is missing or has no length unit.
+fn groups(
+    entities: &BTreeMap<u32, Entity>,
+    contexts: &BTreeMap<u32, LengthUnit>,
+) -> (Vec<Group>, Vec<u32>) {
     let mut groups: Vec<Group> = Vec::new();
+    let mut unknown_unit_items: Vec<u32> = Vec::new();
     let mut of_context: HashMap<u32, usize> = HashMap::new();
     for entity in entities.values() {
         let Some(refs) = representation_refs(entity) else {
@@ -266,6 +298,7 @@ fn groups(entities: &BTreeMap<u32, Entity>, contexts: &BTreeMap<u32, LengthUnit>
             continue;
         };
         let Some(unit) = contexts.get(context) else {
+            unknown_unit_items.extend_from_slice(items);
             continue;
         };
         let index = *of_context.entry(*context).or_insert_with(|| {
@@ -281,7 +314,7 @@ fn groups(entities: &BTreeMap<u32, Entity>, contexts: &BTreeMap<u32, LengthUnit>
         });
         groups[index].items.extend_from_slice(items);
     }
-    groups
+    (groups, unknown_unit_items)
 }
 
 /// The refs of `entity` when it is a shape representation, its context

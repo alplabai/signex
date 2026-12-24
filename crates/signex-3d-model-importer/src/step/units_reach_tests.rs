@@ -111,6 +111,88 @@ fn an_unreached_face_in_a_file_whose_units_differ_is_refused() {
     assert!(text.contains("(millimetre and INCH)"), "{text}");
 }
 
+/// The inch rectangle part at x = 10 mm, its context `#11000` declaring no
+/// length unit.
+fn inch_part_without_length_unit() -> String {
+    replaced(
+        &rectangle_part(10_000, 10.0, INCH),
+        "GLOBAL_UNIT_ASSIGNED_CONTEXT((#11001,#11002,#11003))",
+        "GLOBAL_UNIT_ASSIGNED_CONTEXT((#11002,#11003))",
+    )
+}
+
+/// The largest coordinate along `d` of what `src` reads as, mm.
+fn max_along(src: &str, d: usize) -> f64 {
+    let pts = points(&parse_to_meshes(src).expect("read"));
+    pts.iter().map(|p| p[d]).fold(f64::MIN, f64::max)
+}
+
+#[test]
+fn a_face_under_a_context_without_a_length_unit_takes_the_file_unit_only_when_units_agree() {
+    // An inch declared beside an mm part: the units differ.
+    let mm_part = rectangle_part(0, 0.0, MM);
+    let inch = context(20_000, INCH);
+    let src = format!(
+        "DATA;\n{mm_part}{}{inch}ENDSEC;\n",
+        inch_part_without_length_unit()
+    );
+    let text = refusal(&src);
+    assert!(text.contains("no shape representation reaches"), "{text}");
+    assert!(text.contains("(millimetre and INCH)"), "{text}");
+    // Beside the inch box, every declared unit is the inch.
+    let part = inch_part_without_length_unit();
+    let box_src = box_parts(25.4, SOLID, &context(1000, INCH));
+    let src = box_src.replace("ENDSEC;", &format!("{part}ENDSEC;"));
+    let max_x = max_along(&src, 0);
+    assert!((max_x - 11.0).abs() < 1e-3, "inch part right edge {max_x}");
+    let max_z = max_along(&src, 2);
+    assert!((max_z - 3.0).abs() < 1e-4, "box top {max_z}");
+}
+
+/// Reached over `#1000` in inches and over the missing `#99999`, beside an
+/// unused mm context.
+#[test]
+fn a_face_reached_in_a_known_unit_and_over_a_missing_context_takes_the_known_unit() {
+    let rest = format!(
+        "{}{}#51 = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#41),#99999);\n",
+        context(1000, INCH),
+        context(2000, MM)
+    );
+    let src = box_parts(25.4, SOLID, &rest);
+    assert_box_reads(&src, "inch and a missing context");
+}
+
+#[test]
+fn a_stray_face_beside_a_representation_of_unknown_unit_takes_the_holding_unit() {
+    let (stray, _) = faces(
+        500,
+        &corners([20.0, 0.0, 0.0], [1.0, 2.0, 0.0]),
+        &BOX_FACES[..1],
+        INCH,
+    );
+    // Every unit the inch: the box, a part over a missing context, the stray.
+    let lost = replaced(
+        &rectangle_part(10_000, 10.0, INCH),
+        ",#11000);",
+        ",#99999);",
+    );
+    let src = box_parts(25.4, SOLID, &format!("{stray}{lost}{}", context(1000, INCH)));
+    let pts = points(&parse_to_meshes(&src).expect("read"));
+    assert!(pts.iter().any(|p| (p[0] - 11.0).abs() < 1e-3), "{pts:?}");
+    assert!((max_along(&src, 0) - 21.0).abs() < 1e-3, "stray face edge");
+    assert!((max_along(&src, 2) - 3.0).abs() < 1e-4, "box top");
+    // An unused mm context, and the box also reached over `#99999`: the
+    // stray face still takes the inch of the context that holds faces.
+    let rest = format!(
+        "{stray}{}{}#51 = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#41),#99999);\n",
+        context(1000, INCH),
+        context(2000, MM)
+    );
+    let src = box_parts(25.4, SOLID, &rest);
+    assert!((max_along(&src, 0) - 21.0).abs() < 1e-3, "stray face edge");
+    assert!((max_along(&src, 2) - 3.0).abs() < 1e-4, "box top");
+}
+
 #[test]
 fn a_comment_inside_si_unit_is_read() {
     let file = box_file(CM);
