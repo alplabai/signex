@@ -1,14 +1,17 @@
 //! The length unit of each face: a face is in the unit of the geometric
-//! representation context of the shape representation that holds it. Faces
-//! no representation reaches, and files without units, are in mm.
+//! representation context of the shape representation that holds it. A face
+//! no representation reaches takes the one length unit the file's contexts
+//! declare; a file that declares none is in mm.
 
-use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::p21::{Entity, ParseError, parse_refs};
 
 /// How deep a conversion based unit may refer to further units.
 const MAX_UNIT_DEPTH: usize = 4;
+
+/// Two factors closer than this, relative to the larger, are one unit.
+const SAME_FACTOR: f64 = 1e-5;
 
 /// mm per metre with each SI prefix (`$` is none).
 const SI_PREFIXES: [(&str, f64); 17] = [
@@ -31,6 +34,22 @@ const SI_PREFIXES: [(&str, f64); 17] = [
     (".ATTO.", 1e-15),
 ];
 
+/// Records the face walk follows down to ADVANCED_FACEs.
+const FACE_CONTAINERS: [&str; 12] = [
+    "MANIFOLD_SOLID_BREP",
+    "BREP_WITH_VOIDS",
+    "FACETED_BREP",
+    "CLOSED_SHELL",
+    "OPEN_SHELL",
+    "ORIENTED_CLOSED_SHELL",
+    "ORIENTED_OPEN_SHELL",
+    "ORIENTED_FACE",
+    "SHELL_BASED_SURFACE_MODEL",
+    "FACE_BASED_SURFACE_MODEL",
+    "CONNECTED_FACE_SET",
+    "CONNECTED_FACE_SUB_SET",
+];
+
 /// A length unit: its name and mm per unit, `None` when it cannot be read.
 #[derive(Clone, Debug)]
 struct LengthUnit {
@@ -38,59 +57,89 @@ struct LengthUnit {
     mm: Option<f64>,
 }
 
-/// mm per unit for each face a shape representation reaches, by face id.
-/// An error when one face is reached in two units, or in a unit that
-/// cannot be read.
+/// The items of every representation over a context in one unit, walked
+/// together; `line` is the first such representation's.
+struct Group {
+    unit: LengthUnit,
+    line: usize,
+    items: Vec<u32>,
+}
+
+/// mm per unit of each face in `faces`. An error when one face is reached
+/// in two units or in one that cannot be read, or when a face no
+/// representation reaches has no single unit to take.
 pub(super) fn face_length_factors(
     entities: &BTreeMap<u32, Entity>,
+    faces: impl IntoIterator<Item = u32>,
 ) -> Result<HashMap<u32, f64>, ParseError> {
+    factors_and_visits(entities, faces).map(|(factors, _)| factors)
+}
+
+/// [`face_length_factors`], and how many entities the face walk visited.
+pub(super) fn factors_and_visits(
+    entities: &BTreeMap<u32, Entity>,
+    faces: impl IntoIterator<Item = u32>,
+) -> Result<(HashMap<u32, f64>, usize), ParseError> {
     let contexts = context_units(entities);
     if contexts.is_empty() {
-        return Ok(HashMap::new());
+        return Ok((HashMap::new(), 0));
     }
-    let mut found: BTreeMap<u32, (f64, String)> = BTreeMap::new();
-    for entity in entities.values() {
-        let Some(refs) = representation_refs(entity) else {
-            continue;
-        };
-        let Some((context, items)) = refs.split_last() else {
-            continue;
-        };
-        let Some(unit) = contexts.get(context) else {
-            continue;
-        };
-        let faces = faces_under(entities, items);
-        if faces.is_empty() {
+    let groups = groups(entities, &contexts);
+    let mut visits = 0;
+    let mut found: HashMap<u32, (f64, &str)> = HashMap::new();
+    for group in &groups {
+        let reached = faces_under(entities, &group.items, &mut visits);
+        if reached.is_empty() {
             continue;
         }
-        let Some(mm) = unit.mm else {
+        let Some(mm) = group.unit.mm else {
             return Err(ParseError::UnknownLengthUnit {
-                line: entity.line,
-                name: unit.name.clone(),
+                line: group.line,
+                name: group.unit.name.clone(),
             });
         };
-        for (face, line) in faces {
-            match found.entry(face) {
-                Entry::Vacant(slot) => {
-                    slot.insert((mm, unit.name.clone()));
-                }
-                Entry::Occupied(slot) => {
-                    let (first_mm, first) = slot.get();
-                    if !same_factor(*first_mm, mm) {
-                        return Err(ParseError::LengthUnitsDisagree {
-                            line,
-                            first: first.clone(),
-                            second: unit.name.clone(),
-                        });
-                    }
-                }
+        for (face, line) in reached {
+            // Groups differ in factor, so a face in two of them is refused.
+            if let Some((_, first)) = found.insert(face, (mm, group.unit.name.as_str())) {
+                return Err(ParseError::LengthUnitsDisagree {
+                    line,
+                    first: first.to_owned(),
+                    second: group.unit.name.clone(),
+                });
             }
         }
     }
-    Ok(found
+    let mut out: HashMap<u32, f64> = found.into_iter().map(|(f, (mm, _))| (f, mm)).collect();
+    let mut file_mm = None;
+    for face in faces {
+        if out.contains_key(&face) {
+            continue;
+        }
+        let mm = match file_mm {
+            Some(mm) => mm,
+            None => *file_mm.insert(file_factor(&contexts, line_of(entities, face))?),
+        };
+        out.insert(face, mm);
+    }
+    Ok((out, visits))
+}
+
+/// How many ADVANCED_FACEs no representation over a context with a length
+/// unit reaches.
+pub(super) fn unreached_face_count(entities: &BTreeMap<u32, Entity>) -> usize {
+    let contexts = context_units(entities);
+    let items: Vec<u32> = groups(entities, &contexts)
         .into_iter()
-        .map(|(face, (mm, _))| (face, mm))
-        .collect())
+        .flat_map(|g| g.items)
+        .collect();
+    let reached: HashSet<u32> = faces_under(entities, &items, &mut 0)
+        .into_iter()
+        .map(|(face, _)| face)
+        .collect();
+    entities
+        .iter()
+        .filter(|(id, e)| e.kind == "ADVANCED_FACE" && !reached.contains(*id))
+        .count()
 }
 
 /// `points` (in a unit of `mm` mm) in mm; `None` when one leaves the f32
@@ -109,7 +158,73 @@ pub(super) fn points_in_mm(points: Vec<[f32; 3]>, mm: f64) -> Option<Vec<[f32; 3
 }
 
 fn same_factor(a: f64, b: f64) -> bool {
-    (a - b).abs() <= 1e-9 * a.abs().max(b.abs())
+    (a - b).abs() <= SAME_FACTOR * a.abs().max(b.abs())
+}
+
+fn line_of(entities: &BTreeMap<u32, Entity>, id: u32) -> usize {
+    entities.get(&id).map_or(1, |e| e.line)
+}
+
+/// The factor of a face no representation reaches: the first declared
+/// length unit's, when every declared one is readable and the same.
+fn file_factor(contexts: &BTreeMap<u32, LengthUnit>, line: usize) -> Result<f64, ParseError> {
+    let mut first: Option<(&LengthUnit, f64)> = None;
+    for unit in contexts.values() {
+        let Some(mm) = unit.mm else {
+            return Err(ParseError::UnknownLengthUnit {
+                line,
+                name: unit.name.clone(),
+            });
+        };
+        match first {
+            None => first = Some((unit, mm)),
+            Some((f, f_mm)) if !same_factor(f_mm, mm) => {
+                return Err(ParseError::UnreachedFaceUnitsDiffer {
+                    line,
+                    first: f.name.clone(),
+                    second: unit.name.clone(),
+                });
+            }
+            Some(_) => {}
+        }
+    }
+    Ok(first.map_or(1.0, |(_, mm)| mm))
+}
+
+/// The items of every shape representation over a context with a length
+/// unit, one group per distinct factor (an unreadable unit per name), in
+/// the order of their first representation.
+fn groups(entities: &BTreeMap<u32, Entity>, contexts: &BTreeMap<u32, LengthUnit>) -> Vec<Group> {
+    let mut groups: Vec<Group> = Vec::new();
+    let mut of_context: HashMap<u32, usize> = HashMap::new();
+    for entity in entities.values() {
+        let Some(refs) = representation_refs(entity) else {
+            continue;
+        };
+        let Some((context, items)) = refs.split_last() else {
+            continue;
+        };
+        let Some(unit) = contexts.get(context) else {
+            continue;
+        };
+        let index = *of_context.entry(*context).or_insert_with(|| {
+            let same = groups.iter().position(|g| match (g.unit.mm, unit.mm) {
+                (Some(a), Some(b)) => same_factor(a, b),
+                (None, None) => g.unit.name == unit.name,
+                _ => false,
+            });
+            same.unwrap_or_else(|| {
+                groups.push(Group {
+                    unit: unit.clone(),
+                    line: entity.line,
+                    items: Vec::new(),
+                });
+                groups.len() - 1
+            })
+        });
+        groups[index].items.extend_from_slice(items);
+    }
+    groups
 }
 
 /// The refs of `entity` when it is a shape representation, its context
@@ -146,9 +261,9 @@ fn is_shape_representation(kind: &str) -> bool {
         && !kind.eq_ignore_ascii_case("CONTEXT_DEPENDENT_SHAPE_REPRESENTATION")
 }
 
-/// The length unit of every context that assigns one, by context id.
-fn context_units(entities: &BTreeMap<u32, Entity>) -> HashMap<u32, LengthUnit> {
-    let mut out = HashMap::new();
+/// The length unit of every context that declares one, by context id.
+fn context_units(entities: &BTreeMap<u32, Entity>) -> BTreeMap<u32, LengthUnit> {
+    let mut out = BTreeMap::new();
     for (&id, entity) in entities {
         if !entity.kind.is_empty() {
             continue;
@@ -157,21 +272,38 @@ fn context_units(entities: &BTreeMap<u32, Entity>) -> HashMap<u32, LengthUnit> {
         let Some(assigned) = part(&parts, "GLOBAL_UNIT_ASSIGNED_CONTEXT") else {
             continue;
         };
-        let length = parse_refs(assigned)
-            .into_iter()
-            .find(|r| is_length_unit(entities, *r));
-        if let Some(length) = length {
-            out.insert(id, length_unit(entities, length, 0));
+        if let Some(unit) = context_length_unit(entities, &parse_refs(assigned)) {
+            out.insert(id, unit);
         }
     }
     out
 }
 
-fn is_length_unit(entities: &BTreeMap<u32, Entity>, id: u32) -> bool {
-    entities
-        .get(&id)
-        .filter(|e| e.kind.is_empty())
-        .is_some_and(|e| part(&complex_parts(&e.params), "LENGTH_UNIT").is_some())
+/// The length unit among a context's `units`: one with a `LENGTH_UNIT`
+/// record, else a metre without one (unreadable), else a ref to nothing
+/// (unreadable: it may be the length unit).
+fn context_length_unit(entities: &BTreeMap<u32, Entity>, units: &[u32]) -> Option<LengthUnit> {
+    let unreadable = |name: String| Some(LengthUnit { name, mm: None });
+    if let Some(&id) = units.iter().find(|&&r| {
+        entities
+            .get(&r)
+            .is_some_and(|e| part(&records(e), "LENGTH_UNIT").is_some())
+    }) {
+        return Some(length_unit(entities, id, 0));
+    }
+    for id in units {
+        let Some(entity) = entities.get(id) else {
+            continue;
+        };
+        let records = records(entity);
+        if let Some(si) = part(&records, "SI_UNIT")
+            && si_length_unit(si).mm.is_some()
+        {
+            return unreadable(format!("#{id} (a metre without LENGTH_UNIT)"));
+        }
+    }
+    let missing = units.iter().find(|&&r| !entities.contains_key(&r))?;
+    unreadable(format!("#{missing} (not in the file)"))
 }
 
 /// The records of `entity`: a complex instance's, or its own kind and
@@ -196,7 +328,7 @@ fn length_unit(entities: &BTreeMap<u32, Entity>, id: u32, depth: usize) -> Lengt
         return si_length_unit(si);
     }
     let Some(conversion) = part(&records, "CONVERSION_BASED_UNIT") else {
-        return unknown(format!("#{id}"));
+        return unknown(unit_kind(&records).unwrap_or_else(|| format!("#{id}")));
     };
     let args = split_args(conversion);
     let name = args
@@ -218,6 +350,20 @@ fn length_unit(entities: &BTreeMap<u32, Entity>, id: u32, depth: usize) -> Lengt
         .map(|b| value * b)
         .filter(|f| f.is_finite() && *f > 0.0);
     LengthUnit { name, mm }
+}
+
+/// The kind of a unit this reader does not read, such as
+/// `CONTEXT_DEPENDENT_UNIT('BOLT')`.
+fn unit_kind(records: &[(&str, &str)]) -> Option<String> {
+    let (kind, args) = records.iter().find(|(name, _)| {
+        !name.eq_ignore_ascii_case("LENGTH_UNIT") && !name.eq_ignore_ascii_case("NAMED_UNIT")
+    })?;
+    let first = split_args(args).first().map_or("", |a| a.trim());
+    Some(if first.starts_with('\'') {
+        format!("{kind}({first})")
+    } else {
+        (*kind).to_owned()
+    })
 }
 
 /// The value and unit of a length measure with unit:
@@ -274,9 +420,14 @@ fn measure_value(written: &str) -> Option<f64> {
         .filter(|v| v.is_finite() && *v > 0.0)
 }
 
-/// Every ADVANCED_FACE under `items`, through solids, shells and oriented
-/// faces, with its line.
-fn faces_under(entities: &BTreeMap<u32, Entity>, items: &[u32]) -> Vec<(u32, usize)> {
+/// Every ADVANCED_FACE under `items`, through solids, shells, face sets and
+/// oriented faces (simple or complex), with its line. Each entity is
+/// visited once; `visits` counts them.
+fn faces_under(
+    entities: &BTreeMap<u32, Entity>,
+    items: &[u32],
+    visits: &mut usize,
+) -> Vec<(u32, usize)> {
     let mut visited = HashSet::new();
     let mut stack = items.to_vec();
     let mut faces = Vec::new();
@@ -284,21 +435,17 @@ fn faces_under(entities: &BTreeMap<u32, Entity>, items: &[u32]) -> Vec<(u32, usi
         if !visited.insert(id) {
             continue;
         }
+        *visits += 1;
         let Some(entity) = entities.get(&id) else {
             continue;
         };
-        match entity.kind.as_str() {
-            "ADVANCED_FACE" => faces.push((id, entity.line)),
-            "MANIFOLD_SOLID_BREP"
-            | "BREP_WITH_VOIDS"
-            | "FACETED_BREP"
-            | "CLOSED_SHELL"
-            | "OPEN_SHELL"
-            | "ORIENTED_CLOSED_SHELL"
-            | "ORIENTED_OPEN_SHELL"
-            | "ORIENTED_FACE"
-            | "SHELL_BASED_SURFACE_MODEL" => stack.extend(parse_refs(&entity.params)),
-            _ => {}
+        if entity.kind == "ADVANCED_FACE" {
+            faces.push((id, entity.line));
+        } else if records(entity)
+            .iter()
+            .any(|(name, _)| FACE_CONTAINERS.iter().any(|c| c.eq_ignore_ascii_case(name)))
+        {
+            stack.extend(parse_refs(&entity.params));
         }
     }
     faces

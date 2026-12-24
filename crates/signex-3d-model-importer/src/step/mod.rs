@@ -2,6 +2,8 @@ mod holes;
 pub mod p21;
 mod units;
 #[cfg(test)]
+mod units_reach_tests;
+#[cfg(test)]
 mod units_tests;
 
 use std::path::Path;
@@ -52,6 +54,18 @@ pub fn load(path: &Path) -> Result<StepMeshResult, ModelImportError> {
             path: path.to_path_buf(),
             line,
             reason: format!("unknown length unit {name}; not read"),
+        },
+        p21::ParseError::UnreachedFaceUnitsDiffer {
+            line,
+            first,
+            second,
+        } => ModelImportError::StepParseFailed {
+            path: path.to_path_buf(),
+            line,
+            reason: format!(
+                "a face no shape representation reaches, and the file's length units differ \
+                 ({first} and {second}); not read"
+            ),
         },
     })
 }

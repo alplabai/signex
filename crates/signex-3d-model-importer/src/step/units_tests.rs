@@ -8,16 +8,16 @@ use super::p21::{StepMeshResult, parse_to_meshes};
 /// `base`. In `measure`, `#B` stands for the base's id and `#L` for the
 /// unit's own.
 #[derive(Clone, Copy, Debug)]
-struct Conversion {
-    name: &'static str,
-    measure: Option<&'static str>,
-    base: Option<&'static str>,
-    mm: f64,
+pub(super) struct Conversion {
+    pub(super) name: &'static str,
+    pub(super) measure: Option<&'static str>,
+    pub(super) base: Option<&'static str>,
+    pub(super) mm: f64,
 }
 
 /// A length unit as files write it.
 #[derive(Clone, Copy, Debug)]
-enum Unit {
+pub(super) enum Unit {
     /// `SI_UNIT(prefix,.METRE.)`, and mm per unit.
     Si(&'static str, f64),
     Converted(Conversion),
@@ -25,7 +25,7 @@ enum Unit {
 
 impl Unit {
     /// mm per unit; what a written value is divided by.
-    fn mm(self) -> f64 {
+    pub(super) fn mm(self) -> f64 {
         match self {
             Unit::Si(_, mm) => mm,
             Unit::Converted(c) => c.mm,
@@ -33,14 +33,14 @@ impl Unit {
     }
 }
 
-const MM: Unit = Unit::Si(".MILLI.", 1.0);
-const CM: Unit = Unit::Si(".CENTI.", 10.0);
-const METRE: Unit = Unit::Si("$", 1000.0);
-const MM_BASE: &str = "( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) )";
-const INCH: Unit = inch("LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#B)");
+pub(super) const MM: Unit = Unit::Si(".MILLI.", 1.0);
+pub(super) const CM: Unit = Unit::Si(".CENTI.", 10.0);
+pub(super) const METRE: Unit = Unit::Si("$", 1000.0);
+pub(super) const MM_BASE: &str = "( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) )";
+pub(super) const INCH: Unit = inch("LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#B)");
 
 /// An inch written with the measure entity `measure` over SI millimetres.
-const fn inch(measure: &'static str) -> Unit {
+pub(super) const fn inch(measure: &'static str) -> Unit {
     Unit::Converted(Conversion {
         name: "INCH",
         measure: Some(measure),
@@ -82,9 +82,13 @@ fn conversion_entities(len: u32, c: Conversion) -> String {
 
 /// The geometric representation context `#ctx` with its units, numbered
 /// `ctx + 1` up.
-fn context(ctx: u32, unit: Unit) -> String {
+pub(super) fn context(ctx: u32, unit: Unit) -> String {
+    context_written(ctx, &length_entities(ctx + 1, unit))
+}
+
+/// The context `#ctx` whose length unit `#ctx+1` is written in `length`.
+pub(super) fn context_written(ctx: u32, length: &str) -> String {
     let (len, ang, sol, unc) = (ctx + 1, ctx + 2, ctx + 3, ctx + 4);
-    let length = length_entities(len, unit);
     format!(
         "{length}#{ang} = ( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.) );\n\
          #{sol} = ( NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT() );\n\
@@ -98,7 +102,7 @@ fn context(ctx: u32, unit: Unit) -> String {
 
 /// The corners of a box at `origin` (mm), `size` (mm), corner `c` at bit 0
 /// = x, bit 1 = y, bit 2 = z.
-fn corners(origin: [f64; 3], size: [f64; 3]) -> Vec<[f64; 3]> {
+pub(super) fn corners(origin: [f64; 3], size: [f64; 3]) -> Vec<[f64; 3]> {
     (0..8u32)
         .map(|c| {
             let mut p = origin;
@@ -113,7 +117,7 @@ fn corners(origin: [f64; 3], size: [f64; 3]) -> Vec<[f64; 3]> {
 }
 
 /// The six faces of a box, as corner indices around each.
-const BOX_FACES: [[usize; 4]; 6] = [
+pub(super) const BOX_FACES: [[usize; 4]; 6] = [
     [0, 1, 3, 2],
     [4, 5, 7, 6],
     [0, 1, 5, 4],
@@ -123,11 +127,16 @@ const BOX_FACES: [[usize; 4]; 6] = [
 ];
 
 /// The size of the test box, mm.
-const BOX: [f64; 3] = [1.0, 2.0, 3.0];
+pub(super) const BOX: [f64; 3] = [1.0, 2.0, 3.0];
 
 /// Points (mm, written in `unit`) and `quads` as POLY_LOOP faces numbered
 /// from `base`; returns the entities and the face ids.
-fn faces(base: u32, points: &[[f64; 3]], quads: &[[usize; 4]], unit: Unit) -> (String, Vec<u32>) {
+pub(super) fn faces(
+    base: u32,
+    points: &[[f64; 3]],
+    quads: &[[usize; 4]],
+    unit: Unit,
+) -> (String, Vec<u32>) {
     let mut src = String::new();
     for (k, p) in points.iter().enumerate() {
         let id = base + 1 + k as u32;
@@ -155,7 +164,7 @@ fn faces(base: u32, points: &[[f64; 3]], quads: &[[usize; 4]], unit: Unit) -> (S
     (src, ids)
 }
 
-fn refs(ids: &[u32]) -> String {
+pub(super) fn refs(ids: &[u32]) -> String {
     ids.iter()
         .map(|i| format!("#{i}"))
         .collect::<Vec<_>>()
@@ -163,11 +172,11 @@ fn refs(ids: &[u32]) -> String {
 }
 
 /// The representation the box files use, over the context `#1000`.
-const BREP: &str = "ADVANCED_BREP_SHAPE_REPRESENTATION('',(#41,#42),#1000)";
+pub(super) const BREP: &str = "ADVANCED_BREP_SHAPE_REPRESENTATION('',(#41,#42),#1000)";
 
 /// A box of `size` mm written in `unit` as a closed shell, a manifold solid
 /// and the representation `#50 = rep`, whose context `#1000` is in `unit`.
-fn box_src(unit: Unit, size: [f64; 3], rep: &str) -> String {
+pub(super) fn box_src(unit: Unit, size: [f64; 3], rep: &str) -> String {
     let (body, ids) = faces(0, &corners([0.0; 3], size), &BOX_FACES, unit);
     let shell = refs(&ids);
     let context = context(1000, unit);
@@ -178,11 +187,11 @@ fn box_src(unit: Unit, size: [f64; 3], rep: &str) -> String {
 }
 
 /// The 1 x 2 x 3 mm box written in `unit`.
-fn box_file(unit: Unit) -> String {
+pub(super) fn box_file(unit: Unit) -> String {
     box_src(unit, BOX, BREP)
 }
 
-fn points(result: &StepMeshResult) -> Vec<[f64; 3]> {
+pub(super) fn points(result: &StepMeshResult) -> Vec<[f64; 3]> {
     result
         .meshes
         .iter()
@@ -192,7 +201,7 @@ fn points(result: &StepMeshResult) -> Vec<[f64; 3]> {
 }
 
 /// max - min per axis.
-fn extents(result: &StepMeshResult) -> [f64; 3] {
+pub(super) fn extents(result: &StepMeshResult) -> [f64; 3] {
     let pts = points(result);
     [0, 1, 2].map(|d| {
         let max = pts.iter().map(|p| p[d]).fold(f64::MIN, f64::max);
@@ -209,7 +218,7 @@ fn assert_close(got: [f64; 3], want: [f64; 3], what: &str) {
 }
 
 /// `src` reads as the 1 x 2 x 3 mm box.
-fn assert_box_reads(src: &str, what: &str) {
+pub(super) fn assert_box_reads(src: &str, what: &str) {
     let result = match parse_to_meshes(src) {
         Ok(result) => result,
         Err(e) => panic!("{what}: {e}"),
@@ -218,7 +227,7 @@ fn assert_box_reads(src: &str, what: &str) {
 }
 
 /// The text of the error `src` is refused with.
-fn refusal(src: &str) -> String {
+pub(super) fn refusal(src: &str) -> String {
     parse_to_meshes(src).expect_err("refused").to_string()
 }
 
@@ -374,7 +383,7 @@ fn a_complex_shape_representation_takes_its_context_unit() {
 
 /// One 1 x 2 mm rectangle at x = `x0` mm in its own shell, surface model
 /// and representation over its own context in `unit`.
-fn rectangle_part(base: u32, x0: f64, unit: Unit) -> String {
+pub(super) fn rectangle_part(base: u32, x0: f64, unit: Unit) -> String {
     let points = corners([x0, 0.0, 0.0], [1.0, 2.0, 0.0]);
     let (body, ids) = faces(base, &points, &BOX_FACES[..1], unit);
     let (s, m, r, a, ctx) = (base + 40, base + 41, base + 50, base + 42, base + 1000);
@@ -412,7 +421,7 @@ fn a_model_whose_parts_use_different_units_scales_each_part() {
 
 /// The box in mm, reached by `#50` over the context `#1000` in `first` and
 /// by `#51` over the context `#2000` in `second`.
-fn box_in_two_contexts(first: Unit, second: Unit) -> String {
+pub(super) fn box_in_two_contexts(first: Unit, second: Unit) -> String {
     let (body, ids) = faces(0, &corners([0.0; 3], BOX), &BOX_FACES, MM);
     let shell = refs(&ids);
     let (a, b) = (context(1000, first), context(2000, second));
