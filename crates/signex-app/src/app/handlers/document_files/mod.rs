@@ -15,9 +15,15 @@ mod disk_poll;
 mod external_change;
 #[cfg(test)]
 mod external_change_tests;
+mod file_store_save;
+#[cfg(test)]
+mod file_store_save_tests;
 pub(crate) use dir_case::FoldAnswer;
 pub(crate) use disk_poll::{DiskPoll, DiskRead};
 pub(crate) use external_change::ReloadedFile;
+pub(crate) use file_store_save::{
+    FileContent, FileSave, FileWrite, FileWriteEnd, WaitingFileWrites,
+};
 #[cfg(test)]
 mod dir_case_tests;
 mod git;
@@ -37,6 +43,12 @@ mod open_behind;
 mod open_read;
 #[cfg(test)]
 mod open_read_tests;
+mod page_save;
+pub(crate) use page_save::{
+    PageExpect, PageFile, PageLanded, PageRefused, PageRoute, begin_command_writes, begin_page_save,
+};
+#[cfg(test)]
+mod page_save_tests;
 mod pinned;
 #[cfg(test)]
 mod project_open_tests;
@@ -79,7 +91,11 @@ mod start_reads_tests;
 mod start_rows;
 #[cfg(test)]
 mod start_rows_tests;
+pub(crate) mod store_create;
+#[cfg(test)]
+mod store_create_tests;
 mod store_write;
+pub(crate) use store_write::SaveExpect;
 #[cfg(test)]
 mod undocked_primitive_save_tests;
 pub(crate) use save::log_foreign_column_offenders;

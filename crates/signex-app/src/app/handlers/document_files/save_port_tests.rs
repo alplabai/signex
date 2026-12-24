@@ -9,13 +9,13 @@
 //! between pressing Ctrl+S and the store's answer is done before the drive.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use iced::Task;
 use signex_io::{
-    DocumentStore, DocumentWrite, EffectScope, ReadOutcome, Reply, StoreCapabilities, StoreKey,
-    WriteOutcome,
+    ChangeOutcome, DocumentStore, DocumentWrite, EffectScope, Made, OriginClass, ReadOutcome,
+    Reply, StoreCapabilities, StoreKey, WriteOutcome,
 };
 use signex_io_native::{
     NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink, NativeRoots,
@@ -41,6 +41,8 @@ pub(super) struct Watch {
     pub(super) lands_then_drops: AtomicUsize,
     /// While set, a write waits inside the store before it lands.
     pub(super) held: AtomicBool,
+    /// Who each write's scope was stamped for.
+    pub(super) writers: Mutex<Vec<OriginClass>>,
 }
 
 struct Watched {
@@ -55,6 +57,9 @@ impl DocumentStore for Watched {
 
     fn write(&self, scope: &EffectScope, write: DocumentWrite, reply: Reply<WriteOutcome>) {
         self.watch.writes.fetch_add(1, Ordering::SeqCst);
+        let mut writers = self.watch.writers.lock().expect("the writers");
+        writers.push(scope.origin().clone());
+        drop(writers);
         let drops = &self.watch.drops;
         if drops.load(Ordering::SeqCst) > 0 {
             drops.fetch_sub(1, Ordering::SeqCst);
@@ -75,6 +80,14 @@ impl DocumentStore for Watched {
     fn read(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ReadOutcome>) {
         self.watch.reads.fetch_add(1, Ordering::SeqCst);
         self.inner.read(scope, key, reply);
+    }
+
+    fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ChangeOutcome>) {
+        self.inner.make_folder(scope, folder, reply);
+    }
+
+    fn take_back(&self, scope: &EffectScope, made: Made, reply: Reply<ChangeOutcome>) {
+        self.inner.take_back(scope, made, reply);
     }
 }
 

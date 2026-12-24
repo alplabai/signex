@@ -38,6 +38,7 @@ mod error_notice_tests;
 mod exclude_saves;
 mod extension_drafts;
 mod fast_grids;
+mod file_writes;
 mod footprint_owner;
 mod history_restore;
 mod interaction;
@@ -57,6 +58,7 @@ mod omitted_page;
 mod output_jobs;
 mod owed_sketch;
 pub(crate) mod ownership_index;
+mod page_saves;
 mod pane_canvases;
 mod parameter_table;
 mod pcb_board;
@@ -130,6 +132,7 @@ pub(crate) use document_load::SheetInstall;
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};
 pub use exclude_saves::ExcludeSaves;
+pub(crate) use file_writes::FileWriteLanding;
 pub(crate) use footprint_owner::FootprintRefusal;
 pub use interaction::{ClickedPin, InteractionState};
 pub use keymap_recorder::KeymapRecorderState;
@@ -197,6 +200,10 @@ pub struct Signex {
     /// configurator set up (a unit test). Never core state.
     pub(crate) effect_ports:
         Option<std::sync::Arc<crate::app::core::ports::effect::InstalledPorts>>,
+    /// The file creations waiting for their folder's bind (Stage D of
+    /// docs/architecture/write-ledger.md).
+    pub(crate) creations_waiting:
+        Vec<crate::app::handlers::document_files::store_create::HeldCreation>,
 }
 
 /// Role of a non-main window opened by Signex. Phase 2 adds detached

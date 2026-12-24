@@ -27,9 +27,11 @@ use signex_types::path_key::order_key;
 // The integration tests reach `until_waiting` through `__internal_tests`.
 #[cfg(any(test, feature = "__internal_tests"))]
 mod barrier_observer;
+mod claim;
 mod port;
 
-pub use port::{AskedSave, QueuedAfter, SeenVersion};
+pub use claim::{SaveClaim, hold_claimed};
+pub use port::{AskedSave, QueuedAfter, SeenVersion, run_for_a_person};
 
 /// Whether two paths name one file on disk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,6 +174,9 @@ struct Ledger {
     /// stale while a job held the slot. The next holder of the slot applies
     /// them, so the update thread never waits on a write.
     stale_hashes: Mutex<HashMap<String, Vec<PathBuf>>>,
+    /// Library writes of open projects still running, per ledger key
+    /// (`claim.rs`).
+    claims: Mutex<HashMap<String, usize>>,
 }
 
 /// Apply the stale-hash requests queued under `key` to the slot's records.
@@ -182,6 +187,13 @@ fn apply_stale_hashes(ledger: &Ledger, key: &str, files: &mut [Newest]) {
     for newest in files.iter_mut().filter(|n| paths.contains(&n.path)) {
         newest.hash = None;
     }
+}
+
+/// The order slot of the files under `key`: whoever writes one holds it for
+/// the whole write.
+fn order_slot(ledger: &Ledger, key: &str) -> Arc<Mutex<Vec<Newest>>> {
+    let mut slots = relock(&ledger.newest_written);
+    Arc::clone(slots.entry(key.to_owned()).or_default())
 }
 
 fn relock<G>(mutex: &Mutex<G>) -> MutexGuard<'_, G> {
@@ -359,11 +371,7 @@ impl DocumentSaveJob {
     /// The write of [`Self::run`], done by `write` once the job holds its
     /// file's slot; `Ok(None)` says a new file found something there.
     fn run_landing(self, write: PhysicalWrite<'_>) -> Result<Option<SaveOutcome>, String> {
-        let slot = Arc::clone(
-            relock(&self.ledger.newest_written)
-                .entry(self.key.clone())
-                .or_default(),
-        );
+        let slot = order_slot(&self.ledger, &self.key);
         let mut files = relock(&slot);
         apply_stale_hashes(&self.ledger, &self.key, &mut files);
         let matches: Vec<SameFile> = files
@@ -895,13 +903,14 @@ impl DocumentSaves {
     /// Whether any document write, to any path, has not been reported back
     /// yet. A folder rename refuses to start while one runs.
     pub fn is_any_saving(&self) -> bool {
-        !self.saving.is_empty()
+        !self.saving.is_empty() || !relock(&self.ledger.claims).is_empty()
     }
 
     /// Whether a write to `path`, under any spelling of it, has not been
     /// reported back yet.
     pub fn is_saving(&self, path: &Path) -> bool {
-        self.saving.contains_key(&order_key(path))
+        let key = order_key(path);
+        self.saving.contains_key(&key) || relock(&self.ledger.claims).contains_key(&key)
     }
 
     /// Remember that `path`'s snapshot was skipped because a newer write to

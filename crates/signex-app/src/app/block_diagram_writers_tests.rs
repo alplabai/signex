@@ -37,7 +37,7 @@ const WRITERS: &[(&str, &str, Cover)] = &[
         Asked("app/block_diagram_sync/tab_merge.rs", "merge_into_tab")),
     ("app/block_diagram_sync/job.rs", "generate", Asked(SYNC_JOB, "block_diagram_sync_job")),
     ("app/block_diagram_sync/job.rs", "regenerate", Asked(SYNC_JOB, "block_diagram_sync_job")),
-    ("app/block_diagram/io.rs", "begin_block_diagram_save",
+    ("app/block_diagram/io.rs", "encoded_diagram",
         Exempt("Save, which the hook is never asked about")),
     ("app/block_diagram/restore.rs", "install_restored_block_diagram",
         Asked(HISTORY, "handle_history_restore_clicked")),

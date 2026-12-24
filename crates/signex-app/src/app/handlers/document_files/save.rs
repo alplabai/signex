@@ -404,7 +404,7 @@ fn save_active_document(app: &mut Signex) -> Result<iced::Task<Message>> {
         && tab.kind.is_output_job()
     {
         let job = tab.path.clone();
-        return Ok(app.write_output_job_draft(&job, None));
+        return app.save_output_job(&job);
     }
     // A design report tab writes the held report (#2978).
     if let Some(project_id) = app.design_report_tab_in_window(true) {
@@ -425,7 +425,7 @@ fn save_active_document(app: &mut Signex) -> Result<iced::Task<Message>> {
     if let Some(path) = app.block_diagram_tab_in_window(true) {
         return app
             .begin_block_diagram_save(&path)
-            .map_err(|refusal| anyhow::anyhow!(refusal.english()));
+            .map_err(|refusal| refusal.into_save_error());
     }
     match key {
         // A Project tab writes its `.snxprj` off the UI thread.
@@ -435,7 +435,7 @@ fn save_active_document(app: &mut Signex) -> Result<iced::Task<Message>> {
         }
         Some(DocumentKey::BlockDiagram(path)) => app
             .begin_block_diagram_save(&path)
-            .map_err(|refusal| anyhow::anyhow!(refusal.english())),
+            .map_err(|refusal| refusal.into_save_error()),
         key => app.save_sheet_pcb_and_project(key),
     }
 }
@@ -597,7 +597,7 @@ fn begin_document_path_save(
     app.refuse_save_while_path_op(path)?;
     app.refuse_save_while_restoring(path)?;
     if app.document_state.output_jobs.contains_key(path) {
-        return Ok(app.write_output_job_draft(path, None));
+        return app.save_output_job(path);
     }
     match app.document_state.document_key_for_path(path) {
         Some(DocumentKey::Schematic(_)) => {
@@ -614,7 +614,7 @@ fn begin_document_path_save(
         Some(DocumentKey::Project(_)) => app.save_project_at_path(path),
         Some(DocumentKey::BlockDiagram(_)) => app
             .begin_block_diagram_save(path)
-            .map_err(|refusal| anyhow::anyhow!(refusal.english())),
+            .map_err(|refusal| refusal.into_save_error()),
         Some(DocumentKey::Pcb(_) | DocumentKey::Row(_)) | None => anyhow::bail!(
             "no open editor, engine or project backs this file, so it cannot be saved"
         ),

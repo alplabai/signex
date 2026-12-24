@@ -9,7 +9,8 @@ use super::*;
 use crate::library::messages::DatasheetMsg;
 use crate::library::refresh::RefreshFollowUp;
 use crate::library::writes::{
-    ModelSave, PreviewRowSave, RowEdit, RowStart, WriteFailure, WriteKind, row_edit_task,
+    ModelSave, PreviewRowSave, RowEdit, RowStart, WriteFailure, WriteKind, WritePermit,
+    row_edit_task,
 };
 
 /// One Component Preview row save, ready to run.
@@ -87,13 +88,16 @@ impl Signex {
     /// pressed; edits made meanwhile stay unsaved. `batch` names the Save
     /// All whose settle step needs the outcome, recorded in
     /// `LibraryState::batch_row_failures` instead of raising a card.
+    /// `permit` is the one the save was let in with when its PDFs were
+    /// stored first; without one the write is admitted here.
     pub(super) fn begin_row_write(
         &mut self,
         address: &EditorAddress,
         written_assets: &[String],
+        permit: Option<WritePermit>,
         batch: Option<u64>,
     ) -> anyhow::Result<Task<Message>> {
-        begin_row_write(self, address, written_assets, batch)
+        begin_row_write(self, address, written_assets, permit, batch)
     }
 
     /// A row save finished.
@@ -116,8 +120,9 @@ impl Signex {
         &mut self,
         address: &EditorAddress,
         written_assets: &[String],
-    ) -> anyhow::Result<Option<RowWrite>> {
-        prepare_row_write(self, address, written_assets)
+        permit: Option<WritePermit>,
+    ) -> anyhow::Result<Option<(RowWrite, WritePermit)>> {
+        prepare_row_write(self, address, written_assets, permit)
     }
 
     /// The row write, and the edited model it points at (attached by the
@@ -528,6 +533,11 @@ fn handle_save_row(app: &mut Signex, address: &EditorAddress) -> Task<Message> {
 }
 
 fn report_save_row_failure(app: &mut Signex, error: &anyhow::Error) {
+    // An unbound project folder: its card has the way out.
+    if crate::app::handlers::document_files::UnboundSave::find(error).is_some() {
+        app.report_save_failure("save row failed", error);
+        return;
+    }
     crate::diagnostics::log_error("save row failed", error);
     app.document_view.error_notice = Some(crate::app::state::ErrorNotice::save(
         signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_ROW_NOT_SAVED)
@@ -539,9 +549,10 @@ fn begin_row_write(
     app: &mut Signex,
     address: &EditorAddress,
     written_assets: &[String],
+    permit: Option<WritePermit>,
     batch: Option<u64>,
 ) -> anyhow::Result<Task<Message>> {
-    let Some(write) = app.prepare_row_write(address, written_assets)? else {
+    let Some((write, permit)) = app.prepare_row_write(address, written_assets, permit)? else {
         return Ok(Task::none());
     };
     let generation = app
@@ -575,7 +586,8 @@ fn begin_row_write(
         sim,
         message: "edit row (signex-app)",
     };
-    Ok(row_edit_task(&mut app.library, &library_path, kind, edit))
+    let library = &mut app.library;
+    Ok(row_edit_task(library, &library_path, permit, kind, edit))
 }
 
 fn preview_row_saved(
@@ -650,7 +662,8 @@ fn prepare_row_write(
     app: &mut Signex,
     address: &EditorAddress,
     written_assets: &[String],
-) -> anyhow::Result<Option<RowWrite>> {
+    permit: Option<WritePermit>,
+) -> anyhow::Result<Option<(RowWrite, WritePermit)>> {
     if !app.document_state.row_drafts.contains_key(address) {
         return Ok(None);
     }
@@ -658,32 +671,40 @@ fn prepare_row_write(
     // The mounted adapter still points at the old path while the library
     // is being renamed (#859); a row write names its table, which a
     // table rename running would take away (#3260).
-    let refusal = app
+    let permitted = app
         .refuse_while_path_op(&library_path, "saved")
         .and_then(|()| app.refuse_while_table_renames(address))
-        .and_then(|()| app.refuse_row_while_blocked(address));
+        .and_then(|()| app.refuse_row_while_blocked(address))
+        .and_then(|()| match permit {
+            Some(permit) => Ok(permit),
+            None => app.admit_library_write(&library_path, app.command_subject()),
+        });
     let Some(mut state) = app.row_editor_mut(address) else {
         return Ok(None);
     };
-    let prepared = refusal
-        .and_then(|()| Signex::row_write_of(address, &mut state, written_assets))
-        .and_then(|(mut write, sim)| {
+    let prepared = permitted
+        .and_then(|permit| {
+            let write = Signex::row_write_of(address, &mut state, written_assets)?;
+            Ok((write, permit))
+        })
+        .and_then(|((mut write, sim), permit)| {
+            let asked_by = &permit.asked_by;
             write.sim = match (sim, write.row.sim_ref) {
                 (Some(sim), Some(sim_ref)) => {
                     let base = app
                         .row_editor(address)
                         .and_then(|state| state.draft.sim_base.clone());
-                    let model = app.model_write_of(&library_path, sim, base, sim_ref)?;
+                    let model = app.model_write_of(&library_path, sim, base, sim_ref, asked_by)?;
                     Some(ModelSave::Edited(Box::new(model)))
                 }
                 // A model not edited again may still owe rows of another
                 // library their update (#3271).
                 (None, Some(sim_ref)) => app
-                    .model_debt_of(&library_path, sim_ref)
+                    .model_debt_of(&library_path, sim_ref, asked_by)
                     .map(ModelSave::Owed),
                 _ => None,
             };
-            Ok(write)
+            Ok((write, permit))
         });
     if prepared.is_err()
         && let Some(state) = app.row_editor_mut(address)

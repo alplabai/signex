@@ -17,9 +17,12 @@ use iced::futures::SinkExt as _;
 use signex_commands::admission::{ScopeRefusal, ScopeTarget, Subject};
 use signex_io::{BindRefusal, Failure, OriginClass, StoreKey};
 
+use super::file_store_save::{FileStoreEnd, file_write_ended};
+use super::page_save::{PageSaveEnd, begin_page_save_asked, is_page_path, page_save_ended};
 use super::project_store_save::{ProjectSaveEnd, is_project_path, project_save_ended};
 use super::restore_store::{RestoreEnd, store_restore_ended};
 use super::save_async::is_pcb_path;
+use super::store_create::creations_after_bind;
 use super::store_write::{SaveExpect, StoreWrite, StoreWriteEnd};
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
 use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, save_deadline};
@@ -61,6 +64,11 @@ pub enum PortSaveMsg {
         end: Box<ProjectSaveEnd>,
         asked_by: Subject,
     },
+    /// Another file's write ended: the store answered or lost it
+    /// (`file_store_save.rs`).
+    FileEnded(FileStoreEnd),
+    /// The files of a Design Notebook save or command ended.
+    PageEnded(Box<PageSaveEnd>),
     /// A History restore ended: the store answered or lost it.
     RestoreEnded {
         end: Box<RestoreEnd>,
@@ -88,9 +96,9 @@ pub(super) enum SaveRoute {
 
 /// An admitted store save, before its job begins.
 pub(super) struct StoreSave {
-    ports: Arc<InstalledPorts>,
-    admitted: Admitted,
-    key: StoreKey,
+    pub(super) ports: Arc<InstalledPorts>,
+    pub(super) admitted: Admitted,
+    pub(super) key: StoreKey,
     pub(super) asked_by: Subject,
 }
 
@@ -109,7 +117,7 @@ pub(super) struct SheetSave {
 
 /// A save of a project sheet refused because the project's folder is not
 /// bound: it is never written another way. The card offers Save Project As.
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct UnboundSave {
     /// The project whose folder it is; `None` for a sheet of no project.
     pub project: Option<ProjectId>,
@@ -154,6 +162,8 @@ fn dispatch_port_save(app: &mut Signex, msg: PortSaveMsg) -> Task<Message> {
     match msg {
         PortSaveMsg::Overdue { path } => store_save_overdue(app, &path),
         PortSaveMsg::ProjectEnded { end, asked_by } => project_save_ended(app, *end, asked_by),
+        PortSaveMsg::PageEnded(end) => page_save_ended(app, *end),
+        PortSaveMsg::FileEnded(end) => file_write_ended(app, end),
         PortSaveMsg::RestoreEnded { end, asked_by } => store_restore_ended(app, *end, asked_by),
         PortSaveMsg::Ended {
             done,
@@ -171,31 +181,26 @@ fn dispatch_port_save(app: &mut Signex, msg: PortSaveMsg) -> Task<Message> {
 
 fn saves_after_bind(app: &mut Signex) -> Task<Message> {
     let waiting = app.document_state.take_saves_after_bind();
-    Task::batch(waiting.into_iter().map(|(asked, save_as_from)| {
+    let saves = Task::batch(waiting.into_iter().map(|(asked, save_as_from)| {
         // Its folder was refused just now: run again it would ask for the
         // same bind once more, without end.
-        match refused_loose_place(app, &asked.0, save_as_from.as_deref()) {
-            Some(place) => {
-                let refusal = unbound_refusal(app, &asked.0, &place, &asked.1);
-                report_waiting_failed(app, asked.0, &refusal);
-                Task::none()
-            }
-            None => run_asked(app, asked, save_as_from),
+        let place = SavePlace::of(app, &asked.0, save_as_from.as_deref());
+        if is_loose_refused(app, &place) {
+            let refusal = unbound_refusal(app, &asked.0, &place, &asked.1);
+            report_waiting_failed(app, asked.0, &refusal);
+            return Task::none();
         }
-    }))
+        run_asked(app, asked, save_as_from)
+    }));
+    let writes = app.run_waiting_file_writes();
+    Task::batch([saves, writes, creations_after_bind(app)])
 }
 
-/// Where the save of `path` lies when that is a loose folder whose bind was
-/// refused.
-fn refused_loose_place(
-    app: &Signex,
-    path: &Path,
-    save_as_from: Option<&Path>,
-) -> Option<SavePlace> {
-    let place = SavePlace::of(app, path, save_as_from);
-    let folder = folder_key(&place.folder)?;
-    let is_refused = app.document_state.admission.is_loose_refused(&folder);
-    (place.project.is_none() && is_refused).then_some(place)
+/// Whether `place` is a folder of no project whose bind was refused.
+pub(super) fn is_loose_refused(app: &Signex, place: &SavePlace) -> bool {
+    let admission = &app.document_state.admission;
+    place.project.is_none()
+        && folder_key(&place.folder).is_some_and(|folder| admission.is_loose_refused(&folder))
 }
 
 /// The save of `path` that waited did not run: said on its card.
@@ -217,8 +222,9 @@ impl Signex {
         dispatch_port_save(self, msg)
     }
 
-    /// `project`'s bind answered: the saves that waited for a bind run now,
-    /// checked again; one whose project's bind still runs waits again.
+    /// A bind answered: the saves, the other writes and the creations that
+    /// waited for one run now, checked again; one whose folder's bind still
+    /// runs waits again.
     pub(crate) fn saves_after_bind(&mut self) -> Task<Message> {
         saves_after_bind(self)
     }
@@ -281,7 +287,7 @@ fn store_route(
         ));
         return Ok(SaveRoute::Held(Task::none()));
     }
-    let save = admit_save(app, ports, path, &place, asked_by)?;
+    let save = admit_save(app, ports, path, &place, asked_by, EffectTarget::Exact)?;
     let is_lost = (app.document_state.document_saves)
         .lost_store_write(path)
         .is_some();
@@ -293,17 +299,17 @@ fn store_route(
 }
 
 /// Where a saved file lies: whose folder must be bound for it.
-struct SavePlace {
+pub(super) struct SavePlace {
     /// The open project that owns it; `None` for a file of no project.
-    project: Option<ProjectId>,
-    folder: PathBuf,
+    pub(super) project: Option<ProjectId>,
+    pub(super) folder: PathBuf,
     /// The open sheet the save is of: under a Save As, not the file.
-    sheet: PathBuf,
-    is_save_as: bool,
+    pub(super) sheet: PathBuf,
+    pub(super) is_save_as: bool,
 }
 
 impl SavePlace {
-    fn of(app: &Signex, path: &Path, save_as_from: Option<&Path>) -> Self {
+    pub(super) fn of(app: &Signex, path: &Path, save_as_from: Option<&Path>) -> Self {
         let docs = &app.document_state;
         // A project file is its own project's, whatever shares its folder.
         let owner = (docs.projects.iter().find(|project| project.path == path))
@@ -334,7 +340,12 @@ impl SavePlace {
 /// of a loose sheet whose folder is not bound asks for the bind (it starts
 /// at the end of this update), also after a refusal: the person may have
 /// given access since. An agent's never does.
-fn waits_for_bind(app: &mut Signex, path: &Path, place: &SavePlace, asked_by: &Subject) -> bool {
+pub(super) fn waits_for_bind(
+    app: &mut Signex,
+    path: &Path,
+    place: &SavePlace,
+    asked_by: &Subject,
+) -> bool {
     if let Some(project) = place.project {
         return app.agent.journal_binds_running.contains(&project);
     }
@@ -380,16 +391,41 @@ pub(super) fn admit_replace(
         "its last write was not answered, so what its file holds is not known; save it first, \
          then restore"
     );
-    admit_save(app, ports, path, &place, asked_by).map(Some)
+    admit_save(app, ports, path, &place, asked_by, EffectTarget::Exact).map(Some)
 }
 
-/// The stamp of `asked_by`'s save of `path`, a sheet of `project` in `folder`.
-fn admit_save(
+/// The stamp of `asked_by`'s write of `path`, a file no open document's save
+/// writes; `None` while its project's folder is being bound.
+pub(super) fn file_write_stamp(
+    app: &Signex,
+    path: &Path,
+    asked_by: &Subject,
+) -> Result<Option<StoreSave>> {
+    let ports = app.effect_ports.clone().ok_or_else(|| {
+        anyhow::anyhow!(
+            "{} was not written: no document store is installed",
+            path.display()
+        )
+    })?;
+    let place = SavePlace::of(app, path, None);
+    let is_binding =
+        (place.project).is_some_and(|project| app.agent.journal_binds_running.contains(&project));
+    if is_binding {
+        return Ok(None);
+    }
+    let asked_by = asked_by.clone();
+    admit_save(app, ports, path, &place, asked_by, EffectTarget::Exact).map(Some)
+}
+
+/// The stamp of `asked_by`'s save of `path`, a sheet of `project` in `folder`;
+/// `reach` is the file alone, or everything under it for a creation.
+pub(super) fn admit_save(
     app: &Signex,
     ports: Arc<InstalledPorts>,
     path: &Path,
     place: &SavePlace,
     asked_by: Subject,
+    reach: fn(StoreKey) -> EffectTarget,
 ) -> Result<StoreSave> {
     let key = folder_key(path)
         .ok_or_else(|| anyhow::anyhow!("{} cannot be named as a store key", path.display()))?;
@@ -403,7 +439,7 @@ fn admit_save(
         &action,
         place.project,
         target,
-        EffectTarget::Exact(key.clone()),
+        reach(key.clone()),
     );
     match admitted {
         // A whole-store scope is made of every bound root, another
@@ -569,7 +605,8 @@ fn store_save_overdue(app: &mut Signex, path: &Path) -> Task<Message> {
     if let Some(queued) = app.document_state.store_save_overdue(path) {
         refuse_queued(&queued);
     }
-    Task::none()
+    // The writes that wait for it are refused now, and say so.
+    app.run_waiting_file_writes()
 }
 
 fn store_save_ended(
@@ -629,6 +666,17 @@ fn begin_again(
         };
         // Nothing to write any more: the board is saved.
         return begun.map(|task| task.unwrap_or_else(Task::none));
+    }
+    if is_page_path(&path) {
+        return begin_page_save_asked(app, &path, asked_by);
+    }
+    if crate::app::block_diagram::is_block_diagram_path(&path) {
+        return app
+            .begin_block_diagram_save_asked(&path, asked_by, queued_before)
+            .map_err(|refusal| refusal.into_save_error());
+    }
+    if crate::app::output_job::is_output_job_path(&path) {
+        return app.begin_output_job_save(&path, asked_by, queued_before);
     }
     match queued_before {
         Some(before) => app.begin_schematic_save_queued(path, asked_by, before),

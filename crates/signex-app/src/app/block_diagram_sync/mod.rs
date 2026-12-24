@@ -22,6 +22,8 @@ mod no_id_tests;
 mod operands;
 #[cfg(test)]
 mod review_tests;
+#[cfg(test)]
+mod store_tests;
 mod tab_merge;
 #[cfg(test)]
 mod tab_merge_tests;
@@ -36,22 +38,36 @@ use std::path::PathBuf;
 
 use iced::Task;
 use serde_json::Value;
+use signex_commands::admission::Subject;
 use signex_i18n::{Translatable, ids, t};
 
+use self::job::SyncWrite;
 use crate::app::agent::WaitingCommand;
 use crate::app::command::translator;
 use crate::app::command::{CommandOutcome, OperandValue};
-use crate::app::{Message, Signex};
+use crate::app::handlers::document_files::{FileContent, FileWrite};
+use crate::app::{Message, ProjectMsg, Signex};
 
 /// Messages of the generate and regenerate commands.
 #[derive(Debug, Clone)]
 pub enum BlockDiagramSyncMsg {
     /// A person asked for a generate or a regenerate of the project in view.
     Requested { regenerate: bool, apply: bool },
+    /// A run gave a diagram to write: it lands once the file is written.
+    Derived(Box<SyncDerived>),
     /// A run landed.
     Synced(Box<SyncLanded>),
     /// A sync check of an open diagram landed (#3179).
     Checked(Box<SyncChecked>),
+}
+
+/// A run whose diagram is still to be written, for the subject that asked.
+#[derive(Debug, Clone)]
+pub struct SyncDerived {
+    /// Told once the write landed; with why, when it did not.
+    landed: Box<SyncLanded>,
+    write: SyncWrite,
+    asked_by: Subject,
 }
 
 /// A finished run and whom to answer.
@@ -69,6 +85,34 @@ pub struct SyncLanded {
     pub(crate) merge: Option<TabMerge>,
 }
 
+/// Write what the run gave through the document store; the run lands with
+/// the write's end.
+fn write_derived(app: &mut Signex, derived: SyncDerived) -> Task<Message> {
+    let SyncDerived {
+        mut landed,
+        write,
+        asked_by,
+    } = derived;
+    let SyncWrite {
+        target,
+        bytes,
+        expect,
+    } = write;
+    app.begin_file_write(FileWrite {
+        path: target.clone(),
+        asked_by,
+        content: FileContent::Bytes { bytes, expect },
+        done: Box::new(move |end| {
+            if end.landed().is_err() {
+                landed.result = Err(SyncWrite::refusal(&target, expect, &end));
+            }
+            Message::Project(ProjectMsg::BlockDiagramSync(BlockDiagramSyncMsg::Synced(
+                landed,
+            )))
+        }),
+    })
+}
+
 impl Signex {
     pub(crate) fn dispatch_block_diagram_sync_message(
         &mut self,
@@ -79,6 +123,7 @@ impl Signex {
                 let diagram = self.block_diagram_tab_in_window(true);
                 self.request_block_diagram_sync(diagram, regenerate, apply)
             }
+            BlockDiagramSyncMsg::Derived(derived) => write_derived(self, *derived),
             BlockDiagramSyncMsg::Synced(landed) => self.land_block_diagram_sync(*landed),
             BlockDiagramSyncMsg::Checked(checked) => self.land_sync_check(*checked),
         }

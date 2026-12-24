@@ -11,6 +11,8 @@ use anyhow::{Context, Result};
 
 use signex_library::vcs_target_guard::{KnownFolders, enclosing_project};
 
+use super::store_create::StoreFiles;
+
 /// OS-generated files that do not make a folder "in use".
 const OS_CLUTTER: [&str; 3] = [".DS_Store", "Thumbs.db", "desktop.ini"];
 
@@ -284,6 +286,17 @@ pub(crate) fn write_new_project_files_with(
     seed: &RuleSeed,
     plan: &NewProjectPlan,
 ) -> Result<PathBuf> {
+    write_new_project(chosen, seed, plan, None)
+}
+
+/// [`write_new_project_files_with`], through the document store when `store`
+/// is given: its creation takes back what a failure leaves.
+pub(crate) fn write_new_project(
+    chosen: &Path,
+    seed: &RuleSeed,
+    plan: &NewProjectPlan,
+    store: Option<&mut StoreFiles>,
+) -> Result<PathBuf> {
     let (_, stem) = new_project_parts(chosen)?;
     let template = plan
         .template
@@ -292,22 +305,10 @@ pub(crate) fn write_new_project_files_with(
         .transpose()
         .map_err(anyhow::Error::msg)?;
     let target = resolve_new_project(chosen, plan.layout)?;
-    let mut created = Created::default();
-    let result = write_into(
-        &target,
-        &stem,
-        &mut created,
-        plan,
-        template.as_ref(),
-        &|dir| signex_types::project_vcs_files::ensure_project_gitignore(dir),
-    );
-    if result.is_err() {
-        created.roll_back(&target.folder);
-    }
-    if result.is_ok() {
-        let tier = plan.setup.as_ref().and_then(|setup| setup.fab);
-        seed_project_rules(&target.project_path, seed, tier);
-    }
+    let result = match store {
+        Some(files) => write_into_store(files, &target, &stem, seed, plan, template.as_ref()),
+        None => write_on_disk(&target, &stem, seed, plan, template.as_ref()),
+    };
     if result.is_ok() && target.nested_in_same_named_parent {
         crate::diagnostics::log_info(format!(
             "[new project] {} was not empty, so the project was created in {}",
@@ -319,6 +320,28 @@ pub(crate) fn write_new_project_files_with(
         ));
     }
     result.map(|()| target.project_path)
+}
+
+/// The writes of a shell without ports.
+fn write_on_disk(
+    target: &NewProjectTarget,
+    stem: &str,
+    seed: &RuleSeed,
+    plan: &NewProjectPlan,
+    template: Option<&crate::app::design_reuse::ProjectTemplate>,
+) -> Result<()> {
+    let mut created = Created::default();
+    let result = write_into(target, stem, &mut created, plan, template, &|dir| {
+        signex_types::project_vcs_files::ensure_project_gitignore(dir)
+    });
+    if result.is_err() {
+        created.roll_back(&target.folder);
+    }
+    if result.is_ok() {
+        let tier = plan.setup.as_ref().and_then(|setup| setup.fab);
+        seed_project_rules(&target.project_path, seed, tier);
+    }
+    result
 }
 
 /// Where a new project's rule set comes from (#1608). Captured on the UI
@@ -344,13 +367,49 @@ pub(crate) struct RuleSeed {
 /// Store a copy of the default rule profile in the new `.snxprj`, with its
 /// provenance. The project already exists, so a failure here is reported and
 /// the project is left as created: it then uses the machine's rules until
-/// the user stores some. A fab tier picked in the setup adds its `fab_*`
-/// rules (#2311) and its min slot (mockup row 179d) to the copy.
+/// the user stores some.
 fn seed_project_rules(
     project_path: &Path,
     seed: &RuleSeed,
     tier: Option<signex_types::project::FabTemplate>,
 ) {
+    let rules = rules_from_seed(seed, tier);
+    let stored = signex_types::project::parse_project(project_path).and_then(|mut data| {
+        put_seed(&mut data, seed, rules);
+        signex_types::project::write_project(project_path, &data)
+    });
+    if let Err(e) = stored {
+        crate::diagnostics::log_warning(format!(
+            "[new project] the default rule profile was not stored in {}: {e}",
+            project_path.display()
+        ));
+    }
+}
+
+/// Put `rules` and the choices `seed` carries on a new project.
+fn put_seed(
+    data: &mut signex_types::project::ProjectData,
+    seed: &RuleSeed,
+    rules: signex_types::project::ProjectRules,
+) {
+    data.rules = Some(rules);
+    if let Some(choice) = seed.annotate_undo {
+        data.set_annotate_undo(Some(choice));
+    }
+    if let Some(dimension) = &seed.dimension {
+        data.project_defaults.dimension = Some(dimension.clone());
+    }
+    data.document_id
+        .get_or_insert_with(signex_types::document_id::DocumentId::new);
+}
+
+/// The rules a new project starts with: a copy of the default profile. A fab
+/// tier picked in the setup adds its `fab_*` rules (#2311) and its min slot
+/// (mockup row 179d) to the copy.
+fn rules_from_seed(
+    seed: &RuleSeed,
+    tier: Option<signex_types::project::FabTemplate>,
+) -> signex_types::project::ProjectRules {
     if let Some(dir) = seed.dir.as_deref()
         && let Err(why) = crate::app::rule_profile_ui::run_all(dir, &seed.pending)
     {
@@ -374,24 +433,7 @@ fn seed_project_rules(
     for note in notes {
         crate::diagnostics::log_warning(format!("[new project] {note}"));
     }
-    let stored = signex_types::project::parse_project(project_path).and_then(|mut data| {
-        data.rules = Some(rules);
-        if let Some(choice) = seed.annotate_undo {
-            data.set_annotate_undo(Some(choice));
-        }
-        if let Some(dimension) = &seed.dimension {
-            data.project_defaults.dimension = Some(dimension.clone());
-        }
-        data.document_id
-            .get_or_insert_with(signex_types::document_id::DocumentId::new);
-        signex_types::project::write_project(project_path, &data)
-    });
-    if let Err(e) = stored {
-        crate::diagnostics::log_warning(format!(
-            "[new project] the default rule profile was not stored in {}: {e}",
-            project_path.display()
-        ));
-    }
+    rules
 }
 
 /// The first content of a dialog-made `.snxprj`: the project as the folder
@@ -410,6 +452,17 @@ fn write_setup(
         signex_types::project::files_on_disk(project_path),
     )
     .with_context(|| format!("read the new project {}", project_path.display()))?;
+    put_setup(&mut data, setup, extension_data)?;
+    signex_types::project::write_project(project_path, &data)
+        .with_context(|| format!("write project file {}", project_path.display()))
+}
+
+/// What the dialog's setup and the extensions' steps put on a new project.
+fn put_setup(
+    data: &mut signex_types::project::ProjectData,
+    setup: &signex_types::project::ProjectSetup,
+    extension_data: &std::collections::BTreeMap<String, serde_json::Value>,
+) -> Result<()> {
     for (extension, value) in extension_data {
         data.set_extension_data(extension, Some(value))
             .with_context(|| format!("store the data of extension {extension}"))?;
@@ -424,8 +477,100 @@ fn write_setup(
     });
     data.document_id
         .get_or_insert_with(signex_types::document_id::DocumentId::new);
-    signex_types::project::write_project(project_path, &data)
-        .with_context(|| format!("write project file {}", project_path.display()))
+    Ok(())
+}
+
+/// The same new project through the document store: each file written once
+/// and whole.
+fn write_into_store(
+    files: &mut StoreFiles,
+    target: &NewProjectTarget,
+    stem: &str,
+    seed: &RuleSeed,
+    plan: &NewProjectPlan,
+    template: Option<&crate::app::design_reuse::ProjectTemplate>,
+) -> Result<()> {
+    for (path, bytes) in new_project_files(target, stem, seed, plan, template)? {
+        files
+            .create_with_folders(&path, &bytes)
+            .map_err(|why| anyhow::anyhow!("write {}: {why}", path.display()))?;
+    }
+    if let Err(why) = ignore_in_store(files, &target.folder) {
+        crate::diagnostics::log_warning(format!("[git] .gitignore not updated: {why}"));
+    }
+    Ok(())
+}
+
+/// What the files of a new project hold, its `.snxprj` last.
+fn new_project_files(
+    target: &NewProjectTarget,
+    stem: &str,
+    seed: &RuleSeed,
+    plan: &NewProjectPlan,
+    template: Option<&crate::app::design_reuse::ProjectTemplate>,
+) -> Result<Vec<(PathBuf, Vec<u8>)>> {
+    let setup = plan.setup.as_ref();
+    let sheet_name = format!("{stem}.snxsch");
+    let sch_path = target.folder.join(&sheet_name);
+    let mut sheet = super::blank_schematic_sheet();
+    if let Some(setup) = setup {
+        setup.sheet.apply(&mut sheet);
+    }
+    // The empty marker reads as the project of the sheet about to be made.
+    let mut data = signex_types::project::parse_project_bytes(&target.project_path, b"", |name| {
+        name == sheet_name
+    })
+    .with_context(|| format!("read the new project {}", target.project_path.display()))?;
+    if let Some(setup) = setup {
+        put_setup(&mut data, setup, &plan.extension_data)?;
+    }
+    let mut others = Vec::new();
+    if let Some(template) = template {
+        others = crate::app::design_reuse::put_project_template(
+            template,
+            &target.project_path,
+            &sch_path,
+            &mut data,
+        )
+        .map_err(anyhow::Error::msg)?;
+        sheet = template.first_sheet(sheet.uuid).unwrap_or(sheet);
+    }
+    let rules = rules_from_seed(seed, setup.and_then(|setup| setup.fab));
+    put_seed(&mut data, seed, rules);
+    let sheet = signex_types::format::SnxSchematic::new(sheet)
+        .write_string()
+        .context("serialise blank schematic")?;
+    let project = signex_types::project::encode_project(&data)
+        .with_context(|| format!("write project file {}", target.project_path.display()))?;
+    others.push((sch_path, sheet.into_bytes()));
+    others.push((target.project_path.clone(), project));
+    Ok(others)
+}
+
+/// Put the managed block (#1117) in the `.gitignore` of `folder`.
+fn ignore_in_store(files: &mut StoreFiles, folder: &Path) -> Result<(), String> {
+    use signex_types::managed_block::merge_managed_block;
+    use signex_types::project_vcs_files::GITIGNORE_BLOCK_BODY;
+
+    let path = folder.join(".gitignore");
+    let Some(bytes) = files.read(&path)? else {
+        let block =
+            merge_managed_block(None, GITIGNORE_BLOCK_BODY).map_err(|error| error.to_string())?;
+        return files
+            .create(&path, block.as_bytes())
+            .map_err(|why| why.to_string());
+    };
+    let text = std::str::from_utf8(&bytes).map_err(|error| error.to_string())?;
+    let merged =
+        merge_managed_block(Some(text), GITIGNORE_BLOCK_BODY).map_err(|error| error.to_string())?;
+    if merged == text {
+        return Ok(());
+    }
+    let seen = crate::persist::ContentHash::of(&bytes);
+    if files.replace(&path, merged.as_bytes(), seen)? {
+        return Ok(());
+    }
+    Err("another program changed it meanwhile".into())
 }
 
 /// `ensure_gitignore` writes the managed `.gitignore` block; it is a

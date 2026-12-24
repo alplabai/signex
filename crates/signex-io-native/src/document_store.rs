@@ -9,10 +9,10 @@
 use std::sync::Arc;
 
 use signex_io::{
-    ContentHash, DocumentStore, DocumentWrite, EffectScope, Expect, ReadOutcome, Reply,
-    StoreCapabilities, StoreKey, VersionToken, WriteOutcome,
+    ChangeOutcome, ContentHash, DocumentStore, DocumentWrite, EffectScope, Expect, Failure, Made,
+    ReadOutcome, Reply, StoreCapabilities, StoreKey, VersionToken, WriteOutcome,
 };
-use signex_io_platform_fs::{ConfineError, Landing, Links};
+use signex_io_platform_fs::{ConfineError, Landing, Links, PlaceKind};
 
 use crate::ScopedFs;
 use crate::scoped_fs::failure_of;
@@ -38,6 +38,31 @@ impl NativeDocumentStore {
             .root()
             .read(scoped.path(), MAX_DOCUMENT_BYTES)
             .map_err(failure_of)
+    }
+
+    fn make_folder_now(&self, scope: &EffectScope, folder: &StoreKey) -> ChangeOutcome {
+        let scoped = self.fs.for_write(scope, folder)?;
+        let (root, path) = (scoped.root(), scoped.path());
+        // A link to a folder inside the root is a folder already there.
+        if root.probe(path).map_err(failure_of)?.kind == PlaceKind::Folder {
+            return Ok(false);
+        }
+        root.make_folder(path).map_err(failure_of)
+    }
+
+    fn take_back_now(&self, scope: &EffectScope, made: &Made) -> ChangeOutcome {
+        let scoped = self.fs.for_write(scope, made.key())?;
+        let (root, path) = (scoped.root(), scoped.path());
+        let taken = match made {
+            Made::Document { version, .. } => {
+                root.remove_file_if(path, MAX_DOCUMENT_BYTES, |bytes| {
+                    token_of(bytes) == *version
+                })
+            }
+            Made::Folder(_) => root.remove_empty_folder(path),
+            _ => return Err(Failure::Io("an unknown kind of creation".to_string())),
+        };
+        taken.map_err(failure_of)
     }
 
     fn write_now(&self, scope: &EffectScope, write: &DocumentWrite) -> WriteOutcome {
@@ -109,5 +134,13 @@ impl DocumentStore for NativeDocumentStore {
 
     fn read(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ReadOutcome>) {
         reply.send(self.read_now(scope, &key));
+    }
+
+    fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ChangeOutcome>) {
+        reply.send(self.make_folder_now(scope, &folder));
+    }
+
+    fn take_back(&self, scope: &EffectScope, made: Made, reply: Reply<ChangeOutcome>) {
+        reply.send(self.take_back_now(scope, &made));
     }
 }

@@ -204,6 +204,7 @@ enum Seen {
     Probe(u32),
     Write(WriteOutcome),
     Read(ReadOutcome),
+    Changed(signex_io::ChangeOutcome),
     Bound(BindCompletion),
     Released(bool),
     Artifact(ArtifactOutcome),
@@ -265,6 +266,7 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             Ok(EffectResult::Probe(value)) => Seen::Probe(value),
             Ok(EffectResult::WriteDocument(outcome)) => Seen::Write(outcome),
             Ok(EffectResult::ReadDocument(outcome)) => Seen::Read(outcome),
+            Ok(EffectResult::DocumentsChanged(outcome)) => Seen::Changed(outcome),
             Ok(EffectResult::RootBound(outcome)) => Seen::Bound(outcome),
             Ok(EffectResult::RootReleased(held)) => Seen::Released(held),
             Ok(EffectResult::ArtifactWritten(outcome)) => Seen::Artifact(outcome),
@@ -781,6 +783,27 @@ fn an_output_write_is_issued_only_from_an_export_row_and_a_probe_from_any() {
             assert_eq!(folder.err(), Some(exceeds()), "{row}");
         }
     }
+}
+
+/// A document's folder needs `save`, as its write does, at the stamp's own
+/// key; a store without folders answers so.
+#[test]
+fn a_document_folder_is_issued_only_from_a_save_row_and_for_its_own_key() {
+    let folder = || Effect::MakeDocumentFolder(document_key("notebook"));
+    for row in Capability::ALL {
+        let issued = folder().issue(&admitted(row));
+        assert_eq!(issued.is_ok(), row == Capability::Save, "{row}");
+    }
+    let file = admitted_on(
+        Capability::Save,
+        EffectTarget::Exact(document_key("a.snxsch")),
+    );
+    let outside = IssueRefused::OutsideTarget(document_key("notebook"));
+    assert_eq!(folder().issue(&file).err(), Some(outside));
+
+    let (ports, _) = TestStore::ports(StoreAnswer::Written);
+    let made = run(&ports, folder(), Capability::Save);
+    assert!(matches!(made[..], [Seen::Changed(Err(_))]), "{made:?}");
 }
 
 /// A run stamped `Under` its output folder issues no output effect, probe

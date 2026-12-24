@@ -572,6 +572,7 @@ impl Signex {
                 notebook_generate: Default::default(),
                 fab_outputs_writes: 0,
                 output_jobs: Default::default(),
+                waiting_file_writes: Vec::new(),
                 board_output: Default::default(),
                 notebook_pdf: Default::default(),
                 notebook_tabs: Box::new(crate::app::notebook_tab::NotebookTabs::with_cell_prefs(
@@ -1076,6 +1077,7 @@ impl Signex {
             extensions: Default::default(),
             configured_person,
             effect_ports: None,
+            creations_waiting: Vec::new(),
         });
         // The PCB canvas starts from the loaded grid state, not its own
         // defaults, so the first frame honours a saved "grid off" (#682).

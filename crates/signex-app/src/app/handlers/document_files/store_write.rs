@@ -9,6 +9,7 @@ use std::time::Instant;
 
 use signex_io::{DocumentWrite, Expect, Failure, StoreKey, VersionToken, WriteOutcome};
 
+use super::page_save::is_page_path;
 use crate::app::core::ports::admission::Admitted;
 use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts};
 use crate::app::images::reencode::ReencodedWrite;
@@ -24,7 +25,7 @@ const OUT_OF_OPENED_FOLDER: &str = " was not saved: it no longer lies inside the
 
 /// What a save expects to find at its file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum SaveExpect {
+pub(crate) enum SaveExpect {
     /// The version the document was loaded or last saved as; nothing, when
     /// none was ever recorded, so a file found there is never replaced
     /// unasked.
@@ -64,7 +65,7 @@ pub(super) struct StoreWriteEnd {
 
 /// The store's token for a file that holds `hash`: the native store's token
 /// is the content hash of the file's bytes (write-ledger.md, B4).
-fn version_of(hash: ContentHash) -> VersionToken {
+pub(super) fn version_of(hash: ContentHash) -> VersionToken {
     VersionToken::new(hash.to_raw())
 }
 
@@ -165,13 +166,19 @@ impl StoreWrite {
         Ok((found != expected).then_some((drift, found)))
     }
 
-    /// What the file holds now, read through the store.
+    /// The hash of what the file holds now.
     fn found(&self) -> Result<Option<ContentHash>, String> {
+        Ok(self.read_now()?.map(|bytes| ContentHash::of(&bytes)))
+    }
+
+    /// What the file holds now, read through the store; `None` when nothing
+    /// is there.
+    pub(super) fn read_now(&self) -> Result<Option<Vec<u8>>, String> {
         let issued = Effect::ReadDocument(self.key.clone())
             .issue(&self.admitted)
             .map_err(|refused| self.failed(&format!("it was not read: {refused:?}")))?;
         match perform_here(&self.ports, issued) {
-            Ok(EffectResult::ReadDocument(Ok(bytes))) => Ok(Some(ContentHash::of(&bytes))),
+            Ok(EffectResult::ReadDocument(Ok(bytes))) => Ok(Some(bytes)),
             Ok(EffectResult::ReadDocument(Err(Failure::NotFound))) => Ok(None),
             Ok(EffectResult::ReadDocument(Err(failure))) => Err(self.failure(&failure)),
             Ok(_) => Err(self.failed("the store answered something else")),
@@ -197,9 +204,14 @@ impl StoreWrite {
         let changed = |drift| {
             if self.expect == SaveExpect::Found {
                 // Another document's file: no card may name this sheet as
-                // the changed one.
+                // the changed one. No file was picked for a page.
+                let way_on = if is_page_path(&self.path) {
+                    "save again"
+                } else {
+                    "pick it again"
+                };
                 return Landing::Failed(self.failed(&format!(
-                    "the file {} while it was being saved; nothing was written, pick it again",
+                    "the file {} while it was being saved; nothing was written, {way_on}",
                     drift_words(drift)
                 )));
             }
@@ -219,7 +231,7 @@ impl StoreWrite {
         }
     }
 
-    fn failure(&self, failure: &Failure) -> String {
+    pub(super) fn failure(&self, failure: &Failure) -> String {
         if *failure == Failure::RefusedReference {
             return format!("{}{OUT_OF_OPENED_FOLDER}", self.path.display());
         }
@@ -230,7 +242,7 @@ impl StoreWrite {
         ))
     }
 
-    fn failed(&self, why: &str) -> String {
+    pub(super) fn failed(&self, why: &str) -> String {
         write_failed(&self.path, why)
     }
 }

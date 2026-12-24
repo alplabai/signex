@@ -55,11 +55,11 @@ pub enum QueuedAfter {
     Refused(AskedSave),
 }
 
-/// `asked` names a save that already waits as `held`: a person's request
+/// `asked` wants a save that already waits for `held`: a person's request
 /// makes it the person's; no other request takes a waiting save over.
-fn run_for_a_person(held: &mut AskedSave, asked: AskedSave) {
-    if asked.1.origin() == OriginClass::Person {
-        held.1 = asked.1;
+pub fn run_for_a_person(held: &mut Subject, asked: Subject) {
+    if asked.origin() == OriginClass::Person {
+        *held = asked;
     }
 }
 
@@ -126,8 +126,8 @@ impl DocumentSaves {
     /// `mark` comes back with it ([`QueuedAfter::Runs`]).
     pub fn queue_behind_store_write(&mut self, asked: AskedSave, mark: u64) {
         let key = order_key(&asked.0);
-        if let Some((held, _)) = self.port.queued.get_mut(&key) {
-            run_for_a_person(held, asked);
+        if let Some(((_, held), _)) = self.port.queued.get_mut(&key) {
+            run_for_a_person(held, asked.1);
             return;
         }
         *self.saving.entry(key.clone()).or_default() += 1;
@@ -180,7 +180,7 @@ impl DocumentSaves {
     pub fn wait_for_bind(&mut self, asked: AskedSave, save_as_from: Option<PathBuf>) {
         let waiting = &mut self.port.after_bind;
         match (waiting.iter_mut()).find(|((path, _), _)| *path == asked.0) {
-            Some((held, _)) => run_for_a_person(held, asked),
+            Some(((_, held), _)) => run_for_a_person(held, asked.1),
             None => waiting.push((asked, save_as_from)),
         }
     }

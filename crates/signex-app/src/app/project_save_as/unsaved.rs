@@ -31,12 +31,17 @@ fn is_unlisted_document_in(app: &Signex, path: &Path, dir: &Path) -> bool {
     let docs = &app.document_state;
     let is_open = docs.block_diagrams.editors.contains_key(path)
         || docs.output_jobs.contains_key(path)
-        || app.notebook_at_path(path).is_some();
+        || app.notebook_at_path(path).is_some()
+        || app.generated_report_at(path).is_some();
     is_open && docs.project_owning(path).is_some_and(|p| p.dir() == dir)
 }
 
 fn encode_unlisted(app: &Signex, path: &Path) -> Result<Option<String>, String> {
     let docs = &app.document_state;
+    if let Some(id) = app.generated_report_at(path) {
+        let report = docs.generated_reports.get(&id);
+        return Ok(report.map(|report| report.text.clone()));
+    }
     if let Some(editor) = docs.block_diagrams.editors.get(path) {
         if editor.is_read_only() {
             return Ok(None);
@@ -63,7 +68,7 @@ impl Signex {
     /// The open documents of the project in `dir` (holding `data`) with
     /// unsaved edits that the copy takes: listed sheets and boards, and the
     /// symbol and footprint documents of its project libraries, and the block
-    /// diagrams, notebook and Export Jobs of its folder.
+    /// diagrams, notebook, design report and Export Jobs of its folder.
     pub(crate) fn unsaved_in_copy(&self, data: &ProjectData, dir: &Path) -> Vec<PathBuf> {
         let Ok(items) = listed(data) else {
             return Vec::new();
@@ -98,9 +103,9 @@ impl Signex {
         out
     }
 
-    /// Whether `path` is an open block diagram, notebook or Export Job of the
-    /// project in `dir` itself (not of one nested in it), which the project
-    /// file does not list.
+    /// Whether `path` is an open block diagram, notebook, unsaved design
+    /// report or Export Job of the project in `dir` itself (not of one nested
+    /// in it), which the project file does not list.
     fn is_unlisted_document_in(&self, path: &Path, dir: &Path) -> bool {
         is_unlisted_document_in(self, path, dir)
     }
@@ -263,8 +268,9 @@ impl Signex {
         Ok(text.map(String::into_bytes))
     }
 
-    /// The open block diagram, notebook or Export Job at `path` as its save
-    /// writes it; `None` for one read-only from a newer minor.
+    /// The open block diagram, notebook, unsaved design report or Export Job
+    /// at `path` as its save writes it; `None` for one read-only from a newer
+    /// minor.
     fn encode_unlisted(&self, path: &Path) -> Result<Option<String>, String> {
         encode_unlisted(self, path)
     }

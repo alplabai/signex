@@ -275,6 +275,9 @@ pub struct ProjectCloseConfirmState {
 pub enum ChildSheetWriteError {
     /// The file was already there; it was left alone.
     AlreadyExists,
+    /// The project's folder is not bound for writing. The refusal raised its
+    /// own card, which offers Save Project As.
+    Unbound(String),
     Failed(String),
 }
 

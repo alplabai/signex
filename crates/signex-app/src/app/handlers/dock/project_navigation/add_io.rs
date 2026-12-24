@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::app::handlers::document_files::store_create::{NotCreated, StoreFiles};
 use crate::app::project_entry_disk::EntryPatch;
 use crate::app::state::library_entry::is_inside_project;
 use crate::app::state::scope::CaseFold;
@@ -59,13 +60,36 @@ pub(crate) fn is_snxlib(path: &Path) -> bool {
 
 /// Carry out one plan; `Ok` is the path to register.
 pub(crate) fn run_existing(plan: ExistingPlan) -> Result<PathBuf, String> {
+    run_existing_by(plan, |dest, mut from| {
+        create_noclobber(&dest, |tmp| std::io::copy(&mut from, tmp).map(|_| ()))
+            .map_err(|e| e.to_string())
+    })
+}
+
+/// [`run_existing`] with the copy created through the document store.
+pub(crate) fn run_existing_in(
+    files: &mut StoreFiles,
+    plan: ExistingPlan,
+) -> Result<PathBuf, String> {
+    run_existing_by(plan, |dest, from| {
+        let mut bytes = Vec::new();
+        from.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+        files.create(&dest, &bytes).map_err(|e| e.to_string())
+    })
+}
+
+/// `publish` makes the new file from what the picked one holds.
+fn run_existing_by(
+    plan: ExistingPlan,
+    publish: impl FnOnce(PathBuf, &mut dyn std::io::Read) -> Result<(), String>,
+) -> Result<PathBuf, String> {
     match plan {
         ExistingPlan::InProject(path) | ExistingPlan::InPlace(path) => Ok(path),
         ExistingPlan::Unnamed(path) => Err(format!("{} has no file name", path.display())),
         ExistingPlan::Copy { src, dest } => {
             let mut from = std::fs::File::open(&src)
                 .map_err(|e| format!("copy of {} failed: {e}", src.display()))?;
-            create_noclobber(&dest, |tmp| std::io::copy(&mut from, tmp).map(|_| ()))
+            publish(dest.clone(), &mut from)
                 .map_err(|e| format!("copy of {} failed: {e}", src.display()))?;
             Ok(dest)
         }
@@ -124,12 +148,20 @@ pub(crate) fn write_blank_schematic_with(
     defaults: Option<&signex_types::project::SheetDefaults>,
     template: Option<SheetTemplateUse<'_>>,
 ) -> Result<(), String> {
-    let sheet = new_project_sheet(defaults, template)?;
-    let text = signex_types::format::SnxSchematic::new(sheet)
-        .write_string()
-        .map_err(|e| format!("serialise blank sheet: {e}"))?;
+    let text = new_sheet_text(defaults, template)?;
     create_noclobber(path, |f| std::io::Write::write_all(f, text.as_bytes()))
         .map_err(|e| format!("write blank sheet to {}: {e}", path.display()))
+}
+
+/// What the file of the sheet [`new_project_sheet`] makes holds.
+pub(crate) fn new_sheet_text(
+    defaults: Option<&signex_types::project::SheetDefaults>,
+    template: Option<SheetTemplateUse<'_>>,
+) -> Result<String, String> {
+    let sheet = new_project_sheet(defaults, template)?;
+    signex_types::format::SnxSchematic::new(sheet)
+        .write_string()
+        .map_err(|e| format!("serialise blank sheet: {e}"))
 }
 
 /// Create a blank schematic at `path` and list it in the saved `.snxprj` at
@@ -189,6 +221,26 @@ pub(crate) fn write_new_schematic(
             ChildSheetWriteError::Failed(format!("write sheet to {}: {e}", path.display()))
         }
     })
+}
+
+/// [`write_new_schematic`] through the document store: a folder it made for a
+/// sheet it could not write is taken back.
+pub(crate) fn create_schematic_in(
+    files: &mut StoreFiles,
+    path: &Path,
+    sheet: signex_types::schematic::SchematicSheet,
+) -> Result<(), ChildSheetWriteError> {
+    let text = signex_types::format::SnxSchematic::new(sheet)
+        .write_string()
+        .map_err(|e| ChildSheetWriteError::Failed(format!("serialise sheet: {e}")))?;
+    match files.create_with_folders(path, text.as_bytes()) {
+        Ok(()) => Ok(()),
+        Err(NotCreated::Exists) => Err(ChildSheetWriteError::AlreadyExists),
+        Err(NotCreated::Failed(why)) => {
+            let why = format!("write sheet to {}: {why}", path.display());
+            Err(ChildSheetWriteError::Failed(files.undone(why)))
+        }
+    }
 }
 
 /// [`write_new_schematic`] on the blocking pool; a worker that died is a failure.

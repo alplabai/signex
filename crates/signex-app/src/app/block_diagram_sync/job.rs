@@ -2,7 +2,7 @@
 //! project's sheets are assembled and stitched as for a compile
 //! (`app::design_read`), `signex_net::derive_block_diagram` says what the
 //! hierarchy holds, and `signex_types::block_diagram` makes or merges the
-//! diagram and writes it atomically.
+//! diagram. The bytes go to the document store when the run lands (`mod.rs`).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -10,18 +10,20 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 use signex_i18n::{Translatable, ids};
 use signex_types::block_diagram::{
-    BlockDiagram, DerivedDiagram, LinkState, RegenerateOptions, Regenerated, SNXBLK_FORMAT_V1,
-    generate_block_diagram, read_block_diagram, regenerate_block_diagram_with, write_block_diagram,
+    BlockDiagram, DerivedDiagram, LinkState, RegenerateOptions, Regenerated, encode_block_diagram,
+    generate_block_diagram, regenerate_block_diagram_with,
 };
 use signex_types::document_id::DocumentId;
 use signex_types::project::ChannelNaming;
 use signex_types::schematic::SchematicSheet;
 
-use crate::app::block_diagram::SyncFound;
+use crate::app::block_diagram::{FileFailure, SyncFound, read_diagram_file};
 use crate::app::design_read::DesignGraph;
 use crate::app::engine_ids::app_ids;
+use crate::app::handlers::document_files::{FileWriteEnd, SaveExpect};
 use crate::app::project_sheets::{self, OpenSheets};
 use crate::app::state::scope::CaseFold;
+use crate::persist::{DiskDrift, SaveOutcome};
 
 /// Which of the two commands runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,9 +65,10 @@ pub(crate) struct SyncJob {
 }
 
 impl SyncJob {
-    /// Read the hierarchy, then generate or regenerate. Blocking. The answer
-    /// is the command's JSON result; `Err` says why nothing was written.
-    pub(crate) fn run(self) -> Result<Value, Translatable> {
+    /// Read the hierarchy, then generate or regenerate. Blocking, and writes
+    /// nothing: the caller writes what the run gives. `Err` says why there
+    /// is nothing to write.
+    pub(crate) fn derive_write(self) -> Result<SyncRun, Translatable> {
         let derived = self.derive()?;
         match self.mode {
             SyncMode::Generate { overwrite } => self.generate(&derived, overwrite),
@@ -153,7 +156,7 @@ impl SyncJob {
         Ok(derived)
     }
 
-    fn generate(&self, derived: &DerivedDiagram, overwrite: bool) -> Result<Value, Translatable> {
+    fn generate(&self, derived: &DerivedDiagram, overwrite: bool) -> Result<SyncRun, Translatable> {
         if !overwrite && self.target.exists() {
             return Err(self.about(ids::PROJECT_BLOCK_DIAGRAM_EXISTS));
         }
@@ -161,23 +164,34 @@ impl SyncJob {
         let document = DocumentId::from_source(&mut id_source);
         let diagram = generate_block_diagram(derived, &mut id_source, document)
             .map_err(|e| not_run(e.to_string()))?;
-        write_block_diagram(&self.target, &diagram, SNXBLK_FORMAT_V1).map_err(|e| {
-            self.about(ids::PROJECT_BLOCK_DIAGRAM_NOT_WRITTEN)
-                .arg("reason", e.to_string())
-        })?;
-        Ok(json!({
+        let text = encode_block_diagram(&diagram).map_err(|e| self.not_written(e.to_string()))?;
+        let expect = match overwrite {
+            // The caller asked for the file there, as it is now, to go.
+            true => SaveExpect::Found,
+            false => SaveExpect::Seen(None),
+        };
+        let answer = json!({
             "path": self.target.display().to_string(),
             "written": true,
             "summary": summary(&diagram),
             "diagram": diagram,
-        }))
+        });
+        Ok(SyncRun {
+            answer,
+            write: Some(self.write_of(text, expect)),
+        })
     }
 
-    fn regenerate(&self, derived: &DerivedDiagram, apply: bool) -> Result<Value, Translatable> {
-        let read = read_block_diagram(&self.target).map_err(|e| {
+    fn regenerate(&self, derived: &DerivedDiagram, apply: bool) -> Result<SyncRun, Translatable> {
+        let file = read_diagram_file(&self.target).map_err(|why| {
+            let reason = match why {
+                FileFailure::Failed(reason) => reason,
+                other => format!("{other:?}"),
+            };
             self.about(ids::PROJECT_BLOCK_DIAGRAM_UNREADABLE)
-                .arg("reason", e.to_string())
+                .arg("reason", reason)
         })?;
+        let read = &file.read;
         if apply && read.is_read_only() {
             return Err(self
                 .about(ids::PROJECT_BLOCK_DIAGRAM_READ_ONLY)
@@ -189,22 +203,69 @@ impl SyncJob {
         let regenerated =
             regenerate_block_diagram_with(&read.diagram, derived, &mut app_ids(), options)
                 .map_err(|e| not_run(e.to_string()))?;
-        let write = apply && !regenerated.changes.is_empty();
-        if write {
-            write_block_diagram(&self.target, &regenerated.diagram, &read.token).map_err(|e| {
-                self.about(ids::PROJECT_BLOCK_DIAGRAM_NOT_WRITTEN)
-                    .arg("reason", e.to_string())
-            })?;
-        }
-        Ok(json!({
+        let write = if apply && !regenerated.changes.is_empty() {
+            let text = encode_block_diagram(&regenerated.diagram)
+                .map_err(|e| self.not_written(e.to_string()))?;
+            // Over the version merged into, and no later one.
+            Some(self.write_of(text, SaveExpect::Seen(Some(file.hash))))
+        } else {
+            None
+        };
+        let answer = json!({
             "path": self.target.display().to_string(),
             "applied": apply,
-            "written": write,
+            "written": write.is_some(),
             "changes": regenerated.changes,
             "skipped": regenerated.skipped,
             "summary": summary(&regenerated.diagram),
             "diagram": regenerated.diagram,
-        }))
+        });
+        Ok(SyncRun { answer, write })
+    }
+
+    fn write_of(&self, text: String, expect: SaveExpect) -> SyncWrite {
+        SyncWrite {
+            target: self.target.clone(),
+            bytes: text.into_bytes(),
+            expect,
+        }
+    }
+
+    fn not_written(&self, reason: String) -> Translatable {
+        self.about(ids::PROJECT_BLOCK_DIAGRAM_NOT_WRITTEN)
+            .arg("reason", reason)
+    }
+}
+
+/// What a run came to: the command's JSON result, true once `write` landed.
+pub(crate) struct SyncRun {
+    pub(crate) answer: Value,
+    /// `None` when the run changes no file.
+    pub(crate) write: Option<SyncWrite>,
+}
+
+/// The `.snxblk` a run writes, through the document store (`mod.rs`).
+#[derive(Debug, Clone)]
+pub(crate) struct SyncWrite {
+    pub(crate) target: PathBuf,
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) expect: SaveExpect,
+}
+
+impl SyncWrite {
+    /// Why the diagram was not written, from how its write ended.
+    pub(crate) fn refusal(target: &Path, expect: SaveExpect, end: &FileWriteEnd) -> Translatable {
+        let about = |id| Translatable::new(id).arg("path", target.display().to_string());
+        let is_new = expect == SaveExpect::Seen(None);
+        match (&end.result, end.landed()) {
+            (Ok(SaveOutcome::DiskChanged(DiskDrift::Changed)), _) if is_new => {
+                about(ids::PROJECT_BLOCK_DIAGRAM_EXISTS)
+            }
+            (_, landed) => {
+                let reason = landed.err().unwrap_or_default();
+                about(ids::PROJECT_BLOCK_DIAGRAM_NOT_WRITTEN).arg("reason", reason)
+            }
+        }
     }
 }
 

@@ -243,13 +243,13 @@ fn begin_held_path_save(
     app.refuse_save_while_restoring(path)?;
     // An Export Job's draft, open or parked (`app/output_job/document`).
     if app.document_state.output_jobs.contains_key(path) {
-        return Ok(Some(app.write_output_job_draft(path, None)));
+        return app.begin_output_job_save(path, asked_by, None).map(Some);
     }
     if app.notebook_at_path(path).is_some() {
-        return app.begin_notebook_save_at(path).map(Some);
+        return app.begin_notebook_save_at(path, asked_by).map(Some);
     }
     if app.generated_report_at(path).is_some() {
-        return app.begin_generated_report_save_at(path).map(Some);
+        return app.begin_generated_report_save_at(path, asked_by).map(Some);
     }
     match app.document_state.document_key_for_path(path) {
         Some(DocumentKey::Schematic(_)) => app
@@ -262,9 +262,9 @@ fn begin_held_path_save(
         Some(DocumentKey::Pcb(_)) => app.begin_pcb_save_asked(path.to_path_buf(), asked_by),
         // A block diagram is held by its slice (mockup row 171).
         Some(DocumentKey::BlockDiagram(_)) => app
-            .begin_block_diagram_save(path)
+            .begin_block_diagram_save_asked(path, asked_by, None)
             .map(Some)
-            .map_err(|refusal| anyhow::anyhow!(refusal.english())),
+            .map_err(|refusal| refusal.into_save_error()),
         Some(DocumentKey::Row(_)) | None => anyhow::bail!(
             "no open editor, engine, or project backs this file — it can't be saved automatically"
         ),

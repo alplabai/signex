@@ -116,11 +116,24 @@ fn drop_closed_loose_sheets(app: &mut Signex) {
                 || docs.holds_pcb(path)
                 || docs.document_saves.waits_for_bind(path)
                 || docs.document_saves.is_saving(path);
-            !is_held || docs.project_owning(path).is_some()
+            let is_done = !is_held || docs.project_owning(path).is_some();
+            is_done && !is_written_into_beside(app, path)
         })
         .cloned()
         .collect();
     app.document_state.forget_loose_documents(&closed);
+}
+
+/// Whether a New Project or Save Project As still writes into the folder
+/// `path` stands in: it holds that folder until its write ended.
+fn is_written_into_beside(app: &Signex, path: &Path) -> bool {
+    if app.document_state.new_project_writes.contains(path) {
+        return true;
+    }
+    let copy = app.ui_state.save_project_as.as_deref();
+    copy.and_then(|state| state.saving.as_deref())
+        .and_then(|project_file| project_file.parent()?.parent())
+        .is_some_and(|location| path.parent() == Some(location))
 }
 
 fn bind_loose_folder(app: &mut Signex, folder: StoreKey) -> Task<Message> {

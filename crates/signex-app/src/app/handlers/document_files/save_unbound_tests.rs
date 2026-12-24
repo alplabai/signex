@@ -12,7 +12,7 @@ use crate::app::state::NoticeAction;
 use crate::app::{Message, SaveProjectAsMsg};
 
 /// The scene whose project folder's bind the store refused.
-fn refused_scene() -> Scene {
+pub(super) fn refused_scene() -> Scene {
     let mut s = unbound_scene();
     let root = folder_key(s.dir.path()).expect("a key");
     let refused = BindCompletion::for_tests(
@@ -106,6 +106,7 @@ fn save_project_as_works_from_an_unbound_project_with_unsaved_edits() {
     let copy = local.path().join("ProjectA copy");
     let written = std::fs::read(copy.join("a.snxsch")).expect("the copied sheet");
     assert_eq!(written, edited, "the unsaved edit is in the copy");
+    assert_eq!(s.writes(), 2, "the sheet and the project, by the store");
     assert_eq!(s.on_disk(), before, "the original file is untouched");
     assert!(s.is_dirty(), "the original stays unsaved");
     let projects = &s.app.document_state.projects;
