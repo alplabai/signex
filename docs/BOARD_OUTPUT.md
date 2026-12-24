@@ -316,3 +316,133 @@ another STEP export runs.
 Not yet: colours, copper and silkscreen on the faces, each part as its own
 product in an assembly, and a part's exact STEP geometry when its model was
 a STEP file (it is written from the 3D view's mesh).
+
+## GLB export
+
+`export_board_glb` writes the board and its parts as one binary glTF 2.0
+file (`.glb`) for a 3D viewer. It reads the board as it is in memory and
+changes nothing. It has no menu item yet.
+
+- **Contents**: the scene the board 3D view builds
+  (`signex_renderer::board3d::build_board_scene`), with every layer shown:
+  laminate, copper, solder mask, surface finish and silkscreen on each side,
+  inner copper, and each part as the 3D view draws it: its library
+  footprint's model, else its library 3D Body, else a box over its
+  courtyard, else its pads, extruded to its component height. The models
+  are read from the open libraries. A confined run, such as a headless one,
+  reads each library's footprint and model files only inside that
+  library's folder, links followed, so a file that leads out of it is not
+  read. A model that cannot be read, or is not read, is named in the
+  answer's `warnings` and its part is the box. The file and the 3D view
+  come from the same scene, so they agree on what is on the board. A board
+  with no outline has a body made up from its copper: a box 1 mm round the
+  copper, as the 3D view draws it; `warnings` says so.
+- **Copper left out**: the scene holds no copper of a pour whose fill could
+  not be computed (its outline, clearance or hatch is beyond what the
+  geometry holds, #4012), of a pour not filled until the next Repour
+  (#2506), or of a solid zone whose outline has a corner beyond 1 km
+  (#4211). The file is still written; `warnings` names each such zone by
+  its id and its layer's stack name (`L1 (Top)`, #2569), with the pour's
+  reason, as the fabrication outputs name them. A shelved pour holds no
+  copper on purpose and is not named, nor is a zone on a copper layer the
+  board's stack does not hold, since the scene draws no such layer.
+- **Nodes**: one root node named by the board file's stem. Its children are
+  a node `PCB` and one node per part. `PCB` has one child node per board
+  layer, each with its own mesh and material(s), in drawing order:
+  `PCB/Core` (the laminate with its edge and hole walls), `PCB/Inner/<name>`
+  for each inner copper layer, then on each side (`Top`, then `Bottom`)
+  `PCB/<side>/Copper`, `PCB/<side>/Finish`, `PCB/<side>/Mask`,
+  `PCB/<side>/MaskOverCopper` and `PCB/<side>/Silk`. An inner copper
+  layer's `<name>` is its stack row's own name when the row has one, else
+  its copper order name (`L2`, `L3`, ...; see `docs/PCB_LAYER_STACK.md`,
+  "Copper layer names"). A layer with nothing on it keeps its node, with no
+  mesh. Each footprint whose part the scene holds is its own node, named by
+  its designator (`Part <n>` when it has none), with `extras.footprint` set
+  to the footprint's uuid, `extras.fitted` to whether the active variant
+  fits it, and `extras.shape` to what its body is: `model` (its library
+  model), `body` (its library 3D Body) or `placeholder` (the box over its
+  courtyard, else its pads, no model or 3D Body read). A footprint whose
+  placement cannot be read (a position or rotation that is not a number)
+  or whose model holds no triangles has no part and no node; the answer's
+  `warnings` names it. A part node has no transform: its triangles are in
+  board coordinates, already turned, mirrored and stood on its face. A
+  viewer's hit test on a node therefore tells a part from the bare board
+  and names the footprint.
+- **Not-fitted parts**: the file follows the project's active variant,
+  decided from the project's sheets in the same order the board view uses
+  (see "Not-fitted parts" above): the part on the open sheets, else the
+  project's variant settings, else its sheet as read from disk, else fitted.
+  The export reads the project's closed sheets itself, on its worker, so the
+  file does not depend on which sheets are open or on an earlier read. The
+  fit does not follow the "Cross out not-fitted parts" preference, which is
+  a display choice. A part that is not fitted keeps its node, with
+  `extras.fitted = false` and no body; the 3D view still draws every body.
+  When a sheet of the project cannot be taken, the export is refused and
+  nothing is written, since that sheet's parts would read as fitted: a
+  sheet that is there but cannot be read, one the project or a parent sheet
+  names that is not there (the root sheet too), and a child sheet outside
+  its parent's folder. The reason names the sheet. In a headless run a
+  sheet that is not open is read only inside the project folder, and an
+  open sheet outside it is not taken. In a
+  project with no root sheet the fit is decided from the open
+  sheets and the project's settings alone; a board in no project has no
+  variant, so every part is fitted.
+- **Units and axes**: metres, Y up, as glTF defines them. A scene point
+  `(x, y, z)` in mm (x right, y up on the board seen from above, z up out of
+  the top face) is written as `0.001 * (x, z, -y)`, so the top face points
+  up and the winding is kept. Accessor bounds are those of the written
+  positions.
+- **Colours**: the vertex colours of the 3D view's scene, one material per
+  colour, its `baseColorFactor` the colour converted from sRGB to linear, as
+  glTF expects; alpha is unchanged. The board's colours are the 3D view's
+  fixed materials (`board_3d_colors`), a part's are its model's or 3D
+  Body's own colours, else the plain body colour, scaled in alpha by the
+  part's body opacity. No vertex colours, textures or lighting are written:
+  every material is matte (metallic 0, roughness 1) and double-sided, and a
+  see-through colour (the solder mask) is `alphaMode: BLEND`, so a viewer's
+  own lights shade the file. The 3D view's layer visibility does not reach
+  the file: every layer is written.
+- **Numbers**: a coordinate or colour that is not a finite number in the
+  file's single precision (a NaN, or a value the board holds finite that is
+  too large for single precision, such as a body height of 1e300 mm)
+  refuses the export, naming the node it is on; no NaN or infinity is
+  written.
+- **Vias**: left out unless `vias=true`; with `vias=true` the
+  via drills and their walls are cut through the board, as the 3D view
+  cuts them.
+- **Warnings**: the answer's `warnings`: a board body made up from the
+  copper (no outline), the holes left out of the board body (each meets a
+  hole cut before it, or is a cutout crossing the outline), the board
+  sketch pockets not cut, the copper zones left out, the models that could
+  not be read or were not read, and the footprints with no part.
+- **Limits in the file**: the file records its own limits, so a reader
+  holding only the file knows them. `asset.extras` holds `variant` (the
+  variant whose fits the parts follow; `null` for a board in no project),
+  `vias` (`true` when the via drills are cut, `false` when only the via
+  copper is drawn) and `warnings`: the answer's warnings, in the same
+  order, worded for the file. The file never holds a local path. Most
+  lines are the answer's own; a model that could not be read is named by
+  the designators of its parts alone ("the model of R1 could not be read;
+  its plain body is used"), with no source and no reason, since those may
+  hold a local path. The answer keeps the full reason. Each part node's
+  `extras.shape` says whether it is a placeholder or a model (see
+  "Nodes").
+- **Not yet**: an output job or Fabrication Outputs row for the file.
+- **Where it is written**: `signex_renderer::board3d::board_glb` turns the
+  scene into bytes (no IO); the app builds the scene and the file off the UI
+  thread and writes it through the export write path (atomic, off the UI
+  thread). One glTF export runs at a time.
+
+Headless and CLI: `export_board_glb document=<board> path=<file>` with the
+optional `overwrite` and `vias` (`false`, the default, leaves the via drills
+out; `true` cuts them). `path` follows the one export rule of the board
+report and PDF exports (`.glb`, never a Signex document, never inside a
+`.git` folder), and a file already there is kept unless `overwrite=true`.
+The command is answered once the file is written, with `document`, `path`,
+`vias`, `parts` and `warnings`; a write that fails, a sheet that cannot be
+taken or a number the file cannot hold refuses it instead, nothing written,
+and the export-failure notice says why. It takes a path, so it is CLI only
+(`export` capability). It is refused while another glTF export runs.
+Checks: `app::board_output::tests_glb`, `app::board_output::tests_glb_limits`,
+`signex_renderer::board3d::tests::glb`,
+`signex_renderer::board3d::tests::zones_left_out`.

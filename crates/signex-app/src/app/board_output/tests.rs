@@ -68,11 +68,16 @@ pub(super) fn board() -> PcbBoard {
 
 /// An app with the fixture board open in its tab, in a project that names it.
 pub(super) fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
+    app_with_pcb(dir, board())
+}
+
+/// [`app_with_board`] with `pcb` open in place of the fixture board.
+pub(super) fn app_with_pcb(dir: &Path, pcb: PcbBoard) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
     app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
     let path = dir.join("board.snxpcb");
-    app.open_pcb_tab(path.clone(), "board".into(), board());
+    app.open_pcb_tab(path.clone(), "board".into(), pcb);
     (app, path)
 }
 

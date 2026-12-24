@@ -156,6 +156,7 @@ signex_standard	hint	-	-	export_schematic_pdf
 signex_standard	hint	-	-	export_assembly_svg
 signex_standard	hint	-	-	board_assembly_drawing
 signex_standard	hint	-	-	export_board_step
+signex_standard	hint	-	-	export_board_glb
 signex_standard	hint	-	-	board_print
 signex_standard	hint	-	-	export_net_lengths_csv
 signex_standard	hint	-	-	export_sheet_png
@@ -949,6 +950,7 @@ classic	hint	-	-	export_schematic_pdf
 classic	hint	-	-	export_assembly_svg
 classic	hint	-	-	board_assembly_drawing
 classic	hint	-	-	export_board_step
+classic	hint	-	-	export_board_glb
 classic	hint	-	-	board_print
 classic	hint	-	-	export_net_lengths_csv
 classic	hint	-	-	export_sheet_png

@@ -223,6 +223,7 @@ impl Board3dSession {
                 view,
                 models: &self.models,
                 colors,
+                include_vias: true,
             })),
             generation: crate::scene_generation::next_scene_generation(),
         };
