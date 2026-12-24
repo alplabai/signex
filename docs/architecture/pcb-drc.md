@@ -423,8 +423,10 @@ gives, up to the rounding named below. Two parts are taken from the earlier chec
   (0.25 µm at 0.2 mm). Within that band the edge can sit elsewhere than when
   the pour is grown whole, so an exported pour edge can too. It never comes
   nearer than the clearance. `zone_fill/clearance_tests.rs` measures both
-  edge to edge, without the polygon library. The check in full and the
-  exports work the copper out the same way.
+  edge to edge, without the polygon library: 0.124 % at most on the 50 corpus
+  boards. Hairs under 4 nm wide that the library leaves in a grown ring are
+  closed, or a pour with no minimum thickness could touch the copper there.
+  The check in full and the exports work the copper out the same way.
 - **Shorts and clearance between copper.** An item is changed when its net,
   layers or shape differ, or only one of the boards has it. A finding of two
   unchanged items is kept; every pair with a changed item is measured again.
