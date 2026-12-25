@@ -207,6 +207,10 @@ mod fab_outputs;
 // copper Gerber: pin numbers run counter-clockwise seen from above.
 #[path = "regression/stock_land_orientation.rs"]
 mod stock_land_orientation;
+// #4263: a placed pad keeps its footprint's mask and paste margins through
+// saving and into the Gerbers.
+#[path = "regression/footprint_margins.rs"]
+mod footprint_margins;
 // #2354: the board Component Properties view.
 #[path = "regression/pcb_component_properties.rs"]
 mod pcb_component_properties;
