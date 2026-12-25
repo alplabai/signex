@@ -2342,7 +2342,8 @@ opening shrunk to nothing opens nothing.
 
 The board's value rule (`BoardOptions::mask_expansion`) gives every pad its
 solder and paste expansion; a board without one has none, as before the
-rule existed. A placed pad may set its own (`Pad::mask`).
+rule existed. A placed pad may set its own (`Pad::mask`); placing a library
+footprint sets it from the footprint pad's margins (#4263).
 `PcbBoard::pad_mask_value` is the one resolver: the pad's own value, then
 the rule's, then none. Gerber, ODB++ and IPC-2581 openings, the 3D view's
 mask, the DRC mask sliver check and the Pad panel all read it, so the panel

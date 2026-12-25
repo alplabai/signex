@@ -619,16 +619,6 @@ fn pad_settings_the_board_cannot_hold_are_refused() {
 }
 
 #[test]
-fn margins_are_not_carried_and_do_not_refuse() {
-    let mut p = pad("1", PadKind::Smd, PadShape::Rect, &["F.Cu"]);
-    p.solder_mask_margin = Some(0.05);
-    p.paste_margin = Some(-0.02);
-    p.mask_margin_top = Some(0.1);
-    p.paste_margin_bottom = Some(0.1);
-    assert!(convert_one(p).is_ok());
-}
-
-#[test]
 fn a_non_zero_anchor_is_refused() {
     let mut anchor = library(Vec::new());
     anchor.anchor = [0.5, 0.0];
