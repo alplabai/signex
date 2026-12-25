@@ -264,7 +264,7 @@ fn copper_of_another_net_inside_a_hole_of_a_solid_zone_is_no_finding() {
 fn check_with_fills(board: &PcbBoard, fills: &[ZoneFill]) -> Vec<Violation> {
     let (items, no_net) = (collect_copper(board), no_net_copper(board));
     let rules = DrcRules::new(RULE);
-    solid_zones::violations(board, &rules, fills, &items, &no_net).violations
+    solid_zones::violations(board, &rules, fills, &items, &no_net, &OneWorker).violations
 }
 
 fn is_pour(item: &ItemRef, n: u128) -> bool {

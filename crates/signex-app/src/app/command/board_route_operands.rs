@@ -204,13 +204,8 @@ fn route_drc(
         preview,
     } = check;
     let after = copper_findings::checked_board(board, preview.as_ref())?;
-    Ok(CopperCheck::new(
-        path,
-        rules,
-        before,
-        after,
-        route_copper(made),
-    ))
+    let check = CopperCheck::new(path, rules, before, after, route_copper(made));
+    Ok(check.of_dry_run(preview.is_some()))
 }
 
 /// The check of a new via: on the board after it (as a dry run would leave
@@ -225,7 +220,8 @@ fn via_drc(
     let after = copper_findings::checked_board(board, preview)?;
     let rules = copper_findings::board_rules(app, path, after)?;
     let copper = BTreeSet::from([via.uuid.to_string()]);
-    Ok(CopperCheck::new(path, rules, None, after, copper))
+    let check = CopperCheck::new(path, rules, None, after, copper);
+    Ok(check.of_dry_run(preview.is_some()))
 }
 
 /// The ids of the copper a route made or moved, as a finding's `items`

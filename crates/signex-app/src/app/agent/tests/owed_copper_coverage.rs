@@ -160,6 +160,7 @@ fn land(app: &mut Signex, ticket: u64, found: crate::app::command::CheckResult) 
     let checked = CopperChecked {
         ticket,
         found: Arc::new(found),
+        checks: Vec::new(),
     };
     let task = app.update(Message::Agent(AgentMsg::CopperChecked(Box::new(checked))));
     crate::task_driver::TaskDriver::new()

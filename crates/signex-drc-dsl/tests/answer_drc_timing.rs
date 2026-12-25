@@ -56,7 +56,7 @@ fn answer_drc_one_run_on_a_named_board() {
 
     let started = Instant::now();
     for _ in 0..RUNS {
-        let report = check_report_in_memory(&board, &rules, &name, &*en_us);
+        let report = check_report_in_memory(&board, &rules, &name, &*en_us, &signex_drc::OneWorker);
         assert!(report.is_ok(), "{:?}", report.err());
     }
     let one_ms = started.elapsed().as_secs_f64() * 1000.0 / f64::from(RUNS);

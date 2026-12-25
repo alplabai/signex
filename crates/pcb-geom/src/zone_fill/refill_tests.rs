@@ -40,7 +40,17 @@ fn refilled(before: &PcbBoard, after: &PcbBoard) -> BTreeSet<usize> {
 
 /// The fills of `after` refilled from `before` with only the pours `set`.
 fn refilled_with(before: &PcbBoard, after: &PcbBoard, set: &BTreeSet<usize>) -> ZoneFills {
-    refill(after, &zone_fills(before), set).expect("the fills of every kept pour")
+    refill(before, &zone_fills(before), after, set).expect("the fills of every kept pour")
+}
+
+/// [`refill_on`] with one worker.
+fn refill(
+    before: &PcbBoard,
+    before_fills: &ZoneFills,
+    after: &PcbBoard,
+    set: &BTreeSet<usize>,
+) -> Option<ZoneFills> {
+    refill_on(before, before_fills, after, set, &OneWorker)?.ok()
 }
 
 /// A net-1 pour over (0,0)..(10,10) and a net-3 part far off it.
@@ -188,7 +198,7 @@ fn a_change_every_pour_reads_fills_them_all() {
 fn fills_of_another_board_are_not_kept() {
     let board = one_pour();
     let after = moved(&board, 10, (31.0, 30.0));
-    assert!(refill(&after, &ZoneFills::default(), &BTreeSet::new()).is_none());
+    assert!(refill(&board, &ZoneFills::default(), &after, &BTreeSet::new()).is_none());
     assert_eq!(
         zone_fills_after(&board, &ZoneFills::default(), &after),
         zone_fills(&after)

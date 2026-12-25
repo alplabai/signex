@@ -21,13 +21,17 @@ mod affected;
 mod changes;
 mod islands;
 mod laid_on;
+mod nearby;
 mod obstacles;
+mod plan;
 mod refill;
 mod relief;
 mod shape;
+mod splice;
 
 pub use affected::zones_affected_by;
-pub use refill::zone_fills_after;
+pub use plan::{FillPlan, MissingFills};
+pub use refill::{zone_fills_after, zone_fills_after_on};
 pub use shape::shaped_outline_mm;
 
 use std::cmp::Reverse;
@@ -52,8 +56,9 @@ pub struct ZoneFill {
     pub layers: u32,
     /// The separate areas of copper; empty when nothing is left to fill.
     pub pieces: Vec<Polygon>,
-    /// How many islands the pour's island rules dropped.
-    pub islands_removed: usize,
+    /// The islands the pour's island rules dropped: no copper, but what a
+    /// refill near a change starts from (#4139).
+    pub islands: Vec<Polygon>,
 }
 
 impl ZoneFill {
@@ -181,7 +186,14 @@ impl ZoneFills {
 /// which of the last five it is (a shelved pour is left out on purpose and is
 /// not listed).
 pub fn zone_fills(board: &PcbBoard) -> ZoneFills {
-    fill_in_order(board, pour_fill_order(board), true)
+    FillPlan::new(board).fill_here()
+}
+
+/// [`zone_fills`] for a file drawn from the board: the same copper, its
+/// rings in the order the polygon library gives and not the one a refill
+/// needs (#4139), so an unchanged board is written with the bytes it had.
+pub fn zone_fills_for_output(board: &PcbBoard) -> ZoneFills {
+    FillPlan::new(board).left_as_made().fill_here()
 }
 
 /// The fills of the pours of `nets` (#3498), each as [`zone_fills`] gives
@@ -194,56 +206,7 @@ pub fn zone_fills_of_nets(board: &PcbBoard, nets: &BTreeSet<u32>) -> ZoneFills {
         .iter()
         .rposition(|&index| nets.contains(&board.zones[index].net));
     order.truncate(last.map_or(0, |at| at + 1));
-    fill_in_order(board, order, false)
-}
-
-/// The fills of the pours `order` names, in that order.
-fn fill_in_order(board: &PcbBoard, order: Vec<usize>, pockets: bool) -> ZoneFills {
-    fill_keeping(board, order, pockets, |_| None)
-}
-
-/// [`fill_in_order`], but a pour `kept` has a result for takes that result
-/// and is not filled again (`refill`, #3957).
-fn fill_keeping(
-    board: &PcbBoard,
-    order: Vec<usize>,
-    pockets: bool,
-    kept: impl Fn(usize) -> Option<Result<ZoneFill, Unfilled>>,
-) -> ZoneFills {
-    let inside = board_area(board);
-    let grown = GrownFills::default();
-    let mut fills: Vec<ZoneFill> = Vec::with_capacity(order.len());
-    let mut unfilled = Vec::new();
-    for index in order {
-        let zone = &board.zones[index];
-        if let Some(result) = kept(index) {
-            match result {
-                Ok(fill) => fills.push(fill),
-                Err(why) => unfilled.push((index, zone.uuid, why)),
-            }
-            continue;
-        }
-        if zone.is_unfilled_pour() {
-            unfilled.push((index, zone.uuid, Unfilled::UntilRepour));
-            continue;
-        }
-        match fill_pour(board, index, zone, &fills, &grown, inside.as_deref()) {
-            Ok(fill) => fills.push(fill),
-            Err(why) => unfilled.push((index, zone.uuid, why)),
-        }
-    }
-    fills.sort_by_key(|fill| fill.index);
-    unfilled.sort_by_key(|(index, _, _)| *index);
-    let unresolved_pockets = if fills.is_empty() || !pockets {
-        Vec::new()
-    } else {
-        crate::pocket_copper::unresolved_pockets(board)
-    };
-    ZoneFills {
-        fills,
-        unfilled,
-        unresolved_pockets,
-    }
+    FillPlan::of(board, order, false).fill_here()
 }
 
 /// The pours of `board` in the order they fill, as indices of
@@ -291,73 +254,141 @@ fn board_area(board: &PcbBoard) -> Option<Vec<Polygon>> {
     Some(difference(&[Polygon::new(outline, Vec::new())], &cutouts))
 }
 
-fn fill_pour(
-    board: &PcbBoard,
+/// One pour of a board and the fills made before its own.
+#[derive(Clone, Copy)]
+struct PourRun<'a> {
+    board: &'a PcbBoard,
     index: usize,
-    zone: &Zone,
-    earlier: &[ZoneFill],
-    grown: &GrownFills,
-    inside: Option<&[Polygon]>,
-) -> Result<ZoneFill, Unfilled> {
-    let layers = layer_mask(std::iter::once(zone.layer.as_str()));
-    if layers == 0 {
-        return Err(Unfilled::NoCopperLayer);
+    zone: &'a Zone,
+    earlier: &'a [&'a ZoneFill],
+    grown: &'a GrownFills,
+}
+
+/// What a pour's copper is cut from: its area, what it keeps clear of, and
+/// its reliefs.
+struct Cut {
+    area: Vec<Polygon>,
+    obstacles: Vec<Polygon>,
+    reliefs: relief::Reliefs,
+}
+
+impl PourRun<'_> {
+    fn layers(&self) -> u32 {
+        layer_mask(std::iter::once(self.zone.layer.as_str()))
     }
-    let area = zone_area(zone)
-        .filter(|a| a.outer.len() >= 3)
-        .ok_or(Unfilled::Outline)?;
-    let clearance = mm_to_nm(zone.pour_clearance_mm(board), "zone.clearance")
-        .map_err(|_| Unfilled::Clearance)?;
-    let reach = area.bounds().ok_or(Unfilled::Outline)?.inflate(clearance);
-    let area = match zone.pour_corner_shape() {
-        Some((corners, size)) => {
-            let size = mm_to_nm(size, "zone.corner_size").map_err(|_| Unfilled::Outline)?;
-            shape::shaped_area(&area, corners, size)
+
+    fn cut(&self) -> Result<Cut, Unfilled> {
+        let (board, zone, layers) = (self.board, self.zone, self.layers());
+        if layers == 0 {
+            return Err(Unfilled::NoCopperLayer);
         }
-        None => vec![area],
+        let area = zone_area(zone)
+            .filter(|a| a.outer.len() >= 3)
+            .ok_or(Unfilled::Outline)?;
+        let clearance = mm_to_nm(zone.pour_clearance_mm(board), "zone.clearance")
+            .map_err(|_| Unfilled::Clearance)?;
+        let reach = area.bounds().ok_or(Unfilled::Outline)?.inflate(clearance);
+        let area = match zone.pour_corner_shape() {
+            Some((corners, size)) => {
+                let size = mm_to_nm(size, "zone.corner_size").map_err(|_| Unfilled::Outline)?;
+                shape::shaped_area(&area, corners, size)
+            }
+            None => vec![area],
+        };
+        let obstacles = Obstacles {
+            board,
+            zone,
+            layers,
+            clearance,
+            reach,
+            earlier: self.earlier,
+            grown: self.grown,
+        }
+        .collect();
+        Ok(Cut {
+            area,
+            obstacles,
+            reliefs: relief::reliefs(board, zone, layers, reach),
+        })
+    }
+}
+
+impl Cut {
+    /// The copper the cut leaves of `zone`, islands too, in the order of
+    /// [`splice::ordered`].
+    fn copper(&self, zone: &Zone, inside: Option<&[Polygon]>) -> Result<Vec<Polygon>, Unfilled> {
+        self.copper_as_made(zone, inside).map(splice::ordered)
+    }
+
+    /// [`Self::copper`] in the order the polygon library gives.
+    fn copper_as_made(
+        &self,
+        zone: &Zone,
+        inside: Option<&[Polygon]>,
+    ) -> Result<Vec<Polygon>, Unfilled> {
+        let mut open = difference(&self.area, &self.obstacles);
+        if let Some(inside) = inside {
+            open = intersection(&open, inside);
+        }
+        // Spokes stay inside the copper the pour may hold, so they keep every
+        // clearance; they join after the thin parts go, so a spoke narrower
+        // than `min_thickness` stays.
+        let (mut pieces, spokes) = if self.reliefs.spokes.is_empty() {
+            (open, Vec::new())
+        } else {
+            let spokes = intersection(&self.reliefs.spokes, &open);
+            (difference(&open, &self.reliefs.clear), spokes)
+        };
+        let min = thinnest(zone);
+        if min > 1 {
+            pieces = without_thin_parts(&pieces, min);
+        }
+        // The hatch comes before the spokes, so a spoke stays solid copper.
+        if let Some(hatch) = zone.pour_hatch() {
+            pieces = shape::hatched(&pieces, hatch).map_err(|_| Unfilled::Hatch)?;
+        }
+        Ok(relief::joined(pieces, &spokes))
+    }
+}
+
+/// The width under which `zone`'s copper is left out, nm; 0 for none.
+fn thinnest(zone: &Zone) -> i64 {
+    mm_to_nm(zone.min_thickness, "zone.min_thickness").map_or(0, |min| min.max(0))
+}
+
+/// The fill of the pour of `run`. From `was`, the pour on an earlier version
+/// of the board with its fill there, the copper is made again only near what
+/// changed, where that can be done (#4139); the fill is the same. `as_made`
+/// leaves a fill in full in the order of [`Cut::copper_as_made`].
+fn fill_pour(
+    run: PourRun<'_>,
+    inside: Option<&[Polygon]>,
+    was: Option<(PourRun<'_>, &ZoneFill)>,
+    as_made: bool,
+) -> Result<ZoneFill, Unfilled> {
+    let zone = run.zone;
+    let cut = run.cut()?;
+    let near = was.and_then(|(was, fill)| {
+        if was.zone != zone {
+            return None;
+        }
+        let copper: Vec<&Polygon> = fill.pieces.iter().chain(&fill.islands).collect();
+        nearby::copper_after(zone, &copper, &was.cut().ok()?, &cut, inside)
+    });
+    let copper = match near {
+        Some(copper) => copper,
+        None if as_made => cut.copper_as_made(zone, inside)?,
+        None => cut.copper(zone, inside)?,
     };
-    let obstacles = Obstacles {
-        board,
-        zone,
-        layers,
-        clearance,
-        reach,
-        earlier,
-        grown,
-    }
-    .collect();
-    let mut open = difference(&area, &obstacles);
-    if let Some(inside) = inside {
-        open = intersection(&open, inside);
-    }
-    // Spokes stay inside the copper the pour may hold, so they keep every
-    // clearance; they join after the thin parts go, so a spoke narrower than
-    // `min_thickness` stays.
-    let reliefs = relief::reliefs(board, zone, layers, reach);
-    let (mut pieces, spokes) = if reliefs.spokes.is_empty() {
-        (open, Vec::new())
-    } else {
-        let spokes = intersection(&reliefs.spokes, &open);
-        (difference(&open, &reliefs.clear), spokes)
-    };
-    if let Ok(min) = mm_to_nm(zone.min_thickness, "zone.min_thickness")
-        && min > 1
-    {
-        pieces = without_thin_parts(&pieces, min);
-    }
-    // The hatch comes before the spokes, so a spoke stays solid copper.
-    if let Some(hatch) = zone.pour_hatch() {
-        pieces = shape::hatched(&pieces, hatch).map_err(|_| Unfilled::Hatch)?;
-    }
-    let pieces = relief::joined(pieces, &spokes);
-    let (pieces, islands_removed) = islands::drop_islands(board, zone, layers, pieces);
+    let layers = run.layers();
+    let (pieces, islands) = islands::drop_islands(run.board, zone, layers, copper);
     Ok(ZoneFill {
         zone: zone.uuid,
-        index,
+        index: run.index,
         net: zone.net,
         layers,
         pieces,
-        islands_removed,
+        islands,
     })
 }
 
