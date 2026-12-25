@@ -173,6 +173,19 @@ fn the_command_replaces_a_picture_and_never_a_design_file() {
     assert!(std::fs::read(&picture).unwrap().starts_with(b"<?xml"));
 }
 
+/// With `kind` the extension names no format: any name that is not a design
+/// file or in `.git` is written, unlike STEP and the schematic PDF (#4254).
+#[test]
+fn with_a_kind_any_other_name_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, diagram) = app_with_diagram(dir.path());
+    let document = format!("document={}", diagram.display());
+    let picture = dir.path().join("blocks.txt");
+    let target = format!("path={}", picture.display());
+    answered(run(&mut app, &[&document, &target, "kind=svg"]));
+    assert!(std::fs::read(&picture).unwrap().starts_with(b"<?xml"));
+}
+
 #[test]
 fn a_refused_command_writes_nothing_and_says_why() {
     let dir = tempfile::tempdir().unwrap();

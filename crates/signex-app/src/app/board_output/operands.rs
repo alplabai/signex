@@ -20,7 +20,9 @@ use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
 use crate::app::handlers::menu::export::command_file::CommandFile;
 use crate::app::handlers::menu::export::write::{CommandTarget, WriteRule};
-use crate::app::notebook_project::{because, export_target, overwrite, protected_target};
+use crate::app::notebook_project::{
+    because, export_target, overwrite, protected_target, target_extension,
+};
 use crate::app::{Message, Signex};
 
 pub(super) type Ran = (CommandOutcome, Task<Message>);
@@ -278,13 +280,14 @@ pub(crate) fn export_board_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
     (outcome, app.write_owed_export(owed, file))
 }
 
-/// `export_board_step document=<board> path=<file> [schema=ap214|ap242]
+/// `export_board_step document=<board> path=<file.step> [schema=ap214|ap242]
 /// [vias=true|false]`: the board and its parts as a STEP model, made and
 /// written off the UI thread, the via drills cut only with `vias=true`
 /// (#2498; `vias=false`, the default, leaves them out); answered once the
 /// file is written, with what is written where. Refused when no export
-/// writes `path` ([`protected_target`]), while another STEP export runs, and
-/// when the export is cancelled or fails.
+/// writes `path` ([`protected_target`]) or it is not a `.step` or `.stp`
+/// file, while another STEP export runs, and when the export is cancelled
+/// or fails.
 pub(crate) fn export_board_step(app: &mut Signex, args: &CommandArgs) -> Ran {
     let board = match app.named_output_board(args) {
         Ok(board) => board,
@@ -293,7 +296,8 @@ pub(crate) fn export_board_step(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(path) = file(args) else {
         return refused("needs the operand `path`");
     };
-    if let Err(reason) = protected_target(&path) {
+    let checked = protected_target(&path).and_then(|()| target_extension(&path, &["step", "stp"]));
+    if let Err(reason) = checked {
         return refused(reason.render_en_us());
     }
     let schema = match text(args, "schema") {

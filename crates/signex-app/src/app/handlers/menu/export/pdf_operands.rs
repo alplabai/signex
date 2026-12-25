@@ -20,7 +20,7 @@ use super::pdf_command::{layers_operand, page_range_operand};
 use super::write::WriteRule;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
-use crate::app::notebook_project::{because, protected_target};
+use crate::app::notebook_project::{because, protected_target, target_extension};
 use crate::app::state::{
     PageKey, PdfExportRequest, WatermarkDraft, WatermarkPreset, colour_hex, parse_watermark_angle,
     parse_watermark_opacity,
@@ -295,11 +295,11 @@ fn table_link_answer(ctx: &ExportContext, options: &PdfOptions) -> (Vec<Value>, 
     (page_files, table_links)
 }
 
-/// `export_schematic_pdf document=<sheet> path=<file> [options]`: the pages
+/// `export_schematic_pdf document=<sheet> path=<file.pdf> [options]`: the pages
 /// `pages` names (every page of the sheet's project when left out), as Export
 /// PDF opens on it, built and written off the UI thread; the answer says what
 /// is written where. Refused when no export writes `path`
-/// ([`protected_target`]).
+/// ([`protected_target`]) or it is not a `.pdf` file.
 pub(crate) fn export_schematic_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
     let source = match app.named_export_sheet(args) {
         Ok(source) => source,
@@ -309,7 +309,7 @@ pub(crate) fn export_schematic_pdf(app: &mut Signex, args: &CommandArgs) -> Ran 
         return refused(Translatable::new(ids::PDF_PREVIEW_COMMAND_NEEDS_PATH));
     };
     let path = PathBuf::from(path);
-    if let Err(reason) = protected_target(&path) {
+    if let Err(reason) = protected_target(&path).and_then(|()| target_extension(&path, &["pdf"])) {
         return refused(reason);
     }
     if let Err(why) = app.refuse_while_project_moves(&path, "export to") {

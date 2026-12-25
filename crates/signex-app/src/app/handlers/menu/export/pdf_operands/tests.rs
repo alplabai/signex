@@ -175,7 +175,9 @@ fn the_cli_writes_a_watermarked_pdf_with_links() {
 
 /// The command as `signex-cli` runs it, every subject confined to the
 /// project: it answers once the PDF is on disk, and a write that fails is a
-/// refusal with the reason, not an answer.
+/// refusal with the reason, not an answer. Since #4254 its folder `path`
+/// meets the extension check first; the failing write itself is pinned by
+/// `a_pdf_write_that_fails_is_a_refusal_naming_the_path`.
 #[test]
 fn a_headless_run_answers_only_for_a_written_pdf() {
     let dir = tempfile::tempdir().unwrap();
@@ -199,6 +201,68 @@ fn a_headless_run_answers_only_for_a_written_pdf() {
             if reason.render_en_us().contains(&folder.to_string())),
         "{failed:?}"
     );
+}
+
+/// `export_schematic_pdf` of `sheet` to `target`, its task run to the end.
+fn pdf_to(app: &mut Signex, sheet: &Path, target: &Path) -> CommandOutcome {
+    let document = format!("document={}", sheet.display());
+    let path = format!("path={}", target.display());
+    let (outcome, task) = headless(app, &[&document, &path]);
+    settle(app, task);
+    outcome
+}
+
+/// A file that is not a `.pdf` is refused, the refusal naming `.pdf`, and
+/// nothing is written (#4254).
+#[test]
+fn the_cli_refuses_a_file_that_is_not_a_pdf() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, sheet) = app_with_sheet(dir.path());
+    for name in ["sheet.txt", "sheet.svg", "sheet"] {
+        let target = dir.path().join(name);
+        let outcome = pdf_to(&mut app, &sheet, &target);
+        assert!(!target.exists(), "{name}: nothing written");
+        let CommandOutcome::Disabled { reason } = outcome else {
+            panic!("{name}: not refused: {outcome:?}");
+        };
+        let reason = reason.render_en_us();
+        assert!(reason.contains("a .pdf file"), "{name}: {reason}");
+    }
+}
+
+/// The extension is read in any letter case: `SHEET.PDF` is a PDF.
+#[test]
+fn the_cli_takes_a_pdf_extension_in_any_case() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, sheet) = app_with_sheet(dir.path());
+    let target = dir.path().join("SHEET.PDF");
+    let outcome = pdf_to(&mut app, &sheet, &target);
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    pdf_text(&target);
+}
+
+/// A `.pdf` path the write cannot take (a folder of that name) is still a
+/// refusal naming it, past the extension check.
+#[test]
+fn a_pdf_write_that_fails_is_a_refusal_naming_the_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let (mut app, sheet) = app_with_sheet(dir.path());
+    app.configure_headless(Default::default());
+    let taken = elsewhere.path().join("sheet.pdf");
+    std::fs::create_dir(&taken).unwrap();
+    let outcome = pdf_to(&mut app, &sheet, &taken);
+    let CommandOutcome::Disabled { reason } = outcome else {
+        panic!("not refused: {outcome:?}");
+    };
+    let reason = reason.render_en_us();
+    assert!(reason.contains(&taken.display().to_string()), "{reason}");
+    // the write's own refusal, past the extension check
+    assert!(reason.contains("is not a regular file"), "{reason}");
+    assert!(taken.is_dir(), "the folder is kept");
 }
 
 #[test]
