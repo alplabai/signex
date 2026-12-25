@@ -226,8 +226,9 @@ journal over the cap exit 2 with the reason (`docs/CLI.md`).
 
 - **The window** journals every agent request it serves (the socket) and every
   connection it sees. The CLI never writes journals in an attached run: it sends
-  its name and rights (`client` and `grants` on each request, see
-  `docs/AGENT_SOCKET.md`) and the app records them.
+  its name and rights (`client` and `claimed_rights` on each request, `grants`
+  in a request without a protocol version, see `docs/AGENT_SOCKET.md`) and the
+  app records them. A `hello` request is in no journal.
 - **A headless run** journals only with `--save`. A run without it writes
   nothing in the project folder: no `.signex/`, no journals. That is the
   existing promise of `docs/CLI.md`, "No writes without `--save`". A run with
