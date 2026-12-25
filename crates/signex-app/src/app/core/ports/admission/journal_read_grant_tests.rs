@@ -17,10 +17,11 @@ use signex_commands::permission::AgentPermissionMode;
 use signex_io::{
     ActorId, AppendCutoff, ArtifactOutcome, ArtifactSink, ArtifactWrite, BindEpoch, BindOutcome,
     Confine, DocumentStore, DocumentWrite, EffectScope, Expect, JOURNAL_FOLDER, JournalAppend,
-    JournalKind, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader, JournalSink,
+    JournalKind, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader, JournalSink, Made,
     OriginClass, ProbeOutcome, ReadOutcome, Reply, StoreCapabilities, StoreKey, StoreRoots,
     VersionToken, WriteOutcome,
 };
+use signex_vcs::VersionRead;
 
 use super::bound_roots::Recorded;
 use super::stamp::NotAdmitted;
@@ -121,6 +122,13 @@ fn one_of_each(now: Instant) -> Vec<Effect> {
         },
         Effect::Probe(1),
         Effect::ProbeWrite(1),
+        Effect::MakeDocumentFolder(root()),
+        Effect::TakeBack(Made::Folder(root())),
+        Effect::ReadVersion(VersionRead {
+            document: root(),
+            revision: "r1".into(),
+            deadline: now,
+        }),
     ];
     let mut seen: Vec<usize> = effects.iter().map(variant).collect();
     seen.sort_unstable();
@@ -133,7 +141,7 @@ fn one_of_each(now: Instant) -> Vec<Effect> {
 }
 
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 11;
+const VARIANTS_LAST: usize = 14;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -152,6 +160,9 @@ fn variant(effect: &Effect) -> usize {
         Effect::RebindRoot { .. } => 9,
         Effect::Probe(_) => 10,
         Effect::ProbeWrite(_) => 11,
+        Effect::MakeDocumentFolder(_) => 12,
+        Effect::TakeBack(_) => 13,
+        Effect::ReadVersion(_) => 14,
     }
 }
 

@@ -168,6 +168,7 @@ fn closing_another_dirty_sheet_parks_it_with_its_edits_and_the_person_is_as_they
 fn save_writes_the_named_document_only_and_the_person_is_as_they_were() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
+    crate::test_adapter::saves_to_disk(&mut app);
     junction(&mut app, &dir.path().join("a.snxsch"));
     junction(&mut app, &dir.path().join("b.snxsch"));
     let person = person_without_tabs(&app);

@@ -68,6 +68,7 @@ pub(super) fn queue_save(app: &mut Signex, dir: &Path, file: &str, message: &str
     let content = CommitBytes {
         bytes: Arc::new(text.as_bytes().to_vec()),
         sequence: NEXT_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        asked_by: None,
     };
     app.commit_bytes_to_project_git(&dir.join(file), message, content);
 }
@@ -218,6 +219,7 @@ fn a_restore_commit_has_no_summary() {
     let content = CommitBytes {
         bytes: Arc::new(b"old".to_vec()),
         sequence: 0,
+        asked_by: None,
     };
 
     app.commit_restore_to_project_git(

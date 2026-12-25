@@ -572,6 +572,7 @@ impl Signex {
                 notebook_generate: Default::default(),
                 fab_outputs_writes: 0,
                 output_jobs: Default::default(),
+                waiting_file_writes: Vec::new(),
                 board_output: Default::default(),
                 notebook_pdf: Default::default(),
                 notebook_tabs: Box::new(crate::app::notebook_tab::NotebookTabs::with_cell_prefs(
@@ -700,6 +701,7 @@ impl Signex {
                 instance_note_scopes: std::collections::HashSet::new(),
                 instance_note_due: false,
                 recovery_check_due: Vec::new(),
+                person_loose_documents: Default::default(),
                 sheet_edit_epoch: 0,
                 sheet_content_epoch: 0,
                 symbol_editors_opened: 0,
@@ -1076,6 +1078,7 @@ impl Signex {
             extensions: Default::default(),
             configured_person,
             effect_ports: None,
+            creations_waiting: Vec::new(),
             profile_write_gate: Default::default(),
         });
         // The PCB canvas starts from the loaded grid state, not its own

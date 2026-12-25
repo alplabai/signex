@@ -355,6 +355,40 @@ fn a_far_library_that_cannot_be_read_for_now_keeps_the_cascade_owed() {
     assert_ne!(far_row(&t).symbol_version, pin, "and not moved");
 }
 
+/// The other library's project is not bound for writing: its rows are left
+/// alone and owed, and the next save after the bind moves them.
+#[test]
+fn a_library_of_an_unbound_project_is_skipped_and_its_rows_stay_owed() {
+    use crate::app::agent::journal::tests_support::{another_bound_project, bound_project, loaded};
+    let _ = crate::diagnostics::init_logging();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut t = two_libraries(tmp.path(), true);
+    let uuid = symbol_uuid(&t);
+    another_bound_project(&mut t.app, &tmp.path().join("home/Home.snxprj"));
+    let far_dir = tmp.path().join("far");
+    loaded(&mut t.app, &far_dir.join("Far.snxprj"));
+    let before = far_row(&t).symbol_version;
+    let path = t.symbol_path.clone();
+
+    let task = t.app.save_primitive_tab_at(&path).expect("starts");
+    settle(&mut t.app, task);
+    assert_eq!(far_row(&t).symbol_version, before, "not written");
+    let editor = &t.app.document_state.symbol_editors[&path];
+    assert_eq!(editor.draft.cascade_owed, vec![uuid]);
+    assert!(
+        crate::diagnostics::recent_entries()
+            .iter()
+            .any(|e| e.message.contains("once library far can be written"))
+    );
+
+    bound_project(&mut t.app, &far_dir);
+    let task = t.app.save_primitive_tab_at(&path).expect("starts");
+    settle(&mut t.app, task);
+    let saved = SymbolFile::from_bytes(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(far_row(&t).symbol_version, saved.symbols[0].version);
+    assert!(!t.app.document_state.is_document_dirty(&path));
+}
+
 #[test]
 fn a_read_only_library_is_not_cascaded_into() {
     let tmp = tempfile::tempdir().unwrap();

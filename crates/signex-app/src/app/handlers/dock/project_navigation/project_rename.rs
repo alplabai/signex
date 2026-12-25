@@ -187,9 +187,10 @@ impl Signex {
             loaded.data.name = new_stem.to_string();
         }
         // A failure or queued save names the file by its old path.
-        self.document_state
-            .document_saves
-            .forget_where(|p| p == from);
+        let saves = &mut self.document_state.document_saves;
+        saves.forget_where(|p| p == from);
+        // The renamed file holds what it held: later saves compare with it.
+        saves.rekey_disk_records(from, to, None);
         crate::diagnostics::log_info(format!(
             "[rename] Project file {} renamed to {}",
             from.display(),
@@ -250,6 +251,9 @@ impl Signex {
             loaded.path = job.new_project_file();
             loaded.data.dir = job.new_dir.to_string_lossy().into_owned();
         }
+        let renamed_in_old_dir = job.old_dir.join(format!("{}.snxprj", job.new_stem));
+        self.document_state
+            .follow_moved_file(&renamed_in_old_dir, &job.new_project_file());
         self.agent
             .journal_folder_moved(job.project_id, &job.new_dir);
     }
@@ -608,9 +612,6 @@ fn project_folder_busy_reason(app: &Signex, job: &ProjectRenameJob) -> Option<&'
     if ds.project_folder_renames.contains(&job.project_id) {
         return Some("This project is already being renamed.");
     }
-    if ds.document_saves.is_any_saving() {
-        return Some("A save is still running. Rename the project once it has finished.");
-    }
     let fold = ds
         .projects
         .iter()
@@ -618,10 +619,14 @@ fn project_folder_busy_reason(app: &Signex, job: &ProjectRenameJob) -> Option<&'
         .map(|p| p.case_fold)
         .unwrap_or_default();
     let under = |p: &PathBuf| crate::app::state::scope::path_is_under(p, &job.old_dir, fold);
+    // A new library file also counts as a save: its own reason goes first.
     if ds.project_writes.iter().any(under) {
         return Some(
             "A file is still being written into the project. Rename the project once it has finished.",
         );
+    }
+    if ds.document_saves.is_any_saving() {
+        return Some("A save is still running. Rename the project once it has finished.");
     }
     // A recovery check still running for a file under the folder would
     // report for the old path and lose the copy it found.

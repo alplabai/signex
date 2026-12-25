@@ -10,6 +10,7 @@ use signex_types::project::{LibraryRetarget, parse_project};
 use crate::app::Signex;
 use crate::app::path_op_jobs::{LibraryRenameJob, LibraryRollbackJob};
 use crate::app::path_ops::LibraryRenameIo;
+use crate::io_ports::LocalSavedProject;
 
 /// A project folder whose `.snxprj` is a link to a file in another folder,
 /// listing the project-local library `alpha.snxlib`. Returns the link, the
@@ -57,7 +58,7 @@ fn a_library_rename_keeps_a_linked_project_file_a_link() {
         saves: app.document_state.document_saves.barrier(),
     };
 
-    let outcome = job.run();
+    let outcome = job.run(&LocalSavedProject::default());
 
     assert!(
         matches!(outcome, LibraryRenameIo::Moved(LibraryRetarget::Patched)),
@@ -83,7 +84,7 @@ fn a_rename_rollback_keeps_a_linked_project_file_a_link() {
         patched: true,
     };
 
-    let (patch_undo, moved_back) = job.run();
+    let (patch_undo, moved_back) = job.run(&LocalSavedProject::default());
 
     assert_eq!(patch_undo, Ok(()));
     assert_eq!(moved_back, Ok(()));

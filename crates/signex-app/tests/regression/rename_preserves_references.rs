@@ -126,6 +126,12 @@ pub(crate) fn fixture() -> Fixture {
 }
 
 pub(crate) fn submit_rename(app: &mut Signex, target: &Path, buffer: &str) {
+    fill_rename_dialog(app, target, buffer);
+    crate::settle_support::settle(app, Message::Rename(RenameMsg::Submit));
+}
+
+/// The Rename dialog of `target` with `buffer` typed, not submitted yet.
+pub(crate) fn fill_rename_dialog(app: &mut Signex, target: &Path, buffer: &str) {
     app.ui_state.rename_dialog = Some(Box::new(RenameDialogState {
         project_id: None,
         target_path: target.to_path_buf(),
@@ -137,7 +143,6 @@ pub(crate) fn submit_rename(app: &mut Signex, target: &Path, buffer: &str) {
         name_clash: None,
         placing_known: true,
     }));
-    crate::settle_support::settle(app, Message::Rename(RenameMsg::Submit));
 }
 
 fn disk_child_refs(parent: &Path) -> Vec<String> {

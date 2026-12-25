@@ -8,7 +8,9 @@ use crate::app::path_ops::{
     LibraryRenameDone, LibraryRenameIo, LibraryRenameRequest, LibraryRollbackDone, PathOpKind,
 };
 use crate::app::state::ErrorNotice;
+use crate::io_ports::LocalSavedProject;
 use crate::library::state::rebase_path;
+use crate::persist::ContentHash;
 use signex_i18n::RenderTranslatable;
 use signex_types::project::{LibraryEntryKind, LibraryRetarget};
 use std::path::{Path, PathBuf};
@@ -325,17 +327,27 @@ fn begin_library_rename(
         project,
         project_path,
     };
-    iced::Task::perform(run_blocking(move || job.run()), move |joined| {
-        let io = joined.unwrap_or_else(LibraryRenameIo::NotRenamed);
+    let work = move || {
+        let saved = LocalSavedProject::default();
+        let io = job.run(&saved);
+        (io, saved.rewrite())
+    };
+    iced::Task::perform(run_blocking(work), move |joined| {
+        let (io, rewrite) = joined.unwrap_or_else(|why| (LibraryRenameIo::NotRenamed(why), None));
         Message::Rename(RenameMsg::LibraryRenamed(Box::new(LibraryRenameDone {
             request,
             io,
+            rewrite,
         })))
     })
 }
 
 fn handle_library_renamed(app: &mut Signex, done: LibraryRenameDone) -> iced::Task<Message> {
-    let LibraryRenameDone { request, io } = done;
+    let LibraryRenameDone {
+        request,
+        io,
+        rewrite,
+    } = done;
     // A completion already handled finds its operation gone. Handling it
     // again would fail the re-point and roll the file back while memory
     // already names the new path.
@@ -349,6 +361,7 @@ fn handle_library_renamed(app: &mut Signex, done: LibraryRenameDone) -> iced::Ta
         );
         return iced::Task::none();
     }
+    note_project_rewrite(app, &request, rewrite);
     // The worker may have moved the library and rewritten the `.snxprj`.
     app.document_state.note_document_written_behind_engines();
     let (old, new) = (request.old.clone(), request.new.clone());
@@ -386,6 +399,18 @@ fn handle_library_renamed(app: &mut Signex, done: LibraryRenameDone) -> iced::Ta
             app.autosave_flush_moves()
         }
         Err(reason) => app.start_library_rollback(request, reason, outcome),
+    }
+}
+
+/// The worker rewrote the saved project outside the save ledger: its next
+/// save compares with the file as the worker left it.
+fn note_project_rewrite(
+    app: &mut Signex,
+    request: &LibraryRenameRequest,
+    rewrite: Option<(ContentHash, ContentHash)>,
+) {
+    if let Some((read, written)) = rewrite {
+        (app.document_state).note_project_rewritten(&request.project_path, read, written);
     }
 }
 
@@ -475,14 +500,20 @@ fn start_library_rollback(
         project_path: request.project_path.clone(),
         patched,
     };
-    iced::Task::perform(run_blocking(move || job.run()), move |joined| {
-        let (patch_undo, moved_back) = joined.unwrap_or_else(|e| (Ok(()), Err(e)));
+    let work = move || {
+        let saved = LocalSavedProject::default();
+        let (patch_undo, moved_back) = job.run(&saved);
+        (patch_undo, moved_back, saved.rewrite())
+    };
+    iced::Task::perform(run_blocking(work), move |joined| {
+        let (patch_undo, moved_back, rewrite) = joined.unwrap_or_else(|e| (Ok(()), Err(e), None));
         Message::Rename(RenameMsg::LibraryRenameRolledBack(Box::new(
             LibraryRollbackDone {
                 request,
                 reason,
                 patch_undo,
                 moved_back,
+                rewrite,
             },
         )))
     })
@@ -497,7 +528,9 @@ fn handle_library_rename_rolled_back(
         reason,
         patch_undo,
         moved_back,
+        rewrite,
     } = done;
+    note_project_rewrite(app, &request, rewrite);
     app.document_state.pending_path_ops.finish(request.id);
     // The worker moved the library back and un-patched the project file.
     app.document_state.note_document_written_behind_engines();

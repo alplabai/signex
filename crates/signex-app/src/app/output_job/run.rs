@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_commands::admission::Subject;
 use signex_i18n::{Translatable, ids};
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, RunTrigger};
 
@@ -44,6 +45,7 @@ pub struct RunAsk {
 pub(super) fn read_job(
     job: PathBuf,
     ask: RunAsk,
+    asked_by: Subject,
     waiting: Option<WaitingCommand>,
 ) -> Task<Message> {
     let reading = job.clone();
@@ -60,6 +62,7 @@ pub(super) fn read_job(
             Message::from(OutputJobMsg::JobRead(Box::new(JobRead {
                 job,
                 ask,
+                asked_by,
                 waiting,
                 result,
             })))
@@ -187,13 +190,15 @@ fn start_picked_output_job(app: &mut Signex, job: PathBuf) -> Task<Message> {
         trigger: Some(RunTrigger::Manual),
         ..RunAsk::default()
     };
-    read_job(job, ask, None)
+    let asked_by = app.command_subject();
+    read_job(job, ask, asked_by, None)
 }
 
 fn handle_output_job_read(app: &mut Signex, read: JobRead) -> Task<Message> {
     let JobRead {
         job,
         ask,
+        asked_by,
         waiting,
         result,
     } = read;
@@ -206,6 +211,7 @@ fn handle_output_job_read(app: &mut Signex, read: JobRead) -> Task<Message> {
             job_path: job,
             job: loaded,
             ask,
+            asked_by,
             trigger,
             waiting,
         }),

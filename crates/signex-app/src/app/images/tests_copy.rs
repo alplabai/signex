@@ -23,9 +23,17 @@ use crate::task_driver::TaskDriver;
 /// Save the sheet at `target` (from `save_as_from` for a Save As) and land
 /// every message the save yields, the copies included.
 fn save(app: &mut Signex, target: &Path, save_as_from: Option<PathBuf>) {
-    let task = app
-        .begin_schematic_save(target.to_path_buf(), save_as_from)
-        .expect("the save starts");
+    crate::test_adapter::saves_to_disk(app);
+    let task = match save_as_from {
+        // The pick in the dialog, which grants the picked folder.
+        Some(from_path) => app.update(Message::File(FileMsg::SaveAs {
+            from_path,
+            to_path: target.to_path_buf(),
+        })),
+        None => app
+            .begin_schematic_save(target.to_path_buf(), None)
+            .expect("the save starts"),
+    };
     crate::task_driver::TaskDriver::new()
         .settle(app, task)
         .expect("the save settles");
@@ -58,6 +66,7 @@ fn picked_into(project: &Path) -> Picked {
     let bytes = png(30, 20);
     let path = write(&outside.path().join("logo.png"), &bytes);
     let (mut app, sheet) = app_in(project, empty_sheet());
+    crate::test_adapter::saves_to_disk(&mut app);
     let answer = answered(place(&mut app, &path, &[]));
     let file = answer["file"].as_str().expect("a file").to_string();
     assert_eq!(app.document_state.image_copies.len(), 1);
@@ -250,6 +259,7 @@ fn picked_on_a_listed_sheet_in_a_subfolder(dir: &Path) -> Picked {
     app.ui_state.grid_size_mm = 2.54;
     let sheet = dir.join("sheets/main.snxsch");
     add_sheet_with(&mut app, &sheet, empty_sheet());
+    crate::test_adapter::saves_to_disk(&mut app);
     let answer = answered(place(&mut app, &path, &[]));
     let file = answer["file"].as_str().expect("a file").to_string();
     Picked {
@@ -539,7 +549,7 @@ fn is_copies_written(message: &Message) -> bool {
 }
 
 fn is_document_saved(message: &Message) -> bool {
-    matches!(message, Message::File(FileMsg::DocumentSaved(_)))
+    matches!(message, Message::File(FileMsg::PortSave(_)))
 }
 
 /// The copy lands before the sheet that names it, inside the same save, so

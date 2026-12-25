@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use signex_library::adapters::local_git_project::LocalGitProjectAdapter;
 
+use super::save_port::PortSaveMsg;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{FileMsg, Message, Signex, TabInfo, TabKind};
 
@@ -31,6 +32,7 @@ pub(super) fn open_tab(dir: &Path, path: &Path, kind: TabKind) -> Signex {
         kind,
     });
     app.document_state.active_tab = 0;
+    crate::test_adapter::saves_to_disk(&mut app);
     app
 }
 
@@ -53,7 +55,7 @@ pub(super) fn footprint_text(name: &str) -> String {
         .expect("encode")
 }
 
-fn symbol_text(name: &str) -> String {
+pub(super) fn symbol_text(name: &str) -> String {
     use signex_library::{Symbol, SymbolFile};
     SymbolFile::from_symbol(Symbol::empty(name))
         .to_toml_string()
@@ -118,16 +120,25 @@ pub(super) fn run_task(app: &mut Signex, task: iced::Task<Message>) {
 /// the git commit the restore queues stays queued (`update` would drain it).
 pub(super) fn finish_restore(app: &mut Signex, messages: Vec<Message>) {
     for message in messages {
-        let Message::File(FileMsg::HistoryRestoreFinished {
+        drop(restore_ended(app, message));
+    }
+}
+
+/// Hands one restore completion to its handler: a sheet, a board and a block
+/// diagram end through the store, a symbol and a footprint directly.
+pub(super) fn restore_ended(app: &mut Signex, message: Message) -> iced::Task<Message> {
+    match message {
+        Message::File(FileMsg::PortSave(ended @ PortSaveMsg::RestoreEnded { .. })) => {
+            app.dispatch_port_save(ended)
+        }
+        Message::File(FileMsg::HistoryRestoreFinished {
             request,
             sha,
             edit_stamp,
             result,
-        }) = message
-        else {
-            panic!("expected a restore completion, got {message:?}");
-        };
-        let _ = app.handle_history_restore_finished(request, &sha, edit_stamp, result);
+            asked_by,
+        }) => app.handle_history_restore_finished(request, &sha, edit_stamp, result, asked_by),
+        other => panic!("expected a restore completion, got {other:?}"),
     }
 }
 
@@ -353,23 +364,6 @@ fn a_symbol_restore_that_fails_to_reload_keeps_the_restored_bytes() {
     let before = log_len(dir.path());
     restore(&mut app, &sha);
     assert_failed_reload_blocks_save(&mut app, dir.path(), &path, "not a symbol", before);
-}
-
-#[test]
-fn a_schematic_restore_that_fails_to_reload_keeps_the_restored_bytes() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let path = dir.path().join("a.snxsch");
-    let sha = commit_revision(dir.path(), &path, "not a schematic");
-    commit_revision(dir.path(), &path, "newer revision");
-    let mut app = open_tab(dir.path(), &path, TabKind::Schematic);
-    let mut engine =
-        signex_engine::Engine::new(signex_types::schematic::SchematicSheet::default()).unwrap();
-    engine.set_path(Some(path.clone()));
-    app.document_state.engines.insert(path.clone(), engine);
-    app.document_state.active_path = Some(path.clone());
-    let before = log_len(dir.path());
-    restore(&mut app, &sha);
-    assert_failed_reload_blocks_save(&mut app, dir.path(), &path, "not a schematic", before);
 }
 
 #[test]

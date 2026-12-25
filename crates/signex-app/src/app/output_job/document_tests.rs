@@ -17,12 +17,12 @@ use super::JobDocMsg;
 use crate::app::command::CommandArgs;
 use crate::app::handlers::menu::export::settle;
 use crate::app::output_job::file::{
-    append_run_record, read_output_job, read_output_job_hashed, write_output_job,
+    read_output_job, read_output_job_hashed, recorded_job, write_output_job,
 };
 use crate::app::state::{ErrorNotice, NoticeAction, verbatim};
 use crate::app::{ExportMsg, Message, OverlayMsg, Signex};
 use crate::keymap::AppCommandId;
-use crate::persist::{ContentHash, DiskDrift, SaveOutcome};
+use crate::persist::{ContentHash, DiskDrift};
 use crate::task_driver::TaskDriver;
 
 fn open(app: &mut Signex, job: &Path) {
@@ -123,9 +123,10 @@ fn a_run_ending_during_a_save_of_a_clean_job_is_written_by_the_next_save() {
     );
     settle(&mut app, run);
     assert_eq!(app.document_state.output_jobs[&job].history.len(), 1);
-    assert!(
+    assert_eq!(
         app.output_jobs().saves[&job].again,
-        "the write after the save carries the record"
+        Some(app.window_subject()),
+        "the write after the save carries the record, for the run's person"
     );
     assert_eq!(
         read_output_job(&job).unwrap().history.len(),
@@ -148,9 +149,8 @@ fn a_save_asked_during_a_write_waits_for_its_own_write() {
     let job = write_job(dir.path(), &profile_job());
     open(&mut app, &job);
     toggle_pdf(&mut app, &job);
-    let first = app.document_state.output_jobs[&job].clone();
-    // The first write is in flight; its task is never run here.
-    let _running = app.write_output_job_draft(&job, None);
+    // The first write is in flight; its task runs below.
+    let running = app.write_output_job_draft(&job, None);
 
     toggle_pdf(&mut app, &job);
     let command = AppCommandId::new("open_output_job").unwrap();
@@ -160,18 +160,11 @@ fn a_save_asked_during_a_write_waits_for_its_own_write() {
     let slot = &app.output_jobs().saves[&job];
     assert_eq!((slot.waiting.len(), slot.queued.len()), (0, 1));
 
-    // The first write lands: what it wrote is what the file holds.
-    let on_disk = std::fs::read(&job).unwrap();
-    let follow_up = app.update(
-        JobDocMsg::Written {
-            path: job.clone(),
-            saved: Box::new(first),
-            hash: ContentHash::of(&on_disk),
-            result: Ok(SaveOutcome::Written),
-            hold: None,
-        }
-        .into(),
-    );
+    // The first write lands; the write after it is not run yet.
+    let landed = TaskDriver::new().outputs(running).unwrap();
+    let follow_ups: Vec<_> = landed.into_iter().map(|told| app.update(told)).collect();
+    let follow_up = iced::Task::batch(follow_ups);
+    assert!(!read_output_job(&job).unwrap().outputs[0].enabled);
     assert_eq!(
         app.output_jobs().saves[&job].waiting.len(),
         1,
@@ -347,6 +340,15 @@ fn run_record() -> RunRecord {
     }
 }
 
+/// Add [`run_record`] to `job` on disk: what the file held and holds now.
+fn record_on_disk(job: &Path) -> (ContentHash, ContentHash) {
+    let found = std::fs::read(job).unwrap();
+    let before = ContentHash::of(&found);
+    let recorded = recorded_job(job, found, run_record()).unwrap();
+    std::fs::write(job, &recorded).unwrap();
+    (before, ContentHash::of(&recorded))
+}
+
 /// The tab's read took the file before a run record was added to it, and
 /// the record's write landed first: the read is not taken as the file's
 /// state, so the record is kept and the next save is no outside change.
@@ -360,12 +362,12 @@ fn a_read_from_before_a_run_record_is_taken_again() {
     let _reading = app.open_output_job_tab(job.clone());
 
     app.output_jobs_mut().begin_recording(&job);
-    let lock = app.output_jobs().file_lock.clone();
-    let write = append_run_record(&lock, &job, run_record()).unwrap();
+
+    let write = record_on_disk(&job);
     let recorded = app.update(
         RunMsg::Recorded {
             job: job.clone(),
-            result: Ok((write.before, write.after)),
+            result: Ok(write),
         }
         .into(),
     );
@@ -430,12 +432,11 @@ fn a_read_landing_during_a_record_write_is_taken_again_once_the_record_lands() {
     );
     assert!(!app.document_state.output_jobs.contains_key(&job));
 
-    let lock = app.output_jobs().file_lock.clone();
-    let write = append_run_record(&lock, &job, run_record()).unwrap();
+    let write = record_on_disk(&job);
     let recorded = app.update(
         RunMsg::Recorded {
             job: job.clone(),
-            result: Ok((write.before, write.after)),
+            result: Ok(write),
         }
         .into(),
     );

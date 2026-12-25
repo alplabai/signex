@@ -258,10 +258,20 @@ fn handle_browser_delete_table(
     if app.refuse_read_only_write(&library_path) {
         return Task::none();
     }
+    let permit = match app.permit_library_write(&library_path) {
+        Ok(permit) => permit,
+        Err(refusal) => {
+            if let Some(s) = app.library.library_browsers.get_mut(&library_path) {
+                s.delete_error = Some(refusal);
+            }
+            return Task::none();
+        }
+    };
     let name = table.clone();
     write_task(
         &mut app.library,
         &library_path,
+        permit,
         WriteKind::TableDeleted {
             name: table.clone(),
         },
@@ -404,14 +414,28 @@ fn handle_browser_confirm_rename_table(
         }
         return Task::none();
     }
+    start_table_rename(app, library_path, old_name, new_trimmed)
+}
+
+fn start_table_rename(
+    app: &mut Signex,
+    library_path: std::path::PathBuf,
+    old_name: String,
+    new_trimmed: String,
+) -> Task<Message> {
+    let permit = app.permit_library_write(&library_path);
     if let Some(s) = app.library.library_browsers.get_mut(&library_path) {
-        s.rename_saving = true;
-        s.rename_error = None;
+        s.rename_saving = permit.is_ok();
+        s.rename_error = permit.as_ref().err().cloned();
     }
+    let Ok(permit) = permit else {
+        return Task::none();
+    };
     let (old, new) = (old_name.clone(), new_trimmed.clone());
     write_task(
         &mut app.library,
         &library_path,
+        permit,
         WriteKind::TableRenamed {
             old: old_name,
             new: new_trimmed,
@@ -600,16 +624,21 @@ fn handle_browser_confirm_add_table(
     if draft.saving {
         return Task::none();
     }
+    let permit = app.permit_library_write(&library_path);
     if let Some(s) = app.library.library_browsers.get_mut(&library_path)
         && let Some(d) = s.adding_table.as_mut()
     {
-        d.saving = true;
-        d.error = None;
+        d.saving = permit.is_ok();
+        d.error = permit.as_ref().err().cloned();
     }
+    let Ok(permit) = permit else {
+        return Task::none();
+    };
     let name = trimmed.clone();
     write_task(
         &mut app.library,
         &library_path,
+        permit,
         WriteKind::TableCreated { name: trimmed },
         move |adapter| {
             adapter

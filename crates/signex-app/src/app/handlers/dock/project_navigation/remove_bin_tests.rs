@@ -11,6 +11,7 @@ use signex_types::project::{parse_project, write_project};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, RemoveChoice, RemoveDialogState, RemoveMsg, Signex};
 use crate::io_ports::{BinRefusal, FakeBin, RecycleBin};
+use crate::persist::ContentHash;
 
 /// A project listing `Power.snxsch`, present on disk, deleting through `bin`.
 fn app_with_sheet(bin: FakeBin) -> (Signex, tempfile::TempDir, PathBuf) {
@@ -68,6 +69,26 @@ fn a_deleted_sheet_lands_in_the_bin_and_messages_say_where() {
     assert!(app.document_state.projects[0].data.sheets.is_empty());
     let line = format!("Moved {} to the {}.", sheet.display(), bin_name());
     assert!(logged(&line), "Messages: {line}");
+}
+
+/// Deleting a listed file writes the saved project: the next project save
+/// compares with the file as the delete left it.
+#[test]
+fn a_delete_takes_the_projects_recorded_version_along() {
+    let (mut app, _tmp, sheet) = app_with_sheet(FakeBin::default());
+    let project = &app.document_state.projects[0];
+    write_project(&project.path, &project.data).expect("saved");
+    let project_file = project.path.clone();
+    let on_disk = |path: &Path| ContentHash::of(&std::fs::read(path).expect("the project"));
+    let before = on_disk(&project_file);
+    app.record_disk_baseline(&project_file, before);
+
+    delete(&mut app, &sheet);
+
+    let after = on_disk(&project_file);
+    assert_ne!(after, before, "the entry was dropped");
+    let recorded = app.document_state.document_saves.baseline(&project_file);
+    assert_eq!(recorded, Some(after));
 }
 
 /// The saved project's entry is dropped before the move and put back when

@@ -31,6 +31,7 @@ signex-app -> signex-renderer
 signex-app -> signex-req
 signex-app -> signex-sketch
 signex-app -> signex-types
+signex-app -> signex-vcs  # the version-history port a History restore reads through (ADR-0006, port table)
 signex-app -> signex-wavedrom  # the notebook's timing template cascade (#3522)
 signex-app -> signex-widgets
 signex-bake -> pcb-geom
@@ -88,6 +89,7 @@ signex-io-fs -> signex-library  # the read-only local library reader of the batc
 signex-io-fs -> signex-types
 signex-io-native -> signex-io  # the port contracts it implements (ADR-0006)
 signex-io-native -> signex-io-platform-fs  # the io-block for its confined file access (decided 2026-12-17, Hakan)
+signex-io-native -> signex-vcs  # the version-history contract it implements (ADR-0006, port table)
 signex-library -> signex-3d-model-importer
 signex-library -> signex-bom  # the price and lifecycle books library rows fill (#3639)
 signex-library -> signex-drc  # the DRC body models a footprint's 3D model fills, for the app and the batch (#3663)
@@ -118,5 +120,6 @@ signex-req -> signex-types
 signex-sketch -> signex-expr
 signex-sketch -> signex-types
 signex-types -> signex-expr
+signex-vcs -> signex-io  # Reply, EffectScope and StoreKey in its port (ADR-0006, port table)
 signex-widgets -> signex-i18n
 signex-widgets -> signex-types

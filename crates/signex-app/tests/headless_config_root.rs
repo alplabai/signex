@@ -150,6 +150,7 @@ fn untouched() {
         app.document_state.tabs.iter().any(|tab| tab.path == sheet),
         "the sheet opened"
     );
+    signex_app::test_adapter::saves_to_disk(&mut app);
     app.document_state.mark_document_dirty(&sheet);
     driver
         .send(&mut app, Message::Autosave(AutosaveMsg::Ticked))

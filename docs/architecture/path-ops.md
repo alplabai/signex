@@ -101,7 +101,7 @@ a snapshot of the project data, the pending libraries in a fixed order, the
 new-library defaults) and returns one `Task`. Its worker creates each pending
 library (`git init` included), lists the ones it created in a copy of the
 snapshot, encodes that and writes the file through the document-save ledger.
-`ProjectMsg::FileSaved` carries every result back.
+`PortSaveMsg::ProjectEnded` carries every result back.
 
 One job rather than two chained ones, because the file must come after the
 libraries it lists, and a single completion then holds both outcomes for one

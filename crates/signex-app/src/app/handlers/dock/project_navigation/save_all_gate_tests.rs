@@ -216,6 +216,7 @@ fn close_project_stays_open_when_case_variants_disagree() {
 fn quit_proceeds_when_every_document_saved() {
     let tmp = tempfile::tempdir().unwrap();
     let mut app = project_app(tmp.path());
+    crate::test_adapter::saves_to_disk(&mut app);
     let sheet = tmp.path().join("X.snxsch");
     hold_dirty(&mut app, &sheet, "A4");
 
@@ -281,6 +282,7 @@ mod read_only_sheet {
         let mut app = project_app(dir);
         hold_dirty(&mut app, &locked, "A4");
         hold_dirty(&mut app, &free, "A3");
+        crate::test_adapter::saves_to_disk(&mut app);
         (app, locked, free)
     }
 

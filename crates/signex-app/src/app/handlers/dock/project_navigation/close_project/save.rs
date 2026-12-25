@@ -151,12 +151,7 @@ impl Signex {
         {
             return self.save_primitive_tab_blocking(path);
         }
-        if self.notebook_at_path(path).is_some() {
-            return self.save_notebook_blocking(path);
-        }
-        if self.generated_report_at(path).is_some() {
-            return self.save_generated_report_blocking(path);
-        }
+
         anyhow::bail!("no open editor or engine backs this file — it can't be saved automatically")
     }
 }
