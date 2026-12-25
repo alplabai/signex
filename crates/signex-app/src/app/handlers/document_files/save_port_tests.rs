@@ -14,8 +14,9 @@ use std::sync::{Arc, Mutex};
 
 use iced::Task;
 use signex_io::{
-    ChangeOutcome, DocumentStore, DocumentWrite, EffectScope, Made, OriginClass, ReadOutcome,
-    Reply, StoreCapabilities, StoreKey, WriteOutcome,
+    ChangeOutcome, DocumentStore, DocumentWrite, EffectScope, ListOutcome, Made, OperationOutcome,
+    OriginClass, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreCapabilities, StoreKey,
+    WriteOutcome,
 };
 use signex_io_native::{
     NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink, NativeRoots,
@@ -82,12 +83,34 @@ impl DocumentStore for Watched {
         self.inner.read(scope, key, reply);
     }
 
+    fn list(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ListOutcome>) {
+        self.inner.list(scope, folder, reply);
+    }
+
     fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ChangeOutcome>) {
         self.inner.make_folder(scope, folder, reply);
     }
 
     fn take_back(&self, scope: &EffectScope, made: Made, reply: Reply<ChangeOutcome>) {
         self.inner.take_back(scope, made, reply);
+    }
+
+    fn retarget_entry(
+        &self,
+        scope: &EffectScope,
+        retarget: RetargetEntry,
+        reply: Reply<OperationOutcome>,
+    ) {
+        self.inner.retarget_entry(scope, retarget, reply);
+    }
+
+    fn remove_entry(
+        &self,
+        scope: &EffectScope,
+        removal: RemoveEntry,
+        reply: Reply<OperationOutcome>,
+    ) {
+        self.inner.remove_entry(scope, removal, reply);
     }
 }
 
@@ -612,19 +635,14 @@ fn a_sheet_rename_during_a_store_save_waits_for_it() {
     s.watch.held.store(true, Ordering::SeqCst);
     let save = ctrl_s(&mut s.app);
     let saving = std::thread::spawn(move || crate::persist::run_task::outputs(save));
-    let barrier = s.app.document_state.document_saves.barrier();
-    let watch = Arc::clone(&s.watch);
-    let releaser = std::thread::spawn(move || {
-        let waited = std::panic::catch_unwind(|| barrier.until_waiting(1)).is_ok();
-        watch.held.store(false, Ordering::SeqCst);
-        waited
-    });
     let renamed = s.dir.path().join("b.snxsch");
     let rename = rename(&mut s.app, &s.sheet, "b.snxsch", false);
     settle(&mut s.app, rename);
-    assert!(releaser.join().expect("the releaser"), "the rename waited");
+    assert!(s.sheet.exists() && !renamed.exists(), "the rename waits");
+    s.watch.held.store(false, Ordering::SeqCst);
     for message in saving.join().expect("the save") {
-        let _ = s.app.update(message);
+        let task = s.app.update(message);
+        settle(&mut s.app, task);
     }
 
     assert!(
@@ -677,21 +695,17 @@ fn a_save_queued_before_a_rename_lands_before_the_rename() {
     let queued = ctrl_s(&mut s.app);
     let renamed = s.dir.path().join("b.snxsch");
     let renaming = rename(&mut s.app, &s.sheet, "b.snxsch", false);
-    let renaming = std::thread::spawn(move || crate::persist::run_task::outputs(renaming));
+    settle(&mut s.app, renaming);
     s.watch.held.store(false, Ordering::SeqCst);
     let mut next = vec![queued];
     for message in crate::persist::run_task::outputs(first) {
         next.push(s.app.update(message));
     }
     assert!(
-        !renaming.is_finished(),
+        !s.app.held_path_ops.is_empty(),
         "the rename waits for the queued save"
     );
     settle(&mut s.app, Task::batch(next));
-    for message in renaming.join().expect("the rename") {
-        let task = s.app.update(message);
-        settle(&mut s.app, task);
-    }
 
     assert_eq!(s.writes(), 2, "both saves wrote");
     assert_eq!(std::fs::read(&renamed).expect("the renamed file"), last);
@@ -701,7 +715,7 @@ fn a_save_queued_before_a_rename_lands_before_the_rename() {
     assert!(!s.app.document_state.is_document_dirty(&renamed));
 }
 
-/// Quit asked while a save waits behind a running write: the quit's wait
+/// Quit asked while a save waits behind a running write: quit's wait
 /// for document saves holds until that save has landed too.
 #[test]
 fn quit_waits_for_a_save_queued_behind_a_running_write() {
@@ -853,4 +867,60 @@ fn a_folder_rename_during_a_store_save_is_refused() {
     assert!(folder.exists(), "the folder stays");
     assert!(!s.dir.path().join("Bar").exists());
     assert!(!s.is_dirty(), "the save landed");
+}
+
+/// A project folder that is not bound renames nothing, as it saves nothing,
+/// and the dialog says why (#4025).
+#[test]
+fn a_sheet_of_an_unbound_project_folder_is_not_renamed() {
+    let mut s = unbound_scene();
+    let renaming = rename(&mut s.app, &s.sheet, "b.snxsch", false);
+    settle(&mut s.app, renaming);
+
+    let dialog = s.app.ui_state.rename_dialog.as_ref();
+    let said = dialog.and_then(|d| d.error.clone()).unwrap_or_default();
+    assert!(said.contains("is not bound for writing"), "{said}");
+    assert!(s.sheet.exists(), "nothing moved");
+}
+
+/// The project file keeps its name there too.
+#[test]
+fn the_project_file_of_an_unbound_project_folder_is_not_renamed() {
+    let mut s = unbound_scene();
+    let project_file = s.app.document_state.projects[0].path.clone();
+    let renaming = rename(&mut s.app, &project_file, "other", true);
+    settle(&mut s.app, renaming);
+
+    let dialog = s.app.ui_state.rename_dialog.as_ref();
+    let said = dialog.and_then(|d| d.error.clone()).unwrap_or_default();
+    assert!(said.contains("is not bound for writing"), "{said}");
+    assert_eq!(s.app.document_state.projects[0].path, project_file);
+}
+
+/// As a rename: nothing is deleted there, the reason is on the card, and the
+/// sheet's tab stays open.
+#[test]
+fn a_sheet_of_an_unbound_project_folder_is_not_deleted() {
+    let mut s = unbound_scene();
+    with_tab(&mut s.app, &s.sheet);
+    s.app.ui_state.remove_dialog = Some(crate::app::RemoveDialogState {
+        target_path: s.sheet.clone(),
+        tree_path: vec![0],
+        project_id: Some(s.project),
+        display_name: "a.snxsch".into(),
+        is_outside_project: false,
+        unsaved_prompt: false,
+        is_directory_package: false,
+        choice: None,
+    });
+    let delete = crate::app::RemoveMsg::Confirm(crate::app::RemoveChoice::DeleteFile);
+    let deleting = s.app.update(Message::Remove(delete));
+    settle(&mut s.app, deleting);
+
+    let notice = s.app.document_view.error_notice.as_ref().expect("the card");
+    let said = signex_i18n::RenderTranslatable::render_en_us(&notice.detail);
+    assert!(said.contains("is not bound for writing"), "{said}");
+    assert!(s.sheet.exists(), "nothing was deleted");
+    let tabs = &s.app.document_state.tabs;
+    assert!(tabs.iter().any(|tab| tab.path == s.sheet), "the tab stays");
 }

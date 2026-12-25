@@ -38,7 +38,7 @@ pub(super) struct PortSaves {
     /// Store writes not yet answered, per spelling: `true` once overdue.
     pub(super) writing: HashMap<PathBuf, bool>,
     /// The save queued behind each of them, per spelling. It holds a
-    /// barrier token and a `saving` registration from its queueing, and the
+    /// in-flight token and a `saving` registration from its queueing, and the
     /// caller's mark of when it was queued.
     pub(super) queued: HashMap<PathBuf, (AskedSave, u64)>,
     /// Files whose last store write was lost, per spelling: the hash of

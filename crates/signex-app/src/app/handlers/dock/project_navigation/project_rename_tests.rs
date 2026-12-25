@@ -267,6 +267,7 @@ fn a_folder_with_another_name_keeps_it_and_the_rename_is_still_committed() {
     let project = &mut fx.app.document_state.projects[0];
     project.path = old_file.clone();
     project.data.dir = renamed.to_string_lossy().into_owned();
+    crate::test_adapter::saves_to_disk(&mut fx.app);
 
     let task = submit_rename(&mut fx.app, &old_file, "Bar");
     run_task(&mut fx.app, task);
@@ -839,6 +840,7 @@ fn a_project_behind_its_file_still_refuses_a_save_after_a_rename() {
             let project = &mut fx.app.document_state.projects[0];
             project.path = dir.join("Foo.snxprj");
             project.data.dir = dir.to_string_lossy().into_owned();
+            crate::test_adapter::saves_to_disk(&mut fx.app);
         }
         let id = fx.app.document_state.projects[0].id;
         fx.app.document_state.projects_behind_disk.insert(id);

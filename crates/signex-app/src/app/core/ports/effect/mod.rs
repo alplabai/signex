@@ -15,8 +15,9 @@ use std::time::Duration;
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, ChangeOutcome, DocumentStore, DocumentWrite,
     EffectScope, JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader,
-    JournalSink, Made, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome, Reply,
-    StoreKey, StoreRoots, Unsupported, WriteOutcome,
+    JournalSink, ListOutcome, Made, OperationOutcome, PickedFolderOutcome, PickedFolderWrite,
+    ProbeOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey, StoreRoots,
+    Unsupported, WriteOutcome,
 };
 use signex_vcs::{VersionHistory, VersionRead, VersionReadOutcome};
 
@@ -39,12 +40,20 @@ pub(crate) enum Effect {
     WriteDocument(DocumentWrite),
     /// Read the whole document at a key.
     ReadDocument(StoreKey),
+    /// List what one folder holds.
+    ListFolder(StoreKey),
     /// Read a document as a past revision held it.
     ReadVersion(VersionRead),
     /// Make one folder for new documents, in a folder that is there.
     MakeDocumentFolder(StoreKey),
     /// Take back a document or folder the same creation made.
     TakeBack(Made),
+    /// Move a document and rewrite what names it, undone inside the call
+    /// when the project file's rewrite fails (write-ledger.md, E2).
+    RetargetEntry(RetargetEntry),
+    /// Rewrite the project file without an entry, then bin its files
+    /// (write-ledger.md, E2).
+    RemoveEntry(RemoveEntry),
     /// Land one output file.
     WriteArtifact(ArtifactWrite),
     /// Land the one file a person picked in a save dialog.
@@ -87,10 +96,14 @@ pub(crate) enum EffectResult {
     WriteDocument(WriteOutcome),
     /// A document read's bytes, or why the store could not read them.
     ReadDocument(ReadOutcome),
+    /// What a folder holds, or why the store could not list it.
+    FolderListed(ListOutcome),
     /// A document's bytes at a past revision, or why they could not be read.
     VersionRead(VersionReadOutcome),
     /// Whether a document folder was made, or a creation taken back.
     DocumentsChanged(ChangeOutcome),
+    /// What a retarget or a removal did, key by key.
+    PathOperation(OperationOutcome),
     /// An output written or its folder made, or why not.
     ArtifactWritten(ArtifactOutcome),
     /// The files of an export into a picked folder, or by path into a
@@ -210,6 +223,20 @@ impl PortSet {
         }
     }
 
+    /// The set with its document store handed to `wrap`, for the test
+    /// adapter, which records the writes and leaves the rest to it.
+    #[cfg(any(test, feature = "__internal_tests"))]
+    #[must_use]
+    pub(crate) fn wrap_document_store(
+        self,
+        wrap: impl FnOnce(Box<dyn DocumentStore>) -> Box<dyn DocumentStore>,
+    ) -> Self {
+        Self {
+            document_store: self.document_store.map(wrap),
+            ..self
+        }
+    }
+
     /// The optional `ArtifactSink` (ADR-0006, port table: "Required: no").
     #[must_use]
     pub fn with_artifact_sink(self, sink: Box<dyn ArtifactSink>) -> Self {
@@ -315,7 +342,9 @@ impl Effect {
             Self::WriteDocument(_)
             | Self::MakeDocumentFolder(_)
             | Self::TakeBack(_)
+            | Self::RetargetEntry(_)
             | Self::AppendJournal(_) => Capability::Save,
+            Self::RemoveEntry(_) => Capability::Delete,
             Self::WriteArtifact(_)
             | Self::WritePickedFile(_)
             | Self::WritePickedFolder(_)
@@ -323,6 +352,7 @@ impl Effect {
             | Self::MakeArtifactFolder(_) => Capability::Export,
             // A read; holding a folder open reads and writes nothing.
             Self::ReadDocument(_)
+            | Self::ListFolder(_)
             | Self::ReadVersion(_)
             | Self::ReadJournal(_)
             | Self::ProbeArtifact(_)
@@ -349,8 +379,11 @@ impl Effect {
             Self::WritePickedFile(_) => &[Purpose::PickedFile],
             Self::WritePickedFolder(_) => &[Purpose::PickedFolder],
             Self::WriteFolderByPath(_) => &[Purpose::PickedFolder, Purpose::CommandFolder],
-            Self::WriteDocument(_)
+            Self::RemoveEntry(_) => &[Purpose::Delete],
+            Self::RetargetEntry(_)
+            | Self::WriteDocument(_)
             | Self::ReadDocument(_)
+            | Self::ListFolder(_)
             | Self::ReadVersion(_)
             | Self::MakeDocumentFolder(_)
             | Self::TakeBack(_)
@@ -376,7 +409,10 @@ impl Effect {
             Self::AppendJournal(append) => vec![&append.project],
             Self::ReadJournal(read) => vec![&read.project],
             Self::TakeBack(made) => vec![made.key()],
+            Self::RetargetEntry(retarget) => retarget.keys(),
+            Self::RemoveEntry(removal) => removal.keys(),
             Self::ReadDocument(key)
+            | Self::ListFolder(key)
             | Self::MakeDocumentFolder(key)
             | Self::MakeArtifactFolder(key)
             | Self::ProbeArtifact(key)
@@ -437,6 +473,10 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
                 .document_store
                 .read(scope, key, reply.map(EffectResult::ReadDocument));
         }
+        Effect::ListFolder(folder) => {
+            let reply = reply.map(EffectResult::FolderListed);
+            ports.document_store.list(scope, folder, reply);
+        }
         Effect::ReadVersion(read) => match &ports.version_history {
             Some(history) => history.read(scope, read, reply.map(EffectResult::VersionRead)),
             None => reply.send(EffectResult::Unsupported(Unsupported)),
@@ -452,6 +492,14 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             ports
                 .document_store
                 .take_back(scope, made, reply.map(EffectResult::DocumentsChanged));
+        }
+        Effect::RetargetEntry(retarget) => {
+            let reply = reply.map(EffectResult::PathOperation);
+            ports.document_store.retarget_entry(scope, retarget, reply);
+        }
+        Effect::RemoveEntry(removal) => {
+            let reply = reply.map(EffectResult::PathOperation);
+            ports.document_store.remove_entry(scope, removal, reply);
         }
         Effect::WriteArtifact(write) => match &ports.artifact_sink {
             Some(sink) => sink.write(scope, write, reply.map(EffectResult::ArtifactWritten)),

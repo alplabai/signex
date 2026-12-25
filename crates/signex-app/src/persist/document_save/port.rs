@@ -77,7 +77,7 @@ impl DocumentSaves {
     }
 
     /// Queue `asked` behind the store write of its file: it takes its
-    /// barrier token and its `saving` registration now. A save already
+    /// in-flight token and its `saving` registration now. A save already
     /// queued there stands for it, since it encodes the sheet when it runs;
     /// it runs for the person once a person asked too.
     /// `mark` comes back with it ([`QueuedAfter::Runs`]).
@@ -253,8 +253,8 @@ mod tests {
     }
 
     /// The save queued behind a store write that answered keeps its token
-    /// and registration until it is handed over: a rename or quit waiting
-    /// on the barrier never sees the gap before its own job begins.
+    /// and registration until it is handed over: a rename waiting for the
+    /// file, or quit, never sees the gap before its own job begins.
     #[test]
     fn a_queued_save_holds_its_token_until_it_is_handed_over() {
         let mut saves = DocumentSaves::default();
@@ -266,9 +266,9 @@ mod tests {
         let after = saves.store_write_ended(&path, None);
         assert!(matches!(after, QueuedAfter::Runs(_, 7)));
         assert!(saves.is_saving(&path), "still registered");
-        let barrier = saves.barrier();
+        let barrier = saves.quit_drain();
         let waiter = std::thread::spawn({
-            let barrier = saves.barrier();
+            let barrier = saves.quit_drain();
             move || barrier.wait()
         });
         barrier.until_waiting(1);

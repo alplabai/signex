@@ -597,7 +597,7 @@ fn the_quit_waits_for_a_copy_still_being_written() {
         ..
     } = picked_into(project.path());
     let task = app.begin_schematic_save(sheet, None).unwrap();
-    let barrier = app.document_state.document_saves.barrier();
+    let barrier = app.document_state.document_saves.quit_drain();
     let observer = barrier.clone();
     let target = project.path().join(&file);
     let (sent, waited) = std::sync::mpsc::channel();

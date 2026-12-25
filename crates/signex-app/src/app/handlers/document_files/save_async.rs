@@ -248,8 +248,9 @@ impl Signex {
         from: &std::path::Path,
         to: PathBuf,
         revision: u64,
+        asked_by: Subject,
     ) -> Task<Message> {
-        apply_saved_as(self, from, to, revision)
+        apply_saved_as(self, from, to, revision, asked_by)
     }
 
     fn apply_saved_as_to_active(
@@ -257,8 +258,9 @@ impl Signex {
         from: &std::path::Path,
         to: PathBuf,
         revision: u64,
+        asked_by: Subject,
     ) -> Task<Message> {
-        apply_saved_as_to_active(self, from, to, revision)
+        apply_saved_as_to_active(self, from, to, revision, asked_by)
     }
 }
 
@@ -597,7 +599,7 @@ fn handle_document_saved(
         sequence,
         result,
         // Dropped when this function returns, i.e. after the copy
-        // removal below was registered with the quit barrier.
+        // removal below was registered for quit to wait on.
         recovery_hold: _recovery_hold,
     } = done;
     let runs_for = asked_by.clone();
@@ -670,7 +672,8 @@ fn handle_document_saved(
         Some(from) => {
             app.document_state.document_saves.forget_disk_records(&from);
             let owner = app.waiver_owner_of(&from);
-            project_write = app.apply_saved_as(&from, path.clone(), revision);
+            let asker = runs_for.clone().unwrap_or_else(|| app.window_subject());
+            project_write = app.apply_saved_as(&from, path.clone(), revision, asker);
             // Only when the tab was re-keyed onto the copy; a Save As
             // that bailed leaves the document, and the id, as they were.
             let rekeyed = app.document_state.engines.contains_key(&path)
@@ -771,7 +774,7 @@ fn warn_unwritten_spellings(app: &mut Signex, path: &std::path::Path) {
 }
 
 fn wait_for_document_saves_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
-    let barrier = app.document_state.document_saves.barrier();
+    let barrier = app.document_state.document_saves.quit_drain();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || barrier.wait())
@@ -896,15 +899,16 @@ fn apply_saved_as(
     from: &std::path::Path,
     to: PathBuf,
     revision: u64,
+    asked_by: Subject,
 ) -> Task<Message> {
     // The window that started the Save As shows the document, whichever
     // tab the main window has active now (#1794).
     if let Some(window) = app.undocked_schematic_window(from) {
         return app.run_in_window_document(window, |app| {
-            app.apply_saved_as_to_active(from, to.clone(), revision)
+            app.apply_saved_as_to_active(from, to.clone(), revision, asked_by)
         });
     }
-    app.apply_saved_as_to_active(from, to, revision)
+    app.apply_saved_as_to_active(from, to, revision, asked_by)
 }
 
 fn apply_saved_as_to_active(
@@ -912,6 +916,7 @@ fn apply_saved_as_to_active(
     from: &std::path::Path,
     to: PathBuf,
     revision: u64,
+    asked_by: Subject,
 ) -> Task<Message> {
     let still_active = matches!(
         app.document_state.tabs.get(app.document_state.active_tab),
@@ -959,7 +964,7 @@ fn apply_saved_as_to_active(
     });
     if renamed {
         crate::diagnostics::log_info(format!("[save-as] Wrote {}", to.display()));
-        return app.follow_save_as_in_project(owner, from, &to);
+        return app.follow_save_as_in_project(owner, from, &to, asked_by);
     }
     Task::none()
 }

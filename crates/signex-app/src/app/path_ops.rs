@@ -5,12 +5,10 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use signex_types::project::LibraryRetarget;
 use signex_types::schematic::SchematicSheet;
 
 use crate::app::state::ProjectId;
 use crate::app::state::scope::{CaseFold, path_is_under};
-use crate::persist::ContentHash;
 
 /// Identity of one in-flight move or delete. Ids rise in registration order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -170,7 +168,7 @@ impl PendingPathOps {
     }
 
     /// As [`Self::blocking_save`], counting only operations registered
-    /// before `next`: a save queued then holds its barrier token, so an
+    /// before `next`: a save queued then holds its in-flight token, so an
     /// operation registered after it waits for it (write-ledger M1).
     pub fn blocking_save_before(&self, path: &Path, next: PathOpId) -> Option<PathOpConflict> {
         self.find(|op, root| {
@@ -434,14 +432,21 @@ pub struct FileRenameRequest {
     /// The project that owns the file, by id: its index can shift meanwhile.
     pub owner: Option<ProjectId>,
     pub kind: FileRenameKind,
+    /// Who asked for it: the commits it triggers go as that subject.
+    pub asked_by: signex_commands::admission::Subject,
 }
 
 /// Why the disk move did not happen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RenameIoError {
     TargetExists,
-    /// The OS error text of `fs::rename`, or of the worker that ran it.
+    /// Why the store, or the worker that asked it, did not do it.
     Os(String),
+    /// The file is itself a link: the link is kept as it is.
+    Linked,
+    /// This file is not what its open document was read from or last saved
+    /// as; nothing was changed.
+    ChangedOutside(PathBuf),
     /// The file moved but the saved `.snxprj` could not be updated to follow,
     /// so the worker moved the file back (#1821). `moved_back` is that
     /// attempt's result: when it failed the file is still at the new name.
@@ -449,6 +454,24 @@ pub enum RenameIoError {
         reason: String,
         moved_back: Result<(), String>,
     },
+}
+
+impl std::fmt::Display for RenameIoError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::TargetExists => f.write_str("a file with that name already exists"),
+            Self::Os(why) => f.write_str(why),
+            Self::Linked => {
+                f.write_str("the file is a link to another file, and a link is kept as it is")
+            }
+            Self::ChangedOutside(path) => write!(
+                f,
+                "{} was changed by another program since it was read; reload it, then try again",
+                leaf(path)
+            ),
+            Self::ProjectNotPatched { reason, .. } => f.write_str(reason),
+        }
+    }
 }
 
 /// Parent sheets read for the reference rewrite, keyed by their path.
@@ -473,33 +496,15 @@ pub struct LibraryRenameRequest {
     pub new: PathBuf,
     pub project: ProjectId,
     pub project_path: PathBuf,
-}
-
-/// What the library rename worker did on disk.
-#[derive(Debug, Clone)]
-pub enum LibraryRenameIo {
-    /// The destination already exists; nothing changed.
-    TargetExists,
-    /// `fs::rename` failed with this OS text; nothing changed.
-    NotRenamed(String),
-    /// The library moved and the saved `.snxprj` was patched as described.
-    Moved(LibraryRetarget),
-    /// The library moved but the project file could not be patched, so the
-    /// worker moved it back. `Err` carries the move-back failure: the library
-    /// is stranded at the new path.
-    ProjectNotPatched {
-        reason: String,
-        moved_back: Result<(), String>,
-    },
+    /// Who asked for it: the commit it triggers goes as that subject.
+    pub asked_by: signex_commands::admission::Subject,
 }
 
 #[derive(Debug, Clone)]
 pub struct LibraryRenameDone {
     pub request: LibraryRenameRequest,
-    pub io: LibraryRenameIo,
-    /// The hashes of the saved project before and after the worker rewrote
-    /// it; `None` when it did not.
-    pub rewrite: Option<(ContentHash, ContentHash)>,
+    /// What the move did to the saved `.snxprj` entry.
+    pub result: Result<crate::app::project_entry_disk::EntryPatch, RenameIoError>,
 }
 
 /// The follow-up worker that undoes a library rename the app could not follow.
@@ -508,12 +513,10 @@ pub struct LibraryRollbackDone {
     pub request: LibraryRenameRequest,
     /// Why the app could not follow the rename.
     pub reason: String,
-    /// `Err` carries text for the failure reason: the saved project still
-    /// lists the new path.
-    pub patch_undo: Result<(), String>,
-    pub moved_back: Result<(), String>,
-    /// As [`LibraryRenameDone::rewrite`].
-    pub rewrite: Option<(ContentHash, ContentHash)>,
+    /// The rename had patched the saved project.
+    pub was_patched: bool,
+    /// What the move back did to the saved `.snxprj` entry.
+    pub result: Result<crate::app::project_entry_disk::EntryPatch, RenameIoError>,
 }
 
 // ---- delete -------------------------------------------------------------------
@@ -559,6 +562,9 @@ pub struct DeleteRequest {
     /// Sheet symbols that placed the file when the delete began; the ones
     /// that are left pointing at nothing once it is gone.
     pub placing: Vec<PlacingSymbol>,
+    pub project: crate::app::state::ProjectId,
+    /// Who asked for the delete: the project's commit is made as them.
+    pub asked_by: signex_commands::admission::Subject,
 }
 
 /// What the delete worker found or did.
@@ -606,6 +612,7 @@ pub struct DeleteDone {
 /// runtime, for unit tests of flows whose result lands on a worker (#859).
 #[cfg(test)]
 pub(crate) fn settle(app: &mut crate::app::Signex, message: crate::app::Message) {
+    crate::test_adapter::saves_to_disk(app);
     let task = app.update(message);
     settle_task(app, task);
 }

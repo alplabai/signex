@@ -1,4 +1,4 @@
-//! Test-only observer of `SaveBarrier::wait`: lets a test block
+//! Test-only observer of `QuitDrain::wait`: lets a test block
 //! until a caller is really waiting, instead of sleeping and hoping it is.
 //! Std only, so it can be a UI-free origin (scripts/uifree-state.txt).
 
@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
-/// Callers blocked in the barrier's wait, changed only under the lock the
-/// barrier waits on, and the signal each arrival sends.
+/// Callers blocked in the drain's wait, changed only under the lock the
+/// drain waits on, and the signal each arrival sends.
 #[derive(Default)]
 pub(super) struct WaitObserver {
     waiting: AtomicUsize,
@@ -44,7 +44,7 @@ impl WaitObserver {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         assert!(
             !result.timed_out(),
-            "never reached the wait: expected {n} caller(s) in SaveBarrier::wait"
+            "never reached the wait: expected {n} caller(s) in QuitDrain::wait"
         );
     }
 }

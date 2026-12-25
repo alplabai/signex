@@ -345,18 +345,21 @@ fn a_library_delete_moves_the_manifest_and_its_lock_files_to_the_bin() {
     fs::write(&lock, b"").unwrap();
     fs::write(&queue, b"").unwrap();
     let fake = crate::io_ports::FakeBin::default();
-    f.app.ui_state.io.bin = crate::io_ports::RecycleBin::Fake(fake.clone());
+    crate::test_adapter::deletes_into(&mut f.app, fake.clone());
 
     remove(&mut f, RemoveChoice::DeleteFile);
 
+    // The store hands the bin resolved paths.
+    let dir = f.dir.canonicalize().unwrap();
     let moved = fake.moved();
-    assert_eq!(moved[..3], [f.manifest.clone(), lock, queue]);
-    assert!(moved.contains(&f.dir.join("symbols/a.snxsym")), "{moved:?}");
+    let first = [&f.manifest, &lock, &queue].map(|path| dir.join(path.file_name().unwrap()));
+    assert_eq!(moved[..3], first);
+    assert!(moved.contains(&dir.join("symbols/a.snxsym")), "{moved:?}");
     assert!(
-        moved.contains(&f.dir.join("assets/datasheets/d.pdf")),
+        moved.contains(&dir.join("assets/datasheets/d.pdf")),
         "{moved:?}"
     );
-    assert!(!moved.contains(&f.dir.join("my-notes.txt")), "{moved:?}");
+    assert!(!moved.contains(&dir.join("my-notes.txt")), "{moved:?}");
     assert_eq!(fs::read(f.dir.join("my-notes.txt")).unwrap(), b"keep me");
 }
 
@@ -367,7 +370,7 @@ fn a_library_the_bin_refuses_stays_on_disk() {
     let mut f = fixture();
     let refusal = crate::io_ports::BinRefusal::NoBin;
     let fake = crate::io_ports::FakeBin::refusing(refusal);
-    f.app.ui_state.io.bin = crate::io_ports::RecycleBin::Fake(fake);
+    crate::test_adapter::deletes_into(&mut f.app, fake);
 
     remove(&mut f, RemoveChoice::DeleteFile);
 
@@ -377,45 +380,45 @@ fn a_library_the_bin_refuses_stays_on_disk() {
     assert!(f.app.document_view.error_notice.is_some());
 }
 
-/// A saved project listing `libs/Power/Power.snxlib`, plus a delete job for it.
-fn job_with_saved_project(f: &Fixture) -> (crate::app::path_op_jobs::DeleteJob, PathBuf) {
-    let project_dir = f.dir.parent().unwrap().parent().unwrap().to_path_buf();
-    let project_file = project_dir.join("ProjectA.snxprj");
-    signex_types::project::write_project(&project_file, &f.app.document_state.projects[0].data)
-        .unwrap();
-    let job = crate::app::path_op_jobs::DeleteJob {
-        bin: crate::io_ports::RecycleBin::default(),
-        target: f.manifest.clone(),
-        project_root: Some(project_dir),
-        shared_libraries: Vec::new(),
-        saves: f.app.document_state.document_saves.barrier(),
-        project: Some((
-            project_file.clone(),
-            crate::app::state::scope::CaseFold::from_probe(false),
-        )),
-    };
-    (job, project_file)
+fn left_on_disk_was_logged(left: &std::path::Path) -> bool {
+    let left = format!("left on disk: {}", left.display());
+    let entries = crate::diagnostics::recent_entries();
+    entries.iter().any(|entry| entry.message.contains(&left))
 }
 
 #[test]
 fn a_library_delete_drops_the_saved_entry_and_reports_leftovers() {
-    use crate::app::path_ops::DeleteIo;
-    let f = fixture();
-    let (job, project_file) = job_with_saved_project(&f);
+    let _ = crate::diagnostics::init_logging();
+    let mut f = fixture();
+    let project = &f.app.document_state.projects[0];
+    let project_file = project.path.clone();
+    signex_types::project::write_project(&project_file, &project.data).unwrap();
 
-    let (io, entry) = job.run();
+    remove(&mut f, RemoveChoice::DeleteFile);
 
-    assert!(
-        matches!(&io, DeleteIo::DeletedLibrary { left, .. } if !left.is_empty()),
-        "{io:?}"
-    );
-    assert!(matches!(
-        entry,
-        crate::app::project_entry_disk::EntryPatch::Patched(..)
-    ));
     assert!(!f.manifest.exists());
+    assert!(!f.dir.join("symbols").exists() && !f.dir.join("assets").exists());
     let saved = signex_types::project::parse_project(&project_file).unwrap();
     assert!(saved.libraries.is_empty());
+    assert!(left_on_disk_was_logged(&f.dir.join("my-notes.txt")));
+}
+
+/// The library's own folder is not known to be one Signex made, so it stays
+/// when nothing is left in it, and Messages says so (write-ledger.md, E2).
+#[test]
+fn an_emptied_library_folder_stays_and_is_reported() {
+    let _ = crate::diagnostics::init_logging();
+    let mut f = fixture();
+    fs::remove_file(f.dir.join("my-notes.txt")).unwrap();
+    let symbol = f.dir.join("symbols/a.snxsym");
+    footprint_tab(&mut f, &symbol);
+
+    remove(&mut f, RemoveChoice::DeleteFile);
+
+    assert_eq!(fs::read_dir(&f.dir).unwrap().count(), 0);
+    assert!(left_on_disk_was_logged(&f.dir));
+    let tabs = &f.app.document_state.tabs;
+    assert!(tabs.iter().all(|tab| tab.path != symbol), "its tab closed");
 }
 
 /// A clean footprint editor tab on `path`.
@@ -526,15 +529,8 @@ fn a_primitive_under_the_library_cannot_be_saved_while_its_delete_runs() {
     let mut f = fixture();
     let draft = f.dir.join("symbols/a.snxsym");
     footprint_tab(&mut f, &draft);
-    let _ = f
-        .app
-        .update(Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(
-            ProjectTreeAction::RemoveLibrary(f.row.clone()),
-        )));
     // The delete worker is started but not run yet.
-    let _worker = f.app.update(Message::Remove(RemoveMsg::Confirm(
-        RemoveChoice::DeleteFile,
-    )));
+    let _worker = start_delete(&mut f);
     assert!(
         f.app.refuse_while_path_op(&draft, "saved").is_err(),
         "a save during the delete worker is either deleted after it reports saved, or recreates an orphan"
@@ -595,6 +591,28 @@ fn an_editor_dirtied_while_the_delete_ran_is_reported_not_dropped_silently() {
     );
 }
 
+/// The same for a primitive in the library's folders, counted once.
+#[test]
+fn a_primitive_dirtied_while_the_delete_ran_is_reported_once() {
+    let _ = crate::diagnostics::init_logging();
+    let mut f = fixture();
+    let delete = start_delete(&mut f);
+    let symbol = f.dir.join("symbols/a.snxsym");
+    footprint_tab(&mut f, &symbol);
+    f.app.document_state.mark_document_dirty(&symbol);
+    crate::app::path_ops::settle_task(&mut f.app, delete);
+
+    assert!(!symbol.exists(), "the delete went through");
+    assert!(f.app.document_state.tabs.iter().all(|t| t.path != symbol));
+    let folder = f.dir.display().to_string();
+    let lines: Vec<_> = (crate::diagnostics::recent_entries().iter())
+        .filter(|e| e.message.contains(&folder) && e.message.contains("unsaved document(s)"))
+        .map(|e| e.message.clone())
+        .collect();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].contains("discarded 1 "), "{lines:?}");
+}
+
 /// #2326 slice 4a (R2c): a deleted library's rows leave the core map, the
 /// clean one open before the delete and the one dirtied while it ran, so
 /// neither Save All nor the quit prompt can list a row of a library that
@@ -650,6 +668,7 @@ fn a_delete_that_found_nothing_on_disk_still_says_the_editor_was_dropped() {
 /// Open the Remove dialog for `f`'s library and confirm Delete; the worker
 /// task is returned unrun.
 fn start_delete(f: &mut Fixture) -> iced::Task<Message> {
+    crate::test_adapter::saves_to_disk(&mut f.app);
     let _ = f
         .app
         .update(Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(

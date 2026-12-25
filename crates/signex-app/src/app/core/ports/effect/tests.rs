@@ -204,6 +204,7 @@ enum Seen {
     Probe(u32),
     Write(WriteOutcome),
     Read(ReadOutcome),
+    Listed(signex_io::ListOutcome),
     Changed(signex_io::ChangeOutcome),
     Bound(BindCompletion),
     Released(bool),
@@ -212,6 +213,7 @@ enum Seen {
     Journaled(signex_io::JournalOutcome),
     JournalRead(signex_io::JournalReadOutcome),
     Version(signex_vcs::VersionReadOutcome),
+    PathOperation(signex_io::OperationOutcome),
     Lost,
 }
 
@@ -267,6 +269,7 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             Ok(EffectResult::Probe(value)) => Seen::Probe(value),
             Ok(EffectResult::WriteDocument(outcome)) => Seen::Write(outcome),
             Ok(EffectResult::ReadDocument(outcome)) => Seen::Read(outcome),
+            Ok(EffectResult::FolderListed(outcome)) => Seen::Listed(outcome),
             Ok(EffectResult::DocumentsChanged(outcome)) => Seen::Changed(outcome),
             Ok(EffectResult::RootBound(outcome)) => Seen::Bound(outcome),
             Ok(EffectResult::RootReleased(held)) => Seen::Released(held),
@@ -278,6 +281,7 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             Ok(EffectResult::JournalAppended(outcome)) => Seen::Journaled(outcome),
             Ok(EffectResult::JournalRead(outcome)) => Seen::JournalRead(outcome),
             Ok(EffectResult::VersionRead(outcome)) => Seen::Version(outcome),
+            Ok(EffectResult::PathOperation(outcome)) => Seen::PathOperation(outcome),
             Err(Lost) => Seen::Lost,
         };
         sink.lock().expect("seen lock").push(seen);

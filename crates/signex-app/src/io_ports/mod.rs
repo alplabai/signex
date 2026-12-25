@@ -18,7 +18,7 @@ mod native;
 mod new_file;
 mod picker;
 mod recycle_bin;
-mod saved_project;
+
 pub(crate) mod worker;
 
 pub(crate) use capped_read::{FileHead, LocalRegularFiles, RegularFileRead, read_capped};
@@ -32,7 +32,6 @@ pub use picker::{FileDialog, FolderPick, HeadlessAnswers, Picker, SavePick};
 #[cfg(any(test, feature = "__internal_tests"))]
 pub use recycle_bin::FakeBin;
 pub use recycle_bin::{BinRefusal, RecycleBin, bin_name, bin_name_for};
-pub(crate) use saved_project::LocalSavedProject;
 
 use std::path::Path;
 
@@ -60,21 +59,17 @@ pub struct IoPorts {
     /// The wall clock the runtime reads and its timers wait on
     /// (`Clock::System` but in a test).
     pub clock: Clock,
-    /// Where Delete moves files: the OS bin, a fake one in a test build.
-    pub bin: RecycleBin,
 }
 
 impl IoPorts {
     /// A headless run: dialogs answered from `answers` (replaced per command,
-    /// see [`HeadlessAnswers::replace_all`]), launches refused, no git. A
-    /// delete still goes to the bin, never permanently.
+    /// see [`HeadlessAnswers::replace_all`]), launches refused, no git.
     pub fn headless(answers: HeadlessAnswers) -> Self {
         Self {
             picker: Picker::Headless(answers),
             opener: Opener::Refuse,
             git: GitCommits::Skip,
             clock: Clock::System,
-            bin: RecycleBin::default(),
         }
     }
 }

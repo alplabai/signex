@@ -889,7 +889,8 @@ fn deleting_a_sheet_mid_flight_refuses_the_replace() {
     std::fs::remove_file(&child).unwrap();
     // The tail of a confirmed Delete: forget the held documents, which must
     // also mark the epoch the in-flight replace compares against.
-    app.drop_deleted_documents(&child, crate::app::state::scope::CaseFold::host_default());
+    let fold = crate::app::state::scope::CaseFold::host_default();
+    let _ = app.drop_deleted_documents(&child, fold);
     assert_ne!(app.document_state.documents_epoch, epoch, "the epoch moved");
     assert!(!child.exists(), "the file was deleted");
     deliver(&mut app, generation, prep);
@@ -919,6 +920,8 @@ fn renaming_a_closed_sheet_mid_flight_refuses_the_replace() {
         name_clash: None,
         placing_known: true,
     }));
+
+    crate::test_adapter::saves_to_disk(&mut app);
     let before = app.document_state.documents_epoch;
     let rename = app.update(crate::app::Message::Rename(crate::app::RenameMsg::Submit));
     assert_ne!(

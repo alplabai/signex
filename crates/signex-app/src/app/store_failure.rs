@@ -37,6 +37,7 @@ pub(super) fn failure_text(failure: &Failure, reach: &str, unnamed: &str) -> Str
             .into(),
         Failure::NotBound => "no folder bound for it is held open".into(),
         Failure::TimedOut => OVERDUE.into(),
+        Failure::NoBin => "its folder has no recycle bin".into(),
         Failure::Io(cause) => cause.clone(),
         _ => unnamed.into(),
     }

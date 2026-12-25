@@ -183,7 +183,7 @@ fn quit_waits_for_a_running_container_write() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path) = app_with_dirty_symbol(dir.path());
     let task = app.save_primitive_tab_at(&path).expect("save starts");
-    let barrier = app.document_state.document_saves.barrier();
+    let barrier = app.document_state.document_saves.quit_drain();
     let observer = barrier.clone();
     let (tx, rx) = std::sync::mpsc::channel();
     let waiter = std::thread::spawn(move || {

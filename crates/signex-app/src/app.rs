@@ -76,6 +76,7 @@ pub mod gerber_viewer;
 pub use gerber_viewer::{GerberViewerMsg, GerberViewerState};
 pub(crate) mod handle_fs;
 mod handlers;
+pub(crate) mod held_path_ops;
 #[cfg(test)]
 pub(crate) mod hierarchy_fixture;
 // #1116: images placed on a sheet as project assets.
@@ -489,6 +490,8 @@ impl Signex {
         tasks.push(self.sync_loose_folder_binds());
         // A Save All waits for the store's answer to each of its sheets.
         tasks.push(self.resume_parked_save_alls());
+        // A rename or delete waits for the saves of its files.
+        tasks.push(self.start_held_path_ops());
         // A resize, a dock collapsed or expanded, or a panel docked into an
         // empty side all change the room beside the canvas (#2347).
         self.fit_side_docks_to_window();

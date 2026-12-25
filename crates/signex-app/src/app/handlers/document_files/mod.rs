@@ -81,6 +81,7 @@ mod restore_store;
 #[cfg(test)]
 mod restore_store_tests;
 mod save;
+mod save_as_retarget;
 mod save_as_target;
 #[cfg(test)]
 mod save_as_target_tests;
@@ -98,8 +99,9 @@ mod start_rows_tests;
 pub(crate) mod store_create;
 #[cfg(test)]
 mod store_create_tests;
+pub(crate) mod store_path_op;
 mod store_write;
-pub(crate) use store_write::SaveExpect;
+pub(crate) use store_write::{SaveExpect, version_of};
 #[cfg(test)]
 mod undocked_primitive_save_tests;
 pub(crate) use save::log_foreign_column_offenders;

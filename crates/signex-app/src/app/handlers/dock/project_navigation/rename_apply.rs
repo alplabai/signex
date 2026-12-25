@@ -103,6 +103,7 @@ impl Signex {
                     .file_name()
                     .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
             ),
+            &request.asked_by,
         );
         if owner_idx.is_none() {
             // The project closed meanwhile, but the saved parents already name
@@ -213,6 +214,10 @@ fn report_file_rename_failure(
             "A file with that name already exists.".to_string(),
             "A file with that name already exists".to_string(),
         ),
+        (RenameIoError::Linked | RenameIoError::ChangedOutside(_), _) => (
+            format!("Rename cancelled: {error}. Nothing was changed."),
+            format!("Rename cancelled: {error}. Nothing was changed"),
+        ),
         (RenameIoError::Os(e), _) => (format!("Rename failed: {e}"), format!("Rename failed: {e}")),
         (RenameIoError::ProjectNotPatched { reason, moved_back }, _) => {
             let shown = match moved_back {
@@ -290,7 +295,7 @@ fn report_entry_patch(
             crate::app::state::CommitBytes {
                 bytes,
                 sequence: 0,
-                asked_by: None,
+                asked_by: Some(request.asked_by.clone()),
             },
         );
     } else if repointed {

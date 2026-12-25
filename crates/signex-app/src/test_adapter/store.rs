@@ -11,8 +11,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use signex_io::{
-    BindEpoch, BindOutcome, DocumentStore, DocumentWrite, EffectScope, Failure, ReadOutcome, Reply,
-    StoreCapabilities, StoreKey, StoreRoots, VersionToken, WriteOutcome,
+    BindEpoch, BindOutcome, DocumentStore, DocumentWrite, EffectScope, Failure, ListOutcome,
+    OperationOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreCapabilities, StoreKey,
+    StoreRoots, VersionToken, WriteOutcome,
 };
 
 use crate::app::{ProjectId, Signex, TabKind};
@@ -34,7 +35,7 @@ pub fn write_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// `app` has open. A document opened later is bound as in the app.
 pub fn record_saves(app: &mut Signex, writes: Arc<dyn DocumentWrites>) {
     let ports = native_ports()
-        .with_document_store(Box::new(RecordingStore::new(writes)))
+        .wrap_document_store(|native| Box::new(RecordingStore::new(writes, native)))
         .wrap_store_roots(|native| {
             Box::new(AnyRoots {
                 native,
@@ -70,6 +71,15 @@ pub fn saves_to_disk(app: &mut Signex) {
             docs.document_saves.set_baseline_from_read(path, hash);
         }
     }
+}
+
+/// Install the native ports with `bin` as the place deleted files go. Call it
+/// before anything is bound.
+#[cfg(test)]
+pub(crate) fn deletes_into(app: &mut Signex, bin: crate::io_ports::FakeBin) {
+    let bin = crate::io_ports::RecycleBin::Fake(bin);
+    app.configure_ports(crate::configure::native::native_ports_binning_into(bin))
+        .expect("the native set has every required port");
 }
 
 /// Bind the folders of the open projects, and of the open documents that lie
@@ -116,13 +126,16 @@ struct Kept {
 struct RecordingStore {
     writes: Arc<dyn DocumentWrites>,
     kept: Mutex<HashMap<PathBuf, Kept>>,
+    /// Runs the path operations, on what is on the disk.
+    native: Box<dyn DocumentStore>,
 }
 
 impl RecordingStore {
-    fn new(writes: Arc<dyn DocumentWrites>) -> Self {
+    fn new(writes: Arc<dyn DocumentWrites>, native: Box<dyn DocumentStore>) -> Self {
         Self {
             writes,
             kept: Mutex::default(),
+            native,
         }
     }
 
@@ -169,6 +182,28 @@ impl DocumentStore for RecordingStore {
     fn read(&self, _scope: &EffectScope, key: StoreKey, reply: Reply<ReadOutcome>) {
         let bytes = self.bytes_at(&path_of(&key));
         reply.send(bytes.and_then(|bytes| bytes.ok_or(Failure::NotFound)));
+    }
+
+    fn list(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ListOutcome>) {
+        self.native.list(scope, folder, reply);
+    }
+
+    fn retarget_entry(
+        &self,
+        scope: &EffectScope,
+        retarget: RetargetEntry,
+        reply: Reply<OperationOutcome>,
+    ) {
+        self.native.retarget_entry(scope, retarget, reply);
+    }
+
+    fn remove_entry(
+        &self,
+        scope: &EffectScope,
+        removal: RemoveEntry,
+        reply: Reply<OperationOutcome>,
+    ) {
+        self.native.remove_entry(scope, removal, reply);
     }
 }
 

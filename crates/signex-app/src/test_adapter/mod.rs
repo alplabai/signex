@@ -30,6 +30,8 @@ use iced::Task;
 
 pub use board::{BoardEngines, boardless_tab};
 pub use disk::{DiskWrite, TestDisk};
+#[cfg(test)]
+pub(crate) use store::deletes_into;
 pub use store::{
     DocumentWrites, bind_open_documents, record_saves, saves_in_run_folder, saves_to_disk,
     write_file,

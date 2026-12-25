@@ -1,34 +1,10 @@
-//! #3829: the re-point of a saved project's library entry reads and writes
-//! only through the port it is given, so the caller decides how the file is
-//! written (the app's port keeps a linked project file a link).
+//! The re-point of a project's own library in the project's data: pure, so
+//! whoever holds the project file writes the result.
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
-use super::{LibraryRetarget, ProjectData, ProjectError};
-use super::{SavedProjectFile, retarget_library_entry_with};
-
-/// A saved project held in memory; every write is recorded.
-struct InMemory {
-    saved: Option<ProjectData>,
-    written: RefCell<Vec<(PathBuf, ProjectData)>>,
-}
-
-impl SavedProjectFile for InMemory {
-    fn read(&self, _path: &Path) -> Result<Option<ProjectData>, ProjectError> {
-        Ok(self.saved.clone())
-    }
-
-    fn write(&self, path: &Path, data: &ProjectData) -> Result<(), ProjectError> {
-        let written = (path.to_path_buf(), data.clone());
-        self.written.borrow_mut().push(written);
-        Ok(())
-    }
-
-    fn write_bytes(&self, _path: &Path, _bytes: &[u8]) -> std::io::Result<()> {
-        unreachable!("a library re-point writes project data, never raw bytes")
-    }
-}
+use super::retarget_library_entries;
+use super::{LibraryRetarget, ProjectData};
 
 fn project(kind: &str) -> ProjectData {
     serde_json::from_value(serde_json::json!({
@@ -38,41 +14,33 @@ fn project(kind: &str) -> ProjectData {
     .unwrap()
 }
 
-fn disk(saved: Option<ProjectData>) -> InMemory {
-    InMemory {
-        saved,
-        written: RefCell::new(Vec::new()),
-    }
-}
-
 #[test]
-fn a_patched_project_is_written_through_the_port() {
-    let files = disk(Some(project("project_local")));
-    let file = Path::new("/p/Proj.snxprj");
-    let old = Path::new("/p/L.snxlib");
-
-    let out = retarget_library_entry_with(&files, file, old, "M.snxlib".as_ref()).unwrap();
-
-    assert_eq!(out, LibraryRetarget::Patched);
-    let written = files.written.borrow();
-    assert_eq!(written.len(), 1);
-    assert_eq!(written[0].0, file);
-    assert_eq!(written[0].1.libraries[0].path, PathBuf::from("M.snxlib"));
-}
-
-#[test]
-fn nothing_is_written_when_no_entry_moves() {
-    let old = Path::new("/p/L.snxlib");
-    let file = Path::new("/p/Proj.snxprj");
-    for (saved, want) in [
-        (None, LibraryRetarget::NoProjectFile),
-        (Some(project("shared")), LibraryRetarget::NotListed),
+fn only_the_projects_own_entry_is_re_pointed() {
+    for (kind, library, want, listed) in [
+        (
+            "project_local",
+            "/p/L.snxlib",
+            LibraryRetarget::Patched,
+            "M.snxlib",
+        ),
+        (
+            "project_local",
+            "/p/K.snxlib",
+            LibraryRetarget::NotListed,
+            "L.snxlib",
+        ),
+        (
+            "shared",
+            "/p/L.snxlib",
+            LibraryRetarget::NotListed,
+            "L.snxlib",
+        ),
     ] {
-        let files = disk(saved);
+        let mut data = project(kind);
 
-        let out = retarget_library_entry_with(&files, file, old, "M.snxlib".as_ref()).unwrap();
+        let out = retarget_library_entries(&mut data, Path::new(library), "M.snxlib".as_ref());
 
-        assert_eq!(out, want);
-        assert!(files.written.borrow().is_empty());
+        assert_eq!(out, want, "{kind} {library}");
+        assert_eq!(data.libraries[0].path, PathBuf::from(listed));
     }
 }

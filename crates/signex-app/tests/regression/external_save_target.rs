@@ -508,6 +508,8 @@ fn saving_an_open_parent_after_a_child_rename_writes_both_without_a_card() {
     assert!(!f.app.document_state.is_document_dirty(&root));
 }
 
+/// An open parent another program changed stops the rename: nothing moves,
+/// and the parent's own save still asks (write-ledger.md, E3).
 #[test]
 fn a_changed_parent_is_not_adopted_as_the_baseline_by_a_rename() {
     let mut f = crate::rename_preserves_references::fixture();
@@ -520,13 +522,15 @@ fn a_changed_parent_is_not_adopted_as_the_baseline_by_a_rename() {
     fs::write(&root, &theirs).unwrap();
 
     submit_rename(&mut f.app, &f.child, "renamed.snxsch");
-    let patched = fs::read_to_string(&root).unwrap();
-    assert!(patched.contains("renamed.snxsch") && patched.contains("A0"));
+    assert!(f.child.exists(), "nothing moved");
+    let dialog = f.app.ui_state.rename_dialog.as_ref();
+    let said = dialog.and_then(|d| d.error.clone()).unwrap_or_default();
+    assert!(said.contains("root.snxsch"), "{said}");
     save(&mut f.app);
 
     assert_eq!(
         fs::read_to_string(&root).unwrap(),
-        patched,
+        theirs,
         "the save must not overwrite what the other program wrote"
     );
     assert!(conflict_card_is_up(&f.app), "the user is asked");

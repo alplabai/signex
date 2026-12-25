@@ -6,7 +6,8 @@ use std::time::Instant;
 
 use signex_io::{
     BindEpoch, BindOutcome, BindRefusal, ChangeOutcome, DocumentStore, DocumentWrite, EffectScope,
-    Expect, Failure, Lost, Made, ReadOutcome, Reply, StoreKey, StoreRoots, WriteOutcome,
+    Expect, Failure, Listed, ListedKind, Lost, Made, ReadOutcome, Reply, StoreKey, StoreRoots,
+    WriteOutcome,
 };
 use signex_io_platform_fs::ConfineKind;
 
@@ -14,7 +15,7 @@ use crate::tests::{key_in, root_key, scope_at, scope_for};
 use crate::{NativeDocumentStore, NativeRoots, RootRefused, ScopedFs, token_of};
 
 /// What a reply was answered with.
-fn answer<T: Send + 'static>(call: impl FnOnce(Reply<T>)) -> Result<T, Lost> {
+pub(crate) fn answer<T: Send + 'static>(call: impl FnOnce(Reply<T>)) -> Result<T, Lost> {
     let slot = Arc::new(Mutex::new(None));
     let sink = Arc::clone(&slot);
     call(Reply::new(move |answer| {
@@ -282,7 +283,7 @@ fn a_root_without_stable_identity_is_refused_as_one() {
     );
 }
 
-fn store_for(dir: &std::path::Path) -> NativeDocumentStore {
+pub(crate) fn store_for(dir: &std::path::Path) -> NativeDocumentStore {
     let fs = Arc::new(ScopedFs::default());
     fs.bind(root_key(dir)).expect("the root binds");
     NativeDocumentStore::new(fs)
@@ -302,6 +303,26 @@ fn write(
         deadline: Instant::now(),
     };
     answer(|reply| store.write(scope, write, reply)).expect("the store answers")
+}
+
+#[test]
+fn a_folder_is_listed_within_the_read_confine_only() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let other = tempfile::tempdir().expect("a temp folder");
+    std::fs::create_dir(dir.path().join("symbols")).expect("a folder");
+    let store = store_for(dir.path());
+    let list = |folder| {
+        answer(|reply| store.list(&scope_for(dir.path()), folder, reply)).expect("answered")
+    };
+
+    let symbols = Listed {
+        name: "symbols".into(),
+        kind: ListedKind::Folder,
+    };
+    assert_eq!(list(root_key(dir.path())), Ok(vec![symbols]));
+    let gone = list(key_in(dir.path(), &["gone"]));
+    assert_eq!(gone, Err(Failure::NotFound));
+    assert!(list(root_key(other.path())).is_err());
 }
 
 #[test]

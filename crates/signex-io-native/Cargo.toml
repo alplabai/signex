@@ -23,6 +23,8 @@ signex-types.workspace = true
 # The version-history contract, and git, which its history is read from.
 signex-vcs.workspace = true
 git2 = { workspace = true }
+# A delete moves files to the OS bin (#2652), through `OsBin`.
+trash = { workspace = true }
 # An IO crate logs what it cannot return: cleanup that failed after a write
 # landed (ADR-0006 N13: only shells and IO crates log).
 tracing = { workspace = true }

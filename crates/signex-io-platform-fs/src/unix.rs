@@ -258,7 +258,7 @@ pub(crate) fn rename(
                 return Err(ConfineError::from_io(io::Error::last_os_error()));
             }
         }
-        RenameLanding::NoReplace => rename_no_replace(from_fd, &old, to_fd, &new)?,
+        RenameLanding::NoReplace => move_no_replace(&from.held, &old, &to.held, &new)?,
     }
     let mut written = Written::default();
     for folder in [&to.held, &from.held] {
@@ -272,6 +272,21 @@ pub(crate) fn rename(
 /// The errors that mean the file system cannot rename without replacing.
 const NO_RENAME_EXCL: [libc::c_int; 4] =
     [libc::EINVAL, libc::ENOSYS, libc::ENOTSUP, libc::EOPNOTSUPP];
+
+/// Move `old` to `new` only where nothing is: the platform's rename that
+/// never replaces, else (NFS on Linux, musl) a hard link and the removal of
+/// the old name. An old name that cannot go takes the new one back.
+fn move_no_replace(from: &Folder, old: &CStr, to: &Folder, new: &CStr) -> Result<(), ConfineError> {
+    if matches!(link_new(from, old, to, new)?, Landed::Moved) {
+        return Ok(());
+    }
+    unlink_at(from, old).map_err(|error| match unlink_at(to, new) {
+        Ok(()) => ConfineError::from_io(error),
+        Err(left) => ConfineError::Io(io::Error::other(format!(
+            "{error}; the file now has both names ({left})"
+        ))),
+    })
+}
 
 /// The rename that never replaces: `EEXIST` is `AlreadyExists`, and a file
 /// system that cannot do it is `NoReplaceUnsupported`.
@@ -508,7 +523,7 @@ pub(crate) fn write(
     let temp = write_temp(folder, name, bytes, mode, &mut notes, &mut warnings)?;
     let landed = still_in_place(root, folder, path).and_then(|()| {
         if landing == Landing::New {
-            link_new(folder, temp.name(), &target)
+            link_new(folder, temp.name(), folder, &target)
         } else {
             rename_at(folder, temp.name(), &target)
                 .map(|()| Landed::Moved)
@@ -782,12 +797,17 @@ enum Landed {
 /// there). A file system with neither answers `NoReplaceUnsupported`; there
 /// is no claim-then-rename fallback, which could replace a file another
 /// program put at the name.
-fn link_new(folder: &Folder, temp: &CStr, target: &CStr) -> Result<Landed, ConfineError> {
-    let fd = folder.handle.as_raw_fd();
+fn link_new(
+    from: &Folder,
+    temp: &CStr,
+    to: &Folder,
+    target: &CStr,
+) -> Result<Landed, ConfineError> {
+    let (from_fd, to_fd) = (from.handle.as_raw_fd(), to.handle.as_raw_fd());
     let renamed = if unsupported_in_test(&FORCE_NO_RENAME_EXCL) {
         Err(ConfineError::NoReplaceUnsupported)
     } else {
-        rename_no_replace(fd, temp, fd, target)
+        rename_no_replace(from_fd, temp, to_fd, target)
     };
     match renamed {
         Ok(()) => return Ok(Landed::Moved),
@@ -797,8 +817,8 @@ fn link_new(folder: &Folder, temp: &CStr, target: &CStr) -> Result<Landed, Confi
     if unsupported_in_test(&FORCE_NO_HARD_LINKS) {
         return Err(ConfineError::NoReplaceUnsupported);
     }
-    // SAFETY: the folder handle is open and both names are valid C strings.
-    let done = unsafe { libc::linkat(fd, temp.as_ptr(), fd, target.as_ptr(), 0) };
+    // SAFETY: the folder handles are open and both names are valid C strings.
+    let done = unsafe { libc::linkat(from_fd, temp.as_ptr(), to_fd, target.as_ptr(), 0) };
     if done == 0 {
         return Ok(Landed::Linked);
     }
