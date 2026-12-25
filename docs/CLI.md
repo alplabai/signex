@@ -2955,6 +2955,9 @@ open, and the board for a board output. Both need `--allow export`, and both ans
 `warnings` (and `profile`, `checks`, `zip` and `removed` when they apply); a
 run that cannot build every output writes nothing and is refused with the
 reason. A headless run leaves the job's history as it is.
+`export_sheet_png` also refuses a `path` that names a Signex document
+(`.snx*`, any letter case, also when reached through `..`), before any
+folder is made; the document keeps its bytes.
 
 The Export Job tab's actions are commands too: `new_output_job`,
 `add_job_output`, `set_job_output`, `set_job_profile`,

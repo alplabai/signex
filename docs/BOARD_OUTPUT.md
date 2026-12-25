@@ -196,6 +196,9 @@ and its Messages line says "Replaced" instead of "Wrote". Headless and CLI:
 `sides` (`top`, `bottom`; both when left out), `mirror_bottom` (on when left
 out) and `monochrome`; the answer lists each file's side, path and mirror.
 A `path` inside a `.git` folder is refused.
+So is a `path` that names a Signex document (`.snx*`, any letter case, also
+when reached through `..`), before any folder is made; the document keeps
+its bytes.
 CLI only (`export` capability). Agents: `board_assembly_drawing
 document=<board> side=<top|bottom>` with the same switches answers
 `{document, side, mirrored, extent_mm, svg}` and writes nothing; in a window
