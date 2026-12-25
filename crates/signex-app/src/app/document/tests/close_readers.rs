@@ -153,7 +153,7 @@ fn library_prompt_lists_the_drafts_of_the_library() {
 }
 
 /// What Save All records for `path` alone: `None` when a write started.
-fn save_all_failure(app: &mut Signex, path: &Path) -> Option<String> {
+pub(super) fn save_all_failure(app: &mut Signex, path: &Path) -> Option<String> {
     let _ = app.begin_save_all_planned(SaveAllPlan {
         context: "t".into(),
         paths: vec![path.to_path_buf()],
@@ -169,7 +169,7 @@ fn save_all_failure(app: &mut Signex, path: &Path) -> Option<String> {
         .map(str::to_owned)
 }
 
-const NO_BACKING: &str =
+pub(super) const NO_BACKING: &str =
     "no open editor, engine, or project backs this file — it can't be saved automatically";
 
 #[test]
