@@ -104,6 +104,7 @@ mod store_saves;
 mod tab_placements;
 mod ui;
 pub(crate) mod untrusted_file;
+mod version_commits;
 pub(crate) mod volume_case;
 #[cfg(test)]
 mod window_fullscreen_tests;
@@ -663,35 +664,9 @@ pub struct DocumentState {
     /// Each open project's design reuse blocks, read or saved (#2410).
     pub(crate) reuse_blocks: crate::app::board_reuse::ReuseBlockStore,
     pub compiled_design: crate::app::core::compiled_design::CompiledDesigns,
-    /// v0.23 — Async git commit work queue. Save handlers push tuples
-    /// here; `finish_update` drains them into `Task::perform` calls
-    /// that run the actual commit on a tokio `spawn_blocking`. Each
-    /// completion routes through `Message::Project(ProjectMsg::GitCommitDone)`.
-    pub pending_git_commits: Vec<PendingGitCommit>,
-    /// v0.23 — Set of `(project_root, rel_path)` pairs whose commits
-    /// are currently queued or in flight. Drives the status bar's
-    /// "Saving…" pill — when non-empty the user sees an indicator.
-    /// An entry lands here as soon as
-    /// [`Signex::commit_save_to_project_git`] enqueues the work and
-    /// clears on `Message::Project(ProjectMsg::GitCommitDone)`.
-    pub inflight_git_commits: std::collections::HashSet<(PathBuf, PathBuf)>,
-    /// The subset of `inflight_git_commits` whose commit reads the working
-    /// file when its worker starts instead of holding the bytes it records
-    /// (primitive-editor saves, project-file saves, renames). A History
-    /// restore of such a file waits, or the commit would record the restored
-    /// bytes under its own label; commits that carry their bytes never block it.
-    pub unbound_git_commits: std::collections::HashSet<(PathBuf, PathBuf)>,
-    /// The newest save sequence queued for a commit, per `(project_root,
-    /// rel_path)`; a commit of an older write is dropped.
-    pub git_commit_sequences: std::collections::HashMap<(PathBuf, PathBuf), u64>,
-    /// #833 — repo roots with a commit currently running. At most one
-    /// commit per repo is in flight; the rest wait in
-    /// `pending_git_commits` so concurrent tasks never race on the
-    /// repo's index lock. Cleared per repo by `GitCommitDone`.
-    pub active_git_repos: std::collections::HashSet<PathBuf>,
-    /// #1205 — project folders whose auto-commit the guard refused to
-    /// initialise; each is announced once, not on every save.
-    pub paused_git_projects: std::collections::HashSet<PathBuf>,
+    /// The project commits asked for and not finished; written through
+    /// `state/version_commits.rs`.
+    pub version_queue: crate::app::core::version_queue::VersionQueue,
     /// #478 review — paths whose async schematic/PCB read+parse
     /// (`open_schematic_file` / `open_pcb_file`) has been spawned but
     /// hasn't completed yet. Without this, firing the same open twice
@@ -757,9 +732,6 @@ pub struct DocumentState {
     /// aimed there before the move is refused, or it would recreate the old
     /// folder as an orphan.
     pub moved_project_dirs: Vec<MovedProjectDir>,
-    /// Commits asked for while their project folder moved, run once the move
-    /// has finished.
-    pub deferred_git_commits: Vec<DeferredGitCommit>,
     /// The open block diagrams (mockup row 171); their slice owns them.
     pub block_diagrams: crate::app::core::block_diagram_editor::BlockDiagrams,
     /// Each project's Design Notebook (mockup row 195) as a document being
@@ -788,20 +760,6 @@ pub struct MovedProjectDir {
     pub fold: CaseFold,
 }
 
-/// A project commit asked for while the project folder moved; the paths are
-/// as they were named then.
-#[derive(Debug, Clone)]
-pub struct DeferredGitCommit {
-    pub project: ProjectId,
-    pub file_path: PathBuf,
-    pub message: String,
-    pub replace_message: bool,
-    pub removed_path: Option<PathBuf>,
-    /// Whether the commit may carry the agent edit summary (#2253); a restore
-    /// never does.
-    pub with_summary: bool,
-}
-
 /// An Altium import on the blocking pool (#1123).
 #[derive(Debug, Clone)]
 pub struct AltiumImportRun {
@@ -817,39 +775,6 @@ impl PartialEq for AltiumImportRun {
     }
 }
 
-/// v0.23 — One queued commit for the async git pipeline. Stays
-/// resident in `DocumentState.pending_git_commits` until
-/// `finish_update` drains it into a `Task::perform`.
-#[derive(Debug, Clone)]
-pub struct PendingGitCommit {
-    pub project_root: PathBuf,
-    pub rel_path: PathBuf,
-    /// A project-relative path the same commit removes, so a move reads as
-    /// a rename in the history (#1219).
-    pub removed_rel_path: Option<PathBuf>,
-    pub message: String,
-    /// The exact bytes to commit for `rel_path`: what a save wrote or a
-    /// restore read back. `None` commits the working file as it is when the
-    /// worker runs (callers that hold no copy of what they wrote).
-    pub content: Option<crate::persist::SharedBytes>,
-    /// The project whose edit journal the message's summary lists, when its
-    /// "Summarise agent changes in the commit message" was on as the commit
-    /// was queued (#2253); `None`: no summary.
-    pub summary: Option<crate::app::ProjectId>,
-    /// Who the summary's journal is read as: the asker of the save this
-    /// commit records; `None`: the window's person.
-    pub asked_by: Option<signex_commands::admission::Subject>,
-}
-
-impl PendingGitCommit {
-    /// Whether the worker reads the working file when it runs: it holds no
-    /// bytes, or it is a rename commit, which stages the file from disk and
-    /// ignores any bytes.
-    pub fn reads_working_file(&self) -> bool {
-        self.content.is_none() || self.removed_rel_path.is_some()
-    }
-}
-
 /// The bytes a commit records and the order of the write they came from.
 /// Saves of one file can report completion out of order; a commit of an
 /// older write must never replace, or queue behind, a newer one's.
@@ -860,7 +785,7 @@ pub struct CommitBytes {
     /// ordering (a restore).
     pub sequence: u64,
     /// Who asked for the save, when it carries its asker: what the save
-    /// triggers (its commit's summary read) goes as that subject. `None`:
-    /// the window's person.
+    /// triggers (its commit and that commit's summary read) goes as that
+    /// subject. `None`: the window's person.
     pub asked_by: Option<signex_commands::admission::Subject>,
 }

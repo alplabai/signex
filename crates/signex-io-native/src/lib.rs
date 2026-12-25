@@ -10,6 +10,8 @@
 //! - [`NativeJournalSink`]: the `JournalSink` port under them.
 //! - [`NativeVersionHistory`]: the `VersionHistory` port of `signex-vcs`
 //!   under them.
+//! - [`NativeVersionRecorder`]: the `VersionRecorder` port of `signex-vcs`
+//!   under them.
 
 mod artifact_sink;
 mod bin;
@@ -23,6 +25,7 @@ mod picked_folder;
 mod roots;
 mod scoped_fs;
 mod version_history;
+mod version_recorder;
 
 #[cfg(test)]
 mod tests;
@@ -42,6 +45,8 @@ mod tests_path_operation;
 mod tests_ports;
 #[cfg(test)]
 mod tests_version_history;
+#[cfg(test)]
+mod tests_version_recorder;
 
 pub use artifact_sink::NativeArtifactSink;
 pub use bin::{Bin, OsBin};
@@ -52,3 +57,4 @@ pub use named_folder::named_project_folder;
 pub use roots::NativeRoots;
 pub use scoped_fs::{RootRefused, Scoped, ScopedFs};
 pub use version_history::NativeVersionHistory;
+pub use version_recorder::NativeVersionRecorder;

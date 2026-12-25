@@ -40,9 +40,8 @@ fn send(app: &mut Signex, msg: ProjectGitMsg) {
 #[test]
 fn both_surfaces_share_one_block() {
     let (mut app, id, root) = app();
-    app.document_state
-        .inflight_git_commits
-        .insert((root.clone(), "a.snxsch".into()));
+    let commits = &mut app.document_state.version_queue;
+    commits.note_running(id, &root, "a.snxsch");
     let _ = app.request_branch_switch(request(id, &root));
     let _ = app.request_branch_switch(SwitchRequest {
         surface: SwitchSurface::History,
@@ -127,16 +126,14 @@ fn save_and_switch_saves_first_and_starts_no_switch() {
 #[test]
 fn a_switch_waits_for_the_commit_of_its_save() {
     let (mut app, id, root) = app();
-    let commit = (root.clone(), PathBuf::from("a.snxsch"));
-    app.document_state
-        .inflight_git_commits
-        .insert(commit.clone());
+    let commits = &mut app.document_state.version_queue;
+    commits.note_running(id, &root, "a.snxsch");
 
     let _ = app.resume_branch_switch(request(id, &root));
     assert!(app.document_state.branch_switch.is_none());
     assert!(app.ui_state.project_git.parked.is_some());
 
-    app.document_state.inflight_git_commits.remove(&commit);
+    app.document_state.version_ended(&root);
     let _ = app.resume_parked_branch_switch();
     assert!(app.ui_state.project_git.parked.is_none());
     assert_eq!(app.document_state.branch_switch, Some(root));
@@ -404,9 +401,8 @@ fn a_reopened_board_gets_its_layer_stack_tab_back() {
 fn a_new_pick_cancels_a_parked_switch() {
     let (mut app, id, root) = app();
     app.ui_state.project_git.parked = Some(request(id, &root));
-    app.document_state
-        .inflight_git_commits
-        .insert((root.clone(), "a.snxsch".into()));
+    let commits = &mut app.document_state.version_queue;
+    commits.note_running(id, &root, "a.snxsch");
 
     let _ = app.request_branch_switch(SwitchRequest {
         target: BranchTarget::Local("third".into()),
