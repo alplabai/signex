@@ -1,8 +1,9 @@
 //! How the files of a command's export land (#2326). Inside an open project
 //! they go through the `ArtifactSink` port, under a stamp of the command's
 //! own catalog row for the subject that asked, never as the window's
-//! person's. Outside every open project the command keeps its direct write
-//! (write-ledger.md, "A command's export").
+//! person's. Outside every open project an export of one file keeps its
+//! direct write; an export into a folder goes by path through the same port
+//! (`folder_export`; write-ledger.md, "A command's export").
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -24,8 +25,9 @@ pub(crate) enum CommandRoute {
     /// Inside an open project: through the sink, or why not. A refusal is
     /// kept and said by the write.
     Project(Result<Box<ProjectExport>, String>),
-    /// Outside every open project: the direct write, with `confine` only
-    /// inside that folder, links followed.
+    /// Outside every open project: the direct write of an export of one file,
+    /// with `confine` only inside that folder, links followed. An export into
+    /// a folder takes only `confine` from here.
     Direct { confine: Option<PathBuf> },
 }
 

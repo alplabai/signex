@@ -107,8 +107,10 @@ pub trait ArtifactSink: Send + Sync {
     /// whose volume keeps no stable identity; no other call of this port
     /// falls back to it. The folder must be the one `scope`'s write confine
     /// names, or lie in it on the disk with links followed, else
-    /// `Failure::RefusedReference` at the folder. Every place is checked
-    /// before the first file lands, as in [`Self::write_picked_folder`].
+    /// `Failure::RefusedReference` at the folder. Every file's name, and every
+    /// link at it or on its way below the folder, is checked before the first
+    /// file lands. A folder where a file goes is not: the write stops there,
+    /// and the files before it stay.
     fn write_folder_by_path(
         &self,
         scope: &EffectScope,

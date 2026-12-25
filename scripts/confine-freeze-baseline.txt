@@ -51,9 +51,9 @@
 #   DocumentStore read.
 6 crates/signex-app/src/app/handlers/annotations/read.rs
 
-# what: a command export's write outside every open project.
-# evidence: `write_file_in` in `land_by_rule`, and `write_export_task`, the
-#   private wrapper that reaches it, with its call.
+# what: a command's single-file export written outside every open project.
+# evidence: `write_file_in` in `CommandTarget::land`, and
+#   `write_export_task`, the private wrapper that reaches it, with its call.
 # principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
 #   ArtifactSink.
 3 crates/signex-app/src/app/handlers/menu/export/write.rs

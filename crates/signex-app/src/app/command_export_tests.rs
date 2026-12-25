@@ -1,7 +1,7 @@
 //! A command's export inside an open project goes through the sink: it
 //! replaces a file only when asked, follows no link, and writes nothing into
-//! a project whose folder is not bound. Outside every open project the
-//! command keeps its direct write.
+//! a project whose folder is not bound. Outside every open project an export
+//! of one file keeps its direct write.
 
 use std::path::Path;
 
