@@ -21,3 +21,4 @@ excluded signex-i18n-ids/test-support       # id lists for signex-i18n's tests
 excluded signex-i18n/test-support           # constructors for other crates' tests
 excluded signex-library/test-identity       # hermetic git identity for tests
 excluded signex-library/test-support        # keyring bypass seams for tests
+excluded signex-net/test-support            # test-only, see its Cargo.toml

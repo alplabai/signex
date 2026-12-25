@@ -24,14 +24,13 @@ allow_attributes_without_reason	crates/signex-types/src/schematic/symbol_geometr
 allow_attributes_without_reason	crates/signex-widgets/src/chips.rs	icon_box_chip	#[allow(clippy::too_many_arguments)]
 allow_attributes_without_reason	crates/signex-widgets/src/chips.rs	icon_chip	#[allow(clippy::too_many_arguments)]
 allow_attributes_without_reason	crates/signex-widgets/src/chips.rs	tag_chip	#[allow(clippy::too_many_arguments)]
-exit	crates/signex-app/src/launch.rs	run_with	std::process::exit(2);
-exit	crates/signex-app/src/launch.rs	run_with	std::process::exit(2);
-exit	crates/signex-app/src/launch.rs	run_with	std::process::exit(2);
-exit	crates/signex-app/src/launch.rs	run_with	std::process::exit(2);
-exit	crates/signex-app/src/launch.rs	run_with	std::process::exit(2);
+exit	crates/signex-app/src/launch.rs	run_configured	std::process::exit(2);
+exit	crates/signex-app/src/launch.rs	run_configured	std::process::exit(2);
+exit	crates/signex-app/src/launch.rs	run_configured	std::process::exit(2);
+exit	crates/signex-app/src/launch.rs	run_configured	std::process::exit(2);
+exit	crates/signex-app/src/launch.rs	run_configured	std::process::exit(2);
 expect_used	crates/signex-app/src/app.rs	<Signex>::update	return tasks.pop().expect("one task");
 expect_used	crates/signex-app/src/app/block_diagram_export/command.rs	export_block_diagram	let command = AppCommandId::new("export_block_diagram").expect("a catalog id is valid");
-expect_used	crates/signex-app/src/app/board_output/operands.rs	write_command_file	let command = AppCommandId::new(file.id).expect("a catalog id is valid");
 expect_used	crates/signex-app/src/app/bootstrap/new.rs	<Signex>::new_boxed_from	crate::keymap::ShortcutProfileSet::built_ins().expect("bundled keyboard shortcut profiles must parse"),
 expect_used	crates/signex-app/src/app/command/footprint_sketch_operands.rs	footprint_sketch_move	let command = AppCommandId::new("footprint_sketch_move").expect("a catalog id");
 expect_used	crates/signex-app/src/app/command/footprint_sketch_operands.rs	handle_sketch_drag_ticked	let command = AppCommandId::new("footprint_sketch_move").expect("a catalog id");
@@ -42,20 +41,23 @@ expect_used	crates/signex-app/src/app/dispatch/ui.rs	run_in_window	let mut swapp
 expect_used	crates/signex-app/src/app/fab_outputs/command.rs	fabrication_outputs	let command = AppCommandId::new("fabrication_outputs").expect("a catalog id is valid");
 expect_used	crates/signex-app/src/app/handlers/dock/sch_library/symbol_delete.rs	finish_closed_check	let pending = app.library.pending_symbol_delete.take().expect("pending");
 expect_used	crates/signex-app/src/app/handlers/erc/annotate_job.rs	guard_run_paths	let (primary, rest) = sheets.split_last().expect("a run always has a root sheet");
+expect_used	crates/signex-app/src/app/handlers/menu/export/command_file.rs	owe_export	let command = AppCommandId::new(id).expect("a catalog id is valid");
 expect_used	crates/signex-app/src/app/state/ownership_index.rs	<DocumentState>::ownership_index	slot.as_ref().expect("built above")
 expect_used	crates/signex-app/src/canvas/drag_layers.rs	<DragLayers>::session_for	self.session.as_ref().expect("session was just set")
 expect_used	crates/signex-app/src/canvas/drag_preview.rs	<HotspotCache>::for_move	self.entry.as_ref().expect("entry was just set")
 expect_used	crates/signex-app/src/canvas/halo_cache.rs	<SchematicCanvas<'_>>::draw_drag_selection	let base_boxes = halos.base.as_ref().expect("base boxes were just set");
 expect_used	crates/signex-app/src/diagnostics.rs	entries_since	&entries().lock().expect("diagnostics mutex poisoned"),
 expect_used	crates/signex-app/src/diagnostics.rs	newest_entry_id	entries().lock().expect("diagnostics mutex poisoned")
+expect_used	crates/signex-app/src/diagnostics.rs	newest_linked_row	let ring = entries().lock().expect("diagnostics mutex poisoned");
 expect_used	crates/signex-app/src/diagnostics.rs	push_to_ring	let mut entries = ring.lock().expect("diagnostics mutex poisoned");
 expect_used	crates/signex-app/src/diagnostics.rs	recent_entries	entries().lock().expect("diagnostics mutex poisoned")
 expect_used	crates/signex-app/src/diagnostics.rs	rekey_links	let mut ring = entries().lock().expect("diagnostics mutex poisoned");
+expect_used	crates/signex-app/src/diagnostics.rs	retire_linked_rows	let mut ring = entries().lock().expect("diagnostics mutex poisoned");
 expect_used	crates/signex-app/src/fonts/mod.rs	prefs_path	root.expect("config_root() always resolves under the redirect or an override");
 expect_used	crates/signex-app/src/keymap/editor.rs	<KeymapEditorModel as From<ShortcutProfile>>::from	let profiles = ShortcutProfileSet::new([profile], active).expect("single-profile editor model uses its profile as active");
 expect_used	crates/signex-app/src/keymap/profile/mod.rs	<ShortcutProfileSet>::active_profile	self.profiles.get(&self.active_profile_id).expect("active profile is validated when profile set is constructed")
 expect_used	crates/signex-app/src/keymap/profile/mod.rs	<ShortcutProfileSet>::active_profile_mut	self.profiles.get_mut(&self.active_profile_id).expect("active profile is validated when profile set is constructed")
-expect_used	crates/signex-app/src/launch.rs	run_with	let host = extensions.take().expect("the extensions are installed into the first boot only");
+expect_used	crates/signex-app/src/launch.rs	run_configured	let host = extensions.take().expect("the extensions are installed into the first boot only");
 expect_used	crates/signex-app/src/library/editor/symbol/context_menu/mod.rs	leaf_entry	let inner = row.msg.expect("leaf row (no submenu) always carries a message");
 expect_used	crates/signex-app/src/library/editor/symbol/updates/join.rs	apply_symbol_join	let part_number = state::common_graphic_part_number(sym, &indices).expect("selection_is_join_eligible guarantees a common part number");
 expect_used	crates/signex-app/src/scene_glyph_shader.rs	font_version	iced::advanced::graphics::text::font_system().read().expect("iced font system poisoned")
