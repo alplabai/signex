@@ -8,7 +8,7 @@ mod glyphs;
 #[cfg(test)]
 mod tests;
 
-pub(in crate::app::project_tab) use glyphs::{Glyph, glyph};
+pub(in crate::app::project_tab) use glyphs::{Glyph, glyph, handle as glyph_handle};
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{Column, Row, column, container, row};

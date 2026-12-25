@@ -11,7 +11,7 @@ use crate::library::refresh::RefreshFollowUp;
 #[cfg(test)]
 mod cache_refresh_tests;
 mod cascade;
-pub(super) use cascade::{OtherLibrary, cascade_saved_model};
+pub(super) use cascade::{OtherLibrary, cascade_saved_model, other_library};
 mod container_save;
 #[cfg(test)]
 mod footprint_preset_tests;
@@ -30,6 +30,11 @@ mod primitive_save_refresh_tests;
 #[cfg(test)]
 mod primitive_save_tests;
 mod primitive_write;
+mod project_local;
+#[cfg(test)]
+mod project_local_symbol_tests;
+#[cfg(test)]
+mod project_local_tests;
 #[cfg(test)]
 mod symbol_repair_save_tests;
 
@@ -341,7 +346,9 @@ fn open_primitive(
         .to_ascii_lowercase();
 
     let job = match ext.as_str() {
-        "snxsym" => crate::app::document_read::ReadJob::Symbol { from_tree },
+        // The project tree's open reads through its admitted command.
+        "snxsym" if from_tree => return Ok(app.begin_tree_symbol_read(path)),
+        "snxsym" => crate::app::document_read::ReadJob::DirectSymbol,
         "snxfpt" => {
             // Footprint editor gated off for release.
             // A `.snxfpt` opened from the tree / file dialog must

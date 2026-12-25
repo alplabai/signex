@@ -626,7 +626,7 @@ a pointer or an empty corpus instead.
   `SIGNEX_REQUIRE_ROUTING_CORPUS=1`, so a board left as a pointer fails the
   long runs too. `test · workspace` fetches
   them from a `.git/lfs` cache keyed on the boards' object ids, and sets
-  `SIGNEX_REQUIRE_ROUTING_CORPUS=1`, on pushes, the merge queue and on a PR
+  `SIGNEX_REQUIRE_ROUTING_CORPUS=1`, on pushes and on a PR
   that changes the corpus, `signex-types`, `pcb-geom` or the routing tests.
 
 ## Differential Pair Routing and Multi-Route
@@ -1986,7 +1986,8 @@ Every row is also a catalog command with typed operands: `show_layer_set`,
 `save_layer_set`, `hide_layer`, `highlight_layer`, `hide_layer_group` and
 `show_layer_group` name their board with `document` and are on the agent
 channel; `delete_layer_set` and `set_layer_tab_names` change per-user
-settings and name no board; `toggle_layer_numbers` and `flip_board_view` are
+settings and name no board, so they are the person's own: never on the agent
+channel, and a CLI run with no window needs `save` for them (#3686); `toggle_layer_numbers` and `flip_board_view` are
 View menu rows; `edit_layer_color` opens the colour picker of the active
 layer and `reset_layer_colors` gives every layer the palette colour again
 (`set_layer_color` sets one, saved with the board). See `docs/COMMANDS.md`.
@@ -2095,7 +2096,8 @@ in its tooltip; the not-yet ones and presets are tracked in #2480. Every control
 (without `color`, the palette colour again), `show_used_layers_only`,
 `set_object_visible` (`kind=all` for All Objects) and
 `set_object_transparency` (`value` in percent), next to the layer strip's
-commands above.
+commands above. `set_active_layer` takes only a layer the board has; any
+other name is refused with the board's layers, in its own order (#4120).
 
 ## Orientation tile and Home View
 
@@ -2246,7 +2248,7 @@ between pads (free pads #2373 included), tracks, free copper arcs and vias,
 each at its size on the layer (#2401), as the design rule check measures it,
 so the result adds
 no clearance or short finding. Fills, Solid Regions and teardrops of other
-nets are kept clear too, though the check does not look at them; pours are
+nets are kept clear too; pours are
 not obstacles, since a pour's fill clears new copper of other nets. Two
 items on no net count as different nets here, the safe side. A board setup
 clearance the geometry cannot hold refuses the copper tools (stitching,
@@ -2397,7 +2399,9 @@ and direction). The lines stay. Open lines, a branch and several loops are
 refused, saying where the path opens. While the board sketch owns the outline
 the row is refused: the outline is changed in Board Sketch, whose backdrop
 shows the outline set here. Only tracks are lines on a board today; board
-arcs and graphics lines cannot be selected yet.
+arcs and graphics lines cannot be selected yet. To set the outline from
+numbers, with nothing drawn, use `set_board_outline` ([CLI.md](CLI.md),
+"Board outline").
 
 ### Keepout from Selection
 
@@ -2432,9 +2436,10 @@ or not). The plated barrel and its clearance stay. Include outer layers
 (vias) also takes a via's top and bottom rings; a pad keeps its outer rings.
 Locked vias and the pads of locked footprints are left and counted.
 `restore_pad_shapes` puts removed rings back, on every layer or on the
-layers picked. The removed layers are stored per via or pad, so nothing is
-lost, and a later connection of the net on a removed layer brings that ring
-back in the same undo step.
+layers picked (`layers`, copper layers of the board; another name is
+refused with the board's copper layers, #4120). The removed layers are
+stored per via or pad, so nothing is lost, and a later connection of the
+net on a removed layer brings that ring back in the same undo step.
 
 From Tools (or the palette, or the board's right-click menu) each opens a
 dialog on the board in view (`app/board_pad_shapes/`): the scope (the whole

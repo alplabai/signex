@@ -4,15 +4,18 @@
 
 pub(crate) mod block_diagram_editor;
 pub(crate) mod block_diagram_export_vocab;
+pub(crate) mod call_steps;
 pub(crate) mod case_probe;
 pub(crate) mod check_runs;
 pub(crate) mod checks;
+pub(crate) mod command_refusal;
 pub(crate) mod compiled_design;
 pub(crate) mod dir_case;
 pub(crate) mod dirty_documents;
 pub(crate) mod document_ids;
 pub(crate) mod document_key;
 pub(crate) mod document_times;
+pub(crate) mod edit_preview;
 pub(crate) mod editor_address;
 pub(crate) mod event;
 pub(crate) mod file_stamp;
@@ -23,6 +26,7 @@ pub(crate) mod mutation_outcome;
 pub(crate) mod origin;
 pub(crate) mod parked_boards;
 pub(crate) mod pending_library;
+pub(crate) mod placed_run;
 pub(crate) mod ports;
 pub(crate) mod power_tree_read;
 pub(crate) mod project_id;

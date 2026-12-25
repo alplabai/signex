@@ -1,9 +1,9 @@
 //! Which commands the agent channel accepts (#1924), derived from the command
 //! catalog: the #2172 queries, and a command that names its document with the
 //! `document` operand and no file path (`apply_edits` and `revert` are two of
-//! them), plus the window-layout commands (#2249) and the writers whose path
-//! stays inside the project (#2470). Everything else is refused with the
-//! reason. See
+//! them), plus the window-layout commands (#2249), the writers whose path
+//! stays inside the project (#2470) and the open of a project document
+//! (#4147). Everything else is refused with the reason. See
 //! `docs/AGENT_SOCKET.md`, "Allowlist".
 
 use crate::app::command::queries::is_query;
@@ -44,8 +44,13 @@ pub(super) const WINDOW_LAYOUT: &[&str] = &[
 /// call, but which the channel takes only with it named: the agent gate
 /// (`check_agent_document`) refuses them without one. `update_pcb_from_schematic`
 /// takes the active project's board elsewhere (Caner, 2026-11-25), never here.
-pub(super) const DOCUMENT_NAMED_ON_CHANNEL: &[&str] =
-    &["update_pcb_from_schematic", "annotate_schematic_quietly"];
+/// `run_drc` runs on the board in view elsewhere, and on the channel only on
+/// the board it names (#4123).
+pub(super) const DOCUMENT_NAMED_ON_CHANNEL: &[&str] = &[
+    "update_pcb_from_schematic",
+    "annotate_schematic_quietly",
+    "run_drc",
+];
 
 /// The one query that may name an open project file as its `document`
 /// (#3067): a project's own undo steps are on no sheet of it. Every other
@@ -61,9 +66,11 @@ pub(super) const WRITES_IN_PROJECT: &[&str] = &[
     "fabrication_outputs",
 ];
 
-/// Commands that write the person's own config, shared by all their
-/// projects: not on the channel, whatever the grant (#3250).
-pub(super) const WRITES_USER_CONFIG: &[&str] = &["project_save_checklist_template"];
+/// The command whose `path` names an existing sheet or board of an open
+/// project to open, behind the person's tab unless it says `behind=false`
+/// (#4147). The gate resolves the path as it resolves a `document`
+/// (`document_gate.rs`), so nothing outside the open projects is read.
+pub(super) const OPENS_IN_PROJECT: &[&str] = &["open_document"];
 
 /// A window-only command and the form the channel takes in its place.
 const CHANNEL_FORM: &[(&str, &str)] = &[("annotate_schematic", "annotate_schematic_quietly")];
@@ -101,6 +108,12 @@ pub(super) fn writes_in_project(id: &str) -> bool {
     WRITES_IN_PROJECT.contains(&id)
 }
 
+/// Does `id` open the project document its `path` names
+/// ([`OPENS_IN_PROJECT`])?
+pub(super) fn opens_in_project(id: &str) -> bool {
+    OPENS_IN_PROJECT.contains(&id)
+}
+
 /// Why `command` is not on the agent channel, or `None` when it is.
 pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
     let id = command.as_str();
@@ -116,10 +129,11 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
     };
     if PERSON_ONLY.contains(&id) {
         return Some(format!(
-            "`{id}` is the person's own; an agent takes back its step with `revert`"
+            "`{id}` is the person's own; a command client takes back its step with `revert`"
         ));
     }
-    if WRITES_USER_CONFIG.contains(&id) {
+    // The catalog row's flag (#3250, #3686): the person's own config.
+    if meta.flags.writes_user_config {
         return Some(format!(
             "`{id}` writes the person's own config, shared by all their projects, so it is not on the agent channel"
         ));
@@ -134,6 +148,9 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
     }
     if let Some(reason) = meta.headless_refusal() {
         return Some(reason);
+    }
+    if opens_in_project(id) {
+        return None;
     }
     if !writes_in_project(id) && meta.operands.iter().any(|op| op.kind == OperandKind::Path) {
         return Some(format!(
@@ -156,50 +173,111 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
     None
 }
 
-/// Why `meta`, a command that reaches the network, is refused to a request
-/// whose `grants` do not name [`NETWORK_READ_GRANT`] (#3065), or `None`. The
-/// grant is the client's own opt-in, as `signex-cli --allow network-read`
-/// sends it; without it the channel stays offline.
-pub(super) fn network_refusal(meta: &CommandMetadata, grants: &[String]) -> Option<String> {
-    let reaches_network = signex_commands::capability::reaches_network(meta);
-    (reaches_network && !grants.iter().any(|grant| grant == NETWORK_READ_GRANT)).then(|| {
-        format!(
-            "`{}` reads from the network; the request's grants must name `{NETWORK_READ_GRANT}`",
-            meta.id
-        )
-    })
+/// Why `meta`, a command that reaches the network, is refused, or `None`.
+/// [`NETWORK_READ_GRANT`] is the person's grant (#3686): `person_grants`
+/// says whether they gave it for the request's project. The request's
+/// `client_grants` (#3065, as `signex-cli --allow network-read` sends them)
+/// can only narrow it: both must name it, so the channel stays offline
+/// unless the person and the client both opt in.
+pub(super) fn network_refusal(
+    meta: &CommandMetadata,
+    person_grants: impl FnOnce() -> bool,
+    client_grants: &[String],
+) -> Option<String> {
+    if !signex_commands::capability::reaches_network(meta) {
+        return None;
+    }
+    let id = meta.id;
+    if !person_grants() {
+        return Some(format!(
+            "`{id}` reads from the network; the person has not granted `{NETWORK_READ_GRANT}` to agents on its project"
+        ));
+    }
+    if client_grants
+        .iter()
+        .any(|grant| grant == NETWORK_READ_GRANT)
+    {
+        return None;
+    }
+    Some(format!(
+        "`{id}` reads from the network; the request's grants must name `{NETWORK_READ_GRANT}`"
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// #3065: a command that reads from the network is refused without the
-    /// grant, runs with it, and no catalog command is affected today.
-    #[test]
-    fn a_network_command_needs_the_network_read_grant() {
-        let query = CommandMetadata {
+    fn network_query() -> CommandMetadata {
+        CommandMetadata {
             id: "network_query",
             category: "library",
             flags: crate::command::catalog::CommandFlags::RUNS_HEADLESS,
             needs_network: true,
             ..CommandMetadata::DEFAULT
-        };
-        let why = network_refusal(&query, &["read".into(), "edit".into()])
-            .expect("refused without the grant");
-        assert!(why.contains("`network-read`"), "{why}");
-        assert_eq!(network_refusal(&query, &[]), Some(why));
+        }
+    }
+
+    /// #3065, #3686: a command that reads from the network runs only when
+    /// the person granted `network-read` and the client names it too; an
+    /// offline command needs neither, and no catalog command is affected
+    /// today.
+    #[test]
+    fn a_network_command_needs_the_network_read_grant() {
+        let query = network_query();
         let granted = ["read".to_string(), NETWORK_READ_GRANT.to_string()];
-        assert_eq!(network_refusal(&query, &granted), None);
+        assert_eq!(network_refusal(&query, || true, &granted), None);
+        let why = network_refusal(&query, || true, &["read".into(), "edit".into()])
+            .expect("refused without the client's grant");
+        assert!(
+            why.contains("the request's grants must name `network-read`"),
+            "{why}"
+        );
+        assert_eq!(network_refusal(&query, || true, &[]), Some(why));
         let offline = CommandMetadata {
             needs_network: false,
             ..query
         };
-        assert_eq!(network_refusal(&offline, &[]), None);
+        assert_eq!(network_refusal(&offline, || false, &[]), None);
         for name in crate::command::catalog::all_command_ids() {
             let meta = metadata_for(&id(name)).unwrap();
-            assert_eq!(network_refusal(meta, &[]), None, "{name}");
+            assert_eq!(network_refusal(meta, || false, &[]), None, "{name}");
         }
+    }
+
+    /// #3686: the client's own `network-read` claim does not widen what the
+    /// person granted: without the person's grant it is refused.
+    #[test]
+    fn a_clients_network_read_claim_without_the_persons_grant_is_refused() {
+        let claimed = [NETWORK_READ_GRANT.to_string()];
+        let why = network_refusal(&network_query(), || false, &claimed)
+            .expect("refused without the person's grant");
+        assert!(
+            why.contains("the person has not granted `network-read`"),
+            "{why}"
+        );
+    }
+
+    /// #3686: a person who granted `network-read` is narrowed by a client
+    /// that does not claim it: the request is refused.
+    #[test]
+    fn a_client_that_does_not_claim_network_read_narrows_the_persons_grant() {
+        let why = network_refusal(&network_query(), || true, &["read".into()])
+            .expect("the client narrowed the grant");
+        assert!(why.contains("the request's grants must name"), "{why}");
+    }
+
+    /// The person's grant is only asked for a command that reaches the
+    /// network, so an offline request never resolves its project for it.
+    #[test]
+    fn the_persons_grant_is_asked_only_for_a_network_command() {
+        let offline = CommandMetadata {
+            needs_network: false,
+            ..network_query()
+        };
+        let asked = std::cell::Cell::new(false);
+        assert_eq!(network_refusal(&offline, || asked.replace(true), &[]), None);
+        assert!(!asked.get());
     }
 
     fn id(name: &str) -> AppCommandId {
@@ -291,6 +369,8 @@ mod tests {
                 "check_erc",
                 "check_requirements",
                 "clear_all_net_colors",
+                // The edit preview's ghost, taken off the named sheet.
+                "clear_preview",
                 "close_active_document",
                 // Mockup row 207: the pane commands, as the window layout.
                 "close_pane",
@@ -367,6 +447,9 @@ mod tests {
                 "notebook_references",
                 "notebook_timeline",
                 "notebook_view",
+                // #4147: a sheet or board of an open project, behind the
+                // person's tab unless the client asks otherwise.
+                "open_document",
                 // Mockup row 207: the panes, as the window layout.
                 "open_second_view",
                 "panelize_board",
@@ -386,6 +469,8 @@ mod tests {
                 "place_board_route",
                 "place_board_track",
                 "place_board_via",
+                // An edit list run on a copy of the sheet, shown as a ghost.
+                "preview_edits",
                 // #1291: the Design Checklist's read, edits and run.
                 "project_add_checklist_item",
                 // #2339: the Requirements section's edits and run.
@@ -433,6 +518,8 @@ mod tests {
                 "query_bom",
                 // #1273: a sheet's off-sheet cross references, as JSON.
                 "query_cross_references",
+                // #4147: what holds a document.
+                "query_document_holders",
                 "query_footprint_assignments",
                 // #2944, #2939: an open library's rows; each part's height.
                 "query_library",
@@ -447,6 +534,8 @@ mod tests {
                 "query_rail_budget",
                 // #3522: a query, the named sheet's timing diagrams.
                 "query_timing_diagrams",
+                // The ratsnest's lines, each with its net and both pads.
+                "query_unrouted_connections",
                 "read_document",
                 "reannotate_board",
                 "remove_board_panel",
@@ -466,6 +555,7 @@ mod tests {
                 // The Reset rows of the board menus, on the named board.
                 "reset_board_origin",
                 "reset_layer_colors",
+                "resize_sheet_keepout",
                 "resolve",
                 "restore_pad_shapes",
                 // #3894 (Caner 2026-12-13): the named documents put back to
@@ -490,6 +580,8 @@ mod tests {
                 "rules_set_apply",
                 "rules_set_create",
                 "rules_set_edit",
+                // #4123: Run DRC on the named board, kept as its last run.
+                "run_drc",
                 // #2977 (DECISIONS 2026-11-27, Q66): on the named project,
                 // refused unless Preferences ▸ Notebook lets agents run cells.
                 "run_notebook_cells",
@@ -503,7 +595,11 @@ mod tests {
                 // #2363: the Layers panel's board view configuration.
                 "set_active_layer",
                 "set_board_graphic",
+                // #4092: the outline of the named board from its corners.
+                "set_board_outline",
                 "set_board_panel",
+                // A room moved, reshaped or locked on the named board.
+                "set_board_room",
                 // #2585: a differential pair's track width.
                 "set_diff_pair_width",
                 // #2470: a dock panel opened, closed, collapsed or expanded.
@@ -606,6 +702,7 @@ mod tests {
             "export_assembly_svg",
             "export_block_diagram",
             "export_board_step",
+            "export_board_glb",
             "save_document_as",
         ] {
             let why = refusal(&id(name)).unwrap_or_else(|| panic!("`{name}` was accepted"));
@@ -613,23 +710,82 @@ mod tests {
         }
     }
 
-    /// #3250: a command that writes the person's own config (a checklist
-    /// template, shared by all their projects) is not on the channel,
-    /// though it names a document.
+    /// #4147: the open the channel takes names its document by `path`, can
+    /// be asked to come to the front, and reads as a read in the catalog.
     #[test]
-    fn a_command_that_writes_the_users_config_is_off_the_channel() {
-        for name in WRITES_USER_CONFIG {
+    fn the_open_on_the_channel_takes_a_path_and_a_behind_flag_and_reads() {
+        for name in OPENS_IN_PROJECT {
             let meta = metadata_for(&id(name)).expect("in the catalog");
-            assert!(
+            let operand = |wanted: &str, kind| {
                 meta.operands
                     .iter()
-                    .any(|op| op.name == "document" && op.required),
-                "`{name}` names no document, so it needs no entry here"
+                    .any(|op| op.name == wanted && op.kind == kind)
+            };
+            assert!(operand("path", OperandKind::Path), "{name}");
+            assert!(operand("behind", OperandKind::Bool), "{name}");
+            let capability = signex_commands::capability::capability_of(meta);
+            assert_eq!(
+                capability.map(|c| c.permission_class()),
+                Some(signex_commands::permission::PermissionClass::Read),
+                "{name}"
             );
+            assert_eq!(refusal(&id(name)), None, "{name}");
+        }
+    }
+
+    fn writes_user_config() -> Vec<&'static str> {
+        let mut ids: Vec<&str> = crate::command::catalog::all_command_ids()
+            .filter(|name| {
+                metadata_for(&id(name)).is_some_and(|meta| meta.flags.writes_user_config)
+            })
+            .collect();
+        ids.sort_unstable();
+        ids
+    }
+
+    /// #3250, #3686: a command whose row writes the person's own config (a
+    /// checklist template, the layer strip's names and sets, a preference)
+    /// is not on the channel, whether or not it names a document.
+    #[test]
+    fn a_command_that_writes_the_users_config_is_off_the_channel() {
+        for name in writes_user_config() {
             let why = refusal(&id(name)).unwrap_or_else(|| panic!("`{name}` was accepted"));
             assert!(why.contains("the person's own config"), "{name}: {why}");
         }
-        assert!(refusal(&id("project_save_checklist_template")).is_some());
+        let why = refusal(&id("project_save_checklist_template")).expect("refused");
+        assert!(why.contains("the person's own config"), "{why}");
+    }
+
+    /// #3686: the flag replaced the hand-kept `WRITES_USER_CONFIG` list, so
+    /// every row that list held keeps the flag, and the flagged set is
+    /// pinned: a row that joins or leaves it is a maintainer decision.
+    #[test]
+    fn the_user_config_rows_hold_the_old_list_and_are_pinned() {
+        let flagged = writes_user_config();
+        // The list as it stood before the flag (#3250): one row.
+        assert!(
+            flagged.contains(&"project_save_checklist_template"),
+            "the old list's row lost the flag"
+        );
+        assert_eq!(
+            flagged,
+            [
+                // The workspace layouts they apply are saved to the
+                // person's preferences (#3686 ruling).
+                "apply_layout_board",
+                "apply_layout_notebook",
+                "apply_layout_review",
+                "apply_layout_schematic",
+                // The layer strip's per-user names and sets (#3686 ruling).
+                "delete_layer_set",
+                "project_save_checklist_template",
+                // Workspace layouts, written to the person's preferences.
+                "reset_workspace_layout",
+                "set_layer_tab_names",
+                // The live ERC preference.
+                "toggle_live_erc",
+            ]
+        );
     }
 
     /// #2495: no extension command is on the agent channel in version 1,
@@ -731,7 +887,6 @@ mod tests {
             ("undo", "the person's own"),
             ("redo", "the person's own"),
             ("save_document_as", "takes a file path"),
-            ("open_document", "takes a file path"),
             ("new_document", "takes a file path"),
             ("open_erc_dialog", "only works in a window"),
             ("place_wire", "does not name a document"),

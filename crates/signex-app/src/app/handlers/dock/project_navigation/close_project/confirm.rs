@@ -37,6 +37,17 @@ fn handle_project_close_confirm(
     choice: crate::app::ProjectCloseChoice,
 ) -> Task<Message> {
     use crate::app::ProjectCloseChoice;
+    // The extension stage answers its own buttons (#3897).
+    if let Some(answer) = super::unreviewed::answer_close_prompt(app, choice) {
+        return answer;
+    }
+    // The extension stage's buttons are not this stage's: it stays up.
+    if matches!(
+        choice,
+        ProjectCloseChoice::Review | ProjectCloseChoice::CloseAnyway
+    ) {
+        return Task::none();
+    }
     let Some(state) = app.ui_state.project_close_confirm.take() else {
         return Task::none();
     };
@@ -122,7 +133,10 @@ fn handle_project_close_confirm(
         return Task::none();
     }
     match choice {
-        ProjectCloseChoice::Cancel | ProjectCloseChoice::SaveProjectAs => Task::none(),
+        ProjectCloseChoice::Cancel
+        | ProjectCloseChoice::SaveProjectAs
+        | ProjectCloseChoice::Review
+        | ProjectCloseChoice::CloseAnyway => Task::none(),
         ProjectCloseChoice::SaveAll => {
             // Start every dirty file's write off the UI thread; the
             // project closes once all of them completed, or stays open

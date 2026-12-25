@@ -102,7 +102,19 @@ impl Signex {
         list: &signex_engine::pcb::eco::EcoChangeList,
         label: &str,
     ) -> Result<(), String> {
-        execute_eco_list(self, board, list, label)
+        execute_eco_list(self, board, list, label, None)
+    }
+
+    /// [`Self::execute_eco_list`] as a step of undo group `group`, for a run
+    /// that steps the board and its sheets as one (#4146).
+    pub(crate) fn execute_eco_list_in_group(
+        &mut self,
+        board: &std::path::Path,
+        list: &signex_engine::pcb::eco::EcoChangeList,
+        label: &str,
+        group: signex_engine::UndoGroupId,
+    ) -> Result<(), String> {
+        execute_eco_list_in_group(self, board, list, label, group)
     }
 
     /// Execute with no board row ticked: both halves are checked before
@@ -140,7 +152,10 @@ impl Signex {
 
     /// The user picked where the report goes: write it there, off the update
     /// thread. The report is the list as it stands, ticks included.
-    pub(super) fn write_update_pcb_report(&mut self, path: Option<PathBuf>) -> Task<Message> {
+    pub(super) fn write_update_pcb_report(
+        &mut self,
+        path: Option<crate::io_ports::SavePick>,
+    ) -> Task<Message> {
         write_update_pcb_report(self, path)
     }
 
@@ -370,11 +385,22 @@ fn execute_update_pcb(app: &mut Signex, slot: UpdatePcbSlot) -> Task<Message> {
     Task::none()
 }
 
+fn execute_eco_list_in_group(
+    app: &mut Signex,
+    board: &std::path::Path,
+    list: &signex_engine::pcb::eco::EcoChangeList,
+    label: &str,
+    group: signex_engine::UndoGroupId,
+) -> Result<(), String> {
+    execute_eco_list(app, board, list, label, Some(group))
+}
+
 fn execute_eco_list(
     app: &mut Signex,
     board: &std::path::Path,
     list: &signex_engine::pcb::eco::EcoChangeList,
     label: &str,
+    group: Option<signex_engine::UndoGroupId>,
 ) -> Result<(), String> {
     let Some(engine) = app.document_state.board_engine(board) else {
         return Err(board_missing_text(&app.ui_state.i18n, &file_name(board)));
@@ -384,8 +410,13 @@ fn execute_eco_list(
         label,
         expected_revision: list.revision,
     };
-    app.execute_board_commands(board, commands, Some(step))
-        .map_err(|error| error.to_string())?;
+    match group {
+        Some(group) => execute_grouped_recorded(app, board, commands, step, group),
+        None => app
+            .execute_board_commands(board, commands, Some(step))
+            .map(|_| ()),
+    }
+    .map_err(|error| error.to_string())?;
     // #3133: each footprint the list placed or replaced.
     for row in list.rows.iter().filter(|row| list.applies(row)) {
         match &row.change {
@@ -399,6 +430,34 @@ fn execute_eco_list(
         }
     }
     Ok(())
+}
+
+/// A grouped step, recorded for the command log as the ungrouped gateway
+/// records it: the grouped gateway leaves that to its caller.
+fn execute_grouped_recorded(
+    app: &mut Signex,
+    board: &std::path::Path,
+    commands: Vec<signex_engine::pcb::BoardCommand>,
+    step: CheckedStep<'_>,
+    group: signex_engine::UndoGroupId,
+) -> Result<(), crate::app::BoardEditError> {
+    let recorded = app.board_edit_to_record(board, &commands);
+    match app.execute_board_commands_grouped(board, commands, step, group) {
+        Ok(patches) if !patches.is_empty() => {
+            if let Some(record) = recorded {
+                app.note_board_edit(board, record);
+            }
+            Ok(())
+        }
+        Ok(_) => {
+            app.ui_state.command_replay.forget_board_marks();
+            Ok(())
+        }
+        Err(error) => {
+            app.ui_state.command_replay.forget_board_marks();
+            Err(error)
+        }
+    }
 }
 
 fn execute_rules_and_classes(
@@ -498,7 +557,10 @@ fn pick_update_pcb_report(app: &mut Signex) -> Task<Message> {
     )
 }
 
-fn write_update_pcb_report(app: &mut Signex, path: Option<PathBuf>) -> Task<Message> {
+fn write_update_pcb_report(
+    app: &mut Signex,
+    path: Option<crate::io_ports::SavePick>,
+) -> Task<Message> {
     let (Some(path), Some(list)) = (
         path,
         app.ui_state
@@ -509,12 +571,11 @@ fn write_update_pcb_report(app: &mut Signex, path: Option<PathBuf>) -> Task<Mess
         return Task::none();
     };
     let text = report_text(list);
+    let file = app.admit_picked_file(&path);
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
-                signex_types::atomic_io::atomic_write(&path, text.as_bytes())
-                    .map(|()| path)
-                    .map_err(|e| e.to_string())
+                file.write(text.as_bytes()).map(|()| path.into_path())
             })
             .await
             .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))

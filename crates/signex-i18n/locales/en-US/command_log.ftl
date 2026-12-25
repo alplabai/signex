@@ -79,6 +79,19 @@ command-log-replay-refused = { $reason }
 command-log-client-window = { -brand-name } window 1
 command-log-client-undocked = { -brand-name } window of { $document }
 command-log-client-pid = pid { $pid }
+# Undo label of a step a command client's request made (#4075). $command is
+# the command id, $document the name of the document it names.
+command-log-client-step = Command client: { $command } on { $document }
+# The same, for a request that names no document.
+command-log-client-step-bare = Command client: { $command }
+# Undo label of an apply_edits step; $summary is the client's summary, else
+# the ids of its edits.
+command-log-client-step-summary = Command client: { $summary }
+# Undo label of a revert step; $steps lists the labels of the steps taken back.
+command-log-client-step-revert = Command client: revert of { $steps }
+# Undo label of a revert of some edits of one step; $edits lists their ids and
+# $step is the step's own label.
+command-log-client-step-revert-edits = Command client: revert of edits { $edits } of { $step }
 command-log-footer-listening = Logging · agent socket listening on { $endpoint }
 command-log-footer-off = Logging · agent socket off
 command-log-footer-paused = Paused · new commands are not logged

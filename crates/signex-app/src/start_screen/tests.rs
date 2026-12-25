@@ -328,6 +328,9 @@ fn label_size(label: &str) -> f32 {
     let ts = crate::styles::TypeScale::DEFAULT;
     if label == "New project" {
         ts.dense
+    } else if label.starts_with("proj") {
+        // A project row's name is body size (mockup `.prow2 .n`, #3479 S19).
+        ts.body
     } else {
         ts.label
     }
@@ -475,7 +478,7 @@ fn every_button_label_fits_at_small_window_sizes() {
     ];
     let list_labels: Vec<(String, f32)> = visible_recent(&recent)
         .iter()
-        .map(|p| (project_name(p), ts.label))
+        .map(|p| (project_name(p), ts.body))
         .collect();
 
     for window in [MIN_SENSIBLE_WINDOW, NARROWEST_FULL_NAV, SMALL_WINDOW] {

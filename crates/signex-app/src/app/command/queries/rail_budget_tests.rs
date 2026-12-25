@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use signex_i18n::RenderTranslatable;
 use signex_types::format::SnxSchematic;
+use signex_types::project::VariantPart;
 use signex_types::schematic::Symbol;
 use uuid::Uuid;
 
@@ -180,4 +181,32 @@ fn the_rail_budget_names_a_project_and_says_what_it_could_not_read() {
     let value = answer(&mut app, "query_rail_budget", &[]);
     assert_eq!(value["count"], 0, "no rail listed or named: {value}");
     assert_eq!(value["rails"], json!([]));
+}
+
+/// The rail budget counts the active variant as the Variant Manager sets
+/// it: a load left out of that variant draws nothing from its rail.
+#[test]
+fn the_rail_budget_follows_a_fit_set_in_the_projects_variant_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    write_child_with_rails(&dir);
+    let _ = answer(&mut app, "project_set_rail", &["net=+3V3", "voltage=3.3"]);
+    let data = &mut app.document_state.projects[0].data;
+    data.variant_definitions = vec!["Lite".into()];
+    data.active_variant = Some("Lite".into());
+    data.variant_settings.parts.push(VariantPart {
+        variant: "Lite".into(),
+        designator: "U2".into(),
+        fitted: Some(false),
+        ..Default::default()
+    });
+    let value = answer(&mut app, "query_rail_budget", &[]);
+    let three = &value["rails"][0];
+    assert_eq!(three["net"], "+3V3", "{value}");
+    assert_eq!(three["source"]["designator"], "U1");
+    let loads = three["loads"].as_array().cloned().unwrap_or_default();
+    assert!(
+        loads.iter().all(|load| load["designator"] != "U2"),
+        "U2 is not fitted in Lite: {value}"
+    );
 }

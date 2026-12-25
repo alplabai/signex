@@ -4,8 +4,6 @@
 //! (`compile.rs`, `Lane`) and from the project's notebook read (the
 //! resolved references); this module handles what its controls publish.
 
-use std::path::PathBuf;
-
 use iced::Task;
 use signex_i18n::{Translatable, ids, t};
 use signex_notebook::attachment::mark_still_valid;
@@ -82,7 +80,7 @@ impl Signex {
     pub(super) fn write_notebook_timeline_csv(
         &mut self,
         id: ProjectId,
-        path: Option<PathBuf>,
+        path: Option<crate::io_ports::SavePick>,
     ) -> Task<Message> {
         write_notebook_timeline_csv(self, id, path)
     }
@@ -243,7 +241,7 @@ fn pick_notebook_timeline_csv(app: &mut Signex, id: ProjectId) -> Task<Message> 
 fn write_notebook_timeline_csv(
     app: &mut Signex,
     id: ProjectId,
-    path: Option<PathBuf>,
+    path: Option<crate::io_ports::SavePick>,
 ) -> Task<Message> {
     let Some(path) = path else {
         return Task::none();
@@ -255,8 +253,9 @@ fn write_notebook_timeline_csv(
         .project_by_id(id)
         .map(|project| project.dir().to_path_buf())
         .unwrap_or_default();
+    // A dialog answers with a whole path, so the checked file is the pick.
     let path = match crate::app::notebook_project::export_target(&folder, &path, "csv", true) {
-        Ok(path) => path,
+        Ok(_) => path,
         Err(why) => {
             crate::diagnostics::log_info(
                 signex_i18n::RenderTranslatable::localized(&why, &app.ui_state.i18n).into_string(),
@@ -284,16 +283,13 @@ fn write_notebook_timeline_csv(
         }
         Some(Ok(None)) | None => return Task::none(),
     };
+    let file = app.admit_picked_file(&path);
     Task::perform(
         async move {
-            let target = path.clone();
-            let written = crate::io_ports::worker::run_job(move || {
-                signex_types::atomic_io::atomic_write(&target, csv.as_bytes())
-                    .map_err(|error| error.to_string())
-            })
-            .await
-            .map_err(|error| error.to_string())
-            .and_then(|done| done);
+            let written = crate::io_ports::worker::run_job(move || file.write(csv.as_bytes()))
+                .await
+                .map_err(|error| error.to_string())
+                .and_then(|done| done);
             let shown = path.display().to_string();
             let ok = written.is_ok();
             let line = match written {

@@ -286,7 +286,7 @@ Community surfaces without a story yet, and why:
 
 | Surface | Commands it would need | Today |
 |---|---|---|
-| Symbol and footprint library editors | opening a library or footprint tab, and the editors' own edits | not on the agent channel (`open_document` is refused; the editor edits are window commands) |
+| Symbol and footprint library editors | opening a library or footprint tab, and the editors' own edits | not on the agent channel (`open_document` opens only a sheet or a board there, #4147; the editor edits are window commands) |
 | 3D view | turning the 3D view on, orbiting it | window-only view commands, refused on the channel; `export_board_step` is CLI only |
 | BOM export to a file | a BOM writer into the project | `query_bom` and `bom_lines` answer on the channel but write nothing; no BOM writer is on it |
 | Part search and swap | `search_parts`, `find_items`, `change_component`, `assign_footprint` | all on the channel; not written yet: the search reads only libraries open in the app, which a recording does not open for certain |

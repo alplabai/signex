@@ -153,6 +153,8 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         crate::app::compare_board::apply_board_schematic_differences,
     ),
     ("apply_edits", agent::apply_edits),
+    ("preview_edits", agent::preview_edits),
+    ("clear_preview", agent::clear_preview),
     ("revert", agent::revert),
     ("restore_revisions", agent::restore_revisions),
     ("place_net_label", place::net_label),
@@ -239,6 +241,8 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("set_sheet_symbol_size", placed::set_sheet_symbol_size),
     ("set_symbol_parameter", placed::set_symbol_parameter),
     ("set_object_text", placed::set_object_text),
+    // #4070: a part's designator, value or parameter text on the sheet.
+    ("set_part_text", placed::set_part_text),
     ("set_sheet_variable", placed::set_sheet_variable),
     ("set_text_note_format", placed::set_text_note_format),
     // #1114, mockup row 203: a rich text note and its in-place editor.
@@ -297,6 +301,7 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("export_assembly_svg", output::export_assembly_svg),
     ("board_assembly_drawing", output::board_assembly_drawing),
     ("export_board_step", output::export_board_step),
+    ("export_board_glb", output::export_board_glb),
     // #1299: the PNG pages of a schematic, and an Export Job run.
     ("export_sheet_png", crate::app::output_job::export_sheet_png),
     ("run_output_job", crate::app::output_job::run_output_job),
@@ -420,6 +425,8 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("unwaive_drc_violation", board::unwaive_drc_violation),
     ("fix_drc_violation", board::fix_drc_violation),
     ("fix_drc", board::fix_drc),
+    // #4123: Run DRC on the named board.
+    ("run_drc", board::run_drc),
     ("filter_drc_results", board::filter_drc_results),
     ("add_net_class", board::add_net_class),
     ("rename_net_class", board::rename_net_class),
@@ -457,6 +464,7 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("set_pour_properties", board_rule::set_pour_properties),
     ("gloss_selected_routes", tools::gloss_by_operands),
     ("board_shape_from_selection", tools::board_shape_by_operands),
+    ("set_board_outline", tools::set_board_outline_by_operands),
     ("keepout_from_selection", tools::keepout_by_operands),
     ("arrange_in_box", tools::arrange_in_box_by_operands),
     // #2470: the routing tools and the via, net by net on a named board.
@@ -471,6 +479,7 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("create_rooms_from_sheets", rooms::create_rooms_by_operands),
     ("arrange_in_room", rooms::arrange_in_room_by_operands),
     ("auto_place", rooms::auto_place_by_operands),
+    ("set_board_room", rooms::set_board_room_by_operands),
     (
         "import_dxf",
         crate::app::handlers::pcb_dxf_import::import_dxf,
@@ -633,6 +642,7 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("set_sheet_rule", project::set_sheet_rule),
     ("add_sheet_keepout", project::add_sheet_keepout),
     ("remove_sheet_keepout", project::remove_sheet_keepout),
+    ("resize_sheet_keepout", project::resize_sheet_keepout),
     ("create_module", project::create_module),
     ("rename_module", project::rename_module),
     ("set_module_core", project::set_module_core),

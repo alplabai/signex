@@ -9,6 +9,7 @@
 //! unit that is not placed is not listed.
 
 use serde_json::{Value, json};
+use signex_types::net::Netlist;
 use signex_types::schematic::{InstancePath, Pin, Point, SchematicSheet, Symbol, pin_tips};
 
 use super::{Answer, text_operand};
@@ -60,14 +61,17 @@ fn part_units<'a>(
 /// The `pins` array for the placed units of `designator` on `sheet`: one
 /// entry per placed unit for each pin it shows, as the netlist emits a
 /// terminal at every placed unit's tip. A pin shared by all units (unit 0)
-/// is marked `shared`.
+/// is marked `shared`. Each pin's `net` is the sheet's netlist net it is a
+/// terminal of, `null` when it is on none.
 pub(super) fn pins_of(
     sheet: &SchematicSheet,
     designator: &str,
     paths: &[InstancePath],
 ) -> Result<Vec<Value>, String> {
+    let units = part_units(sheet, designator, paths)?;
+    let netlist = signex_net::build_netlist(sheet);
     let mut pins = Vec::new();
-    for sym in part_units(sheet, designator, paths)? {
+    for sym in units {
         let lib = sheet
             .resolve_lib_symbol(sym)
             .ok_or_else(|| format!("the library symbol `{}` is not in this sheet", sym.lib_id))?;
@@ -80,10 +84,18 @@ pub(super) fn pins_of(
                 "unit": sym.unit,
                 "shared": lp.unit == 0 && lib.unit_count() > 1,
                 "position": [tip.x, tip.y],
+                "net": net_of_pin(&netlist, sym.uuid, pin_id(&lp.pin)),
             }));
         }
     }
     Ok(pins)
+}
+
+/// The name of the net whose terminals hold pin `pin` of `symbol`.
+fn net_of_pin(netlist: &Netlist, symbol: uuid::Uuid, pin: &str) -> Option<String> {
+    (netlist.nets.iter())
+        .find(|net| (net.terminals.iter()).any(|t| t.symbol == symbol && t.pin == pin))
+        .map(|net| net.name.clone())
 }
 
 /// One pin of a placed unit, as a reference to it reads it.
@@ -283,6 +295,13 @@ pub(in crate::app::command) fn pin_id(pin: &Pin) -> &str {
     }
 }
 
+/// The refusal for a board, naming the reads that give its pads.
+const BOARD_HAS_PADS: &str = "`query_pins` reads a schematic sheet, and this is a board, \
+     whose parts have pads, not pins: they are listed inside `kinds=footprint` \
+     (`read_document kinds=footprint`: each footprint's `pads`, in the footprint's own \
+     frame about its `position`), and `measure_board ids=<designator>.<pad number>` (`U1.3`) reads one \
+     pad's place; a board command that takes a point takes that pad reference too";
+
 /// The refusal for a sheet hierarchy a re-read is replacing: a designator is
 /// only known per instance path, and the paths are about to change.
 const HIERARCHY_BEING_READ: &str = "the project's sheet hierarchy is being re-read; ask again";
@@ -382,6 +401,8 @@ fn query_pins(app: &Signex, args: &CommandArgs) -> Answer {
         None if entry.kind == DocumentKind::Schematic => {
             return Err("the sheet is not loaded".into());
         }
+        // #4107, bench B1: on a board, say where a board's pads are read.
+        _ if entry.kind == DocumentKind::Pcb => return Err(BOARD_HAS_PADS.into()),
         _ => {
             return Err("`query_pins` reads a schematic sheet; this document is not one".into());
         }

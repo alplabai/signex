@@ -21,8 +21,9 @@ use signex_widgets::{Label, button, text};
 
 use super::inset;
 use super::metrics::{
-    ICON_BUTTON_GLYPH, PANEL_CLOSE_WIDTH, PANEL_SIDE_INSET, PANEL_TAB_PAD_X, PANEL_TABS_HEIGHT,
-    PANEL_TITLE_HEIGHT, PANEL_TITLE_PAD_LEFT, PANEL_TITLE_TEXT, PANEL_TOOLS_PAD_BOTTOM,
+    ICON_BUTTON_GAP, ICON_BUTTON_GLYPH, PANEL_CLOSE_WIDTH, PANEL_SIDE_INSET, PANEL_TAB_PAD_X,
+    PANEL_TABS_HEIGHT, PANEL_TITLE_HEIGHT, PANEL_TITLE_PAD_LEFT, PANEL_TITLE_TEXT,
+    PANEL_TOOLS_PAD_BOTTOM,
 };
 use super::pane_scroll::pane_scroll;
 use super::search_field::search_field;
@@ -117,6 +118,13 @@ pub struct Panel<'a, M> {
     pub search: Option<PanelSearch<'a, M>>,
     pub body: PanelBody<'a, M>,
     pub footer: Option<Element<'a, M>>,
+    /// The panel's own header content, drawn in the title bar's place: the
+    /// bar's band and controls (`actions`, `end_controls`, the drag), with
+    /// this where the title would be. Takes the title's place when set.
+    pub header: Option<Element<'a, M>>,
+    /// Sent when the pointer enters and leaves the body, the whole area
+    /// between the bars, scrolled or not.
+    pub on_body_hover: Option<(M, M)>,
 }
 
 impl<'a, M> Panel<'a, M> {
@@ -143,7 +151,16 @@ impl<'a, M> Panel<'a, M> {
             search: None,
             body,
             footer: None,
+            header: None,
+            on_body_hover: None,
         }
+    }
+
+    /// Send `enter` when the pointer enters the body and `exit` when it
+    /// leaves it.
+    pub fn on_body_hover(mut self, enter: M, exit: M) -> Self {
+        self.on_body_hover = Some((enter, exit));
+        self
     }
 
     pub fn subtitle(mut self, subtitle: Label<'a>) -> Self {
@@ -175,6 +192,14 @@ impl<'a, M> Panel<'a, M> {
 
     pub fn search(mut self, search: PanelSearch<'a, M>) -> Self {
         self.search = Some(search);
+        self
+    }
+
+    /// Draw `content` as the panel's own header, in a bar with the title
+    /// bar's band and height and the controls given with [`Self::actions`]
+    /// and [`Self::end_controls`]; the title, if any, is not drawn.
+    pub fn header(mut self, content: Element<'a, M>) -> Self {
+        self.header = Some(content);
         self
     }
 
@@ -274,6 +299,17 @@ fn title_bar<'a, M: Clone + 'a>(
         ),
         None => row.push(Space::new().width(Length::Fill).boxed()),
     };
+    finish_bar(row, (actions, end_controls), (fill, ink, line), drag)
+}
+
+/// The end of a title bar's row: the actions, the window controls (or a
+/// small space), the band around it and the drag handle.
+fn finish_bar<'a, M: Clone + 'a>(
+    mut row: Row<Element<'a, M>>,
+    (actions, end_controls): (Vec<Element<'a, M>>, Vec<Element<'a, M>>),
+    (fill, ink, line): (Color, Color, Color),
+    drag: (Option<M>, Option<M>),
+) -> Element<'a, M> {
     for action in actions {
         row = row.push(action);
     }
@@ -289,7 +325,43 @@ fn title_bar<'a, M: Clone + 'a>(
         .center_y(Length::Fixed(PANEL_TITLE_HEIGHT))
         .style(band(fill, ink, line, TabsEdge::Bottom))
         .boxed();
-    let (press, release) = drag;
+    drag_area(bar, drag)
+}
+
+/// The bar of a panel that draws its own header: the same band, height and
+/// controls as a title bar, with the panel's `content` where the name
+/// would be, filling the row. The controls follow it at the kit's icon
+/// gap, so the content's last icon button and the first control read as
+/// one set.
+fn header_bar<'a, M: Clone + 'a>(
+    tokens: &ThemeTokens,
+    content: Element<'a, M>,
+    controls: (Vec<Element<'a, M>>, Vec<Element<'a, M>>),
+    drag: (Option<M>, Option<M>),
+) -> Element<'a, M> {
+    let (fill, ink, line) = (ti(tokens.toolbar_bg), ti(tokens.text), ti(tokens.border));
+    let row = Row::<Element<'a, M>>::new()
+        .align_y(Alignment::Center)
+        .spacing(ICON_BUTTON_GAP)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .push(
+            container(content)
+                .padding(Padding {
+                    left: PANEL_TITLE_PAD_LEFT,
+                    ..Padding::ZERO
+                })
+                .width(Length::Fill)
+                .boxed(),
+        );
+    finish_bar(row, controls, (fill, ink, line), drag)
+}
+
+/// `bar` as a drag handle when it has a press or a release message.
+fn drag_area<'a, M: Clone + 'a>(
+    bar: Element<'a, M>,
+    (press, release): (Option<M>, Option<M>),
+) -> Element<'a, M> {
     if press.is_none() && release.is_none() {
         return bar;
     }
@@ -437,8 +509,16 @@ pub fn panel<'a, M: Clone + 'a>(tokens: &ThemeTokens, spec: Panel<'a, M>) -> Ele
     let mut column = Column::<Element<'a, M>>::new()
         .width(Length::Fill)
         .height(Length::Fill);
-    match spec.title {
-        Some(title) => {
+    match (spec.header, spec.title) {
+        (Some(content), _) => {
+            column = column.push(header_bar(
+                tokens,
+                content,
+                (spec.actions, spec.end_controls),
+                (spec.on_title_press, spec.on_title_release),
+            ));
+        }
+        (None, Some(title)) => {
             column = column.push(title_bar(
                 tokens,
                 TitleBar {
@@ -450,8 +530,14 @@ pub fn panel<'a, M: Clone + 'a>(tokens: &ThemeTokens, spec: Panel<'a, M>) -> Ele
                 (spec.on_title_press, spec.on_title_release),
             ));
         }
-        None if !spec.actions.is_empty() => column = column.push(actions_bar(tokens, spec.actions)),
-        None => {}
+        // The slim row is a drag handle too, when the panel has a drag.
+        (None, None) if !spec.actions.is_empty() => {
+            column = column.push(drag_area(
+                actions_bar(tokens, spec.actions),
+                (spec.on_title_press, spec.on_title_release),
+            ));
+        }
+        (None, None) => {}
     }
     let strip = match spec.tabs {
         PanelTabs::None => None,
@@ -486,7 +572,11 @@ pub fn panel<'a, M: Clone + 'a>(tokens: &ThemeTokens, spec: Panel<'a, M>) -> Ele
             .boxed(),
         );
     }
-    column = column.push(body_element(tokens, spec.body));
+    let body = body_element(tokens, spec.body);
+    column = column.push(match spec.on_body_hover {
+        Some((enter, exit)) => mouse_area(body).on_enter(enter).on_exit(exit).boxed(),
+        None => body,
+    });
     if let Some(footer) = spec.footer {
         column = column.push(
             container(footer)

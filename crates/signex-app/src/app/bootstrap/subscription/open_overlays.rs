@@ -228,6 +228,10 @@ fn open_overlays_where(
         // Painted only while its window shows a project's sheet or board.
         variant_popover_open: app.variant_popover_shown(),
         title_bar_popover: app.extensions.open_title_bar_dismissal(),
+        agent_connections_ask_open: app.ui_state.preferences_pages.agent_connections_ask_open,
+        // The ladder is the main window's; `undocked_tab_escape_overlay_message`
+        // clears it for an undocked tab, whose canvas no surface covers.
+        surface_covers_canvas: app.full_window_surface().is_some(),
         kit_modals: app.kit_modals_by_overlay(),
     }
 }
@@ -247,6 +251,10 @@ fn kit_modals_by_overlay(
             app.project_close_confirm_keys(),
         ),
         (OverlayId::AppQuitConfirm, app.app_quit_confirm_keys()),
+        (
+            OverlayId::AgentConnectionsAsk,
+            app.agent_connections_ask_keys(),
+        ),
     ]
     .into_iter()
     .filter_map(|(id, keys)| Some((id, keys?)))

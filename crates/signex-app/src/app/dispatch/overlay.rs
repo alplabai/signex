@@ -27,6 +27,10 @@ impl Signex {
                 let toggled = self.toggle_panel(kind);
                 Task::batch([toggled, self.finish_update()])
             }
+            OverlayMsg::PanelCloseRequested(kind) => {
+                let closed = self.close_panel_anywhere(kind);
+                Task::batch([closed, self.finish_update()])
+            }
             OverlayMsg::OpenFind => self.handle_find_replace_open_requested(false),
             OverlayMsg::OpenReplace => self.handle_find_replace_open_requested(true),
             // Find shows in its own OS window whichever sheet it searches,
@@ -85,6 +89,7 @@ impl Signex {
             OverlayMsg::DiskConflictOverwriteChosen => self.handle_disk_conflict_overwrite(),
             OverlayMsg::DiskConflictReloadChosen => self.handle_disk_conflict_reload(),
             OverlayMsg::DiskConflictSaveAsChosen => self.handle_disk_conflict_save_as(),
+            OverlayMsg::UnboundSaveAsChosen => self.handle_unbound_save_as(),
             OverlayMsg::TimingDraftKeepOpenChosen => self.held_drafts_kept_open(),
             OverlayMsg::TimingDraftDiscardChosen => self.held_drafts_discarded(),
             OverlayMsg::ErrorNoticeCopyPressed => match &self.document_view.error_notice {
@@ -266,10 +271,20 @@ fn dispatch_project_message(app: &mut Signex, msg: ProjectMsg) -> Task<Message> 
         ProjectMsg::CloseRefsResolved { project_id, result } => {
             app.handle_close_refs_resolved(project_id, result)
         }
+        ProjectMsg::UnreviewedWorkAnswered(answers) => app.handle_unreviewed_work_answered(answers),
         ProjectMsg::CaseProbed {
             project_id,
             outcome,
         } => app.handle_case_probed(project_id, outcome),
+        ProjectMsg::RootBound { project_id, result } => app.handle_root_bound(project_id, result),
+        ProjectMsg::LooseFolderBound { folder, result } => {
+            app.handle_loose_folder_bound(folder, result)
+        }
+        ProjectMsg::RootReleased {
+            root,
+            epoch,
+            result,
+        } => app.handle_root_released(&root, epoch, result),
         ProjectMsg::DocumentHeadersRead {
             project_id,
             reads,
@@ -312,7 +327,6 @@ fn dispatch_project_message(app: &mut Signex, msg: ProjectMsg) -> Task<Message> 
         ProjectMsg::Git(msg) => app.dispatch_project_git_message(msg),
         ProjectMsg::MissingFont(msg) => app.dispatch_missing_font_message(msg),
         ProjectMsg::InstalledFontPicker(msg) => app.dispatch_installed_font_picker(msg),
-        ProjectMsg::FileSaved(done) => app.handle_project_file_saved(*done),
         ProjectMsg::AddExistingFilePicked { project_id, paths } => {
             app.handle_add_existing_file_picked(project_id, paths)
         }
@@ -839,7 +853,7 @@ fn dispatch_erc_message(app: &mut Signex, msg: ErcMsg) -> Task<Message> {
         ErcMsg::ProfileSaveCancelled => app.handle_profile_save_cancelled(),
         ErcMsg::UserDefaultLoaded(result) => app.handle_user_default_loaded(&result),
         ErcMsg::ProfileWriteFinished(result) => app.handle_profile_write_finished(&result),
-        ErcMsg::ProfileWritesFlushed(result) => Signex::handle_profile_writes_flushed(&result),
+        ErcMsg::ProfileWritesFlushed(result) => app.handle_profile_writes_flushed(&result),
         ErcMsg::ProfileSaved { project, result } => app.handle_profile_saved(project, &result),
         ErcMsg::ProfileUpdateRequested => app.handle_profile_update_requested(),
         ErcMsg::ProfileLoadedForUpdate { project, result } => {
@@ -894,6 +908,15 @@ fn dispatch_preferences_message(app: &mut Signex, msg: PreferencesMsg) -> Task<M
         PreferencesMsg::Inner(msg) => app.handle_preferences_message(msg),
         PreferencesMsg::KeymapWriteNotSavedAtQuit => app.keep_keymap_draft_at_quit(),
         PreferencesMsg::KeymapWriteSavedAtQuit => app.resume_quit_after_keymap_write(),
+        PreferencesMsg::AgentConnectionsRequested { from_agent } => {
+            app.handle_agent_connections_requested(from_agent)
+        }
+        PreferencesMsg::AgentConnectionsAnswered(turn_on) => {
+            app.handle_agent_connections_answered(turn_on)
+        }
+        PreferencesMsg::AgentConnectionsAskGuardEnded { guard } => {
+            app.handle_agent_connections_ask_guard_ended(guard)
+        }
     };
     // Preferences handlers report real failures — a refused write, a
     // recovery action that could not move the broken file aside — and
@@ -906,6 +929,9 @@ fn dispatch_preferences_message(app: &mut Signex, msg: PreferencesMsg) -> Task<M
     // Same reason: the draft, discard and Save paths change the zoom
     // speed the PCB / symbol / footprint canvases hold a copy of.
     app.sync_zoom_step();
+    // Same reason: the panels draw at the text size the dialog previews
+    // (#4084).
+    app.sync_text_scale_mirrors();
     // Same reason: undocked windows hold their own copy of the tokens.
     app.sync_window_panel_ctx_shared();
     task

@@ -8,9 +8,10 @@ use crate::app::Signex;
 use crate::app::agent::journal::{EditEntry, JOURNAL_VERSION, Journal};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::CommitBytes;
+use crate::ignore::IgnoreResult as _;
 
 /// Later than any commit a test makes, so the edit is "since the last commit".
-const NEW: &str = "2099-01-01T00:00:00.000Z";
+pub(super) const NEW: &str = "2099-01-01T00:00:00.000Z";
 
 fn git_app(dir: &Path, summarise: bool) -> Signex {
     signex_library::git_identity::test_identity::install();
@@ -20,10 +21,12 @@ fn git_app(dir: &Path, summarise: bool) -> Signex {
         .data
         .agent_journal
         .summarise_in_commit = summarise;
+    // The summary reads the journal at the project's own bind (S5a).
+    crate::app::agent::journal::tests_support::bound_project(&mut app, dir);
     app
 }
 
-fn edit_line(dir: &Path, file: &str, command: &str) -> String {
+pub(super) fn edit_line(dir: &Path, file: &str, command: &str) -> String {
     let entry = EditEntry {
         v: JOURNAL_VERSION,
         ts: NEW.into(),
@@ -41,11 +44,12 @@ fn edit_line(dir: &Path, file: &str, command: &str) -> String {
         reason: None,
         truncated: false,
         replayable: false,
+        sub_steps: Vec::new(),
     };
     format!("{}\n", entry.to_line())
 }
 
-fn write_journal(dir: &Path, lines: &[String]) {
+pub(super) fn write_journal(dir: &Path, lines: &[String]) {
     let folder = dir.join(".signex");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join(Journal::Edits.file_name()), lines.concat()).unwrap();
@@ -60,10 +64,11 @@ fn save(app: &mut Signex, dir: &Path, file: &str, message: &str) {
 /// History restore); later saves of a file have later sequences.
 static NEXT_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
-fn queue_save(app: &mut Signex, dir: &Path, file: &str, message: &str, text: &str) {
+pub(super) fn queue_save(app: &mut Signex, dir: &Path, file: &str, message: &str, text: &str) {
     let content = CommitBytes {
         bytes: Arc::new(text.as_bytes().to_vec()),
         sequence: NEXT_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        asked_by: None,
     };
     app.commit_bytes_to_project_git(&dir.join(file), message, content);
 }
@@ -75,7 +80,7 @@ fn save_bytes(app: &mut Signex, dir: &Path, file: &str, message: &str, text: &st
 }
 
 /// The messages of every commit, oldest first.
-fn messages(dir: &Path) -> Vec<String> {
+pub(super) fn messages(dir: &Path) -> Vec<String> {
     let repo = git2::Repository::open(dir).unwrap();
     let mut walk = repo.revwalk().unwrap();
     walk.push_head().unwrap();
@@ -214,6 +219,7 @@ fn a_restore_commit_has_no_summary() {
     let content = CommitBytes {
         bytes: Arc::new(b"old".to_vec()),
         sequence: 0,
+        asked_by: None,
     };
 
     app.commit_restore_to_project_git(
@@ -235,13 +241,11 @@ fn the_commit_worker_is_given_the_journal_mark_of_its_project() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = git_app(dir.path(), true);
     let line = edit_line(dir.path(), "a.snxsch", "color_net");
-    let write = app.agent.journal.push(
+    let write = crate::app::agent::journal::tests_support::queue_line(
+        &mut app,
         dir.path(),
-        crate::app::agent::journal::queue::Queued {
-            journal: Journal::Edits,
-            line: line.trim_end().to_string(),
-            max_lines: 10_000,
-        },
+        Journal::Edits,
+        line.trim_end().to_string(),
     );
     queue_save(&mut app, dir.path(), "a.snxsch", "Save A", "one");
     let commit = app.drain_pending_git_commits();
@@ -277,8 +281,49 @@ fn a_damaged_journal_does_not_stop_the_save() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = git_app(dir.path(), true);
     std::fs::create_dir_all(dir.path().join(".signex").join(Journal::Edits.file_name())).unwrap();
+    crate::diagnostics::init_logging().ignore("the logger may already be installed");
+    let before = crate::diagnostics::newest_entry_id();
 
     save(&mut app, dir.path(), "a.snxsch", "Save A");
 
     assert_eq!(messages(dir.path()), ["Save A"]);
+    assert!(
+        said_since(before, "the journal could not be read"),
+        "Messages says the summary was left out, and why"
+    );
+}
+
+/// The line that says why the summary was left out keeps the journal's
+/// path whole, in a folder whose name carries it past the 160-byte cut of
+/// a plain warning.
+#[test]
+fn the_summary_left_out_for_an_unreadable_journal_names_its_path_whole() {
+    let dir = tempfile::Builder::new()
+        .prefix(&"a-project-folder-with-a-long-name-".repeat(3))
+        .tempdir()
+        .unwrap();
+    let mut app = git_app(dir.path(), true);
+    let journal = dir.path().join(".signex").join(Journal::Edits.file_name());
+    std::fs::create_dir_all(&journal).unwrap();
+
+    save(&mut app, dir.path(), "a.snxsch", "Save A");
+
+    assert_eq!(messages(dir.path()), ["Save A"]);
+    assert!(
+        crate::diagnostics::said_whole(&journal, "without the agent edit summary"),
+        "Messages names {} whole",
+        journal.display()
+    );
+}
+
+/// Whether Messages said, since `before`, that a commit was made without
+/// its summary, in a line holding `text` (a line is cut at 160 bytes, so
+/// a long temporary path is not looked for).
+pub(super) fn said_since(before: Option<u64>, text: &str) -> bool {
+    crate::diagnostics::entries_since(before)
+        .entries
+        .iter()
+        .any(|entry| {
+            entry.message.contains("without the agent edit summary") && entry.message.contains(text)
+        })
 }

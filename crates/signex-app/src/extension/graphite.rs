@@ -11,7 +11,7 @@ pub mod kit {
     pub use crate::kit::button::ghost;
     pub use crate::kit::callout::callout;
     pub use crate::kit::card::card;
-    pub use crate::kit::chip::chip;
+    pub use crate::kit::chip::{chip, icon_chip};
     pub use crate::kit::icon_button::icon_button_of;
     pub use crate::kit::key_cap::key_cap;
     pub use crate::kit::preview_frame::preview_frame;
@@ -56,11 +56,18 @@ pub mod kit {
     pub mod form_face {
         pub use crate::kit::form_face::checkbox_face;
     }
+
+    /// The face of the editor tab's close button (#4125), so an
+    /// extension's own tabs close with the editor's look.
+    pub mod button_faces {
+        pub use crate::kit::button_faces::tab_close;
+    }
 }
 
-/// Style values the kit pieces take.
+/// Style values the kit pieces take, and the editor's text scale a view
+/// reads from [`crate::extension::ViewContext::text_scale`] (#4084).
 pub mod styles {
-    pub use crate::styles::{DialogIcon, PillTone};
+    pub use crate::styles::{DialogIcon, PillTone, Spacing, TextScale, TypeScale};
 }
 
 /// The colours of a sheet canvas in a theme.

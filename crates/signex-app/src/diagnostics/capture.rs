@@ -49,6 +49,19 @@ impl Capture {
     }
 }
 
+#[cfg(test)]
+impl Capture {
+    /// The lines so far, oldest first, while it goes on collecting (#4130).
+    pub(crate) fn lines(&self) -> Vec<DiagnosticEntry> {
+        OPEN.with(|open| {
+            (open.borrow().iter())
+                .find(|(open_id, _)| *open_id == self.id)
+                .map(|(_, lines)| lines.iter().cloned().collect())
+                .unwrap_or_default()
+        })
+    }
+}
+
 impl Drop for Capture {
     fn drop(&mut self) {
         close(self.id);

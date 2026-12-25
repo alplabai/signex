@@ -962,6 +962,8 @@ fn every_ladder_field_claims_escape() {
         part_menu,
         pane_menu_open,
         variant_popover_open,
+        agent_connections_ask_open,
+        surface_covers_canvas,
         kit_modals,
     ];
 
@@ -1126,6 +1128,9 @@ fn every_ladder_field_claims_escape() {
         ("part_menu", |o| o.part_menu = Some(part_menu_dismissed())),
         ("pane_menu_open", |o| o.pane_menu_open = true),
         ("variant_popover_open", |o| o.variant_popover_open = true),
+        ("agent_connections_ask_open", |o| {
+            o.agent_connections_ask_open = true
+        }),
         // A kit modal registers its own close message as Esc, so any
         // message works; it is one no other rung resolves to.
         ("kit_modals", |o| {
@@ -1140,10 +1145,16 @@ fn every_ladder_field_claims_escape() {
         }),
     ];
 
-    // Where a notice lives, not a modal of its own: no rung.
+    // Where a notice lives, or whether a surface covers the canvas: not a
+    // modal of its own, so no rung.
     let macro_fields: std::collections::BTreeSet<&str> = field_names
         .into_iter()
-        .filter(|name| !matches!(*name, "error_notice_detached" | "netlist_prompt_detached"))
+        .filter(|name| {
+            !matches!(
+                *name,
+                "error_notice_detached" | "netlist_prompt_detached" | "surface_covers_canvas"
+            )
+        })
         .collect();
     let claims_escape: std::collections::BTreeSet<&str> =
         setters.iter().map(|(name, _)| *name).collect();

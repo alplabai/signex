@@ -412,7 +412,14 @@ pub(crate) fn part_payload(resolved: ResolvedPlacement, reference: String) -> Pl
     // it (#2209).
     let body = resolved.lib_symbol;
     placed.body_ref = body.body_ref();
-    signex_engine::place_fields_for_new_symbol(&mut placed, &body);
+    // Designator and value at the symbol's stored spots, the rest autoplaced
+    // (#4157). A power port's text is fixed to the port and takes no spot.
+    let spots = if resolved.is_power {
+        signex_types::schematic::FieldAnchors::default()
+    } else {
+        resolved.field_anchors
+    };
+    signex_engine::place_fields_at_library_spots(&mut placed, &body, spots);
     let mut fragment = signex_types::schematic::SchematicSheet::default();
     fragment.lib_symbols.insert(placed.body_ref.clone(), body);
     fragment.symbols.push(placed);
@@ -481,6 +488,7 @@ mod net_tie_tests {
             footprint: "NetTie_0402".into(),
             datasheet: String::new(),
             fields: Vec::new(),
+            field_anchors: Default::default(),
         }
     }
 
@@ -496,5 +504,31 @@ mod net_tie_tests {
         assert!(placed(true, false));
         assert!(!placed(false, false));
         assert!(!placed(true, true));
+    }
+
+    /// #4157: a library power port places as it did, its fields autoplaced
+    /// and not user placed, whatever spots its symbol stores; another part
+    /// with the same spots starts with its fields there.
+    #[test]
+    fn a_power_port_takes_no_stored_field_spot() {
+        let spots = signex_types::schematic::FieldAnchors {
+            reference: Some(signex_types::schematic::Point::new(-2.54, 5.08)),
+            value: Some(signex_types::schematic::Point::new(2.54, 5.08)),
+        };
+        let place = |is_power: bool, field_anchors: signex_types::schematic::FieldAnchors| {
+            let row = ResolvedPlacement {
+                field_anchors,
+                ..resolved(false, is_power)
+            };
+            let payload = part_payload(row, "NT1".into());
+            payload.lone_symbol().expect("one part").clone()
+        };
+        let mut port = place(true, spots);
+        let plain = place(true, Default::default());
+        assert!(!port.fields_user_placed);
+        // Its fresh id aside, the same port as one whose symbol stores no spot.
+        port.uuid = plain.uuid;
+        assert_eq!(port, plain);
+        assert!(place(false, spots).fields_user_placed);
     }
 }

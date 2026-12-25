@@ -61,7 +61,7 @@ fn check_erc_answers_with_a_report_and_compares_with_its_baseline() {
 }
 
 /// List `filename` as a page of the fixture's project.
-fn add_page(project: &std::path::Path, filename: &str) {
+pub(crate) fn add_page(project: &std::path::Path, filename: &str) {
     let mut data = signex_types::project::parse_project(project).expect("project");
     data.sheets.push(signex_types::project::SheetEntry {
         name: "Extra".into(),

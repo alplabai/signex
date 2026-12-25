@@ -86,3 +86,9 @@
 /scripts/core-outside-writes.txt                 @hkngln @alpCaner
 /scripts/check_seam_tab_reads.sh                 @hkngln @alpCaner
 /scripts/seam-tab-reads-baseline.txt             @hkngln @alpCaner
+
+# The wrapper call-site count (ADR-0006 "Consequences", #2704): the count
+# only falls; a change to its rule or its baselines needs a maintainer.
+/scripts/check_wrapper_call_sites.sh             @hkngln @alpCaner
+/scripts/wrapper-call-sites-baseline.txt         @hkngln @alpCaner
+/scripts/wrapper-call-sites-io-baseline.txt      @hkngln @alpCaner

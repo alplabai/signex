@@ -11,7 +11,7 @@ use serde_json::Value;
 use signex_i18n::RenderTranslatable;
 use signex_types::schematic::Point;
 
-use super::render_view::{DEFAULT_HEIGHT, DEFAULT_WIDTH, fits_reply};
+use super::render_view::fits_reply;
 use crate::app::Signex;
 use crate::app::command::project_name_tests::project_app;
 use crate::app::command::{CommandArgs, CommandOutcome};
@@ -132,12 +132,39 @@ fn without_a_document_the_active_one_is_drawn_and_a_region_narrows_it() {
     assert_eq!(whole["document"]["name"], "top", "{whole}");
     assert_eq!(
         image_of(&whole).dimensions(),
-        (DEFAULT_WIDTH, DEFAULT_HEIGHT)
+        (1024, 768),
+        "a render that names no size is 1024 x 768"
     );
     let part = answer(&mut app, &["region=0,-5,10,5", "width=100", "height=100"]);
     assert_eq!(part["region"]["min"], serde_json::json!([0.0, -5.0]));
     assert_eq!(part["bounds"]["max"], serde_json::json!([10.0, 5.0]));
+    assert!(part.get("frame").is_none(), "a sheet has one frame");
     assert!(has_ink(&image_of(&part)));
+}
+
+/// The default is 1024 x 768 (#4090); a `width` or `height` the call names is
+/// used as given, and the side it leaves out keeps its own default.
+#[test]
+fn an_explicit_width_or_height_wins_over_the_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    let top = dir.path().join("top.snxsch");
+    for (operands, size) in [
+        (&["width=1600", "height=1200"][..], (1600_u32, 1200_u32)),
+        (&["width=1600"][..], (1600, 768)),
+        (&["height=1200"][..], (1024, 1200)),
+    ] {
+        let mut call = vec![document(&top)];
+        call.extend(operands.iter().map(|op| op.to_string()));
+        let call: Vec<&str> = call.iter().map(String::as_str).collect();
+        let rendered = answer(&mut app, &call);
+        assert_eq!(
+            (rendered["width"].as_u64(), rendered["height"].as_u64()),
+            (Some(u64::from(size.0)), Some(u64::from(size.1))),
+            "{operands:?}"
+        );
+        assert_eq!(image_of(&rendered).dimensions(), size, "{operands:?}");
+    }
 }
 
 #[test]

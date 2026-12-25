@@ -272,7 +272,10 @@ fn build(request: &BuildRequest, design: Option<&DesignInputs>) -> Result<BuiltP
     if request.path.is_none() {
         crate::app::notebook_project::confined_write(confine, &path)?;
     }
-    if let Some(folder) = path.parent() {
+    // A command's write makes the folder itself.
+    if request.waiting.is_none()
+        && let Some(folder) = path.parent()
+    {
         std::fs::create_dir_all(folder)
             .map_err(|e| format!("{e}: could not make the folder {}", folder.display()))?;
     }

@@ -213,9 +213,11 @@ fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
             app.document_state.agent_edit_landed();
             app.handle_check_finished(&finished)
         }
+        AgentMsg::CopperChecked(checked) => app.copper_check_landed(&checked),
         AgentMsg::AnnotationsListed(listed) => app.handle_annotations_listed(*listed),
         AgentMsg::NotebookRead(read) => app.handle_notebook_read(*read),
         AgentMsg::QueryAnswered(answered) => app.handle_query_answered(*answered),
+        AgentMsg::SaveSettled(settled) => app.handle_save_settled(*settled),
         AgentMsg::ApprovalAnswered { ticket, answer } => {
             app.handle_approval_answered(ticket, answer)
         }
@@ -285,17 +287,25 @@ fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
         }
         AgentMsg::JournalDrained {
             project,
+            queue,
+            owner,
             lane,
             mut failures,
+            kept,
         } => {
+            if let Some(ticket) = kept
+                && !app.agent.journal.claim_kept(ticket, lane)
+            {
+                failures.clear();
+            }
             // The admission journal writes at every agent request, so the
-            // window says its failure once per project until it writes
-            // again (#3809 review); a headless run's reply says what its
-            // own request met. The edit and access journals say each one.
+            // window says its failure once per project instance until it
+            // writes again (#3809 review); a headless run's reply says what
+            // its own request met. The edit and access journals say each one.
             if lane == Lane::Admission {
                 failures.dedup();
                 let queue = &mut app.agent.admission_journal;
-                let newly = queue.newly_failing(&project, !failures.is_empty());
+                let newly = queue.newly_failing(owner, &project, &failures);
                 if !newly && app.headless_answers().is_none() {
                     failures.clear();
                 }
@@ -303,7 +313,31 @@ fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
             for failure in failures {
                 crate::diagnostics::log_warning(format!("Agent journal: {failure}"));
             }
-            app.agent.queue_of(lane).drained(&project)
+            match queue {
+                Some(drained) => app.agent.queue_of(lane).drained(drained),
+                None => Task::none(),
+            }
+        }
+        AgentMsg::AdmissionJournalFlushedAtClose {
+            project,
+            owner,
+            mut failures,
+            kept,
+        } => {
+            if let Some(ticket) = kept
+                && !app.agent.journal.claim_kept(ticket, Lane::Admission)
+            {
+                failures.clear();
+            }
+            // A headless run's reply says what its own request met.
+            if app.headless_answers().is_none() {
+                let queue = &mut app.agent.admission_journal;
+                failures = queue.unsaid_at_close(Some(owner), &project, failures);
+            }
+            for failure in failures {
+                crate::diagnostics::log_warning(format!("Agent journal: {failure}"));
+            }
+            Task::none()
         }
         AgentMsg::ListenerStarted { boot_id, endpoint } => {
             // A start that lands after the setting went off, or from a
@@ -419,6 +453,11 @@ fn commit_agent_connections_pref(app: &mut Signex) {
     app.ui_state.agent_connections_enabled = wanted;
     if wanted {
         app.agent.restarts = 0;
+        // On by the person's choice: an extension may ask again once it
+        // is off (#4039).
+        app.ui_state
+            .preferences_pages
+            .agent_connections_ask_cancelled = false;
         crate::diagnostics::log_info(
             "Agent connections: on; an agent running as you can now connect",
         );
@@ -664,6 +703,8 @@ fn handle_agent_request(app: &mut Signex, call: AgentCall) -> Task<Message> {
             closed: false,
         };
         app.agent.waiting.insert(deferred.ticket, waiting);
+        // A landed edit that waits for its check replies with this run's lines (#4114).
+        app.keep_copper_check_reply(deferred.ticket, caught, before);
         return Task::batch([task, turned_away]);
     }
     app.answer_agent(
@@ -739,10 +780,16 @@ fn answer_agent(
     } else {
         crate::diagnostics::log_warning(line);
     }
+    // #4132: a refusal with a name carries it.
+    let code = app
+        .document_state
+        .refusal_code()
+        .filter(|_| status == Status::Refused);
     reply.send(wire::reply_line(
         id,
         status,
         reason.as_deref(),
+        code,
         data.as_ref(),
         &messages,
         &changed,
@@ -753,6 +800,8 @@ fn agent_verdict(
     app: &mut Signex,
     input: &Input,
 ) -> (Option<String>, Verdict, Task<Message>, Option<Request>) {
+    // A refusal's name belongs to the request that gave it (#4132).
+    app.document_state.clear_refusal_code();
     let line = match input {
         Input::Line(line) => line,
         Input::Oversized => {
@@ -843,20 +892,33 @@ fn run_agent_command(app: &mut Signex, request: &Request) -> (Verdict, Task<Mess
         return (refused(why), none());
     }
     if let Some(why) = crate::command::catalog::metadata_for(&command)
-        .and_then(|meta| allow::network_refusal(meta, &request.grants))
+        .and_then(|meta| agent_network_refusal(app, meta, &request.operands, &request.grants))
     {
         return (refused(why), none());
     }
-    let texts: Vec<String> = request
+    let mut texts: Vec<String> = request
         .operands
         .iter()
         .map(|(name, text)| format!("{name}={text}"))
         .collect();
+    // A command client's open leaves the person's tab in front unless it
+    // asks for `behind=false` (#4147); the handler reads only the operand.
+    if allow::opens_in_project(command.as_str())
+        && !request.operands.iter().any(|(name, _)| name == "behind")
+    {
+        texts.push("behind=true".to_string());
+    }
     let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-    let args = match CommandArgs::parse_operands(&command, &refs) {
+    let mut args = match CommandArgs::parse_operands(&command, &refs) {
         Ok(args) => args,
         Err(error) => return (refused(error.render_en_us()), none()),
     };
+    if allow::opens_in_project(command.as_str()) {
+        args = match super::document_gate::open_by_resolved_path(app, &command, &args, &texts) {
+            Ok(args) => args,
+            Err(why) => return (refused(why), none()),
+        };
+    }
     // The window layout names no document (#2249), but for `view_rotate`,
     // which names the board whose view turns (#2550): the request path
     // refuses its `if_revision`, and its runner marks the handler reached.
@@ -886,8 +948,25 @@ fn run_agent_command(app: &mut Signex, request: &Request) -> (Verdict, Task<Mess
             });
             (refused("waiting for its reads"), task)
         }
-        (outcome, task) => (outcome.into_verdict(), task),
+        // #4075: an edit's reply names the undo group it made.
+        (outcome, task) => (outcome.into_channel_verdict(), task),
     }
+}
+
+/// Why `meta` is refused for reaching the network: `network-read` is the
+/// person's grant on the project `operands` name, and the request's `grants`
+/// only narrow it (#3686). `None` when it may run.
+pub(super) fn agent_network_refusal(
+    app: &Signex,
+    meta: &crate::command::catalog::CommandMetadata,
+    operands: &[(String, String)],
+    grants: &[String],
+) -> Option<String> {
+    let person_grants = || {
+        app.project_named_by(operands)
+            .is_some_and(|project| app.agent.permission.grants_network_read(&project))
+    };
+    allow::network_refusal(meta, person_grants, grants)
 }
 
 fn pid_text(pid: Option<u32>) -> String {

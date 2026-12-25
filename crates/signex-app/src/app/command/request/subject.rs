@@ -34,6 +34,13 @@ impl Signex {
         subject_of(self, origin)
     }
 
+    /// The subject of the command that runs now. A save reads it once,
+    /// where it is asked, and carries it from there; nothing that lands
+    /// later may call this.
+    pub(crate) fn command_subject(&self) -> Subject {
+        command_subject(self)
+    }
+
     /// The core's decision on `command`'s own row for `subject`, with no
     /// mode (ADR-0008 D7).
     pub(crate) fn row_decision(&self, command: &AppCommandId, subject: &Subject) -> Decision {
@@ -81,6 +88,10 @@ impl Signex {
 
 fn window_subject(app: &Signex) -> Subject {
     Subject::person(app.configured_person.clone())
+}
+
+fn command_subject(app: &Signex) -> Subject {
+    app.subject_of(&app.agent.origin)
 }
 
 fn agent_subject(app: &Signex) -> Subject {

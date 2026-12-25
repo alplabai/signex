@@ -177,7 +177,13 @@ mod tests {
         let i18n = signex_i18n::I18n::en_us();
         let trailing = editor_bar_items(&editor, &tokens, &i18n);
         lay_out_texts(
-            mode_switcher_overlay(&editor, &tokens, &i18n, trailing, size),
+            mode_switcher_overlay(
+                &editor,
+                &tokens,
+                &i18n,
+                trailing,
+                (size, crate::styles::TextScale::DEFAULT),
+            ),
             iced::Size::new(1400.0, 900.0),
         )
         .into_iter()

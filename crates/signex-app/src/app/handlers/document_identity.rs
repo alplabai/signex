@@ -21,6 +21,16 @@ impl Signex {
         rekey_document(self, old_path, new_path)
     }
 
+    /// [`Self::rekey_document`] once the real file `new_path` names is
+    /// recorded already.
+    pub(crate) fn rekey_to_recorded(
+        &mut self,
+        old_path: &std::path::Path,
+        new_path: &std::path::Path,
+    ) {
+        rekey_document_to(self, old_path, new_path, None)
+    }
+
     /// Extension marks on the document at `old_path` follow it to
     /// `new_path` (a rename or a Save As, #3068).
     pub(crate) fn rekey_canvas_marks(
@@ -32,7 +42,8 @@ impl Signex {
     }
 
     /// The last tab of the document at `path` closed: extension marks on it
-    /// go, so a later open of the file starts unmarked (#3068).
+    /// go, so a later open of the file starts unmarked (#3068), and so does
+    /// the record of the extension that opened it from content (#4043).
     pub(crate) fn drop_canvas_marks(&mut self, path: &std::path::Path) {
         drop_canvas_marks(self, path)
     }
@@ -50,6 +61,21 @@ impl Signex {
 }
 
 fn rekey_document(app: &mut Signex, old_path: &std::path::Path, new_path: &std::path::Path) {
+    rekey_document_to(
+        app,
+        old_path,
+        new_path,
+        std::fs::canonicalize(new_path).ok(),
+    );
+}
+
+/// `new_real` is the real file `new_path` names, unless it is recorded.
+fn rekey_document_to(
+    app: &mut Signex,
+    old_path: &std::path::Path,
+    new_path: &std::path::Path,
+    new_real: Option<std::path::PathBuf>,
+) {
     // A board already held at `new_path`: moving this one there would
     // part it from its tab or lose one of the two, so nothing moves and
     // the board stays whole at its old path (#2971).
@@ -102,6 +128,8 @@ fn rekey_document(app: &mut Signex, old_path: &std::path::Path, new_path: &std::
     {
         live.path = new_path.to_path_buf();
     }
+    // Before the engine moves: dropping it at the old path drops its preview.
+    app.document_state.rekey_preview(old_path, new_path);
     if let Some(mut engine) = app.document_state.remove_engine(old_path) {
         // `Engine::save` writes to its own path; leaving the old one
         // would write the renamed sheet back under its old filename.
@@ -133,19 +161,17 @@ fn rekey_document(app: &mut Signex, old_path: &std::path::Path, new_path: &std::
         .document_saves
         .failure(old_path)
         .map(str::to_owned);
-    app.document_state
-        .document_saves
-        .forget_where(|p| p == old_path);
+    let saves = &mut app.document_state.document_saves;
+    saves.rekey_waiting_saves(old_path, new_path);
+    saves.forget_where(|p| p == old_path);
     if let Some(reason) = failure {
         app.document_state
             .document_saves
             .record_failure(new_path.to_path_buf(), reason);
     }
-    app.document_state.document_saves.rekey_disk_records(
-        old_path,
-        new_path,
-        std::fs::canonicalize(new_path).ok(),
-    );
+    app.document_state
+        .document_saves
+        .rekey_disk_records(old_path, new_path, new_real);
     // A PCB's save revision is keyed by path (#1040); without the move
     // every later save would compare against a missing key.
     if let Some(revision) = app.document_state.pcb_revisions.remove(old_path) {
@@ -168,24 +194,50 @@ fn rekey_document(app: &mut Signex, old_path: &std::path::Path, new_path: &std::
     app.rekey_undocked_windows(old_path, new_path);
     app.rekey_message_links(old_path, new_path);
     app.rekey_canvas_marks(old_path, new_path);
+    // A DRC check an answer waits for follows its board (#4114).
+    app.rekey_copper_checks(old_path, new_path);
 }
 
 fn rekey_canvas_marks(app: &mut Signex, old_path: &std::path::Path, new_path: &std::path::Path) {
     let docs = &app.document_state;
     app.extensions
         .move_canvas_marks(old_path, new_path, &|path| docs.document_path_key(path));
+    app.extensions
+        .move_canvas_overlays(old_path, new_path, &|path| docs.document_path_key(path));
+    app.extensions
+        .move_canvas_legends(old_path, new_path, &|path| docs.document_path_key(path));
+    // The person moved the document: no extension owns what opens at
+    // either path now (#4043).
+    app.extensions.written.forget(old_path);
 }
 
 fn drop_canvas_marks(app: &mut Signex, path: &std::path::Path) {
     let docs = &app.document_state;
     app.extensions
         .drop_canvas_marks(path, &|path| docs.document_path_key(path));
+    app.extensions
+        .drop_canvas_overlays(path, &|path| docs.document_path_key(path));
+    app.extensions
+        .drop_canvas_legends(path, &|path| docs.document_path_key(path));
+    app.extensions.written.forget(path);
 }
 
 fn route_extension_message(
     app: &mut Signex,
     message: crate::extension::ExtensionMsg,
 ) -> iced::Task<crate::app::Message> {
+    // A write an extension asks for is the host's to run (#4043, #4045).
+    if let Some(task) = app.run_extension_write(&message) {
+        return task;
+    }
+    // So is a reveal (#3896).
+    if let Some(task) = app.run_extension_reveal(&message) {
+        return task;
+    }
+    // So is opening its Project Options section (#3902).
+    if let Some(task) = app.run_project_options_request(&message) {
+        return task;
+    }
     let docs = &app.document_state;
     let task = app
         .extensions

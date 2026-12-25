@@ -118,6 +118,22 @@ pub(crate) fn positive_grid_step(step: f64) -> Result<f64, String> {
     }
 }
 
+/// The finest grid step the footprint editor takes, in mm: enough to follow
+/// a datasheet's dimensions.
+const FOOTPRINT_GRID_MIN_MM: f64 = 0.01;
+
+/// `step` as a footprint grid step in mm, or the reason it is refused.
+pub(crate) fn footprint_grid_step(step: f64) -> Result<f64, String> {
+    let step = positive_grid_step(step)?;
+    if step >= FOOTPRINT_GRID_MIN_MM {
+        Ok(step)
+    } else {
+        Err(format!(
+            "{step} mm is finer than the {FOOTPRINT_GRID_MIN_MM} mm minimum"
+        ))
+    }
+}
+
 /// [`positive_grid_step`] for a grid held as `f32` mm (the schematic snap
 /// grid): also refused when it does not survive the narrowing (overflows to
 /// infinity or underflows to zero).

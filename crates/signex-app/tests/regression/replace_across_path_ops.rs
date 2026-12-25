@@ -109,6 +109,7 @@ fn fixture() -> Fixture {
         case_decided: false,
     });
     app.document_state.active_project = Some(id);
+    signex_app::test_adapter::saves_to_disk(&mut app);
     Fixture {
         app,
         _tmp: tmp,

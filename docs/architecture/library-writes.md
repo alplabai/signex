@@ -29,6 +29,31 @@ library write lock and after a reload, writes only the cached prices, and
 drops (and reports) an update whose row no longer matches. Closing the
 library cancels the walk (`cancel_pricing_refresh_of`).
 
+## The save ledger's order slot (#2326)
+
+A write of a library inside an open project also joins the save ledger
+([write-ledger.md](write-ledger.md), Stage D). `admit_library_write` admits
+it for the subject that asked; the permit's `SaveClaim` keeps that stamp and
+counts the write as saving. The worker makes the adapter call inside
+`Turn::hold`, under the order slot a document save of the same file holds
+(`DocumentSaves`, keyed by `order_key`), so the two never run at once. The
+adapter still does the IO.
+
+- **One slot at a time.** A worker takes a slot only once its turn is up,
+  holds it around one adapter call, and waits for no turn meanwhile. A save
+  that writes several libraries (the version cascade, a SPICE model in
+  another library) takes and releases each library's slot in turn, so two
+  such saves cannot wait for each other.
+- **A symbol or footprint container** holds the slot of its own file for the
+  container write, then its cascade takes the slots of the libraries.
+- **Refresh All Pricing, the BOM Studio's Refresh prices and a library
+  import** hold the claim until their end was handled, but not the slot:
+  most of their time goes to the network or the converter. The price write
+  is checked under the library write lock, as above. Refresh prices skips a
+  library that is refused and names it in Messages.
+- **A library outside every open project** has no claim and keeps only its
+  turn. Its container files still take their own slot.
+
 ## Rebase on this app's own writes
 
 The gate keeps, per row, the revision this app's latest write produced

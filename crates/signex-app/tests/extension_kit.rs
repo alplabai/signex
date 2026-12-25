@@ -65,6 +65,28 @@ fn the_button_faces_are_the_apps() {
     );
 }
 
+/// #4125: the tab close face reached through the public path is the app's,
+/// every style value in every state.
+#[test]
+fn the_tab_close_face_is_the_apps() {
+    use signex_app::extension::kit::button_faces::tab_close;
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let tokens = theme_tokens(id);
+        let theme = Theme::Dark;
+        for status in [
+            button::Status::Active,
+            button::Status::Hovered,
+            button::Status::Pressed,
+        ] {
+            assert_eq!(
+                tab_close(&tokens)(&theme, status),
+                signex_app::kit::button_faces::tab_close(&tokens)(&theme, status),
+                "{id:?} {status:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn the_segment_check_pip_mark_and_pill_tone_are_the_apps_types() {
     let segment = Segment::new(3_u8, UserText::new("Three"));
@@ -88,6 +110,26 @@ fn the_sheet_canvas_colours_are_the_apps() {
     }
 }
 
+/// #4084: the editor's text scale and its steps are the app's own types,
+/// and a view reads the scale from its view context, through public paths.
+#[test]
+fn the_text_scale_is_the_apps_and_a_view_reads_it() {
+    use signex_app::extension::ViewContext;
+    use signex_app::extension::styles::{Spacing, TextScale, TypeScale};
+    same(TextScale::DEFAULT, signex_app::styles::TextScale::DEFAULT);
+    same(TypeScale::DEFAULT, signex_app::styles::TypeScale::DEFAULT);
+    same(Spacing::DEFAULT, signex_app::styles::Spacing::DEFAULT);
+    assert_eq!(TextScale::DEFAULT.type_scale, TypeScale::DEFAULT);
+    assert_eq!(TextScale::DEFAULT.spacing, Spacing::DEFAULT);
+
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let i18n = signex_i18n::I18n::en_us();
+    let cx = ViewContext::for_tests(&tokens, &i18n);
+    let scale: TextScale = cx.text_scale();
+    assert_eq!(scale, TextScale::DEFAULT);
+    assert_eq!(scale.type_scale.body, TypeScale::DEFAULT.body);
+}
+
 /// The pieces signex-ai's views draw with: each builds from its public
 /// path, and each face is the app's.
 #[test]
@@ -99,6 +141,9 @@ fn the_further_kit_pieces_build_from_the_public_path() {
     let _: Element<'_, ()> = kit::callout(&tokens, DialogIcon::Warn, label());
     let _: Element<'_, ()> = kit::card(&tokens, kit::key_cap::<()>(&tokens, label()));
     let _: Element<'_, ()> = kit::chip(&tokens, &i18n, label(), Some(2), true, Some(()));
+    let glyph = iced::widget::svg::Handle::from_memory(&b"<svg/>"[..]);
+    let _: Element<'_, ()> =
+        kit::icon_chip(&tokens, &i18n, glyph, label(), Some(2), false, Some(()));
     let _: Element<'_, ()> = kit::icon_button_of(
         &tokens,
         iced::widget::svg(iced::widget::svg::Handle::from_memory(&b"<svg/>"[..])),

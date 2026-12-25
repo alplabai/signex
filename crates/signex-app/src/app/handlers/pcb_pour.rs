@@ -54,7 +54,7 @@ pub(crate) fn pour_report(
                 "filled": fill.is_some(),
                 "pieces": fill.map_or(0, |f| f.pieces.len()),
                 "area_mm2": fill.map_or(0.0, |f| f.area_mm2()),
-                "islands_removed": fill.map_or(0, |f| f.islands_removed),
+                "islands_removed": fill.map_or(0, |f| f.islands.len()),
             })
         })
         .collect()
@@ -207,7 +207,7 @@ fn report_pours(app: &mut Signex, path: &Path, only: Option<&BTreeSet<Uuid>>) {
         // Its job failed: no fill here in `update` either.
         let board = path.display().to_string();
         let line = t!(i18n, ids::PCB_POUR_UNAVAILABLE, "board" => board);
-        crate::diagnostics::log_warning(line.into_string());
+        crate::diagnostics::log_worded_warning(line.into_string());
         return;
     }
     let Some(board) = app.document_state.pcb_board(path) else {

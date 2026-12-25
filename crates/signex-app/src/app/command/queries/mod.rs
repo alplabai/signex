@@ -9,7 +9,7 @@
 //! `notebook_measurements`, `notebook_timeline` and `notebook_attachments`
 //! (mockup row 199, `app::notebook_measurements`), and the board
 //! queries `measure_board`, `query_board_nets` and `find_similar_items`
-//! (#2403), `board_panel` (#2410, `app::board_panel`), the layout plan's
+//! (#2403), `query_unrouted_connections` (the ratsnest's lines), `board_panel` (#2410, `app::board_panel`), the layout plan's
 //! `layout_plan_get` and `layout_plan_status` (#2942, `app::layout_plan`),
 //! the Project tab's `project_settings` (#1689-#1693, `app::project_tab`)
 //! with the Variant Manager's `compare_variants` and `variant_bom` (#2949),
@@ -55,6 +55,7 @@ mod cross_refs;
 mod documents;
 mod elements;
 mod find;
+mod holders;
 mod images;
 mod library;
 pub(crate) use library::{library_json, row_json, rows_answer};
@@ -62,6 +63,7 @@ mod net_ties;
 mod off_thread;
 mod pins;
 mod provenance;
+mod provenance_sub_steps;
 pub(in crate::app::command) use pins::pin_id;
 mod power_tree;
 mod rail_budget;
@@ -71,6 +73,7 @@ mod render_view;
 mod sheet_view;
 mod similar_items;
 mod transient;
+mod unrouted;
 
 use iced::Task;
 use serde_json::Value;
@@ -100,6 +103,7 @@ const QUERY_IDS: &[&str] = &[
     "rules_conflicts",
     "measure_board",
     "query_board_nets",
+    "query_unrouted_connections",
     "find_similar_items",
     "rules_matrix_get",
     "rules_preset_diff",
@@ -139,6 +143,8 @@ const QUERY_IDS: &[&str] = &[
     "render_view",
     // #3067: the applied undo steps since a revision and who made them.
     "query_provenance",
+    // #4147: whether a document is editable here, and what holds it.
+    "query_document_holders",
     // #3666: the project's layout rules and modules.
     "get_schematic_layout_rules",
     "list_modules",
@@ -178,6 +184,16 @@ pub(super) fn bool_operand(args: &CommandArgs, name: &str) -> Option<bool> {
         Some(OperandValue::Bool(value)) => Some(*value),
         _ => None,
     }
+}
+
+/// The items of an operand given as a JSON list of strings (`["R-1","C-1"]`,
+/// as `documents` is), each kept whole, commas included; `None` for any
+/// other text, which is one value and keeps its single answer (`4,7k`).
+pub(super) fn json_list(given: &str) -> Option<Vec<String>> {
+    if !given.trim_start().starts_with('[') {
+        return None;
+    }
+    serde_json::from_str(given).ok()
 }
 
 impl Signex {
@@ -230,6 +246,10 @@ fn run_query(
             return Some(app.check_board_against_schematic(command, args));
         }
         "board_status" => return Some(app.board_status_query(command, args)),
+        // Waits for the board job when its counts are not kept yet.
+        "query_unrouted_connections" => {
+            return Some(app.query_unrouted_connections(command, args));
+        }
         // The project's rails against its parts, read off the UI thread.
         "query_rail_budget" => return Some(app.query_rail_budget(command, args)),
         // A sheet or a board drawn off the UI thread (#3075).
@@ -257,13 +277,14 @@ fn run_query(
             };
             return Some((outcome, Task::none()));
         }
-        // The Project tab's sections (#1689-#1693) and the project's
-        // differential pairs (#2952).
-        "project_settings" | "compare_variants" | "variant_bom" | "list_diff_pairs" => {
+        // The project's differential pairs (#2952), answered once its sheets
+        // that are not open are read (#4112).
+        "list_diff_pairs" => return Some(app.list_diff_pairs(command, args)),
+        // The Project tab's sections (#1689-#1693).
+        "project_settings" | "compare_variants" | "variant_bom" => {
             let answer = match id {
                 "compare_variants" => app.compare_variants(args),
                 "variant_bom" => app.variant_bom(args),
-                "list_diff_pairs" => app.list_diff_pairs(args),
                 _ => app.project_settings(args),
             };
             let outcome = match answer {
@@ -325,6 +346,7 @@ fn run_query(
         "search_parts" => app.search_parts_query(args),
         "query_library" => app.query_library(args),
         "query_provenance" => app.query_provenance(args),
+        "query_document_holders" => app.query_document_holders(args),
         "query_timing_diagrams" => {
             super::document_operands::named_sheet(app, args, "`query_timing_diagrams`")
                 .and_then(|sheet| app.query_timing_diagrams(&sheet))
@@ -362,15 +384,21 @@ pub(in crate::app) mod pins_tests;
 #[cfg(test)]
 mod annotations_tests;
 #[cfg(test)]
+mod board_frame_tests;
+#[cfg(test)]
 mod board_status_tests;
+#[cfg(test)]
+mod check_baseline_tests;
 #[cfg(test)]
 mod check_drc_base_rules_tests;
 #[cfg(test)]
 mod check_drc_bodies_tests;
 #[cfg(test)]
-mod check_drc_libraries_tests;
+pub(crate) mod check_drc_libraries_tests;
 #[cfg(test)]
 pub(crate) mod check_drc_tests;
+#[cfg(test)]
+mod check_erc_baseline_tests;
 #[cfg(test)]
 mod check_erc_tests;
 #[cfg(test)]
@@ -393,3 +421,5 @@ mod render_view_ink_tests;
 mod render_view_kinds_tests;
 #[cfg(test)]
 mod render_view_tests;
+#[cfg(test)]
+mod unrouted_tests;

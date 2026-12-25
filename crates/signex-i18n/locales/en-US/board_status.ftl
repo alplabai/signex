@@ -88,6 +88,13 @@ board-status-drc-keepouts-skipped =
         [one] 1 keepout could not be checked
        *[other] { $count } keepouts could not be checked
     }
+# { $count } footprints still have an old mirrored stock land; the DRC
+# panel has the advice for each.
+board-status-drc-stale-stock-lands =
+    { $count ->
+        [one] 1 old land pattern. See the DRC panel.
+       *[other] { $count } old land patterns. See the DRC panel.
+    }
 # { $count } more violations are in the DRC panel.
 board-status-drc-more = { $count } more in the DRC panel
 # { $objects } how many objects, { $place } where and { $layer } the
@@ -134,3 +141,7 @@ board-status-command-refused = Board status not read: { $why }
 board-status-updating = Pours and ratsnest updating…
 # { $board } is the board's file, { $reason } why the work stopped.
 board-status-update-failed = The pours and ratsnest of { $board } could not be updated: { $reason }. Repour to try again.
+# A `query_unrouted_connections` that waited for the board job; { $board }
+# is the board's file.
+board-status-unrouted-wait-ended = The unrouted connections of { $board } were not read: the board changed or closed while they were worked out. Ask again.
+board-status-unrouted-not-worked-out = The unrouted connections of { $board } could not be worked out. Repour to try again.

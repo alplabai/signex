@@ -191,7 +191,7 @@ fn to_sheet_alone_in_a_list_is_one_labelled_step_of_the_child() {
     let edits = &app.document_state.agent_edits;
     assert_eq!(
         edits.labels.get(&group).map(String::as_str),
-        Some("Agent: sync_sheet_entries")
+        Some("Command client: sync_sheet_entries")
     );
     assert!(edits.joined.is_empty(), "the step let go of the child");
 }

@@ -80,11 +80,17 @@ impl Signex {
             );
             return Task::none();
         };
-        if matches!(
-            item.kind,
-            SelectedKind::Symbol | SelectedKind::SymbolRefField | SelectedKind::SymbolValField
-        ) {
-            self.arm_part_copy(&target, item.uuid);
+        // A part's text, a parameter text included (#4070), copies its part.
+        let part = match item.kind {
+            SelectedKind::Symbol | SelectedKind::SymbolRefField | SelectedKind::SymbolValField => {
+                Some(item.uuid)
+            }
+            SelectedKind::SymbolParamField => (self.document_state.active_engine())
+                .and_then(|engine| engine.document().part_of_item(&item)),
+            _ => None,
+        };
+        if let Some(part) = part {
+            self.arm_part_copy(&target, part);
             return Task::none();
         }
         match self.copied_look(item, &target) {

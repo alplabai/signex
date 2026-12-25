@@ -10,7 +10,7 @@ use signex_library::{LibraryAdapter, LibraryError, RowId};
 use uuid::Uuid;
 
 use super::lock_server_tests::{HOLDER, Log, Policy, database_file, mount, mount_local, serve};
-use super::{WriteDone, WriteKind, write_task};
+use super::{WriteDone, WriteKind, WritePermit, write_task};
 use crate::app::Message;
 use crate::library::messages::LibraryMessage;
 use crate::library::state::LibraryState;
@@ -44,7 +44,8 @@ fn delete(f: &mut Fixture, row_id: Uuid) -> WriteDone {
         table: "R".into(),
         row_id: RowId::from_uuid(row_id),
     };
-    let task = write_task(&mut f.state, &f.root.clone(), kind, move |adapter| {
+    let (root, permit) = (f.root.clone(), WritePermit::for_tests());
+    let task = write_task(&mut f.state, &root, permit, kind, move |adapter| {
         adapter
             .delete_row("R", RowId::from_uuid(row_id), None, "delete row")
             .map(|()| None)
@@ -204,7 +205,8 @@ fn a_row_being_added_takes_no_lock() {
         unbound: Vec::new(),
         then: super::AfterRowCreated::Stay,
     };
-    let task = write_task(&mut f.state, &f.root.clone(), kind, |_| Ok(None));
+    let (root, permit) = (f.root.clone(), WritePermit::for_tests());
+    let task = write_task(&mut f.state, &root, permit, kind, |_| Ok(None));
     let done = finished(outputs(task));
     assert!(done.outcome.is_ok());
     assert!(f.log.lock_traffic().is_empty());
@@ -224,7 +226,8 @@ fn a_local_library_write_is_unchanged() {
         table: "R".into(),
         row_id: RowId::from_uuid(row),
     };
-    let task = write_task(&mut state, Path::new(&root), kind, |_| Ok(Some(5)));
+    let permit = WritePermit::for_tests();
+    let task = write_task(&mut state, Path::new(&root), permit, kind, |_| Ok(Some(5)));
     let done = finished(outputs(task));
     assert_eq!(done.outcome.expect("written"), Some(5));
     assert!(log.lines().is_empty(), "no server is asked");

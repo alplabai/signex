@@ -11,6 +11,7 @@ use signex_types::output_job::{MAX_PNG_DPI, MIN_PNG_DPI, OUTPUT_JOB_EXTENSION, R
 
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
+use crate::app::notebook_project::reserved_target;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -112,7 +113,7 @@ pub(crate) fn run_output_job(app: &mut Signex, args: &CommandArgs) -> Ran {
     }
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
-    let task = super::run::read_job(job, ask, Some(waiting));
+    let task = super::run::read_job(job, ask, app.command_subject(), Some(waiting));
     (CommandOutcome::Deferred { ticket }, task)
 }
 
@@ -129,6 +130,9 @@ pub(crate) fn export_sheet_png(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(folder) = path_operand(args) else {
         return refused("needs the operand `path`".to_string());
     };
+    if let Err(reason) = reserved_target(&folder) {
+        return (CommandOutcome::Disabled { reason }, Task::none());
+    }
     let dpi = match parse_dpi(text_operand(args, "dpi")) {
         Ok(dpi) => dpi,
         Err(reason) => return refused(reason),
@@ -140,7 +144,8 @@ pub(crate) fn export_sheet_png(app: &mut Signex, args: &CommandArgs) -> Ran {
     app.commit_drafts_in_scope_of(Some(&source));
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
-    match app.start_sheet_png(&source, folder, dpi, Some(waiting)) {
+    let target = app.admit_command_folder(&waiting, folder, None);
+    match app.start_sheet_png(&source, target, dpi, Some(waiting)) {
         Ok(task) => (CommandOutcome::Deferred { ticket }, task),
         Err(reason) => refused(reason),
     }

@@ -9,6 +9,8 @@ pub(in crate::app) mod detached_panel_menu;
 mod document;
 mod escape;
 #[cfg(test)]
+pub(in crate::app) mod escape_popup_tests;
+#[cfg(test)]
 mod first_run_tour_tests;
 #[cfg(test)]
 mod grid_properties_tests;
@@ -176,7 +178,7 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
                 let before = app.canvas_bounds();
                 app.ui_state.window_size = (w, h);
                 app.follow_main_canvas_resize(before);
-                return Task::batch([settle, app.main_window_mode_task(id)]);
+                return Task::batch([settle, app.main_window_monitor_task(id)]);
             }
             // An undocked tab window's own size places its overlays.
             app.follow_undocked_window_resize(id, (w, h));
@@ -214,6 +216,8 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
         WindowMsg::MainWindowOpened(id) => {
             app.ui_state.main_window_id = Some(id);
             app.ui_state.main_window_opened = true;
+            // The app's faces are loaded now: measure the menu row (#4039).
+            app.ui_state.refresh_menu_row_width();
             // Pull the real initial size from winit — opening the
             // window at Settings.size doesn't always land at
             // exactly that size (OS DPI scaling, display clamps).
@@ -305,6 +309,10 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
                                 prefs_probe = app.probe_preferences_files();
                             }
                             app.ui_state.preferences_open = false;
+                            // #4084: the panels stop previewing the text
+                            // size, in every window.
+                            app.ui_state.sync_text_scale();
+                            app.sync_text_scale_mirrors();
                         }
                         ModalId::FindReplace => app.ui_state.find_replace.open = false,
                         ModalId::MoveSelection => app.ui_state.move_selection.open = false,
@@ -357,14 +365,10 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
                             app.document_view.netlist_incomplete_prompt = None
                         }
                         ModalId::AutosaveRecovery => app.note_recovery_window_vanished(),
-                        ModalId::ProjectCloseConfirm => app.ui_state.project_close_confirm = None,
+                        ModalId::ProjectCloseConfirm => app.project_close_prompt_vanished(),
                         // A prompt window that vanished is a Cancel: the
                         // pending system quit request is answered too.
-                        ModalId::AppQuitConfirm => {
-                            if app.ui_state.app_quit_confirm.take().is_some() {
-                                quit_answer = Signex::decline_quit();
-                            }
-                        }
+                        ModalId::AppQuitConfirm => quit_answer = app.app_quit_prompt_vanished(),
                         // A window that vanished without a close request
                         // is a Cancel: nothing is written or deleted.
                         ModalId::LibraryPicker => app.library.picker = None,
@@ -423,8 +427,16 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
                     // The `windows.remove` above already dropped
                     // this window, so the dock call is the whole
                     // job — no detached copy is left to focus.
+                    // A window an extension's `close_message` closed
+                    // leaves its panel closed, wherever it was (#4039).
                     WindowKind::DetachedPanel(kind) => {
-                        app.document_view.dock.show_panel(kind);
+                        let closing = &mut app.extensions.panel_windows_closing;
+                        if let Some(at) = closing.iter().position(|w| *w == id) {
+                            closing.remove(at);
+                            app.document_view.dock.close_panel(kind);
+                        } else {
+                            app.document_view.dock.show_panel(kind);
+                        }
                         layout_persist = app.persist_dock_layout_soon();
                     }
                     // The Component Preview lives as a tab in the
@@ -622,7 +634,7 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
             Some(id) => iced::window::toggle_maximize(id),
             None => Task::none(),
         },
-        WindowMsg::CloseMainWindow => app.handle_app_quit_requested(),
+        WindowMsg::CloseMainWindow => app.handle_app_quit_started(),
         WindowMsg::LockedWindowClicked => match app.locking_confirm_window() {
             Some(id) => iced::window::gain_focus(id),
             None => Task::none(),
@@ -645,15 +657,18 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
         WindowMsg::NativeMenuFailed(reason) => app.handle_native_menu_failed(&reason),
         WindowMsg::QuitRequested => {
             crate::diagnostics::log_info("Quit: the system asked Signex to quit");
-            app.handle_app_quit_requested()
+            app.handle_app_quit_started()
         }
         WindowMsg::ControlsLayoutDetected(layout) => app.handle_controls_layout_detected(layout),
         WindowMsg::MainWindowMonitorSizeRead(size) => {
             app.ui_state.main_window_monitor_size = size;
             Task::none()
         }
-        WindowMsg::MainWindowModeRead(mode) => {
-            app.ui_state.main_window_mode = mode;
+        WindowMsg::WindowFullscreenChanged(id, fullscreen) => {
+            // Undocked tabs and detached modals report their own flag.
+            if app.ui_state.main_window_id == Some(id) {
+                app.ui_state.main_window_fullscreen = fullscreen;
+            }
             Task::none()
         }
         WindowMsg::WindowCloseRequested(id) => {
@@ -664,7 +679,7 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
             if app.ui_state.main_window_id == Some(id) {
                 // The window is gone before another read could finish.
                 app.persist_main_geometry_on_close();
-                app.handle_app_quit_requested()
+                app.handle_app_quit_started()
             } else if let Some(super::state::WindowKind::DetachedModal(modal)) =
                 app.ui_state.windows.get(&id).cloned()
                 && let Some(close) = app.window_close_message(id, modal)

@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 use signex_i18n::RenderTranslatable;
 
-use super::{app_at_work, call, call_as, call_settled, path};
+use super::{app_at_work, app_in, call, call_as, call_settled, path};
 use crate::app::Signex;
 use crate::app::agent::Origin;
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
@@ -57,7 +57,7 @@ fn an_agents_color_net_is_one_labelled_step_the_persons_undo_takes() {
     let edits = &app.document_state.agent_edits;
     assert_eq!(
         edits.labels.get(&group).map(String::as_str),
-        Some("Agent: color_net on b.snxsch")
+        Some("Command client: color_net on b.snxsch")
     );
     assert_eq!(edits.origins.get(&group), Some(&Origin::agent(Some(PID))));
     // The reply says the group, so the agent can name it in `revert`.
@@ -74,9 +74,9 @@ fn an_agents_color_net_is_one_labelled_step_the_persons_undo_takes() {
     assert_eq!(net_colors(&app, "b.snxsch"), 0);
     assert_eq!(undo_position(&app, "b.snxsch"), depth);
     assert!(
-        said_since(mark)
-            .iter()
-            .any(|m| m == "Undone: Agent: color_net on b.snxsch (agent, pid 7771)"),
+        said_since(mark).iter().any(
+            |m| m == "Undone: Command client: color_net on b.snxsch (command client, pid 7771)"
+        ),
         "{:?}",
         said_since(mark)
     );
@@ -148,7 +148,7 @@ fn clear_all_net_colors_is_a_labelled_step_like_color_net() {
             .labels
             .get(&group)
             .map(String::as_str),
-        Some("Agent: clear_all_net_colors on b.snxsch")
+        Some("Command client: clear_all_net_colors on b.snxsch")
     );
     assert!(app.apply_engine_undo(false));
     assert!(net_colors(&app, "b.snxsch") > 0, "the colour is back");
@@ -156,7 +156,12 @@ fn clear_all_net_colors_is_a_labelled_step_like_color_net() {
 
 #[test]
 fn a_command_that_makes_no_undo_step_gets_no_group() {
-    let mut app = app_at_work();
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut app = app_in(dir.path());
+    crate::test_adapter::saves_to_disk(&mut app);
+    let b = dir.path().join("b.snxsch");
+    let doc = |_: &str| b.display().to_string();
+    let undo_position = |app: &Signex, _: &str| app.document_state.engines[&b].undo_position();
     let depth = undo_position(&app, "b.snxsch");
     // A refused command leaves nothing behind either.
     let refused = call(

@@ -234,7 +234,7 @@ fn save_writes_the_log_only_through_the_file_port() {
     let file = dir.path().join("session.jsonl");
     let mut app = fresh_app();
     let answers = HeadlessAnswers::default();
-    app.configure_headless(answers.clone());
+    app.answer_window_dialogs(answers.clone());
     let _ = app.update(menu_row("place_wire"));
     let _ = app.update(menu_row("list_documents"));
 

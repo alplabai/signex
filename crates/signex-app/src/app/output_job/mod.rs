@@ -14,6 +14,7 @@ mod board_work;
 mod commands;
 mod disk;
 mod document;
+mod draft_save;
 pub(crate) mod file;
 mod gerber_commands;
 mod operands;
@@ -41,15 +42,22 @@ mod pipeline_tests;
 #[cfg(test)]
 mod png_tests;
 #[cfg(test)]
+mod sink_package_tests;
+#[cfg(test)]
+mod store_tests;
+#[cfg(test)]
 mod tab_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod trigger_sink_tests;
 #[cfg(test)]
 mod view_tests;
 
 use std::path::PathBuf;
 
 use iced::Task;
+use signex_commands::admission::Subject;
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, OutputJob};
 
 use crate::app::agent::WaitingCommand;
@@ -89,6 +97,11 @@ pub fn opens_by_name(file_name: &str) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case(OUTPUT_JOB_EXTENSION))
 }
 
+/// Whether `path` names an Export Job file.
+pub(crate) fn is_output_job_path(path: &std::path::Path) -> bool {
+    crate::app::file_extension::has_extension(path, OUTPUT_JOB_EXTENSION)
+}
+
 /// What happened to an Export Job, its tab, a run or a PNG export,
 /// namespaced under `ExportMsg::OutputJob` and routed to
 /// `dispatch_output_job_message`.
@@ -105,7 +118,7 @@ pub enum OutputJobMsg {
     /// The picker answered for the pages of `source`; `None` when cancelled.
     PngFolderPicked {
         source: PathBuf,
-        folder: Option<PathBuf>,
+        folder: Option<crate::io_ports::FolderPick>,
     },
     /// The PNG pages were written off the UI thread.
     PngWritten(Box<JobWritten>),
@@ -130,6 +143,7 @@ pub struct JobRead {
     pub(crate) job: PathBuf,
     /// The profile, the one output, Run Selected and what started it.
     pub(crate) ask: RunAsk,
+    pub(crate) asked_by: Subject,
     /// The headless or agent call answered when the run ends.
     pub(crate) waiting: Option<WaitingCommand>,
     pub(crate) result: Result<OutputJob, String>,

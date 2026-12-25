@@ -385,20 +385,26 @@ fn handle_copy_confirmed(app: &mut Signex) -> Task<Message> {
             library_path.display()
         ));
     };
+    let permit = match app.permit_library_write(&library_path) {
+        Ok(permit) => permit,
+        Err(why) => return app.copy_failed(why),
+    };
     if let Some(picker) = app.library.primitive_picker.as_mut() {
         picker.copying = true;
     }
-    let turn = app.library.writes.turn(&library_path);
+    let turn = (app.library.writes).library_write_turn(&library_path, permit);
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
                 turn.wait();
-                let result = copy_into_library(adapter.as_ref(), &symbol.file, symbol.uuid);
-                crate::library::held_back::report_held_back(
-                    &adapter.manifest().library.name,
-                    adapter.as_ref(),
-                );
-                result
+                turn.hold(|| {
+                    let result = copy_into_library(adapter.as_ref(), &symbol.file, symbol.uuid);
+                    crate::library::held_back::report_held_back(
+                        &adapter.manifest().library.name,
+                        adapter.as_ref(),
+                    );
+                    result
+                })
             })
             .await
             .unwrap_or_else(|e| Err(format!("the copy task failed: {e}")))

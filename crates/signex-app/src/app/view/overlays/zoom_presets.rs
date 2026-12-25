@@ -6,7 +6,7 @@
 
 use iced::Element;
 use signex_i18n::{Arg, I18n, menu_ids, t};
-use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem, MenuMetrics};
+use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem};
 
 use super::zoom_pill::pill_origin;
 use super::*;
@@ -33,11 +33,13 @@ pub(in crate::app::view) fn zoom_preset_entries(
                 menu_ids::ZOOM_PRESETS_PERCENT,
                 &[("percent", Arg::from(percent.to_string()))],
             );
-            // Checked when the pill's whole-percent read-out shows this level.
+            // Checked when the pill's whole-percent read-out shows this level,
+            // the check in the left gutter every row keeps.
             let current = (zoom_percent - f64::from(percent)).abs() < 0.5;
             DropdownEntry::Item(
                 DropdownItem::new(label, Message::Ui(UiMsg::ZoomPresetPicked(percent)))
-                    .checked(current),
+                    .checked(current)
+                    .lead_check(current),
             )
         })
         .collect();
@@ -60,7 +62,17 @@ fn command_row(label: String, command_id: &str, live: bool) -> DropdownEntry<Mes
         Ok(id) if live => DropdownItem::new(label, Message::Ui(UiMsg::ZoomPresetCommandPicked(id))),
         _ => DropdownItem::passive(label).disabled(true),
     };
-    DropdownEntry::Item(item)
+    DropdownEntry::Item(item.lead_check(false))
+}
+
+/// Width of the preset card (mockup row 64); longer labels widen it.
+const PRESETS_WIDTH: f32 = 170.0;
+
+/// The preset card's width and height for `entries`.
+fn presets_extent(entries: &[DropdownEntry<Message>], ui_family: &str) -> (f32, f32) {
+    let metrics = crate::app::view::context_menu::metrics_at_least(PRESETS_WIDTH);
+    let width = metrics.fitted_width(entries, f32::MAX, ui_family);
+    (width, metrics.card_height(entries).unwrap_or_default())
 }
 
 impl Signex {
@@ -133,9 +145,7 @@ fn zoom_presets_card(
 ) -> (Element<'_, Message>, (f32, f32)) {
     let panel_ctx = &app.document_view.panel_ctx;
     let entries = zoom_preset_entries(&app.ui_state.i18n, zoom, has_selection);
-    let metrics = MenuMetrics::GRAPHITE;
-    let width = metrics.fitted_width(&entries, f32::MAX, &panel_ctx.ui_font_name);
-    let height = metrics.card_height(&entries).unwrap_or_default();
+    let (width, height) = presets_extent(&entries, &panel_ctx.ui_font_name);
     let card = signex_widgets::active_bar_dropdown::view(entries, &panel_ctx.tokens, Some(width));
     (card, (width, height))
 }
@@ -190,6 +200,29 @@ mod tests {
         }
         let off_level = zoom_preset_entries(I18n::en_us_ref(), 137.0, true);
         assert!(items(&off_level).iter().all(|item| !item.checked));
+    }
+
+    /// Mockup row 64: the current level's check sits in a left gutter that
+    /// every row keeps, and the card is narrower than the default menu,
+    /// from 170 px.
+    #[test]
+    fn the_check_sits_in_a_left_gutter_and_the_card_is_from_170_px() {
+        let rows = zoom_preset_entries(I18n::en_us_ref(), 100.0, true);
+        for item in items(&rows) {
+            assert_eq!(
+                item.lead_check,
+                Some(item.label == "100%"),
+                "{}",
+                item.label
+            );
+        }
+        let (width, height) = presets_extent(&rows, "");
+        assert!(width >= PRESETS_WIDTH, "{width}");
+        assert!(
+            width < signex_widgets::active_bar_dropdown::MenuMetrics::GRAPHITE.min_width,
+            "{width}"
+        );
+        assert!(height > 0.0);
     }
 
     /// Fit Selection is greyed with nothing selected; Fit All never is, and

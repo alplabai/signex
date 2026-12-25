@@ -60,6 +60,9 @@ define_ids! {
     FAB_OUTPUTS_POUR_FILLS_FAILED = "fab-outputs-pour-fills-failed";
     FAB_OUTPUTS_POUR_NOT_FILLED = "fab-outputs-pour-not-filled";
     FAB_OUTPUTS_POUR_NOT_FILLED_THEN = "fab-outputs-pour-not-filled-then";
+    FAB_OUTPUTS_ZONES_FAILED = "fab-outputs-zones-failed";
+    FAB_OUTPUTS_ZONE_NOT_HELD = "fab-outputs-zone-not-held";
+    FAB_OUTPUTS_ZONE_NOT_HELD_THEN = "fab-outputs-zone-not-held-then";
     FAB_OUTPUTS_WRITE_FAILED = "fab-outputs-write-failed";
     FAB_OUTPUTS_PANEL = "fab-outputs-panel";
     FAB_OUTPUTS_PANEL_REFUSED = "fab-outputs-panel-refused";
@@ -72,6 +75,7 @@ define_ids! {
     FAB_OUTPUTS_NOTE_UNNAMED_PARTS = "fab-outputs-note-unnamed-parts";
     FAB_OUTPUTS_NOTE_POCKET = "fab-outputs-note-pocket";
     FAB_OUTPUTS_NOTE_POCKET_IMAGE = "fab-outputs-note-pocket-image";
+    FAB_OUTPUTS_NOTE_STALE_STOCK_LAND = "fab-outputs-note-stale-stock-land";
     FAB_OUTPUTS_NOTE_HOLES = "fab-outputs-note-holes";
     FAB_OUTPUTS_NOTE_POCKETS = "fab-outputs-note-pockets";
     FAB_OUTPUTS_NOTE_MODEL_UNREAD = "fab-outputs-note-model-unread";

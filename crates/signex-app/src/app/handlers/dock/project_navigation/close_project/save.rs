@@ -117,9 +117,6 @@ impl Signex {
         self.refuse_during_branch_switch(path)?;
         self.refuse_while_path_op(path, "saved")?;
         self.refuse_save_while_restoring(path)?;
-        // A write still running for this sheet could land after the one
-        // below and put older content on disk; let it finish first.
-        self.document_state.document_saves.barrier().wait();
         if self.document_state.engines.contains_key(path) {
             self.refuse_if_disk_drifted(path)?;
             // The pictures it shows that wait for their copy land first, as
@@ -151,12 +148,7 @@ impl Signex {
         {
             return self.save_primitive_tab_blocking(path);
         }
-        if self.notebook_at_path(path).is_some() {
-            return self.save_notebook_blocking(path);
-        }
-        if self.generated_report_at(path).is_some() {
-            return self.save_generated_report_blocking(path);
-        }
+
         anyhow::bail!("no open editor or engine backs this file — it can't be saved automatically")
     }
 }

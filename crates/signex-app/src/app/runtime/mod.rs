@@ -11,6 +11,7 @@ mod designators;
 pub(crate) mod designators_tests;
 mod footprint_card;
 mod footprint_ctx;
+pub(in crate::app) mod footprint_fit;
 mod footprint_renumber;
 mod footprint_summaries;
 mod free_motion_summaries;
@@ -200,6 +201,7 @@ fn sync_panel_ctx_mirrors(app: &mut Signex) {
     app.document_view.panel_ctx.grid_size_mm = app.ui_state.grid_size_mm;
     app.document_view.panel_ctx.visible_grid_mm = app.ui_state.visible_grid_mm;
     app.document_view.panel_ctx.snap_hotspots = app.ui_state.snap_hotspots;
+    app.sync_text_scale_mirrors();
     let (visible, visible_grid_mm) = (
         app.ui_state.grid_visible,
         app.ui_state.visible_grid_mm as f64,

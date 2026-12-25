@@ -43,9 +43,12 @@ pub(super) fn checked_counts(
 }
 
 /// Take out of each sheet's list, in sheet path order, the findings a net
-/// waiver (#1581) hides.
+/// waiver (#1581) hides. The sheet's own net names guard the join-key
+/// fallback, so a waiver of a net with no finding never hides another
+/// net of its key (#4010).
 pub(super) fn split_net_waived(
     by_path: &mut ViolationsByPath,
+    snapshots: &HashMap<PathBuf, SchematicSheet>,
     waivers: &crate::waivers::NetWaivers,
 ) -> NetWaived {
     let mut paths: Vec<PathBuf> = by_path.keys().cloned().collect();
@@ -55,7 +58,16 @@ pub(super) fn split_net_waived(
         let Some(list) = by_path.get_mut(&path) else {
             continue;
         };
-        let (kept, waived) = crate::waivers::partition_waived(std::mem::take(list), waivers);
+        let nets: BTreeSet<String> = if waivers.is_empty() {
+            BTreeSet::new()
+        } else {
+            (snapshots.get(&path).into_iter())
+                .flat_map(|sheet| signex_net::build_netlist(sheet).nets)
+                .map(|net| net.name)
+                .collect()
+        };
+        let (kept, waived) =
+            crate::waivers::partition_waived_on(std::mem::take(list), waivers, &nets);
         *list = kept;
         hidden.extend(waived.into_iter().map(|(v, key)| (path.clone(), v, key)));
     }
@@ -194,6 +206,29 @@ pub(super) fn add_project_net_policies(
     };
     let found =
         crate::project_net_policies(&project, naming, &rules.net_policies, &config.net_classes);
+    file_project_findings(by_path, graph, found, overrides);
+}
+
+/// The project-wide `LocalLabelMissesGlobalNet` pass (#4051): whether a
+/// local label reaches its name's global net is only known from the stitched
+/// netlist, so only this pass reports the rule; none without a project root
+/// or with the rule turned off.
+pub(super) fn add_project_local_labels(
+    by_path: &mut ViolationsByPath,
+    graph: &AssembledGraph,
+    roots: &[signex_net::ProjectRoot],
+    overrides: &HashMap<RuleKind, Severity>,
+) {
+    let off = overrides.get(&RuleKind::LocalLabelMissesGlobalNet) == Some(&Severity::Off);
+    if roots.is_empty() || off {
+        return;
+    }
+    let project = signex_net::ProjectGraph {
+        sheets: &graph.sheets,
+        resolved: &graph.resolved,
+        roots,
+    };
+    let found = crate::project_local_labels_off_global_nets(&project);
     file_project_findings(by_path, graph, found, overrides);
 }
 

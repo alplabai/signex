@@ -5,7 +5,7 @@
 //! variables (#1987).
 
 use signex_output::{PdfOptions, ProjectMetadata, SubstitutionContext};
-use signex_types::schematic::Symbol;
+use signex_types::schematic::{Symbol, SymbolFieldText};
 
 /// An owned [`SubstitutionContext`]: what the canvas holds between frames.
 #[derive(Debug, Clone, PartialEq)]
@@ -25,6 +25,26 @@ pub struct SpecialStrings {
 }
 
 impl SpecialStrings {
+    /// The strings of the sheet in the file at `path`: its file name and its
+    /// name (the file stem) come from the path, empty for a path with none.
+    pub fn of_file(
+        metadata: ProjectMetadata,
+        path: &std::path::Path,
+        sheet_number: Option<usize>,
+        sheet_count: usize,
+    ) -> Self {
+        let name =
+            |part: Option<&std::ffi::OsStr>| part.unwrap_or_default().to_string_lossy().to_string();
+        Self {
+            metadata,
+            path: path.to_path_buf(),
+            filename: name(path.file_name()),
+            sheet_name: name(path.file_stem()),
+            sheet_number,
+            sheet_count,
+        }
+    }
+
     /// `text` with its `${TOKEN}`s replaced (title-block template text).
     pub fn resolve(&self, text: &str) -> String {
         signex_output::resolve(text, &self.context())
@@ -48,6 +68,24 @@ impl SpecialStrings {
             ..signex_output::ValueScope::of_sheet(symbols, Some(&context))
         };
         signex_output::shown_value(&scope, symbol).text
+    }
+
+    /// The words a parameter text of a symbol draws, by the value's rule
+    /// (`signex_output::shown_field_text`, #4070); `None` when it draws
+    /// nothing.
+    pub fn resolve_field_text(
+        &self,
+        symbols: &[Symbol],
+        symbol: &Symbol,
+        field: &SymbolFieldText,
+        signed: bool,
+    ) -> Option<String> {
+        let context = self.context();
+        let scope = signex_output::ValueScope {
+            signed,
+            ..signex_output::ValueScope::of_sheet(symbols, Some(&context))
+        };
+        signex_output::shown_field_text(&scope, symbol, field)
     }
 
     fn context(&self) -> SubstitutionContext<'_> {

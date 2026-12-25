@@ -7,13 +7,33 @@ use super::super::project_rename_tests::run_task;
 use super::*;
 use crate::app::handlers::document_files::save_async_tests::{empty_board, press_save};
 
-fn rollback_job(project: &Path, old: &Path, new: &Path, patched: bool) -> LibraryRollbackJob {
-    LibraryRollbackJob {
+/// The rename of `old` to `new` in the app's one project, under way.
+fn running_rename(app: &mut Signex, old: &Path, new: &Path) -> LibraryRenameRequest {
+    let id = app.document_state.pending_path_ops.begin(
+        PathOpKind::RenameLibrary,
+        vec![old.to_path_buf(), new.to_path_buf()],
+        Default::default(),
+    );
+    LibraryRenameRequest {
+        id,
         old: old.to_path_buf(),
         new: new.to_path_buf(),
-        project_path: project.to_path_buf(),
-        patched,
+        project: app.document_state.projects[0].id,
+        project_path: app.document_state.projects[0].path.clone(),
+        asked_by: app.command_subject(),
     }
+}
+
+/// Undo, in an app with the project at `project_path` open, the rename whose
+/// file is at `new` and whose project patch was `patch`.
+fn roll_back(project_path: &Path, [old, new]: [&Path; 2], patch: &EntryPatch) -> Signex {
+    let mut app = app_with_open_project(project_path);
+    crate::test_adapter::saves_to_disk(&mut app);
+    let request = running_rename(&mut app, old, new);
+    let task = app.start_library_rollback(request, "r".into(), patch);
+    run_task(&mut app, task);
+    assert!(app.document_state.pending_path_ops.is_empty());
+    app
 }
 
 fn app_with_open_project(project_path: &Path) -> Signex {
@@ -39,8 +59,9 @@ fn app_with_open_project(project_path: &Path) -> Signex {
     app
 }
 
-/// A corrupt project file makes `retarget_library_entry` fail (it parses
-/// before it writes), which is how the reverse patch fails here.
+/// The project file was damaged after the rename patched it, so the reverse
+/// patch cannot be made. The file is back, so the project is dirtied: a save
+/// then writes the old-path entry the saved file no longer lists.
 #[test]
 fn a_failed_reverse_patch_dirties_the_stale_project_once_the_file_is_back() {
     let tmp = tempfile::TempDir::new().unwrap();
@@ -50,24 +71,16 @@ fn a_failed_reverse_patch_dirties_the_stale_project_once_the_file_is_back() {
     let new_path = tmp.path().join("alpha2.snxlib");
     std::fs::write(&new_path, b"x").unwrap();
 
-    let (patch_undo, moved_back) = rollback_job(&project_path, &old_path, &new_path, true).run();
+    let patched = std::sync::Arc::new(b"lists alpha2".to_vec());
+    let patch = EntryPatch::Patched(patched, ContentHash::of(b"lists alpha"));
+    let app = roll_back(&project_path, [&old_path, &new_path], &patch);
 
-    let suffix = patch_undo.unwrap_err();
-    assert!(suffix.contains("Save the project"), "got: {suffix}");
-    assert!(moved_back.is_ok(), "the file still moves back");
-    assert!(old_path.exists() && !new_path.exists());
-
-    // The file is back, so the project is dirtied: a save then writes the
-    // old-path entry the saved file no longer lists.
-    let mut app = app_with_open_project(&project_path);
-    app.report_library_rollback(
-        &old_path,
-        &new_path,
-        "r",
-        moved_back,
-        Some((project_path.clone(), suffix)),
-    );
+    assert!(old_path.exists() && !new_path.exists(), "moved back");
+    assert_eq!(std::fs::read(&project_path).unwrap(), b"{ not json");
     assert!(app.document_state.is_document_dirty(&project_path));
+    let notice = app.document_view.error_notice.as_ref().expect("the card");
+    let detail = format!("{notice:?}");
+    assert!(detail.contains("Save the project"), "got: {detail}");
 }
 
 #[test]
@@ -182,6 +195,7 @@ impl LibraryFolder {
         let recovery = dir.path().join("recovery");
         app.document_state.autosave.set_dir(Some(recovery.clone()));
         app.open_pcb_tab(board.clone(), "demo".into(), empty_board());
+        crate::test_adapter::saves_to_disk(&mut app);
         // The open's recovery check is done: a rename waits for one.
         app.document_state.recovery_check_due.clear();
         app.document_state.autosave.finish_check(&board);
@@ -229,16 +243,17 @@ impl LibraryFolder {
             .and_then(|dialog| dialog.error.clone())
     }
 
-    /// Rename the library through the worker and its completion.
+    /// The library was renamed: the app hears of the move as it does from the
+    /// worker. The store moves no folder, so the test does.
     fn rename(&mut self) {
-        let task = self.submit();
+        let new = self.new_library();
+        std::fs::rename(&self.old, &new).expect("the folder moves");
+        let request = running_rename(&mut self.app, &self.old, &new);
+        let result = Ok(EntryPatch::NotListed);
+        let done = Box::new(LibraryRenameDone { request, result });
+        let task = (self.app).update(Message::Rename(RenameMsg::LibraryRenamed(done)));
         run_task(&mut self.app, task);
-        assert!(
-            self.app.ui_state.rename_dialog.is_none(),
-            "{:?}",
-            self.refusal()
-        );
-        assert!(self.moved(&self.board).is_file(), "the folder moved");
+        assert!(self.app.document_state.pending_path_ops.is_empty());
     }
 
     /// A recovery copy of the board written this run, as an autosave tick
@@ -277,6 +292,24 @@ fn grid_command(app: &Signex, board: &Path) -> signex_engine::pcb::BoardCommand 
     signex_engine::pcb::BoardCommand::SetBoardOptions {
         options: Box::new(options),
     }
+}
+
+/// The store moves files, not folders: a library that is a folder keeps its
+/// name, and the dialog says why.
+#[test]
+fn a_library_that_is_a_folder_is_not_renamed() {
+    let mut f = LibraryFolder::new();
+
+    let task = f.submit();
+    run_task(&mut f.app, task);
+
+    let reason = f.refusal().expect("the dialog stays open");
+    assert!(
+        reason.contains("only a library that is one file"),
+        "{reason}"
+    );
+    assert!(f.board.is_file() && !f.new_library().exists());
+    assert!(f.app.document_state.pending_path_ops.is_empty());
 }
 
 #[test]
@@ -416,17 +449,15 @@ fn a_library_folder_rename_the_app_cannot_follow_moves_nothing_in_memory() {
         .document_state
         .document_saves
         .record_failure(board.clone(), "disk full".into());
-    let task = f.submit();
     // A mount of the library started while the folder moved: the mount
-    // cannot follow, so the rename is rolled back.
+    // cannot follow.
     f.app
         .library
         .pending_mounts
         .insert(f.old.clone(), crate::library::mount::MountIntent::Silent);
 
-    run_task(&mut f.app, task);
+    f.rename();
 
-    assert!(board.is_file(), "the folder moved back");
     let docs = &f.app.document_state;
     assert_eq!(docs.tabs[0].path, board);
     assert!(docs.board_engine(&board).is_some());
@@ -450,7 +481,12 @@ fn a_rollback_of_an_unsaved_project_moves_the_file_back() {
     let new_path = tmp.path().join("alpha2.snxlib");
     std::fs::write(&new_path, b"x").unwrap();
 
-    let (patch_undo, moved_back) = rollback_job(&project_path, &old_path, &new_path, true).run();
+    let app = roll_back(
+        &project_path,
+        [&old_path, &new_path],
+        &EntryPatch::NoProjectFile,
+    );
 
-    assert!(patch_undo.is_ok() && moved_back.is_ok());
+    assert!(old_path.exists() && !new_path.exists(), "moved back");
+    assert!(!app.document_state.is_document_dirty(&project_path));
 }

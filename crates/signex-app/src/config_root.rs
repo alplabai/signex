@@ -55,8 +55,13 @@ pub(crate) fn is_test_redirect_active() -> bool {
 /// share it.
 ///
 /// A [`set_config_root_override`] beats both: every config file then lives
-/// under that root, in a test build too.
+/// under that root, in a test build too. In this crate's unit tests a
+/// `scoped::TestConfigRoot` beats all three on its own thread (#4133).
 pub fn config_root() -> Option<PathBuf> {
+    #[cfg(test)]
+    if let Some(root) = scoped::current() {
+        return Some(root);
+    }
     let mut state = lock_state();
     match &*state {
         RootState::Overridden(root) => return Some(root.clone()),
@@ -288,6 +293,78 @@ pub(crate) mod isolated {
     }
 }
 
+/// A whole config root of one test thread (#4133). Unlike [`isolated`], it
+/// redirects [`config_root`] itself, so every config file, the prefs file a
+/// booted app reads included (`fonts::prefs_path` skips its cache for it),
+/// lives in a fresh folder. Work handed to `io_ports::worker` carries it
+/// along to the worker thread.
+#[cfg(test)]
+pub(crate) mod scoped {
+    use std::cell::RefCell;
+    use std::path::{Path, PathBuf};
+
+    thread_local! {
+        static ROOT: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    }
+
+    /// This thread's root, when a [`TestConfigRoot`] or a carried job set one.
+    pub(crate) fn current() -> Option<PathBuf> {
+        ROOT.with(|root| root.borrow().clone())
+    }
+
+    /// A fresh empty config root for this thread while it lives; the one
+    /// before it is back after it drops, and its folder is removed.
+    #[must_use = "the thread's config root goes back when the guard drops"]
+    pub(crate) struct TestConfigRoot {
+        dir: tempfile::TempDir,
+        previous: Option<PathBuf>,
+    }
+
+    impl TestConfigRoot {
+        /// Point this thread's config root at a new empty folder.
+        pub(crate) fn fresh() -> Self {
+            let dir = tempfile::Builder::new()
+                .prefix("signex-test-scope-")
+                .tempdir()
+                .expect("a temp folder for the test's config root");
+            let root = dir.path().to_path_buf();
+            let previous = ROOT.with(|slot| slot.replace(Some(root)));
+            Self { dir, previous }
+        }
+
+        /// The folder this thread's config files live in.
+        pub(crate) fn path(&self) -> &Path {
+            self.dir.path()
+        }
+    }
+
+    impl Drop for TestConfigRoot {
+        fn drop(&mut self) {
+            let previous = self.previous.take();
+            ROOT.with(|root| *root.borrow_mut() = previous);
+        }
+    }
+
+    /// `job`, run on any thread with the root of the thread that made it.
+    pub(crate) fn carry<T: 'static>(
+        job: impl FnOnce() -> T + Send + 'static,
+    ) -> impl FnOnce() -> T + Send + 'static {
+        let carried = current();
+        move || {
+            // Pool threads are reused: the worker's own root comes back.
+            struct Restore(Option<PathBuf>);
+            impl Drop for Restore {
+                fn drop(&mut self) {
+                    let previous = self.0.take();
+                    ROOT.with(|root| *root.borrow_mut() = previous);
+                }
+            }
+            let _restore = Restore(ROOT.with(|root| root.replace(carried)));
+            job()
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -323,6 +400,37 @@ mod tests {
         drop(isolated);
         assert_eq!(crate::keymap::config_path().unwrap(), shared);
         assert!(!mine.parent().unwrap().exists());
+    }
+
+    /// #4133: a test config root redirects `config_root` and the prefs file
+    /// on its thread and in a job carried from it, nowhere else; nested, the
+    /// outer one is back after the inner one drops, and none after both.
+    #[test]
+    fn a_test_config_root_is_this_threads_and_its_carried_jobs_only() {
+        let shared = config_root().unwrap();
+        let outer = scoped::TestConfigRoot::fresh();
+        assert_eq!(config_root().unwrap(), outer.path());
+        assert_eq!(
+            crate::fonts::prefs_file_path(),
+            outer.path().join("prefs.json")
+        );
+        let elsewhere = std::thread::spawn(|| config_root().unwrap())
+            .join()
+            .unwrap();
+        assert_eq!(elsewhere, shared);
+        let carried = std::thread::spawn(scoped::carry(|| config_root().unwrap()))
+            .join()
+            .unwrap();
+        assert_eq!(carried, outer.path());
+
+        let inner = scoped::TestConfigRoot::fresh();
+        assert_eq!(config_root().unwrap(), inner.path());
+        let inner_path = inner.path().to_path_buf();
+        drop(inner);
+        assert!(!inner_path.exists());
+        assert_eq!(config_root().unwrap(), outer.path());
+        drop(outer);
+        assert_eq!(config_root().unwrap(), shared);
     }
 
     /// #3969: the folders Signex keeps its settings and data under follow

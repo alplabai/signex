@@ -44,7 +44,10 @@ fn handle_write_finished(app: &mut Signex, done: WriteDone) -> Task<Message> {
         outcome,
         row,
         cascaded_elsewhere,
+        claim,
     } = done;
+    // Before what waits on this write resumes in this same update.
+    drop(claim);
     let task = app.apply_write(library_path, kind, outcome, row, cascaded_elsewhere);
     // A library whose close waited for its writes goes now.
     app.close_libraries_whose_writes_are_done();

@@ -52,7 +52,10 @@ fn switching_tabs_while_the_pdf_dialog_is_open_exports_the_original_document() {
     // The dialog opened on A; the user then clicks over to B's tab.
     app.document_state.active_path = Some(b);
     let request = Box::new(pdf_request_all_sheets(&app, &a));
-    let task = app.handle_export_pdf_finished(request, Ok(out.clone()));
+    let task = app.handle_export_pdf_finished(
+        request,
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
+    );
     crate::app::handlers::menu::export::settle(&mut app, task);
 
     let bytes = std::fs::read(&out).expect("the PDF is written");
@@ -73,7 +76,10 @@ fn a_closed_source_document_refuses_the_pdf_export_and_says_so() {
     // The source tab was closed while the dialog was up.
     let request = Box::new(pdf_request_all_sheets(&app, &a));
     app.document_state.engines.remove(&a);
-    let task = app.handle_export_pdf_finished(request, Ok(out.clone()));
+    let task = app.handle_export_pdf_finished(
+        request,
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
+    );
     crate::app::handlers::menu::export::settle(&mut app, task);
 
     assert!(!out.exists(), "nothing is written for a vanished source");
@@ -118,7 +124,8 @@ fn netlist_finished_exports_the_document_it_started_from() {
     let out = std::env::temp_dir().join(format!("signex-852-{}.net", Uuid::now_v7()));
 
     app.document_state.active_path = Some(b);
-    let task = app.handle_export_netlist_finished(a, Ok(out.clone()));
+    let task =
+        app.handle_export_netlist_finished(a, Ok(crate::io_ports::SavePick::for_test(out.clone())));
     crate::app::handlers::menu::export::settle(&mut app, task);
 
     let text = std::fs::read_to_string(&out).expect("the netlist is written");
@@ -134,7 +141,8 @@ fn a_closed_netlist_source_writes_nothing_and_says_so() {
     let out = std::env::temp_dir().join(format!("signex-852-gone-{}.net", Uuid::now_v7()));
 
     app.document_state.engines.remove(&a);
-    let task = app.handle_export_netlist_finished(a, Ok(out.clone()));
+    let task =
+        app.handle_export_netlist_finished(a, Ok(crate::io_ports::SavePick::for_test(out.clone())));
     crate::app::handlers::menu::export::settle(&mut app, task);
 
     assert!(!out.exists());
@@ -152,7 +160,11 @@ fn bom_finished_exports_the_document_it_started_from() {
     let out = std::env::temp_dir().join(format!("signex-852-{}.csv", Uuid::now_v7()));
 
     app.document_state.active_path = Some(b);
-    let task = app.handle_export_bom_finished(a, Default::default(), Ok(out.clone()));
+    let task = app.handle_export_bom_finished(
+        a,
+        Default::default(),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
+    );
     crate::app::handlers::menu::export::settle(&mut app, task);
 
     let text = std::fs::read_to_string(&out).expect("the BOM is written");
@@ -172,9 +184,15 @@ fn overlapping_pdf_exports_each_use_their_own_request() {
     let mut req_b = pdf_request_all_sheets(&app, &b);
     req_b.files.clear();
 
-    let task = app.handle_export_pdf_finished(Box::new(req_b), Ok(out_b.clone()));
+    let task = app.handle_export_pdf_finished(
+        Box::new(req_b),
+        Ok(crate::io_ports::SavePick::for_test(out_b.clone())),
+    );
     crate::app::handlers::menu::export::settle(&mut app, task);
-    let task = app.handle_export_pdf_finished(Box::new(req_a), Ok(out_a.clone()));
+    let task = app.handle_export_pdf_finished(
+        Box::new(req_a),
+        Ok(crate::io_ports::SavePick::for_test(out_a.clone())),
+    );
     crate::app::handlers::menu::export::settle(&mut app, task);
 
     assert!(
@@ -208,7 +226,11 @@ fn a_detached_bom_preview_exports_the_document_it_was_built_for() {
     let _ = app.handle_bom_preview_export();
     // The dialog task is not run here; its completion is what the preview's
     // captured source and options feed, so build that message by hand.
-    let task = app.handle_export_bom_finished(a, Default::default(), Ok(out.clone()));
+    let task = app.handle_export_bom_finished(
+        a,
+        Default::default(),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
+    );
     crate::app::handlers::menu::export::settle(&mut app, task);
 
     let text = std::fs::read_to_string(&out).expect("the BOM is written");
@@ -237,7 +259,10 @@ fn the_pdf_is_built_off_the_ui_thread() {
     // Sheet 99 is not a printed page, so the exporter refuses.
     request.options.page_range = signex_output::PageRange::Specific(vec![99]);
 
-    let task = app.handle_export_pdf_finished(Box::new(request), Ok(out.clone()));
+    let task = app.handle_export_pdf_finished(
+        Box::new(request),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
+    );
     assert!(
         app.document_view.error_notice.is_none(),
         "the exporter must not have run inside update"

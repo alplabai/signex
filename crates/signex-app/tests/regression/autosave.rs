@@ -197,6 +197,7 @@ fn normal_save_removes_the_sidecar() {
     complete(&mut f.app, task);
     assert!(sidecar_of(&f).exists());
 
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     let task = f.app.update(Message::File(FileMsg::Save));
     complete(&mut f.app, task);
 
@@ -208,6 +209,7 @@ fn normal_save_removes_the_sidecar() {
 fn a_save_that_lands_while_the_sidecar_write_runs_leaves_no_sidecar() {
     let mut f = fixture(true);
     let write = tick(&mut f);
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     let save = f.app.update(Message::File(FileMsg::Save));
     complete(&mut f.app, save);
     // The document is edited again before the write finishes, so only the
@@ -414,6 +416,7 @@ fn quitting_with_save_all_removes_the_sidecar() {
     assert!(sidecar_of(&f).exists());
 
     quit_modal(&mut f);
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     let task = f.app.update(Message::Project(ProjectMsg::AppQuitConfirm(
         ProjectCloseChoice::SaveAll,
     )));
@@ -555,6 +558,7 @@ fn restore_loads_the_copy_as_unsaved_edits_and_never_writes_the_file() {
     assert!(sidecar_of(&f).exists(), "the copy stays until a save");
 
     // The next save removes it.
+    signex_app::test_adapter::saves_to_disk(&mut next);
     let task = next.update(Message::File(FileMsg::Save));
     complete(&mut next, task);
     assert!(!sidecar_of(&f).exists());
@@ -658,6 +662,7 @@ fn decide_later_then_an_edit_and_a_tick_never_overwrites_the_earlier_copy() {
 fn decide_later_then_a_save_keeps_the_copy_and_it_is_offered_at_the_next_open() {
     let (f, mut next, _) = next_run_opens_with_a_newer_copy();
     answer(&mut next, signex_app::autosave::RecoveryChoice::Later);
+    signex_app::test_adapter::saves_to_disk(&mut next);
     let task = next.update(Message::File(FileMsg::Save));
     complete(&mut next, task);
     assert!(
@@ -748,6 +753,7 @@ fn quit_waits_for_the_copy_removal_that_follows_a_save() {
     let task = tick(&mut f);
     complete(&mut f.app, task);
     assert!(sidecar_of(&f).exists());
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     let save = f.app.update(Message::File(FileMsg::Save));
     let barrier = f.app.document_state.autosave.barrier();
 
@@ -771,6 +777,7 @@ fn quit_waits_for_the_copy_removal_that_follows_a_save() {
 #[test]
 fn quit_does_not_hang_when_a_save_completion_is_never_handled() {
     let mut f = fixture(true);
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     let save = f.app.update(Message::File(FileMsg::Save));
     let main = iced::window::Id::unique();
     f.app.ui_state.main_window_id = Some(main);
@@ -1094,6 +1101,7 @@ fn a_restored_copy_keeps_its_net_colour_and_save_writes_it() {
             .get(&wire),
         Some(&red)
     );
+    signex_app::test_adapter::saves_to_disk(&mut next);
     let task = next.update(Message::File(FileMsg::Save));
     complete(&mut next, task);
     let saved =

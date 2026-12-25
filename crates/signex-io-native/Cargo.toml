@@ -1,0 +1,39 @@
+[package]
+name = "signex-io-native"
+description = "Signex native adapters: the signex-io ports on the desktop and CLI file system (ADR-0006, \"Crates of the IO path\")"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "signex_io_native"
+path = "src/lib.rs"
+
+[dependencies]
+# The port contracts this crate implements (ADR-0006: "implementations exist
+# only in signex-io-* crates").
+signex-io.workspace = true
+# The handle-based confined file access, the io-block adapters share
+# (ADR-0006, "Where the adapters live"; decided 2026-12-17, Hakan).
+signex-io-platform-fs.workspace = true
+# The crash-safe write by path (`atomic_io`), for a folder that cannot be held
+# (write-ledger.md, "A command's export").
+signex-types.workspace = true
+# The version-history contract, and git, which its history is read from.
+signex-vcs.workspace = true
+git2 = { workspace = true }
+# A delete moves files to the OS bin (#2652), through `OsBin`.
+trash = { workspace = true }
+# An IO crate logs what it cannot return: cleanup that failed after a write
+# landed (ADR-0006 N13: only shells and IO crates log).
+tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true
+
+[package.metadata.signex]
+role = "adapter"

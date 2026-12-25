@@ -5,12 +5,13 @@
 //! Export PDF… and Save (Ctrl+S). With no notebook the view switch and
 //! Export PDF are greyed.
 
-use iced::widget::row;
+use iced::widget::{row, svg};
 use iced::{Element, Length, Widget as _};
 use iced_aw::DropDown;
 use iced_aw::drop_down::Alignment as DropAlignment;
 use signex_i18n::{MessageId, ids, t};
 use signex_notebook::{AnnotationKind, Insertion};
+use signex_types::theme::ThemeId;
 use signex_widgets::doc_tab_shell::Toolbar;
 use signex_widgets::press_outside::PressOutside;
 use signex_widgets::segmented::segmented_disabled;
@@ -26,6 +27,16 @@ use crate::styles::tokens::resolve;
 
 /// Save's shortcut as the keymap spells it; shown as this OS writes it.
 const SAVE_SHORTCUT: &str = "Mod+S";
+
+/// The theme the one-ink registry glyphs are fetched for; the ink tints them.
+const GLYPH_THEME: ThemeId = ThemeId::GraphiteDark;
+/// The mockup's toolbar glyphs (`i-link`, `i-calc`, `i-meas`, `i-fig`,
+/// `i-pdf`), which the icon registry has no line art for.
+const LINK_GLYPH: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round"><path d="M6.5 9.5l3-3M5.2 7.3L4 8.5a2.3 2.3 0 003.3 3.3l1.2-1.2M10.8 8.7L12 7.5a2.3 2.3 0 00-3.3-3.3L7.5 5.4"/></svg>"##;
+const CALC_GLYPH: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round"><rect x="3" y="1.8" width="10" height="12.4" rx="1.5"/><path d="M5.5 4.8h5M5.5 8h1M8 8h1M10.5 8h.1M5.5 10.8h1M8 10.8h1M10.5 10.8h.1"/></svg>"##;
+const MEAS_GLYPH: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 11.5a5.5 5.5 0 0111 0"/><path d="M8 11.5l2.6-3.6" stroke-width="1.4"/><circle cx="8" cy="11.5" r="1" fill="#000" stroke="none"/></svg>"##;
+const FIG_GLYPH: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#000" stroke-width="1.3"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2.5 11l3.5-3.5 2.5 2.5 2-2 3 3" stroke-width="1.2" stroke-linejoin="round"/><circle cx="10.5" cy="6" r="1.1" fill="#000" stroke="none"/></svg>"##;
+const PDF_GLYPH: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#000" stroke-linejoin="round"><path d="M3.5 1.8h6L12.5 5v9.2h-9z" stroke-width="1.3"/><path d="M5.5 10.5h5M8 6.2v4.3M6.3 8.8L8 10.5l1.7-1.7" stroke-width="1.2" stroke-linecap="round"/></svg>"##;
 
 /// The Block dropdown's width, in body-text ems.
 const BLOCK_MENU_EMS: f32 = 10.0;
@@ -118,15 +129,16 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Toolbar<'a, Mess
         .then_some(Message::from(NotebookMsg::ExportPdfRequested {
             project: Some(id),
         }));
+    // A bordered button with the PDF glyph: Save is the one primary (mockup
+    // row 195).
     let export = hint_tooltip(
-        button(crate::kit::button::centred(
-            text(look.t(ids::NOTEBOOK_TAB_EXPORT_PDF)).size(TS.dense),
-        ))
-        .padding(crate::kit::button::size(true).padding)
-        .height(crate::kit::button::size(true).height)
-        .style(crate::styles::primary_button(look.tokens))
-        .on_press_maybe(saved)
-        .boxed(),
+        crate::kit::glyph_button(
+            look.tokens,
+            crate::kit::GlyphButtonKind::Small,
+            Some(crate::icons::static_glyph(PDF_GLYPH)),
+            look.t(ids::NOTEBOOK_TAB_EXPORT_PDF),
+            saved,
+        ),
         look.t(ids::NOTEBOOK_TAB_EXPORT_PDF_TIP),
         look.tokens,
         iced::widget::tooltip::Position::Bottom,
@@ -192,17 +204,45 @@ fn insert<'a>(look: Look<'a>, label: MessageId, insertion: Insertion) -> Element
     tool(look, label, Some(message))
 }
 
-/// A quiet toolbar button.
+/// The leading glyph of a tool (mockup row 195).
+fn glyph_of(label: MessageId) -> Option<svg::Handle> {
+    let bytes = match label {
+        ids::NOTEBOOK_TAB_INSERT_REFERENCE => LINK_GLYPH,
+        ids::NOTEBOOK_TAB_INSERT_CALCULATION => CALC_GLYPH,
+        ids::NOTEBOOK_TAB_INSERT_MEASUREMENT => MEAS_GLYPH,
+        ids::NOTEBOOK_TAB_INSERT_FIGURE => FIG_GLYPH,
+        ids::NOTEBOOK_TAB_INSERT_BLOCK => {
+            return Some(crate::icons::icon_chrome_more(GLYPH_THEME));
+        }
+        _ => return None,
+    };
+    Some(crate::icons::static_glyph(bytes))
+}
+
+/// A bordered toolbar button: its glyph, its label, and a chevron on the
+/// two that open a picker or a menu (Insert reference, Block).
 fn tool<'a>(
     look: Look<'a>,
     label: MessageId,
     on_press: Option<NotebookMsg>,
 ) -> Element<'a, NotebookMsg> {
-    let face = text(look.t(label))
-        .size(TS.dense)
-        .color(ti(look.tokens.text))
-        .boxed();
-    crate::kit::button::small_face(look.tokens, face, on_press)
+    let ink = ti(look.tokens.text);
+    let side = crate::kit::metrics::BUTTON_GLYPH;
+    let mut face = iced::widget::Row::<Element<'a, NotebookMsg>>::new()
+        .spacing(crate::kit::metrics::BUTTON_GAP)
+        .align_y(iced::Alignment::Center);
+    if let Some(glyph) = glyph_of(label) {
+        face = face.push(crate::styles::tinted_glyph(glyph, side, ink));
+    }
+    face = face.push(text(look.t(label)).size(TS.dense).color(ink).boxed());
+    if matches!(
+        label,
+        ids::NOTEBOOK_TAB_INSERT_REFERENCE | ids::NOTEBOOK_TAB_INSERT_BLOCK
+    ) {
+        let chevron = crate::icons::icon_chrome_chevron_down(GLYPH_THEME);
+        face = face.push(crate::styles::tinted_glyph(chevron, side, ink));
+    }
+    crate::kit::button::small_face(look.tokens, face.boxed(), on_press)
 }
 
 /// Block, with its dropdown under it while `block_menu` is open (#3100,

@@ -1,14 +1,17 @@
 //! #3571: the libraries a request on the agent channel may name. A run reaches
 //! the libraries its `document`'s project lists in `project.data.libraries`,
 //! and no other open project's. The window and a headless run keep every open
-//! library (`agent.serving` is false for them). Rules: `docs/AGENT_SOCKET.md`,
-//! "Library scope".
+//! library (`agent.serving` is false for them); a headless run reads a
+//! relative path only against its own project (`library_named`, #4048).
+//! Rules: `docs/AGENT_SOCKET.md`, "Library scope".
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use signex_types::project::LibraryEntry;
 use uuid::Uuid;
 
+use super::library_named::{Base, library_base_in_scope};
 use super::{CommandArgs, OperandValue};
 use crate::app::Signex;
 use crate::app::project_sheets::lexically_normalize;
@@ -31,24 +34,31 @@ pub(crate) fn outside_project(named: &str) -> String {
 /// Whether `project` lists `library`: by its id, or by the path of its
 /// `.snxlib` file or folder (a relative one read from the project folder).
 fn project_lists(project: &LoadedProject, library: &OpenLibrary) -> bool {
+    project
+        .data
+        .libraries
+        .iter()
+        .any(|entry| entry_names(project, entry, library))
+}
+
+/// Whether the library `entry` of `project` is `library`: by its id, or by
+/// the path of its `.snxlib` file or folder (a relative one read from the
+/// project folder).
+fn entry_names(project: &LoadedProject, entry: &LibraryEntry, library: &OpenLibrary) -> bool {
+    if entry.library_id == Some(library.library_id) {
+        return true;
+    }
     let fold = fold_of(Some(project));
     let key = |path: &Path| path_key_with(&lexically_normalize(path), fold);
-    let root = key(&library.root);
-    let folder = library.root.parent().map(key);
-    project.data.libraries.iter().any(|entry| {
-        if entry.library_id == Some(library.library_id) {
-            return true;
-        }
-        let listed = key(&project.dir().join(&entry.path));
-        listed == root || Some(&listed) == folder.as_ref()
-    })
+    let listed = key(&project.dir().join(&entry.path));
+    listed == key(&library.root) || library.root.parent().is_some_and(|f| key(f) == listed)
 }
 
 impl Signex {
     /// The project that scopes a request: the one the `document` operand
     /// names, else, while an agent's edit list runs, the one that owns its
     /// target sheet. Never the person's active tab.
-    fn library_scope_project(&self, args: &CommandArgs) -> Option<&LoadedProject> {
+    pub(super) fn library_scope_project(&self, args: &CommandArgs) -> Option<&LoadedProject> {
         library_scope_project(self, args)
     }
 
@@ -104,6 +114,43 @@ impl Signex {
     pub(crate) fn scoped_open_library_roots(&self, args: &CommandArgs) -> Vec<(Uuid, PathBuf)> {
         scoped_open_library_roots(self, args)
     }
+
+    /// Whether the request `args` may be told the libraries `project`
+    /// declares (#4054): for a command client on the socket only for the
+    /// request's scoping project, in a headless run only for the project it
+    /// was started on, in the window for every project.
+    pub(crate) fn project_libraries_in_scope(
+        &self,
+        project: &LoadedProject,
+        args: &CommandArgs,
+    ) -> bool {
+        project_libraries_in_scope(self, project, args)
+    }
+
+    /// The open library the library `entry` of `project` names, if it is
+    /// open.
+    pub(crate) fn declared_library(
+        &self,
+        project: &LoadedProject,
+        entry: &LibraryEntry,
+    ) -> Option<&OpenLibrary> {
+        declared_library(self, project, entry)
+    }
+}
+
+fn declared_library<'app>(
+    app: &'app Signex,
+    project: &LoadedProject,
+    entry: &LibraryEntry,
+) -> Option<&'app OpenLibrary> {
+    app.library
+        .open_libraries
+        .iter()
+        .find(|library| entry_names(project, entry, library))
+}
+
+fn project_libraries_in_scope(app: &Signex, project: &LoadedProject, args: &CommandArgs) -> bool {
+    library_base_in_scope(app, &Base::Project(project), Some(args))
 }
 
 fn library_scope_project<'app>(
@@ -120,12 +167,22 @@ fn library_scope_project<'app>(
     }
 }
 
+/// On the agent channel, the project that scopes the request `args`
+/// (`Some(None)` when none does, or without `args`); `None` off the channel.
+pub(super) fn agent_channel_scope<'app>(
+    app: &'app Signex,
+    args: Option<&CommandArgs>,
+) -> Option<Option<&'app LoadedProject>> {
+    app.agent
+        .serving
+        .then(|| args.and_then(|args| library_scope_project(app, args)))
+}
+
 fn library_in_scope(app: &Signex, library: &OpenLibrary, args: &CommandArgs) -> bool {
-    if !app.agent.serving {
-        return true;
+    match agent_channel_scope(app, Some(args)) {
+        None => true,
+        Some(scope) => scope.is_some_and(|project| project_lists(project, library)),
     }
-    app.library_scope_project(args)
-        .is_some_and(|project| project_lists(project, library))
 }
 
 fn open_library_scoped<'app>(
@@ -133,7 +190,7 @@ fn open_library_scoped<'app>(
     named: &str,
     args: &CommandArgs,
 ) -> Result<&'app OpenLibrary, String> {
-    let found = app.open_library_named(named);
+    let found = app.open_library_named(named, args);
     if !app.agent.serving {
         return found;
     }

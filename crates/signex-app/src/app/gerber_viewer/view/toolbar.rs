@@ -209,8 +209,21 @@ fn compare_with_board<'a>(
     )
 }
 
-/// A toolbar button with its hint: accent text while on, greyed and deaf
-/// without a message.
+/// The leading glyph of each tool (mockup row 193).
+fn glyph_of(label: MessageId) -> Option<Icon> {
+    match label {
+        ids::GERBER_VIEWER_OPEN => Some(Icon::Folder),
+        ids::GERBER_VIEWER_FLIP => Some(Icon::Flip),
+        ids::GERBER_VIEWER_DRILLS => Some(Icon::Drill),
+        ids::GERBER_VIEWER_HIGHLIGHT_NET => Some(Icon::Net),
+        ids::GERBER_COMPARE_TOOL => Some(Icon::Compare),
+        _ => None,
+    }
+}
+
+/// A toolbar button with its hint: its glyph, then its label (Open ends in
+/// the chevron of its menu); accent ink while on, greyed and deaf without
+/// a message.
 fn tool<'a>(
     look: Look<'a>,
     label: MessageId,
@@ -224,11 +237,18 @@ fn tool<'a>(
         (true, true) => ti(look.tokens.accent),
         (true, false) => ti(look.tokens.text),
     };
-    let face = crate::kit::button::small_face(
-        look.tokens,
-        text(look.t(label)).size(TS.dense).color(ink).boxed(),
-        on_press,
-    );
+    let glyph = crate::kit::metrics::BUTTON_GLYPH;
+    let mut face = iced::widget::Row::<Element<'a, GerberViewerMsg>>::new()
+        .spacing(crate::kit::metrics::BUTTON_GAP)
+        .align_y(Alignment::Center);
+    if let Some(lead) = glyph_of(label) {
+        face = face.push(icon(lead, glyph, ink));
+    }
+    face = face.push(text(look.t(label)).size(TS.dense).color(ink).boxed());
+    if label == ids::GERBER_VIEWER_OPEN {
+        face = face.push(icon(Icon::Chevron, glyph, ink));
+    }
+    let face = crate::kit::button::small_face(look.tokens, face.boxed(), on_press);
     hint_tooltip(
         face,
         tip,

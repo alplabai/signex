@@ -34,6 +34,13 @@ impl Signex {
     fn commit_object_list_cell(&mut self) {
         commit_object_list_cell(self)
     }
+
+    /// Write the open cell's draft as Enter does, and close the cell. A
+    /// refusal is said in Messages and keeps the cell open with its draft:
+    /// the reason. No cell or an unchanged draft is `Ok`.
+    pub(crate) fn write_object_list_cell(&mut self) -> Result<(), String> {
+        write_object_list_cell(self)
+    }
 }
 
 fn handle_object_list_cell_edit(app: &mut Signex, msg: CellEditMsg) -> Task<Message> {
@@ -92,11 +99,18 @@ fn open_object_list_cell(
 }
 
 fn commit_object_list_cell(app: &mut Signex) {
-    let Some(editing) = app.ui_state.object_list.editing.take() else {
-        return;
+    // Enter closes the cell whatever the outcome; a refusal is in Messages.
+    let _said_in_messages: Result<(), String> = app.write_object_list_cell();
+    app.ui_state.object_list.editing = None;
+}
+
+fn write_object_list_cell(app: &mut Signex) -> Result<(), String> {
+    let Some(editing) = app.ui_state.object_list.editing.clone() else {
+        return Ok(());
     };
     if editing.draft == editing.original {
-        return;
+        app.ui_state.object_list.editing = None;
+        return Ok(());
     }
     let on_sheet =
         app.document_state.active_path.as_deref() == Some(editing.target.sheet.as_path());
@@ -107,13 +121,21 @@ fn commit_object_list_cell(app: &mut Signex) {
             editing.target.sheet.display(),
             editing.draft
         ));
-        return;
+        return Err("its sheet is no longer in view".to_string());
     }
-    if let Err(refusal) = app.set_object_text(editing.target.item, editing.text, &editing.draft)
-        && !refusal.logged
-    {
-        crate::diagnostics::log_warning(format!("Object List: {}", refusal.reason));
+    // A person's rename that joins or splits nets is applied, and said (#4068).
+    let regroup = app.rename_regroup_warning(editing.text, &editing.draft);
+    if let Err(refusal) = app.set_object_text(editing.target.item, editing.text, &editing.draft) {
+        if !refusal.logged {
+            crate::diagnostics::log_warning(format!("Object List: {}", refusal.reason));
+        }
+        return Err(refusal.reason);
     }
+    if let Some(warning) = regroup {
+        crate::diagnostics::log_warning(warning);
+    }
+    app.ui_state.object_list.editing = None;
+    Ok(())
 }
 
 #[cfg(test)]

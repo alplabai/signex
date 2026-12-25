@@ -1,7 +1,7 @@
 //! `export_sheet_png`: the pages of a schematic's project as PNG files in a
 //! folder, at the resolution asked (300 dpi from a key or the palette).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use iced::Task;
 use signex_i18n::{Translatable, ids};
@@ -11,7 +11,9 @@ use super::write::{JobReport, build_and_write};
 use super::{JobWritten, OutputJobMsg};
 use crate::app::agent::WaitingCommand;
 use crate::app::command::CommandOutcome;
+use crate::app::folder_export::FolderTarget;
 use crate::app::{Message, Signex};
+use crate::io_ports::FolderPick;
 
 impl Signex {
     /// `export_sheet_png` without operands: the folder picker for the pages
@@ -25,21 +27,21 @@ impl Signex {
     pub(super) fn start_picked_sheet_png(
         &mut self,
         source: &Path,
-        folder: PathBuf,
+        folder: FolderPick,
     ) -> Task<Message> {
         start_picked_sheet_png(self, source, folder)
     }
 
     /// Draw the pages of `source`'s scope at `dpi` and write them into
-    /// `folder` off the UI thread; `waiting` is the call answered then.
+    /// `target` off the UI thread; `waiting` is the call answered then.
     pub(super) fn start_sheet_png(
         &mut self,
         source: &Path,
-        folder: PathBuf,
+        target: FolderTarget,
         dpi: u32,
         waiting: Option<WaitingCommand>,
     ) -> Result<Task<Message>, String> {
-        start_sheet_png(self, source, folder, dpi, waiting)
+        start_sheet_png(self, source, target, dpi, waiting)
     }
 
     pub(super) fn handle_sheet_png_written(&mut self, written: JobWritten) -> Task<Message> {
@@ -75,9 +77,10 @@ fn pick_sheet_png_folder(app: &mut Signex) -> Task<Message> {
     })
 }
 
-fn start_picked_sheet_png(app: &mut Signex, source: &Path, folder: PathBuf) -> Task<Message> {
+fn start_picked_sheet_png(app: &mut Signex, source: &Path, folder: FolderPick) -> Task<Message> {
     app.commit_drafts_in_scope_of(Some(source));
-    match app.start_sheet_png(source, folder, DEFAULT_PNG_DPI, None) {
+    let target = app.admit_picked_folder(folder);
+    match app.start_sheet_png(source, target, DEFAULT_PNG_DPI, None) {
         Ok(task) => task,
         Err(reason) => {
             app.refuse_sheet_png(&reason);
@@ -89,10 +92,11 @@ fn start_picked_sheet_png(app: &mut Signex, source: &Path, folder: PathBuf) -> T
 fn start_sheet_png(
     app: &mut Signex,
     source: &Path,
-    folder: PathBuf,
+    target: FolderTarget,
     dpi: u32,
     waiting: Option<WaitingCommand>,
 ) -> Result<Task<Message>, String> {
+    let folder = target.folder().to_path_buf();
     let stem = app
         .document_state
         .document_project(source)
@@ -111,11 +115,9 @@ fn start_sheet_png(
         variant,
         ..JobReport::default()
     };
-    let writing = folder.clone();
     Ok(Task::perform(
         async move {
-            // ast-grep-ignore: no-raw-blocking-spawn (build_and_write does file IO itself; census edit rule)
-            tokio::task::spawn_blocking(move || build_and_write(&writing, None, vec![work]))
+            crate::io_ports::worker::run_job(move || build_and_write(target, work))
                 .await
                 .map_err(|e| format!("the export did not finish: {e}"))
                 .and_then(|written| written)

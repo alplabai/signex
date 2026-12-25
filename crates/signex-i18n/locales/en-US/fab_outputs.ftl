@@ -94,6 +94,14 @@ fab-outputs-pour-not-filled-then = pour { $pour }: { $reason ->
     [clearance] { pcb-pour-unfilled-clearance }
    *[hatch] { pcb-pour-unfilled-hatch }
 }; { $rest }
+# Solid copper zones the geometry cannot hold (#4211); $zones is the list of
+# fab-outputs-zone-not-held items. The canvas does not index such a zone, so
+# it cannot be picked there; delete_selection takes its id.
+fab-outputs-zones-failed = Nothing was written: the copper of { $count } solid zone(s) could not be computed, and the files would leave it out: { $zones }. The canvas cannot select such a zone: delete it by its id with signex-cli (delete_selection), or correct its corners in the board file.
+# One zone of that list: its id and layer; the -then form is followed by the
+# next zones, $rest.
+fab-outputs-zone-not-held = zone { $zone } on { $layer }: its outline has a corner more than 1 km from the board file's zero point
+fab-outputs-zone-not-held-then = zone { $zone } on { $layer }: its outline has a corner more than 1 km from the board file's zero point; { $rest }
 fab-outputs-write-failed = The files were not written: { $why }
 # The whole-panel checkbox (#2410) in the info banner at the top, shown when
 # the board has a panel.
@@ -159,6 +167,10 @@ fab-outputs-note-pocket-image = The { $side ->
     [top] top
    *[bottom] bottom
 } pockets are left out of the Gerber files: the Gerber layer list does not name { $layer }. Add { $layer } to the list to write the pocket image.
+# A footprint that still has a stock land drawn mirrored before 0.0.2
+# (#4244): the files are written as the board is, in the words of the DRC
+# caution.
+fab-outputs-note-stale-stock-land = Footprint { $designator } { drc-note-stale-stock-land-detail }
 # What the STEP model leaves out (#2489): holes that meet a hole cut
 # before them, and cutouts that cross the board outline (#3320).
 fab-outputs-note-holes = { $count ->

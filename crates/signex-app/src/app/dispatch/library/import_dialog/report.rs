@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use super::*;
 use crate::library::import_dialog::result::ReportNote;
 use crate::library_import::ImportReport;
-use crate::library_import::report::{REPORT_MD, read_stored_report, save_stored_report};
+use crate::library_import::report::{MAX_REPORT_BYTES, REPORT_MD, read_stored_report};
 
 impl Signex {
     /// Save report…: ask where; nothing is written until a file is picked.
@@ -18,8 +18,12 @@ impl Signex {
         pick_import_report_target(self)
     }
 
-    /// Copy the readable report to `target` on a worker, atomically.
-    pub(super) fn save_import_report(&mut self, target: Option<PathBuf>) -> Task<Message> {
+    /// Copy the readable report to `target` on a worker, under the picked
+    /// file's grant; a failed copy leaves `target` as it was.
+    pub(super) fn save_import_report(
+        &mut self,
+        target: Option<crate::io_ports::SavePick>,
+    ) -> Task<Message> {
         save_import_report(self, target)
     }
 
@@ -88,7 +92,10 @@ fn pick_import_report_target(app: &mut Signex) -> Task<Message> {
     })
 }
 
-fn save_import_report(app: &mut Signex, target: Option<PathBuf>) -> Task<Message> {
+fn save_import_report(
+    app: &mut Signex,
+    target: Option<crate::io_ports::SavePick>,
+) -> Task<Message> {
     let Some(target) = target else {
         return Task::none();
     };
@@ -101,13 +108,15 @@ fn save_import_report(app: &mut Signex, target: Option<PathBuf>) -> Task<Message
     else {
         return Task::none();
     };
+    let file = app.admit_picked_file(&target);
+    let target = target.into_path();
     Task::perform(
         async move {
-            let written = target.clone();
-            // ast-grep-ignore: no-raw-blocking-spawn (save_stored_report does file IO itself; census edit rule)
-            let saved = tokio::task::spawn_blocking(move || save_stored_report(&dir, &written))
-                .await
-                .unwrap_or_else(|e| Err(e.to_string()));
+            let saved = crate::io_ports::worker::run_job(move || {
+                readable_report(&dir).and_then(|report| file.write(&report))
+            })
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
             match saved {
                 Ok(()) => Ok(target),
                 Err(why) => Err((target, why)),
@@ -115,6 +124,19 @@ fn save_import_report(app: &mut Signex, target: Option<PathBuf>) -> Task<Message
         },
         |saved| dialog_message(ImportDialogMsg::ReportSaved(saved)),
     )
+}
+
+/// Blocking: the stored readable report of `library_dir`, whole.
+fn readable_report(library_dir: &Path) -> Result<Vec<u8>, String> {
+    use crate::app::state::untrusted_file::UntrustedRead;
+    use crate::io_ports::{LocalRegularFiles, RegularFileRead};
+    let disk: &dyn RegularFileRead = &LocalRegularFiles;
+    disk.read_capped(&library_dir.join(REPORT_MD), MAX_REPORT_BYTES)
+        .map_err(|error| match error {
+            UntrustedRead::Io(error) => error.to_string(),
+            UntrustedRead::NotARegularFile => "not a regular file".to_string(),
+            UntrustedRead::TooLarge { .. } => format!("larger than {MAX_REPORT_BYTES} bytes"),
+        })
 }
 
 fn import_report_saved(

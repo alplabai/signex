@@ -14,7 +14,7 @@ impl Signex {
         &mut self,
         idx: usize,
         outcome: Result<RestoreJobDocument, RestoreFailure>,
-        restored_bytes: Option<crate::persist::SharedBytes>,
+        restored_bytes: Option<crate::app::state::CommitBytes>,
         commit: bool,
     ) -> (Task<Message>, bool, bool) {
         apply_reloaded_reporting(self, idx, outcome, restored_bytes, commit)
@@ -25,7 +25,7 @@ fn apply_reloaded_reporting(
     app: &mut Signex,
     idx: usize,
     outcome: Result<RestoreJobDocument, RestoreFailure>,
-    restored_bytes: Option<crate::persist::SharedBytes>,
+    restored_bytes: Option<crate::app::state::CommitBytes>,
     commit: bool,
 ) -> (Task<Message>, bool, bool) {
     let path = app.document_state.tabs.get(idx).map(|tab| tab.path.clone());

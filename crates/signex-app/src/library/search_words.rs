@@ -80,6 +80,16 @@ impl SearchQuery {
         &self.words
     }
 
+    /// When the last word is a value (`100nF`, `4k7`; not a bare number):
+    /// the words before it and that word.
+    pub(crate) fn value_tail(&self) -> Option<(Self, &QueryWord)> {
+        let (last, before) = self.words.split_last()?;
+        matches!(last.kind, WordKind::Value(_)).then(|| {
+            let words = before.to_vec();
+            (Self { words }, last)
+        })
+    }
+
     /// The bare-number words, for the match summary.
     pub(crate) fn bare_numbers(&self) -> impl Iterator<Item = (&str, f64)> {
         self.words.iter().filter_map(|w| match w.kind {
@@ -111,6 +121,15 @@ impl ValueWord {
     pub(crate) fn equals(&self, q: &Quantity) -> bool {
         self.same_unit(q) && approx_equal(q.base(), self.base)
     }
+
+    /// Whether `other` is this value: a unit on both must agree.
+    pub(crate) fn same_value(&self, other: &ValueWord) -> bool {
+        let units_agree = match (&self.unit, &other.unit) {
+            (Some(a), Some(b)) => a == b,
+            _ => true,
+        };
+        units_agree && approx_equal(other.base, self.base)
+    }
 }
 
 /// What a part offers the search, built once per data change.
@@ -124,6 +143,10 @@ pub(crate) struct SearchKeys {
     written: String,
     /// Measurement parameters as base-unit quantities.
     measurements: Vec<Quantity>,
+    /// The category (`ComponentRow::class`), folded, read with its `_` as
+    /// spaces and as written: `regulator switching\nregulator_switching`.
+    /// Only `search_parts` reads it, after the other keys (#4055).
+    category: String,
 }
 
 impl SearchKeys {
@@ -134,7 +157,10 @@ impl SearchKeys {
             row.primary_mpn.manufacturer.as_str(),
         ]
         .join("\n");
+        let class = row.class.as_str();
+        let category = format!("{}\n{class}", class.replace('_', " "));
         Self {
+            category: i18n.fold_for_search(&category),
             names: i18n.fold_for_search(&written_names),
             description: i18n.fold_for_search(&row.description),
             written: format!("{written_names}\n{}", row.description),
@@ -161,6 +187,12 @@ impl SearchKeys {
                 self.names.contains(&word.folded) || self.description.contains(&word.folded)
             }
         }
+    }
+
+    /// Whether the part's category holds the text word `word` (a value or a
+    /// bare number never matches a category).
+    pub(crate) fn matches_category(&self, word: &QueryWord) -> bool {
+        matches!(word.kind, WordKind::Text) && self.category.contains(&word.folded)
     }
 
     /// The measurements that display `number` in their own prefix.

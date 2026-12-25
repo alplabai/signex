@@ -239,7 +239,7 @@ pub enum NotebookMsg {
     /// The save dialog closed (`None`: cancelled).
     TimelineExportChosen {
         project_id: ProjectId,
-        path: Option<PathBuf>,
+        path: Option<crate::io_ports::SavePick>,
     },
     /// Mark still valid on the stale card of the attachment `file` (its
     /// path inside `notebook/attachments/`) written in the notebook file

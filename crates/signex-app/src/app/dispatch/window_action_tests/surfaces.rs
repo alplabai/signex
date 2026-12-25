@@ -9,6 +9,7 @@ use crate::app::path_ops::settle_task;
 use crate::app::{ContextMenuMsg, ProjectMsg};
 use crate::find_replace::FindReplaceMsg;
 use crate::keymap::AppCommandId;
+use crate::test_scope::TestScope;
 
 pub(super) fn command(
     app: &mut Signex,
@@ -560,7 +561,8 @@ fn load_window_history(f: &mut Fixture) {
 
 #[test]
 fn a_restore_click_in_a_window_acts_on_the_windows_file_only() {
-    let _ = crate::diagnostics::init_logging();
+    // Only this thread's lines: another test's refusal is not this one's.
+    let scope = TestScope::begin();
     let mut f = fixture();
     let task = f.app.finish_update();
     settle_task(&mut f.app, task);
@@ -594,8 +596,8 @@ fn a_restore_click_in_a_window_acts_on_the_windows_file_only() {
     let sent = dock_restore(&f, click());
     let task = f.app.update(sent);
     settle_task(&mut f.app, task);
-    assert!(said("b.snxsch does not belong to an open project"));
-    assert!(!said("a.snxsch does not belong to an open project"));
+    assert!(scope.said("b.snxsch does not belong to an open project"));
+    assert!(!scope.said("a.snxsch does not belong to an open project"));
     assert_eq!(f.app.document_state.active_path, Some(f.main_path.clone()));
 }
 
@@ -635,7 +637,7 @@ fn a_window_restore_cancel_clears_the_windows_confirmation_only() {
 
 #[test]
 fn a_restore_click_on_a_list_the_window_has_not_loaded_is_refused() {
-    let _ = crate::diagnostics::init_logging();
+    let scope = TestScope::begin();
     let dir = tempfile::tempdir().unwrap();
     let (app, _boot) = Signex::new();
     let mut f = fixture_in(app, dir.path());
@@ -666,13 +668,13 @@ fn a_restore_click_on_a_list_the_window_has_not_loaded_is_refused() {
     let task = f.app.update(sent);
     settle_task(&mut f.app, task);
     assert!(
-        said(&format!(
+        scope.said(&format!(
             "The history of {} is not loaded",
             f.window_path.display()
         )),
         "the click was not refused"
     );
-    assert!(!said(&format!(
+    assert!(!scope.said(&format!(
         "{} does not belong to an open project",
         f.window_path.display()
     )));
@@ -700,7 +702,7 @@ fn a_window_without_any_history_state_refuses_a_restore_click() {
 
 #[test]
 fn a_restore_whose_list_was_issued_for_another_file_is_refused_on_main_too() {
-    let _ = crate::diagnostics::init_logging();
+    let scope = TestScope::begin();
     let dir = tempfile::tempdir().unwrap();
     let (app, _boot) = Signex::new();
     let mut f = fixture_in(app, dir.path());
@@ -712,11 +714,11 @@ fn a_restore_whose_list_was_issued_for_another_file_is_refused_on_main_too() {
     ));
     let task = f.app.update(click);
     settle_task(&mut f.app, task);
-    assert!(said(&format!(
+    assert!(scope.said(&format!(
         "The history of {} is not loaded",
         f.main_path.display()
     )));
-    assert!(!said(&format!(
+    assert!(!scope.said(&format!(
         "{} does not belong to an open project",
         f.main_path.display()
     )));
@@ -729,11 +731,55 @@ fn a_restore_whose_list_was_issued_for_another_file_is_refused_on_main_too() {
     ));
     let task = f.app.update(click);
     settle_task(&mut f.app, task);
-    assert!(!said(&format!(
+    assert!(!scope.said(&format!(
         "{} does not belong to an open project",
         f.main_path.display()
     )));
     assert_eq!(f.app.document_state.active_path, Some(f.main_path.clone()));
+}
+
+/// Proof for the checks above that a file "does not belong to an open
+/// project": that refusal is logged on the test's own thread (the restore
+/// click's `update`), so the scope sees it when main's restore gets there.
+#[test]
+fn a_restore_of_mains_file_outside_a_project_is_seen_by_the_scope_plant() {
+    let scope = TestScope::begin();
+    let dir = tempfile::tempdir().unwrap();
+    let (app, _boot) = Signex::new();
+    let mut f = fixture_in(app, dir.path());
+    f.app.document_view.history.active_path = Some(f.main_path.clone());
+    f.app.document_view.history.mode = HistoryRenderMode::Ready;
+    let click = Message::Dock(crate::dock::DockMessage::Panel(
+        crate::panels::PanelMsg::HistoryRestoreClicked { sha: "abc".into() },
+    ));
+    let task = f.app.update(click);
+    settle_task(&mut f.app, task);
+    assert!(scope.said("a.snxsch does not belong to an open project"));
+    assert!(scope.said(&format!(
+        "{} does not belong to an open project",
+        f.main_path.display()
+    )));
+}
+
+/// Proof for the check that a loaded list is "not loaded": that refusal is
+/// logged on the test's own thread too, so the scope sees it.
+#[test]
+fn a_restore_on_a_window_with_no_history_is_seen_by_the_scope_plant() {
+    let scope = TestScope::begin();
+    let dir = tempfile::tempdir().unwrap();
+    let (app, _boot) = Signex::new();
+    let mut f = fixture_in(app, dir.path());
+    f.app.document_view.window_history.remove(&f.window);
+    let sent = dock_restore(
+        &f,
+        crate::panels::PanelMsg::HistoryRestoreClicked { sha: "abc".into() },
+    );
+    let task = f.app.update(sent);
+    settle_task(&mut f.app, task);
+    assert!(scope.said(&format!(
+        "The history of {} is not loaded",
+        f.window_path.display()
+    )));
 }
 
 #[test]
@@ -851,7 +897,7 @@ fn entry(sha: &str) -> signex_widgets::HistoryEntry {
 
 #[test]
 fn a_pcb_window_has_its_own_history_and_restores_the_pcb_file() {
-    let _ = crate::diagnostics::init_logging();
+    let scope = TestScope::begin();
     let dir = tempfile::tempdir().unwrap();
     let (app, _boot) = Signex::new();
     let mut f = fixture_in(app, dir.path());
@@ -872,11 +918,11 @@ fn a_pcb_window_has_its_own_history_and_restores_the_pcb_file() {
     let task = f.app.update(sent);
     settle_task(&mut f.app, task);
 
-    assert!(said(&format!(
+    assert!(scope.said(&format!(
         "{} does not belong to an open project",
         f.window_path.display()
     )));
-    assert!(!said(&format!(
+    assert!(!scope.said(&format!(
         "{} does not belong to an open project",
         f.main_path.display()
     )));
@@ -1057,7 +1103,7 @@ fn find_next_from_the_palette_takes_a_window_owned_sheet_find_over_like_f3() {
 
 #[test]
 fn a_restore_after_a_real_history_load_for_a_window_passes_the_guard() {
-    let _ = crate::diagnostics::init_logging();
+    let scope = TestScope::begin();
     let dir = tempfile::tempdir().unwrap();
     let (app, _boot) = Signex::new();
     let mut f = fixture_in(app, dir.path());
@@ -1078,13 +1124,13 @@ fn a_restore_after_a_real_history_load_for_a_window_passes_the_guard() {
     let task = f.app.update(sent);
     settle_task(&mut f.app, task);
     assert!(
-        !said(&format!(
+        !scope.said(&format!(
             "The history of {} is not loaded",
             f.window_path.display()
         )),
         "the guard refused a click on a loaded list"
     );
-    assert!(said(&format!(
+    assert!(scope.said(&format!(
         "{} does not belong to an open project",
         f.window_path.display()
     )));

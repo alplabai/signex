@@ -33,6 +33,7 @@ fn send(app: &mut Signex, path: &Path, event: TabEvent) {
 /// The project of `project_app` with a new diagram open in its tab.
 fn with_diagram(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
     let mut app = project_app(dir);
+    crate::test_adapter::saves_to_disk(&mut app);
     app.document_state.active_project = Some(app.document_state.projects[0].id);
     let _ = app.update(Message::from(BlockDiagramMsg::NewRequested));
     let path = dir.path().join("ProjectA.snxblk");
@@ -119,6 +120,27 @@ fn the_view_switch_reads_and_draws_the_projects_power_tree() {
     assert!(texts(&app, &path).iter().any(|t| t == "Add Block"));
 }
 
+/// Mockup row 171 (#3479 T11): Re-sync leads with its refresh glyph and the
+/// SVG and PDF… exports with the download glyph, so each label starts at
+/// least a glyph in from the face around it.
+#[test]
+fn resync_and_the_exports_lead_with_their_glyphs() {
+    use crate::layout_probe::{find as find_text, frame_around, lay_out_frames};
+    let dir = tempfile::tempdir().unwrap();
+    let (app, path) = with_diagram(&dir);
+    let laid = lay_out_texts(app.view_block_diagram_tab(path.clone()), WINDOW);
+    let frames = lay_out_frames(app.view_block_diagram_tab(path.clone()), WINDOW);
+    for label in ["Re-sync", "SVG", "PDF…"] {
+        let words = find_text(&laid, label).bounds;
+        let face = frame_around(&frames, words);
+        assert!(
+            words.x - face.x >= crate::kit::metrics::BUTTON_GLYPH,
+            "{label} starts {} in from its face",
+            words.x - face.x
+        );
+    }
+}
+
 #[test]
 fn resync_on_the_toolbar_sends_the_tabs_regenerate() {
     let dir = tempfile::tempdir().unwrap();
@@ -146,6 +168,7 @@ fn resync_on_the_toolbar_sends_the_tabs_regenerate() {
 fn the_export_popover_runs_export_block_diagram_with_its_settings() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = with_diagram(&dir);
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     send(&mut app, &path, TabEvent::AddBlockPressed);
     send(&mut app, &path, TabEvent::SavePressed);
 

@@ -50,10 +50,10 @@ fn dispatch_pcb_message(app: &mut Signex, message: PcbMsg) -> Task<Message> {
             result,
             ticket,
         } => {
-            app.handle_board_work_done(key, job, result);
+            let answered = app.handle_board_work_done(key, job, result);
             // Landed: the job no longer needs its slot held.
             drop(ticket);
-            Task::none()
+            answered
         }
         PcbMsg::DrcViolationPicked(index) => {
             app.handle_pcb_drc_violation_picked(index);

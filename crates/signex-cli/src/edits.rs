@@ -89,11 +89,24 @@ pub fn named_document_paths(
 /// compared by full resolved path (`path`, as the app holds the sheet): the
 /// answer never lists a sheet outside the run's folders, whatever the app says,
 /// and a same-named file in another folder is not one the call named. Fail
-/// closed: an entry with no `path`, or none named, is dropped.
+/// closed: an entry with no `path`, or none named, is dropped. The same
+/// holds for the other sheets each edit of `edit_steps` lists (#4132).
 pub(crate) fn scrub_sheets(data: &mut Value, named: &[PathBuf]) {
+    if let Some(Value::Array(steps)) = data.get_mut("edit_steps") {
+        for step in steps {
+            if let Some(Value::Array(sheets)) = step.get_mut("sheets") {
+                keep_named(sheets, named);
+            }
+        }
+    }
     let Some(Value::Array(sheets)) = data.get_mut("sheets") else {
         return;
     };
+    keep_named(sheets, named);
+}
+
+/// Keep the entries of `sheets` whose `path` is one of `named`.
+fn keep_named(sheets: &mut Vec<Value>, named: &[PathBuf]) {
     sheets.retain(|entry| {
         entry["path"]
             .as_str()

@@ -3,7 +3,8 @@
 //! and the list of every pair a project defines (#2952). A pair is defined by
 //! a Differential Pair directive (or a Net Parameters directive naming a
 //! diff-pair class, `diff_pair_classes.rs`), or by name alone: two nets
-//! `X_P` / `X_N`, `XDP` / `XDN` or `X+` / `X-` on one sheet. Design note:
+//! `X_P` / `X_N`, `XDP` / `XDN`, `XDP` / `XDM` or `X+` / `X-` on one sheet.
+//! Design note:
 //! `docs/SCHEMATIC_DIRECTIVES.md`, "Differential pairs".
 
 use std::collections::{HashMap, HashSet};
@@ -11,8 +12,8 @@ use std::collections::{HashMap, HashSet};
 use signex_types::diff_pair_class::DiffPairClass;
 use signex_types::net::Netlist;
 use signex_types::schematic::{
-    DIFF_PAIR_SUFFIX_PAIRS, DiffPairHalves, Point, SchDirective, SchematicSheet, diff_pair_halves,
-    join_key_or_self,
+    DIFF_PAIR_SUFFIX_PAIRS, DiffPairHalves, Point, SchDirective, SchematicSheet,
+    diff_pair_candidates, join_key_or_self,
 };
 use uuid::Uuid;
 
@@ -21,8 +22,12 @@ use uuid::Uuid;
 pub struct LonePairMember {
     /// The half that is on the sheet.
     pub net: String,
-    /// The partner's name, which no net of the sheet has.
+    /// The partner's name, which no net of the sheet has: the first of
+    /// `partners`.
     pub partner: String,
+    /// Every name the partner may have, none on the sheet: `USB_DN` and
+    /// `USB_DM` for `USB_DP`, one name for any other half.
+    pub partners: Vec<String>,
     /// The pair's name: the shared base of its nets (`USB_D`).
     pub pair: String,
     /// The directive that marks the pair, and where it sits; `None` when
@@ -32,14 +37,24 @@ pub struct LonePairMember {
     pub label: Option<(Uuid, Point)>,
 }
 
-/// The pair `name` is a positive half of, by name: `USB_D_P`, `USB_DP` or
-/// `CLK+`. A negative half alone (`RESET_N`, `PWRDN`) names an active-low
-/// signal far more often than a pair, so it is a member only when a
-/// directive says so.
-fn positive_half(name: &str) -> Option<DiffPairHalves> {
+/// The pairs `name` is a positive half of, by name: `USB_D_P`, `USB_DP` or
+/// `CLK+`; `USB_DP` is the positive of both `USB_DN` and `USB_DM`. A
+/// negative half alone (`RESET_N`, `PWRDN`) names an active-low signal far
+/// more often than a pair, so it is a member only when a directive says so.
+fn positive_halves(name: &str) -> Vec<DiffPairHalves> {
     // Read from the join key (#3682): " USB_P" is the half USB_P.
     let key = join_key_or_self(name);
-    diff_pair_halves(key, true).filter(|halves| halves.positive == key)
+    let mut out = diff_pair_candidates(key, true);
+    out.retain(|halves| halves.positive == key);
+    out
+}
+
+/// Every name the partner of the half `key` may have, in style order:
+/// `USB_DN` and `USB_DM` for `USB_DP`, `USB_DP` for `USB_DM`.
+fn partner_names(key: &str) -> Vec<String> {
+    (diff_pair_candidates(key, true).iter())
+        .map(|halves| halves.partner_of(key).to_string())
+        .collect()
 }
 
 /// Whether anything on `sheet` can make a pair: a pair directive, or a label
@@ -83,18 +98,13 @@ pub fn lone_pair_members(sheet: &SchematicSheet) -> Vec<LonePairMember> {
             (Some(net), None) | (None, Some(net)) => net,
             _ => continue,
         };
-        let key = join_key_or_self(&present);
-        let Some(halves) = diff_pair_halves(key, true) else {
+        let partners = partner_names(join_key_or_self(&present));
+        let Some(partner) = partners.first().cloned() else {
             continue;
         };
         if out.iter().any(|m| m.net == present) {
             continue;
         }
-        let partner = if halves.positive == key {
-            halves.negative
-        } else {
-            halves.positive
-        };
         let directive = sheet
             .directives
             .iter()
@@ -104,6 +114,7 @@ pub fn lone_pair_members(sheet: &SchematicSheet) -> Vec<LonePairMember> {
         out.push(LonePairMember {
             net: present,
             partner,
+            partners,
             pair: pair.name,
             directive,
             label,
@@ -114,19 +125,22 @@ pub fn lone_pair_members(sheet: &SchematicSheet) -> Vec<LonePairMember> {
         .collect();
     let powers = crate::directives::power_names(sheet);
     for net in &netlist.nets {
-        let Some(halves) = positive_half(&net.name) else {
+        let halves = positive_halves(&net.name);
+        let Some(first) = halves.first() else {
             continue;
         };
+        // Any present candidate is its partner: USB_DP with USB_DM is a pair.
         let skipped = out.iter().any(|m| m.net == net.name)
-            || names.contains(halves.negative.as_str())
+            || halves.iter().any(|h| names.contains(h.negative.as_str()))
             || powers.contains(net.name.as_str());
         if skipped {
             continue;
         }
         out.push(LonePairMember {
             net: net.name.clone(),
-            partner: halves.negative,
-            pair: halves.name,
+            partner: first.negative.clone(),
+            partners: halves.iter().map(|h| h.negative.clone()).collect(),
+            pair: first.name.clone(),
             directive: None,
             label: naming_label(sheet, &net.name),
         });
@@ -212,10 +226,12 @@ fn named_pairs(netlist: &Netlist, file: &str) -> Vec<ListedPair> {
     let mut out: Vec<ListedPair> = netlist
         .nets
         .iter()
-        .filter_map(|net| Some((net, positive_half(&net.name)?)))
-        .filter_map(|(net, halves)| {
-            let negative = shown.get(halves.negative.as_str())?;
-            Some((net.name.clone(), negative.to_string(), halves.name))
+        .filter_map(|net| {
+            // The first candidate whose negative is on the sheet.
+            positive_halves(&net.name).into_iter().find_map(|halves| {
+                let negative = shown.get(halves.negative.as_str())?;
+                Some((net.name.clone(), negative.to_string(), halves.name))
+            })
         })
         .map(|(positive, negative, name)| ListedPair {
             name,

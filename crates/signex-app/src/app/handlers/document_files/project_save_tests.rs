@@ -5,9 +5,10 @@
 use signex_i18n::RenderTranslatable;
 use std::path::{Path, PathBuf};
 
+use crate::app::handlers::document_files::PortSaveMsg;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::ProjectId;
-use crate::app::{Message, ProjectCloseChoice, ProjectMsg, Signex};
+use crate::app::{FileMsg, Message, ProjectCloseChoice, ProjectMsg, Signex};
 use crate::library::commands::PendingLibrarySpec;
 use crate::persist::run_task::outputs;
 
@@ -36,6 +37,7 @@ fn fixture(dir: &Path) -> Fx {
         },
     );
     app.document_state.mark_document_dirty(&prj);
+    crate::test_adapter::saves_to_disk(&mut app);
     Fx {
         app,
         id,
@@ -63,6 +65,14 @@ fn dir_needle(dir: &Path) -> String {
         .expect("dir name")
         .to_string_lossy()
         .into_owned()
+}
+
+/// Whether `message` is the end of a project file's write.
+fn is_project_end(message: &Message) -> bool {
+    let Message::File(FileMsg::PortSave(ended)) = message else {
+        return false;
+    };
+    matches!(ended, PortSaveMsg::ProjectEnded { .. })
 }
 
 fn is_dirty(fx: &Fx) -> bool {
@@ -246,10 +256,7 @@ fn a_save_while_one_is_running_queues_one_follow_up_and_never_a_second_writer() 
     let follow_up = deliver(&mut fx.app, done);
 
     let messages = outputs(follow_up);
-    let writes = messages
-        .iter()
-        .filter(|m| matches!(m, Message::Project(ProjectMsg::FileSaved(_))))
-        .count();
+    let writes = messages.iter().filter(|m| is_project_end(m)).count();
     assert_eq!(writes, 1, "exactly one follow-up write");
     for message in messages {
         drop(deliver(&mut fx.app, message));
@@ -299,7 +306,7 @@ fn quit_save_all_waits_for_the_project_write() {
     let messages = outputs(task);
     let saved = messages
         .iter()
-        .position(|m| matches!(m, Message::Project(ProjectMsg::FileSaved(_))))
+        .position(is_project_end)
         .expect("the project write completes inside the Save All task");
     let settled = messages
         .iter()
@@ -316,9 +323,9 @@ fn quit_save_all_waits_for_the_project_write() {
 }
 
 /// A Save All issued while a project write is still running does not decide
-/// the quit on that write: it keeps Signex open and says why.
+/// the quit before that write ended: its own save waits behind it.
 #[test]
-fn quit_save_all_with_a_write_in_flight_stays_open() {
+fn quit_save_all_waits_for_a_write_in_flight() {
     let tmp = tempfile::tempdir().unwrap();
     let mut fx = fixture(tmp.path());
     let running = fx.app.begin_project_save(fx.id).expect("planned");
@@ -327,11 +334,15 @@ fn quit_save_all_with_a_write_in_flight_stays_open() {
     for message in outputs(task) {
         drop(deliver(&mut fx.app, message));
     }
-    assert!(fx.app.document_view.error_notice.is_some(), "stays open");
+    let parked = |fx: &Fx| fx.app.document_state.parked_save_all_settles.len();
+    assert_eq!(parked(&fx), 1, "stays open while the write runs");
     assert!(is_dirty(&fx));
 
-    drop(deliver(&mut fx.app, run(running)));
+    let landed = deliver(&mut fx.app, run(running));
+    crate::app::path_ops::settle_task(&mut fx.app, landed);
     assert!(!is_dirty(&fx), "the running write still lands");
+    assert_eq!(parked(&fx), 0, "the quit goes on after it");
+    assert!(fx.app.document_view.error_notice.is_none());
 }
 
 /// A pending library `New` of `fx`, created on disk the way a worker that
@@ -387,7 +398,7 @@ fn an_edit_reverted_while_a_save_is_queued_ends_clean_with_no_extra_write() {
 
     let writes = outputs(follow_up)
         .iter()
-        .filter(|m| matches!(m, Message::Project(ProjectMsg::FileSaved(_))))
+        .filter(|m| is_project_end(m))
         .count();
     assert_eq!(writes, 0, "memory already equals what was written");
     assert!(!is_dirty(&fx));
@@ -417,17 +428,19 @@ fn the_save_commit_records_the_written_bytes_not_a_later_edit_of_the_file() {
     let mut fx = fixture(tmp.path());
     fx.app.document_state.projects[0].pending_libraries.clear();
     commit_revision(tmp.path(), &fx.prj, "{}");
+    crate::test_adapter::saves_to_disk(&mut fx.app);
     fx.app.document_state.projects[0].data.enable_git = true;
     fx.app.document_state.projects[0].data.description = Some("saved".into());
     fx.app.document_state.mark_document_dirty(&fx.prj);
     let task = fx.app.begin_project_save(fx.id).expect("planned");
 
     // Not `update`: it would drain the commit queue before we look at it.
-    let Message::Project(ProjectMsg::FileSaved(done)) = run(task) else {
+    let Message::File(FileMsg::PortSave(PortSaveMsg::ProjectEnded { end, asked_by })) = run(task)
+    else {
         panic!("a save completion");
     };
-    let written = done.bytes.clone();
-    drop(fx.app.handle_project_file_saved(*done));
+    let written = end.done.bytes.clone();
+    drop((fx.app).dispatch_port_save(PortSaveMsg::ProjectEnded { end, asked_by }));
     assert_eq!(fx.app.document_state.pending_git_commits.len(), 1);
 
     std::fs::write(&fx.prj, b"someone else's edit").unwrap();
@@ -448,17 +461,19 @@ fn an_agents_project_save_queues_the_commit_the_persons_save_does() {
     let mut fx = fixture(tmp.path());
     fx.app.document_state.projects[0].pending_libraries.clear();
     commit_revision(tmp.path(), &fx.prj, "{}");
+    crate::test_adapter::saves_to_disk(&mut fx.app);
     fx.app.document_state.projects[0].data.enable_git = true;
     fx.app.document_state.projects[0].data.description = Some("saved".into());
     fx.app.document_state.mark_document_dirty(&fx.prj);
     // What `save_document` runs for a project file.
     let task = fx.app.begin_document_path_save(&fx.prj).expect("planned");
 
-    let Message::Project(ProjectMsg::FileSaved(done)) = run(task) else {
+    let Message::File(FileMsg::PortSave(PortSaveMsg::ProjectEnded { end, asked_by })) = run(task)
+    else {
         panic!("a save completion");
     };
-    let written = done.bytes.clone();
-    drop(fx.app.handle_project_file_saved(*done));
+    let written = end.done.bytes.clone();
+    drop((fx.app).dispatch_port_save(PortSaveMsg::ProjectEnded { end, asked_by }));
     assert_eq!(fx.app.document_state.pending_git_commits.len(), 1);
     let commits = fx.app.drain_pending_git_commits();
     run_task(&mut fx.app, commits);

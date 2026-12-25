@@ -3,8 +3,9 @@
 //! gets the PDF Export PDF writes for that sheet's pages, with the pages,
 //! layers, variant, watermark and links the operands ask for (the page,
 //! layer and variant rules are in `pdf_command`). The options start where
-//! the dialog starts and the file goes through the dialog's completion path,
-//! so both surfaces write the same PDF. Rules: docs/PDF_EXPORT.md.
+//! the dialog starts and the pages come from the dialog's own `pdf_job`, so
+//! both surfaces write the same PDF; the command is answered once the file
+//! is written. Rules: docs/PDF_EXPORT.md.
 
 use std::path::{Path, PathBuf};
 
@@ -14,9 +15,12 @@ use signex_i18n::{Translatable, ids};
 use signex_output::{ExportContext, PageSize, PdfLayer, PdfOptions, Watermark, WatermarkPages};
 use signex_types::schematic::{SheetOrientation, SheetSize};
 
+use super::command_file::settling;
 use super::pdf_command::{layers_operand, page_range_operand};
+use super::write::WriteRule;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
+use crate::app::notebook_project::{because, protected_target, target_extension};
 use crate::app::state::{
     PageKey, PdfExportRequest, WatermarkDraft, WatermarkPreset, colour_hex, parse_watermark_angle,
     parse_watermark_opacity,
@@ -291,10 +295,11 @@ fn table_link_answer(ctx: &ExportContext, options: &PdfOptions) -> (Vec<Value>, 
     (page_files, table_links)
 }
 
-/// `export_schematic_pdf document=<sheet> path=<file> [options]`: the pages
+/// `export_schematic_pdf document=<sheet> path=<file.pdf> [options]`: the pages
 /// `pages` names (every page of the sheet's project when left out), as Export
 /// PDF opens on it, built and written off the UI thread; the answer says what
-/// is written where.
+/// is written where. Refused when no export writes `path`
+/// ([`protected_target`]) or it is not a `.pdf` file.
 pub(crate) fn export_schematic_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
     let source = match app.named_export_sheet(args) {
         Ok(source) => source,
@@ -304,6 +309,12 @@ pub(crate) fn export_schematic_pdf(app: &mut Signex, args: &CommandArgs) -> Ran 
         return refused(Translatable::new(ids::PDF_PREVIEW_COMMAND_NEEDS_PATH));
     };
     let path = PathBuf::from(path);
+    if let Err(reason) = protected_target(&path).and_then(|()| target_extension(&path, &["pdf"])) {
+        return refused(reason);
+    }
+    if let Err(why) = app.refuse_while_project_moves(&path, "export to") {
+        return refused(because(why.to_string()));
+    }
     // A Properties field still being typed on a sheet of the scope prints
     // as typed, as Export PDF in the dialog commits it (#2663).
     app.commit_drafts_in_scope_of(Some(&source));
@@ -363,14 +374,23 @@ pub(crate) fn export_schematic_pdf(app: &mut Signex, args: &CommandArgs) -> Ran 
         "table_links": table_links,
     });
     // The tab's descended placement picks the page `pages=current` prints.
-    let request = Box::new(PdfExportRequest {
+    let request = PdfExportRequest {
         descended_placement: app.document_view.tab_placements.get(&source).cloned(),
-        source,
+        source: source.clone(),
         options,
         files,
-    });
-    let task = app.handle_export_pdf_finished(request, Ok(path));
-    (CommandOutcome::Answered(answer), task)
+    };
+    let job = match super::pdf_netlist::pdf_job(app, request) {
+        Ok(job) => job,
+        Err(reason) => return refused(reason),
+    };
+    let rule = WriteRule {
+        confine: app.agent_write_root(&source),
+        replace: true,
+    };
+    let (owed, outcome) = app.owe_export("export_schematic_pdf", args, &source, answer);
+    let task = app.export_command_pdf(owed.waiting(), job, path, rule);
+    (outcome, settling(task, owed))
 }
 
 #[cfg(test)]

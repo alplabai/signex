@@ -50,6 +50,7 @@ fn restore_preferences_page_defaults(app: &mut Signex, page: PrefNav) {
                 crate::fonts::read_autosave_enabled_pref_from(None);
             ui.preferences_draft_agent_connections_enabled =
                 crate::fonts::read_agent_connections_pref_from(None);
+            ui.preferences_pages.check_cores.draft = crate::fonts::read_check_cores_pref_from(None);
         }
         PrefNav::Annotation => {
             app.ui_state.preferences_draft_annotate_undo =
@@ -113,6 +114,8 @@ fn restore_appearance_defaults(app: &mut Signex) {
         crate::ui_scale::scale_to_percent(crate::ui_scale::parse_ui_scale(None).scale);
     // `parse_ui_scale(None)` is the reader's no-file answer, as for the
     // rest; `read_ui_scale_pref_from` only adds a log line on top.
+    ui.preferences_draft_text_size_px = crate::text_size::parse_text_size(None).px;
+    ui.sync_text_scale();
     ui.preferences_draft_wheel_mode = f::read_wheel_mode_pref_from(None);
     ui.preferences_draft_layer_switcher = f::read_layer_switcher_pref_from(None);
     ui.preferences_draft_selected_segment = f::read_selected_segment_pref_from(None);

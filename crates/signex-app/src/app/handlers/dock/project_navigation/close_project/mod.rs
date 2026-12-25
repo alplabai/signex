@@ -7,11 +7,17 @@ use crate::app::state::ProjectId;
 use crate::app::state::scope::{CaseFold, ReachSets, path_key_with};
 use crate::app::state::sheet_refs::{SheetRefs, StaleRefs};
 use crate::app::state::volume_case::directory_ignores_case;
+use crate::extension::close_check::{self, CloseTarget};
 use signex_i18n::RenderTranslatable;
 
 mod confirm;
+#[cfg(test)]
+mod deferred_tests;
 mod quit;
 mod save;
+mod unreviewed;
+#[cfg(test)]
+mod unreviewed_tests;
 
 impl Signex {
     /// Commit the pending drafts (title-block fields, sheet variables, typed
@@ -187,6 +193,16 @@ fn close_project_at(app: &mut Signex, tree_path: &[usize], run_auto: bool) -> Ta
     let Some(project_id) = app.document_state.projects.get(project_idx).map(|p| p.id) else {
         return Task::none();
     };
+    // A close waiting for its extensions' answers goes on by itself: a
+    // second request neither runs the before-close jobs again nor asks
+    // again (#4149).
+    if close_check::is_waiting(app, CloseTarget::Project(project_id)) {
+        return Task::none();
+    }
+    // A new close asks the extensions afresh (#3897).
+    if run_auto {
+        close_check::forget(app, CloseTarget::Project(project_id));
+    }
     if let Err(refusal) = app.refuse_project_while_delete_pending(project_id, "closed") {
         crate::diagnostics::log_warning(refusal.to_string());
         app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
@@ -278,6 +294,11 @@ fn handle_close_refs_resolved(
     {
         return app.spawn_close_refs_resolve(project_id);
     }
+    // The extensions' answers still owed are waited for first (#4149); the
+    // close reads its references again when they arrive.
+    if let Some(wait) = close_check::wait_for_answers(app, CloseTarget::Project(project_id)) {
+        return wait;
+    }
     let Some(project) = app.document_state.projects.get(project_idx) else {
         return Task::none();
     };
@@ -294,6 +315,10 @@ fn handle_close_refs_resolved(
     if let Some(line) = scan.warning(&project_name) {
         crate::diagnostics::log_warning(line);
         app.refresh_panel_ctx();
+    }
+    // An extension holding unreviewed work asks first, in this prompt (#3897).
+    if close_check::hold_for_unreviewed_work(app, CloseTarget::Project(project_id)) {
+        return unreviewed::open_close_prompt(app, project_id, project_name, scan, sheet_refs);
     }
 
     if !scan.mine.is_empty() || !scan.mine_rows.is_empty() {
@@ -484,7 +509,11 @@ fn execute_close_project(
     app.document_state.note_documents_changed();
     app.cancel_replace_job("the project was closed");
     app.forget_switch_requests_of(target_id);
+    let folder =
+        (app.document_state.project_by_id(target_id)).map(|project| project.dir().to_path_buf());
     app.document_state.projects.retain(|p| p.id != target_id);
+    // Its store root goes with it: no later job reaches the folder.
+    tasks.push(app.release_closed_project(target_id, folder));
     app.handle_installed_fonts_scanned();
     let projects = &app.document_state.projects;
     app.library.forget_missing_libraries_of(target_id, |path| {

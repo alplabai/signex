@@ -678,6 +678,9 @@ pub enum SelectedKind {
     SymbolRefField,
     /// Symbol value field ("100n", "10k", …). UUID = symbol UUID.
     SymbolValField,
+    /// A part parameter's own text (#4070). UUID = the text's own id
+    /// (`SymbolFieldText::uuid`), not the part's; see `field_text_by_id`.
+    SymbolParamField,
     /// A signal harness connector (#1280, `SheetHarness::connectors`).
     HarnessConnector,
     /// One entry of a harness connector. UUID = the entry's uuid.

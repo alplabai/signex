@@ -23,7 +23,8 @@ use signex_output::view_raster::{MAX_VIEW_EDGE_PX, ViewRect, check_size, image_b
 use signex_renderer::pcb::{PcbSnapshot, still_scene};
 use signex_renderer::scene_svg::{SceneSvgOptions, scene_extent_mm};
 use signex_renderer::theme::ResolvedTheme;
-use signex_types::pcb::PcbBoard;
+use signex_types::pcb::{PcbBoard, Point};
+use signex_types::pcb_origin::BoardOrigin;
 use signex_types::theme::{CanvasColors, ThemeId, canvas_colors};
 
 use super::read::Region;
@@ -38,8 +39,8 @@ use crate::keymap::AppCommandId;
 use crate::schematic_runtime::{SceneOverrides, ScreenTransform, build_schematic_scene};
 
 /// The size a render has when the call names none.
-pub(super) const DEFAULT_WIDTH: u32 = 1600;
-pub(super) const DEFAULT_HEIGHT: u32 = 1200;
+pub(super) const DEFAULT_WIDTH: u32 = 1024;
+pub(super) const DEFAULT_HEIGHT: u32 = 768;
 /// The margin round a whole document, a share of its longer side, and the
 /// smallest side the drawn rectangle has, mm.
 const MARGIN: f64 = 0.03;
@@ -139,6 +140,10 @@ struct RenderJob {
     ground: [f32; 4],
     theme: Theme,
     document: Value,
+    /// A board's origin: `region` and `bounds` answer in its edit frame,
+    /// which the answer names (#4103, `docs/CLI.md`, "Board coordinates").
+    /// The job itself draws in the stored frame.
+    origin: Option<BoardOrigin>,
 }
 
 impl RenderJob {
@@ -151,21 +156,59 @@ impl RenderJob {
         let scene = self.drawing.into_scene();
         let png = scene_png(&scene, shown, self.width, self.height, self.ground)?;
         fits_reply(base64_len(png.len()), MAX_REPLY_BYTES)?;
-        Ok(json!({
+        let answered = |rect: ViewRect| match self.origin {
+            Some(origin) => rect_json(edit_rect(rect, origin)),
+            None => rect_json(rect),
+        };
+        let mut answer = json!({
             "document": self.document,
             "media_type": MEDIA_TYPE,
             "png_base64": BASE64.encode(&png),
             "width": self.width,
             "height": self.height,
             "theme": self.theme.name(),
-            "bounds": rect_json(shown),
-            "region": rect_json(self.region),
-        }))
+            "bounds": answered(shown),
+            "region": answered(self.region),
+        });
+        if self.origin.is_some() {
+            answer["frame"] = json!("edit");
+        }
+        Ok(answer)
     }
 }
 
 fn rect_json(rect: ViewRect) -> Value {
     json!({ "min": rect.min, "max": rect.max })
+}
+
+/// The stored rectangle `rect` in the edit frame from `origin`, Y up: its
+/// y corners swap on the way (#4103).
+pub(super) fn edit_rect(rect: ViewRect, origin: BoardOrigin) -> ViewRect {
+    let corner = |[x, y]: [f64; 2]| {
+        let p = origin.to_user(Point::new(x, y));
+        [p.x, p.y]
+    };
+    ViewRect::from_corners(corner(rect.min), corner(rect.max))
+}
+
+/// The edit-frame rectangle `rect` (from `origin`, Y up) in the stored
+/// frame the board is drawn in (#4103).
+pub(super) fn stored_rect(rect: ViewRect, origin: BoardOrigin) -> ViewRect {
+    let corner = |[x, y]: [f64; 2]| {
+        let p = origin.from_user(Point::new(x, y));
+        [p.x, p.y]
+    };
+    ViewRect::from_corners(corner(rect.min), corner(rect.max))
+}
+
+/// The origin of the board `entry` names; `None` for a sheet.
+fn board_origin(app: &Signex, entry: &DocumentEntry) -> Option<BoardOrigin> {
+    match &entry.key {
+        Some(DocumentKey::Pcb(path)) => {
+            (app.document_state.pcb_board(path)).map(|board| board.options.origin)
+        }
+        _ => None,
+    }
 }
 
 fn refusal(reason: Translatable) -> (CommandOutcome, Task<Message>) {
@@ -313,13 +356,14 @@ fn render_job(app: &Signex, args: &CommandArgs) -> Result<(RenderJob, PathBuf), 
         })?,
     };
     let entry = app.render_target(args)?;
+    let origin = board_origin(app, &entry);
+    // A board's `region` is in its edit frame (#4103); it is drawn stored.
     let named = match text_operand(args, "region") {
         Some(text) => {
             let region = Region::parse(text).map_err(refused_because)?;
-            Some(ViewRect::from_corners(
-                [region.min.0, region.min.1],
-                [region.max.0, region.max.1],
-            ))
+            let named =
+                ViewRect::from_corners([region.min.0, region.min.1], [region.max.0, region.max.1]);
+            Some(origin.map_or(named, |origin| stored_rect(named, origin)))
         }
         None => None,
     };
@@ -351,6 +395,7 @@ fn render_job(app: &Signex, args: &CommandArgs) -> Result<(RenderJob, PathBuf), 
         ground,
         theme,
         document: entry.to_json(),
+        origin,
     };
     Ok((job, entry.path.unwrap_or_default()))
 }

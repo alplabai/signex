@@ -13,6 +13,17 @@ pub(super) fn text_width(label: &str, size: f32) -> f32 {
 
 /// [`text_width`] in `font`.
 pub(crate) fn text_width_in(label: &str, size: f32, font: iced::Font) -> f32 {
+    text_width_shaped(label, size, font, text::Shaping::Basic)
+}
+
+/// [`text_width_in`] with `shaping`: a text input draws its value and
+/// placeholder with [`text::Shaping::Advanced`].
+pub(crate) fn text_width_shaped(
+    label: &str,
+    size: f32,
+    font: iced::Font,
+    shaping: text::Shaping,
+) -> f32 {
     // `main` loads the app's faces before any view; a test measures with
     // them too, whichever test runs first.
     #[cfg(test)]
@@ -25,7 +36,7 @@ pub(crate) fn text_width_in(label: &str, size: f32, font: iced::Font) -> f32 {
         font,
         align_x: text::Alignment::Default,
         align_y: iced::alignment::Vertical::Top,
-        shaping: text::Shaping::Basic,
+        shaping,
         wrapping: text::Wrapping::None,
         ellipsis: text::Ellipsis::None,
         hint_factor: None,

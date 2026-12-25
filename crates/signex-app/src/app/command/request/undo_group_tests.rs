@@ -168,6 +168,90 @@ fn a_board_edit_reports_its_group_and_undo_takes_the_run_back_in_one_step() {
     assert_eq!(board(&app).unwrap(), before, "one undo took the run back");
 }
 
+/// An empty board open in a tab at `path`.
+fn open_empty_board(app: &mut Signex, path: &std::path::Path) {
+    let empty: signex_types::pcb::PcbBoard =
+        serde_json::from_value(serde_json::json!({"uuid": uuid::Uuid::from_u128(1)}))
+            .expect("a board");
+    app.open_pcb_tab(path.to_path_buf(), "board".into(), empty);
+}
+
+fn outline(size: f64) -> BoardCommand {
+    BoardCommand::SetBoardOutline {
+        outline: vec![
+            Point { x: 0.0, y: 0.0 },
+            Point { x: size, y: 0.0 },
+            Point { x: size, y: size },
+        ],
+    }
+}
+
+/// #4146: a run that makes two board steps lands them in one group; one
+/// board Undo takes both back and one Redo brings both back.
+#[test]
+fn two_board_steps_of_one_run_undo_and_redo_as_one() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let board_path = dir.path().join("board.snxpcb");
+    let (mut app, _task) = Signex::new();
+    open_empty_board(&mut app, &board_path);
+    let board =
+        |app: &Signex| serde_json::to_string(app.document_state.pcb_board(&board_path).unwrap());
+    let before = board(&app).unwrap();
+
+    let watch = app.watch_run();
+    for size in [10.0, 20.0] {
+        app.execute_board_commands(&board_path, vec![outline(size)], None)
+            .expect("the board takes the edit");
+    }
+    let outcome = app.with_landed_group(RequestOutcome::ran(), watch, RequestSurface::Headless);
+    let group = outcome.undo_group().expect("the run lands in a group");
+    let after = board(&app).unwrap();
+    let engine = app.document_state.board_engine(&board_path).unwrap();
+    assert_eq!(engine.undo_group_top_len(group), 2, "both steps carry it");
+
+    assert!(app.step_board_history(&board_path, true));
+    assert_eq!(board(&app).unwrap(), before, "one undo took both back");
+    assert!(app.step_board_history(&board_path, false));
+    assert_eq!(board(&app).unwrap(), after, "one redo brought both back");
+}
+
+/// #4146: a plain board step a run left beside the sheet group it minted
+/// joins that group, so one Undo takes the sheet and the board back.
+#[test]
+fn a_board_step_beside_a_minted_sheet_group_joins_it() {
+    let mut app = app_with(&[("a.snxsch", 100)]);
+    let a = path("a.snxsch");
+    let dir = tempfile::tempdir().expect("temp dir");
+    let board_path = dir.path().join("board.snxpcb");
+    open_empty_board(&mut app, &board_path);
+    let board =
+        |app: &Signex| serde_json::to_string(app.document_state.pcb_board(&board_path).unwrap());
+    let before = board(&app).unwrap();
+
+    let watch = app.watch_run();
+    let group = app.mint_undo_group();
+    let mut colors = std::collections::HashMap::new();
+    colors.insert(uid(WIRE_A), colours::color(6));
+    let engine = app.document_state.engines.get_mut(&a).unwrap();
+    engine.begin_transaction().unwrap();
+    engine.execute(Command::SetNetColors { colors }).unwrap();
+    engine.commit_transaction(Some(group)).unwrap();
+    app.execute_board_commands(&board_path, vec![outline(10.0)], None)
+        .expect("the board takes the edit");
+    let outcome = app.with_landed_group(RequestOutcome::ran(), watch, RequestSurface::Headless);
+
+    assert_eq!(outcome.undo_group(), Some(group));
+    let record = &app.document_state.undo_groups[&group];
+    assert_eq!(record.live, vec![a.clone()]);
+    assert_eq!(record.boards, vec![board_path.clone()]);
+    assert!(app.step_board_undo_group(group, true));
+    assert_eq!(board(&app).unwrap(), before, "the board step went back");
+    assert_eq!(
+        app.document_state.engines[&a].next_redo_group(),
+        Some(group)
+    );
+}
+
 /// #3573: a command group's record stays while a history holds the group,
 /// on its redo side too, and goes once none does.
 #[test]

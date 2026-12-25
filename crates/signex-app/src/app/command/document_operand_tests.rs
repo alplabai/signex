@@ -479,6 +479,8 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
         "set_object_position",
         "set_object_rotation",
         "set_object_text",
+        // #4070: a part's designator, value or parameter text.
+        "set_part_text",
         "set_sheet_symbol_size",
         "set_symbol_parameter",
         "set_sheet_variable",
@@ -541,6 +543,8 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     // #1988: the BOM lines of the named sheet's project.
                     "bom_lines",
                     "query_provenance",
+                    // #4147: what holds the named document.
+                    "query_document_holders",
                     "check_erc",
                     "check_drc",
                     "check_requirements",
@@ -548,6 +552,8 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "list_image_assets",
                     "find_items",
                     "apply_edits",
+                    "preview_edits",
+                    "clear_preview",
                     "revert",
                     // #3894: `document` is one of the documents put back.
                     "restore_revisions",
@@ -577,6 +583,7 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     // The board queries (#2403).
                     "measure_board",
                     "query_board_nets",
+                    "query_unrouted_connections",
                     // #2939: each part's height on the named board.
                     "query_part_heights",
                     "find_similar_items",
@@ -622,6 +629,9 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "panelize_board",
                     "remove_board_panel",
                     "set_board_panel",
+                    "set_board_room",
+                    // #4092: the outline of the board it names.
+                    "set_board_outline",
                     "board_panel",
                     // #2942: the layout plan of the board they name.
                     "layout_plan_get",
@@ -695,6 +705,7 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "set_sheet_rule",
                     "add_sheet_keepout",
                     "remove_sheet_keepout",
+                    "resize_sheet_keepout",
                     "list_modules",
                     "create_module",
                     "rename_module",
@@ -750,6 +761,8 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "board_assembly_drawing",
                     // #2488: the board STEP model.
                     "export_board_step",
+                    // The board as binary glTF.
+                    "export_board_glb",
                     // #1299: the PNG pages of the named schematic.
                     "export_sheet_png",
                     // #2796: a block diagram as SVG or PDF.
@@ -789,6 +802,9 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "generate_design_notebook",
                     // #2216: Repour All on the named board.
                     "repour_all",
+                    // #4123: Run DRC on the named board (left out: the
+                    // board in view).
+                    "run_drc",
                     // #2389: length tuning on the named board.
                     "tune_net_length",
                     "tune_diff_pair",

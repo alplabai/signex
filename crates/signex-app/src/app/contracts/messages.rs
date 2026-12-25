@@ -118,11 +118,14 @@ pub enum WindowMsg {
     /// The Linux startup probe finished: the buttons the desktop lists, or
     /// `None` when it could not be read, or the probe's failure reason.
     ControlsLayoutDetected(Result<Option<crate::chrome::desktop::DesktopButtonLayout>, String>),
-    /// The main window's mode (windowed / fullscreen) was read, after a
-    /// resize or a deferred re-query; fullscreen hides the macOS traffic-light inset.
-    MainWindowModeRead(iced::window::Mode),
-    /// The monitor size was read after a resize; together with the mode it
-    /// tells a real fullscreen window from winit's stale flag mid-exit.
+    /// A window's fullscreen flag changed (the fork's
+    /// `window::Event::ModeChanged`). Only the main window's is kept;
+    /// fullscreen hides the macOS traffic-light inset. macOS reports an exit
+    /// when its animation ends.
+    WindowFullscreenChanged(iced::window::Id, bool),
+    /// The monitor size was read after a resize; together with the flag it
+    /// tells a real fullscreen window from one still shrinking out of
+    /// fullscreen (the event carries no monitor).
     MainWindowMonitorSizeRead(Option<iced::Size>),
     /// iced said what draws the windows, asked once the main window opened (#199).
     GraphicsReported(iced::system::Graphics),
@@ -241,6 +244,10 @@ pub enum OverlayMsg {
     /// A panel shortcut: open the panel, close it when it is open and in
     /// front, or bring it forward when it is open but hidden.
     PanelToggled(crate::panels::PanelKind),
+    /// Hide a panel wherever it is (#4039): closed in the dock, docked or
+    /// floating, in front or not; a panel in a window of its own has that
+    /// window closed and is not docked again.
+    PanelCloseRequested(crate::panels::PanelKind),
     /// Open the Find modal (replace row hidden).
     OpenFind,
     /// Open the Find/Replace modal with the replace row visible.
@@ -287,6 +294,8 @@ pub enum OverlayMsg {
     /// "Save As…" on the same card: write the document to a new file and
     /// leave the changed one as it is (mockup row 11).
     DiskConflictSaveAsChosen,
+    /// Save As… on the card of a sheet whose folder is not bound.
+    UnboundSaveAsChosen,
     /// "Keep open" on the card of a close holding a refused timing draft
     /// (#3579): those sheets stay open, the other tabs close.
     TimingDraftKeepOpenChosen,

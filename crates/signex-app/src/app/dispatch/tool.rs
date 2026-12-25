@@ -30,7 +30,7 @@ impl Signex {
     /// no draw. Segments commit per click, so the only uncommitted wire vertex
     /// is its start point: popping it ends the draw but keeps the tool armed.
     /// A polyline buffers every click until Enter / double-click, so it drops
-    /// the last buffered point.
+    /// the last buffered point; the last one gone cancels it, tool armed.
     fn pop_pending_vertex(&mut self) -> bool {
         pop_pending_vertex(self)
     }
@@ -230,6 +230,8 @@ fn dispatch_tool_message(app: &mut Signex, message: ToolMessage) -> Task<Message
             // close any transient selection the dock picked up.
             app.interaction_state.placement_pause = None;
             app.interaction_state.active_canvas_mut().placement_paused = false;
+            // A shape's preview takes the width and fill edited while paused.
+            app.refresh_shape_anchor();
             if app.is_board_tool_paused() {
                 app.resume_board_tool();
             }
@@ -411,6 +413,10 @@ fn dispatch_tool_message(app: &mut Signex, message: ToolMessage) -> Task<Message
                 app.interaction_state.active_canvas_mut().ghost_bus_entry =
                     Some(app.interaction_state.bus_entry_size);
             }
+            // #4142: the connector the next click places follows the cursor.
+            if tool == Tool::HarnessConnector {
+                app.arm_harness_connector_ghost();
+            }
             if tool == Tool::Select {
                 app.clear_transient_schematic_tool_state();
             }
@@ -581,9 +587,14 @@ fn pop_pending_vertex(app: &mut Signex) -> bool {
     }
     if app.interaction_state.polyline_points.pop().is_some() {
         let points = app.interaction_state.polyline_points.clone();
+        let cancelled = points.is_empty();
         let canvas = app.interaction_state.active_canvas_mut();
         canvas.polyline_points = points;
         canvas.clear_overlay_cache();
+        // The last vertex gone cancels the polyline: no anchor stays (#4142).
+        if cancelled {
+            app.set_shape_anchor(None);
+        }
         return true;
     }
     false

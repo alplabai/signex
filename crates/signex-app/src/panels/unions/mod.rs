@@ -2,7 +2,9 @@
 //! sheet / Project scope switch and the tag chips over the list of unions
 //! (`rows`), and the picked union's members and actions at the foot
 //! (`foot`). A pure view over `UnionsPanelView`, which `update` builds
-//! (`app/unions/state.rs`).
+//! (`app/unions/state.rs`). It draws at the panel context's text scale
+//! (#4084), so its text, gaps and row height follow the Text size
+//! preference.
 
 mod foot;
 mod rows;
@@ -18,31 +20,30 @@ use signex_widgets::{SegmentedStyle, segmented, text};
 
 use super::{PanelContext, PanelMsg, empty_state_card};
 use crate::app::unions::{UnionScope, UnionsMsg};
-use crate::styles::{Spacing, TypeScale, chip_style, ti, tokens::resolve};
-
-const TS: TypeScale = TypeScale::DEFAULT;
-const SP: Spacing = Spacing::DEFAULT;
+use crate::styles::{TextScale, chip_style, ti, tokens::resolve};
 
 fn um(msg: UnionsMsg) -> PanelMsg {
     PanelMsg::Unions(msg)
 }
 
-/// Segmented-switch colours of the Graphite tokens.
-pub(crate) fn segmented_style(tokens: &ThemeTokens) -> SegmentedStyle {
+/// Segmented-switch colours of the Graphite tokens, at `scale`.
+pub(crate) fn segmented_style(tokens: &ThemeTokens, scale: TextScale) -> SegmentedStyle {
     let r = resolve(tokens);
-    r.segmented(TS.body).resting_ink(ti(tokens.text_secondary))
+    r.segmented(scale.type_scale.body)
+        .resting_ink(ti(tokens.text_secondary))
 }
 
-/// A tinted 14 px icon.
-pub(super) fn icon<'a>(handle: svg::Handle, ink: Color) -> Element<'a, PanelMsg> {
-    let side = TS.body + SP.xs;
+/// A tinted icon, 14 px at the default text size.
+pub(super) fn icon<'a>(handle: svg::Handle, ink: Color, scale: TextScale) -> Element<'a, PanelMsg> {
+    let side = scale.type_scale.body + scale.spacing.xs;
     crate::kit::svg_glyph(handle, side, Some(ink))
 }
 
-/// The panel.
+/// The panel, at `ctx.text_scale`.
 pub fn view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
     let v = &ctx.unions;
     let tokens = &ctx.tokens;
+    let sp = ctx.text_scale.spacing;
     if !v.has_sheet {
         return empty_state_card(
             tokens,
@@ -51,7 +52,7 @@ pub fn view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
             None,
         );
     }
-    let header = container(head(ctx)).padding(SP.m).width(Length::Fill);
+    let header = container(head(ctx)).padding(sp.m).width(Length::Fill);
     let mut col: Column<Element<'_, PanelMsg>> = Column::new().width(Length::Fill);
     col = col.push(header.boxed());
     col = col.push(crate::kit::divider::horizontal(tokens));
@@ -68,6 +69,8 @@ pub fn view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
 fn head(ctx: &PanelContext) -> Element<'_, PanelMsg> {
     let v = &ctx.unions;
     let tokens = &ctx.tokens;
+    let scale = ctx.text_scale;
+    let (ts, sp) = (scale.type_scale, scale.spacing);
     let r = resolve(tokens);
     let filter = crate::kit::search_field(
         tokens,
@@ -88,14 +91,14 @@ fn head(ctx: &PanelContext) -> Element<'_, PanelMsg> {
             ),
         ],
         v.scope,
-        segmented_style(tokens).fill_width(true),
+        segmented_style(tokens, scale).fill_width(true),
         |scope| um(UnionsMsg::ScopePicked(scope)),
     );
-    let metrics = ChipMetrics::from_text_size(TS.body);
+    let metrics = ChipMetrics::from_text_size(ts.body);
     let mut tags: Row<Element<'_, PanelMsg>> =
-        Row::new().spacing(SP.xs).align_y(Alignment::Center).push(
+        Row::new().spacing(sp.xs).align_y(Alignment::Center).push(
             text(t!(ctx.i18n, ids::UNIONS_PANEL_TAGS))
-                .size(TS.caption)
+                .size(ts.caption)
                 .color(r.ink3)
                 .boxed(),
         );
@@ -110,7 +113,7 @@ fn head(ctx: &PanelContext) -> Element<'_, PanelMsg> {
             Some(um(UnionsMsg::TagChipToggled(tag.clone()))),
         ));
     }
-    column![filter, scope, tags.wrap().vertical_spacing(SP.xs)]
-        .spacing(SP.s)
+    column![filter, scope, tags.wrap().vertical_spacing(sp.xs)]
+        .spacing(sp.s)
         .boxed()
 }

@@ -214,7 +214,7 @@ projects, the open sheets with their child references and revisions, the
 closed reads), so an update that changes none of them, a pointer move,
 walks nothing and starts nothing. A
 read is dropped, and made again by the next update, when the sheet is
-saved (`FileMsg::DocumentSaved`), when the disk poll (every 2 s while a
+saved (`PortSaveMsg::Ended`), when the disk poll (every 2 s while a
 read is kept) finds the file's stamp changed, when the sheet opens (its
 engine counts instead), when no scope reaches it, and when a branch
 switch's checkout begins. During the checkout nothing is read and the poll

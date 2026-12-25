@@ -33,7 +33,8 @@ pub(crate) enum BatchIds {
 impl Engine {
     /// The refusal for `cmd`, or `None` when its new ids are free.
     pub(crate) fn id_in_use_refusal(&mut self, cmd: &Command) -> Option<EngineError> {
-        let ids = new_object_ids(cmd);
+        let mut ids = new_object_ids(cmd);
+        ids.extend(new_field_text_id(&self.document, cmd));
         if ids.is_empty() {
             return None;
         }
@@ -89,7 +90,10 @@ pub(crate) fn index_update(cmd: &Command) -> Option<Vec<Uuid>> {
 fn new_object_ids(cmd: &Command) -> Vec<Uuid> {
     match cmd {
         Command::BreakWire { new_wire, .. } => vec![*new_wire],
-        Command::PlaceSymbol { symbol } => vec![symbol.uuid],
+        // A part's parameter texts carry ids of their own (#4070).
+        Command::PlaceSymbol { symbol } => std::iter::once(symbol.uuid)
+            .chain(symbol.field_texts.iter().map(|t| t.uuid))
+            .collect(),
         Command::PlaceWireSegment { wire } | Command::PlaceWireSegmentAsIs { wire } => {
             vec![wire.uuid]
         }
@@ -141,6 +145,9 @@ fn new_object_ids(cmd: &Command) -> Vec<Uuid> {
         | Command::UpdateSymbolFields { .. }
         | Command::SetSymbolField { .. }
         | Command::RemoveSymbolField { .. }
+        | Command::SetSymbolFieldText { .. }
+        | Command::SetSymbolTextProp { .. }
+        | Command::RenameSymbolField { .. }
         | Command::MoveWireEnd { .. }
         | Command::SetRunEnd { .. }
         | Command::UpdateTextNoteProps { .. }
@@ -158,6 +165,7 @@ fn new_object_ids(cmd: &Command) -> Vec<Uuid> {
         | Command::ModifyChildSheet { .. }
         | Command::SetChildSheetInstances { .. }
         | Command::ResizeChildSheet { .. }
+        | Command::SetChildSheetBounds { .. }
         | Command::SetPaperSize { .. }
         | Command::SetSheetFrame { .. }
         | Command::SetSheetColor { .. }
@@ -186,10 +194,29 @@ fn new_object_ids(cmd: &Command) -> Vec<Uuid> {
     }
 }
 
+/// The id a `SetSymbolFieldText` gives a text the part does not hold yet
+/// (#4070); `None` when it restyles the part's own text of that name.
+fn new_field_text_id(sheet: &SchematicSheet, cmd: &Command) -> Option<Uuid> {
+    let Command::SetSymbolFieldText {
+        symbol_id,
+        name,
+        text: Some(text),
+    } = cmd
+    else {
+        return None;
+    };
+    let own = (sheet.symbols.iter())
+        .find(|s| s.uuid == *symbol_id)
+        .and_then(|s| s.field_text(name))
+        .is_some_and(|t| t.uuid == text.uuid);
+    (!own).then_some(text.uuid)
+}
+
 /// The sheet's own uuid is in its id space, as on load (#3794).
 fn id_index(sheet: &SchematicSheet) -> IdIndex {
     let mut index = IdIndex::from([sheet.uuid]);
     index.extend(sheet.symbols.iter().map(|o| o.uuid));
+    index.extend((sheet.symbols.iter()).flat_map(|s| s.field_texts.iter().map(|t| t.uuid)));
     index.extend(sheet.wires.iter().map(|o| o.uuid));
     index.extend(sheet.buses.iter().map(|o| o.uuid));
     index.extend(sheet.bus_entries.iter().map(|o| o.uuid));
@@ -212,7 +239,8 @@ fn id_index(sheet: &SchematicSheet) -> IdIndex {
 /// Whether `sheet` itself or any of its objects carries `id`.
 pub(crate) fn holds_id(sheet: &SchematicSheet, id: Uuid) -> bool {
     sheet.uuid == id
-        || sheet.symbols.iter().any(|o| o.uuid == id)
+        || (sheet.symbols.iter())
+            .any(|o| o.uuid == id || o.field_texts.iter().any(|t| t.uuid == id))
         || sheet.wires.iter().any(|o| o.uuid == id)
         || sheet.buses.iter().any(|o| o.uuid == id)
         || sheet.bus_entries.iter().any(|o| o.uuid == id)

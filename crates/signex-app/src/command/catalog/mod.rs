@@ -9,9 +9,10 @@ use signex_commands::catalog::all_metadata;
 use signex_i18n::{I18n, t};
 
 pub use signex_commands::catalog::{
-    CommandFlags, CommandGroup, CommandMetadata, HeadlessUse, NETWORK_READ_GRANT, Operand,
-    OperandKind, PathKey, PathShape, all_command_ids, command_menu_message, fallback_label,
-    metadata_for, metadata_for_str, offered_in,
+    CommandFlags, CommandGroup, CommandMetadata, HeadlessUse, IDS_TAKE_DESIGNATORS,
+    IDS_TAKE_ITEM_REFS, NETWORK_READ_GRANT, Operand, OperandKind, PathKey, PathShape,
+    all_command_ids, command_menu_message, fallback_label, ids_take_designators,
+    ids_take_item_refs, metadata_for, metadata_for_str, offered_in,
 };
 
 #[cfg(test)]

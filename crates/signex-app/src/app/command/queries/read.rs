@@ -5,6 +5,8 @@
 //! current. Reading changes nothing: not the UI, not the dirty mark.
 
 use serde_json::{Map, Value, json};
+use signex_types::pcb::PcbBoard;
+use signex_types::pcb_edit_frame::board_in_edit_frame;
 
 use super::{Answer, text_operand};
 use crate::app::Signex;
@@ -38,6 +40,22 @@ const BOARD_ARRAYS: &[(&str, &str)] = &[
     ("graphic", "graphics"),
     ("text", "texts"),
 ];
+
+/// Whether a `kinds=` word names `kind`: the word itself or its plural
+/// (`labels`, `buses`, `bus_entries`), which selects the same array.
+fn names_kind(word: &str, kind: &str) -> bool {
+    word == kind || word == plural(kind)
+}
+
+fn plural(kind: &str) -> String {
+    if let Some(stem) = kind.strip_suffix('y') {
+        format!("{stem}ies")
+    } else if kind.ends_with('s') || kind.ends_with('x') {
+        format!("{kind}es")
+    } else {
+        format!("{kind}s")
+    }
+}
 
 /// A rectangle in mm: `x1,y1,x2,y2`, corners in any order. `render_view`
 /// reads its `region` with it too.
@@ -129,6 +147,57 @@ impl Narrowing {
         })
     }
 
+    /// Refuses a `kinds` list that names no kind (`kinds=,`) or a word that
+    /// selects none of `arrays`, so neither is answered as "none there"
+    /// (#4047).
+    fn check_kinds(&self, arrays: &[(&str, &str)], document: &str) -> Result<(), String> {
+        let Some(kinds) = &self.kinds else {
+            return Ok(());
+        };
+        if arrays.is_empty() {
+            return Err(format!(
+                "`kinds`: a {document} has no element kinds; `kinds` narrows a sheet or a board"
+            ));
+        }
+        let valid = || {
+            let words: Vec<&str> = arrays.iter().map(|(kind, _)| *kind).collect();
+            words.join(", ")
+        };
+        if kinds.is_empty() {
+            return Err(format!(
+                "`kinds` names no kind; a {document} takes {}",
+                valid()
+            ));
+        }
+        match kinds
+            .iter()
+            .find(|word| !arrays.iter().any(|(kind, _)| names_kind(word, kind)))
+        {
+            Some(word) if document == "board" && names_kind(word, "outline") => Err(format!(
+                "`kinds`: `{word}` is not a kind of board element: the board outline is \
+                 `header.outline`, in the header every read answers with; \
+                 ask for a kind the board takes ({}) or leave `kinds` out",
+                valid()
+            )),
+            // #4107, bench B5: a footprint's pads are read inside it, one pad
+            // by its reference with `measure_board`, and the outline in the
+            // header.
+            Some(word) if document == "board" && names_kind(word, "pad") => Err(format!(
+                "`kinds`: `{word}` is not a kind of board element: a pad is part of its \
+                 footprint, listed in the footprint's `pads` inside `kinds=footprint`, \
+                 `measure_board ids=<designator>.<pad>` (`J1.A6`) reads one pad's place, \
+                 and the board outline is `header.outline`, in the header every read \
+                 answers with; ask for a kind the board takes ({}) or leave `kinds` out",
+                valid()
+            )),
+            Some(word) => Err(format!(
+                "`kinds`: `{word}` is not a kind of {document} element; a {document} takes {}",
+                valid()
+            )),
+            None => Ok(()),
+        }
+    }
+
     fn is_narrowed(&self) -> bool {
         self.ids.is_some() || self.kinds.is_some() || self.region.is_some() || self.fields.is_some()
     }
@@ -153,12 +222,27 @@ impl Narrowing {
     }
 }
 
+/// How many elements of each kind of `arrays` the whole document holds, by
+/// the `kinds=` word (#4129): before any narrowing or paging, so a count is
+/// the row count of a full read of that kind. A kind with none is left out.
+fn element_counts(map: &Map<String, Value>, arrays: &[(&str, &str)]) -> Map<String, Value> {
+    arrays
+        .iter()
+        .filter_map(|(kind, key)| {
+            let count = map.get(*key)?.as_array()?.len();
+            (count > 0).then(|| ((*kind).to_string(), json!(count)))
+        })
+        .collect()
+}
+
 /// `data` split into its header (everything that is not an element array)
-/// and the narrowed, paged element arrays.
+/// and the narrowed, paged element arrays, with the whole document's count
+/// of each kind.
 fn narrow(mut data: Value, arrays: &[(&str, &str)], narrowing: &Narrowing) -> Value {
     let Value::Object(map) = &mut data else {
         return data;
     };
+    let counts = element_counts(map, arrays);
     let mut elements = Map::new();
     let mut total = 0usize;
     let mut skipped = 0usize;
@@ -170,7 +254,7 @@ fn narrow(mut data: Value, arrays: &[(&str, &str)], narrowing: &Narrowing) -> Va
         if narrowing
             .kinds
             .as_ref()
-            .is_some_and(|kinds| !kinds.iter().any(|k| k == kind))
+            .is_some_and(|kinds| !kinds.iter().any(|k| names_kind(k, kind)))
         {
             continue;
         }
@@ -195,11 +279,19 @@ fn narrow(mut data: Value, arrays: &[(&str, &str)], narrowing: &Narrowing) -> Va
     json!({
         "header": data,
         "elements": elements,
+        "counts": counts,
         "total": total,
         "offset": narrowing.offset,
         "limit": narrowing.limit,
         "next_offset": next,
     })
+}
+
+/// A board as `read_document` answers it: every board point in the edit
+/// frame (`docs/CLI.md`, "Board coordinates"), so `region` reads it there
+/// too.
+fn board_json(board: &PcbBoard) -> Result<Value, serde_json::Error> {
+    serde_json::to_value(board_in_edit_frame(board))
 }
 
 impl Signex {
@@ -217,13 +309,20 @@ fn read_document(app: &Signex, args: &CommandArgs) -> Answer {
         // `null` for every kind but a sheet and a board.
         Some(key) => {
             let content = app.held_document_content(key)?;
-            let arrays: &[(&str, &str)] = match content {
-                DocumentContent::Sheet(_) => SHEET_ARRAYS,
-                DocumentContent::Board(_) => BOARD_ARRAYS,
-                _ => &[],
+            let (arrays, document): (&[(&str, &str)], &str) = match content {
+                DocumentContent::Sheet(_) => (SHEET_ARRAYS, "sheet"),
+                DocumentContent::Board(_) => (BOARD_ARRAYS, "board"),
+                DocumentContent::Symbol(_) => (&[], "symbol"),
+                DocumentContent::Footprint(_) => (&[], "footprint"),
+                DocumentContent::Project(_) => (&[], "project"),
+            };
+            narrowing.check_kinds(arrays, document)?;
+            let data = match content {
+                DocumentContent::Board(board) => board_json(board),
+                other => other.to_json(),
             };
             (
-                content.to_json().map_err(|e| e.to_string())?,
+                data.map_err(|e| e.to_string())?,
                 arrays,
                 json!(app.document_revision(&entry)),
             )
@@ -231,6 +330,7 @@ fn read_document(app: &Signex, args: &CommandArgs) -> Answer {
         // A board a project names that is not open: read from its file,
         // no tab made and nothing kept; it has no revision.
         None if entry.kind == DocumentKind::Pcb => {
+            narrowing.check_kinds(BOARD_ARRAYS, "board")?;
             let path = entry.path.as_deref().ok_or("the board has no file")?;
             if let Some(project) = entry
                 .project
@@ -249,7 +349,7 @@ fn read_document(app: &Signex, args: &CommandArgs) -> Answer {
                 .map_err(|e| format!("{} could not be read: {e}", path.display()))?
                 .board;
             (
-                serde_json::to_value(board).map_err(|e| e.to_string())?,
+                board_json(&board).map_err(|e| e.to_string())?,
                 BOARD_ARRAYS,
                 Value::Null,
             )
@@ -271,3 +371,11 @@ fn read_document(app: &Signex, args: &CommandArgs) -> Answer {
     }
     Ok(answer)
 }
+
+#[cfg(test)]
+#[path = "read_outline_tests.rs"]
+mod outline_tests;
+
+#[cfg(test)]
+#[path = "read_counts_tests.rs"]
+mod counts_tests;

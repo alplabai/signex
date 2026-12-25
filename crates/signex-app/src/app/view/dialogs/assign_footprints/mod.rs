@@ -361,8 +361,10 @@ fn ticked_bar<'a>(
                 binding: offer.binding.clone(),
                 label: offer.label.clone(),
             });
+        // Footprint names read in mono (mockup `.dd.mono`).
         pick_list(shared, choices(&bar.offers), |c: &Choice| c.label.clone())
             .graphite()
+            .font(super::graphite::mono())
             .on_select(|c: Choice| af(AssignFootprintsMsg::TickedPicked(c.binding)))
             .width(Length::Fixed(BAR_PICK_W))
             .boxed()

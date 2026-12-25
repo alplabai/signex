@@ -16,6 +16,8 @@ use signex_types::check::CheckReport;
 use super::text_operand;
 use crate::app::agent::AgentMsg;
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::handlers::DrcRunOutput;
+use crate::app::state::DrcInput;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -34,6 +36,9 @@ pub struct CheckRequested {
     /// project file.
     pub(crate) scope: PathBuf,
     pub(crate) baseline: Option<u64>,
+    /// The board's DRC run a check of an open board began (#4093): what it
+    /// found lands as the board's last run.
+    pub(crate) drc_run: Option<u64>,
 }
 
 /// A finished check run: the request and what the run found.
@@ -41,6 +46,9 @@ pub struct CheckRequested {
 pub struct CheckFinished {
     pub(crate) request: CheckRequested,
     pub(crate) report: Arc<Result<CheckReport, String>>,
+    /// The DRC run itself, for a request with a `drc_run`; `None` when the
+    /// run failed.
+    pub(crate) drc_run: Option<Arc<DrcRunOutput>>,
 }
 
 /// What a check run checks: the document named and the baseline scope.
@@ -63,12 +71,30 @@ impl Signex {
         start_check(self, command, args, target, job)
     }
 
+    /// [`Self::start_check`] of a DRC run on an open board, begun as that
+    /// board's DRC run on `drc` (#4093): it lands as the board's last run
+    /// unless a newer run begins before it lands.
+    pub(super) fn start_drc_check(
+        &mut self,
+        command: &AppCommandId,
+        args: &CommandArgs,
+        target: CheckTarget,
+        drc: DrcInput,
+        job: impl FnOnce() -> Result<(CheckReport, DrcRunOutput), String> + Send + 'static,
+    ) -> (CommandOutcome, Task<Message>) {
+        start_drc_check(self, command, args, (target, drc), job)
+    }
+
     /// The answer to a finished run: numbered, kept and compared with its
     /// baseline; refused when the run failed or its baseline is not kept.
     pub(crate) fn check_answer(&mut self, finished: &CheckFinished) -> CommandOutcome {
         check_answer(self, finished)
     }
 }
+
+/// What a check job hands back: the report, and the DRC run of a check that
+/// began one.
+type CheckOutput = (CheckReport, Option<DrcRunOutput>);
 
 fn start_check(
     app: &mut Signex,
@@ -77,10 +103,38 @@ fn start_check(
     target: CheckTarget,
     job: impl FnOnce() -> Result<CheckReport, String> + Send + 'static,
 ) -> (CommandOutcome, Task<Message>) {
+    let job = move || job().map(|report| (report, None::<DrcRunOutput>));
+    start_check_run(app, command, args, (target, None), job)
+}
+
+fn start_drc_check(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    (target, drc): (CheckTarget, DrcInput),
+    job: impl FnOnce() -> Result<(CheckReport, DrcRunOutput), String> + Send + 'static,
+) -> (CommandOutcome, Task<Message>) {
+    let job = move || job().map(|(report, run)| (report, Some(run)));
+    start_check_run(app, command, args, (target, Some(drc)), job)
+}
+
+fn start_check_run(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    (target, drc): (CheckTarget, Option<DrcInput>),
+    job: impl FnOnce() -> Result<CheckOutput, String> + Send + 'static,
+) -> (CommandOutcome, Task<Message>) {
     let baseline = match baseline_operand(args) {
         Ok(baseline) => baseline,
         Err(reason) => return (CommandOutcome::disabled(reason), Task::none()),
     };
+    // Begun only once the request is taken, so a refused one leaves no run
+    // in flight.
+    let drc_run = drc.map(|input| app.document_state.begin_pcb_drc_check(input));
+    if drc_run.is_some() {
+        app.refresh_panel_ctx();
+    }
     let edits = &mut app.document_state.agent_edits;
     edits.tickets += 1;
     edits.in_flight += 1;
@@ -93,6 +147,7 @@ fn start_check(
         document: target.document,
         scope: target.scope,
         baseline,
+        drc_run,
     };
     let task = Task::perform(
         async move {
@@ -101,10 +156,15 @@ fn start_check(
                 .map_err(|error| format!("the check did not finish: {error}"))
                 .and_then(|report| report)
         },
-        move |report| {
+        move |output| {
+            let (report, drc_run) = match output {
+                Ok((report, run)) => (Ok(report), run.map(Arc::new)),
+                Err(why) => (Err(why), None),
+            };
             let finished = CheckFinished {
                 request: request.clone(),
                 report: Arc::new(report),
+                drc_run,
             };
             Message::Agent(AgentMsg::CheckFinished(Box::new(finished)))
         },
@@ -120,18 +180,18 @@ fn check_answer(app: &mut Signex, finished: &CheckFinished) -> CommandOutcome {
     };
     let runs = &mut app.document_state.check_runs;
     let earlier = match request.baseline {
-        Some(run) => match runs.keys_of(run, request.check, &request.scope) {
-            Ok(keys) => Some((run, keys.to_vec())),
+        Some(run) => match runs.baseline_of(run, request.check, &request.scope) {
+            Ok(kept) => Some((run, kept.clone())),
             Err(why) => return CommandOutcome::disabled(why),
         },
         None => None,
     };
-    let run = runs.record(request.check, &request.scope, report.keys());
+    let run = runs.record(request.check, &request.scope, report.kept_baseline());
     let report = CheckReport { run, ..report };
     // The newest run, for a design report from the last results (#2945).
     runs.keep_report(&request.scope, report.clone());
     let report = match earlier {
-        Some((baseline, keys)) => report.compared_with(baseline, &keys),
+        Some((baseline, kept)) => report.compared_with(baseline, &kept),
         None => report,
     };
     match serde_json::to_value(&report) {

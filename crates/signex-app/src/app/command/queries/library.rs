@@ -2,16 +2,24 @@
 //! [text=<text>]` (#2944): the rows of an open library as the app holds
 //! them, every table in name order, narrowed to one row or to the rows whose
 //! part numbers, manufacturer, class or description hold `text` (case
-//! folded). Reads no file. Shape: `docs/CLI.md`, "Library rows".
+//! folded). `part` may be a JSON list of strings, a placed part's id
+//! (`placed`) or a library symbol's id (`symbol`).
+//! Reads no file. Shape: `docs/CLI.md`, "Library rows".
 
 use serde_json::{Map, Value, json};
 use signex_library::ComponentRow;
+use uuid::Uuid;
 
-use super::{Answer, text_operand};
+use super::{Answer, json_list, text_operand};
 use crate::app::Signex;
 use crate::app::command::CommandArgs;
 use crate::app::command::part_operands::library_row;
 use crate::library::state::OpenLibrary;
+
+mod placed;
+mod symbol;
+use placed::{NAME_THE_SHEET, Placed, placed_part_row};
+use symbol::symbol_rows;
 
 impl Signex {
     pub(super) fn query_library(&self, args: &CommandArgs) -> Answer {
@@ -33,26 +41,106 @@ fn query_library(app: &Signex, args: &CommandArgs) -> Answer {
         );
     }
     let library = app.open_library_scoped(named, args)?;
-    let one = match text_operand(args, "part") {
-        Some(part) => Some(library_row(library, part)?),
-        None => None,
+    let Some(part) = text_operand(args, "part") else {
+        let search = text_operand(args, "text").map(str::to_lowercase);
+        let rows = library_rows(library, None, search.as_deref());
+        return Ok(rows_answer(library_json(library), rows));
     };
-    let search = text_operand(args, "text").map(str::to_lowercase);
+    let Some(parts) = json_list(part) else {
+        // A library symbol used by several rows answers them as a list
+        // (#4096); every other part answers its one row.
+        let mut answers = part_answers(app, args, library, part)?;
+        if answers.len() == 1 {
+            return Ok(answers.remove(0));
+        }
+        return Ok(json!({ "library": library_json(library), "parts": answers }));
+    };
+    // A JSON list: one answer per part; a part not found is said in its
+    // entry and does not refuse the call. The library stays a top-level key
+    // so an attached run's path scrub judges it (#3568).
+    let answers: Vec<Value> = parts
+        .into_iter()
+        .flat_map(|part| {
+            part_answers(app, args, library, &part)
+                .unwrap_or_else(|error| vec![json!({ "part": part, "error": error })])
+        })
+        .collect();
+    Ok(json!({ "library": library_json(library), "parts": answers }))
+}
+
+/// The answers for one `part`: its row, or, for the id of a placed part on
+/// the call's sheet, that part's row with `resolved_from`, or, for the id of
+/// a symbol of `library`, one answer per row that uses it (#4096).
+fn part_answers(
+    app: &Signex,
+    args: &CommandArgs,
+    library: &OpenLibrary,
+    part: &str,
+) -> Result<Vec<Value>, String> {
+    let (found, resolved_from) = match library_row(library, part) {
+        Ok(found) => (found, None),
+        Err(refusal) => match placed_part_row(app, args, library, part) {
+            Placed::Row(resolved) => {
+                let (found, from) = resolved?;
+                (found, Some(from))
+            }
+            Placed::NoSheet => {
+                let refusal = format!("{refusal}; {NAME_THE_SHEET}");
+                return symbol_answers(library, part).unwrap_or(Err(refusal));
+            }
+            Placed::Absent => return symbol_answers(library, part).unwrap_or(Err(refusal)),
+        },
+    };
+    Ok(vec![one_row_answer(library, &found, resolved_from)])
+}
+
+/// The answers for the rows using the library symbol `part`; `None` when
+/// `part` names no symbol of `library`.
+fn symbol_answers(library: &OpenLibrary, part: &str) -> Option<Result<Vec<Value>, String>> {
+    let rows = symbol_rows(library, part)?;
+    Some(rows.map(|rows| {
+        rows.into_iter()
+            .map(|(found, from)| one_row_answer(library, &found, Some(from)))
+            .collect()
+    }))
+}
+
+/// The answer naming the one row `found`, with `resolved_from` when given.
+fn one_row_answer(
+    library: &OpenLibrary,
+    found: &(String, Uuid),
+    resolved_from: Option<Value>,
+) -> Value {
+    let rows = library_rows(library, Some(found), None);
+    let mut answer = rows_answer(library_json(library), rows);
+    if let (Some(from), Value::Object(map)) = (resolved_from, &mut answer) {
+        map.insert("resolved_from".into(), from);
+    }
+    answer
+}
+
+/// The rows of `library`, tables in name order: the one row `one` names,
+/// else those holding `search` (every row without it).
+fn library_rows(
+    library: &OpenLibrary,
+    one: Option<&(String, Uuid)>,
+    search: Option<&str>,
+) -> Vec<Value> {
     let mut tables: Vec<&String> = library.tables.keys().collect();
     tables.sort_unstable();
     let mut rows = Vec::new();
     for table in tables {
         for row in &library.tables[table] {
-            let wanted = match &one {
+            let wanted = match one {
                 Some((t, id)) => t == table && *id == row.row_id,
-                None => search.as_deref().is_none_or(|text| matches(row, text)),
+                None => search.is_none_or(|text| matches(row, text)),
             };
             if wanted {
                 rows.push(row_json(table, row));
             }
         }
     }
-    Ok(rows_answer(library_json(library), rows))
+    rows
 }
 
 /// The library as an answer names it.

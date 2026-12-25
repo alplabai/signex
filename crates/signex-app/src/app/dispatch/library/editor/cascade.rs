@@ -34,7 +34,10 @@
 
 use super::container_save::ContainerWrite;
 use crate::app::Signex;
-pub(in crate::app::dispatch::library) use other_libraries::{OtherLibrary, cascade_saved_model};
+use crate::library::writes::Turn;
+pub(in crate::app::dispatch::library) use other_libraries::{
+    CascadeTarget, OtherLibrary, cascade_saved_model, other_library,
+};
 use signex_library::adapters::local_git::LocalGitAdapter;
 use signex_library::{
     CascadeKind, CascadeReport, FootprintFile, LibraryError, PrimitiveSave, RowId, SymbolFile,
@@ -96,14 +99,28 @@ impl SaveLibrary {
     /// library whose directory holds it, if any. The nearest `.snxlib` above
     /// the file wins over it: a library nested in the mounted one's folder
     /// and not mounted owns the file, as it does the write lock, so the
-    /// write, the commit and the lock follow it (#1972). Reads disk: call it
-    /// from the worker, not from `update`.
-    pub(super) fn resolve(path: &std::path::Path, mounted: Option<&std::path::Path>) -> Self {
+    /// write, the commit and the lock follow it (#1972). Returns its
+    /// `.snxlib` and whether it is the mounted one; nothing is opened, so a
+    /// save can be refused before the library is touched (#3835). Reads
+    /// disk: call it from the worker, not from `update`.
+    pub(super) fn locate(
+        path: &std::path::Path,
+        mounted: Option<&std::path::Path>,
+    ) -> Option<(PathBuf, bool)> {
         let (library, is_mounted) = match (mounted, signex_library::enclosing_library_file(path)) {
             (Some(open), Some(nearest)) if !same_library_file(open, &nearest) => (nearest, false),
             (Some(open), _) => (open.to_path_buf(), true),
             (None, Some(nearest)) => (nearest, false),
-            (None, None) => return Self::None,
+            (None, None) => return None,
+        };
+        Some((library, is_mounted))
+    }
+
+    /// Open the library [`Self::locate`] found. Opening may write its Git
+    /// settings, so only a save that may go through opens it.
+    pub(super) fn open(located: Option<(PathBuf, bool)>) -> Self {
+        let Some((library, is_mounted)) = located else {
+            return Self::None;
         };
         match crate::library::read_open::open_local(&library) {
             Ok(adapter) if is_mounted => Self::Mounted(Box::new(adapter)),
@@ -222,17 +239,6 @@ impl Signex {
         self.refresh_editors_in_library_blocking(root, rows);
     }
 
-    /// A place in the write order of every open library except the one the
-    /// save goes through, for the cascade into their rows (#2004). Only a
-    /// Merge save cascades.
-    pub(super) fn other_library_turns(
-        &mut self,
-        target: Option<&std::path::Path>,
-        mode: ContainerWrite,
-    ) -> Vec<(PathBuf, crate::library::writes::Turn)> {
-        other_library_turns(self, target, mode)
-    }
-
     /// [`Self::refresh_editors_after_cascade`] on this thread, for the save
     /// that is blocking by design (tests only).
     #[cfg(test)]
@@ -287,30 +293,6 @@ fn refresh_cascaded_library(
         app.refresh_library_task(root, crate::library::refresh::RefreshFollowUp::Nothing),
         app.refresh_editors_in_library(root, rows),
     ])
-}
-
-fn other_library_turns(
-    app: &mut Signex,
-    target: Option<&std::path::Path>,
-    mode: ContainerWrite,
-) -> Vec<(PathBuf, crate::library::writes::Turn)> {
-    if mode != ContainerWrite::Merge {
-        return Vec::new();
-    }
-    let roots: Vec<PathBuf> = app
-        .library
-        .open_libraries
-        .iter()
-        .map(|lib| lib.root.clone())
-        .filter(|root| Some(root.as_path()) != target && !app.library.is_read_only(root))
-        .collect();
-    roots
-        .into_iter()
-        .map(|root| {
-            let turn = app.library.writes.turn(&root);
-            (root, turn)
-        })
-        .collect()
 }
 
 fn cascade_root(
@@ -407,7 +389,7 @@ pub(super) fn cascade_after_container_save(
     write: ContainerWrite,
     kind: SavedKind,
     saved: &[SavedPrimitive],
-    own: Option<&crate::library::writes::OwnRevisions>,
+    turn: Option<&Turn>,
     others: &[OtherLibrary<'_>],
 ) -> CascadeOutcome {
     let mut outcome = CascadeOutcome::default();
@@ -452,7 +434,7 @@ pub(super) fn cascade_after_container_save(
             };
             let library_id = adapter.manifest().library.library_id;
             let saves = saves_in(kind, library_id, saved);
-            let step = cascade_in_adapter(adapter, &saves, own, &label, version);
+            let step = cascade_in_adapter(adapter, &saves, turn, &label, version);
             outcome.bumped = step.bumped;
             if step.owed {
                 owes_all(&mut outcome);
@@ -495,18 +477,23 @@ struct AdapterCascade {
     lines: Vec<(Level, String)>,
 }
 
-/// Run the cascade over the rows of `adapter`, recording the steps it took in
-/// `own` (#1840).
+/// Run the cascade over the rows of `adapter`, in the library's `turn`,
+/// whose ledger records the steps it took (#1840).
 fn cascade_in_adapter(
     adapter: &dyn LibraryAdapter,
     saves: &[PrimitiveSave],
-    own: Option<&crate::library::writes::OwnRevisions>,
+    turn: Option<&Turn>,
     label: &str,
     version: Option<&str>,
 ) -> AdapterCascade {
     let mode = adapter.manifest().workflow.mode;
+    let own = turn.map(Turn::own_revisions);
     let before = own.map(|_| rows_before(adapter));
-    let result = signex_library::cascade_after_saves(adapter, saves, mode);
+    let cascade = || signex_library::cascade_after_saves(adapter, saves, mode);
+    let result = match turn {
+        Some(turn) => turn.hold(cascade),
+        None => cascade(),
+    };
     let mut bumped = Vec::new();
     if let Ok(report) = &result {
         bumped = report.auto_bumped.clone();

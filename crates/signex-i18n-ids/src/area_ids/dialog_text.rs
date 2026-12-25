@@ -178,6 +178,13 @@ define_ids! {
     DIALOG_PARAMETER_MANAGER_FILTER_HINT = "dialog-parameter-manager-filter-hint";
     DIALOG_PARAMETER_MANAGER_NOT_SET = "dialog-parameter-manager-not-set";
     DIALOG_PARAMETER_MANAGER_REMOVE_COLUMN = "dialog-parameter-manager-remove-column";
+    DIALOG_PARAMETER_MANAGER_RENAME_COLUMN = "dialog-parameter-manager-rename-column";
+    DIALOG_PARAMETER_MANAGER_RENAME_REFUSED = "dialog-parameter-manager-rename-refused";
+    DIALOG_PARAMETER_MANAGER_RENAME_USE_VARIANT = "dialog-parameter-manager-rename-use-variant";
+    DIALOG_PARAMETER_MANAGER_RENAME_USE_EXPRESSION = "dialog-parameter-manager-rename-use-expression";
+    DIALOG_PARAMETER_MANAGER_RENAME_USE_BOM = "dialog-parameter-manager-rename-use-bom";
+    DIALOG_PARAMETER_MANAGER_RENAME_USE_NOTE = "dialog-parameter-manager-rename-use-note";
+    DIALOG_PARAMETER_MANAGER_RENAME_SKIPPED = "dialog-parameter-manager-rename-skipped";
     DIALOG_PARAMETER_MANAGER_NO_MATCH_TITLE = "dialog-parameter-manager-no-match-title";
     DIALOG_PARAMETER_MANAGER_NO_MATCH_BODY = "dialog-parameter-manager-no-match-body";
     DIALOG_PARAMETER_MANAGER_NO_SCHEMATIC_TITLE = "dialog-parameter-manager-no-schematic-title";
@@ -318,4 +325,13 @@ define_ids! {
     DIALOG_ERC_LAYOUT_DRAW_NO_SHEET = "dialog-erc-layout-draw-no-sheet";
     DIALOG_ERC_LAYOUT_DRAW_NO_BORDER = "dialog-erc-layout-draw-no-border";
     DIALOG_ERC_PROFILE_LAYOUT = "dialog-erc-profile-layout";
+    DIALOG_UNREVIEWED_WORK_QUIT_TITLE = "dialog-unreviewed-work-quit-title";
+    DIALOG_UNREVIEWED_WORK_EXIT_TITLE = "dialog-unreviewed-work-exit-title";
+    DIALOG_UNREVIEWED_WORK_CLOSE_TITLE = "dialog-unreviewed-work-close-title";
+    DIALOG_UNREVIEWED_WORK_QUIT_QUESTION = "dialog-unreviewed-work-quit-question";
+    DIALOG_UNREVIEWED_WORK_EXIT_QUESTION = "dialog-unreviewed-work-exit-question";
+    DIALOG_UNREVIEWED_WORK_CLOSE_QUESTION = "dialog-unreviewed-work-close-question";
+    DIALOG_UNREVIEWED_WORK_DETAIL = "dialog-unreviewed-work-detail";
+    DIALOG_UNREVIEWED_WORK_REVIEW = "dialog-unreviewed-work-review";
+    DIALOG_UNREVIEWED_WORK_CLOSE_ANYWAY = "dialog-unreviewed-work-close-anyway";
 }

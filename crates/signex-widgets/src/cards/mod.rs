@@ -1,7 +1,7 @@
 //! Cards and the prompts built on them: a [`card`] container, an
-//! [`approval_card`], a labelled two-press [`stop_control`], a change-set
-//! list ([`change_set`]) and the [`empty_state`] / [`loading_skeleton`] of a
-//! panel.
+//! [`approval_card`], a neutral [`headed_card`], a labelled two-press
+//! [`stop_control`], a change-set list ([`change_set`]) and the
+//! [`empty_state`] / [`loading_skeleton`] of a panel.
 //!
 //! Stateless: the caller owns every state (the Stop stage, which changes are
 //! listed) and maps each press to a message. Every padding and gap is an em
@@ -17,9 +17,11 @@
 //! ([`ButtonFaces`]), so they are the app's own buttons.
 
 mod approval;
+mod change_groups;
 mod change_set;
 mod frame;
 mod glyph;
+mod headed;
 mod panel_state;
 mod stop;
 
@@ -36,12 +38,19 @@ use signex_types::theme::ThemeTokens;
 use crate::theme_ext::{self, HAIRLINE, Radii, SOFT_TINT_ALPHA, TypeScale};
 use crate::{Label, button, text, ui_font};
 
-pub use approval::{Answer, AnswerFace, ApprovalCard, approval_card};
-pub use change_set::{ChangeKind, ChangeRow, change_set};
+pub use approval::{
+    Answer, AnswerFace, ApprovalCard, approval_answer_row, approval_card, approval_card_body,
+    approval_card_framed, command_box,
+};
+pub use change_groups::{ChangeGroup, change_groups};
+pub use change_set::{
+    ActionOrder, ChangeKind, ChangeRow, ChangeSetOptions, KindMark, change_set, change_set_with,
+};
 pub use frame::{
     CardOptions, CardWidth, card_padding, card_style, card_with, dashed_card, dashed_outline,
 };
 pub use glyph::Glyph;
+pub use headed::{HeadedCard, HeadedCardMetrics, HeadedCardStyle, headed_card};
 pub use panel_state::{
     EMPTY_ALIGN, EmptyLayout, EmptyState, SKELETON_BARS, empty_state, empty_state_with,
     loading_skeleton,
@@ -298,13 +307,14 @@ pub fn card<'a, M: 'a>(
     card_with(content, CardOptions::default().tone(tone), tokens, body)
 }
 
-/// `content` in a box of `(fill, edge)`.
-fn framed<'a, M: 'a>(
-    content: Element<'a, M>,
+/// `content` in a box of `(fill, edge)`. Generic over the renderer so a
+/// test lays it out headless.
+fn framed<'a, M: 'a, R: iced::advanced::Renderer + 'a>(
+    content: Element<'a, M, Theme, R>,
     (fill, edge): (Color, Color),
     padding: impl Into<Padding>,
     radius: f32,
-) -> Element<'a, M> {
+) -> Element<'a, M, Theme, R> {
     container(content)
         .padding(padding)
         .width(Length::Fill)
@@ -353,8 +363,12 @@ pub(crate) fn answer_row<'a, M: 'a, Th: 'a, R: iced::advanced::Renderer + 'a>(
 }
 
 /// Lines of a card, `gap` apart.
-fn lines<'a, M: 'a>(items: Vec<Element<'a, M>>, metrics: CardMetrics) -> Element<'a, M> {
-    let mut column: Column<Element<'a, M>> = Column::new().spacing(metrics.gap).width(Length::Fill);
+fn lines<'a, M: 'a, R: iced::advanced::Renderer + 'a>(
+    items: Vec<Element<'a, M, Theme, R>>,
+    metrics: CardMetrics,
+) -> Element<'a, M, Theme, R> {
+    let mut column: Column<Element<'a, M, Theme, R>> =
+        Column::new().spacing(metrics.gap).width(Length::Fill);
     for item in items {
         column = column.push(item);
     }

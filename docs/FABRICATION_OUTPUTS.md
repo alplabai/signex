@@ -180,7 +180,14 @@ a pad's flash on a mask or paste image is `Other,PadOpening`.
 - Zone copper is regions with their holes cleared (`%LPC*%`), largest first
   so a fill inside another's hole is drawn after the clear. The regions of
   one net on one layer are merged first, so a hole of one that a same-net
-  region covers is copper, not cleared. Generate builds
+  region covers is copper, not cleared. A lone region, and each region of
+  no net on its own, is normalised the same way (#4155): a self-crossing
+  outline is written as the outline of all it encloses, the copper the
+  design rule check sees, a region that encloses nothing is not written,
+  and a plain region is written as drawn, unless it has repeated or
+  collinear corners. Each region's own area is taken first, its outline
+  and each hole alone, so a lobe of a self-crossing outline wound against
+  the rest neither fills a hole nor cancels another region. Generate builds
   it with `FabExtras::of_board`: each pour's fill as `pcb_geom::zone_fills`
   computes it (#2216), the fill the canvas, the board PDF and the ratsnest
   read, and every other copper zone (Fill, Solid Region) solid. A zone's
@@ -526,3 +533,11 @@ to export anyway: fix the pour, or shelve it or unfill it (#2523, #2506),
 the deliberate ways to hold no copper, which export as before (a shelved
 pour is left out, an unfilled one is noted as not filled). A pour whose fill
 computed but holds no copper is no failure and is not refused.
+
+A solid copper zone (one that is not a pour) whose outline has a corner
+beyond 1 km, which the geometry cannot hold, is refused by the same rule
+(#4211, `FabError::ZoneOutlinesFailed`): the same outputs, the same layer
+test, the zone named by id and layer (its stack name, #2569), a panel's
+copies once. The canvas does not index such a zone, so it cannot be picked
+there: delete it by its id with `signex-cli` (`delete_selection`, operands `document`
+and `ids`), or correct its corners in the board file. A board that also has failed pours reports the pours first.

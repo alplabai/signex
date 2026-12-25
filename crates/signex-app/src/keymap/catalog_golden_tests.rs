@@ -67,6 +67,7 @@ fn flags(meta: &CommandMetadata) -> String {
         (f.mutates_doc, "mutates_doc"),
         (f.undoable, "undoable"),
         (f.hidden, "hidden"),
+        (f.writes_user_config, "writes_user_config"),
     ]
     .into_iter()
     .filter_map(|(on, name)| on.then_some(name))

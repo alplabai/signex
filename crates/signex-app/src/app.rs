@@ -12,6 +12,7 @@ use crate::toolbar::ToolMessage;
 
 mod actions;
 pub(crate) mod agent;
+pub(crate) mod answer_guard;
 pub(crate) mod assign_footprints;
 pub(crate) mod back_annotate;
 // Mockup row 171: the block diagram document tab.
@@ -29,9 +30,13 @@ pub(crate) mod board_tools;
 // #2793: the BOM Studio page tab.
 pub(crate) mod bom_tab;
 mod bootstrap;
+pub(crate) use bootstrap::standalone_journal::{read_access_journal, read_edit_journal};
 pub(crate) mod branch_checkout;
 pub(crate) mod channel_view;
 pub(crate) mod command;
+pub(crate) mod command_export;
+#[cfg(test)]
+mod command_export_tests;
 pub mod command_palette;
 pub(crate) mod compare_board;
 pub(crate) mod compiled_design;
@@ -56,6 +61,9 @@ pub use diff_pair_classes::{
     DiffPairClassesMsg, DiffPairClassesState, PairClassField, PairClassProblem, PairMemberRow,
 };
 pub(crate) mod file_extension;
+pub(crate) mod folder_export;
+#[cfg(test)]
+mod folder_export_tests;
 // #3401: a missing font's notice and Replace across the project.
 pub(crate) mod font_notices;
 pub use font_notices::{FontReplaces, MissingFontMsg};
@@ -68,6 +76,7 @@ pub mod gerber_viewer;
 pub use gerber_viewer::{GerberViewerMsg, GerberViewerState};
 pub(crate) mod handle_fs;
 mod handlers;
+pub(crate) mod held_path_ops;
 #[cfg(test)]
 pub(crate) mod hierarchy_fixture;
 // #1116: images placed on a sheet as project assets.
@@ -78,6 +87,7 @@ pub(crate) mod layout_plan;
 mod length_matching_tab;
 mod library_delete;
 mod load_gateway;
+mod loose_binding;
 mod mutation_gateway;
 pub(crate) mod new_project;
 pub(crate) mod output_job;
@@ -103,6 +113,9 @@ pub mod parent_reference_disk;
 mod parked_sheets;
 pub mod path_op_jobs;
 pub mod path_ops;
+mod picked_file;
+#[cfg(test)]
+mod picked_file_tests;
 pub(crate) mod pin_import;
 pub(crate) mod pin_junction_repair;
 mod pin_table_tab;
@@ -118,6 +131,13 @@ pub(crate) mod projector;
 pub(crate) mod rail_rename;
 pub use rail_rename::RailRenameMsg;
 pub(crate) mod reserved_variables;
+mod root_binding;
+#[cfg(test)]
+mod root_binding_tests;
+mod store_failure;
+mod tree_symbol_read;
+#[cfg(test)]
+mod tree_symbol_read_tests;
 pub(crate) mod unnamed_net_parameters;
 // Mockup row 203 (#1114): rich text notes, their compiles and the editor.
 pub mod rich_note;
@@ -187,6 +207,17 @@ pub(crate) use state::net_nav::ProjectNetData;
 pub(crate) use state::rule_profile_ui;
 pub(crate) use state::scope::{deepest_owner, deepest_owners, path_key_with};
 pub(crate) use state::untrusted_file;
+// The editor's zoom-to-selection box, which the document viewer frames with.
+pub(crate) use handlers::canvas::fit_view::fit_rect;
+// The Harness Connector tool's preview is the connector its click places.
+pub(crate) use handlers::canvas::place_harness::previewed_connector;
+// The two-click tools' previews are the objects their clicks place (#4142).
+pub(crate) use handlers::canvas::{
+    arc_drawing, blanket_directive, circle_drawing, compile_mask_directive, line_drawing,
+    polyline_drawing, previewed_child_sheet, previewed_polyline, rect_drawing,
+};
+// A one-point tool's ghost is the object its click places.
+pub(crate) use handlers::canvas::point_preview::point_preview;
 pub(crate) use state::volume_case::probe_directory_case;
 // The Library dialogs' window-size tests name the modal they open.
 #[cfg(test)]
@@ -293,7 +324,7 @@ pub(crate) use handlers::annotations::build_view as build_annotations_view;
 // A workspace with one project, for the Import Library dialog's tests.
 pub use footprint_draft::FootprintDraft;
 pub use footprint_pad::FootprintContent;
-pub(crate) use handlers::document_files::is_pcb_path;
+pub(crate) use handlers::document_files::{PortSaveMsg, is_pcb_path};
 #[cfg(test)]
 pub(crate) use handlers::menu::export::tests::app_workspace;
 pub(crate) use handlers::pcb_tool::{
@@ -316,7 +347,7 @@ pub use signex_history::History;
 pub(crate) use signex_history::SavePoint;
 #[cfg(test)]
 pub(crate) use state::BoardSketchSession;
-#[cfg(test)]
+pub(crate) use state::SheetReadOnly;
 pub(crate) use state::WindowKind;
 pub use state::net_class_styles::{ResolveFailed, ResolvedStyles};
 pub use state::pcb_edit::{BoardEditError, CheckedStep};
@@ -382,6 +413,8 @@ impl Signex {
         self.settle_typed_label_renames();
         // A power port's rename in a project reads its closed sheets first.
         tasks.push(self.start_rail_rename());
+        // Once written, its project's nets are compared off the UI thread.
+        tasks.push(rail_rename::start_rail_net_checks(self));
         // So do a missing font's notice, counted across the project, and its
         // Replace with another font... (#3401).
         tasks.push(self.start_missing_font_counts());
@@ -452,6 +485,13 @@ impl Signex {
         self.sync_start_screen_clock();
         // The project hint reads its recent documents each time it shows.
         tasks.push(self.sync_hint_recent_documents());
+        // The folders of the person's sheets outside every project follow
+        // what is open (write-ledger.md, B7).
+        tasks.push(self.sync_loose_folder_binds());
+        // A Save All waits for the store's answer to each of its sheets.
+        tasks.push(self.resume_parked_save_alls());
+        // A rename or delete waits for the saves of its files.
+        tasks.push(self.start_held_path_ops());
         // A resize, a dock collapsed or expanded, or a panel docked into an
         // empty side all change the room beside the canvas (#2347).
         self.fit_side_docks_to_window();
@@ -496,6 +536,9 @@ impl Signex {
         // The extensions hear of a changed project, document or selection
         // at the next frame (#3085).
         self.sync_extension_context();
+        // Their view hooks read which of their panels and which surface are
+        // on screen (#4039).
+        self.sync_extension_chrome();
         self.reset_timing_refusals_said();
         if tasks.len() == 1 {
             return tasks.pop().expect("one task");

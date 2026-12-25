@@ -6,9 +6,11 @@
 //! as Run DRC, #2332), off the UI thread, and answers with a
 //! `signex_types::check` report once the run lands (`check_run`). The baseline is scoped to the
 //! board's document entry path (the tab's path when open, the project folder
-//! joined with `pcb_file` when closed). Nothing reaches the DRC panel, the
-//! DRC state or Messages; `run_drc` is unchanged. See `docs/CLI.md`, "Checks
-//! on demand".
+//! joined with `pcb_file` when closed). Nothing reaches Messages. A check of
+//! an open board lands as the board's last DRC run (#4093, amending #2199),
+//! which the DRC panel, the status bar, `board_status` and
+//! `layout_plan_status` read; a closed board's check keeps no run. See
+//! `docs/CLI.md`, "Checks on demand".
 
 use iced::Task;
 
@@ -16,6 +18,7 @@ use super::check_run::CheckTarget;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
 use crate::app::handlers::DRC_CHECK;
+use crate::app::state::DrcInput;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -62,11 +65,27 @@ fn check_drc(
         Ok(libraries) => libraries,
         Err(reason) => return (CommandOutcome::Disabled { reason }, Task::none()),
     };
-    let job = app.drc_check_job_with(&board, project, libraries);
+    let classes = project
+        .map(|p| p.data.net_classes.clone())
+        .unwrap_or_default();
+    let job = app.drc_check_run_job_with(&board, project, libraries);
+    let open = app.document_state.pcb_board(&board).is_some();
+    let drc = DrcInput {
+        path: board.clone(),
+        revision: app.board_revision(&board),
+        net_classes: classes,
+    };
     let target = CheckTarget {
         check: DRC_CHECK,
         document: board.clone(),
         scope: board,
     };
-    app.start_check(command, args, target, job)
+    // A check of an open board is its last DRC run too (#4093); a closed
+    // board has no DRC state to keep it in.
+    if open {
+        return app.start_drc_check(command, args, target, drc, job);
+    }
+    app.start_check(command, args, target, move || {
+        job().map(|(report, _)| report)
+    })
 }

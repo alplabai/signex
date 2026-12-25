@@ -86,6 +86,21 @@ impl WrittenList {
         real_line(path).is_some_and(|real| self.paths.contains(&real))
     }
 
+    /// The list without its records below `cleared`, the real place of the
+    /// folder Clear runs in: kept before Clear deletes, so no stop leaves a
+    /// record of a deleted file or of one already gone for a later Clear to
+    /// act on (Hakan 2026-12-20). `None` keeps every record.
+    pub(super) fn without_below(&self, cleared: Option<&Path>) -> Self {
+        let paths = self.paths.iter();
+        Self {
+            file: self.file.clone(),
+            paths: paths
+                .filter(|path| cleared.is_none_or(|at| !path.starts_with(at)))
+                .cloned()
+                .collect(),
+        }
+    }
+
     /// Keep the list: the files of it still on disk and the files at
     /// `written`, which this run wrote. A file no longer on disk is dropped.
     pub(super) fn save(self, written: &[PathBuf]) -> Result<(), Translatable> {

@@ -17,7 +17,7 @@ use super::super::board_output::kit;
 use super::super::widgets::{draggable_header, modal_title_header, os_title_bar_slot};
 use super::{SP, TS};
 use crate::kit::{FooterAction, FooterKind};
-use crate::styles::{PillTone, dialog_body};
+use crate::styles::{PillTone, dialog_section};
 
 impl Signex {
     pub(in crate::app::view) fn view_annotate_reset_confirm(&self) -> Element<'_, Message> {
@@ -118,12 +118,17 @@ fn view_annotate_reset_confirm_body_inner(app: &Signex, draggable: bool) -> Elem
     let run = (!app.ui_state.annotate_runs.is_running())
         .then_some(Message::Annotate(AnnotateMsg::Run(mode)));
     let dialog = container(
-        column![header, dialog_body(body), footer(action, run, i18n, tokens),].width(
-            app.dialog_width(
-                crate::app::state::ModalId::AnnotateResetConfirm,
-                super::super::sizes::ANNOTATE_RESET_CONFIRM,
-            ),
-        ),
+        // Padded on every side: the banner keeps the body padding above the
+        // footer divider (mockup row 76).
+        column![
+            header,
+            dialog_section(body),
+            footer(action, run, i18n, tokens),
+        ]
+        .width(app.dialog_width(
+            crate::app::state::ModalId::AnnotateResetConfirm,
+            super::super::sizes::ANNOTATE_RESET_CONFIRM,
+        )),
     )
     .style(crate::styles::modal_card(tokens))
     .clip(true);
@@ -362,6 +367,36 @@ mod tests {
                     .any(|x| near(pixel(&pixels, x as f32, y as f32), ink, 24))
             });
             assert!(found, "{id:?}: no warn glyph left of the caveat");
+        }
+    }
+
+    /// Mockup row 76 (S47): the warn banner sits inside the body padding,
+    /// so the body's own fill shows between it and the footer's divider.
+    #[test]
+    fn the_banner_keeps_the_body_padding_above_the_footer() {
+        for id in THEMES {
+            let (app, texts, pixels) = drawn(id);
+            let i18n = app.ui_state.i18n.as_ref();
+            let question = t!(i18n, ids::DIALOG_ANNOTATE_RESET_QUESTION).to_string();
+            let at = texts
+                .iter()
+                .position(|t| t.text == question)
+                .expect("the question");
+            let detail = texts[at + 1].bounds;
+            let cancel = find(&texts, "Cancel").bounds;
+            // The body fill, left of the text column, beside the detail.
+            let body = pixel(&pixels, SP.l / 2.0, detail.center_y());
+            let footer_top = cancel.center_y() - crate::kit::dialog_footer::footer_height() / 2.0;
+            let x = detail.x + detail.width / 2.0;
+            let gap = (0..footer_top as usize - 1)
+                .rev()
+                .skip(1)
+                .take_while(|&y| pixel(&pixels, x, y as f32) == body)
+                .count();
+            assert!(
+                gap as f32 >= SP.l - 3.0,
+                "{id:?}: {gap} px of body between the banner and the footer"
+            );
         }
     }
 }

@@ -161,14 +161,17 @@ fn waived_keys_are_unique_among_the_waived() {
 
 #[test]
 fn a_comparison_lists_the_new_keys_and_the_gone_ones() {
-    let earlier = vec!["k1".to_string(), "k2".to_string(), "k9".to_string()];
+    let earlier = report(&["k1", "k2", "k9"]).kept_baseline();
     let compared = report(&["k3", "k1", "k4"]).compared_with(7, &earlier);
     assert_eq!(
         compared.baseline,
         Some(BaselineDiff {
             run: 7,
-            new: vec!["k3".into(), "k4".into()],
-            gone: vec!["k2".into(), "k9".into()],
+            new: Some(vec!["k3".into(), "k4".into()]),
+            gone: Some(vec!["k2".into(), "k9".into()]),
+            unconfirmed: None,
+            unobserved: None,
+            coverage: None,
         })
     );
     assert_eq!(
@@ -180,9 +183,9 @@ fn a_comparison_lists_the_new_keys_and_the_gone_ones() {
 #[test]
 fn a_comparison_with_the_same_findings_has_nothing_new_or_gone() {
     let first = report(&["k1", "k2"]);
-    let compared = report(&["k2", "k1"]).compared_with(1, &first.keys());
+    let compared = report(&["k2", "k1"]).compared_with(1, &first.kept_baseline());
     let diff = compared.baseline.expect("compared");
-    assert!(diff.new.is_empty() && diff.gone.is_empty(), "{diff:?}");
+    assert_eq!((diff.new, diff.gone), (Some(vec![]), Some(vec![])));
 }
 
 #[test]
@@ -206,6 +209,27 @@ fn a_finding_waiver_has_the_shared_fields_and_the_check_s_own() {
         json!({"kind": "finding", "rule_id": "builtin::clearance", "fingerprint": "f1",
             "reason": "checked", "key": "k1"})
     );
+}
+
+/// #4141: a skipped warning no gap types is an unclassified gap even when
+/// another one is typed; a typed one is not counted twice, a caution never.
+#[test]
+fn an_untyped_skip_beside_a_typed_gap_is_an_unclassified_gap() {
+    let (typed, untyped, caution) = ("pour p not filled", "sheet b unread", "rule lowers");
+    let warnings = vec![typed.into(), untyped.into(), caution.into()];
+    let gap = CoverageGap {
+        code: "drc-note-pour-not-filled".into(),
+        message: typed.into(),
+    };
+    let report = CheckReport::new("drc", Vec::new(), Vec::new(), Vec::new(), warnings)
+        .with_cautions(vec![caution.into()])
+        .with_gaps(vec![gap.clone()]);
+
+    let unclassified = CoverageGap {
+        code: UNCLASSIFIED_GAP.into(),
+        message: untyped.into(),
+    };
+    assert_eq!(report.coverage_gaps(), vec![gap, unclassified]);
 }
 
 #[test]

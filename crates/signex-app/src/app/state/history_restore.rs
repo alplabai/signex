@@ -1,21 +1,83 @@
 //! The core writes of an older step taken back (#3895) and of a document put
 //! back to a revision (#3894): each lands as one new undo step, so the person
 //! can undo it. The rules are in `docs/AGENT_EDITS.md`, "Reverting an older
-//! step" and "Restoring revisions".
+//! step" and "Restoring revisions". Also a refused Apply's sheet entries taken
+//! back with nothing to redo (#4146).
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use signex_engine::{Command, RevisionDropped, UndoGroupId};
+use signex_engine::{Command, DocumentPatch, EngineError, RevisionDropped, UndoGroupId};
 use signex_types::schematic::SchematicSheet;
 
 use super::DocumentState;
 use super::sheet_refs::file_label as file_name;
 use crate::app::core::document_key::DocumentKey;
+use crate::app::core::event::{Notice, engine_notices};
 use crate::app::core::origin::Origin;
+use crate::app::{UndoGroupKind, UndoGroupSheets};
 use crate::library::state::{EditorAddress, RowEditorView, row_editor_mut};
 
+/// What [`DocumentState::discard_sheet_group_top`] did to one sheet.
+#[derive(Debug, Default)]
+pub(crate) struct SheetGroupDiscard {
+    /// What moved on the sheet.
+    pub(crate) patch: DocumentPatch,
+    /// The engine's notices, for Messages.
+    pub(crate) notices: Vec<Notice>,
+    /// The refusal that stopped the take-back part-way.
+    pub(crate) error: Option<EngineError>,
+}
+
 impl DocumentState {
+    /// Take back every entry of `group` on top of the sheet at `path`, with
+    /// nothing left to redo (#4146): what moved, the engine's notices, and
+    /// the error that stopped it. `None` when no sheet is held at `path`.
+    pub(crate) fn discard_sheet_group_top(
+        &mut self,
+        path: &Path,
+        group: UndoGroupId,
+    ) -> Option<SheetGroupDiscard> {
+        let engine = self.engines.get_mut(path)?;
+        let mut discard = SheetGroupDiscard::default();
+        while engine.next_undo_group() == Some(group) {
+            match engine.discard_undo_group_top(group) {
+                Ok(Some(pair)) => discard.patch |= pair.document,
+                Ok(None) => break,
+                Err(error) => {
+                    discard.error = Some(error);
+                    break;
+                }
+            }
+        }
+        discard.notices = engine_notices(engine);
+        Some(discard)
+    }
+
+    /// Drop the record of `group` and hand it back, for a take-back that
+    /// walks its sheets (#4146).
+    pub(crate) fn take_undo_group_record(&mut self, group: UndoGroupId) -> Option<UndoGroupSheets> {
+        self.undo_groups.remove(&group)
+    }
+
+    /// Add `board` to the record of `group`, a record of `kind` when the
+    /// group has none yet (#4146).
+    pub(crate) fn add_board_to_undo_group(
+        &mut self,
+        group: UndoGroupId,
+        board: &Path,
+        kind: UndoGroupKind,
+    ) {
+        let record = self
+            .undo_groups
+            .entry(group)
+            .or_insert_with(|| UndoGroupSheets {
+                kind,
+                ..UndoGroupSheets::default()
+            });
+        record.boards.push(board.to_path_buf());
+    }
+
     /// Open a transaction on each sheet and install its replacement in it,
     /// for the caller to commit under one group. All or none: a sheet that
     /// is not loaded, read-only or refuses the sheet rolls back every one

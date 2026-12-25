@@ -80,9 +80,19 @@ impl Signex {
         dock_tab_menu_escape(self)
     }
 
-    /// v0.15 — the main window's post-ladder Esc: if its active tab is a
-    /// primitive editor, cancel that editor's state; otherwise fall back
-    /// to the schematic tool reset.
+    /// The close of a dialog, card or menu the primitive editor in front
+    /// paints, outside the overlay ladder: the footprint's Import DXF card,
+    /// Align… and its other popups (`FootprintEditorState::has_open_popup`),
+    /// the same on a board in sketch mode, the symbol's Move Selection By
+    /// and right-click menu. `None` while none is open.
+    fn editor_popup_escape(&self) -> Option<Message> {
+        editor_popup_escape(self)
+    }
+
+    /// v0.15 — the main window's post-ladder Esc once no editor popup is
+    /// open ([`Self::editor_popup_escape`]): if its active tab is a
+    /// primitive editor, leave that editor's tool; otherwise fall back to
+    /// the schematic tool reset.
     fn escape_editor_or_tool_reset(&mut self, window: Option<iced::window::Id>) -> Task<Message> {
         escape_editor_or_tool_reset(self, window)
     }
@@ -141,16 +151,24 @@ fn handle_escape_pressed(app: &mut Signex, window: Option<iced::window::Id>) -> 
         app.input_target(window),
         InputTarget::Main | InputTarget::UndockedTab
     );
+    // Under a full-window surface a docked panel's box takes no Esc (#4039).
+    use crate::panels::PanelKind;
     // Esc in a drawing's number box puts the old value back (#2768).
-    if in_workspace && app.restore_drawing_field() {
+    if in_workspace
+        && panel_box_takes_escape(app, window, PanelKind::Properties)
+        && app.restore_drawing_field()
+    {
         return app.finish_update();
     }
     // Esc in an Object List cell puts its text back (#2953).
-    if in_workspace && app.cancel_object_list_cell_edit() {
+    if in_workspace
+        && panel_box_takes_escape(app, window, PanelKind::ObjectList)
+        && app.cancel_object_list_cell_edit()
+    {
         return app.finish_update();
     }
     // Esc in an edited To-Do task puts its text back (#3505).
-    if app.cancel_todo_edit() {
+    if panel_box_takes_escape(app, window, PanelKind::Todo) && app.cancel_todo_edit() {
         return app.finish_update();
     }
     // Esc in the status bar's angle field closes it and goes no further
@@ -219,7 +237,11 @@ fn handle_escape_pressed(app: &mut Signex, window: Option<iced::window::Id>) -> 
         // `detached_modal_escape_message` argues against.
         // The one exception: a menu the detached panel's window paints
         // is that window's to close (#3251, #3693).
-        InputTarget::DetachedPanel => match app.detached_panel_menu_escape(window) {
+        // Then the extension panel that is this window's own (#4039).
+        InputTarget::DetachedPanel => match app
+            .detached_panel_menu_escape(window)
+            .or_else(|| app.extension_detached_panel_escape(window))
+        {
             Some(dismiss) => app.update(dismiss),
             None => Task::none(),
         },
@@ -319,17 +341,43 @@ fn handle_escape_pressed(app: &mut Signex, window: Option<iced::window::Id>) -> 
                 return app.update(overlay_msg);
             }
             // A full-window extension surface hides the panels and the
-            // documents, so Esc leaves it before reaching them (#3070).
+            // documents, so Esc leaves it before reaching them (#3070),
+            // unless the surface takes the Esc itself (#4039).
             if app.ui_state.full_window.is_some() {
-                return app
-                    .update(crate::extension::points::FullWindowSurfaceKind::leave_message());
+                let leave = crate::extension::points::FullWindowSurfaceKind::leave_message;
+                let answer = app.full_window_escape().unwrap_or_else(leave);
+                return app.update(answer);
             }
-            if let Some(dismiss) = app.panel_menu_escape() {
+            // The host's panel menus, then the editor's own dialog, card
+            // or menu, before any extension panel is asked.
+            if let Some(dismiss) = app
+                .panel_menu_escape()
+                .or_else(|| app.editor_popup_escape())
+            {
                 return app.update(dismiss);
+            }
+            // A shown extension panel's own menu closes before the tool
+            // reset (#4039).
+            if let Some(answer) = app.extension_panel_escape() {
+                return app.update(answer);
             }
             app.escape_editor_or_tool_reset(window)
         }
     }
+}
+
+/// Whether an edit box in the `kind` panel may take an Esc typed in
+/// `window`: not while a full-window surface covers the main window and the
+/// panel is docked under it (#4039). Entering the surface settled the box,
+/// so the first Esc leaves the surface instead of dropping hidden typing.
+fn panel_box_takes_escape(
+    app: &Signex,
+    window: Option<iced::window::Id>,
+    kind: crate::panels::PanelKind,
+) -> bool {
+    app.full_window_surface().is_none()
+        || app.input_target(window) != InputTarget::Main
+        || app.is_panel_on_screen(kind)
 }
 
 fn panel_menu_escape(app: &Signex) -> Option<Message> {
@@ -465,13 +513,6 @@ fn escape_editor_or_tool_reset(
     if let Some(msg) = app.board_sketch_escape() {
         return app.update(msg);
     }
-    // A footprint's Import DXF card answers Esc first (mockup row 219).
-    if let Some(footprint) = app.footprint_dxf_in_view() {
-        let target = crate::app::state::DxfSketchTarget::Footprint(footprint);
-        return app.update(crate::app::handlers::pcb_dxf_sketch::dialog_cancelled(
-            target,
-        ));
-    }
     let footprint_path = app
         .document_state
         .tabs
@@ -479,30 +520,17 @@ fn escape_editor_or_tool_reset(
         .and_then(|t| t.kind.as_footprint_editor())
         .cloned();
     if let Some(path) = footprint_path {
-        // #370 — when the "Align…" dialog is open, Esc just
-        // dismisses it (leaving the selection intact) rather than
-        // falling through to `ToolEscape`, which would also clear the
-        // selected pad. Any other footprint Esc keeps the tool-reset
-        // behaviour.
+        // Relies on `editor_popup_escape` running first: it closed Align…
+        // and the right-click menu, so the old `context_menu.is_none()`
+        // guard is gone. A paused placement goes back to placing (#2529);
+        // any other footprint Esc goes to `ToolEscape`.
         let editor = app.document_state.footprint_editors.get(&path);
-        let align_open = editor.is_some_and(|ed| ed.gui.state.align_modal.is_some());
-        // A paused placement goes back to placing, after an open menu
-        // has closed (#2529).
-        let paused = editor
-            .is_some_and(|ed| ed.gui.state.placement_paused && ed.gui.state.context_menu.is_none());
-        if !align_open && paused {
+        if editor.is_some_and(|ed| ed.gui.state.placement_paused) {
             return app.resume_placement_without_edits();
         }
-        let esc_msg = if align_open {
-            crate::library::messages::FootprintEditorMsg::AlignCancel
-        } else {
-            crate::library::messages::FootprintEditorMsg::ToolEscape
-        };
-        return app.update(Message::Library(
-            crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
-                path,
-                msg: crate::library::messages::PrimitiveEdit::Footprint(esc_msg),
-            },
+        return app.update(footprint_event(
+            path,
+            crate::library::messages::FootprintEditorMsg::ToolEscape,
         ));
     }
 
@@ -513,36 +541,92 @@ fn escape_editor_or_tool_reset(
         .and_then(|t| t.kind.as_symbol_editor())
         .cloned();
     if let Some(path) = symbol_path {
-        // Symbol editor tab: Esc closes an open dialog or right-click
-        // context menu first, otherwise leaves the active placement tool
-        // (an in-flight gesture was already cancelled by the canvas,
-        // which only claims the key while one exists).
+        // Symbol editor tab: its dialog and right-click menu closed first
+        // (`editor_popup_escape`); Esc leaves the active placement tool (an
+        // in-flight gesture was already cancelled by the canvas, which only
+        // claims the key while one exists).
         let Some(editor) = app.document_state.symbol_editors.get(&path) else {
             return Task::none();
         };
-        // The Move Selection By dialog closes first (#2602).
-        let msg = if editor.gui.move_by.is_some() {
-            crate::library::messages::SymbolEditorMsg::MoveBy(
-                crate::library::editor::move_by::MoveByEvent::Cancelled,
-            )
-        } else if editor.gui.context_menu.is_some() {
-            crate::library::messages::SymbolEditorMsg::CloseContextMenu
-        } else if editor.gui.tool != crate::library::editor::symbol::canvas::SymbolTool::Select {
-            crate::library::messages::SymbolEditorMsg::SetTool(
-                crate::library::messages::SymbolToolMsg::Select,
-            )
-        } else {
+        if editor.gui.tool == crate::library::editor::symbol::canvas::SymbolTool::Select {
             return Task::none();
-        };
-        return app.update(Message::Library(
-            crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
-                path,
-                msg: crate::library::messages::PrimitiveEdit::Symbol(msg),
-            },
-        ));
+        }
+        let select = crate::library::messages::SymbolEditorMsg::SetTool(
+            crate::library::messages::SymbolToolMsg::Select,
+        );
+        return app.update(symbol_event(path, select));
     }
 
     app.escape_tool_reset(window)
+}
+
+fn footprint_event(
+    path: std::path::PathBuf,
+    msg: crate::library::messages::FootprintEditorMsg,
+) -> Message {
+    Message::Library(
+        crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
+            path,
+            msg: crate::library::messages::PrimitiveEdit::Footprint(msg),
+        },
+    )
+}
+
+fn symbol_event(
+    path: std::path::PathBuf,
+    msg: crate::library::messages::SymbolEditorMsg,
+) -> Message {
+    Message::Library(
+        crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
+            path,
+            msg: crate::library::messages::PrimitiveEdit::Symbol(msg),
+        },
+    )
+}
+
+/// The editor popups `escape_editor_or_tool_reset` closed first, in its
+/// order. A board in sketch mode answers before any editor tab, as there.
+fn editor_popup_escape(app: &Signex) -> Option<Message> {
+    use crate::library::messages::{FootprintEditorMsg, SymbolEditorMsg};
+    if app.board_sketch_in_view().is_some() {
+        return app.board_sketch_popup_escape();
+    }
+    // A footprint's Import DXF card answers Esc first (mockup row 219).
+    if let Some(footprint) = app.footprint_dxf_in_view() {
+        let target = crate::app::state::DxfSketchTarget::Footprint(footprint);
+        return Some(crate::app::handlers::pcb_dxf_sketch::dialog_cancelled(
+            target,
+        ));
+    }
+    let tab = app.document_state.tabs.get(app.document_state.active_tab)?;
+    if let Some(path) = tab.kind.as_footprint_editor() {
+        // #370 — the "Align…" dialog closes and the selection stays; the
+        // editor's other popups close through `ToolEscape`, which closes
+        // them before it touches the tool (the Active Bar dropdown also
+        // leaves the tool in the same press, as before). A paused placement with no
+        // right-click menu resumes in the tool step, as it always did.
+        let state = &app.document_state.footprint_editors.get(path)?.gui.state;
+        let paused = state.placement_paused && state.context_menu.is_none();
+        let msg = if state.align_modal.is_some() {
+            FootprintEditorMsg::AlignCancel
+        } else if !paused && state.has_open_popup() {
+            FootprintEditorMsg::ToolEscape
+        } else {
+            return None;
+        };
+        return Some(footprint_event(path.clone(), msg));
+    }
+    let path = tab.kind.as_symbol_editor()?;
+    let gui = &app.document_state.symbol_editors.get(path)?.gui;
+    // The Move Selection By dialog closes first (#2602).
+    let msg = if gui.move_by.is_some() {
+        SymbolEditorMsg::MoveBy(crate::library::editor::move_by::MoveByEvent::Cancelled)
+    } else if gui.context_menu.is_some() {
+        SymbolEditorMsg::CloseContextMenu
+    } else {
+        return None;
+    };
+    Some(symbol_event(path.clone(), msg))
 }
 
 fn escape_tool_reset(app: &mut Signex, window: Option<iced::window::Id>) -> Task<Message> {
@@ -555,6 +639,10 @@ fn escape_tool_reset(app: &mut Signex, window: Option<iced::window::Id>) -> Task
     // leaves the tool (#2529).
     if app.interaction_state.active_canvas().placement_paused {
         return app.resume_placement_without_edits();
+    }
+    // A shown keepout pick is dropped alone, before the tool reset (#4142).
+    if app.escape_keepout_pick() {
+        return Task::none();
     }
     if app.has_active_pcb() {
         app.clear_pcb_selection();

@@ -60,6 +60,9 @@ pub struct PcbDrc {
     /// What the run in flight began on.
     target: Option<DrcInput>,
     running: bool,
+    /// Whether the run in flight was begun by a `check_drc` (#4093), which
+    /// a person's Run DRC supersedes rather than waits for.
+    by_check: bool,
     done: Option<DrcDone>,
 }
 
@@ -70,7 +73,15 @@ impl PcbDrc {
         self.generation += 1;
         self.target = Some(input);
         self.running = true;
+        self.by_check = false;
         self.generation
+    }
+
+    /// [`Self::begin`] for a run a `check_drc` starts (#4093).
+    pub fn begin_check(&mut self, input: DrcInput) -> u64 {
+        let generation = self.begin(input);
+        self.by_check = true;
+        generation
     }
 
     /// Keep the result of run `generation`, landed at `finished_at`. False
@@ -116,6 +127,12 @@ impl PcbDrc {
         self.running && self.target.as_ref().is_some_and(|t| t.path == path)
     }
 
+    /// Whether a Run DRC, not a check, of the board at `path` is in
+    /// flight: a Run DRC waits only for another Run DRC (#4093).
+    pub fn is_run_drc_running_for(&self, path: &Path) -> bool {
+        !self.by_check && self.is_running_for(path)
+    }
+
     /// The last report, if it is for the board at `path`.
     pub fn done_for(&self, path: &Path) -> Option<&DrcDone> {
         self.done.as_ref().filter(|d| d.path == path)
@@ -158,6 +175,7 @@ mod tests {
             skipped_drawings: Vec::new(),
             edge_unchecked: None,
             failed_fills: Vec::new(),
+            stale_stock_lands: Vec::new(),
         }
     }
 
@@ -219,6 +237,24 @@ mod tests {
             drc.done_for(Path::new("a.snxpcb")).map(|d| d.revision),
             Some(2)
         );
+    }
+
+    /// #4093: a Run DRC waits for a Run DRC in flight, not for a check,
+    /// and a run begun after a check supersedes it.
+    #[test]
+    fn a_run_drc_waits_only_for_a_run_drc() {
+        let mut drc = PcbDrc::default();
+        let a = Path::new("a.snxpcb");
+        let check = drc.begin_check(input("a.snxpcb", 1));
+        assert!(drc.is_running_for(a));
+        assert!(!drc.is_run_drc_running_for(a));
+        let run = drc.begin(input("a.snxpcb", 2));
+        assert!(drc.is_run_drc_running_for(a));
+        assert!(!drc.is_run_drc_running_for(Path::new("b.snxpcb")));
+        assert!(!drc.finish(check, report(), BTreeMap::new(), LANDED));
+        assert!(drc.finish(run, report(), BTreeMap::new(), LANDED));
+        assert!(!drc.is_running_for(a) && !drc.is_run_drc_running_for(a));
+        assert_eq!(drc.done_for(a).map(|d| d.revision), Some(2));
     }
 
     #[test]

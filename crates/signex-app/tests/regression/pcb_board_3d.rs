@@ -452,6 +452,7 @@ fn a_renamed_board_keeps_its_3d_view() {
         name_clash: None,
         placing_known: true,
     }));
+    crate::settle_support::put_in_a_project(&mut f.app, &f.path);
     crate::settle_support::settle(&mut f.app, Message::Rename(RenameMsg::Submit));
     assert!(renamed.exists(), "the file moved");
     f.path = renamed;

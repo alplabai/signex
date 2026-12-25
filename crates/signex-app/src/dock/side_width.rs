@@ -2,7 +2,7 @@
 //! and a dock never gets so narrow that a property row's field has no room.
 
 use super::{DockArea, PanelPosition};
-use crate::panels::{PROPERTY_LABEL_WIDTH, PROPERTY_ROW_PAD_X};
+use crate::panels::{PROPERTY_LABEL_WIDTH, PROPERTY_ROW_PAD_X, PanelKind};
 use crate::styles::{Spacing, TypeScale};
 
 const BODY: f32 = TypeScale::DEFAULT.body;
@@ -39,6 +39,52 @@ impl DockArea {
             PanelPosition::Right => self.preferred_right_width = width,
             PanelPosition::Bottom => {}
         }
+    }
+
+    /// Record a width the person dragged the `side` dock to: the preferred
+    /// width, and the side's own for the rest of the session even at the
+    /// default (#4152). Ignored as [`Self::set_preferred_width`] ignores it.
+    /// A workspace snapshot clones the dock, so restoring one (leaving full
+    /// window included) brings the mark back as it was when it was taken.
+    pub fn set_dragged_width(&mut self, side: PanelPosition, width: f32) {
+        if !width.is_finite() || width <= 0.0 {
+            return;
+        }
+        self.set_preferred_width(side, width);
+        match side {
+            PanelPosition::Left => self.left_width_dragged = true,
+            PanelPosition::Right => self.right_width_dragged = true,
+            PanelPosition::Bottom => {}
+        }
+    }
+
+    /// The width the `side` dock opens at (#4152): the width of the
+    /// person's own when the side has one, else the widest width one of its
+    /// panels asks for (`asked`, in px), else the fresh-layout default. A
+    /// side has a width of its own once dragged this session, the default
+    /// included, or once it is not the fresh-layout default (a layout that
+    /// stored another width). The asked width is never stored, so a saved
+    /// layout keeps what it held.
+    pub fn opening_width(
+        &self,
+        side: PanelPosition,
+        asked: impl Fn(PanelKind) -> Option<f32>,
+    ) -> f32 {
+        let own = self.preferred_width(side);
+        let (default, dragged) = match side {
+            PanelPosition::Left => (DEFAULT_LEFT_DOCK_WIDTH, self.left_width_dragged),
+            PanelPosition::Right => (DEFAULT_RIGHT_DOCK_WIDTH, self.right_width_dragged),
+            PanelPosition::Bottom => return own,
+        };
+        if dragged || own != default {
+            return own;
+        }
+        self.panel_kinds(side)
+            .iter()
+            .filter_map(|kind| asked(*kind))
+            .filter(|width| width.is_finite() && *width > 0.0)
+            .reduce(f32::max)
+            .unwrap_or(own)
     }
 }
 

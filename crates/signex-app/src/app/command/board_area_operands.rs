@@ -13,7 +13,7 @@ use std::path::Path;
 
 use iced::Task;
 use serde_json::{Value, json};
-use signex_engine::pcb::area::{AreaKind, named_area};
+use signex_engine::pcb::area::{AreaKind, AreaRefusal, named_area};
 use signex_engine::pcb::draw;
 use signex_i18n::t;
 use signex_types::format::{mm_as_stored_nm, parse_pcb_layer};
@@ -21,8 +21,10 @@ use signex_types::pcb::{PcbBoard, Point, Zone};
 use uuid::Uuid;
 
 use super::board_edit_operands::mm_corners;
+use super::board_layers::board_copper_names;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
+use crate::app::engine_ids::next_app_id;
 use crate::app::handlers::pcb_pour::pour_report;
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::state::pcb_edit::CheckedStep;
@@ -82,11 +84,21 @@ fn named_net(board: &PcbBoard, args: &CommandArgs) -> Result<Option<u32>, String
 /// The zone the operands of `kind` make on `board`.
 fn new_zone(board: &PcbBoard, kind: AreaKind, args: &CommandArgs) -> Result<Zone, String> {
     let token = text(args, "layer").ok_or("needs the operand `layer`")?;
-    let layer = parse_pcb_layer(token.trim())
-        .ok_or_else(|| format!("`{token}` is not a board layer name"))?;
+    let layer = parse_pcb_layer(token.trim()).ok_or_else(|| {
+        format!(
+            "`{token}` is not a board layer name; its copper layers are {}",
+            board_copper_names(board)
+        )
+    })?;
     let outline = outline(board, kind, args)?;
     let net = named_net(board, args)?;
-    named_area(board, kind, Uuid::now_v7(), outline, layer, net).map_err(|why| why.to_string())
+    named_area(board, kind, next_app_id(), outline, layer, net).map_err(|why| match why {
+        // A layer the area cannot go on lists the board's copper (#4117).
+        AreaRefusal::NeedsCopper | AreaRefusal::LayerNotOnBoard => {
+            format!("{why}; its copper layers are {}", board_copper_names(board))
+        }
+        _ => why.to_string(),
+    })
 }
 
 /// The area `id` as an answer carries it, with a pour's fill.

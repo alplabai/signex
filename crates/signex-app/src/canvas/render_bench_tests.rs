@@ -527,7 +527,7 @@ fn frame(
     };
     let element: Element<'_, crate::app::Message> = match path {
         Path::Canvas => SchematicSurface::new(SchematicCanvas::new(slot, prefs)).boxed(),
-        Path::Gpu => super::gpu_mount::view(slot, prefs, None),
+        Path::Gpu => super::gpu_mount::view(slot, prefs, None, None),
         Path::GpuCpuText => super::gpu_mount::view_with(
             slot,
             prefs,

@@ -161,10 +161,12 @@ fn append_objects(merged: &mut SchematicSheet, copy: SchematicSheet) {
 
 /// A fresh id for every object of `sheet`, a connector's entries included.
 fn give_fresh_ids(sheet: &mut SchematicSheet, ids: &mut dyn IdSource) {
-    sheet
-        .symbols
-        .iter_mut()
-        .for_each(|o| o.uuid = ids.next_id());
+    for symbol in &mut sheet.symbols {
+        symbol.uuid = ids.next_id();
+        for text in &mut symbol.field_texts {
+            text.uuid = ids.next_id();
+        }
+    }
     sheet.wires.iter_mut().for_each(|o| o.uuid = ids.next_id());
     sheet.buses.iter_mut().for_each(|o| o.uuid = ids.next_id());
     sheet

@@ -15,6 +15,7 @@ use signex_types::schematic::{
 };
 
 use super::TablesMsg;
+use crate::app::handlers::document_files::store_create::{CreatePlace, Creation, NotCreated};
 use crate::app::{Message, ProjectMsg, Signex};
 
 /// The contents sheet's file name.
@@ -115,6 +116,39 @@ fn write_new(path: &std::path::Path, text: &str) -> Result<(), String> {
     })
 }
 
+/// Create the contents sheet through the document store; `text`, run on the
+/// worker, gives what it holds.
+fn create_contents(
+    app: &mut Signex,
+    place: CreatePlace,
+    project_id: crate::app::state::ProjectId,
+    text: impl FnOnce() -> Result<String, String> + Send + 'static,
+) -> Task<Message> {
+    let path = place.file.clone();
+    let target = path.clone();
+    let asked_by = app.command_subject();
+    Creation::new(
+        place,
+        asked_by,
+        move |files| {
+            let text = text()?;
+            let created = files.create(&target, text.as_bytes());
+            created.map_err(|why| match why {
+                NotCreated::Exists => "exists".to_string(),
+                NotCreated::Failed(why) => why,
+            })
+        },
+        move |result| {
+            Message::from(TablesMsg::TableOfContentsWritten {
+                project_id,
+                path,
+                result: result.map_err(|failed| failed.why),
+            })
+        },
+    )
+    .begin(app)
+}
+
 impl Signex {
     pub(super) fn add_table_of_contents(&mut self) -> Task<Message> {
         let i18n = std::sync::Arc::clone(&self.ui_state.i18n);
@@ -131,6 +165,21 @@ impl Signex {
         let start = self.start_rows(project_id, &dir);
         let word = t!(i18n, ids::TABLE_TOC_HEADING).into_string();
         let target = path.clone();
+        let project_dir = project.dir().to_path_buf();
+        let project_file = project.path.clone();
+        // Running work, like a snippet save: no branch switch starts while
+        // it writes into the project (#4081).
+        self.begin_project_write(&path);
+        if self.effect_ports.is_some() {
+            let place = CreatePlace {
+                project: Some(project_id),
+                folder: project_dir,
+                file: path.clone(),
+                beside: project_file,
+            };
+            let text = move || contents_text(&name, &word, start, &title_on_disk);
+            return create_contents(self, place, project_id, text);
+        }
         Task::perform(
             async move {
                 crate::app::path_op_jobs::run_blocking(move || {
@@ -156,6 +205,7 @@ impl Signex {
         path: PathBuf,
         result: Result<(), String>,
     ) -> Task<Message> {
+        self.end_project_write(&path);
         let i18n = std::sync::Arc::clone(&self.ui_state.i18n);
         let file = path.display().to_string();
         match result {

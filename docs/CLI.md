@@ -30,6 +30,22 @@ what rights (`.signex/agent-access.jsonl`). It only reads; what it skipped (a
 partial last line, a line of a newer version) goes to standard error. See
 `docs/AGENT_JOURNALS.md`.
 
+`agent-log` takes the project's `.snxprj` or its folder. A `.snxprj` reads
+the journal of the folder it is named in (a linked `.snxprj` reads the
+journal beside the link, a bare file name the current folder's); a folder
+named on the command line, a linked one included, is resolved and its own
+journal read. It exits `0` with
+the table (an empty one when the project has no journal yet), and `2` with
+the reason on standard error and nothing on standard output when the
+journal cannot be read: a path that does not exist (it never falls back to
+the parent folder), a folder that cannot be bound safely, a `.signex` or a
+journal that is a link, or a journal over the size cap. Folders that cannot
+be bound include FAT32 and exFAT volumes on macOS and Windows shares and
+mapped drives; copy the project to a local drive to read its journals there.
+Known limit: while a window has the project open, `agent-log` reads the
+journal as it is on disk then; lines the window has queued and not written
+yet are not in it. This case has no automated test.
+
 `<project>` is a `.snxprj` (or a loose `.snxsch`). The exit code is `0` when
 every command was ok, `1` when a command was refused or failed or a headless
 run ended with a typed timing source its sheet refused (each is named on
@@ -293,6 +309,11 @@ or not, stays unsaved in memory. To keep the result, run with `--save` and send
 one `save_document` naming each changed sheet (`list_documents` lists them). A
 run that ends with changes unsaved names those sheets, and they are lost with
 the run. A save never overwrites a file that changed since it was read.
+A headless run counts as an agent (ADR-0008 D3), so its `save_document` of a
+footprint or symbol in a library on disk that the owning project does not
+list as project-local is refused (#3835, symbols #4034): the line fails with
+the reason, the file is not written, and the run exits non-zero. List the
+library in the project, or save it from the app, where a person's save goes through with a warning.
 `undo document=<sheet>` never steps such a run, saved or not: it moves other
 sheets too, so the command is refused with `the next step belongs to a
 project-wide run (annotate, replace or re-prefix) and moves other sheets too;
@@ -304,7 +325,12 @@ new board".
 An argument is a string, a number, a boolean, or `[x, y]` for a point (mm).
 The names, kinds and units of a command's arguments are in
 `signex-cli commands --json`; the same checks as `CommandArgs::parse_operands`
-apply. A relative `path` is read against the project folder.
+apply. Each entry there also gives its `capability`, `headless` (`runnable`
+or `gui_only`, with the `reason`) and `writes_user_config` (`true` for a row
+that writes the person's own config, which a run needs `save` for; #3686,
+"Capabilities" below). A board command's `ids` that takes footprint
+designators as well as uuids is listed with `"designators": true` ("Placing
+footprints on a board"). A relative `path` is read against the project folder.
 
 A command that acts on a document (`undo`, `redo`, `save_document`,
 `save_document_as`, `close_active_document`, `color_net`,
@@ -314,27 +340,116 @@ document id (the hyphenated uuid, as `list_documents` prints it) or a path. A
 `path`; an id is not a path and is never confined. A run never falls back to
 the active document. `list_documents`, `document_info`, `resolve`,
 `find_items`, `read_document` and `query_pins` are queries: their result line is
-`answered` with the answer in `data`. `query_pins document=<doc> designator=U1`
+`answered` with the answer in `data`. `document_info` on a project answers
+its `sheets` (each with `loaded`), its `net_classes` and, beside them,
+`libraries` (#4054): every library the project file declares, in its order,
+each with `name`, `id` (`null` when not open), `path` (the full path, a
+relative one as declared read from the project folder), `scope`
+(`project_local`, `shared` or `global`, as declared) and `loaded` (whether it
+is open now), so a declared library that did not load is listed with
+`loaded: false`. A headless run lists them only
+for the project it was started on, and a command client on the socket only
+for the request's scoping project; for any other project the `libraries` key is left
+out and `sheets` stays. A run attached to the app is told, as for `sheets`,
+only the libraries whose `path` is inside its folders. `query_pins document=<doc> designator=U1`
 answers with `pins`, one entry per pin of every placed unit of that part
 (`number`, `name`, `electrical_type`, `hidden`, `unit`, `shared`, `position` as
-`[x, y]` in mm; `shared` is true for a pin every unit of a multi-unit part
-carries, which has an entry at each placed unit's tip). The designator is the
+`[x, y]` in mm, `net`; `shared` is true for a pin every unit of a multi-unit part
+carries, which has an entry at each placed unit's tip). `net` is the name of
+the net the sheet's netlist makes the pin a terminal of, as `apply_edits`
+answers a wire's net, and `null` when the pin is on no net (nothing lands on
+its tip; a power port only touching it is no connection). The designator is the
 one the netlist prints, matched exactly. An unknown or ambiguous designator, a
 power port, a document that is not a schematic or one that cannot be read, or
-a project whose sheet hierarchy is not read yet, is refused with the reason.
+a project whose sheet hierarchy is not read yet, is refused with the reason. A
+board's parts have pads, not pins, so on a board the refusal names where they
+are: `read_document kinds=footprint` (each footprint's `pads`), or a pad named
+as `<designator>.<pad number>` (`U1.3`) where a board command takes a point.
+`read_document document=<doc>` answers the document's data; `ids`, `kinds`,
+`region` (`x1,y1,x2,y2` in mm) and `fields` narrow it, and `offset` and `limit`
+(default 500) page it. `kinds` is a comma-separated list of the element kinds
+to keep. A sheet takes `symbol`, `wire`, `bus`, `bus_entry`, `junction`,
+`label`, `no_connect`, `text`, `sheet_entry`, `drawing`, `no_erc` and
+`directive`; a board takes `footprint`, `track`, `via`, `zone`, `graphic` and
+`text`. The plural of a kind reads as the kind (`labels`, `buses`,
+`bus_entries`). A word that is not a kind of the document read (`pins`, say, or
+`track` on a sheet), or a list that names no kind (`kinds=,`), is refused with
+the valid list. A board's outline is no element kind: it is `header.outline`,
+in the header every read answers with, so `kinds=outline` on a board is
+refused saying so (ask for a kind the board takes, or leave `kinds` out).
+A pad is no element kind of a board either: it is part of its footprint, in
+the footprint's `pads`, so `kinds=pad` (or `pads`) is refused saying the pads
+are listed inside `kinds=footprint`, that `measure_board ids=J1.A6` reads one
+pad's place (#4107), and that the outline is `header.outline`; `query_pins`
+on a board is refused pointing to `kinds=footprint` and `measure_board`.
+`kinds` on a symbol, footprint or project is refused: those have no element
+kinds. Beside the page, `counts` gives how many elements of each kind the
+whole document holds (#4129), by the `kinds` word (`{"symbol": 14, "wire":
+31, ...}`), whatever `ids`, `kinds`, `region`, `offset` and `limit` say, so
+it is the same on every page. A count is the number of rows a full read of
+that kind lists (a `symbol` is a placed symbol, power ports included, as the
+read lists them); a kind the document has none of is left out, and a symbol,
+footprint or project answers `{}`. A board is answered, and its `region`
+read, in the edit frame (see "Board coordinates"). A project sheet that is not open is read without a tab
+and stays loaded, still tabless, for the rest of the run (#4056): the
+`revision` the read answers (from `read_document`, `query_pins`,
+`query_net_ties` or `find_similar_items` naming that sheet) is one a following
+edit's `expect_revision` can match, with no `open_document` first. Such a
+sheet is edited and saved like an open one: an edit marks it unsaved, a run
+that ends with it unsaved names it, and its save never overwrites a file that
+changed since the read. A sheet that was only read is never written.
+`find_items` and `resolve` still drop the sheets they load. A running app's
+agent channel answers a closed sheet's read with `"revision": null`.
 `open_document` and `new_document` answer with the new document's
-`{id, path, kind}`. A wire or bus run from operands also answers (see "Wire
-intent").
+`{id, path, kind}`. When no document results, the refusal gives the reason
+the open or create failed for that path (a read or parse error, a folder that
+refuses the project); only a failure that gave no reason still answers
+"Messages says why". `open_document` of a library (`.snxlib`) is refused
+before anything opens: a library is not a document, it opens with its
+project. Read it with `query_library`; `document_info` lists a project's
+libraries. File ▸ Open in the window still opens a library in the Library
+Browser. A wire or bus run from operands also answers (see "Wire intent").
 
 `apply_edits` takes a list of edit commands as its `edits` argument and
 applies them to one sheet as one undo step, and `revert` takes that step back
-(an older one too with `allow_older=true`, #3895);
+(an older one too with `allow_older=true`, #3895), or with `edits` only the
+edits of it whose `step_id`s the answer's `edit_steps` gave (#4132);
 `restore_revisions` puts the documents of its `revisions` object (document to
 revision) back to those revisions as one undo step, refusing a document with
 unsaved changes unless `allow_dirty=true` (#3894), and refusing the call when a
 document moved past the revision its `expect_revisions` object gives for it
-(#3931). All three answer in `data`.
+(#3931). All three answer in `data`. An `apply_edits` answer holds each
+edit's answer in `results`; a label or power port edit answers
+`{"net": {"name": ..}}`, the net it is on once the list has run (`null` when
+it is on no net), and the list adds `nets` (every net its edits touched, by
+name, with its `pins`; a name the list touched on two sheets is keyed
+`<sheet file>:<name>` per sheet) and `warnings` (a power port it placed on a part's pin
+without a wire, which does not connect), each only when not empty.
 See [AGENT_EDITS.md](AGENT_EDITS.md).
+
+On the command channel of a running Signex (`attached`), every edit that
+landed in an undo group names it in `data` as `group` (#4075), the number
+`revert` takes: a `ran` line carries `{"group": N}`, an answer gains the key
+unless it has a `group` of its own (`revert` answers the group it took
+back), and a run that changed nothing names none. A command that waited for
+its reads names it too. The group is recorded as the client's step, so
+`revert` takes it back, on a board as on a sheet: `document` may be a
+board, `documents` names the group's other sheets and boards, and every one
+goes back or none does, under the same checks (the newest step on each,
+nothing to redo, the person busy on none, each lease asked). If one call
+left several steps on a document, all of them go back together. The answer's
+`sheets` lists every document taken back, boards included. `edits`, a list
+of groups and `allow_older=true` stay sheets only; on a board they are
+refused with the reason.
+
+`preview_edits` takes the `document`, `expect_revision` and `edits` of an
+`apply_edits` call and runs the list on a throwaway copy of the sheet, which
+never changes (capability `read`). A running Signex shows the result on that
+sheet's canvas as a pending ghost until the sheet changes or `clear_preview`
+(`document`) takes it off. It answers `previewed`, `base_revision`, `edits`,
+`results` and the ids the list would add, change and remove as `added`,
+`changed` and `removed`; a stale `expect_revision` or an edit that names
+another sheet is refused. See [AGENT_EDITS.md](AGENT_EDITS.md), "Previews".
 
 ```
 {"run": "<uuid>", "seq": 2, "mode": "headless", "id": "color_net", "status": "ran",
@@ -347,11 +462,16 @@ See [AGENT_EDITS.md](AGENT_EDITS.md).
 | `mode` | where the command ran: `headless` (this process, no window) or `attached` (a running Signex, below) |
 | `id` | the command id, `null` when the line was not a command |
 | `status` | `ran`, `answered` (a query, or a wire or bus run; the answer is in `data`), `refused` (nothing ran; `reason` says why) or `failed` (it ran and did not succeed; `reason`) |
+| `code` | on a `refused` line only, the name of a refusal that has one, for a client to match on (#4132: the `revert` of chosen edits, [AGENT_EDITS.md](AGENT_EDITS.md) "Edits within a call"); absent on every other line |
 | `messages` | what the app logged to its Messages panel during the command |
 | `changed` | documents whose content or unsaved state differs after the command |
 
 `open_document` and `new_document` take a `path` (a new project's `.snxprj`)
-and do what the menu entry does after its dialog. A `new_document` whose path
+and do what the menu entry does after its dialog. `open_document` also takes
+`behind` (#4147): `true` loads a sheet or a board with its tab behind the
+active tab; it defaults to `false` here and to `true` from a command client
+on the socket ([EXTENSION_API.md](EXTENSION_API.md), "Opening a document
+from a command client"). A `new_document` whose path
 already exists is `refused` without `overwrite: true`. `save_document_as` takes
 `document`, `path` and `overwrite`: an existing target without
 `overwrite: true` is `refused`. An open
@@ -476,6 +596,47 @@ In a shell, quote the bracket and space forms: `[...]` is a glob pattern in
 zsh and a space splits the argument (`at="[5.08 10.16]"`). The JSON Lines
 CLI takes a real array.
 
+## Board coordinates {#board-coordinates}
+
+A board point a command takes or answers is in the **edit frame** (#4098): mm from
+the board origin, X to the right and Y up, as the status bar and Properties
+show it. A new board's origin is the bottom-left corner of its area, so a
+board with the outline stored as (0, 40)-(50, 80) and its origin at (0, 80)
+reads (0, 0)-(50, 40). The file and the model store points with Y down from
+the model's zero; that frame is never answered, so a point read from one
+command is the point another takes.
+
+- Answered in the edit frame: `read_document` of a board (every element
+  kind, the header's `outline`, its free arcs, pads and dimensions, the
+  rooms, and what the board sketch baked: keepouts, cutouts, holes and
+  V-scores; `region` reads the elements there too), `resolve` and
+  `find_items` on a board, the `evidence.at` of a `check_drc` finding, the
+  `at_mm` of `show_drc_violation`, `filter_drc_results`, `fix_drc` and
+  `fix_drc_violation`, `measure_board`, the route, area, graphic and room
+  commands, the footprint commands, and `render_view`'s `region` operand
+  and its `region` and `bounds` answers on a board (#4103).
+- Not moved, still in the stored frame:
+  - a footprint's own pads and drawings (in the footprint's frame, about
+    its origin);
+  - every angle and rotation (as stored, as Properties shows it; Y is
+    mirrored, so an arc or a turn that runs counter-clockwise on disk
+    reads clockwise here);
+  - the header's `options`, which hold the origin itself
+    (`options.origin.at`), the guides (`options.guides[].at`) and the
+    extra grids (`options.grids[].origin`);
+  - a dimension's `offset` side and its `text_at`, which are relative to
+    its line: its points move, so the side the offset names reads
+    mirrored;
+  - the board sketch's own parametric data (`sketch.sketch`).
+- A board's `render_view` answer says its frame with `"frame": "edit"`
+  (see "Rendering a view"). With the origin stored at (`ox`, `oy`)
+  (`options.origin.at`), a stored point (`xs`, `ys`) is the edit point
+  `x = xs - ox`, `y = oy - ys`, and back `xs = ox + x`, `ys = oy - y`. A
+  rectangle's `min` and `max` swap their y on the way.
+- Run DRC's Messages lines and the DRC panel's Location column are in the
+  edit frame too, as the status bar shows the cursor (#4104).
+- `board_status` answers no points.
+
 ## Wire intent
 
 A person clicking a wire sees what its path touches; a CLI or an agent does not.
@@ -500,6 +661,11 @@ sheet first and judge the result with the netlist derivation
    or end on a wire's interior is a T the caller asked for only for a
    coordinate with no pin tip there; for a pin reference, or any end on a pin
    tip, a wire passing under the tip is not intended, so its net is extra.
+   One exception (#4088): a power port on the tip of the pin an end names
+   joins with it, connected before or not, and the answer names it in
+   `joins_ports`. Power ports of different values on that tip are refused,
+   both named, since the join would short them; a port the run only passes
+   over is still extra.
 4. **Short**: the two nets the run joins are a short by the name rule below
    (every label text and power-port value of each net counts, not only the
    best name: own names `{DATA, P}` and `{DATA, Q}` differ); refused unless
@@ -585,9 +751,15 @@ flag are not judged. A bus run is judged like a wire. When the project cannot be
 completely (a sheet missing or unreadable, a child reference leaving its
 folder, or the edited sheet not among the project's sheets) and the net reaches
 another sheet, the edit is refused with the reason, and `allow_merge=true`
-places it anyway. A route sent
-as chained `place_wire` edits (A to B, then B to C) is judged per edit against
-the sheet as it stands, so every edit but the last needs `allow_open=true`.
+places it anyway. In an `apply_edits` list each wire edit is judged against
+the sheet as it stands, except for its two ends, which are judged on the
+sheet the whole list leaves: a later edit (a power port, a label, a wire) may
+connect an end, so a route sent as chained `place_wire` edits (A to B, then B
+to C) needs no `allow_open=true`, and a later edit that deletes what joined an
+end, or moves the end off it, leaves it open. An end with nothing to connect
+to refuses the list, naming the edit and the end, and for an end that met
+something when its wire landed or was joined later, the edit that cut it off; a wire the
+list deleted is not judged, and a dry run's ends are judged on their own.
 
 `dry_run=true` (`--dry-run`) answers the report and changes nothing: no undo
 step, no dirty flag, and no Messages line from the run or its checks (reading a
@@ -595,8 +767,13 @@ closed sheet of the project may still show that sheet's own load warnings). A
 run that lands answers
 `{"dry_run": false, "ends": [{"ref": "R1.2", "at": [x, y]}, {"at": [x, y]}],
 "segments": [[x1,y1,x2,y2],...], "net": {"name": "N$3", "pins":
-["C1.1","R1.2"]} | null, "merged": [names], "aliases": [names]}`; `net` is
-`null` when no pin is on the run's net; `aliases` are the names the joined net
+["C1.1","R1.2"]} | null, "merged": [names], "aliases": [names],
+"joins_ports": [{"port": "#PWR01", "net": "GND", "at": "R1.2"}]}`;
+`joins_ports` lists the power ports an end's pin joins (rule 3), empty when
+none; `net` is
+`null` when no pin is on the run's net, and in an `apply_edits` list it is the
+net after the whole list (`merged` and `aliases` stay what the edit itself
+joined); `aliases` are the names the joined net
 carries only through a child sheet's hierarchical label. `ends` records both ends as given: the pin reference (`ref`,
 only for an end given as one) and the point it resolved to (`at`), so a
 journal of the run holds both; it carries no file path. `dry_run` is in every
@@ -643,7 +820,12 @@ netlist's own connectivity and by the bus analysis (`signex_net::placement_inten
   intent", applied to the tip. A coordinate has no extra check: it is the
   caller's own T.
 
-There is no `dry_run` for these commands, and they answer `ran`. The
+There is no `dry_run` for these commands, and they answer `ran`.
+`place_junction` on a point that already has a junction also answers `ran`
+and adds nothing: its Messages line names the junction that is there, no
+undo step is made and the sheet is not marked changed, so an `apply_edits`
+list applies its other items (#4059). The
+other refusals of `place_junction` stay. The
 pin-reference placements that are join-checked are the wire, the label, the
 power port, the junction and the no-connect.
 
@@ -715,15 +897,20 @@ point unconnected. The connection rule has no escape; only
 ### `place_component`
 
 ```text
-place_component library=<id or path> part=<row id or part number> at=x,y
+place_component library=<id, path or name> part=<row id or part number> at=x,y
                 [unit=N] [designator=U1] [value=..] [rotation=0|90|180|270]
                 [mirror=x|y] [document=..]
 ```
 
 - `library` names an open library by its id or by the path of its `.snxlib`
   file or folder; a relative path is read from the sheet's project folder (a
-  loose sheet's folder), and paths are compared with `..` folded and the
-  project's case rule, without looking at the disk. A project's libraries open
+  loose sheet's folder), or, in a headless run without `document`, from the
+  run's own project. Paths are compared with `..` folded and the
+  project's case rule, without looking at the disk. A library's own name (the
+  `name` `new_library` and `query_library` answer) names it too when no path
+  matches and exactly one library the request may use has that name; several
+  are refused with their ids and paths, and a name that matches nothing is
+  refused with the libraries the request can use. A project's libraries open
   with the project (`open_document`
   of the `.snxprj`), and the bundled stock library opens with the app; a
   library that is not open is refused ("library `...` is not open"). Nothing
@@ -869,7 +1056,7 @@ and a refusal anywhere in the step leaves both as they were
 ## Changing a part's component
 
 ```text
-change_component document=<sheet> id=<part uuid> library=<id or path> part=<row id or part number>
+change_component document=<sheet> id=<part uuid> library=<id, path or name> part=<row id or part number>
                  [pins=old:new,..] [drop=Name,..] [dry_run=true]
 ```
 
@@ -971,6 +1158,36 @@ already has that format. The text is never changed, so switching back keeps
 the source as it is. Any other kind, or another word, is refused with the
 reason. The answer is the placed-object answer above plus `format`.
 
+### Part texts
+
+A placed part draws its designator, its value and each parameter switched on
+in Properties (the eye of its Parameters row, #4070) as a text of its own.
+`set_part_text` shows, hides and places one of them, as one engine edit and
+one undo step; it takes an optional `document` like the placements and can be
+an edit of `apply_edits`.
+
+```text
+set_part_text id=<uuid> text=designator|value|<parameter> [shown=true|false] [show_name=true|false] [at=x,y] [rotation=0|90|180|270] [font_size=<mm>] [font=<family>] [justify_h=left|center|right] [justify_v=top|center|bottom] [document=..]
+```
+
+- `text` names the designator, the value or one of the part's own parameters
+  by its exact name (`Tolerance`). `reference`, `value` and `footprint` are
+  not parameters here, and a name the part does not have is refused.
+- Each operand given is set and the rest are kept; at least one is needed.
+  `at` is the text's anchor in stored mm on the sheet, `rotation` its turn
+  relative to the part, `font_size` its height in mm, `font` a family name (empty:
+  the sheet's font). `show_name` draws `Name: value` and is for a
+  parameter only.
+- A parameter shown for the first time is placed one line under the part's
+  lowest text, as the eye places it, with the operands given applied; hiding
+  it keeps its place, so showing it again brings it back there.
+- A power port's text stays fixed to the port and is refused, as is a locked
+  part.
+- The answer is the placed-object answer plus `part_text`: `{"text",
+  "shown", "show_name", "at", "rotation", "font_size", "font", "justify_h",
+  "justify_v"}` as stored after the edit (`show_name` is `null` for the
+  designator and the value).
+
 ### Rich text notes
 
 A rich note (#1114, mockup row 203) has Frame and Size sections and an
@@ -1023,16 +1240,33 @@ compile_rich_note id=<uuid>
   "height_mm", "shapes", "links", "problems", "compile_ms"}`; each problem
   is `{"severity", "line", "column", "message"}`, lines counted in the note.
 
-`set_object_text id=<uuid> field=designator|value|text [value=..] [document=..]`
+`set_object_text id=<uuid> field=designator|value|text [value=..] [document=..] [allow_merge=true]`
 sets a part's designator or value, a power port's name (its `value`), a
 label's name or a text note's text (`text`), with the engine edit the
 Properties row of that field sends, in one undo step (#2953). A double click
 on a Name or Value cell of the Object List edits it in place and Enter runs
 this edit. A left-out `value` is empty. A designator is written for the
-placement the sheet in view shows, so it is set on the sheet in view only; a
-field the object does not have is refused with the reason. The answer is the
+placement the sheet in view shows, so it is set on the sheet in view only.
+On a project sheet whose hierarchy is not known yet, a designator edit is
+refused with `the designator cannot be written on this sheet: <why>` (#4063).
+A field the object does not have is refused with the reason. The answer is the
 object's `{"id", "kind", "position", …}` plus `"text": {"field", "value"}`,
 the text as stored after the edit.
+
+Renaming a label (`text`) or a power port (`value`) renames that one object
+only. When the new name joins two nets of the sheet (another net already has
+the name) or splits one (the object was one of several that held the net
+together by name, such as one of two `GND` ports), the edit is refused unless
+`allow_merge=true`, as a placement is ([Why `allow_merge`](#why-allow_merge)):
+"renaming the power port to AGND would split the net {GND} into {AGND} and
+{GND}; pass allow_merge=true ...". With `allow_merge=true` it runs and the
+answer adds `"regrouped": {"joined": [[names], ...], "split": [{"net":
+[names], "into": [[names], ...]}]}`. A rename to a name no other net has
+runs without it. The check reads the edited sheet only, not the nets other
+sheets join to it. The Object List's cell edit is a person's: it is applied,
+and Messages warns with the same nets. To rename a whole rail, rename the
+power port in Properties or on the canvas, which renames every member of the
+rail ([NET_NAMING.md](NET_NAMING.md), "Renaming a rail") (#4068).
 
 `set_sheet_variable name=<NAME> [value=..] [remove=true] [document=..]` sets
 one variable of the sheet (what `${NAME}` and expressions on it resolve), as
@@ -1388,9 +1622,10 @@ import_graphics path=<drawing .dxf> at=x,y [document=..]
   to its own sheet. Designators are numbered as a paste numbers them.
 - `import_graphics` places the LINE, CIRCLE, ARC, LWPOLYLINE and POLYLINE
   entities of the ASCII DXF file `path` as sheet drawings in the project's
-  shape line width, scaled from the file's `$INSUNITS` to mm (no units: mm),
-  Y turned down. It answers `{"placed", "skipped"}`; `skipped` counts the
-  entities it does not read (text, blocks, hatches, splines). A polyline's
+  shape line width, scaled from the file's `$INSUNITS` to mm (no units: mm;
+  a stated value that is not a number, or is empty, is refused as the board
+  DXF import refuses it), Y turned down. It answers `{"placed", "skipped"}`;
+  `skipped` counts the entities it does not read (text, blocks, hatches, splines). A polyline's
   bulges are read as straight segments. A circle, arc or polyline whose
   plane faces down Z (extrusion `0,0,-1`) is mirrored back in X. A file over
   64 MiB is refused before it is read.
@@ -1553,7 +1788,10 @@ smart_paste [at=x,y] [delta=dx,dy] [copies=n] [designators=next_free|keep_if_fre
   sits `k` steps from `at`.
 - `designators`, `nets`, `net_pattern` and `net_start` are the dialog's
   Designators and Net names choices, with its defaults (`next_free`,
-  `rewrite`, `${Net}_${n}`, `2`). Power nets are never rewritten.
+  `rewrite`, `${Net}_${n}`, `2`). Power nets are never rewritten: a net label,
+  Port or power label keeps its name when a power port or power label of the
+  copy or of the target sheet has it (#4046). A sheet entry of that name joins
+  no port by name, so it is rewritten.
 
 The project's closed sheets are read off the UI thread first, for their
 designators and net names. As in the dialog, a rewritten net name the project
@@ -1562,7 +1800,8 @@ rewritten, refuses the paste and names it; nothing is placed. The answer is
 `{"document", "at", "copies", "delta", "items", "designators", "nets"}`:
 each copied designator with what each copy is called (`{"from", "to"}`),
 and each copied net with its names after the paste (`"after"`: a list,
-`"joins"` when kept, `"power"` for a power net). Without operands a
+`"joins"` when kept, `"power"` for a power net). A name on both a kept label
+and a rewritten sheet entry has two rows. Without operands a
 headless `smart_paste` keeps its offset paste beside the sheet's content
 (Edit ▸ Paste Special in [MENU_BAR.md](MENU_BAR.md)). An edit list does not
 carry `smart_paste`: the copy it pastes is the person's.
@@ -1659,7 +1898,13 @@ too):
  "incomplete": true,
  "rule_set": {"source": "project", "profile": "...", "sha256": "<64 hex>",
    "rule_source": "project"},
- "baseline": {"run": 1, "new": ["<key>"], "gone": ["<key>"]}}
+ "baseline": {"run": 1, "new": ["<key>"], "gone": null, "unobserved": ["<key>"],
+   "coverage": {"status": "incomplete", "novelty": "certain",
+     "resolution": "uncertain", "reasons": [
+       {"pass": "current", "code": "unclassified",
+        "message": "ERC: sheet /abs/x.snxsch could not be read (<error>)"},
+       {"pass": "current", "code": "unclassified",
+        "message": "ERC: sheet /abs/../y.snxsch is not read: <reason>"}]}}}
 ```
 
 - `rule`, `severity` (`error`, `warning`, `info`), `message`, `items` (the
@@ -1697,7 +1942,8 @@ too):
   the design (a sheet it did not read, a rules file it did not load), which
   is when `warnings` has an entry other than a DRC caution; `false` for a run
   that covered it all. A DRC caution (a rule that lowers a clearance or asks
-  below the fab floor, #3919) is listed in `warnings` but does not make the
+  below the fab floor, #3919; a footprint that still has a stock land drawn
+  mirrored before 0.0.2, #4244) is listed in `warnings` but does not make the
   run incomplete. A script reads this instead of parsing `warnings`.
   Validate counts each entry of `warnings` as an error of its check, except
   a caution, which it counts as a warning.
@@ -1736,14 +1982,47 @@ too):
   from memory. A loose sheet (in no project) is held to its own folder the
   same way, and a loose board's `check_drc` too (#3886). Run ERC is not
   limited this way.
-- `run`: this run's number. The app keeps the last 8 runs' keys in memory
-  (`KEPT_CHECK_RUNS`). With `baseline=<run>` the answer also has `baseline`:
+- `run`: this run's number. The app keeps the last 8 runs in memory
+  (`KEPT_CHECK_RUNS`), each with its finding keys and what it did not cover.
+  The count of runs is bounded; the number and size of each run's coverage
+  reasons is not. With `baseline=<run>` the answer also has `baseline`:
   `new` lists the keys of this run that run did not have, `gone` the keys only
   it had. A baseline that is not kept (never made, or older than the last 8)
   or that checked another project is refused with the reason, and the refused
   run is not numbered or kept. The runs are kept by the process: a headless
   `run` keeps them for its own command lines, a running Signex for every
-  agent request until it quits.
+  agent request until it quits. A run a design notebook made
+  (`generate_design_notebook`) is kept the same way and can be named as a
+  baseline.
+- A comparison with an incomplete run (#4158) says only what both runs
+  observed. `new` is established only when the earlier run was complete,
+  and `gone` only when this run is. A side that is not established is
+  `null`, even when it would be empty, and the keys it would list are under
+  `unconfirmed` (in this run, not in an incomplete earlier run: it may have
+  missed them) or `unobserved` (in the earlier run, not in this incomplete
+  one: it may not have looked). `baseline.coverage` is then present:
+  `status` `incomplete`, `novelty` (`new`) and `resolution` (`gone`), each
+  `certain` or `uncertain`, and `reasons`, each `{"pass", "code",
+  "message"}` with `pass` `baseline` (the earlier run) or `current` (this
+  one), the earlier run's first. `code` is the note's catalog id where the
+  check types it (DRC, as in `drc_coverage`), else `unclassified`; a
+  caution is no reason. Read `baseline.coverage`, never `warnings`. The
+  findings, `warnings` and `incomplete` of this run are unchanged. When
+  both runs are complete, `baseline` is `{"run", "new", "gone"}` exactly as
+  before, with no `coverage`. `check_drc` and `check_requirements` compare
+  the same way.
+
+  | earlier | this run | `new` | `gone` |
+  |---|---|---|---|
+  | complete | complete | list | list |
+  | incomplete | complete | `null`, `unconfirmed` | list |
+  | complete | incomplete | list | `null`, `unobserved` |
+  | incomplete | incomplete | `null`, `unconfirmed` | `null`, `unobserved` |
+
+  These checks always run in full. Only the check of a route, via or
+  dragging `set_footprint_position` answer starts from an earlier one
+  (#4139), and only from one that was complete
+  (`signex_types::check::KeptBaseline::is_reuse_eligible`).
 
 Known limits:
 
@@ -1804,11 +2083,13 @@ Live ERC (#1288) re-checks the nets an edit changes in a window
 ([ERC_RULES.md](ERC_RULES.md), "Live ERC"); a headless run never runs it and
 checks with `check_erc`. `toggle_live_erc` turns the preference (`live_erc`
 in `prefs.json`, off by default since #3493) on or off: `enabled` sets it, and without it
-the command flips it, as its palette row does. It needs no capability beyond
-`read`; a headless run writes the preference under its own config root,
-never the user's (see "No code execution, no network" below). It names no
-document, so the agent channel refuses it: a
-person's preference is theirs. The answer is the preference after the call
+the command flips it, as its palette row does. Its group is `read`, but it
+writes the person's own config, so a run with no window needs `save` for it
+as for any write (`--save`, or `--mode auto-edit --allow save`; #3686,
+"Capabilities" below), and an attached run never runs it;
+a headless run writes the preference under its own config root, never the
+user's (see "No code execution, no network" below). The agent channel
+refuses it: a person's preference is theirs. The answer is the preference after the call
 and whether the call changed it:
 
 ```bash
@@ -1818,6 +2099,24 @@ signex-cli run demo.snxprj toggle_live_erc --arg enabled=false
 ```json
 {"enabled": false, "changed": true}
 ```
+
+### `run_drc`
+
+```text
+run_drc [document=<board>]
+```
+
+`run_drc` is Run DRC (Tools ▸ Design Rule Check). With `document` (#4123)
+it runs on that open board, in view or not, and keeps the result as that
+board's last DRC run, which the DRC panel, the status bar, `board_status`
+and `layout_plan_status` read; the board in view does not change. Without
+`document` it runs on the board in view, as the menu row does. A board that
+is not open is refused as the other board commands refuse it ("<board> is
+referenced by a project but not open; open it first"), and so is a board
+whose Run DRC is already in flight (a `check_drc` in flight is superseded,
+not waited for). It answers `ran` when the run starts, with
+no findings: `check_drc` answers with them, and records its run the same
+way. On the command channel `document` is required.
 
 ### `check_drc`
 
@@ -1851,9 +2150,18 @@ off the UI thread, within the same headless read limits as `check_erc`, and
 the answer comes when the run lands; a board open in the app is checked as it
 is in memory (in the app's own process, in a headless run and over the agent
 channel, #2331). A board that cannot be read is refused with the reason. It
-writes nothing to the DRC panel, the DRC results or Messages; Run DRC is
-unchanged. It is a query on the agent channel, like `check_erc`; a board no
-open project names is refused there, as a loose sheet is.
+writes nothing to Messages. A check of an open board is also the board's
+last DRC run (#4093), as a Run DRC is: the DRC panel, the status bar,
+`board_status` and `layout_plan_status` read it, and a waiver can be set
+after it. It changes no document, adds no undo step and leaves the dirty
+flag alone. A board keeps one last run, so a check replaces the run before
+it, of that board or of another; of a check and a Run DRC, the one begun
+last is kept, whichever lands last. A Run DRC of the board asked while its
+check runs is not refused: it begins a newer run, and the check's run is
+dropped when it lands (the check is still answered). A closed board's check
+keeps no run. It is
+a query on the agent channel, like `check_erc`; a board no open project
+names is refused there, as a loose sheet is.
 
 ```bash
 signex-cli run demo.snxprj check_drc --arg document=demo.snxpcb
@@ -1866,7 +2174,7 @@ The answer is a check report (above), `"check": "drc"`:
  "findings": [{"rule": "builtin::clearance", "severity": "error",
    "message": "clearance 0.15 mm, needs 0.2 mm, GND / VCC",
    "evidence": {"nets": ["GND", "VCC"], "layers": ["TopCopper"],
-     "at": [0.0, 0.2], "measured_nm": 150000, "required_nm": 200000,
+     "at": [0.0, -0.2], "measured_nm": 150000, "required_nm": 200000,
      "waiver_key": "<32 hex>", "rule_source": "board_setup"},
    "items": ["<track uuid>", "<track uuid>"], "sheet": "/abs/demo.snxpcb",
    "key": "<32 hex>"}],
@@ -1888,7 +2196,9 @@ The answer is a check report (above), `"check": "drc"`:
   (a pad's own uuid repeats across placements of one footprint).
 - `evidence`: `nets` (two names; the same net twice for an unconnected link
   or a keepout, `net <n>` for a net with no name), `layers` (copper layer
-  names), `at` (mm, board coordinates), `measured_nm` and `required_nm` (as
+  names), `at` (mm, in the edit frame: see "Board coordinates"; the place
+  `set_footprint_position` and the route commands take), `measured_nm` and
+  `required_nm` (as
   Run DRC's panel shows them), `waiver_key` (`signex_drc::waiver_key`, the
   id `waive_drc_violation` and the DRC panel name the finding by), `keepout`
   (the keepout's uuid) and `rule_source` (`written`, `net_class`,
@@ -1927,10 +2237,15 @@ The answer is a check report (above), `"check": "drc"`:
   the finding's `evidence.waiver_key`. A finding of a rule switched `off` is
   not listed and its waiver is in neither list. To waive a finding, run
   `waive_drc_violation document=<board> id=<evidence.waiver_key>
-  text=<note> [author=<name>]` after a Run DRC of the board; it is refused when the board
-  changed since that run (`docs/architecture/pcb-drc.md`, "Waivers").
+  text=<note> [author=<name>]` after a `check_drc` or a Run DRC of the
+  open board: pass the finding's `evidence.waiver_key`, not its `key`. It
+  is refused when the board changed since that run
+  (`docs/architecture/pcb-drc.md`, "Waivers").
 - The baseline is scoped to the board file: a run of another board, or an
-  ERC run, is refused as a baseline.
+  ERC run, is refused as a baseline. A comparison with an incomplete run
+  (a pour whose fill failed, say) is qualified as for `check_erc` above
+  (#4158): `baseline.coverage.reasons` carry the DRC note's catalog id
+  (`drc-note-pour-not-filled`), the codes `drc_coverage` uses.
 
 Known limits:
 
@@ -1955,7 +2270,10 @@ fix_drc document=<board> [rule=<kind>] [dry_run=true] [libraries=<files>]
 finding of one rule kind, or of every kind when `rule` is left out (or
 `all`). The kinds with a fix are `clearance`, `track_width`,
 `annular_ring`, `hole_to_hole`, `silk_to_pad` and `mask_sliver`, written
-bare or as `builtin::<kind>`; any other `rule` is refused with that list.
+bare or as `builtin::<kind>` (the rule key `check_drc` prints); any other
+`rule` is refused with that list. A short has no automatic fix:
+`rule=short` (or `builtin::short`) is refused saying to remove the offending
+copper with `delete_selection document=<board> ids=<track or via ids>`.
 What each fix changes: `docs/DRC_RULES.md`, "Fixing findings" (#2940).
 
 The board must be open (`open_document` first in a headless run). The
@@ -2004,7 +2322,8 @@ The answer:
 - `fixed`: each finding fixed (for a dry run, each it would fix), in report
   order. `id` is its waiver key, `rule` its rule id (`user::<name>` for a
   written rule), `kind` the built-in kind, `items` what the finding names
-  (a pad as `<footprint uuid>/<pad uuid>`), `changed` the items the fix
+  (a pad as `<footprint uuid>/<pad uuid>`), `at_mm` where it is (in the
+  edit frame, see "Board coordinates"), `changed` the items the fix
   changed. A finding an earlier fix of the same run cleared has an empty
   `changed` and that fix's key in `cleared_by`.
 - `left`: each finding left as it is, with `reason` (`no_fix`, `waived`,
@@ -2108,7 +2427,9 @@ The report:
 - `check` is `requirements`; the run is numbered and kept like the other
   checks, and `baseline=` compares with an earlier run of the same project
   (any document of the project names it). A run of another check is refused
-  as a baseline.
+  as a baseline. A comparison with an incomplete run (a requirement note, an
+  ERC or DRC run it made that skipped a part) is qualified as for
+  `check_erc` (#4158).
 - A finding's `rule` is `req::<id>`, its `severity` the requirement's.
   `evidence` holds the `kind` and what was measured: the board's
   `width_mm`/`height_mm` and the limits; a part's `designator`, `library_row`
@@ -2418,6 +2739,7 @@ set_net_drawing_policy document=<..> target=<net:NAME|class:NAME|default> policy
 set_sheet_rule document=<..> applies=<template:ID|size:PAPER|other> min_spacing=<mm|none> [dry_run=true]
 add_sheet_keepout document=<..> applies=<..> name=<name> x=<mm> y=<mm> w=<mm> h=<mm> [dry_run=true]
 remove_sheet_keepout document=<..> applies=<..> name=<name> [dry_run=true]
+resize_sheet_keepout document=<..> applies=<..> name=<name> x=<mm> y=<mm> w=<mm> h=<mm> [dry_run=true]
 list_modules document=<..>
 create_module document=<..> title=<title> members=<refdes,..> [core=<refdes>] [dry_run=true]
 rename_module document=<..> id=<module> title=<title> [dry_run=true]
@@ -2451,7 +2773,11 @@ part the others serve. The stored shapes are in
   is dropped. `add_sheet_keepout` adds a keepout, in mm from the top-left
   corner of the frame's inner border, y down: `x` and `y` finite, `w` and
   `h` above 0, its `name` unique in the rule. `remove_sheet_keepout` takes
-  one out by name. Each answers `{"changed", "dry_run", "sheet"}`.
+  one out by name. `resize_sheet_keepout` places the keepout `name` of the
+  `applies` rule anew at `x`, `y`, `w`, `h` (the same fields and limits),
+  keeping its name and its place in the rule; it is the edit a keepout grip
+  drop on the canvas makes, and a name the rule does not hold is refused.
+  Each answers `{"changed", "dry_run", "sheet"}`.
 - `create_module` makes a module of `members` (designators, comma
   separated), with `core` one of them.
   Its id is made from the title: lower-case letters and digits with `_`
@@ -2489,26 +2815,65 @@ Known limits (Caner 2026-12-08):
 
 ## Board queries
 
-Three queries read one open board (#2403), through the same domain code as
+Four queries read one open board (#2403), through the same domain code as
 Measure Distance, the Net Inspector and Find Similar Objects on a board. Each
 answers with data, changes nothing, and is on the agent channel. A sheet or a
 board that is not loaded is refused with the reason.
 
 ```text
 measure_board document=<board> start=x,y end=x,y
-measure_board document=<board> ids=<uuid>,<uuid>
+measure_board document=<board> ids=<item>,<item>
+measure_board document=<board> ids=<item>
 query_board_nets document=<board> [net=<name>]
+query_unrouted_connections document=<board> [net=<name>]
 find_similar_items document=<board or sheet> id=<uuid> [fields=kind,value,...]
 ```
 
 - `measure_board` answers `kind` (`point_to_point`, or `edge_to_edge` for
   `ids`: the closest approach of the two items' copper, footprint body or
   area outline), `distance_mm`, `dx_mm`, `dy_mm`, and `from` / `to` in mm.
-  `start`, `end`, `from` and `to` count from the board origin with Y up, and
-  `dy_mm` is positive when `to` is above `from`.
+  `start`, `end`, `from` and `to` are in the edit frame (see "Board
+  coordinates"), and `dy_mm` is positive when `to` is above `from`.
+  Each `ids` item is a uuid, a designator (its footprint, `U1`) or a pad
+  reference `<designator>.<pad number>` (`J1.A6`), mixed in one list
+  (#4107). One item answers `kind` `item`, its `id` (and `pad`, as
+  `J1.A6`, for a pad), `at` (a footprint's origin, any other item's box
+  centre), `size_mm` and `bounds` (`min`, `max`) of the box around its
+  copper, body or outline, and `to_outline`: `{"distance_mm", "from",
+  "to"}` from the item to the nearest board outline edge, 0 where it
+  crosses one, `null` on a board with no outline; all in the edit frame.
+  An item named twice is one item, and two parts that name one item are
+  refused, as edge to edge needs two. A designator no footprint carries,
+  or a pad reference naming no pad, is refused with the reason.
 - `query_board_nets` answers `count` and `nets`, by name: `net`, `name`,
   `routed_length_mm` (the tracks' centre lines), `tracks`, `vias`, `pads`,
   `unrouted` (connections still to route) and `routed`.
+- `query_unrouted_connections` lists the connections still to route, one
+  for each line of the ratsnest the canvas draws and `board_status` counts
+  (it reads the same connection counts, so `count` is `connections.unrouted`
+  there), in net order and, within a net, in ratsnest order. When those
+  counts are not worked out yet for the board as it is now, the query
+  waits for the work, done off the UI thread and shared with the canvas,
+  and is answered when it lands; a board edited or closed meanwhile
+  refuses it (ask again), and work that failed refuses it with the
+  reason. It answers
+  `count` and `connections`; each has the `net` (name) and `net_number`,
+  the two ends `from` and `to`, `length_mm` (straight line) and
+  `pour_will_connect` (a pour of the net whose fill computed is on the
+  board, so reaching its pads will make the connection) and `failed_pours`
+  (the net's pours whose fill could not be computed, each `zone` and
+  `reason`: they connect nothing). The answer's `coverage_complete` is
+  `false` when a net asked about (every net, or the one `net=` names) has
+  such a pour, even a net with no unrouted line, and its `failed_pours`
+  names each with its `net`: until it fills, the lines may include
+  connections its copper would make.
+  An end is `designator` (`null` for a free
+  pad), `pad` (its number) and `at_mm`, the pad's centre as `[x, y]` in the
+  edit frame (see "Board coordinates"). `net=<name>` (compared without
+  case) lists that net's connections; an unknown net is refused, and a net
+  with none lists none, as does a board whose nets are all routed. There is
+  no autorouter: the list says what to route, and `place_board_route` (pad
+  to pad, e.g. `U1.3`) routes one.
 - `find_similar_items` answers the `kind` of the document (`pcb` or
   `schematic`), the `seed`, the `criteria` (each property and the seed's
   value) and the matching `ids`. `fields` names the properties that must
@@ -2583,9 +2948,9 @@ job's default when `profile` is left out; Validate, Generate, Package), every
 enabled output of a job with no profile, or the one `name` names, into the
 job's folder. A profile's Validate that would ask stops the run instead.
 `export_sheet_png document=<sheet> path=<folder> [dpi=<n>]` writes the pages
-of the sheet's project as PNG files (300 dpi when `dpi` is left out). A
-schematic of the project must be open, and the board for a board output.
-Both need `--allow export`, and both answer once the files are written with
+of the sheet's project as PNG files (300 dpi when `dpi` is left out); a
+`path` inside a `.git` folder is refused. A schematic of the project must be
+open, and the board for a board output. Both need `--allow export`, and both answer once the files are written with
 `folder`, `variant`, `outputs` (each `name` and its `files`), `skipped` and
 `warnings` (and `profile`, `checks`, `zip` and `removed` when they apply); a
 run that cannot build every output writes nothing and is refused with the
@@ -2628,17 +2993,28 @@ query_net_ties document=<sheet or board>
 ## Differential pairs
 
 `list_diff_pairs document=<project or one of its documents>` lists every
-differential pair of the project's open sheets (#2952), so they can be
-checked before Update PCB. It is a query: it answers with data, changes
-nothing, and is on the agent channel. A pair is found by a Differential Pair
-directive (or a Net Parameters directive naming a diff-pair class) or by name
-alone (`X_P` / `X_N`, `XDP` / `XDN`, `X+` / `X-` on one sheet); a pair found
-by name is listed once, and not at all when a directive lists the same two
-nets. The answer is `{"project", "count", "unread_sheets", "pairs"}`; each
-pair is `{"name", "positive", "negative", "class", "found_by", "directive",
-"sheet"}`, with `found_by` `directive` (and the directive's uuid) or `suffix`,
-and a missing half `null`. `unread_sheets` is `true` when a sheet of the
-project is not open, so its pairs are not listed.
+differential pair of the project's sheets (#2952), so they can be checked
+before Update PCB. A sheet that is not open is read from disk for the answer
+(#4112), off the UI thread, inside the project folder in a headless run or for
+a command client; an open sheet counts with its unsaved edits, so the list is
+the same whichever sheets are open. There, an open sheet outside the project
+folder is not taken: it is refused as the file on disk is. It is a query: it
+answers with data, changes nothing, and is on the agent channel. A pair is
+found by a Differential Pair directive (or a Net Parameters directive naming a
+diff-pair class) or by name alone (`X_P` / `X_N`, `XDP` / `XDN` or `XDM`, `X+`
+/ `X-` on one sheet); a pair found by name is listed once, and not at all when
+a directive lists the same two nets. The answer is `{"project", "count",
+"unread_sheets", "pairs"}`; each pair is `{"name", "positive", "negative",
+"class", "found_by", "directive", "sheet"}`, with `found_by` `directive` (and
+the directive's uuid) or `suffix`, and a missing half `null`. `unread_sheets`
+lists the sheets that could not be read, so their pairs are not listed
+(#4122): each is `{"path", "reason"}`, sorted by path, with `reason` `missing`
+(not on disk: a page the project declares, or a file a sheet symbol places),
+`outside_project` (a sheet symbol's file leaves its sheet's folder), `refused`
+(a headless run or a command client may not read it: outside the project
+folder, not a regular file, or too large), `too_large`, `not_a_file`,
+`read_failed`, `newer_format` (written by a newer Signex) or `not_a_sheet`.
+It is `[]` when every sheet was read.
 
 ## Design Notebook
 
@@ -2923,8 +3299,8 @@ place_board_via document=<board> at=<pt> [net=..] [layers=<from>,<to>]
                   [via_diameter=..] [via_drill=..] [dry_run=..]
 ```
 
-- A point is `x,y` in mm from the board origin with Y up, as the status bar
-  shows it, or a pad as `<designator>.<pad number>` (`U1.3`), its centre.
+- A point is `x,y` in mm in the edit frame (see "Board coordinates"), or a
+  pad as `<designator>.<pad number>` (`U1.3`), its centre.
   `through` lists the corners between `start` and `end`, in order; each one
   ends a leg, as a click does.
 - `layer` is a copper layer of the board (`TopCopper`, `Inner1Copper`);
@@ -2937,10 +3313,11 @@ place_board_via document=<board> at=<pt> [net=..] [layers=<from>,<to>]
   under `start` off `layer` starts the route with a via.
 - `corner` bends each leg: `90`, `45_start`, `45_end` (the default, a
   straight leg then a 45° one, as a click with no corner picked; #3495) or
-  `free`. `mode` is Interactive Routing's: `walkaround` (the default) goes
-  around other nets' copper at the rule clearance, `shove` pushes their
-  tracks aside. The person's own corner rule, route mode and tool form are
-  never read.
+  `any_angle`: the corner modes `route_options` lists, under the same names
+  (#4105; `free` is read as `any_angle` too). `mode` is Interactive
+  Routing's: `walkaround` (the default) goes around other nets' copper at
+  the rule clearance, `shove` pushes their tracks aside. The person's own
+  corner rule, route mode and tool form are never read.
 - What each tool does at a leg is what its click does: Interactive Routing
   routes around other nets and refuses a leg it finds no way for; Track and
   Quick Route lay straight legs and do not avoid other nets (Track refuses a
@@ -2987,14 +3364,112 @@ A route answers `{"document", "dry_run", "revision", "layer", "width_mm",
 run at all (see Gloss above): the nets by name
 (`null` for no net); each track as `{"id", "start", "end", "width_mm",
 "layer", "net"}` and each via as `{"id", "at", "layers", "via_type",
-"diameter_mm", "drill_mm", "net"}`, points as `[x, y]` from the origin; the
-ids of the other nets' tracks it pushed; each pad that joined a net as
-`{"pad", "net"}`; the ids of the tracks, arcs and vias loop removal
-took off (or would, for a dry run); and the ids of the tracks gloss moved
-and of the pushed tracks it merged away (the tracks listed are the glossed
-ones). A via answers `{"document", "dry_run", "revision",
-"vias"}`. The design rule check is not run by the command; `check_drc`
-reports the board's findings.
+"diameter_mm", "drill_mm", "net"}`, points as `[x, y]` in the edit frame; the
+ids of the other nets' tracks it pushed; each pad an end of its tracks
+or one of its vias lands on, of the route's net or of no net it joins, as
+`{"pad", "net"}` with `pad` as `<designator>.<pad>` and the net the pad
+has after the route (empty only when no end touches a pad, #4106); the
+ids of the tracks, arcs and vias loop removal took off (or would, for a
+dry run); and the ids of the tracks gloss moved and of the pushed tracks
+it merged away (the tracks listed are the glossed ones). A via answers
+`{"document", "dry_run", "revision", "vias"}`.
+
+Every route command and the via also answer with the design rule findings
+their own copper made (docs/DECISIONS.md, 2026-12-20). DRC runs on the
+board after the command (for a dry run, on a copy with the route applied),
+and `drc` lists each finding that names the route's copper, in
+`check_drc`'s finding shape (`rule`, `severity`, `message`, `evidence`,
+`items`, `sheet`, `key`). The route's copper is the tracks and vias it
+added and the tracks of other nets it pushed (`mode=shove`, which keep
+their ids). A finding the board had before the command is not listed: new
+copper has new ids, so no older finding names it, and when the route
+pushed tracks the board before it is checked too and a pushed track's
+findings from before are left out. `drc_summary` says it in one line: `DRC:
+no new finding on the new copper`, or how many are listed. `check_drc`
+reports the whole board. The board in memory is checked with the rules the
+route was planned with (Run DRC's), without reading a library, so a part's
+3D body is its stored height. When the check cannot run (for a dry run
+whose commands would not apply, say), `drc` is `null` and `drc_summary`
+gives the reason.
+
+The check is a full DRC run, so it runs off the UI thread, as `check_drc`
+does (#4114). The route lands at once, one undo step as before, and the
+command answers once, when the check lands, with the fields above and
+`drc`. A socket client waits for that one reply; a headless run waits for
+it before the next line. When the board was closed or changed by the time
+the check lands (an undo, another edit), the answer lists no finding:
+`drc` is `null`, `drc_reason` says why (`the board was closed before the
+check finished`, `the board changed before the check finished`) and
+`drc_summary` repeats it. The check is not run again. A save or a switch
+to another document changes nothing of the answer.
+
+When the check did not cover the whole board, one of these answers, and
+the answer of a `set_footprint_position` that dragged copper, says so in
+`drc_coverage` (#4141). A complete check has no `drc_coverage`: its answer
+is exactly as described above, byte for byte. Read `drc_coverage.status`
+when it is there, never the English of `drc_summary`:
+
+- `incomplete`: a pass skipped part of the board (a pour whose fill failed,
+  an item or keepout that did not convert, the board edge, a rule not
+  applied, a clearance taken from the default). `drc` is `null`, since its
+  findings are not the whole answer; what the check did find is under
+  `drc_coverage.partial_findings`, in the same finding shape. `drc_summary`
+  says the check is incomplete. A Messages WARN line says it too, once per
+  edit, with the reasons.
+- `failed`: the check did not run. `drc` is `null` and a Messages WARN
+  line says why. A failed check is never a failed edit: the answer is
+  still `answered`, and nothing is retried.
+  - After an applied edit (rules that did not compile,
+    `rules_not_compiled`; a check that failed in its worker,
+    `check_failed`) the edit landed, once, as one undo step.
+  - On a dry run (`preview_not_applied`: the dry run's commands would not
+    apply to a copy of the board) nothing was edited, as for every dry
+    run; there is no board after the edit to check.
+- `stale`: the board was closed or changed before the check landed, as
+  above. No finding of any kind is published and no WARN line is said.
+
+`passes` lists the checks that were attempted: `after` (the board after
+the edit), then `before` when the edit moved copper the board already had
+(a pushed track, dragged copper). A `before` pass that failed is still
+listed; its failure is its `reasons` entry (`pass` `before`, `code`
+`check_failed`), and `novelty` is `uncertain`. A route that pushed nothing
+attempts no `before` pass: every piece of copper it made has a new id, so
+no finding before the edit can name it, and `novelty` is `certain`.
+`reasons` lists what was not covered, each
+`{"pass", "code", "message"}`: `pass` is `after` or `before`, or `null`
+for a `failed` or `stale` check; `code` is the catalog id of the DRC note
+(`drc-note-pour-not-filled`, say), `unclassified` for a note without one,
+`check_failed` for a `before` pass that failed, or for a `failed`
+check `preview_not_applied`, `rules_not_compiled` or `check_failed`, and
+for a `stale` one `board_closed` or `board_changed`. `novelty`, for an
+`incomplete` check, is `certain`, or `uncertain` when the `before` pass
+was incomplete or failed (`check_failed`): the partial findings may then
+include ones the board already had. When the `before` pass failed, the `after`
+pass's findings on the edit's copper are all kept as partial findings. A
+caution (a rule that lowers a clearance, one below the fab floor, an old
+mirrored stock land) is no gap, as in Validate; a clearance taken from the
+default (none set, or 0) is a gap, so an assumed constraint stays visible.
+An incomplete check is never a baseline: an incomplete `before` pass takes
+no finding away from the `after` one, even one with the same key, so each is
+kept as partial with `novelty` `uncertain`. `check_drc`'s findings are
+unchanged by this;
+its `baseline=` comparison with an incomplete run is qualified (#4158,
+"Checks on demand").
+
+`drc` is a list only for a complete check, so a client written before
+#4141 that reads `"drc": null` as "not checked" stays safe. A drag answer
+has no `drc`, except a stale one, which keeps the `"drc": null` and
+`drc_reason` it had before #4141; its `drc_coverage` is the same object.
+Its WARN lines name the shorts of the copper the check covered: "now
+touches another net's copper" only when `novelty` is `certain`, else that
+whether the move made the short is uncertain. A person's run whose check
+is incomplete or failed, whether it failed at once or in its worker,
+settles its Command Log row as a warning.
+
+These rules were decided by Hakan (2026-12-20 and 2026-12-21). No tagged
+release contains the ambiguous answer (28 remote tags checked,
+2026-12-21); untagged builds and independent backports are not covered by
+this check.
 
 Refused with the reason, nothing changed: a pad that is not on the board or
 names more than one pad, a layer the board does not have, a net it does not
@@ -3022,8 +3497,8 @@ place_board_keepout document=<board> layer=<copper or keep-out> corners=..
 place_board_pour_cutout document=<board> layer=<copper> corners=..
 ```
 
-- Points and corners are mm from the board origin with Y up, as the status
-  bar shows them, and are not moved onto the grid. A Fill is the rectangle
+- Points and corners are mm in the edit frame (see "Board coordinates"),
+  and are not moved onto the grid. A Fill is the rectangle
   between `start` and `end`; the other areas take three or more `corners`.
 - `layer` is a layer name (`TopCopper`, `Inner1Copper`, `TopKeepout`). A
   copper area or a cutout takes one of the board's copper layers; a keepout
@@ -3042,25 +3517,68 @@ place_board_pour_cutout document=<board> layer=<copper> corners=..
 
 Without operands, in a window, each command arms its tool, as before.
 
+## Board outline
+
+`set_board_outline` (#4092) gives the open board `document` names its
+outline from numbers, as one board undo step, on the command channel. It
+needs no file (`import_dxf_outline` reads a DXF file) and no lines drawn
+first (`board_shape_from_selection` makes the selected lines the outline
+and leaves them on the board).
+
+```text
+set_board_outline document=<board> corners=x,y;x,y;x,y..
+set_board_outline document=<board> start=x,y end=x,y
+```
+
+- Corners are mm in the edit frame (see "Board coordinates"). `corners`
+  is a polygon of three or more corners in order, either winding; the last
+  joins back to the first, which is not repeated. `start` and `end` are the
+  opposite corners of a rectangle, stored as four corners from `start`.
+  One form per call.
+- The answer is `{"document", "revision", "outline", "corners", "size_mm",
+  "replaced"}`: `outline` the stored corners as `[x, y]` pairs in the edit
+  frame, `size_mm` the width and height of their bounding box, `replaced`
+  whether the board had an outline before.
+- Refused, changing nothing: fewer than three corners ("`corners` takes
+  three or more corners x,y;x,y;x,y"), a corner that is not a finite number,
+  a corner repeated next to itself or the first repeated as the last
+  ("`corners` repeats the corner <x>,<y>"), edges that cross ("the outline
+  crosses itself near <x>,<y> mm"), corners on one line or a rectangle with
+  no width or height ("the outline encloses no area"), both forms or
+  neither, `start` without `end`, a corner the board file cannot store, and
+  a board whose sketch owns the outline.
+
+Rounded corners are not taken: the outline stores straight edges only, and
+the command has no corner radius operand (#4069, `docs/DECISIONS.md`,
+2026-12-21).
+
 ## Placing footprints on a board
 
 These edits put a component of the board `document` names in place, by id
 (#2936). The footprint is named by `id` (its uuid), `designator`, or `ids`
-(a list), exactly one of them. Points count from the board origin with Y up,
-as `measure_board` and Properties read them. Each command is one board undo
+(a list), exactly one of them. `ids` names each footprint by uuid or by
+designator, mixed in one list (`ids=J1,U1,<uuid>`), the designator found as
+`designator` finds it; a footprint named twice counts once. A designator no
+footprint carries is refused with its name (`no component on the board is
+named J9`), and one several footprints share with their uuids (`several
+components on the board are named R1 (<uuid>, <uuid>); name one by its
+uuid, or annotate the board first`). The same list form is taken by
+`change_footprint` and `arrange_in_box`; `commands --json` marks these `ids`
+with `"designators": true`. Points are in the edit frame (see "Board
+coordinates"). Each command is one board undo
 step; a locked footprint refuses the whole edit with the reason (`U2 is
 locked`) and nothing changes.
 
 ```text
 set_footprint_position document=<board> id=<uuid> at=x,y
-set_footprint_position document=<board> ids=<uuid>,<uuid> points=x,y;x,y
+set_footprint_position document=<board> ids=<uuid or designator>,.. points=x,y;x,y
 set_footprint_rotation document=<board> id=<uuid> degrees=<degrees> [snap=true|false]
 set_footprint_side document=<board> id=<uuid> side=top|bottom
 ```
 
 - `set_footprint_position` moves the footprint's origin to `at` as a drag
   does: the track ends on its pads follow, bent by `corner` (`90`,
-  `45_start`, `45_end` or `free`, as for the route commands; `45_end` when
+  `45_start`, `45_end` or `any_angle`, as for the route commands; `45_end` when
   left out, as for the route commands since #3495, whatever the window's
   corner rule is). With `ids`, `points` holds one point per id in the same order, and
   the whole list is one undo step; a track between two listed footprints
@@ -3089,6 +3607,19 @@ anything changed; with `ids` the footprints are listed under `footprints`.
 {"id": "<uuid>", "designator": "R1", "position": {"x": 20.0, "y": -15.0},
  "rotation": 90.0, "side": "bottom", "document": "<board path>", "changed": true}
 ```
+
+When `set_footprint_position` drags copper (docs/DECISIONS.md,
+2026-12-20), its answer adds `dragged`: each track and copper arc the move
+moved or bent, for every footprint named, as `{"id", "net"}` (`null` for no
+net). Dragged copper that now touches copper of another net (a new DRC
+short on it: the board is checked before and after the move, since the
+dragged copper keeps its ids) is said as a WARN line in Messages, one per
+track or arc and short, naming it and the nets. A move that drags nothing
+answers as above, without `dragged`. The check runs off the UI thread
+(#4114): the move lands at once, and a move that drags copper answers once
+the check lands, with `dragged`, its WARN lines in that reply's Messages.
+When the board was closed or changed by then, no WARN line is said and the
+answer adds `"drc": null` and `drc_reason`, as the route commands' do.
 
 Without operands (the palette, a key) each says to drag the footprint or to
 use the Component view.
@@ -3142,8 +3673,8 @@ with those pads (`R1.1, R1.2`) unless `unmatched=keep`; nothing changes.
 The rooms of a board (#2457, `docs/PCB_ROOMS.md`) and Auto Place in Rooms
 (#2941) run from operands on the open board `document` names. Each is one
 board undo step and needs the `edit` capability; none writes a file.
-Coordinates are board mm from the board origin with Y up, as the footprint,
-area and route commands read and answer them (#2985); a point is
+Coordinates are board mm in the edit frame (see "Board coordinates",
+#2985); a point is
 `[x, y]`, and a rectangle's outline is answered by its lower-left corner.
 A refusal names what is wrong (`room` not on the board, `side` not top, bottom
 or both, an outline without area) and changes nothing.
@@ -3152,7 +3683,8 @@ or both, an outline without area) and changes nothing.
 place_board_room document=<board> (start=x,y end=x,y | corners=x,y;x,y;x,y..) [name=<name>] [sheet=/<uuid>..] [side=top|bottom|both]
 create_rooms_from_sheets document=<board> [margin=<mm>] [shape=around_parts|even_grid] [side=..] [move_parts=true] [keep_parts_inside=true] [replace=false] [rooms=<name>,..]
 arrange_in_room document=<board> room=<name or uuid>
-auto_place document=<board> [rooms=<name or uuid>,..] [weights=connection:3,thermal:1,separation:2,edges:5] [thermal_gap=<mm>] [separation_gap=<mm>] [dry_run=true]
+set_board_room document=<board> room=<name or uuid> [start=x,y end=x,y | corners=x,y;x,y;x,y..] [locked=true|false] [dry_run=true]
+auto_place document=<board> [rooms=<name or uuid>,..] [weights=connection:3,thermal:1,separation:2,edges:5] [thermal_gap=<mm>] [separation_gap=<mm>] [marks=<designator>:<role>,..] [dry_run=true]
 ```
 
 A room in an answer is `id`, `name`, `sheet` (the placement path, or
@@ -3180,6 +3712,24 @@ and `to`.
   Box packs, clear of its locked parts and of other parts inside it. It
   answers `document`, `room`, `moved` and `outside`: the designators of
   the parts that did not fit, which go in rows below the room.
+- `set_board_room` moves or reshapes a room, or locks or unlocks it, as one
+  undo step, through the engine's `MoveRoom` and `EditRoom` as dragging the
+  room and its corners do. `start` and `end` (or `corners`) are the room's
+  new outline, in the board's frame as `place_board_room` takes it. When the
+  outline's lower-left corner is not where the room's is, the room moves
+  there and **carries its unlocked member parts by the same distance**; a
+  new size or shape then leaves the parts where they are, so a room dragged
+  across the board takes its parts along and one resized on the spot does
+  not. Locked parts stay. `locked=true` or `false` sets the room's lock; the
+  lock is set last, so a call can place a room and lock it. A locked room
+  refuses a new outline, with nothing changed (unlock it first); that is a
+  call of its own. At least one of an outline and `locked` is needed.
+  Answers `document`, `dry_run`, `changed` (`false` when the room is as
+  asked: no undo step is made), the `room` as it is left and `moved`, each
+  part carried. With `dry_run=true` the room and `moved` are what a run
+  would leave, and nothing changes. A part of the room that is outside it
+  stays outside; `arrange_in_room` packs it in. Capability `edit`; an edit
+  list refuses it, as it does the other rooms commands (AGENT_EDITS.md).
 - `auto_place` places the unlocked parts of each room inside it, one at a
   time, where the weighted score is lowest; it only places parts, it routes
   nothing, and it neither turns nor flips a part. The priorities are
@@ -3190,7 +3740,17 @@ and `to`.
   `edges` (connectors near the board edge). A weight left out is 1; 0 turns
   a priority off. A part's marks are the words of its `Placement` property;
   a part marked `connector`, or with designator J, P or CN and a number, is a
-  connector. Locked parts and parts of rooms not named stay and are kept
+  connector. `marks=U3:hot,U5:quiet` names parts' roles for this call
+  only, in the same words (`quiet` is `sensitive`); a part named twice plays
+  both. A marked part plays exactly the roles its marks give, in place of
+  those of its `Placement` property (a designator J, P or CN and a number
+  still makes it a connector); parts not named keep theirs. The marks count
+  by the weights as the properties do: a weight of 0 turns what a mark asks
+  off. Nothing is written to the board, so the parts' properties are as they
+  were and one undo takes back the moves alone. A designator no part has,
+  or more than one part has, or a word that is no role refuses the call, and
+  the answer lists the `marks` it ran with (`id`, `designator`, `roles`).
+  Locked parts and parts of rooms not named stay and are kept
   clear of, as are keepouts that forbid components; parts keep the 0.5 mm
   arrange gap. The answer is `document`, `dry_run`, `rooms`, `weights`,
   `gaps_mm`, `moved` (each with `room`, `rotation` and `side` too),
@@ -3298,12 +3858,17 @@ signex-cli run demo.snxprj --keep-going < compare.jsonl
 rows named: each id in `to_board` takes Update PCB, each in `to_schematic`
 Update schematic, and every other row is skipped. The PCB side is one
 labelled board undo step ("Compare Board with Schematic") and the schematic
-side (values, designators, parts added or removed, pins moved) one undo
-group across its sheets, as from the dialog; Messages gets the dialog's
-line. Naming a deletion in `to_board` or `to_schematic` is its
-confirmation. It is refused, with nothing applied, when no id is named, an
-id is unknown or named twice, a direction is one the row does not allow
-(its `blocked` reason, for example a pin whose wire also connects other
+side (values, designators, parts added or removed, pins moved) entries
+across its sheets, as from the dialog; Messages gets the dialog's line. All
+of them, with the board links step of a part added under a new uuid, are one
+undo group (#4146): one Undo, on the board or on a sheet, takes the whole
+Apply back and one Redo brings it back, and the reply names it as `group`.
+A schematic side or links step refused after the board step landed takes
+that board step back, leaving nothing in either history, and says so.
+Naming a deletion in `to_board` or `to_schematic` is its confirmation. It
+is refused, with nothing applied, when no id is named, an id is unknown
+or named twice, a direction is one the row does not allow (its `blocked`
+reason, for example a pin whose wire also connects other
 pins), a row named
 `to_board` needs a row that is not named, the board is not at
 `expect_revision` (the `revision` the check answered), the board or a sheet
@@ -3344,7 +3909,8 @@ changes nothing. Capability `read`.
  "parts": {"total": 24, "off_board": {"count": 2, "ids": ["<uuid>", "<uuid>"]}},
  "connections": {"total": 46, "routed": 38, "unrouted": 8},
  "unrouted_nets": 3,
- "drc": {"ran": true, "violations": 4, "waived": 1, "edits_since": 2, "stale": true},
+ "drc": {"ran": true, "violations": 4, "waived": 1, "edits_since": 2, "stale": true,
+   "finished_at": "2026-12-20T10:15:02.120Z"},
  "routed_length_mm": 512.4,
  "schematic": {"matches": false, "differences": 3, "summary": "3 differences",
    "revision": 12}}
@@ -3354,19 +3920,26 @@ changes nothing. Capability `read`.
   needs one connection fewer than its pad islands; a connection a pour will
   make counts as unrouted). `unrouted_nets` is the number of nets with an
   unrouted connection.
-- `parts.off_board`: the footprints whose origin is not inside the board
-  outline (Update PCB stages a new part beside the board); `null` for a
-  board without an outline. It is not the layout plan's "placed"
-  (`layout_plan_status`, "Layout plan"), which asks that a part's whole
-  body box lie inside the outline, or inside its room for the rooms the
-  plan names: a part can be on the board here and not placed there.
-- `drc` is the last Run DRC of the board: `violations` counts every
+- `parts.off_board`: the footprints whose body (the courtyard outline, else
+  the box of the pads) reaches outside the board outline, the parts the DRC
+  rule `builtin::part_outside_board` reports, one function deciding both
+  (`docs/DRC_RULES.md`); Update PCB stages a new part beside the board, so
+  it counts here until placed. A part whose body cannot be measured counts
+  too. `null` for a board without an outline. The layout plan's "placed"
+  (`layout_plan_status`, "Layout plan") makes the same test against the
+  outline, and also takes a part inside its room for the rooms the plan
+  names.
+- `drc` is the last DRC run of the board, from Run DRC or from a
+  `check_drc` of the open board (#4093): `violations` counts every
   finding of the report whose rule is on, the waived ones too, not only
   the rows the DRC panel lists; `waived` how many of those are waived
   (#2986). A finding of a rule switched `off` counts in neither (#3044).
   `edits_since` is the board's edits since the run; `stale` is true when
   the board or its project's net classes changed since, as the DRC panel
-  and `layout_plan_status` read it. Before any run `ran` is `false`. It does not run DRC; `check_drc` does.
+  and `layout_plan_status` read it. `finished_at` is when the run landed
+  (RFC 3339, UTC), so a reader can tell which run it sees. Before any run
+  `ran` is `false` and `finished_at` is `null`. `board_status` itself
+  does not run DRC: run `check_drc` (or `run_drc`) for that.
 - `routed_length_mm` sums the routed length of every named net, as
   `query_board_nets` gives it per net.
 - `schematic` is the board against its schematic, the count
@@ -3436,7 +4009,7 @@ layout_plan_status document=<board>
     "reasons": ["net `GND` has 2 connections to route"], "nets": 4, "routed": 3},
    {"stage": "pours", "set": false, "state": "done", "reasons": [], "pours": 1, "filled": 1},
    {"stage": "checks", "set": false, "state": "not_started",
-    "reasons": ["the board has no DRC run since its last change; run run_drc"],
+    "reasons": ["the board has no DRC run since its last change; run check_drc or run_drc"],
     "findings": 0, "waived": 0}],
  "next": "routing"}
 ```
@@ -3458,7 +4031,8 @@ layout_plan_status document=<board>
   - pours: each pour in scope is done when it fills (not shelved, not
     unfilled). `not_started` while none fills.
   - checks: reads the board's last DRC run, only when it ran on the board as
-    it is now (`drc_current`; Run DRC, `run_drc`, makes one). Each open
+    it is now (`drc_current`; a `check_drc` of the open board or Run DRC,
+    `run_drc`, makes one). Each open
     finding of a rule in scope (a waived finding is not open, a lapsed one
     is) fails the stage. A requirement named keeps the stage from `done`:
     the status does not run `check_requirements`; run that for them.
@@ -3507,12 +4081,12 @@ sheet in memory (capability `edit`) and reach the disk only through a save.
 
 ```text
 query_bom document=<project, sheet or board> [quantity=<boards>] [currency=<code>] [variant=<name>]
-bom_add_alternate document=<project> line=<key> library=<id or path> part=<row id or part number>
+bom_add_alternate document=<project> line=<key> library=<id, path or name> part=<row id or part number>
 bom_remove_alternate document=<project> line=<key> library=.. part=..
 bom_set_alternate_order document=<project> line=<key> library=.. part=.. position=<n>
-search_parts [query=<words>] [value=..] [package=..] [tolerance=..] [rating=..]
+search_parts [query=<words> or a JSON list of them] [value=..] [package=..] [tolerance=..] [rating=..]
              [min_stock=<n>] [quantity=<n>] [refresh=false] [limit=<n>]
-change_component document=<sheet> id=<part uuid> library=<id or path> part=<row id or part number>
+change_component document=<sheet> id=<part uuid> library=<id, path or name> part=<row id or part number>
 ```
 
 ### `query_bom`
@@ -3524,7 +4098,12 @@ parts the project's board leaves out not listed), priced for a build of
 fitted quantity times `quantity`, at least the distributor's minimum order,
 at that quantity's price break, rounded to cents. `variant` is a variant of
 the project, or `Base`; without it the project's active variant is used. The
-answer comes when the build lands:
+BOM follows the project's variant settings for that variant (a fit or a value
+set in the Variant Manager) and reads the project's parameters and name, as
+the BOM export does; a value that reads `active_variant` reads the variant
+built, as print and PDF do, not the project's active one. The requirements
+check, `query_rail_budget` and the generated design report build their parts
+lists the same way. The answer comes when the build lands:
 
 - `project`, `variant` (`null` for the base design), `source` (`cache`),
   `quantity`, `currency` (upper-cased, `null` when not given) and `warnings`
@@ -3570,7 +4149,13 @@ The rows of every open library that match: `query` is read as the
 Components panel reads its search words (`100n`, `4k7` and `16V` match a
 parameter of that value, other words the part numbers, manufacturer and
 description; case folds by the same rules whatever the window's language,
-so `pic` finds `PIC16F` under Turkish too, #2986), and each parameter
+so `pic` finds `PIC16F` under Turkish too, #2986). A text word also
+matches the part's category (`class`), read with its `_` as spaces, so
+`regulator`, `switching` and `regulator switching` all find a
+`regulator_switching` part (#4055); every word must still match. Parts that
+match every word by name, description or parameter are listed first, then
+the parts that needed their category for some word, each group in library
+order, and `limit` counts across both. Each parameter
 operand must hold too: `value` (the row's
 value, as a number with a prefix and unit, else as text), `package`
 (the package, case ignored), `tolerance` (at most this, `1%`), `rating`
@@ -3583,6 +4168,25 @@ and `matches` (at most `limit`, default 50, up to 500), each with `library`,
 `offers` (`distributor`, `currency`, `stock`, `breaks`, `unit_price` at
 `quantity`, default 1, and `age`). `refresh=true` is refused: the search
 never fetches; refresh the library's prices in the Library panel first.
+
+`query` may be a JSON list of strings (`query='["10k","LM317","4,7k"]'` on
+the command line, a JSON list from the command client, as `documents` is):
+each query is searched alone with the same parameter operands, and the
+answer is `{"queries": [{"query": "10k", <the answer above>}, ...]}`. Any
+other text is one query, commas included (`query=4,7k` is a decimal comma),
+and answers as above. Text that starts with `[` and reads as a JSON list of
+strings is taken as a list, so a single query can never be such text. When a query finds nothing, no `value` operand was
+given and its last word is a value with a prefix or unit (`100nF`, `4k7`,
+`22pF`; not a bare number), the words before it are searched again, keeping
+only the rows whose `value` parameter is that value (a measurement, or text
+that reads as one: `0.1uF` finds a `100nF`). That answer adds
+`"value_filter": "100nF"`. When no row has that value, the rows with no
+`value` set (a part whose value is set when it is placed, such as a stock
+resistor or capacitor) answer instead, with `"value_filter": "100nF"` and
+`"value_unmatched": true`; `value_unmatched` is left out when the value
+kept rows. A row whose `value` is set to another value is never listed.
+When no row is left either, the plain empty answer stands. A query that
+finds rows is never filtered. In a list, each query falls back on its own.
 
 ### Place or swap
 
@@ -3602,7 +4206,7 @@ the agent gate.
 ## Library rows
 
 ```text
-query_library library=<id or path> [part=<row id or part number>] [text=<text>] [document=<sheet or project>]
+query_library library=<id, path or name> [part=<row id, part number, placed part id or library symbol id, or a JSON list of them>] [text=<text>] [document=<sheet or project>]
 ```
 
 On the agent channel `document` is needed and names the project whose libraries
@@ -3612,12 +4216,53 @@ may be read; a library outside it is refused as a library that does not exist
 `query_library` (#2944) answers the rows of one open library as the app
 holds them: no file is read and no library server is reached. `library`
 names it as `place_component` does (its id, or the path of its `.snxlib`).
+A relative path, such as the one the project file lists, is read against the
+folder of the project `document` names (a sheet's project, or the project
+itself), or the folder of a loose sheet it names. Without `document`, a
+headless run reads it against the project it was started on (a loose sheet's
+own folder), whichever sheet is edited; the window reads it against the edited
+sheet's project (a loose sheet's own folder), or, with no sheet open, the only
+open project (#4048). The library row commands below take no `document`, so
+they read a relative path the second way. A path that names no open library is
+refused saying whether that project declares it. In a headless run a `document`
+in any other project it opened, or a loose sheet outside the folder of the file
+it was started on, is out of scope for a relative path: the refusal says
+"library `X` is not a library of the run's project", and nothing of the other
+project is looked up or told. An id or an absolute path still names any open
+library; the scope is not an access limit. On the agent
+channel the base is the request's scoping project alone (see
+[AGENT_SOCKET.md](AGENT_SOCKET.md), "Library scope").
 Without `part` or `text` every row is listed, table by table in name order;
 `part` narrows the answer to the row with that id or the one row with that
 part number (internal or manufacturer), and `text` to the rows whose part
 numbers, manufacturer, class or description hold it (case folded). A
 library that is not open, or a part it does not have, is refused with the
-reason. It is a query on the agent channel and needs only `read`. The
+reason. When `part` is no row id or part number of the library but the id of
+a part placed on the sheet `document` names (the loaded sheets of the
+project it names, the active one first; the active sheet without
+`document`), it names the row that part was placed from, and the answer adds
+`"resolved_from": {"symbol": <id>, "designator": <designator or null>,
+"document": <sheet id>}`; a placed part from another library, or placed from
+no row, is refused saying so. An id found on no loaded sheet `document`
+names (a sheet that is not loaded, or a project) is refused saying to name
+the loaded sheet. When `part` is none of those but the id of a symbol of the
+library (bare, or the `<library id>:<symbol id>` key a placed symbol carries),
+it names the rows that use that symbol, as their default symbol or an
+alternate (#4096): one row answers as its part number would, adding
+`"resolved_from": {"library_symbol": <given>}`; several rows answer as a list
+does (`{"library": <library>, "parts": [...]}`, tables in name order), each
+entry with that `resolved_from`; a symbol no row uses is refused:
+"`<id>` is a symbol of <library> that no part uses". In a list, such a
+symbol adds one entry per row. `part` may be a JSON list of strings
+(`part='["R-1","C-1"]'` on the command line, a JSON list from the command
+client, as `documents` is): the answer is
+`{"library": <library>, "parts": [...]}`, each entry the answer that part
+gets alone, or `{"part": <given>, "error": <refusal>}` for a part not
+found, which does not refuse the call. Any other text is one part, commas
+included (`part=4,7k`), and answers as before; text that starts with `[`
+and reads as a JSON list of strings is taken as a list, so a single part
+value can never be such text. It is a query on the agent channel and needs
+only `read`. The
 answer's `library` object is a declared path key of the row (#3568): an
 attached run gets the answer only when the library's `path` lies inside its
 own project folders, as for a document, and never one of another open
@@ -3644,11 +4289,11 @@ checked against (`null` for a row not read from a store).
 ### Writing rows
 
 ```text
-library_add_row    library=<id or path> table=<table> part=<part number> [class=<class>] [description=<text>] [manufacturer=<name>] [mpn=<part number>]
-library_set_row    library=<id or path> part=<row id or part number> field=<field> [value=<text>] [revision=<n>]
-library_remove_row library=<id or path> part=<row id or part number> [revision=<n>]
-library_set_state  library=<id or path> part=<row id or part number> state=draft|in_review|released|deprecated|obsolete [revision=<n>]
-library_set_part   library=<id or path> part=<row id or part number> [manufacturer=<name>] [mpn=<part number>] [revision=<n>]
+library_add_row    library=<id, path or name> table=<table> part=<part number> [class=<class>] [description=<text>] [manufacturer=<name>] [mpn=<part number>] [symbol=<name or id>] [footprint=<name or id>]
+library_set_row    library=<id, path or name> part=<row id or part number> [field=<field> [value=<text>]] [symbol=<name or id>] [footprint=<name or id>] [revision=<n>]
+library_remove_row library=<id, path or name> part=<row id or part number> [revision=<n>]
+library_set_state  library=<id, path or name> part=<row id or part number> state=draft|in_review|released|deprecated|obsolete [revision=<n>]
+library_set_part   library=<id, path or name> part=<row id or part number> [manufacturer=<name>] [mpn=<part number>] [revision=<n>]
 ```
 
 These are the Library Browser's own row edits (#2944). Each is committed to
@@ -3666,15 +4311,26 @@ is refused them. The library names its row as `query_library` does, and a
 row can be named by a part number only when one row carries it.
 
 - `library_add_row` adds a draft row to a table the library already has,
-  with the part number `part`; `class` is `generic` when left out. It has no
-  symbol or footprint bound, as a New Component row has not; bind them in
-  the browser.
+  with the part number `part`; `class` is `generic` when left out. `symbol`
+  and `footprint` link it to a symbol and a footprint of the same library
+  (#4044); one left out is not bound, as on a New Component row, and can be
+  bound in the browser or with `library_set_row`.
 - `library_set_row` sets one `field`, as a cell commit does: `internal_pn`
   (not empty, and not another row's), `class` (not empty), `description`,
   `manufacturer`, `mpn`, or `parameters.<name>` (a parameter that holds a
   number or a boolean keeps its type and is refused a value that is not one;
   a measurement is edited in the browser's dialog). A `value` left out is
   empty: it empties `description`, `manufacturer`, `mpn` or a text parameter.
+  `symbol` and `footprint` set the row's default symbol or footprint to one of
+  the same library (#4044), alone or with a `field` in the same write; a link
+  left out, and every other cell, keeps its value. One of `field`, `symbol`
+  and `footprint` is needed, and a `value` without a `field` is refused.
+- `symbol` and `footprint` name a primitive of the library the row is in, by
+  its id or by its name. A name no symbol (footprint) of the library carries
+  is refused listing the names it has; a name several carry is refused
+  listing their ids, to give one instead. A refused link writes nothing. A
+  newly linked symbol or footprint is not pinned to a version, as on a New
+  Component row; the browser's Pick pins the symbol's version.
 - `library_remove_row` is the browser's confirmed Delete Row.
 - `library_set_state` sets the lifecycle state.
 - `library_set_part` sets the primary manufacturer part; a side left out
@@ -3748,11 +4404,13 @@ through a running Signex, and answers with the image itself. Without
 `document` it draws the whole extent of the active document (not the
 window's camera, so a run and a window give the same image); on the agent
 socket too it reads the person's active tab for this, and only reads it.
-`region` is a rectangle in mm in
-the document's own coordinates, as `read_document`'s `region` reads it
-(on a board that is the model's, not the board origin's Y-up readout);
+`region` is a rectangle in mm in the sheet's coordinates, or on a board in
+the edit frame of "Board coordinates" (#4103), as every other board answer;
+`bounds` and `region` answer in the same frame, and a board's answer
+carries `"frame": "edit"`, a sheet's no `frame`;
 without it the whole document is drawn with a small margin. `width` and
-`height` are pixels, 1600 x 1200 when left out and at most 4096 on a side;
+`height` are pixels, 1024 x 768 when left out (each side on its own: a
+call that names only one keeps the other's default) and at most 4096 on a side;
 the region is centred and keeps its aspect, so the image may show more of
 the document in one direction. `theme` picks the Graphite light or dark
 sheet colors (`light` when left out); a board keeps the dark board canvas
@@ -3785,7 +4443,7 @@ for anyone else to read.
   "document": { "id": "<uuid>", "kind": "schematic", "path": "/work/demo/top.snxsch", "name": "top", ... },
   "media_type": "image/png",
   "png_base64": "iVBORw0KGgo...",
-  "width": 1600, "height": 1200, "theme": "light",
+  "width": 1024, "height": 768, "theme": "light",
   "region": { "min": [-1.22, -1.22], "max": [16.46, 41.86] },
   "bounds": { "min": [-21.1, -1.22], "max": [36.34, 41.86] }
 }
@@ -3842,6 +4500,22 @@ not loaded is refused. It reads the histories only. The rules are in
 }
 ```
 
+## What holds a document
+
+```text
+query_document_holders document=<document>
+```
+
+`query_document_holders` (#4147) says whether a document is editable here
+and, when it is not, what holds it: `editable` and a `holders` list, each
+with its `kind` (`lease`: an extension's lease hook, another editor's
+checkout or lock, with the extension's name in `by`; `newer_format`: a
+sheet or board written by a newer format, with its `format`; `read_only`: a
+library device sheet, with its `library`) and the `reason` an edit would be
+refused with. A document that is not loaded answers `loaded: false`, and
+only a lease can hold it. It changes nothing and logs nothing. The rules are
+in [EXTENSION_API.md](EXTENSION_API.md), "Document holders".
+
 ## Board reports and PDF
 
 `export_board_report` writes a board report as CSV and `export_board_pdf`
@@ -3865,6 +4539,51 @@ export_board_pdf document=<board> path=<file.pdf> [overwrite=true] [layers=..] [
 - On the agent channel of a running Signex the `path` must also lie inside
   the board's project folder ([AGENT_SOCKET.md](AGENT_SOCKET.md),
   "Allowlist").
+
+## Board 3D models
+
+`export_board_step` writes the board and its parts as a STEP model and
+`export_board_glb` as a binary glTF file (`docs/BOARD_OUTPUT.md`, "STEP
+export" and "GLB export"). Both need the `export` capability (`--allow
+export`) and an open board. Both leave the via drills out of the board
+unless `vias=true`.
+
+```text
+export_board_step document=<board> path=<file.step> [schema=ap214|ap242] [vias=true|false]
+export_board_glb document=<board> path=<file.glb> [overwrite=true] [vias=true|false]
+```
+
+- `export_board_step` answers once the file is written, or with the reason it
+  was not. A file already at `path` is replaced; a `path` that names a Signex
+  document or lies in a `.git` folder is refused, and so is one that is not a
+  `.step` or `.stp` file (any letter case; the refusal names both). Nothing
+  is written then. A relative `path` is read against the project folder.
+- `export_board_glb` follows the export rule of "Board reports and PDF"
+  above: the `.glb` extension, never a Signex document, never inside a
+  `.git` folder, and a file already at `path` is kept unless
+  `overwrite=true`. Its result line comes once the file is written:
+  `answered` with `document`, `path`, `vias`, `parts` and `warnings`, or
+  `refused` with the reason.
+- `export_board_glb` is refused, and writes nothing, when a sheet of the
+  board's project cannot be read, is missing, or is a child sheet outside
+  its parent's folder: which parts are fitted would be unknown. The reason
+  names the sheet. In a headless run a sheet is read only inside the
+  project folder.
+- Each part is its library footprint's model or 3D Body, as in the 3D view,
+  else its plain body box. `warnings` lists a board body made up from the
+  copper because the board has no outline, the holes and pockets left out
+  of the board body, the copper zones with no copper in the file (a pour
+  whose fill could not be computed, a pour not filled, a solid zone whose
+  outline cannot be converted; each by its id and layer), the models that
+  could not be read (those parts are plain bodies), and the footprints with
+  no part because their placement could not be read.
+- The `.glb` file records its own limits: `asset.extras` holds `variant`
+  (`null` for a board in no project), `vias` and `warnings`, and each part
+  node's `extras.shape` is `model`, `body` or `placeholder`. The file's
+  `warnings` are the answer's, in the same order, worded for the file: it
+  never holds a local path. A model that could not be read is named there
+  by its parts' designators alone, with no source or reason; the answer
+  keeps the full reason.
 
 ## Fabrication outputs
 
@@ -3997,7 +4716,10 @@ export_block_diagram document=<diagram.snxblk> path=<file> [kind=svg|pdf] [monoc
   id of an open or listed document. Anything but a `.snxblk` is refused.
 - `path` is the file to write; it is replaced if it exists. The format is
   `kind`, else the extension of `path` (`.svg` or `.pdf`); a path with
-  neither and no `kind` is refused, as is `path` naming the diagram itself.
+  neither and no `kind` is refused, as is a `path` that names a Signex
+  document or lies in a `.git` folder. With `kind`, any other name is
+  written, unlike `export_board_step` and `export_schematic_pdf`, whose
+  extension is checked.
 - `monochrome=true` draws every mark in black. `title_block=false` leaves
   the PDF's title block off; an SVG has none.
 - `pages` lists a PDF's pages in print order: `blocks` (the diagram, the
@@ -4142,7 +4864,17 @@ in the middle of continues.
   `document` is outside. Only the keys the command's catalog row declares
   in `path_keys` are judged (#2959): an object under `document`, `element`
   or `project` that is outside refuses the whole answer, and a list under
-  `documents`, `sheets`, `elements` or `not_loaded` keeps what is inside.
+  `documents`, `sheets`, `libraries`, `elements` or `not_loaded` keeps what
+  is inside. The `libraries` of `document_info` and `project_settings`
+  (#4054) are judged by each library's `path`. `project_settings` answers
+  the path as stored and leaves it so; the CLI judges where the app
+  resolves it: an absolute one as it is, a relative `project_local` one
+  read from the project file's folder as `document_info` reads it. A
+  relative project-local library inside the folder is shown; one whose
+  `../` leaves the folder, an absolute one outside, a relative `shared` or
+  `global` one (the app reads it from its working folder) and one that does
+  not resolve (no or an empty `path`, or no project folder to read a
+  relative one from) are not.
   Every query whose answer names a document as an object declares it, among
   them `render_view` and `query_provenance` (#3516). A test runs every query
   on one fixture and fails for an answer with an undeclared top-level
@@ -4359,7 +5091,17 @@ is enforced before the app sees a command.
   command names the one it needs. `edit` is any command the catalog marks
   `mutates_doc`; the writers and exporters are pinned by a test. `delete` has
   no command yet: it exists so the first file-removing command cannot run
-  unnamed. `run-cells` is `run_notebook_cells`, which runs
+  unnamed. A row that writes the person's own config (the catalog's
+  `writes_user_config` flag, #3686: `delete_layer_set`,
+  `set_layer_tab_names`, `toggle_live_erc`, `project_save_checklist_template`,
+  `reset_workspace_layout` and the `apply_layout_*` rows) keeps its group,
+  yet the run's policy also asks `save` for it, as for any write: under
+  `--allow read` or `--mode plan` it is refused with a reason that names the
+  person's config. Only a run with no window (a command or a script on
+  stdin) executes one, and only with `--save` or `--mode auto-edit --allow
+  save`. An attached run (`--attach`) never does: whatever its grants, the
+  open Signex refuses it on the agent channel as the person's own config.
+  The window-only ones are refused as window only first. `run-cells` is `run_notebook_cells`, which runs
   the Design Notebook's Python cells (#2977): no run holds it unless it names
   it. `notebook export-pdf` runs no cell unless the run also holds
   `run-cells` (`--allow run-cells`), and then only cells the person allowed
@@ -4380,7 +5122,8 @@ is enforced before the app sees a command.
   that do (`open_library_browser`, `open_datasheet`) are refused as window
   only and keep `read` in `commands --json`. An attached run sends the grant,
   and the agent socket refuses such a command when the request's `grants`
-  lack `network-read` (`docs/AGENT_SOCKET.md`). An `apply_edits` list never
+  lack `network-read` or the person has not granted it on the project
+  (#3686; the grant only narrows the person's, `docs/AGENT_SOCKET.md`). An `apply_edits` list never
   carries such a command: it runs as its own request with the grant. The
   row writes (`library_add_row`, `library_set_row`, `library_remove_row`) on
   a database-mode library write over HTTP to its server (#3425), so they

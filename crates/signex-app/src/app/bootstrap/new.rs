@@ -199,6 +199,8 @@ impl Signex {
         let pcb_ratsnest_tenth_px = crate::fonts::read_pcb_ratsnest_width_pref_from(prefs);
         let ui_scale =
             crate::fonts::read_ui_scale_pref_from(prefs, &crate::fonts::prefs_file_path());
+        let text_size_px =
+            crate::fonts::read_text_size_pref_from(prefs, &crate::fonts::prefs_file_path());
         let undo_depth =
             crate::undo_depth::read_undo_depth_pref_from(prefs, &crate::fonts::prefs_file_path());
         let annotate_undo = crate::fonts::read_annotate_undo_pref_from(prefs);
@@ -251,6 +253,8 @@ impl Signex {
         let window_controls_placement =
             crate::fonts::read_window_controls_placement_pref_from(prefs);
         let autosave_enabled = crate::fonts::read_autosave_enabled_pref_from(prefs);
+        let check_cores = crate::fonts::read_check_cores_pref_from(prefs);
+        crate::io_ports::cores::use_check_cores(check_cores);
         let agent_connections_enabled = crate::fonts::read_agent_connections_pref_from(prefs);
         // Default to the 50-mil Altium grid; user-set value overrides
         // through the prefs file (UX §1.5 — last-used grid persists).
@@ -441,6 +445,9 @@ impl Signex {
                 preferences_draft_antialiasing: antialiasing,
                 ui_scale,
                 preferences_draft_ui_scale_percent: crate::ui_scale::scale_to_percent(ui_scale),
+                text_size_px,
+                preferences_draft_text_size_px: text_size_px,
+                text_scale: crate::text_size::scale_for_px(text_size_px),
                 zoom_step_percent,
                 preferences_draft_zoom_step_percent: zoom_step_percent,
                 pcb_dim_others_percent,
@@ -482,6 +489,7 @@ impl Signex {
                 // language name) each time Preferences opens.
                 preferences_pages: Box::new(crate::preferences::PreferencesPagesState::new(
                     i18n.pref().clone(),
+                    check_cores,
                 )),
                 remember_window_geometry,
                 preferences_draft_remember_window_geometry: remember_window_geometry,
@@ -495,9 +503,10 @@ impl Signex {
                 preferences_draft_window_controls_placement: window_controls_placement,
                 window_controls_placement_at_boot: window_controls_placement,
                 desktop_button_layout: None,
-                main_window_mode: iced::window::Mode::Windowed,
+                main_window_fullscreen: false,
                 focused_window: None,
                 main_window_opened: false,
+                menu_row_width: None,
                 lock_unfocused: false,
                 modal_window_sizes: Default::default(),
                 quit_confirm_refreshed: false,
@@ -566,6 +575,7 @@ impl Signex {
                 notebook_generate: Default::default(),
                 fab_outputs_writes: 0,
                 output_jobs: Default::default(),
+                waiting_file_writes: Vec::new(),
                 board_output: Default::default(),
                 notebook_pdf: Default::default(),
                 notebook_tabs: Box::new(crate::app::notebook_tab::NotebookTabs::with_cell_prefs(
@@ -605,7 +615,6 @@ impl Signex {
                 default_rule_profile,
                 machine_rules_problem: None,
                 save_profile_dialog: None,
-                profile_writes: Default::default(),
                 net_colors: std::collections::HashMap::new(),
                 auto_focus: false,
                 annotate_dialog_open: false,
@@ -695,6 +704,7 @@ impl Signex {
                 instance_note_scopes: std::collections::HashSet::new(),
                 instance_note_due: false,
                 recovery_check_due: Vec::new(),
+                person_loose_documents: Default::default(),
                 sheet_edit_epoch: 0,
                 sheet_content_epoch: 0,
                 symbol_editors_opened: 0,
@@ -718,6 +728,8 @@ impl Signex {
                 // boot task loads them (`ErcMsg::UserDefaultLoaded`).
                 machine_rules: Default::default(),
                 pcb_drc: Default::default(),
+                edit_checks: Default::default(),
+                profile_writes: Default::default(),
                 reuse_blocks: Default::default(),
                 compiled_design: Default::default(),
                 pending_git_commits: Vec::new(),
@@ -732,6 +744,7 @@ impl Signex {
                 projects_behind_disk: std::collections::HashSet::new(),
                 pending_path_ops: crate::app::path_ops::PendingPathOps::default(),
                 new_project_writes: std::collections::HashSet::new(),
+                command_refusal: Default::default(),
                 save_all_probes: 0,
                 dir_case: Default::default(),
                 setup_profiles: crate::fonts::read_setup_profiles_from(prefs),
@@ -795,6 +808,7 @@ impl Signex {
                     // the app value is assembled, below.
                     symbol_grid_style: crate::render_config::GridStyle::Dots,
                     snap_hotspots: true,
+                    text_scale: crate::text_size::scale_for_px(text_size_px),
                     ui_font_name: crate::fonts::read_ui_font_pref_from(prefs),
                     component_classes: crate::fonts::read_component_classes_pref_from(prefs),
 
@@ -1060,13 +1074,16 @@ impl Signex {
                 ..Default::default()
             },
             native_menu: Default::default(),
-            // The person's agent permission mode per project (#2274).
-            agent: crate::app::agent::AgentState::with_permission_modes(
-                crate::fonts::read_agent_modes_from(prefs),
-            ),
+            // The person's agent permission mode and grants per project
+            // (#2274, #3686).
+            agent: crate::app::agent::AgentState::with_person_grants(prefs),
             benches: Default::default(),
             extensions: Default::default(),
             configured_person,
+            effect_ports: None,
+            creations_waiting: Vec::new(),
+            held_path_ops: Vec::new(),
+            profile_write_gate: Default::default(),
         });
         // The PCB canvas starts from the loaded grid state, not its own
         // defaults, so the first frame honours a saved "grid off" (#682).
@@ -1151,6 +1168,13 @@ impl Signex {
         app.sync_theme();
         (app, boot_task)
     }
+}
+
+/// The membership a standalone journal read is admitted under, and the
+/// local user its agent acts for: the same unrestricted ceiling every boot
+/// here holds (ADR-0008 D6).
+pub(super) fn standalone_member() -> (signex_commands::admission::Membership, signex_io::ActorId) {
+    signex_commands::admission::unrestricted()
 }
 
 /// Whether this launch shows the first-run tour card, and the write that

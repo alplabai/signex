@@ -74,7 +74,8 @@ fn a_clearance_finding_carries_the_shared_fields_and_drc_evidence() {
         json!({
             "nets": ["GND", "VCC"],
             "layers": ["TopCopper"],
-            "at": [0.0, 0.2],
+            // The edit frame: from the default origin (the model's zero), Y up.
+            "at": [0.0, -0.2],
             "measured_nm": 150_000,
             "required_nm": 200_000,
             "waiver_key": waiver_key,
@@ -342,6 +343,7 @@ fn findings_that_name_no_item_are_keyed_by_their_message() {
         skipped_drawings: Vec::new(),
         edge_unchecked: None,
         failed_fills: Vec::new(),
+        stale_stock_lands: Vec::new(),
     };
     let empty = board(vec![], vec![], vec![]);
     let checked = check_report(
@@ -501,20 +503,44 @@ fn the_messages_line_shares_the_finding_wording() {
     let b = pair(0.0, 0.4);
     let run = run(&b, &DrcRules::new(RULE));
     let v = &run.violations[0];
+    // The place reads in the edit frame (#4104): this board counts from
+    // the model's zero, Y up, so the stored (0, 0.2) reads (0, -0.2).
     assert_eq!(
         super::findings::messages_line(v, Some(&b), &names()),
-        "DRC: clearance 0.15 mm, needs 0.2 mm, GND / VCC at (0, 0.2) mm"
+        "DRC: clearance 0.15 mm, needs 0.2 mm, GND / VCC at (0, -0.2) mm"
     );
     // Without the board the same line: a clearance is named by its nets.
     assert_eq!(
         super::findings::messages_line(v, None, &names()),
-        "DRC: clearance 0.15 mm, needs 0.2 mm, GND / VCC at (0, 0.2) mm"
+        "DRC: clearance 0.15 mm, needs 0.2 mm, GND / VCC at (0, -0.2) mm"
     );
     let report = checked(&b);
     assert_eq!(
         report.findings[0].message,
         "clearance 0.15 mm, needs 0.2 mm, GND / VCC"
     );
+}
+
+/// #4104: on a board whose origin is off the model's zero, the Messages
+/// line places the finding as the status bar shows the cursor: from the
+/// origin, Y up, round values round.
+#[test]
+fn the_messages_line_places_the_finding_from_the_board_origin() {
+    use signex_types::pcb_origin::BoardOrigin;
+    let mut b = pair(0.0, 0.4);
+    b.options.origin = BoardOrigin::new(Point::new(10.0, 5.0));
+    let run = run(&b, &DrcRules::new(RULE));
+    let v = &run.violations[0];
+    assert_eq!(
+        super::findings::messages_line(v, Some(&b), &names()),
+        "DRC: clearance 0.15 mm, needs 0.2 mm, GND / VCC at (-10, 4.8) mm"
+    );
+    let origin = BoardOrigin::new(Point::new(12.3, 45.6));
+    let at = pcb_geom::PointNm {
+        x: 12_300_000,
+        y: 45_400_000,
+    };
+    assert_eq!(super::findings::edit_frame_nm(at, origin), (0, 200_000));
 }
 
 /// `b` with its one finding waived as it stands now (#2307).

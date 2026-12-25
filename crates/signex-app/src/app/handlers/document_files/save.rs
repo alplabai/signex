@@ -183,7 +183,9 @@ impl Signex {
     /// Start the write of the document at `path`, by the kind that holds it
     /// (a sheet, a symbol or footprint draft, a diagram, a project file), without
     /// asking which tab is active (#2172). Like Save All's per-file write,
-    /// but a sheet also keeps the case-variant guard of Ctrl+S.
+    /// but a sheet also keeps the case-variant guard of Ctrl+S, and is saved
+    /// as the subject of the command running now (the window's person, or
+    /// the agent of the socket or a headless run).
     pub(crate) fn begin_document_path_save(
         &mut self,
         path: &std::path::Path,
@@ -402,7 +404,7 @@ fn save_active_document(app: &mut Signex) -> Result<iced::Task<Message>> {
         && tab.kind.is_output_job()
     {
         let job = tab.path.clone();
-        return Ok(app.write_output_job_draft(&job, None));
+        return app.save_output_job(&job);
     }
     // A design report tab writes the held report (#2978).
     if let Some(project_id) = app.design_report_tab_in_window(true) {
@@ -423,7 +425,7 @@ fn save_active_document(app: &mut Signex) -> Result<iced::Task<Message>> {
     if let Some(path) = app.block_diagram_tab_in_window(true) {
         return app
             .begin_block_diagram_save(&path)
-            .map_err(|refusal| anyhow::anyhow!(refusal.english()));
+            .map_err(|refusal| refusal.into_save_error());
     }
     match key {
         // A Project tab writes its `.snxprj` off the UI thread.
@@ -433,7 +435,7 @@ fn save_active_document(app: &mut Signex) -> Result<iced::Task<Message>> {
         }
         Some(DocumentKey::BlockDiagram(path)) => app
             .begin_block_diagram_save(&path)
-            .map_err(|refusal| anyhow::anyhow!(refusal.english())),
+            .map_err(|refusal| refusal.into_save_error()),
         key => app.save_sheet_pcb_and_project(key),
     }
 }
@@ -476,9 +478,10 @@ fn save_sheet_pcb_and_project(
     {
         // Another spelling of this file held open must not be overwritten
         // by this write (#1447).
-        match app.guard_spelling_save(&path)? {
+        let person = app.window_subject();
+        match app.guard_spelling_save(&path, person.clone())? {
             super::dir_case::SaveGuard::Clear => {
-                saves.push(app.begin_schematic_save(path, None)?);
+                saves.push(app.begin_schematic_save_asked(path, person)?);
             }
             super::dir_case::SaveGuard::Waiting(probe) => saves.push(probe),
         }
@@ -582,14 +585,9 @@ fn report_write_failure(
 }
 
 fn save_project_at_path(app: &mut Signex, path: &std::path::Path) -> Result<iced::Task<Message>> {
-    let project_id = app
-        .document_state
-        .projects
-        .iter()
-        .find(|p| p.path == path)
-        .map(|p| p.id)
-        .with_context(|| format!("no loaded project at {}", path.display()))?;
-    app.begin_project_save(project_id)
+    // The command's own subject: a save keeps its asking subject.
+    let asked_by = app.command_subject();
+    app.begin_project_save_at(path, asked_by)
 }
 
 fn begin_document_path_save(
@@ -599,18 +597,24 @@ fn begin_document_path_save(
     app.refuse_save_while_path_op(path)?;
     app.refuse_save_while_restoring(path)?;
     if app.document_state.output_jobs.contains_key(path) {
-        return Ok(app.write_output_job_draft(path, None));
+        return app.save_output_job(path);
     }
     match app.document_state.document_key_for_path(path) {
-        Some(DocumentKey::Schematic(_)) => match app.guard_spelling_save(path)? {
-            super::dir_case::SaveGuard::Clear => app.begin_schematic_save(path.to_path_buf(), None),
-            super::dir_case::SaveGuard::Waiting(probe) => Ok(probe),
-        },
+        Some(DocumentKey::Schematic(_)) => {
+            // The command's own subject: a save keeps its asking subject.
+            let asked_by = app.command_subject();
+            match app.guard_spelling_save(path, asked_by.clone())? {
+                super::dir_case::SaveGuard::Clear => {
+                    app.begin_schematic_save_asked(path.to_path_buf(), asked_by)
+                }
+                super::dir_case::SaveGuard::Waiting(probe) => Ok(probe),
+            }
+        }
         Some(DocumentKey::Symbol(_) | DocumentKey::Footprint(_)) => app.save_primitive_tab_at(path),
         Some(DocumentKey::Project(_)) => app.save_project_at_path(path),
         Some(DocumentKey::BlockDiagram(_)) => app
             .begin_block_diagram_save(path)
-            .map_err(|refusal| anyhow::anyhow!(refusal.english())),
+            .map_err(|refusal| refusal.into_save_error()),
         Some(DocumentKey::Pcb(_) | DocumentKey::Row(_)) | None => anyhow::bail!(
             "no open editor, engine or project backs this file, so it cannot be saved"
         ),
@@ -632,11 +636,18 @@ fn save_sheet_as(
     path: PathBuf,
 ) -> Result<iced::Task<Message>> {
     app.refuse_save_while_restoring(from_path)?;
-    // A name typed without an extension gets `.snxsch`, like the
+    let from = from_path.to_path_buf();
+    // A board comes here from its refused save's card (#4025).
+    let (from_key, kind, extension) = if super::is_pcb_path(from_path) {
+        (DocumentKey::Pcb(from.clone()), "PCB", "snxpcb")
+    } else {
+        (DocumentKey::Schematic(from.clone()), "schematic", "snxsch")
+    };
+    // A name typed without an extension gets its kind's, like the
     // symbol / footprint Save As; if that file exists the user was never
     // asked about overwriting it, so nothing is written.
     let picked = path;
-    let path = super::with_primitive_extension(picked.clone(), "snxsch");
+    let path = super::with_primitive_extension(picked.clone(), extension);
     if path != picked {
         if path.exists() {
             log_appended_extension_refused(&path);
@@ -647,18 +658,20 @@ fn save_sheet_as(
     // The target may be a document whose restore is still running (even
     // one cancelled): the restore would overwrite what this writes.
     app.refuse_save_while_restoring(&path)?;
-    app.refuse_save_as_target(&path, "snxsch")?;
-    let from_key = DocumentKey::Schematic(from_path.to_path_buf());
+    app.refuse_save_as_target(&path, extension)?;
     match app.document_state.tabs.get(app.document_state.active_tab) {
         Some(tab) if DocumentKey::of(tab).as_ref() == Some(&from_key) => {}
         _ => anyhow::bail!(
-            "save as {}: the active tab is no longer the schematic {} (it was \
+            "save as {}: the active tab is no longer the {kind} {} (it was \
                  switched or closed while the dialog was open) — nothing was written",
             path.display(),
             from_path.display()
         ),
     }
-    if app.save_as_target_is_other_open_document(&path) {
+    // A board's tab holds its own path, which `active_path` names only for
+    // a sheet.
+    let is_own_board = kind == "PCB" && app.is_save_as_onto_own_file(from_path, &path);
+    if !is_own_board && app.save_as_target_is_other_open_document(&path) {
         // Reason first and the bare file name: the Messages panel keeps
         // ~157 bytes, which a full path alone can use up.
         anyhow::bail!(
@@ -680,8 +693,9 @@ fn save_sheet_as(
     // raises the card instead of being replaced; a file deleted or moved
     // away is written, as before; a gone folder raises Folder Missing on
     // Disk.
+    let asked_by = app.command_subject();
     if app.is_save_as_onto_own_file(from_path, &path) {
-        return app.begin_schematic_save_onto_own_file(from_path.to_path_buf(), path);
+        return app.begin_sheet_save_as(from, path, asked_by);
     }
     // A copy embeds its bodies (DECISIONS 2026-11-27, #2212); a sheet
     // still waiting for its project's has none to embed (#3301). The
@@ -698,7 +712,7 @@ fn save_sheet_as(
         );
     }
     // The tab keeps its old path and title until the write succeeds.
-    app.begin_schematic_save(path, Some(from_path.to_path_buf()))
+    app.begin_sheet_save_as(from, path, asked_by)
 }
 
 fn save_as_target_is_other_open_document(app: &Signex, path: &std::path::Path) -> bool {
@@ -839,6 +853,9 @@ fn retarget_primitive(
     // of a failed Save As runs through here too.
     if from != to {
         app.rekey_undocked_windows(from, to);
+        // The person moved the draft: no extension owns what opens at
+        // either path now (#4043).
+        app.extensions.written.forget(from);
     }
     // So does a footprint's open Import DXF card (#2818).
     app.rekey_footprint_dxf(from, to);

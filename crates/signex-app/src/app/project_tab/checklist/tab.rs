@@ -15,7 +15,6 @@ use super::link_card::picker_open;
 use super::view::Seen;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex, TabInfo, TabKind};
-use crate::styles::TypeScale;
 
 impl Signex {
     /// Project ▸ Design Checklist: `project`'s tab, else the active
@@ -120,7 +119,7 @@ fn design_checklist_tab_at(
     let Some(project) = app.document_state.project_by_id(project_id) else {
         return container(
             text(t!(app.ui_state.i18n, ids::RULES_NO_PROJECT))
-                .size(TypeScale::default().title)
+                .size(app.ui_state.text_scale.type_scale.title)
                 .color(crate::styles::ti(tokens.text_secondary)),
         )
         .center(Length::Fill)

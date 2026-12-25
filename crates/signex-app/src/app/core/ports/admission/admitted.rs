@@ -1,0 +1,270 @@
+//! `Admitted`: what admission stamps for one admitted command (ADR-0006 N12,
+//! "Admission stamps an `EffectScope`… `perform` passes it to every port
+//! call"). Only admission makes one: its fields are private to this module
+//! and its constructors to `admission`, so neither a job, a shell nor a
+//! binary built on this crate can mint a scope or a capability of its own.
+//! It carries exactly one command's stamped scope, the capability of its
+//! row, what it was stamped for and the keys its effects may touch, nothing
+//! more, so it is no standing authority. It is not `Clone`: whoever holds
+//! the stamp holds the only one (round 13 of the IO grant series).
+
+use signex_commands::capability::Capability;
+use signex_io::{EffectScope, JournalKind, JournalRead, StoreKey};
+
+/// What a stamp was made for. A root's lifecycle (bind, release, rebind)
+/// is stamped only by a person's grant (`Admission::admit_bind` and its
+/// siblings), never by a command's admission, so no command stamp, an
+/// agent's included, can release or move a root.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Purpose {
+    /// An admitted command's effects.
+    Command,
+    /// A store root's bind, release or rebind.
+    RootLifecycle,
+    /// One line appended to one of a project's journals: the stamp
+    /// `Admission::admit_journal` alone makes, which no command row gives
+    /// and which issues no other effect (round 13 of the IO grant series).
+    JournalAppend,
+    /// A read of one journal of one project: the stamp
+    /// `Admission::admit_journal_read` alone makes, which no command row
+    /// gives and which issues no other effect (IO grant series S5a).
+    JournalRead,
+    /// The write of the one file a person picked in a save dialog: the
+    /// stamp `Admission::admit_picked_file` alone makes, which no command
+    /// row gives and which issues no other effect.
+    PickedFile,
+    /// The files of one export into the folder a person picked: the stamp
+    /// `Admission::admit_picked_folder` alone makes, which no command row
+    /// gives and which issues that write, held or by path, and no other
+    /// effect.
+    PickedFolder,
+    /// The files of one command's export into a folder outside every open
+    /// project: the stamp `Admission::admit_command_folder` alone makes,
+    /// which issues the folder write by path and no other effect.
+    CommandFolder,
+    /// One delete in one project: the stamp `Admission::admit_delete` alone
+    /// makes, for the person in the window only, which no command row gives
+    /// and which issues a removal and no other effect.
+    Delete,
+}
+
+/// The keys an admitted command's effects may touch: its operation's own
+/// target, never the whole confine its scope reaches. The count of effects
+/// is not bounded; their keys are. The target is checked on the key text
+/// only; the store checks the confine on disk (links, junctions) when the
+/// effect runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum EffectTarget {
+    /// The one key of the operation, such as the document a read opens.
+    Exact(StoreKey),
+    /// Any key under one folder, such as a package run's outputs.
+    Under(StoreKey),
+}
+
+impl EffectTarget {
+    /// Whether `key` lies within this target.
+    pub(crate) fn holds(&self, key: &StoreKey) -> bool {
+        match self {
+            Self::Exact(exact) => key == exact,
+            Self::Under(folder) => key.starts_with(folder),
+        }
+    }
+}
+
+/// What the stamp grants: a command's effects on its target, a root's
+/// lifecycle on the roots its scope names, a journal line in the project
+/// at one root, a read of one journal of one project, the write of one
+/// picked file, one export's files under one folder, picked or named by a
+/// command, or one delete below a project's root.
+#[derive(Debug, PartialEq, Eq)]
+enum Grant {
+    Command(EffectTarget),
+    RootLifecycle,
+    JournalAppend { project: StoreKey },
+    JournalRead(JournalRead),
+    PickedFile(StoreKey),
+    PickedFolder(StoreKey),
+    CommandFolder(StoreKey),
+    Delete { project: StoreKey },
+}
+
+/// The scope, the row capability and the target admission stamped for one
+/// command. `perform` takes the scope from here and `Effect::issue` checks
+/// the capability, the purpose and every key the effect names, so an effect
+/// runs only within what was admitted. A stamp cannot be copied
+/// (`configure/mod.rs` pins it), so a job given one cannot keep a second.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Admitted {
+    scope: EffectScope,
+    capability: Capability,
+    grant: Grant,
+}
+
+impl Admitted {
+    /// Admission's stamp of a command whose effects touch `target` only;
+    /// nothing outside `admission` calls it.
+    pub(super) fn stamp(scope: EffectScope, capability: Capability, target: EffectTarget) -> Self {
+        Self {
+            scope,
+            capability,
+            grant: Grant::Command(target),
+        }
+    }
+
+    /// Admission's stamp of a person's root grant: it reads nothing and
+    /// writes nothing, and only a root effect on a root its scope names
+    /// issues under it.
+    pub(super) fn stamp_root_lifecycle(scope: EffectScope) -> Self {
+        Self {
+            scope,
+            capability: Capability::Read,
+            grant: Grant::RootLifecycle,
+        }
+    }
+
+    /// Admission's stamp of one journal line in the project at `project`:
+    /// an append to one of its three journals, and nothing else. Its
+    /// capability is `Save`, so no row's read reaches past it either.
+    pub(super) fn stamp_journal_append(scope: EffectScope, project: StoreKey) -> Self {
+        Self {
+            scope,
+            capability: Capability::Save,
+            grant: Grant::JournalAppend { project },
+        }
+    }
+
+    /// Admission's stamp of a read of `read`'s journal: that read, and
+    /// nothing else. Its capability is `Read`, so no write is within it
+    /// either.
+    pub(super) fn stamp_journal_read(scope: EffectScope, read: JournalRead) -> Self {
+        Self {
+            scope,
+            capability: Capability::Read,
+            grant: Grant::JournalRead(read),
+        }
+    }
+
+    /// Admission's stamp of the write of the picked `file`, and nothing
+    /// else.
+    pub(super) fn stamp_picked_file(scope: EffectScope, file: StoreKey) -> Self {
+        Self {
+            scope,
+            capability: Capability::Export,
+            grant: Grant::PickedFile(file),
+        }
+    }
+
+    /// Admission's stamp of one export's files under the picked `folder`,
+    /// and nothing else.
+    pub(super) fn stamp_picked_folder(scope: EffectScope, folder: StoreKey) -> Self {
+        Self {
+            scope,
+            capability: Capability::Export,
+            grant: Grant::PickedFolder(folder),
+        }
+    }
+
+    /// Admission's stamp of one command's files under `folder`, outside
+    /// every open project, and nothing else.
+    pub(super) fn stamp_command_folder(
+        scope: EffectScope,
+        capability: Capability,
+        folder: StoreKey,
+    ) -> Self {
+        Self {
+            scope,
+            capability,
+            grant: Grant::CommandFolder(folder),
+        }
+    }
+
+    /// Admission's stamp of one delete below the root of the project at
+    /// `project`, and nothing else.
+    pub(super) fn stamp_delete(scope: EffectScope, project: StoreKey) -> Self {
+        Self {
+            scope,
+            capability: Capability::Delete,
+            grant: Grant::Delete { project },
+        }
+    }
+
+    /// The journal a read stamp was made for; `None` for any other stamp,
+    /// which the purpose check keeps from reading a journal at all. The
+    /// project is checked as a key ([`Self::holds`]).
+    pub(crate) fn journal_read_kind(&self) -> Option<JournalKind> {
+        match &self.grant {
+            Grant::JournalRead(read) => Some(read.kind),
+            Grant::Command(_)
+            | Grant::RootLifecycle
+            | Grant::JournalAppend { .. }
+            | Grant::PickedFile(_)
+            | Grant::PickedFolder(_)
+            | Grant::CommandFolder(_)
+            | Grant::Delete { .. } => None,
+        }
+    }
+
+    pub(crate) fn scope(&self) -> &EffectScope {
+        &self.scope
+    }
+
+    /// The capability of the admitted command's row (ADR-0008 D7).
+    pub(crate) fn capability(&self) -> Capability {
+        self.capability
+    }
+
+    pub(crate) fn purpose(&self) -> Purpose {
+        match self.grant {
+            Grant::Command(_) => Purpose::Command,
+            Grant::RootLifecycle => Purpose::RootLifecycle,
+            Grant::JournalAppend { .. } => Purpose::JournalAppend,
+            Grant::JournalRead(_) => Purpose::JournalRead,
+            Grant::PickedFile(_) => Purpose::PickedFile,
+            Grant::PickedFolder(_) => Purpose::PickedFolder,
+            Grant::CommandFolder(_) => Purpose::CommandFolder,
+            Grant::Delete { .. } => Purpose::Delete,
+        }
+    }
+
+    /// Whether an effect under this stamp may touch `key`: a command's
+    /// within its target, a root grant's only at a root its scope names, a
+    /// journal stamp's (append or read) only at its project's root, a
+    /// picked file's only at that file, a picked folder's and a command
+    /// folder's only under it, a delete's only below its project's root,
+    /// never the root itself.
+    pub(crate) fn holds(&self, key: &StoreKey) -> bool {
+        match &self.grant {
+            Grant::PickedFile(file) => key == file,
+            Grant::PickedFolder(folder) | Grant::CommandFolder(folder) => key.starts_with(folder),
+            Grant::Command(target) => target.holds(key),
+            Grant::RootLifecycle => self.scope.confine().read().contains(key),
+            Grant::JournalAppend { project } => key == project,
+            Grant::JournalRead(read) => key == &read.project,
+            Grant::Delete { project } => key != project && key.starts_with(project),
+        }
+    }
+
+    /// A command stamp for the effect tests, which test `perform` apart
+    /// from admission.
+    #[cfg(test)]
+    pub(crate) fn for_effect_tests(
+        scope: EffectScope,
+        capability: Capability,
+        target: EffectTarget,
+    ) -> Self {
+        Self::stamp(scope, capability, target)
+    }
+
+    /// A journal read stamp over any `scope`, for the tests that show the
+    /// read stays read-only whatever its scope reaches.
+    #[cfg(test)]
+    pub(crate) fn journal_read_for_tests(scope: EffectScope, read: JournalRead) -> Self {
+        Self::stamp_journal_read(scope, read)
+    }
+
+    /// A root-lifecycle stamp for the effect tests.
+    #[cfg(test)]
+    pub(crate) fn root_lifecycle_for_tests(scope: EffectScope) -> Self {
+        Self::stamp_root_lifecycle(scope)
+    }
+}

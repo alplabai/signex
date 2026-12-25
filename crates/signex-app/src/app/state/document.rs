@@ -6,6 +6,16 @@ use super::ui::UiState;
 use super::{DocumentState, LoadedProject, WindowKind, scope};
 use crate::app::core::project_id::ProjectId;
 
+/// What makes an open sheet read-only ([`DocumentState::sheet_read_only_at`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SheetReadOnly<'a> {
+    /// A library device sheet, edited in its library (#3511).
+    LibraryDevice(&'a str),
+    /// Written by a newer format, with its token; an empty token for a
+    /// sheet whose symbol bodies wait for its project (#1402, #2212).
+    Format(&'a str),
+}
+
 impl DocumentState {
     /// Mint a fresh `ProjectId` and bump the counter. Never reuses ids.
     pub fn mint_project_id(&mut self) -> ProjectId {
@@ -229,6 +239,7 @@ impl DocumentState {
         self.note_documents_changed();
         // The head read before it was open may be older than what it saved.
         self.document_ids.forget_header(path);
+        self.clear_preview_at(path);
         self.engines.remove(path)
     }
 
@@ -275,6 +286,17 @@ impl DocumentState {
         self.sync_block_diagram_dirty(path);
     }
 
+    /// The file of the diagram at `path` may hold another version than the
+    /// one it was read from or saved as: it reads unsaved until a save lands
+    /// or its file is read again. Nothing when no diagram is held there.
+    pub(crate) fn forget_block_diagram_save_point(&mut self, path: &std::path::Path) {
+        let Some(editor) = self.block_diagrams.editors.get_mut(path) else {
+            return;
+        };
+        editor.is_file_unknown = true;
+        self.sync_block_diagram_dirty(path);
+    }
+
     /// Let go of the diagram at `path` (a restore that could not be read
     /// back): nothing is left for a save to write over the restored file.
     pub(crate) fn drop_block_diagram(&mut self, path: &std::path::Path) {
@@ -296,6 +318,38 @@ impl DocumentState {
         }
         self.active_project = project;
         true
+    }
+
+    /// Why every edit of the open sheet at `path` is refused for its own
+    /// state (#1402, #3511), the one decision the edit refusal and
+    /// `query_document_holders` (#4147) read. `None` when it is editable or
+    /// not open. Changes nothing.
+    pub(crate) fn sheet_read_only_at(&self, path: &std::path::Path) -> Option<SheetReadOnly<'_>> {
+        let document = self.engines.get(path)?.document();
+        if !document.is_read_only() {
+            return None;
+        }
+        Some(match document.unknown.library_device.as_deref() {
+            Some(library) => SheetReadOnly::LibraryDevice(library),
+            None => {
+                let token = document.unknown.newer_minor_source.as_deref();
+                SheetReadOnly::Format(token.unwrap_or_default())
+            }
+        })
+    }
+
+    /// Push a schematic tab for `path` behind the person's tab (#4147): the
+    /// active tab stays. Its engine is the caller's to install. Kept out of
+    /// `document_load`, whose tab reads may not grow (#2326 D11,
+    /// `scripts/check_seam_tab_reads.sh`).
+    pub(crate) fn register_schematic_tab_behind(&mut self, path: PathBuf, title: String) {
+        let project_id = self.project_for_path(&path).map(|p| p.id);
+        self.tabs.push(crate::app::TabInfo {
+            title,
+            path,
+            project_id,
+            kind: crate::app::TabKind::Schematic,
+        });
     }
 
     pub fn active_engine(&self) -> Option<&signex_engine::Engine> {
@@ -345,6 +399,7 @@ impl DocumentState {
     pub fn clear_active_engine(&mut self) {
         self.note_documents_changed();
         if let Some(path) = self.active_path.as_ref().cloned() {
+            self.clear_preview_at(&path);
             self.engines.remove(&path);
         }
         self.active_path = None;

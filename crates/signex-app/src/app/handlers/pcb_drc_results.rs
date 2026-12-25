@@ -133,8 +133,8 @@ impl Signex {
         carry_drc_over_waiver_step(self, board, before)
     }
 
-    /// Set what the DRC results show of the board in view and answer with
-    /// the rows shown.
+    /// Set what the DRC results show and answer with the rows shown of
+    /// `board`, an open board in view or not (#4119).
     pub(crate) fn filter_drc_results(
         &mut self,
         board: &Path,
@@ -144,7 +144,9 @@ impl Signex {
     }
 
     /// The board in view's DRC results, filtered. Every finding of the run
-    /// is counted and filtered, not only the rows the panel lists.
+    /// is counted and filtered, not only the rows the panel lists. Only
+    /// tests read it since #4119 (a command names its board).
+    #[cfg(test)]
     pub(crate) fn drc_results_json(&self) -> Value {
         drc_results_json(self)
     }
@@ -356,7 +358,7 @@ fn show_drc_violation(app: &mut Signex, board: &Path, key: &str) -> Result<Value
         .document_state
         .pcb_drc
         .done_for(board)
-        .ok_or("the board has no DRC run yet; run `run_drc` first")?;
+        .ok_or("the board has no DRC run yet; run `check_drc` or `run_drc` first")?;
     let violation = done
         .report
         .violations
@@ -369,6 +371,10 @@ fn show_drc_violation(app: &mut Signex, board: &Path, key: &str) -> Result<Value
         pcb_geom::nm_to_mm(violation.at.x),
         pcb_geom::nm_to_mm(violation.at.y),
     );
+    // The answer's place is in the edit frame; the view centres on the
+    // stored point.
+    let origin = app.active_pcb().map(|pcb| pcb.options.origin);
+    let at = origin.map(|origin| signex_drc::findings::edit_frame_mm(violation.at, origin));
     app.select_pcb_items(&items);
     let canvas = &mut app.interaction_state.pcb_canvas;
     // A queued fit would land afterwards and undo the centring.
@@ -381,7 +387,7 @@ fn show_drc_violation(app: &mut Signex, board: &Path, key: &str) -> Result<Value
         "id": key,
         "rule": rule,
         "items": items.iter().map(signex_drc::findings::item_id).collect::<Vec<_>>(),
-        "at_mm": [x, y],
+        "at_mm": at,
     }))
 }
 
@@ -511,22 +517,52 @@ fn carry_drc_over_waiver_step(app: &mut Signex, board: &Path, before: Option<(u6
     }
 }
 
-fn filter_drc_results(app: &mut Signex, board: &Path, filter: DrcFilter) -> Result<Value, String> {
-    app.drc_results_board(board)?;
-    app.interaction_state.pcb_drc_filter = filter;
-    app.refresh_panel_ctx();
-    Ok(app.drc_results_json())
+/// Why the DRC results of `board` cannot be filtered: it is not open, or
+/// it has no results yet. In view or not does not matter (#4119).
+fn drc_results_of_open_board(app: &Signex, board: &Path) -> Result<(), String> {
+    if app.document_state.pcb_board(board).is_none() {
+        return Err(format!("{} is not open; open it first", board.display()));
+    }
+    if app.document_state.pcb_drc.done_for(board).is_none() {
+        return Err(format!(
+            "{} has no DRC results yet; run `run_drc` on it, or read its findings with `check_drc`",
+            board.display()
+        ));
+    }
+    Ok(())
 }
 
+fn filter_drc_results(app: &mut Signex, board: &Path, filter: DrcFilter) -> Result<Value, String> {
+    drc_results_of_open_board(app, board)?;
+    app.interaction_state.pcb_drc_filter = filter;
+    app.refresh_panel_ctx();
+    Ok(drc_results_json_for(app, board))
+}
+
+#[cfg(test)]
 fn drc_results_json(app: &Signex) -> Value {
-    let Some(panel) = app.pcb_drc_panel_all() else {
-        return json!({ "ran": false });
-    };
+    match (app.active_tab_path(), app.pcb_drc_panel_all()) {
+        (Some(path), Some(panel)) => results_json(app, &path, &panel),
+        _ => json!({ "ran": false }),
+    }
+}
+
+/// The DRC results of the open board at `board`, in view or not, filtered.
+fn drc_results_json_for(app: &Signex, board: &Path) -> Value {
+    match app.document_state.pcb_board(board) {
+        Some(pcb) => results_json(app, board, &app.pcb_drc_panel_all_for(board, pcb)),
+        None => json!({ "ran": false }),
+    }
+}
+
+/// `panel`'s rows for `board`, filtered; every finding counted, not only
+/// the rows the panel lists.
+fn results_json(app: &Signex, board: &Path, panel: &crate::panels::DrcPanel) -> Value {
     let rows: Vec<Value> = panel
         .rows
         .iter()
         .filter(|row| panel.filter.shows(row))
-        .map(row_json)
+        .map(|row| row_json(row, row_at(app, board, row)))
         .collect();
     json!({
         "ran": panel.ran,
@@ -585,8 +621,29 @@ pub(crate) fn rules_domain_of(kind: signex_drc::ViolationKind) -> Domain {
     signex_drc_dsl::table::catalog::domain_of_limits(kind.limits()).unwrap_or(Domain::Clearance)
 }
 
-/// One shown row: its key, rule, severity, nets, place, layers and waiver.
-fn row_json(row: &DrcRow) -> Value {
+/// Where `row`'s finding is, `[x, y]` mm text as the panel words it, in the
+/// edit frame of `board` (`docs/CLI.md`, "Board coordinates"); the row
+/// itself keeps the stored point the canvas zooms to.
+fn row_at(app: &Signex, board: &Path, row: &DrcRow) -> Value {
+    row_at_mm(app, board, row).map_or(Value::Null, |[x, y]| {
+        json!([format!("{x:.3}"), format!("{y:.3}")])
+    })
+}
+
+/// [`row_at`] as numbers; `None` when the board or its run is gone.
+fn row_at_mm(app: &Signex, board: &Path, row: &DrcRow) -> Option<[f64; 2]> {
+    let pcb = app.document_state.pcb_board(board)?;
+    let done = app.document_state.pcb_drc.done_for(board)?;
+    let v = done.report.violations.get(row.index)?;
+    Some(signex_drc::findings::edit_frame_mm(
+        v.at,
+        pcb.options.origin,
+    ))
+}
+
+/// One shown row: its key, rule, severity, nets, place `at`, layers and
+/// waiver.
+fn row_json(row: &DrcRow, at: Value) -> Value {
     let layers: Vec<String> = row
         .layers
         .iter()
@@ -599,7 +656,7 @@ fn row_json(row: &DrcRow) -> Value {
         "nets": [row.a, row.b],
         "measured_mm": row.measured_mm,
         "required_mm": row.required_mm,
-        "at_mm": [row.x_mm, row.y_mm],
+        "at_mm": at,
         "layers": layers,
         "objects": row.objects,
         "waiver": row.waiver,

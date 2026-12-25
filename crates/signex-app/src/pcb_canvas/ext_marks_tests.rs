@@ -54,6 +54,7 @@ fn layer(anchor: MarkAnchor) -> MarkLayer {
             tone: MarkTone::Accent,
         }],
         ink: MarkInk::from_tokens(&theme_tokens(ThemeId::GraphiteLight)),
+        pending: None,
     }
 }
 

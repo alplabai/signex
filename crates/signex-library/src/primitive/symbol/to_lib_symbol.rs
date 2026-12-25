@@ -64,8 +64,8 @@
 //! #2512), so the placed symbol draws the colour the author chose.
 
 use signex_types::schematic::{
-    AuthoredFill, FillType, Graphic, HAlign, LibGraphic, LibPin, LibSymbol, Pin, PinInsideMark,
-    PinShapeStyle, Point, VAlign,
+    AuthoredFill, FieldAnchors, FillType, Graphic, HAlign, LibGraphic, LibPin, LibSymbol, Pin,
+    PinInsideMark, PinShapeStyle, Point, VAlign,
 };
 
 use super::{PinSymbolKind, Symbol, SymbolGraphic, SymbolGraphicKind, SymbolPin};
@@ -102,6 +102,18 @@ impl Symbol {
             show_pin_numbers: true,
             show_pin_names: true,
             pin_name_offset: 0.0,
+        }
+    }
+
+    /// The designator and value spots this symbol stores, for a part placed
+    /// from it (#4157). Same y-up symbol-local space as the pins, so no flip
+    /// here either; a field the author never moved has none.
+    #[must_use]
+    pub fn field_anchors(&self) -> FieldAnchors {
+        let at = |pos: Option<[f64; 2]>| pos.map(|[x, y]| Point::new(x, y));
+        FieldAnchors {
+            reference: at(self.designator_pos),
+            value: at(self.comment_pos),
         }
     }
 }

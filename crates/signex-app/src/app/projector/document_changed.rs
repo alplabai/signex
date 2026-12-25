@@ -21,6 +21,10 @@ impl Signex {
         if changed.cause == ChangeCause::Step {
             self.library.drift.check_pending = true;
         }
+        // Pins, wires and dots decide the sheet's missing-junction row (#4110).
+        if changed.patch.intersects(DocumentPatch::ELECTRICAL) {
+            self.recount_bare_pin_taps(&changed.path, changed.cause);
+        }
         match scope {
             RefreshScope::ActiveCanvas {
                 clear_overlay,

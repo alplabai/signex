@@ -8,12 +8,25 @@ use iced::Task;
 use super::super::super::*;
 use crate::app::document_read::{LoadedDocument, OpenFailure, ReadJob, ReadRequest};
 
+/// What the blocking part of an open answers.
+type ReadResult = Result<Box<LoadedDocument>, OpenFailure>;
+
 impl Signex {
     /// Run `job` on a worker for `path`. A read already in flight for the
     /// same path (a double click) spawns nothing: its completion opens the
     /// one tab.
     pub(crate) fn begin_document_read(&mut self, path: PathBuf, job: ReadJob) -> Task<Message> {
         begin_document_read(self, path, job)
+    }
+
+    /// [`Self::begin_document_read`] with the blocking part `read`, which
+    /// runs on a worker and gets the path.
+    pub(crate) fn begin_read_job(
+        &mut self,
+        path: PathBuf,
+        read: impl FnOnce(&std::path::Path) -> ReadResult + Send + 'static,
+    ) -> Task<Message> {
+        begin_read_job(self, path, read)
     }
 
     /// Install a finished read, unless it went stale while it ran: the
@@ -62,7 +75,9 @@ impl Signex {
         install_loaded_document(self, path, document)
     }
 
-    fn report_read_failure(&mut self, failure: OpenFailure) {
+    /// Log a failed read (and raise its notice when it has one); returns
+    /// the reason, for a command request's answer (#4064).
+    fn report_read_failure(&mut self, failure: OpenFailure) -> String {
         report_read_failure(self, failure)
     }
 
@@ -74,7 +89,11 @@ impl Signex {
         open_symbol_editor_tab(self, path, file)
     }
 
-    fn open_footprint_editor_tab(&mut self, path: PathBuf, file: signex_library::FootprintFile) {
+    pub(crate) fn open_footprint_editor_tab(
+        &mut self,
+        path: PathBuf,
+        file: signex_library::FootprintFile,
+    ) {
         open_footprint_editor_tab(self, path, file)
     }
 
@@ -90,6 +109,14 @@ impl Signex {
 }
 
 fn begin_document_read(app: &mut Signex, path: PathBuf, job: ReadJob) -> Task<Message> {
+    app.begin_read_job(path, move |path| job.run(path))
+}
+
+fn begin_read_job(
+    app: &mut Signex,
+    path: PathBuf,
+    read: impl FnOnce(&std::path::Path) -> ReadResult + Send + 'static,
+) -> Task<Message> {
     if app.sheet_switch_refused_in_window("Opening a document") {
         return Task::none();
     }
@@ -102,7 +129,7 @@ fn begin_document_read(app: &mut Signex, path: PathBuf, job: ReadJob) -> Task<Me
     };
     Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || job.run(&path))
+            crate::io_ports::worker::run_job(move || read(&path))
                 .await
                 .unwrap_or_else(|e| Err(OpenFailure::Card(e)))
         },
@@ -195,7 +222,8 @@ fn finish_document_read(
             // No silent no-op: a descent into a missing child offers to
             // create the file (#1275).
             let missing = matches!(failure, OpenFailure::Missing(_));
-            app.report_read_failure(failure);
+            let reason = app.report_read_failure(failure);
+            app.note_command_refusal(&request.path, &reason);
             app.sheet_read_failed(&request.path, request.generation, missing)
         }
     }
@@ -252,14 +280,18 @@ fn install_loaded_document(
     Task::none()
 }
 
-fn report_read_failure(app: &mut Signex, failure: OpenFailure) {
+fn report_read_failure(app: &mut Signex, failure: OpenFailure) -> String {
     match failure {
-        OpenFailure::LogOnly(message) => crate::diagnostics::log_error(
-            "Failed to open project tree document",
-            &anyhow::anyhow!(message),
-        ),
+        OpenFailure::LogOnly(message) => {
+            crate::diagnostics::log_error(
+                "Failed to open project tree document",
+                &anyhow::anyhow!(message.clone()),
+            );
+            message
+        }
         OpenFailure::Missing(message) => {
-            crate::diagnostics::log_info(message);
+            crate::diagnostics::log_info(message.clone());
+            message
         }
         OpenFailure::Card(message) => {
             crate::diagnostics::log_error(
@@ -267,8 +299,9 @@ fn report_read_failure(app: &mut Signex, failure: OpenFailure) {
                 &anyhow::anyhow!(message.clone()),
             );
             app.document_view.error_notice = Some(crate::app::state::ErrorNotice::open(
-                crate::app::state::untranslated(message),
+                crate::app::state::untranslated(message.clone()),
             ));
+            message
         }
     }
 }

@@ -224,6 +224,10 @@ fn dispatch_parameter_manager_message(app: &mut Signex, msg: ParameterManagerMsg
             Task::none()
         }
         ParameterManagerMsg::ParameterRemoved { key } => app.handle_parameter_removed(&key),
+        ParameterManagerMsg::ParameterRenamed { from, to } => {
+            super::parameter_rename::rename_parameter(app, &from, &to);
+            Task::none()
+        }
         ParameterManagerMsg::NewKeyChanged(key) => {
             app.ui_state.parameter_table.new_key = key;
             Task::none()

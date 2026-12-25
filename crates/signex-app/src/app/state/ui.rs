@@ -99,8 +99,6 @@ pub struct UiState {
     /// The open "Save as profile" dialog of the ERC dialog (#1608). Boxed:
     /// a closed dialog is one pointer of `UiState`.
     pub save_profile_dialog: Option<Box<crate::app::state::rule_profile_ui::SaveProfileDialog>>,
-    /// Profile file writes waiting their turn (#1608).
-    pub profile_writes: crate::app::state::rule_profile_ui::ProfileWriteQueue,
     /// Loaded keyboard-shortcut profiles (bundled Signex Standard / Classic
     /// built-ins plus any user profile in the OS config dir). Drives
     /// shortcut dispatch and the Help ▸ Keyboard Shortcuts reference.
@@ -310,8 +308,9 @@ pub struct UiState {
     /// Button arrangement the Linux desktop asked for; `None` until the
     /// startup probe lands or when the desktop gave none.
     pub desktop_button_layout: Option<crate::chrome::desktop::DesktopButtonLayout>,
-    /// Last known mode of the main window (fullscreen hides the macOS inset).
-    pub main_window_mode: iced::window::Mode,
+    /// The main window's last reported fullscreen flag (fullscreen hides the
+    /// macOS inset).
+    pub main_window_fullscreen: bool,
     /// The window that has keyboard focus, `None` while none of ours does.
     /// The system menu bar acts on it (docs/MENU_BAR.md, "Native macOS menu").
     pub focused_window: Option<iced::window::Id>,
@@ -319,6 +318,9 @@ pub struct UiState {
     /// their own windows from here on. Cleared when it closes, so the
     /// quit's last round asks nothing (#3325).
     pub main_window_opened: bool,
+    /// The in-window menu row's measured width (#4039), refreshed by
+    /// `refresh_menu_row_width`. Boxed: the size budget (#2412).
+    pub(crate) menu_row_width: Option<Box<super::menu_row_width::MenuRowWidth>>,
     /// Text inputs were unfocused for the confirm dialog that now locks the
     /// main window (once per lock).
     pub lock_unfocused: bool,
@@ -405,6 +407,15 @@ pub struct UiState {
     /// Draft mirror of [`Self::ui_scale`], as a percent in 10 % steps.
     /// Applied on Save, like the other Appearance drafts.
     pub preferences_draft_ui_scale_percent: u16,
+    /// Text size in px (10..=16, default 12), committed on Save (#4084).
+    pub text_size_px: u8,
+    /// Draft mirror of [`Self::text_size_px`]; previewed live through
+    /// [`Self::text_scale`].
+    pub preferences_draft_text_size_px: u8,
+    /// The scale threaded views draw with: the draft's while Preferences
+    /// is open, the committed size's otherwise. Set in `update` and at boot
+    /// only; views get it as an argument.
+    pub text_scale: crate::styles::TextScale,
     /// How much copper off a highlighted board net dims, percent (0..=100,
     /// default 50; Preferences ▸ PCB ▸ Display, #2514).
     pub pcb_dim_others_percent: u8,
@@ -610,6 +621,8 @@ pub struct UiState {
     /// The Export Job tabs' view state, the runs and the automation
     /// (#1299). Boxed: a pointer of the size budget (#2412).
     pub output_jobs: Box<crate::app::output_job::OutputJobUi>,
+    /// Writes of project files that wait for another write or a bind.
+    pub(crate) waiting_file_writes: crate::app::handlers::document_files::WaitingFileWrites,
     /// Board Reports and Board Print / PDF (#2404, #2402): the open dialog
     /// and the print options it was last used with.
     pub board_output: crate::app::BoardOutputState,
@@ -887,7 +900,7 @@ impl UiState {
     /// search-bar geometry share.
     pub fn main_window_is_fullscreen(&self) -> bool {
         crate::chrome::controls::is_effectively_fullscreen(
-            self.main_window_mode,
+            self.main_window_fullscreen,
             self.window_size,
             self.main_window_monitor_size,
         )

@@ -22,6 +22,9 @@ pub struct Branding {
     /// The command a person types: the `--help` usage line, `--version`
     /// and the `[name]` prefix of a refused launch.
     pub binary_name: String,
+    /// A short edition label the title bar draws beside the mark
+    /// (#4039); `None` draws nothing. Set with [`Self::with_edition`].
+    edition: Option<String>,
 }
 
 impl Branding {
@@ -37,7 +40,22 @@ impl Branding {
         Self {
             product_name: or_default(product_name.into(), DEFAULT_PRODUCT_NAME),
             binary_name: or_default(binary_name.into(), DEFAULT_BINARY_NAME),
+            edition: None,
         }
+    }
+
+    /// This branding with `label` drawn beside the title bar's mark, in
+    /// secondary ink (#4039). A blank label draws none.
+    #[must_use]
+    pub fn with_edition(mut self, label: impl Into<String>) -> Self {
+        let label = label.into();
+        self.edition = (!label.trim().is_empty()).then(|| label.trim().to_owned());
+        self
+    }
+
+    /// The edition label beside the mark, `None` when unset.
+    pub fn edition(&self) -> Option<&str> {
+        self.edition.as_deref()
     }
 
     /// Whether this is the Community branding.
@@ -51,6 +69,7 @@ impl Default for Branding {
         Self {
             product_name: DEFAULT_PRODUCT_NAME.to_owned(),
             binary_name: DEFAULT_BINARY_NAME.to_owned(),
+            edition: None,
         }
     }
 }
@@ -97,6 +116,15 @@ mod tests {
         let branding = Branding::new("  ", "acme");
         assert_eq!(branding.product_name, "Signex");
         assert_eq!(branding.binary_name, "acme");
+        assert!(!branding.is_default());
+    }
+
+    #[test]
+    fn an_edition_label_is_unset_by_default_and_blank_keeps_it_unset() {
+        assert_eq!(Branding::default().edition(), None);
+        assert_eq!(Branding::default().with_edition("  ").edition(), None);
+        let branding = Branding::default().with_edition(" Team ");
+        assert_eq!(branding.edition(), Some("Team"));
         assert!(!branding.is_default());
     }
 }

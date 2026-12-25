@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 
 use signex_engine::DocumentPatch;
 
-use super::DocumentState;
+use super::{DocumentState, SheetReadOnly};
 use crate::app::core::event::{
     ChangeCause, CoreEvent, DocumentChanged, Notice, NoticeLevel, library_device_refusal,
     library_device_refusal_message, read_only_refusal, read_only_refusal_message,
@@ -148,26 +148,18 @@ impl DocumentState {
     /// `Some(reason)` when the open sheet at `path` is read-only; the notice
     /// comes once per opened engine (`instance_id`).
     pub(crate) fn refuse_read_only_at(&mut self, path: &Path) -> Option<ReadOnlyRefusal> {
-        let engine = self.engines.get(path)?;
-        let document = engine.document();
-        if !document.is_read_only() {
-            return None;
-        }
         // A library device sheet says so (#3511); the others name the token.
-        let (reason, line) = match document.unknown.library_device.as_deref() {
-            Some(library) => (
+        let (reason, line) = match self.sheet_read_only_at(path)? {
+            SheetReadOnly::LibraryDevice(library) => (
                 library_device_refusal_message(Some(path), library),
                 library_device_refusal(Some(path), library),
             ),
-            None => {
-                let token = document.unknown.newer_minor_source.as_deref().unwrap_or("");
-                (
-                    read_only_refusal_message(Some(path), token),
-                    read_only_refusal(Some(path), token),
-                )
-            }
+            SheetReadOnly::Format(token) => (
+                read_only_refusal_message(Some(path), token),
+                read_only_refusal(Some(path), token),
+            ),
         };
-        let instance = engine.instance_id();
+        let instance = self.engines.get(path)?.instance_id();
         let notice = self
             .read_only_refusal_noted
             .insert(instance)
@@ -195,6 +187,10 @@ impl DocumentState {
         }
         if !patch.is_display_only() {
             self.note_sheet_edit();
+            // The sheet moved on: a preview made on it no longer holds.
+            if let Some(path) = path {
+                self.agent_edits.previews.remove(path);
+            }
         }
         let Some(path) = path.filter(|path| self.engines.contains_key(*path)) else {
             return Settlement::Unchanged;

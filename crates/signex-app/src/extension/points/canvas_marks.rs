@@ -7,6 +7,8 @@
 //! the layer, never in the document, the history or a file, and the canvas
 //! draws them above the content and below the selection. Marks follow their
 //! document through a rename or a Save As and go when its last tab closes.
+//! A ghost mark ([`MarkAnchor::Ghost`]) is one of the layer's marks, so it is
+//! set and cleared with them.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -31,6 +33,17 @@ pub enum MarkAnchor {
     Object(Uuid),
     /// A point of the document, in mm.
     Point { x_mm: f64, y_mm: f64 },
+    /// Where a removed object was: its last outline, a box in document mm
+    /// (#3896). An `Outline` or `Tint` on it draws a ghost (a dashed,
+    /// crossed box over a faint wash), unlike any mark on a live object; a
+    /// `Badge` or `Note` sits at the box's top right. A box with a
+    /// non-finite corner is not drawn.
+    Ghost {
+        min_x_mm: f64,
+        min_y_mm: f64,
+        max_x_mm: f64,
+        max_y_mm: f64,
+    },
 }
 
 /// What a mark draws at its anchor.
@@ -45,6 +58,10 @@ pub enum MarkStyle {
     Badge(Translatable),
     /// A pinned note: a pin at the anchor and the text in a box beside it.
     Note(Translatable),
+    /// A faint wash of the tone inside a dashed 1 px box, padded past the
+    /// object's bounds: a group of objects, such as edits not kept yet
+    /// (#4150). A ring on a point, as an outline.
+    Group,
 }
 
 /// The colour of a mark: one of the Graphite theme's status tokens.
@@ -56,6 +73,8 @@ pub enum MarkTone {
     Info,
     Warning,
     Error,
+    /// The theme's success colour (#4039).
+    Success,
 }
 
 /// One mark.

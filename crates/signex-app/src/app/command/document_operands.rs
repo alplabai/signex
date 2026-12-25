@@ -271,16 +271,21 @@ pub(super) fn save(app: &mut Signex, args: &CommandArgs) -> Ran {
     if matches!(key, DocumentKey::Pcb(_)) && !app.settle_board_sketch_of(Some(path.as_path())) {
         return refused(app.board_sketch_held_reason(&path));
     }
+    let primitive = matches!(key, DocumentKey::Symbol(_) | DocumentKey::Footprint(_));
     let started = match key {
-        DocumentKey::Pcb(_) => app
-            .begin_pcb_save(path)
-            .map(|task| task.unwrap_or_else(Task::none)),
+        DocumentKey::Pcb(_) => {
+            let asked_by = app.command_subject();
+            app.begin_pcb_save_asked(path.clone(), asked_by)
+                .map(|task| task.unwrap_or_else(Task::none))
+        }
         DocumentKey::Row(_) => {
             return refused("a component row is saved from its library table");
         }
         _ => app.begin_document_path_save(&path),
     };
     match started {
+        // A socket request is answered once the write settled (#4035).
+        Ok(task) if primitive => app.answer_primitive_save_when_settled(args, &path, task),
         Ok(task) => ran(task),
         Err(error) => {
             let reason = format!("{error:#}");

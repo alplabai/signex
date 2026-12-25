@@ -4,7 +4,7 @@
 //! the ticked columns, only on that save; Reset goes back to the default
 //! columns. The file is read and written off the UI thread.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use iced::Task;
 use signex_i18n::ids;
@@ -53,7 +53,7 @@ impl Signex {
     /// while the project moves) and come back with the columns it holds.
     fn write_bom_template(
         &mut self,
-        path: PathBuf,
+        path: crate::io_ports::SavePick,
         columns: Vec<BomColumn>,
         text: String,
     ) -> Task<Message> {
@@ -240,7 +240,7 @@ fn save_bom_template_as(app: &mut Signex) -> Task<Message> {
 
 fn write_bom_template(
     app: &mut Signex,
-    path: PathBuf,
+    path: crate::io_ports::SavePick,
     columns: Vec<BomColumn>,
     text: String,
 ) -> Task<Message> {

@@ -66,6 +66,20 @@ pub(crate) fn dispatch_outcome(id: &str, outcome: &CommandOutcome) -> LogOutcome
     }
 }
 
+/// [`dispatch_outcome`] as a row shows it: an edit that landed and whose
+/// answer waits for its DRC check says so (#4114).
+fn logged_outcome(app: &Signex, command: &AppCommandId, outcome: &CommandOutcome) -> LogOutcome {
+    match outcome {
+        CommandOutcome::Deferred { ticket } if app.owes_copper_check(*ticket) => {
+            LogOutcome::Warn("waiting for its DRC check".to_string())
+        }
+        // A check that failed before its worker started (#4141).
+        CommandOutcome::Answered(answer) => crate::app::command::answered_row_outcome(answer)
+            .unwrap_or_else(|| dispatch_outcome(command.as_str(), outcome)),
+        _ => dispatch_outcome(command.as_str(), outcome),
+    }
+}
+
 /// What an agent reply reads as in the log: its reason as the text.
 fn verdict_outcome(status: crate::app::agent::Status, reason: Option<String>) -> LogOutcome {
     use crate::app::agent::Status;
@@ -189,6 +203,13 @@ impl Signex {
         note_result_line(self, seq, answer)
     }
 
+    /// Row `seq`, the person's run that waited for its DRC check (#4114),
+    /// ran: it takes `outcome` (a warning when its check was incomplete or
+    /// failed, #4141) and the result line of `answer`.
+    pub(crate) fn settle_checked_row(&mut self, seq: u64, outcome: LogOutcome, answer: &Value) {
+        settle_checked_row(self, seq, outcome, answer)
+    }
+
     /// Who a dispatch came from: the person in the main window or an
     /// undocked one, or the agent of a headless run.
     fn dispatch_source(&self, window: Option<iced::window::Id>) -> LogSource {
@@ -290,10 +311,20 @@ impl Signex {
         jump_to_logged_object(self, seq)
     }
 
-    /// Save log as…: ask for a file, then write the log there as JSON Lines,
-    /// both off the update thread. Nothing is written unless asked.
+    /// Save log as…: ask for a file, off the update thread, for the log as
+    /// it is now, as JSON Lines. Nothing is written unless one is picked.
     fn save_command_log(&mut self) -> Task<Message> {
         save_command_log(self)
+    }
+
+    /// The save dialog answered: write `text` to the picked `path`, off the
+    /// update thread.
+    fn write_command_log(
+        &mut self,
+        path: crate::io_ports::SavePick,
+        text: String,
+    ) -> Task<Message> {
+        write_command_log(self, path, text)
     }
 }
 
@@ -384,7 +415,7 @@ fn logged_command_on(
         None
     };
     if let Some(took) = app.command_log_leave(ticket) {
-        let logged = dispatch_outcome(command.as_str(), &outcome);
+        let logged = logged_outcome(app, command, &outcome);
         let ran = !logged.is_failed();
         // An extension's own command is a source of its own (#2692).
         let source = LogSource::of_extension_command(command.as_str())
@@ -398,6 +429,9 @@ fn logged_command_on(
         if let Some(seq) = seq {
             if let CommandOutcome::Answered(answer) = &outcome {
                 app.note_result_line(seq, Some(answer));
+            } else if let CommandOutcome::Deferred { ticket } = outcome {
+                // Settled when its check lands (#4114).
+                app.note_copper_check_row(ticket, seq);
             } else if ran && let Some(acted) = targets.as_ref().filter(|t| !t.is_empty()) {
                 // A replay-safe command run on the selection says how
                 // many items it acted on, as its operand run's answer
@@ -489,6 +523,12 @@ fn note_placement_committed(app: &mut Signex, designator: &str, at: [f64; 2]) {
 
 fn note_placement_cancelled(app: &mut Signex) {
     app.ui_state.command_log.log.cancel_placement();
+}
+
+fn settle_checked_row(app: &mut Signex, seq: u64, outcome: LogOutcome, answer: &Value) {
+    app.ui_state.command_log.log.settle(seq, outcome);
+    app.note_result_line(seq, Some(answer));
+    app.sync_command_log_panel_ctx();
 }
 
 fn note_result_line(app: &mut Signex, seq: u64, answer: Option<&Value>) {
@@ -673,6 +713,7 @@ fn handle_command_log_message(app: &mut Signex, msg: CommandLogMsg) -> Task<Mess
             Task::none()
         }
         CommandLogMsg::SaveRequested => app.save_command_log(),
+        CommandLogMsg::SavePicked { path, text } => app.write_command_log(path, text),
         CommandLogMsg::Saved(result) => {
             command_log_saved(&app.ui_state.i18n, result);
             Task::none()
@@ -825,15 +866,24 @@ fn save_command_log(app: &mut Signex) -> Task<Message> {
         .filter_in(i18n, ids::COMMAND_LOG_SAVE_FILTER, &["jsonl"])
         .set_file_name(SAVE_FILE_NAME);
     let text = app.ui_state.command_log.log.to_jsonl();
+    Task::perform(dialog.save_file(), move |picked| match picked {
+        Some(path) => panel_message(CommandLogMsg::SavePicked { path, text }),
+        None => Message::noop(),
+    })
+}
+
+fn write_command_log(
+    app: &mut Signex,
+    path: crate::io_ports::SavePick,
+    text: String,
+) -> Task<Message> {
+    let file = app.admit_picked_file(&path);
+    let path = path.into_path();
     Task::perform(
         async move {
-            let Some(path) = dialog.save_file().await else {
-                return Ok(None);
-            };
-            crate::io_ports::worker::run_job(move || {
-                signex_types::atomic_io::atomic_write(&path, text.as_bytes())
-                    .map(|()| Some(path.clone()))
-                    .map_err(|error| format!("{}: {error}", path.display()))
+            crate::io_ports::worker::run_job(move || match file.write(text.as_bytes()) {
+                Ok(()) => Ok(path),
+                Err(why) => Err(format!("{}: {why}", path.display())),
             })
             .await
             .unwrap_or_else(|error| Err(error.to_string()))
@@ -843,14 +893,13 @@ fn save_command_log(app: &mut Signex) -> Task<Message> {
 }
 
 /// Say in Messages where the log went, or why it did not.
-fn command_log_saved(i18n: &signex_i18n::I18n, result: Result<Option<PathBuf>, String>) {
+fn command_log_saved(i18n: &signex_i18n::I18n, result: Result<PathBuf, String>) {
     match result {
-        Ok(Some(path)) => {
+        Ok(path) => {
             let path = path.display().to_string();
             let line = t!(i18n, ids::COMMAND_LOG_SAVED_TO, "path" => path);
             crate::diagnostics::log_info(line.into_string());
         }
-        Ok(None) => {}
         Err(why) => {
             let line = t!(i18n, ids::COMMAND_LOG_NOT_SAVED, "why" => why);
             crate::diagnostics::log_warning(line.into_string());

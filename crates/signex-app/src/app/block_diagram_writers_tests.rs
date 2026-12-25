@@ -37,11 +37,13 @@ const WRITERS: &[(&str, &str, Cover)] = &[
         Asked("app/block_diagram_sync/tab_merge.rs", "merge_into_tab")),
     ("app/block_diagram_sync/job.rs", "generate", Asked(SYNC_JOB, "block_diagram_sync_job")),
     ("app/block_diagram_sync/job.rs", "regenerate", Asked(SYNC_JOB, "block_diagram_sync_job")),
-    ("app/block_diagram/io.rs", "begin_block_diagram_save",
+    ("app/block_diagram/io.rs", "encoded_diagram",
         Exempt("Save, which the hook is never asked about")),
     ("app/block_diagram/restore.rs", "install_restored_block_diagram",
         Asked(HISTORY, "handle_history_restore_clicked")),
     (HISTORY, "install_reload_outcome", Asked(HISTORY, "handle_history_restore_clicked")),
+        ("app/project_save_as/unsaved.rs", "encode_unlisted",
+            Exempt("Save Project As, which writes the diagram into the copy only")),
 ];
 
 /// The ways a diagram's history moves, its open diagram is changed in place

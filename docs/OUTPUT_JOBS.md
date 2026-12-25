@@ -199,16 +199,38 @@ are variant-free.
   zip that goes inside the folder counted.
   Clear the folder then deletes the files there (and one level down) that
   an earlier run of the same job wrote and this run did not (#3275); a file
-  no run of the job wrote is never deleted. Each run adds the files it
-  wrote (and its zip) to the job's list, kept in the person's own data
+  no run of the job wrote is never deleted. Clear finds its files after the
+  run's files are written; the zip is written, the job's list is written
+  without any record in the cleared folder (listing again only this run's
+  files), and only then does Clear delete: what can fail runs before what
+  cannot be undone. So the list never names a file a run deleted or a
+  listed file already gone when Clear looked, a run that stops while Clear
+  deletes reports the files deleted before the stop, and a file the person
+  later puts at such a name is never removed by Clear. Clear deletes only
+  the files its find named and, on Unix, only when its own listing at
+  delete still gives the file it found; a file put there before that
+  listing is left and not reported. On Windows the listing gives no file
+  identity, so a file put at a found name between find and delete is
+  deleted there; on Unix a file replaced between delete's listing and the
+  removal is deleted, and so is a new file given the freed file's number,
+  which some file systems do often (FAT and exFAT on macOS, ext4). Files
+  left in the cleared folder once the list is written (not reached by a
+  run that stopped, skipped as replaced, or deeper than the one level
+  Clear walks) are no longer the job's: they keep their data and a later
+  Clear does not remove them. A list that cannot be
+  written stops the run before Clear deletes anything, and Messages says
+  why; a zip that fails stops the run before Clear deletes. Each run adds
+  the files it wrote (and its zip) to the job's list when the list is
+  written, so a run that stopped before that adds nothing. The list is kept
+  in the person's own data
   folder (`<data>/signex/output-job-written/`, one file per job named after
   the job file's real path), never in the project, so a cloned project
   cannot name files for Clear to delete; a file no longer on disk drops off
   the list. A headless run with an isolated config root keeps its lists in
   `<config root>/output-job-written/` instead, so it never reads or changes
   the lists of the person's own runs. Without a list (a renamed job file, no data folder) Clear
-  deletes nothing, and a list that cannot be read or kept is a warning of
-  the run. It never deletes a Signex document (`.snx*`) or a
+  deletes nothing, and a list that cannot be read, or cannot be kept when
+  Clear has nothing to delete, is a warning of the run. It never deletes a Signex document (`.snx*`) or a
   dot file or folder, does nothing when the folder is the job's own
   (`folder = ""`), and refuses the run when the folder, links followed, is
   the project folder, is the job file's own folder through a link, lies in
@@ -217,6 +239,22 @@ are variant-free.
   same checks. The zip holds the same files under the same names, with a
   fixed date, beside the folder; the zip of the job's own folder goes inside
   it, never beside the project.
+  Every run, however it starts (the window, a save, a project's close, the
+  command line, an agent), writes its package through the project's folder
+  Signex bound when the project opened, and also follows these rules: when that
+  folder is not bound, the run writes nothing and Messages says why; an
+  output whose name is a link is not written, and the link and the file it
+  leads to are left as they are; a folder inside the output folder that is
+  a link leading anywhere else, even elsewhere in the project, is refused
+  and nothing is written. The files of one run are not written as one
+  all-or-nothing step: a problem found before writing writes nothing, and
+  a run that stops while writing keeps the files it already wrote, says in
+  Messages which ones and why it stopped, and lists them, with any files
+  Clear deleted, in its report. Such a run's outputs stay out of date, and
+  the files it wrote are added to the job's list only when it stopped while
+  Clear deleted, after the list was written. A run still going when its
+  project closes goes on and writes its package; Signex lets go of the
+  project's folder when the last such run ends.
 - **Reading the job**: only a regular file is read (a link, a device or a
   pipe is refused unopened, and on Unix the open itself follows no link and
   never blocks, the opened handle judged again), and never past 1 MiB. A run's history record

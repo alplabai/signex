@@ -89,6 +89,15 @@ pub(super) fn app_with_focus() -> (Signex, Arc<Mutex<u32>>) {
     (app.with_extensions(host), presses)
 }
 
+/// `app` with `FOCUS` installed, for a fixture built some other way.
+pub(super) fn with_focus(app: Signex) -> Signex {
+    let focus = Focus {
+        presses: Arc::default(),
+    };
+    let host = ExtensionHost::install(vec![Box::new(focus)]).expect("installs");
+    app.with_extensions(host)
+}
+
 pub(super) fn surface(app: &Signex, key: &str) -> FullWindowSurfaceKind {
     app.extensions()
         .full_window_surface(key)

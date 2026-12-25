@@ -13,14 +13,14 @@ use serde_json::Value;
 use signex_engine::NetClassCommand;
 use signex_engine::pcb::drc_fix::{FixRule, FixScope};
 use signex_engine::pcb::route::RouteMode;
-use signex_i18n::{ids, t};
+use signex_i18n::{RenderTranslatable, ids, t};
 use signex_types::corner::CornerMode;
-use signex_types::format::parse_pcb_layer;
 use signex_types::net_class::NetClassStyle;
-use signex_types::pcb_layer::PcbLayer;
+use signex_types::pcb::PcbBoard;
 use signex_types::theme::Color;
 use signex_types::violation::Severity;
 
+use super::board_layers::board_copper_layer;
 use super::operand_mm::operand_mm;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
@@ -102,6 +102,19 @@ fn unwaive_drc_violation_answer(app: &mut Signex, args: &CommandArgs) -> Result<
     app.set_drc_waiver(&board, &key, None)
 }
 
+/// `run_drc [document=..]` (#4123): Run DRC on the open board named, in
+/// view or not, its result kept as that board's last run; with no
+/// `document`, on the board in view, as the menu row runs it.
+pub(super) fn run_drc(app: &mut Signex, args: &CommandArgs) -> Ran {
+    if args.operand("document").is_none() {
+        return (CommandOutcome::Ran, app.handle_pcb_drc_requested());
+    }
+    match named_board(app, args, "`run_drc`").and_then(|board| app.run_drc_on(board)) {
+        Ok(task) => (CommandOutcome::Ran, task),
+        Err(reason) => super::operand_handlers::refused(reason),
+    }
+}
+
 /// `dry_run=true`: answer with the planned change and change nothing.
 fn dry_run(args: &CommandArgs) -> bool {
     matches!(args.operand("dry_run"), Some(OperandValue::Bool(true)))
@@ -133,21 +146,34 @@ pub(super) fn fix_drc_violation(app: &mut Signex, args: &CommandArgs) -> Ran {
 
 /// `fix_drc document=.. [rule=<kind>] [dry_run=]` (#2940): fix every
 /// finding of one rule kind, or of every kind with a fix (`all` or left out).
+/// The kind is named as `check_drc` prints it (`builtin::clearance`) or
+/// without the prefix (`clearance`).
 pub(super) fn fix_drc(app: &mut Signex, args: &CommandArgs) -> Ran {
     fix_started((|| {
         let board = named_board(app, args, "`fix_drc`")?;
         let rule = match filter_text(args, "rule") {
             None => None,
-            Some(token) => Some(FixRule::parse(token).ok_or_else(|| {
-                let kinds: Vec<&str> = FixRule::ALL.iter().map(|r| r.token()).collect();
-                format!(
-                    "`{token}` is not a rule with a fix; one of {}",
-                    kinds.join(", ")
-                )
-            })?),
+            Some(token) => Some(FixRule::parse(token).ok_or_else(|| no_fix_for(token))?),
         };
         app.start_fix_drc("fix_drc", args, board, FixScope::Every(rule), dry_run(args))
     })())
+}
+
+/// Why `fix_drc rule=<token>` is refused: the rules that have a fix and,
+/// for a short, how to remove its copper instead.
+fn no_fix_for(token: &str) -> String {
+    let kinds: Vec<&str> = FixRule::ALL.iter().map(|r| r.token()).collect();
+    let kind = token.strip_prefix("builtin::").unwrap_or(token);
+    let short = if kind.eq_ignore_ascii_case("short") {
+        " A short has no automatic fix: remove the offending copper with \
+         `delete_selection document=<board> ids=<track or via ids>`."
+    } else {
+        ""
+    };
+    format!(
+        "`{token}` is not a rule with a fix; one of {}.{short}",
+        kinds.join(", ")
+    )
 }
 
 /// A filter operand: left out or `all` is every value.
@@ -157,14 +183,15 @@ fn filter_text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
         .filter(|t| !t.is_empty() && !t.eq_ignore_ascii_case("all"))
 }
 
-/// The filter `args` asks for.
-fn drc_filter(args: &CommandArgs) -> Result<DrcFilter, String> {
+/// The filter `args` asks for on `board`: a `layer` it does not have is
+/// refused with its copper layers (#4120).
+fn drc_filter(board: Option<&PcbBoard>, args: &CommandArgs) -> Result<DrcFilter, String> {
     let layer = match filter_text(args, "layer") {
         None => None,
-        Some(token) => match parse_pcb_layer(token) {
-            Some(PcbLayer::Copper(layer)) => Some(layer),
-            _ => return Err(format!("`{token}` is not a copper layer (TopCopper, ...)")),
-        },
+        Some(token) => Some(
+            board_copper_layer(board.ok_or("the board is not open")?, token)
+                .map_err(|why| why.render_en_us())?,
+        ),
     };
     let severity = match filter_text(args, "severity").map(str::to_ascii_lowercase) {
         None => None,
@@ -187,7 +214,7 @@ fn drc_filter(args: &CommandArgs) -> Result<DrcFilter, String> {
 /// set what the DRC results show and answer with the rows shown.
 fn filter_drc_results_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
     let board = named_board(app, args, "`filter_drc_results`")?;
-    let filter = drc_filter(args)?;
+    let filter = drc_filter(app.document_state.pcb_board(&board), args)?;
     app.filter_drc_results(&board, filter)
 }
 

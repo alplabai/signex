@@ -157,6 +157,26 @@ fn a_global_label_links_to_the_next_page_with_the_same_name() {
     assert!(x1 < x2 && y1 < y2, "a box with area: {:?}", first[0].rect);
 }
 
+/// #4060: a port's link box is its printed flag, so a pointed end makes the
+/// box longer: flat < one point < two points, for the same name.
+#[test]
+fn a_port_link_covers_its_printed_flag() {
+    let width = |shape: &str| {
+        let mut ctx = sample_ctx(2);
+        for page in [0, 1] {
+            let mut label = Label::new("VCC", Point::new(40.0, 40.0), LabelType::Global);
+            label.shape = shape.to_string();
+            ctx.sheets[page].schematic.labels.push(label);
+        }
+        let links = links_of(&ctx, 0);
+        assert_eq!(links.len(), 1, "{shape:?}");
+        let [x1, _, x2, _] = links[0].rect;
+        x2 - x1
+    };
+    let (flat, one, two) = (width("passive"), width("input"), width("bidirectional"));
+    assert!(flat < one && one < two, "{flat} < {one} < {two}");
+}
+
 #[test]
 fn a_lone_global_label_and_a_net_label_get_no_link() {
     let mut ctx = sample_ctx(2);

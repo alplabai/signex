@@ -45,6 +45,37 @@ use crate::keymap::AppCommandId;
 
 pub use signex_notebook::cell::TrustAnswers as CellTrustAnswers;
 
+/// `signex-cli agent-log`: the edit journal of the project `project` (its
+/// folder, or its `.snxprj` for the folder it is named in), read with no
+/// app booted, under a bind of that folder alone and an agent's read stamp
+/// of that journal alone; nothing is written. With the folder read.
+///
+/// # Errors
+///
+/// A path that does not exist, naming it (never its parent), or why the
+/// journal could not be read, naming its path.
+pub fn read_agent_edits(
+    project: &std::path::Path,
+) -> Result<AgentJournalRead<agent_journal::EditEntry>, String> {
+    let folder = crate::configure::native::named_project_folder(project)?;
+    crate::app::read_edit_journal(&folder).map(|report| (folder, report))
+}
+
+/// [`read_agent_edits`] for the access journal.
+///
+/// # Errors
+///
+/// As [`read_agent_edits`].
+pub fn read_agent_access(
+    project: &std::path::Path,
+) -> Result<AgentJournalRead<agent_journal::AccessEntry>, String> {
+    let folder = crate::configure::native::named_project_folder(project)?;
+    crate::app::read_access_journal(&folder).map(|report| (folder, report))
+}
+
+/// The project folder an `agent-log` read, and what it read there.
+pub type AgentJournalRead<E> = (std::path::PathBuf, agent_journal::Report<E>);
+
 /// The person's kept answers for running Python cells (Preferences ▸
 /// Notebook), read from their own `prefs.json` past the throwaway config
 /// root (the read-only carve-out of [`crate::config_root::user_config_root`]).
@@ -196,6 +227,11 @@ impl std::fmt::Display for HeadlessBootError {
 
 impl std::error::Error for HeadlessBootError {}
 
+#[cfg(any(test, feature = "__internal_tests"))]
+fn answer_window_dialogs(app: &mut Signex, answers: crate::io_ports::HeadlessAnswers) {
+    app.ui_state.io = crate::io_ports::IoPorts::headless(answers);
+}
+
 impl Signex {
     /// Boot for a headless run, opening `paths` like a command-line launch
     /// and checking a project that stores no rules with `rules`, standing in
@@ -223,6 +259,21 @@ impl Signex {
     pub fn configure_headless(&mut self, answers: crate::io_ports::HeadlessAnswers) {
         self.ui_state.io = crate::io_ports::IoPorts::headless(answers);
         self.document_state.confine_to_project();
+    }
+
+    /// The window's app for a test: its dialogs answered from `answers`, its
+    /// person confined as in the window, so a file picked anywhere may be
+    /// written. [`Self::configure_headless`] narrows that person too.
+    #[cfg(any(test, feature = "__internal_tests"))]
+    pub fn answer_window_dialogs(&mut self, answers: crate::io_ports::HeadlessAnswers) {
+        answer_window_dialogs(self, answers)
+    }
+
+    /// The configurator's step for the host clock: a test pins it here
+    /// (`Clock::Fixed`) instead of writing the port's field (ADR-0006 N12).
+    #[cfg(test)]
+    pub(crate) fn configure_clock(&mut self, clock: crate::io_ports::Clock) {
+        configure_clock(self, clock)
     }
 
     /// Whether the confine rule keeps every person and agent inside the
@@ -389,18 +440,34 @@ impl Signex {
 
     /// The `.snxlib` the open library `text` names (its id, or its path), for
     /// a runner that checks the file before it lets a library write run
-    /// (#2944). An `Err` carries the reason when no open library is named.
+    /// (#2944). A relative path is read as a row command reads it: in a run
+    /// scoped by [`Self::scope_libraries_to_run`] against the run's own
+    /// project, whichever sheet is edited; else against the edited sheet's
+    /// project, else the only open one (#4048). An `Err` carries the reason
+    /// when no open library is named.
     pub fn library_path(&self, text: &str) -> Result<PathBuf, String> {
-        self.open_library_named(text)
+        self.open_library_for_runner(text)
             .map(|library| library.root.clone())
+    }
+
+    /// The headless run started on `project` (a project file or a loose
+    /// sheet) reads relative library paths against that project, or the loose
+    /// sheet's folder, whichever sheet is edited. A command's `document` may
+    /// move that only to a loose sheet inside the run file's folder: another
+    /// project is out of scope for a relative path, never read against, and
+    /// the refusal tells nothing of it (#4048). An id or an absolute path
+    /// still names any open library.
+    pub fn scope_libraries_to_run(&mut self, project: PathBuf) {
+        scope_libraries_to_run(self, project)
     }
 
     /// Where a write to the open library `text` names lands: a local library
     /// file, or the library server a Database library lives on. For a runner
-    /// that confines library writes (#3425); an `Err` carries the reason when
-    /// no open library is named or its server does not resolve.
+    /// that confines library writes (#3425); `text` is read as in
+    /// [`Self::library_path`]. An `Err` carries the reason when no open
+    /// library is named or its server does not resolve.
     pub fn library_write_target(&self, text: &str) -> Result<LibraryWriteTarget, String> {
-        let library = self.open_library_named(text)?;
+        let library = self.open_library_for_runner(text)?;
         let Some(adapter) = self
             .library
             .database
@@ -472,6 +539,13 @@ impl Signex {
         }
     }
 
+    /// The name of the refusal the last request answered with, taken: the
+    /// result line carries it as `code` (#4132). `None` for a refusal
+    /// without a name, and for anything but a refusal.
+    pub fn take_refusal_code(&mut self) -> Option<&'static str> {
+        take_refusal_code(self)
+    }
+
     /// Run the command `command` with `args` as every GUI surface runs it,
     /// and say what happened. On an app that was not booted headless (no
     /// config root override, native dialogs, launches not refused, git
@@ -530,6 +604,15 @@ impl Signex {
             .flatten();
         let opening = crate::app::command::answers_with_the_new_document(command)
             .then(|| self.open_snapshot(&args));
+        // A command client's open of a library is refused before it opens
+        // anything (#4062).
+        if let Some(refused) = opening
+            .as_ref()
+            .and_then(|snapshot| snapshot.refused_up_front(command))
+        {
+            self.clear_command_refusal();
+            return (refused, Task::none());
+        }
         // A headless run is an agent's: this process is its pid.
         let origin = crate::app::agent::Origin::agent(Some(std::process::id()));
         let result = self.with_origin(origin, |app| {
@@ -563,9 +646,24 @@ impl Signex {
             (_, (CommandOutcome::Deferred { ticket }, task)) => self.settle_deferred(ticket, task),
             (_, result) => result,
         };
+        // A refusal slot the snapshot armed never outlives the request (#4064).
+        self.clear_command_refusal();
         // No `update` runs here, so a history the command created gets its
         // depth now.
         self.sync_undo_depth();
         result
     }
+}
+
+#[cfg(test)]
+fn configure_clock(app: &mut Signex, clock: crate::io_ports::Clock) {
+    app.ui_state.io.clock = clock;
+}
+
+fn scope_libraries_to_run(app: &mut Signex, project: PathBuf) {
+    app.agent.run_project = Some(project);
+}
+
+fn take_refusal_code(app: &mut Signex) -> Option<&'static str> {
+    app.document_state.take_refusal_code()
 }

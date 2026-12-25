@@ -40,6 +40,7 @@ fn commit_bytes(bytes: &[u8], sequence: u64) -> CommitBytes {
     CommitBytes {
         bytes: Arc::new(bytes.to_vec()),
         sequence,
+        asked_by: None,
     }
 }
 
@@ -78,17 +79,20 @@ fn save_without_running_the_commit(app: &mut Signex, path: &Path, bytes: &[u8]) 
         .begin(path.to_path_buf(), bytes.to_vec());
     let saved = job.bytes();
     let sequence = job.sequence();
-    assert_eq!(job.run(), Ok(SaveOutcome::Written));
-    let _ = app.handle_document_saved(DocumentSaveDone {
-        path: path.to_path_buf(),
-        revision,
+    assert_eq!(job.run_on_disk(), Ok(SaveOutcome::Written));
+    let _ = app.handle_document_saved(
+        DocumentSaveDone {
+            path: path.to_path_buf(),
+            revision,
 
-        save_as_from: None,
-        bytes: saved,
-        sequence,
-        recovery_hold: None,
-        result: Ok(SaveOutcome::Written),
-    });
+            save_as_from: None,
+            bytes: saved,
+            sequence,
+            recovery_hold: None,
+            result: Ok(SaveOutcome::Written),
+        },
+        None,
+    );
 }
 
 #[test]

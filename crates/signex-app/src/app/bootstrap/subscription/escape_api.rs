@@ -93,6 +93,7 @@ fn undocked_tab_escape_overlay_message(
 ) -> Option<Message> {
     let mut overlays = app.open_overlays(None);
     overlays.pane_menu_open = false;
+    overlays.surface_covers_canvas = false;
     overlays.part_menu = app.part_menu_escape_in(window);
     overlays.escape_message()
 }

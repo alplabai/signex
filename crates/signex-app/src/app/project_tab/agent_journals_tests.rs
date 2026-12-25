@@ -16,6 +16,7 @@ fn app() -> (Signex, std::path::PathBuf) {
     std::fs::write(dir.join(".gitignore"), "mine\n").unwrap();
     let mut app = app_workspace(&dir.to_string_lossy(), &["root.snxsch"]);
     app.open_project_tab(0);
+    crate::test_adapter::saves_to_disk(&mut app);
     (app, dir)
 }
 

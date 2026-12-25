@@ -11,11 +11,11 @@ pub const JOURNAL_VERSION: u64 = 1;
 
 /// The most bytes one line may take, newline included. A longer entry keeps
 /// its summary and drops its operands (`truncated`, not `replayable`).
-pub const MAX_ENTRY_BYTES: usize = 64 * 1024;
+pub const MAX_ENTRY_BYTES: usize = signex_io::JOURNAL_MAX_LINE_BYTES;
 
 /// No entry is shorter than this, so a journal of `n` bytes holds at most
 /// `n / MIN_LINE_BYTES` lines; the line count is only taken above that.
-pub const MIN_LINE_BYTES: usize = 64;
+pub const MIN_LINE_BYTES: usize = signex_io::JOURNAL_MIN_LINE_BYTES;
 
 /// The longest path, reason or client name an entry keeps, in characters.
 const FIELD_CHARS: usize = 1024;
@@ -53,6 +53,25 @@ pub struct EditEntry {
     pub reason: Option<String>,
     pub truncated: bool,
     pub replayable: bool,
+    /// The edits of an `apply_edits` call as sub-steps of its group, with
+    /// the objects each touched on this line's sheet (#4132). A line
+    /// without them (an older build, any other command) reads as none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sub_steps: Vec<JournalSubStep>,
+}
+
+/// One edit of an `apply_edits` call on its journal line (#4132).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct JournalSubStep {
+    /// Its place in the call's list, from 0.
+    pub index: usize,
+    /// `"<group>.<index>"`, as the call answered it.
+    pub step_id: String,
+    pub command: String,
+    /// Object ids on the line's sheet.
+    pub added: Vec<String>,
+    pub changed: Vec<String>,
+    pub removed: Vec<String>,
 }
 
 /// A connection or a grant of the agent channel, or a headless run's start
@@ -207,13 +226,21 @@ impl EditEntry {
     }
 
     /// The line, without its newline: within [`MAX_ENTRY_BYTES`] including
-    /// the newline, by dropping the operands (but not `summary`) when it
-    /// would be longer.
+    /// the newline. A longer one first drops its sub-steps (#4132), which
+    /// the group still names, and only then its operands (but not
+    /// `summary`), the replay payload.
     pub fn to_line(mut self) -> String {
         self.settle();
         let full = encode(&self);
         if full.len() < MAX_ENTRY_BYTES {
             return full;
+        }
+        if !self.sub_steps.is_empty() {
+            self.sub_steps.clear();
+            let bare = encode(&self);
+            if bare.len() < MAX_ENTRY_BYTES {
+                return bare;
+            }
         }
         self.operands.retain(|name, _| name == "summary");
         self.truncated = true;

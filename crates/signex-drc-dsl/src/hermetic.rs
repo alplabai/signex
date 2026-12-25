@@ -12,9 +12,12 @@
 use std::collections::{BTreeMap, HashMap};
 
 use serde_json::{Map, Value, json};
-use signex_drc::{BodyModels, DrcReport, DrcRules, LimitKind};
+use signex_drc::{
+    BodyModels, CheckParts, CheckScope, DrcReport, DrcRules, Known, LimitKind, OneWorker, Workers,
+};
 use signex_erc::rule_source::{self, RuleSource};
 use signex_i18n_ids::{MessageRenderer, Translatable};
+use signex_types::check::CheckReport;
 use signex_types::net_class::NetClass;
 use signex_types::pcb::PcbBoard;
 use signex_types::project::{DrcRuleSet, ProjectRules};
@@ -66,15 +69,23 @@ pub fn compile_rules(
     Ok(rules)
 }
 
-/// The run of already compiled `rules`, the parts' 3D bodies from `bodies`.
-pub fn run_compiled(board: &PcbBoard, rules: &DrcRules, bodies: &BodyModels) -> RunResult {
-    let report = signex_drc::run_with_bodies(board, rules, bodies);
-    let names = board
-        .nets
-        .iter()
+/// The run of already compiled `rules`, the parts' 3D bodies from `bodies`,
+/// on the caller's `workers` (#4138); a caller without its own threads
+/// passes `OneWorker`.
+pub fn run_compiled(
+    board: &PcbBoard,
+    rules: &DrcRules,
+    bodies: &BodyModels,
+    workers: &dyn Workers,
+) -> RunResult {
+    let report = signex_drc::run_on(board, rules, bodies, workers).map_err(|e| e.to_string())?;
+    Ok((report, net_names(board)))
+}
+
+fn net_names(board: &PcbBoard) -> BTreeMap<u32, String> {
+    (board.nets.iter())
         .map(|n| (n.number, n.name.clone()))
-        .collect();
-    Ok((report, names))
+        .collect()
 }
 
 /// [`run_compiled`] with the parts' 3D bodies from `read_bodies`, asked
@@ -87,6 +98,7 @@ pub fn run_reading_bodies(
     board: &PcbBoard,
     mut rules: DrcRules,
     read_bodies: impl FnOnce(&PcbBoard) -> (BodyModels, Vec<Translatable>),
+    workers: &dyn Workers,
 ) -> RunResult {
     let models = if rules.measures_bodies() {
         let (models, unread) = read_bodies(board);
@@ -95,7 +107,61 @@ pub fn run_reading_bodies(
     } else {
         BodyModels::new()
     };
-    run_compiled(board, &rules, &models)
+    run_compiled(board, &rules, &models, workers)
+}
+
+/// The check of `board` as it is in memory, with compiled `rules`, as
+/// `check_drc` reports the board file named `path`: the same findings,
+/// keys and waivers, the run's notes rendered with `i18n`. No 3D body is
+/// read, so a part's body is its stored height. The route commands' and a
+/// footprint move's answers read their findings from it (`docs/CLI.md`,
+/// "Routing a board").
+pub fn check_report_in_memory<R: MessageRenderer + ?Sized>(
+    board: &PcbBoard,
+    rules: &DrcRules,
+    path: &str,
+    i18n: &R,
+    workers: &dyn Workers,
+) -> Result<CheckReport, String> {
+    check_report_after(Known::default(), board, rules, path, i18n, workers)
+        .map(|checked| checked.report)
+}
+
+/// A report, and what the check of the board after the next edit can start
+/// from.
+pub struct CheckedReport {
+    pub report: CheckReport,
+    pub parts: CheckParts,
+    pub scope: CheckScope,
+}
+
+/// [`check_report_in_memory`], starting from what is `known`: the check of
+/// the board before an edit when that is sound, and the board's own fills
+/// and ratsnest (#4139). The same report.
+pub fn check_report_after<R: MessageRenderer + ?Sized>(
+    known: Known<'_>,
+    board: &PcbBoard,
+    rules: &DrcRules,
+    path: &str,
+    i18n: &R,
+    workers: &dyn Workers,
+) -> Result<CheckedReport, String> {
+    let checked = signex_drc::run_known(known, board, rules, &BodyModels::new(), workers)
+        .map_err(|e| e.to_string())?;
+    let report = signex_drc::findings::check_report(
+        &checked.report,
+        board,
+        &net_names(board),
+        path,
+        Vec::new(),
+        Map::new(),
+        i18n,
+    );
+    Ok(CheckedReport {
+        report,
+        parts: checked.parts,
+        scope: checked.scope,
+    })
 }
 
 /// The whole check: [`compile_rules`] then [`run_compiled`]. `bodies` are
@@ -107,7 +173,7 @@ pub fn run_check(
     bodies: &BodyModels,
 ) -> RunResult {
     let rules = compile_rules(board, classes, layers)?;
-    run_compiled(board, &rules, bodies)
+    run_compiled(board, &rules, bodies, &OneWorker)
 }
 
 /// The names of the active rules that measure a part's 3D body, which a

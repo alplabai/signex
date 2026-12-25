@@ -273,9 +273,9 @@ To come back later use **File ▸ Open…** or **File ▸ Open Recent**.
   - **Active layer:** the board's shown layers; click one to make it the
     active layer. **Layers panel** opens the panel. The `+` and `-` keys
     (**View ▸ Next Layer** and **Previous Layer**) step the layer too.
-  - **Grid:** pick 0.100, 0.250, 0.500 or 1.270 mm, or type any pitch in mm
-    into **Custom…** and press Enter (a pitch of 0 or less is refused and
-    shows red). **Snap to grid** switches snapping; **Grids…** opens the
+  - **Grid:** pick 0.100, 0.250, 0.500 or 1.270 mm, or type a pitch in mm
+    into **Custom…** and press Enter (a pitch under 0.025 mm is refused and
+    shows red; a board saved with a finer grid keeps it). **Snap to grid** switches snapping; **Grids…** opens the
     board's grid settings in Properties.
   - **Unrouted connections:** each net with what it still has to join, for
     example `C1-1 → U1-2`, and *pour will connect* when a pour of that net is
@@ -305,7 +305,8 @@ zoom about the centre of the view. `PageUp` / `PageDown` (Signex Standard profil
 you choose in **Tools ▸ Preferences… ▸ Editing ▸ Grid** (1.27 mm and 2.54 mm
 out of the box). Each field shows the grid in mil as you type, and a value
 that cannot be a grid (not a number above zero, or finer than 1 nm) is marked
-on its row with the reason; Save refuses it until you fix it. The snap preview
+on its row with the reason; Save refuses it until you fix it. A board takes no
+grid finer than 0.025 mm, so a finer fast grid is refused there. The snap preview
 under the fields draws Fast grid 1 as dots and Fast grid 2 as rings. Click a
 pitch on the drawing to type it (Enter commits, Tab moves to the other pitch,
 Esc cancels), or drag its handle; the field follows, and the other way round.
@@ -619,8 +620,8 @@ press `Enter` or click elsewhere, or `Esc` to leave it. Text that is not a
 length is outlined red and the preview says why; `Enter` and **OK** wait until
 it is fixed or `Esc` closes the label. Typing in the **Step** field or picking
 a **Multiplier** closes an open label without using its text. The button in
-its corner draws it taller. **OK** applies; a step that is not a number above
-zero is refused and the dialog stays open. **Cancel** closes the dialog and
+its corner draws it taller. **OK** applies; a step that is not a number, or is
+under 0.01 mm, is refused and the dialog stays open. **Cancel** closes the dialog and
 discards the changes.
 
 The **Grid Manager** in the footprint Properties panel (Snap & Grid) lists
@@ -650,6 +651,43 @@ the Messages panel says which file and why. With a model attached the 3D
 model section shows its file name and the start of its SHA-256; **Attach
 STEP…** then replaces it, and **Remove** takes it off the footprint, again one
 undo step.
+
+A STEP model is read in the length unit its file declares (mm, cm, m, inch
+and other SI or converted lengths), so a model written in inches or metres is
+drawn, and measured for the DRC height check, at its true size. A model whose
+parts use different units has each part read in its own unit. A face that no
+part of the file places in a unit, and a part whose unit is unknown (its
+context is missing, left empty, or names no length unit), take the file's
+unit only when every length unit written in the file is the same, whether a
+part uses it or not (the base an inch is defined over does not count);
+otherwise the file is not read. A file whose parts name no length unit is
+read as mm only when every length unit written in it is mm; an inch or any
+other unit there is named and the file is not read. A file is also not read
+when it gives one face in two different units, uses a length unit Signex
+cannot read (the Messages panel names it), declares more than 64 different
+length units, or has a point too large to hold once converted to mm. A file
+refused for its units says so and asks you to export the model again with
+one length unit. Like any model that cannot be read, DRC then measures the
+part by its stored height. A few damaged files can still be read in a wrong
+unit without a warning: a converted unit whose definition is missing from the
+file counts as no unit, and a part that names two length units is read in the
+first one.
+
+A STEP model built as an assembly (a connector exported as a housing, pins
+and a shell, say) is drawn with each part where the assembly places it,
+turned and moved as the file says, once for every time the assembly uses it,
+and assemblies inside assemblies are followed. A file that does not record
+which side of a placement is the assembly is read the way the STEP
+standard writes it, or the way the file's other placements are written. A
+model you turned or moved by hand to make up for parts that earlier versions
+drew in the wrong place now needs that correction taken off. The heights and outlines DRC takes from
+such a model can change with it. When a placement cannot be read (it names
+something that is not in the file, or it reaches past the number range),
+that copy of the part is missing; only when none of a part's placements can
+be read, or the parts place only each other in a loop, is the part drawn
+where its own file puts it. Assemblies nested more than 32 deep, more than
+10,000 part copies, or more than 2,000,000 triangles are cut at that limit;
+only the parts below the cut are left out.
 
 ## 5. Place a symbol
 
@@ -1128,7 +1166,9 @@ place one copy at an offset (in mm) or an array of copies with a step, give the
 parts the next free designators or keep theirs unless the project already
 uses one (a taken designator takes the next free number), and keep the
 net labels (the pasted nets join the originals) or rewrite them with a pattern
-such as `${Net}_${n}`; power nets are never rewritten. The pattern needs `${n}`
+such as `${Net}_${n}`; power nets are never rewritten, nor is a label named
+after a power port or power label of the sheet you paste onto (a sheet entry of
+that name is, as it does not join the port). The pattern needs `${n}`
 for several copies and `${Net}` for several signal nets. If a rewritten name
 already exists in the project, the dialog names it and **Paste** stays off until
 you change the pattern or **Start n at**, so nets never join by accident. The
@@ -1237,7 +1277,9 @@ another tool may have pins that touch a wire with no dot, which are not
 connected. Signex leaves them as they are when it opens the sheet, and
 Messages says how many there are. Choose **Tools ▸ Repair Pin Junctions** for
 the sheet in view, or the link on that Messages row for the sheet it names, to
-add their dots in one undo step.
+add their dots in one undo step. The Messages row follows the sheet: it goes
+once no such pin is left, however the dots were added, and states the new
+count when some are left.
 
 Where two wires end on the same pin end, a part's or a power port's, Signex
 adds a junction dot too, as it does where wires meet in a T. One wire on a pin
@@ -1438,7 +1480,10 @@ the gear on the project's card at the top of the panel), then pick a
 component class, for example a diode is `D` under IEEE 315 and `V` under DIN
 40719-2. Power ports and flags keep their `#` references, and a class the
 standard does not name (such as Generic, or a crystal under EN IEC 81346-2)
-uses the symbol's own letters. EN IEC 81346-2 uses its single-letter main
+uses the symbol's own letters. Annotate does not number a power port, so one
+placed in Signex keeps the literal reference `#PWR?` and appears in the
+netlist listing as `#PWR?.1` on its net; that is not a part left
+unannotated. EN IEC 81346-2 uses its single-letter main
 classes. EN IEC 81346-2 (full codes) uses the three-letter class codes, for
 example `QAC` for a transistor, and each code is numbered on its own
 (`QAC1`, `QAC2`). The project stores `QAC1`; the schematic and PCB canvases,
@@ -1601,8 +1646,10 @@ The palette opens in the title bar's search field: you type in the field
 itself, its key cap reads `Esc` while the palette is open, and the results hang
 just under it. A typed query lists the group with the best match first (a net
 name puts **NETS** first); with nothing typed, commands come first. The footer
-says how many rows matched. On a narrow window the field becomes a square
-search button beside the theme toggle; click it, or press the palette's
+says how many rows matched. When the window is too narrow to show the field
+with its whole placeholder and key cap at the current text size, the field
+becomes a search icon button beside the theme toggle, so a larger text size
+switches to the button on a wider window; click it, or press the palette's
 shortcut, and type in the box at the top of the results.
 
 ## 9. Run ERC
@@ -2542,7 +2589,7 @@ More detail: [FABRICATION_OUTPUTS.md](FABRICATION_OUTPUTS.md) and
 | `.snxprj` | A Signex project. Open this to load a project. |
 | `.snxsch` | One schematic sheet. This is what you edit and save. |
 | `.snxpcb` | The project's board. |
-| `.snxlib` | A component library. It is a folder, not a single file. |
+| `.snxlib` | A component library: one file, with its symbols and footprints in the `symbols/` and `footprints/` folders beside it. |
 | `.snxsym` | A schematic symbol, edited in the symbol editor. |
 | `.snxfpt` | A PCB footprint, edited in the footprint editor. |
 | `.snxnbk` | A Design Notebook file in the project's `notebook/` folder; the Annotations panel lists its annotation blocks. |

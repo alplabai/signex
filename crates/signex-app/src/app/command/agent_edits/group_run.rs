@@ -8,10 +8,14 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use serde_json::{Value, json};
-use signex_engine::{CommandResult, DocumentPatch, Engine, EngineError, UndoGroupId};
+use signex_engine::{CommandResult, DocumentPatch, Engine, EngineError, SubStep, UndoGroupId};
 
 use super::apply::{Prepared, Ran, file_name, refused};
+use super::end_cuts::Cuts;
+use super::final_state::{ListedRun, open_end_refusal};
+use super::item_nets::{ItemWatch, ListNets, Touched, settle_list_nets};
 use super::joined::{joined_paths, roll_back_joined, settle_joined, take_joined};
+use super::sub_steps::{Recorder, edit_steps_json, keep_sub_steps};
 use crate::app::state::JoinedSheet;
 use crate::app::{Message, Signex};
 
@@ -31,6 +35,46 @@ pub(super) fn run_group(
     let ran = run_listed(app, call_path, sheets, edits, label);
     crate::diagnostics::release_held_info(matches!(ran.0, CommandOutcome::Answered(_)));
     ran
+}
+
+/// Run `edits` on `sheets` as a list runs them, judged as the list is, and
+/// stop before the commit: what each answered, or why the list is refused.
+/// The engines are the caller's to throw away (a preview's copies). The
+/// Info lines the handlers raised are dropped, as are their tasks; a sheet
+/// an edit brings in unnamed refuses the preview.
+pub(super) fn run_uncommitted(
+    app: &mut Signex,
+    sheets: &[PathBuf],
+    edits: &[Prepared],
+) -> Result<(Vec<Value>, ListNets), String> {
+    crate::diagnostics::hold_info();
+    let ran = run_judged(app, sheets, edits);
+    crate::diagnostics::release_held_info(false);
+    ran
+}
+
+fn run_judged(
+    app: &mut Signex,
+    sheets: &[PathBuf],
+    edits: &[Prepared],
+) -> Result<(Vec<Value>, ListNets), String> {
+    begin_all(app, sheets)?;
+    let mut ran = run_edits(app, sheets, edits);
+    let refusal = ran
+        .failure
+        .take()
+        .or_else(|| open_end_refusal(&*app, edits, &ran.runs, &ran.cuts))
+        .or_else(|| {
+            (!ran.joined.is_empty())
+                .then(|| "an edit writes a sheet the call did not name".to_string())
+        });
+    if let Some(reason) = refusal {
+        rollback_all(app, sheets);
+        roll_back_joined(app, &ran.joined);
+        return Err(reason);
+    }
+    let nets = settle_list_nets(app, &ran.runs, &ran.touched, &mut ran.results);
+    Ok((ran.results, nets))
 }
 
 /// A transaction on every sheet, or none: a sheet that cannot begin (read-only,
@@ -78,6 +122,16 @@ struct Executed {
     /// Sheets an edit wrote without the call naming them (#2501); they
     /// commit and roll back with the named ones.
     joined: Vec<JoinedSheet>,
+    /// The wires the edits placed, judged once every edit has run.
+    runs: Vec<ListedRun>,
+    /// Which edit cut off an end of those wires that met something.
+    cuts: Cuts,
+    /// The labels, power ports and junctions the edits placed or renamed.
+    touched: Vec<Touched>,
+    /// The list's `nets` and `warnings`, settled once every edit has run.
+    nets: ListNets,
+    /// What each edit changed, as a sub-step of the call's group (#4132).
+    sub_steps: Vec<SubStep>,
 }
 
 /// Run every edit with the target set to the sheet it acts on. The refresh a
@@ -91,14 +145,31 @@ fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared]) -> Execut
         owed: HashMap::new(),
         failure: None,
         joined: Vec::new(),
+        runs: Vec::new(),
+        cuts: Cuts::default(),
+        touched: Vec::new(),
+        nets: ListNets::default(),
+        sub_steps: Vec::new(),
     };
+    let mut watch = ItemWatch::default();
+    let mut recorder = Recorder::start(app, sheets);
     for (index, edit) in edits.iter().enumerate() {
         let state = &mut app.document_state.agent_edits;
         state.target = Some(edit.path.clone());
         state.owed = DocumentPatch::NONE;
+        watch.before(app, &edit.path);
         let done = (edit.handler)(app, &edit.args);
+        recorder.after_edit(app, sheets, index, edit.id.as_str());
         let taken = std::mem::take(&mut app.document_state.agent_edits.owed);
+        (ran.touched).extend(watch.after(app, index, &edit.path, taken));
         *ran.owed.entry(edit.path.clone()).or_default() |= taken;
+        let placed = app.document_state.take_placed_runs();
+        ran.runs.extend(placed.into_iter().map(|run| ListedRun {
+            index,
+            path: edit.path.clone(),
+            run,
+        }));
+        ran.cuts.note(app, &ran.runs, index);
         match done {
             (CommandOutcome::Ran, task) => {
                 ran.tasks.push(task);
@@ -128,6 +199,7 @@ fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared]) -> Execut
         }
     }
     ran.joined = take_joined(app);
+    ran.sub_steps = recorder.steps;
     let state = &mut app.document_state.agent_edits;
     state.target = None;
     state.listing = false;
@@ -178,7 +250,7 @@ fn undo_landed(app: &mut Signex, landed: &[(PathBuf, bool)], group: UndoGroupId)
             let error = anyhow::Error::new(error);
             crate::diagnostics::log_error(
                 &format!(
-                    "Agent edit: could not take back {} after a failed commit",
+                    "Command client edit: could not take back {} after a failed commit",
                     file_name(path)
                 ),
                 &error,
@@ -200,12 +272,18 @@ fn run_listed(
     if let Err(reason) = begin_all(app, sheets) {
         return refused(reason);
     }
-    let ran = run_edits(app, sheets, edits);
-    if let Some(reason) = ran.failure {
+    let mut ran = run_edits(app, sheets, edits);
+    // A wire's open end is judged on the document the whole list leaves.
+    if let Some(reason) = ran
+        .failure
+        .take()
+        .or_else(|| open_end_refusal(&*app, edits, &ran.runs, &ran.cuts))
+    {
         rollback_all(app, sheets);
         roll_back_joined(app, &ran.joined);
         return refused(format!("{reason}. Nothing was applied"));
     }
+    ran.nets = settle_list_nets(app, &ran.runs, &ran.touched, &mut ran.results);
     let all: Vec<PathBuf> = (sheets.iter().cloned())
         .chain(joined_paths(&ran.joined))
         .collect();
@@ -236,7 +314,7 @@ fn run_listed(
             if sheets.len() > 1 {
                 // Past the readiness check this does not happen.
                 crate::diagnostics::log_error(
-                    "Agent edit: a commit failed after every sheet was ready; sheets already committed were taken back and may have lost their redo history",
+                    "Command client edit: a commit failed after every sheet was ready; sheets already committed were taken back and may have lost their redo history",
                     &anyhow::anyhow!(why.clone()),
                 );
                 debug_assert!(false, "a commit failed after the readiness check: {why}");
@@ -253,7 +331,7 @@ fn finish(
     call_path: &Path,
     group: UndoGroupId,
     landed: &[(PathBuf, bool)],
-    ran: Executed,
+    mut ran: Executed,
     count: usize,
     label: String,
 ) -> Ran {
@@ -282,10 +360,17 @@ fn finish(
             .map_or(0, Engine::revision)
     };
     let revision = revision_of(app, call_path);
+    // #4132: each edit with its step id and objects; `edits` stays the count.
+    let edit_steps = if changed.is_empty() {
+        Value::Array(Vec::new())
+    } else {
+        edit_steps_json(&ran.sub_steps, group, call_path)
+    };
     let mut answer = if changed.is_empty() {
         json!({"changed": false, "revision": revision, "group": null, "edits": count, "results": ran.results})
     } else {
         record_served_step(app, group, label.clone());
+        keep_sub_steps(app, group, std::mem::take(&mut ran.sub_steps));
         for path in &changed {
             let owed = ran.owed.get(path).copied().unwrap_or_default();
             let patch = if owed == DocumentPatch::NONE {
@@ -316,5 +401,9 @@ fn finish(
             .collect();
         object.insert("sheets".to_string(), Value::Array(sheets));
     }
+    if let Some(object) = answer.as_object_mut() {
+        object.insert("edit_steps".to_string(), edit_steps);
+    }
+    ran.nets.add_to(&mut answer);
     (CommandOutcome::Answered(answer), Task::batch(ran.tasks))
 }
