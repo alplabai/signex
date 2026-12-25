@@ -6,11 +6,12 @@
 
 use iced::{Subscription, Task};
 use serde_json::Value;
+use signex_commands::agent::{self as wire, Request, Status};
 
 use super::journal::record::rights_within;
 use super::journal::{AccessEntry, Lane};
-use super::reply::{RequestMessages, Status, changed_between};
-use super::wire::{self, Request};
+use super::reply::{RequestMessages, changed_between};
+use super::wire::request_refusal;
 use super::{AgentCall, AgentMsg, Input, allow, listener, registry};
 use crate::app::command::{
     AgentGatePassed, CommandArgs, CommandRequest, RequestOutcome, RequestSurface,
@@ -272,7 +273,9 @@ fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
                 .is_some_and(|left| left.is_empty())
             {
                 app.agent.connections.remove(&pid);
-                app.agent.grants_seen.retain(|(who, _), _| *who != pid);
+                app.agent
+                    .claimed_rights_seen
+                    .retain(|(who, _), _| *who != pid);
                 // Its session allowances and own modes end with it (#2274).
                 app.forget_agent_pid(pid);
             }
@@ -816,7 +819,7 @@ fn agent_verdict(
             return (None, why, Task::none(), None);
         }
     };
-    let read = wire::parse_request(line);
+    let read = wire::parse_request(line).map_err(request_refusal);
     // A connection that outlived the setting is not served.
     if !app.ui_state.agent_connections_enabled || app.agent.endpoint.is_none() {
         let off = refused("agent connections are off");
@@ -861,7 +864,7 @@ fn note_agent_identity(app: &mut Signex, request: &Request) -> Task<Message> {
     }
     let client = named;
     app.note_agent_peer((pid, client.clone()));
-    if request.grants.is_empty() {
+    if request.claimed_rights.is_empty() {
         return Task::none();
     }
     // The rights go only to the project the request names, and only the
@@ -869,17 +872,17 @@ fn note_agent_identity(app: &mut Signex, request: &Request) -> Task<Message> {
     let Some(project) = app.project_named_by(&request.operands) else {
         return Task::none();
     };
-    let seen = (client.clone(), request.grants.clone());
+    let seen = (client.clone(), request.claimed_rights.clone());
     let key = (pid, project.clone());
-    if app.agent.grants_seen.get(&key) == Some(&seen) {
+    if app.agent.claimed_rights_seen.get(&key) == Some(&seen) {
         return Task::none();
     }
-    app.agent.grants_seen.insert(key, seen);
-    let grants = request.grants.clone();
+    app.agent.claimed_rights_seen.insert(key, seen);
+    let claimed_rights = request.claimed_rights.clone();
     app.journal_access_to(&[project], |ts, folder| {
         AccessEntry::new(ts, "grants", "socket")
             .with_peer(pid, client.clone())
-            .with_capabilities(rights_within(&grants, folder))
+            .with_capabilities(rights_within(&claimed_rights, folder))
     })
 }
 
@@ -891,9 +894,9 @@ fn run_agent_command(app: &mut Signex, request: &Request) -> (Verdict, Task<Mess
     if let Some(why) = allow::refusal(&command) {
         return (refused(why), none());
     }
-    if let Some(why) = crate::command::catalog::metadata_for(&command)
-        .and_then(|meta| agent_network_refusal(app, meta, &request.operands, &request.grants))
-    {
+    if let Some(why) = crate::command::catalog::metadata_for(&command).and_then(|meta| {
+        agent_network_refusal(app, meta, &request.operands, &request.claimed_rights)
+    }) {
         return (refused(why), none());
     }
     let mut texts: Vec<String> = request
@@ -954,19 +957,19 @@ fn run_agent_command(app: &mut Signex, request: &Request) -> (Verdict, Task<Mess
 }
 
 /// Why `meta` is refused for reaching the network: `network-read` is the
-/// person's grant on the project `operands` name, and the request's `grants`
-/// only narrow it (#3686). `None` when it may run.
+/// person's grant on the project `operands` name, and the rights the request
+/// claims only narrow it (#3686). `None` when it may run.
 pub(super) fn agent_network_refusal(
     app: &Signex,
     meta: &crate::command::catalog::CommandMetadata,
     operands: &[(String, String)],
-    grants: &[String],
+    claimed_rights: &[String],
 ) -> Option<String> {
     let person_grants = || {
         app.project_named_by(operands)
             .is_some_and(|project| app.agent.permission.grants_network_read(&project))
     };
-    allow::network_refusal(meta, person_grants, grants)
+    allow::network_refusal(meta, person_grants, claimed_rights)
 }
 
 fn pid_text(pid: Option<u32>) -> String {

@@ -176,13 +176,13 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
 /// Why `meta`, a command that reaches the network, is refused, or `None`.
 /// [`NETWORK_READ_GRANT`] is the person's grant (#3686): `person_grants`
 /// says whether they gave it for the request's project. The request's
-/// `client_grants` (#3065, as `signex-cli --allow network-read` sends them)
+/// `claimed_rights` (#3065, as `signex-cli --allow network-read` sends them)
 /// can only narrow it: both must name it, so the channel stays offline
 /// unless the person and the client both opt in.
 pub(super) fn network_refusal(
     meta: &CommandMetadata,
     person_grants: impl FnOnce() -> bool,
-    client_grants: &[String],
+    claimed_rights: &[String],
 ) -> Option<String> {
     if !signex_commands::capability::reaches_network(meta) {
         return None;
@@ -193,7 +193,7 @@ pub(super) fn network_refusal(
             "`{id}` reads from the network; the person has not granted `{NETWORK_READ_GRANT}` to agents on its project"
         ));
     }
-    if client_grants
+    if claimed_rights
         .iter()
         .any(|grant| grant == NETWORK_READ_GRANT)
     {

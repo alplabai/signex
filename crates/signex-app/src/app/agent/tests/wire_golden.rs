@@ -2,9 +2,8 @@
 //! before the protocol had a version reads and sends exactly these lines.
 
 use serde_json::json;
+use signex_commands::agent::{MessageLine, Status, reply_line};
 
-use super::super::reply::{MessageLine, Status};
-use super::super::wire::reply_line;
 use super::{AgentCall, AgentMsg, AgentReply, Input, app_at_work};
 use crate::app::{Message, Signex};
 

@@ -14,8 +14,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use signex_app::headless::agent_client::{Connection, Reply};
+use signex_app::headless::agent_client::Connection;
 use signex_app::headless::names_document_on_channel;
+use signex_commands::agent::Reply;
 
 use signex_app::command::catalog::OperandKind;
 

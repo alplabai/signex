@@ -23,6 +23,8 @@ path = "tests/main.rs"
 
 [dependencies]
 signex-app = { path = "../signex-app" }
+# The agent wire: the types the running app and this client share.
+signex-commands.workspace = true
 # Renders the app's notices in en-US for the result lines.
 signex-i18n.workspace = true
 signex-types.workspace = true
