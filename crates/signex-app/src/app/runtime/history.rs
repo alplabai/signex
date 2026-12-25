@@ -1,7 +1,6 @@
 use super::super::*;
-use super::history_source::{folder_of, source_of};
+use super::history_source::{note_folder_reached, source_of};
 use crate::app::history_port::may_look;
-use crate::app::project_git::folder_reached;
 use crate::panels::history::HistoryPanelState;
 
 impl Signex {
@@ -290,12 +289,12 @@ fn apply_history_loaded(
             app.show_history_folder_missing(folder);
         }
         Ok(crate::panels::history::HistoryLoad::Entries(entries)) => {
-            folder_reached(app, &folder_of(&path));
+            note_folder_reached(app, &path);
             app.document_view.history.mode = crate::panels::history::HistoryRenderMode::Ready;
             app.document_view.history.entries = std::sync::Arc::new(entries);
         }
         Ok(crate::panels::history::HistoryLoad::NoRepo) => {
-            folder_reached(app, &folder_of(&path));
+            note_folder_reached(app, &path);
             app.document_view.history.mode = crate::panels::history::HistoryRenderMode::NoRepo;
             app.document_view.history.entries = Default::default();
         }

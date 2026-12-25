@@ -164,6 +164,30 @@ fn a_missing_folder_is_told_once_and_its_history_is_back_with_it() {
     assert_eq!(said_about(&disk.board()), before + 2, "it went again");
 }
 
+/// A symbol on the same missing drive is read on the library's route, which
+/// cannot tell a missing folder: it does not make the sheet's one news again.
+#[test]
+fn a_library_tab_between_two_looks_does_not_repeat_the_line() {
+    let disk = Disk::new();
+    let mut app = app_showing(&disk.sheet());
+    let symbol = disk.board().join("part.snxsym");
+    show(&mut app, &symbol, TabKind::SymbolEditor(symbol.clone()));
+    let before = said_about(&disk.board());
+    disk.unplug();
+
+    for (tab, expected) in [
+        (0, HistoryRenderMode::FolderMissing(disk.board())),
+        (1, HistoryRenderMode::NoRepo),
+        (0, HistoryRenderMode::FolderMissing(disk.board())),
+    ] {
+        app.document_state.active_tab = tab;
+        refresh(&mut app);
+        assert_eq!(mode(&app), &expected);
+    }
+
+    assert_eq!(said_about(&disk.board()), before + 1);
+}
+
 #[test]
 fn picking_a_commit_while_the_folder_is_gone_says_so_too() {
     let disk = Disk::new();

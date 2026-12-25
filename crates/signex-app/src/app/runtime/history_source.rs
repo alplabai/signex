@@ -12,6 +12,7 @@ use signex_widgets::history_graph::ChangedFile;
 
 use super::history::{load_history, locate_in_repo, tracked_file};
 use crate::app::history_port::{HistoryLook, NoLook, look_at, unexpected};
+use crate::app::project_git::folder_reached;
 use crate::app::{Signex, TabKind};
 use crate::panels::history::{HistoryLoad, HistoryRepoView, changed_files};
 
@@ -24,10 +25,23 @@ pub(super) enum HistorySource {
 /// The source for `document`, the file the panel tracks. `None` when only
 /// the person in the window may look and somebody else caused the read.
 pub(super) fn source_of(app: &Signex, document: &Path) -> Option<HistorySource> {
-    if app.history_tab().is_some_and(|tab| is_library(&tab.kind)) {
+    if reads_library(app) {
         return Some(HistorySource::Library);
     }
     look_at(app, document).map(HistorySource::Port)
+}
+
+/// Whether the panel's file is a library's own.
+fn reads_library(app: &Signex) -> bool {
+    app.history_tab().is_some_and(|tab| is_library(&tab.kind))
+}
+
+/// The list of `document` came back, so its folder is there. The library's
+/// route says "no repository" for a missing folder too, and proves nothing.
+pub(super) fn note_folder_reached(app: &mut Signex, document: &Path) {
+    if !reads_library(app) {
+        folder_reached(app, &folder_of(document));
+    }
 }
 
 fn is_library(kind: &TabKind) -> bool {
