@@ -60,7 +60,7 @@ impl Signex {
     /// stands whether or not git captures it, and a commit that is not made
     /// is said in Messages.
     pub fn commit_save_to_project_git(&mut self, file_path: &Path, default_message: &str) {
-        self.queue_project_git_commit(CommitRequest::of_write(file_path, default_message, None));
+        commit_save_to_project_git(self, file_path, default_message)
     }
 
     /// Like [`Self::commit_save_to_project_git`], but the commit records
@@ -73,7 +73,7 @@ impl Signex {
         default_message: &str,
         content: CommitBytes,
     ) {
-        self.queue_project_git_commit(CommitRequest::of_bytes(file_path, default_message, content));
+        commit_bytes_to_project_git(self, file_path, default_message, content)
     }
 
     /// Queue one commit that records `old_path` moving to `new_path`: the
@@ -87,10 +87,7 @@ impl Signex {
         new_path: &Path,
         message: &str,
     ) {
-        self.queue_project_git_commit(CommitRequest {
-            removed: Some(old_path),
-            ..CommitRequest::of_write(new_path, message, None)
-        });
+        commit_project_rename_to_git(self, old_path, new_path, message)
     }
 
     /// Queue the commit of a History restore. It never carries the agent edit
@@ -102,12 +99,7 @@ impl Signex {
         message: &str,
         content: Option<CommitBytes>,
     ) {
-        let asked_by = content.as_ref().and_then(|c| c.asked_by.clone());
-        self.queue_project_git_commit(CommitRequest {
-            content,
-            may_summarise: false,
-            ..CommitRequest::of_write(file_path, message, asked_by)
-        });
+        commit_restore_to_project_git(self, file_path, message, content)
     }
 
     pub(crate) fn queue_project_git_commit(&mut self, request: CommitRequest<'_>) {
@@ -152,6 +144,35 @@ impl Signex {
     fn report_git_paused(&mut self, project_root: &Path, rel_path: &Path, reason: &str) {
         report_git_paused(self, project_root, rel_path, reason)
     }
+}
+
+fn commit_save_to_project_git(app: &mut Signex, file: &Path, message: &str) {
+    app.queue_project_git_commit(CommitRequest::of_write(file, message, None));
+}
+
+fn commit_bytes_to_project_git(app: &mut Signex, file: &Path, message: &str, content: CommitBytes) {
+    app.queue_project_git_commit(CommitRequest::of_bytes(file, message, content));
+}
+
+fn commit_project_rename_to_git(app: &mut Signex, from: &Path, to: &Path, message: &str) {
+    app.queue_project_git_commit(CommitRequest {
+        removed: Some(from),
+        ..CommitRequest::of_write(to, message, None)
+    });
+}
+
+fn commit_restore_to_project_git(
+    app: &mut Signex,
+    file: &Path,
+    message: &str,
+    content: Option<CommitBytes>,
+) {
+    let asked_by = content.as_ref().and_then(|c| c.asked_by.clone());
+    app.queue_project_git_commit(CommitRequest {
+        content,
+        may_summarise: false,
+        ..CommitRequest::of_write(file, message, asked_by)
+    });
 }
 
 fn queue_project_git_commit(app: &mut Signex, request: CommitRequest<'_>) {
@@ -269,10 +290,10 @@ fn start_commits(app: &mut Signex) -> Vec<(QueuedCommit, Turn)> {
 }
 
 /// The commit of `file` is not made: the file stands as it was written, and
-/// Messages says why.
+/// Messages says why, whole however long the folder's path is.
 fn refuse_commit(app: &mut Signex, file: &RepoFile, why: &str) {
     app.document_state.version_ended(&file.root);
-    crate::diagnostics::log_warning(format!(
+    crate::diagnostics::log_worded_warning(format!(
         "[git] {} in {} was not committed: {why}",
         file.path.display(),
         file.root.display()

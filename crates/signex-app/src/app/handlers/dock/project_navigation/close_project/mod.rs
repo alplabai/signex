@@ -476,7 +476,7 @@ fn execute_close_project(
         .find(|p| p.id == target_id)
     {
         let closed_path = closed.path.clone();
-        let paused = PathBuf::from(&closed.data.dir);
+        let paused = std::path::PathBuf::from(&closed.data.dir);
         app.document_state.instance_note_scopes.remove(&closed_path);
         // Only this project's own files: another open project may list a
         // file in the same folder.

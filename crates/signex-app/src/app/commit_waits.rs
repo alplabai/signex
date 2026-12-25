@@ -50,10 +50,7 @@ impl CommitWaits {
 impl Signex {
     /// Whether the commits of `project` wait for the answer of its bind.
     pub(crate) fn commit_waits_for_bind(&self, project: ProjectId) -> bool {
-        let waits = &self.agent.commit_waits;
-        !waits.is_over
-            && (waits.closing.contains_key(&project)
-                || self.agent.journal_binds_running.contains(&project))
+        commit_waits_for_bind(self, project)
     }
 
     /// Have the quit wait for exactly the projects with commits waiting now.
@@ -82,36 +79,55 @@ impl Signex {
 
     /// The bind of `project` answered; go on with its close if that waited.
     pub(crate) fn close_bind_answered(&mut self, project: ProjectId) -> Task<Message> {
-        close_step(self, project, |closing| closing.is_answered = true)
+        close_bind_answered(self, project)
     }
 
     pub(crate) fn handle_commit_wait(&mut self, wait: CommitWaitMsg) -> Task<Message> {
-        match wait {
-            CommitWaitMsg::CloseFlushed(project) => {
-                close_step(self, project, |closing| closing.is_flushed = true)
-            }
-            CommitWaitMsg::CloseTimedOut(project) => self.close_bind_answered(project),
-            CommitWaitMsg::QuitOver => {
-                self.agent.commit_waits.is_over = true;
-                Task::none()
-            }
-        }
+        handle_commit_wait(self, wait)
     }
 
     /// `project` closes and its folder is still bound: admit its queued
     /// commits now, before the bind is let go.
     pub(crate) fn admit_closing_commits(&mut self, project: ProjectId) {
-        let window = self.window_subject();
-        self.document_state
-            .admit_closing_versions(project, |admission, commit| {
-                admit_commit(admission, &window, commit)
-            });
+        admit_closing_commits(self, project)
     }
 }
 
 /// `wait` as the message the update loop takes.
 pub(crate) fn commit_wait(wait: CommitWaitMsg) -> Message {
     Message::Project(ProjectMsg::CommitWait(wait))
+}
+
+fn commit_waits_for_bind(app: &Signex, project: ProjectId) -> bool {
+    let waits = &app.agent.commit_waits;
+    !waits.is_over
+        && (waits.closing.contains_key(&project)
+            || app.agent.journal_binds_running.contains(&project))
+}
+
+fn close_bind_answered(app: &mut Signex, project: ProjectId) -> Task<Message> {
+    close_step(app, project, |closing| closing.is_answered = true)
+}
+
+fn handle_commit_wait(app: &mut Signex, wait: CommitWaitMsg) -> Task<Message> {
+    match wait {
+        CommitWaitMsg::CloseFlushed(project) => {
+            close_step(app, project, |closing| closing.is_flushed = true)
+        }
+        CommitWaitMsg::CloseTimedOut(project) => close_bind_answered(app, project),
+        CommitWaitMsg::QuitOver => {
+            app.agent.commit_waits.is_over = true;
+            Task::none()
+        }
+    }
+}
+
+fn admit_closing_commits(app: &mut Signex, project: ProjectId) {
+    let window = app.window_subject();
+    app.document_state
+        .admit_closing_versions(project, |admission, commit| {
+            admit_commit(admission, &window, commit)
+        });
 }
 
 fn hold_quit_for_commits(app: &mut Signex) {
