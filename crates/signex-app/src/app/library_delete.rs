@@ -441,7 +441,7 @@ mod tests {
             plan(&dir.join("lib.snxlib"), project, fold, &on_disk).folders
         };
 
-        assert_eq!(folders(CaseFold::FOLD), [symbols.clone()]);
+        assert_eq!(folders(CaseFold::FOLD), [symbols]);
         assert!(folders(CaseFold::PRESERVE).is_empty());
     }
 
