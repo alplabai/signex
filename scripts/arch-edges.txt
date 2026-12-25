@@ -52,6 +52,7 @@ signex-batch -> signex-types
 signex-bom -> signex-types
 signex-cell-runtime -> signex-notebook
 signex-cli -> signex-app
+signex-cli -> signex-commands  # the agent wire types, one definition for the client and the app (epic #2326 D11, S-A)
 signex-cli -> signex-i18n
 signex-cli -> signex-library
 signex-cli -> signex-renderer

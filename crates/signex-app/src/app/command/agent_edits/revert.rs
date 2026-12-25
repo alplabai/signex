@@ -13,10 +13,10 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use serde_json::{Value, json};
+use signex_commands::agent::parse_documents;
 use signex_engine::UndoGroupId;
 
 use super::apply::file_name;
-use super::wire::parse_documents;
 use crate::app::Signex;
 use crate::app::command::document_operands::named;
 use crate::app::document::DocumentKey;

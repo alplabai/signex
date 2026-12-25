@@ -6684,6 +6684,7 @@ dependencies = [
  "serde",
  "serde_json",
  "signex-app",
+ "signex-commands",
  "signex-engine",
  "signex-i18n",
  "signex-library",

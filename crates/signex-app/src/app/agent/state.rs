@@ -16,7 +16,7 @@ use super::token::{Token, boot_id};
 pub(super) const MAX_TOUCHED: usize = 32;
 
 /// The client name and the rights it last reported.
-pub(super) type SeenGrants = (Option<String>, Vec<String>);
+pub(super) type SeenRights = (Option<String>, Vec<String>);
 
 pub(crate) struct AgentState {
     /// `None` when the system gave no randomness: the listener never starts.
@@ -93,7 +93,7 @@ pub(crate) struct AgentState {
     pub(crate) journal_refused: Vec<(PathBuf, Option<crate::app::ProjectId>, Lane, String)>,
     /// What each client process last said it may do on each project, so a
     /// change is recorded once and not at every request.
-    pub(super) grants_seen: std::collections::BTreeMap<(Option<u32>, PathBuf), SeenGrants>,
+    pub(super) claimed_rights_seen: std::collections::BTreeMap<(Option<u32>, PathBuf), SeenRights>,
     /// For each client process, the open connections in the order they opened,
     /// each with the projects that were open when it did: only those get its
     /// `closed` line (a project opened since has no `accepted` to match).
@@ -222,7 +222,7 @@ impl AgentState {
             quit_journal_wait: super::journal::flush::QUIT_WAIT,
             closing_reads: std::collections::HashMap::new(),
             journal_refused: Vec::new(),
-            grants_seen: std::collections::BTreeMap::new(),
+            claimed_rights_seen: std::collections::BTreeMap::new(),
             connections: std::collections::BTreeMap::new(),
             session: uuid::Uuid::now_v7().to_string(),
             lists_projects: false,

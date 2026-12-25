@@ -21,6 +21,7 @@ mod deferred;
 mod extension_read;
 mod footprint_gate;
 mod footprint_project;
+mod hello;
 #[cfg(unix)]
 mod hold;
 mod journal;
@@ -67,6 +68,7 @@ mod timing_draft_close;
 mod update_pcb;
 mod view_rotate;
 mod window_layout;
+mod wire_golden;
 mod written_reports;
 
 use serde_json::{Value, json};

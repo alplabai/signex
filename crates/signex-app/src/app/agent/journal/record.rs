@@ -9,10 +9,11 @@ use std::path::{Path, PathBuf};
 
 use chrono::{SecondsFormat, Utc};
 use iced::Task;
+use signex_commands::agent::parse_edit_list;
 
 use super::append::Journal;
 use super::entry::{AccessEntry, EditEntry, JOURNAL_VERSION};
-use crate::app::command::{CommandArgs, CommandOutcome, OperandValue, parse_edit_list};
+use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::{DocumentEntry, DocumentTarget};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -556,7 +557,7 @@ fn wait_for_journal_then(app: &mut Signex, next: Task<Message>) -> Task<Message>
 fn journal_connections_closed_at_quit(app: &mut Signex) -> Task<Message> {
     let open = app.open_project_files();
     let live = std::mem::take(&mut app.agent.connections);
-    app.agent.grants_seen.clear();
+    app.agent.claimed_rights_seen.clear();
     let mut tasks = Vec::new();
     for (pid, opened) in live {
         for seen_by in opened {
