@@ -160,7 +160,7 @@ impl RetargetJob {
             from: key(&self.from)?,
             to: key(&self.to)?,
             version: version_of(held),
-            destination: destination(&self.from, &self.to)?,
+            destination: destination(&self.from, &self.to, held)?,
         }))
     }
 
@@ -269,7 +269,7 @@ impl RetargetJob {
             EndReason::Unsupported => return Err(cannot_move()),
         };
         if *stopped != key(&self.project_file)? {
-            return Err(not_moved(outcome, stopped, why));
+            return Err(not_moved(outcome, stopped, why, &self.to));
         }
         match outcome.state(stopped) {
             // The entry may name the new file, so the move stays and the
@@ -304,12 +304,13 @@ pub(crate) fn rename_project_file(
 ) -> Result<Vec<u8>, RenameIoError> {
     let read = files.read(from).map_err(RenameIoError::Os)?;
     let bytes = read.ok_or_else(|| RenameIoError::Os("the file is not there any more".into()))?;
+    let held = ContentHash::of(&bytes);
     let outcome = files.retarget(RetargetEntry {
         moving: Some(MoveIntent {
             from: key(from)?,
             to: key(to)?,
-            version: version_of(ContentHash::of(&bytes)),
-            destination: destination(from, to)?,
+            version: version_of(held),
+            destination: destination(from, to, held)?,
         }),
         entry: None,
         parents: Vec::new(),
@@ -319,7 +320,7 @@ pub(crate) fn rename_project_file(
     warn_unflushed(&outcome);
     match &outcome.ended {
         EndReason::Done => Ok(bytes),
-        EndReason::Stopped { key, why } => Err(not_moved(&outcome, key, why)),
+        EndReason::Stopped { key, why } => Err(not_moved(&outcome, key, why, to)),
         EndReason::Unsupported => Err(cannot_move()),
     }
 }
@@ -329,22 +330,38 @@ fn cannot_move() -> RenameIoError {
 }
 
 /// A rename that changes only the letter case may find the file itself at
-/// its destination (#1832).
-fn destination(from: &Path, to: &Path) -> Result<Destination, RenameIoError> {
+/// its destination (#1832). It then goes through a name made from what the
+/// file holds, never onto a file already there.
+fn destination(from: &Path, to: &Path, held: ContentHash) -> Result<Destination, RenameIoError> {
     let fold = CaseFold::from_probe(true);
     if path_key_with(from, fold) != path_key_with(to, fold) {
         return Ok(Destination::Absent);
     }
     let name = file_name(from);
-    let temp = format!(".{name}.rename-{}", uuid::Uuid::now_v7().simple());
-    let temp = key(&from.with_file_name(temp))?;
+    let raw = held.to_raw();
+    let mark: String = (raw.iter().take(16)).map(|b| format!("{b:02x}")).collect();
+    let temp = key(&from.with_file_name(format!(".{name}.rename-{mark}")))?;
     Ok(Destination::AbsentOrSource { temp })
 }
 
-/// The operation stopped before the project file was rewritten.
-fn not_moved(outcome: &OperationOutcome, stopped: &StoreKey, why: &NotDone) -> RenameIoError {
+/// The move to `to` stopped before the project file was rewritten.
+fn not_moved(
+    outcome: &OperationOutcome,
+    stopped: &StoreKey,
+    why: &NotDone,
+    to: &Path,
+) -> RenameIoError {
     match why {
-        NotDone::Taken => RenameIoError::TargetExists,
+        // A file that is left somewhere else is named below.
+        NotDone::Taken if outcome.kept.is_empty() => {
+            if key_of(to).as_ref() == Ok(stopped) {
+                return RenameIoError::TargetExists;
+            }
+            // Only the temporary name of a case-only rename is another one.
+            RenameIoError::Os(format!(
+                "{stopped}, left by an earlier rename, is in the way; move it away, then try again"
+            ))
+        }
         NotDone::Changed { observed: Some(_) } => {
             RenameIoError::ChangedOutside(PathBuf::from(stopped.to_string()))
         }
@@ -433,4 +450,33 @@ fn parse_sheet(path: &Path, text: &str) -> Result<signex_types::schematic::Schem
     sheet.unknown.source_hash = Some(Box::new(ContentHash::of(text.as_bytes()).to_raw()));
     crate::app::project_bodies::hydrate_from_disk(&mut sheet, path);
     Ok(sheet)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The new name is taken, or a file left at the temporary name is in the
+    /// way: the message names the right one. A file that could not go back
+    /// from the temporary name is named where it is.
+    #[test]
+    fn a_taken_name_is_told_apart_from_a_leftover_temporary_file() {
+        let to = &std::env::temp_dir().join("Power.snxsch");
+        let temp = to.with_file_name(".power.snxsch.rename-00");
+        let (at_to, at_temp) = (key_of(to).unwrap(), key_of(&temp).unwrap());
+        let mut outcome = OperationOutcome::unsupported();
+        let told = |outcome: &OperationOutcome, stopped| {
+            not_moved(outcome, stopped, &NotDone::Taken, to).to_string()
+        };
+
+        let taken = RenameIoError::TargetExists.to_string();
+        assert_eq!(told(&outcome, &at_to), taken);
+        let in_the_way = told(&outcome, &at_temp);
+        assert!(in_the_way.contains(&at_temp.to_string()), "{in_the_way}");
+        assert_ne!(in_the_way, taken);
+
+        outcome.kept = vec![(at_temp.clone(), NotDone::Taken)];
+        let left = told(&outcome, &at_to);
+        assert!(left.contains(&format!("left at {at_temp}")), "{left}");
+    }
 }
