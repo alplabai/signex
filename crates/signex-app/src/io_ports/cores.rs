@@ -29,9 +29,11 @@ pub(crate) fn use_check_cores(chosen: Option<usize>) {
     CHECKS.set_workers(workers(asked(), chosen, machine()));
 }
 
-/// The cores of this machine.
+/// The cores of this machine, asked of the system once.
 pub(crate) fn machine() -> usize {
-    std::thread::available_parallelism().map_or(1, |n| n.get())
+    static MACHINE: LazyLock<usize> =
+        LazyLock::new(|| std::thread::available_parallelism().map_or(1, |n| n.get()));
+    *MACHINE
 }
 
 fn asked() -> Option<usize> {

@@ -150,6 +150,14 @@ fn a_board_before_with_no_kept_check_takes_the_fills_its_view_made() {
     move_p1(&mut app, &path, 0.0, 6.0);
     let second = newest_from_the_view(&app);
     assert!(!Arc::ptr_eq(&second[1], &first[0]), "P3 moved since");
+
+    let held = |app: &Signex| app.interaction_state.pcb_ratsnest.drawn_before().is_some();
+    assert!(held(&app), "for the next edit");
+    let index = (app.document_state.tabs.iter())
+        .position(|tab| tab.path == path)
+        .expect("the board's tab");
+    let _closed = app.close_tab_now(index);
+    assert!(!held(&app), "the tab is closed");
 }
 
 /// After an undo and a redo the board is the moved one again, whose check is

@@ -380,7 +380,8 @@ and start no thread (ADR-0006); the caller passes a `Workers`. The app's is
 the number chosen in Preferences ▸ General (`check_cores` in `prefs.json`),
 from the next job on. Automatic, the default, is the machine's cores but one;
 a stage takes no more of them than it has jobs. `SIGNEX_DRC_WORKERS`, when
-set, beats the preference. Checks that run together, and the board view's fill
+set, beats the preference. A headless run never reads the user's preferences,
+so there it is that variable or Automatic. Checks that run together, and the board view's fill
 and ratsnest job (#4139), share its helper threads. A check borrows the helpers that are free and never waits for one.
 `signex-batch` and `fix_drc` pass `OneWorker`. Results are put back in job
 order before findings are kept, so the report is the same with any number of
@@ -444,8 +445,8 @@ gives, up to the rounding named below. Two parts are taken from the earlier chec
 The board view works out the same pour fills and ratsnest. When it has done
 so for the very board to check, the check takes them
 (`signex_drc::run_known`); the worker compares the whole boards first. That is
-every edit of a headless run, which fills the view before it answers. The view
-also keeps what it had before its last change (`PcbRatsnest::drawn_before`),
+every edit of a headless run, which fills the view before it answers. There the
+view also keeps what it had before its last change (`PcbRatsnest::drawn_before`),
 for the board before an edit when no check of it is kept: the first edit after
 opening, or one after a move that dragged no copper. A Repour, another board
 in view or closing the tab drops it. In the
@@ -460,9 +461,11 @@ more than copper (an outline, a pour, a cutout). `CheckScope` says which.
 
 The report does not depend on where the search started: pairs are measured
 in the order of the copper list, and of two equally bad places the first in
-that order is reported. On a pour, of equally near places the leftmost is
-reported, then the one with the lowest y (`pcb_geom::FillIndex`), so copper
-elsewhere in the pour does not move the marker.
+that order is reported. Of equally near edges of a pour, the one whose nearest
+place is leftmost is reported, then lowest in y (`pcb_geom::FillIndex`), so
+copper elsewhere in the pour does not move the marker. Along one edge the
+place is the one `Shape::separation` gives, as for other copper: beside a long
+edge, the end a track was drawn from.
 
 ## In the app
 

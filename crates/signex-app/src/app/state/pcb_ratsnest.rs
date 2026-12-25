@@ -65,8 +65,9 @@ pub struct PcbRatsnest {
     /// That board: the next refresh refills from it only the pours its
     /// changes can reach (#3957).
     pub(super) board: Option<Arc<PcbBoard>>,
-    /// What was held of the same board before that: the board before an
-    /// edit, whose check would fill it again (#4138).
+    /// What was held of the same board before that, when the work runs
+    /// inline: the board before an edit, whose check would fill it again
+    /// (#4138).
     before: Option<DrawnBoard>,
     /// The board the fills and lines are of, at whatever revision; kept
     /// past [`Self::invalidate`], so a Repour draws the old copper until
@@ -136,8 +137,10 @@ impl PcbRatsnest {
     /// Hold `worked` as the fills, lines and board of `key`, with its
     /// counts when `key` names a revision.
     pub(super) fn install(&mut self, key: Option<RatsnestKey>, worked: BoardWorked) {
-        let same = (key.as_ref()).is_some_and(|(path, _)| self.holds(path));
-        self.before = if same { self.drawn() } else { None };
+        // In the window a check starts before the board job lands, so what is
+        // held is the board before the edit already.
+        let wanted = self.runs_inline() && (key.as_ref()).is_some_and(|(path, _)| self.holds(path));
+        self.before = if wanted { self.drawn() } else { None };
         if let Some((path, revision)) = &key {
             self.counts.insert(path.clone(), (*revision, worked.counts));
         }
@@ -415,8 +418,14 @@ mod tests {
     #[test]
     fn the_board_before_an_edit_is_held_until_a_repour_or_another_board() {
         let (first, edited) = (board(&[0.0, 5.0]), board(&[0.0, 6.0]));
+        let mut in_window = PcbRatsnest::default();
+        in_window.refresh(key(1), &first);
+        in_window.refresh(key(2), &edited);
+        assert!(in_window.drawn_before().is_none(), "no use for it there");
+
         let opened_and_edited = || {
             let mut state = PcbRatsnest::default();
+            state.run_inline();
             state.refresh(key(1), &first);
             assert!(state.drawn_before().is_none(), "nothing before it");
             state.refresh(key(2), &edited);
