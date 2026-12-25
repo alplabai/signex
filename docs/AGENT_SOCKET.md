@@ -116,8 +116,9 @@ token and no `args`, in either form, and no catalog command:
 `features` names the optional parts of the protocol the app has; there are none
 yet. `hello` runs no command and changes nothing. It leaves the Messages line
 every request does ("Security" below), but no Command Log row and no journal
-line, the `grants` line of the access journal included. With a wrong token it
-is refused and recorded as any other request.
+line, the `grants` line of the access journal included. An `if_revision` and a
+`mode` have no effect on it. With a wrong token it is refused and recorded as
+any other request.
 
 The text below calls the claimed rights `grants`; in a `signex-agent/1`
 request they are `claimed_rights`.
@@ -153,7 +154,8 @@ path").
 **Admission** (ADR-0008 SS-0b, #3720). Every request on this channel is
 stamped as an agent acting for the app's one person; no field of the request
 (`client`, `mode`, `grants`) makes it the person. Admission decides each
-request once, in this order, and a denial wins over everything after it:
+request but `hello`, which runs no command, once, in this order, and a denial
+wins over everything after it:
 the subject, the command's catalog row, the acting user's ceiling, then the
 permission mode ("Permission modes" below). So a request admission denies
 is refused at once and never waits for the person's answer. Each edit of an

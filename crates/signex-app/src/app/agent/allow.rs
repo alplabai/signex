@@ -200,7 +200,7 @@ pub(super) fn network_refusal(
         return None;
     }
     Some(format!(
-        "`{id}` reads from the network; the request's grants must name `{NETWORK_READ_GRANT}`"
+        "`{id}` reads from the network; the rights the request claims must name `{NETWORK_READ_GRANT}`"
     ))
 }
 
@@ -230,7 +230,7 @@ mod tests {
         let why = network_refusal(&query, || true, &["read".into(), "edit".into()])
             .expect("refused without the client's grant");
         assert!(
-            why.contains("the request's grants must name `network-read`"),
+            why.contains("the rights the request claims must name `network-read`"),
             "{why}"
         );
         assert_eq!(network_refusal(&query, || true, &[]), Some(why));
@@ -264,7 +264,10 @@ mod tests {
     fn a_client_that_does_not_claim_network_read_narrows_the_persons_grant() {
         let why = network_refusal(&network_query(), || true, &["read".into()])
             .expect("the client narrowed the grant");
-        assert!(why.contains("the request's grants must name"), "{why}");
+        assert!(
+            why.contains("the rights the request claims must name"),
+            "{why}"
+        );
     }
 
     /// The person's grant is only asked for a command that reaches the
