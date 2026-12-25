@@ -22,6 +22,7 @@ fn file_only(root: &Path) -> (Fixture, PathBuf) {
     (fx, old_file)
 }
 
+#[cfg(unix)]
 fn dialog_error(fx: &Fixture) -> String {
     let dialog = fx.app.ui_state.rename_dialog.as_ref();
     dialog.and_then(|d| d.error.clone()).unwrap_or_default()
