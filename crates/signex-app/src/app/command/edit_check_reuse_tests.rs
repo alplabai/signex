@@ -22,6 +22,8 @@ use crate::keymap::AppCommandId;
 
 /// The part whose pad P1.1 holds net A's track.
 const P1: Uuid = Uuid::from_u128(0x101);
+/// The part whose pad P3.1 is net B's, with no track on it.
+const P3: Uuid = Uuid::from_u128(0x103);
 const POUR: Uuid = Uuid::from_u128(4001);
 
 /// Net A's pads P1 at (0, 0) and P2 at (10, 0) joined by a track, net B's
@@ -40,26 +42,30 @@ fn poured_board() -> Value {
     poured
 }
 
-fn move_operands(app: &Signex, path: &Path, x: f64, y: f64) -> Vec<String> {
+fn move_operands(app: &Signex, path: &Path, part: Uuid, x: f64, y: f64) -> Vec<String> {
     let origin = app.document_state.pcb_board(path).unwrap().options.origin;
     let at = origin.to_user(Point::new(x, y));
     vec![
         format!("document={}", path.display()),
-        format!("id={P1}"),
+        format!("id={part}"),
         format!("at={},{}", at.x, at.y),
     ]
 }
 
-/// P1 moved to (`x`, `y`), through to its answer.
-fn move_p1(app: &mut Signex, path: &Path, x: f64, y: f64) -> Value {
-    let operands = move_operands(app, path, x, y);
+/// `part` moved to (`x`, `y`), through to its answer.
+fn move_part(app: &mut Signex, path: &Path, part: Uuid, x: f64, y: f64) -> Value {
+    let operands = move_operands(app, path, part, x, y);
     answered(app, "set_footprint_position", &operands)
+}
+
+fn move_p1(app: &mut Signex, path: &Path, x: f64, y: f64) -> Value {
+    move_part(app, path, P1, x, y)
 }
 
 /// P1's move to (`x`, `y`), stopped before its check runs.
 fn move_dispatched(app: &mut Signex, path: &Path, x: f64, y: f64) -> (u64, Task<Message>) {
     let command = AppCommandId::new("set_footprint_position").unwrap();
-    let operands = move_operands(app, path, x, y);
+    let operands = move_operands(app, path, P1, x, y);
     let texts: Vec<&str> = operands.iter().map(String::as_str).collect();
     let args = CommandArgs::parse_operands(&command, &texts).expect("operands parse");
     let agent = crate::app::agent::Origin::agent(Some(4242));
@@ -119,6 +125,31 @@ fn two_checks_that_land_in_reverse_order_answer_each_for_its_own_board() {
     for (now, kept) in now.iter().zip(&kept) {
         assert!(Arc::ptr_eq(now, kept), "an old check replaced a newer one");
     }
+}
+
+/// The first edit after opening, and one after a move that dragged no copper
+/// and so had no check: the board before is checked with the fills a headless
+/// view made of it, not filled again.
+#[test]
+fn a_board_before_with_no_kept_check_takes_the_fills_its_view_made() {
+    let (_dir, mut app, path) = opened();
+    app.interaction_state.pcb_ratsnest.run_inline();
+    app.sync_pcb_canvas_from_visible_board();
+    let newest_from_the_view = |app: &Signex| {
+        newest_is_in_full(app, &path);
+        let kept = app.document_state.edit_checks.of(&path);
+        assert!(kept[0].from_view, "the board after");
+        assert!(kept[1].from_view, "the board before");
+        kept
+    };
+    move_p1(&mut app, &path, 0.0, -1.0);
+    let first = newest_from_the_view(&app);
+
+    let alone = move_part(&mut app, &path, P3, 5.0, 7.0);
+    assert!(alone.get("dragged").is_none(), "{alone}");
+    move_p1(&mut app, &path, 0.0, 6.0);
+    let second = newest_from_the_view(&app);
+    assert!(!Arc::ptr_eq(&second[1], &first[0]), "P3 moved since");
 }
 
 /// After an undo and a redo the board is the moved one again, whose check is

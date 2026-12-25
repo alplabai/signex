@@ -444,8 +444,13 @@ gives, up to the rounding named below. Two parts are taken from the earlier chec
 The board view works out the same pour fills and ratsnest. When it has done
 so for the very board to check, the check takes them
 (`signex_drc::run_known`); the worker compares the whole boards first. That is
-every edit of a headless run, which fills the view before it answers. In the
-window the view's job usually still runs, and the check makes its own.
+every edit of a headless run, which fills the view before it answers. The view
+also keeps what it had before its last change (`PcbRatsnest::drawn_before`),
+for the board before an edit when no check of it is kept: the first edit after
+opening, or one after a move that dragged no copper. A Repour, another board
+in view or closing the tab drops it. In the
+window the view's job usually still runs, and the check of the board after
+makes its own.
 
 Everything else (copper against pours, solid zones, unconnected nets,
 keepouts, holes, edge, silkscreen, mask, courtyards, bodies) runs in full. So
