@@ -122,8 +122,15 @@ full test then finds it after the merge.
 ### When a run is red
 
 - A red `trunk` run or weekly full test opens an issue, or comments on the open
-  one, with the jobs that did not pass. Someone takes it. A `cancelled` job may
-  only have found no free runner; re-run it first.
+  one, with the jobs that did not pass. Someone takes it.
+- A job that found no free runner did not fail: nothing ran. `ci · required`
+  stays red, because that platform is unchecked, and names the job under "No
+  free runner". On `trunk`, `retry-no-runner.yml` re-runs such a job in the
+  newest run, up to six attempts in all, as long as nothing else failed. If the
+  last attempt finds no runner either, an issue "Trunk is not fully checked: no
+  free runner" says so; re-run the job by hand. On a PR, re-run the failed jobs.
+  This does not hold up other merges, but a release still needs a green full
+  test. `scripts/ci_no_runner.sh` holds the rules (#4276).
 - While `trunk` is red, its fix goes in before any other merge. A PR does not
   wait for the `trunk` run of the merge before it.
 - The weekly release is cut on Monday, if the full test is green. The date is a
