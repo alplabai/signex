@@ -686,7 +686,8 @@ zone the check builds no index (`crates/signex-drc/src/solid_zones.rs`).
 **Zones are held to the edge clearance (#4257).** Where a rule sets one
 (`on edge`), the area of each solid zone and the fill of each pour, the same
 the checks above read, are measured against the sides of the saved outline
-through a `pcb_geom::FillIndex` (`crates/signex-drc/src/edge.rs`): one
+through the `pcb_geom::FillIndex` the pour check built for the fills and one
+of the solid zones alone (`crates/signex-drc/src/edge.rs`): one
 finding per zone, at its closest point, at the limit of the zone's net and
 layer. Copper across the outline is at 0 mm. A fill is cut at the outline
 and not pulled back from it, so a pour drawn up to the outline or past it is

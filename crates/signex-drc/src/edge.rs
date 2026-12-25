@@ -10,33 +10,38 @@ use std::collections::HashMap;
 
 use signex_types::pcb::PcbBoard;
 
-use pcb_geom::{
-    CopperItem, FillGap, FillIndex, GeomError, ItemRef, PointNm, Polygon, Shape, Workers,
-};
+use pcb_geom::{CopperItem, FillGap, FillIndex, GeomError, ItemRef, PointNm, Shape, Workers};
 
 use crate::near::{gap_under, near_pairs};
+use crate::pours::PourCopper;
+use crate::solid_zones::Solid;
 use crate::user_rules::LimitKind;
 use crate::{DrcRules, Violation};
 
-/// The copper of one zone: a solid zone's area or a pour's fill.
-pub(crate) struct ZoneCopper<'a> {
-    pub(crate) item: ItemRef,
-    pub(crate) net: u32,
-    pub(crate) layers: u32,
-    pub(crate) pieces: &'a [Polygon],
+/// The zones' copper as the run's other checks read it: the solid zones'
+/// areas and the pours' fills.
+pub(crate) struct Zones<'a> {
+    pub(crate) solids: &'a [Solid],
+    pub(crate) pours: &'a PourCopper<'a>,
+}
+
+/// A zone the edge findings name, its copper being held by an index.
+struct Party {
+    item: ItemRef,
+    net: u32,
+    layers: u32,
 }
 
 /// The edge findings of the board's netted copper `items`, its copper of
-/// no net `no_net` and its `zones`, the copper the run's other checks read;
-/// the zones are asked for only when a rule sets an edge clearance. An error
-/// when an outline point does not convert: the check is skipped, never
-/// run against an outline that joins the point's neighbours.
-pub(crate) fn violations<'a>(
+/// no net `no_net` and its `zones`, the copper the run's other checks
+/// read. An error when an outline point does not convert: the check is
+/// skipped, never run against an outline that joins the point's neighbours.
+pub(crate) fn violations(
     board: &PcbBoard,
     rules: &DrcRules,
     items: &[CopperItem],
     no_net: &[CopperItem],
-    zones: impl FnOnce() -> Vec<ZoneCopper<'a>>,
+    zones: &Zones<'_>,
     workers: &dyn Workers,
 ) -> Result<Vec<Violation>, GeomError> {
     if !rules.sets(LimitKind::MinEdgeClearance) {
@@ -86,32 +91,43 @@ pub(crate) fn violations<'a>(
         );
     }
     let mut found: Vec<Violation> = worst.into_values().collect();
-    found.extend(zone_violations(rules, &edges, zones(), reach, workers));
+    let solids = zones.solids.iter();
+    let parties = solids.clone().map(|s| Party {
+        item: s.item,
+        net: s.net,
+        layers: s.layers,
+    });
+    let index = FillIndex::new(solids.map(|s| (s.layers, s.pieces.as_slice())), workers);
+    found.extend(zone_violations(rules, &edges, parties, &index, reach));
+    let PourCopper { pours, index } = zones.pours;
+    let parties = pours.iter().map(|p| Party {
+        item: p.item,
+        net: p.fill.net,
+        layers: p.fill.layers,
+    });
+    found.extend(zone_violations(rules, &edges, parties, index, reach));
     Ok(found)
 }
 
-/// One finding per zone closer to `edges` than its limit, at its closest
-/// point; of equally close edges, at the first.
+/// One finding per zone of `zones`, listed as in `index`, that is closer to
+/// `edges` than its limit, at its closest point; of equally close edges, at
+/// the first.
 fn zone_violations(
     rules: &DrcRules,
     edges: &[Shape],
-    zones: Vec<ZoneCopper<'_>>,
+    zones: impl Iterator<Item = Party>,
+    index: &FillIndex,
     reach: i64,
-    workers: &dyn Workers,
 ) -> Vec<Violation> {
-    let zones: Vec<(ZoneCopper<'_>, (i64, String))> = (zones.into_iter())
-        .filter_map(|zone| {
-            let limit = rules.object_limit(LimitKind::MinEdgeClearance, zone.net, zone.layers)?;
-            Some((zone, limit))
+    let zones: Vec<(Party, Option<(i64, String)>)> = zones
+        .map(|zone| {
+            let limit = rules.object_limit(LimitKind::MinEdgeClearance, zone.net, zone.layers);
+            (zone, limit)
         })
         .collect();
-    if zones.is_empty() {
-        return Vec::new();
-    }
-    let index = FillIndex::new(zones.iter().map(|(z, _)| (z.layers, z.pieces)), workers);
     let mut nearest: Vec<Option<FillGap>> = vec![None; zones.len()];
     for edge in edges {
-        for gap in index.near_shape(edge, u32::MAX, reach, |_| true) {
+        for gap in index.near_shape(edge, u32::MAX, reach, |i| zones[i].1.is_some()) {
             let held = &mut nearest[gap.fill];
             if held.is_none_or(|held| is_nearer(&gap, &held)) {
                 *held = Some(gap);
@@ -119,7 +135,8 @@ fn zone_violations(
         }
     }
     (zones.into_iter().zip(nearest))
-        .filter_map(|((zone, (limit, rule)), gap)| {
+        .filter_map(|((zone, limit), gap)| {
+            let (limit, rule) = limit?;
             let (measured_nm, at) = zone_gap_under(&gap?, limit)?;
             Some(Violation {
                 kind: LimitKind::MinEdgeClearance.violation(),
