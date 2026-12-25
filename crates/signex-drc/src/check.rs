@@ -13,7 +13,9 @@ use pcb_geom::{
     zone_fills, zone_fills_after_on, zones_affected_by,
 };
 
+use super::edge::ZoneCopper;
 use super::near::{midpoint, overlap_centre};
+use super::solid_zones::Solid;
 use super::{DrcReport, DrcRules, Violation, ViolationKind, copper_pairs};
 
 /// What a check leaves for the check of the board after the next edit
@@ -254,7 +256,9 @@ fn check_parts(
     violations.extend(super::limits::violations(board, rules));
     let (hole_findings, unread_holes) = super::holes::violations(board, rules);
     violations.extend(hole_findings);
-    let edge_unchecked = match super::edge::violations(board, rules, &items, &no_net) {
+    let zones = || zone_copper(board, fills, &solids.solids);
+    let edges = super::edge::violations(board, rules, &items, &no_net, zones, workers);
+    let edge_unchecked = match edges {
         Ok(found) => {
             violations.extend(found);
             None
@@ -295,6 +299,28 @@ fn check_parts(
         failed_fills: fills.failed_fills(),
         stale_stock_lands: super::stale_stock_lands(board),
     }
+}
+
+/// The copper of the board's zones: its solid zones and the pours' `fills`.
+fn zone_copper<'a>(
+    board: &PcbBoard,
+    fills: &'a ZoneFills,
+    solids: &'a [Solid],
+) -> Vec<ZoneCopper<'a>> {
+    let solids = solids.iter().map(|solid| ZoneCopper {
+        item: solid.item,
+        net: solid.net,
+        layers: solid.layers,
+        pieces: &solid.pieces,
+    });
+    let pours = super::pours::pours(board, fills.iter());
+    let pours = pours.into_iter().map(|pour| ZoneCopper {
+        item: pour.item,
+        net: pour.fill.net,
+        layers: pour.fill.layers,
+        pieces: &pour.fill.pieces,
+    });
+    solids.chain(pours).collect()
 }
 
 /// Adds each of `more` to `skipped` unless its item is listed already.
