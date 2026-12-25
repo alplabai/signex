@@ -12,7 +12,9 @@ use crate::app::core::origin::Origin;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::path_ops::settle_task;
 use crate::app::{Message, ProjectGitMsg, Signex, TabInfo, TabKind, UiMsg};
-use crate::panels::history::{HistoryCommitMsg, HistoryPanelMsg, HistoryRenderMode};
+use crate::panels::history::{
+    HistoryCommitMsg, HistoryPanelMsg, HistoryRenderMode, folder_missing_words,
+};
 
 /// A repository with one commit whose sub-folder `board` holds the sheet.
 struct Disk {
@@ -95,8 +97,13 @@ fn agent() -> Origin {
     Origin::agent(Some(7))
 }
 
+/// How often Messages said that `folder`, or one inside it, is missing.
+/// Fluent closes the name with U+2069; other lines name the folder too.
 fn said_about(folder: &Path) -> usize {
-    crate::diagnostics::logged_count(&folder.display().to_string())
+    let words = folder_missing_words(signex_i18n::I18n::en_us_ref(), folder).into_string();
+    let up_to_the_name = words.split('\u{2069}').next().expect("the folder's name");
+    assert!(up_to_the_name.ends_with(&folder.display().to_string()));
+    crate::diagnostics::logged_count(up_to_the_name)
 }
 
 #[test]
