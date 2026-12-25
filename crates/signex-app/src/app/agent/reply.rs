@@ -1,42 +1,17 @@
-//! The result envelope of one command, shared by the headless runner
+//! What the result envelope of one command says, shared by the headless runner
 //! (`signex-cli`) and the running app's agent channel (#1924): the same
 //! statuses and the same reading of a [`CommandOutcome`], so a caller sees one
-//! shape whichever process ran its command. See `docs/AGENT_SOCKET.md`.
+//! shape whichever process ran its command. The envelope's types are
+//! `signex_commands::agent`. See `docs/AGENT_SOCKET.md`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use serde::Serialize;
 use serde_json::Value;
+use signex_commands::agent::{MessageLine, Status};
 
 use crate::app::Signex;
 use crate::app::command::{CommandOutcome, RequestOutcome};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Status {
-    /// The command ran and changed or did what it names.
-    Ran,
-    /// A query ran; its answer is in `data`.
-    Answered,
-    /// Nothing ran: the policy or the app said no, with a reason.
-    Refused,
-    /// The command ran and did not succeed, or never finished.
-    Failed,
-}
-
-impl Status {
-    pub const fn is_ok(self) -> bool {
-        matches!(self, Self::Ran | Self::Answered)
-    }
-}
-
-/// One entry of the app's Messages log, as it was logged during a command.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct MessageLine {
-    pub level: &'static str,
-    pub message: String,
-}
 
 /// What a dispatch outcome means for the result line. A `Ran` that left an
 /// error notice failed; nothing unknown is ever reported as ran. This is the

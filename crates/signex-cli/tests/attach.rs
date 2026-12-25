@@ -86,6 +86,13 @@ impl World {
         std::fs::write(self.entry_file(), entry.to_string()).unwrap();
     }
 
+    /// Add `protocol` to the planted entry, as an app that speaks it does.
+    fn advertise(&self, protocol: &str) {
+        let mut entry = self.entry().expect("a planted entry");
+        entry["protocol"] = json!(protocol);
+        std::fs::write(self.entry_file(), entry.to_string()).unwrap();
+    }
+
     /// What a Signex with the project open and agent connections off leaves:
     /// an entry with no socket, and the app's lock on the project, held by the
     /// returned file.
@@ -361,6 +368,30 @@ fn a_run_with_the_project_open_in_a_running_app_runs_there_and_prints_the_headle
     assert_eq!(snapshot(&w.fx.dir), before, "the CLI wrote a file");
     // The app's entry is not the run's to touch.
     assert_eq!(w.entry().unwrap()["kind"], "gui");
+}
+
+/// An app whose entry advertises `signex-agent/1` is sent that form; the test
+/// above pins what one that advertises nothing is sent.
+#[test]
+fn an_app_that_advertises_the_protocol_is_sent_the_versioned_request() {
+    let w = world();
+    let app = w.app(&[answered(json!({"documents": 1}), &[])]);
+    w.advertise("signex-agent/1");
+
+    let commands = jsonl(&[json!({"id": "list_documents"})]);
+    let out = w.cli(&["run", w.project()], &commands);
+    let sent = app.finish();
+
+    assert_eq!(out.code, Some(0), "{}", out.stderr);
+    assert_eq!(out.lines[0]["status"], "answered", "{}", out.stdout);
+    assert_eq!(
+        sent,
+        [
+            json!({"protocol": "signex-agent/1", "token": TOKEN, "id": "list_documents",
+            "args": {}, "client": "signex-cli", "claimed_rights": ["read", "edit"],
+            "mode": "auto-edit"})
+        ]
+    );
 }
 
 /// #3625: `--rules` names the profile a headless run boots with; a running

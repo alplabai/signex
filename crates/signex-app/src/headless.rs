@@ -26,15 +26,13 @@ use signex_types::project::RuleProfile;
 use crate::command::catalog::CatalogTextExt;
 
 pub use crate::app::agent::{
-    ChangeSnapshot, MessageLine, Status, changed_between, client as agent_client,
-    is_agent_window_command, journal as agent_journal, messages_since, names_document_on_channel,
-    outcome_verdict,
+    ChangeSnapshot, changed_between, client as agent_client, is_agent_window_command,
+    journal as agent_journal, messages_since, names_document_on_channel, outcome_verdict,
 };
 pub use crate::app::command::queries::{is_check, is_query};
 pub use crate::app::command::{
-    CommandArgs, CommandOutcome, CommandRequest, EditSpec, MAX_EDITS, OperandError, OperandValue,
-    RefusalCause, RequestOutcome, RequestSurface, edit_list_text, edit_refusal, operand_text,
-    parse_documents, parse_edit_list, parse_expect_revisions, parse_revisions,
+    CommandArgs, CommandOutcome, CommandRequest, OperandError, OperandValue, RefusalCause,
+    RequestOutcome, RequestSurface, edit_refusal,
 };
 use crate::app::core::checks::machine_rules::MachineRulesOrigin;
 pub use crate::app::document_ids::DocumentTarget;
