@@ -5,9 +5,8 @@
 //! on its folder, a folder's reaches the files of one export under it, and
 //! neither records a bind.
 
-use signex_commands::admission::{ConfineReach, Decision, RuleId, ScopeRefusal, Subject};
+use signex_commands::admission::{ScopeRefusal, Subject};
 use signex_commands::capability::Capability;
-use signex_commands::permission::PermissionVerdict;
 use signex_io::{Confine, EffectScope, OriginClass, StoreKey};
 
 use super::stamp::NotAdmitted;
@@ -58,16 +57,8 @@ impl Admission {
         subject: &Subject,
         picked: &StoreKey,
     ) -> Result<EffectScope, NotAdmitted> {
-        let decision = self.decide(subject, &EXPORT, None);
-        if decision.verdict != PermissionVerdict::Allow {
-            return Err(NotAdmitted::Decided(decision));
-        }
-        let in_window = self.confine.reach(subject) == ConfineReach::WholeStore;
-        let (OriginClass::Person, Some(actor), true) =
-            (subject.origin(), subject.actor(), in_window)
-        else {
-            return Err(NotAdmitted::Decided(Decision::deny(RuleId::PersonOnly)));
-        };
+        let (_, actor) = self.allowed(subject, &EXPORT, None)?;
+        self.only_the_person_in_the_window(subject)?;
         let confine = Confine::new([picked.clone()], [picked.clone()])
             .map_err(|error| NotAdmitted::Scope(ScopeRefusal::Confine(error)))?;
         Ok(EffectScope::new(
