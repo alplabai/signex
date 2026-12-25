@@ -7,9 +7,11 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::{OpenDocumentKind, not_saved_automatically, not_saved_by_path};
+use crate::app::document::UnsavedDocuments;
 use crate::app::handlers::document_files::save_sheet_and_project;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
+use crate::library::state::EditorAddress;
 
 pub(super) struct RowKind;
 
@@ -54,5 +56,49 @@ impl OpenDocumentKind for RowKind {
 
     fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
+    }
+
+    /// No file is a row; see [`Self::unsaved_elsewhere`].
+    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    /// A row with its dirty flag or a half-typed value (#2132).
+    fn unsaved_elsewhere(&self, app: &Signex) -> UnsavedDocuments {
+        UnsavedDocuments {
+            files: Vec::new(),
+            rows: app.library.dirty_editors(&app.document_state.row_drafts),
+        }
+    }
+
+    fn close_tab(
+        &self,
+        _app: &mut Signex,
+        _idx: usize,
+        _park_dirty: bool,
+        _keep_session: bool,
+    ) -> Option<Task<Message>> {
+        None
+    }
+
+    /// Drop the row's editor, unless the user asked to close a dirty one:
+    /// that draft is parked (it stays in `document_state.row_drafts`, where
+    /// Save All / Close Library find it).
+    fn release_closing_tab(&self, app: &mut Signex, _idx: usize, tab: &TabKind, park_dirty: bool) {
+        let Some(row) = tab.as_component_editor() else {
+            return;
+        };
+        let address = EditorAddress::new(row.library_path.clone(), row.table.clone(), row.row_id);
+        if park_dirty && app.row_has_unsaved_edits(&address) {
+            return;
+        }
+        app.close_row_editor(&address);
+        app.library.alternate_generations.remove(&address);
+    }
+
+    /// Nothing: the prompts discard their rows by address
+    /// (`close_component_preview`).
+    fn discard(&self, _app: &mut Signex, _path: &Path) -> Task<Message> {
+        Task::none()
     }
 }

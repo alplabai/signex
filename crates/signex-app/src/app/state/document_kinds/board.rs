@@ -6,7 +6,7 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::{OpenDocumentKind, not_saved_by_path};
-use crate::app::document::DocumentKey;
+use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::save_sheet_and_project;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -58,5 +58,46 @@ impl OpenDocumentKind for BoardKind {
     /// Not guarded: two spellings of one board are two documents today.
     fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
+    }
+
+    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    /// A sketch with changes its board has not taken yet is that board's
+    /// unsaved work too (#2234).
+    fn unsaved_elsewhere(&self, app: &Signex) -> UnsavedDocuments {
+        UnsavedDocuments {
+            files: app.board_sketch_owed().into_iter().collect(),
+            rows: Vec::new(),
+        }
+    }
+
+    fn close_tab(
+        &self,
+        _app: &mut Signex,
+        _idx: usize,
+        _park_dirty: bool,
+        _keep_session: bool,
+    ) -> Option<Task<Message>> {
+        None
+    }
+
+    /// The board's pages go with its own tab.
+    fn release_closing_tab(&self, app: &mut Signex, idx: usize, tab: &TabKind, park_dirty: bool) {
+        if !matches!(tab, TabKind::Pcb) {
+            return;
+        }
+        let Some(board) = (app.document_state.tabs.get(idx)).map(|tab| tab.path.clone()) else {
+            return;
+        };
+        app.drop_board_pages_of(&board);
+        app.park_or_drop_closing_pcb(idx, park_dirty);
+    }
+
+    /// Nothing: a parked board went with its dirty mark, and an open one
+    /// stays until its project closes its tab.
+    fn discard(&self, _app: &mut Signex, _path: &Path) -> Task<Message> {
+        Task::none()
     }
 }

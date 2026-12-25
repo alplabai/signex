@@ -6,7 +6,7 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::OpenDocumentKind;
-use crate::app::document::DocumentKey;
+use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{refuse_tab_save, save_sheet_and_project};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -68,5 +68,38 @@ impl OpenDocumentKind for ProjectKind {
 
     fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
         docs.projects.iter().map(|p| p.path.clone()).collect()
+    }
+
+    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
+        UnsavedDocuments::default()
+    }
+
+    fn close_tab(
+        &self,
+        _app: &mut Signex,
+        _idx: usize,
+        _park_dirty: bool,
+        _keep_session: bool,
+    ) -> Option<Task<Message>> {
+        None
+    }
+
+    /// Nothing: the project stays loaded without its tab.
+    fn release_closing_tab(
+        &self,
+        _app: &mut Signex,
+        _idx: usize,
+        _tab: &TabKind,
+        _park_dirty: bool,
+    ) {
+    }
+
+    /// Nothing: the project's own close unloads it.
+    fn discard(&self, _app: &mut Signex, _path: &Path) -> Task<Message> {
+        Task::none()
     }
 }

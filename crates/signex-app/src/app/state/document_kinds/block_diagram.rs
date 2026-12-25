@@ -7,7 +7,7 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::OpenDocumentKind;
-use crate::app::document::DocumentKey;
+use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::refuse_tab_save;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -62,5 +62,38 @@ impl OpenDocumentKind for BlockDiagramKind {
     /// Not guarded: two spellings of one diagram are two documents today.
     fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
+    }
+
+    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
+        UnsavedDocuments::default()
+    }
+
+    /// Keeps a dirty diagram however the tab is closed.
+    fn close_tab(
+        &self,
+        app: &mut Signex,
+        idx: usize,
+        _park_dirty: bool,
+        keep_session: bool,
+    ) -> Option<Task<Message>> {
+        Some(app.close_block_diagram_tab(idx, keep_session))
+    }
+
+    fn release_closing_tab(
+        &self,
+        _app: &mut Signex,
+        _idx: usize,
+        _tab: &TabKind,
+        _park_dirty: bool,
+    ) {
+    }
+
+    /// Nothing today: only the dirty mark goes, the editor stays held.
+    fn discard(&self, _app: &mut Signex, _path: &Path) -> Task<Message> {
+        Task::none()
     }
 }

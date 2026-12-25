@@ -8,6 +8,7 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::{OpenDocumentKind, not_saved_by_path};
+use crate::app::document::UnsavedDocuments;
 use crate::app::handlers::document_files::save_sheet_and_project;
 use crate::app::notebook_generate::ReportTabMsg;
 use crate::app::state::DocumentState;
@@ -60,6 +61,39 @@ impl OpenDocumentKind for NotebookKind {
     fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
     }
+
+    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
+        UnsavedDocuments::default()
+    }
+
+    /// The text stays with its project however the tab is closed.
+    fn close_tab(
+        &self,
+        app: &mut Signex,
+        idx: usize,
+        _park_dirty: bool,
+        keep_session: bool,
+    ) -> Option<Task<Message>> {
+        Some(app.close_notebook_tab(idx, keep_session))
+    }
+
+    fn release_closing_tab(
+        &self,
+        _app: &mut Signex,
+        _idx: usize,
+        _tab: &TabKind,
+        _park_dirty: bool,
+    ) {
+    }
+
+    /// The unsaved text goes, and its tab with it.
+    fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
+        app.discard_notebook_at(path)
+    }
 }
 
 impl OpenDocumentKind for DesignReportKind {
@@ -107,5 +141,39 @@ impl OpenDocumentKind for DesignReportKind {
     /// Not guarded: its path follows its project's folder.
     fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
+    }
+
+    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
+        UnsavedDocuments::default()
+    }
+
+    /// A held report stays with its project however the tab is closed (#2978).
+    fn close_tab(
+        &self,
+        app: &mut Signex,
+        idx: usize,
+        _park_dirty: bool,
+        keep_session: bool,
+    ) -> Option<Task<Message>> {
+        Some(app.close_design_report_tab(idx, keep_session))
+    }
+
+    fn release_closing_tab(
+        &self,
+        _app: &mut Signex,
+        _idx: usize,
+        _tab: &TabKind,
+        _park_dirty: bool,
+    ) {
+    }
+
+    /// The held report goes; its tab stays open.
+    fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
+        app.discard_generated_report_at(path);
+        Task::none()
     }
 }

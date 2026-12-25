@@ -10,9 +10,9 @@
 
 use std::path::PathBuf;
 
-use super::DocumentKey;
 use crate::app::Signex;
 use crate::app::state::DocumentState;
+use crate::app::state::document_kinds::document_kinds;
 use crate::library::state::EditorAddress;
 
 /// Everything with unsaved edits: files, and rows with unsaved work.
@@ -25,8 +25,8 @@ pub(crate) struct UnsavedDocuments {
 impl DocumentState {
     /// Every unsaved file's path, sorted, one entry per path.
     pub(crate) fn unsaved_files(&self) -> Vec<PathBuf> {
-        let mut paths: Vec<PathBuf> = self.stored_dirty_paths().cloned().collect();
-        paths.extend(self.dirty_primitive_paths());
+        let mut paths = self.unsaved_drafts();
+        paths.extend(self.stored_dirty_paths().cloned());
         paths.sort();
         paths.dedup();
         paths
@@ -35,13 +35,12 @@ impl DocumentState {
     /// The unsaved files that are symbol or footprint drafts: what the Close
     /// Project and Close Library prompts place by their owning library.
     pub(crate) fn unsaved_drafts(&self) -> Vec<PathBuf> {
-        let mut paths = self.unsaved_files();
-        paths.retain(|path| {
-            matches!(
-                self.document_key_for_path(path),
-                Some(DocumentKey::Symbol(_) | DocumentKey::Footprint(_))
-            )
-        });
+        let mut paths: Vec<PathBuf> = document_kinds()
+            .into_iter()
+            .flat_map(|kind| kind.unsaved_drafts(self))
+            .collect();
+        paths.sort();
+        paths.dedup();
         paths
     }
 }
@@ -49,38 +48,44 @@ impl DocumentState {
 impl Signex {
     /// The unsaved files and the dirty Component rows.
     pub(crate) fn unsaved_set(&self) -> UnsavedDocuments {
-        UnsavedDocuments {
-            files: self.unsaved_files_with_sketch(),
-            rows: self.library.dirty_editors(&self.document_state.row_drafts),
-        }
+        unsaved_set(self)
     }
 
     /// Is anything unsaved? [`Self::unsaved_set`]'s `!is_empty()`, without
     /// building and sorting the lists.
     pub(crate) fn has_unsaved(&self) -> bool {
-        let docs = &self.document_state;
-        docs.stored_dirty_paths().next().is_some()
-            || docs.dirty_primitive_paths().next().is_some()
-            || self.board_sketch_owed().is_some()
-            || !self.library.dirty_editors(&docs.row_drafts).is_empty()
+        has_unsaved(self)
     }
 
     /// How many files are unsaved: the title bar's "N unsaved".
     pub(crate) fn unsaved_file_count(&self) -> usize {
-        self.unsaved_files_with_sketch().len()
+        unsaved_file_count(self)
     }
+}
 
-    /// The unsaved files, plus a board whose sketch has changes it has not
-    /// taken yet (#2234): that is the board's unsaved work too.
-    fn unsaved_files_with_sketch(&self) -> Vec<PathBuf> {
-        let mut files = self.document_state.unsaved_files();
-        if let Some(board) = self.board_sketch_owed()
-            && let Err(at) = files.binary_search(&board)
-        {
-            files.insert(at, board);
-        }
-        files
+fn unsaved_set(app: &Signex) -> UnsavedDocuments {
+    let mut files = app.document_state.unsaved_files();
+    let mut rows = Vec::new();
+    for kind in document_kinds() {
+        let more = kind.unsaved_elsewhere(app);
+        files.extend(more.files);
+        rows.extend(more.rows);
     }
+    files.sort();
+    files.dedup();
+    UnsavedDocuments { files, rows }
+}
+
+fn has_unsaved(app: &Signex) -> bool {
+    let docs = &app.document_state;
+    docs.stored_dirty_paths().next().is_some()
+        || document_kinds().into_iter().any(|kind| {
+            !kind.unsaved_drafts(docs).is_empty() || !kind.unsaved_elsewhere(app).is_empty()
+        })
+}
+
+fn unsaved_file_count(app: &Signex) -> usize {
+    app.unsaved_set().files.len()
 }
 
 impl UnsavedDocuments {

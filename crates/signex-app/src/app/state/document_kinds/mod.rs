@@ -16,6 +16,7 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::DocumentState;
+use crate::app::document::UnsavedDocuments;
 use crate::app::{Message, Signex, TabKind};
 
 mod block_diagram;
@@ -65,6 +66,34 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// The held paths another spelling of which is the same file on a volume
     /// that ignores case, so that one save never overwrites the other's edits.
     fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf>;
+
+    /// The unsaved library drafts of this kind, whose editors keep the flag
+    /// themselves beside the stored dirty marks. A marked file of any kind
+    /// is unsaved without being named here.
+    fn unsaved_drafts(&self, docs: &DocumentState) -> Vec<PathBuf>;
+
+    /// Unsaved work neither a mark nor a draft names. Every prompt asks
+    /// about it.
+    fn unsaved_elsewhere(&self, app: &Signex) -> UnsavedDocuments;
+
+    /// Close the tab at `idx` whole, for a kind whose slice does it; `None`
+    /// takes the close every other kind shares. With `park_dirty` unsaved
+    /// work outlives the tab; `keep_session` leaves the active document be.
+    fn close_tab(
+        &self,
+        app: &mut Signex,
+        idx: usize,
+        park_dirty: bool,
+        keep_session: bool,
+    ) -> Option<Task<Message>>;
+
+    /// In the shared close, just before the tab at `idx` goes: release what
+    /// the kind holds for it, or park it.
+    fn release_closing_tab(&self, app: &mut Signex, idx: usize, tab: &TabKind, park_dirty: bool);
+
+    /// Discard All dropped the save records, the engine and the dirty mark
+    /// of `path`: drop what this kind still holds there.
+    fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message>;
 }
 
 /// The registry: one line per kind.

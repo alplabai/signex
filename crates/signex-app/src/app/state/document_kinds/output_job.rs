@@ -7,6 +7,7 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::OpenDocumentKind;
+use crate::app::document::UnsavedDocuments;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
 
@@ -51,5 +52,38 @@ impl OpenDocumentKind for OutputJobKind {
     /// Not guarded: two spellings of one job are two documents today.
     fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
         Vec::new()
+    }
+
+    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
+        UnsavedDocuments::default()
+    }
+
+    fn close_tab(
+        &self,
+        app: &mut Signex,
+        idx: usize,
+        park_dirty: bool,
+        keep_session: bool,
+    ) -> Option<Task<Message>> {
+        Some(app.close_output_job_tab(idx, park_dirty, keep_session))
+    }
+
+    fn release_closing_tab(
+        &self,
+        _app: &mut Signex,
+        _idx: usize,
+        _tab: &TabKind,
+        _park_dirty: bool,
+    ) {
+    }
+
+    /// Only a parked draft goes: one with a tab stays with it.
+    fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
+        app.discard_parked_output_job(path);
+        Task::none()
     }
 }

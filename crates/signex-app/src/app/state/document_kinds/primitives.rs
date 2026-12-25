@@ -7,7 +7,7 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::OpenDocumentKind;
-use crate::app::document::DocumentKey;
+use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::refuse_tab_save;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -58,6 +58,41 @@ impl OpenDocumentKind for SymbolKind {
     fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
         docs.symbol_editors.keys().cloned().collect()
     }
+
+    fn unsaved_drafts(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.dirty_primitive_paths()
+            .filter(|path| docs.symbol_editors.contains_key(path))
+            .collect()
+    }
+
+    fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
+        UnsavedDocuments::default()
+    }
+
+    fn close_tab(
+        &self,
+        _app: &mut Signex,
+        _idx: usize,
+        _park_dirty: bool,
+        _keep_session: bool,
+    ) -> Option<Task<Message>> {
+        None
+    }
+
+    /// The Pin table goes with its symbol's tab.
+    fn release_closing_tab(&self, app: &mut Signex, _idx: usize, tab: &TabKind, park_dirty: bool) {
+        let Some(symbol) = tab.as_symbol_editor() else {
+            return;
+        };
+        release_editor(app, symbol, park_dirty);
+        app.drop_pin_table_tab_of(symbol);
+    }
+
+    fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
+        app.keep_owed_cascade(path);
+        app.document_state.symbol_editors.remove(path);
+        close_draft_tab(app, path, |tab| matches!(tab, TabKind::SymbolEditor(_)))
+    }
 }
 
 impl OpenDocumentKind for FootprintKind {
@@ -100,5 +135,74 @@ impl OpenDocumentKind for FootprintKind {
 
     fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
         docs.footprint_editors.keys().cloned().collect()
+    }
+
+    fn unsaved_drafts(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.dirty_primitive_paths()
+            .filter(|path| docs.footprint_editors.contains_key(path))
+            .collect()
+    }
+
+    fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
+        UnsavedDocuments::default()
+    }
+
+    fn close_tab(
+        &self,
+        _app: &mut Signex,
+        _idx: usize,
+        _park_dirty: bool,
+        _keep_session: bool,
+    ) -> Option<Task<Message>> {
+        None
+    }
+
+    fn release_closing_tab(&self, app: &mut Signex, _idx: usize, tab: &TabKind, park_dirty: bool) {
+        if let Some(footprint) = tab.as_footprint_editor() {
+            release_editor(app, footprint, park_dirty);
+        }
+    }
+
+    fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
+        app.keep_owed_cascade(path);
+        app.document_state.footprint_editors.remove(path);
+        close_draft_tab(app, path, |tab| matches!(tab, TabKind::FootprintEditor(_)))
+    }
+}
+
+/// Drop the editor of the closing tab at `path`, unless the user asked to
+/// close a dirty one: that draft is parked with its dirty marker, so Save
+/// All can still write it. A dropped draft takes its marker with it: a stale
+/// mark with no editor behind it would make quit's Save All fail on a file
+/// nobody can save.
+fn release_editor(app: &mut Signex, path: &Path, park_dirty: bool) {
+    if park_dirty && app.document_state.is_document_dirty(path) {
+        return;
+    }
+    app.keep_owed_cascade(path);
+    app.document_state.symbol_editors.remove(path);
+    let pending = &mut app.library.pending_symbol_delete;
+    if pending.as_ref().is_some_and(|delete| delete.path == path) {
+        *pending = None;
+    }
+    app.document_state.footprint_editors.remove(path);
+    app.document_state.mark_document_clean(path);
+}
+
+/// Close the tab at `path` that `is_editor` accepts, so a discarded draft
+/// cannot linger as a clean-looking editor that a later edit would re-dirty
+/// and Ctrl+S would write. Such a tab can have `project_id: None` (a library
+/// nested under the project), so the project-close sweep by `project_id`
+/// would never reach it.
+fn close_draft_tab(
+    app: &mut Signex,
+    path: &Path,
+    is_editor: fn(&TabKind) -> bool,
+) -> Task<Message> {
+    let tab =
+        (app.document_state.tabs.iter()).position(|tab| tab.path == path && is_editor(&tab.kind));
+    match tab {
+        Some(idx) => app.close_tab_now(idx),
+        None => Task::none(),
     }
 }

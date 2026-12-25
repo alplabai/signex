@@ -6,7 +6,7 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::OpenDocumentKind;
-use crate::app::document::DocumentKey;
+use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{begin_sheet_path_save, save_sheet_and_project};
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -52,5 +52,39 @@ impl OpenDocumentKind for SheetKind {
 
     fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
         docs.engines.keys().cloned().collect()
+    }
+
+    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
+        UnsavedDocuments::default()
+    }
+
+    fn close_tab(
+        &self,
+        _app: &mut Signex,
+        _idx: usize,
+        _park_dirty: bool,
+        _keep_session: bool,
+    ) -> Option<Task<Message>> {
+        None
+    }
+
+    /// Nothing: the shared close parks or drops the engine, by the dirty mark.
+    fn release_closing_tab(
+        &self,
+        _app: &mut Signex,
+        _idx: usize,
+        _tab: &TabKind,
+        _park_dirty: bool,
+    ) {
+    }
+
+    /// What was typed while the prompt was up goes with the edits.
+    fn discard(&self, app: &mut Signex, _path: &Path) -> Task<Message> {
+        app.drop_drafts_of_closed_sheets();
+        Task::none()
     }
 }
