@@ -85,6 +85,8 @@ pub struct GuiPeer {
     pub pid: u32,
     dir: PathBuf,
     boot_id: String,
+    /// The form of a request the app reads, by what its entry advertises.
+    form: RequestForm,
 }
 
 /// The project's canonical path, which names its entry and its holders.
@@ -173,6 +175,7 @@ fn lookup_in(dir: &Path, project: &Path) -> Result<Lookup, String> {
                 pid: entry.pid,
                 dir: dir.to_path_buf(),
                 boot_id: entry.boot_id,
+                form: RequestForm::for_app(entry.protocol.as_deref()),
             })
         }
         _ => Lookup::GuiNotListening {
@@ -281,6 +284,7 @@ pub(in crate::app::agent) fn hold_checked(
         pid: owner.pid,
         socket: String::new(),
         boot_id: owner.boot_id.clone(),
+        protocol: None,
     };
     let text = serde_json::to_string_pretty(&entry).map_err(|error| error.to_string())?;
     files::write_private(&entry_file, text.as_bytes())?;
@@ -309,7 +313,10 @@ impl GuiPeer {
     pub fn connect(&self) -> Result<Connection, String> {
         let token = read_token(&self.dir.join(format!("{}.token", self.boot_id)))?;
         let stream = open_stream(&endpoint_name(&self.dir, &self.boot_id))?;
-        Connection::new(stream, token)
+        Ok(Connection {
+            form: self.form,
+            ..Connection::new(stream, token)?
+        })
     }
 }
 
@@ -319,6 +326,7 @@ pub struct Connection {
     writer: Stream,
     replies: mpsc::Receiver<Result<String, String>>,
     token: String,
+    form: RequestForm,
     timeout: Duration,
     /// A request failed: see [`Connection::ask`].
     broken: bool,
@@ -342,6 +350,7 @@ impl Connection {
             writer: stream,
             replies,
             token,
+            form: RequestForm::Unversioned,
             timeout: REPLY_TIMEOUT,
             broken: false,
             identity: None,
@@ -385,7 +394,7 @@ impl Connection {
             );
         }
         let line = request_line(
-            RequestForm::Unversioned,
+            self.form,
             &self.token,
             id,
             operands,

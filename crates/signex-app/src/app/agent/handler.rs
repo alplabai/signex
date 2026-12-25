@@ -669,6 +669,20 @@ fn handle_agent_request(app: &mut Signex, call: AgentCall) -> Task<Message> {
         let (id, verdict, task, read) = app.agent_verdict(&call.input);
         (id, verdict, task, app.agent_peer(), read)
     });
+    // `hello` ran no command: no Command Log row and no journal line, only
+    // the Messages line every request leaves.
+    if id.as_deref() == Some(wire::HELLO) {
+        app.command_log_leave(ticket);
+        app.answer_agent(
+            id.as_deref(),
+            call.pid,
+            caught,
+            &before,
+            verdict,
+            &call.reply,
+        );
+        return task;
+    }
     let (status, reason, _) = &verdict;
     let (status, reason) = (*status, reason.clone());
     // A request turned away before its command was looked at is an access
@@ -838,6 +852,10 @@ fn agent_verdict(
         return (None, why, Task::none(), Some(request));
     }
     let id = request.id.clone();
+    if id == wire::HELLO {
+        let verdict = hello_verdict(&request);
+        return (Some(id), verdict, Task::none(), Some(request));
+    }
     // The app is modal while a branch switch's checkout runs (#3076):
     // every command is refused until it reports back.
     if let Some(branch) = app.checkout_branch() {
@@ -849,6 +867,16 @@ fn agent_verdict(
     let (verdict, task) = app.run_agent_command(&request);
     let task = Task::batch([task, identity]);
     (Some(id), verdict, task, Some(request))
+}
+
+/// The answer to `hello`: what this app speaks. It reads nothing of the app
+/// and is no catalog command.
+fn hello_verdict(request: &Request) -> Verdict {
+    if !request.operands.is_empty() {
+        return refused("`hello` takes no arguments");
+    }
+    let hello = wire::Hello::of(crate::about::VERSION);
+    (Status::Answered, None, Some(serde_json::json!(hello)))
 }
 
 fn note_agent_identity(app: &mut Signex, request: &Request) -> Task<Message> {

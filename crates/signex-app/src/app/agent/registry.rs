@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
+use signex_commands::agent::PROTOCOL;
 
 use super::files::{self, REGISTRY_DIR};
 use super::token::is_boot_id;
@@ -48,6 +49,11 @@ pub(super) struct Entry {
     /// run.
     pub(super) socket: String,
     pub(super) boot_id: String,
+    /// The version of the wire a running app speaks. `None` for an app from
+    /// before the versions and for a headless run. A reader that does not
+    /// know the key ignores it, so [`FORMAT`] stays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) protocol: Option<String>,
 }
 
 /// This app run, as the entries name it.
@@ -129,6 +135,7 @@ pub(super) fn sync(dir: &Path, owner: &Owner, projects: &[PathBuf]) -> Result<()
             pid: owner.pid,
             socket: owner.endpoint.clone(),
             boot_id: owner.boot_id.clone(),
+            protocol: Some(PROTOCOL.to_string()),
         };
         if existing.as_ref() == Some(&entry) {
             // Already written: a retry does not rewrite it.
@@ -765,6 +772,7 @@ mod tests {
                 pid: 41,
                 socket: "/run/bb.sock".into(),
                 boot_id: "bb".into(),
+                protocol: Some("signex-agent/1".into()),
             }
         );
         // The name holds a digest, not the path.
@@ -878,6 +886,7 @@ mod tests {
             pid: 1,
             socket: planted.endpoint.clone(),
             boot_id: planted.boot_id.clone(),
+            protocol: None,
         };
         assert!(!entry_is_live(dir.path(), &planted_entry), "another socket");
         let live_entry = Entry {
@@ -962,6 +971,7 @@ mod tests {
         let old = r#"{"format":1,"project":"/p","pid":7,"socket":"/s","boot_id":"bb"}"#;
         let entry: Entry = serde_json::from_str(old).unwrap();
         assert_eq!(entry.kind, Kind::Gui);
+        assert_eq!(entry.protocol, None, "nor did it name a wire version");
         let written = serde_json::to_value(&entry).unwrap();
         assert_eq!(written["kind"], "gui");
         let headless = Entry {
@@ -984,6 +994,7 @@ mod tests {
             pid,
             socket: String::new(),
             boot_id: CC.into(),
+            protocol: None,
         };
         let path = registry.join(entry_file_name(&canonical));
         std::fs::write(&path, serde_json::to_string(&entry).unwrap()).unwrap();
@@ -1349,6 +1360,7 @@ mod tests {
             pid,
             socket: "s".into(),
             boot_id: boot.into(),
+            protocol: None,
         };
         let live = |_: &Entry| true;
         let gone = |_: &Entry| false;

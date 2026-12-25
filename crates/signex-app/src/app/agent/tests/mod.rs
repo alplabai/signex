@@ -21,6 +21,7 @@ mod deferred;
 mod extension_read;
 mod footprint_gate;
 mod footprint_project;
+mod hello;
 #[cfg(unix)]
 mod hold;
 mod journal;
