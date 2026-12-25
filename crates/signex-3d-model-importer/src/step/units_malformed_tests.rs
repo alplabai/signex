@@ -89,6 +89,21 @@ fn a_conversion_whose_value_cannot_be_read_is_refused() {
     }
 }
 
+/// S1: a conversion whose only length sign is its measure (`NAMED_UNIT(*)`
+/// gives no dimensions, there is no `LENGTH_UNIT` record) and whose base
+/// unit is missing.
+#[test]
+fn a_conversion_known_as_a_length_by_its_measure_alone_is_refused() {
+    let inch = "#1001 = ( CONVERSION_BASED_UNIT('INCH',#1006) NAMED_UNIT(*) );\n";
+    let typed = "#1006 = MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#1005);\n";
+    for measure in [MEASURE_1006, typed] {
+        let file = replaced(&box_file(INCH), INCH_1001, inch);
+        let file = replaced(&file, BASE_1005, "");
+        let src = replaced(&file, MEASURE_1006, measure);
+        assert_unknown_unit(&src, "INCH", measure);
+    }
+}
+
 /// A plane angle conversion (a degree) beside the length unit is not a
 /// length unit, whether its measure is there or not.
 #[test]
@@ -125,17 +140,29 @@ fn mm_box_listing(listed: &str, entities: &str) -> String {
 /// and the other ignored, in either order.
 #[test]
 fn a_context_listing_two_length_units_is_refused() {
-    for (listed, names) in [
+    // Just outside the factor tolerance: 1.0001 mm is not the millimetre.
+    let outside = "#1100 = ( CONVERSION_BASED_UNIT('MILLIMETRE',#1101) LENGTH_UNIT() \
+                   NAMED_UNIT(#1102) );\n\
+                   #1101 = LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.0001),#1001);\n\
+                   #1102 = DIMENSIONAL_EXPONENTS(1.,0.,0.,0.,0.,0.,0.);\n";
+    for (listed, units, names) in [
         (
             "GLOBAL_UNIT_ASSIGNED_CONTEXT((#1001,#1100,#1002,#1003))",
+            INCH_1100,
             "millimetre and INCH",
         ),
         (
             "GLOBAL_UNIT_ASSIGNED_CONTEXT((#1100,#1001,#1002,#1003))",
+            INCH_1100,
             "INCH and millimetre",
         ),
+        (
+            "GLOBAL_UNIT_ASSIGNED_CONTEXT((#1001,#1100,#1002,#1003))",
+            outside,
+            "millimetre and MILLIMETRE",
+        ),
     ] {
-        assert_unknown_unit(&mm_box_listing(listed, INCH_1100), names, listed);
+        assert_unknown_unit(&mm_box_listing(listed, units), names, names);
     }
 }
 
