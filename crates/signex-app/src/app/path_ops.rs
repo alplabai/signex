@@ -434,14 +434,21 @@ pub struct FileRenameRequest {
     /// The project that owns the file, by id: its index can shift meanwhile.
     pub owner: Option<ProjectId>,
     pub kind: FileRenameKind,
+    /// Who asked for it: the commits it triggers go as that subject.
+    pub asked_by: signex_commands::admission::Subject,
 }
 
 /// Why the disk move did not happen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RenameIoError {
     TargetExists,
-    /// The OS error text of `fs::rename`, or of the worker that ran it.
+    /// Why the store, or the worker that asked it, did not do it.
     Os(String),
+    /// The file is itself a link: the link is kept as it is.
+    Linked,
+    /// This file is not what its open document was read from or last saved
+    /// as; nothing was changed.
+    ChangedOutside(PathBuf),
     /// The file moved but the saved `.snxprj` could not be updated to follow,
     /// so the worker moved the file back (#1821). `moved_back` is that
     /// attempt's result: when it failed the file is still at the new name.
@@ -449,6 +456,24 @@ pub enum RenameIoError {
         reason: String,
         moved_back: Result<(), String>,
     },
+}
+
+impl std::fmt::Display for RenameIoError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::TargetExists => f.write_str("a file with that name already exists"),
+            Self::Os(why) => f.write_str(why),
+            Self::Linked => {
+                f.write_str("the file is a link to another file, and a link is kept as it is")
+            }
+            Self::ChangedOutside(path) => write!(
+                f,
+                "{} was changed by another program since it was read; reload it, then try again",
+                leaf(path)
+            ),
+            Self::ProjectNotPatched { reason, .. } => f.write_str(reason),
+        }
+    }
 }
 
 /// Parent sheets read for the reference rewrite, keyed by their path.
@@ -606,6 +631,7 @@ pub struct DeleteDone {
 /// runtime, for unit tests of flows whose result lands on a worker (#859).
 #[cfg(test)]
 pub(crate) fn settle(app: &mut crate::app::Signex, message: crate::app::Message) {
+    crate::test_adapter::saves_to_disk(app);
     let task = app.update(message);
     settle_task(app, task);
 }

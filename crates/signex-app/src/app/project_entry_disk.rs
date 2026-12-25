@@ -66,20 +66,6 @@ pub(crate) fn repoint_entries(
     changed
 }
 
-/// Re-point the saved project's entries for `from` at `new_name`. The file is
-/// parsed first, so an unreadable project is reported (`Unreadable`) and never
-/// overwritten; only a failed write is an error.
-pub(crate) fn retarget_sheet_entry(
-    project_file: &Path,
-    from: &Path,
-    new_name: &str,
-    fold: CaseFold,
-) -> Result<EntryPatch, ProjectError> {
-    patch_on_disk(project_file, |data, dir| {
-        repoint_entries(data, dir, from, new_name, fold)
-    })
-}
-
 /// List the sheet `entry` (relative to the project folder) in the saved
 /// project, leaving everything else as the user last saved it. A sheet the
 /// saved project already lists is not listed twice (`NotListed`).

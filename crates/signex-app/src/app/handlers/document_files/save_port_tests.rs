@@ -14,8 +14,8 @@ use std::sync::{Arc, Mutex};
 
 use iced::Task;
 use signex_io::{
-    ChangeOutcome, DocumentStore, DocumentWrite, EffectScope, Made, OriginClass, ReadOutcome,
-    Reply, StoreCapabilities, StoreKey, WriteOutcome,
+    ChangeOutcome, DocumentStore, DocumentWrite, EffectScope, Made, OperationOutcome, OriginClass,
+    ReadOutcome, Reply, RetargetEntry, StoreCapabilities, StoreKey, WriteOutcome,
 };
 use signex_io_native::{
     NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink, NativeRoots,
@@ -88,6 +88,15 @@ impl DocumentStore for Watched {
 
     fn take_back(&self, scope: &EffectScope, made: Made, reply: Reply<ChangeOutcome>) {
         self.inner.take_back(scope, made, reply);
+    }
+
+    fn retarget_entry(
+        &self,
+        scope: &EffectScope,
+        retarget: RetargetEntry,
+        reply: Reply<OperationOutcome>,
+    ) {
+        self.inner.retarget_entry(scope, retarget, reply);
     }
 }
 
@@ -612,19 +621,14 @@ fn a_sheet_rename_during_a_store_save_waits_for_it() {
     s.watch.held.store(true, Ordering::SeqCst);
     let save = ctrl_s(&mut s.app);
     let saving = std::thread::spawn(move || crate::persist::run_task::outputs(save));
-    let barrier = s.app.document_state.document_saves.barrier();
-    let watch = Arc::clone(&s.watch);
-    let releaser = std::thread::spawn(move || {
-        let waited = std::panic::catch_unwind(|| barrier.until_waiting(1)).is_ok();
-        watch.held.store(false, Ordering::SeqCst);
-        waited
-    });
     let renamed = s.dir.path().join("b.snxsch");
     let rename = rename(&mut s.app, &s.sheet, "b.snxsch", false);
     settle(&mut s.app, rename);
-    assert!(releaser.join().expect("the releaser"), "the rename waited");
+    assert!(s.sheet.exists() && !renamed.exists(), "the rename waits");
+    s.watch.held.store(false, Ordering::SeqCst);
     for message in saving.join().expect("the save") {
-        let _ = s.app.update(message);
+        let task = s.app.update(message);
+        settle(&mut s.app, task);
     }
 
     assert!(
@@ -677,21 +681,17 @@ fn a_save_queued_before_a_rename_lands_before_the_rename() {
     let queued = ctrl_s(&mut s.app);
     let renamed = s.dir.path().join("b.snxsch");
     let renaming = rename(&mut s.app, &s.sheet, "b.snxsch", false);
-    let renaming = std::thread::spawn(move || crate::persist::run_task::outputs(renaming));
+    settle(&mut s.app, renaming);
     s.watch.held.store(false, Ordering::SeqCst);
     let mut next = vec![queued];
     for message in crate::persist::run_task::outputs(first) {
         next.push(s.app.update(message));
     }
     assert!(
-        !renaming.is_finished(),
+        !s.app.held_path_ops.is_empty(),
         "the rename waits for the queued save"
     );
     settle(&mut s.app, Task::batch(next));
-    for message in renaming.join().expect("the rename") {
-        let task = s.app.update(message);
-        settle(&mut s.app, task);
-    }
 
     assert_eq!(s.writes(), 2, "both saves wrote");
     assert_eq!(std::fs::read(&renamed).expect("the renamed file"), last);
@@ -853,4 +853,18 @@ fn a_folder_rename_during_a_store_save_is_refused() {
     assert!(folder.exists(), "the folder stays");
     assert!(!s.dir.path().join("Bar").exists());
     assert!(!s.is_dirty(), "the save landed");
+}
+
+/// A project folder that is not bound renames nothing, as it saves nothing,
+/// and the dialog says why (#4025).
+#[test]
+fn a_sheet_of_an_unbound_project_folder_is_not_renamed() {
+    let mut s = unbound_scene();
+    let renaming = rename(&mut s.app, &s.sheet, "b.snxsch", false);
+    settle(&mut s.app, renaming);
+
+    let dialog = s.app.ui_state.rename_dialog.as_ref();
+    let said = dialog.and_then(|d| d.error.clone()).unwrap_or_default();
+    assert!(said.contains("is not bound for writing"), "{said}");
+    assert!(s.sheet.exists(), "nothing moved");
 }

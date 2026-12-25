@@ -919,6 +919,8 @@ fn renaming_a_closed_sheet_mid_flight_refuses_the_replace() {
         name_clash: None,
         placing_known: true,
     }));
+
+    crate::test_adapter::saves_to_disk(&mut app);
     let before = app.document_state.documents_epoch;
     let rename = app.update(crate::app::Message::Rename(crate::app::RenameMsg::Submit));
     assert_ne!(

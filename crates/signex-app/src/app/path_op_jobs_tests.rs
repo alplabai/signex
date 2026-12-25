@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use signex_types::project::{ProjectData, ProjectError, SavedProjectFile};
 
-use super::{DeleteJob, LibraryRenameJob, LibraryRollbackJob, RenameJob, move_via_temp_name_with};
+use super::{DeleteJob, LibraryRenameJob, LibraryRollbackJob, move_via_temp_name_with};
 use crate::app::path_ops::{DeleteIo, LibraryRenameIo, RenameIoError};
 use crate::app::project_entry_disk::EntryPatch;
 use crate::io_ports::LocalSavedProject;
@@ -40,32 +40,6 @@ fn finish_after_the_write_in_flight<T: Send + 'static>(
         .expect("the job finishes once the write is dropped");
     worker.join().expect("the worker thread");
     done
-}
-
-#[test]
-fn a_rename_job_moves_nothing_until_the_write_in_flight_is_dropped() {
-    let dir = tempfile::tempdir().unwrap();
-    let (from, to) = (
-        dir.path().join("Power.snxsch"),
-        dir.path().join("PSU.snxsch"),
-    );
-    std::fs::write(&from, b"x").unwrap();
-    let mut saves = DocumentSaves::default();
-    let job = RenameJob {
-        from: from.clone(),
-        to: to.clone(),
-        saves: saves.barrier(),
-        parents_to_read: Vec::new(),
-        project: None,
-        rewrites: Vec::new(),
-        parent_candidates: Vec::new(),
-        fold: Default::default(),
-    };
-
-    let (result, _, _) = finish_after_the_write_in_flight(&mut saves, &from, move || job.run());
-
-    assert!(matches!(result, Ok(EntryPatch::NotListed)));
-    assert!(to.exists() && !from.exists());
 }
 
 #[test]

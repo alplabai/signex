@@ -58,38 +58,6 @@ pub(crate) struct Renamed<'a> {
     pub fold: CaseFold,
 }
 
-/// Re-point the references of every candidate parent, one read and one write
-/// per parent. `rewrites` are the planned string-level changes; a candidate is
-/// also scanned for saved entries that resolve to the renamed file.
-pub(crate) fn patch_parents(
-    candidates: &[PathBuf],
-    rewrites: &[ReferenceRewrite],
-    renamed: &Renamed<'_>,
-) -> ParentDiskOutcomes {
-    candidates
-        .iter()
-        .map(|parent| {
-            let planned: Vec<&ReferenceRewrite> =
-                rewrites.iter().filter(|r| &r.parent == parent).collect();
-            (parent.clone(), patch_parent(parent, &planned, renamed))
-        })
-        .collect()
-}
-
-fn patch_parent(parent: &Path, planned: &[&ReferenceRewrite], renamed: &Renamed<'_>) -> ParentDisk {
-    let text = match std::fs::read_to_string(parent) {
-        Ok(text) => text,
-        Err(e) => return ParentDisk::Unchecked(format!("could not be read: {e}")),
-    };
-    let patch = repoint_parent(parent, &text, planned, renamed);
-    if let ParentDisk::Written(bytes, _) = &patch
-        && let Err(e) = signex_types::atomic_io::atomic_write_existing_dir(parent, bytes)
-    {
-        return ParentDisk::Skipped(format!("could not be written: {e}"));
-    }
-    patch
-}
-
 /// What re-pointing makes of the saved parent `text`, read from `parent`:
 /// pure, so whoever holds the file writes the bytes of a `Written`.
 pub(crate) fn repoint_parent(
@@ -140,9 +108,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn written_holds_the_exact_bytes_on_disk() {
-        let dir = tempfile::tempdir().unwrap();
-        let parent = dir.path().join("Root.snxsch");
+    fn a_parent_naming_the_old_file_is_repointed() {
+        let parent = Path::new("/p/Root.snxsch");
         let child = |name: &str| signex_types::schematic::ChildSheet {
             uuid: uuid::Uuid::now_v7(),
             name: name.to_string(),
@@ -165,19 +132,19 @@ mod tests {
         let text = signex_types::format::SnxSchematic::new(sheet)
             .write_string()
             .unwrap();
-        std::fs::write(&parent, text).unwrap();
+
         let renamed = Renamed {
-            old: &dir.path().join("a.snxsch"),
+            old: Path::new("/p/a.snxsch"),
             new_name: "b.snxsch",
             fold: CaseFold::PRESERVE,
         };
 
-        let out = patch_parents(std::slice::from_ref(&parent), &[], &renamed);
+        let out = repoint_parent(parent, &text, &[], &renamed);
 
-        let ParentDisk::Written(bytes, _) = &out[&parent] else {
+        let ParentDisk::Written(bytes, read) = &out else {
             panic!("{out:?}");
         };
-        assert_eq!(**bytes, std::fs::read(&parent).unwrap());
+        assert_eq!(*read, ContentHash::of(text.as_bytes()));
         assert!(String::from_utf8_lossy(bytes).contains("b.snxsch"));
     }
 }

@@ -212,6 +212,7 @@ enum Seen {
     Journaled(signex_io::JournalOutcome),
     JournalRead(signex_io::JournalReadOutcome),
     Version(signex_vcs::VersionReadOutcome),
+    PathOperation(signex_io::OperationOutcome),
     Lost,
 }
 
@@ -278,6 +279,7 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             Ok(EffectResult::JournalAppended(outcome)) => Seen::Journaled(outcome),
             Ok(EffectResult::JournalRead(outcome)) => Seen::JournalRead(outcome),
             Ok(EffectResult::VersionRead(outcome)) => Seen::Version(outcome),
+            Ok(EffectResult::PathOperation(outcome)) => Seen::PathOperation(outcome),
             Err(Lost) => Seen::Lost,
         };
         sink.lock().expect("seen lock").push(seen);

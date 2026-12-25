@@ -9,13 +9,13 @@ use std::path::Path;
 mod delete;
 mod library_rename;
 mod move_file;
-mod rename;
+mod retarget;
 
 pub use delete::DeleteJob;
 pub use library_rename::{LibraryRenameJob, LibraryRollbackJob};
 #[cfg(test)]
 use move_file::move_via_temp_name_with;
-pub use rename::{ProjectEntryPatch, RenameJob, RenameJobDone};
+pub(crate) use retarget::{RetargetJob, Retargeted};
 
 /// Runs a blocking job on tokio's blocking pool. A worker that panicked or was
 /// cancelled comes back as text so the completion can report it.

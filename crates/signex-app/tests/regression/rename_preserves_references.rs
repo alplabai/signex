@@ -530,6 +530,7 @@ fn opening_an_unopened_rewrite_parent_during_the_rename_is_refused() {
         name_clash: None,
         placing_known: true,
     }));
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     let rename = f.app.update(Message::Rename(RenameMsg::Submit));
 
     let open = f

@@ -816,6 +816,7 @@ fn renaming_a_closed_sheet_carries_its_earlier_run_copy() {
     let recovery = set_recovery(&mut fx, root.path());
     let closed = fx.folder.join("closed.snxsch");
     std::fs::write(&closed, b"sheet").expect("closed sheet");
+    crate::test_adapter::saves_to_disk(&mut fx.app);
     crate::autosave::sidecar::write(&recovery, &closed, b"crash edits").expect("copy");
 
     fx.app.ui_state.rename_dialog = Some(Box::new(crate::app::RenameDialogState {

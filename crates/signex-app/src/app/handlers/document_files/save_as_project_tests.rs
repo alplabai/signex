@@ -351,6 +351,7 @@ fn completion(
         result,
         plan: Default::default(),
         parent_disk: Default::default(),
+        asked_by: fx.app.window_subject(),
     }
 }
 
@@ -438,9 +439,12 @@ fn a_case_variant_of_the_project_folder_is_still_inside_it() {
         crate::app::state::scope::CaseFold::from_probe(true);
     let shouted = PathBuf::from(dir.path().to_string_lossy().to_uppercase()).join("new.snxsch");
 
-    let task = fx
-        .app
-        .follow_save_as_in_project(Some(project_id(&fx)), &fx.top.clone(), &shouted);
+    let task = fx.app.follow_save_as_in_project(
+        Some(project_id(&fx)),
+        &fx.top.clone(),
+        &shouted,
+        fx.app.window_subject(),
+    );
     settle_task(&mut fx.app, task);
 
     assert_eq!(
@@ -455,9 +459,12 @@ fn a_target_the_project_already_lists_is_not_re_pointed() {
     let mut fx = fixture(dir.path());
     let project_bytes = std::fs::read(&fx.project).unwrap();
 
-    let task =
-        fx.app
-            .follow_save_as_in_project(Some(project_id(&fx)), &fx.top.clone(), &fx.child.clone());
+    let task = fx.app.follow_save_as_in_project(
+        Some(project_id(&fx)),
+        &fx.top.clone(),
+        &fx.child.clone(),
+        fx.app.window_subject(),
+    );
     settle_task(&mut fx.app, task);
 
     assert_eq!(std::fs::read(&fx.project).unwrap(), project_bytes);

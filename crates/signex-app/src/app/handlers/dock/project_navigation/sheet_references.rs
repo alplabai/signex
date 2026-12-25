@@ -15,6 +15,7 @@ use crate::app::parent_reference_disk::{ParentDisk, ParentDiskOutcomes};
 use crate::app::project_sheets::{assemble_project_sheets, project_root_sheet_path};
 use crate::app::state::library_entry::with_new_leaf;
 use crate::app::state::scope::path_key_with;
+use signex_commands::admission::Subject;
 
 pub(super) use crate::app::path_ops::{ParentSheets, ReferencePlan, ReferenceRewrite};
 
@@ -152,8 +153,13 @@ impl Signex {
 
     /// Commit every parent the disk job rewrote to the project's git history,
     /// as the project file's own patch is.
-    pub(crate) fn commit_written_parents(&mut self, disk: &ParentDiskOutcomes, message: &str) {
-        commit_written_parents(self, disk, message)
+    pub(crate) fn commit_written_parents(
+        &mut self,
+        disk: &ParentDiskOutcomes,
+        message: &str,
+        asked_by: &Subject,
+    ) {
+        commit_written_parents(self, disk, message, asked_by)
     }
 
     /// The parents a plan will rewrite that no engine holds open: the rename
@@ -422,7 +428,12 @@ fn disk_parent_candidates(
     candidates
 }
 
-fn commit_written_parents(app: &mut Signex, disk: &ParentDiskOutcomes, message: &str) {
+fn commit_written_parents(
+    app: &mut Signex,
+    disk: &ParentDiskOutcomes,
+    message: &str,
+    asked_by: &Subject,
+) {
     let mut written: Vec<_> = disk
         .iter()
         .filter_map(|(path, outcome)| match outcome {
@@ -443,7 +454,7 @@ fn commit_written_parents(app: &mut Signex, disk: &ParentDiskOutcomes, message: 
             crate::app::state::CommitBytes {
                 bytes,
                 sequence: 0,
-                asked_by: None,
+                asked_by: Some(asked_by.clone()),
             },
         );
     }

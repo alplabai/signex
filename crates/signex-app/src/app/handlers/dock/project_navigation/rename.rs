@@ -6,7 +6,7 @@
 //! `pending_path_ops`, which refuses saves, opens and second moves of it.
 
 use super::*;
-use crate::app::state::scope::CaseFold;
+
 use signex_i18n::RenderTranslatable;
 
 impl Signex {
@@ -303,7 +303,7 @@ impl Signex {
         new_name: String,
         kind: crate::app::path_ops::FileRenameKind,
     ) -> iced::Task<Message> {
-        start_file_rename(self, state, new_path, new_name, kind)
+        super::rename_start::start_file_rename(self, state, new_path, new_name, kind)
     }
 
     /// A file at or under `target` whose recovery check has not reported:
@@ -485,109 +485,6 @@ fn refuse_rename_overlap(
     app.refuse_start_while_path_op(from, "renamed")
         .and_then(|()| app.refuse_start_while_path_op(to, "renamed"))
         .map_err(|e| e.to_string())
-}
-
-fn start_file_rename(
-    app: &mut Signex,
-    state: &crate::app::RenameDialogState,
-    new_path: std::path::PathBuf,
-    new_name: String,
-    kind: crate::app::path_ops::FileRenameKind,
-) -> iced::Task<Message> {
-    use crate::app::path_ops::{FileRenameDone, FileRenameRequest, PathOpKind, RenameIoError};
-    let owner = app
-        .document_state
-        .projects
-        .get(state.tree_path.first().copied().unwrap_or(usize::MAX))
-        .map(|p| p.id);
-    let fold = owner.map_or_else(CaseFold::host_default, |id| {
-        app.document_state.fold_for_project(id)
-    });
-    let from = state.target_path.clone();
-    // A board already open at the new name, though its file is not on
-    // disk (an unsaved board): refused while nothing has moved (#2971).
-    if app.document_state.pcb_path_clash(&from, &new_path) {
-        app.set_rename_error("A board with that name is already open.");
-        return iced::Task::none();
-    }
-    let crate::app::path_ops::FileRenameKind::Document(plan) = &kind;
-    let parents_to_read = app.unopened_rewrite_parents(plan);
-    // The worker also re-points the owning project's saved `.snxprj`
-    // entry (#1821), a read-modify-write like the library rename's: a
-    // project save in flight would land afterwards and put the old name
-    // back, so refuse before anything moves.
-    let project_file =
-        owner.and_then(|id| app.document_state.project_by_id(id).map(|p| p.path.clone()));
-    if let Some(project_file) = &project_file {
-        if let Err(refusal) = app
-            .refuse_start_while_path_op(project_file, "renamed")
-            .map_err(|e| e.to_string())
-        {
-            app.set_rename_error(&refusal);
-            return iced::Task::none();
-        }
-        if app.document_state.document_saves.is_saving(project_file) {
-            app.refuse_rename_while_project_saving();
-            return iced::Task::none();
-        }
-    }
-    // The unopened parents the worker reads, and the project file it
-    // rewrites, are registered too, so opening or saving one meanwhile is
-    // refused instead of being replaced by (or replacing) the rewrite.
-    // Parents are rewritten on disk too (#1849), open or not, and a saved
-    // reference may exist only on disk, so every candidate page is
-    // guarded and scanned.
-    let parent_candidates = app.disk_parent_candidates(owner, plan, &from);
-    let mut dependents = parent_candidates.clone();
-    dependents.extend(project_file.iter().cloned());
-    let id = app.document_state.pending_path_ops.begin_with_dependents(
-        PathOpKind::Rename,
-        vec![from.clone(), new_path.clone()],
-        dependents,
-        fold,
-    );
-    // A background read of the old file (project Replace) is out of date.
-    app.document_state.note_documents_changed();
-    let job = crate::app::path_op_jobs::RenameJob {
-        from: from.clone(),
-        to: new_path.clone(),
-        saves: app.document_state.document_saves.barrier(),
-        parents_to_read,
-        rewrites: plan.rewrites.clone(),
-        parent_candidates,
-        fold,
-        project: project_file.map(|project_file| crate::app::path_op_jobs::ProjectEntryPatch {
-            project_file,
-            new_name: new_name.clone(),
-            fold,
-        }),
-    };
-    let request = FileRenameRequest {
-        id,
-        from,
-        to: new_path,
-        new_name,
-        owner,
-        kind,
-    };
-    iced::Task::perform(
-        crate::app::path_op_jobs::run_blocking(move || job.run()),
-        move |joined| {
-            let (result, parents, parent_disk) = joined.unwrap_or_else(|e| {
-                (
-                    Err(RenameIoError::Os(e)),
-                    Default::default(),
-                    Default::default(),
-                )
-            });
-            Message::Rename(RenameMsg::FileRenamed(Box::new(FileRenameDone {
-                request,
-                result,
-                parents,
-                parent_disk,
-            })))
-        },
-    )
 }
 
 fn recovery_check_under(app: &Signex, target: &std::path::Path) -> Option<std::path::PathBuf> {

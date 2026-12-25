@@ -175,7 +175,6 @@ fn renaming_a_sheet_waits_for_its_in_flight_save_and_does_not_resurrect_the_old_
     let (mut app, entered, proceed) = app_with_gated_sheet(tmp.path(), &old);
 
     let driver = start_gated_save(&mut app, &entered);
-    let releaser = release_once_waiting(&app, proceed);
     app.ui_state.rename_dialog = Some(Box::new(RenameDialogState {
         project_id: None,
         target_path: old.clone(),
@@ -189,11 +188,12 @@ fn renaming_a_sheet_waits_for_its_in_flight_save_and_does_not_resurrect_the_old_
     }));
     crate::settle_support::settle(&mut app, Message::Rename(RenameMsg::Submit));
     assert!(
-        releaser.join().unwrap(),
+        old.exists() && !new.exists(),
         "the rename never waited for the in-flight save"
     );
+    proceed.send(()).unwrap();
     for message in driver.join().unwrap() {
-        let _ = app.update(message);
+        crate::settle_support::send(&mut app, message);
     }
 
     assert!(!old.exists(), "the in-flight write recreated the old name");

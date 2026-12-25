@@ -207,7 +207,12 @@ pub(crate) struct StoreFiles {
 }
 
 impl StoreFiles {
-    fn under(save: StoreSave, folder: PathBuf) -> Self {
+    /// The folder everything it does lies below.
+    pub(super) fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    pub(super) fn under(save: StoreSave, folder: PathBuf) -> Self {
         Self {
             ports: save.ports,
             admitted: save.admitted,
@@ -400,7 +405,7 @@ impl StoreFiles {
             .is_ok_and(|found| found.as_deref() == Some(bytes))
     }
 
-    fn ask(&self, effect: Effect) -> Result<EffectResult, String> {
+    pub(super) fn ask(&self, effect: Effect) -> Result<EffectResult, String> {
         let issued = effect
             .issue(&self.admitted)
             .map_err(|refused| format!("it was not issued: {refused}"))?;
@@ -408,13 +413,13 @@ impl StoreFiles {
     }
 }
 
-const OTHER_ANSWER: &str = "the store answered something else";
+pub(super) const OTHER_ANSWER: &str = "the store answered something else";
 
-fn key_of(path: &Path) -> Result<StoreKey, String> {
+pub(crate) fn key_of(path: &Path) -> Result<StoreKey, String> {
     folder_key(path).ok_or_else(|| format!("{} cannot be named as a store key", path.display()))
 }
 
-fn words(failure: &Failure) -> String {
+pub(crate) fn words(failure: &Failure) -> String {
     crate::app::store_failure::failure_text(
         failure,
         "the folder it was admitted for",

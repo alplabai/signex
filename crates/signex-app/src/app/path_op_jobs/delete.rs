@@ -64,7 +64,7 @@ impl DeleteJob {
     /// be written deletes nothing, and a file that cannot be deleted gets its
     /// entry back, so disk never holds a project naming a deleted file nor an
     /// orphaned file the project forgot.
-    fn delete_and_drop_entry(&self) -> (DeleteIo, EntryPatch) {
+    pub(super) fn delete_and_drop_entry(&self) -> (DeleteIo, EntryPatch) {
         let original = self
             .project
             .as_ref()

@@ -219,6 +219,20 @@ impl PortSet {
         }
     }
 
+    /// The set with its document store handed to `wrap`, for the test
+    /// adapter, which records the writes and leaves the rest to it.
+    #[cfg(any(test, feature = "__internal_tests"))]
+    #[must_use]
+    pub(crate) fn wrap_document_store(
+        self,
+        wrap: impl FnOnce(Box<dyn DocumentStore>) -> Box<dyn DocumentStore>,
+    ) -> Self {
+        Self {
+            document_store: self.document_store.map(wrap),
+            ..self
+        }
+    }
+
     /// The optional `ArtifactSink` (ADR-0006, port table: "Required: no").
     #[must_use]
     pub fn with_artifact_sink(self, sink: Box<dyn ArtifactSink>) -> Self {

@@ -484,6 +484,7 @@ fn a_project_closed_during_the_rename_leaves_open_parents_matching_disk() {
         name_clash: None,
         placing_known: true,
     }));
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     let task = f.app.update(Message::Rename(RenameMsg::Submit));
     f.app.document_state.projects.clear();
     settle_task(&mut f.app, task);
@@ -541,6 +542,7 @@ fn rename_task(f: &mut Fixture, name: &str, buffer: &str) -> iced::Task<Message>
         name_clash: None,
         placing_known: true,
     }));
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     f.app.update(Message::Rename(RenameMsg::Submit))
 }
 

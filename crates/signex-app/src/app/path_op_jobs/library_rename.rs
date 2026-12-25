@@ -25,9 +25,7 @@ impl LibraryRenameJob {
         match move_file(&self.old, &self.new) {
             Err(RenameIoError::TargetExists) => return LibraryRenameIo::TargetExists,
             Err(RenameIoError::Os(e)) => return LibraryRenameIo::NotRenamed(e),
-            Err(RenameIoError::ProjectNotPatched { reason, .. }) => {
-                return LibraryRenameIo::NotRenamed(reason);
-            }
+            Err(other) => return LibraryRenameIo::NotRenamed(other.to_string()),
             Ok(()) => {}
         }
         let new_name = self.new.file_name().unwrap_or_default();

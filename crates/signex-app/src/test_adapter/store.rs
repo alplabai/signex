@@ -11,8 +11,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use signex_io::{
-    BindEpoch, BindOutcome, DocumentStore, DocumentWrite, EffectScope, Failure, ReadOutcome, Reply,
-    StoreCapabilities, StoreKey, StoreRoots, VersionToken, WriteOutcome,
+    BindEpoch, BindOutcome, DocumentStore, DocumentWrite, EffectScope, Failure, OperationOutcome,
+    ReadOutcome, Reply, RetargetEntry, StoreCapabilities, StoreKey, StoreRoots, VersionToken,
+    WriteOutcome,
 };
 
 use crate::app::{ProjectId, Signex, TabKind};
@@ -34,7 +35,7 @@ pub fn write_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// `app` has open. A document opened later is bound as in the app.
 pub fn record_saves(app: &mut Signex, writes: Arc<dyn DocumentWrites>) {
     let ports = native_ports()
-        .with_document_store(Box::new(RecordingStore::new(writes)))
+        .wrap_document_store(|native| Box::new(RecordingStore::new(writes, native)))
         .wrap_store_roots(|native| {
             Box::new(AnyRoots {
                 native,
@@ -116,13 +117,16 @@ struct Kept {
 struct RecordingStore {
     writes: Arc<dyn DocumentWrites>,
     kept: Mutex<HashMap<PathBuf, Kept>>,
+    /// Runs the path operations, on what is on the disk.
+    native: Box<dyn DocumentStore>,
 }
 
 impl RecordingStore {
-    fn new(writes: Arc<dyn DocumentWrites>) -> Self {
+    fn new(writes: Arc<dyn DocumentWrites>, native: Box<dyn DocumentStore>) -> Self {
         Self {
             writes,
             kept: Mutex::default(),
+            native,
         }
     }
 
@@ -169,6 +173,15 @@ impl DocumentStore for RecordingStore {
     fn read(&self, _scope: &EffectScope, key: StoreKey, reply: Reply<ReadOutcome>) {
         let bytes = self.bytes_at(&path_of(&key));
         reply.send(bytes.and_then(|bytes| bytes.ok_or(Failure::NotFound)));
+    }
+
+    fn retarget_entry(
+        &self,
+        scope: &EffectScope,
+        retarget: RetargetEntry,
+        reply: Reply<OperationOutcome>,
+    ) {
+        self.native.retarget_entry(scope, retarget, reply);
     }
 }
 

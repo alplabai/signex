@@ -30,6 +30,10 @@ const ON_BODIES: &str = "app/project_bodies.rs";
 const ON_RENAME: &[(&str, &str)] = &[(RENAME, "handle_rename_submit")];
 const ON_REMOVE: &[(&str, &str)] = &[(REMOVE, "refuse_remove")];
 const ON_SAVE_AS: &[(&str, &str)] = &[(SAVE_AS, "follow_save_as_in_project")];
+const ON_RENAME_OR_SAVE_AS: &[(&str, &str)] = &[
+    (RENAME, "handle_rename_submit"),
+    (SAVE_AS, "follow_save_as_in_project"),
+];
 const ON_RECOVERY: &[(&str, &str)] = &[(RECOVERY, "held_projects_listing")];
 const OTHER_MAP: Writer = Exempt("a map of its own named `projects`, not the loaded projects");
 const SAVE: Writer = Exempt("part of Save, which the hook is never asked about");
@@ -112,16 +116,15 @@ const WRITERS: &[(&str, &str, Writer)] = &[
         ("app/handlers/document_files/project_store_save.rs", "begin_project_store_write", SAVE),
     ("app/handlers/document_files/store_create.rs", "list_sheet",
         Asked(&[(ADD, "handle_add_new_schematic_picked")])),
-    (SAVE_AS, "begin_project_entry_patch", Asked(ON_SAVE_AS)),
     (SAVE_AS, "repoint_in_memory", Asked(ON_SAVE_AS)),
     ("app/handlers/document_files/save.rs", "attach_library_for_path",
         Asked(&[("app/handlers/document_files/save.rs", "attach_library_for_path")])),
     ("app/handlers/erc/rules_edit.rs", "replace_rule_state_of",
         Asked(&[("app/handlers/erc/rules_edit.rs", "replace_rule_state_of")])),
     ("app/path_op_jobs/delete.rs", "drop_entry", Asked(ON_REMOVE)),
-    ("app/path_op_jobs/rename.rs", "move_and_patch", Asked(ON_RENAME)),
-    ("app/project_entry_disk.rs", "retarget_sheet_entry",
-        Exempt("the disk patch helpers themselves; their callers are listed")),
+    ("app/path_op_jobs/retarget.rs", "patched_entry", Asked(ON_RENAME_OR_SAVE_AS)),
+    ("app/core/ports/effect/mod.rs", "perform",
+        Exempt("hands the store the removal a listed job planned")),
     ("app/project_entry_disk.rs", "patch_entry",
         Exempt("the disk patch helpers themselves; their callers are listed")),
     (REOPEN, "finish_project_reopen", Asked(&[(REOPEN, "reopen_project")])),
@@ -187,7 +190,6 @@ const WRITE_SITES: &[&str] = &[
     "write_project(",
     "add_sheet_entry(",
     "remove_entry(",
-    "retarget_sheet_entry(",
     "repoint_entries(",
     // A saved project file written by a patcher of its own.
     "encode_project(",

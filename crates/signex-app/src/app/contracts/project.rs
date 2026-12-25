@@ -169,6 +169,9 @@ pub struct SaveAsProjectPatched {
     /// did to the saved parents (#1849).
     pub plan: crate::app::path_ops::ReferencePlan,
     pub parent_disk: crate::app::parent_reference_disk::ParentDiskOutcomes,
+    /// Who asked for the Save As: the commits it triggers go as that
+    /// subject.
+    pub asked_by: signex_commands::admission::Subject,
 }
 
 /// Project lifecycle message family (ADR-0001 D3). Namespaced under
