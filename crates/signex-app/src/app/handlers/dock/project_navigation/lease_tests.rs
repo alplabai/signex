@@ -140,6 +140,7 @@ fn a_patched_project_file_held_meanwhile_is_not_committed() {
             book.lock().expect("the book").held.clear();
         }
         app.document_state.projects[0].data.enable_git = true;
+        crate::app::agent::journal::tests_support::bound_project(&mut app, dir.path());
         let fresh = dir.path().join("Patched.snxsch");
         std::fs::write(&fresh, b"x").unwrap();
         land_new_sheet(
@@ -147,9 +148,9 @@ fn a_patched_project_file_held_meanwhile_is_not_committed() {
             fresh,
             EntryPatch::Patched(Default::default(), crate::persist::ContentHash::of(b"")),
         );
-        // Queued commits are drained into a task at once; the key stays.
-        let key = (dir.path().to_path_buf(), PathBuf::from("ProjectA.snxprj"));
-        app.document_state.inflight_git_commits.contains(&key)
+        // A queued commit is started at once; its file counts until it ends.
+        (app.document_state.version_queue.files())
+            .any(|file| file.root == dir.path() && file.path == Path::new("ProjectA.snxprj"))
     };
 
     assert!(commits(false), "fixture: a landing commits");

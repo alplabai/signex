@@ -362,20 +362,14 @@ fn branch_switch_block(app: &Signex, root: &Path) -> Option<SwitchBlock> {
         );
         return Some(SwitchBlock::UnsavedEdits(name));
     }
-    let overlaps = |repo: &PathBuf| repo.starts_with(root) || root.starts_with(repo);
-    let committing = d.active_git_repos.iter().any(overlaps)
-        || d.inflight_git_commits
-            .iter()
-            .any(|(repo, _)| overlaps(repo));
+    let commits = &d.version_queue;
+    let committing =
+        (commits.files()).any(|file| file.root.starts_with(root) || root.starts_with(&file.root));
     let mut projects = d.projects.iter().filter(|p| p.dir().starts_with(root));
     let project_busy = projects.any(|project| {
-        d.deferred_git_commits
-            .iter()
-            .any(|commit| commit.project == project.id)
+        commits.has_deferred(project.id)
             || d.project_folder_renames.contains(&project.id)
-            || d.inflight_git_commits
-                .iter()
-                .any(|(repo, _)| repo.as_path() == Path::new(&project.data.dir))
+            || (commits.files()).any(|file| file.root == Path::new(&project.data.dir))
     });
     let busy = committing
         || project_busy

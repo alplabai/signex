@@ -476,9 +476,7 @@ fn execute_close_project(
         .find(|p| p.id == target_id)
     {
         let closed_path = closed.path.clone();
-        app.document_state
-            .paused_git_projects
-            .remove(std::path::Path::new(&closed.data.dir));
+        let paused = std::path::PathBuf::from(&closed.data.dir);
         app.document_state.instance_note_scopes.remove(&closed_path);
         // Only this project's own files: another open project may list a
         // file in the same folder.
@@ -487,6 +485,7 @@ fn execute_close_project(
             .map(|(path, _)| path)
             .collect();
         let closed_dir = closed.dir().to_path_buf();
+        app.document_state.forget_version_pause(&paused);
         app.document_state.forget_project_saved_state(&closed_path);
         app.document_state
             .document_ids
@@ -499,6 +498,12 @@ fn execute_close_project(
         // below once the project is out of the list.
         crate::fonts::project_fonts::forget(&closed_dir);
     }
+
+    crate::app::commit_waits::say_commits_lost_to_move(
+        app,
+        target_id,
+        "the project was closed while its folder was still moving",
+    );
 
     // A pricing walk keeps running: closing a project does not unmount its
     // libraries, and another open project may use the same one.

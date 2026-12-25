@@ -85,7 +85,7 @@ fn closing_the_tab_mid_restore_keeps_saves_refused_and_a_clean_reopen_gets_the_r
         "old",
         "clean tab follows the file"
     );
-    assert_eq!(app.document_state.pending_git_commits.len(), 1);
+    assert_eq!(app.document_state.version_queue.queued().len(), 1);
     assert!(logged(&format!(
         "A cancelled restore of {} to {sha} finished after writing; saves are allowed again",
         file_name(&path)
@@ -105,7 +105,7 @@ fn a_reopened_tab_with_edits_keeps_them_and_the_message_says_what_a_save_does() 
     finish_restore(&mut app, collect_messages(task));
     assert_released_and_restored_on_disk(&app, &path);
     assert_eq!(editor_name(&app, &path), "new", "edits kept, not replaced");
-    assert!(app.document_state.pending_git_commits.is_empty());
+    assert!(app.document_state.version_queue.queued().is_empty());
     let line = format!(
         "{} has unsaved edits but its file is now at {sha}; saving overwrites that restore",
         file_name(&path)

@@ -4,11 +4,13 @@
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use git2::{IndexAddOption, Repository, Signature};
 use signex_io::{EffectScope, Failure, Reply, StoreKey};
-use signex_vcs::{VersionFailure, VersionHistory, VersionRead, VersionReadOutcome};
+use signex_vcs::{
+    LastRecordedOutcome, VersionFailure, VersionHistory, VersionRead, VersionReadOutcome,
+};
 
 use crate::tests::{key_in, root_key, scope_at};
 use crate::{NativeVersionHistory, ScopedFs};
@@ -159,6 +161,54 @@ fn a_project_without_a_repository_has_no_history() {
         "{read:?}"
     );
     assert!(!git.exists(), "nothing was created");
+}
+
+impl Project {
+    fn last_recorded(&self, document: StoreKey) -> LastRecordedOutcome {
+        let answer = Arc::new(Mutex::new(None));
+        let kept = Arc::clone(&answer);
+        self.history.last_recorded(
+            &self.scope,
+            document,
+            Reply::new(move |done| *kept.lock().expect("lock") = Some(done)),
+        );
+        let done = answer.lock().expect("lock").take();
+        done.expect("answered inline").expect("not lost")
+    }
+}
+
+#[test]
+fn a_documents_last_commit_has_the_time_of_that_commit() {
+    let project = project();
+    let repository = Repository::open(project.dir.path()).expect("the repository");
+    let head = repository.head().and_then(|head| head.peel_to_commit());
+    let seconds = head.expect("a commit").committer().when().seconds();
+    let committed = UNIX_EPOCH + Duration::from_secs(seconds.unsigned_abs());
+
+    assert_eq!(project.last_recorded(project.sheet()), Ok(Some(committed)));
+    let never = key_in(project.dir.path(), &["never.snxsch"]);
+    assert_eq!(project.last_recorded(never), Ok(None));
+}
+
+#[test]
+fn a_project_without_a_repository_was_never_recorded_and_gets_none() {
+    let project = project();
+    let git = project.dir.path().join(".git");
+    std::fs::remove_dir_all(&git).expect("removed");
+
+    assert_eq!(project.last_recorded(project.sheet()), Ok(None));
+    assert!(!git.exists(), "nothing was created");
+}
+
+#[test]
+fn a_document_outside_the_root_says_nothing_of_its_last_commit() {
+    let project = project();
+    let other = tempfile::tempdir().expect("another folder");
+    let theirs = key_in(other.path(), &["a.snxsch"]);
+    assert_eq!(
+        project.last_recorded(theirs),
+        Err(Failure::RefusedReference.into())
+    );
 }
 
 #[test]
