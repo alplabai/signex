@@ -207,7 +207,7 @@ fn a_restore_is_not_held_back_by_a_save_commit_that_carries_its_bytes() {
 }
 
 /// `(subject, blob)` of every commit of `rel`, newest first.
-fn log_of(dir: &Path, rel: &str) -> Vec<(String, Vec<u8>)> {
+pub(super) fn log_of(dir: &Path, rel: &str) -> Vec<(String, Vec<u8>)> {
     let repo = git2::Repository::open(dir).expect("repo");
     let mut walk = repo.revwalk().expect("walk");
     walk.push_head().expect("head");

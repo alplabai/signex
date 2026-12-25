@@ -113,7 +113,7 @@ fn scene(answers: Answers) -> Scene {
 
 /// Close the project as Close Project does: out of the list, then its
 /// release, which flushes and reads first.
-fn close(app: &mut Signex, project: ProjectId) -> Task<Message> {
+pub(super) fn close(app: &mut Signex, project: ProjectId) -> Task<Message> {
     app.document_state
         .projects
         .retain(|open| open.id != project);

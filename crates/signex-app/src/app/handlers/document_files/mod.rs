@@ -10,6 +10,8 @@ mod block_diagram_restore_tests;
 mod board_save_as;
 #[cfg(test)]
 mod commit_bytes_tests;
+#[cfg(test)]
+mod commit_order_tests;
 mod dir_case;
 mod disk_poll;
 mod external_change;
