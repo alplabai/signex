@@ -599,7 +599,7 @@ fn handle_document_saved(
         sequence,
         result,
         // Dropped when this function returns, i.e. after the copy
-        // removal below was registered with the quit barrier.
+        // removal below was registered for quit to wait on.
         recovery_hold: _recovery_hold,
     } = done;
     let runs_for = asked_by.clone();
@@ -774,7 +774,7 @@ fn warn_unwritten_spellings(app: &mut Signex, path: &std::path::Path) {
 }
 
 fn wait_for_document_saves_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
-    let barrier = app.document_state.document_saves.barrier();
+    let barrier = app.document_state.document_saves.quit_drain();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || barrier.wait())

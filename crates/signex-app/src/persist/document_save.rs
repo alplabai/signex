@@ -26,9 +26,9 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, TryLockError};
 use signex_types::path_key::order_key;
 
 // The integration tests reach `until_waiting` through `__internal_tests`.
-#[cfg(any(test, feature = "__internal_tests"))]
-mod barrier_observer;
 mod claim;
+#[cfg(any(test, feature = "__internal_tests"))]
+mod drain_observer;
 mod port;
 mod store_saves;
 
@@ -139,7 +139,7 @@ struct Ledger {
     in_flight: Mutex<usize>,
     idle: Condvar,
     #[cfg(any(test, feature = "__internal_tests"))]
-    observer: barrier_observer::WaitObserver,
+    observer: drain_observer::WaitObserver,
     /// Per ledger key: paths whose own-write hashes a read (or a close) made
     /// stale while a job held the slot. The next holder of the slot applies
     /// them, so the update thread never waits on a write.
@@ -174,12 +174,13 @@ fn relock<G>(mutex: &Mutex<G>) -> MutexGuard<'_, G> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Blocks until every job handed out so far has finished its write.
+/// The writes handed out and not finished, for quit alone to wait on: no
+/// save or path operation waits for another file's write.
 #[derive(Clone)]
-pub struct SaveBarrier(Arc<Ledger>);
+pub struct QuitDrain(Arc<Ledger>);
 
-impl SaveBarrier {
-    pub fn wait(&self) {
+impl QuitDrain {
+    pub(crate) fn wait(&self) {
         let mut in_flight = relock(&self.0.in_flight);
         #[cfg(any(test, feature = "__internal_tests"))]
         let counted = self.0.observer.arrive(*in_flight);
@@ -196,7 +197,7 @@ impl SaveBarrier {
 }
 
 #[cfg(any(test, feature = "__internal_tests"))]
-impl SaveBarrier {
+impl QuitDrain {
     /// Block until `n` callers are blocked in [`Self::wait`]; panics after a
     /// hang bound instead of deciding a pass.
     pub fn until_waiting(&self, n: usize) {
@@ -204,7 +205,7 @@ impl SaveBarrier {
     }
 }
 
-/// Holds [`SaveBarrier::wait`] open while alive: one write that was handed
+/// Holds [`QuitDrain::wait`] open while alive: one write that was handed
 /// out and has not finished (or was dropped unrun).
 pub struct InFlight(Arc<Ledger>);
 
@@ -294,7 +295,7 @@ impl DocumentSaveJob {
     /// content, so this one reports [`SaveOutcome::Superseded`] and can never
     /// clobber it. The version is chosen under the file's slot, so a write
     /// of this process that landed first is no change. This job holds its
-    /// barrier token and its file's order slot until `write` returns.
+    /// in-flight token and its file's order slot until `write` returns.
     pub fn run_through(
         self,
         write: impl FnOnce(Option<super::ContentHash>) -> Landing,
@@ -688,7 +689,7 @@ impl DocumentSaves {
     }
 
     /// Register a write the caller performs itself (a library container
-    /// save): the quit barrier waits for the returned guard to drop, and
+    /// save): quit waits for the returned guard to drop, and
     /// [`Self::is_saving`] holds until [`Self::finish`].
     pub fn begin_work(&mut self, path: PathBuf) -> InFlight {
         *self.saving.entry(order_key(&path)).or_default() += 1;
@@ -836,8 +837,10 @@ impl DocumentSaves {
         self.superseded.remove(&key).unwrap_or_default()
     }
 
-    pub fn barrier(&self) -> SaveBarrier {
-        SaveBarrier(Arc::clone(&self.ledger))
+    /// What quit waits on: the writes handed out and not finished. Library
+    /// claims and saves whose reply was lost are not among them.
+    pub fn quit_drain(&self) -> QuitDrain {
+        QuitDrain(Arc::clone(&self.ledger))
     }
 }
 
@@ -1096,7 +1099,7 @@ mod tests {
     fn the_barrier_waits_for_an_unfinished_job() {
         let mut saves = DocumentSaves::default();
         let job = saves.begin("a.snxsch".into(), Vec::new());
-        let barrier = saves.barrier();
+        let barrier = saves.quit_drain();
         let (tx, rx) = std::sync::mpsc::channel();
         let observer = barrier.clone();
         let waiter = std::thread::spawn(move || {

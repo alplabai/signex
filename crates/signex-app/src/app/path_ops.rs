@@ -168,7 +168,7 @@ impl PendingPathOps {
     }
 
     /// As [`Self::blocking_save`], counting only operations registered
-    /// before `next`: a save queued then holds its barrier token, so an
+    /// before `next`: a save queued then holds its in-flight token, so an
     /// operation registered after it waits for it (write-ledger M1).
     pub fn blocking_save_before(&self, path: &Path, next: PathOpId) -> Option<PathOpConflict> {
         self.find(|op, root| {

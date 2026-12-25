@@ -248,7 +248,10 @@ fn quit_waits_for_the_write_in_flight() {
 
     // The quit is blocked in the document-save barrier, not merely slow (the
     // observer panics if it never gets there).
-    app.document_state.document_saves.barrier().until_waiting(1);
+    app.document_state
+        .document_saves
+        .quit_drain()
+        .until_waiting(1);
     assert!(
         done_rx.try_recv().is_err(),
         "quit finished while a document write was still running"

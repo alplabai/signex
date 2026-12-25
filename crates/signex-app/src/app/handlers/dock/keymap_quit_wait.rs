@@ -66,7 +66,7 @@ impl Signex {
         resume_quit_after_keymap_write(self)
     }
 
-    /// Whether unsaved work changed since the quit's wait started; the mark
+    /// Whether unsaved work changed since quit's wait started; the mark
     /// is used up. With no mark, any unsaved work counts: the quit asks
     /// rather than lose it.
     fn edited_during_quit_wait(&mut self) -> bool {

@@ -701,7 +701,7 @@ fn a_save_queued_before_a_rename_lands_before_the_rename() {
     assert!(!s.app.document_state.is_document_dirty(&renamed));
 }
 
-/// Quit asked while a save waits behind a running write: the quit's wait
+/// Quit asked while a save waits behind a running write: quit's wait
 /// for document saves holds until that save has landed too.
 #[test]
 fn quit_waits_for_a_save_queued_behind_a_running_write() {

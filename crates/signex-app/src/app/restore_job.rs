@@ -12,7 +12,7 @@ use signex_library::adapters::local_git_project::LocalGitProjectAdapter;
 use signex_types::pcb::PcbBoard;
 use signex_types::schematic::SchematicSheet;
 
-use crate::persist::{DiskDrift, SaveBarrier, SaveClaim};
+use crate::persist::{DiskDrift, SaveClaim};
 
 /// Fingerprint of a document's in-memory content when a restore started,
 /// compared again when it finishes (see `restore_fingerprint`).
@@ -159,23 +159,14 @@ impl Revision {
 /// library's own writer writes.
 pub struct RestoreJob {
     pub revision: Revision,
-    pub saves: SaveBarrier,
     /// The admitted write, counted as saving until the job ends.
     pub claim: SaveClaim,
 }
 
 impl RestoreJob {
     pub fn run(self) -> Result<Box<RestoredFile>, RestoreFailure> {
-        let Self {
-            revision,
-            saves,
-            claim,
-        } = self;
+        let Self { revision, claim } = self;
         let adapter = revision.repository()?;
-        // A write still running for this file would land after the restore
-        // and put the pre-restore content back on disk; let it finish first
-        // (same bounded wait as Save All).
-        saves.wait();
         let bytes = claim.hold(|| revision.write_back(&adapter))?;
         revision.reloaded(bytes).map(Box::new)
     }

@@ -209,7 +209,7 @@ pub(super) fn store_restore_ended(
         lost,
         seen,
         // Dropped when this function returns, after the copy removal below
-        // was registered with the quit barrier.
+        // was registered for quit to wait on.
         _hold,
     } = end;
     let path = request.path.clone();

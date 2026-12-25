@@ -503,7 +503,7 @@ pub struct DocumentState {
     /// Symbol editors opened so far; see [`DocumentState::next_symbol_history_base`].
     pub symbol_editors_opened: u64,
     /// Off-thread document writes: per-path ordering, in-flight tracking and
-    /// the quit barrier (#859); see `handlers/document_files/save_async.rs`.
+    /// quit's wait (#859); see `handlers/document_files/save_async.rs`.
     pub document_saves: crate::persist::DocumentSaves,
     /// A Save All's settle that ran while rows of its batch were still
     /// writing, by batch id; resumed by the last of those writes (#1728).

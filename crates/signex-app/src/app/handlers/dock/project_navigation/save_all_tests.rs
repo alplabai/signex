@@ -191,7 +191,7 @@ fn quit_waits_for_the_writes_of_a_running_save_all() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, symbol, sheet) = app_with_two_dirty_documents(dir.path());
     let task = save_all(&mut app, &[symbol.clone(), sheet.clone()]);
-    let barrier = app.document_state.document_saves.barrier();
+    let barrier = app.document_state.document_saves.quit_drain();
     let observer = barrier.clone();
     let (tx, rx) = std::sync::mpsc::channel();
     let waiter = std::thread::spawn(move || {

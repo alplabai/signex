@@ -2,7 +2,7 @@
 //! A library write runs in its library's own queue
 //! (`LibraryWrites`), which a project folder rename does not look at; its
 //! claim makes [`DocumentSaves::is_saving`] and
-//! [`DocumentSaves::is_any_saving`] see it. A claim takes no barrier token:
+//! [`DocumentSaves::is_any_saving`] see it. A claim takes no in-flight token:
 //! quit waits for library writes in its own bounded step. Its worker writes
 //! inside [`SaveClaim::hold`], under the order slot a document save of the
 //! same file holds, so the two never run at once.
@@ -179,7 +179,7 @@ mod tests {
     }
 
     /// Two writes of one library: it is saving until the last clone of the
-    /// last claim drops, and the quit barrier never waits for it.
+    /// last claim drops, and quit's drain never waits for it.
     #[test]
     fn a_claimed_library_is_saving_until_its_last_claim_drops() {
         let saves = DocumentSaves::default();
@@ -192,8 +192,8 @@ mod tests {
         drop(second);
         assert!(saves.is_saving(library) && saves.is_any_saving());
         assert!(!saves.is_saving(Path::new("parts/Other.snxlib")));
-        // Would hang if a claim held a barrier token.
-        saves.barrier().wait();
+        // Would hang if a claim held an in-flight token.
+        saves.quit_drain().wait();
 
         drop(completion);
         assert!(!saves.is_saving(library) && !saves.is_any_saving());
