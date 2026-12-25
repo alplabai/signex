@@ -1,20 +1,23 @@
 // Standalone binary: the config root override is process-wide, and the test switches the saved UI language in it.
 
-//! #2056: the UI language never reaches a file. The same fixture, driven
-//! headless under `en-US`, `tr-TR` and the `en-XA` pseudolocale, writes
+//! #2056: the UI language never reaches a file. The same fixture, driven in
+//! the window's app without a window under `en-US`, `tr-TR` and the `en-XA` pseudolocale, writes
 //! byte-identical project, sheet, waiver, ERC report, BOM, netlist and PDF
 //! files.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use signex_app::app::{
-    BomPreviewMsg, FileMsg, Message, PdfOptionMsg, PrintPreviewMsg, ProjectMsg, Signex, UiMsg,
+    BomPreviewMsg, ErcMsg, FileMsg, Message, PdfOptionMsg, PrintPreviewMsg, ProjectMsg, Signex,
+    UiMsg,
 };
 use signex_app::config_root::set_config_root_override;
 use signex_app::dock::DockMessage;
 use signex_app::fonts::catalog::{FontSet, install_before_boot};
 use signex_app::headless::CommandArgs;
+use signex_app::io_ports::HeadlessAnswers;
 use signex_app::keymap::AppCommandId;
 use signex_app::menu_bar::MenuMessage;
 use signex_app::panels::{ErcWaiverMsg, PanelMsg};
@@ -43,7 +46,7 @@ fn send(app: &mut Signex, message: Message) {
 /// Answer the next dialog with `path`, then send `message`.
 fn send_answered(app: &mut Signex, path: &Path, message: Message) {
     app.headless_answers()
-        .expect("headless")
+        .expect("answered dialogs")
         .replace_all([("path".to_string(), path.display().to_string())]);
     send(app, message);
 }
@@ -123,8 +126,14 @@ fn mask_document_id(bytes: Vec<u8>) -> Vec<u8> {
 }
 
 fn run_flow(tag: &str, work: &Path) -> Outputs {
-    let (mut app, boot) = Signex::boot_headless(Vec::new(), &rules()).expect("boot");
+    // The window's app: the picked files below are its person's to write, a
+    // headless run gets none (docs/DECISIONS.md, 2026-12-23, #2326).
+    let (mut app, boot) = Signex::new();
+    app.answer_window_dialogs(HeadlessAnswers::default());
     settle(&mut app, boot);
+    // After the boot tasks, whose own load finds no profile here.
+    let loaded = Arc::new(Ok(Some(rules())));
+    send(&mut app, Message::Erc(ErcMsg::UserDefaultLoaded(loaded)));
     send(
         &mut app,
         Message::Ui(UiMsg::LanguageChanged(LanguagePref::Locale(tag.into()))),
