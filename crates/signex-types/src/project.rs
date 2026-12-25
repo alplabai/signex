@@ -62,6 +62,7 @@ mod token;
 #[cfg(test)]
 mod token_tests;
 mod unknown;
+mod unread;
 mod user_profile;
 #[cfg(test)]
 mod user_profile_tests;
@@ -155,6 +156,7 @@ pub use token::{
     snxprj_opens_read_only, snxprj_token,
 };
 pub use unknown::UnknownJson;
+pub use unread::{UnreadSetting, UnreadValue};
 pub use user_profile::{
     MAX_PROFILE_NAME_CHARS, PROJECT_PROFILE_TOKEN, ProfileNameProblem, ProfileRef,
     USER_PROFILE_ID_PREFIX, UserProfile, add_user_profile, check_profile_name, find_user_profile,
@@ -393,7 +395,8 @@ pub struct ProjectData {
     pub schematic_design: SchematicDesignSettings,
     /// The kinds of file Fabrication Outputs writes (#2489). `None` is the
     /// defaults and is skipped on save, so a project whose ticks were never
-    /// changed re-saves byte-identical. An unreadable value reads as `None`.
+    /// changed re-saves byte-identical. An unreadable value reads as `None`
+    /// and is kept unread (#4210, `unread`); store it with `set_fab_outputs`.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -407,7 +410,8 @@ pub struct ProjectData {
     pub requirements: Vec<RequirementEntry>,
     /// The router tool diameter of the project's fab tier or profile, in mm
     /// (mockup row 179d). `None` when none was applied, skipped on save. A
-    /// value that is not a positive number reads as `None`. Read and set it
+    /// value that is not a positive number reads as `None` and is kept
+    /// unread (#4210, `unread`). Read and set it
     /// through [`ProjectData::router_tool_diameter`] and
     /// [`ProjectData::set_router_tool_diameter`].
     #[serde(
@@ -460,19 +464,6 @@ impl ProjectData {
     /// verbatim for re-save, not applied (#1180).
     pub fn has_unreadable_rules(&self) -> bool {
         self.rules.is_none() && self.unknown.get(RULES_KEY).is_some()
-    }
-
-    /// The router tool diameter in mm, absent when none was applied or the
-    /// stored value is not a positive number.
-    pub fn router_tool_diameter(&self) -> Option<f64> {
-        self.router_tool_diameter
-            .filter(|mm| router_tool::is_usable_diameter(*mm))
-    }
-
-    /// Store the router tool diameter; `None`, or a value that is not a
-    /// positive number, clears it.
-    pub fn set_router_tool_diameter(&mut self, mm: Option<f64>) {
-        self.router_tool_diameter = mm.filter(|mm| router_tool::is_usable_diameter(*mm));
     }
 
     /// Resolve a [`LibraryEntry`]'s `path` to an absolute path. Project-
@@ -676,6 +667,7 @@ pub fn parse_project_bytes(
         let mut value = serde_json::from_str::<Value>(trimmed).map_err(corrupt)?;
         let token = value.as_object_mut().and_then(|map| map.remove(FORMAT_KEY));
         let format = check_format_token(path, token.as_ref())?;
+        let stored = unread::stored_values(&value);
         let rules = value.as_object_mut().and_then(|map| map.remove(RULES_KEY));
         let annotation = value
             .as_object_mut()
@@ -743,6 +735,7 @@ pub fn parse_project_bytes(
         if let Some(raw) = annotation {
             annotation::take_annotation(&mut data, raw);
         }
+        unread::keep_unread(&mut data, stored);
         // A newer minor opens read-only: every save of it is refused.
         data.unknown.newer_minor_source = snxprj_opens_read_only(&format).then_some(format);
         data.unknown.source_hash = Some(source_hash(bytes));
@@ -854,6 +847,7 @@ pub fn encode_project(data: &ProjectData) -> Result<Vec<u8>, serde_json::Error> 
     if let Value::Object(fields) = serde_json::to_value(data)? {
         stamped.extend(fields);
     }
+    unread::stamp_project(&mut stamped, data);
     // The key stays (older builds require it) but never holds a machine
     // path, so a save is the same bytes from any folder (#4049).
     stamped.insert(DIR_KEY.into(), Value::String(String::new()));

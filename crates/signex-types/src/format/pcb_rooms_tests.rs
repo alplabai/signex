@@ -120,14 +120,50 @@ fn a_non_finite_room_is_refused_on_write() {
     ));
 }
 
-/// Caner (2026-11-20): a room keeps no key this build does not know.
+/// #4209, Caner (2026-12-22): a room with a key this build does not know is
+/// refused, naming block `rooms`, the room's row and name, and the key, as a
+/// room with an unreadable value is. It was read and saved without the key
+/// before (2026-11-20).
 #[test]
-fn a_key_a_room_does_not_know_is_not_kept() {
+fn a_key_a_room_does_not_know_refuses_the_board_naming_the_room_and_the_key() {
     let text = with_rooms().replacen("name = \"dcdc\"", "name = \"dcdc\"\nfuture_room_key = 7", 1);
-    let board = SnxPcb::parse(&text).expect("parses").board;
-    assert_eq!(board.rooms, rooms());
-    let out = SnxPcb::new(board).write_string().expect("writes");
-    assert!(!out.contains("future_room_key"), "{out}");
+    match SnxPcb::parse(&text) {
+        Err(FormatError::TsvFieldParse {
+            block,
+            row,
+            field,
+            message,
+        }) => {
+            assert_eq!(
+                (block.as_str(), row, field.as_str()),
+                ("rooms", 0, "future_room_key")
+            );
+            assert!(message.contains("\"dcdc\""), "the room's name: {message}");
+        }
+        other => panic!("expected a refusal naming the room and the key, got {other:?}"),
+    }
+    let second = with_rooms().replacen(
+        "name = \"amp_CH2\"",
+        "name = \"amp_CH2\"\nlater = { a = 1 }",
+        1,
+    );
+    assert!(matches!(
+        SnxPcb::parse(&second),
+        Err(FormatError::TsvFieldParse { row: 1, ref field, .. }) if field == "later"
+    ));
+}
+
+/// #4209: a board from a newer minor opens read-only, so its rooms' keys
+/// this build does not know cannot be lost by a save: it still opens.
+#[test]
+fn a_newer_minor_board_with_an_unknown_room_key_opens_read_only() {
+    let text = with_rooms()
+        .replacen(SNXPCB_FORMAT_ROOMS, "snxpcb/1.99", 1)
+        .replacen("name = \"dcdc\"", "name = \"dcdc\"\nfuture_room_key = 7", 1);
+    let file = SnxPcb::parse(&text).expect("opens");
+    assert!(file.is_from_newer_minor(), "read-only");
+    assert_eq!(file.board.rooms, rooms());
+    assert!(file.write_string().is_err(), "no save");
 }
 
 /// 2026-11-20: rooms raise the token over layer colours and only rooms do.

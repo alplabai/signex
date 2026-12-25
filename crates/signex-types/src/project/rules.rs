@@ -71,7 +71,8 @@ pub struct ProjectRules {
     /// The narrowest slot the project's fab tier or profile routes, across,
     /// in mm (mockup row 179d); the board sketch warns at a narrower slot.
     /// `None` when none was applied, skipped on save; a value that is not
-    /// a positive number reads as `None`. Not part of the rule-set hash.
+    /// a positive number reads as `None` and is kept unread (#4210,
+    /// [`Self::unread_min_slot`]). Not part of the rule-set hash.
     /// Read and set it through [`Self::min_slot`] and [`Self::set_min_slot`].
     #[serde(
         default,
@@ -126,19 +127,25 @@ impl ProjectRules {
     /// save reads back.
     pub fn set_min_slot(&mut self, mm: Option<f64>) {
         self.min_slot = mm.filter(|mm| super::min_slot::is_usable(*mm));
+        // Either replaces a stored value this build could not read (#4210).
+        let unread = super::UnreadSetting::MinSlot;
+        self.unknown.set_unread(unread, None);
         self.schema = self.written_schema();
     }
 
     /// The schema the section is written at: 3 while it holds layout rules,
-    /// else 2 while it names a min slot, else as read (a 2 or 3 with nothing
-    /// that needs it goes back to 1), so a section without them re-saves as
-    /// today.
+    /// else 2 while it names a min slot, else as read while it keeps an
+    /// unread min slot, else as read with a 2 or 3 that nothing needs going
+    /// back to 1, so a section without them re-saves as today.
     pub fn written_schema(&self) -> Option<u32> {
         if !LayoutRules::is_absent(&self.layout) {
             return Some(RULES_SCHEMA_V3);
         }
         if self.min_slot().is_some() {
             return Some(RULES_SCHEMA_V2);
+        }
+        if self.unread_min_slot().is_some() {
+            return self.schema;
         }
         match self.schema {
             Some(RULES_SCHEMA_V2 | RULES_SCHEMA_V3) => Some(RULES_SCHEMA_V1),
@@ -149,12 +156,15 @@ impl ProjectRules {
     /// The section as the `.snxprj` writes it, at [`Self::written_schema`].
     pub fn to_written_value(&self) -> Result<serde_json::Value, serde_json::Error> {
         let written = self.written_schema();
-        if written == self.schema {
-            return serde_json::to_value(self);
-        }
-        let mut copy = self.clone();
-        copy.schema = written;
-        serde_json::to_value(&copy)
+        let mut value = if written == self.schema {
+            serde_json::to_value(self)?
+        } else {
+            let mut copy = self.clone();
+            copy.schema = written;
+            serde_json::to_value(&copy)?
+        };
+        super::unread::stamp_rules(&mut value, self);
+        Ok(value)
     }
 }
 

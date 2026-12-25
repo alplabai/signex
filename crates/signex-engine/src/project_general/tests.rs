@@ -612,3 +612,31 @@ fn the_fabrication_output_kinds_are_steps_that_undo() {
     assert!(history.redo(&mut data));
     assert_eq!(data.fab_outputs, Some(step));
 }
+
+/// #4210, Caner (2026-12-22): a tick replaces a stored `fab_outputs` this
+/// build could not read, even a tick back to the defaults, and its undo
+/// brings the unread value back.
+#[test]
+fn a_tick_replaces_an_unread_fab_outputs_and_undo_brings_it_back() {
+    let json = r#"{"name": "P", "dir": "", "schematic_root": null, "pcb_file": null,
+        "fab_outputs": {"step": "yes"}}"#;
+    let path = std::path::Path::new("P.snxprj");
+    let mut data =
+        signex_types::project::parse_project_bytes(path, json.as_bytes(), |_| false).unwrap();
+    let unread = data.unread(UnreadSetting::FabOutputs).cloned();
+    assert!(unread.is_some(), "the value is kept unread");
+    let mut history = ProjectGeneralHistory::default();
+
+    // The defaults again store `None`, as before, yet it is a change.
+    let defaults = FabOutputKinds::default().stored();
+    assert!(history.apply(&mut data, ProjectGeneralCommand::SetFabOutputs(defaults)));
+    assert_eq!(data.unread(UnreadSetting::FabOutputs), None);
+    let saved = signex_types::project::encode_project(&data).unwrap();
+    assert!(!String::from_utf8(saved).unwrap().contains("fab_outputs"));
+
+    assert!(history.undo(&mut data));
+    assert_eq!(data.fab_outputs, None);
+    assert_eq!(data.unread(UnreadSetting::FabOutputs).cloned(), unread);
+    assert!(history.redo(&mut data));
+    assert_eq!(data.unread(UnreadSetting::FabOutputs), None);
+}

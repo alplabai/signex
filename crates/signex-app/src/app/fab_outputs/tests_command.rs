@@ -324,3 +324,38 @@ fn a_tick_on_a_held_project_file_is_not_stored() {
     let asked = book.lock().expect("the book").asked.clone();
     assert!(asked.contains(&(project, crate::extension::EditKind::Edit)));
 }
+
+/// #4210, Caner (2026-12-22): a tick replaces a stored `fab_outputs` this
+/// build could not read, and the project's undo brings that value back.
+#[test]
+fn a_tick_replaces_an_unread_fab_outputs_and_undo_brings_it_back() {
+    use crate::app::document::{DocumentKey, UndoTarget};
+    use signex_types::project::UnreadSetting;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _board) = app_with_board(dir.path(), true);
+    let unread = serde_json::json!({"step": "yes"});
+    let stored = unread.clone();
+    let project = &mut app.document_state.projects[0];
+    let reread = crate::app::project_open_notes::tests::reread;
+    project.data = reread(&project.data, &project.path, |v| v["fab_outputs"] = stored);
+    let (id, path) = (project.id, project.path.clone());
+    let unread_of = |app: &Signex| {
+        let data = &app.document_state.projects[0].data;
+        data.unread(UnreadSetting::FabOutputs)
+            .map(|v| v.raw().clone())
+    };
+    assert_eq!(unread_of(&app), Some(unread.clone()));
+
+    let task = app.update(Message::Menu(MenuMessage::command("fabrication_outputs")));
+    settle(&mut app, task);
+    let _ = app.update(Message::from(FabOutputsMsg::OutputToggled(FabOutput::Step)));
+    let kinds = app.document_state.projects[0].data.fab_outputs;
+    assert!(kinds.is_some_and(|k| k.step), "the tick is stored");
+    assert_eq!(unread_of(&app), None, "the tick replaces the unread value");
+    assert!(app.document_state.is_document_dirty(&path));
+
+    let target = UndoTarget::Document(DocumentKey::Project(id));
+    assert!(app.step_undo_target(&target, true));
+    assert_eq!(app.document_state.projects[0].data.fab_outputs, None);
+    assert_eq!(unread_of(&app), Some(unread), "undo brings it back");
+}
