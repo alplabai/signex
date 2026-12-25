@@ -40,13 +40,14 @@ pub(super) struct Obstacles<'a> {
     pub reach: RectNm,
     /// The fills of the pours filled before this one (a higher priority).
     pub earlier: &'a [&'a ZoneFill],
-    /// Earlier fills already grown in this fill run.
+    /// Earlier fills already grown, in this fill run or the one before.
     pub grown: &'a GrownFills,
 }
 
-/// The rings of earlier fills grown by a distance, kept for one fill run
-/// (#3946): every pour on a layer grows the fills before it, so a big
-/// plane's fill was grown again for each later pour that it reaches. The
+/// The rings of earlier fills grown by a distance, kept for a fill run
+/// (#3946) and handed on to the next refill by [`GrownByLayer`] (#4136):
+/// every pour on a layer grows the fills before it, so a big plane's fill
+/// was grown again for each later pour that it reaches. The
 /// key, the distance and the ring, is the offset's whole input, so a kept
 /// result is the one the offset would give again, on an earlier version of
 /// the board too (#4139).
