@@ -136,7 +136,7 @@ mod tests {
         let renamed = Renamed {
             old: Path::new("/p/a.snxsch"),
             new_name: "b.snxsch",
-            fold: CaseFold::PRESERVE,
+            fold: CaseFold::host_default(),
         };
 
         let out = repoint_parent(parent, &text, &[], &renamed);
