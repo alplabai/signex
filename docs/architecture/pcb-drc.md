@@ -639,6 +639,15 @@ but holds no copper (it lies outside the board outline, or other copper
 takes all of it) is no failure either. The fabrication outputs refuse a
 board with a failed fill (`docs/FABRICATION_OUTPUTS.md`, "Refusals").
 
+A pad whose shape cannot be built (`pcb_pad_shape::pad_shape_fault`, a
+custom pad with no outline, say; only a board made in memory holds one) has
+no copper either, so the checks measure nothing for it (#4288). Each is
+listed in `DrcReport::unbuildable_pads`, which keeps `is_clean()` false;
+the check report carries one incomplete note per pad, `DRC: pad <number>
+of <designator> (<fault>) was not checked, its shape cannot be built` (a
+free pad by its id), Messages says the same line, and the panel, summary
+line and status bar count it among the items not checked.
+
 A pocket whose depth the stack cannot place (`ZoneFills::unresolved_pockets`,
 #3206) is no failed fill either, and leaves the run as it was. The fill
 computes under a fail-safe rule: the pocket takes the copper of every

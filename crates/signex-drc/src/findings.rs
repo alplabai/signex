@@ -19,7 +19,9 @@ use signex_types::pcb_origin::BoardOrigin;
 use crate::drawings::skipped_drawing_warning;
 use crate::notes;
 use crate::waiver::{WaiverState, hash_identity, short_hex, waiver_json, waiver_key, waiver_state};
-use crate::{DrcReport, DrcRules, SkippedKeepout, StaleStockLand, Violation, ViolationKind};
+use crate::{
+    DrcReport, DrcRules, SkippedKeepout, StaleStockLand, UnbuildablePad, Violation, ViolationKind,
+};
 
 /// The id a report names its check by.
 pub const DRC_CHECK: &str = "drc";
@@ -115,8 +117,9 @@ fn coverage_gap<R: MessageRenderer + ?Sized>(note: &Translatable, i18n: &R) -> C
 /// [`rule_notes`], then each keepout and each item it could not check,
 /// then each footprint copper drawing left out (#2912), then the
 /// board-edge check when it was skipped (#3764), then each pour whose fill
-/// could not be computed (#4013), then each footprint that still has a
-/// mirrored stock land (#4244). The remarks included:
+/// could not be computed (#4013), then each pad whose shape cannot be built
+/// (#4288), then each footprint that still has a mirrored stock land
+/// (#4244). The remarks included:
 /// `signex-batch`'s Validate says the same notes (#3675).
 pub fn run_notes(report: &DrcReport) -> Vec<Translatable> {
     (run_notes_by_level(report).into_iter())
@@ -151,6 +154,11 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
             .map(incomplete),
     );
     out.extend(
+        (report.unbuildable_pads.iter())
+            .map(unbuildable_pad_warning)
+            .map(incomplete),
+    );
+    out.extend(
         (report.stale_stock_lands.iter())
             .map(stale_stock_land_caution)
             .map(|note| (NoteLevel::Caution, note)),
@@ -162,6 +170,12 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
 /// (#4244); shared with Run DRC's Messages.
 pub fn stale_stock_land_caution(stale: &StaleStockLand) -> Translatable {
     notes::stale_stock_land(&stale.designator, stale.land)
+}
+
+/// A pad whose shape cannot be built (#4288); shared with Run DRC's
+/// Messages.
+pub fn unbuildable_pad_warning(pad: &UnbuildablePad) -> Translatable {
+    notes::pad_not_checked(crate::unbuildable_pad_item(pad, None))
 }
 
 /// A pour whose fill could not be computed (#4013); shared with Run DRC's

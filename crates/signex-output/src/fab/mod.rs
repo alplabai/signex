@@ -45,6 +45,7 @@ mod build_tests;
 pub(crate) mod tests;
 
 use pcb_geom::{FailedFill, PointNm};
+use signex_drc::UnbuildablePad;
 use signex_types::output_job::{GERBER_ALL_COPPER, GerberSettings, GerberZeros};
 use signex_types::pcb::{PcbBoard, Point, Zone};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
@@ -248,6 +249,11 @@ pub enum FabError {
     /// that also has failed pours reports those first.
     #[error("the outline of {} copper zone(s) could not be converted", .0.len())]
     ZoneOutlinesFailed(Vec<FailedZone>),
+    /// Pads whose shape cannot be built (#4288): Gerber, the test netlist,
+    /// IPC-2581 and ODB++ would leave them out. Listed as
+    /// [`signex_drc::unbuildable_pads`] lists them.
+    #[error("the shape of {} pad(s) cannot be built", .0.len())]
+    PadsUnbuildable(Vec<UnbuildablePad>),
 }
 
 /// Characters a file-name stem may not hold on any platform.
@@ -309,6 +315,23 @@ fn check_failed_copper(
     }
 }
 
+/// Refuse the set when a pad's shape cannot be built (#4288) and an output
+/// that draws or places pads is chosen: the images, the test netlist,
+/// IPC-2581 and ODB++ would leave the pad out. The drill files and the
+/// pick-and-place file read no pad shape.
+fn check_pad_shapes(board: &PcbBoard, options: &FabOptions) -> Result<(), FabError> {
+    let draws_pads =
+        options.gerber || options.test_netlist || options.ipc2581 || options.odb.is_some();
+    let unbuildable = match draws_pads {
+        true => signex_drc::unbuildable_pads(board),
+        false => Vec::new(),
+    };
+    match unbuildable.is_empty() {
+        true => Ok(()),
+        false => Err(FabError::PadsUnbuildable(unbuildable)),
+    }
+}
+
 /// The fabrication files of `board`.
 pub fn generate(
     board: &PcbBoard,
@@ -321,6 +344,7 @@ pub fn generate(
     let name = check_job(board, &options.name)?;
     let pours = options.gerber || options.ipc2581 || options.odb.is_some();
     check_failed_copper(board, extras, options)?;
+    check_pad_shapes(board, options)?;
     let stack = CopperStack::of(board, collect::used_copper(board, extras).into_iter());
     let mut tally = Tally::default();
     let mut skipped = 0;

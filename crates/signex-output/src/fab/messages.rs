@@ -72,7 +72,17 @@ pub fn refused_message(error: &FabError) -> FabMessage {
         FabError::ZoneOutlinesFailed(failed) => FabMessage::new(ids::FAB_OUTPUTS_ZONES_FAILED)
             .arg("count", failed.len())
             .arg("zones", failed_zones_list(failed)),
+        FabError::PadsUnbuildable(pads) => FabMessage::new(ids::FAB_OUTPUTS_PADS_UNBUILDABLE)
+            .arg("count", pads.len())
+            .arg("pads", unbuildable_pads_arg(pads)),
     }
+}
+
+/// Pads whose shape cannot be built (#4288) as one message, each pad by its
+/// number and designator (a free pad by its id) and its fault, as Run DRC
+/// names it. Empty for no pad.
+fn unbuildable_pads_arg(pads: &[signex_drc::UnbuildablePad]) -> Arg {
+    signex_drc::unbuildable_pads_list(pads).map_or_else(|| Arg::from(""), Arg::from)
 }
 
 /// Solid zones the geometry cannot hold (#4211) as one message: each zone's
