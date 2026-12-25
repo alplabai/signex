@@ -33,7 +33,7 @@ pub(crate) enum Repository {
 
 impl Repository {
     /// The token of the `project_settings` answer. A command client is not
-    /// told that the folder is missing (Hakan 2026-12-25).
+    /// told that the folder is missing.
     pub(crate) const fn token(self) -> &'static str {
         match self {
             Self::Present => "present",

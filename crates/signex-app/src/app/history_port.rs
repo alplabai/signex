@@ -41,9 +41,9 @@ pub(super) enum NoLook {
 }
 
 /// Whether a look that waited for the person is worth asking for again now.
-/// Admission still decides ([`look_at`]).
 pub(super) fn may_look(app: &Signex) -> bool {
-    !app.agent.origin.is_agent() && !app.document_state.admission.confines_a_person()
+    let admission = &app.document_state.admission;
+    admission.may_view_history(&app.command_subject()).is_ok()
 }
 
 /// A look at the history of `document` for whoever caused it. `None` when

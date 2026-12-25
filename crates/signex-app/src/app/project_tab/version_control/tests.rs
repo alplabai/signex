@@ -125,7 +125,7 @@ fn the_section_renders_its_branch_switcher() {
 
 /// The project folder is gone, as after its drive was unplugged: the tab
 /// says that, never "no repository", and offers no Enable Version Control.
-/// A command client reads the same answer as before (Hakan 2026-12-25).
+/// A command client reads the same answer as before.
 #[test]
 fn a_missing_project_folder_is_not_an_absent_repository() {
     let (mut app, id) = app();

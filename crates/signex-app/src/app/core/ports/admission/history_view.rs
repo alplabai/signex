@@ -7,7 +7,7 @@
 
 use signex_commands::admission::{ScopeRefusal, Subject};
 use signex_commands::capability::Capability;
-use signex_io::{Confine, ConfineError, EffectScope, OriginClass, StoreKey};
+use signex_io::{ActorId, Confine, ConfineError, EffectScope, OriginClass, StoreKey};
 
 use super::stamp::NotAdmitted;
 use super::{Action, Admission, Admitted};
@@ -34,13 +34,26 @@ impl Admission {
         subject: &Subject,
         document: StoreKey,
     ) -> Result<Admitted, NotAdmitted> {
-        let (_, actor) = self.allowed(subject, &READ, None)?;
-        self.only_the_person_in_the_window(subject)?;
+        let actor = self.may_view_history(subject)?;
         let confine = confine_to(&document)
             .map_err(|error| NotAdmitted::Scope(ScopeRefusal::Confine(error)))?;
         let epoch = self.roots.epoch();
         let scope = EffectScope::new(OriginClass::Person, actor.clone(), confine, epoch);
         Ok(Admitted::stamp_history_view(scope, document))
+    }
+
+    /// The person `subject` is, when a look at a history is theirs to make.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::admit_history_view`].
+    pub(crate) fn may_view_history<'s>(
+        &self,
+        subject: &'s Subject,
+    ) -> Result<&'s ActorId, NotAdmitted> {
+        let (_, actor) = self.allowed(subject, &READ, None)?;
+        self.only_the_person_in_the_window(subject)?;
+        Ok(actor)
     }
 }
 
