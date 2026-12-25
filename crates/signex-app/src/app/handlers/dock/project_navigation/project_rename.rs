@@ -14,6 +14,7 @@ use super::project_rename_fs::{
 };
 use super::*;
 use crate::app::contracts::ProjectFileRenameJob;
+use crate::app::handlers::document_files::CommitRequest;
 use crate::app::path_op_jobs::{rename_project_file, run_blocking};
 use crate::app::path_ops::RenameIoError;
 use crate::app::state::CommitBytes;
@@ -479,19 +480,18 @@ fn handle_project_file_renamed(
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
     app.rekey_renamed_project_file(idx, &job.from, &job.to, &job.new_stem);
+    let asked_by = Some(job.asked_by.clone());
     let content = CommitBytes {
         bytes,
         sequence: 0,
-        asked_by: Some(job.asked_by.clone()),
+        asked_by: asked_by.clone(),
     };
-    app.queue_project_git_commit(
-        &job.to,
-        &rename_commit_message(&old_stem, &job.new_stem),
-        true,
-        Some(&job.from),
-        Some(content),
-        true,
-    );
+    let message = rename_commit_message(&old_stem, &job.new_stem);
+    app.queue_project_git_commit(CommitRequest {
+        removed: Some(&job.from),
+        content: Some(content),
+        ..CommitRequest::of_write(&job.to, &message, asked_by)
+    });
     if app.dialog_targets(&job.from) {
         app.ui_state.rename_dialog = None;
     }
@@ -688,12 +688,7 @@ fn project_folder_busy_reason(app: &Signex, job: &ProjectRenameJob) -> Option<&'
             "A History restore is still running. Rename the project once it has finished.",
         );
     }
-    let git_busy = ds
-        .pending_git_commits
-        .iter()
-        .any(|c| under(&c.project_root))
-        || ds.inflight_git_commits.iter().any(|(root, _)| under(root))
-        || ds.active_git_repos.iter().any(under);
+    let git_busy = (ds.version_queue.files()).any(|file| under(&file.root));
     git_busy.then_some(
         "A version-control commit is still running. Rename the project once it has finished.",
     )
@@ -851,11 +846,7 @@ fn run_deferred_git_commits(
     job: &ProjectRenameJob,
     moved: Option<crate::app::state::CaseFold>,
 ) {
-    let (run, keep): (Vec<_>, Vec<_>) =
-        std::mem::take(&mut app.document_state.deferred_git_commits)
-            .into_iter()
-            .partition(|c| c.project == job.project_id);
-    app.document_state.deferred_git_commits = keep;
+    let run = app.document_state.take_deferred_versions(job.project_id);
     let rebase = |p: PathBuf| match moved {
         Some(fold) if crate::app::state::scope::path_is_under(&p, &job.old_dir, fold) => {
             crate::app::state::scope::rebase_under(&p, &job.old_dir, &job.new_dir)
@@ -863,14 +854,13 @@ fn run_deferred_git_commits(
         _ => p,
     };
     for commit in run {
-        app.queue_project_git_commit(
-            &rebase(commit.file_path),
-            &commit.message,
-            commit.replace_message,
-            commit.removed_path.map(&rebase).as_deref(),
-            None,
-            commit.with_summary,
-        );
+        let (file, removed) = (rebase(commit.file), commit.removed.map(&rebase));
+        app.queue_project_git_commit(CommitRequest {
+            on_merge: commit.on_merge,
+            removed: removed.as_deref(),
+            may_summarise: commit.may_summarise,
+            ..CommitRequest::of_write(&file, &commit.message, commit.asked_by)
+        });
     }
 }
 

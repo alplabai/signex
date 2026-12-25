@@ -13,24 +13,23 @@
 //! [`crate::persist::InFlight`].
 
 use super::container_save::ContainerWrite;
+use super::primitive_refresh::{PostSaveRefresh, refresh_after_write};
 use super::primitive_write::{PrimitiveWrite, Snapshot};
 use super::*;
 use crate::app::core::ports::admission::Admitted;
+use crate::app::core::version_queue::OnMerge;
+use crate::app::handlers::document_files::CommitRequest;
 use crate::library::server_gate::ServerFeature;
 use crate::persist::{
     PrimitiveSaveDone, PrimitiveSaveOutcome, PrimitiveWritten, SaveAsOrigin, WrittenContainer,
 };
 use signex_commands::admission::Subject;
 
-/// How a finished primitive write brings the library caches and open
-/// previews up to date.
-enum PostSaveRefresh<'a> {
-    /// Off the UI thread; the tasks are collected for the caller to run.
-    Background(&'a mut Vec<Task<Message>>),
-    /// On this thread, for the blocking save (tests only), which has no task
-    /// to return.
-    #[cfg(test)]
-    Inline,
+/// The save a finished write belongs to.
+struct SaveEnd {
+    generation: u64,
+    was_save_as: bool,
+    asked_by: Subject,
 }
 
 /// Who asked for a primitive save. Only an explicit Save of the document
@@ -196,6 +195,7 @@ impl Signex {
             path: path.to_path_buf(),
             generation,
             save_as: None,
+            asked_by,
             result,
         };
         // Nothing is queued, so there is no follow-up task to run: settle
@@ -283,12 +283,11 @@ impl Signex {
     fn finish_primitive_save(
         &mut self,
         path: &std::path::Path,
-        generation: u64,
+        end: SaveEnd,
         written: PrimitiveWritten,
-        was_save_as: bool,
         refresh: PostSaveRefresh<'_>,
     ) {
-        finish_primitive_save(self, path, generation, written, was_save_as, refresh)
+        finish_primitive_save(self, path, end, written, refresh)
     }
 
     /// The library a write went through when it is not the one this app
@@ -500,6 +499,7 @@ fn begin_primitive_save(
     write.overwrite_their_changes = overwrite_their_changes;
     write.project_local = super::project_local::project_local_check(app, path, agent_asked);
     let target = path.to_path_buf();
+    let done_for = asked_by.clone();
     Ok(Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
@@ -515,6 +515,7 @@ fn begin_primitive_save(
                 path: target.clone(),
                 generation,
                 save_as: save_as.clone(),
+                asked_by: done_for.clone(),
                 result,
             })))
         },
@@ -728,6 +729,7 @@ fn settle_primitive_save_state(
         path,
         generation,
         save_as,
+        asked_by,
         result,
     } = done;
     match result {
@@ -751,7 +753,12 @@ fn settle_primitive_save_state(
             {
                 docs.document_saves.clear_failure(from);
             }
-            app.finish_primitive_save(&path, generation, *written, save_as.is_some(), refresh);
+            let end = SaveEnd {
+                generation,
+                was_save_as: save_as.is_some(),
+                asked_by,
+            };
+            app.finish_primitive_save(&path, end, *written, refresh);
         }
         Err(reason) => app.fail_primitive_save(&path, generation, save_as, reason),
     }
@@ -792,53 +799,18 @@ fn start_follow_up_save(app: &mut Signex, path: &std::path::Path) -> Task<Messag
 fn finish_primitive_save(
     app: &mut Signex,
     path: &std::path::Path,
-    generation: u64,
+    end: SaveEnd,
     written: PrimitiveWritten,
-    was_save_as: bool,
     refresh: PostSaveRefresh<'_>,
 ) {
+    let SaveEnd {
+        generation,
+        was_save_as,
+        asked_by,
+    } = end;
     let label = if was_save_as { "save-as" } else { "save" };
-    // The picker and open Component Previews read the new bytes. Rows
-    // the cascade moved changed under their open previews: clean ones
-    // reload, dirty ones keep their draft and are refused as stale on
-    // save (#1072).
-    // The refresh follows the library the worker wrote through, which
-    // is not always the one the UI thread picked (#1972): an open one
-    // is refreshed as the cascade's own, an unmounted one has no cache.
     let elsewhere = app.written_elsewhere(path, written.library.as_deref());
-    match refresh {
-        PostSaveRefresh::Background(tasks) => {
-            match &elsewhere {
-                None => {
-                    tasks.push(app.refresh_primitive_cache_for(path));
-                    tasks.push(app.refresh_editors_after_cascade(path, &written.cascaded_rows));
-                }
-                Some(root) if app.library.library_at(root).is_some() => {
-                    tasks.push(app.refresh_cascaded_library(root, &written.cascaded_rows));
-                }
-                Some(_) => {}
-            }
-            for (root, rows) in &written.cascaded_elsewhere {
-                tasks.push(app.refresh_cascaded_library(root, rows));
-            }
-        }
-        #[cfg(test)]
-        PostSaveRefresh::Inline => {
-            match &elsewhere {
-                None => {
-                    app.refresh_primitive_cache_blocking(path);
-                    app.refresh_editors_after_cascade_blocking(path, &written.cascaded_rows);
-                }
-                Some(root) if app.library.library_at(root).is_some() => {
-                    app.refresh_cascaded_library_blocking(root, &written.cascaded_rows);
-                }
-                Some(_) => {}
-            }
-            for (root, rows) in &written.cascaded_elsewhere {
-                app.refresh_cascaded_library_blocking(root, rows);
-            }
-        }
-    }
+    refresh_after_write(app, path, &written, elsewhere.as_deref(), refresh);
     // The editor the snapshot came from is gone: closed, discarded and
     // reopened, or History-restored while the write ran. The bytes
     // landed, but its baseline, versions and dirty state are not this
@@ -868,11 +840,16 @@ fn finish_primitive_save(
     // project's git repo when its `enable_git` is on (the library's own
     // commit happened inside the write, under its lock, #904), and
     // attach the library a Save As wrote into.
-    if edited_in_place {
-        app.commit_save_to_project_git(path, &written.commit_message);
+    // A History "Restore X" queued meanwhile keeps its message.
+    let on_merge = if edited_in_place {
+        OnMerge::Relabel
     } else {
-        app.commit_save_to_project_git_if_unqueued(path, &written.commit_message);
-    }
+        OnMerge::KeepMessage
+    };
+    app.queue_project_git_commit(CommitRequest {
+        on_merge,
+        ..CommitRequest::of_write(path, &written.commit_message, Some(asked_by))
+    });
     if was_save_as {
         app.attach_library_for_path(path);
     }

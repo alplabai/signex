@@ -397,19 +397,16 @@ pub enum ProjectMsg {
         path: std::path::PathBuf,
         result: Result<(), crate::app::contracts::ChildSheetWriteError>,
     },
-    /// v0.23 — Async project-git commit completed. The dispatcher
-    /// removes the `(project_root, rel_path)` entry from
-    /// `inflight_git_commits` and logs success/failure. `result.Ok`
-    /// carries the formatted commit OID, or `None` when the staged tree
-    /// matched HEAD's and no commit was made (#149); `result.Err` carries the
-    /// error string. Best-effort — a failure here doesn't roll back
-    /// the on-disk save (data is already on disk; this just means git
-    /// didn't capture it).
+    /// A project's git commit ended. `Ok` carries the new commit's id, or
+    /// `None` when the file matched the last commit and none was made
+    /// (#149). Best effort: a failure leaves the save on disk as it is.
     GitCommitDone {
         project_root: std::path::PathBuf,
         rel_path: std::path::PathBuf,
         result: Result<Option<String>, GitCommitFailure>,
     },
+    /// Something the commits held at a close or the quit wait for happened.
+    CommitWait(CommitWaitMsg),
     /// The off-thread project move behind a Rename Project that also
     /// renames the project folder (#1221) finished. The in-memory
     /// project, its open documents, the recent-projects list and the
@@ -478,6 +475,17 @@ impl ProjectRenameJob {
     pub fn new_project_file(&self) -> std::path::PathBuf {
         self.new_dir.join(format!("{}.snxprj", self.new_stem))
     }
+}
+
+/// What a wait for the commits queued behind a project's bind came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommitWaitMsg {
+    /// The journal lines of the closing project were written.
+    CloseFlushed(crate::app::state::ProjectId),
+    /// The close's time for the bind of the closing project ran out.
+    CloseTimedOut(crate::app::state::ProjectId),
+    /// The quit's time for the journal and these commits ended.
+    QuitOver,
 }
 
 /// Why a project-git commit did not happen.

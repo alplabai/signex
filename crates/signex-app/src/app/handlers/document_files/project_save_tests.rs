@@ -441,7 +441,7 @@ fn the_save_commit_records_the_written_bytes_not_a_later_edit_of_the_file() {
     };
     let written = end.done.bytes.clone();
     drop((fx.app).dispatch_port_save(PortSaveMsg::ProjectEnded { end, asked_by }));
-    assert_eq!(fx.app.document_state.pending_git_commits.len(), 1);
+    assert_eq!(fx.app.document_state.version_queue.queued().len(), 1);
 
     std::fs::write(&fx.prj, b"someone else's edit").unwrap();
     let commits = fx.app.drain_pending_git_commits();
@@ -474,7 +474,7 @@ fn an_agents_project_save_queues_the_commit_the_persons_save_does() {
     };
     let written = end.done.bytes.clone();
     drop((fx.app).dispatch_port_save(PortSaveMsg::ProjectEnded { end, asked_by }));
-    assert_eq!(fx.app.document_state.pending_git_commits.len(), 1);
+    assert_eq!(fx.app.document_state.version_queue.queued().len(), 1);
     let commits = fx.app.drain_pending_git_commits();
     run_task(&mut fx.app, commits);
 

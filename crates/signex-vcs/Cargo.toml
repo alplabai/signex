@@ -1,6 +1,6 @@
 [package]
 name = "signex-vcs"
-description = "The version-control contracts of Signex: the port that reads a document as a past revision held it (ADR-0006, port table)"
+description = "The version-control contracts of Signex: the ports that read a document as a past revision held it and record a new one (ADR-0006, port table)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

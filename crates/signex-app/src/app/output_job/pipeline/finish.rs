@@ -254,7 +254,7 @@ fn end_job_run(app: &mut Signex, run: u64) -> Task<Message> {
     app.end_project_write(&job_path);
     app.note_job_outputs_written(&job_path, &current);
     app.show_run_end(&job_path, result.is_ok());
-    let mut tasks = vec![app.release_after_runs(project)];
+    let mut tasks = vec![app.release_when_unused(project)];
     if waiting.is_none() && trigger != RunTrigger::Command {
         tasks.push(app.record_job_run(&job_path, record, asked_by));
     }
