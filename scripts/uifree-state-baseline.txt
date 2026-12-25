@@ -1,6 +1,6 @@
 # UI-free state baseline (scripts/check_uifree_state.sh, ADR-0006). The count may only go down.
 # Regenerate with: bash scripts/check_uifree_state.sh --generate
-count=62
+count=60
 field=crate::app::agent::journal::gate::Running.gate
 field=crate::app::agent::journal::queue::JournalMark.gate
 field=crate::app::agent::journal::queue::JournalQueue.gate
@@ -27,7 +27,6 @@ field=crate::app::path_ops::PendingPathOps.ops
 field=crate::app::state::DocumentState.agent_edits
 field=crate::app::state::DocumentState.altium_import_running
 field=crate::app::state::DocumentState.autosave
-field=crate::app::state::DocumentState.deferred_git_commits
 field=crate::app::state::DocumentState.designator_cache
 field=crate::app::state::DocumentState.disk_poll
 field=crate::app::state::DocumentState.document_saves
@@ -35,7 +34,6 @@ field=crate::app::state::DocumentState.footprint_editors
 field=crate::app::state::DocumentState.moved_project_dirs
 field=crate::app::state::DocumentState.ownership
 field=crate::app::state::DocumentState.parked_save_all_settles
-field=crate::app::state::DocumentState.pending_git_commits
 field=crate::app::state::DocumentState.pending_opens
 field=crate::app::state::DocumentState.pending_path_ops
 field=crate::app::state::DocumentState.pending_restores
