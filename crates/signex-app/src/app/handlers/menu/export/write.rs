@@ -114,7 +114,13 @@ impl CommandTarget {
                 crate::app::notebook_project::confined_write(rule.confine.as_deref(), &path)?;
                 // A folder, a device or a pipe is never replaced (#3250).
                 let disk: &dyn RegularFileRead = &LocalRegularFiles;
-                if let Err(UntrustedRead::NotARegularFile) = disk.read_head(&path, 0) {
+                let is_no_file = || {
+                    matches!(
+                        disk.read_head(&path, 0),
+                        Err(UntrustedRead::NotARegularFile)
+                    )
+                };
+                if is_no_file() {
                     return Err(Translatable::new(
                         signex_i18n::ids::NOTEBOOK_TAB_CMD_TARGET_NOT_FILE,
                     )
@@ -138,7 +144,7 @@ impl CommandTarget {
                     // a folder in the way of a replace is a plain failure.
                     let taken = !rule.replace
                         && e.kind() == std::io::ErrorKind::AlreadyExists
-                        && path.is_file();
+                        && !is_no_file();
                     if taken {
                         Translatable::new(signex_i18n::ids::NOTEBOOK_TAB_CMD_TARGET_EXISTS)
                             .arg("value", path.display().to_string())
