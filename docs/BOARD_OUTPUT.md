@@ -308,7 +308,7 @@ board as it is in memory and changes nothing.
   kernel off the UI thread, then writes the file through the export write
   path (atomic, off the UI thread).
 
-Headless and CLI: `export_board_step document=<board> path=<file>` with the
+Headless and CLI: `export_board_step document=<board> path=<file.step>` with the
 optional `schema` (`ap214`, `ap242`) and `vias` (`false`, the
 default, leaves the vias out; `true` cuts them). It is answered once the file
 is written; the answer names the board, the file, the schema and `vias`. It

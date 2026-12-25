@@ -264,6 +264,8 @@ fn a_step_write_that_fails_is_a_refusal_naming_the_path() {
     std::fs::create_dir(&taken).unwrap();
     let reason = refusal(&step_to(&mut app, &board, &taken));
     assert!(reason.contains(&taken.display().to_string()), "{reason}");
+    // the write's own refusal, past the extension check
+    assert!(reason.contains("is not a regular file"), "{reason}");
     assert!(taken.is_dir(), "the folder is kept");
 }
 

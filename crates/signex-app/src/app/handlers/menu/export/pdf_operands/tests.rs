@@ -258,6 +258,8 @@ fn a_pdf_write_that_fails_is_a_refusal_naming_the_path() {
     };
     let reason = reason.render_en_us();
     assert!(reason.contains(&taken.display().to_string()), "{reason}");
+    // the write's own refusal, past the extension check
+    assert!(reason.contains("is not a regular file"), "{reason}");
     assert!(taken.is_dir(), "the folder is kept");
 }
 
