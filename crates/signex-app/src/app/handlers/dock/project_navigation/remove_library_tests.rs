@@ -349,14 +349,17 @@ fn a_library_delete_moves_the_manifest_and_its_lock_files_to_the_bin() {
 
     remove(&mut f, RemoveChoice::DeleteFile);
 
+    // The store hands the bin resolved paths.
+    let dir = f.dir.canonicalize().unwrap();
     let moved = fake.moved();
-    assert_eq!(moved[..3], [f.manifest.clone(), lock, queue]);
-    assert!(moved.contains(&f.dir.join("symbols/a.snxsym")), "{moved:?}");
+    let first = [&f.manifest, &lock, &queue].map(|path| dir.join(path.file_name().unwrap()));
+    assert_eq!(moved[..3], first);
+    assert!(moved.contains(&dir.join("symbols/a.snxsym")), "{moved:?}");
     assert!(
-        moved.contains(&f.dir.join("assets/datasheets/d.pdf")),
+        moved.contains(&dir.join("assets/datasheets/d.pdf")),
         "{moved:?}"
     );
-    assert!(!moved.contains(&f.dir.join("my-notes.txt")), "{moved:?}");
+    assert!(!moved.contains(&dir.join("my-notes.txt")), "{moved:?}");
     assert_eq!(fs::read(f.dir.join("my-notes.txt")).unwrap(), b"keep me");
 }
 
@@ -526,15 +529,8 @@ fn a_primitive_under_the_library_cannot_be_saved_while_its_delete_runs() {
     let mut f = fixture();
     let draft = f.dir.join("symbols/a.snxsym");
     footprint_tab(&mut f, &draft);
-    let _ = f
-        .app
-        .update(Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(
-            ProjectTreeAction::RemoveLibrary(f.row.clone()),
-        )));
     // The delete worker is started but not run yet.
-    let _worker = f.app.update(Message::Remove(RemoveMsg::Confirm(
-        RemoveChoice::DeleteFile,
-    )));
+    let _worker = start_delete(&mut f);
     assert!(
         f.app.refuse_while_path_op(&draft, "saved").is_err(),
         "a save during the delete worker is either deleted after it reports saved, or recreates an orphan"
@@ -650,6 +646,7 @@ fn a_delete_that_found_nothing_on_disk_still_says_the_editor_was_dropped() {
 /// Open the Remove dialog for `f`'s library and confirm Delete; the worker
 /// task is returned unrun.
 fn start_delete(f: &mut Fixture) -> iced::Task<Message> {
+    crate::test_adapter::saves_to_disk(&mut f.app);
     let _ = f
         .app
         .update(Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(

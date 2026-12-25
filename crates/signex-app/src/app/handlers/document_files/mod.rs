@@ -99,7 +99,7 @@ mod start_rows_tests;
 pub(crate) mod store_create;
 #[cfg(test)]
 mod store_create_tests;
-mod store_path_op;
+pub(crate) mod store_path_op;
 mod store_write;
 pub(crate) use store_write::{SaveExpect, version_of};
 #[cfg(test)]

@@ -242,7 +242,9 @@ fn a_history_restore_clicked_during_an_in_flight_save_is_refused_and_lands_after
         "the save's own bytes are on disk"
     );
 
-    // The save is done: the restore now goes ahead and lands.
+    // The save is done: the restore now goes ahead and lands, its own write
+    // let through the gate.
+    proceed.send(()).unwrap();
     for message in run(click(&mut app)) {
         let _ = app.update(message);
     }

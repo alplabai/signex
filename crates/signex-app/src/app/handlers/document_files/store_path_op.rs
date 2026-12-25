@@ -49,11 +49,7 @@ impl Signex {
         done: &str,
         asked_by: Subject,
     ) -> Result<StoreFiles, String> {
-        (self.document_state.project_by_id(project))
-            .map(|open| open.dir().to_path_buf())
-            .ok_or_else(|| anyhow::anyhow!("its project is not open any more"))
-            .and_then(|folder| path_op_files(self, project, folder, file, asked_by))
-            .map_err(|refused| refusal_text(file, done, &refused))
+        open_project_files(self, project, file, done, asked_by)
     }
 
     /// [`Self::path_op_files`] to undo an operation on `file`: its project
@@ -65,8 +61,7 @@ impl Signex {
         file: &Path,
         asked_by: Subject,
     ) -> Result<StoreFiles, String> {
-        path_op_files(self, project, folder, file, asked_by)
-            .map_err(|refused| refusal_text(file, "renamed back", &refused))
+        undo_files(self, project, folder, file, asked_by)
     }
 
     /// The store's hands of a delete of `target` in `project` asked by
@@ -78,16 +73,7 @@ impl Signex {
         target: &Path,
         asked_by: &Subject,
     ) -> Result<DeleteFiles, String> {
-        let open = (self.document_state.project_by_id(project))
-            .ok_or_else(|| anyhow::anyhow!("its project is not open any more"));
-        open.and_then(|open| {
-            let folder = open.dir().to_path_buf();
-            let files = path_op_files(self, project, folder, &open.path, asked_by.clone())?;
-            let grant = (self.document_state.admit_delete(asked_by, project))
-                .map_err(|refused| anyhow::anyhow!("it was not admitted: {refused}"))?;
-            Ok(DeleteFiles { files, grant })
-        })
-        .map_err(|refused| refusal_text(target, "deleted", &refused))
+        delete_files(self, project, target, asked_by)
     }
 
     /// What each open document among `paths` was read from or last saved as.
@@ -96,16 +82,70 @@ impl Signex {
         &self,
         paths: impl IntoIterator<Item = &'a Path>,
     ) -> HashMap<PathBuf, ContentHash> {
-        let saves = &self.document_state.document_saves;
-        (paths.into_iter())
-            .filter_map(|path| Some((path.to_path_buf(), saves.baseline(path)?)))
-            .collect()
+        known_on_disk(self, paths)
     }
 
     /// When an operation started now counts as overdue.
     pub(crate) fn path_op_deadline() -> Instant {
-        TimeLimit::starting(SAVE_OVERDUE_AFTER).ends_at()
+        path_op_deadline()
     }
+}
+
+fn open_project_files(
+    app: &Signex,
+    project: ProjectId,
+    file: &Path,
+    done: &str,
+    asked_by: Subject,
+) -> Result<StoreFiles, String> {
+    (app.document_state.project_by_id(project))
+        .map(|open| open.dir().to_path_buf())
+        .ok_or_else(|| anyhow::anyhow!("its project is not open any more"))
+        .and_then(|folder| path_op_files(app, project, folder, file, asked_by))
+        .map_err(|refused| refusal_text(file, done, &refused))
+}
+
+fn undo_files(
+    app: &Signex,
+    project: ProjectId,
+    folder: PathBuf,
+    file: &Path,
+    asked_by: Subject,
+) -> Result<StoreFiles, String> {
+    path_op_files(app, project, folder, file, asked_by)
+        .map_err(|refused| refusal_text(file, "renamed back", &refused))
+}
+
+fn delete_files(
+    app: &Signex,
+    project: ProjectId,
+    target: &Path,
+    asked_by: &Subject,
+) -> Result<DeleteFiles, String> {
+    let open = (app.document_state.project_by_id(project))
+        .ok_or_else(|| anyhow::anyhow!("its project is not open any more"));
+    open.and_then(|open| {
+        let folder = open.dir().to_path_buf();
+        let files = path_op_files(app, project, folder, &open.path, asked_by.clone())?;
+        let grant = (app.document_state.admit_delete(asked_by, project))
+            .map_err(|refused| anyhow::anyhow!("it was not admitted: {refused}"))?;
+        Ok(DeleteFiles { files, grant })
+    })
+    .map_err(|refused| refusal_text(target, "deleted", &refused))
+}
+
+fn known_on_disk<'a>(
+    app: &Signex,
+    paths: impl IntoIterator<Item = &'a Path>,
+) -> HashMap<PathBuf, ContentHash> {
+    let saves = &app.document_state.document_saves;
+    (paths.into_iter())
+        .filter_map(|path| Some((path.to_path_buf(), saves.baseline(path)?)))
+        .collect()
+}
+
+fn path_op_deadline() -> Instant {
+    TimeLimit::starting(SAVE_OVERDUE_AFTER).ends_at()
 }
 
 fn path_op_files(

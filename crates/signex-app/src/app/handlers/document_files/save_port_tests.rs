@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use iced::Task;
 use signex_io::{
     ChangeOutcome, DocumentStore, DocumentWrite, EffectScope, Made, OperationOutcome, OriginClass,
-    ReadOutcome, Reply, RetargetEntry, StoreCapabilities, StoreKey, WriteOutcome,
+    ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreCapabilities, StoreKey, WriteOutcome,
 };
 use signex_io_native::{
     NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink, NativeRoots,
@@ -97,6 +97,15 @@ impl DocumentStore for Watched {
         reply: Reply<OperationOutcome>,
     ) {
         self.inner.retarget_entry(scope, retarget, reply);
+    }
+
+    fn remove_entry(
+        &self,
+        scope: &EffectScope,
+        removal: RemoveEntry,
+        reply: Reply<OperationOutcome>,
+    ) {
+        self.inner.remove_entry(scope, removal, reply);
     }
 }
 
@@ -888,6 +897,7 @@ fn the_project_file_of_an_unbound_project_folder_is_not_renamed() {
 #[test]
 fn a_sheet_of_an_unbound_project_folder_is_not_deleted() {
     let mut s = unbound_scene();
+    with_tab(&mut s.app, &s.sheet);
     s.app.ui_state.remove_dialog = Some(crate::app::RemoveDialogState {
         target_path: s.sheet.clone(),
         tree_path: vec![0],

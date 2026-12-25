@@ -275,7 +275,8 @@ impl Signex {
         }
 
         let new_name = new_name.to_string();
-        self.start_file_rename(
+        super::rename_start::start_file_rename(
+            self,
             &state,
             new_path,
             new_name,
@@ -291,19 +292,6 @@ impl Signex {
         to: &std::path::Path,
     ) -> Result<(), String> {
         refuse_rename_overlap(self, from, to)
-    }
-
-    /// Register the move and return the task that runs it. Nothing on disk or
-    /// in memory has changed yet: the dialog stays open and `rename_apply`
-    /// finishes the job.
-    fn start_file_rename(
-        &mut self,
-        state: &crate::app::RenameDialogState,
-        new_path: std::path::PathBuf,
-        new_name: String,
-        kind: crate::app::path_ops::FileRenameKind,
-    ) -> iced::Task<Message> {
-        super::rename_start::start_file_rename(self, state, new_path, new_name, kind)
     }
 
     /// A file at or under `target` whose recovery check has not reported:

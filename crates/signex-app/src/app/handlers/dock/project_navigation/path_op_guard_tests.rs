@@ -111,6 +111,7 @@ fn a_project_rename_is_refused_while_a_path_op_runs_under_its_folder() {
 fn a_file_whose_delete_is_in_flight_cannot_be_opened_renamed_or_saved() {
     let root = tempfile::tempdir().expect("tempdir");
     let mut fx = fixture(root.path(), "Foo", false);
+    crate::test_adapter::saves_to_disk(&mut fx.app);
     fx.app.ui_state.remove_dialog = Some(remove_dialog_for(&fx));
     let delete = fx.app.update(Message::Remove(RemoveMsg::Confirm(
         RemoveChoice::DeleteFile,

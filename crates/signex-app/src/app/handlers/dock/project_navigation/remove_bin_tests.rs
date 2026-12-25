@@ -69,11 +69,12 @@ fn a_deleted_sheet_lands_in_the_bin_and_messages_say_where() {
     let store = tempfile::tempdir().expect("bin");
     let fake = FakeBin::storing(store.path());
     let (mut app, _tmp, sheet) = app_with_sheet(fake.clone());
+    let resolved = sheet.canonicalize().expect("the sheet");
 
     delete(&mut app, &sheet);
 
     assert!(!sheet.exists());
-    assert_eq!(fake.moved(), std::slice::from_ref(&sheet));
+    assert_eq!(fake.moved(), [resolved]);
     let landed = fake.stored_at(0, &sheet).expect("stored");
     assert_eq!(std::fs::read(landed).expect("read"), b"power");
     assert!(app.document_state.projects[0].data.sheets.is_empty());

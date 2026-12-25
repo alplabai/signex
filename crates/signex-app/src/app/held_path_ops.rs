@@ -29,14 +29,7 @@ impl Signex {
         files: Vec<PathBuf>,
         start: impl FnOnce(&mut Self) -> Task<Message> + Send + 'static,
     ) -> Task<Message> {
-        self.start_or_hold(HeldPathOp {
-            files,
-            is_busy: |app, file| {
-                let saves = &app.document_state.document_saves;
-                saves.is_saving_at_or_under(file)
-            },
-            start: Box::new(start),
-        })
+        start_once_saved(self, files, start)
     }
 
     /// Let the store root of the closed `project` go once no rename or
@@ -47,24 +40,7 @@ impl Signex {
         project: ProjectId,
         folder: Option<PathBuf>,
     ) -> Task<Message> {
-        self.start_or_hold(HeldPathOp {
-            files: folder.into_iter().collect(),
-            is_busy: |app, folder| {
-                let running = &app.document_state.pending_path_ops;
-                running.blocking_start(folder).is_some()
-            },
-            start: Box::new(move |app| {
-                app.release_project_root(project).unwrap_or_else(Task::none)
-            }),
-        })
-    }
-
-    fn start_or_hold(&mut self, held: HeldPathOp) -> Task<Message> {
-        if held.is_waiting(self) {
-            self.held_path_ops.push(held);
-            return Task::none();
-        }
-        (held.start)(self)
+        release_closed_project(self, project, folder)
     }
 
     /// Start the held steps whose files are free.
@@ -77,6 +53,46 @@ impl HeldPathOp {
     fn is_waiting(&self, app: &Signex) -> bool {
         self.files.iter().any(|file| (self.is_busy)(app, file))
     }
+}
+
+fn start_once_saved(
+    app: &mut Signex,
+    files: Vec<PathBuf>,
+    start: impl FnOnce(&mut Signex) -> Task<Message> + Send + 'static,
+) -> Task<Message> {
+    let held = HeldPathOp {
+        files,
+        is_busy: |app, file| {
+            let saves = &app.document_state.document_saves;
+            saves.is_saving_at_or_under(file)
+        },
+        start: Box::new(start),
+    };
+    start_or_hold(app, held)
+}
+
+fn release_closed_project(
+    app: &mut Signex,
+    project: ProjectId,
+    folder: Option<PathBuf>,
+) -> Task<Message> {
+    let held = HeldPathOp {
+        files: folder.into_iter().collect(),
+        is_busy: |app, folder| {
+            let running = &app.document_state.pending_path_ops;
+            running.blocking_start(folder).is_some()
+        },
+        start: Box::new(move |app| app.release_project_root(project).unwrap_or_else(Task::none)),
+    };
+    start_or_hold(app, held)
+}
+
+fn start_or_hold(app: &mut Signex, held: HeldPathOp) -> Task<Message> {
+    if held.is_waiting(app) {
+        app.held_path_ops.push(held);
+        return Task::none();
+    }
+    (held.start)(app)
 }
 
 fn start_held_path_ops(app: &mut Signex) -> Task<Message> {

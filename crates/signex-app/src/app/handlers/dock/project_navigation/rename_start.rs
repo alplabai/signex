@@ -24,6 +24,9 @@ struct Starting {
     parents_to_read: Vec<PathBuf>,
 }
 
+/// Register the move and return the task that runs it. Nothing on disk or in
+/// memory has changed yet: the dialog stays open and `rename_apply` finishes
+/// the job.
 pub(super) fn start_file_rename(
     app: &mut Signex,
     state: &RenameDialogState,
