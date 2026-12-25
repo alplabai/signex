@@ -16,7 +16,6 @@ use signex_app::app::{
 use signex_app::config_root::set_config_root_override;
 use signex_app::dock::DockMessage;
 use signex_app::fonts::catalog::{FontSet, install_before_boot};
-use signex_app::headless::CommandArgs;
 use signex_app::io_ports::HeadlessAnswers;
 use signex_app::keymap::AppCommandId;
 use signex_app::menu_bar::MenuMessage;
@@ -164,9 +163,7 @@ fn run_flow(tag: &str, work: &Path) -> Outputs {
     assert_eq!(app.document_state.projects.len(), 1, "project opened");
 
     let run_erc = AppCommandId::new("run_erc").expect("id");
-    let (outcome, task) = app.dispatch_command_headless(&run_erc, CommandArgs::none());
-    settle(&mut app, task);
-    assert_eq!(format!("{outcome:?}"), "Ran");
+    send(&mut app, Message::Menu(MenuMessage::Command(run_erc)));
 
     // Add ERC Waiver: the first finding that can be waived.
     let (waived_sheet, key, message) = app
