@@ -195,6 +195,7 @@ and its Messages line says "Replaced" instead of "Wrote". Headless and CLI:
 `export_assembly_svg document=<board> path=<folder>` with the optional
 `sides` (`top`, `bottom`; both when left out), `mirror_bottom` (on when left
 out) and `monochrome`; the answer lists each file's side, path and mirror.
+A `path` inside a `.git` folder is refused.
 CLI only (`export` capability). Agents: `board_assembly_drawing
 document=<board> side=<top|bottom>` with the same switches answers
 `{document, side, mirrored, extent_mm, svg}` and writes nothing; in a window

@@ -9,6 +9,7 @@ use signex_i18n::RenderTranslatable;
 
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::settle;
+use crate::app::handlers::menu::export::tests::reserved_folders;
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult;
 use crate::io_ports::FolderPick;
@@ -154,6 +155,23 @@ fn the_cli_writes_the_named_sides_into_the_folder() {
         matches!(&outcome, CommandOutcome::Disabled { reason } if reason.render_en_us().contains("side")),
         "{outcome:?}"
     );
+}
+
+#[test]
+fn the_cli_writes_no_drawing_into_a_reserved_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let document = format!("document={}", board.display());
+    for (folder, word) in reserved_folders(dir.path()) {
+        let path = format!("path={}", folder.display());
+        let (outcome, task) = headless(&mut app, "export_assembly_svg", &[&document, &path]);
+        settle(&mut app, task);
+        assert!(
+            matches!(&outcome, CommandOutcome::Disabled { reason } if reason.render_en_us().contains(word)),
+            "{outcome:?}"
+        );
+        assert!(!folder.exists(), "nothing written");
+    }
 }
 
 /// A script is not told of drawings that were never written.
