@@ -344,7 +344,7 @@ fn a_case_only_rename_does_not_take_another_file_for_the_source() {
 
 #[cfg(unix)]
 #[test]
-fn a_link_is_neither_moved_nor_binned() {
+fn a_link_is_not_moved_and_a_delete_takes_the_link_alone() {
     let project = Project::new();
     project.put("real.snxsch", SHEET);
     std::fs::remove_file(project.at("a.snxsch")).expect("the file is removed");
@@ -352,17 +352,21 @@ fn a_link_is_neither_moved_nor_binned() {
     let bin = Arc::new(TestBin::default());
 
     let renamed = project.retarget(project.rename_to("b.snxsch"));
-    let deleted = project.remove(project.delete(&["a.snxsch"]), &bin);
 
     let refused = stopped(
         project.key("a.snxsch"),
         NotDone::Failed(Failure::LinkAtName),
     );
     assert_eq!(renamed.ended, refused);
-    assert_eq!(deleted.ended, refused);
-    assert_eq!(bin.taken(), 0);
     assert_eq!(project.names(), ["a.snxsch", "p.snxprj", "real.snxsch"]);
     assert_eq!(project.bytes("p.snxprj").as_deref(), Some(LISTS_OLD));
+
+    let deleted = project.remove(project.delete(&["a.snxsch"]), &bin);
+
+    assert_eq!(deleted.ended, EndReason::Done);
+    assert_eq!(bin.taken(), 1);
+    assert_eq!(project.names(), ["p.snxprj", "real.snxsch"]);
+    assert_eq!(project.bytes("real.snxsch").as_deref(), Some(SHEET));
 }
 
 #[test]

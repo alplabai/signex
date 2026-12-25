@@ -380,8 +380,8 @@ impl NativeDocumentStore {
         }
     }
 
-    /// The path to hand the bin for `removal`: what is there is what the
-    /// plan names, and no link.
+    /// The path to hand the bin for `removal`, once what is there is what the
+    /// plan names. A link goes itself: what it leads to stays.
     fn binnable(
         &self,
         scope: &EffectScope,
@@ -393,10 +393,21 @@ impl NativeDocumentStore {
             .for_write(scope, removal.key())
             .map_err(NotDone::Failed)?;
         let probed = scoped.root().probe(scoped.path()).map_err(failed)?;
-        if probed.link {
-            return Err(NotDone::Failed(Failure::LinkAtName));
-        }
-        let path = scoped.root().path().join(&probed.below);
+        let below = if probed.link {
+            let (folder, name) = (scoped.path().parent(), scoped.path().file_name());
+            let (Some(folder), Some(name)) = (folder, name) else {
+                return Err(failed(ConfineError::UnsupportedName));
+            };
+            scoped
+                .root()
+                .probe(folder)
+                .map_err(failed)?
+                .below
+                .join(name)
+        } else {
+            probed.below
+        };
+        let path = scoped.root().path().join(below);
         match (removal, probed.kind) {
             (_, PlaceKind::Nothing) => Err(NotDone::Changed { observed: None }),
             (ToBin::Document { key, version }, _) => self
