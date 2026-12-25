@@ -552,4 +552,6 @@ writes nothing and names each pad: its number and its footprint's
 designator (a free pad by its id) and what is wrong with its shape, a
 whole panel's copies once. The drill files and the pick and place file
 read no pad shape and are written. A board that also has failed pours or
-zones reports those first.
+zones reports those first. A part with no designator is named by its id, a
+panel copy by the board's own part. The Gerber Viewer's Compare with board
+refuses such a board the same way and names each pad.

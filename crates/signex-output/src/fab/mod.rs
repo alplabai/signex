@@ -45,7 +45,7 @@ mod build_tests;
 pub(crate) mod tests;
 
 use pcb_geom::{FailedFill, PointNm};
-use signex_drc::UnbuildablePad;
+pub use signex_drc::UnbuildablePad;
 use signex_types::output_job::{GERBER_ALL_COPPER, GerberSettings, GerberZeros};
 use signex_types::pcb::{PcbBoard, Point, Zone};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
@@ -60,7 +60,7 @@ pub use build::{
 pub use frame::FabFrame;
 pub use messages::{
     FabMessage, failed_fills_list, failed_zones_list, note_message, panel_refused_message,
-    refused_message,
+    refused_message, unbuildable_pads_list,
 };
 pub use notes::{DrawnCopperItem, FabNote};
 pub use pcb_geom::DrawnCopperFault;

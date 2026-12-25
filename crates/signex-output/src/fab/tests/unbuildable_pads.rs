@@ -167,3 +167,31 @@ fn a_panel_refusal_names_the_pad_of_the_board_once() {
     let want = FabError::PadsUnbuildable(vec![r1_pad_3()]);
     assert_eq!(refused, Some(BuildProblem::Refused(want)));
 }
+
+/// A part with no designator is named by its id, which each panel copy
+/// changes: the refusal still names the board's own part, once.
+#[test]
+fn a_panel_refusal_names_a_part_without_a_designator_by_its_own_id_once() {
+    let mut board = with_outline_less_pad();
+    let r1 = (board.footprints.iter_mut())
+        .find(|f| f.reference == "R1")
+        .expect("R1");
+    r1.reference = String::new();
+    let part = r1.uuid;
+    board.options.panel = Some(BoardPanel::default());
+    let kinds = FabOutputKinds::default();
+    let gerber = GerberSettings::default();
+    let request = BuildRequest {
+        kinds: &kinds,
+        name: "fab",
+        whole_panel: true,
+        designator_standard: None,
+        gerber: &gerber,
+    };
+    let refused = build_files(board, &request).err();
+    let want = FabError::PadsUnbuildable(vec![UnbuildablePad {
+        designator: Some(part.to_string()),
+        ..r1_pad_3()
+    }]);
+    assert_eq!(refused, Some(BuildProblem::Refused(want)));
+}

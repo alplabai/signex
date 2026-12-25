@@ -78,6 +78,7 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
         .chain(&board.free.pads)
         .map(|pad| pad.uuid)
         .collect();
+    let parts: Vec<Uuid> = board.footprints.iter().map(|f| f.uuid).collect();
     // Named on the board itself, once, not on each panel copy (#4244).
     let stale_lands = stale_stock_land_notes(&board);
     let board = fab_board(board, request.whole_panel)?;
@@ -91,8 +92,9 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
             gerber_settings: request.gerber.clone(),
             ..fab_options(request.kinds, &name)
         };
-        fab_files(&board, &options, &mut files)
-            .map_err(|error| BuildProblem::Refused(on_source_board(error, (&pours, &pads))))?
+        fab_files(&board, &options, &mut files).map_err(|error| {
+            BuildProblem::Refused(on_source_board(error, (&pours, &pads, &parts)))
+        })?
     } else {
         Vec::new()
     };
@@ -107,13 +109,18 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
     })
 }
 
-/// `error` naming the zones and pads of the board itself, `zones` and
-/// `pads`: a panel's copy of a pour or a solid zone (#2410) is named by the
-/// zone it copies, once (#4012, #4211), and so is a copy of a pad whose
-/// shape cannot be built (#4288).
-fn on_source_board(error: FabError, (zones, pads): (&[Uuid], &[Uuid])) -> FabError {
+/// `error` naming the zones, pads and parts of the board itself, `zones`,
+/// `pads` and `parts`: a panel's copy of a pour or a solid zone (#2410) is
+/// named by the zone it copies, once (#4012, #4211), and so is a copy of a
+/// pad whose shape cannot be built, with its part (#4288).
+fn on_source_board(error: FabError, (zones, pads, parts): (&[Uuid], &[Uuid], &[Uuid])) -> FabError {
     let source = |id| pcb_geom::panel::panel_source_uuid(zones, id).unwrap_or(id);
     let source_pad = |id| pcb_geom::panel::panel_source_uuid(pads, id).unwrap_or(id);
+    // A part with no designator is named by its id, and a copy flips it.
+    let source_part = |named: String| match Uuid::parse_str(&named).ok() {
+        Some(id) => pcb_geom::panel::panel_source_uuid(parts, id).map_or(named, |s| s.to_string()),
+        None => named,
+    };
     match error {
         FabError::PourFillsFailed(failed) => {
             FabError::PourFillsFailed(each_once(failed.into_iter().map(|fill| FailedFill {
@@ -131,6 +138,7 @@ fn on_source_board(error: FabError, (zones, pads): (&[Uuid], &[Uuid])) -> FabErr
             FabError::PadsUnbuildable(each_once((unbuildable.into_iter()).map(|pad| {
                 signex_drc::UnbuildablePad {
                     pad: source_pad(pad.pad),
+                    designator: pad.designator.map(source_part),
                     ..pad
                 }
             })))

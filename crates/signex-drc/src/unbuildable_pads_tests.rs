@@ -1,7 +1,8 @@
 //! #4288: a pad whose shape cannot be built (a custom pad with no outline,
 //! made in memory) has no copper to check, so the run names the pad with
-//! its fault and is not clean. Before, the hole and keepout checks dropped
-//! the pad and the run could be clean with a pad missing.
+//! its fault and is not clean. Before, the run listed it only as an item
+//! that did not convert; now it is named once, by its fault, in place of
+//! that.
 
 use std::collections::BTreeMap;
 
@@ -51,8 +52,11 @@ fn a_custom_pad_without_an_outline_leaves_the_run_not_clean_and_names_it() {
     let report = report_of(&with_outline_less_pad());
     assert_eq!(report.unbuildable_pads, [u1_pad_2()]);
     assert!(!report.is_clean());
-    assert!(report.items_not_checked() >= 1);
+    // Once: not also as an item that did not convert (#4288 review).
+    assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+    assert_eq!(report.items_not_checked(), 1);
     let said = incomplete(&report);
+    assert_eq!(said.len(), 1, "{said:?}");
     let named: Vec<&String> = (said.iter())
         .filter(|note| note.contains("U1") && note.contains("shape cannot be built"))
         .collect();
@@ -76,6 +80,8 @@ fn a_free_pad_without_an_outline_is_named_by_its_id() {
     };
     assert_eq!(report.unbuildable_pads, [want]);
     assert!(!report.is_clean());
+    assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+    assert_eq!(report.items_not_checked(), 1);
     let said = incomplete(&report);
     let free = id(7).to_string();
     let named = |note: &&String| note.contains("free pad") && note.contains(&free);
