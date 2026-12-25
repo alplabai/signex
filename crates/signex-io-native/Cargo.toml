@@ -17,6 +17,9 @@ signex-io.workspace = true
 # The handle-based confined file access, the io-block adapters share
 # (ADR-0006, "Where the adapters live"; decided 2026-12-17, Hakan).
 signex-io-platform-fs.workspace = true
+# The crash-safe write by path (`atomic_io`), for a folder that cannot be held
+# (write-ledger.md, "A command's export").
+signex-types.workspace = true
 # The version-history contract, and git, which its history is read from.
 signex-vcs.workspace = true
 git2 = { workspace = true }

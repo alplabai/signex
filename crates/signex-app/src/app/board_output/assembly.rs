@@ -17,7 +17,7 @@ use signex_types::pcb_layer::BoardSide;
 use super::operands::{Ran, file, flag, refused, text};
 use super::{BoardOutputDialog, BoardOutputMsg};
 use crate::app::command::{CommandArgs, CommandOutcome};
-use crate::app::folder_export::{FolderFile, FolderTarget};
+use crate::app::folder_export::FolderFile;
 use crate::app::handlers::menu::export::folder_files::ExportedFile;
 use crate::app::{Message, Signex};
 use crate::io_ports::FolderPick;
@@ -276,8 +276,7 @@ pub(crate) fn export_assembly_svg(app: &mut Signex, args: &CommandArgs) -> Ran {
         return refused(why.to_string());
     }
     let (owed, outcome) = app.owe_export("export_assembly_svg", args, &board, answer);
-    let route = app.admit_command_export(owed.waiting(), &folder, None);
-    let target = FolderTarget::Command { folder, route };
+    let target = app.admit_command_folder(owed.waiting(), folder, None);
     let task = app.write_owed_folder(owed, target, "SVG", exported(files, &[]));
     (outcome, task)
 }

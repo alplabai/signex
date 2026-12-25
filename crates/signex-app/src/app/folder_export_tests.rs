@@ -7,12 +7,24 @@ use std::path::Path;
 use super::folder_export::{FolderFile, FolderTarget};
 use super::picked_file_tests::{NoIdentitySink, window_app};
 use crate::app::Signex;
+use crate::app::command::CommandArgs;
 use crate::io_ports::FolderPick;
+use crate::keymap::AppCommandId;
 
 fn made(name: &str) -> FolderFile {
     FolderFile {
         name: name.to_string(),
         bytes: b"new".to_vec(),
+    }
+}
+
+impl FolderTarget {
+    /// `folder` as a command names it outside every open project.
+    pub(crate) fn outside_projects(folder: &Path) -> Self {
+        let mut app = window_app();
+        let command = AppCommandId::new("fabrication_outputs").expect("a catalog id");
+        let waiting = app.wait_for_command(&command, &CommandArgs::default());
+        app.admit_command_folder(&waiting, folder.to_path_buf(), None)
     }
 }
 

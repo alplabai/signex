@@ -6,8 +6,9 @@
 use std::fmt;
 
 use signex_commands::admission::{ConfineReach, Decision, ScopeRefusal, ScopeTarget, Subject};
+use signex_commands::capability::Capability;
 use signex_commands::permission::PermissionVerdict;
-use signex_io::EffectScope;
+use signex_io::{ActorId, EffectScope};
 
 use super::{Action, Admission, Admitted, EffectTarget, ModeFacts};
 use crate::app::core::ports::effect::IssueRefused;
@@ -48,21 +49,7 @@ impl Admission {
         target: ScopeTarget,
         on: EffectTarget,
     ) -> Result<Admitted, NotAdmitted> {
-        let decision = self.decide(subject, action, mode);
-        if decision.verdict != PermissionVerdict::Allow {
-            return Err(NotAdmitted::Decided(decision));
-        }
-        // The service's rows stamp no scope until their places are bound.
-        let (
-            Action::Row {
-                capability: Some(capability),
-                ..
-            },
-            Some(actor),
-        ) = (*action, subject.actor())
-        else {
-            return Err(NotAdmitted::Scope(ScopeRefusal::ServiceRowsNotBound));
-        };
+        let (capability, actor) = self.allowed(subject, action, mode)?;
         let confine = self
             .confine
             .confine(subject, target, &self.roots.confine_roots(project))
@@ -70,6 +57,31 @@ impl Admission {
         let scope = EffectScope::new(subject.origin(), actor.clone(), confine, self.roots.epoch());
         let scope = self.held_by_project(scope, subject, project);
         Ok(Admitted::stamp(scope, capability, on))
+    }
+
+    /// The capability and the acting user of a command `subject` may run, or
+    /// why it is not stamped.
+    pub(super) fn allowed<'s>(
+        &self,
+        subject: &'s Subject,
+        action: &Action,
+        mode: Option<&ModeFacts>,
+    ) -> Result<(Capability, &'s ActorId), NotAdmitted> {
+        let decision = self.decide(subject, action, mode);
+        if decision.verdict != PermissionVerdict::Allow {
+            return Err(NotAdmitted::Decided(decision));
+        }
+        // The service's rows stamp no scope until their places are bound.
+        match (*action, subject.actor()) {
+            (
+                Action::Row {
+                    capability: Some(capability),
+                    ..
+                },
+                Some(actor),
+            ) => Ok((capability, actor)),
+            _ => Err(NotAdmitted::Scope(ScopeRefusal::ServiceRowsNotBound)),
+        }
     }
 
     /// `scope` tied to `project`'s own bind when its reach is narrower than

@@ -19,8 +19,9 @@ pub struct ArtifactWrite {
     pub replace: bool,
 }
 
-/// The files of one export into a folder the person picked. Each key lies
-/// below `folder`; the folder and the ones on a file's way are made when
+/// The files of one export into one folder no root store bound: one the
+/// person picked, or one a command named outside every open project. Each key
+/// lies below `folder`; the folder and the ones on a file's way are made when
 /// they are missing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PickedFolderWrite {
@@ -28,7 +29,7 @@ pub struct PickedFolderWrite {
     pub files: Vec<ArtifactWrite>,
 }
 
-/// Why an export into a picked folder stopped at `at`, and how many of its
+/// Why an export into such a folder stopped at `at`, and how many of its
 /// files had landed by then, in the order given.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NotLanded {
@@ -93,6 +94,22 @@ pub trait ArtifactSink: Send + Sync {
     /// outside the folder is `Failure::RefusedReference`, a link at a file's
     /// name or on its way below the folder `Failure::LinkAtName`.
     fn write_picked_folder(
+        &self,
+        scope: &EffectScope,
+        write: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    );
+
+    /// Land the files of `write` by their paths, on no held folder: weaker
+    /// than [`Self::write_picked_folder`], since a folder swapped between the
+    /// check and the write is not noticed. A caller asks for it by name, for
+    /// a command's folder outside every open project and for a picked folder
+    /// whose volume keeps no stable identity; no other call of this port
+    /// falls back to it. The folder must be the one `scope`'s write confine
+    /// names, or lie in it on the disk with links followed, else
+    /// `Failure::RefusedReference` at the folder. Every place is checked
+    /// before the first file lands, as in [`Self::write_picked_folder`].
+    fn write_folder_by_path(
         &self,
         scope: &EffectScope,
         write: PickedFolderWrite,

@@ -14,7 +14,7 @@ use crate::artifact_sink::LANDED_AS;
 use crate::tests::{key_in, root_key, scope_at, scope_for};
 use crate::{NativeArtifactSink, ScopedFs};
 
-fn answer<T: Send + 'static>(call: impl FnOnce(Reply<T>)) -> T {
+pub(crate) fn answer<T: Send + 'static>(call: impl FnOnce(Reply<T>)) -> T {
     let slot = Arc::new(Mutex::new(None));
     let sink = Arc::clone(&slot);
     call(Reply::new(move |answer: Result<T, Lost>| {

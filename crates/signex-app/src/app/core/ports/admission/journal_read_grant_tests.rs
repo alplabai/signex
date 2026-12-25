@@ -110,6 +110,10 @@ fn one_of_each(now: Instant) -> Vec<Effect> {
             folder: root(),
             files: Vec::new(),
         }),
+        Effect::WriteFolderByPath(PickedFolderWrite {
+            folder: root(),
+            files: Vec::new(),
+        }),
         Effect::MakeArtifactFolder(root()),
         Effect::ProbeArtifact(root()),
         Effect::AppendJournal(JournalAppend {
@@ -151,7 +155,7 @@ fn one_of_each(now: Instant) -> Vec<Effect> {
 }
 
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 16;
+const VARIANTS_LAST: usize = 17;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -175,6 +179,7 @@ fn variant(effect: &Effect) -> usize {
         Effect::MakeDocumentFolder(_) => 14,
         Effect::TakeBack(_) => 15,
         Effect::ReadVersion(_) => 16,
+        Effect::WriteFolderByPath(_) => 17,
     }
 }
 
@@ -441,6 +446,15 @@ impl ArtifactSink for Seen {
         reply: Reply<PickedFolderOutcome>,
     ) {
         self.saw("picked folder write");
+        drop(reply);
+    }
+    fn write_folder_by_path(
+        &self,
+        _: &EffectScope,
+        _: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        self.saw("folder write by path");
         drop(reply);
     }
     fn make_folder(&self, _: &EffectScope, _: StoreKey, reply: Reply<ArtifactOutcome>) {

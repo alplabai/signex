@@ -35,8 +35,13 @@ pub(crate) enum Purpose {
     PickedFile,
     /// The files of one export into the folder a person picked: the stamp
     /// `Admission::admit_picked_folder` alone makes, which no command row
-    /// gives and which issues no other effect.
+    /// gives and which issues that write, held or by path, and no other
+    /// effect.
     PickedFolder,
+    /// The files of one command's export into a folder outside every open
+    /// project: the stamp `Admission::admit_command_folder` alone makes,
+    /// which issues the folder write by path and no other effect.
+    CommandFolder,
 }
 
 /// The keys an admitted command's effects may touch: its operation's own
@@ -65,7 +70,8 @@ impl EffectTarget {
 /// What the stamp grants: a command's effects on its target, a root's
 /// lifecycle on the roots its scope names, a journal line in the project
 /// at one root, a read of one journal of one project, the write of one
-/// picked file, or one export's files under one picked folder.
+/// picked file, or one export's files under one folder, picked or named by
+/// a command.
 #[derive(Debug, PartialEq, Eq)]
 enum Grant {
     Command(EffectTarget),
@@ -74,6 +80,7 @@ enum Grant {
     JournalRead(JournalRead),
     PickedFile(StoreKey),
     PickedFolder(StoreKey),
+    CommandFolder(StoreKey),
 }
 
 /// The scope, the row capability and the target admission stamped for one
@@ -152,6 +159,20 @@ impl Admitted {
         }
     }
 
+    /// Admission's stamp of one command's files under `folder`, outside
+    /// every open project, and nothing else.
+    pub(super) fn stamp_command_folder(
+        scope: EffectScope,
+        capability: Capability,
+        folder: StoreKey,
+    ) -> Self {
+        Self {
+            scope,
+            capability,
+            grant: Grant::CommandFolder(folder),
+        }
+    }
+
     /// The journal a read stamp was made for; `None` for any other stamp,
     /// which the purpose check keeps from reading a journal at all. The
     /// project is checked as a key ([`Self::holds`]).
@@ -162,7 +183,8 @@ impl Admitted {
             | Grant::RootLifecycle
             | Grant::JournalAppend { .. }
             | Grant::PickedFile(_)
-            | Grant::PickedFolder(_) => None,
+            | Grant::PickedFolder(_)
+            | Grant::CommandFolder(_) => None,
         }
     }
 
@@ -183,17 +205,19 @@ impl Admitted {
             Grant::JournalRead(_) => Purpose::JournalRead,
             Grant::PickedFile(_) => Purpose::PickedFile,
             Grant::PickedFolder(_) => Purpose::PickedFolder,
+            Grant::CommandFolder(_) => Purpose::CommandFolder,
         }
     }
 
     /// Whether an effect under this stamp may touch `key`: a command's
     /// within its target, a root grant's only at a root its scope names, a
     /// journal stamp's (append or read) only at its project's root, a
-    /// picked file's only at that file, a picked folder's only under it.
+    /// picked file's only at that file, a picked folder's and a command
+    /// folder's only under it.
     pub(crate) fn holds(&self, key: &StoreKey) -> bool {
         match &self.grant {
             Grant::PickedFile(file) => key == file,
-            Grant::PickedFolder(folder) => key.starts_with(folder),
+            Grant::PickedFolder(folder) | Grant::CommandFolder(folder) => key.starts_with(folder),
             Grant::Command(target) => target.holds(key),
             Grant::RootLifecycle => self.scope.confine().read().contains(key),
             Grant::JournalAppend { project } => key == project,

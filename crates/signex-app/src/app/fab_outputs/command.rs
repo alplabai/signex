@@ -21,7 +21,6 @@ use super::{
 use crate::app::agent::WaitingCommand;
 use crate::app::board_output::output_board;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::folder_export::FolderTarget;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -105,8 +104,7 @@ pub(crate) fn fabrication_outputs(app: &mut Signex, args: &CommandArgs) -> Ran {
     let command = AppCommandId::new("fabrication_outputs").expect("a catalog id is valid");
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
-    let route = app.admit_command_export(&waiting, &folder, confine.as_deref());
-    let target = FolderTarget::Command { folder, route };
+    let target = app.admit_command_folder(&waiting, folder, confine.as_deref());
     let run = FabCommandRun {
         waiting,
         board,

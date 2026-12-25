@@ -107,10 +107,10 @@ fn files_land_below_the_folder_unless_a_link_is_on_their_way() {
             name: name.to_string(),
             bytes: b"new".to_vec(),
         });
-        let target = FolderTarget::Command {
-            folder: out.to_path_buf(),
-            route: route(&mut app, "fabrication_outputs", out),
-        };
+        let command = AppCommandId::new("fabrication_outputs").expect("a catalog id");
+        let waiting = app.wait_for_command(&command, &CommandArgs::default());
+        let target = app.admit_command_folder(&waiting, out.to_path_buf(), None);
+        assert!(matches!(target, FolderTarget::Project { .. }));
         target.write(files.into())
     };
     let clear = dir.path().join("fab/out");

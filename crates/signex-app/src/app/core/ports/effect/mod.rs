@@ -51,6 +51,9 @@ pub(crate) enum Effect {
     WritePickedFile(ArtifactWrite),
     /// Land the files of one export in the folder a person picked.
     WritePickedFolder(PickedFolderWrite),
+    /// Land the files of one export by their paths: a command's outside
+    /// every open project, or a picked folder's that cannot be held.
+    WriteFolderByPath(PickedFolderWrite),
     /// Make an output folder and the missing folders above it.
     MakeArtifactFolder(StoreKey),
     /// Where an output's place really lies and what is there.
@@ -90,8 +93,8 @@ pub(crate) enum EffectResult {
     DocumentsChanged(ChangeOutcome),
     /// An output written or its folder made, or why not.
     ArtifactWritten(ArtifactOutcome),
-    /// The files of an export into a picked folder landed, or where it
-    /// stopped.
+    /// The files of an export into a picked folder, or by path into a
+    /// command's, landed, or where it stopped.
     PickedFolderWritten(PickedFolderOutcome),
     /// An output place's placement, or why it cannot be named.
     ArtifactProbed(ProbeOutcome),
@@ -316,6 +319,7 @@ impl Effect {
             Self::WriteArtifact(_)
             | Self::WritePickedFile(_)
             | Self::WritePickedFolder(_)
+            | Self::WriteFolderByPath(_)
             | Self::MakeArtifactFolder(_) => Capability::Export,
             // A read; holding a folder open reads and writes nothing.
             Self::ReadDocument(_)
@@ -333,17 +337,18 @@ impl Effect {
     }
 
     /// What a stamp must be for to issue this effect: a root's lifecycle
-    /// only under a person's root grant, everything else only under a
-    /// command's stamp.
-    const fn purpose(&self) -> Purpose {
+    /// only under a person's root grant, a folder's files by path only under
+    /// the two folder grants, everything else only under a command's stamp.
+    const fn purposes(&self) -> &'static [Purpose] {
         match *self {
             Self::BindRoot { .. } | Self::ReleaseRoot(_) | Self::RebindRoot { .. } => {
-                Purpose::RootLifecycle
+                &[Purpose::RootLifecycle]
             }
-            Self::AppendJournal(_) => Purpose::JournalAppend,
-            Self::ReadJournal(_) => Purpose::JournalRead,
-            Self::WritePickedFile(_) => Purpose::PickedFile,
-            Self::WritePickedFolder(_) => Purpose::PickedFolder,
+            Self::AppendJournal(_) => &[Purpose::JournalAppend],
+            Self::ReadJournal(_) => &[Purpose::JournalRead],
+            Self::WritePickedFile(_) => &[Purpose::PickedFile],
+            Self::WritePickedFolder(_) => &[Purpose::PickedFolder],
+            Self::WriteFolderByPath(_) => &[Purpose::PickedFolder, Purpose::CommandFolder],
             Self::WriteDocument(_)
             | Self::ReadDocument(_)
             | Self::ReadVersion(_)
@@ -351,9 +356,9 @@ impl Effect {
             | Self::TakeBack(_)
             | Self::WriteArtifact(_)
             | Self::MakeArtifactFolder(_)
-            | Self::ProbeArtifact(_) => Purpose::Command,
+            | Self::ProbeArtifact(_) => &[Purpose::Command],
             #[cfg(test)]
-            Self::Probe(_) | Self::ProbeWrite(_) => Purpose::Command,
+            Self::Probe(_) | Self::ProbeWrite(_) => &[Purpose::Command],
         }
     }
 
@@ -363,9 +368,11 @@ impl Effect {
             Self::WriteDocument(write) => vec![&write.key],
             Self::ReadVersion(read) => vec![&read.document],
             Self::WriteArtifact(write) | Self::WritePickedFile(write) => vec![&write.key],
-            Self::WritePickedFolder(write) => std::iter::once(&write.folder)
-                .chain(write.files.iter().map(|file| &file.key))
-                .collect(),
+            Self::WritePickedFolder(write) | Self::WriteFolderByPath(write) => {
+                std::iter::once(&write.folder)
+                    .chain(write.files.iter().map(|file| &file.key))
+                    .collect()
+            }
             Self::AppendJournal(append) => vec![&append.project],
             Self::ReadJournal(read) => vec![&read.project],
             Self::TakeBack(made) => vec![made.key()],
@@ -389,7 +396,7 @@ impl Effect {
     /// outside the stamp's target, so one stamp never reaches past the
     /// operation it was admitted for.
     pub(crate) fn issue(self, admitted: &Admitted) -> Result<Issued, IssueRefused> {
-        if admitted.purpose() != self.purpose() {
+        if !self.purposes().contains(&admitted.purpose()) {
             return Err(IssueRefused::Rule(RuleId::EffectExceedsCapability));
         }
         if let Some(rule) = effect_refusal(admitted.capability(), self.needs()) {
@@ -458,6 +465,13 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             Some(sink) => {
                 let reply = reply.map(EffectResult::PickedFolderWritten);
                 sink.write_picked_folder(scope, write, reply);
+            }
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
+        Effect::WriteFolderByPath(write) => match &ports.artifact_sink {
+            Some(sink) => {
+                let reply = reply.map(EffectResult::PickedFolderWritten);
+                sink.write_folder_by_path(scope, write, reply);
             }
             None => reply.send(EffectResult::Unsupported(Unsupported)),
         },

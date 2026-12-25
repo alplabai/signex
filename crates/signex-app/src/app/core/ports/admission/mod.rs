@@ -10,6 +10,7 @@
 mod admitted;
 mod bind_completion;
 mod bound_roots;
+mod command_folder;
 mod consent;
 mod journal_grant;
 mod journal_read_grant;
@@ -286,6 +287,8 @@ pub(crate) fn effect_refusal(row: Capability, needs: Capability) -> Option<RuleI
     (needs != Capability::Read && needs != row).then_some(RuleId::EffectExceedsCapability)
 }
 
+#[cfg(test)]
+mod command_folder_tests;
 #[cfg(test)]
 mod consent_tests;
 #[cfg(test)]

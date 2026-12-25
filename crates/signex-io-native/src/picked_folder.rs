@@ -15,7 +15,7 @@ use crate::artifact_sink::{artifact_failure, land};
 use crate::scoped_fs::{failure_of, path_of};
 
 /// `failure` at `at`, before any file landed.
-fn nothing_landed(at: &StoreKey, failure: Failure) -> NotLanded {
+pub(crate) fn nothing_landed(at: &StoreKey, failure: Failure) -> NotLanded {
     NotLanded {
         at: at.clone(),
         failure,
@@ -55,7 +55,7 @@ pub(crate) fn write_now(scope: &EffectScope, write: &PickedFolderWrite) -> Picke
 }
 
 /// The path of `file`, whose key must lie below `folder`.
-fn place_of(folder: &StoreKey, file: &ArtifactWrite) -> Result<PathBuf, NotLanded> {
+pub(crate) fn place_of(folder: &StoreKey, file: &ArtifactWrite) -> Result<PathBuf, NotLanded> {
     if file.key == *folder || !file.key.starts_with(folder) {
         return Err(nothing_landed(&file.key, Failure::RefusedReference));
     }

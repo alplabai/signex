@@ -68,6 +68,15 @@ impl ArtifactSink for NotingSink {
         self.inner.write_picked_folder(scope, write, reply);
     }
 
+    fn write_folder_by_path(
+        &self,
+        scope: &EffectScope,
+        write: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        self.inner.write_folder_by_path(scope, write, reply);
+    }
+
     fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ArtifactOutcome>) {
         self.inner.make_folder(scope, folder, reply);
     }

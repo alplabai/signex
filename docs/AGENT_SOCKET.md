@@ -568,7 +568,8 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   path that is not absolute or holds `..` by its text (`write_target.rs`);
   whether it lies in the project is decided when the file is written, with
   the folder and the target both resolved and links followed
-  (`confined_write`, the rule an agent's notebook export follows), so a
+  (`confined_write`, the rule an agent's notebook export follows; for the
+  fabrication folder the output store applies the same rule), so a
   folder in the project that links out of it writes nothing, and a project
   reached through a link (macOS `/var`, a linked home) is not refused for
   its spelling. The CSV and the PDF follow the one export rule

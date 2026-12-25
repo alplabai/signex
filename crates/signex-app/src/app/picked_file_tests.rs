@@ -1,10 +1,13 @@
 //! A file picked in a save dialog, written through the app's own route: it
 //! lands anywhere for the window's person, and a link at its name is kept.
 
+use std::sync::Arc;
+
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, NotLanded,
     PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, Reply, StoreKey,
 };
+use signex_io_native::NativeArtifactSink;
 
 use crate::app::Signex;
 use crate::io_ports::SavePick;
@@ -15,7 +18,7 @@ pub(super) fn window_app() -> Signex {
 }
 
 /// The sink on a volume whose folders keep no stable identity (FAT, exFAT,
-/// some network shares on Windows): every call says so.
+/// some network shares on Windows): every call that holds a folder says so.
 pub(super) struct NoIdentitySink;
 
 impl ArtifactSink for NoIdentitySink {
@@ -38,6 +41,16 @@ impl ArtifactSink for NoIdentitySink {
             failure: Failure::NoStableIdentity,
             landed: 0,
         }));
+    }
+
+    /// The one call that needs no identity.
+    fn write_folder_by_path(
+        &self,
+        scope: &EffectScope,
+        write: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        NativeArtifactSink::new(Arc::default()).write_folder_by_path(scope, write, reply);
     }
 
     fn make_folder(&self, _: &EffectScope, _: StoreKey, reply: Reply<ArtifactOutcome>) {

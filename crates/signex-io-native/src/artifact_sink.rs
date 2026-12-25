@@ -17,8 +17,8 @@ use signex_io::{
 use signex_io_platform_fs::{ConfineError, Landing, Links, Root};
 
 use crate::ScopedFs;
-use crate::picked_folder;
 use crate::scoped_fs::{failure_of, path_of};
+use crate::{folder_by_path, picked_folder};
 
 /// The native artifact sink: outputs under the roots of `fs`.
 #[derive(Debug, Clone)]
@@ -158,6 +158,15 @@ impl ArtifactSink for NativeArtifactSink {
         reply: Reply<PickedFolderOutcome>,
     ) {
         reply.send(picked_folder::write_now(scope, &write));
+    }
+
+    fn write_folder_by_path(
+        &self,
+        scope: &EffectScope,
+        write: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        reply.send(folder_by_path::write_now(scope, &write));
     }
 
     fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ArtifactOutcome>) {
