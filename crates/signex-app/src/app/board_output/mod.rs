@@ -237,7 +237,7 @@ pub struct BoardOutputState {
     /// bar shows its progress and cancels it.
     pub step_export: Option<StepExportRun>,
     /// The board glTF export in flight, one at a time.
-    pub glb_export: Option<GlbRun>,
+    pub glb_export: Option<Box<GlbRun>>,
 }
 
 impl crate::app::Signex {

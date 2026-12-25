@@ -44,8 +44,7 @@ pub(crate) fn project(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
     std::fs::create_dir_all(notebook.join("chapters")).expect("folders");
     std::fs::write(notebook.join("design.snxnbk"), NOTEBOOK).expect("notebook");
     std::fs::write(notebook.join("chapters/bench.snxnbk"), BENCH).expect("chapter");
-    let mut app = app_workspace(&dir.path().to_string_lossy(), &["top.snxsch"]);
-    bind_projects(&mut app);
+    let app = app_workspace(&dir.path().to_string_lossy(), &["top.snxsch"]);
     let project = app.document_state.projects[0].path.clone();
     (app, project)
 }
@@ -130,6 +129,7 @@ fn the_timeline_answers_for_a_net_and_refuses_two_targets_or_a_bad_pin() {
 fn the_timeline_exports_as_csv() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, project) = project(&dir);
+    bind_projects(&mut app);
     let csv = dir.path().join("ripple.csv");
     let path = format!("path={}", csv.display());
     let done = answer(run(

@@ -145,7 +145,7 @@ fn build_board_glb(
         return app.refuse_owed_export(run.owed, reason);
     };
     let path = run.path.clone();
-    app.ui_state.board_output.glb_export = Some(run);
+    app.ui_state.board_output.glb_export = Some(Box::new(run));
     let board = board.to_path_buf();
     Task::perform(
         async move {
