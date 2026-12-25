@@ -653,6 +653,30 @@ fn a_poll_between_a_rename_move_and_its_completion_raises_no_card() {
     assert_eq!(poll_card(&f.app), None);
 }
 
+/// B3: a poll started before the rename that reads after the move, and is
+/// delivered before the completion, finds the file gone and raises no card.
+#[test]
+fn a_poll_started_before_a_rename_that_reads_after_the_move_raises_no_card() {
+    let mut f = fixture();
+    let old = open_sheet(&mut f, "Other.snxsch");
+    let tick = Message::Library(LibraryMessage::ExternalEditsPollTicked);
+    let read = f.app.update(tick);
+    let moved = run_messages(rename_task(&mut f, "Other.snxsch", "Else.snxsch"));
+    let polled = run_messages(read);
+    let read_gone = polled.iter().any(|m| {
+        matches!(m, Message::File(FileMsg::DocumentDiskPolled(seen))
+            if seen.iter().any(|(p, seen, _)| *p == old && seen.is_err()))
+    });
+    assert!(read_gone, "the poll read the old path after the move");
+
+    deliver(&mut f.app, polled);
+    let during = poll_card(&f.app);
+    deliver(&mut f.app, moved);
+
+    assert_eq!(during, None, "a card for a file the app itself moved");
+    assert_eq!(poll_card(&f.app), None);
+}
+
 /// B3, other order: a poll read taken before the move and delivered after the
 /// re-key finds the old path no longer open and says nothing.
 #[test]
