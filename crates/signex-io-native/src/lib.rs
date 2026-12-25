@@ -17,6 +17,7 @@ mod artifact_sink;
 mod bin;
 mod document_store;
 mod folder_by_path;
+mod history_view;
 mod journal_reader;
 mod journal_sink;
 mod named_folder;
@@ -33,6 +34,8 @@ mod tests;
 mod tests_artifacts;
 #[cfg(test)]
 mod tests_folder_by_path;
+#[cfg(test)]
+mod tests_history_view;
 #[cfg(test)]
 mod tests_holders;
 #[cfg(test)]
