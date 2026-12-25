@@ -280,7 +280,7 @@ pub(crate) fn export_board_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
     (outcome, app.write_owed_export(owed, file))
 }
 
-/// `export_board_step document=<board> path=<file> [schema=ap214|ap242]
+/// `export_board_step document=<board> path=<file.step> [schema=ap214|ap242]
 /// [vias=true|false]`: the board and its parts as a STEP model, made and
 /// written off the UI thread, the via drills cut only with `vias=true`
 /// (#2498; `vias=false`, the default, leaves them out); answered once the

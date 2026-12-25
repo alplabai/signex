@@ -295,7 +295,7 @@ fn table_link_answer(ctx: &ExportContext, options: &PdfOptions) -> (Vec<Value>, 
     (page_files, table_links)
 }
 
-/// `export_schematic_pdf document=<sheet> path=<file> [options]`: the pages
+/// `export_schematic_pdf document=<sheet> path=<file.pdf> [options]`: the pages
 /// `pages` names (every page of the sheet's project when left out), as Export
 /// PDF opens on it, built and written off the UI thread; the answer says what
 /// is written where. Refused when no export writes `path`

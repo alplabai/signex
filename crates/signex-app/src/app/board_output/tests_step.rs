@@ -116,7 +116,9 @@ fn the_cli_writes_the_board_step_in_the_asked_schema() {
 
 /// The command as `signex-cli` runs it, every subject confined to the
 /// project: it answers once the model is on disk, and a write that fails is
-/// a refusal with the reason, not an answer.
+/// a refusal with the reason, not an answer. Since #4254 its folder `path`
+/// meets the extension check first; the failing write itself is pinned by
+/// `a_step_write_that_fails_is_a_refusal_naming_the_path`.
 #[test]
 fn a_headless_run_answers_only_for_a_written_step() {
     let dir = tempfile::tempdir().unwrap();
