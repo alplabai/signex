@@ -109,8 +109,9 @@ impl<'a> FillPlan<'a> {
     }
 
     /// The plan with each pour kept the board outline clearance `gaps`
-    /// gives it (#4299). A pour with a gap fills in full: it never starts
-    /// from an earlier fill, which may have kept another gap.
+    /// gives it (#4299). An earlier fill a pour starts from (#4139) must have
+    /// been made with the same gaps: the splice cuts both versions with this
+    /// plan's area. When the gaps change, every pour must fill again.
     pub fn with_edge_gaps(self, gaps: EdgeGaps) -> Self {
         Self {
             edge_gaps: gaps,
@@ -243,7 +244,6 @@ impl FillChain<'_> {
                     Some(area) => area.as_deref(),
                     None => inside,
                 };
-                let before = before.filter(|_| gap == 0);
                 let was_earlier: Vec<&ZoneFill> = (before.iter())
                     .flat_map(|b| self.pours[..place].iter().filter_map(|&i| b.fills.of(i)))
                     .collect();

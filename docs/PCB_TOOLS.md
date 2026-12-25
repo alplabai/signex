@@ -827,7 +827,9 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   outline. With a board outline clearance for the pour's net (the `on edge
   require clearance` rule, #4299), the fill keeps that gap inside the
   outline, and keeps each through cutout clear by the larger of that gap and
-  the pour's clearance, so a fresh fill never breaks the rule. The area is
+  the pour's clearance, so a fresh fill never breaks the rule. Any rule
+  above 0 does this, so even a tiny edge rule pulls the copper back from a
+  cutout by the full pour clearance. The area is
   cut before the thin parts and islands go, so a sliver the gap leaves is
   removed with them, and spokes and hatch strokes stop at the gap. With no
   such rule the fill reaches the outline and the cutouts, as before. The

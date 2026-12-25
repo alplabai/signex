@@ -1,5 +1,8 @@
 //! #4299: a pour keeps the board outline clearance when it fills. The
-//! board is 20 x 10 mm from (0, 0); the pour is drawn past it on every side.
+//! board is 20 x 10 mm from (0, 0) unless a test draws another outline; the
+//! pour is drawn past it on every side. Gaps are measured edge to edge in
+//! f64 against the true outline and cutout, never with the polygon library
+//! that made the fill.
 
 use signex_types::pcb::{PcbBoard, Point};
 use signex_types::pcb_sketch::{BoardSketch, PcbCutout};
@@ -8,6 +11,7 @@ use signex_types::zone_pour_shape::PourFillMode;
 use uuid::Uuid;
 
 use super::*;
+use crate::region::chord_sag;
 use crate::tool_fixture::{empty_board, pad_part, zone};
 use crate::units::PointNm;
 use crate::zone_fill::{ZoneFills, zone_fills, zone_fills_for_output};
@@ -16,34 +20,52 @@ use crate::{zone_fills_for_output_keeping_edges, zone_fills_keeping_edges};
 const MM: i64 = 1_000_000;
 /// The 0.3 mm board outline clearance of the issue.
 const GAP: i64 = 300_000;
-/// How far a crossing the polygon library rounds to the nm may lie from the
-/// true one.
-const ROUNDING: i64 = 3;
 
 fn p(x: f64, y: f64) -> Point {
     Point::new(x, y)
 }
 
 fn at(x: f64, y: f64) -> PointNm {
-    PointNm::new((x * MM as f64) as i64, (y * MM as f64) as i64)
+    PointNm::new(
+        (x * MM as f64).round() as i64,
+        (y * MM as f64).round() as i64,
+    )
 }
 
-/// The board with one net-1 pour over (-5, -5)..(25, 15) mm, clearance
-/// `clearance` mm.
-fn board(clearance: f64) -> PcbBoard {
+const RECT: [(f64, f64); 4] = [(0.0, 0.0), (20.0, 0.0), (20.0, 10.0), (0.0, 10.0)];
+/// An L: the corner at (10, 5) is reflex.
+const L_SHAPE: [(f64, f64); 6] = [
+    (0.0, 0.0),
+    (20.0, 0.0),
+    (20.0, 10.0),
+    (10.0, 10.0),
+    (10.0, 5.0),
+    (0.0, 5.0),
+];
+/// A side from (20, 0) to (15, 10) that is neither horizontal nor vertical.
+const SLANTED: [(f64, f64); 4] = [(0.0, 0.0), (20.0, 0.0), (15.0, 10.0), (0.0, 10.0)];
+const CUTOUT: [(f64, f64); 4] = [(8.0, 4.0), (12.0, 4.0), (12.0, 6.0), (8.0, 6.0)];
+
+/// A board outlined by `outline` with one net-1 pour over (-5, -5)..(25,
+/// 15) mm, clearance `clearance` mm.
+fn board_in(outline: &[(f64, f64)], clearance: f64) -> PcbBoard {
     let mut b = empty_board();
-    b.outline = vec![p(0.0, 0.0), p(20.0, 0.0), p(20.0, 10.0), p(0.0, 10.0)];
+    b.outline = outline.iter().map(|&(x, y)| p(x, y)).collect();
     let mut pour = zone(1, 1, POUR_FILL, (-5.0, -5.0, 25.0, 15.0));
     pour.clearance = clearance;
     b.zones = vec![pour];
     b
 }
 
-/// `b` with a through cutout over (8, 4)..(12, 6) mm.
+fn board(clearance: f64) -> PcbBoard {
+    board_in(&RECT, clearance)
+}
+
+/// `b` with a through cutout over [`CUTOUT`].
 fn with_cutout(mut b: PcbBoard) -> PcbBoard {
     let opening = PcbCutout {
         uuid: Uuid::from_u128(50),
-        boundary: vec![p(8.0, 4.0), p(12.0, 4.0), p(12.0, 6.0), p(8.0, 6.0)],
+        boundary: CUTOUT.iter().map(|&(x, y)| p(x, y)).collect(),
         edge_radius: 0.0,
         through: true,
         depth: None,
@@ -71,66 +93,120 @@ fn in_fill(fills: &ZoneFills, point: PointNm) -> bool {
         .any(|piece| piece.contains_point(point))
 }
 
-/// The least distance from a corner of the fill to the board outline, nm.
-fn closest_to_edge(fills: &ZoneFills) -> i64 {
+/// A segment between two points, nm.
+type Span = ([f64; 2], [f64; 2]);
+
+/// The edges of a closed ring of mm points, in nm.
+fn ring_segments(ring: &[(f64, f64)]) -> Vec<Span> {
+    let nm = |(x, y): (f64, f64)| [x * MM as f64, y * MM as f64];
+    (0..ring.len())
+        .map(|i| (nm(ring[i]), nm(ring[(i + 1) % ring.len()])))
+        .collect()
+}
+
+/// The edges of every ring of the fill, in nm.
+fn fill_segments(fills: &ZoneFills) -> Vec<Span> {
+    let f = |p: PointNm| [p.x as f64, p.y as f64];
     (pieces(fills).iter())
         .flat_map(|piece| std::iter::once(&piece.outer).chain(&piece.holes))
-        .flatten()
-        .map(|c| c.x.min(20 * MM - c.x).min(c.y).min(10 * MM - c.y))
-        .min()
-        .expect("copper")
+        .flat_map(|ring| (0..ring.len()).map(move |i| (f(ring[i]), f(ring[(i + 1) % ring.len()]))))
+        .collect()
+}
+
+fn point_to_segment(p: [f64; 2], (a, b): Span) -> f64 {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let len = dx * dx + dy * dy;
+    let t = match len > 0.0 {
+        true => (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len).clamp(0.0, 1.0),
+        false => 0.0,
+    };
+    let (x, y) = (a[0] + t * dx - p[0], a[1] + t * dy - p[1]);
+    (x * x + y * y).sqrt()
+}
+
+/// The least distance between the fill's border and `ring`, nm: between two
+/// segments that do not cross it is at an end of one of them.
+fn gap_to(fills: &ZoneFills, ring: &[(f64, f64)]) -> f64 {
+    let (fill, ring) = (fill_segments(fills), ring_segments(ring));
+    assert!(!fill.is_empty(), "the pour holds copper");
+    let mut least = f64::INFINITY;
+    for &f in &fill {
+        for &r in &ring {
+            for d in [
+                point_to_segment(f.0, r),
+                point_to_segment(f.1, r),
+                point_to_segment(r.0, f),
+                point_to_segment(r.1, f),
+            ] {
+                least = least.min(d);
+            }
+        }
+    }
+    least
+}
+
+/// The fill keeps at least `gap` from `ring` and reaches no further than
+/// the allowance the fill grows by, plus the nm the library rounds to.
+fn keeps_exactly(fills: &ZoneFills, ring: &[(f64, f64)], gap: i64) {
+    let least = gap_to(fills, ring);
+    assert!(least >= gap as f64, "{least} nm, less than {gap}");
+    let most = (gap + chord_sag(gap) + 4) as f64;
+    assert!(least <= most, "{least} nm: the fill stops short of the gap");
 }
 
 #[test]
 fn a_pour_past_the_outline_fills_to_the_edge_gap_inside_it() {
     let b = board(0.2);
     let fills = zone_fills_keeping_edges(&b, &gaps(&b, GAP));
-    let closest = closest_to_edge(&fills);
-    assert!(closest >= GAP - ROUNDING, "{closest} nm from the edge");
-    assert!(
-        closest <= GAP + ROUNDING,
-        "the fill reaches the gap: {closest}"
-    );
+    keeps_exactly(&fills, &RECT, GAP);
     assert!(in_fill(&fills, at(10.0, 0.31)));
     assert!(!in_fill(&fills, at(10.0, 0.29)));
 }
 
+/// At a reflex corner the cut-back outline is a rounded corner, whose
+/// chords would fall inside the true arc without the chord sag allowance.
+#[test]
+fn an_l_shaped_outline_keeps_the_gap_at_its_reflex_corner() {
+    let b = board_in(&L_SHAPE, 0.2);
+    let fills = zone_fills_keeping_edges(&b, &gaps(&b, GAP));
+    keeps_exactly(&fills, &L_SHAPE, GAP);
+}
+
+#[test]
+fn a_slanted_side_keeps_the_gap() {
+    let b = board_in(&SLANTED, 0.2);
+    let fills = zone_fills_keeping_edges(&b, &gaps(&b, GAP));
+    keeps_exactly(&fills, &SLANTED, GAP);
+}
+
 /// An inner cutout is kept clear by the larger of the edge gap and the
-/// pour's own clearance.
+/// pour's own clearance, round its corners too.
 #[test]
 fn a_cutout_is_kept_clear_by_the_larger_of_the_edge_gap_and_the_clearance() {
     // The clearance, 0.5 mm, is the larger.
     let b = with_cutout(board(0.5));
     let fills = zone_fills_keeping_edges(&b, &gaps(&b, GAP));
-    assert!(!in_fill(&fills, at(12.49, 5.0)));
-    assert!(in_fill(&fills, at(12.51, 5.0)));
-    assert!(!in_fill(&fills, at(10.0, 3.51)));
-    assert!(in_fill(&fills, at(10.0, 3.49)));
+    keeps_exactly(&fills, &CUTOUT, 500_000);
+    keeps_exactly(&fills, &RECT, GAP);
     // The edge gap, 0.3 mm, is the larger.
     let b = with_cutout(board(0.1));
     let fills = zone_fills_keeping_edges(&b, &gaps(&b, GAP));
-    assert!(!in_fill(&fills, at(12.29, 5.0)));
-    assert!(in_fill(&fills, at(12.31, 5.0)));
-    // Round a corner the grown cutout is an arc of that radius: a point
-    // just past it on the diagonal is copper, one just short of it is not.
-    let diagonal = |r: f64| at(12.0 + r / 2f64.sqrt(), 6.0 + r / 2f64.sqrt());
-    assert!(!in_fill(&fills, diagonal(0.29)));
-    assert!(in_fill(&fills, diagonal(0.31)));
+    keeps_exactly(&fills, &CUTOUT, GAP);
 }
 
-/// With no edge rule the fill is the one made before #4299: up to the
-/// outline and up to the cutout. This test reads only what trunk has.
+/// With no edge rule the fill reaches the outline and the cutout. This
+/// reads only what trunk has; that the fill is the same byte for byte rests
+/// on the zone fill, nearby and plan tests that run unchanged.
 #[test]
 fn with_no_edge_rule_the_fill_reaches_the_outline_and_the_cutout() {
     let b = with_cutout(board(0.5));
     let fills = zone_fills(&b);
-    assert_eq!(closest_to_edge(&fills), 0);
     assert!(in_fill(&fills, at(10.0, 0.01)));
     assert!(in_fill(&fills, at(12.01, 5.0)));
 }
 
-/// No gaps, or a gap of 0 for every pour, give the same fill, byte for
-/// byte, in both ring orders.
+/// No gaps, or a gap of 0 for every pour, give the same fill as the
+/// entry points without gaps, in both ring orders.
 #[test]
 fn no_gaps_leave_the_fill_unchanged() {
     let b = with_cutout(board(0.5));
@@ -182,7 +258,7 @@ fn a_thermal_spoke_stops_at_the_edge_gap() {
     b.zones[0].thermal_gap = 0.3;
     b.zones[0].thermal_width = 0.3;
     let fills = zone_fills_keeping_edges(&b, &gaps(&b, GAP));
-    assert!(closest_to_edge(&fills) >= GAP - ROUNDING);
+    assert!(gap_to(&fills, &RECT) >= GAP as f64);
     assert!(!in_fill(&fills, at(10.0, 0.2)), "no spoke in the gap");
 }
 
@@ -194,6 +270,5 @@ fn a_hatched_pour_keeps_its_strokes_inside_the_gap() {
     b.zones[0].hatch_width = 0.3;
     b.zones[0].hatch_gap = 0.7;
     let fills = zone_fills_keeping_edges(&b, &gaps(&b, GAP));
-    assert!(!pieces(&fills).is_empty());
-    assert!(closest_to_edge(&fills) >= GAP - ROUNDING);
+    assert!(gap_to(&fills, &RECT) >= GAP as f64);
 }

@@ -16,7 +16,7 @@ use signex_types::pcb::{PcbBoard, Zone};
 
 use super::ring_nm;
 use crate::copper::layer_mask;
-use crate::region::{Polygon, difference, offset};
+use crate::region::{Polygon, chord_sag, difference, offset};
 use crate::units::mm_to_nm;
 
 /// The board outline clearance each pour keeps, nm, by its net and copper
@@ -51,6 +51,7 @@ impl EdgeGaps {
         self.gaps.get(&(net, layers)).copied().unwrap_or(0)
     }
 
+    /// Whether no pour keeps a gap: the fill is the one before #4299.
     pub fn is_empty(&self) -> bool {
         self.gaps.is_empty()
     }
@@ -82,13 +83,21 @@ pub(super) fn kept_area(board: &PcbBoard, edge: i64, cutout: i64) -> Option<Vec<
         .collect();
     let mut area = vec![Polygon::new(outline, Vec::new())];
     if edge > 0 {
-        area = offset(&area, -edge);
+        area = offset(&area, -grown_by(edge));
     }
     let cutouts = match cutout > 0 {
-        true => offset(&cutouts, cutout),
+        true => offset(&cutouts, grown_by(cutout)),
         false => cutouts,
     };
     Some(difference(&area, &cutouts))
+}
+
+/// How far to grow for a gap of `gap` nm: the gap, the chord sag of a
+/// rounded corner (which falls inside the true arc) and the nm the polygon
+/// library rounds to, as the obstacles grow (`Obstacles::grown_by`), so no
+/// fill corner ends closer than the gap.
+fn grown_by(gap: i64) -> i64 {
+    gap + chord_sag(gap) + 2
 }
 
 #[cfg(test)]

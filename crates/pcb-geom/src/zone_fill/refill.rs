@@ -16,6 +16,9 @@ use crate::workers::{OneWorker, Workers};
 /// `before_fills`, which must be [`zone_fills`] of `before`: only the pours
 /// the change from `before` can reach fill again. A change every pour reads
 /// (an outline, a pour, a rule, a part's cutout: `changes`) fills them all.
+/// The fills keep no edge gap (#4299, [`super::EdgeGaps`]); `before_fills`
+/// must keep the same gaps as the new fills, and a change of the gaps fills
+/// every pour again.
 pub fn zone_fills_after(
     before: &PcbBoard,
     before_fills: &ZoneFills,
