@@ -9,7 +9,11 @@ mod altium_import;
 mod block_diagram_restore_tests;
 mod board_save_as;
 #[cfg(test)]
+mod commit_bind_tests;
+#[cfg(test)]
 mod commit_bytes_tests;
+#[cfg(test)]
+mod commit_order_tests;
 mod dir_case;
 mod disk_poll;
 mod external_change;
@@ -27,6 +31,9 @@ pub(crate) use file_store_save::{
 #[cfg(test)]
 mod dir_case_tests;
 mod git;
+pub(crate) use git::{CommitRequest, say_not_committed};
+mod git_record;
+pub(crate) use git_record::admit_commit;
 #[cfg(test)]
 mod git_summary_close_tests;
 #[cfg(test)]

@@ -372,6 +372,7 @@ fn dispatch_project_message(app: &mut Signex, msg: ProjectMsg) -> Task<Message> 
             rel_path,
             result,
         } => app.handle_project_git_commit_done(project_root, rel_path, result),
+        ProjectMsg::CommitWait(wait) => app.handle_commit_wait(wait),
         ProjectMsg::ProjectFolderRenamed { job, result } => {
             app.handle_project_folder_renamed(&job, result)
         }

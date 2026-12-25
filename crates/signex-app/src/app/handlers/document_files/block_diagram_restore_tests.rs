@@ -61,7 +61,7 @@ fn history_offers_the_diagram_file_and_restores_it() {
     assert!(!editor.is_dirty(), "it matches the restored file");
     assert!(editor.undo.is_empty(), "a new history");
     assert!(!app.document_state.is_document_dirty(&path));
-    let pending = &app.document_state.pending_git_commits;
+    let pending = &app.document_state.version_queue.queued();
     assert_eq!(pending.len(), 1, "exactly one commit queued");
     assert!(pending[0].message.starts_with("Restore "));
 }

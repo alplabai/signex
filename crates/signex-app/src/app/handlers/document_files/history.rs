@@ -166,7 +166,7 @@ impl Signex {
     }
 
     /// Whether a queued or running commit of `path` reads the file when its
-    /// worker starts (see `DocumentState::unbound_git_commits`). Resolved the
+    /// worker starts (`VersionQueue::files_read_from_disk`). Resolved the
     /// way the commit queue resolves it: the deepest git-enabled owner of the
     /// file, compared under that project's case folding.
     fn has_unbound_commit_of(&self, path: &std::path::Path) -> bool {
@@ -580,12 +580,8 @@ fn has_unbound_commit_of(app: &Signex, path: &std::path::Path) -> bool {
         return false;
     };
     let wanted = path_key_with(&rel, project.case_fold);
-    app.document_state
-        .unbound_git_commits
-        .iter()
-        .any(|(commit_root, commit_rel)| {
-            commit_root == root && path_key_with(commit_rel, project.case_fold) == wanted
-        })
+    (app.document_state.version_queue.files_read_from_disk())
+        .any(|file| file.root == root && path_key_with(&file.path, project.case_fold) == wanted)
 }
 
 fn refuse_save_while_restoring(app: &Signex, path: &std::path::Path) -> anyhow::Result<()> {

@@ -1,17 +1,21 @@
 //! The native [`VersionHistory`]: a document of a root bound in [`ScopedFs`]
-//! at one commit of the git repository that root holds. A root without a
-//! repository gets none, and nothing is checked out.
+//! at one commit of the git repository that root holds, and when it was last
+//! committed there. A root without a repository gets none, and nothing is
+//! checked out.
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use git2::{ErrorCode, Oid, Repository};
-use signex_io::{EffectScope, Failure, Reply};
-use signex_vcs::{VersionFailure, VersionHistory, VersionRead, VersionReadOutcome};
+use signex_io::{EffectScope, Failure, Reply, StoreKey};
+use signex_library::adapters::local_git_project::LocalGitProjectAdapter;
+use signex_vcs::{
+    LastRecordedOutcome, VersionFailure, VersionHistory, VersionRead, VersionReadOutcome,
+};
 
-use crate::ScopedFs;
 use crate::scoped_fs::failure_of;
+use crate::{Scoped, ScopedFs};
 
 /// The native version history: the repositories at the roots of `fs`.
 #[derive(Debug, Clone)]
@@ -26,13 +30,7 @@ impl NativeVersionHistory {
 
     fn read_now(&self, scope: &EffectScope, read: &VersionRead) -> VersionReadOutcome {
         let scoped = self.fs.for_read(scope, &read.document)?;
-        // Git opens the root by its path: refuse one that is no longer the
-        // folder bound, and a document a link leads out of it.
-        let document = scoped.path();
-        scoped.root().probe(document).map_err(failure_of)?;
-        let names_below = read.document.names().len() - scoped.root_key().names().len();
-        let root = (document.ancestors().nth(names_below)).ok_or(Failure::RefusedReference)?;
-        let below = (document.strip_prefix(root)).map_err(|_| Failure::RefusedReference)?;
+        let (root, below) = root_and_below(&scoped, &read.document)?;
 
         in_time(read.deadline)?;
         let repository = Repository::open(root)
@@ -40,6 +38,35 @@ impl NativeVersionHistory {
         in_time(read.deadline)?;
         bytes_at(&repository, below, &read.revision)
     }
+
+    fn last_recorded_now(&self, scope: &EffectScope, document: &StoreKey) -> LastRecordedOutcome {
+        let scoped = self.fs.for_read(scope, document)?;
+        let (root, below) = root_and_below(&scoped, document)?;
+        // The library's adapter starts a repository where there is none.
+        if !root.join(".git").exists() {
+            return Ok(None);
+        }
+        let repository = LocalGitProjectAdapter::open_or_init(root.to_path_buf())
+            .map_err(|error| VersionFailure::NoHistory(error.to_string()))?;
+        let at = (repository.last_commit_time_for(below))
+            .map_err(|error| Failure::Io(error.to_string()))?;
+        Ok(at.map(SystemTime::from))
+    }
+}
+
+/// The root `scoped` holds and the path of its `key` below it. Git opens the
+/// root by its path, so a root that is no longer the folder bound, and a key
+/// a link leads out of it, are refused.
+pub(crate) fn root_and_below<'s>(
+    scoped: &'s Scoped,
+    key: &StoreKey,
+) -> Result<(&'s Path, &'s Path), Failure> {
+    let path = scoped.path();
+    scoped.root().probe(path).map_err(failure_of)?;
+    let names_below = key.names().len() - scoped.root_key().names().len();
+    let root = (path.ancestors().nth(names_below)).ok_or(Failure::RefusedReference)?;
+    let below = (path.strip_prefix(root)).map_err(|_| Failure::RefusedReference)?;
+    Ok((root, below))
 }
 
 /// The bytes `document` held at the commit `revision` of `repository`.
@@ -85,5 +112,14 @@ fn in_time(deadline: Instant) -> Result<(), Failure> {
 impl VersionHistory for NativeVersionHistory {
     fn read(&self, scope: &EffectScope, read: VersionRead, reply: Reply<VersionReadOutcome>) {
         reply.send(self.read_now(scope, &read));
+    }
+
+    fn last_recorded(
+        &self,
+        scope: &EffectScope,
+        document: StoreKey,
+        reply: Reply<LastRecordedOutcome>,
+    ) {
+        reply.send(self.last_recorded_now(scope, &document));
     }
 }

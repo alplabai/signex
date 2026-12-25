@@ -431,8 +431,8 @@ message is byte for byte what it was.
 
 - **Per committed file.** Commits are per file, so each body lists only the
   edits whose journal `path` is that file, newer than the last commit that
-  touched that file (`git log -1 -- <path>`, the committer time, through
-  `LocalGitProjectAdapter::last_commit_time_for`), or every one of them when the
+  touched that file (`git log -1 -- <path>`, the committer time, read through
+  the `VersionHistory` port), or every one of them when the
   file was never committed. An edit of a document that was saved but not yet
   committed waits for that document's own commit. A command that changes the
   project file whatever sheet it names (`assign_net_class`, even a sheet outside
@@ -452,8 +452,10 @@ message is byte for byte what it was.
   bidirectional controls become spaces and each text is cut to 120 characters.
   Every edit line starts with `- `, so no text of an entry can begin a line of
   its own, which is what a trailer needs.
-- **Where it runs.** In the worker that makes the commit, never in `update`;
-  `update` only copies the setting when the commit is queued. The worker first
+- **Where it runs.** In the worker that makes the commit, never in `update`
+  (`handlers/document_files/git_record.rs`), before the commit goes to the
+  `VersionRecorder` port with its finished message; `update` only copies the
+  setting when the commit is queued. The worker first
   waits, at most 5 seconds, until every journal line queued by then has been
   written (a line still on the queue is not on disk to read). The wait is for
   those very lines, each by its id, so a line queued later and written first
@@ -462,16 +464,17 @@ message is byte for byte what it was.
   time that cannot be read (or lines the reader skipped) is said in Messages;
   the commit is still made, with the plain message.
 - **How the journal is read.** Through the `JournalReader` port (see
-  "Reading"), under a read stamp for the window's person and the project's
-  bind. While the project's bind is running, its summarised commits wait in
-  the queue, in order, until it answers. When the project closes with
-  summarised commits left, the close reads the edit journal once for them,
-  within the close's 10 seconds and before the folder is released; those
-  commits use that answer. A project with no bind, a refused rebind, a read
-  that did not finish in time or a read refused by the adapter gives the
-  commit its plain message and a Messages warning, reason first. At quit
-  nothing waits: a commit with no read yet goes out with the plain message
-  and the warning.
+  "Reading"), under a read stamp for whoever asked for the save (the window's
+  person when the save names nobody) and the project's bind. While the
+  project's bind is running, all its commits wait in the queue, in order,
+  until it answers. When the project closes with summarised commits left, the
+  close reads the edit journal once for them, within the close's 10 seconds
+  and before the folder is released; those commits use that answer. A commit
+  that waited for its bind at the close, a read that did not finish in time
+  and a read refused by the adapter give the plain message and a Messages
+  warning, reason first. A commit whose project has no bind, or whose bind
+  does not answer within the close's or the quit's wait, is not made at all
+  (`docs/DECISIONS.md`, "Commits waiting for a project's folder").
 - **Known gaps.** The comparison is in whole seconds, strictly after the last
   commit's second, so an edit made in that same second after the commit is not
   listed (the other choice lists an edit twice). A clock stepped backwards hides

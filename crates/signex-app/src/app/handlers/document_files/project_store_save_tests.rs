@@ -289,7 +289,7 @@ fn a_project_saves_commit_carries_the_subject_that_asked() {
 
     let asker = s.app.subject_of(&agent);
     assert_ne!(asker, s.app.window_subject());
-    let commits = &s.app.document_state.pending_git_commits;
+    let commits = &s.app.document_state.version_queue.queued();
     assert!(!commits.is_empty(), "a commit is queued");
     assert!(commits.iter().all(|c| c.asked_by.as_ref() == Some(&asker)));
 }

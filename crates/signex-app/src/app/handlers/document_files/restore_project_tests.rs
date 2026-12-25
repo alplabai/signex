@@ -76,6 +76,7 @@ fn a_restore_in_a_nested_project_commits_to_the_inner_repository() {
     project.data.enable_git = true;
     app.document_state.projects.push(project);
     open_footprint_tab(&mut app, &path);
+    crate::test_adapter::saves_to_disk(&mut app);
 
     let task = click_restore(&mut app, &sha);
     run_task(&mut app, task);
