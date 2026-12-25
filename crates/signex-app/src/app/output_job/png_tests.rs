@@ -91,6 +91,33 @@ fn the_cli_writes_no_page_into_a_reserved_place() {
     }
 }
 
+/// A Signex document given as the folder, in any case and also reached
+/// through `..`, is refused before anything is made, and keeps its bytes.
+#[test]
+fn a_design_file_as_the_folder_is_refused_and_keeps_its_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let sheet = format!("document={}", dir.path().join("main.snxsch").display());
+    let climb = dir.path().join("out").join("..");
+    for name in [
+        "BOARD.SNXPCB",
+        "Other.SnxSch",
+        "Other.SNXPRJ",
+        "parts.snxSym",
+    ] {
+        let design = dir.path().join(name);
+        std::fs::write(&design, b"a design file").unwrap();
+        for folder in [design.clone(), climb.join(name)] {
+            let path = format!("path={}", folder.display());
+            let refused = headless(&mut app, "export_sheet_png", &[&sheet, &path, "dpi=50"]);
+            let reason = refusal(&refused);
+            assert!(reason.contains("Signex document"), "{reason}");
+            assert_eq!(std::fs::read(&design).unwrap(), b"a design file");
+            assert!(!dir.path().join("out").exists(), "nothing made");
+        }
+    }
+}
+
 /// The palette row opens the folder picker and writes every page at the
 /// default resolution.
 #[test]

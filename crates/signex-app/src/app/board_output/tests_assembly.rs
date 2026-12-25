@@ -174,6 +174,37 @@ fn the_cli_writes_no_drawing_into_a_reserved_place() {
     }
 }
 
+/// A Signex document given as the folder, in any case and also reached
+/// through `..`, is refused before anything is made, and keeps its bytes.
+#[test]
+fn the_cli_refuses_a_design_file_as_the_folder_and_keeps_its_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let document = format!("document={}", board.display());
+    let climb = dir.path().join("out").join("..");
+    for name in [
+        "BOARD.SNXPCB",
+        "Other.SnxSch",
+        "Other.SNXPRJ",
+        "parts.snxSym",
+    ] {
+        let design = dir.path().join(name);
+        std::fs::write(&design, b"a design file").unwrap();
+        for folder in [design.clone(), climb.join(name)] {
+            let path = format!("path={}", folder.display());
+            let (outcome, task) = headless(&mut app, "export_assembly_svg", &[&document, &path]);
+            settle(&mut app, task);
+            assert!(
+                matches!(&outcome, CommandOutcome::Disabled { reason } if reason.render_en_us().contains("Signex document")),
+                "{}: {outcome:?}",
+                folder.display()
+            );
+            assert_eq!(std::fs::read(&design).unwrap(), b"a design file");
+            assert!(!dir.path().join("out").exists(), "nothing made");
+        }
+    }
+}
+
 /// A script is not told of drawings that were never written.
 #[test]
 fn the_cli_is_refused_when_the_drawings_are_not_written() {
