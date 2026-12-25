@@ -8,9 +8,9 @@ use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::Path;
 
 use crate::imp::{FORCE_NO_HARD_LINKS, FORCE_NO_RENAME_EXCL};
-use crate::root::{BEFORE_LAND, BEFORE_MODE, TEMP_CREATED};
+use crate::root::{BEFORE_LAND, BEFORE_MODE, BEFORE_RENAME, TEMP_CREATED};
 use crate::tests::{absent, names_in};
-use crate::{ConfineError, Landing, Links, Root};
+use crate::{ConfineError, Landing, Links, RenameLanding, Root};
 
 fn root(dir: &tempfile::TempDir) -> Root {
     Root::open(dir.path()).expect("the root opens")
@@ -95,6 +95,38 @@ fn without_a_create_only_primitive_a_new_file_is_refused() {
         "{:?}",
         names_in(dir.path())
     );
+}
+
+/// Without a create-only rename (NFS on Linux) a rename that does not
+/// replace goes by hard link: the file ends under its new name alone, and a
+/// file at the target is still never replaced.
+#[test]
+fn without_a_create_only_rename_a_move_goes_by_hard_link() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let (from, to) = (dir.path().join("a.snxsch"), dir.path().join("b.snxsch"));
+    std::fs::write(&from, b"mine").expect("the file is written");
+    let root = root(&dir);
+
+    FORCE_NO_RENAME_EXCL.with(|set| set.set(true));
+    root.rename(&from, &to, RenameLanding::NoReplace)
+        .expect("moved");
+    assert_eq!(names_in(dir.path()), ["b.snxsch"]);
+    assert_eq!(std::fs::read(&to).expect("reads"), b"mine");
+
+    let planted = from.clone();
+    BEFORE_RENAME.with(|slot| {
+        *slot.borrow_mut() = Some(Box::new(move || {
+            std::fs::write(&planted, b"theirs").expect("the file is written");
+        }));
+    });
+    FORCE_NO_RENAME_EXCL.with(|set| set.set(true));
+    let refused = root.rename(&to, &from, RenameLanding::NoReplace).map(drop);
+    assert!(
+        matches!(refused, Err(ConfineError::AlreadyExists)),
+        "{refused:?}"
+    );
+    assert_eq!(std::fs::read(&from).expect("reads"), b"theirs");
+    assert_eq!(std::fs::read(&to).expect("reads"), b"mine");
 }
 
 /// The names in `folder` that end in `.tmp`.

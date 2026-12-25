@@ -5,7 +5,10 @@
 
 use std::time::Instant;
 
-use crate::{EffectScope, Expect, Failure, Reply, StoreKey, VersionToken, WriteOutcome};
+use crate::{
+    EffectScope, Expect, Failure, OperationOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey,
+    VersionToken, WriteOutcome,
+};
 
 /// What one whole-document read completed with: the document's bytes, or
 /// why the store could not read them (`Failure::NotFound` when nothing is
@@ -61,6 +64,9 @@ pub struct DocumentWrite {
 pub struct StoreCapabilities {
     /// The store hands out version tokens, so it serves `Expect::Version`.
     pub version_tokens: bool,
+    /// The store has a bin, so it serves [`DocumentStore::remove_entry`]
+    /// with something to remove. Without one a delete is refused.
+    pub bin: bool,
 }
 
 impl StoreCapabilities {
@@ -70,6 +76,11 @@ impl StoreCapabilities {
             version_tokens: yes,
             ..self
         }
+    }
+
+    /// These capabilities with `bin` set to `yes`.
+    pub fn with_bin(self, yes: bool) -> Self {
+        Self { bin: yes, ..self }
     }
 }
 
@@ -97,6 +108,28 @@ pub trait DocumentStore: Send + Sync {
     fn take_back(&self, _scope: &EffectScope, _made: Made, reply: Reply<ChangeOutcome>) {
         reply.send(Err(no_such_change()));
     }
+
+    /// Apply `plan` as one operation, within `scope`: every expectation is
+    /// checked before the move, and a failed entry undoes it.
+    fn retarget_entry(
+        &self,
+        _scope: &EffectScope,
+        _plan: RetargetEntry,
+        reply: Reply<OperationOutcome>,
+    ) {
+        reply.send(OperationOutcome::unsupported());
+    }
+
+    /// Apply `plan` as one operation, within `scope`: every expectation is
+    /// checked before the entry is written, and the bin comes last.
+    fn remove_entry(
+        &self,
+        _scope: &EffectScope,
+        _plan: RemoveEntry,
+        reply: Reply<OperationOutcome>,
+    ) {
+        reply.send(OperationOutcome::unsupported());
+    }
 }
 
 /// The failure of a store that makes no folder and takes nothing back.
@@ -112,6 +145,7 @@ mod tests {
     fn capabilities_start_empty_and_take_version_tokens() {
         assert!(!StoreCapabilities::default().version_tokens);
         let caps = StoreCapabilities::default().with_version_tokens(true);
-        assert!(caps.version_tokens);
+        assert!(caps.version_tokens && !caps.bin);
+        assert!(caps.with_bin(true).bin);
     }
 }

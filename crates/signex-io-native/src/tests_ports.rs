@@ -14,7 +14,7 @@ use crate::tests::{key_in, root_key, scope_at, scope_for};
 use crate::{NativeDocumentStore, NativeRoots, RootRefused, ScopedFs, token_of};
 
 /// What a reply was answered with.
-fn answer<T: Send + 'static>(call: impl FnOnce(Reply<T>)) -> Result<T, Lost> {
+pub(crate) fn answer<T: Send + 'static>(call: impl FnOnce(Reply<T>)) -> Result<T, Lost> {
     let slot = Arc::new(Mutex::new(None));
     let sink = Arc::clone(&slot);
     call(Reply::new(move |answer| {
@@ -282,7 +282,7 @@ fn a_root_without_stable_identity_is_refused_as_one() {
     );
 }
 
-fn store_for(dir: &std::path::Path) -> NativeDocumentStore {
+pub(crate) fn store_for(dir: &std::path::Path) -> NativeDocumentStore {
     let fs = Arc::new(ScopedFs::default());
     fs.bind(root_key(dir)).expect("the root binds");
     NativeDocumentStore::new(fs)

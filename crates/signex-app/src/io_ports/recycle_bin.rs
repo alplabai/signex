@@ -3,8 +3,7 @@
 //! refuses the delete and leaves the file where it was; there is no
 //! "delete permanently" fallback (Caner, 2026-11-29).
 //!
-//! The GUI moves through the native adapter (the `trash` crate, named only in
-//! `native.rs`). Test builds default to [`FakeBin`], so no test touches the
+//! The GUI moves through the native adapter's `OsBin`. Test builds default to [`FakeBin`], so no test touches the
 //! real bin.
 
 use std::path::Path;
@@ -66,7 +65,7 @@ impl RecycleBin {
     /// Move `path` (a file, or a folder whole) to the bin. Blocking.
     pub fn move_to_bin(&self, path: &Path) -> Result<(), BinRefusal> {
         match self {
-            Self::Native => super::native::move_to_trash(path),
+            Self::Native => crate::configure::native::move_to_bin(path),
             #[cfg(any(test, feature = "__internal_tests"))]
             Self::Fake(fake) => fake.move_to_bin(path),
         }
