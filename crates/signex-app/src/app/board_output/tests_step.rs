@@ -116,7 +116,9 @@ fn the_cli_writes_the_board_step_in_the_asked_schema() {
 
 /// The command as `signex-cli` runs it, every subject confined to the
 /// project: it answers once the model is on disk, and a write that fails is
-/// a refusal with the reason, not an answer.
+/// a refusal with the reason, not an answer. Since #4254 its folder `path`
+/// meets the extension check first; the failing write itself is pinned by
+/// `a_step_write_that_fails_is_a_refusal_naming_the_path`.
 #[test]
 fn a_headless_run_answers_only_for_a_written_step() {
     let dir = tempfile::tempdir().unwrap();
@@ -172,6 +174,101 @@ fn a_command_step_replaces_a_step_file_and_never_a_design_file() {
         "{outcome:?}"
     );
     assert!(read_step(&file).starts_with("ISO-10303-21;"));
+}
+
+/// `export_board_step` of `board` to `target`, its task run to the end.
+fn step_to(app: &mut Signex, board: &std::path::Path, target: &std::path::Path) -> CommandOutcome {
+    let document = format!("document={}", board.display());
+    let path = format!("path={}", target.display());
+    let (outcome, task) = headless(app, &[&document, &path]);
+    settle(app, task);
+    outcome
+}
+
+fn refusal(outcome: &CommandOutcome) -> String {
+    match outcome {
+        CommandOutcome::Disabled { reason } => reason.render_en_us(),
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+/// A STEP model goes into a `.step` or `.stp` file; the refusal of any
+/// other file names both, and nothing is written (#4254).
+#[test]
+fn the_cli_refuses_a_file_that_is_not_step_and_names_both_extensions() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    for name in ["model.txt", "model.pdf", "model"] {
+        let target = dir.path().join(name);
+        let reason = refusal(&step_to(&mut app, &board, &target));
+        assert!(!target.exists(), "{name}: nothing written");
+        assert!(reason.contains(".step/.stp"), "{name}: {reason}");
+    }
+}
+
+/// The extension is read in any letter case: `MODEL.STEP` and `Model.Stp`
+/// are STEP files.
+#[test]
+fn the_cli_takes_a_step_extension_in_any_case() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    for name in ["MODEL.STEP", "Model.Stp"] {
+        let target = dir.path().join(name);
+        let outcome = step_to(&mut app, &board, &target);
+        assert!(
+            matches!(outcome, CommandOutcome::Answered(_)),
+            "{name}: {outcome:?}"
+        );
+        assert!(read_step(&target).starts_with("ISO-10303-21;"), "{name}");
+    }
+}
+
+/// A Signex document is one in any case: `BOARD.SNXPCB` is refused and
+/// keeps its bytes.
+#[test]
+fn the_cli_refuses_a_design_file_whatever_its_case() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let shouted = dir.path().join("BOARD.SNXPCB");
+    std::fs::write(&shouted, b"a design file").unwrap();
+    let reason = refusal(&step_to(&mut app, &board, &shouted));
+    assert_eq!(std::fs::read(&shouted).unwrap(), b"a design file");
+    assert!(reason.contains("Signex document"), "{reason}");
+}
+
+/// A path into a `.git` folder is refused, also when `..` leads there.
+#[test]
+fn the_cli_refuses_a_path_into_a_git_folder_also_through_dot_dot() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let git = dir.path().join(".git");
+    std::fs::create_dir(&git).unwrap();
+    let climb = dir.path().join("out").join("..");
+    for target in [
+        git.join("model.step"),
+        climb.join(".git").join("model.step"),
+    ] {
+        let reason = refusal(&step_to(&mut app, &board, &target));
+        assert!(!git.join("model.step").exists(), "{}", target.display());
+        assert!(reason.contains(".git folder"), "{reason}");
+    }
+}
+
+/// A `.step` path the write cannot take (a folder of that name) is still a
+/// refusal naming it, past the extension check.
+#[test]
+fn a_step_write_that_fails_is_a_refusal_naming_the_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    app.configure_headless(Default::default());
+    let taken = elsewhere.path().join("model.step");
+    std::fs::create_dir(&taken).unwrap();
+    let reason = refusal(&step_to(&mut app, &board, &taken));
+    assert!(reason.contains(&taken.display().to_string()), "{reason}");
+    // the write's own refusal, past the extension check
+    assert!(reason.contains("is not a regular file"), "{reason}");
+    assert!(taken.is_dir(), "the folder is kept");
 }
 
 /// Start the command for `board` to `file`: its ticket, and the model's

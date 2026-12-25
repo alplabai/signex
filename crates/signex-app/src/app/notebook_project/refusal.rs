@@ -179,12 +179,23 @@ pub(crate) fn export_path(
         project_dir.join(path)
     };
     protected_target(&target)?;
-    if extension_of(&target) != extension {
-        return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_BAD_TARGET_EXT)
-            .arg("ext", format!(".{extension}"))
-            .arg("value", target.display().to_string()));
-    }
+    target_extension(&target, &[extension])?;
     Ok(target)
+}
+
+/// Refuse `target` unless its extension, in any case, is one of
+/// `extensions`; the refusal names them all (`.step/.stp`).
+pub(crate) fn target_extension(
+    target: &std::path::Path,
+    extensions: &[&str],
+) -> Result<(), Translatable> {
+    if extensions.contains(&extension_of(target).as_str()) {
+        return Ok(());
+    }
+    let named: Vec<String> = extensions.iter().map(|ext| format!(".{ext}")).collect();
+    Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_BAD_TARGET_EXT)
+        .arg("ext", named.join("/"))
+        .arg("value", target.display().to_string()))
 }
 
 impl Signex {
