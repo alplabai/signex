@@ -16,6 +16,7 @@ use super::tests::{files_in, headless, project_app, refusal};
 use crate::app::command::CommandOutcome;
 use crate::app::handlers::menu::export::job_outputs::JobWork;
 use crate::app::handlers::menu::export::settle;
+use crate::app::handlers::menu::export::tests::reserved_folders;
 use crate::app::{Message, Signex};
 use crate::io_ports::FolderPick;
 use crate::menu_bar::MenuMessage;
@@ -75,6 +76,19 @@ fn a_resolution_out_of_range_or_a_missing_sheet_is_refused() {
         "{refused:?}"
     );
     assert!(!folder.exists(), "nothing written");
+}
+
+#[test]
+fn the_cli_writes_no_page_into_a_reserved_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let sheet = format!("document={}", dir.path().join("main.snxsch").display());
+    for (folder, word) in reserved_folders(dir.path()) {
+        let path = format!("path={}", folder.display());
+        let refused = headless(&mut app, "export_sheet_png", &[&sheet, &path, "dpi=50"]);
+        assert!(refusal(&refused).contains(word), "{refused:?}");
+        assert!(!folder.exists(), "nothing written");
+    }
 }
 
 /// The palette row opens the folder picker and writes every page at the

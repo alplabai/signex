@@ -181,6 +181,19 @@ pub(crate) fn protected_targets(design: &std::path::Path) -> Vec<(PathBuf, &'sta
     targets
 }
 
+/// Folders in `dir` no export command writes into, each with a word of its
+/// reason: one in the `.git` folder made there, and on Windows a name with a
+/// trailing dot.
+pub(crate) fn reserved_folders(dir: &std::path::Path) -> Vec<(PathBuf, &'static str)> {
+    let git = dir.join(".git");
+    std::fs::create_dir(&git).expect("a .git folder");
+    let mut folders = vec![(git.join("out"), ".git folder")];
+    if cfg!(windows) {
+        folders.push((dir.join("out."), "trailing dot"));
+    }
+    folders
+}
+
 /// A `Signex` with one loaded, *active* project whose persisted sheet list is
 /// `listed`. Sheets are not opened here — callers add the engines they need
 /// with [`open`].

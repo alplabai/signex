@@ -19,6 +19,7 @@ use super::{BoardOutputDialog, BoardOutputMsg};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::folder_export::FolderFile;
 use crate::app::handlers::menu::export::folder_files::ExportedFile;
+use crate::app::notebook_project::reserved_target;
 use crate::app::{Message, Signex};
 use crate::io_ports::FolderPick;
 
@@ -237,6 +238,9 @@ pub(crate) fn export_assembly_svg(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(folder) = file(args) else {
         return refused("needs the operand `path`");
     };
+    if let Err(reason) = reserved_target(&folder) {
+        return (CommandOutcome::Disabled { reason }, Task::none());
+    }
     let sides = match text(args, "sides") {
         None => vec![BoardSide::Top, BoardSide::Bottom],
         Some(list) => {
