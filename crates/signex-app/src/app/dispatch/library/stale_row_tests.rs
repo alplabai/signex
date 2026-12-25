@@ -442,6 +442,7 @@ fn primitive_saved_with_cascade(
         path: inside,
         generation: 0,
         save_as: None,
+        asked_by: signex_commands::admission::Subject::person(signex_io::ActorId::default_local()),
         result: Ok(PrimitiveSaveOutcome::Written(Box::new(PrimitiveWritten {
             file: WrittenContainer::Symbol(file),
             versions: std::collections::HashMap::new(),

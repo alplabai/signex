@@ -211,6 +211,20 @@ impl VersionQueue {
         started
     }
 
+    /// A commit of `path` in the repository at `root` runs, for a test of
+    /// what waits for it.
+    #[cfg(test)]
+    pub(crate) fn note_running(&mut self, project: ProjectId, root: &Path, path: &str) {
+        self.running.push(RunningCommit {
+            project,
+            file: RepoFile {
+                root: root.to_path_buf(),
+                path: path.into(),
+            },
+            reads_working_file: false,
+        });
+    }
+
     fn is_running_in(&self, root: &Path) -> bool {
         self.running.iter().any(|running| running.file.root == root)
     }

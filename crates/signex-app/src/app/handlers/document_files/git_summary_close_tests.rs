@@ -12,10 +12,12 @@ use iced::Task;
 use signex_io::{EffectScope, JournalRead, JournalReadOutcome, JournalReader, Reply};
 use signex_io_native::{
     NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink, NativeRoots,
-    ScopedFs,
+    NativeVersionHistory, NativeVersionRecorder, ScopedFs,
 };
 
-use super::git_summary_tests::{edit_line, messages, queue_save, said_since, write_journal};
+use super::git_summary_tests::{
+    edit_line, messages, queue_save, refusals_since, said_since, write_journal,
+};
 use crate::app::agent::journal::tests_support::bound_project;
 use crate::app::core::ports::effect::PortSet;
 use crate::app::handlers::menu::export::settle;
@@ -93,6 +95,8 @@ fn unbound_scene(answers: Answers) -> Scene {
         .with_artifact_sink(Box::new(NativeArtifactSink::new(Arc::clone(&held))))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
         .with_journal_reader(Box::new(reader))
+        .with_version_history(Box::new(NativeVersionHistory::new(Arc::clone(&held))))
+        .with_version_recorder(Box::new(NativeVersionRecorder::new(Arc::clone(&held))))
         .with_store_roots(Box::new(NativeRoots::new(held)));
     app.configure_ports(ports).expect("every required port");
     let project = app.document_state.projects[0].id;
@@ -118,6 +122,17 @@ pub(super) fn close(app: &mut Signex, project: ProjectId) -> Task<Message> {
         .projects
         .retain(|open| open.id != project);
     app.release_project_root(project).expect("a bound root")
+}
+
+/// The commit of the project in `dir` was refused, once, for want of its
+/// folder, and no repository was made there.
+fn assert_unreachable(before: Option<u64>, dir: &std::path::Path) {
+    let said = refusals_since(before, dir);
+    assert_eq!(
+        said,
+        ["the project folder cannot be reached until the project is closed and opened again"]
+    );
+    assert!(!dir.join(".git").exists(), "no repository was made");
 }
 
 fn logging() -> Option<u64> {
@@ -202,9 +217,9 @@ fn a_closing_read_that_never_returns_holds_neither_the_release_nor_the_commit() 
 }
 
 /// The project's folder moved and no rebind was issued: the recorded bind
-/// is the old folder's, which is never read.
+/// is the old folder's, which is never read, and the new one gets no commit.
 #[test]
-fn a_rebind_never_issued_gives_the_plain_message_without_reading_the_old_folder() {
+fn a_rebind_never_issued_refuses_the_commit_without_reading_the_old_folder() {
     let mut s = scene(Answers::Native);
     let old = s.dir.path().to_path_buf();
     write_journal(&old, &[edit_line(&old, "a.snxsch", "color_net")]);
@@ -221,8 +236,7 @@ fn a_rebind_never_issued_gives_the_plain_message_without_reading_the_old_folder(
     let commits = s.app.drain_pending_git_commits();
     settle(&mut s.app, commits);
 
-    assert_eq!(messages(&new), ["Save A"]);
-    assert!(said_since(before, "cannot be reached"));
+    assert_unreachable(before, &new);
     assert_eq!(
         s.reads.load(Ordering::SeqCst),
         0,
@@ -231,10 +245,10 @@ fn a_rebind_never_issued_gives_the_plain_message_without_reading_the_old_folder(
 }
 
 /// A refused rebind releases the old bind: its close finds the recorded
-/// root is not the folder's, fills the read with the refusal and reads
-/// nothing; the commit does not wait.
+/// root is not the folder's and reads nothing; the commit does not wait, and
+/// is refused.
 #[test]
-fn a_refused_rebind_gives_the_plain_message_without_reading_the_old_folder() {
+fn a_refused_rebind_refuses_the_commit_without_reading_the_old_folder() {
     let mut s = scene(Answers::Native);
     let old = s.dir.path().to_path_buf();
     write_journal(&old, &[edit_line(&old, "a.snxsch", "color_net")]);
@@ -250,8 +264,7 @@ fn a_refused_rebind_gives_the_plain_message_without_reading_the_old_folder() {
     let commits = s.app.drain_pending_git_commits();
     settle(&mut s.app, Task::batch([release, commits]));
 
-    assert_eq!(messages(&new), ["Save A"]);
-    assert!(said_since(before, "cannot be reached"));
+    assert_unreachable(before, &new);
     assert_eq!(
         s.reads.load(Ordering::SeqCst),
         0,
@@ -276,13 +289,9 @@ fn a_bind_that_runs_holds_the_repositorys_commits_in_order_until_it_answers() {
 
     let held = s.app.drain_pending_git_commits();
     assert_eq!(
-        s.app.document_state.pending_git_commits.len(),
+        s.app.document_state.version_queue.queued().len(),
         2,
-        "both wait"
-    );
-    assert!(
-        s.app.document_state.active_git_repos.is_empty(),
-        "none started"
+        "both wait, none started"
     );
     settle(&mut s.app, Task::batch([held, bind]));
 
@@ -290,27 +299,6 @@ fn a_bind_that_runs_holds_the_repositorys_commits_in_order_until_it_answers() {
     assert_eq!(commits.len(), 2, "{commits:?}");
     assert!(commits[0].starts_with("Save A\n\n") && commits[0].contains("color_net"));
     assert!(commits[1].starts_with("Save B\n\n") && commits[1].contains("apply_edits"));
-}
-
-/// The addendum's quit rule: at quit nothing is held; a commit waiting for
-/// its summary's read is made with the plain message, and that is said.
-#[test]
-fn a_commit_held_at_quit_is_made_with_the_plain_message_and_said() {
-    let mut s = unbound_scene(Answers::Native);
-    let d = s.dir.path().to_path_buf();
-    write_journal(&d, &[edit_line(&d, "a.snxsch", "color_net")]);
-    let _bind_never_answers = s.app.bind_project_root(s.project, &d);
-    queue_save(&mut s.app, &d, "a.snxsch", "Save A", "a");
-    let held = s.app.drain_pending_git_commits();
-    assert_eq!(s.app.document_state.pending_git_commits.len(), 1, "held");
-    let before = logging();
-
-    let _quit = s.app.wait_for_journal_then(Task::none());
-    let commits = s.app.drain_pending_git_commits();
-    settle(&mut s.app, Task::batch([held, commits]));
-
-    assert_eq!(messages(&d), ["Save A"]);
-    assert!(said_since(before, "quit"), "the warning says the app quit");
 }
 
 #[test]
@@ -329,7 +317,7 @@ fn a_reader_that_drops_its_reply_gives_the_plain_message_and_says_why() {
 }
 
 #[test]
-fn with_no_bind_the_summary_is_left_out_and_said_only_with_the_option_on() {
+fn with_no_bind_the_commit_is_refused_and_said_whether_or_not_it_wants_a_summary() {
     for on in [true, false] {
         let mut s = unbound_scene(Answers::Native);
         (s.app.document_state.projects[0].data.agent_journal).summarise_in_commit = on;
@@ -341,8 +329,7 @@ fn with_no_bind_the_summary_is_left_out_and_said_only_with_the_option_on() {
         let commits = s.app.drain_pending_git_commits();
         settle(&mut s.app, commits);
 
-        assert_eq!(messages(&d), ["Save A"]);
-        assert_eq!(said_since(before, "cannot be reached"), on, "on: {on}");
+        assert_unreachable(before, &d);
         assert_eq!(s.reads.load(Ordering::SeqCst), 0);
     }
 }

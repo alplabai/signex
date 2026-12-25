@@ -3,7 +3,9 @@
 //! refused while it runs, and it carries the recovery copies of the open
 //! documents to the new folder.
 
-use super::project_rename_tests::{Fixture, fixture, rename_error, run_task, submit_rename};
+use super::project_rename_tests::{
+    Fixture, fixture, git_fixture, rename_error, run_task, submit_rename,
+};
 use signex_i18n::RenderTranslatable;
 
 fn rename_foo_to_bar(fx: &mut Fixture) -> iced::Task<crate::app::Message> {
@@ -541,18 +543,19 @@ fn a_re_created_old_folder_is_usable_again_after_the_move() {
 #[test]
 fn a_git_commit_asked_for_during_the_move_runs_after_it() {
     let root = tempfile::tempdir().expect("tempdir");
-    let mut fx = fixture(root.path(), "Foo", true);
+    let mut fx = git_fixture(root.path(), "Foo");
+    let project = fx.app.document_state.projects[0].id;
     std::fs::write(&fx.sheet, b"edited").expect("edit");
     let task = rename_foo_to_bar(&mut fx);
     let sheet = fx.sheet.clone();
     fx.app.commit_save_to_project_git(&sheet, "Save main");
-    let ds = &fx.app.document_state;
-    assert_eq!(ds.deferred_git_commits.len(), 1, "deferred, not dropped");
-    assert!(ds.pending_git_commits.is_empty());
+    let commits = &fx.app.document_state.version_queue;
+    assert!(commits.has_deferred(project), "deferred, not dropped");
+    assert!(commits.queued().is_empty());
 
     run_task(&mut fx.app, task);
     let new_dir = root.path().join("Bar");
-    assert!(fx.app.document_state.deferred_git_commits.is_empty());
+    assert!(!fx.app.document_state.version_queue.has_deferred(project));
     let repo = git2::Repository::open(&new_dir).expect("repo");
     let head = repo.head().expect("head").peel_to_commit().expect("commit");
     assert_eq!(
@@ -560,6 +563,28 @@ fn a_git_commit_asked_for_during_the_move_runs_after_it() {
         Some("Save main"),
         "the deferred commit ran in the moved project, after the rename"
     );
+}
+
+/// The commit is admitted for whoever asked for the save, not for the person
+/// who renamed the project.
+#[test]
+fn a_git_commit_asked_for_during_the_move_keeps_its_asker() {
+    use crate::app::handlers::document_files::CommitRequest;
+    let root = tempfile::tempdir().expect("tempdir");
+    let mut fx = git_fixture(root.path(), "Foo");
+    let task = rename_foo_to_bar(&mut fx);
+    let stranger = signex_io::ActorId::opaque("not-a-member").expect("an id");
+    let asker = Some(signex_commands::admission::Subject::agent(stranger));
+    let sheet = fx.sheet.clone();
+    (fx.app).queue_project_git_commit(CommitRequest::of_write(&sheet, "Save main", asker));
+
+    run_task(&mut fx.app, task);
+
+    let refused = format!(
+        "[git] main.snxsch in {} was not committed: ",
+        root.path().join("Bar").display()
+    );
+    assert_eq!(crate::diagnostics::logged_count(&refused), 1);
 }
 
 #[test]
