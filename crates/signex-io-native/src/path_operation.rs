@@ -299,12 +299,14 @@ impl NativeDocumentStore {
         moving: &MoveIntent,
         from: &StoreKey,
         to: &StoreKey,
-    ) -> Result<(), Stuck> {
-        let stays = |key: &StoreKey, why| Stuck {
-            at: from.clone(),
-            began: false,
-            stopped: (key.clone(), why),
-            not_back: None,
+    ) -> Result<(), Box<Stuck>> {
+        let stays = |key: &StoreKey, why| {
+            Box::new(Stuck {
+                at: from.clone(),
+                began: false,
+                stopped: (key.clone(), why),
+                not_back: None,
+            })
         };
         let place = |key: &StoreKey| {
             self.fs
@@ -337,12 +339,12 @@ impl NativeDocumentStore {
             return Ok(());
         };
         let not_back = step(root, temp.path(), source.path()).err();
-        Err(Stuck {
+        Err(Box::new(Stuck {
             at: if not_back.is_some() { temp_key } else { from }.clone(),
             began: true,
             stopped: (to.clone(), why),
             not_back,
-        })
+        }))
     }
 
     /// Undo the move of `moving` after its entry was refused.

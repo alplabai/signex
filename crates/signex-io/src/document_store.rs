@@ -15,6 +15,28 @@ use crate::{
 /// there).
 pub type ReadOutcome = Result<Vec<u8>, Failure>;
 
+/// What one folder holds, or why the store could not list it
+/// (`Failure::NotFound` when nothing is there).
+pub type ListOutcome = Result<Vec<Listed>, Failure>;
+
+/// One entry of a listed folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    /// Its name in the folder; one that is not Unicode reads as its nearest
+    /// text, which names nothing to read.
+    pub name: String,
+    pub kind: ListedKind,
+}
+
+/// What a listed entry is itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListedKind {
+    File,
+    Folder,
+    /// A link, whatever it leads to, or anything else.
+    Other,
+}
+
 /// Whether a folder was made, or a creation taken back, or why the store
 /// could not. `false`: the folder was there already, or what was to be taken
 /// back is gone or no longer as it was made, so nothing changed.
@@ -95,6 +117,13 @@ pub trait DocumentStore: Send + Sync {
     /// Read the whole document at `key`, within `scope`'s read confine.
     fn read(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ReadOutcome>);
 
+    /// List what the folder `folder` holds, in no order and not what its own
+    /// folders hold, within `scope`'s read confine. A store that lists
+    /// nothing says so.
+    fn list(&self, _scope: &EffectScope, _folder: StoreKey, reply: Reply<ListOutcome>) {
+        reply.send(Err(no_such_change()));
+    }
+
     /// Make the one folder `folder` for new documents, within `scope`. Its
     /// parent must be there (`Failure::MissingParentDir`), so the caller
     /// knows each folder it made. A store that makes no folder says so.
@@ -132,7 +161,7 @@ pub trait DocumentStore: Send + Sync {
     }
 }
 
-/// The failure of a store that makes no folder and takes nothing back.
+/// The failure of a store that lists or makes no folder and takes nothing back.
 fn no_such_change() -> Failure {
     Failure::Io("the store does not support this".to_string())
 }

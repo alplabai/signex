@@ -8,10 +8,10 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use signex_commands::admission::Subject;
-use signex_io::{OperationOutcome, RemoveEntry, RetargetEntry};
+use signex_io::{Listed, OperationOutcome, RemoveEntry, RetargetEntry};
 
 use super::save_port::{SavePlace, UnboundSave, admit_save, no_store};
-use super::store_create::{OTHER_ANSWER, StoreFiles};
+use super::store_create::{OTHER_ANSWER, StoreFiles, key_of, words};
 use crate::app::Signex;
 use crate::app::core::ports::admission::{Admitted, EffectTarget};
 use crate::app::core::ports::effect::{Effect, EffectResult, SAVE_OVERDUE_AFTER};
@@ -209,6 +209,14 @@ impl StoreFiles {
     /// Whether `file` lies below the folder these files were admitted for.
     pub(crate) fn covers(&self, file: &Path) -> bool {
         is_below(file, self.folder())
+    }
+
+    /// What `folder` holds, not what its own folders hold.
+    pub(crate) fn list(&self, folder: &Path) -> Result<Vec<Listed>, String> {
+        match self.ask(Effect::ListFolder(key_of(folder)?))? {
+            EffectResult::FolderListed(listed) => listed.map_err(|failure| words(&failure)),
+            _ => Err(OTHER_ANSWER.into()),
+        }
     }
 
     /// Run `plan` and tell what it did, key by key; `Err` when it was not

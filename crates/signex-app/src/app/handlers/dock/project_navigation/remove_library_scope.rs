@@ -154,7 +154,5 @@ fn forget_deleted_library_folders(
             // The library's own folder is listed as left once it is empty.
             && !(left.iter().filter(|l| *l != dir)).any(|l| path_is_under(p, l, fold))
     };
-    let tasks = app.close_tabs_where(gone);
-    app.drop_documents_where(dir, gone);
-    tasks
+    app.drop_documents_where(dir, fold, gone)
 }

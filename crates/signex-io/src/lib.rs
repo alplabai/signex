@@ -24,7 +24,8 @@ pub use artifact_sink::{
 };
 pub use content_hash::ContentHash;
 pub use document_store::{
-    ChangeOutcome, DocumentStore, DocumentWrite, Made, ReadOutcome, StoreCapabilities,
+    ChangeOutcome, DocumentStore, DocumentWrite, ListOutcome, Listed, ListedKind, Made,
+    ReadOutcome, StoreCapabilities,
 };
 pub use expect::Expect;
 pub use extension_id::{EXTENSION_NAME_MAX_LEN, ExtensionId, ExtensionIdError, ExtensionNamespace};

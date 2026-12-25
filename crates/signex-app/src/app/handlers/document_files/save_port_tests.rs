@@ -14,8 +14,9 @@ use std::sync::{Arc, Mutex};
 
 use iced::Task;
 use signex_io::{
-    ChangeOutcome, DocumentStore, DocumentWrite, EffectScope, Made, OperationOutcome, OriginClass,
-    ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreCapabilities, StoreKey, WriteOutcome,
+    ChangeOutcome, DocumentStore, DocumentWrite, EffectScope, ListOutcome, Made, OperationOutcome,
+    OriginClass, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreCapabilities, StoreKey,
+    WriteOutcome,
 };
 use signex_io_native::{
     NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink, NativeRoots,
@@ -80,6 +81,10 @@ impl DocumentStore for Watched {
     fn read(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ReadOutcome>) {
         self.watch.reads.fetch_add(1, Ordering::SeqCst);
         self.inner.read(scope, key, reply);
+    }
+
+    fn list(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ListOutcome>) {
+        self.inner.list(scope, folder, reply);
     }
 
     fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ChangeOutcome>) {

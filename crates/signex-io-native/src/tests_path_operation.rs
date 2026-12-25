@@ -267,6 +267,30 @@ fn a_refused_entry_puts_the_file_back() {
     assert_eq!(project.bytes("p.snxprj").as_deref(), Some(&b"theirs"[..]));
 }
 
+/// The entry cannot be read back after its write failed, so it may name the
+/// new place: the move stays, and the entry's state is unknown.
+#[test]
+fn an_entry_that_cannot_be_read_back_leaves_the_file_at_its_new_name() {
+    let project = Project::new();
+    let entry = project.at("p.snxprj");
+    before(Step::Rewrite, move || {
+        std::fs::remove_file(&entry).expect("the file is removed");
+        std::fs::create_dir(&entry).expect("a folder takes its name");
+    });
+
+    let done = project.retarget(project.rename_to("b.snxsch"));
+
+    let entry = project.key("p.snxprj");
+    assert!(matches!(&done.ended, EndReason::Stopped { key, .. } if *key == entry));
+    assert_eq!(*done.state(&entry), DiskState::Unknown);
+    assert_eq!(
+        *done.state(&project.key("b.snxsch")),
+        DiskState::Applied(present(SHEET))
+    );
+    assert_eq!(project.names(), ["b.snxsch", "p.snxprj"]);
+    assert_eq!(project.bytes("b.snxsch").as_deref(), Some(SHEET));
+}
+
 /// The entry is refused and the old name was taken meanwhile: neither file is
 /// replaced, and the outcome says where the document is.
 #[test]

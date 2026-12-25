@@ -9,7 +9,10 @@ use signex_i18n::{I18n, RenderTranslatable, ids};
 use signex_types::project::{parse_project, write_project};
 
 use crate::app::handlers::menu::export::tests::app_workspace;
-use crate::app::{Message, RemoveChoice, RemoveDialogState, RemoveMsg, Signex};
+use crate::app::{
+    FootprintDocument, Message, RemoveChoice, RemoveDialogState, RemoveMsg, Signex, TabInfo,
+    TabKind, WindowMsg,
+};
 use crate::io_ports::{BinRefusal, FakeBin};
 use crate::persist::ContentHash;
 
@@ -216,6 +219,125 @@ fn a_delete_stops_at_a_project_file_changed_outside() {
     let notice = app.document_view.error_notice.as_ref().expect("notice");
     let said = notice.detail.render_en_us();
     assert!(said.contains("another program changed it"), "{said}");
+}
+
+/// Open `path` in a tab with an unsaved edit, as the kind its name says.
+fn open_dirty(app: &mut Signex, path: &Path) {
+    let kind = match path.extension().and_then(|e| e.to_str()) {
+        Some("snxpcb") => {
+            let board = crate::app::handlers::document_files::save_async_tests::empty_board();
+            app.open_pcb_tab(path.to_path_buf(), "tab".into(), board);
+            app.document_state.mark_document_dirty(path);
+            return;
+        }
+        Some("snxfpt") => {
+            let empty = signex_library::Footprint::empty("fp");
+            let file = signex_library::FootprintFile::from_footprint(empty);
+            let editor = FootprintDocument::new(path.to_path_buf(), file);
+            (app.document_state.footprint_editors).insert(path.to_path_buf(), editor);
+            TabKind::FootprintEditor(path.to_path_buf())
+        }
+        _ => {
+            let engine = signex_engine::Engine::new(Default::default()).expect("engine");
+            (app.document_state.engines).insert(path.to_path_buf(), engine);
+            TabKind::Schematic
+        }
+    };
+    app.document_state.tabs.push(TabInfo {
+        title: "tab".into(),
+        path: path.to_path_buf(),
+        project_id: None,
+        kind,
+    });
+    app.document_state.mark_document_dirty(path);
+}
+
+/// `path` is open with the edit it had, still unsaved, and quit asks about it.
+fn assert_edit_kept(app: &mut Signex, path: &Path) {
+    let docs = &app.document_state;
+    let name = path.display();
+    assert!(docs.tabs.iter().any(|tab| tab.path == path), "{name}: tab");
+    let held = docs.engines.contains_key(path)
+        || docs.holds_pcb(path)
+        || docs.footprint_editors.contains_key(path);
+    assert!(held, "{name}: the edited document");
+    assert!(docs.is_document_dirty(path), "{name}: unsaved");
+    let _ = app.update(Message::Window(WindowMsg::CloseMainWindow));
+    let asked = (app.ui_state.app_quit_confirm.as_ref()).expect("quit asks");
+    assert!(asked.dirty_paths.iter().any(|p| p == path), "{name}: quit");
+}
+
+/// A delete that stops takes no unsaved edit with it.
+#[test]
+fn a_stopped_delete_keeps_the_tab_and_its_unsaved_edits() {
+    for name in ["Power.snxsch", "Main.snxpcb", "Pad.snxfpt"] {
+        let refusing = FakeBin::refusing(BinRefusal::NoBin);
+        let (mut app, tmp, _sheet) = app_with_sheet(refusing);
+        let target = tmp.path().join(name);
+        std::fs::write(&target, b"on disk").expect("the file");
+        open_dirty(&mut app, &target);
+
+        delete(&mut app, &target);
+
+        assert!(target.exists(), "{name}: nothing was deleted");
+        assert_edit_kept(&mut app, &target);
+    }
+}
+
+/// The same for a delete stopped by an outside change of the project file.
+#[test]
+fn a_delete_stopped_by_an_outside_change_keeps_the_unsaved_edits() {
+    let (mut app, _tmp, sheet) = app_with_sheet(FakeBin::default());
+    let project_file = save_project(&app);
+    app.record_disk_baseline(&project_file, ContentHash::of(b"what the app read"));
+    open_dirty(&mut app, &sheet);
+
+    delete(&mut app, &sheet);
+
+    assert!(sheet.exists(), "nothing was deleted");
+    assert_edit_kept(&mut app, &sheet);
+}
+
+/// A delete that goes through says that it took unsaved edits along.
+#[test]
+fn a_deleted_boards_unsaved_edits_are_named_in_messages() {
+    let _ = crate::diagnostics::init_logging();
+    let (mut app, tmp, _sheet) = app_with_sheet(FakeBin::default());
+    let board = tmp.path().join("Main.snxpcb");
+    std::fs::write(&board, b"on disk").expect("the file");
+    open_dirty(&mut app, &board);
+
+    delete(&mut app, &board);
+
+    assert!(!board.exists());
+    assert!(!app.document_state.holds_pcb(&board));
+    let line = format!(
+        "Deleted {}: discarded 1 unsaved document(s)",
+        board.display()
+    );
+    assert!(logged(&line), "Messages: {line}");
+}
+
+/// The store compares the file with the version the delete was planned for,
+/// so one that cannot be read stays, and the reason is shown.
+#[cfg(unix)]
+#[test]
+fn a_file_that_cannot_be_read_is_not_deleted() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (mut app, _tmp, sheet) = app_with_sheet(FakeBin::default());
+    let locked = std::fs::Permissions::from_mode(0o000);
+    std::fs::set_permissions(&sheet, locked).expect("the mode is set");
+    if std::fs::read(&sheet).is_ok() {
+        return; // permissions are not enforced (running as root)
+    }
+
+    delete(&mut app, &sheet);
+
+    assert!(sheet.exists(), "nothing was deleted");
+    assert_eq!(app.document_state.projects[0].data.sheets.len(), 1);
+    let notice = app.document_view.error_notice.as_ref().expect("notice");
+    let said = notice.detail.render_en_us();
+    assert!(said.contains("could not be read"), "{said}");
 }
 
 #[test]

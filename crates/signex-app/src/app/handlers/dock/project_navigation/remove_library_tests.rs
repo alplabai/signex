@@ -591,6 +591,28 @@ fn an_editor_dirtied_while_the_delete_ran_is_reported_not_dropped_silently() {
     );
 }
 
+/// The same for a primitive in the library's folders, counted once.
+#[test]
+fn a_primitive_dirtied_while_the_delete_ran_is_reported_once() {
+    let _ = crate::diagnostics::init_logging();
+    let mut f = fixture();
+    let delete = start_delete(&mut f);
+    let symbol = f.dir.join("symbols/a.snxsym");
+    footprint_tab(&mut f, &symbol);
+    f.app.document_state.mark_document_dirty(&symbol);
+    crate::app::path_ops::settle_task(&mut f.app, delete);
+
+    assert!(!symbol.exists(), "the delete went through");
+    assert!(f.app.document_state.tabs.iter().all(|t| t.path != symbol));
+    let folder = f.dir.display().to_string();
+    let lines: Vec<_> = (crate::diagnostics::recent_entries().iter())
+        .filter(|e| e.message.contains(&folder) && e.message.contains("unsaved document(s)"))
+        .map(|e| e.message.clone())
+        .collect();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].contains("discarded 1 "), "{lines:?}");
+}
+
 /// #2326 slice 4a (R2c): a deleted library's rows leave the core map, the
 /// clean one open before the delete and the one dirtied while it ran, so
 /// neither Save All nor the quit prompt can list a row of a library that

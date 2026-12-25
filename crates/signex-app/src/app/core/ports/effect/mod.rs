@@ -15,9 +15,9 @@ use std::time::Duration;
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, ChangeOutcome, DocumentStore, DocumentWrite,
     EffectScope, JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader,
-    JournalSink, Made, OperationOutcome, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome,
-    ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey, StoreRoots, Unsupported,
-    WriteOutcome,
+    JournalSink, ListOutcome, Made, OperationOutcome, PickedFolderOutcome, PickedFolderWrite,
+    ProbeOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey, StoreRoots,
+    Unsupported, WriteOutcome,
 };
 use signex_vcs::{VersionHistory, VersionRead, VersionReadOutcome};
 
@@ -40,6 +40,8 @@ pub(crate) enum Effect {
     WriteDocument(DocumentWrite),
     /// Read the whole document at a key.
     ReadDocument(StoreKey),
+    /// List what one folder holds.
+    ListFolder(StoreKey),
     /// Read a document as a past revision held it.
     ReadVersion(VersionRead),
     /// Make one folder for new documents, in a folder that is there.
@@ -94,6 +96,8 @@ pub(crate) enum EffectResult {
     WriteDocument(WriteOutcome),
     /// A document read's bytes, or why the store could not read them.
     ReadDocument(ReadOutcome),
+    /// What a folder holds, or why the store could not list it.
+    FolderListed(ListOutcome),
     /// A document's bytes at a past revision, or why they could not be read.
     VersionRead(VersionReadOutcome),
     /// Whether a document folder was made, or a creation taken back.
@@ -348,6 +352,7 @@ impl Effect {
             | Self::MakeArtifactFolder(_) => Capability::Export,
             // A read; holding a folder open reads and writes nothing.
             Self::ReadDocument(_)
+            | Self::ListFolder(_)
             | Self::ReadVersion(_)
             | Self::ReadJournal(_)
             | Self::ProbeArtifact(_)
@@ -378,6 +383,7 @@ impl Effect {
             Self::RetargetEntry(_)
             | Self::WriteDocument(_)
             | Self::ReadDocument(_)
+            | Self::ListFolder(_)
             | Self::ReadVersion(_)
             | Self::MakeDocumentFolder(_)
             | Self::TakeBack(_)
@@ -406,6 +412,7 @@ impl Effect {
             Self::RetargetEntry(retarget) => retarget.keys(),
             Self::RemoveEntry(removal) => removal.keys(),
             Self::ReadDocument(key)
+            | Self::ListFolder(key)
             | Self::MakeDocumentFolder(key)
             | Self::MakeArtifactFolder(key)
             | Self::ProbeArtifact(key)
@@ -465,6 +472,10 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             ports
                 .document_store
                 .read(scope, key, reply.map(EffectResult::ReadDocument));
+        }
+        Effect::ListFolder(folder) => {
+            let reply = reply.map(EffectResult::FolderListed);
+            ports.document_store.list(scope, folder, reply);
         }
         Effect::ReadVersion(read) => match &ports.version_history {
             Some(history) => history.read(scope, read, reply.map(EffectResult::VersionRead)),

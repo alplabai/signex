@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use signex_io::{
-    DiskState, EndReason, Failure, NotDone, OperationOutcome, RemoveEntry, Rewrite, StoreKey, ToBin,
+    DiskState, EndReason, Failure, Listed, NotDone, OperationOutcome, RemoveEntry, Rewrite,
+    StoreKey, ToBin,
 };
 
 use super::retarget::{said, warn_unflushed};
@@ -39,7 +40,8 @@ pub(crate) struct DeleteJob {
     pub target: PathBuf,
     /// `target` is a `.snxlib` folder.
     pub is_package: bool,
-    pub project_root: PathBuf,
+    /// The project's files, and the delete's own grant.
+    pub files: DeleteFiles,
     /// Resolved paths of the project's Shared and Global libraries.
     pub shared_libraries: Vec<PathBuf>,
     pub project_file: PathBuf,
@@ -51,28 +53,35 @@ pub(crate) struct DeleteJob {
 }
 
 impl DeleteJob {
-    pub(crate) fn run(&self, files: &DeleteFiles) -> (DeleteIo, EntryPatch) {
-        self.delete(files)
-            .unwrap_or_else(|io| (io, EntryPatch::NotListed))
+    pub(crate) fn run(self) -> (DeleteIo, EntryPatch) {
+        let ended =
+            |done: Result<_, DeleteIo>| done.unwrap_or_else(|io| (io, EntryPatch::NotListed));
+        match self.target.try_exists() {
+            Ok(true) => {}
+            // Nothing to delete, but the saved project still lists the row.
+            Ok(false) => return ended(self.delete(Target::Orphan, Vec::new())),
+            Err(e) => return ended(Err(DeleteIo::CheckFailed(e.to_string()))),
+        }
+        if !self.is_deletable() {
+            return ended(Err(DeleteIo::Refused));
+        }
+        ended(
+            self.planned()
+                .and_then(|(target, to_bin)| self.delete(target, to_bin)),
+        )
     }
 
-    fn delete(&self, files: &DeleteFiles) -> Result<(DeleteIo, EntryPatch), DeleteIo> {
-        let is_there = match self.target.try_exists() {
-            Ok(is_there) => is_there,
-            Err(e) => return Err(DeleteIo::CheckFailed(e.to_string())),
-        };
-        if is_there && !self.is_deletable() {
-            return Err(DeleteIo::Refused);
-        }
-        let (target, to_bin) = if is_there {
-            self.planned(&files.files)?
-        } else {
-            (Target::Orphan, Vec::new())
-        };
-        let entry = match self.entry_dropped(&files.files) {
+    /// Hand the store the removal of `to_bin`, which is `target` and what
+    /// goes with it.
+    fn delete(
+        &self,
+        target: Target,
+        to_bin: Vec<ToBin>,
+    ) -> Result<(DeleteIo, EntryPatch), DeleteIo> {
+        let entry = match self.entry_dropped() {
             Ok(entry) => entry,
             // The in-memory removal then waits for a save.
-            Err(why) if !is_there => EntryPatch::Unreadable(why),
+            Err(why) if matches!(target, Target::Orphan) => EntryPatch::Unreadable(why),
             Err(why) => return Err(not_written(&why)),
         };
         let plan = RemoveEntry {
@@ -85,7 +94,7 @@ impl DeleteJob {
             return Ok((DeleteIo::Orphan, entry));
         }
         let first = plan.to_bin.first().map(|removal| removal.key().clone());
-        let outcome = files.remove(plan).map_err(DeleteIo::Failed)?;
+        let outcome = self.files.remove(plan).map_err(DeleteIo::Failed)?;
         warn_unflushed(&outcome);
         match (target, first) {
             (Target::Orphan, _) | (_, None) => Ok(orphan(&outcome, entry)),
@@ -93,13 +102,14 @@ impl DeleteJob {
                 if !matches!(outcome.state(&first), DiskState::Applied(_)) {
                     return Err(self.not_deleted(&outcome, &first));
                 }
-                Ok((deleted(target, &outcome), entry))
+                Ok((self.deleted(target, &outcome), entry))
             }
         }
     }
 
     /// The target and everything that goes with it, the target first.
-    fn planned(&self, files: &StoreFiles) -> Result<(Target, Vec<ToBin>), DeleteIo> {
+    fn planned(&self) -> Result<(Target, Vec<ToBin>), DeleteIo> {
+        let files = &self.files.files;
         if self.is_package {
             let whole = ToBin::WholeFolder(key_of(&self.target).map_err(DeleteIo::Failed)?);
             return Ok((Target::Plain, vec![whole]));
@@ -110,33 +120,28 @@ impl DeleteJob {
         if !crate::app::file_extension::has_extension(&self.target, "snxlib") {
             return Ok((Target::Plain, vec![file]));
         }
-        let library = library_delete::plan(&self.target, self.library_dir());
+        let list = |folder: &Path| listed(files, folder);
+        let library = library_delete::plan(&self.target, self.project_dir(), self.fold, &list);
         // One that cannot be read is not planned: it stays and is reported.
         let known = (library.files.iter()).filter_map(|path| document(files, path).ok());
         let to_bin = std::iter::once(file).chain(known).collect();
         Ok((Target::Library(library), to_bin))
     }
 
-    /// The folder cleaned up after the library. A manifest directly in the
-    /// project folder, or in a folder another library or a project document
-    /// shares, gets no clean-up.
-    fn library_dir(&self) -> Option<&Path> {
-        self.target.parent().filter(|dir| {
-            is_inside_project_root(dir, &self.project_root)
-                && !library_delete::holds_other_library(dir, &self.target)
-                && !library_delete::holds_project_files(dir)
-        })
+    fn project_dir(&self) -> &Path {
+        self.project_file.parent().unwrap_or(Path::new(""))
     }
 
     /// The project file without its entry for the target, not written.
-    fn entry_dropped(&self, files: &StoreFiles) -> Result<EntryPatch, String> {
+    fn entry_dropped(&self) -> Result<EntryPatch, String> {
+        let files = &self.files.files;
         let bytes = match files.read(&self.project_file) {
             Ok(Some(bytes)) => bytes,
             Ok(None) => return Ok(EntryPatch::NoProjectFile),
             Err(why) => return Ok(EntryPatch::Unreadable(why)),
         };
         let is_there = |name: &str| {
-            let file = files.read(&self.project_root.join(name));
+            let file = files.read(&self.project_dir().join(name));
             file.is_ok_and(|file| file.is_some())
         };
         let patch = patch_entry(&self.project_file, &bytes, is_there, |data, dir| {
@@ -206,12 +211,46 @@ impl DeleteJob {
     }
 
     fn is_deletable(&self) -> bool {
-        is_inside_project_root(&self.target, &self.project_root)
+        let contained = self
+            .project_file
+            .parent()
+            .is_some_and(|root| is_inside_project_root(&self.target, root));
+        contained
             && !self
                 .shared_libraries
                 .iter()
                 .any(|library| same_path(library, &self.target))
     }
+
+    /// The target is in the bin; what of a library is still there is listed.
+    fn deleted(&self, target: Target, outcome: &OperationOutcome) -> DeleteIo {
+        let Target::Library(library) = target else {
+            return DeleteIo::Deleted;
+        };
+        let kept: Vec<_> = (outcome.kept.iter())
+            .map(|(key, why)| (key.clone(), said(why)))
+            .collect();
+        let why_kept = |path: &Path| {
+            let key = key_of(path).ok()?;
+            let (_, why) = kept.iter().find(|(kept, _)| *kept == key)?;
+            Some(why.clone())
+        };
+        let list = |folder: &Path| listed(&self.files.files, folder);
+        let left = library.left(&list, why_kept);
+        DeleteIo::DeletedLibrary {
+            cleaned: library.dir,
+            left,
+        }
+    }
+}
+
+/// What `folder` holds; `None`, told in Messages, when it cannot be listed.
+fn listed(files: &StoreFiles, folder: &Path) -> Option<Vec<Listed>> {
+    let entries = files.list(folder).inspect_err(|why| {
+        let folder = folder.display();
+        crate::diagnostics::log_warning(format!("{folder} could not be listed: {why}"));
+    });
+    entries.ok()
 }
 
 /// The removal of the file at `path` as it is now.
@@ -243,24 +282,5 @@ fn orphan(outcome: &OperationOutcome, entry: EntryPatch) -> (DeleteIo, EntryPatc
     match &outcome.ended {
         EndReason::Stopped { why, .. } => (DeleteIo::Orphan, EntryPatch::Unreadable(said(why))),
         _ => (DeleteIo::Orphan, entry),
-    }
-}
-
-/// The target is in the bin; what of a library is still there is listed.
-fn deleted(target: Target, outcome: &OperationOutcome) -> DeleteIo {
-    let Target::Library(library) = target else {
-        return DeleteIo::Deleted;
-    };
-    let kept: Vec<_> = (outcome.kept.iter())
-        .map(|(key, why)| (key.clone(), said(why)))
-        .collect();
-    let left = library.left(|path| {
-        let key = key_of(path).ok()?;
-        let (_, why) = kept.iter().find(|(kept, _)| *kept == key)?;
-        Some(why.clone())
-    });
-    DeleteIo::DeletedLibrary {
-        cleaned: library.dir,
-        left,
     }
 }

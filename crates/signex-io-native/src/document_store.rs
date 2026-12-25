@@ -9,9 +9,9 @@
 use std::sync::Arc;
 
 use signex_io::{
-    ChangeOutcome, ContentHash, DocumentStore, DocumentWrite, EffectScope, Expect, Failure, Made,
-    OperationOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreCapabilities, StoreKey,
-    VersionToken, WriteOutcome,
+    ChangeOutcome, ContentHash, DocumentStore, DocumentWrite, EffectScope, Expect, Failure,
+    ListOutcome, Listed, ListedKind, Made, OperationOutcome, ReadOutcome, RemoveEntry, Reply,
+    RetargetEntry, StoreCapabilities, StoreKey, VersionToken, WriteOutcome,
 };
 use signex_io_platform_fs::{ConfineError, Landing, Links, PlaceKind};
 
@@ -51,6 +51,20 @@ impl NativeDocumentStore {
             .root()
             .read(scoped.path(), MAX_DOCUMENT_BYTES)
             .map_err(failure_of)
+    }
+
+    fn list_now(&self, scope: &EffectScope, folder: &StoreKey) -> ListOutcome {
+        let scoped = self.fs.for_read(scope, folder)?;
+        let entries = scoped.root().list(scoped.path()).map_err(failure_of)?;
+        let listed = entries.into_iter().map(|(name, kind)| Listed {
+            name: name.to_string_lossy().into_owned(),
+            kind: match kind {
+                PlaceKind::File => ListedKind::File,
+                PlaceKind::Folder => ListedKind::Folder,
+                PlaceKind::Nothing | PlaceKind::Other => ListedKind::Other,
+            },
+        });
+        Ok(listed.collect())
     }
 
     fn make_folder_now(&self, scope: &EffectScope, folder: &StoreKey) -> ChangeOutcome {
@@ -165,6 +179,10 @@ impl DocumentStore for NativeDocumentStore {
 
     fn read(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ReadOutcome>) {
         reply.send(self.read_now(scope, &key));
+    }
+
+    fn list(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ListOutcome>) {
+        reply.send(self.list_now(scope, &folder));
     }
 
     fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ChangeOutcome>) {

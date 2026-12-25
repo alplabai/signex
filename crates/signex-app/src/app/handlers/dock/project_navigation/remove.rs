@@ -5,6 +5,7 @@
 //! is registered in `pending_path_ops`.
 
 use super::*;
+use crate::app::handlers::document_files::store_path_op::DeleteFiles;
 use crate::app::path_op_jobs::{DeleteJob, run_blocking};
 use crate::app::path_ops::{DeleteDone, DeleteIo, DeleteRequest, PathOpKind};
 use crate::app::project_entry_disk::{EntryPatch, remove_entries};
@@ -132,41 +133,37 @@ impl Signex {
         handle_path_deleted(self, done)
     }
 
-    /// Close the tabs of the file being removed. A delete also closes tabs
-    /// of anything under it (a `.snxlib` directory's editors); an exclude
-    /// only closes the file's own tabs.
+    /// Close the own tabs of the file being excluded, not those of anything
+    /// under it (a `.snxlib` directory's editors).
     pub(super) fn close_tabs_of_removed(
         &mut self,
         target: &std::path::Path,
-        include_descendants: bool,
         fold: CaseFold,
     ) -> Vec<iced::Task<Message>> {
-        close_tabs_of_removed(self, target, include_descendants, fold)
+        close_tabs_of_removed(self, target, fold)
     }
 
-    /// Close every tab whose file `matches`.
-    pub(super) fn close_tabs_where(
+    /// Close the tabs and forget the in-memory documents of a file (or
+    /// `.snxlib` directory) the user just deleted. A parked dirty engine or
+    /// draft would otherwise survive as a dirty mark and be written back by
+    /// Save All.
+    pub(crate) fn drop_deleted_documents(
         &mut self,
-        matches: impl Fn(&std::path::Path) -> bool,
+        deleted: &std::path::Path,
+        fold: CaseFold,
     ) -> Vec<iced::Task<Message>> {
-        close_tabs_where(self, matches)
-    }
-
-    /// Forget the in-memory documents of a file (or `.snxlib` directory)
-    /// the user just deleted. A parked dirty engine or draft would
-    /// otherwise survive as a dirty mark and be written back by Save All.
-    pub(crate) fn drop_deleted_documents(&mut self, deleted: &std::path::Path, fold: CaseFold) {
         drop_deleted_documents(self, deleted, fold)
     }
 
-    /// [`Self::drop_deleted_documents`] for every document `gone` matches;
-    /// `deleted` names the removal in the log.
+    /// [`Self::drop_deleted_documents`] for the documents in `folder` that
+    /// `gone` matches; `folder` names the removal in the log.
     pub(super) fn drop_documents_where(
         &mut self,
-        deleted: &std::path::Path,
+        folder: &std::path::Path,
+        fold: CaseFold,
         gone: impl Fn(&std::path::Path) -> bool,
-    ) {
-        drop_documents_where(self, deleted, gone)
+    ) -> Vec<iced::Task<Message>> {
+        drop_documents_where(self, folder, fold, gone)
     }
 
     pub(crate) fn handle_remove_confirm(
@@ -404,15 +401,15 @@ fn owning_project<'a>(
 /// The delete's worker, its older saves done.
 fn run_delete(app: &mut Signex, request: DeleteRequest) -> iced::Task<Message> {
     let started = (app.delete_files(request.project, &request.target, &request.asked_by))
-        .and_then(|files| Ok((files, delete_job(app, &request).ok_or(PROJECT_CLOSED)?)));
-    let (files, job) = match started {
-        Ok(started) => started,
+        .and_then(|files| delete_job(app, &request, files).ok_or_else(|| PROJECT_CLOSED.into()));
+    let job = match started {
+        Ok(job) => job,
         Err(why) => {
             let (io, entry) = (DeleteIo::Failed(why), EntryPatch::NotListed);
             return handle_path_deleted(app, DeleteDone { request, io, entry });
         }
     };
-    iced::Task::perform(run_blocking(move || job.run(&files)), move |joined| {
+    iced::Task::perform(run_blocking(move || job.run()), move |joined| {
         let (io, entry) = joined.unwrap_or_else(|e| (DeleteIo::Failed(e), EntryPatch::NotListed));
         Message::Remove(RemoveMsg::Deleted(Box::new(DeleteDone {
             request,
@@ -424,7 +421,7 @@ fn run_delete(app: &mut Signex, request: DeleteRequest) -> iced::Task<Message> {
 
 const PROJECT_CLOSED: &str = "its project is not open any more";
 
-fn delete_job(app: &Signex, request: &DeleteRequest) -> Option<DeleteJob> {
+fn delete_job(app: &Signex, request: &DeleteRequest, files: DeleteFiles) -> Option<DeleteJob> {
     let loaded = app.document_state.project_by_id(request.project)?;
     let shared_libraries = (loaded.data.libraries.iter())
         .filter(|e| e.kind != signex_types::project::LibraryEntryKind::ProjectLocal)
@@ -433,7 +430,7 @@ fn delete_job(app: &Signex, request: &DeleteRequest) -> Option<DeleteJob> {
     Some(DeleteJob {
         target: request.target.clone(),
         is_package: request.dialog.is_directory_package,
-        project_root: loaded.dir().to_path_buf(),
+        files,
         shared_libraries,
         project_file: loaded.path.clone(),
         fold: request.fold,
@@ -449,9 +446,8 @@ fn handle_path_deleted(app: &mut Signex, done: DeleteDone) -> iced::Task<Message
     let mut tasks = Vec::new();
     let stale_project = matches!(io, DeleteIo::FailedProjectStale(_));
     match io {
-        // A tab may still hold the target (#736), and one opened by a
-        // route that does not consult the pending set must not outlive
-        // the file.
+        // The file is gone: only now do its tabs close (#736), so a delete
+        // that stops takes no unsaved edit with it.
         DeleteIo::Orphan | DeleteIo::Deleted | DeleteIo::DeletedLibrary { .. } => {
             if let DeleteIo::DeletedLibrary { left, .. } = &io
                 && !left.is_empty()
@@ -469,8 +465,7 @@ fn handle_path_deleted(app: &mut Signex, done: DeleteDone) -> iced::Task<Message
                     crate::app::path_ops::PlacingSymbol::describe_all(&request.placing)
                 ));
             }
-            tasks = app.close_tabs_of_removed(target, true, request.fold);
-            app.drop_deleted_documents(target, request.fold);
+            tasks = app.drop_deleted_documents(target, request.fold);
             // The clean-up also removed primitives from the library's
             // known folders: their tabs and drafts go with them.
             if let DeleteIo::DeletedLibrary {
@@ -549,17 +544,10 @@ fn handle_path_deleted(app: &mut Signex, done: DeleteDone) -> iced::Task<Message
 fn close_tabs_of_removed(
     app: &mut Signex,
     target: &std::path::Path,
-    include_descendants: bool,
     fold: CaseFold,
 ) -> Vec<iced::Task<Message>> {
-    let matches_target = |p: &std::path::Path| {
-        if include_descendants {
-            path_is_under(p, target, fold)
-        } else {
-            path_key_with(p, fold) == path_key_with(target, fold)
-        }
-    };
-    app.close_tabs_where(matches_target)
+    let target = path_key_with(target, fold);
+    close_tabs_where(app, |p| path_key_with(p, fold) == target)
 }
 
 fn close_tabs_where(
@@ -578,23 +566,28 @@ fn close_tabs_where(
     tasks
 }
 
-fn drop_deleted_documents(app: &mut Signex, deleted: &std::path::Path, fold: CaseFold) {
-    app.drop_documents_where(deleted, |p| path_is_under(p, deleted, fold));
+fn drop_deleted_documents(
+    app: &mut Signex,
+    deleted: &std::path::Path,
+    fold: CaseFold,
+) -> Vec<iced::Task<Message>> {
+    app.drop_documents_where(deleted, fold, |p| path_is_under(p, deleted, fold))
 }
 
 fn drop_documents_where(
     app: &mut Signex,
-    deleted: &std::path::Path,
+    folder: &std::path::Path,
+    fold: CaseFold,
     gone: impl Fn(&std::path::Path) -> bool,
-) {
+) -> Vec<iced::Task<Message>> {
+    // Counted first: closing a board's, symbol's or footprint's tab marks it
+    // clean.
+    let unsaved = app.unsaved_documents(folder, fold);
+    let discarded = unsaved.iter().filter(|p| gone(p)).count();
+    let tasks = close_tabs_where(app, &gone);
     // The file is gone: a replace that read it earlier must not bring it back.
     app.document_state.note_document_written_behind_engines();
     let doc = &mut app.document_state;
-    let discarded = doc
-        .dirty_document_paths()
-        .iter()
-        .filter(|p| gone(p))
-        .count();
     doc.engines.retain(|p, _| !gone(p));
     doc.forget_previews_where(&gone);
     doc.symbol_editors.retain(|p, _| !gone(p));
@@ -604,9 +597,10 @@ fn drop_documents_where(
     if discarded > 0 {
         crate::diagnostics::log_warning(format!(
             "Deleted {}: discarded {discarded} unsaved document(s)",
-            deleted.display()
+            folder.display()
         ));
     }
+    tasks
 }
 
 fn handle_remove_confirm(
@@ -764,7 +758,7 @@ fn apply_remove(
     }
 
     // A folder that is not bound is refused with its reason, as its saves
-    // are, while the tabs are still open.
+    // are, before anything starts.
     if is_delete
         && let Some(project) = owning_project(app, &state).map(|project| project.id)
         && let Err(refusal) = app.delete_files(project, &state.target_path, &app.command_subject())
@@ -776,20 +770,16 @@ fn apply_remove(
         return iced::Task::none();
     }
 
-    // Close any tab backed by this file before we touch disk or
-    // drop it from the project's in-memory list — otherwise the
-    // tab would keep referring to a file that no longer exists.
     let fold = app.dialog_fold(&state);
-    let mut tasks = app.close_tabs_of_removed(&state.target_path, is_delete, fold);
-
     if is_delete {
-        // The worker reports back; the completion drops what is held for
-        // the file and prunes the project entry, or keeps the entry when
-        // the delete failed (the tabs stay closed; unsaved edits were
-        // gated by the unsaved prompt, so nothing is lost).
-        tasks.push(app.begin_delete(&state, fold));
-        return iced::Task::batch(tasks);
+        // The completion closes the tabs, drops what is held for the file
+        // and prunes the project entry once the file is gone. A delete that
+        // stops leaves the tabs open with their unsaved edits.
+        return app.begin_delete(&state, fold);
     }
+    // Close any tab backed by this file before we drop it from the
+    // project's in-memory list.
+    let mut tasks = app.close_tabs_of_removed(&state.target_path, fold);
     tasks.push(app.unmount_removed_library(&state, false));
     app.prune_removed_entry(&state, true);
     app.refresh_panel_ctx();
@@ -941,7 +931,7 @@ mod tests {
         let keyed = PathBuf::from("/w/top.snxsch");
         dirty_engine(&mut app, &keyed);
 
-        app.drop_deleted_documents(Path::new("/w/Top.snxsch"), CaseFold::FOLD);
+        let _ = app.drop_deleted_documents(Path::new("/w/Top.snxsch"), CaseFold::FOLD);
 
         assert!(!app.document_state.engines.contains_key(&keyed));
         assert!(!app.document_state.is_document_dirty(&keyed));
@@ -976,7 +966,7 @@ mod tests {
             );
         }
 
-        app.drop_deleted_documents(&gone, CaseFold::PRESERVE);
+        let _ = app.drop_deleted_documents(&gone, CaseFold::PRESERVE);
 
         assert!(!colour_of(&app, gone_wire).is_some());
         assert!(colour_of(&app, kept_wire).is_some());
@@ -988,7 +978,7 @@ mod tests {
         let keyed = PathBuf::from("/w/top.snxsch");
         dirty_engine(&mut app, &keyed);
 
-        app.drop_deleted_documents(Path::new("/w/Top.snxsch"), CaseFold::PRESERVE);
+        let _ = app.drop_deleted_documents(Path::new("/w/Top.snxsch"), CaseFold::PRESERVE);
 
         assert!(app.document_state.engines.contains_key(&keyed));
     }
@@ -1014,7 +1004,7 @@ mod tests {
         footprint_tab(&mut app, Path::new("/w/lib.snxlib/footprints/g.snxfpt"));
         footprint_tab(&mut app, Path::new("/w/other.snxlib/footprints/h.snxfpt"));
 
-        let _ = app.close_tabs_of_removed(Path::new("/w/Lib.snxlib"), true, CaseFold::FOLD);
+        let _ = app.drop_deleted_documents(Path::new("/w/Lib.snxlib"), CaseFold::FOLD);
 
         let left: Vec<_> = app.document_state.tabs.iter().map(|t| &t.path).collect();
         assert_eq!(left, [Path::new("/w/other.snxlib/footprints/h.snxfpt")]);
@@ -1025,7 +1015,7 @@ mod tests {
         let (mut app, _task) = Signex::new();
         footprint_tab(&mut app, Path::new("/w/lib.snxlib/footprints/g.snxfpt"));
 
-        let _ = app.close_tabs_of_removed(Path::new("/w/lib.snxlib"), false, CaseFold::FOLD);
+        let _ = app.close_tabs_of_removed(Path::new("/w/lib.snxlib"), CaseFold::FOLD);
 
         assert_eq!(app.document_state.tabs.len(), 1);
     }

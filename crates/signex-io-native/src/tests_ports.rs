@@ -6,7 +6,8 @@ use std::time::Instant;
 
 use signex_io::{
     BindEpoch, BindOutcome, BindRefusal, ChangeOutcome, DocumentStore, DocumentWrite, EffectScope,
-    Expect, Failure, Lost, Made, ReadOutcome, Reply, StoreKey, StoreRoots, WriteOutcome,
+    Expect, Failure, Listed, ListedKind, Lost, Made, ReadOutcome, Reply, StoreKey, StoreRoots,
+    WriteOutcome,
 };
 use signex_io_platform_fs::ConfineKind;
 
@@ -302,6 +303,26 @@ fn write(
         deadline: Instant::now(),
     };
     answer(|reply| store.write(scope, write, reply)).expect("the store answers")
+}
+
+#[test]
+fn a_folder_is_listed_within_the_read_confine_only() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let other = tempfile::tempdir().expect("a temp folder");
+    std::fs::create_dir(dir.path().join("symbols")).expect("a folder");
+    let store = store_for(dir.path());
+    let list = |folder| {
+        answer(|reply| store.list(&scope_for(dir.path()), folder, reply)).expect("answered")
+    };
+
+    let symbols = Listed {
+        name: "symbols".into(),
+        kind: ListedKind::Folder,
+    };
+    assert_eq!(list(root_key(dir.path())), Ok(vec![symbols]));
+    let gone = list(key_in(dir.path(), &["gone"]));
+    assert_eq!(gone, Err(Failure::NotFound));
+    assert!(list(root_key(other.path())).is_err());
 }
 
 #[test]
