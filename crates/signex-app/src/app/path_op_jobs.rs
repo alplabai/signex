@@ -10,7 +10,7 @@ mod delete;
 mod retarget;
 
 pub(crate) use delete::DeleteJob;
-pub(crate) use retarget::{ListedAs, RetargetJob, Retargeted};
+pub(crate) use retarget::{ListedAs, RetargetJob, Retargeted, rename_project_file};
 
 /// Runs a blocking job on tokio's blocking pool. A worker that panicked or was
 /// cancelled comes back as text so the completion can report it.

@@ -424,7 +424,8 @@ pub enum ProjectMsg {
     /// `Ok`; on `Err` the file was not moved and the dialog says why.
     ProjectFileRenamed {
         job: ProjectFileRenameJob,
-        result: Result<(), String>,
+        /// The bytes the moved file holds, or why it was not renamed.
+        result: Result<crate::persist::SharedBytes, String>,
     },
     /// The worker that lists the `.snxsch` files beside the active sheet
     /// finished (#859): the Place Sheet tool's second click picks its default
@@ -448,6 +449,8 @@ pub struct ProjectFileRenameJob {
     pub new_stem: String,
     /// The recent-projects spelling of `from`, read before the move.
     pub recent_key: std::path::PathBuf,
+    /// Who asked for the rename: the move and its commit go as that subject.
+    pub asked_by: signex_commands::admission::Subject,
 }
 
 /// One Rename Project that moves the `.snxprj` and its folder together

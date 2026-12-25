@@ -9,11 +9,15 @@
 use std::path::{Path, PathBuf};
 
 use super::project_rename_fs::{
-    carry_closed_copies, folder_target, journal_closed_copies, rename_project_file_on_disk,
-    rename_project_on_disk, unjournal_closed_copies,
+    carry_closed_copies, folder_target, journal_closed_copies, rename_project_on_disk,
+    unjournal_closed_copies,
 };
 use super::*;
 use crate::app::contracts::ProjectFileRenameJob;
+use crate::app::path_op_jobs::{rename_project_file, run_blocking};
+use crate::app::path_ops::RenameIoError;
+use crate::app::state::CommitBytes;
+use crate::persist::SharedBytes;
 
 /// Why a folder rename is refused when the project's journal writes in
 /// flight did not end in time: nothing has moved.
@@ -55,7 +59,7 @@ impl Signex {
     pub(crate) fn handle_project_file_renamed(
         &mut self,
         job: &ProjectFileRenameJob,
-        result: Result<(), String>,
+        result: Result<SharedBytes, String>,
     ) -> Task<Message> {
         handle_project_file_renamed(self, job, result)
     }
@@ -386,6 +390,15 @@ fn begin_project_file_rename(
     new_stem: &str,
     recent_key: PathBuf,
 ) -> Task<Message> {
+    let asked_by = app.command_subject();
+    let files = match app.path_op_files(project_id, from, "renamed", asked_by.clone()) {
+        Ok(files) => files,
+        Err(refused) => {
+            app.set_rename_error(&refused);
+            crate::diagnostics::log_warning(format!("[rename] refused: {refused}"));
+            return Task::none();
+        }
+    };
     let fold = app.fold_for_path(from);
     let guard = app.document_state.pending_path_ops.begin(
         crate::app::path_ops::PathOpKind::Rename,
@@ -401,48 +414,48 @@ fn begin_project_file_rename(
         to,
         new_stem: new_stem.to_string(),
         recent_key,
+        asked_by,
     };
     let (source, target) = (job.from.clone(), job.to.clone());
+    let deadline = Signex::path_op_deadline();
     Task::perform(
-        crate::app::path_op_jobs::run_blocking(move || {
-            rename_project_file_on_disk(&source, &target)
+        run_blocking(move || {
+            rename_project_file(&files, [&source, &target], deadline)
+                .map(std::sync::Arc::new)
+                .map_err(|error| not_renamed_text(&error))
         }),
         move |joined| {
             Message::Project(ProjectMsg::ProjectFileRenamed {
-                job: job.clone(),
+                job,
                 result: joined.and_then(|moved| moved),
             })
         },
     )
 }
 
+/// Why the project file kept its name, as the dialog and Messages say it.
+fn not_renamed_text(error: &RenameIoError) -> String {
+    match error {
+        RenameIoError::TargetExists => "A project with that name already exists.".into(),
+        other => other.to_string(),
+    }
+}
+
 fn handle_project_file_renamed(
     app: &mut Signex,
     job: &ProjectFileRenameJob,
-    result: Result<(), String>,
+    result: Result<SharedBytes, String>,
 ) -> Task<Message> {
     app.document_state.pending_path_ops.finish(job.guard);
     // The file moved or not, anything that read it before is out of date.
     app.document_state.note_documents_changed();
-    if let Err(reason) = result {
-        crate::diagnostics::log_warning(format!(
-            "[rename] Project file {} was not renamed: {reason}",
-            job.from.display()
-        ));
-        // Only a dialog still open for this file shows it; another dialog
-        // (reopened for a sheet meanwhile) must not.
-        let shown = signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_RENAME_FAILED_WHY)
-            .arg("reason", reason.to_string());
-        if app.dialog_targets(&job.from) {
-            // shortcut: the Rename dialog keeps its error as text, so a
-            // language switch leaves it as it was; store the id with #2059.
-            app.set_rename_error(&shown.render(&app.ui_state.i18n));
-        } else {
-            app.document_view.error_notice =
-                Some(crate::app::state::ErrorNotice::rename_failed(shown));
+    let bytes = match result {
+        Ok(bytes) => bytes,
+        Err(reason) => {
+            report_project_file_not_renamed(app, job, &reason);
+            return Task::none();
         }
-        return Task::none();
-    }
+    };
     let recent_task = app.replace_recent_project(&job.recent_key, &job.to);
     let Some(idx) = app
         .document_state
@@ -466,12 +479,46 @@ fn handle_project_file_renamed(
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
     app.rekey_renamed_project_file(idx, &job.from, &job.to, &job.new_stem);
-    app.queue_project_rename_commit(&job.from, &job.to, &old_stem, &job.new_stem);
+    let content = CommitBytes {
+        bytes,
+        sequence: 0,
+        asked_by: Some(job.asked_by.clone()),
+    };
+    app.queue_project_git_commit(
+        &job.to,
+        &rename_commit_message(&old_stem, &job.new_stem),
+        true,
+        Some(&job.from),
+        Some(content),
+        true,
+    );
     if app.dialog_targets(&job.from) {
         app.ui_state.rename_dialog = None;
     }
     app.refresh_panel_ctx();
     recent_task
+}
+
+fn report_project_file_not_renamed(app: &mut Signex, job: &ProjectFileRenameJob, reason: &str) {
+    crate::diagnostics::log_warning(format!(
+        "[rename] Project file {} was not renamed: {reason}",
+        job.from.display()
+    ));
+    let shown = signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_RENAME_FAILED_WHY)
+        .arg("reason", reason.to_string());
+    // Only a dialog still open for this file shows it; another dialog
+    // (reopened for a sheet meanwhile) must not.
+    if app.dialog_targets(&job.from) {
+        // shortcut: the Rename dialog keeps its error as text, so a
+        // language switch leaves it as it was; store the id with #2059.
+        app.set_rename_error(&shown.render(&app.ui_state.i18n));
+    } else {
+        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::rename_failed(shown));
+    }
+}
+
+fn rename_commit_message(old: &str, new: &str) -> String {
+    format!("Rename project {old} \u{2192} {new}")
 }
 
 fn project_folder_can_move(app: &Signex, idx: usize) -> bool {
@@ -828,5 +875,5 @@ fn run_deferred_git_commits(
 }
 
 fn queue_project_rename_commit(app: &mut Signex, from: &Path, to: &Path, old: &str, new: &str) {
-    app.commit_project_rename_to_git(from, to, &format!("Rename project {old} \u{2192} {new}"));
+    app.commit_project_rename_to_git(from, to, &rename_commit_message(old, new));
 }

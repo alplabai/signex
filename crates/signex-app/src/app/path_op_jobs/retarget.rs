@@ -160,22 +160,8 @@ impl RetargetJob {
             from: key(&self.from)?,
             to: key(&self.to)?,
             version: version_of(held),
-            destination: self.destination()?,
+            destination: destination(&self.from, &self.to)?,
         }))
-    }
-
-    /// A rename that changes only the letter case may find the file itself
-    /// at its destination (#1832).
-    fn destination(&self) -> Result<Destination, RenameIoError> {
-        let fold = CaseFold::from_probe(true);
-        let folded = |path: &Path| path_key_with(path, fold);
-        if folded(&self.from) != folded(&self.to) {
-            return Ok(Destination::Absent);
-        }
-        let name = file_name(&self.from);
-        let temp = format!(".{name}.rename-{}", uuid::Uuid::now_v7().simple());
-        let temp = key(&self.from.with_file_name(temp))?;
-        Ok(Destination::AbsentOrSource { temp })
     }
 
     /// The project file with its entry for `from` naming `to`, not written.
@@ -280,12 +266,10 @@ impl RetargetJob {
                 return Ok((patch, parents));
             }
             EndReason::Stopped { key, why } => (key, why),
-            EndReason::Unsupported => {
-                return Err(RenameIoError::Os("the store cannot move files".into()));
-            }
+            EndReason::Unsupported => return Err(cannot_move()),
         };
         if *stopped != key(&self.project_file)? {
-            return Err(self.not_moved(outcome, stopped, why));
+            return Err(not_moved(outcome, stopped, why));
         }
         match outcome.state(stopped) {
             // The entry may name the new file, so the move stays and the
@@ -301,28 +285,6 @@ impl RetargetJob {
         }
     }
 
-    /// The operation stopped before the project file was touched.
-    fn not_moved(
-        &self,
-        outcome: &OperationOutcome,
-        stopped: &StoreKey,
-        why: &NotDone,
-    ) -> RenameIoError {
-        match why {
-            NotDone::Taken => RenameIoError::TargetExists,
-            NotDone::Changed { observed: Some(_) } => {
-                RenameIoError::ChangedOutside(PathBuf::from(stopped.to_string()))
-            }
-            NotDone::Failed(Failure::LinkAtName) => RenameIoError::Linked,
-            _ => {
-                let left = outcome.kept.first().map_or_else(String::new, |(at, back)| {
-                    format!("; it is left at {at} ({})", said(back))
-                });
-                RenameIoError::Os(format!("{}{left}", said(why)))
-            }
-        }
-    }
-
     fn read_parents(&self, files: &StoreFiles) -> ParentSheets {
         (self.parents_to_read.iter())
             .map(|path| {
@@ -330,6 +292,69 @@ impl RetargetJob {
                 (path.clone(), sheet.map(Box::new))
             })
             .collect()
+    }
+}
+
+/// Move the project file `from` to `to`, a name nothing holds; the bytes it
+/// holds. Nothing names a project file, so nothing is rewritten.
+pub(crate) fn rename_project_file(
+    files: &StoreFiles,
+    [from, to]: [&Path; 2],
+    deadline: Instant,
+) -> Result<Vec<u8>, RenameIoError> {
+    let read = files.read(from).map_err(RenameIoError::Os)?;
+    let bytes = read.ok_or_else(|| RenameIoError::Os("the file is not there any more".into()))?;
+    let outcome = files.retarget(RetargetEntry {
+        moving: Some(MoveIntent {
+            from: key(from)?,
+            to: key(to)?,
+            version: version_of(ContentHash::of(&bytes)),
+            destination: destination(from, to)?,
+        }),
+        entry: None,
+        parents: Vec::new(),
+        deadline,
+    });
+    let outcome = outcome.map_err(RenameIoError::Os)?;
+    warn_unflushed(&outcome);
+    match &outcome.ended {
+        EndReason::Done => Ok(bytes),
+        EndReason::Stopped { key, why } => Err(not_moved(&outcome, key, why)),
+        EndReason::Unsupported => Err(cannot_move()),
+    }
+}
+
+fn cannot_move() -> RenameIoError {
+    RenameIoError::Os("the store cannot move files".into())
+}
+
+/// A rename that changes only the letter case may find the file itself at
+/// its destination (#1832).
+fn destination(from: &Path, to: &Path) -> Result<Destination, RenameIoError> {
+    let fold = CaseFold::from_probe(true);
+    if path_key_with(from, fold) != path_key_with(to, fold) {
+        return Ok(Destination::Absent);
+    }
+    let name = file_name(from);
+    let temp = format!(".{name}.rename-{}", uuid::Uuid::now_v7().simple());
+    let temp = key(&from.with_file_name(temp))?;
+    Ok(Destination::AbsentOrSource { temp })
+}
+
+/// The operation stopped before the project file was rewritten.
+fn not_moved(outcome: &OperationOutcome, stopped: &StoreKey, why: &NotDone) -> RenameIoError {
+    match why {
+        NotDone::Taken => RenameIoError::TargetExists,
+        NotDone::Changed { observed: Some(_) } => {
+            RenameIoError::ChangedOutside(PathBuf::from(stopped.to_string()))
+        }
+        NotDone::Failed(Failure::LinkAtName) => RenameIoError::Linked,
+        _ => {
+            let left = outcome.kept.first().map_or_else(String::new, |(at, back)| {
+                format!("; it is left at {at} ({})", said(back))
+            });
+            RenameIoError::Os(format!("{}{left}", said(why)))
+        }
     }
 }
 

@@ -869,6 +869,20 @@ fn a_sheet_of_an_unbound_project_folder_is_not_renamed() {
     assert!(s.sheet.exists(), "nothing moved");
 }
 
+/// The project file keeps its name there too.
+#[test]
+fn the_project_file_of_an_unbound_project_folder_is_not_renamed() {
+    let mut s = unbound_scene();
+    let project_file = s.app.document_state.projects[0].path.clone();
+    let renaming = rename(&mut s.app, &project_file, "other", true);
+    settle(&mut s.app, renaming);
+
+    let dialog = s.app.ui_state.rename_dialog.as_ref();
+    let said = dialog.and_then(|d| d.error.clone()).unwrap_or_default();
+    assert!(said.contains("is not bound for writing"), "{said}");
+    assert_eq!(s.app.document_state.projects[0].path, project_file);
+}
+
 /// As a rename: nothing is deleted there, the reason is on the card, and the
 /// sheet's tab stays open.
 #[test]
