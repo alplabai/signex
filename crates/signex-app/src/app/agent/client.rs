@@ -313,10 +313,12 @@ impl GuiPeer {
     pub fn connect(&self) -> Result<Connection, String> {
         let token = read_token(&self.dir.join(format!("{}.token", self.boot_id)))?;
         let stream = open_stream(&endpoint_name(&self.dir, &self.boot_id))?;
-        Ok(Connection {
-            form: self.form,
-            ..Connection::new(stream, token)?
-        })
+        Connection::new(stream, token)
+            // An app from before the versions reads only the unversioned form.
+            .map(|connection| Connection {
+                form: self.form,
+                ..connection
+            })
     }
 }
 
