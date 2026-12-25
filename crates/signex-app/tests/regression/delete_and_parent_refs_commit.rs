@@ -636,33 +636,14 @@ fn set_paper(app: &mut Signex, path: &Path, paper: &str) {
     app.document_state.mark_document_dirty(path);
 }
 
-/// B3: a poll read after the worker moved the file but before its completion
-/// re-keys the document sees the old path gone.
+/// B3: a poll after the worker moved the file but before its completion
+/// re-keys the document raises no card for the old path (E4 10).
 #[test]
-fn a_poll_between_a_rename_move_and_its_completion_raises_a_missing_card() {
+fn a_poll_between_a_rename_move_and_its_completion_raises_no_card() {
     let mut f = fixture();
     let old = open_sheet(&mut f, "Other.snxsch");
     let moved = run_messages(rename_task(&mut f, "Other.snxsch", "Else.snxsch"));
     assert!(!old.exists() && f.dir.join("Else.snxsch").exists());
-
-    poll(&mut f.app);
-    let during = poll_card(&f.app);
-    deliver(&mut f.app, moved);
-
-    assert_eq!(during.as_deref(), Some("File Missing on Disk"));
-    assert_eq!(
-        poll_card(&f.app).as_deref(),
-        Some("File Missing on Disk"),
-        "the card outlives the re-key"
-    );
-}
-
-#[test]
-#[ignore = "decision 1 Stage A: suspected bug, a poll between a rename's move and its re-key raises a false missing card; see ADR-0006 port design decision 1 (Stage A)"]
-fn a_poll_between_a_rename_move_and_its_completion_raises_no_card() {
-    let mut f = fixture();
-    open_sheet(&mut f, "Other.snxsch");
-    let moved = run_messages(rename_task(&mut f, "Other.snxsch", "Else.snxsch"));
 
     poll(&mut f.app);
     let during = poll_card(&f.app);
@@ -702,7 +683,7 @@ fn read_poll_now(app: &mut Signex, path: &Path) -> Vec<Message> {
 }
 
 /// B3 for a delete: a poll after the worker binned the file but before its
-/// completion drops the document raises no card (unlike a rename).
+/// completion drops the document raises no card.
 #[test]
 fn a_poll_between_a_delete_and_its_completion_raises_no_card() {
     let mut f = fixture();

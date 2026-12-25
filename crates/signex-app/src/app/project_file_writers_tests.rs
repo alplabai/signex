@@ -123,6 +123,8 @@ const WRITERS: &[(&str, &str, Writer)] = &[
     ("app/path_op_jobs/retarget.rs", "patched_entry", Asked(ON_RENAME_OR_SAVE_AS)),
     ("app/project_entry_disk.rs", "patch_entry",
         Exempt("the disk patch helpers themselves; their callers are listed")),
+    ("app/project_entry_disk.rs", "write_patched",
+        Exempt("the disk patch helpers themselves; their callers are listed")),
     (REOPEN, "finish_project_reopen", Asked(&[(REOPEN, "reopen_project")])),
     (SWITCH, "run_switch", Asked(&[
         (SWITCH, "start_branch_switch"),

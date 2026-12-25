@@ -6,7 +6,8 @@
 //! holds what the document knew raises the same card a save would, once per
 //! change. The open Design Notebooks are polled on the same tick by their
 //! own slice (`notebook_tab::disk`, #3082). Files with a write in flight are not read: the save ledger holds
-//! them, and their own completion records the new baseline.
+//! them, and their own completion records the new baseline. Nor are the files
+//! of a running rename or delete (write-ledger.md, E4 10).
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -142,6 +143,8 @@ fn start_sheet_and_board_disk_poll(app: &mut Signex) -> Task<Message> {
         .filter(|path| !d.document_saves.is_saving(path))
         .filter(|path| !d.disk_poll.reloading.contains(*path))
         .filter(|path| !d.pending_restores.contains(path))
+        // Its file goes, or gets a new name, by the app's own hand.
+        .filter(|path| d.pending_path_ops.blocking_save(path).is_none())
         .cloned()
         .collect();
     paths.sort();
@@ -181,7 +184,8 @@ fn handle_document_disk_polled(app: &mut Signex, seen: Vec<DiskRead>) -> Task<Me
             _ => d.disk_poll.stamps.remove(&path),
         };
         let open = d.engines.contains_key(&path) || d.tabs.iter().any(|tab| tab.path == path);
-        // A write begun since the read owns the file's state now.
+        // A write, rename or delete begun since the read owns the file's
+        // state now; a later tick reads it again.
         let in_switch = d
             .branch_switch
             .as_ref()
@@ -191,6 +195,7 @@ fn handle_document_disk_polled(app: &mut Signex, seen: Vec<DiskRead>) -> Task<Me
             || d.document_saves.is_saving(&path)
             || d.disk_poll.reloading.contains(&path)
             || d.pending_restores.contains(&path)
+            || d.pending_path_ops.blocking_save(&path).is_some()
             || started_with.get(&path).copied() != d.document_saves.baseline(&path)
         {
             continue;

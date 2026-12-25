@@ -267,12 +267,22 @@ fn assert_edit_kept(app: &mut Signex, path: &Path) {
     assert!(asked.dirty_paths.iter().any(|p| p == path), "{name}: quit");
 }
 
+/// Make the project's sheet one that can be read: while it cannot, the delete
+/// of another file is refused, as the sheet may place it.
+fn make_readable(sheet: &Path) {
+    let text = signex_types::format::SnxSchematic::new(Default::default())
+        .write_string()
+        .expect("serialise");
+    std::fs::write(sheet, text).expect("the sheet");
+}
+
 /// A delete that stops takes no unsaved edit with it.
 #[test]
 fn a_stopped_delete_keeps_the_tab_and_its_unsaved_edits() {
-    for name in ["Power.snxsch", "Main.snxpcb", "Pad.snxfpt"] {
+    for name in ["Main.snxpcb", "Pad.snxfpt", "Power.snxsch"] {
         let refusing = FakeBin::refusing(BinRefusal::NoBin);
-        let (mut app, tmp, _sheet) = app_with_sheet(refusing);
+        let (mut app, tmp, sheet) = app_with_sheet(refusing);
+        make_readable(&sheet);
         let target = tmp.path().join(name);
         std::fs::write(&target, b"on disk").expect("the file");
         open_dirty(&mut app, &target);
@@ -280,8 +290,32 @@ fn a_stopped_delete_keeps_the_tab_and_its_unsaved_edits() {
         delete(&mut app, &target);
 
         assert!(target.exists(), "{name}: nothing was deleted");
+        let notice = app.document_view.error_notice.as_ref().expect("notice");
+        let why = notice.detail.id();
+        assert_eq!(why, Some(ids::NOTICE_DELETE_NO_BIN), "{name}: the bin");
         assert_edit_kept(&mut app, &target);
     }
+}
+
+/// The disk poll is quiet about a file only while its delete runs: once that
+/// has stopped, a removal from outside raises the card again.
+#[test]
+fn a_file_removed_outside_after_a_stopped_delete_is_reported() {
+    let (mut app, _tmp, sheet) = app_with_sheet(FakeBin::refusing(BinRefusal::NoBin));
+    make_readable(&sheet);
+    open_dirty(&mut app, &sheet);
+    let held = ContentHash::of(&std::fs::read(&sheet).expect("the sheet"));
+    app.record_disk_baseline(&sheet, held);
+    delete(&mut app, &sheet);
+    assert!(sheet.exists(), "the bin refused it");
+    app.document_view.error_notice = None;
+
+    std::fs::remove_file(&sheet).expect("removed outside");
+    let tick = Message::Library(crate::library::messages::LibraryMessage::ExternalEditsPollTicked);
+    crate::app::path_ops::settle(&mut app, tick);
+
+    let notice = app.document_view.error_notice.as_ref().expect("a card");
+    assert_eq!(notice.title.render_en_us(), "File Missing on Disk");
 }
 
 /// The same for a delete stopped by an outside change of the project file.
@@ -302,7 +336,8 @@ fn a_delete_stopped_by_an_outside_change_keeps_the_unsaved_edits() {
 #[test]
 fn a_deleted_boards_unsaved_edits_are_named_in_messages() {
     let _ = crate::diagnostics::init_logging();
-    let (mut app, tmp, _sheet) = app_with_sheet(FakeBin::default());
+    let (mut app, tmp, sheet) = app_with_sheet(FakeBin::default());
+    make_readable(&sheet);
     let board = tmp.path().join("Main.snxpcb");
     std::fs::write(&board, b"on disk").expect("the file");
     open_dirty(&mut app, &board);
