@@ -558,7 +558,7 @@ impl std::fmt::Display for NoEffectAnswer {
 
 /// Perform `issued` on this thread and wait, unbounded, for its one
 /// completion: the effect runner's worker half, which keeps what the effect
-/// holds (a save's barrier token and order slot) until the port answers.
+/// holds (a save's in-flight token and order slot) until the port answers.
 /// The deadline is a separate timer's (write-ledger.md, Stage C).
 pub(crate) fn perform_here(
     ports: &InstalledPorts,

@@ -314,6 +314,52 @@ fn save_as_while_the_project_is_being_saved_keeps_the_change_in_memory() {
     assert!(fx.app.document_state.is_document_dirty(&fx.project));
 }
 
+/// A project file another program changed is not patched: the copy is saved
+/// and the project keeps the change unsaved (write-ledger.md, E3).
+#[test]
+fn save_as_leaves_a_project_file_changed_outside_as_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut fx = fixture(dir.path());
+    let read = crate::persist::ContentHash::of(b"what the app read");
+    fx.app.record_disk_baseline(&fx.project.clone(), read);
+    let theirs = std::fs::read(&fx.project).unwrap();
+    let to = dir.path().join("new.snxsch");
+
+    save_as(&mut fx.app, &fx.top.clone(), to.clone());
+
+    assert!(to.exists(), "the copy is saved");
+    assert_eq!(std::fs::read(&fx.project).unwrap(), theirs);
+    let project = &fx.app.document_state.projects[0].data;
+    assert_eq!(listed(project), ["new.snxsch", "child.snxsch"]);
+    assert!(fx.app.document_state.is_document_dirty(&fx.project));
+}
+
+/// A sheet that a page outside the project folder places is not renamed: the
+/// page could not follow the new name.
+#[test]
+fn a_sheet_placed_from_outside_the_project_folder_is_not_renamed() {
+    let both = tempfile::tempdir().unwrap();
+    let dir = both.path().join("p");
+    std::fs::create_dir_all(both.path().join("shared")).unwrap();
+    std::fs::create_dir(&dir).unwrap();
+    let mut fx = fixture(&dir);
+    let parent = both.path().join("shared/frame.snxsch");
+    write_sheet(&parent, &["../p/child.snxsch"], "R3");
+    let sheets = &mut fx.app.document_state.projects[0].data.sheets;
+    let mut page = sheets[0].clone();
+    page.filename = "../shared/frame.snxsch".into();
+    sheets.push(page);
+
+    let child = fx.child.clone();
+    let renaming = super::save_port_tests::rename(&mut fx.app, &child, "kid.snxsch", false);
+    settle_task(&mut fx.app, renaming);
+
+    let dialog = fx.app.ui_state.rename_dialog.as_ref();
+    let said = dialog.and_then(|d| d.error.clone()).unwrap_or_default();
+    assert!(said.contains("frame.snxsch places this sheet"), "{said}");
+    assert!(child.exists(), "nothing moved");
+}
+
 #[test]
 fn save_as_outside_the_project_folder_leaves_the_project_alone() {
     let dir = tempfile::tempdir().unwrap();
@@ -351,6 +397,7 @@ fn completion(
         result,
         plan: Default::default(),
         parent_disk: Default::default(),
+        asked_by: fx.app.window_subject(),
     }
 }
 
@@ -438,9 +485,12 @@ fn a_case_variant_of_the_project_folder_is_still_inside_it() {
         crate::app::state::scope::CaseFold::from_probe(true);
     let shouted = PathBuf::from(dir.path().to_string_lossy().to_uppercase()).join("new.snxsch");
 
-    let task = fx
-        .app
-        .follow_save_as_in_project(Some(project_id(&fx)), &fx.top.clone(), &shouted);
+    let task = fx.app.follow_save_as_in_project(
+        Some(project_id(&fx)),
+        &fx.top.clone(),
+        &shouted,
+        fx.app.window_subject(),
+    );
     settle_task(&mut fx.app, task);
 
     assert_eq!(
@@ -455,9 +505,12 @@ fn a_target_the_project_already_lists_is_not_re_pointed() {
     let mut fx = fixture(dir.path());
     let project_bytes = std::fs::read(&fx.project).unwrap();
 
-    let task =
-        fx.app
-            .follow_save_as_in_project(Some(project_id(&fx)), &fx.top.clone(), &fx.child.clone());
+    let task = fx.app.follow_save_as_in_project(
+        Some(project_id(&fx)),
+        &fx.top.clone(),
+        &fx.child.clone(),
+        fx.app.window_subject(),
+    );
     settle_task(&mut fx.app, task);
 
     assert_eq!(std::fs::read(&fx.project).unwrap(), project_bytes);

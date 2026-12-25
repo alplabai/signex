@@ -207,6 +207,8 @@ pub struct Signex {
     /// docs/architecture/write-ledger.md).
     pub(crate) creations_waiting:
         Vec<crate::app::handlers::document_files::store_create::HeldCreation>,
+    /// The renames and deletes waiting for the saves of their files.
+    pub(crate) held_path_ops: Vec<crate::app::held_path_ops::HeldPathOp>,
     /// The shell's rule-profile write gate (`state/profile_writes.rs`).
     pub(crate) profile_write_gate: std::sync::Arc<rule_profile_ui::WriteGate>,
 }
@@ -501,7 +503,7 @@ pub struct DocumentState {
     /// Symbol editors opened so far; see [`DocumentState::next_symbol_history_base`].
     pub symbol_editors_opened: u64,
     /// Off-thread document writes: per-path ordering, in-flight tracking and
-    /// the quit barrier (#859); see `handlers/document_files/save_async.rs`.
+    /// quit's wait (#859); see `handlers/document_files/save_async.rs`.
     pub document_saves: crate::persist::DocumentSaves,
     /// A Save All's settle that ran while rows of its batch were still
     /// writing, by batch id; resumed by the last of those writes (#1728).

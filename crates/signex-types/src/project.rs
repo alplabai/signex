@@ -121,7 +121,7 @@ pub use requirements::{
     REQUIREMENTS_KEY, Requirement, RequirementEntry, RequirementField, RequirementKind,
     RequirementProblem, RequirementWaiver, WAIVER_KEY,
 };
-pub use retarget::{SavedProjectFile, retarget_library_entry_with};
+pub use retarget::retarget_entries as retarget_library_entries;
 pub use rule_file::{MAX_RULE_FILE_BYTES, RuleFileError, RuleTemplate};
 pub use rule_profile::{
     FabProfileInfo, RULE_PROFILE_EXTENSION, RULE_PROFILE_SCHEMA_V1, RULE_PROFILE_SCHEMA_V2,
@@ -934,8 +934,9 @@ pub enum LibraryRetarget {
 ///
 /// A relative entry stays relative. The file is parsed first, so a corrupt
 /// project is reported and never overwritten. This write replaces a linked
-/// project file with a regular one; the app goes through
-/// [`retarget_library_entry_with`], whose port keeps the link (#3829).
+/// project file with a regular one; the app writes what
+/// [`retarget_library_entries`] makes through its store, which keeps the link
+/// (#3829).
 pub fn retarget_library_entry(
     project_file: &Path,
     old_library: &Path,

@@ -1082,6 +1082,7 @@ impl Signex {
             configured_person,
             effect_ports: None,
             creations_waiting: Vec::new(),
+            held_path_ops: Vec::new(),
             profile_write_gate: Default::default(),
         });
         // The PCB canvas starts from the loaded grid state, not its own

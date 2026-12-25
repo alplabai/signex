@@ -166,7 +166,7 @@ fn the_projects_own_entry_writes_raise_no_card() {
 fn a_library_rename_raises_no_card() {
     let mut s = scene();
     let library = s.dir.path().join("Lib.snxlib");
-    std::fs::create_dir(&library).expect("the library folder");
+    std::fs::write(&library, b"library").expect("the library file");
     let entry = serde_json::json!({ "path": "Lib.snxlib", "kind": "project_local" });
     let entry = serde_json::from_value(entry).expect("a library entry");
     s.app.document_state.projects[0].data.libraries = vec![entry];
@@ -189,15 +189,19 @@ fn a_project_rename_raises_no_card() {
     assert_saves_without_a_card(&mut s.app, "the project was renamed");
 }
 
-/// A sheet rename patches a project file another program changed: the patch
-/// keeps their change, and the next save still asks before dropping it.
+/// A sheet rename does not patch a project file another program changed: it
+/// stops before the move (write-ledger.md, E3), and the next save still asks
+/// before dropping their change.
 #[test]
-fn an_entry_write_over_an_outside_change_still_raises_the_card() {
+fn a_sheet_rename_stops_at_a_project_file_changed_outside() {
     let mut s = on_disk(scene());
-    changed_outside(&s.app, "theirs");
+    let theirs = changed_outside(&s.app, "theirs");
     let sheet = s.sheet.clone();
     let task = rename(&mut s.app, &sheet, "b.snxsch", false);
     settle(&mut s.app, task);
+    assert!(sheet.exists(), "nothing moved");
+    let found = std::fs::read(project_path(&s.app)).expect("the project file");
+    assert_eq!(found, theirs, "nothing was patched");
     describe(&mut s.app, "mine");
     save(&mut s.app);
 

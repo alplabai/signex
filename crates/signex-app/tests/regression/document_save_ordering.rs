@@ -152,20 +152,6 @@ fn start_gated_save(
     driver
 }
 
-/// Release the gated write only once a caller is blocked in the save
-/// barrier, so the operation under test is known to be waiting, not raced.
-/// Joins to whether a caller was seen; when none comes the observer's hang
-/// bound gives up and the write is released anyway, so a missing wait shows
-/// as the late write landing rather than as a hang.
-fn release_once_waiting(app: &Signex, proceed: mpsc::Sender<()>) -> std::thread::JoinHandle<bool> {
-    let barrier = app.document_state.document_saves.barrier();
-    std::thread::spawn(move || {
-        let waited = std::panic::catch_unwind(|| barrier.until_waiting(1)).is_ok();
-        let _ = proceed.send(());
-        waited
-    })
-}
-
 #[test]
 fn renaming_a_sheet_waits_for_its_in_flight_save_and_does_not_resurrect_the_old_file() {
     let tmp = TempDir::new().unwrap();
@@ -175,7 +161,6 @@ fn renaming_a_sheet_waits_for_its_in_flight_save_and_does_not_resurrect_the_old_
     let (mut app, entered, proceed) = app_with_gated_sheet(tmp.path(), &old);
 
     let driver = start_gated_save(&mut app, &entered);
-    let releaser = release_once_waiting(&app, proceed);
     app.ui_state.rename_dialog = Some(Box::new(RenameDialogState {
         project_id: None,
         target_path: old.clone(),
@@ -189,11 +174,12 @@ fn renaming_a_sheet_waits_for_its_in_flight_save_and_does_not_resurrect_the_old_
     }));
     crate::settle_support::settle(&mut app, Message::Rename(RenameMsg::Submit));
     assert!(
-        releaser.join().unwrap(),
+        old.exists() && !new.exists(),
         "the rename never waited for the in-flight save"
     );
+    proceed.send(()).unwrap();
     for message in driver.join().unwrap() {
-        let _ = app.update(message);
+        crate::settle_support::send(&mut app, message);
     }
 
     assert!(!old.exists(), "the in-flight write recreated the old name");
@@ -228,9 +214,6 @@ fn a_history_restore_clicked_during_an_in_flight_save_is_refused_and_lands_after
     };
 
     let driver = start_gated_save(&mut app, &entered);
-    // A restore that is not refused blocks in the barrier: the save is then
-    // released, so the restore lands and the check below fails, not hangs.
-    let _guard = release_once_waiting(&app, proceed.clone());
     // A dirty sheet makes Restore a two-click confirm; click twice. The
     // second click is refused: the save's commit would otherwise record
     // the restored bytes under its own label.
@@ -259,7 +242,9 @@ fn a_history_restore_clicked_during_an_in_flight_save_is_refused_and_lands_after
         "the save's own bytes are on disk"
     );
 
-    // The save is done: the restore now goes ahead and lands.
+    // The save is done: the restore now goes ahead and lands, its own write
+    // let through the gate.
+    proceed.send(()).unwrap();
     for message in run(click(&mut app)) {
         let _ = app.update(message);
     }
@@ -284,7 +269,6 @@ fn deleting_a_file_waits_for_its_in_flight_save_and_it_stays_deleted() {
     let (mut app, entered, proceed) = app_with_gated_sheet(tmp.path(), &path);
 
     let driver = start_gated_save(&mut app, &entered);
-    let releaser = release_once_waiting(&app, proceed);
     app.ui_state.remove_dialog = Some(RemoveDialogState {
         target_path: path.clone(),
         tree_path: vec![0],
@@ -300,11 +284,12 @@ fn deleting_a_file_waits_for_its_in_flight_save_and_it_stays_deleted() {
         Message::Remove(RemoveMsg::Confirm(RemoveChoice::DeleteFile)),
     );
     assert!(
-        releaser.join().unwrap(),
+        path.exists(),
         "the delete never waited for the in-flight save"
     );
+    proceed.send(()).unwrap();
     for message in driver.join().unwrap() {
-        let _ = app.update(message);
+        crate::settle_support::send(&mut app, message);
     }
 
     assert!(

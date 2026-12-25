@@ -6,6 +6,7 @@
 
 use std::time::{Duration, Instant};
 
+use crate::app::core::ports::admission::delete_tests as delete;
 use crate::app::core::ports::admission::journal_read_grant_tests as journal_read;
 use crate::app::core::ports::effect::{SAVE_OVERDUE_AFTER, tests as effect};
 use crate::io_ports::TimeLimit;
@@ -23,6 +24,16 @@ fn a_read_stamp_over_a_writing_scope_still_issues_no_other_effect() {
 #[test]
 fn no_other_stamp_issues_a_journal_read() {
     journal_read::no_other_stamp_issues_a_journal_read(Instant::now());
+}
+
+#[test]
+fn a_delete_stamp_issues_a_removal_below_the_root_and_nothing_else() {
+    delete::a_delete_stamp_issues_a_removal_below_the_root_and_nothing_else(Instant::now());
+}
+
+#[test]
+fn no_command_stamp_issues_a_removal() {
+    delete::no_command_stamp_issues_a_removal(Instant::now());
 }
 
 #[test]

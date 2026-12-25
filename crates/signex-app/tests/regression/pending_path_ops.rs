@@ -434,6 +434,51 @@ fn a_case_only_rename_onto_a_hard_link_is_refused_and_moves_nothing() {
     );
 }
 
+/// A sheet whose file is a link keeps its name: the link stays a link and
+/// the file it leads to is untouched (write-ledger.md, Stage E).
+#[cfg(unix)]
+#[test]
+fn a_sheet_whose_file_is_a_link_is_not_renamed() {
+    let mut f = fixture(false);
+    let real = f.tmp.path().join("Real.snxsch");
+    std::fs::rename(&f.old, &real).expect("the sheet moves aside");
+    std::os::unix::fs::symlink(&real, &f.old).expect("the link is made");
+
+    let task = start_rename(&mut f.app, &f.old.clone(), "PSU.snxsch");
+    complete(&mut f.app, task);
+
+    assert_rename_refused(&f, "is a link");
+    assert_eq!(names_in(f.tmp.path()), ["Power.snxsch", "Real.snxsch"]);
+    assert_eq!(std::fs::read_link(&f.old).expect("still a link"), real);
+}
+
+/// The project may write in its own folder only, so a sheet it lists from
+/// outside keeps its name (write-ledger.md, Stage E).
+#[test]
+fn a_sheet_outside_the_project_folder_is_not_renamed() {
+    let mut f = fixture(false);
+    let folder = f.tmp.path().join("proj");
+    std::fs::create_dir(&folder).expect("the project folder is made");
+    let project = &mut f.app.document_state.projects[0];
+    project.path = folder.join("Proj.snxprj");
+    project.data.dir = folder.to_string_lossy().into_owned();
+    project.data.sheets = vec![sheet_entry("../Power.snxsch")];
+    project.data.schematic_root = Some("../Power.snxsch".to_string());
+
+    let task = start_rename(&mut f.app, &f.old.clone(), "PSU.snxsch");
+    complete(&mut f.app, task);
+
+    assert_rename_refused(&f, "outside the project folder");
+    assert_eq!(names_in(f.tmp.path()), ["Power.snxsch", "proj"]);
+}
+
+fn assert_rename_refused(f: &Fixture, why: &str) {
+    let dialog = f.app.ui_state.rename_dialog.as_ref();
+    let said = dialog.and_then(|d| d.error.clone()).unwrap_or_default();
+    assert!(said.contains(why), "{said}");
+    assert_eq!(f.app.document_state.tabs[0].path, f.old);
+}
+
 #[test]
 fn a_rename_the_os_refuses_leaves_everything_unchanged_and_says_why() {
     let mut f = fixture(true);

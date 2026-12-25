@@ -81,6 +81,15 @@ impl DocumentState {
             .admit(asked_by, action, None, project, target, on)
     }
 
+    /// Admit one delete by `asked_by` in `project`.
+    pub(crate) fn admit_delete(
+        &self,
+        asked_by: &Subject,
+        project: ProjectId,
+    ) -> Result<Admitted, NotAdmitted> {
+        self.admission.admit_delete(asked_by, project)
+    }
+
     /// The store answered the release of the bind of `root` at `epoch`.
     pub(crate) fn root_release_completed(&mut self, root: &StoreKey, epoch: BindEpoch) {
         self.admission.release_completed(root, epoch);

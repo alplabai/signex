@@ -245,14 +245,15 @@ field ledgers instance_note_due
 field ledgers recovery_check_due
 
 # what: owed work: saves, reads, restores, path moves, imports, probes.
-# evidence: 175: a project file queues no follow-up save of its own (#2326).
+# evidence: 173: a library rename ends in two places fewer (#2326).
+#   175: a project file queues no follow-up save of its own (#2326).
 #   176: a Save All is parked and taken through app/state/store_saves.rs
 #   (#2326). 178 on rv2/b01-i3734 (181 on rv/b01-i3734, 182 on e72fe7d47;
 #   autosave_pcb.rs calls the shared autosave write task; the blocking Exclude
 #   and primitive saves are test-only now, three writes fewer), most through
 #   the `&mut self` methods of document_saves, autosave and pending_path_ops.
 # principle: owed work is core state (ADR-0006 slice table, ADR-0003).
-group owed_work 175
+group owed_work 173
 field owed_work document_saves
 field owed_work parked_save_all_settles
 field owed_work autosave

@@ -105,7 +105,7 @@ fn check(class: &str, begin: Begin) {
 
     let quit = s.app.wait_for_document_saves_then(Task::none());
     let quitting = std::thread::spawn(move || crate::persist::run_task::outputs(quit));
-    let barrier = s.app.document_state.document_saves.barrier();
+    let barrier = s.app.document_state.document_saves.quit_drain();
     barrier.until_waiting(1);
     assert!(!quitting.is_finished(), "{class}: quit waits");
 

@@ -2589,7 +2589,7 @@ More detail: [FABRICATION_OUTPUTS.md](FABRICATION_OUTPUTS.md) and
 | `.snxprj` | A Signex project. Open this to load a project. |
 | `.snxsch` | One schematic sheet. This is what you edit and save. |
 | `.snxpcb` | The project's board. |
-| `.snxlib` | A component library. It is a folder, not a single file. |
+| `.snxlib` | A component library: one file, with its symbols and footprints in the `symbols/` and `footprints/` folders beside it. |
 | `.snxsym` | A schematic symbol, edited in the symbol editor. |
 | `.snxfpt` | A PCB footprint, edited in the footprint editor. |
 | `.snxnbk` | A Design Notebook file in the project's `notebook/` folder; the Annotations panel lists its annotation blocks. |

@@ -1,7 +1,7 @@
 //! A save of a sheet of an open project through the document store
 //! (write-ledger.md, Stage C): admitted for the subject that asked, issued
 //! as `Effect::WriteDocument`, and written by a worker that keeps the save's
-//! barrier token and its file's order slot until the store answers. A timer
+//! in-flight token and its file's order slot until the store answers. A timer
 //! of its own says when the answer is overdue and releases nothing. The
 //! completion is `handle_document_saved`. A folder that is not bound is
 //! refused, never written another way (#4025).

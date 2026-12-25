@@ -117,9 +117,6 @@ impl Signex {
         self.refuse_during_branch_switch(path)?;
         self.refuse_while_path_op(path, "saved")?;
         self.refuse_save_while_restoring(path)?;
-        // A write still running for this sheet could land after the one
-        // below and put older content on disk; let it finish first.
-        self.document_state.document_saves.barrier().wait();
         if self.document_state.engines.contains_key(path) {
             self.refuse_if_disk_drifted(path)?;
             // The pictures it shows that wait for their copy land first, as

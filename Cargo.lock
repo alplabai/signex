@@ -6604,7 +6604,6 @@ dependencies = [
  "tokio",
  "toml 0.8.23",
  "tracing",
- "trash",
  "url",
  "uuid",
  "webbrowser",
@@ -6888,6 +6887,7 @@ dependencies = [
  "signex-vcs",
  "tempfile",
  "tracing",
+ "trash",
 ]
 
 [[package]]

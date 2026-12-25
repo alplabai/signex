@@ -131,10 +131,8 @@ impl Signex {
         };
         // A save still writing would be followed by its "Save X" commit,
         // which reads the file after this restore's write has landed and so
-        // records the restored bytes under the save's label. Only the worker
-        // that restores a symbol, a footprint or a library also waits for the
-        // save, and waiting is not enough: the save's completion queues that
-        // commit only after the wait returns.
+        // records the restored bytes under the save's label. Waiting for the
+        // write is not enough: the save's completion queues that commit.
         // A restore through the store is registered as a save too: a second
         // click during it is answered below.
         let is_restoring = self.document_state.pending_restores.contains(&full_path);
@@ -549,11 +547,7 @@ fn start_restore(app: &mut Signex, revision: Revision) -> Task<Message> {
         }
     };
     let sha = revision.sha.clone();
-    let job = RestoreJob {
-        revision,
-        saves: app.document_state.document_saves.barrier(),
-        claim,
-    };
+    let job = RestoreJob { revision, claim };
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || job.run())
