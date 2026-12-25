@@ -55,7 +55,9 @@ impl UiState {
                         .differs_from(&self.keymap_profiles)
             }
             PrefNav::General => {
+                let check_cores = self.preferences_pages.check_cores;
                 self.preferences_draft_autosave_enabled != self.autosave_enabled
+                    || check_cores.draft != check_cores.saved
                     || self.preferences_draft_agent_connections_enabled
                         != self.agent_connections_enabled
                     || self
@@ -188,6 +190,9 @@ fn handle_preferences_draft(app: &mut Signex, msg: PrefMsg) -> Task<Message> {
         }
         PrefMsg::DraftAutosaveEnabled(enabled) => {
             app.ui_state.preferences_draft_autosave_enabled = enabled;
+        }
+        PrefMsg::DraftCheckCores(cores) => {
+            app.ui_state.preferences_pages.check_cores.draft = cores;
         }
         PrefMsg::DraftAgentConnectionsEnabled(enabled) => {
             app.ui_state.preferences_draft_agent_connections_enabled = enabled;
@@ -408,6 +413,30 @@ mod tests {
             [PrefNav::General]
         );
         assert!(app.ui_state.preferences_dirty);
+    }
+
+    /// #4138: no restart, and nothing changes before Save.
+    #[test]
+    fn the_chosen_check_cores_are_used_once_saved() {
+        use crate::io_ports::cores::{checks, machine};
+        let (mut app, _boot) = Signex::new();
+        let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+        // One core stays free and one is the asking thread's.
+        let automatic = machine().saturating_sub(2);
+        send(&mut app, PrefMsg::DraftCheckCores(None));
+        send(&mut app, PrefMsg::Save);
+        assert_eq!(checks().helpers(), automatic);
+
+        send(&mut app, PrefMsg::DraftCheckCores(Some(1)));
+        assert_eq!(
+            app.ui_state.preferences_pages.dirty_pages,
+            [PrefNav::General]
+        );
+        assert_eq!(checks().helpers(), automatic, "only a draft");
+
+        send(&mut app, PrefMsg::Save);
+        assert_eq!(checks().helpers(), 0);
+        assert!(app.ui_state.preferences_pages.dirty_pages.is_empty());
     }
 
     /// #2514: the dim amount is a draft of PCB ▸ Display, clamped to

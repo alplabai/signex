@@ -104,12 +104,9 @@ fn local_checks(name: &str, mut before: PcbBoard) -> usize {
 
 #[test]
 fn edits_of_the_fixed_boards_are_checked_as_in_full() {
-    let boards = fixtures::boards(Corpus::None);
-    assert!(
-        boards.iter().any(|fixture| !fixture.board.zones.is_empty()),
-        "a board with pours"
-    );
-    for Fixture { name, board, .. } in boards {
+    let poured = fixtures::poured_boards();
+    assert!(!poured.is_empty(), "a board with pours");
+    for Fixture { name, board, .. } in fixtures::boards(Corpus::None).into_iter().chain(poured) {
         assert_eq!(local_checks(&name, board), EDITS.len(), "{name}");
     }
 }

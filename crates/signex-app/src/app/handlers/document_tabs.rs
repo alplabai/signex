@@ -627,6 +627,7 @@ fn close_tab(app: &mut Signex, idx: usize, park_dirty: bool, keep_session: bool)
     if no_tab_left {
         app.drop_canvas_marks(&closing_path);
         app.document_state.forget_edit_checks(&closing_path);
+        (app.interaction_state.pcb_ratsnest).forget_before(&closing_path);
     }
     if !parked_dirty && no_tab_left {
         crate::app::state::forget_page_setup(
