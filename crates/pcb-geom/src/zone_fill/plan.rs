@@ -15,7 +15,9 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use super::obstacles::GrownFills;
-use super::{PourRun, Unfilled, ZoneFill, ZoneFills, board_area, fill_pour, pour_fill_order};
+use super::{
+    EdgeGaps, PourRun, Unfilled, ZoneFill, ZoneFills, board_area, edge, fill_pour, pour_fill_order,
+};
 use crate::copper::layer_mask;
 use crate::region::Polygon;
 use crate::workers::Workers;
@@ -30,6 +32,8 @@ pub struct FillPlan<'a> {
     pockets: bool,
     /// Whether the rings stay in the order the polygon library gives.
     as_made: bool,
+    /// The board outline clearance each pour keeps (#4299); none by default.
+    edge_gaps: EdgeGaps,
 }
 
 /// An earlier version of a plan's board, with the same pours in the same
@@ -100,6 +104,17 @@ impl<'a> FillPlan<'a> {
             chains: by_layer.into_values().collect(),
             pockets,
             as_made: false,
+            edge_gaps: EdgeGaps::none(),
+        }
+    }
+
+    /// The plan with each pour kept the board outline clearance `gaps`
+    /// gives it (#4299). A pour with a gap fills in full: it never starts
+    /// from an earlier fill, which may have kept another gap.
+    pub fn with_edge_gaps(self, gaps: EdgeGaps) -> Self {
+        Self {
+            edge_gaps: gaps,
+            ..self
         }
     }
 
@@ -222,6 +237,13 @@ impl FillChain<'_> {
                     earlier: &fills.iter().collect::<Vec<_>>(),
                     grown: &grown,
                 };
+                let gap = self.plan.edge_gaps.of(zone.net, run.layers());
+                let own_area = (gap > 0).then(|| edge::pour_area(board, zone, gap));
+                let inside = match &own_area {
+                    Some(area) => area.as_deref(),
+                    None => inside,
+                };
+                let before = before.filter(|_| gap == 0);
                 let was_earlier: Vec<&ZoneFill> = (before.iter())
                     .flat_map(|b| self.pours[..place].iter().filter_map(|&i| b.fills.of(i)))
                     .collect();

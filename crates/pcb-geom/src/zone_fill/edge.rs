@@ -1,0 +1,96 @@
+//! The board outline clearance a pour keeps when it fills (#4299). The
+//! board's outline is cut back by the gap the board outline clearance rule
+//! sets for the pour's net, and each through cutout is grown by that gap or
+//! by the pour's own clearance, whichever is larger. The fill is cut to that
+//! area before thin parts and islands go, so a sliver left along the edge is
+//! removed by the same passes, and spokes and hatch strokes stop at the gap
+//! as they stop at other copper.
+//!
+//! The rule is resolved above this crate (`signex_drc::DrcRules::edge_clearance`),
+//! so a caller hands the gaps in as [`EdgeGaps`]. None, or a gap of 0, fills
+//! as before: up to the outline and the cutouts.
+
+use std::collections::BTreeMap;
+
+use signex_types::pcb::{PcbBoard, Zone};
+
+use super::ring_nm;
+use crate::copper::layer_mask;
+use crate::region::{Polygon, difference, offset};
+use crate::units::mm_to_nm;
+
+/// The board outline clearance each pour keeps, nm, by its net and copper
+/// layer (a [`crate::layer_bit`] mask). A pour not listed keeps none.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EdgeGaps {
+    gaps: BTreeMap<(u32, u32), i64>,
+}
+
+impl EdgeGaps {
+    /// No gap for any pour: the fill as it was before #4299.
+    pub fn none() -> Self {
+        Self::default()
+    }
+
+    /// The gap `gap(net, layers)` gives for each pour of `board`, nm; a gap
+    /// of 0 or less is no gap.
+    pub fn of_pours(board: &PcbBoard, gap: impl Fn(u32, u32) -> i64) -> Self {
+        let gaps = (board.zones.iter())
+            .filter(|zone| zone.is_pour())
+            .map(|zone| {
+                let layers = layer_mask(std::iter::once(zone.layer.as_str()));
+                ((zone.net, layers), gap(zone.net, layers))
+            })
+            .filter(|(_, nm)| *nm > 0)
+            .collect();
+        Self { gaps }
+    }
+
+    /// The gap a pour of `net` on `layers` keeps, nm; 0 for none.
+    pub fn of(&self, net: u32, layers: u32) -> i64 {
+        self.gaps.get(&(net, layers)).copied().unwrap_or(0)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.gaps.is_empty()
+    }
+}
+
+/// The area `zone` may fill, kept `gap` nm inside the board outline and
+/// clear of each through cutout by the larger of `gap` and the pour's
+/// clearance; `None` for a board with no outline. A clearance the geometry
+/// cannot hold leaves the cutouts at `gap`: such a pour is refused anyway
+/// (`Unfilled::Clearance`).
+pub(super) fn pour_area(board: &PcbBoard, zone: &Zone, gap: i64) -> Option<Vec<Polygon>> {
+    let clearance = mm_to_nm(zone.pour_clearance_mm(board), "zone.clearance").unwrap_or(gap);
+    kept_area(board, gap, gap.max(clearance))
+}
+
+/// The area the board outline encloses less the through cutouts, the
+/// sketch's and the placed parts' (#3201), the outline cut back by `edge`
+/// nm and the cutouts grown by `cutout` nm; `None` for a board with no
+/// outline (or one the geometry cannot hold), whose pours are not clipped.
+/// With both 0 nothing is grown, so the area is the one before #4299.
+pub(super) fn kept_area(board: &PcbBoard, edge: i64, cutout: i64) -> Option<Vec<Polygon>> {
+    let outline = ring_nm(&board.outline).filter(|r| r.len() >= 3)?;
+    let cutouts: Vec<Polygon> = board
+        .cutouts()
+        .iter()
+        .filter(|cutout| cutout.through)
+        .filter_map(|cutout| ring_nm(&cutout.boundary).filter(|r| r.len() >= 3))
+        .map(|ring| Polygon::new(ring, Vec::new()))
+        .collect();
+    let mut area = vec![Polygon::new(outline, Vec::new())];
+    if edge > 0 {
+        area = offset(&area, -edge);
+    }
+    let cutouts = match cutout > 0 {
+        true => offset(&cutouts, cutout),
+        false => cutouts,
+    };
+    Some(difference(&area, &cutouts))
+}
+
+#[cfg(test)]
+#[path = "edge_tests.rs"]
+mod tests;

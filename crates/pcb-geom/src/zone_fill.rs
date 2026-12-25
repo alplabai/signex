@@ -3,7 +3,8 @@
 //! A pour's fill is its outline less its holes, less the copper of every
 //! other net on its layer grown by the pour's clearance, less the keepouts
 //! that keep pours off that layer and the pockets that cut into it (#3206,
-//! `crate::pocket_copper`), inside the board outline. Copper of the
+//! `crate::pocket_copper`), inside the board outline, kept the board outline
+//! clearance a caller gives from it and its cutouts (#4299, `edge`). Copper of the
 //! pour's own net is filled over; a pad of its net is joined solidly, or
 //! with Thermal Relief on through spokes across an air gap (#2580, module
 //! `relief`). Pours fill in priority order (a higher `Zone::priority` first,
@@ -19,6 +20,7 @@
 
 mod affected;
 mod changes;
+mod edge;
 mod islands;
 mod laid_on;
 mod nearby;
@@ -30,6 +32,7 @@ mod shape;
 mod splice;
 
 pub use affected::zones_affected_by;
+pub use edge::EdgeGaps;
 pub use plan::{FillPlan, MissingFills};
 pub use refill::{zone_fills_after, zone_fills_after_on};
 pub use shape::shaped_outline_mm;
@@ -196,6 +199,22 @@ pub fn zone_fills_for_output(board: &PcbBoard) -> ZoneFills {
     FillPlan::new(board).left_as_made().fill_here()
 }
 
+/// [`zone_fills`] with each pour kept the board outline clearance `gaps`
+/// gives it from the outline and the through cutouts (#4299).
+pub fn zone_fills_keeping_edges(board: &PcbBoard, gaps: &EdgeGaps) -> ZoneFills {
+    FillPlan::new(board)
+        .with_edge_gaps(gaps.clone())
+        .fill_here()
+}
+
+/// [`zone_fills_for_output`] with the edge gaps of
+/// [`zone_fills_keeping_edges`].
+pub fn zone_fills_for_output_keeping_edges(board: &PcbBoard, gaps: &EdgeGaps) -> ZoneFills {
+    (FillPlan::new(board).left_as_made())
+        .with_edge_gaps(gaps.clone())
+        .fill_here()
+}
+
 /// The fills of the pours of `nets` (#3498), each as [`zone_fills`] gives
 /// it: only the pours up to the last of those nets in the fill order are
 /// filled, since a pour is cut by the pours filled before it. Pockets are
@@ -240,18 +259,11 @@ pub fn zone_area(zone: &Zone) -> Option<Polygon> {
 }
 
 /// The area the board outline encloses less the through cutouts, the
-/// sketch's and the placed parts' (#3201); `None` for a board with no
-/// outline (or one the geometry cannot hold), whose pours are not clipped.
+/// sketch's and the placed parts' (#3201), with no edge gap; `None` for a
+/// board with no outline (or one the geometry cannot hold), whose pours are
+/// not clipped.
 fn board_area(board: &PcbBoard) -> Option<Vec<Polygon>> {
-    let outline = ring_nm(&board.outline).filter(|r| r.len() >= 3)?;
-    let cutouts: Vec<Polygon> = board
-        .cutouts()
-        .iter()
-        .filter(|cutout| cutout.through)
-        .filter_map(|cutout| ring_nm(&cutout.boundary).filter(|r| r.len() >= 3))
-        .map(|ring| Polygon::new(ring, Vec::new()))
-        .collect();
-    Some(difference(&[Polygon::new(outline, Vec::new())], &cutouts))
+    edge::kept_area(board, 0, 0)
 }
 
 /// One pour of a board and the fills made before its own.
