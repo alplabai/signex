@@ -4098,7 +4098,12 @@ parts the project's board leaves out not listed), priced for a build of
 fitted quantity times `quantity`, at least the distributor's minimum order,
 at that quantity's price break, rounded to cents. `variant` is a variant of
 the project, or `Base`; without it the project's active variant is used. The
-answer comes when the build lands:
+BOM follows the project's variant settings for that variant (a fit or a value
+set in the Variant Manager) and reads the project's parameters and name, as
+the BOM export does; a value that reads `active_variant` reads the variant
+built, as print and PDF do, not the project's active one. The requirements
+check, `query_rail_budget` and the generated design report build their parts
+lists the same way. The answer comes when the build lands:
 
 - `project`, `variant` (`null` for the base design), `source` (`cache`),
   `quantity`, `currency` (upper-cased, `null` when not given) and `warnings`
