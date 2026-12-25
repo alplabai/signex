@@ -48,21 +48,19 @@ pub(crate) fn answer(scope: &EffectScope, read: &HistoryRead) -> HistoryViewOutc
     }
 }
 
-/// `outcome`, unless it found nothing and `folder` itself is not there. A
-/// folder that cannot be looked at is a failed read, never "no repository".
+/// `outcome`, unless it found nothing and `folder` itself is not there.
 fn unless_missing(folder: &Path, outcome: HistoryViewOutcome) -> HistoryViewOutcome {
     if let Ok(Some(_)) = outcome {
         return outcome;
     }
     match std::fs::metadata(folder) {
         Err(error) if error.kind() == ErrorKind::NotFound => Err(VersionFailure::FolderMissing),
-        Err(error) if outcome.is_ok() => Err(Failure::Io(error.to_string()).into()),
         _ => outcome,
     }
 }
 
 fn facts(folder: &Path) -> HistoryViewOutcome {
-    if !has_repository(folder) {
+    if !has_repository(folder)? {
         return Ok(None);
     }
     let facts = read_repo_facts(folder).map_err(|error| failed(&error))?;
@@ -71,7 +69,7 @@ fn facts(folder: &Path) -> HistoryViewOutcome {
 
 /// The answer from the repository that keeps `document`.
 fn kept_answer(document: &Path, query: &HistoryQuery) -> HistoryViewOutcome {
-    let Some(kept) = keeper_of(document) else {
+    let Some(kept) = keeper_of(document)? else {
         return Ok(None);
     };
     let answer = match query {
@@ -88,12 +86,23 @@ fn kept_answer(document: &Path, query: &HistoryQuery) -> HistoryViewOutcome {
     answer.map(Some).map_err(|error| failed(&error))
 }
 
-/// The nearest repository at or above the folder `document` lies in.
-fn keeper_of(document: &Path) -> Option<Kept> {
+/// The nearest repository at or above the folder `document` lies in. Its own
+/// folder that cannot be looked into is a failed read; one further up only
+/// ends as no repository, for a person need not have a right to it.
+fn keeper_of(document: &Path) -> Result<Option<Kept>, VersionFailure> {
+    let mut unread = None;
     let above = document.ancestors().enumerate().skip(1);
-    let (levels_up, root) = above
-        .take(MAX_LEVELS_UP)
-        .find(|(_, folder)| has_repository(folder))?;
+    for (levels_up, root) in above.take(MAX_LEVELS_UP) {
+        match has_repository(root) {
+            Ok(true) => return Ok(kept_in(root, levels_up, document)),
+            Err(failure) if levels_up == 1 => unread = Some(failure),
+            Ok(false) | Err(_) => {}
+        }
+    }
+    unread.map_or(Ok(None), Err)
+}
+
+fn kept_in(root: &Path, levels_up: usize, document: &Path) -> Option<Kept> {
     Some(Kept {
         document: document.strip_prefix(root).ok()?.to_path_buf(),
         root: root.to_path_buf(),
@@ -101,8 +110,9 @@ fn keeper_of(document: &Path) -> Option<Kept> {
     })
 }
 
-fn has_repository(folder: &Path) -> bool {
-    folder.join(".git").exists()
+fn has_repository(folder: &Path) -> Result<bool, VersionFailure> {
+    let marker = folder.join(".git").try_exists();
+    marker.map_err(|error| Failure::Io(error.to_string()).into())
 }
 
 fn versions(kept: &Kept) -> Result<HistoryAnswer, LibraryError> {

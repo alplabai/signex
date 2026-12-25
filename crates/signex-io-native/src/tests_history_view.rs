@@ -252,6 +252,38 @@ fn no_repository_a_failed_read_and_a_missing_folder_are_told_apart() {
     assert_eq!((versions(), facts()), (missing(), missing()));
 }
 
+/// The project folder lost its permission: what lies in it is not known.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_cannot_be_looked_into_is_a_failed_read() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir().expect("a folder");
+    let project = dir.path().join("p");
+    std::fs::create_dir(&project).expect("the project folder");
+    let allow = |mode| {
+        let permissions = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(&project, permissions).expect("the mode");
+    };
+    let (sheet, root) = (key_in(&project, &["a.snxsch"]), root_key(&project));
+    allow(0o000);
+    // Root looks into it anyway.
+    let is_root = project.join(".git").try_exists().is_ok();
+
+    let answers = [
+        ask(&project, sheet, HistoryQuery::Versions),
+        ask(&project, root, HistoryQuery::Facts),
+    ];
+    allow(0o700);
+
+    for answer in answers {
+        assert!(
+            is_root || matches!(answer, Err(VersionFailure::Store(Failure::Io(_)))),
+            "{answer:?}"
+        );
+    }
+}
+
 /// The folder comes back, as a drive does, and its history with it.
 #[test]
 fn a_folder_that_came_back_shows_its_history_again() {
