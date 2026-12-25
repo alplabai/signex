@@ -121,7 +121,7 @@ const WRITERS: &[(&str, &str, Writer)] = &[
         Asked(&[("app/handlers/document_files/save.rs", "attach_library_for_path")])),
     ("app/handlers/erc/rules_edit.rs", "replace_rule_state_of",
         Asked(&[("app/handlers/erc/rules_edit.rs", "replace_rule_state_of")])),
-    ("app/path_op_jobs/delete.rs", "drop_entry", Asked(ON_REMOVE)),
+    ("app/path_op_jobs/delete.rs", "entry_dropped", Asked(ON_REMOVE)),
     ("app/path_op_jobs/retarget.rs", "patched_entry", Asked(ON_RENAME_OR_SAVE_AS)),
     ("app/core/ports/effect/mod.rs", "perform",
         Exempt("hands the store the removal a listed job planned")),
@@ -174,9 +174,6 @@ const WRITERS: &[(&str, &str, Writer)] = &[
         Asked(&[("app/todo_panel/mod.rs", "apply_project_task")])),
     ("app/update_pcb/new_pcb.rs", "make_new_pcb",
         Asked(&[("app/update_pcb/new_pcb.rs", "make_new_pcb")])),
-    // A library rename's re-point of the owning project file, and its undo
-    // (#3829): the rename was asked about that project before the job ran.
-    ("io_ports/saved_project.rs", "write", Asked(ON_RENAME)),
     ("persist/project_save.rs", "run_project_write", SAVE),
 ];
 
@@ -189,8 +186,9 @@ const WRITE_SITES: &[&str] = &[
     "projects.last_mut(",
     "write_project(",
     "add_sheet_entry(",
-    "remove_entry(",
+    "remove_entries(",
     "repoint_entries(",
+    "retarget_library_entries(",
     // A saved project file written by a patcher of its own.
     "encode_project(",
     // A checkout of the tree holding the open projects' files.

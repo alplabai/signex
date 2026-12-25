@@ -345,7 +345,7 @@ fn a_library_delete_moves_the_manifest_and_its_lock_files_to_the_bin() {
     fs::write(&lock, b"").unwrap();
     fs::write(&queue, b"").unwrap();
     let fake = crate::io_ports::FakeBin::default();
-    f.app.ui_state.io.bin = crate::io_ports::RecycleBin::Fake(fake.clone());
+    crate::test_adapter::deletes_into(&mut f.app, fake.clone());
 
     remove(&mut f, RemoveChoice::DeleteFile);
 
@@ -367,7 +367,7 @@ fn a_library_the_bin_refuses_stays_on_disk() {
     let mut f = fixture();
     let refusal = crate::io_ports::BinRefusal::NoBin;
     let fake = crate::io_ports::FakeBin::refusing(refusal);
-    f.app.ui_state.io.bin = crate::io_ports::RecycleBin::Fake(fake);
+    crate::test_adapter::deletes_into(&mut f.app, fake);
 
     remove(&mut f, RemoveChoice::DeleteFile);
 
@@ -377,45 +377,45 @@ fn a_library_the_bin_refuses_stays_on_disk() {
     assert!(f.app.document_view.error_notice.is_some());
 }
 
-/// A saved project listing `libs/Power/Power.snxlib`, plus a delete job for it.
-fn job_with_saved_project(f: &Fixture) -> (crate::app::path_op_jobs::DeleteJob, PathBuf) {
-    let project_dir = f.dir.parent().unwrap().parent().unwrap().to_path_buf();
-    let project_file = project_dir.join("ProjectA.snxprj");
-    signex_types::project::write_project(&project_file, &f.app.document_state.projects[0].data)
-        .unwrap();
-    let job = crate::app::path_op_jobs::DeleteJob {
-        bin: crate::io_ports::RecycleBin::default(),
-        target: f.manifest.clone(),
-        project_root: Some(project_dir),
-        shared_libraries: Vec::new(),
-        saves: f.app.document_state.document_saves.barrier(),
-        project: Some((
-            project_file.clone(),
-            crate::app::state::scope::CaseFold::from_probe(false),
-        )),
-    };
-    (job, project_file)
+fn left_on_disk_was_logged(left: &std::path::Path) -> bool {
+    let left = format!("left on disk: {}", left.display());
+    let entries = crate::diagnostics::recent_entries();
+    entries.iter().any(|entry| entry.message.contains(&left))
 }
 
 #[test]
 fn a_library_delete_drops_the_saved_entry_and_reports_leftovers() {
-    use crate::app::path_ops::DeleteIo;
-    let f = fixture();
-    let (job, project_file) = job_with_saved_project(&f);
+    let _ = crate::diagnostics::init_logging();
+    let mut f = fixture();
+    let project = &f.app.document_state.projects[0];
+    let project_file = project.path.clone();
+    signex_types::project::write_project(&project_file, &project.data).unwrap();
 
-    let (io, entry) = job.run();
+    remove(&mut f, RemoveChoice::DeleteFile);
 
-    assert!(
-        matches!(&io, DeleteIo::DeletedLibrary { left, .. } if !left.is_empty()),
-        "{io:?}"
-    );
-    assert!(matches!(
-        entry,
-        crate::app::project_entry_disk::EntryPatch::Patched(..)
-    ));
     assert!(!f.manifest.exists());
+    assert!(!f.dir.join("symbols").exists() && !f.dir.join("assets").exists());
     let saved = signex_types::project::parse_project(&project_file).unwrap();
     assert!(saved.libraries.is_empty());
+    assert!(left_on_disk_was_logged(&f.dir.join("my-notes.txt")));
+}
+
+/// The library's own folder is not known to be one Signex made, so it stays
+/// when nothing is left in it, and Messages says so (write-ledger.md, E2).
+#[test]
+fn an_emptied_library_folder_stays_and_is_reported() {
+    let _ = crate::diagnostics::init_logging();
+    let mut f = fixture();
+    fs::remove_file(f.dir.join("my-notes.txt")).unwrap();
+    let symbol = f.dir.join("symbols/a.snxsym");
+    footprint_tab(&mut f, &symbol);
+
+    remove(&mut f, RemoveChoice::DeleteFile);
+
+    assert_eq!(fs::read_dir(&f.dir).unwrap().count(), 0);
+    assert!(left_on_disk_was_logged(&f.dir));
+    let tabs = &f.app.document_state.tabs;
+    assert!(tabs.iter().all(|tab| tab.path != symbol), "its tab closed");
 }
 
 /// A clean footprint editor tab on `path`.

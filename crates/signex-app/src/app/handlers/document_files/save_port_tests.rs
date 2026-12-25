@@ -868,3 +868,30 @@ fn a_sheet_of_an_unbound_project_folder_is_not_renamed() {
     assert!(said.contains("is not bound for writing"), "{said}");
     assert!(s.sheet.exists(), "nothing moved");
 }
+
+/// As a rename: nothing is deleted there, the reason is on the card, and the
+/// sheet's tab stays open.
+#[test]
+fn a_sheet_of_an_unbound_project_folder_is_not_deleted() {
+    let mut s = unbound_scene();
+    s.app.ui_state.remove_dialog = Some(crate::app::RemoveDialogState {
+        target_path: s.sheet.clone(),
+        tree_path: vec![0],
+        project_id: Some(s.project),
+        display_name: "a.snxsch".into(),
+        is_outside_project: false,
+        unsaved_prompt: false,
+        is_directory_package: false,
+        choice: None,
+    });
+    let delete = crate::app::RemoveMsg::Confirm(crate::app::RemoveChoice::DeleteFile);
+    let deleting = s.app.update(Message::Remove(delete));
+    settle(&mut s.app, deleting);
+
+    let notice = s.app.document_view.error_notice.as_ref().expect("the card");
+    let said = signex_i18n::RenderTranslatable::render_en_us(&notice.detail);
+    assert!(said.contains("is not bound for writing"), "{said}");
+    assert!(s.sheet.exists(), "nothing was deleted");
+    let tabs = &s.app.document_state.tabs;
+    assert!(tabs.iter().any(|tab| tab.path == s.sheet), "the tab stays");
+}

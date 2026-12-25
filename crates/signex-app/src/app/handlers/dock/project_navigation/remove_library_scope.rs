@@ -151,7 +151,8 @@ fn forget_deleted_library_folders(
         .collect();
     let gone = |p: &std::path::Path| {
         roots.iter().any(|r| path_is_under(p, r, fold))
-            && !left.iter().any(|l| path_is_under(p, l, fold))
+            // The library's own folder is listed as left once it is empty.
+            && !(left.iter().filter(|l| *l != dir)).any(|l| path_is_under(p, l, fold))
     };
     let tasks = app.close_tabs_where(gone);
     app.drop_documents_where(dir, gone);

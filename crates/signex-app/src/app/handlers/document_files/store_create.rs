@@ -406,8 +406,17 @@ impl StoreFiles {
     }
 
     pub(super) fn ask(&self, effect: Effect) -> Result<EffectResult, String> {
+        self.ask_with(&self.admitted, effect)
+    }
+
+    /// Perform `effect` under `grant`, another admission of the same asker.
+    pub(super) fn ask_with(
+        &self,
+        grant: &Admitted,
+        effect: Effect,
+    ) -> Result<EffectResult, String> {
         let issued = effect
-            .issue(&self.admitted)
+            .issue(grant)
             .map_err(|refused| format!("it was not issued: {refused}"))?;
         perform_here(&self.ports, issued).map_err(|no_answer| no_answer.to_string())
     }

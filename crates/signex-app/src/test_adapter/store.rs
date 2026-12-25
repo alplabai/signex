@@ -12,8 +12,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use signex_io::{
     BindEpoch, BindOutcome, DocumentStore, DocumentWrite, EffectScope, Failure, OperationOutcome,
-    ReadOutcome, Reply, RetargetEntry, StoreCapabilities, StoreKey, StoreRoots, VersionToken,
-    WriteOutcome,
+    ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreCapabilities, StoreKey, StoreRoots,
+    VersionToken, WriteOutcome,
 };
 
 use crate::app::{ProjectId, Signex, TabKind};
@@ -71,6 +71,15 @@ pub fn saves_to_disk(app: &mut Signex) {
             docs.document_saves.set_baseline_from_read(path, hash);
         }
     }
+}
+
+/// Install the native ports with `bin` as the place deleted files go. Call it
+/// before anything is bound.
+#[cfg(test)]
+pub(crate) fn deletes_into(app: &mut Signex, bin: crate::io_ports::FakeBin) {
+    let bin = crate::io_ports::RecycleBin::Fake(bin);
+    app.configure_ports(crate::configure::native::native_ports_binning_into(bin))
+        .expect("the native set has every required port");
 }
 
 /// Bind the folders of the open projects, and of the open documents that lie
@@ -182,6 +191,15 @@ impl DocumentStore for RecordingStore {
         reply: Reply<OperationOutcome>,
     ) {
         self.native.retarget_entry(scope, retarget, reply);
+    }
+
+    fn remove_entry(
+        &self,
+        scope: &EffectScope,
+        removal: RemoveEntry,
+        reply: Reply<OperationOutcome>,
+    ) {
+        self.native.remove_entry(scope, removal, reply);
     }
 }
 

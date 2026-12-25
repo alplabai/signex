@@ -3,12 +3,11 @@
 //! refuses the delete and leaves the file where it was; there is no
 //! "delete permanently" fallback (Caner, 2026-11-29).
 //!
-//! The GUI moves through the native adapter's `OsBin`. Test builds default to [`FakeBin`], so no test touches the
-//! real bin.
+//! The document store moves the files; the configurator hands it this bin.
+//! Test builds default to [`FakeBin`], so no test touches the real bin.
 
-use std::path::Path;
 #[cfg(any(test, feature = "__internal_tests"))]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 #[cfg(any(test, feature = "__internal_tests"))]
 use std::sync::{Arc, Mutex};
 
@@ -21,17 +20,6 @@ pub enum BinRefusal {
     NoBin,
     /// The move failed; the platform's reason, in English.
     Failed(String),
-}
-
-impl std::fmt::Display for BinRefusal {
-    /// English for the logs and a stale-project line; the notice words
-    /// [`Self::NoBin`] from the catalog.
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::NoBin => f.write_str("its folder has no recycle bin"),
-            Self::Failed(reason) => f.write_str(reason),
-        }
-    }
 }
 
 /// Where a deleted file or folder goes.
@@ -58,17 +46,6 @@ impl Default for RecycleBin {
 impl Default for RecycleBin {
     fn default() -> Self {
         Self::Fake(FakeBin::default())
-    }
-}
-
-impl RecycleBin {
-    /// Move `path` (a file, or a folder whole) to the bin. Blocking.
-    pub fn move_to_bin(&self, path: &Path) -> Result<(), BinRefusal> {
-        match self {
-            Self::Native => crate::configure::native::move_to_bin(path),
-            #[cfg(any(test, feature = "__internal_tests"))]
-            Self::Fake(fake) => fake.move_to_bin(path),
-        }
     }
 }
 
@@ -153,7 +130,7 @@ impl FakeBin {
         Some(self.store.as_ref()?.join(n.to_string()).join(name))
     }
 
-    fn move_to_bin(&self, path: &Path) -> Result<(), BinRefusal> {
+    pub(crate) fn move_to_bin(&self, path: &Path) -> Result<(), BinRefusal> {
         if let Some(refusal) = &self.refuse {
             #[cfg(test)]
             self.deny_new_files_on_refuse();
@@ -202,7 +179,7 @@ mod tests {
         let tmp = tempfile::tempdir().expect("tempdir");
         let file = tmp.path().join("a.snxsch");
         std::fs::write(&file, b"x").expect("write");
-        let bin = RecycleBin::Fake(FakeBin::refusing(BinRefusal::NoBin));
+        let bin = FakeBin::refusing(BinRefusal::NoBin);
         assert_eq!(bin.move_to_bin(&file), Err(BinRefusal::NoBin));
         assert!(file.exists());
     }
@@ -213,9 +190,7 @@ mod tests {
         let file = tmp.path().join("a.snxsch");
         std::fs::write(&file, b"x").expect("write");
         let fake = FakeBin::storing(&tmp.path().join("bin"));
-        RecycleBin::Fake(fake.clone())
-            .move_to_bin(&file)
-            .expect("moved");
+        fake.move_to_bin(&file).expect("moved");
         assert!(!file.exists());
         let landed = fake.stored_at(0, &file).expect("stored");
         assert_eq!(std::fs::read(landed).expect("read"), b"x");

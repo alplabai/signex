@@ -10,7 +10,7 @@ use signex_types::project::{parse_project, write_project};
 
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, RemoveChoice, RemoveDialogState, RemoveMsg, Signex};
-use crate::io_ports::{BinRefusal, FakeBin, RecycleBin};
+use crate::io_ports::{BinRefusal, FakeBin};
 use crate::persist::ContentHash;
 
 /// A project listing `Power.snxsch`, present on disk, deleting through `bin`.
@@ -19,11 +19,25 @@ fn app_with_sheet(bin: FakeBin) -> (Signex, tempfile::TempDir, PathBuf) {
     let sheet = tmp.path().join("Power.snxsch");
     std::fs::write(&sheet, b"power").expect("sheet");
     let mut app = app_workspace(&tmp.path().to_string_lossy(), &["Power.snxsch"]);
-    app.ui_state.io.bin = RecycleBin::Fake(bin);
+    crate::test_adapter::deletes_into(&mut app, bin);
     (app, tmp, sheet)
 }
 
+/// Save the app's project; the file it is saved in.
+fn save_project(app: &Signex) -> PathBuf {
+    let project = &app.document_state.projects[0];
+    write_project(&project.path, &project.data).expect("saved");
+    project.path.clone()
+}
+
 fn delete(app: &mut Signex, target: &Path) {
+    // A delete runs on a worker (#859); settle drives its completion.
+    let confirm = confirm_delete(app, target);
+    crate::app::path_ops::settle(app, confirm);
+}
+
+/// Open the Remove dialog on `target`; the message its Delete sends.
+fn confirm_delete(app: &mut Signex, target: &Path) -> Message {
     let project_id = Some(app.document_state.projects[0].id);
     app.ui_state.remove_dialog = Some(RemoveDialogState {
         target_path: target.to_path_buf(),
@@ -35,11 +49,7 @@ fn delete(app: &mut Signex, target: &Path) {
         is_directory_package: false,
         choice: None,
     });
-    // A delete runs on a worker (#859); settle drives its completion.
-    crate::app::path_ops::settle(
-        app,
-        Message::Remove(RemoveMsg::Confirm(RemoveChoice::DeleteFile)),
-    );
+    Message::Remove(RemoveMsg::Confirm(RemoveChoice::DeleteFile))
 }
 
 fn bin_name() -> String {
@@ -113,6 +123,98 @@ fn a_bin_that_fails_keeps_the_file_and_its_entry() {
     assert!(said.contains("the bin is full"), "{said}");
     assert!(said.contains(&bin_name()), "{said}");
     assert!(said.contains("does not delete files permanently"), "{said}");
+}
+
+/// The bin refuses after the entry was dropped, and the project folder then
+/// takes no write that would put it back: nothing is deleted, the card says
+/// the saved project is stale, and the project is left to save.
+#[test]
+fn a_project_that_cannot_be_put_back_is_reported_and_left_to_save() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let sheet = tmp.path().join("Power.snxsch");
+    std::fs::write(&sheet, b"power").expect("sheet");
+    let mut app = app_workspace(&tmp.path().to_string_lossy(), &["Power.snxsch"]);
+    let bin = FakeBin::refusing_and_denying_new_files(BinRefusal::NoBin, tmp.path());
+    crate::test_adapter::deletes_into(&mut app, bin);
+    let project_file = save_project(&app);
+
+    delete(&mut app, &sheet);
+
+    assert_eq!(std::fs::read(&sheet).expect("kept"), b"power");
+    let saved = parse_project(&project_file).expect("parsed");
+    assert!(saved.sheets.is_empty(), "the entry stays dropped");
+    assert!(app.document_state.is_document_dirty(&project_file));
+    let notice = app.document_view.error_notice.as_ref().expect("notice");
+    let said = notice.detail.render_en_us();
+    assert!(said.contains("its folder has no recycle bin"), "{said}");
+    assert!(said.contains("could not be restored ("), "{said}");
+    // The bin holds the folder's deny; its end lets the folder be removed.
+    drop(app);
+}
+
+/// #3960: a refused delete puts a linked project file's bytes back through
+/// the link, which stays a link.
+#[cfg(unix)]
+#[test]
+fn a_refused_delete_restores_a_linked_project_file_through_the_link() {
+    let (mut app, tmp, sheet) = app_with_sheet(FakeBin::refusing(BinRefusal::NoBin));
+    let link = save_project(&app);
+    let real = tmp.path().join("shared.snxprj");
+    std::fs::rename(&link, &real).expect("moved");
+    std::os::unix::fs::symlink(&real, &link).expect("linked");
+    let original = std::fs::read(&real).expect("the project");
+
+    delete(&mut app, &sheet);
+
+    assert!(sheet.exists(), "nothing was deleted");
+    let kind = std::fs::symlink_metadata(&link).expect("the link");
+    assert!(kind.file_type().is_symlink(), "the project file is a link");
+    assert_eq!(std::fs::read(&real).expect("the project"), original);
+}
+
+/// A save of the file that began before the delete ends first, so nothing
+/// writes it again after it is gone.
+#[test]
+fn a_delete_waits_for_the_older_save_of_its_file() {
+    let (mut app, _tmp, sheet) = app_with_sheet(FakeBin::default());
+    let project_file = save_project(&app);
+    let _saving = (app.document_state.document_saves).begin_work(sheet.clone());
+
+    delete(&mut app, &sheet);
+    assert!(sheet.exists(), "its save still runs");
+    assert_eq!(
+        parse_project(&project_file).expect("parsed").sheets.len(),
+        1
+    );
+
+    app.document_state.document_saves.finish(&sheet);
+    crate::app::path_ops::settle(&mut app, Message::noop());
+    assert!(!sheet.exists());
+    assert!(
+        parse_project(&project_file)
+            .expect("parsed")
+            .sheets
+            .is_empty()
+    );
+}
+
+/// A project file another program changed is not patched: the delete stops
+/// and their change stays (write-ledger.md, E3).
+#[test]
+fn a_delete_stops_at_a_project_file_changed_outside() {
+    let (mut app, _tmp, sheet) = app_with_sheet(FakeBin::default());
+    let project_file = save_project(&app);
+    let read = ContentHash::of(b"what the app read");
+    app.record_disk_baseline(&project_file, read);
+    let theirs = std::fs::read(&project_file).expect("the project");
+
+    delete(&mut app, &sheet);
+
+    assert!(sheet.exists(), "nothing was deleted");
+    assert_eq!(std::fs::read(&project_file).expect("the project"), theirs);
+    let notice = app.document_view.error_notice.as_ref().expect("notice");
+    let said = notice.detail.render_en_us();
+    assert!(said.contains("another program changed it"), "{said}");
 }
 
 #[test]

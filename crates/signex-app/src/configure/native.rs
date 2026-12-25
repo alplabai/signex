@@ -7,17 +7,24 @@ use std::sync::Arc;
 
 use signex_io::{BindEpoch, Failure, StoreKey};
 use signex_io_native::{
-    Bin as _, NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink,
+    Bin, NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink,
     NativeRoots, NativeVersionHistory, OsBin, ScopedFs,
 };
 
 use super::PortSet;
+#[cfg(any(test, feature = "__internal_tests"))]
 use crate::io_ports::BinRefusal;
+use crate::io_ports::RecycleBin;
 
 /// The native document store, artifact sink, journal sink, journal reader,
 /// version history and root store over one set of held roots.
 pub fn native_ports() -> PortSet {
-    ports_over(Arc::new(ScopedFs::default()))
+    native_ports_binning_into(RecycleBin::default())
+}
+
+/// [`native_ports`] whose deletes go to `bin`.
+pub(crate) fn native_ports_binning_into(bin: RecycleBin) -> PortSet {
+    ports_over(Arc::new(ScopedFs::default()), bin)
 }
 
 /// The folder of the project `named` on a command line, resolved by the
@@ -31,15 +38,18 @@ pub(crate) fn named_project_folder(named: &std::path::Path) -> Result<std::path:
     signex_io_native::named_project_folder(named)
 }
 
-/// Move `path` to the platform's Recycle Bin or Trash (#2652), never a
-/// permanent delete. For the deletes `DocumentStore::remove_entry` does not
-/// serve yet.
-pub(crate) fn move_to_bin(path: &std::path::Path) -> Result<(), BinRefusal> {
-    OsBin.move_to_bin(path).map_err(|failure| match failure {
-        Failure::NoBin => BinRefusal::NoBin,
-        Failure::Io(reason) => BinRefusal::Failed(reason),
-        other => BinRefusal::Failed(format!("{other:?}")),
-    })
+/// The document store's bin (#2652): the platform's, or a test's stand-in.
+impl Bin for RecycleBin {
+    fn move_to_bin(&self, path: &std::path::Path) -> Result<(), Failure> {
+        match self {
+            Self::Native => OsBin.move_to_bin(path),
+            #[cfg(any(test, feature = "__internal_tests"))]
+            Self::Fake(fake) => fake.move_to_bin(path).map_err(|refusal| match refusal {
+                BinRefusal::NoBin => Failure::NoBin,
+                BinRefusal::Failed(reason) => Failure::Io(reason),
+            }),
+        }
+    }
 }
 
 /// [`native_ports`] holding the one folder `root`, bound here before the
@@ -53,13 +63,13 @@ pub(crate) fn move_to_bin(path: &std::path::Path) -> Result<(), BinRefusal> {
 pub(crate) fn native_ports_holding(root: StoreKey) -> Result<(PortSet, BindEpoch), Failure> {
     let held = Arc::new(ScopedFs::default());
     let epoch = held.bind(root).map_err(|refused| refused.failure)?;
-    Ok((ports_over(held), epoch))
+    Ok((ports_over(held, RecycleBin::default()), epoch))
 }
 
-fn ports_over(held: Arc<ScopedFs>) -> PortSet {
+fn ports_over(held: Arc<ScopedFs>, bin: RecycleBin) -> PortSet {
     PortSet::default()
         .with_document_store(Box::new(
-            NativeDocumentStore::new(Arc::clone(&held)).with_bin(Arc::new(OsBin)),
+            NativeDocumentStore::new(Arc::clone(&held)).with_bin(Arc::new(bin)),
         ))
         .with_artifact_sink(Box::new(NativeArtifactSink::new(Arc::clone(&held))))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))

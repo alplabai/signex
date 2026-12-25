@@ -18,7 +18,7 @@
 #   opener ports (#1931), the recycle bin, and the threads the effect runner
 #   starts; a headless run answers or refuses them instead.
 #   Listed file by file: project IO in io_ports is counted (new_file.rs,
-#   #3923; saved_project.rs and capped_read.rs, #3999).
+#   #3923; capped_read.rs, #3999).
 #   headless_tests.rs is #[cfg(test)], so not listed.
 # principle: an adapter is where shell IO lives (ADR-0006 H3, "One IO path").
 crates/signex-app/src/io_ports/clock.rs

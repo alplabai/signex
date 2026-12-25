@@ -345,43 +345,27 @@ fn begin_delete(
     //   2. `.snxlib` directory package → the OS bin, whole.
     //   3. Orphan entry (missing on disk) → no-op; the caller still
     //      prunes the in-memory entry.
-    let shared_libraries = state
-        .tree_path
-        .first()
-        .and_then(|i| app.document_state.projects.get(*i))
-        .map(|p| {
-            p.data
-                .libraries
-                .iter()
-                .filter(|e| e.kind != signex_types::project::LibraryEntryKind::ProjectLocal)
-                .map(|e| p.data.resolve_library_path(e))
-                .collect()
-        })
-        .unwrap_or_default();
+    let Some(loaded) = owning_project(app, state) else {
+        return iced::Task::none();
+    };
+    let (project, project_file) = (loaded.id, loaded.path.clone());
     // The worker also removes the owning project's saved `.snxprj` entry
     // (#1849), a read-modify-write: a project save in flight would land
     // afterwards and put the entry back, so refuse before anything moves.
-    let project_file = state
-        .tree_path
-        .first()
-        .and_then(|i| app.document_state.projects.get(*i))
-        .map(|p| p.path.clone());
-    if let Some(project_file) = &project_file {
-        let busy = app
-            .refuse_start_while_path_op(project_file, "deleted")
-            .err()
-            .map(|e| crate::app::state::untranslated(e.to_string()))
-            .or_else(|| {
-                app.document_state
-                    .document_saves
-                    .is_saving(project_file)
-                    .then(|| signex_i18n::ids::NOTICE_PROJECT_STILL_SAVING.into())
-            });
-        if let Some(refusal) = busy {
-            crate::diagnostics::log_warning(refusal.render_en_us());
-            app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(refusal));
-            return iced::Task::none();
-        }
+    let busy = app
+        .refuse_start_while_path_op(&project_file, "deleted")
+        .err()
+        .map(|e| crate::app::state::untranslated(e.to_string()))
+        .or_else(|| {
+            app.document_state
+                .document_saves
+                .is_saving(&project_file)
+                .then(|| signex_i18n::ids::NOTICE_PROJECT_STILL_SAVING.into())
+        });
+    if let Some(refusal) = busy {
+        crate::diagnostics::log_warning(refusal.render_en_us());
+        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(refusal));
+        return iced::Task::none();
     }
     // A library's delete also clears its known folders: a save of a
     // primitive there must wait, or it is deleted after "saved" or
@@ -390,36 +374,71 @@ fn begin_delete(
     guarded.extend(Signex::library_folder_roots(&state.target_path));
     let id = app.document_state.pending_path_ops.begin_with_dependents(
         PathOpKind::Delete,
-        guarded,
-        project_file.iter().cloned().collect(),
+        guarded.clone(),
+        vec![project_file],
         fold,
     );
     // A background read of the file (project Replace) is out of date.
     app.document_state.note_documents_changed();
-    let job = DeleteJob {
-        bin: app.ui_state.io.bin.clone(),
-        project: project_file.map(|file| (file, fold)),
-        target: state.target_path.clone(),
-        project_root: app.project_root_for_tree_path(&state.tree_path),
-        shared_libraries,
-        saves: app.document_state.document_saves.barrier(),
-    };
-    let placing = app.sheet_users(&state.target_path, None).symbols;
     let request = DeleteRequest {
         id,
-        placing,
+        placing: app.sheet_users(&state.target_path, None).symbols,
         target: state.target_path.clone(),
         display_name: state.display_name.clone(),
         fold,
         dialog: state.clone(),
+        project,
+        asked_by: app.command_subject(),
     };
-    iced::Task::perform(run_blocking(move || job.run()), move |joined| {
+    app.start_once_saved(guarded, move |app| run_delete(app, request))
+}
+
+fn owning_project<'a>(
+    app: &'a Signex,
+    state: &crate::app::RemoveDialogState,
+) -> Option<&'a crate::app::LoadedProject> {
+    let idx = *state.tree_path.first()?;
+    app.document_state.projects.get(idx)
+}
+
+/// The delete's worker, its older saves done.
+fn run_delete(app: &mut Signex, request: DeleteRequest) -> iced::Task<Message> {
+    let started = (app.delete_files(request.project, &request.target, &request.asked_by))
+        .and_then(|files| Ok((files, delete_job(app, &request).ok_or(PROJECT_CLOSED)?)));
+    let (files, job) = match started {
+        Ok(started) => started,
+        Err(why) => {
+            let (io, entry) = (DeleteIo::Failed(why), EntryPatch::NotListed);
+            return handle_path_deleted(app, DeleteDone { request, io, entry });
+        }
+    };
+    iced::Task::perform(run_blocking(move || job.run(&files)), move |joined| {
         let (io, entry) = joined.unwrap_or_else(|e| (DeleteIo::Failed(e), EntryPatch::NotListed));
         Message::Remove(RemoveMsg::Deleted(Box::new(DeleteDone {
             request,
             io,
             entry,
         })))
+    })
+}
+
+const PROJECT_CLOSED: &str = "its project is not open any more";
+
+fn delete_job(app: &Signex, request: &DeleteRequest) -> Option<DeleteJob> {
+    let loaded = app.document_state.project_by_id(request.project)?;
+    let shared_libraries = (loaded.data.libraries.iter())
+        .filter(|e| e.kind != signex_types::project::LibraryEntryKind::ProjectLocal)
+        .map(|e| loaded.data.resolve_library_path(e))
+        .collect();
+    Some(DeleteJob {
+        target: request.target.clone(),
+        is_package: request.dialog.is_directory_package,
+        project_root: loaded.dir().to_path_buf(),
+        shared_libraries,
+        project_file: loaded.path.clone(),
+        fold: request.fold,
+        known: app.document_state.document_saves.baseline(&loaded.path),
+        deadline: Signex::path_op_deadline(),
     })
 }
 
@@ -744,6 +763,19 @@ fn apply_remove(
         return iced::Task::none();
     }
 
+    // A folder that is not bound is refused with its reason, as its saves
+    // are, while the tabs are still open.
+    if is_delete
+        && let Some(project) = owning_project(app, &state).map(|project| project.id)
+        && let Err(refusal) = app.delete_files(project, &state.target_path, &app.command_subject())
+    {
+        crate::diagnostics::log_warning(format!("[delete] refused: {refusal}"));
+        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
+            crate::app::state::untranslated(refusal),
+        ));
+        return iced::Task::none();
+    }
+
     // Close any tab backed by this file before we touch disk or
     // drop it from the project's in-memory list — otherwise the
     // tab would keep referring to a file that no longer exists.
@@ -821,7 +853,7 @@ fn settle_removed_entry(app: &mut Signex, request: &DeleteRequest, entry: EntryP
                     crate::app::state::CommitBytes {
                         bytes,
                         sequence: 0,
-                        asked_by: None,
+                        asked_by: Some(request.asked_by.clone()),
                     },
                 );
             }

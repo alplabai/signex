@@ -9,7 +9,7 @@ use std::path::Path;
 mod delete;
 mod retarget;
 
-pub use delete::DeleteJob;
+pub(crate) use delete::DeleteJob;
 pub(crate) use retarget::{ListedAs, RetargetJob, Retargeted};
 
 /// Runs a blocking job on tokio's blocking pool. A worker that panicked or was
@@ -41,10 +41,6 @@ pub(crate) fn same_path(a: &Path, b: &Path) -> bool {
             (Ok(a), Ok(b)) if a == b
         )
 }
-
-#[cfg(test)]
-#[path = "path_op_jobs_tests.rs"]
-mod path_op_jobs_tests;
 
 #[cfg(test)]
 mod write_new_tests {

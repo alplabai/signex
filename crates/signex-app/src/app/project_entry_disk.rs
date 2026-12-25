@@ -116,19 +116,6 @@ pub(crate) fn remove_entries(
     changed
 }
 
-/// Remove the entries for `target` from the saved project, leaving everything
-/// else as the user last saved it (#1849). Unreadable projects are reported
-/// and never overwritten.
-pub(crate) fn remove_entry(
-    project_file: &Path,
-    target: &Path,
-    fold: CaseFold,
-) -> Result<EntryPatch, ProjectError> {
-    patch_on_disk(project_file, |data, dir| {
-        remove_entries(data, dir, target, fold)
-    })
-}
-
 /// The one place a sheet row is built, shared by the in-memory project and
 /// the saved one. `true` when a row was added.
 pub(crate) fn register_entry(data: &mut ProjectData, filename: &str, fold: CaseFold) -> bool {

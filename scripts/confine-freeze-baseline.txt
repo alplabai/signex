@@ -220,7 +220,6 @@
 #   implementation; it does not reach the frozen copies.
 # principle: counted because the check reads the name; the line goes when the
 #   frozen copies and the guard go, or when this method is renamed.
-1 crates/signex-app/src/io_ports/saved_project.rs
 
 # what: the path-op tests' `SavedProject::write_bytes`, not the measurement
 #   wrapper.
@@ -228,4 +227,3 @@
 #   implementation; it does not reach the frozen copies.
 # principle: counted because the check reads the name; the line goes when the
 #   frozen copies and the guard go, or when this method is renamed.
-1 crates/signex-app/src/app/path_op_jobs_tests.rs

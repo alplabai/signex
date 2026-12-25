@@ -562,6 +562,9 @@ pub struct DeleteRequest {
     /// Sheet symbols that placed the file when the delete began; the ones
     /// that are left pointing at nothing once it is gone.
     pub placing: Vec<PlacingSymbol>,
+    pub project: crate::app::state::ProjectId,
+    /// Who asked for the delete: the project's commit is made as them.
+    pub asked_by: signex_commands::admission::Subject,
 }
 
 /// What the delete worker found or did.

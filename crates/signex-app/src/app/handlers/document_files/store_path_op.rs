@@ -8,12 +8,12 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use signex_commands::admission::Subject;
-use signex_io::{OperationOutcome, RetargetEntry};
+use signex_io::{OperationOutcome, RemoveEntry, RetargetEntry};
 
 use super::save_port::{SavePlace, UnboundSave, admit_save, no_store};
 use super::store_create::{OTHER_ANSWER, StoreFiles};
 use crate::app::Signex;
-use crate::app::core::ports::admission::EffectTarget;
+use crate::app::core::ports::admission::{Admitted, EffectTarget};
 use crate::app::core::ports::effect::{Effect, EffectResult, SAVE_OVERDUE_AFTER};
 use crate::app::root_binding::folder_key;
 use crate::app::state::ProjectId;
@@ -69,6 +69,27 @@ impl Signex {
             .map_err(|refused| refusal_text(file, "renamed back", &refused))
     }
 
+    /// The store's hands of a delete of `target` in `project` asked by
+    /// `asked_by`: its files, and the delete's own grant. `target` may lie
+    /// outside the folder, where the delete itself refuses it.
+    pub(crate) fn delete_files(
+        &self,
+        project: ProjectId,
+        target: &Path,
+        asked_by: &Subject,
+    ) -> Result<DeleteFiles, String> {
+        let open = (self.document_state.project_by_id(project))
+            .ok_or_else(|| anyhow::anyhow!("its project is not open any more"));
+        open.and_then(|open| {
+            let folder = open.dir().to_path_buf();
+            let files = path_op_files(self, project, folder, &open.path, asked_by.clone())?;
+            let grant = (self.document_state.admit_delete(asked_by, project))
+                .map_err(|refused| anyhow::anyhow!("it was not admitted: {refused}"))?;
+            Ok(DeleteFiles { files, grant })
+        })
+        .map_err(|refused| refusal_text(target, "deleted", &refused))
+    }
+
     /// What each open document among `paths` was read from or last saved as.
     /// An operation that finds other content stops (C6).
     pub(crate) fn known_on_disk<'a>(
@@ -122,6 +143,28 @@ fn is_below(file: &Path, folder: &Path) -> bool {
     }
 }
 
+/// What a delete works with: the project's files as any save reads them, and
+/// the grant that alone removes (write-ledger.md, Stage G).
+pub(crate) struct DeleteFiles {
+    pub files: StoreFiles,
+    grant: Admitted,
+}
+
+impl DeleteFiles {
+    /// As [`StoreFiles::retarget`], for a removal.
+    pub(crate) fn remove(&self, plan: RemoveEntry) -> Result<OperationOutcome, String> {
+        let removal = Effect::RemoveEntry(plan);
+        operation_outcome(self.files.ask_with(&self.grant, removal)?)
+    }
+}
+
+fn operation_outcome(answer: EffectResult) -> Result<OperationOutcome, String> {
+    match answer {
+        EffectResult::PathOperation(outcome) => Ok(outcome),
+        _ => Err(OTHER_ANSWER.into()),
+    }
+}
+
 impl StoreFiles {
     /// Whether `file` lies below the folder these files were admitted for.
     pub(crate) fn covers(&self, file: &Path) -> bool {
@@ -131,9 +174,6 @@ impl StoreFiles {
     /// Run `plan` and tell what it did, key by key; `Err` when it was not
     /// issued or the store gave no answer.
     pub(crate) fn retarget(&self, plan: RetargetEntry) -> Result<OperationOutcome, String> {
-        match self.ask(Effect::RetargetEntry(plan))? {
-            EffectResult::PathOperation(outcome) => Ok(outcome),
-            _ => Err(OTHER_ANSWER.into()),
-        }
+        operation_outcome(self.ask(Effect::RetargetEntry(plan))?)
     }
 }

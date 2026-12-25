@@ -265,12 +265,7 @@ impl RetargetJob {
         patch: EntryPatch,
         mut parents: ParentDiskOutcomes,
     ) -> Result<(EntryPatch, ParentDiskOutcomes), RenameIoError> {
-        for flushed in &outcome.durability {
-            crate::diagnostics::log_warning(format!(
-                "{flushed} was updated, but flushing it to disk reported an error; the change is \
-                 kept."
-            ));
-        }
+        warn_unflushed(outcome);
         let (stopped, why) = match &outcome.ended {
             EndReason::Done => {
                 for (kept, why) in &outcome.kept {
@@ -360,6 +355,15 @@ fn moved_back(outcome: &OperationOutcome) -> Result<(), String> {
     match outcome.kept.first() {
         Some((_, why)) => Err(said(why)),
         None => Ok(()),
+    }
+}
+
+/// Say which files landed without being flushed to disk.
+pub(super) fn warn_unflushed(outcome: &OperationOutcome) {
+    for flushed in &outcome.durability {
+        crate::diagnostics::log_warning(format!(
+            "{flushed} was updated, but flushing it to disk reported an error; the change is kept."
+        ));
     }
 }
 
