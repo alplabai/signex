@@ -69,13 +69,12 @@ pub struct Exported {
 }
 
 /// Run `job`, with the power tree its pages need (read on this worker
-/// before), and hand the made file to `write`: the reason text when nothing
-/// was written.
+/// before): what the file holds and its bytes, for the caller to write, or
+/// the reason text when it cannot be made.
 pub fn run(
     job: &ExportJob,
     power: Option<Result<PowerTreeRead, String>>,
-    write: impl FnOnce(&[u8]) -> Result<(), String>,
-) -> Result<Exported, String> {
+) -> Result<(Exported, Vec<u8>), String> {
     let size = std::fs::metadata(&job.diagram)
         .map_err(|e| e.to_string())?
         .len();
@@ -125,8 +124,7 @@ pub fn run(
             )
         }
     };
-    write(&bytes)?;
-    Ok(Exported {
+    let made = Exported {
         blocks: diagram.blocks.len(),
         connections: diagram.connections.len(),
         groups: diagram.groups.len(),
@@ -136,5 +134,6 @@ pub fn run(
         uncovered_chars,
         read_only: read.is_read_only(),
         page_count,
-    })
+    };
+    Ok((made, bytes))
 }

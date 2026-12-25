@@ -207,9 +207,8 @@ impl Signex {
         let work = job.clone();
         Task::perform(
             crate::app::path_op_jobs::run_blocking(move || {
-                job::run(&work, power.map(|read| read()), |bytes| {
-                    landing.write(&work.path, bytes)
-                })
+                job::run(&work, power.map(|read| read()))
+                    .and_then(|(done, file)| landing.write(&work.path, &file).map(|()| done))
             }),
             move |result| {
                 Message::from(BlockDiagramExportMsg::Written(Box::new(ExportWritten {

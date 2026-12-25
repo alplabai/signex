@@ -14,6 +14,8 @@ use crate::app::command_export::{CommandRoute, write_admitted};
 use crate::app::contracts::ExportWriteOutcome;
 use crate::app::picked_file::PickedFile;
 use crate::app::state::ErrorNotice;
+use crate::app::state::untrusted_file::UntrustedRead;
+use crate::io_ports::{LocalRegularFiles, RegularFileRead};
 use signex_i18n::Translatable;
 
 /// How a command's export may land (#2470): with `confine` (an agent's
@@ -111,7 +113,8 @@ impl CommandTarget {
                 let rule = WriteRule { confine, replace };
                 crate::app::notebook_project::confined_write(rule.confine.as_deref(), &path)?;
                 // A folder, a device or a pipe is never replaced (#3250).
-                if std::fs::metadata(&path).is_ok_and(|meta| !meta.is_file()) {
+                let disk: &dyn RegularFileRead = &LocalRegularFiles;
+                if let Err(UntrustedRead::NotARegularFile) = disk.read_head(&path, 0) {
                     return Err(Translatable::new(
                         signex_i18n::ids::NOTEBOOK_TAB_CMD_TARGET_NOT_FILE,
                     )
