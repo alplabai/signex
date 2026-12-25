@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::{OpenDocumentKind, not_saved_automatically, not_saved_by_path};
+use super::{OpenDocumentKind, RecoveryCopies, not_saved_automatically, not_saved_by_path};
 use crate::app::document::UnsavedDocuments;
 use crate::app::handlers::document_files::save_sheet_and_project;
 use crate::app::state::DocumentState;
@@ -100,5 +100,35 @@ impl OpenDocumentKind for RowKind {
     /// (`close_component_preview`).
     fn discard(&self, _app: &mut Signex, _path: &Path) -> Task<Message> {
         Task::none()
+    }
+
+    fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
+        Some(&RowKind)
+    }
+}
+
+/// A row's copy is keyed by the made-up path of its tab.
+impl RecoveryCopies for RowKind {
+    fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        (app.document_state.row_drafts.keys())
+            .map(EditorAddress::synthetic_tab_path)
+            .collect()
+    }
+
+    /// A row with only half-typed text has nothing a copy could hold.
+    fn due_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        (app.document_state.row_drafts.iter())
+            .filter(|(_, draft)| draft.dirty || draft.saving_row.is_some())
+            .map(|(address, _)| address.synthetic_tab_path())
+            .collect()
+    }
+
+    fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
+        app.is_dirty_row(path)
+    }
+
+    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
+        let bytes = app.row_autosave_bytes(path)?;
+        app.autosave_bytes_task(dir, path, bytes)
     }
 }

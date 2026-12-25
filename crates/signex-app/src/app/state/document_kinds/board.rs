@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::{OpenDocumentKind, not_saved_by_path};
+use super::{OpenDocumentKind, RecoveryCopies, not_saved_by_path};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::save_sheet_and_project;
 use crate::app::state::DocumentState;
@@ -99,5 +99,27 @@ impl OpenDocumentKind for BoardKind {
     /// stays until its project closes its tab.
     fn discard(&self, _app: &mut Signex, _path: &Path) -> Task<Message> {
         Task::none()
+    }
+
+    fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
+        Some(&BoardKind)
+    }
+}
+
+impl RecoveryCopies for BoardKind {
+    fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        app.open_pcb_paths()
+    }
+
+    fn due_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        app.dirty_pcb_paths()
+    }
+
+    fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
+        app.is_dirty_pcb(path)
+    }
+
+    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
+        app.autosave_pcb_snapshot_task(dir, path)
     }
 }

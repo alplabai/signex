@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::OpenDocumentKind;
+use super::{OpenDocumentKind, RecoveryCopies};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::refuse_tab_save;
 use crate::app::state::DocumentState;
@@ -93,6 +93,32 @@ impl OpenDocumentKind for SymbolKind {
         app.document_state.symbol_editors.remove(path);
         close_draft_tab(app, path, |tab| matches!(tab, TabKind::SymbolEditor(_)))
     }
+
+    fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
+        Some(&SymbolKind)
+    }
+}
+
+impl RecoveryCopies for SymbolKind {
+    fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        app.document_state.symbol_editors.keys().cloned().collect()
+    }
+
+    /// Not a draft whose save is in flight: its bytes are being written.
+    fn due_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        (app.document_state.symbol_editors.iter())
+            .filter(|(_, editor)| editor.is_dirty())
+            .map(|(path, _)| path.clone())
+            .collect()
+    }
+
+    fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
+        app.document_state.symbol_editors.contains_key(path) && app.is_dirty_primitive_editor(path)
+    }
+
+    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
+        app.autosave_primitive_snapshot_task(dir, path)
+    }
 }
 
 impl OpenDocumentKind for FootprintKind {
@@ -167,6 +193,35 @@ impl OpenDocumentKind for FootprintKind {
         app.keep_owed_cascade(path);
         app.document_state.footprint_editors.remove(path);
         close_draft_tab(app, path, |tab| matches!(tab, TabKind::FootprintEditor(_)))
+    }
+
+    fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
+        Some(&FootprintKind)
+    }
+}
+
+impl RecoveryCopies for FootprintKind {
+    fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        (app.document_state.footprint_editors.keys())
+            .cloned()
+            .collect()
+    }
+
+    /// Not a draft whose save is in flight: its bytes are being written.
+    fn due_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        (app.document_state.footprint_editors.iter())
+            .filter(|(_, editor)| editor.is_dirty())
+            .map(|(path, _)| path.clone())
+            .collect()
+    }
+
+    fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
+        app.document_state.footprint_editors.contains_key(path)
+            && app.is_dirty_primitive_editor(path)
+    }
+
+    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
+        app.autosave_primitive_snapshot_task(dir, path)
     }
 }
 

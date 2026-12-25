@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::{OpenDocumentKind, not_saved_by_path};
+use super::{OpenDocumentKind, RecoveryCopies, not_saved_by_path};
 use crate::app::document::UnsavedDocuments;
 use crate::app::handlers::document_files::save_sheet_and_project;
 use crate::app::notebook_generate::ReportTabMsg;
@@ -94,6 +94,11 @@ impl OpenDocumentKind for NotebookKind {
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
         app.discard_notebook_at(path)
     }
+
+    /// None today: a crash loses the unsaved text.
+    fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
+        None
+    }
 }
 
 impl OpenDocumentKind for DesignReportKind {
@@ -175,5 +180,10 @@ impl OpenDocumentKind for DesignReportKind {
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
         app.discard_generated_report_at(path);
         Task::none()
+    }
+
+    /// None: a report is generated again.
+    fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
+        None
     }
 }

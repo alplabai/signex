@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::OpenDocumentKind;
+use super::{OpenDocumentKind, RecoveryCopies};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{refuse_tab_save, save_sheet_and_project};
 use crate::app::state::DocumentState;
@@ -101,5 +101,36 @@ impl OpenDocumentKind for ProjectKind {
     /// Nothing: the project's own close unloads it.
     fn discard(&self, _app: &mut Signex, _path: &Path) -> Task<Message> {
         Task::none()
+    }
+
+    fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
+        Some(&ProjectKind)
+    }
+}
+
+impl RecoveryCopies for ProjectKind {
+    fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        (app.document_state.projects.iter())
+            .map(|project| project.path.clone())
+            .collect()
+    }
+
+    /// Not a read-only project (newer minor): it cannot be encoded, and its
+    /// banner already says so; autosave stays quiet (#2904).
+    fn due_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        (app.document_state.projects.iter())
+            .filter(|project| app.is_dirty_project(&project.path))
+            .filter(|project| !project.data.is_from_newer_minor())
+            .map(|project| project.path.clone())
+            .collect()
+    }
+
+    fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
+        app.is_dirty_project(path)
+    }
+
+    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
+        let bytes = app.project_autosave_bytes(path)?;
+        app.autosave_bytes_task(dir, path, bytes)
     }
 }

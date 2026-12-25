@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::OpenDocumentKind;
+use super::{OpenDocumentKind, RecoveryCopies};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::refuse_tab_save;
 use crate::app::state::DocumentState;
@@ -95,5 +95,10 @@ impl OpenDocumentKind for BlockDiagramKind {
     /// Nothing today: only the dirty mark goes, the editor stays held.
     fn discard(&self, _app: &mut Signex, _path: &Path) -> Task<Message> {
         Task::none()
+    }
+
+    /// None: nothing writes or reads a copy of a diagram.
+    fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
+        None
     }
 }

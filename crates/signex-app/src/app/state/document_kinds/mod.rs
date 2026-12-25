@@ -94,6 +94,28 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// Discard All dropped the save records, the engine and the dirty mark
     /// of `path`: drop what this kind still holds there.
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message>;
+
+    /// The recovery copies autosave keeps of this kind; `None` for a kind
+    /// that keeps none, whose unsaved work a crash loses.
+    fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies>;
+}
+
+/// Autosave's side of a kind that keeps recovery copies.
+pub(crate) trait RecoveryCopies: Sync {
+    /// The paths of every held document, open or parked: an earlier run's
+    /// copy of any of them stays on offer.
+    fn held_paths(&self, app: &Signex) -> Vec<PathBuf>;
+
+    /// The documents a tick writes a copy of.
+    fn due_paths(&self, app: &Signex) -> Vec<PathBuf>;
+
+    /// Does the document at `path` hold edits a copy protects? A copy of
+    /// any other document is removed.
+    fn holds_edits(&self, app: &Signex, path: &Path) -> bool;
+
+    /// Start the write of `path`'s copy under `dir`. `None` when the copy
+    /// there is up to date, or nothing can be encoded.
+    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>>;
 }
 
 /// The registry: one line per kind.
@@ -156,6 +178,13 @@ pub(crate) fn document_kind_at(app: &Signex, path: &Path) -> Option<&'static dyn
 /// Gerber Viewer, which show no document.
 pub(crate) fn document_kind_shown(tab: &TabKind) -> Option<&'static dyn OpenDocumentKind> {
     document_kinds().into_iter().find(|kind| kind.shows(tab))
+}
+
+/// The kinds that keep recovery copies, in the order a tick writes them.
+pub(crate) fn recovery_kinds() -> impl Iterator<Item = &'static dyn RecoveryCopies> {
+    document_kinds()
+        .into_iter()
+        .filter_map(|kind| kind.recovery_copies())
 }
 
 /// Save All's refusal of a file it cannot write.

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::OpenDocumentKind;
+use super::{OpenDocumentKind, RecoveryCopies};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{begin_sheet_path_save, save_sheet_and_project};
 use crate::app::state::DocumentState;
@@ -86,5 +86,30 @@ impl OpenDocumentKind for SheetKind {
     fn discard(&self, app: &mut Signex, _path: &Path) -> Task<Message> {
         app.drop_drafts_of_closed_sheets();
         Task::none()
+    }
+
+    fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
+        Some(&SheetKind)
+    }
+}
+
+impl RecoveryCopies for SheetKind {
+    fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        app.document_state.engines.keys().cloned().collect()
+    }
+
+    fn due_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        (app.document_state.engines.keys())
+            .filter(|path| self.holds_edits(app, path))
+            .cloned()
+            .collect()
+    }
+
+    fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
+        app.document_state.engines.contains_key(path) && app.document_state.is_document_dirty(path)
+    }
+
+    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
+        app.autosave_snapshot_task(dir, path)
     }
 }

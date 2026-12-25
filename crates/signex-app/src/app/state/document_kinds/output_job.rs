@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::OpenDocumentKind;
+use super::{OpenDocumentKind, RecoveryCopies};
 use crate::app::document::UnsavedDocuments;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -85,5 +85,10 @@ impl OpenDocumentKind for OutputJobKind {
     fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
         app.discard_parked_output_job(path);
         Task::none()
+    }
+
+    /// None today: a crash loses the unsaved draft.
+    fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
+        None
     }
 }
