@@ -105,16 +105,19 @@ fn a_quit_waits_for_the_bind_and_commits_the_save() {
     let mut s = scene();
     s.app.agent.quit_journal_wait = LONG;
     save_and_wait(&mut s.app, s.dir.path());
-    let started = Instant::now();
 
     let quit = s.app.wait_for_journal_then(Task::none());
-    let quit = std::thread::spawn(move || TaskDriver::new().outputs(quit).map(|_| ()));
+    let (ended, end) = std::sync::mpsc::channel();
+    let quit = std::thread::spawn(move || {
+        let ran = TaskDriver::new().outputs(quit).map(|_| ());
+        ended.send(ran).expect("the test listens");
+    });
+    assert!(end.recv_timeout(SHORT).is_err(), "it waits for the bind");
     settle(&mut s.app, s.bind);
-    quit.join()
-        .expect("the quit ran")
-        .expect("the quit settled");
+    let ran = end.recv_timeout(LONG / 2).expect("the answer ends it");
 
-    assert!(started.elapsed() < LONG, "the answer ended the wait");
+    ran.expect("the quit settled");
+    quit.join().expect("the quit ran");
     assert_eq!(messages(s.dir.path()), ["Save A"]);
 }
 
