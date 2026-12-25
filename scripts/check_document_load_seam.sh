@@ -15,6 +15,13 @@
 #             or swapping one name for another needs a visible edit here. A
 #             listed wrapper that no longer calls the core half directly fails
 #             until its line is removed and both values are lowered with it.
+#   handler   One registered handler (ADR-0006 command inventory, question 14)
+#             may call one core operation: HANDLER calls HANDLER_OP, and that
+#             is the only pair. The handler may use no other function of the
+#             module, nobody else (a listed wrapper included) may use the
+#             operation, and a registration whose handler or operation is gone
+#             fails. Proposed, pending the approval of both maintainers
+#             (docs/DECISIONS.md, 2026-12-26).
 #   gui_names The module names no GUI state, not the diagnostics log (nor
 #             `projector`, `log_notice` or `tracing`), not `catch_unwind`, and
 #             none of the helpers that log directly (`log_sheet_repairs`,
@@ -55,8 +62,12 @@ set -euo pipefail
 
 # The size of scripts/document-load-wrappers.txt and the `cksum` of its sorted
 # entries (#2704). Lower both when a wrapper goes; never raise or swap.
-MAX_WRAPPERS="${DOCUMENT_LOAD_SEAM_MAX:-7}"
-WRAPPERS_CKSUM="${DOCUMENT_LOAD_SEAM_CKSUM:-2404267466}"
+MAX_WRAPPERS="${DOCUMENT_LOAD_SEAM_MAX:-6}"
+WRAPPERS_CKSUM="${DOCUMENT_LOAD_SEAM_CKSUM:-1947737785}"
+# The registered handler, `<file under app/> <fn>`, and its one operation. An
+# empty HANDLER registers none (the controls).
+HANDLER="${DOCUMENT_LOAD_SEAM_HANDLER-handlers/document_files/reload_sheet.rs land_reloaded_sheet}"
+HANDLER_OP="replace_reloaded_sheet"
 
 ROOT="${DOCUMENT_LOAD_SEAM_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 RULES="$(cd "$(dirname "$0")" && pwd)/document-load-seam.yml"
@@ -130,9 +141,13 @@ $NOT_IN_TEST" "$CORE")"; then
   echo "Load seam guard: FAIL — ast-grep could not list $CORE's functions."
   exit 2
 fi
-names="$(jq -r "$PRODUCTION | .text | $FN_NAME" <<<"$decls" | sort -u | paste -sd '|' -)"
+visible="$(jq -r "$PRODUCTION | .text | $FN_NAME" <<<"$decls" | sort -u)"
 
-if [[ -n "$names" ]]; then
+# check_callers <core fn names, |-separated> <entries `<file> <fn>`>: sets
+# `outside` (the uses outside those functions) and `stale` (the entries that
+# use none of the names).
+check_callers() {
+  local names="$1" listed="$2" USE uses callers allowed live
   USE="any:
       - {kind: call_expression, has: {field: function, regex: '(^|[.:])($names)\$'}}
       - {kind: identifier, regex: '^($names)\$'}"
@@ -153,7 +168,7 @@ rule:
     echo "Load seam guard: FAIL — ast-grep could not scan the calls."
     exit 2
   fi
-  # Listed wrappers as {file, name, start, end} line ranges.
+  # The entries as {file, name, start, end} line ranges.
   allowed="$(jq -c --arg app "$APP/" --arg listed "$listed" "[$PRODUCTION
     | {file: (.file | ltrimstr(\$app)), name: (.text | $FN_NAME),
        start: (.range.start.line + 1), end: (.range.end.line + 1)}
@@ -163,14 +178,35 @@ rule:
     | (.file | ltrimstr(\$app)) as \$f | (.range.start.line + 1) as \$l
     | select([\$allowed[] | select(.file == \$f and .start <= \$l and \$l <= .end)] | length == 0)
     | \"\(.file):\(\$l): \(.text | split(\"\n\")[0])\"" <<<"$uses" | sort -u)"
+  live="$(jq -r '.[] | "\(.file) \(.name)"' <<<"$allowed" | sort -u)"
+  stale="$(comm -23 <(printf '%s\n' "$listed") <(printf '%s\n' "$live") | sed '/^$/d')"
+}
+
+op=""
+if [[ -n "$HANDLER" ]]; then
+  op="$HANDLER_OP"
+  check_callers "$op" "$HANDLER"
+  if [[ -n "$outside" ]]; then
+    echo "Load seam guard: FAIL — $op is called outside its registered handler ($HANDLER):"
+    printf '%s\n' "$outside" | awk '{ print "  " $0 }'
+    echo "  Call the handler instead; it runs the GUI steps around the operation."
+    fail=1
+  fi
+  if [[ -n "$stale" ]] || ! grep -qx "$op" <<<"$visible"; then
+    echo "Load seam guard: FAIL — the registered handler ($HANDLER) no longer calls $op of $CORE; remove HANDLER from $0."
+    fail=1
+  fi
+fi
+
+names="$({ grep -vx "$op" <<<"$visible" || true; } | paste -sd '|' -)"
+if [[ -n "$names" ]]; then
+  check_callers "$names" "$listed"
   if [[ -n "$outside" ]]; then
     echo "Load seam guard: FAIL — the core half of the load path is called outside its wrappers (#2704):"
     printf '%s\n' "$outside" | awk '{ print "  " $0 }'
     echo "  Call a listed wrapper (open_schematic_tab, apply_loaded_schematic, ...) instead."
     fail=1
   fi
-  live="$(jq -r '.[] | "\(.file) \(.name)"' <<<"$allowed" | sort -u)"
-  stale="$(comm -23 <(printf '%s\n' "$listed") <(printf '%s\n' "$live") | sed '/^$/d')"
   if [[ -n "$stale" ]]; then
     echo "Load seam guard: FAIL — listed wrappers no longer call the core half; remove their lines from $LIST:"
     printf '%s\n' "$stale" | awk '{ print "  " $0 }'
@@ -228,4 +264,4 @@ fi
 if (( fail )); then
   exit 1
 fi
-echo "Load seam guard: OK — the core half is called only by the $count listed wrappers (#2704); no GUI names, traits, macro_rules! or closures in $CORE; engines dropped only in the Err arm and the sync fallback."
+echo "Load seam guard: OK — the core half is called only by the $count listed wrappers (#2704) and the registered handler; no GUI names, traits, macro_rules! or closures in $CORE; engines dropped only in the Err arm and the sync fallback."

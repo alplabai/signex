@@ -134,7 +134,8 @@ fn a_restore_of_the_active_sheet_installs_it_clean_and_drops_the_selection_in_ev
     app.interaction_state.active_canvas_mut().selected = selection(picked);
 
     let idx = app.document_state.active_tab;
-    app.install_reloaded_schematic(idx, &path, sheet("A3"), false, None);
+    let restored = crate::app::restore_job::RestoreJobDocument::Schematic(Box::new(sheet("A3")));
+    let _ = app.apply_reloaded(idx, Ok(restored), None);
 
     let engine = &app.document_state.engines[&path];
     assert_eq!(engine.document().paper_size, "A3", "installed");
@@ -279,7 +280,7 @@ fn a_failed_active_install_lists_its_notice() {
 
 /// T8, #2723: a sheet not in view whose engine fails to start lists its
 /// notice once. `Engine::new_with_path` cannot fail today, so the test runs
-/// the core call and projection of `install_schematic_at` with a failure.
+/// the core call and projection of an install behind a tab with a failure.
 #[test]
 fn a_failed_install_behind_a_tab_lists_its_notice_once() {
     let (mut app, _a) = opened("t8behind.snxsch", sheet("A4"));

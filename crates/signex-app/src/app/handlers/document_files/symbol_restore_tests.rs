@@ -54,12 +54,9 @@ fn a_history_restore_makes_the_delete_warning_stale() {
     let (mut app, path, file) = app_with_warning();
     assert!(warning_is_current(&app, &path));
 
-    let _ = app.apply_reloaded_reporting(
-        0,
-        Ok(RestoreJobDocument::Symbol(Box::new(file))),
-        None,
-        false,
-    );
+    let read = app.disk_read_of(&path);
+    let restored = Ok(RestoreJobDocument::Symbol(Box::new(file)));
+    let _ = app.apply_reloaded_reporting(0, restored, read);
 
     assert!(!warning_is_current(&app, &path));
 }

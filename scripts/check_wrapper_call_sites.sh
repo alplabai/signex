@@ -12,11 +12,11 @@
 #     wrappers of scripts/document-load-wrappers.txt that end in slice 6
 #     (`apply_loaded_schematic`, `attach_parked_schematic_tab`,
 #     `sync_visible_document_from_active_tab`, `clear_schematic_ui_state`);
-#   - the 5b/5c count, scripts/wrapper-call-sites-io-baseline.txt: the three
-#     load wrappers that end in slices 5b and 5c (`open_schematic_tab` and its
-#     behind form, `restore_loaded`, `install_reloaded_schematic`). Their own
-#     slices remove them. The file only bounds them until then; it is a visible
-#     number of its own and is not part of the slice 6 count.
+#   - the 5b/5c count, scripts/wrapper-call-sites-io-baseline.txt: the two load
+#     wrappers left that end in slice 5b (`open_schematic_tab` and its behind
+#     form, `restore_loaded`; slice 5c removed `install_reloaded_schematic`).
+#     That slice removes them. The file only bounds them until then; it is a
+#     visible number of its own and is not part of the slice 6 count.
 # In both, a call of a public form or forwarding method counts toward the
 # wrapper it ends in (`apply_engine_command` toward
 # `apply_engine_command_recording`, `attach_parked_schematic_tab_behind` toward
@@ -31,7 +31,7 @@
 # the name and `(`, a string that holds a call, and a call chained on another
 # call change no count. The module of a `#[cfg(test)] mod name;` is read the
 # same way. A call inside the body of one of
-# the 28 functions of the inventory (the wrappers, their forms and the 5b/5c
+# the 27 functions left of the inventory (the wrappers, their forms and the 5b
 # load wrappers), or of `apply_engine_commands_noticing` (the batch form of
 # `apply_engine_command_noticing`; no function of that name exists yet, so it
 # counts 0), is delegation inside the set and is not counted.
@@ -102,11 +102,10 @@ apply_loaded_schematic:apply_loaded_schematic
 attach_parked_schematic_tab:attach_parked_schematic_tab,attach_parked_schematic_tab_behind
 sync_visible_document_from_active_tab:sync_visible_document_from_active_tab
 clear_schematic_ui_state:clear_schematic_ui_state"
-# The load wrappers that end in 5b / 5c: counted apart, never added to FORMS'.
+# The load wrappers that end in 5b: counted apart, never added to FORMS'.
 IO_FORMS="
 open_schematic_tab:open_schematic_tab,open_schematic_tab_behind
-restore_loaded:restore_loaded
-install_reloaded_schematic:install_reloaded_schematic"
+restore_loaded:restore_loaded"
 TEST_FILE='(^|/)tests(_[A-Za-z0-9_]+)?\.rs$|_tests\.rs$|(^|/|_)tests/'
 
 WRAPPERS="$(awk -F: 'NF { print $1 }' <<<"$FORMS" | paste -sd ' ' -)"

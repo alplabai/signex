@@ -97,9 +97,8 @@ impl Paused {
         let idx = tabs.iter().position(|tab| tab.path == path).expect("tab");
         let sheet = self.app.document_state.engines[path].document().clone();
         let document = RestoreJobDocument::Schematic(Box::new(sheet));
-        let _ = self
-            .app
-            .apply_reloaded_reporting(idx, Ok(document), None, false);
+        let read = self.app.disk_read_of(path);
+        let _ = self.app.apply_reloaded_reporting(idx, Ok(document), read);
     }
 
     fn switch_branch(&mut self, root: &Path) {
@@ -148,9 +147,8 @@ fn a_failed_reload_of_the_paused_sheet_ends_the_pause() {
             why: "unreadable".into(),
             unreadable: true,
         };
-        let _ = paused
-            .app
-            .apply_reloaded_reporting(idx, Err(failure), None, false);
+        let read = paused.app.disk_read_of(&sheet);
+        let _ = paused.app.apply_reloaded_reporting(idx, Err(failure), read);
         paused.assert_ended("failed reload");
     });
 }
@@ -168,7 +166,7 @@ fn a_reload_of_another_sheet_keeps_the_pause() {
 fn a_reload_of_the_board_main_shows_keeps_a_windows_pause() {
     let mut paused = Paused::new(true);
     let path = PathBuf::from("board.snxpcb");
-    paused.app.open_pcb_tab(path, "board".into(), board());
+    (paused.app).open_pcb_tab(path.clone(), "board".into(), board());
     // Main moving to the board ended that pause: take a new one over it.
     let _ = paused.app.update(Message::Tool(ToolMessage::SelectTool(
         Tool::LinearDimension,
@@ -177,18 +175,16 @@ fn a_reload_of_the_board_main_shows_keeps_a_windows_pause() {
 
     let idx = paused.app.document_state.active_tab;
     let document = RestoreJobDocument::Pcb(Box::new(board()));
-    let _ = paused
-        .app
-        .apply_reloaded_reporting(idx, Ok(document), None, false);
+    let read = paused.app.disk_read_of(&path);
+    let _ = paused.app.apply_reloaded_reporting(idx, Ok(document), read);
     paused.assert_still_paused("reload of main's board");
 
     let failure = RestoreFailure::NotReloaded {
         why: "unreadable".into(),
         unreadable: true,
     };
-    let _ = paused
-        .app
-        .apply_reloaded_reporting(idx, Err(failure), None, false);
+    let read = paused.app.disk_read_of(&path);
+    let _ = paused.app.apply_reloaded_reporting(idx, Err(failure), read);
     paused.assert_still_paused("failed reload of main's board");
 }
 
@@ -307,7 +303,8 @@ fn a_reload_keeps_the_typed_form_of_a_paused_label() {
     let sheet = SchematicSheet::default();
     let idx = app.document_state.active_tab;
     let document = RestoreJobDocument::Schematic(Box::new(sheet));
-    let _ = app.apply_reloaded_reporting(idx, Ok(document), None, false);
+    let read = app.disk_read_of(&paths[0]);
+    let _ = app.apply_reloaded_reporting(idx, Ok(document), read);
 
     assert!(!app.interaction_state.canvas.placement_paused);
     assert!(app.interaction_state.placement_pause.is_none());

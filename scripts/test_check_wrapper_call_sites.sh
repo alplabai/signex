@@ -15,7 +15,7 @@ trap 'rm -rf "$TMP"' EXIT
 failures=0
 SRC="crates/signex-app/src/app"
 WRAPPERS="apply_engine_commands_reporting apply_engine_command_recording finish_schematic_mutation apply_engine_step mark_active_document_dirty execute_on_sheet step_sheet_on after_sheet_change refuse_if_read_only_at apply_loaded_schematic attach_parked_schematic_tab sync_visible_document_from_active_tab clear_schematic_ui_state"
-IO_WRAPPERS="open_schematic_tab restore_loaded install_reloaded_schematic"
+IO_WRAPPERS="open_schematic_tab restore_loaded"
 
 # baseline [<wrapper>=<count>..]: every wrapper at 0 but those named.
 baseline() {
@@ -101,9 +101,9 @@ run_case inside_set_noticing_forms 0 "$BASE" gateway.rs "impl Signex {
 }"
 # The 5b/5c load wrappers: bounded by their own baseline, apart from the
 # slice 6 total (one counted call there, three here).
-IO_CALLS='app.open_schematic_tab(p, t, s); app.open_schematic_tab_behind(p, t, s); app.restore_loaded(l); app.install_reloaded_schematic(i, p, s, c, b);'
-IO_TEXT="$(io_baseline open_schematic_tab=2 restore_loaded=1 install_reloaded_schematic=1)" \
-  run_case io_wrappers_apart 0 "$BASE" two.rs "$(in_fn "$IO_CALLS")" "not in that total: 4, match"
+IO_CALLS='app.open_schematic_tab(p, t, s); app.open_schematic_tab_behind(p, t, s); app.restore_loaded(l);'
+IO_TEXT="$(io_baseline open_schematic_tab=2 restore_loaded=1)" \
+  run_case io_wrappers_apart 0 "$BASE" two.rs "$(in_fn "$IO_CALLS")" "not in that total: 3, match"
 IO_TEXT="$(io_baseline restore_loaded=1)" \
   run_case io_not_in_total 0 "$BASE" two.rs "$(in_fn 'app.restore_loaded(l);')" "OK — 1 call sites, counts match"
 run_case io_new_call 1 "$BASE" two.rs "$(in_fn 'app.open_schematic_tab(p, t, s);')" "open_schematic_tab has 1 call sites, above its baseline 0"

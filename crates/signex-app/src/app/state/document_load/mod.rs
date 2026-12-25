@@ -5,11 +5,14 @@
 //! result through `app::projector`.
 //!
 //! Only the load wrappers in `scripts/document-load-wrappers.txt` call in
-//! here (#2704); `scripts/check_document_load_seam.sh` keeps it that way and
-//! keeps this module off the GUI's state and the diagnostics log.
+//! here (#2704), and the one registered handler, `land_reloaded_sheet`,
+//! which calls `replace_reloaded_sheet` and nothing else;
+//! `scripts/check_document_load_seam.sh` keeps it that way and keeps this
+//! module off the GUI's state and the diagnostics log.
 
 mod install;
 mod open;
+mod reload;
 mod restore;
 #[cfg(test)]
 mod tests;
@@ -18,6 +21,8 @@ use std::path::PathBuf;
 
 use super::DocumentState;
 use crate::app::core::event::Notice;
+
+pub(crate) use reload::ReloadInput;
 
 impl DocumentState {
     /// The active tab's path. Private: the module's own reads only, so it

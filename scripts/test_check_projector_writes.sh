@@ -187,7 +187,7 @@ run_case mark_as_value fail panel.rs "$(in_fn 'opt.map(Engine::mark_saved);')"
 run_case mark_import fail panel.rs 'use crate::app::state::DocumentState::mark_document_dirty;'
 run_case mark_in_macro fail panel.rs "$(in_fn 'dbg!(self.document_state.insert_engine(p, e));')"
 # (d) Wrappers: load, delegating, and the edit-tail list file's names.
-for w in open_schematic_tab install_reloaded_schematic restore_loaded apply_loaded_schematic \
+for w in open_schematic_tab restore_loaded apply_loaded_schematic \
   attach_parked_schematic_tab sync_visible_document_from_active_tab clear_schematic_ui_state \
   apply_engine_command apply_engine_command_checked apply_engine_command_reporting \
   apply_engine_command_unrecorded apply_engine_commands apply_engine_commands_checked \
@@ -199,6 +199,7 @@ run_case wrapper_as_value fail board_view.rs "$(in_fn 'let f = Signex::apply_eng
 # load_gateway functions that write core state (not load wrappers).
 run_case core_writing_apply_loaded_pcb_document fail board_view.rs "$(in_fn 'self.apply_loaded_pcb_document(true, true);')"
 run_case core_writing_apply_loaded_empty_document fail board_view.rs "$(in_fn 'self.apply_loaded_empty_document(false);')"
+run_case core_writing_land_reloaded_sheet fail board_view.rs "$(in_fn 'land_reloaded_sheet(self, p, s, r);')"
 run_case wrapper_suffix pass board_view.rs "$(in_fn 'self.reapply_engine_undo_marker();')"
 
 # A tree without the projector or the wrapper list is an error, never a pass.
