@@ -199,6 +199,8 @@ fn a_dry_run_lists_what_its_route_would_make_and_changes_nothing() {
     assert!(short, "the short the route would make: {answer}");
     let after = app.document_state.pcb_board(&path).unwrap();
     assert_eq!(after.segments, before.segments, "nothing landed");
+    // #4139: the board it would leave is no edit's board before.
+    assert!(app.document_state.edit_checks.of(&path).is_empty());
 }
 
 #[test]
@@ -424,11 +426,13 @@ fn a_route_is_answered_once_its_check_lands_off_the_ui_thread() {
 #[test]
 fn the_check_counter_counts_a_run_on_its_own_thread() {
     let board = crossing_board();
+    let mut before = board.clone();
+    before.segments[0].width *= 2.0;
     let rules = DrcRules::for_board(&board, &[]).expect("rules");
     let copper = BTreeSet::from([Uuid::from_u128(21).to_string()]);
     let runs = copper_findings::report_runs();
     let path = Path::new("/b/board.snxpcb");
-    let found = copper_findings::findings_on(path, &rules, Some(&board), &board, &copper);
+    let found = copper_findings::findings_on(path, &rules, Some(&before), &board, &copper);
     assert!(found.is_ok(), "{found:?}");
     assert_eq!(copper_findings::report_runs(), runs + 2);
 }

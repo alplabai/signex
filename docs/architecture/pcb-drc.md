@@ -361,11 +361,97 @@ invalid rule (#2335), so one track never gives two findings of one rule.
 
 ## How it stays fast
 
-Candidate pairs come from the `BoardIndex` R-tree: one bounding-box query per
-item, grown by the largest rule, then the exact test on the pairs it returns.
+Candidate pairs come from an R-tree over the checked copper itself
+(`pcb_geom::PieceIndex`): one bounding-box query per piece, grown by the
+largest rule, then the exact test on the pairs it returns. Before #4139 they
+came from `BoardIndex`, which holds what can be picked: a via or pad with
+per-layer sizes is in it by its base size only, so two vias whose inner rings
+are wider than that base could be too near and not be found.
 `crates/signex-drc/tests/drc_corpus.rs` times a 10,000-track board in both a
 clean and a 29,502-violation run and asserts a loose bound (10 s in debug CI;
 a debug run takes about 0.35 s).
+
+The slow parts of a check run on several cores (#4138): the pour fills (one
+job per copper layer), the copper measured against the pours, and the
+question which copper a pour joins; the keepout check, one job, runs beside
+the last two. `pcb-geom` and `signex-drc` name the jobs
+and start no thread (ADR-0006); the caller passes a `Workers`. The app's is
+`io_ports::cores`, for the window and `signex-cli` alike: one check uses up to
+the machine's cores but one, and checks that run together, and the board
+view's fill and ratsnest job (#4139), share its helper threads. A check borrows the helpers that are free and never waits for one.
+`signex-batch` and `fix_drc` pass `OneWorker`. Results are put back in job
+order before findings are kept, so the report is the same with any number of
+workers. `SIGNEX_DRC_WORKERS=1` runs each of the app's checks, and the board
+view's job, on one core.
+
+An edit that moves copper the board already had compares two checks: the
+board after it and the board before it. The app keeps the last two complete
+checks of an edit's answer (`core::checks::edit_checks`, #4139), each with
+the board and the compiled rules it was made from. A check is used again only
+when the path, the rules and the whole board are equal, so the board before
+an edit is usually not checked twice, also after an undo. An incomplete check
+and the board of a dry run are not kept, and a board's checks go when its tab
+closes or its file is renamed. `SIGNEX_DRC_REUSE=0` runs every check in full.
+
+### Checking an edit
+
+A check the app cannot take whole starts from the newest kept one
+(`signex_drc::run_after`, #4139). Its report is the one a check in full
+gives, up to the rounding named below. Two parts are taken from the earlier check:
+
+- **Pour fills.** Only the pours the edit can reach fill again, a pour cut by
+  one of those included (`pcb_geom::zone_fills_after_on`, #3957). Such a pour
+  is cut again only near the edit (`zone_fill::nearby`): the copper there is
+  worked out twice, from what cut it before and from what cuts it now, and the
+  ring edges that differ are replaced in the earlier fill (`zone_fill::splice`).
+  A hatched pour, a change that takes in half of what cuts the pour, a change
+  at a slanted edge of the pour or the board, and edges that do not close or
+  meet another ring at a changed corner leave the pour to a fill in full. Both
+  ways put a fill's pieces, holes and ring starts in one order, so the fills
+  are equal, not just the same shape. One limit: the polygon library can round
+  a corner to the next nm when copper elsewhere in the pour changes, so a
+  corner far from the edit may stay 1 to 3 nm from where a fill in full puts
+  it (once in 19,200 random edits, never on the corpus boards). A gap measured
+  to such a corner differs by as much, so a finding exactly at its limit could
+  then come or go.
+
+  A pour is cut by the pours filled before it, each grown by the clearance.
+  They grow ring by ring, and a ring the edit left alone is not grown again.
+  A rounded corner is cut into 64 points a turn, so a grown edge lies between
+  the clearance and the clearance plus its chord sag, 2 nm of margin and the
+  library's rounding: at most 0.13 % past a clearance of 0.1 mm or more
+  (0.25 µm at 0.2 mm). Within that band the edge can sit elsewhere than when
+  the pour is grown whole, so an exported pour edge can too. It never comes
+  nearer than the clearance. Two tests measure this edge to edge, not with the
+  polygon library: `zone_fill/clearance_tests.rs` holds the grown edge to the
+  band, and `signex-engine`'s `tests/routing/pour_clearance_corpus.rs` holds
+  the finished pours to their clearance. A PR runs that one on the fixed
+  boards only; its run on every corpus board is started by hand, in release
+  with `--run-ignored all`. Measured once on those boards (2026-12-25), a
+  grown edge lay at most 0.124 % past the clearance. Hairs under 4 nm wide that the library leaves in a grown ring are
+  closed, or a pour with no minimum thickness could touch the copper there.
+  The check in full and the exports work the copper out the same way.
+- **Shorts and clearance between copper.** An item is changed when its net,
+  layers or shape differ, or only one of the boards has it. A finding of two
+  unchanged items is kept; every pair with a changed item is measured again.
+  The search from a changed item reaches as far as the rule of any net asks,
+  since the other item of the pair is not searched from.
+
+The board view works out the same pour fills and ratsnest. When it has done
+so for the very board to check, the check takes them
+(`signex_drc::run_known`); the worker compares the whole boards first. That is
+every edit of a headless run, which fills the view before it answers. In the
+window the view's job usually still runs, and the check makes its own.
+
+Everything else (copper against pours, solid zones, unconnected nets,
+keepouts, holes, edge, silkscreen, mask, courtyards, bodies) runs in full. So
+does the whole check when there is no complete earlier one, when the compiled rules differ,
+when a footprint became or stopped being a net tie, or when the edit changed
+more than copper (an outline, a pour, a cutout). `CheckScope` says which.
+
+The report does not depend on where the search started: pairs are measured
+in the order of the copper list, and of two equally bad places the first in
+that order is reported.
 
 ## In the app
 

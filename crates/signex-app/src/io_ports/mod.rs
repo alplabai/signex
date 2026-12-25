@@ -13,6 +13,7 @@
 
 mod capped_read;
 mod clock;
+pub(crate) mod cores;
 mod native;
 mod new_file;
 mod picker;

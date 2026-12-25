@@ -135,6 +135,8 @@ struct crates/signex-app/src/app/core/checks/erc.rs ErcRun
 struct crates/signex-app/src/app/core/checks/machine_rules.rs MachineRules
 struct crates/signex-app/src/app/core/checks/drc.rs PcbDrc
 struct crates/signex-app/src/app/core/checks/drc.rs DrcDone
+struct crates/signex-app/src/app/core/checks/edit_checks.rs EditChecks
+struct crates/signex-app/src/app/core/checks/edit_checks.rs CheckedBoard
 struct crates/signex-app/src/app/core/checks/drc.rs DrcInput
 struct crates/signex-app/src/app/core/checks/profile_writes.rs ProfileWriteOrder
 struct crates/signex-app/src/app/core/checks/profile_writes.rs OrderedWrite
@@ -186,7 +188,7 @@ module crates/signex-app/src/app/footprint_solve.rs
 module crates/signex-app/src/persist/document_save/barrier_observer.rs
 # Store saves' plain bookkeeping (write-ledger.md, Stage C): paths, hashes,
 # subjects. Approved by Hakan, 2026-12-24, as port.rs; the plain data moved to
-# this file on 2026-12-25 (Hakan to confirm the new name).
+# this file on 2026-12-25, approved by Hakan the same day.
 module crates/signex-app/src/persist/document_save/store_saves.rs
 # The agent journal's plain data (IO grant series S5a, #4229): which journal a
 # line goes to (append.rs), what a close said and keeps for the quit (kept.rs),

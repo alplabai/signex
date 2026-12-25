@@ -1,10 +1,9 @@
-//! Pour fills as an R-tree of their ring edges (#3616): what the design
+//! Pour fills as R-trees of their ring edges (#3616): what the design
 //! rule check measures other copper, and other fills, against. Each query
 //! reads the edges near what it measures, so the cost follows the copper
 //! close to an item, not the size of the fills.
 
 use std::cell::LazyCell;
-use std::collections::BTreeMap;
 
 use rstar::{AABB, RTree, RTreeObject};
 
@@ -15,25 +14,16 @@ use crate::shape::{Shape, closest_on_segment, orientation};
 use crate::shape_gap::{Separation, cores_separation};
 use crate::shape_overlap::{Core, any_cores_overlap};
 use crate::units::PointNm;
-
-/// A piece of one fill: the fill's place in the list the index was built
-/// from, and the piece's place in that fill.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct PieceId {
-    fill: usize,
-    piece: usize,
-}
+use crate::workers::{Workers, results_on};
 
 /// One edge of a piece's outer ring or of one of its holes.
 struct Edge {
-    of: PieceId,
+    /// The piece's place in its fill.
+    piece: usize,
     a: PointNm,
     b: PointNm,
     envelope: AABB<[i128; 2]>,
 }
-
-/// The nearest pair of edges found so far for each pair of fills.
-type NearestEdges<'a> = BTreeMap<(usize, usize), (Separation, (&'a Edge, &'a Edge))>;
 
 impl Edge {
     fn shape(&self) -> Shape {
@@ -71,7 +61,8 @@ impl RTreeObject for Edge {
 
 /// A piece's bounds and a corner of its outer ring.
 struct Piece {
-    of: PieceId,
+    /// Its place in its fill.
+    piece: usize,
     corner: PointNm,
     bounds: RectNm,
     envelope: AABB<[i128; 2]>,
@@ -101,44 +92,34 @@ pub struct FillGap {
     pub at: PointNm,
 }
 
-/// The edges and pieces of a list of fills, each fill on its layer mask.
+/// A list of fills, each with its own edges and pieces: what is measured to
+/// one fill never depends on the others, and each is a job of its own (#4139).
 pub struct FillIndex {
+    fills: Vec<IndexedFill>,
+}
+
+/// The edges and pieces of one fill on its layer mask.
+struct IndexedFill {
+    layers: u32,
+    /// The bounds of all its pieces; `None` for a fill with none.
+    bounds: Option<RectNm>,
     edges: RTree<Edge>,
     pieces: RTree<Piece>,
-    layers: Vec<u32>,
 }
 
 impl FillIndex {
-    /// The index of `fills`: per fill, its copper layers as a
-    /// [`crate::layer_bit`] mask and its pieces.
-    pub fn new<'a>(fills: impl IntoIterator<Item = (u32, &'a [Polygon])>) -> Self {
-        let (mut edges, mut pieces, mut layers) = (Vec::new(), Vec::new(), Vec::new());
-        for (fill, (mask, polygons)) in fills.into_iter().enumerate() {
-            layers.push(mask);
-            for (piece, polygon) in polygons.iter().enumerate() {
-                let of = PieceId { fill, piece };
-                if let (Some(bounds), Some(&corner)) = (polygon.bounds(), polygon.outer.first()) {
-                    let envelope = envelope_of(&bounds);
-                    pieces.push(Piece {
-                        of,
-                        corner,
-                        bounds,
-                        envelope,
-                    });
-                }
-                for ring in std::iter::once(&polygon.outer).chain(&polygon.holes) {
-                    for (i, &a) in ring.iter().enumerate() {
-                        let b = ring[(i + 1) % ring.len()];
-                        let envelope = envelope_of(&RectNm::new(a, b));
-                        edges.push(Edge { of, a, b, envelope });
-                    }
-                }
-            }
-        }
+    /// The index of `fills`, made on `workers`: per fill, its copper layers
+    /// as a [`crate::layer_bit`] mask and its pieces.
+    pub fn new<'a>(
+        fills: impl IntoIterator<Item = (u32, &'a [Polygon])>,
+        workers: &dyn Workers,
+    ) -> Self {
+        let fills: Vec<(u32, &[Polygon])> = fills.into_iter().collect();
         FillIndex {
-            edges: RTree::bulk_load(edges),
-            pieces: RTree::bulk_load(pieces),
-            layers,
+            fills: results_on(workers, fills.len(), |at| {
+                let (layers, pieces) = fills[at];
+                IndexedFill::new(layers, pieces)
+            }),
         }
     }
 
@@ -152,114 +133,157 @@ impl FillIndex {
         reach: i64,
         want: impl Fn(usize) -> bool,
     ) -> Vec<FillGap> {
-        let takes = |fill: usize| self.layers[fill] & layers != 0 && want(fill);
-        let query = envelope_of(&shape.aabb().inflate(reach));
-        // Reduced once for all edges: a polygon is split into triangles.
+        let within = shape.aabb().inflate(reach);
+        // Reduced once for all fills: a polygon is split into triangles.
         let cores = LazyCell::new(|| shape.cores());
-        let mut nearest: BTreeMap<usize, (Separation, &Edge)> = BTreeMap::new();
-        for edge in self.edges.locate_in_envelope_intersecting(&query) {
-            if takes(edge.of.fill) {
-                keep_nearest(
-                    &mut nearest,
-                    edge.of.fill,
-                    cores_separation(&cores, &[edge.core()]),
-                    edge,
-                );
-            }
-        }
-        let p = point_on(shape);
-        let mut gaps: Vec<FillGap> = nearest
-            .into_iter()
-            .map(|(fill, (gap, edge))| {
-                let touches = any_cores_overlap(&cores, &[edge.core()]);
-                FillGap {
-                    fill,
-                    touches,
-                    separation: Some(gap),
-                    at: if touches {
-                        closest_on_segment(edge.a, edge.b, p)
-                    } else {
-                        gap.midpoint()
-                    },
-                }
-            })
-            .collect();
-        // Copper wholly inside a piece meets none of its edges.
-        let point = envelope_of(&RectNm::point(p));
-        for piece in self.pieces.locate_in_envelope_intersecting(&point) {
-            let fill = piece.of.fill;
-            let touching = gaps.iter().any(|g| g.fill == fill && g.touches);
-            if takes(fill) && !touching && self.holds(piece, p) {
-                mark_touching(&mut gaps, fill, p);
-            }
-        }
-        gaps.sort_by_key(|g| g.fill);
-        gaps
+        (self.fills.iter().enumerate())
+            .filter(|(_, fill)| fill.layers & layers != 0 && fill.comes_into(&within))
+            .filter(|&(at, _)| want(at))
+            .filter_map(|(at, fill)| fill.gap_to_shape(at, &cores, point_on(shape), &within))
+            .collect()
     }
 
     /// Every pair of fills on a shared layer that `want` takes (`want(a,
     /// b)` with `a < b`) and that come within `reach` of each other or
     /// share a point: `(a, gap)`, the gap naming `b` and its nearest edges,
-    /// in pair order.
+    /// in pair order. Each pair is a job of `workers`.
     pub fn near_pairs(
         &self,
         reach: i64,
         want: impl Fn(usize, usize) -> bool,
+        workers: &dyn Workers,
     ) -> Vec<(usize, FillGap)> {
-        let takes =
-            |a: usize, b: usize| a < b && self.layers[a] & self.layers[b] != 0 && want(a, b);
-        let count = self.layers.len();
-        let paired: Vec<bool> = (0..count)
-            .map(|a| (0..count).any(|b| takes(a.min(b), a.max(b))))
+        let near = |one: &IndexedFill, two: &IndexedFill| {
+            one.layers & two.layers != 0
+                && (one.bounds).is_some_and(|bounds| two.comes_into(&bounds.inflate(reach)))
+        };
+        let pairs: Vec<(usize, usize)> = (0..self.fills.len())
+            .flat_map(|a| (a + 1..self.fills.len()).map(move |b| (a, b)))
+            .filter(|&(a, b)| near(&self.fills[a], &self.fills[b]) && want(a, b))
             .collect();
-        let mut nearest = NearestEdges::new();
-        for edge in self.edges.iter().filter(|e| paired[e.of.fill]) {
-            let query = envelope_of(&RectNm::new(edge.a, edge.b).inflate(reach));
-            for other in self.edges.locate_in_envelope_intersecting(&query) {
-                let key = (edge.of.fill, other.of.fill);
-                if takes(key.0, key.1) {
-                    let gap = edge.shape().separation(&other.shape());
-                    keep_nearest(&mut nearest, key, gap, (edge, other));
-                }
-            }
-        }
-        let mut pairs: BTreeMap<(usize, usize), Vec<FillGap>> = nearest
-            .into_iter()
-            .map(|((a, b), (gap, (edge, other)))| {
-                // Two edges of no width share a point exactly at 0 nm.
-                let touches = gap.touches();
-                let found = FillGap {
-                    fill: b,
-                    touches,
-                    separation: Some(gap),
-                    at: if touches {
-                        crossing(edge, other)
-                    } else {
-                        gap.midpoint()
-                    },
-                };
-                ((a, b), vec![found])
-            })
-            .collect();
-        // A piece wholly inside another fill's piece meets none of its edges.
-        for piece in self.pieces.iter().filter(|p| paired[p.of.fill]) {
-            let corner = envelope_of(&RectNm::point(piece.corner));
-            for outer in self.pieces.locate_in_envelope_intersecting(&corner) {
-                let (a, b) = (piece.of.fill, outer.of.fill);
-                let (a, b) = (a.min(b), a.max(b));
-                if !takes(a, b) {
-                    continue;
-                }
-                let gaps = pairs.entry((a, b)).or_default();
-                if !gaps.iter().any(|g| g.touches) && self.holds(outer, piece.corner) {
-                    mark_touching(gaps, b, piece.corner);
-                }
-            }
-        }
-        pairs
-            .into_iter()
-            .flat_map(|((a, _), gaps)| gaps.into_iter().map(move |g| (a, g)))
+        let gaps = results_on(workers, pairs.len(), |at| {
+            let (a, b) = pairs[at];
+            self.fills[a].gap_to_fill(b, &self.fills[b], reach)
+        });
+        (pairs.into_iter().zip(gaps))
+            .filter_map(|((a, _), gap)| Some((a, gap?)))
             .collect()
+    }
+}
+
+impl IndexedFill {
+    fn new(layers: u32, polygons: &[Polygon]) -> Self {
+        let (mut edges, mut pieces) = (Vec::new(), Vec::new());
+        for (piece, polygon) in polygons.iter().enumerate() {
+            if let (Some(bounds), Some(&corner)) = (polygon.bounds(), polygon.outer.first()) {
+                let envelope = envelope_of(&bounds);
+                pieces.push(Piece {
+                    piece,
+                    corner,
+                    bounds,
+                    envelope,
+                });
+            }
+            for ring in std::iter::once(&polygon.outer).chain(&polygon.holes) {
+                for (i, &a) in ring.iter().enumerate() {
+                    let b = ring[(i + 1) % ring.len()];
+                    let envelope = envelope_of(&RectNm::new(a, b));
+                    edges.push(Edge {
+                        piece,
+                        a,
+                        b,
+                        envelope,
+                    });
+                }
+            }
+        }
+        IndexedFill {
+            layers,
+            bounds: (pieces.iter().map(|p| p.bounds)).reduce(|all, b| all.union(&b)),
+            edges: RTree::bulk_load(edges),
+            pieces: RTree::bulk_load(pieces),
+        }
+    }
+
+    fn comes_into(&self, area: &RectNm) -> bool {
+        self.bounds.is_some_and(|b| b.intersects(area))
+    }
+
+    /// The gap from the shape of `cores` holding the point `p` to this fill,
+    /// the `at`th, looked for in `within`.
+    fn gap_to_shape(
+        &self,
+        at: usize,
+        cores: &[Core],
+        p: PointNm,
+        within: &RectNm,
+    ) -> Option<FillGap> {
+        let query = envelope_of(within);
+        let nearest = nearest_of(
+            (self.edges.locate_in_envelope_intersecting(&query))
+                .map(|edge| (cores_separation(cores, &[edge.core()]), edge)),
+        );
+        let gap = nearest.map(|(gap, edge)| {
+            let touches = any_cores_overlap(cores, &[edge.core()]);
+            FillGap {
+                fill: at,
+                touches,
+                separation: Some(gap),
+                at: if touches {
+                    closest_on_segment(edge.a, edge.b, p)
+                } else {
+                    gap.midpoint()
+                },
+            }
+        });
+        // Copper wholly inside a piece meets none of its edges.
+        if !gap.is_some_and(|g| g.touches) && self.holds_point(p) {
+            return Some(touching_at(gap, at, p));
+        }
+        gap
+    }
+
+    /// The gap from this fill to `other`, the `at`th, within `reach`.
+    fn gap_to_fill(&self, at: usize, other: &IndexedFill, reach: i64) -> Option<FillGap> {
+        // Most edges of a plane are near no other fill, so only those within
+        // reach of the other's bounds are measured (#4139).
+        let close = envelope_of(&other.bounds?.inflate(reach));
+        let edges = self.edges.locate_in_envelope_intersecting(&close);
+        let nearest = nearest_of(edges.flat_map(|edge| {
+            let query = envelope_of(&RectNm::new(edge.a, edge.b).inflate(reach));
+            (other.edges.locate_in_envelope_intersecting(&query))
+                .map(move |to| (edge.shape().separation(&to.shape()), (edge, to)))
+        }));
+        let gap = nearest.map(|(gap, (edge, to))| {
+            // Two edges of no width share a point exactly at 0 nm.
+            let touches = gap.touches();
+            FillGap {
+                fill: at,
+                touches,
+                separation: Some(gap),
+                at: if touches {
+                    crossing(edge, to)
+                } else {
+                    gap.midpoint()
+                },
+            }
+        });
+        if gap.is_some_and(|g| g.touches) {
+            return gap;
+        }
+        // A piece wholly inside the other fill's piece meets none of its edges.
+        let inside = (self.corner_in(other)).or_else(|| other.corner_in(self));
+        inside.map_or(gap, |corner| Some(touching_at(gap, at, corner)))
+    }
+
+    /// The corner of one of this fill's pieces that lies in `other`'s copper.
+    fn corner_in(&self, other: &IndexedFill) -> Option<PointNm> {
+        (self.pieces.iter().map(|piece| piece.corner)).find(|&corner| other.holds_point(corner))
+    }
+
+    fn holds_point(&self, p: PointNm) -> bool {
+        let point = envelope_of(&RectNm::point(p));
+        (self.pieces.locate_in_envelope_intersecting(&point)).any(|piece| self.holds(piece, p))
     }
 
     /// Whether `p` lies in the copper of `piece`: an odd number of its
@@ -272,26 +296,22 @@ impl FillIndex {
         let crossings = self
             .edges
             .locate_in_envelope_intersecting(&ray)
-            .filter(|edge| edge.of == piece.of && edge.crosses_ray(p))
+            .filter(|edge| edge.piece == piece.piece && edge.crosses_ray(p))
             .count();
         crossings % 2 == 1
     }
 }
 
-/// Keep `gap` and what it was measured to for `key` when it is the first
-/// or nearer than the one held.
-fn keep_nearest<K: Ord, V>(
-    nearest: &mut BTreeMap<K, (Separation, V)>,
-    key: K,
-    gap: Separation,
-    to: V,
-) {
-    match nearest.get(&key) {
-        Some((held, _)) if !gap.is_nearer_than(held) => {}
-        _ => {
-            nearest.insert(key, (gap, to));
+/// The nearest of `gaps` with what it was measured to; the first of equally
+/// near ones.
+fn nearest_of<T>(gaps: impl Iterator<Item = (Separation, T)>) -> Option<(Separation, T)> {
+    gaps.reduce(|held, next| {
+        if next.0.is_nearer_than(&held.0) {
+            next
+        } else {
+            held
         }
-    }
+    })
 }
 
 /// Where two edges that share a point meet: their crossing, or for two
@@ -310,19 +330,13 @@ fn crossing(e: &Edge, f: &Edge) -> PointNm {
     )
 }
 
-/// Mark the gap of `fill` touching at `at`, adding one when it has none.
-fn mark_touching(gaps: &mut Vec<FillGap>, fill: usize, at: PointNm) {
-    match gaps.iter_mut().find(|g| g.fill == fill) {
-        Some(gap) => {
-            gap.touches = true;
-            gap.at = at;
-        }
-        None => gaps.push(FillGap {
-            fill,
-            touches: true,
-            separation: None,
-            at,
-        }),
+/// `gap` to `fill` as a touch at `at`, where one lies inside the other.
+fn touching_at(gap: Option<FillGap>, fill: usize, at: PointNm) -> FillGap {
+    FillGap {
+        fill,
+        touches: true,
+        separation: gap.and_then(|g| g.separation),
+        at,
     }
 }
 

@@ -29,7 +29,7 @@ pub const OFFSET_ARC_POINTS: u32 = 64;
 /// A result of the operations below has its outer ring counter-clockwise
 /// (positive area, y up), its holes clockwise, no closing vertex repeated
 /// and every hole inside the outer ring. An input may wind either way.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct Polygon {
     pub outer: Vec<PointNm>,
     pub holes: Vec<Vec<PointNm>>,
