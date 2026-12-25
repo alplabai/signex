@@ -316,12 +316,6 @@ impl Signex {
         set_rename_error(self, msg)
     }
 
-    /// Refuse a library rename that would strand an off-thread draft write:
-    /// shown in the dialog and logged, naming the draft's file.
-    pub(super) fn refuse_rename_while_library_saving(&mut self, draft: &std::path::Path) {
-        refuse_rename_while_library_saving(self, draft)
-    }
-
     /// Refuse a rename that would race an off-thread `.snxprj` write: shown
     /// in the dialog and logged to the Messages panel.
     pub(super) fn refuse_rename_while_project_saving(&mut self) {
@@ -506,16 +500,6 @@ fn set_rename_error(app: &mut Signex, msg: &str) {
     if let Some(d) = app.ui_state.rename_dialog.as_mut() {
         d.error = Some(msg.to_string());
     }
-}
-
-fn refuse_rename_while_library_saving(app: &mut Signex, draft: &std::path::Path) {
-    let label = draft.file_name().map_or_else(
-        || draft.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    );
-    let reason = format!("{label} is still being saved; try again in a moment.");
-    app.set_rename_error(&reason);
-    crate::diagnostics::log_warning(format!("[rename] refused: {reason}"));
 }
 
 fn refuse_rename_while_project_saving(app: &mut Signex) {

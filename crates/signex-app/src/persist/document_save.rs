@@ -808,6 +808,15 @@ impl DocumentSaves {
         self.saving.contains_key(&key) || relock(&self.ledger.claims).contains_key(&key)
     }
 
+    /// Whether a write to `path` or to a file below it has not been reported
+    /// back yet.
+    pub(crate) fn is_saving_at_or_under(&self, path: &Path) -> bool {
+        let below = format!("{}/", order_key(path));
+        self.is_saving(path)
+            || self.saving.keys().any(|key| key.starts_with(&below))
+            || (relock(&self.ledger.claims).keys()).any(|key| key.starts_with(&below))
+    }
+
     /// Remember that `path`'s snapshot was skipped because a newer write to
     /// the same file landed first.
     pub fn defer_superseded(&mut self, path: PathBuf) {

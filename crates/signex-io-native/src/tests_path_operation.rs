@@ -326,6 +326,29 @@ fn a_case_only_rename_ends_under_the_new_spelling() {
     assert_eq!(project.bytes("A.snxsch").as_deref(), Some(SHEET));
 }
 
+/// The new spelling is taken while the file is at its temporary name, and so
+/// is the old one, the folder folding case: the file stays there, whole, and
+/// the outcome names the place.
+#[test]
+fn a_case_only_rename_that_cannot_end_names_the_temporary_file() {
+    let project = Project::new();
+    if !project.at("A.snxsch").exists() {
+        return; // The folder keeps case, so no temporary name is used.
+    }
+    let taken = project.at("A.snxsch");
+    before(Step::MoveFromTemp, move || {
+        std::fs::write(taken, b"theirs").expect("the file is written");
+    });
+
+    let done = project.retarget(project.respell());
+
+    assert_eq!(done.ended, stopped(project.key("A.snxsch"), NotDone::Taken));
+    assert_eq!(done.kept, [(project.key(TEMP), NotDone::Taken)]);
+    assert_eq!(project.bytes(TEMP).as_deref(), Some(SHEET));
+    assert_eq!(project.bytes("A.snxsch").as_deref(), Some(&b"theirs"[..]));
+    assert_eq!(project.bytes("p.snxprj").as_deref(), Some(LISTS_OLD));
+}
+
 /// Another file at the new spelling is not the sheet, so it is not replaced.
 #[test]
 fn a_case_only_rename_does_not_take_another_file_for_the_source() {

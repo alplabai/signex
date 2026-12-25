@@ -276,7 +276,7 @@ fn a_project_library_rename_repoints_the_entry_in_memory_and_in_the_saved_projec
     use signex_types::project::{LibraryEntry, LibraryEntryKind};
     let mut f = fixture();
     let lib = f.prj.with_file_name("parts.snxlib");
-    fs::create_dir(&lib).expect("mkdir lib");
+    fs::write(&lib, b"library").expect("write lib");
     f.app.document_state.projects[0]
         .data
         .libraries

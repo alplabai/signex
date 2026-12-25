@@ -29,6 +29,9 @@ pub enum EntryPatch {
     NoProjectFile,
     /// The saved project has no entry to change; nothing was written.
     NotListed,
+    /// The saved project lists that library, but as a shared path and not as
+    /// the project's own; nothing was written.
+    ListedAsShared,
     /// The `.snxprj` on disk cannot be read (damaged or edited outside
     /// Signex); it is left untouched and the reason is kept for the user. The
     /// change then waits for a save of the in-memory project, as before.

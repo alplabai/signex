@@ -49,8 +49,24 @@ impl Signex {
         done: &str,
         asked_by: Subject,
     ) -> Result<StoreFiles, String> {
-        path_op_files(self, project, file, asked_by)
+        (self.document_state.project_by_id(project))
+            .map(|open| open.dir().to_path_buf())
+            .ok_or_else(|| anyhow::anyhow!("its project is not open any more"))
+            .and_then(|folder| path_op_files(self, project, folder, file, asked_by))
             .map_err(|refused| refusal_text(file, done, &refused))
+    }
+
+    /// [`Self::path_op_files`] to undo an operation on `file`: its project
+    /// may be closed by now, and its `folder` stays bound until the undo ends.
+    pub(crate) fn undo_files(
+        &self,
+        project: ProjectId,
+        folder: PathBuf,
+        file: &Path,
+        asked_by: Subject,
+    ) -> Result<StoreFiles, String> {
+        path_op_files(self, project, folder, file, asked_by)
+            .map_err(|refused| refusal_text(file, "renamed back", &refused))
     }
 
     /// What each open document among `paths` was read from or last saved as.
@@ -74,13 +90,11 @@ impl Signex {
 fn path_op_files(
     app: &Signex,
     project: ProjectId,
+    folder: PathBuf,
     file: &Path,
     asked_by: Subject,
 ) -> anyhow::Result<StoreFiles> {
     let ports = app.effect_ports.clone().ok_or_else(no_store)?;
-    let folder: PathBuf = (app.document_state.project_by_id(project))
-        .map(|open| open.dir().to_path_buf())
-        .ok_or_else(|| anyhow::anyhow!("its project is not open any more"))?;
     anyhow::ensure!(
         !app.agent.journal_binds_running.contains(&project),
         "its project folder is still being bound; try again in a moment"

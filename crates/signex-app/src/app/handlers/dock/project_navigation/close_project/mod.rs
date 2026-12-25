@@ -509,9 +509,11 @@ fn execute_close_project(
     app.document_state.note_documents_changed();
     app.cancel_replace_job("the project was closed");
     app.forget_switch_requests_of(target_id);
+    let folder =
+        (app.document_state.project_by_id(target_id)).map(|project| project.dir().to_path_buf());
     app.document_state.projects.retain(|p| p.id != target_id);
     // Its store root goes with it: no later job reaches the folder.
-    tasks.extend(app.release_project_root(target_id));
+    tasks.push(app.release_closed_project(target_id, folder));
     app.handle_installed_fonts_scanned();
     let projects = &app.document_state.projects;
     app.library.forget_missing_libraries_of(target_id, |path| {

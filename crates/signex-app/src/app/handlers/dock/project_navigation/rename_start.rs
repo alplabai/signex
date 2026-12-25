@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use crate::app::path_op_jobs::{RetargetJob, Retargeted, run_blocking};
+use crate::app::path_op_jobs::{ListedAs, RetargetJob, Retargeted, run_blocking};
 use crate::app::path_ops::{
     FileRenameDone, FileRenameKind, FileRenameRequest, PathOpKind, ReferencePlan, RenameIoError,
 };
@@ -138,6 +138,7 @@ fn run(app: &mut Signex, starting: Starting) -> Task<Message> {
     let job = RetargetJob {
         from: request.from.clone(),
         to: request.to.clone(),
+        listed_as: ListedAs::Document,
         is_move: true,
         known: app.known_on_disk(paths),
         project_file,

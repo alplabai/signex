@@ -297,7 +297,7 @@ fn handle_save_as_project_patched(app: &mut Signex, done: SaveAsProjectPatched) 
                 );
             }
         }
-        Ok(EntryPatch::NotListed) => {
+        Ok(EntryPatch::NotListed | EntryPatch::ListedAsShared) => {
             app.repoint_parents_in_memory(project_id, &from, &to);
             // The saved project does not list the sheet, so the in-memory
             // project is the only one that does: it needs a save.

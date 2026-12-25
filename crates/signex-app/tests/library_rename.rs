@@ -807,28 +807,35 @@ fn a_library_rename_while_the_project_file_is_being_written_is_refused_before_mo
     );
 }
 
-#[test]
-fn closing_the_project_after_a_library_rename_prompts_for_the_unsaved_path() {
+/// Choose Close Project. It resolves the sheet references off-thread (#756):
+/// the task body runs here and its result goes back as the completion.
+fn close_project(app: &mut Signex) {
     use signex_app::app::{ContextMenuMsg, ProjectMsg, ProjectTreeAction};
 
-    let mut f = unsaved_fixture();
-    submit_rename(&mut f.app, &f.alpha.clone(), "alpha2.snxlib");
-
-    // Close Project resolves the sheet references off-thread (#756); run
-    // the task body and send its result back as the completion message.
-    let project_id = f.app.document_state.projects[0].id;
+    let project_id = app.document_state.projects[0].id;
     let root = vec![project_id.to_string()];
     send(
-        &mut f.app,
+        app,
         Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(
             ProjectTreeAction::CloseProject(root),
         )),
     );
-    let result = f.app.resolve_sheet_refs_blocking();
+    if app.document_state.projects.is_empty() {
+        return;
+    }
+    let result = app.resolve_sheet_refs_blocking();
     send(
-        &mut f.app,
+        app,
         Message::Project(ProjectMsg::CloseRefsResolved { project_id, result }),
     );
+}
+
+#[test]
+fn closing_the_project_after_a_library_rename_prompts_for_the_unsaved_path() {
+    let mut f = unsaved_fixture();
+    submit_rename(&mut f.app, &f.alpha.clone(), "alpha2.snxlib");
+
+    close_project(&mut f.app);
 
     let modal = f
         .app
@@ -1276,6 +1283,9 @@ fn duplicate_entries_for_the_library_are_all_repointed() {
     let dup = entry("alpha/alpha.snxlib");
     f.app.document_state.projects[0].data.libraries.push(dup);
     write_project(&f.prj, &f.app.document_state.projects[0].data).unwrap();
+    // It is what the app last saved.
+    (f.app.document_state.document_saves).forget_disk_records(&f.prj);
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     submit_rename(&mut f.app, &f.alpha.clone(), "alpha2.snxlib");
 
     let renamed = PathBuf::from("alpha/alpha2.snxlib");
@@ -1448,7 +1458,8 @@ fn a_project_closed_during_the_rename_moves_the_library_back() {
     let mut f = fixture();
     let renamed = f.alpha.with_file_name("alpha2.snxlib");
     let task = submit_rename_task(&mut f.app, &f.alpha.clone(), "alpha2.snxlib");
-    f.app.document_state.projects.clear();
+    close_project(&mut f.app);
+    assert!(f.app.document_state.projects.is_empty(), "it closed");
     settle_task(&mut f.app, task);
 
     assert!(f.alpha.exists() && !renamed.exists());
@@ -1838,11 +1849,11 @@ fn open_dirty_footprint_in_alpha(f: &mut Fixture) -> (PathBuf, Vec<u8>) {
     (fpt, bytes)
 }
 
-/// B5: an unreadable `.snxprj` fails a library rename (a sheet rename would
-/// move and leave the project dirty): the library is moved back and the
-/// damaged file is left as it is.
+/// An unreadable `.snxprj` does not stop a library rename, as it does not a
+/// sheet's: the damaged file is left as it is, and the project waits for a
+/// save that lists the new name (write-ledger.md, E3).
 #[test]
-fn a_library_rename_with_an_unreadable_project_file_moves_the_library_back() {
+fn a_library_rename_with_an_unreadable_project_file_leaves_the_project_to_save() {
     let _ = diagnostics::init_logging();
     let _records = rollback_records_lock();
     let mut f = fixture();
@@ -1851,9 +1862,14 @@ fn a_library_rename_with_an_unreadable_project_file_moves_the_library_back() {
 
     submit_rename(&mut f.app, &f.alpha.clone(), "alpha2.snxlib");
 
-    assert!(f.alpha.exists() && !renamed.exists(), "moved back");
+    assert!(!f.alpha.exists() && renamed.exists(), "renamed");
     assert_eq!(fs::read(&f.prj).unwrap(), b"{ broken", "not overwritten");
-    assert_eq!(entry_paths(&f.app)[0], PathBuf::from("alpha/alpha.snxlib"));
-    assert!(f.app.library.library_at(&f.alpha).is_some());
-    assert!(f.app.document_view.error_notice.is_some());
+    assert_eq!(entry_paths(&f.app)[0], PathBuf::from("alpha/alpha2.snxlib"));
+    assert!(f.app.library.library_at(&renamed).is_some());
+    assert!(f.app.document_state.is_document_dirty(&f.prj));
+    assert!(
+        diagnostics::recent_entries()
+            .iter()
+            .any(|e| e.message.contains("Save the project to keep the new path"))
+    );
 }

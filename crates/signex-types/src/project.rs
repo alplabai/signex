@@ -121,7 +121,9 @@ pub use requirements::{
     REQUIREMENTS_KEY, Requirement, RequirementEntry, RequirementField, RequirementKind,
     RequirementProblem, RequirementWaiver, WAIVER_KEY,
 };
-pub use retarget::{SavedProjectFile, retarget_library_entry_with};
+pub use retarget::{
+    SavedProjectFile, retarget_entries as retarget_library_entries, retarget_library_entry_with,
+};
 pub use rule_file::{MAX_RULE_FILE_BYTES, RuleFileError, RuleTemplate};
 pub use rule_profile::{
     FabProfileInfo, RULE_PROFILE_EXTENSION, RULE_PROFILE_SCHEMA_V1, RULE_PROFILE_SCHEMA_V2,

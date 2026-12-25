@@ -1,6 +1,7 @@
-//! The blocking half of a sheet or board rename and of a Save As's re-point:
-//! read what names the file, work out the new bytes, and hand the store one
-//! `RetargetEntry` (write-ledger.md, B3 and E2). The store checks every
+//! The blocking half of a sheet, board or library rename, of a library
+//! rename's undo and of a Save As's re-point: read what names the file, work
+//! out the new bytes, and hand the store one `RetargetEntry`
+//! (write-ledger.md, B3 and E2). The store checks every
 //! version, moves and rewrites, and undoes the move when the project file
 //! cannot follow.
 
@@ -13,6 +14,7 @@ use signex_io::{
     Destination, DiskState, EndReason, Failure, MoveIntent, NotDone, OperationOutcome,
     RetargetEntry, Rewrite, StoreKey,
 };
+use signex_types::project::{LibraryRetarget, retarget_library_entries};
 
 use crate::app::handlers::document_files::store_create::{StoreFiles, key_of, words};
 use crate::app::handlers::document_files::version_of;
@@ -22,11 +24,21 @@ use crate::app::project_entry_disk::{EntryPatch, patch_entry, repoint_entries};
 use crate::app::state::scope::{CaseFold, path_key_with};
 use crate::persist::ContentHash;
 
+/// Which entries of the project name the file.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ListedAs {
+    /// A sheet, the board or the root sheet.
+    Document,
+    /// The project's own library.
+    Library,
+}
+
 /// What the project's files must follow: `from` is now named as `to`, in
 /// the same folder.
 pub(crate) struct RetargetJob {
     pub from: PathBuf,
     pub to: PathBuf,
+    pub listed_as: ListedAs,
     /// Move the file too. A Save As already wrote `to` and keeps `from`.
     pub is_move: bool,
     pub project_file: PathBuf,
@@ -63,6 +75,29 @@ impl From<RenameIoError> for Retargeted {
 }
 
 impl RetargetJob {
+    /// The move of the project's own library `from` to `to`: nothing but the
+    /// project names it.
+    pub(crate) fn of_library(
+        [from, to]: [PathBuf; 2],
+        project_file: PathBuf,
+        known: HashMap<PathBuf, ContentHash>,
+        deadline: Instant,
+    ) -> Self {
+        Self {
+            from,
+            to,
+            listed_as: ListedAs::Library,
+            is_move: true,
+            project_file,
+            fold: CaseFold::default(),
+            rewrites: Vec::new(),
+            parent_candidates: Vec::new(),
+            parents_to_read: Vec::new(),
+            known,
+            deadline,
+        }
+    }
+
     pub(crate) fn run(self, files: &StoreFiles) -> Retargeted {
         let parents = self.read_parents(files);
         let (result, parent_disk) = match self.retarget(files) {
@@ -108,7 +143,15 @@ impl RetargetJob {
         if !self.is_move {
             return Ok(None);
         }
-        let read = files.read(&self.from).map_err(RenameIoError::Os)?;
+        let read = files.read(&self.from).map_err(|why| {
+            RenameIoError::Os(match self.listed_as {
+                ListedAs::Document => why,
+                // A library that is a folder is refused here.
+                ListedAs::Library => {
+                    format!("only a library that is one file can be renamed ({why})")
+                }
+            })
+        })?;
         let bytes =
             read.ok_or_else(|| RenameIoError::Os("the file is not there any more".into()))?;
         let held = ContentHash::of(&bytes);
@@ -145,11 +188,22 @@ impl RetargetJob {
         let folder = self.project_file.parent().unwrap_or(Path::new(""));
         let is_there = |name: &str| (files.read(&folder.join(name))).is_ok_and(|f| f.is_some());
         let new_name = file_name(&self.to);
+        let mut library = LibraryRetarget::NotListed;
+        let mut refusal = Ok(());
         let patch = patch_entry(&self.project_file, &bytes, is_there, |data, dir| {
-            repoint_entries(data, dir, &self.from, &new_name, self.fold)
+            if self.listed_as == ListedAs::Document {
+                return repoint_entries(data, dir, &self.from, &new_name, self.fold);
+            }
+            library = retarget_library_entries(data, &self.from, OsStr::new(&new_name));
+            refusal = data.refuse_save();
+            library == LibraryRetarget::Patched
         })
         .map_err(|error| RenameIoError::Os(error.to_string()))?;
+        if library == LibraryRetarget::ListedAsDifferentKind {
+            return Ok(EntryPatch::ListedAsShared);
+        }
         if let EntryPatch::Patched(_, read) = &patch {
+            refusal.map_err(|newer| RenameIoError::Os(newer.to_string()))?;
             self.expect_known(&self.project_file, *read)?;
         }
         Ok(patch)

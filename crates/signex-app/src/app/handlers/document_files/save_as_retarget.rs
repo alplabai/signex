@@ -9,7 +9,7 @@ use signex_commands::admission::Subject;
 
 use super::save::file_label;
 use crate::app::contracts::SaveAsProjectPatched;
-use crate::app::path_op_jobs::{RetargetJob, Retargeted, run_blocking};
+use crate::app::path_op_jobs::{ListedAs, RetargetJob, Retargeted, run_blocking};
 use crate::app::path_ops::{PathOpKind, ReferencePlan, RenameIoError};
 use crate::app::state::ProjectId;
 use crate::app::{FileMsg, Message, Signex};
@@ -70,6 +70,7 @@ impl SaveAsRetarget {
         let job = RetargetJob {
             from: self.from.clone(),
             to: self.to.clone(),
+            listed_as: ListedAs::Document,
             is_move: false,
             project_file: self.project_file.clone(),
             fold: app.document_state.fold_for_project(self.project_id),

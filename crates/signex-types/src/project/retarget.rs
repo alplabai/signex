@@ -43,7 +43,7 @@ pub fn retarget_library_entry_with(
 /// Point every project-local entry of `data` for `old_library` at a file
 /// named `new_file_name` in the same folder; a relative entry stays
 /// relative. [`LibraryRetarget::Patched`] when one moved.
-pub(super) fn retarget_entries(
+pub fn retarget_entries(
     data: &mut ProjectData,
     old_library: &Path,
     new_file_name: &OsStr,

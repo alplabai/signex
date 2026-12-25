@@ -827,7 +827,7 @@ fn settle_removed_entry(app: &mut Signex, request: &DeleteRequest, entry: EntryP
             }
             return;
         }
-        EntryPatch::NotListed => None,
+        EntryPatch::NotListed | EntryPatch::ListedAsShared => None,
         EntryPatch::NoProjectFile => Some("the project has not been saved yet"),
         EntryPatch::Unreadable(_) => Some("the saved project file could not be updated"),
     };
