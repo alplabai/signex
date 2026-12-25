@@ -73,7 +73,9 @@ pub struct ProjectRules {
     /// `None` when none was applied, skipped on save; a value that is not
     /// a positive number reads as `None` and is kept unread (#4210,
     /// [`Self::unread_min_slot`]). Not part of the rule-set hash.
-    /// Read and set it through [`Self::min_slot`] and [`Self::set_min_slot`].
+    /// Read and set it through [`Self::min_slot`] and [`Self::set_min_slot`]:
+    /// `None` written here directly would let a save write the stale unread
+    /// value back.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

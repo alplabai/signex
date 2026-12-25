@@ -395,8 +395,9 @@ pub struct ProjectData {
     pub schematic_design: SchematicDesignSettings,
     /// The kinds of file Fabrication Outputs writes (#2489). `None` is the
     /// defaults and is skipped on save, so a project whose ticks were never
-    /// changed re-saves byte-identical. An unreadable value reads as `None`
-    /// and is kept unread (#4210, `unread`); store it with `set_fab_outputs`.
+    /// changed re-saves byte-identical. An unreadable value reads as `None`,
+    /// kept unread (#4210). Write via `set_fab_outputs`: `None` set here
+    /// directly would let a save write the stale unread value back.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -410,10 +411,10 @@ pub struct ProjectData {
     pub requirements: Vec<RequirementEntry>,
     /// The router tool diameter of the project's fab tier or profile, in mm
     /// (mockup row 179d). `None` when none was applied, skipped on save. A
-    /// value that is not a positive number reads as `None` and is kept
-    /// unread (#4210, `unread`). Read and set it
-    /// through [`ProjectData::router_tool_diameter`] and
-    /// [`ProjectData::set_router_tool_diameter`].
+    /// value that is not a positive number reads as `None`, kept unread
+    /// (#4210). Read and set it through [`ProjectData::router_tool_diameter`]
+    /// and [`ProjectData::set_router_tool_diameter`]: `None` written here
+    /// directly would let a save write the stale unread value back.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

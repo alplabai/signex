@@ -68,8 +68,9 @@ fn refused(row: usize, field: &str, message: impl Into<String>) -> FormatError {
 
 /// The rooms of the file; none when it has no `[[rooms]]`. A room that
 /// cannot be read is refused, naming its row. So is a room with a key this
-/// build does not know, unless the file is from a newer minor: that opens
-/// read-only, so no save can drop the key (#4209).
+/// build does not know (Caner, #4209). Implementation note, to confirm with
+/// Caner: a file from a newer minor is let through, as it opens read-only and
+/// no save can drop the key.
 pub(in crate::format) fn read(
     raw: Option<Vec<RoomRaw>>,
     from_newer_minor: bool,
