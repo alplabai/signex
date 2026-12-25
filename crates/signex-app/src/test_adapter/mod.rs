@@ -19,6 +19,7 @@ mod gestures;
 mod hostile_tests;
 #[cfg(test)]
 mod render_snapshot_at_rest_tests;
+mod store;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -29,11 +30,15 @@ use iced::Task;
 
 pub use board::{BoardEngines, boardless_tab};
 pub use disk::{DiskWrite, TestDisk};
+pub use store::{
+    DocumentWrites, bind_open_documents, record_saves, saves_in_run_folder, saves_to_disk,
+    write_file,
+};
 
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
-use crate::persist::DocumentSaves;
+
 use crate::task_driver::{DriverLimits, TaskDriver};
 
 /// Who calls: a person at the GUI, or an agent (the socket, a headless run).
@@ -118,7 +123,7 @@ impl TestAdapter {
         // Dialogs answer nothing, launches and git commits are refused.
         app.configure_headless(Default::default());
         app.ui_state.first_run_tour_open = false;
-        app.document_state.document_saves = DocumentSaves::new(disk.clone());
+        record_saves(&mut app, disk.clone());
         let limits = DriverLimits {
             max_messages: DriverLimits::default().max_messages,
             max_duration: limit,

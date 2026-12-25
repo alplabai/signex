@@ -45,6 +45,8 @@ pub(crate) fn write_svg(confine: Option<&Path>, path: &Path, svg: &str) -> Resul
     let place = NotebookPlace {
         folder: path.parent().unwrap_or(path),
         confine,
+        // An export: it is written where the caller named it.
+        plans_writes: false,
     };
     write_bytes(&place, path.to_path_buf(), svg.as_bytes().to_vec()).map_err(|e| e.to_string())
 }

@@ -175,7 +175,7 @@ fn owe_sketch_solve(
 }
 
 fn owes_unanswered(app: &Signex, path: &Path) -> bool {
-    let subject = app.subject_of(&app.agent.origin);
+    let subject = app.command_subject();
     app.agent.owed_solves.iter().any(|owed| {
         let origin = &owed.waiting.origin;
         owed.footprint == path && !origin.is_agent() && app.subject_of(origin) == subject
@@ -183,7 +183,12 @@ fn owes_unanswered(app: &Signex, path: &Path) -> bool {
 }
 
 fn readmit_owed_solves_before(app: &mut Signex, message: &Message) {
-    if !matches!(message, Message::Agent(AgentMsg::JournalDrained { .. })) {
+    if !matches!(
+        message,
+        Message::Agent(
+            AgentMsg::JournalDrained { .. } | AgentMsg::AdmissionJournalFlushedAtClose { .. }
+        )
+    ) {
         app.readmit_owed_solves();
     }
 }

@@ -6,7 +6,7 @@
 //! `BindCompletion` `perform` hands back.
 
 use signex_commands::admission::{Decision, RootRole, RuleId, ScopeRefusal, Subject};
-use signex_io::{BindEpoch, Confine, EffectScope, OriginClass, StoreKey};
+use signex_io::{BindEpoch, BindRefusal, Confine, EffectScope, OriginClass, StoreKey};
 
 use super::bind_completion::{BindCompletion, BindHolder};
 use super::bound_roots::Recorded;
@@ -75,6 +75,11 @@ impl Admission {
         self.roots.project_root(project)
     }
 
+    /// Why the store refused the last bind of the open `project`, if it did.
+    pub(crate) fn project_refusal(&self, project: ProjectId) -> Option<&BindRefusal> {
+        self.roots.project_refusal(project)
+    }
+
     /// Record the bind `completion` of `project`, whose folder's key is now
     /// `current` (`None`: the project closed).
     pub(crate) fn record_project_bind(
@@ -86,6 +91,9 @@ impl Admission {
     ) -> BindRecorded {
         let Some(epoch) = completion.epoch() else {
             return if completion.holder() == BindHolder::Project(project) {
+                if let (Some(refusal), Some(_)) = (completion.refusal(), current) {
+                    self.roots.project_refused(project, refusal.clone());
+                }
                 BindRecorded::NotBound
             } else {
                 BindRecorded::NotThisProjects(None)
@@ -154,7 +162,7 @@ impl Admission {
 
     /// The release of the owed bind of `root` at `epoch`, running (not
     /// stamped again) once it is stamped, owed until the store answers it.
-    fn stamp_owed_release(
+    pub(super) fn stamp_owed_release(
         &mut self,
         subject: &Subject,
         root: StoreKey,

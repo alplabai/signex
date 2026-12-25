@@ -292,36 +292,7 @@ impl Signex {
         match key {
             Some(DocumentKey::Schematic(_)) => {
                 let from_path = self.active_tab_path().unwrap_or_default();
-                let target = self.save_target(Some(&from_path));
-                let save_as_name = target.save_as_suggested_name();
-                let picker = self.ui_state.io.picker.clone();
-                let i18n = self.ui_state.i18n.clone();
-                Task::perform(
-                    async move {
-                        let base = picker
-                            .dialog()
-                            .title_in(&i18n, ids::FILE_DIALOG_SAVE_SCHEMATIC_AS);
-                        let dialog = target.save_as_dialog(base).await.filter_in(
-                            &i18n,
-                            ids::FILE_FILTER_SCHEMATIC,
-                            &["snxsch"],
-                        );
-                        let dialog = match save_as_name {
-                            Some(name) => dialog.set_file_name(name),
-                            None => dialog,
-                        };
-                        dialog.save_file().await
-                    },
-                    move |path| {
-                        path.map(|to_path| {
-                            Message::File(FileMsg::SaveAs {
-                                from_path: from_path.clone(),
-                                to_path,
-                            })
-                        })
-                        .unwrap_or(Message::noop())
-                    },
-                )
+                save_as_dialog(self, from_path)
             }
             Some(DocumentKey::Symbol(path) | DocumentKey::Footprint(path)) => {
                 super::super::document_files::spawn_save_as_for_primitive(
@@ -338,6 +309,44 @@ impl Signex {
             }
         }
     }
+}
+
+/// Ask where the sheet or board at `from_path` is saved as. A board's is
+/// asked only from the card of a save its folder refused (#4025).
+pub(crate) fn save_as_dialog(app: &Signex, from_path: std::path::PathBuf) -> Task<Message> {
+    let (title, filter, extension) = if super::super::document_files::is_pcb_path(&from_path) {
+        (ids::FILE_DIALOG_SAVE_PCB_AS, ids::FILE_FILTER_PCB, "snxpcb")
+    } else {
+        (
+            ids::FILE_DIALOG_SAVE_SCHEMATIC_AS,
+            ids::FILE_FILTER_SCHEMATIC,
+            "snxsch",
+        )
+    };
+    let target = app.save_target(Some(&from_path));
+    let save_as_name = target.save_as_suggested_name();
+    let picker = app.ui_state.io.picker.clone();
+    let i18n = app.ui_state.i18n.clone();
+    Task::perform(
+        async move {
+            let base = picker.dialog().title_in(&i18n, title);
+            let dialog = (target.save_as_dialog(base).await).filter_in(&i18n, filter, &[extension]);
+            let dialog = match save_as_name {
+                Some(name) => dialog.set_file_name(name),
+                None => dialog,
+            };
+            dialog.save_file().await
+        },
+        move |path| {
+            path.map(|to_path| {
+                Message::File(FileMsg::SaveAs {
+                    from_path: from_path.clone(),
+                    to_path,
+                })
+            })
+            .unwrap_or(Message::noop())
+        },
+    )
 }
 
 #[cfg(test)]

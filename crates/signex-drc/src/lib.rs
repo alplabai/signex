@@ -4,13 +4,14 @@
 //! holes, board edge, via-in-pad, silkscreen, mask, paste, courtyards and
 //! the parts' 3D bodies (#2939), and pockets that overlap or cut through
 //! copper (#3201), and parts outside the board outline. Pour fills are
-//! copper of their net (#3616).
+//! copper of their net (#3616), and so are solid zones (#4155).
 //! Pure: the board goes in, a report comes out, and nothing here edits it.
 //! Rules and what is not checked yet: `docs/architecture/pcb-drc.md`.
 
 pub mod bodies;
 mod check;
 mod checklist;
+mod copper_pairs;
 mod courtyard;
 mod drawings;
 mod edge;
@@ -36,6 +37,8 @@ mod rule_notes;
 mod rules;
 mod severity;
 mod silk;
+mod solid_zones;
+mod stale_stock_lands;
 mod user_rules;
 mod waiver;
 
@@ -44,8 +47,13 @@ use uuid::Uuid;
 use pcb_geom::{FailedFill, GeomError, ItemRef, PointNm, Rejected};
 use signex_types::violation::Severity;
 
+pub use pcb_geom::{OneWorker, Workers};
+
 pub use bodies::{BodyModel, BodyModels, HeightSource, PartBody, part_bodies, part_body};
-pub use check::{run, run_with_bodies};
+pub use check::{
+    CheckParts, CheckScope, Checked, Drawn, Earlier, FullCheck, Known, run, run_after, run_known,
+    run_on, run_with_bodies,
+};
 pub use checklist::RuleResult;
 pub use drawings::{SkippedDrawing, skipped_drawing_warning};
 pub use explain::{Candidate, Effective, Explanation, Source, Verdict};
@@ -57,6 +65,7 @@ pub use severity::{
     DrcSeverities, WrittenRuleEdit, follow_written_rule_edit, resolve_severities,
     resolve_severities_with, written_rule_override,
 };
+pub use stale_stock_lands::{StaleStockLand, old_stock_land, stale_stock_lands};
 use user_rules::USER_RULE_ID_PREFIX;
 pub use user_rules::{CopperObject, Limit, LimitKind, NetScope, UserRule};
 pub use waiver::{WaiverState, fingerprint, rule_id, waiver_json, waiver_key, waiver_state};
@@ -182,6 +191,9 @@ pub struct DrcReport {
     /// Pours whose fill could not be computed (#4013), in board order: their
     /// copper was not checked. A shelved or unfilled pour is not one.
     pub failed_fills: Vec<FailedFill>,
+    /// Footprints that still have a stock land drawn mirrored before 0.0.2
+    /// (#4244), in board order: a caution, so the run stays clean.
+    pub stale_stock_lands: Vec<StaleStockLand>,
 }
 
 /// A keepout whose boundary did not convert, so nothing was checked
@@ -260,9 +272,19 @@ mod profile_tests;
 #[cfg(test)]
 mod removed_rings_tests;
 #[cfg(test)]
+mod run_after_tests;
+#[cfg(test)]
+mod self_crossing_zone_tests;
+#[cfg(test)]
 mod severity_tests;
 #[cfg(test)]
 mod slot_hole_tests;
+#[cfg(test)]
+mod solid_zone_rule_tests;
+#[cfg(test)]
+mod solid_zone_tests;
+#[cfg(test)]
+mod stale_stock_lands_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

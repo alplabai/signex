@@ -5,8 +5,8 @@
 //! quick saves of one file land in order, and quit waits for a write that
 //! is still running.
 //!
-//! `DocumentSink` is the seam: tests swap a recorder into
-//! `document_state.document_saves`. Tasks are driven the way the iced
+//! The document store is the seam: tests install a recording one
+//! (`test_adapter::record_saves`). Tasks are driven the way the iced
 //! runtime would, with `iced_runtime::task::into_stream` on tokio.
 
 use std::io;
@@ -22,7 +22,7 @@ use signex_app::app::{
     ContextMenuMsg, FileMsg, Message, Signex, TabContextAction, TabInfo, TabKind, WindowMsg,
 };
 use signex_app::diagnostics;
-use signex_app::persist::{DocumentSaves, DocumentSink};
+use signex_app::test_adapter::{DocumentWrites, record_saves};
 use signex_types::schematic::SchematicSheet;
 
 #[derive(Default)]
@@ -31,7 +31,7 @@ struct Recorder {
     fail_with: Mutex<Option<String>>,
 }
 
-impl DocumentSink for Recorder {
+impl DocumentWrites for Recorder {
     fn write(&self, _path: &Path, bytes: &[u8]) -> io::Result<()> {
         if let Some(reason) = self.fail_with.lock().unwrap().clone() {
             return Err(io::Error::other(reason));
@@ -55,8 +55,8 @@ impl Recorder {
     }
 }
 
-fn app_with_dirty_sheet(sink: Arc<dyn DocumentSink>) -> (Signex, PathBuf) {
-    let path = PathBuf::from("document-save-async.snxsch");
+fn app_with_dirty_sheet(sink: Arc<dyn DocumentWrites>) -> (Signex, PathBuf) {
+    let path = std::env::temp_dir().join("document-save-async.snxsch");
     let sheet = SchematicSheet {
         uuid: uuid::Uuid::now_v7(),
         paper_size: "A4".to_string(),
@@ -75,7 +75,7 @@ fn app_with_dirty_sheet(sink: Arc<dyn DocumentSink>) -> (Signex, PathBuf) {
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(path.clone());
     app.document_state.mark_document_dirty(&path);
-    app.document_state.document_saves = DocumentSaves::new(sink);
+    record_saves(&mut app, sink);
     (app, path)
 }
 
@@ -189,15 +189,19 @@ fn two_quick_saves_land_in_order_even_when_scheduled_the_other_way_round() {
     edit(&mut app, &path, "A3");
     let second = app.update(Message::File(FileMsg::Save));
 
-    // The newer snapshot is scheduled first; the older one must not
-    // overwrite it afterwards.
+    // The later save waits for the running one, whenever it is scheduled.
     complete(&mut app, second);
-    complete(&mut app, first);
+    assert!(
+        recorder.contents().is_empty(),
+        "nothing overtakes the first"
+    );
+    crate::settle_support::settle_task(&mut app, first);
 
     let contents = recorder.contents();
-    assert_eq!(contents.len(), 1, "the stale snapshot is skipped");
-    assert!(contents[0].contains("A3"), "the newest snapshot wins");
-    assert!(!is_dirty(&app, &path), "the newest snapshot cleared dirty");
+    assert_eq!(contents.len(), 2, "each save is written once");
+    assert!(contents[0].contains("A4"), "the first save first");
+    assert!(contents[1].contains("A3"), "the newest content is last");
+    assert!(!is_dirty(&app, &path), "the newest save cleared dirty");
     assert!(!app.document_state.document_saves.is_saving(&path));
 }
 
@@ -207,7 +211,7 @@ struct GatedSink {
     proceed: Mutex<mpsc::Receiver<()>>,
 }
 
-impl DocumentSink for GatedSink {
+impl DocumentWrites for GatedSink {
     fn write(&self, _path: &Path, _bytes: &[u8]) -> io::Result<()> {
         self.entered.lock().unwrap().send(()).unwrap();
         self.proceed.lock().unwrap().recv().unwrap();
@@ -295,7 +299,7 @@ fn save_as(app: &mut Signex, from: &Path, to: &Path) -> Task<Message> {
 fn save_as_rekeys_the_tab_only_after_the_write_succeeded() {
     let recorder = Arc::new(Recorder::default());
     let (mut app, path) = app_with_dirty_sheet(recorder.clone());
-    let target = PathBuf::from("document-save-async-new.snxsch");
+    let target = std::env::temp_dir().join("document-save-async-new.snxsch");
 
     let task = save_as(&mut app, &path, &target);
     assert_eq!(app.document_state.tabs[0].path, path, "old path until done");
@@ -317,7 +321,7 @@ fn a_failed_save_as_keeps_the_old_path_and_reports() {
     let recorder = Arc::new(Recorder::default());
     *recorder.fail_with.lock().unwrap() = Some("save-as disk-full marker 9e2a".to_string());
     let (mut app, path) = app_with_dirty_sheet(recorder.clone());
-    let target = PathBuf::from("document-save-async-new.snxsch");
+    let target = std::env::temp_dir().join("document-save-async-new.snxsch");
 
     let task = save_as(&mut app, &path, &target);
     complete(&mut app, task);
@@ -333,7 +337,7 @@ fn a_failed_save_as_keeps_the_old_path_and_reports() {
 fn save_as_does_not_rekey_when_the_tab_was_switched_mid_write() {
     let recorder = Arc::new(Recorder::default());
     let (mut app, path) = app_with_dirty_sheet(recorder.clone());
-    let target = PathBuf::from("document-save-async-new.snxsch");
+    let target = std::env::temp_dir().join("document-save-async-new.snxsch");
 
     let task = save_as(&mut app, &path, &target);
     app.document_state.tabs.push(TabInfo {
@@ -352,37 +356,11 @@ fn save_as_does_not_rekey_when_the_tab_was_switched_mid_write() {
 }
 
 #[test]
-fn a_superseded_save_as_neither_rekeys_nor_marks_clean() {
-    let recorder = Arc::new(Recorder::default());
-    let (mut app, path) = app_with_dirty_sheet(recorder);
-    let target = PathBuf::from("document-save-async-new.snxsch");
-    let revision = app.document_state.engines[&path].revision();
-
-    let _ = app.update(Message::File(FileMsg::DocumentSaved(
-        signex_app::persist::DocumentSaveDone {
-            path: target.clone(),
-            revision,
-
-            save_as_from: Some(path.clone()),
-            bytes: std::sync::Arc::new(b"saved".to_vec()),
-            sequence: 0,
-            result: Ok(signex_app::persist::SaveOutcome::Superseded),
-            recovery_hold: None,
-        },
-    )));
-
-    assert_eq!(app.document_state.tabs[0].path, path);
-    assert!(!app.document_state.engines.contains_key(&target));
-    assert!(is_dirty(&app, &path));
-    assert!(app.document_view.error_notice.is_some());
-}
-
-#[test]
 fn save_as_onto_a_file_with_a_write_in_flight_is_refused() {
     let _ = diagnostics::init_logging();
     let recorder = Arc::new(Recorder::default());
     let (mut app, path) = app_with_dirty_sheet(recorder.clone());
-    let target = PathBuf::from("document-save-async-new.snxsch");
+    let target = std::env::temp_dir().join("document-save-async-new.snxsch");
 
     let first = save_as(&mut app, &path, &target);
     assert!(app.document_state.document_saves.is_saving(&target));
@@ -414,27 +392,25 @@ fn closing_the_tab_mid_save_drops_the_parked_engine_once_the_write_lands() {
 }
 
 #[test]
-fn a_superseded_plain_save_keeps_the_document_dirty_until_the_newer_job_lands() {
+fn a_save_that_waits_keeps_the_document_dirty_until_it_lands() {
     let recorder = Arc::new(Recorder::default());
     let (mut app, path) = app_with_dirty_sheet(recorder.clone());
 
     let first = app.update(Message::File(FileMsg::Save));
-    let second = app.update(Message::File(FileMsg::Save));
+    edit(&mut app, &path, "A3");
+    let _queued = app.update(Message::File(FileMsg::Save));
 
-    // The newer job writes first; the older one is then skipped as stale.
-    // Deliver the older completion before the newer one: it must not clear
-    // the marker, only the newer job's completion does.
-    let newer = run(second);
-    let older = run(first);
-    for message in older {
-        let _ = app.update(message);
-    }
-    assert!(is_dirty(&app, &path), "the newer job has not landed yet");
-
-    for message in newer {
-        let _ = app.update(message);
+    let mut later = Vec::new();
+    for message in run(first) {
+        later.push(app.update(message));
     }
     assert_eq!(recorder.contents().len(), 1);
+    assert!(is_dirty(&app, &path), "the newer save has not landed yet");
+
+    for task in later {
+        crate::settle_support::settle_task(&mut app, task);
+    }
+    assert_eq!(recorder.contents().len(), 2);
     assert!(!is_dirty(&app, &path));
 }
 

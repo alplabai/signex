@@ -15,10 +15,12 @@
 use super::container_save::ContainerWrite;
 use super::primitive_write::{PrimitiveWrite, Snapshot};
 use super::*;
+use crate::app::core::ports::admission::Admitted;
 use crate::library::server_gate::ServerFeature;
 use crate::persist::{
     PrimitiveSaveDone, PrimitiveSaveOutcome, PrimitiveWritten, SaveAsOrigin, WrittenContainer,
 };
+use signex_commands::admission::Subject;
 
 /// How a finished primitive write brings the library caches and open
 /// previews up to date.
@@ -173,8 +175,9 @@ impl Signex {
                 path.display()
             );
         }
+        let asked_by = self.command_subject();
         let (write, generation, guard) =
-            self.prepare_primitive_save(path, ContainerWrite::Merge, cause)?;
+            self.prepare_primitive_save(path, ContainerWrite::Merge, cause, &asked_by, None)?;
         let result = {
             let _in_flight = guard;
             write.run_within(limit)
@@ -210,14 +213,18 @@ impl Signex {
     }
 
     /// Snapshot the editor and register the write: the pieces of one
-    /// container save, ready to run.
+    /// container save, ready to run. The library it goes through, and each
+    /// one its cascade reaches, is admitted for `asked_by`; `stamp` is the
+    /// file's own admission.
     fn prepare_primitive_save(
         &mut self,
         path: &std::path::Path,
         mode: ContainerWrite,
         cause: SaveCause,
+        asked_by: &Subject,
+        stamp: Option<Admitted>,
     ) -> anyhow::Result<(PrimitiveWrite, u64, crate::persist::InFlight)> {
-        prepare_primitive_save(self, path, mode, cause)
+        prepare_primitive_save(self, path, mode, cause, asked_by, stamp)
     }
 
     /// Stamp the changed primitives and the save `generation`, then clone
@@ -401,10 +408,10 @@ fn save_primitive_tab_for(
     path: &std::path::Path,
     cause: SaveCause,
 ) -> anyhow::Result<Task<Message>> {
-    // The one ambient-origin read of the primitive save path (#3835); a
-    // follow-up carries it on its queued ask. SS-1 removes it when it
-    // threads the subject into saves (ADR-0008 D3).
-    let agent_asked = app.agent.origin.is_agent();
+    // Who asks is read once here (#3835); a follow-up carries it on its
+    // queued ask. SS-1 removes the read when it threads the subject into
+    // saves (ADR-0008 D3).
+    let agent_asked = super::super::save_admission::is_agent(&app.command_subject());
     save_primitive_tab_asked(app, path, cause, agent_asked)
 }
 
@@ -478,7 +485,17 @@ fn begin_primitive_save(
     overwrite_their_changes: bool,
     agent_asked: bool,
 ) -> anyhow::Result<Task<Message>> {
-    let (mut write, generation, guard) = app.prepare_primitive_save(path, mode, cause)?;
+    // A queued follow-up runs with no origin of its own; it carries its asker.
+    let asked_by = if agent_asked {
+        app.agent_subject()
+    } else {
+        app.window_subject()
+    };
+    let save_as_from = save_as.as_ref().map(|origin| origin.from.as_path());
+    let stamp = (app.admit_into_project_folder(path, &asked_by))
+        .map_err(|error| super::super::save_admission::for_save_as(error, save_as_from))?;
+    let (mut write, generation, guard) =
+        app.prepare_primitive_save(path, mode, cause, &asked_by, stamp)?;
     write.origin = save_as.as_ref().map(|origin| origin.from.clone());
     write.overwrite_their_changes = overwrite_their_changes;
     write.project_local = super::project_local::project_local_check(app, path, agent_asked);
@@ -509,6 +526,8 @@ fn prepare_primitive_save(
     path: &std::path::Path,
     mode: ContainerWrite,
     cause: SaveCause,
+    asked_by: &Subject,
+    stamp: Option<Admitted>,
 ) -> anyhow::Result<(PrimitiveWrite, u64, crate::persist::InFlight)> {
     // A rename or delete still moving this file would recreate it (#859).
     app.refuse_while_path_op(path, "saved")?;
@@ -539,16 +558,20 @@ fn prepare_primitive_save(
     {
         anyhow::bail!(refusal);
     }
-    let now = chrono::Utc::now();
+    let fold = app.identity_fold_for(path);
+    let target = app.library.write_target_library(path, fold);
+    let mounted_library = target.map(|lib| lib.root.clone());
+    let mounted_alias = alias_under(path, target);
+    // Before the snapshot, which marks the draft saved.
+    let permit = (mounted_library.as_deref())
+        .map(|library| app.admit_library_write(library, asked_by.clone()))
+        .transpose()?;
+    let now = app.ui_state.io.clock.now().with_timezone(&chrono::Utc);
     let generation = app.document_state.document_saves.mint_generation();
     let snapshot = app.snapshot_primitive(path, now, generation)?;
     // The container write may add or replace a listed `.snxsym` /
     // `.snxfpt` without changing the path set (#111).
     app.document_state.project_fs.invalidate();
-    let fold = app.identity_fold_for(path);
-    let target = app.library.write_target_library(path, fold);
-    let mounted_library = target.map(|lib| lib.root.clone());
-    let mounted_alias = alias_under(path, target);
     if mounted_library.is_some() && app.library.libraries_share_folder_of(path, fold) {
         crate::diagnostics::log_warning(format!(
             "{}: several libraries share its folder; saved through {}.",
@@ -557,10 +580,14 @@ fn prepare_primitive_save(
                 .library_label(mounted_library.as_deref().unwrap_or(path)),
         ));
     }
-    let turn = mounted_library
-        .as_deref()
-        .map(|library| app.library.writes.turn(library));
-    let others = app.other_library_turns(mounted_library.as_deref(), mode);
+    let turn = (mounted_library.as_deref().zip(permit))
+        .map(|(library, permit)| app.library.writes.library_write_turn(library, permit));
+    // Only a Merge save cascades.
+    let others = if mode == ContainerWrite::Merge {
+        app.cascade_targets(mounted_library.as_deref().as_slice(), asked_by)
+    } else {
+        Vec::new()
+    };
     let write = PrimitiveWrite {
         path: path.to_path_buf(),
         mounted_alias,
@@ -569,6 +596,7 @@ fn prepare_primitive_save(
         now,
         snapshot,
         turn,
+        claim: app.document_state.document_saves.claim(path, stamp),
         others,
         origin: None,
         overwrite_their_changes: false,

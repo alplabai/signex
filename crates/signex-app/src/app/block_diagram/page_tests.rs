@@ -35,6 +35,7 @@ fn send(app: &mut Signex, path: &Path, event: TabEvent) {
 /// Lite), and a new diagram open in its tab.
 fn with_rails(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
     let mut app = project_app(dir);
+    crate::test_adapter::saves_to_disk(&mut app);
     write_child_with_rails(dir);
     app.document_state.projects[0]
         .data

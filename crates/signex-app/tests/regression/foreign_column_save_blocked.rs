@@ -52,6 +52,7 @@ fn app_with_over_cap_sheet(
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(path.to_path_buf());
     app.document_state.mark_document_dirty(path);
+    signex_app::test_adapter::saves_to_disk(&mut app);
     app
 }
 

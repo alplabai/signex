@@ -8,6 +8,7 @@ mod content_hash;
 mod document_store;
 mod expect;
 mod extension_id;
+mod journal_reader;
 mod journal_sink;
 mod reply;
 mod scope;
@@ -20,12 +21,15 @@ pub use artifact_sink::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, PlaceKind, Placement, ProbeOutcome,
 };
 pub use content_hash::ContentHash;
-pub use document_store::{DocumentStore, DocumentWrite, ReadOutcome, StoreCapabilities};
+pub use document_store::{
+    ChangeOutcome, DocumentStore, DocumentWrite, Made, ReadOutcome, StoreCapabilities,
+};
 pub use expect::Expect;
 pub use extension_id::{EXTENSION_NAME_MAX_LEN, ExtensionId, ExtensionIdError, ExtensionNamespace};
+pub use journal_reader::{JOURNAL_MAX_READ_BYTES, JournalRead, JournalReadOutcome, JournalReader};
 pub use journal_sink::{
-    Appended, JOURNAL_FOLDER, JOURNAL_LOCK_FILE, JOURNAL_MAX_LINE_BYTES, JOURNAL_MIN_LINE_BYTES,
-    JournalAppend, JournalKind, JournalOutcome, JournalSink, NotAppended,
+    AppendCutoff, Appended, JOURNAL_FOLDER, JOURNAL_LOCK_FILE, JOURNAL_MAX_LINE_BYTES,
+    JOURNAL_MIN_LINE_BYTES, JournalAppend, JournalKind, JournalOutcome, JournalSink, NotAppended,
 };
 pub use reply::{Lost, Reply, Unsupported};
 pub use scope::{ActorId, BindEpoch, Confine, ConfineError, EffectScope, OriginClass};

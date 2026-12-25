@@ -1050,10 +1050,12 @@ fn a_named_save_writes_the_sketch_as_ctrl_s_does() {
             .board
     };
     let (mut by_key, _key_tmp) = sketching_a_closed_outline();
+    crate::test_adapter::saves_to_disk(&mut by_key);
     let key_path = by_key.active_tab_path().expect("the board tab");
     send(&mut by_key, Message::File(FileMsg::Save));
 
     let (mut named, _named_tmp) = sketching_a_closed_outline();
+    crate::test_adapter::saves_to_disk(&mut named);
     let named_path = named.active_tab_path().expect("the board tab");
     assert!(
         named.board_sketch_owed().is_some(),

@@ -176,6 +176,7 @@ fn net_colors() {
     set_config_root_override(isolated.path().to_path_buf()).expect("override");
     install_before_boot(FontSet::BundledOnly).expect("fonts");
     let (mut app, boot) = Signex::boot_headless(Vec::new(), &rules()).expect("boot");
+    signex_app::test_adapter::saves_in_run_folder(&mut app, isolated.path());
     let mut driver = TaskDriver::new();
     driver.settle(&mut app, boot).expect("boot settled");
 

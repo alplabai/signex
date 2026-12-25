@@ -5,10 +5,10 @@
 
 use signex_types::output_job::{
     JobOutput, MAX_OUTPUT_JOB_BYTES, OutputJob, OutputJobError, OutputKind, RunRecord, RunResult,
-    RunTrigger,
+    RunTrigger, parse_output_job,
 };
 
-use super::{JobFileLock, append_run_record, edit_output_job, read_output_job, write_output_job};
+use super::{edited_job, read_output_job, recorded_job, write_output_job};
 
 fn job() -> OutputJob {
     let mut png = JobOutput::new("Sheets PNG", OutputKind::SchematicPng);
@@ -46,6 +46,12 @@ fn record() -> RunRecord {
     }
 }
 
+/// Add `record` to the job file, as the store's edit does.
+fn add_record(path: &std::path::Path, record: RunRecord) {
+    let recorded = recorded_job(path, std::fs::read(path).unwrap(), record).unwrap();
+    std::fs::write(path, recorded).unwrap();
+}
+
 #[test]
 fn the_file_is_written_atomically_and_read_back() {
     let dir = tempfile::tempdir().unwrap();
@@ -60,7 +66,7 @@ fn a_run_record_leaves_the_rest_of_the_file() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("fab.snxout");
     write_output_job(&path, &job()).unwrap();
-    append_run_record(&JobFileLock::default(), &path, record()).unwrap();
+    add_record(&path, record());
     let read = read_output_job(&path).unwrap();
     assert_eq!(read.history, vec![record()]);
     assert_eq!(read.outputs, job().outputs);
@@ -76,11 +82,11 @@ fn a_record_the_file_already_holds_as_its_newest_is_kept_once() {
     let mut saved = job();
     saved.record_run(record());
     write_output_job(&path, &saved).unwrap();
-    append_run_record(&JobFileLock::default(), &path, record()).unwrap();
+    add_record(&path, record());
     assert_eq!(read_output_job(&path).unwrap().history, vec![record()]);
     let mut later = record();
     later.started = "2026-11-18 14:09:00".into();
-    append_run_record(&JobFileLock::default(), &path, later.clone()).unwrap();
+    add_record(&path, later.clone());
     assert_eq!(
         read_output_job(&path).unwrap().history,
         vec![later, record()],
@@ -143,38 +149,27 @@ fn a_job_file_larger_than_an_export_job_reads_is_refused() {
     assert!(matches!(read_output_job(&path), Err(OutputJobError::Io(_))));
 }
 
-/// A run's history record and a command's edit of the same file, at the
-/// same time: the one that waits for the lock reads the other's change, so
-/// both land (#3247).
+/// A run's history record and a command's edit are each made from what the
+/// file holds then, so the one that waited keeps the other's change (#3247).
+/// The two writes at the same time are in `store_tests`.
 #[test]
 fn a_history_record_and_a_command_edit_keep_each_others_change() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("fab.snxout");
-    write_output_job(&path, &job()).unwrap();
-    let lock = JobFileLock::default();
-    let held = lock.hold();
-    let recording = {
-        let (lock, path) = (lock.clone(), path.clone());
-        std::thread::spawn(move || append_run_record(&lock, &path, record()))
-    };
-    // Without the lock the record would read the file now, before the
-    // edit below, and write the edit away.
-    std::thread::sleep(std::time::Duration::from_millis(100));
-    let mut edited = read_output_job(&path).unwrap();
-    edited.variant = Some("Full".into());
-    write_output_job(&path, &edited).unwrap();
-    drop(held);
-    recording.join().unwrap().unwrap();
-    let read = read_output_job(&path).unwrap();
-    assert_eq!(read.variant.as_deref(), Some("Full"), "the edit is kept");
-    assert_eq!(read.history, vec![record()], "the record is kept");
-
-    let answer = edit_output_job(&lock, &path, |job| {
+    let path = std::path::Path::new("fab.snxout");
+    let found = signex_types::output_job::encode_output_job(&job()).unwrap();
+    let (answer, edited) = edited_job(path, found.into_bytes(), |job| {
         job.folder = "out/rev-c".into();
-        Ok(job.history.len())
-    });
-    assert_eq!(answer, Ok(1));
-    let read = read_output_job(&path).unwrap();
+        Ok("told")
+    })
+    .unwrap();
+    assert_eq!(answer, "told");
+    let recorded = recorded_job(path, edited, record()).unwrap();
+    let (_, both) = edited_job(path, recorded, |job| {
+        job.variant = Some("Full".into());
+        Ok(())
+    })
+    .unwrap();
+    let read = parse_output_job(std::str::from_utf8(&both).unwrap()).unwrap();
     assert_eq!(read.folder, "out/rev-c");
+    assert_eq!(read.variant.as_deref(), Some("Full"));
     assert_eq!(read.history, vec![record()]);
 }

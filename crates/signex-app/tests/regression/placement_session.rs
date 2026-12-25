@@ -628,6 +628,7 @@ fn save_as_mid_session_keeps_the_part_on_the_cursor_for_the_new_path() {
     let (mut app, from) = sheet_in(&f, dir.path(), "A.snxsch");
     let to = dir.path().join("C.snxsch");
 
+    signex_app::test_adapter::saves_to_disk(&mut app);
     let write = app.update(Message::File(signex_app::app::FileMsg::SaveAs {
         from_path: from.clone(),
         to_path: to.clone(),

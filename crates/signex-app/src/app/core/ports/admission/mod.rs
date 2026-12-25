@@ -12,8 +12,11 @@ mod bind_completion;
 mod bound_roots;
 mod consent;
 mod journal_grant;
+mod journal_read_grant;
+mod loose_roots;
 mod root_grants;
 mod stamp;
+mod standalone_read;
 mod tickets;
 
 use signex_commands::admission::{
@@ -294,6 +297,9 @@ mod golden_tests;
 mod holder_tests;
 #[cfg(test)]
 mod journal_grant_tests;
+// `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
+#[cfg(test)]
+pub(crate) mod journal_read_grant_tests;
 #[cfg(test)]
 mod monotonicity_tests;
 #[cfg(test)]

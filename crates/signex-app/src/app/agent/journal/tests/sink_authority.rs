@@ -48,6 +48,7 @@ fn stamped_append(app: &Signex, project: ProjectId, dir: &Path) -> Issued {
         kind: JournalKind::Edits,
         line: edit_line("old_stamp"),
         max_lines: 100,
+        cutoff: signex_io::AppendCutoff::default(),
     })
     .issue(&admitted)
     .expect("an append within its stamp")

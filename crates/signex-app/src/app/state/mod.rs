@@ -30,6 +30,7 @@ pub(crate) mod document_memos;
 mod document_view;
 #[cfg(test)]
 mod draft_ownership_tests;
+mod edit_checks;
 mod edit_preview;
 mod erc_run;
 mod error_notice;
@@ -38,6 +39,7 @@ mod error_notice_tests;
 mod exclude_saves;
 mod extension_drafts;
 mod fast_grids;
+mod file_writes;
 mod footprint_owner;
 mod history_restore;
 mod interaction;
@@ -57,6 +59,7 @@ mod omitted_page;
 mod output_jobs;
 mod owed_sketch;
 pub(crate) mod ownership_index;
+mod page_saves;
 mod pane_canvases;
 mod parameter_table;
 mod pcb_board;
@@ -73,6 +76,7 @@ mod pdf_preview_raster;
 mod placement;
 mod preview;
 mod profile_update;
+mod profile_writes;
 pub(crate) mod project_board_rooms;
 mod project_bodies;
 pub(crate) mod project_case;
@@ -95,6 +99,7 @@ pub(crate) mod sheet_change;
 mod sheet_read;
 pub(crate) mod sheet_refs;
 mod step_provenance;
+mod store_saves;
 mod tab_placements;
 mod ui;
 pub(crate) mod untrusted_file;
@@ -129,6 +134,7 @@ pub(crate) use document_load::SheetInstall;
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};
 pub use exclude_saves::ExcludeSaves;
+pub(crate) use file_writes::FileWriteLanding;
 pub(crate) use footprint_owner::FootprintRefusal;
 pub use interaction::{ClickedPin, InteractionState};
 pub use keymap_recorder::KeymapRecorderState;
@@ -141,7 +147,7 @@ pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState}
 pub(crate) use pcb_board_job::tests::poured_board;
 pub(crate) use pcb_board_job::{BoardWorked, Landed};
 pub(crate) use pcb_board_job_slot::JobTicket;
-pub(crate) use pcb_ratsnest::{PcbRatsnest, RatsnestKey, RouteRatsKey};
+pub(crate) use pcb_ratsnest::{DrawnBoard, PcbRatsnest, RatsnestKey, RouteRatsKey};
 pub use pdf_dialog::{
     ANGLE_PRESETS, PdfDialogState, PdfSection, WATERMARK_SWATCHES, WatermarkDraft, WatermarkPreset,
     colour_hex,
@@ -196,6 +202,12 @@ pub struct Signex {
     /// configurator set up (a unit test). Never core state.
     pub(crate) effect_ports:
         Option<std::sync::Arc<crate::app::core::ports::effect::InstalledPorts>>,
+    /// The file creations waiting for their folder's bind (Stage D of
+    /// docs/architecture/write-ledger.md).
+    pub(crate) creations_waiting:
+        Vec<crate::app::handlers::document_files::store_create::HeldCreation>,
+    /// The shell's rule-profile write gate (`state/profile_writes.rs`).
+    pub(crate) profile_write_gate: std::sync::Arc<rule_profile_ui::WriteGate>,
 }
 
 /// Role of a non-main window opened by Signex. Phase 2 adds detached
@@ -582,6 +594,10 @@ pub struct DocumentState {
     /// its earlier-run recovery copy checked (#1208). `open_schematic_tab`
     /// queues the path, `update` starts the check.
     pub recovery_check_due: Vec<std::path::PathBuf>,
+    /// The open sheets of no open project that the person opened, showed
+    /// or saved: their folders are bound while one is held
+    /// (`loose_binding.rs`; written only in `store_saves.rs`).
+    pub(crate) person_loose_documents: std::collections::BTreeSet<std::path::PathBuf>,
     /// Dirty documents that no editor draft holds; see `dirty.rs`, the only
     /// reader and writer. Ask `is_document_dirty`, never this field.
     pub(crate) dirty_docs: crate::app::core::dirty_documents::DirtyDocuments,
@@ -636,6 +652,11 @@ pub struct DocumentState {
     /// The board DRC run in flight and the last report (#2222); written
     /// through `state/pcb_drc.rs`.
     pub pcb_drc: crate::app::core::checks::drc::PcbDrc,
+    /// The rule-profile writes in order; written in `state/profile_writes.rs`.
+    pub profile_writes: crate::app::core::checks::profile_writes::ProfileWriteOrder,
+    /// The last checks run for an edit's answer, reused as the next edit's
+    /// check before it (#4139); written through `state/edit_checks.rs`.
+    pub(crate) edit_checks: crate::app::core::checks::edit_checks::EditChecks,
     /// Each open project's design reuse blocks, read or saved (#2410).
     pub(crate) reuse_blocks: crate::app::board_reuse::ReuseBlockStore,
     pub compiled_design: crate::app::core::compiled_design::CompiledDesigns,
@@ -808,9 +829,13 @@ pub struct PendingGitCommit {
     /// restore read back. `None` commits the working file as it is when the
     /// worker runs (callers that hold no copy of what they wrote).
     pub content: Option<crate::persist::SharedBytes>,
-    /// The project's "Summarise agent changes in the commit message" as it was
-    /// when the commit was queued (#2253).
-    pub summarise_agent_edits: bool,
+    /// The project whose edit journal the message's summary lists, when its
+    /// "Summarise agent changes in the commit message" was on as the commit
+    /// was queued (#2253); `None`: no summary.
+    pub summary: Option<crate::app::ProjectId>,
+    /// Who the summary's journal is read as: the asker of the save this
+    /// commit records; `None`: the window's person.
+    pub asked_by: Option<signex_commands::admission::Subject>,
 }
 
 impl PendingGitCommit {
@@ -831,4 +856,8 @@ pub struct CommitBytes {
     /// The write's position in its document-save ledger; `0` is exempt from
     /// ordering (a restore).
     pub sequence: u64,
+    /// Who asked for the save, when it carries its asker: what the save
+    /// triggers (its commit's summary read) goes as that subject. `None`:
+    /// the window's person.
+    pub asked_by: Option<signex_commands::admission::Subject>,
 }

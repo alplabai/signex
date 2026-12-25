@@ -64,6 +64,8 @@ pub use view::{
     ExtensionView, Page, PanelHeader, ProjectDataView, StatusReadout, TitleBarView, ViewContext,
 };
 // Who started a request, and what an extension writes (#4043, #4045).
+#[cfg(test)]
+pub(crate) use requester::stamped;
 pub use requester::{PermissionClass, Requester};
 pub use writes::{
     BoardCommandsApplied, BoardCommandsRequest, DocumentContentReplaced, DocumentOpened,

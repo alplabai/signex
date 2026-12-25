@@ -6,8 +6,9 @@
 
 use super::ExtensionMsg;
 use crate::app::core::ports::admission::Action;
+
 use crate::app::schematic_layout::{LayoutRulesMsg, PanelLayoutMsg};
-use crate::app::{ErcMsg, Message, Signex};
+use crate::app::{ErcMsg, FileMsg, Message, PortSaveMsg, Signex};
 use crate::dock::DockMessage;
 use crate::keymap::AppCommandId;
 pub use crate::keymap::permission::PermissionClass;
@@ -97,9 +98,10 @@ pub(crate) fn of_command(app: &Signex, command: &AppCommandId) -> Requester {
 
 /// `message` with the requester of every extension message in it made no
 /// looser than `requester`, at any depth: a `Message::Extension`, one
-/// wrapped in a dock message (also one scoped to a window), and any message
-/// a row menu pick carries (`LayoutRulesMsg::RowMenuPicked`, from the ERC
-/// dialog or the dock panel), which all reach the same writes. Every other
+/// wrapped in a dock message (also one scoped to a window), any message a
+/// row menu pick carries (`LayoutRulesMsg::RowMenuPicked`, from the ERC
+/// dialog or the dock panel), and the one that tells the end of a file's
+/// write (`FileStoreEnd::then`), which all reach the same writes. Every other
 /// message unchanged. A new message that carries a boxed message must be
 /// added here; a test lists the carriers.
 pub(crate) fn stamped(message: Message, requester: Requester) -> Message {
@@ -108,6 +110,10 @@ pub(crate) fn stamped(message: Message, requester: Requester) -> Message {
         Message::Dock(dock) => Message::Dock(stamped_dock(dock, requester)),
         Message::Erc(ErcMsg::Layout(layout)) => {
             Message::Erc(ErcMsg::Layout(stamped_layout(layout, requester)))
+        }
+        Message::File(FileMsg::PortSave(PortSaveMsg::FileEnded(mut end))) => {
+            end.then = Box::new(stamped(*end.then, requester));
+            PortSaveMsg::FileEnded(end).into()
         }
         other => other,
     }

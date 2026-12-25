@@ -149,8 +149,8 @@ impl KeptBaseline {
     }
 
     /// Whether an incremental check may reuse this run's results: only a
-    /// complete run's. No check reuses a kept run yet; #4139 must ask this
-    /// first, and check everything afresh when it is false.
+    /// complete run's. A check that would start from a kept one asks this
+    /// first (#4139), and checks everything afresh when it is false.
     pub fn is_reuse_eligible(&self) -> bool {
         self.is_complete()
     }

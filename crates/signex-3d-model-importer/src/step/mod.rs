@@ -1,5 +1,18 @@
+mod assembly;
+#[cfg(test)]
+mod assembly_tests;
 mod holes;
+#[cfg(test)]
+mod no_assembly_tests;
 pub mod p21;
+mod transform;
+mod units;
+#[cfg(test)]
+mod units_file_tests;
+#[cfg(test)]
+mod units_reach_tests;
+#[cfg(test)]
+mod units_tests;
 
 use std::path::Path;
 
@@ -14,8 +27,15 @@ pub fn load(path: &Path) -> Result<StepMeshResult, ModelImportError> {
             message: e.to_string(),
         }
     })?;
+    parse_source(&source, path)
+}
 
-    p21::parse_to_meshes(&source).map_err(|err| match err {
+/// [`load`] for STEP text already in memory, such as a model a footprint
+/// file embeds. `path` only names the model in an error; nothing is read.
+/// The caller applies the size cap a file read has
+/// ([`crate::read::text_within`]).
+pub fn parse_source(source: &str, path: &Path) -> Result<StepMeshResult, ModelImportError> {
+    p21::parse_to_meshes(source).map_err(|err| match err {
         p21::ParseError::DataSectionMissing => ModelImportError::StepParseFailed {
             path: path.to_path_buf(),
             line: 1,
@@ -35,6 +55,47 @@ pub fn load(path: &Path) -> Result<StepMeshResult, ModelImportError> {
             path: path.to_path_buf(),
             line: 1,
             reason: "no tessellatable faces found".to_owned(),
+        },
+        p21::ParseError::LengthUnitsDisagree {
+            line,
+            first,
+            second,
+        } => ModelImportError::StepParseFailed {
+            path: path.to_path_buf(),
+            line,
+            reason: format!(
+                "faces are given in two length units ({first} and {second}); not read; \
+                 export the model again with one length unit"
+            ),
+        },
+        p21::ParseError::UnknownLengthUnit { line, name } => ModelImportError::StepParseFailed {
+            path: path.to_path_buf(),
+            line,
+            reason: format!(
+                "unknown length unit {name}; not read; export the model again with one \
+                 length unit"
+            ),
+        },
+        p21::ParseError::UnreachedFaceUnitsDiffer {
+            line,
+            first,
+            second,
+        } => ModelImportError::StepParseFailed {
+            path: path.to_path_buf(),
+            line,
+            reason: format!(
+                "a face no shape representation reaches in a known length unit, and the \
+                 file's length units differ ({first} and {second}); not read; export the \
+                 model again with one length unit"
+            ),
+        },
+        p21::ParseError::UndeclaredLengthUnit { line, name } => ModelImportError::StepParseFailed {
+            path: path.to_path_buf(),
+            line,
+            reason: format!(
+                "length unit {name} that no context declares, so the faces' size is \
+                 unknown; not read; export the model again with one length unit"
+            ),
         },
     })
 }

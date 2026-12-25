@@ -103,7 +103,8 @@ pub use board_footprint::{
 };
 pub use cascade::{
     CascadeKind, CascadeReport, PrimitiveSave, cascade_after_footprint_save, cascade_after_saves,
-    cascade_after_sim_save, cascade_after_symbol_save, patch_bump, retry_cannot_fix,
+    cascade_after_sim_save, cascade_after_symbol_save, cascade_would_move_rows, patch_bump,
+    retry_cannot_fix,
 };
 pub use component::{
     ComponentRow, DESIGNATOR_PREFIX_PARAM, DatasheetDoc, DatasheetRef, PinPadOverride, PlmReserved,

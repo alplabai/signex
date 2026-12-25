@@ -53,6 +53,7 @@ fn project_with_two_children(
         sheet_of(&["m_child.snxsch", "z_child.snxsch"], root),
     );
     app.document_state.active_path = Some(root_path(&dir));
+    crate::test_adapter::saves_to_disk(&mut app);
     (app, dir)
 }
 
@@ -239,6 +240,7 @@ fn a_document_saved_or_moved_while_the_sheets_are_read_cancels_the_run() {
 fn saving_the_open_root_while_the_sheets_are_read_is_allowed_and_cancels_the_run() {
     let (mut app, dir) = project(vec![unit("R?", 1, 0.0)], vec![unit("R?", 1, 0.0)]);
     let root = root_path(&dir);
+    crate::test_adapter::saves_to_disk(&mut app);
     let read = app.handle_annotate(ResetAndRenumber);
     let message = completion(read);
     // A real save of the open root: not refused, and its completion moves the

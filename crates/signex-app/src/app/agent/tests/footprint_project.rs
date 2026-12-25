@@ -15,7 +15,8 @@ use super::footprint_gate::{
 };
 use super::{AgentCall, AgentMsg, AgentReply, Input, line};
 use crate::app::agent::ApprovalAnswer;
-use crate::app::agent::journal::{AccessEntry, Journal, Report, read_journal};
+use crate::app::agent::journal::tests_support::sink_read;
+use crate::app::agent::journal::{AccessEntry, Journal, Report};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::footprint_fixture_tests::send;
 use crate::app::project_entry_disk::remove_entries;
@@ -28,7 +29,7 @@ use crate::library::server_gate_tests::mount_local_library;
 /// The `refused` lines of the access journal in the project folder `dir`.
 fn refused_lines(dir: &Path) -> Vec<AccessEntry> {
     let file = dir.join(".signex").join(Journal::Access.file_name());
-    let report: Option<Report<AccessEntry>> = file.exists().then(|| read_journal(&file).unwrap());
+    let report: Option<Report<AccessEntry>> = file.exists().then(|| sink_read(&file).unwrap());
     (report.map(|r| r.entries).unwrap_or_default().into_iter())
         .filter(|entry| entry.event == "refused")
         .collect()

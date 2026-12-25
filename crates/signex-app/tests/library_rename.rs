@@ -130,6 +130,7 @@ fn fixture() -> Fixture {
         .open_library(alpha.clone())
         .expect("mount alpha");
     app.library.open_library(beta.clone()).expect("mount beta");
+    signex_app::test_adapter::saves_to_disk(&mut app);
     Fixture {
         app,
         _tmp: tmp,
@@ -142,8 +143,9 @@ fn fixture() -> Fixture {
 
 /// A project that was never saved: loaded in memory, no `.snxprj` on disk.
 fn unsaved_fixture() -> Fixture {
-    let f = fixture();
+    let mut f = fixture();
     fs::remove_file(&f.prj).expect("remove prj");
+    (f.app.document_state.document_saves).forget_disk_records(&f.prj);
     f
 }
 
@@ -1711,12 +1713,10 @@ fn a_duplicate_library_completion_is_ignored() {
 
 /// B2: the move and the project patch landed, the mount cannot follow, and the
 /// rollback task is held. In that window a project save is refused while the
-/// rename's slot is held, but a footprint draft save in the library's folder
-/// is not: it writes and the draft reads clean. The rollback then puts the
-/// file and the project back. Contradicts `rename_guard.rs:39-41` ("saving
-/// stays refused during both"); see the ignored partner below.
+/// rename's slot is held. The rollback then puts the file and the project
+/// back.
 #[test]
-fn before_a_library_rollback_a_project_save_is_refused_but_a_draft_save_lands() {
+fn before_a_library_rollback_a_project_save_is_refused() {
     let _ = diagnostics::init_logging();
     let _records = rollback_records_lock();
     let mut f = fixture();
@@ -1757,22 +1757,6 @@ fn before_a_library_rollback_a_project_save_is_refused_but_a_draft_save_lands() 
             .iter()
             .any(|e| e.message.contains(refusal))
     );
-    let (draft, draft_bytes) = open_dirty_footprint_in_alpha(&mut f);
-    let draft_save = f
-        .app
-        .update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
-            path: draft.clone(),
-            msg: PrimitiveEdit::Save,
-        }));
-    for message in run_task_messages(draft_save) {
-        let _ = f.app.update(message);
-    }
-    assert_ne!(
-        fs::read(&draft).unwrap(),
-        draft_bytes,
-        "the draft save wrote"
-    );
-    assert!(!f.app.document_state.is_document_dirty(&draft));
 
     for rollback in rollbacks {
         settle_task(&mut f.app, rollback);
@@ -1783,8 +1767,9 @@ fn before_a_library_rollback_a_project_save_is_refused_but_a_draft_save_lands() 
     assert!(f.app.document_state.is_document_dirty(&f.prj));
 }
 
+/// B2, the drafts' half: a footprint of the library is not written either in
+/// that window; its edits stay open and unsaved.
 #[test]
-#[ignore = "decision 1 Stage A: suspected bug, a library draft save lands while a library rename's rollback is pending; see ADR-0006 port design decision 1 (Stage A)"]
 fn before_a_library_rollback_a_draft_save_is_refused() {
     let _ = diagnostics::init_logging();
     let _records = rollback_records_lock();

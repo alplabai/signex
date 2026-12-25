@@ -17,6 +17,7 @@ use crate::task_driver::TaskDriver;
 
 fn app_in(dir: &tempfile::TempDir) -> Signex {
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    crate::test_adapter::saves_to_disk(&mut app);
     app.document_state.active_project = Some(app.document_state.projects[0].id);
     app
 }
@@ -297,12 +298,11 @@ fn a_new_diagram_never_replaces_a_file_already_at_its_path() {
 }
 
 /// #3750: a dangling link at a new diagram's path is something there too.
-/// It stays a link and the save says a file is in the way; it used to pass
-/// the `exists()` check and fail later as a write error.
+/// It stays a link, the store refuses the save with its reason and the
+/// diagram stays unsaved.
 #[cfg(unix)]
 #[test]
 fn a_new_diagram_never_replaces_a_dangling_link_at_its_path() {
-    use signex_i18n::{ids, t};
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(&dir);
     let path = dir.path().join("ProjectA.snxblk");
@@ -315,10 +315,11 @@ fn a_new_diagram_never_replaces_a_dangling_link_at_its_path() {
 
     let meta = std::fs::symlink_metadata(&path).unwrap();
     assert!(meta.file_type().is_symlink(), "the link was replaced");
-    let exists = t!(app.ui_state.i18n, ids::BLOCK_DIAGRAM_FAILURE_EXISTS).into_string();
-    assert_eq!(
-        app.document_state.document_saves.failure(&path),
-        Some(exists.as_str())
+
+    let why = app.document_state.document_saves.failure(&path);
+    assert!(
+        why.is_some_and(|why| why.contains("a link leads out of it")),
+        "{why:?}"
     );
     assert!(app.document_state.is_document_dirty(&path));
 }

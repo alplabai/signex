@@ -419,3 +419,42 @@ fn a_command_run_or_png_export_commits_the_pending_drafts_first() {
         "the export committed it"
     );
 }
+
+/// #4244: a run's warning, such as the note for a footprint with an old
+/// mirrored stock land, is kept whole in Messages past the 160-byte cap,
+/// under the code a plain warning line has.
+#[test]
+fn a_run_warning_is_kept_whole_in_messages() {
+    let _ = crate::diagnostics::init_logging();
+    let note = signex_output::fab::FabNote::StaleStockLand {
+        designator: "Q1".into(),
+        land: "SOT-23",
+    };
+    let warning = signex_output::fab::note_message(&note)
+        .to_translatable()
+        .render_en_us();
+    assert!(warning.len() > 160, "{warning}");
+    let report = super::JobReport {
+        folder: "out".into(),
+        warnings: vec![warning.clone()],
+        ..Default::default()
+    };
+    let before = crate::diagnostics::newest_entry_id();
+    super::run::log_report("Export Job", &report);
+    let logged = crate::diagnostics::entries_since(before).entries;
+    let whole = format!("Export Job: {warning}");
+    let line = logged
+        .iter()
+        .find(|e| e.message == whole)
+        .unwrap_or_else(|| panic!("the whole line {whole:?} in {logged:?}"));
+    assert_eq!(line.level, crate::diagnostics::DiagnosticLevel::Warning);
+    let probe = "output_job: a plain warning line for its code";
+    let since = crate::diagnostics::newest_entry_id();
+    crate::diagnostics::log_warning(probe);
+    let plain = crate::diagnostics::entries_since(since).entries;
+    let plain = plain
+        .iter()
+        .find(|e| e.message == probe)
+        .unwrap_or_else(|| panic!("the plain warning: {plain:?}"));
+    assert_eq!(line.code, plain.code);
+}

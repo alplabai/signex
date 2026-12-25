@@ -29,6 +29,7 @@ fn blocked_board(dir: &Path) -> (Signex, PathBuf) {
     let tab = app.document_state.tabs[0].path.clone();
     app.document_state.mark_document_dirty(&tab);
     app.document_state.mark_document_dirty(&path);
+    crate::test_adapter::saves_to_disk(&mut app);
     (app, path)
 }
 

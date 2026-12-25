@@ -76,13 +76,12 @@ FROZEN_NAMES='read_file_in|write_file_in|confined_fs|handle_fs'
 #   read_confined       project_sheets.rs, over read_file_in
 #   write_cache         notebook_cells/results.rs, over write_file_in
 #   write_bytes         notebook_measurements/job.rs, over write_file_in
-#   SignexDir           agent/journal/safe_fs.rs, the journals' folder over handle_fs
 # and the crate-visible wrappers of those wrappers (the second level):
 #   read_library_sheet                     device_sheet/library_read.rs, over read_confined
 #   assemble_project_sheets_confined_from  project_sheets.rs, over read_confined
 #   read_cells_on_disk                     notebook_cells/results.rs, over cache_bytes
 #   read_notebook_files                    handlers/annotations/read.rs, over read_notebook_file
-APP_WRAPPERS='read_notebook_file|read_confined|write_cache|write_bytes|SignexDir|read_library_sheet|assemble_project_sheets_confined_from|read_cells_on_disk|read_notebook_files'
+APP_WRAPPERS='read_notebook_file|read_confined|write_cache|write_bytes|read_library_sheet|assemble_project_sheets_confined_from|read_cells_on_disk|read_notebook_files'
 # The wrappers private to their file, counted in that file only (no other
 # file can call them, and their names are common elsewhere).
 FILE_WRAPPERS=(

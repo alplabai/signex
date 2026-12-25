@@ -237,7 +237,7 @@ dialog-save-project-as-save = Save copy
 dialog-save-project-as-saving = Saving…
 
 # What the copy takes.
-dialog-save-project-as-note = The copy takes the project's settings and every sheet, board and project library as they are now. The open project is not changed, and the copy opens beside it.
+dialog-save-project-as-note = The copy takes the project's settings and every sheet, board and project library as they are now, with the unsaved edits of open block diagrams, notebooks and Export Jobs. The open project is not changed, and the copy opens beside it.
 
 # The open project was written by a newer version and is read-only here.
 # $project is its name; $format is the file version it was written as.

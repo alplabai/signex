@@ -298,12 +298,11 @@ fn project_during_checkout(message: &ProjectMsg) -> DuringCheckout {
         | ProjectMsg::UnreviewedWorkAnswered(_)
         | ProjectMsg::CaseProbed { .. }
         | ProjectMsg::RootBound { .. }
-        | ProjectMsg::RootReleased { .. }
+        | ProjectMsg::RootReleased { .. } | ProjectMsg::LooseFolderBound { .. }
         | ProjectMsg::DocumentHeadersRead { .. }
         | ProjectMsg::FsFactsProbed { .. }
         | ProjectMsg::NavigatorAssembled { .. }
         | ProjectMsg::WindowHierarchyAssembled { .. }
-        | ProjectMsg::FileSaved { .. }
         | ProjectMsg::AddExistingFilesCopied { .. }
         | ProjectMsg::AddNewSchematicWritten { .. }
         | ProjectMsg::CreateChildSheetBrowsed { .. }
@@ -558,7 +557,8 @@ fn agent_during_checkout(message: &AgentMsg) -> DuringCheckout {
         | AgentMsg::ConnectionClosed { .. }
         | AgentMsg::ApprovalTimedOut { .. }
         | AgentMsg::AnswerGuardEnded { .. }
-        | AgentMsg::JournalDrained { .. } => DuringCheckout::Hold,
+        | AgentMsg::JournalDrained { .. }
+        | AgentMsg::AdmissionJournalFlushedAtClose { .. } => DuringCheckout::Hold,
         // An approval runs the waiting request; the person answers again
         // once the checkout is done.
         AgentMsg::EditReadsLoaded(_)
@@ -672,7 +672,7 @@ fn file_during_checkout(message: &FileMsg) -> DuringCheckout {
         | FileMsg::HistoryRestoreFinished { .. }
         | FileMsg::DiskReloadFinished { .. }
         | FileMsg::DocumentDiskPolled(_)
-        | FileMsg::DocumentSaved(_)
+        | FileMsg::PortSave(_)
         | FileMsg::PrimitiveSaved(_)
         | FileMsg::SaveAllProbed(_)
         | FileMsg::DirCaseProbed { .. }

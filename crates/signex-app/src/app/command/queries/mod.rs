@@ -394,7 +394,7 @@ mod check_drc_base_rules_tests;
 #[cfg(test)]
 mod check_drc_bodies_tests;
 #[cfg(test)]
-mod check_drc_libraries_tests;
+pub(crate) mod check_drc_libraries_tests;
 #[cfg(test)]
 pub(crate) mod check_drc_tests;
 #[cfg(test)]

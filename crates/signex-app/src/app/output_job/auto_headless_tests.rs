@@ -33,7 +33,8 @@ fn a_save_runs_nothing() {
     let app = project_app(dir.path());
     let job = write_job(dir.path(), &pdf_job(|p| p.triggers.on_save = true));
     let mut app = into_headless_run(app);
-    let task = app.auto_runs_after_save(&dir.path().join("main.snxsch"));
+    let task =
+        app.auto_runs_after_save(&dir.path().join("main.snxsch"), Some(app.window_subject()));
     settle(&mut app, task);
     assert!(!dir.path().join("out").exists(), "no profile ran");
     assert!(app.output_jobs().runs.latest(&job).is_none());
@@ -49,7 +50,8 @@ fn closing_runs_nothing() {
         &pdf_job(|p| p.triggers.before_close = BeforeClose::Always),
     );
     // The window's save marks the PDF out of date and runs nothing.
-    let task = app.auto_runs_after_save(&dir.path().join("main.snxsch"));
+    let task =
+        app.auto_runs_after_save(&dir.path().join("main.snxsch"), Some(app.window_subject()));
     settle(&mut app, task);
     assert_eq!(app.output_jobs().auto.stale_count(&job, &["PDF".into()]), 1);
     let mut app = into_headless_run(app);
@@ -80,7 +82,8 @@ fn a_save_at_the_window_runs_the_watching_profile() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = project_app(dir.path());
     write_job(dir.path(), &pdf_job(|p| p.triggers.on_save = true));
-    let task = app.auto_runs_after_save(&dir.path().join("main.snxsch"));
+    let task =
+        app.auto_runs_after_save(&dir.path().join("main.snxsch"), Some(app.window_subject()));
     settle(&mut app, task);
     assert!(dir.path().join("out").join("ProjectA.pdf").is_file());
 }

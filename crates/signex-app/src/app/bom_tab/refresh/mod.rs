@@ -33,6 +33,7 @@ use crate::app::{Message, Signex};
 use crate::library::bom_refresh_run::BomRefreshRun;
 use crate::library::pricing::{LineLevel, SetOnDrop, resolve_client};
 use crate::library::refresh::RefreshFollowUp;
+use crate::persist::SaveClaim;
 
 /// What happened in a refresh.
 #[derive(Debug, Clone)]
@@ -136,6 +137,11 @@ fn bom_refresh_pressed(app: &mut Signex, id: ProjectId) -> Task<Message> {
         app.log_bom_refresh(LineLevel::Info, line);
         return Task::none();
     }
+    let claims = claim_libraries(app, &mut plan);
+    // Every library was refused, and each refusal was said.
+    if plan.is_empty() {
+        return Task::none();
+    }
     if let Some(tab) = app.document_view.bom_studio_tabs.get_mut(&id) {
         tab.refreshing = true;
     }
@@ -146,6 +152,7 @@ fn bom_refresh_pressed(app: &mut Signex, id: ProjectId) -> Task<Message> {
         libraries: plan.libraries.iter().map(|t| t.path.clone()).collect(),
         cancel: Arc::clone(&cancel),
         finished: Arc::clone(&finished),
+        claims,
     });
     let enabled = app.library.settings.preferred_order.clone();
     Task::perform(
@@ -163,6 +170,32 @@ fn bom_refresh_pressed(app: &mut Signex, id: ProjectId) -> Task<Message> {
             })
         },
     )
+}
+
+/// Admit each library of `plan` for the window and return the claims of
+/// those inside an open project. A refused one leaves the plan and is named
+/// in Messages.
+fn claim_libraries(app: &mut Signex, plan: &mut RefreshPlan) -> Vec<SaveClaim> {
+    let mut claims = Vec::new();
+    plan.libraries.retain(|target| {
+        let why = match app.permit_library_write(&target.path) {
+            Ok(permit) => {
+                claims.extend(permit.claim);
+                return true;
+            }
+            Err(why) => why,
+        };
+        let line = t!(
+            app.ui_state.i18n,
+            ids::BOM_STUDIO_REFRESH_LIBRARY_FAILED,
+            "library" => target.name.clone(),
+            "why" => why
+        )
+        .into_string();
+        app.log_bom_refresh(LineLevel::Warning, line);
+        false
+    });
+    claims
 }
 
 fn bom_refresh_finished(

@@ -24,8 +24,12 @@ pub(super) fn id(n: u128) -> Uuid {
 }
 
 fn track(n: u128, a: (f64, f64), b: (f64, f64), net: u32) -> serde_json::Value {
+    track_on(n, a, b, net, "TopCopper")
+}
+
+fn track_on(n: u128, a: (f64, f64), b: (f64, f64), net: u32, layer: &str) -> serde_json::Value {
     json!({"uuid": id(n), "start": {"x": a.0, "y": a.1}, "end": {"x": b.0, "y": b.1},
-           "width": 0.25, "layer": "TopCopper", "net": net})
+           "width": 0.25, "layer": layer, "net": net})
 }
 
 fn part(n: u128, x: f64, y: f64, net: u32) -> serde_json::Value {
@@ -37,10 +41,12 @@ fn part(n: u128, x: f64, y: f64, net: u32) -> serde_json::Value {
                      "net": {"number": net, "name": "SIG"}}]})
 }
 
-/// A GND (net 1) Fill over (-5,-5)..(5,5) crossed at y = 0 by a SIG (net 2)
-/// track; a GND via at (20, 0) with a track out of it; a bent SIG route
-/// (40,0)-(45,0)-(45,5); four net-less lines closing a loop at x 100..110;
-/// two SIG parts at (60, 0) and (70, 0).
+/// A GND (net 1) Fill on top over (-5,-5)..(5,5), with a SIG (net 2) track
+/// at y = 0 under it on the bottom layer: no shared layer, so no short, but
+/// a through via on its line would meet it (#4155); a GND via at (20, 0)
+/// with a track out of it; a bent SIG route (40,0)-(45,0)-(45,5); four
+/// net-less lines closing a loop at x 100..110; two SIG parts at (60, 0)
+/// and (70, 0).
 pub(super) fn board() -> PcbBoard {
     let rect = |x0: f64, y0: f64, x1: f64, y1: f64| json!([{"x": x0, "y": y0}, {"x": x1, "y": y0}, {"x": x1, "y": y1}, {"x": x0, "y": y1}]);
     serde_json::from_value(json!({
@@ -51,7 +57,7 @@ pub(super) fn board() -> PcbBoard {
                    "outline": rect(-5.0, -5.0, 5.0, 5.0), "fill_type": "solid"}],
         "vias": [{"uuid": id(20), "position": {"x": 20.0, "y": 0.0}, "diameter": 1.0,
                   "drill": 0.5, "layers": ["TopCopper", "BottomCopper"], "net": 1}],
-        "segments": [track(11, (-10.0, 0.0), (10.0, 0.0), 2),
+        "segments": [track_on(11, (-10.0, 0.0), (10.0, 0.0), 2, "BottomCopper"),
                      track(21, (20.0, 0.0), (25.0, 0.0), 1),
                      track(30, (40.0, 0.0), (45.0, 0.0), 2),
                      track(31, (45.0, 0.0), (45.0, 5.0), 2),

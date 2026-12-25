@@ -572,6 +572,7 @@ impl Signex {
                 notebook_generate: Default::default(),
                 fab_outputs_writes: 0,
                 output_jobs: Default::default(),
+                waiting_file_writes: Vec::new(),
                 board_output: Default::default(),
                 notebook_pdf: Default::default(),
                 notebook_tabs: Box::new(crate::app::notebook_tab::NotebookTabs::with_cell_prefs(
@@ -611,7 +612,6 @@ impl Signex {
                 default_rule_profile,
                 machine_rules_problem: None,
                 save_profile_dialog: None,
-                profile_writes: Default::default(),
                 net_colors: std::collections::HashMap::new(),
                 auto_focus: false,
                 annotate_dialog_open: false,
@@ -701,6 +701,7 @@ impl Signex {
                 instance_note_scopes: std::collections::HashSet::new(),
                 instance_note_due: false,
                 recovery_check_due: Vec::new(),
+                person_loose_documents: Default::default(),
                 sheet_edit_epoch: 0,
                 sheet_content_epoch: 0,
                 symbol_editors_opened: 0,
@@ -724,6 +725,8 @@ impl Signex {
                 // boot task loads them (`ErcMsg::UserDefaultLoaded`).
                 machine_rules: Default::default(),
                 pcb_drc: Default::default(),
+                edit_checks: Default::default(),
+                profile_writes: Default::default(),
                 reuse_blocks: Default::default(),
                 compiled_design: Default::default(),
                 pending_git_commits: Vec::new(),
@@ -1075,6 +1078,8 @@ impl Signex {
             extensions: Default::default(),
             configured_person,
             effect_ports: None,
+            creations_waiting: Vec::new(),
+            profile_write_gate: Default::default(),
         });
         // The PCB canvas starts from the loaded grid state, not its own
         // defaults, so the first frame honours a saved "grid off" (#682).
@@ -1159,6 +1164,13 @@ impl Signex {
         app.sync_theme();
         (app, boot_task)
     }
+}
+
+/// The membership a standalone journal read is admitted under, and the
+/// local user its agent acts for: the same unrestricted ceiling every boot
+/// here holds (ADR-0008 D6).
+pub(super) fn standalone_member() -> (signex_commands::admission::Membership, signex_io::ActorId) {
+    signex_commands::admission::unrestricted()
 }
 
 /// Whether this launch shows the first-run tour card, and the write that

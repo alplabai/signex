@@ -71,6 +71,10 @@ pub fn disk_changed_choices(save_as: bool) -> Vec<(MessageId, MessageId)> {
     choices
 }
 
+fn is_project_file(path: &std::path::Path) -> bool {
+    crate::app::file_extension::has_extension(path, "snxprj")
+}
+
 /// The choice a notice card offers. Dismissing the card is always "Cancel".
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NoticeAction {
@@ -83,6 +87,9 @@ pub enum NoticeAction {
     /// A save of a project read from a newer minor was refused (#2904): the
     /// card offers Save Project As… for it (#2908).
     SaveProjectAs { project: super::ProjectId },
+    /// A save of a sheet of no project was refused because its folder is
+    /// not bound (#4025): the card offers Save As for it.
+    SaveAs { path: std::path::PathBuf },
     /// Remove from Signex on the Start screen's Libraries page (#2592):
     /// the card asks first, and says the library's files stay on disk.
     RemoveLibraryFromSignex { path: std::path::PathBuf },
@@ -205,11 +212,23 @@ impl ErrorNotice {
         )
     }
 
+    /// Whether the card offers Reload from disk. A project file has no reload
+    /// in place: closing and opening the project reads it, as the card says.
+    pub fn offers_reload(&self) -> bool {
+        !matches!(
+            &self.action,
+            Some(NoticeAction::DiskChanged { path, .. }) if is_project_file(path)
+        )
+    }
+
     /// The choices of this File Changed on Disk card with what each does
     /// ([`disk_changed_choices`]). On a symbol or footprint, Overwrite still
     /// merges what the editor did not change (#3197).
     pub fn disk_changed_choices(&self) -> Vec<(MessageId, MessageId)> {
         let mut choices = disk_changed_choices(self.offers_save_as());
+        if !self.offers_reload() {
+            choices.retain(|(label, _)| *label != ids::DIALOG_DISK_CONFLICT_RELOAD);
+        }
         if self.is_primitive_conflict() {
             for (label, effect) in &mut choices {
                 if *label == ids::DIALOG_OVERWRITE {
@@ -262,6 +281,10 @@ impl ErrorNotice {
             |n| n.to_string_lossy().into_owned(),
         );
         let (title, detail) = match drift {
+            crate::persist::DiskDrift::Changed if is_project_file(&path) => (
+                ids::NOTICE_DISK_CHANGED_TITLE,
+                Translatable::new(ids::NOTICE_DISK_CHANGED_PROJECT),
+            ),
             crate::persist::DiskDrift::Changed => (
                 ids::NOTICE_DISK_CHANGED_TITLE,
                 Translatable::new(ids::NOTICE_DISK_CHANGED),

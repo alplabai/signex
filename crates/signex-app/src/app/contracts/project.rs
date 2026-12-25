@@ -20,6 +20,8 @@ pub enum FileMsg {
         path: PathBuf,
         /// The `.snxprj` actually written (inside the project folder).
         result: Result<PathBuf, String>,
+        /// How each queued rule-profile write the worker ran first ended.
+        profile_writes: Option<crate::app::rule_profile_ui::EndedWrites>,
     },
     /// Completion of the off-thread sample-project unpack kicked off by
     /// Help > Open Sample Project. Carries the directory the sample
@@ -79,6 +81,8 @@ pub enum FileMsg {
             Box<crate::app::restore_job::RestoredFile>,
             crate::app::restore_job::RestoreFailure,
         >,
+        /// Who asked for the restore: its commit is theirs.
+        asked_by: signex_commands::admission::Subject,
     },
     Save,
     /// The read behind "Reload from disk" finished (#1826): the sheet read
@@ -92,10 +96,9 @@ pub enum FileMsg {
     },
     /// An idle poll re-read the files of open documents (#1877).
     DocumentDiskPolled(Vec<crate::app::handlers::document_files::DiskRead>),
-    /// Completion of an off-thread document write (Save / Save As). The
-    /// dirty marker clears only if the document has not changed since the
-    /// snapshot; see `handlers/document_files/save_async.rs`.
-    DocumentSaved(crate::persist::DocumentSaveDone),
+    /// A save through the document store: overdue, ended, or its file read
+    /// after a lost write (`handlers/document_files/save_port.rs`).
+    PortSave(crate::app::handlers::document_files::PortSaveMsg),
     /// Completion of an off-thread symbol / footprint container write
     /// (Save / Save As). The draft stays dirty if it was edited meanwhile;
     /// see `app/dispatch/library/editor/primitive_save.rs`.
@@ -253,6 +256,12 @@ pub enum ProjectMsg {
         epoch: signex_io::BindEpoch,
         result: Result<bool, String>,
     },
+    /// The off-thread bind of the folder of a sheet in no open project
+    /// finished: the store's answer, or the worker failed (`Err`).
+    LooseFolderBound {
+        folder: signex_io::StoreKey,
+        result: Result<crate::app::core::ports::admission::BindCompletion, String>,
+    },
     /// The off-thread read of the ids at the head of the files a project
     /// references finished (#2172). Dropped when the project closed meanwhile.
     DocumentHeadersRead {
@@ -325,8 +334,6 @@ pub enum ProjectMsg {
     /// The Font list's Add installed font... picker (#3401 Q13), routed to
     /// the `installed_fonts` slice.
     InstalledFontPicker(crate::app::InstalledFontPickerMsg),
-    /// The off-thread `.snxprj` write a Project tab Ctrl+S started finished.
-    FileSaved(Box<crate::persist::ProjectSaveDone>),
     /// Result of the `Add Existing to Project…` file picker. Carries
     /// the owning project's id plus the user's picks (`None` on
     /// cancel, otherwise one or more paths from `pick_files`) so the

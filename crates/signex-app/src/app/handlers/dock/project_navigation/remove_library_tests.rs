@@ -411,7 +411,7 @@ fn a_library_delete_drops_the_saved_entry_and_reports_leftovers() {
     );
     assert!(matches!(
         entry,
-        crate::app::project_entry_disk::EntryPatch::Patched(_)
+        crate::app::project_entry_disk::EntryPatch::Patched(..)
     ));
     assert!(!f.manifest.exists());
     let saved = signex_types::project::parse_project(&project_file).unwrap();

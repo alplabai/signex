@@ -1,0 +1,28 @@
+id: standalone-read-configurator-only
+language: rust
+severity: error
+message: "A standalone read's admission is the configurator's: build it with Admission::standalone_read only in crates/signex-app/src/app/bootstrap/standalone_journal.rs."
+note: |
+  It records a root the configurator bound before the core started (ADR-0006
+  N12, S5a option C). Built anywhere else, it would let code that is not the
+  configurator define an agent's reach instead of using the reach it was
+  given. Tests may build it.
+files:
+  - crates/**/*.rs
+ignores:
+  - crates/signex-app/src/app/bootstrap/standalone_journal.rs
+  - crates/signex-app/src/app/core/ports/admission/standalone_read.rs
+  - "**/*_tests.rs"
+  - "**/tests.rs"
+  - "**/tests/**"
+rule:
+  all:
+    - any:
+        - pattern: Admission::standalone_read($$$ARGS)
+        - pattern: $P::Admission::standalone_read($$$ARGS)
+    - not:
+        inside:
+          stopBy: end
+          follows:
+            kind: attribute_item
+            regex: 'cfg\(test\)'
