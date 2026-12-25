@@ -64,6 +64,7 @@ crates/signex-app/src/app/handlers/keymap_mod_prompt.rs
 #   system fonts out of measuring.
 crates/signex-app/src/fonts/board_views.rs
 crates/signex-app/src/fonts/bundled.rs
+crates/signex-app/src/fonts/check_cores.rs
 crates/signex-app/src/fonts/components_views.rs
 crates/signex-app/src/fonts/dock_layout.rs
 crates/signex-app/src/fonts/fast_grids.rs

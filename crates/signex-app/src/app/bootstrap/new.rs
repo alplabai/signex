@@ -253,6 +253,8 @@ impl Signex {
         let window_controls_placement =
             crate::fonts::read_window_controls_placement_pref_from(prefs);
         let autosave_enabled = crate::fonts::read_autosave_enabled_pref_from(prefs);
+        let check_cores = crate::fonts::read_check_cores_pref_from(prefs);
+        crate::io_ports::cores::use_check_cores(check_cores);
         let agent_connections_enabled = crate::fonts::read_agent_connections_pref_from(prefs);
         // Default to the 50-mil Altium grid; user-set value overrides
         // through the prefs file (UX §1.5 — last-used grid persists).
@@ -487,6 +489,7 @@ impl Signex {
                 // language name) each time Preferences opens.
                 preferences_pages: Box::new(crate::preferences::PreferencesPagesState::new(
                     i18n.pref().clone(),
+                    check_cores,
                 )),
                 remember_window_geometry,
                 preferences_draft_remember_window_geometry: remember_window_geometry,

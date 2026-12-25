@@ -377,8 +377,11 @@ question which copper a pour joins; the keepout check, one job, runs beside
 the last two. `pcb-geom` and `signex-drc` name the jobs
 and start no thread (ADR-0006); the caller passes a `Workers`. The app's is
 `io_ports::cores`, for the window and `signex-cli` alike: one check uses up to
-the machine's cores but one, and checks that run together, and the board
-view's fill and ratsnest job (#4139), share its helper threads. A check borrows the helpers that are free and never waits for one.
+the number chosen in Preferences ▸ General (`check_cores` in `prefs.json`),
+from the next job on. Automatic, the default, is the machine's cores but one;
+a stage takes no more of them than it has jobs. `SIGNEX_DRC_WORKERS`, when
+set, beats the preference. Checks that run together, and the board view's fill
+and ratsnest job (#4139), share its helper threads. A check borrows the helpers that are free and never waits for one.
 `signex-batch` and `fix_drc` pass `OneWorker`. Results are put back in job
 order before findings are kept, so the report is the same with any number of
 workers. `SIGNEX_DRC_WORKERS=1` runs each of the app's checks, and the board
