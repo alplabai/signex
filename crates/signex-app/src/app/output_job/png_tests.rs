@@ -91,8 +91,9 @@ fn the_cli_writes_no_page_into_a_reserved_place() {
     }
 }
 
-/// A Signex document given as the folder, in any case and also reached
-/// through `..`, is refused before anything is made, and keeps its bytes.
+/// A Signex document as the last name of the folder, in any case and
+/// whatever comes before it, is refused before anything is made: a design
+/// file keeps its bytes and a library folder gains no file.
 #[test]
 fn a_design_file_as_the_folder_is_refused_and_keeps_its_bytes() {
     let dir = tempfile::tempdir().unwrap();
@@ -116,6 +117,21 @@ fn a_design_file_as_the_folder_is_refused_and_keeps_its_bytes() {
             assert!(!dir.path().join("out").exists(), "nothing made");
         }
     }
+    // A library is a folder: nothing is written into it.
+    let library = dir.path().join("libs").join("parts.SNXLIB");
+    std::fs::create_dir_all(&library).unwrap();
+    let inside = library.join("R.snxsym");
+    std::fs::write(&inside, b"a symbol").unwrap();
+    let path = format!("path={}", library.display());
+    let refused = headless(&mut app, "export_sheet_png", &[&sheet, &path, "dpi=50"]);
+    let reason = refusal(&refused);
+    assert!(reason.contains("Signex document"), "{reason}");
+    assert_eq!(std::fs::read(&inside).unwrap(), b"a symbol");
+    assert_eq!(
+        std::fs::read_dir(&library).unwrap().count(),
+        1,
+        "no new entry"
+    );
 }
 
 /// The palette row opens the folder picker and writes every page at the

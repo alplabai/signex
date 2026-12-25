@@ -2949,15 +2949,15 @@ enabled output of a job with no profile, or the one `name` names, into the
 job's folder. A profile's Validate that would ask stops the run instead.
 `export_sheet_png document=<sheet> path=<folder> [dpi=<n>]` writes the pages
 of the sheet's project as PNG files (300 dpi when `dpi` is left out); a
-`path` inside a `.git` folder is refused. A schematic of the project must be
+`path` inside a `.git` folder is refused, and so is one whose last name is a
+Signex document (`.snx*`, any letter case, a `.snxlib` library folder
+included), before any folder is made; the document is left as it is. A
+schematic of the project must be
 open, and the board for a board output. Both need `--allow export`, and both answer once the files are written with
 `folder`, `variant`, `outputs` (each `name` and its `files`), `skipped` and
 `warnings` (and `profile`, `checks`, `zip` and `removed` when they apply); a
 run that cannot build every output writes nothing and is refused with the
 reason. A headless run leaves the job's history as it is.
-`export_sheet_png` also refuses a `path` that names a Signex document
-(`.snx*`, any letter case, also when reached through `..`), before any
-folder is made; the document keeps its bytes.
 
 The Export Job tab's actions are commands too: `new_output_job`,
 `add_job_output`, `set_job_output`, `set_job_profile`,

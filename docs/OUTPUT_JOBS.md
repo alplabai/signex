@@ -419,9 +419,9 @@ the output's five settings (`output`, `units`, `format`, `zeros`, `layers`,
 `apertures`) and is refused for an output that is not a Gerber output.
 `run_output_job` and `export_sheet_png` commit the project's pending
 Properties drafts first, as `export_schematic_pdf` does (#3247).
-`export_sheet_png` refuses a `path` inside a `.git` folder or one that names
-a Signex document (`.snx*`, any letter case, also when reached through
-`..`), before any folder is made.
+`export_sheet_png` refuses a `path` inside a `.git` folder or one whose last
+name is a Signex document (`.snx*`, any letter case, a `.snxlib` library
+folder included), before any folder is made; the document is left as it is.
 `run_output_job` answers, once the run ends, with:
 
 ```json
