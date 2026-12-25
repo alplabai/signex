@@ -12,8 +12,8 @@ use crate::app::FileMsg;
 use crate::app::contracts::{
     CaseVariants, PinnedSpelling, SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite,
 };
-use crate::app::document::DocumentKey;
 use crate::app::handlers::document_files::FoldAnswer;
+use crate::app::state::document_kinds::{document_kind_at, not_saved_automatically};
 use crate::app::state::project_case::CaseProbeOutcome;
 use crate::app::state::scope::path_key_with;
 use crate::app::state::volume_case::probe_directory_case;
@@ -77,27 +77,9 @@ impl Signex {
         write_target(self, held)
     }
 
-    /// Start the write of one dirty path, routing by the kind of document
-    /// it backs:
-    ///
-    /// * a live schematic **engine** → an off-thread schematic save;
-    /// * a **PCB** tab, or a board parked when its dirty tab closed → an
-    ///   off-thread board save;
-    /// * an open **symbol/footprint primitive editor** → an off-thread
-    ///   container save;
-    /// * the project's own **`.snxprj`** → an off-thread project save, which
-    ///   creates pending libraries first;
-    /// * a project's **Design Notebook** (`.snxnbk`), held with or without
-    ///   its tab → an off-thread notebook save;
-    /// * a **design report** Generate made in the app → an off-thread write
-    ///   of it;
-    /// * an open **block diagram** (`.snxblk`), held by its slice → an
-    ///   off-thread diagram save.
-    ///
-    /// A dirty `.snxsym`/`.snxfpt` draft or `.snxprj` has no engine, so a
-    /// loop that only knew engines would fail on them (#104). `Ok(None)`
-    /// means there was nothing to start. The error says WHY a file
-    /// cannot be saved.
+    /// Start the write of one dirty path through the kind that holds it
+    /// (`state/document_kinds`). `Ok(None)` means there was nothing to
+    /// start. The error says WHY a file cannot be saved.
     fn begin_held_path_save(
         &mut self,
         path: &std::path::Path,
@@ -239,33 +221,9 @@ fn begin_held_path_save(
 ) -> anyhow::Result<Option<Task<Message>>> {
     // Reported as this file's failure; the rest of the batch still saves.
     app.refuse_save_while_restoring(path)?;
-    // An Export Job's draft, open or parked (`app/output_job/document`).
-    if app.document_state.output_jobs.contains_key(path) {
-        return app.begin_output_job_save(path, asked_by, None).map(Some);
-    }
-    if app.notebook_at_path(path).is_some() {
-        return app.begin_notebook_save_at(path, asked_by).map(Some);
-    }
-    if app.generated_report_at(path).is_some() {
-        return app.begin_generated_report_save_at(path, asked_by).map(Some);
-    }
-    match app.document_state.document_key_for_path(path) {
-        Some(DocumentKey::Schematic(_)) => app
-            .begin_schematic_save_asked(path.to_path_buf(), asked_by)
-            .map(Some),
-        Some(DocumentKey::Symbol(_) | DocumentKey::Footprint(_)) => {
-            app.save_primitive_tab_at(path).map(Some)
-        }
-        Some(DocumentKey::Project(_)) => app.begin_project_save_at(path, asked_by).map(Some),
-        Some(DocumentKey::Pcb(_)) => app.begin_pcb_save_asked(path.to_path_buf(), asked_by),
-        // A block diagram is held by its slice (mockup row 171).
-        Some(DocumentKey::BlockDiagram(_)) => app
-            .begin_block_diagram_save_asked(path, asked_by, None)
-            .map(Some)
-            .map_err(|refusal| refusal.into_save_error()),
-        Some(DocumentKey::Row(_)) | None => anyhow::bail!(
-            "no open editor, engine, or project backs this file — it can't be saved automatically"
-        ),
+    match document_kind_at(app, path) {
+        Some(kind) => kind.begin_save(app, path, asked_by),
+        None => Err(not_saved_automatically()),
     }
 }
 
@@ -477,10 +435,9 @@ fn continue_save_all(app: &mut Signex, settle: SaveAllSettle) -> Task<Message> {
         .iter()
         .filter(|path| app.document_state.is_document_dirty(path))
     {
-        // A notebook keeps its own save error (#3082).
         let reason = (app.document_state.document_saves.failure(path))
             .map(str::to_string)
-            .or_else(|| app.notebook_save_error_at(path))
+            .or_else(|| document_kind_at(app, path)?.save_error(app, path))
             .unwrap_or_else(|| {
                 "it changed while it was being saved, or a save of it is still running".to_string()
             });

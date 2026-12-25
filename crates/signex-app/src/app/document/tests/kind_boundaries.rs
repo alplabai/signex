@@ -14,6 +14,7 @@ use super::close_readers::{NO_BACKING, save_all_failure};
 use super::{Kind, fixture, tab};
 use crate::app::block_diagram::BlockDiagramEditor;
 use crate::app::path_ops::settle_task;
+use crate::app::state::document_kinds::{document_kind_shown, document_kinds, in_reverse_order};
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::{AutosaveMsg, sidecar};
 
@@ -496,4 +497,52 @@ fn a_rekey_onto_an_open_board_moves_nothing() {
     assert!(docs.holds_pcb(&old) && docs.holds_pcb(&taken));
     assert_eq!(docs.tabs[idx].path, old, "the tab stays with its board");
     assert!(docs.is_document_dirty(&old));
+}
+
+#[test]
+fn one_kind_holds_each_document_and_shows_its_tab() {
+    let world = World::new();
+    for doc in ALL {
+        let path = world.path(doc);
+        let holding = document_kinds()
+            .into_iter()
+            .filter(|kind| kind.holds(&world.app, &path))
+            .count();
+        assert_eq!(holding, usize::from(doc != Doc::Row), "{doc:?}");
+        let tab = &world.app.document_state.tabs[world.tab_of(doc)].kind;
+        let showing = document_kinds()
+            .into_iter()
+            .filter(|kind| kind.shows(tab))
+            .count();
+        assert_eq!(showing, 1, "{doc:?}");
+    }
+    let library = TabKind::LibraryBrowser(world.dir.path().join("lib.snxlib"));
+    for tab in [library, TabKind::GerberViewer] {
+        assert!(document_kind_shown(&tab).is_none(), "{tab:?}");
+    }
+}
+
+/// ADR-0006: "a test permutes the order of the kinds".
+#[test]
+fn every_boundary_answers_the_same_with_the_kinds_in_reverse_order() {
+    let checks: [fn(); 15] = [
+        save_all_starts_a_write_for_every_kind_but_a_row,
+        a_save_by_path_starts_a_write_for_six_kinds_and_refuses_the_others,
+        a_save_of_the_active_tab_writes_its_own_document,
+        a_save_on_a_notebook_tab_writes_the_unsaved_project_only,
+        a_case_variant_finds_a_held_sheet_draft_or_project,
+        every_unsaved_document_is_asked_about,
+        a_tab_the_user_closes_keeps_the_unsaved_document,
+        a_tab_closed_without_parking_drops_the_kinds_it_holds,
+        a_discard_clears_every_mark_and_drops_five_kinds,
+        a_discard_drops_a_parked_board_and_a_parked_job,
+        a_tick_copies_six_kinds,
+        a_rekey_moves_five_kinds_and_every_stored_mark,
+        a_rekeyed_draft_is_saved_and_shown_at_its_new_path,
+        a_rekey_onto_an_open_board_moves_nothing,
+        one_kind_holds_each_document_and_shows_its_tab,
+    ];
+    for check in checks {
+        in_reverse_order(check);
+    }
 }

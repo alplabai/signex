@@ -1,0 +1,66 @@
+//! A block diagram: held by its slice (`app/block_diagram`), which keeps the
+//! editor of a tab closed dirty.
+
+use std::path::{Path, PathBuf};
+
+use iced::Task;
+use signex_commands::admission::Subject;
+
+use super::OpenDocumentKind;
+use crate::app::document::DocumentKey;
+use crate::app::handlers::document_files::refuse_tab_save;
+use crate::app::state::DocumentState;
+use crate::app::{Message, Signex, TabKind};
+
+pub(super) struct BlockDiagramKind;
+
+impl OpenDocumentKind for BlockDiagramKind {
+    fn holds(&self, app: &Signex, path: &Path) -> bool {
+        let key = app.document_state.document_key_for_path(path);
+        matches!(key, Some(DocumentKey::BlockDiagram(_)))
+    }
+
+    fn shows(&self, tab: &TabKind) -> bool {
+        matches!(tab, TabKind::BlockDiagram(_))
+    }
+
+    fn begin_save(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        asked_by: Subject,
+    ) -> anyhow::Result<Option<Task<Message>>> {
+        app.begin_block_diagram_save_asked(path, asked_by, None)
+            .map(Some)
+            .map_err(|refusal| refusal.into_save_error())
+    }
+
+    fn begin_path_save(&self, app: &mut Signex, path: &Path) -> anyhow::Result<Task<Message>> {
+        app.begin_block_diagram_save(path)
+            .map_err(|refusal| refusal.into_save_error())
+    }
+
+    fn begin_tab_save(
+        &self,
+        app: &mut Signex,
+        tab: &TabKind,
+        path: &Path,
+    ) -> anyhow::Result<Task<Message>> {
+        refuse_tab_save(app, path)?;
+        // The tab's own path keys the diagram, not the path of its file.
+        let diagram = match tab {
+            TabKind::BlockDiagram(held) => held.as_path(),
+            _ => path,
+        };
+        self.begin_path_save(app, diagram)
+    }
+
+    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
+        None
+    }
+
+    /// Not guarded: two spellings of one diagram are two documents today.
+    fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+}
