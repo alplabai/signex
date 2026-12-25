@@ -316,22 +316,36 @@ pub(super) fn start_check(app: &mut Signex, edit: CheckedEdit<'_>, check: Copper
         check
     };
     let ticket = app.owe_copper_check(edit);
-    let task = Task::perform(
-        crate::io_ports::worker::run_pure(move || check.run()),
-        move |landed| {
-            let landed = landed.unwrap_or_else(|error| {
-                let why = format!("the check did not finish: {error}");
-                Landed::failed(CheckFailure::new(CheckFailure::CHECK_FAILED, why))
-            });
-            let checked = CopperChecked {
-                ticket,
-                found: Arc::new(landed.found),
-                checks: landed.checks,
-            };
-            Message::Agent(AgentMsg::CopperChecked(Box::new(checked)))
-        },
-    );
+    let task = check_task(ticket, move || check.run());
     (CommandOutcome::Deferred { ticket }, task)
+}
+
+/// `run` off the UI thread, landing for `ticket`. One that panics lands as a
+/// failed check, so the answer still comes and says why.
+fn check_task(ticket: u64, run: impl FnOnce() -> Landed + Send + 'static) -> Task<Message> {
+    Task::perform(crate::io_ports::worker::run_pure(run), move |landed| {
+        let landed = landed.unwrap_or_else(|error| {
+            let why = format!("the check did not finish: {error}");
+            Landed::failed(CheckFailure::new(CheckFailure::CHECK_FAILED, why))
+        });
+        let checked = CopperChecked {
+            ticket,
+            found: Arc::new(landed.found),
+            checks: landed.checks,
+        };
+        Message::Agent(AgentMsg::CopperChecked(Box::new(checked)))
+    })
+}
+
+/// The check of `ticket` when a job on one of its workers panics with
+/// `reason`.
+#[cfg(test)]
+pub(super) fn panicking_check(ticket: u64, reason: &'static str) -> Task<Message> {
+    check_task(ticket, move || {
+        let workers: &dyn signex_drc::Workers = crate::io_ports::cores::checks();
+        workers.run(4, &|at| assert!(at != 3, "{reason}"));
+        unreachable!("a job panicked")
+    })
 }
 
 /// A route command's answer once its edit landed: its `check` started, or,

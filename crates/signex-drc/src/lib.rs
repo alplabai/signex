@@ -289,3 +289,5 @@ mod stale_stock_lands_tests;
 mod tests;
 #[cfg(test)]
 mod user_rules_tests;
+#[cfg(test)]
+mod worker_tests;

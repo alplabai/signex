@@ -426,7 +426,8 @@ gives, up to the rounding named below. Two parts are taken from the earlier chec
   polygon library: `zone_fill/clearance_tests.rs` holds the grown edge to the
   band, and `signex-engine`'s `tests/routing/pour_clearance_corpus.rs` holds
   the finished pours to their clearance. A PR runs that one on the fixed
-  boards only; its run on every corpus board is started by hand, in release
+  boards with pours laid over their zones (`fixtures::poured_boards`; as stored
+  they have none); its run on every corpus board is started by hand, in release
   with `--run-ignored all`. Measured once on those boards (2026-12-25), a
   grown edge lay at most 0.124 % past the clearance. Hairs under 4 nm wide that the library leaves in a grown ring are
   closed, or a pour with no minimum thickness could touch the copper there.
@@ -451,7 +452,9 @@ more than copper (an outline, a pour, a cutout). `CheckScope` says which.
 
 The report does not depend on where the search started: pairs are measured
 in the order of the copper list, and of two equally bad places the first in
-that order is reported.
+that order is reported. On a pour, of equally near places the leftmost is
+reported, then the one with the lowest y (`pcb_geom::FillIndex`), so copper
+elsewhere in the pour does not move the marker.
 
 ## In the app
 

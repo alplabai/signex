@@ -63,7 +63,8 @@ fn check(fixtures: &[Fixture]) -> usize {
 
 #[test]
 fn a_pour_keeps_its_clearance_from_earlier_pours_on_the_fixed_boards() {
-    check(&fixtures::boards(Corpus::None));
+    let poured = fixtures::poured_boards();
+    assert!(check(&poured) >= poured.len(), "each board has near pours");
 }
 
 #[test]
