@@ -78,6 +78,7 @@ impl Signex {
                             .filter_in(&i18n, ids::FILE_FILTER_PROJECT, &["snxprj"])
                             .save_file()
                             .await
+                            .map(crate::io_ports::SavePick::into_path)
                     },
                     |p| Message::File(FileMsg::NewProject(p)),
                 ))
@@ -335,7 +336,10 @@ pub(crate) fn save_as_dialog(app: &Signex, from_path: std::path::PathBuf) -> Tas
                 Some(name) => dialog.set_file_name(name),
                 None => dialog,
             };
-            dialog.save_file().await
+            dialog
+                .save_file()
+                .await
+                .map(crate::io_ports::SavePick::into_path)
         },
         move |path| {
             path.map(|to_path| {

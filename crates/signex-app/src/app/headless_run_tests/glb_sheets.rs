@@ -150,6 +150,7 @@ fn a_persons_export_reads_a_child_sheet_linked_out_of_the_project() {
         mut app,
         board,
     } = linked_child();
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     let file = dir.join("board.glb");
     let (id, args) = export_args(&board, &file);
     let (outcome, task) = app.run_headless_command_in_test(&id, args);

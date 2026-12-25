@@ -668,6 +668,7 @@ fn pick_new_schematic_path(
                 .filter_in(&i18n, ids::FILE_FILTER_SCHEMATIC, &["snxsch"])
                 .save_file()
                 .await
+                .map(crate::io_ports::SavePick::into_path)
         },
         move |path| {
             Message::Project(ProjectMsg::AddNewSchematicPicked {
@@ -704,6 +705,7 @@ fn add_project_symbol_library(app: &mut Signex, tree_path: Vec<usize>) -> iced::
                 .filter_in(&i18n, ids::FILE_FILTER_SYMBOL_LIBRARY, &["snxsym"])
                 .save_file()
                 .await
+                .map(crate::io_ports::SavePick::into_path)
         },
         move |picked| match picked {
             Some(path) => {
@@ -742,6 +744,7 @@ fn add_project_footprint_library(app: &mut Signex, tree_path: Vec<usize>) -> ice
                 .filter_in(&i18n, ids::FILE_FILTER_FOOTPRINT_LIBRARY, &["snxfpt"])
                 .save_file()
                 .await
+                .map(crate::io_ports::SavePick::into_path)
         },
         move |picked| match picked {
             Some(path) => Message::Library(

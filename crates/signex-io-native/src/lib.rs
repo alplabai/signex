@@ -13,9 +13,11 @@
 
 mod artifact_sink;
 mod document_store;
+mod folder_by_path;
 mod journal_reader;
 mod journal_sink;
 mod named_folder;
+mod picked_folder;
 mod roots;
 mod scoped_fs;
 mod version_history;
@@ -24,6 +26,8 @@ mod version_history;
 mod tests;
 #[cfg(test)]
 mod tests_artifacts;
+#[cfg(test)]
+mod tests_folder_by_path;
 #[cfg(test)]
 mod tests_holders;
 #[cfg(test)]

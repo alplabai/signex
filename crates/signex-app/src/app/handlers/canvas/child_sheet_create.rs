@@ -341,7 +341,10 @@ fn handle_create_child_sheet_browse(app: &mut Signex) -> Task<Message> {
             if let Some(dir) = dir {
                 dialog = dialog.set_directory(dir);
             }
-            dialog.save_file().await
+            dialog
+                .save_file()
+                .await
+                .map(crate::io_ports::SavePick::into_path)
         },
         |picked| Message::Project(ProjectMsg::CreateChildSheetBrowsed(picked)),
     )

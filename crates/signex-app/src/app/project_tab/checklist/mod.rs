@@ -42,7 +42,6 @@ mod tests;
 #[cfg(test)]
 mod transfer_tests;
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::Task;
@@ -152,7 +151,7 @@ pub enum ChecklistMsg {
     ResetPressed,
     /// More ▸ Export CSV…: the save dialog opens.
     ExportPressed,
-    ExportPicked(Option<PathBuf>),
+    ExportPicked(Option<crate::io_ports::SavePick>),
     /// Import from another project…: the open dialog opens.
     ImportPressed,
     /// The picked project was read (`None`: the dialog was cancelled).

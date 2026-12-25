@@ -18,6 +18,7 @@ use crate::app::agent::AgentMsg;
 use crate::app::project_git::ProjectGitMsg;
 use crate::app::{FileMsg, Message, ProjectMsg, Signex, UiMsg, WindowMsg};
 use crate::library::LibraryMessage;
+use crate::panels::command_log::CommandLogMsg;
 use crate::panels::history::HistoryRepoEvent;
 
 #[path = "branch_checkout_edits.rs"]
@@ -73,6 +74,10 @@ pub(crate) fn during_checkout(message: &Message) -> DuringCheckout {
             crate::dock::DockMessage::ExtensionPanelPointerEntered(_)
             | crate::dock::DockMessage::ExtensionPanelPointerLeft(_),
         ) => DuringCheckout::Run,
+        // The command log's save dialog answered, or its write finished.
+        Message::Dock(crate::dock::DockMessage::Panel(crate::panels::PanelMsg::CommandLog(
+            CommandLogMsg::SavePicked { .. } | CommandLogMsg::Saved(_),
+        ))) => Hold,
         // A person's actions: tools, menus, the palette, keys, the pointer,
         // drags, renames and removals. Edits and in-place text, which also
         // carry task results, are sorted in `edits`.
@@ -221,7 +226,7 @@ fn pcb_during_checkout(message: &crate::app::PcbMsg) -> DuringCheckout {
             | CompareBoardMsg::Exported(_)
             | CompareBoardMsg::DiskChecked { .. },
         )
-        | M::Output(BoardOutputMsg::StepBuilt { .. } | BoardOutputMsg::CommandWritten(_))
+        | M::Output(BoardOutputMsg::StepBuilt { .. })
         | M::FootprintSwap(FootprintSwapMsg::Resolved { .. })
         | M::LayerSet(LayerSetMsg::Saved { .. })
         | M::DxfImport(DxfImportMsg::Read { .. } | DxfImportMsg::SketchRead { .. })
@@ -449,6 +454,7 @@ fn export_during_checkout(message: &crate::app::ExportMsg) -> DuringCheckout {
         | M::NetlistFinished { .. }
         | M::BomFinished { .. }
         | M::FileWritten { .. }
+        | M::CommandWritten(_)
         | M::BomWritten { .. }
         | M::OutputJob(
             J::JobRead(_)
@@ -478,8 +484,8 @@ fn export_during_checkout(message: &crate::app::ExportMsg) -> DuringCheckout {
     }
 }
 
-/// The write of saved preferences and the file probes' results are held;
-/// opening, closing, navigating and every change to the preferences are
+/// The write of saved preferences, the file probes' results and a picked
+/// shortcut export are held; opening, closing, navigating and every change to the preferences are
 /// refused (the change sub-enum is large, so it defaults to refuse).
 fn preferences_during_checkout(message: &crate::app::PreferencesMsg) -> DuringCheckout {
     use crate::app::PreferencesMsg as M;
@@ -488,7 +494,9 @@ fn preferences_during_checkout(message: &crate::app::PreferencesMsg) -> DuringCh
         M::Inner(
             PrefMsg::SaveWritesFinished
             | PrefMsg::PrefsFileProbed(_)
-            | PrefMsg::KeymapBackupProbed(_),
+            | PrefMsg::KeymapBackupProbed(_)
+            | PrefMsg::KeymapExportPicked { .. }
+            | PrefMsg::KeymapExportFinished(_),
         )
         | M::KeymapWriteNotSavedAtQuit
         | M::KeymapWriteSavedAtQuit
@@ -590,14 +598,15 @@ fn version_control_during_checkout(
     }
 }
 
-/// The Parameter Manager: the read of the closed sheets and an import's or
-/// an export's result are held; every edit, column add, removal and request
+/// The Parameter Manager: the read of the closed sheets, an export's picked
+/// file and an import's or an export's result are held; every edit, column add, removal and request
 /// is refused (defaults to refuse).
 fn parameter_manager_during_checkout(message: &crate::app::ParameterManagerMsg) -> DuringCheckout {
     use crate::app::ParameterManagerMsg as M;
     use crate::app::parameter_io::ParameterIoMsg as Io;
     match message {
-        M::ClosedSheetsRead { .. } | M::Io(Io::Exported { .. } | Io::ImportRead { .. }) => {
+        M::ClosedSheetsRead { .. }
+        | M::Io(Io::ExportPicked { .. } | Io::Exported { .. } | Io::ImportRead { .. }) => {
             DuringCheckout::Hold
         }
         _ => DuringCheckout::Refuse,

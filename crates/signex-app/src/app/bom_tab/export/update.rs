@@ -69,7 +69,7 @@ impl Signex {
     }
 
     /// Write the prepared file to `path` through the export write.
-    fn write_prepared(&mut self, file: Prepared, path: PathBuf) -> Task<Message> {
+    fn write_prepared(&mut self, file: Prepared, path: crate::io_ports::SavePick) -> Task<Message> {
         write_prepared(self, file, path)
     }
 
@@ -224,7 +224,11 @@ fn prepare_export(app: &Signex, id: ProjectId, kind: ExportKind) -> Option<Prepa
     }
 }
 
-fn write_prepared(app: &mut Signex, file: Prepared, path: PathBuf) -> Task<Message> {
+fn write_prepared(
+    app: &mut Signex,
+    file: Prepared,
+    path: crate::io_ports::SavePick,
+) -> Task<Message> {
     match file {
         Prepared::Sheet(kind, bytes) => {
             let ext = if kind == ExportKind::Csv {
@@ -232,12 +236,12 @@ fn write_prepared(app: &mut Signex, file: Prepared, path: PathBuf) -> Task<Messa
             } else {
                 "xlsx"
             };
-            let path = named_with(path, ext);
+            let path = path.with_default_extension(ext);
             let log = format!("Wrote {}", path.display());
             app.write_export(path, bytes.to_vec(), "BOM", log, None, Vec::new())
         }
         Prepared::Snapshot(snapshot) => {
-            let path = named_with(path, SNXBOM_EXTENSION);
+            let path = path.with_default_extension(SNXBOM_EXTENSION);
             let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
             let text = bom_snapshot::encode(&with_folder(*snapshot, &folder));
             let log = format!("Wrote {}", path.display());
@@ -351,14 +355,6 @@ fn show_read_snapshot(app: &mut Signex, path: PathBuf, text: Result<String, Stri
     app.park_active_schematic_session();
     app.document_state.active_tab = app.document_state.tabs.len() - 1;
     app.sync_active_tab();
-}
-
-/// `path`, with `ext` added when it has no extension.
-fn named_with(mut path: PathBuf, ext: &str) -> PathBuf {
-    if path.extension().is_none() {
-        path.set_extension(ext);
-    }
-    path
 }
 
 /// Blocking: the text of the `.snxbom` at `path`, refused over

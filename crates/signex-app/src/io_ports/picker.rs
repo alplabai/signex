@@ -83,6 +83,83 @@ pub(crate) fn replace_refusal(path: &Path, may_replace: bool) -> Option<String> 
     })
 }
 
+/// The file a save dialog was answered with, made by
+/// [`FileDialog::save_file`] and, for its own dialog, by
+/// [`Self::from_notebook_pdf_field`]. The grant of a picked file needs one
+/// (write-ledger.md, "A picked file").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavePick(PathBuf);
+
+impl SavePick {
+    pub fn into_path(self) -> PathBuf {
+        self.0
+    }
+
+    /// The pick with `extension` when its name was given without one.
+    #[must_use]
+    pub(crate) fn with_default_extension(mut self, extension: &str) -> Self {
+        if self.0.extension().is_none() {
+            self.0.set_extension(extension);
+        }
+        self
+    }
+
+    /// The Save to field of Export Design Notebook PDF, where the person
+    /// types the file or browses for it: that dialog is the save dialog.
+    /// Only its Export calls this.
+    pub(crate) fn from_notebook_pdf_field(path: PathBuf) -> Self {
+        Self(path)
+    }
+
+    /// A dialog's answer, for tests.
+    #[cfg(any(test, feature = "__internal_tests"))]
+    pub fn for_test(path: impl Into<PathBuf>) -> Self {
+        Self(path.into())
+    }
+}
+
+impl std::ops::Deref for SavePick {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+/// The folder a folder dialog was answered with, made by
+/// [`FileDialog::pick_folder`] and, for its own dialog, by
+/// [`Self::from_fab_folder_field`]. The grant of a picked folder needs one
+/// (write-ledger.md, "A picked folder").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderPick(PathBuf);
+
+impl FolderPick {
+    pub fn into_path(self) -> PathBuf {
+        self.0
+    }
+
+    /// The Folder field of Fabrication Outputs, where the person types the
+    /// folder or browses for it: that dialog is the folder dialog. Only its
+    /// Generate calls this.
+    pub(crate) fn from_fab_folder_field(path: PathBuf) -> Self {
+        Self(path)
+    }
+
+    /// A dialog's answer, for tests.
+    #[cfg(any(test, feature = "__internal_tests"))]
+    pub fn for_test(path: impl Into<PathBuf>) -> Self {
+        Self(path.into())
+    }
+}
+
+impl std::ops::Deref for FolderPick {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
 impl Picker {
     /// A dialog with no title, filter, folder or name yet.
     pub fn dialog(&self) -> FileDialog {
@@ -185,19 +262,20 @@ impl FileDialog {
     }
 
     /// The folder picked; `None` when cancelled or refused.
-    pub async fn pick_folder(self) -> Option<PathBuf> {
+    pub async fn pick_folder(self) -> Option<FolderPick> {
         match &self.picker {
             Picker::Native => native::pick_folder(&self).await,
             Picker::Headless(answers) => self.headless_path(&mut answers.take_all()),
         }
+        .map(FolderPick)
     }
 
     /// The file to save to; `None` when cancelled or refused. Headless, an
     /// existing file is replaced only with `overwrite=true`, where the OS
     /// dialog would ask.
-    pub async fn save_file(self) -> Option<PathBuf> {
+    pub async fn save_file(self) -> Option<SavePick> {
         let answers = match &self.picker {
-            Picker::Native => return native::save_file(&self).await,
+            Picker::Native => return native::save_file(&self).await.map(SavePick),
             Picker::Headless(answers) => answers,
         };
         let mut taken = answers.take_all();
@@ -207,7 +285,7 @@ impl FileDialog {
         if let Some(advice) = replace_refusal(&path, may_replace) {
             return self.refuse(&advice);
         }
-        Some(path)
+        Some(SavePick(path))
     }
 
     fn headless_path(&self, taken: &mut BTreeMap<String, String>) -> Option<PathBuf> {

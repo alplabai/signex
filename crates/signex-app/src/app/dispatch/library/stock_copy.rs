@@ -365,7 +365,13 @@ fn new_library_dialog(picker: crate::io_ports::Picker, i18n: &signex_i18n::I18n)
         .title_in(i18n, ids::FILE_DIALOG_NEW_LIBRARY)
         .filter_in(i18n, ids::FILE_FILTER_LIBRARY, &["snxlib"]);
     Task::perform(
-        async move { dialog.set_file_name("MyLibrary.snxlib").save_file().await },
+        async move {
+            dialog
+                .set_file_name("MyLibrary.snxlib")
+                .save_file()
+                .await
+                .map(crate::io_ports::SavePick::into_path)
+        },
         |picked| {
             Message::Library(LibraryMessage::StockCopy(
                 StockCopyMsg::NewLibraryPathChosen(picked),

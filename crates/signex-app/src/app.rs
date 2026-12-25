@@ -34,6 +34,9 @@ pub(crate) use bootstrap::standalone_journal::{read_access_journal, read_edit_jo
 pub(crate) mod branch_checkout;
 pub(crate) mod channel_view;
 pub(crate) mod command;
+pub(crate) mod command_export;
+#[cfg(test)]
+mod command_export_tests;
 pub mod command_palette;
 pub(crate) mod compare_board;
 pub(crate) mod compiled_design;
@@ -58,6 +61,9 @@ pub use diff_pair_classes::{
     DiffPairClassesMsg, DiffPairClassesState, PairClassField, PairClassProblem, PairMemberRow,
 };
 pub(crate) mod file_extension;
+pub(crate) mod folder_export;
+#[cfg(test)]
+mod folder_export_tests;
 // #3401: a missing font's notice and Replace across the project.
 pub(crate) mod font_notices;
 pub use font_notices::{FontReplaces, MissingFontMsg};
@@ -106,6 +112,9 @@ pub mod parent_reference_disk;
 mod parked_sheets;
 pub mod path_op_jobs;
 pub mod path_ops;
+mod picked_file;
+#[cfg(test)]
+mod picked_file_tests;
 pub(crate) mod pin_import;
 pub(crate) mod pin_junction_repair;
 mod pin_table_tab;

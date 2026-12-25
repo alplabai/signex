@@ -209,7 +209,10 @@ fn the_pdf_export_logs_the_numbering_lines() {
     let source = app.document_state.active_path.clone().expect("active path");
     let request = Box::new(pdf_request_all_sheets(&app, &source));
     let out = std::env::temp_dir().join(format!("signex-{marker}.pdf"));
-    let task = app.handle_export_pdf_finished(request, Ok(out.clone()));
+    let task = app.handle_export_pdf_finished(
+        request,
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
+    );
     crate::app::handlers::menu::export::settle(&mut app, task);
 
     assert_eq!(logged(), [expected]);

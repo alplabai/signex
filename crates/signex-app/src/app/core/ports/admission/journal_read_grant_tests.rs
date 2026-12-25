@@ -18,8 +18,8 @@ use signex_io::{
     ActorId, AppendCutoff, ArtifactOutcome, ArtifactSink, ArtifactWrite, BindEpoch, BindOutcome,
     Confine, DocumentStore, DocumentWrite, EffectScope, Expect, JOURNAL_FOLDER, JournalAppend,
     JournalKind, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader, JournalSink, Made,
-    OriginClass, ProbeOutcome, ReadOutcome, Reply, StoreCapabilities, StoreKey, StoreRoots,
-    VersionToken, WriteOutcome,
+    OriginClass, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome, Reply,
+    StoreCapabilities, StoreKey, StoreRoots, VersionToken, WriteOutcome,
 };
 use signex_vcs::VersionRead;
 
@@ -99,6 +99,20 @@ fn one_of_each(now: Instant) -> Vec<Effect> {
         Effect::WriteArtifact(ArtifactWrite {
             key: root(),
             bytes: b"x".to_vec(),
+            replace: true,
+        }),
+        Effect::WritePickedFile(ArtifactWrite {
+            key: root(),
+            bytes: b"x".to_vec(),
+            replace: true,
+        }),
+        Effect::WritePickedFolder(PickedFolderWrite {
+            folder: root(),
+            files: Vec::new(),
+        }),
+        Effect::WriteFolderByPath(PickedFolderWrite {
+            folder: root(),
+            files: Vec::new(),
         }),
         Effect::MakeArtifactFolder(root()),
         Effect::ProbeArtifact(root()),
@@ -141,7 +155,7 @@ fn one_of_each(now: Instant) -> Vec<Effect> {
 }
 
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 14;
+const VARIANTS_LAST: usize = 17;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -160,9 +174,12 @@ fn variant(effect: &Effect) -> usize {
         Effect::RebindRoot { .. } => 9,
         Effect::Probe(_) => 10,
         Effect::ProbeWrite(_) => 11,
-        Effect::MakeDocumentFolder(_) => 12,
-        Effect::TakeBack(_) => 13,
-        Effect::ReadVersion(_) => 14,
+        Effect::WritePickedFile(_) => 12,
+        Effect::WritePickedFolder(_) => 13,
+        Effect::MakeDocumentFolder(_) => 14,
+        Effect::TakeBack(_) => 15,
+        Effect::ReadVersion(_) => 16,
+        Effect::WriteFolderByPath(_) => 17,
     }
 }
 
@@ -416,6 +433,28 @@ impl StoreRoots for Seen {
 impl ArtifactSink for Seen {
     fn write(&self, _: &EffectScope, _: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
         self.saw("artifact write");
+        drop(reply);
+    }
+    fn write_picked(&self, _: &EffectScope, _: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
+        self.saw("picked file write");
+        drop(reply);
+    }
+    fn write_picked_folder(
+        &self,
+        _: &EffectScope,
+        _: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        self.saw("picked folder write");
+        drop(reply);
+    }
+    fn write_folder_by_path(
+        &self,
+        _: &EffectScope,
+        _: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        self.saw("folder write by path");
         drop(reply);
     }
     fn make_folder(&self, _: &EffectScope, _: StoreKey, reply: Reply<ArtifactOutcome>) {

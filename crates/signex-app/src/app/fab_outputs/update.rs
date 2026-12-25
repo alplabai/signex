@@ -15,6 +15,7 @@ use super::{FabOutputKinds, FabOutputsMsg, FabOutputsState, FabProblem};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult as _;
+use crate::io_ports::FolderPick;
 
 /// `job` with Stop: its STEP model reports to `progress` as run
 /// `generation` and stops when `stop` is set, and the files are written
@@ -216,7 +217,7 @@ impl Signex {
                 if let Some(dir) = existing.filter(|dir| !dir.as_os_str().is_empty()) {
                     dialog = dialog.set_directory(dir);
                 }
-                dialog.pick_folder().await
+                dialog.pick_folder().await.map(FolderPick::into_path)
             },
             |picked| Message::from(FabOutputsMsg::FolderPicked(picked)),
         )
@@ -258,7 +259,6 @@ impl Signex {
                 step,
                 not_fitted: self.printed_not_fitted(&state.board),
             },
-            folder: PathBuf::from(state.folder.trim()),
             designator_standard: self.document_state.designator_standard_for(&state.board),
             // The dialog writes the writer's own Gerber (#1299).
             gerber: Default::default(),
@@ -283,6 +283,8 @@ impl Signex {
             .pcb_board_shown(&state.board)
             .map(std::borrow::Cow::into_owned)
             .map(|board| self.generate_job(state, self.fab_output_kinds(state), board));
+        let folder = PathBuf::from(state.folder.trim());
+        let target = self.admit_picked_folder(FolderPick::from_fab_folder_field(folder));
         self.ui_state.fab_outputs_writes += 1;
         let generation = self.ui_state.fab_outputs_writes;
         let Some(state) = self.ui_state.fab_outputs.as_mut() else {
@@ -303,7 +305,7 @@ impl Signex {
         // the outcome as `Written` (#2498).
         let stream = iced::stream::channel(PROGRESS_QUEUE, async move |mut out| {
             let job = watched_job(job, generation, stop.clone(), out.clone());
-            let result = crate::io_ports::worker::run_job(move || run_generate(job))
+            let result = crate::io_ports::worker::run_job(move || run_generate(job, target))
                 .await
                 .map_err(FabProblem::WriteFailed)
                 .and_then(|written| written)

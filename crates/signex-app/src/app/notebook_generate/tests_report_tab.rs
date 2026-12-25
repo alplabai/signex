@@ -340,11 +340,10 @@ fn the_command_line_run_opens_no_tab() {
     assert!(report_file(dir.path()).exists(), "the command writes");
 }
 
-/// Dialogs answered from the returned answers: the ports of a headless
-/// run (ADR-0006 N12), the project confined as such a run confines it.
+/// The window's dialogs, answered from the returned answers.
 fn answered(app: &mut Signex) -> crate::io_ports::HeadlessAnswers {
     let answers = crate::io_ports::HeadlessAnswers::default();
-    app.configure_headless(answers.clone());
+    app.answer_window_dialogs(answers.clone());
     answers
 }
 
@@ -403,7 +402,7 @@ fn a_failed_report_pdf_is_an_export_failure_notice() {
         send(
             app,
             ReportTabMsg::ExportPdfBuilt {
-                path: dir.path().join("failed.pdf"),
+                path: crate::io_ports::SavePick::for_test(dir.path().join("failed.pdf")),
                 result: std::sync::Arc::new(Err("no room".to_string())),
             },
         );

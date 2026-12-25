@@ -10,10 +10,12 @@
 mod admitted;
 mod bind_completion;
 mod bound_roots;
+mod command_folder;
 mod consent;
 mod journal_grant;
 mod journal_read_grant;
 mod loose_roots;
+mod picked_file;
 mod root_grants;
 mod stamp;
 mod standalone_read;
@@ -286,6 +288,8 @@ pub(crate) fn effect_refusal(row: Capability, needs: Capability) -> Option<RuleI
 }
 
 #[cfg(test)]
+mod command_folder_tests;
+#[cfg(test)]
 mod consent_tests;
 #[cfg(test)]
 mod decide_tests;
@@ -302,6 +306,8 @@ mod journal_grant_tests;
 pub(crate) mod journal_read_grant_tests;
 #[cfg(test)]
 mod monotonicity_tests;
+#[cfg(test)]
+mod picked_file_tests;
 #[cfg(test)]
 mod refusal_table_tests;
 #[cfg(test)]

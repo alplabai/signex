@@ -68,7 +68,7 @@ fn export_from_dialog(app: &mut Signex, file: &Path) {
     };
     let task = app.update(Message::Export(ExportMsg::PdfFinished {
         request: Box::new(request),
-        result: Ok(file.to_path_buf()),
+        result: Ok(crate::io_ports::SavePick::for_test(file.to_path_buf())),
     }));
     settle(app, task);
 }
@@ -173,6 +173,34 @@ fn the_cli_writes_a_watermarked_pdf_with_links() {
     assert!(app.document_view.preview.is_none(), "no dialog opens");
 }
 
+/// The command as `signex-cli` runs it, every subject confined to the
+/// project: it answers once the PDF is on disk, and a write that fails is a
+/// refusal with the reason, not an answer.
+#[test]
+fn a_headless_run_answers_only_for_a_written_pdf() {
+    let dir = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let (mut app, sheet) = app_with_sheet(dir.path());
+    app.configure_headless(Default::default());
+    let document = format!("document={}", sheet.display());
+    let file = elsewhere.path().join("sheet.pdf");
+
+    let (written, _) = headless(&mut app, &[&document, &format!("path={}", file.display())]);
+    assert!(
+        matches!(written, CommandOutcome::Answered(_)),
+        "{written:?}"
+    );
+    pdf_text(&file);
+
+    let folder = elsewhere.path().display();
+    let (failed, _) = headless(&mut app, &[&document, &format!("path={folder}")]);
+    assert!(
+        matches!(&failed, CommandOutcome::Disabled { reason }
+            if reason.render_en_us().contains(&folder.to_string())),
+        "{failed:?}"
+    );
+}
+
 #[test]
 fn the_cli_writes_no_watermark_by_default_and_no_links_when_asked() {
     let dir = tempfile::tempdir().unwrap();
@@ -242,6 +270,7 @@ fn pages_current_answers_the_descended_child_it_prints() {
     };
     let dir = tempfile::tempdir().unwrap();
     let (mut app, top, child) = placed_twice_on_disk(&dir);
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     descend_by_canvas(&mut app, PLACEMENT_B);
     let document = format!("document={}", child.display());
     let path = format!("path={}", dir.path().join("current.pdf").display());
@@ -267,6 +296,7 @@ fn pages_current_answers_the_copy_entered_through() {
     };
     let dir = tempfile::tempdir().unwrap();
     let (mut app, _top, child) = placed_twice_listing(&dir, &["top.snxsch", "child.snxsch"]);
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     descend_by_canvas(&mut app, PLACEMENT_B);
     let (ctx, _) = crate::app::handlers::menu::export::build_export_scope_for_source(
         &app.document_state,

@@ -215,6 +215,7 @@ fn a_command_on_a_diagram_that_did_not_read_says_the_catalog_reason() {
 fn export_names_a_diagram_that_is_not_open() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(&dir);
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     let path = on_disk(&dir);
     let svg = dir.path().join("blocks.svg");
     let target = format!("path={}", svg.display());

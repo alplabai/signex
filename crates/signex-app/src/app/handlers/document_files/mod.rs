@@ -212,6 +212,7 @@ fn spawn_primitive_save_dialog(
                 .set_file_name(&default_name)
                 .save_file()
                 .await
+                .map(crate::io_ports::SavePick::into_path)
         },
         move |picked| match picked {
             Some(to_path) => primitive_save_as_message(from.clone(), to_path),

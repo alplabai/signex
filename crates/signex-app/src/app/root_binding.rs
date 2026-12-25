@@ -26,7 +26,7 @@ use crate::io_ports::worker::run_job;
 use super::state::ProjectId;
 
 /// The host's path separators, a shell fact (ADR-0006, "Host facts").
-const HOST_SEPARATORS: SeparatorRule = if cfg!(windows) {
+pub(super) const HOST_SEPARATORS: SeparatorRule = if cfg!(windows) {
     SeparatorRule::SlashAndBackslash
 } else {
     SeparatorRule::Slash
@@ -95,6 +95,11 @@ impl Signex {
     /// releases still owed. `None` when there is nothing to release.
     pub(crate) fn release_project_root(&mut self, project: ProjectId) -> Option<Task<Message>> {
         release_project_root(self, project)
+    }
+
+    /// Run a release that was held after its project closed.
+    pub(crate) fn run_root_release(&self, owed: OwedRelease) -> Task<Message> {
+        run_release(self, owed)
     }
 
     /// The release of the bind of `root` at `epoch` finished: owed no
@@ -435,14 +440,19 @@ fn release_project_root(app: &mut Signex, project: ProjectId) -> Option<Task<Mes
     // the flush and before the release (S5a).
     let closing = app.closing_summary_read(project);
     let journal = app.journal_close_flush(project, closing);
+    // An Export Job run still going writes under a stamp minted here, and
+    // holds the release until it ends (`output_job/pipeline/closing.rs`).
+    app.admit_closing_runs(project);
     let owed = retry_owed_releases(app);
     let closed = app
         .document_state
-        .close_project_root(&app.window_subject(), project)
-        .map(|release| run_release(app, release));
+        .close_project_root(&app.window_subject(), project);
     let closed = match (journal, closed) {
-        (Some(journal), Some(release)) => Some(journal.chain(release)),
-        (journal, release) => journal.or(release),
+        (journal, Some(release)) if app.has_writing_runs(project) => {
+            Some(app.hold_release_for_runs(project, release, journal))
+        }
+        (Some(journal), Some(release)) => Some(journal.chain(run_release(app, release))),
+        (journal, release) => journal.or(release.map(|release| run_release(app, release))),
     };
     if owed.is_none() && closed.is_none() {
         return None;

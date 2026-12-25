@@ -6,9 +6,9 @@ use signex_commands::admission::RuleId;
 use signex_commands::capability::Capability;
 use signex_io::{
     ActorId, ArtifactOutcome, ArtifactSink, ArtifactWrite, BindEpoch, BindOutcome, Confine,
-    DocumentStore, DocumentWrite, EffectScope, Expect, Lost, OriginClass, PlaceKind, Placement,
-    ProbeOutcome, ReadOutcome, Reply, StoreCapabilities, StoreKey, StoreRoots, VersionToken,
-    WriteOutcome,
+    DocumentStore, DocumentWrite, EffectScope, Expect, Lost, OriginClass, PickedFolderOutcome,
+    PickedFolderWrite, PlaceKind, Placement, ProbeOutcome, ReadOutcome, Reply, StoreCapabilities,
+    StoreKey, StoreRoots, VersionToken, WriteOutcome,
 };
 
 use super::{
@@ -271,6 +271,9 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             Ok(EffectResult::RootBound(outcome)) => Seen::Bound(outcome),
             Ok(EffectResult::RootReleased(held)) => Seen::Released(held),
             Ok(EffectResult::ArtifactWritten(outcome)) => Seen::Artifact(outcome),
+            Ok(EffectResult::PickedFolderWritten(outcome)) => {
+                Seen::Artifact(outcome.map_err(|stopped| stopped.failure))
+            }
             Ok(EffectResult::ArtifactProbed(outcome)) => Seen::Placed(outcome),
             Ok(EffectResult::JournalAppended(outcome)) => Seen::Journaled(outcome),
             Ok(EffectResult::JournalRead(outcome)) => Seen::JournalRead(outcome),
@@ -723,6 +726,33 @@ impl ArtifactSink for TestSink {
         reply.send(Ok(()));
     }
 
+    fn write_picked(
+        &self,
+        _scope: &EffectScope,
+        _write: ArtifactWrite,
+        reply: Reply<ArtifactOutcome>,
+    ) {
+        reply.send(Ok(()));
+    }
+
+    fn write_picked_folder(
+        &self,
+        _: &EffectScope,
+        _: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        reply.send(Ok(()));
+    }
+
+    fn write_folder_by_path(
+        &self,
+        _: &EffectScope,
+        _: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        reply.send(Ok(()));
+    }
+
     fn make_folder(&self, scope: &EffectScope, _folder: StoreKey, reply: Reply<ArtifactOutcome>) {
         assert_eq!(scope, &test_scope(), "perform passes the stamped scope");
         reply.send(Ok(()));
@@ -756,6 +786,7 @@ fn output_write() -> ArtifactWrite {
     ArtifactWrite {
         key: document_key("a.gbr"),
         bytes: b"G04*".to_vec(),
+        replace: true,
     }
 }
 
@@ -810,6 +841,7 @@ fn output_effects_outside_the_runs_folder_are_refused_when_issued() {
         Effect::WriteArtifact(ArtifactWrite {
             key: key.clone(),
             bytes: Vec::new(),
+            replace: true,
         })
     };
     assert!(write(&inside).issue(&stamp).is_ok());
