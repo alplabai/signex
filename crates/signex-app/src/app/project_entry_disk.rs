@@ -10,7 +10,7 @@
 use std::path::Path;
 
 use signex_types::project::{
-    ProjectData, ProjectError, encode_project, files_on_disk, parse_project_bytes,
+    ProjectData, ProjectError, encode_project, parse_project, parse_project_bytes,
 };
 
 use crate::app::state::library_entry::{entry_resolves_to, with_new_leaf};
@@ -77,7 +77,17 @@ pub(crate) fn add_sheet_entry(
     entry: &str,
     fold: CaseFold,
 ) -> Result<EntryPatch, ProjectError> {
-    patch_on_disk(project_file, |data, _| register_entry(data, entry, fold))
+    if !project_file.exists() {
+        return Ok(EntryPatch::NoProjectFile);
+    }
+    let mut data = match parse_project(project_file) {
+        Ok(data) => data,
+        Err(e) => return Ok(EntryPatch::Unreadable(e.to_string())),
+    };
+    if !register_entry(&mut data, entry, fold) {
+        return Ok(EntryPatch::NotListed);
+    }
+    write_patched(project_file, &data)
 }
 
 /// Drop every sheet, PCB, schematic-root and library entry that resolves to
@@ -170,30 +180,22 @@ pub(crate) fn patch_entry(
     ))
 }
 
-/// [`patch_entry`] on the file itself: read it, and write a changed one back
-/// atomically. Only a failed write is an error.
-fn patch_on_disk(
-    project_file: &Path,
-    edit: impl FnOnce(&mut ProjectData, &Path) -> bool,
-) -> Result<EntryPatch, ProjectError> {
-    if !project_file.exists() {
-        return Ok(EntryPatch::NoProjectFile);
-    }
+/// Encode `data`, read from the project file, and write exactly those bytes
+/// atomically.
+fn write_patched(project_file: &Path, data: &ProjectData) -> Result<EntryPatch, ProjectError> {
     let io = |source: std::io::Error| ProjectError::Io {
         path: project_file.display().to_string(),
         source,
     };
-    let bytes = match std::fs::read(project_file) {
-        Ok(bytes) => bytes,
-        Err(e) => return Ok(EntryPatch::Unreadable(io(e).to_string())),
-    };
-    let patch = patch_entry(project_file, &bytes, files_on_disk(project_file), edit)
-        .map_err(|e| io(std::io::Error::other(e.to_string())))?;
-    if let EntryPatch::Patched(bytes, _) = &patch {
-        let written = signex_types::atomic_io::atomic_write_existing_dir(project_file, bytes);
-        settle_write(project_file, bytes, written).map_err(io)?;
-    }
-    Ok(patch)
+    let read = (data.source_hash().map(ContentHash::from_raw)).ok_or_else(|| {
+        io(std::io::Error::other(
+            "the project was not read from a file",
+        ))
+    })?;
+    let bytes = encode_project(data).map_err(|e| io(std::io::Error::other(e.to_string())))?;
+    let written = signex_types::atomic_io::atomic_write_existing_dir(project_file, &bytes);
+    settle_write(project_file, &bytes, written).map_err(io)?;
+    Ok(EntryPatch::Patched(std::sync::Arc::new(bytes), read))
 }
 
 /// `atomic_write` can fail after its rename already replaced the file (the
