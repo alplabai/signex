@@ -7,39 +7,15 @@
 //! differ the file is refused. A file whose contexts declare none is in mm
 //! when every length unit in it is mm, and refused otherwise.
 
+mod length;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::p21::{Entity, ParseError, parse_refs};
-
-/// How deep a conversion based unit may refer to further units.
-const MAX_UNIT_DEPTH: usize = 4;
-
-/// Two factors closer than this, relative to the larger, are one unit.
-const SAME_FACTOR: f64 = 1e-5;
+use length::{LengthUnit, context_length_unit, same_factor, written_length_units};
 
 /// Most different length units a file's contexts may declare.
 const MAX_LENGTH_UNITS: usize = 64;
-
-/// mm per metre with each SI prefix (`$` is none).
-const SI_PREFIXES: [(&str, f64); 17] = [
-    ("$", 1e3),
-    (".EXA.", 1e21),
-    (".PETA.", 1e18),
-    (".TERA.", 1e15),
-    (".GIGA.", 1e12),
-    (".MEGA.", 1e9),
-    (".KILO.", 1e6),
-    (".HECTO.", 1e5),
-    (".DECA.", 1e4),
-    (".DECI.", 1e2),
-    (".CENTI.", 1e1),
-    (".MILLI.", 1.0),
-    (".MICRO.", 1e-3),
-    (".NANO.", 1e-6),
-    (".PICO.", 1e-9),
-    (".FEMTO.", 1e-12),
-    (".ATTO.", 1e-15),
-];
 
 /// Records the face walk follows down to ADVANCED_FACEs.
 const FACE_CONTAINERS: [&str; 12] = [
@@ -56,13 +32,6 @@ const FACE_CONTAINERS: [&str; 12] = [
     "CONNECTED_FACE_SET",
     "CONNECTED_FACE_SUB_SET",
 ];
-
-/// A length unit: its name and mm per unit, `None` when it cannot be read.
-#[derive(Clone, Debug)]
-struct LengthUnit {
-    name: String,
-    mm: Option<f64>,
-}
 
 /// The items of every representation over a context in one unit, walked
 /// together; `line` is the first such representation's.
@@ -255,10 +224,6 @@ pub(super) fn points_in_mm(points: Vec<[f32; 3]>, mm: f64) -> Option<Vec<[f32; 3
         .collect()
 }
 
-fn same_factor(a: f64, b: f64) -> bool {
-    (a - b).abs() <= SAME_FACTOR * a.abs().max(b.abs())
-}
-
 fn line_of(entities: &BTreeMap<u32, Entity>, id: u32) -> usize {
     entities.get(&id).map_or(1, |e| e.line)
 }
@@ -446,31 +411,6 @@ fn context_units(entities: &BTreeMap<u32, Entity>) -> BTreeMap<u32, LengthUnit> 
     out
 }
 
-/// The length unit among a context's `units`: one with a `LENGTH_UNIT`
-/// record (read or not), else one that resolves to a metre, else a ref to
-/// nothing (unreadable: it may be the length unit).
-fn context_length_unit(entities: &BTreeMap<u32, Entity>, units: &[u32]) -> Option<LengthUnit> {
-    if let Some(&id) = units.iter().find(|&&r| {
-        entities
-            .get(&r)
-            .is_some_and(|e| part(&records(e), "LENGTH_UNIT").is_some())
-    }) {
-        return Some(length_unit(entities, id, 0));
-    }
-    let metre = units
-        .iter()
-        .map(|&id| length_unit(entities, id, 0))
-        .find(|unit| unit.mm.is_some());
-    if metre.is_some() {
-        return metre;
-    }
-    let missing = units.iter().find(|&&r| !entities.contains_key(&r))?;
-    Some(LengthUnit {
-        name: format!("#{missing} (not in the file)"),
-        mm: None,
-    })
-}
-
 /// The records of `entity`: a complex instance's, or its own kind and
 /// params.
 pub(super) fn records(entity: &Entity) -> Vec<(&str, &str)> {
@@ -479,152 +419,6 @@ pub(super) fn records(entity: &Entity) -> Vec<(&str, &str)> {
     } else {
         vec![(entity.kind.as_str(), entity.params.as_str())]
     }
-}
-
-/// The unit `id`: an SI metre with a prefix, or a conversion based unit
-/// over a length measure in another unit.
-fn length_unit(entities: &BTreeMap<u32, Entity>, id: u32, depth: usize) -> LengthUnit {
-    let unknown = |name: String| LengthUnit { name, mm: None };
-    let Some(entity) = entities.get(&id) else {
-        return unknown(format!("#{id}"));
-    };
-    let records = records(entity);
-    if let Some(si) = part(&records, "SI_UNIT") {
-        return si_length_unit(si);
-    }
-    let Some(conversion) = part(&records, "CONVERSION_BASED_UNIT") else {
-        return unknown(unit_kind(&records).unwrap_or_else(|| format!("#{id}")));
-    };
-    // Simple `(#dims,'NAME',#m)` or complex `('NAME',#m)`.
-    let [name, _] = last_two(conversion);
-    let name = name
-        .map(|n| n.trim_matches('\'').to_owned())
-        .unwrap_or_else(|| format!("#{id}"));
-    if depth >= MAX_UNIT_DEPTH {
-        return unknown(name);
-    }
-    let Some((value, base)) = conversion_measure(entities, conversion) else {
-        return unknown(name);
-    };
-    let mm = length_unit(entities, base, depth + 1)
-        .mm
-        .map(|b| value * b)
-        .filter(|f| f.is_finite() && *f > 0.0);
-    LengthUnit { name, mm }
-}
-
-/// The value and base unit of the measure of a conversion based unit whose
-/// arguments are `conversion`.
-fn conversion_measure(entities: &BTreeMap<u32, Entity>, conversion: &str) -> Option<(f64, u32)> {
-    let [_, measure] = last_two(conversion);
-    let id = parse_refs(measure?).first().copied()?;
-    measure_parts(entities.get(&id)?)
-}
-
-/// Every length unit written in the file, by id in id order: one with a
-/// `LENGTH_UNIT` record (read or not) or one that resolves to a metre. A
-/// unit only used as the base of a conversion is left out, unless a
-/// context lists it: an inch brings its mm or metre base along.
-fn written_length_units(entities: &BTreeMap<u32, Entity>) -> Vec<(u32, LengthUnit)> {
-    let mut listed: HashSet<u32> = HashSet::new();
-    let mut bases: HashSet<u32> = HashSet::new();
-    let mut units = Vec::new();
-    for (&id, entity) in entities {
-        let records = records(entity);
-        if let Some(assigned) = part(&records, "GLOBAL_UNIT_ASSIGNED_CONTEXT") {
-            listed.extend(parse_refs(assigned));
-        }
-        let is_length = part(&records, "LENGTH_UNIT").is_some();
-        let conversion = part(&records, "CONVERSION_BASED_UNIT");
-        if !is_length && conversion.is_none() && part(&records, "SI_UNIT").is_none() {
-            continue;
-        }
-        if let Some((_, base)) = conversion.and_then(|c| conversion_measure(entities, c)) {
-            bases.insert(base);
-        }
-        let unit = length_unit(entities, id, 0);
-        if is_length || unit.mm.is_some() {
-            units.push((id, unit));
-        }
-    }
-    units.retain(|(id, _)| !bases.contains(id) || listed.contains(id));
-    units
-}
-
-/// The kind of a unit this reader does not read, such as
-/// `CONTEXT_DEPENDENT_UNIT('BOLT')`.
-fn unit_kind(records: &[(&str, &str)]) -> Option<String> {
-    let (kind, args) = records.iter().find(|(name, _)| {
-        !name.eq_ignore_ascii_case("LENGTH_UNIT") && !name.eq_ignore_ascii_case("NAMED_UNIT")
-    })?;
-    let first = split_args(args).first().map_or("", |a| a.trim());
-    Some(if first.starts_with('\'') {
-        format!("{kind}({first})")
-    } else {
-        (*kind).to_owned()
-    })
-}
-
-/// The value and unit of a length measure with unit:
-/// `LENGTH_MEASURE_WITH_UNIT(v,#u)`, `MEASURE_WITH_UNIT(v,#u)`, or the
-/// complex `( LENGTH_MEASURE_WITH_UNIT() MEASURE_WITH_UNIT(v,#u) )`.
-fn measure_parts(measure: &Entity) -> Option<(f64, u32)> {
-    let records = records(measure);
-    let args = part(&records, "MEASURE_WITH_UNIT")
-        .or_else(|| part(&records, "LENGTH_MEASURE_WITH_UNIT"))?;
-    let args = split_args(args);
-    let value = measure_value(args.first()?)?;
-    let unit = parse_refs(args.get(1)?).first().copied()?;
-    Some((value, unit))
-}
-
-/// The last two top-level arguments of `args`. A simple instance lists the
-/// inherited ones first (`SI_UNIT(*,prefix,name)`), a complex record not.
-fn last_two(args: &str) -> [Option<&str>; 2] {
-    let args = split_args(args);
-    let n = args.len();
-    [n.checked_sub(2), n.checked_sub(1)].map(|i| i.map(|i| args[i].trim()))
-}
-
-/// `SI_UNIT(prefix, .METRE.)`, simple or complex.
-fn si_length_unit(args: &str) -> LengthUnit {
-    let [prefix, unit] = last_two(args);
-    let prefix = prefix.unwrap_or("$");
-    let unit = unit.unwrap_or("");
-    let written = format!("SI_UNIT({prefix},{unit})");
-    if !unit.eq_ignore_ascii_case(".METRE.") {
-        return LengthUnit {
-            name: written,
-            mm: None,
-        };
-    }
-    let mm = SI_PREFIXES
-        .iter()
-        .find(|(p, _)| p.eq_ignore_ascii_case(prefix))
-        .map(|(_, mm)| *mm);
-    let name = match mm {
-        None => written,
-        Some(_) if prefix == "$" => "metre".to_owned(),
-        Some(_) => format!("{}metre", prefix.trim_matches('.').to_ascii_lowercase()),
-    };
-    LengthUnit { name, mm }
-}
-
-/// The number of `LENGTH_MEASURE(v)`, `POSITIVE_LENGTH_MEASURE(v)` or a
-/// bare `v`.
-fn measure_value(written: &str) -> Option<f64> {
-    let records = complex_parts(written);
-    let number = if records.is_empty() {
-        written
-    } else {
-        part(&records, "LENGTH_MEASURE").or_else(|| part(&records, "POSITIVE_LENGTH_MEASURE"))?
-    };
-    number
-        .trim()
-        .replace(['D', 'd'], "E")
-        .parse::<f64>()
-        .ok()
-        .filter(|v| v.is_finite() && *v > 0.0)
 }
 
 /// Every ADVANCED_FACE under `items`, through solids, shells, face sets and
